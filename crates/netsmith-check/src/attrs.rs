@@ -57,10 +57,13 @@ pub enum MemberRole {
     SupplyFaultCurrent,
     /// The number of identical parts a bank stands for (ADR 0052); read only on a `#[bank]`.
     Count,
+    /// The voltage a clamp holds the rail it is across to, which bounds that rail's `peak`
+    /// (ADR 0146).
+    ClampingVoltage,
 }
 
 impl MemberRole {
-    pub const ALL: [MemberRole; 8] = [
+    pub const ALL: [MemberRole; 9] = [
         Self::Bias,
         Self::BridgeVoltage,
         Self::Current,
@@ -69,6 +72,7 @@ impl MemberRole {
         Self::LimitCurrent,
         Self::SupplyFaultCurrent,
         Self::Count,
+        Self::ClampingVoltage,
     ];
 
     /// The word in `#[role(...)]`.
@@ -82,6 +86,7 @@ impl MemberRole {
             Self::LimitCurrent => "limit_current",
             Self::SupplyFaultCurrent => "supply_fault_current",
             Self::Count => "count",
+            Self::ClampingVoltage => "clamping_voltage",
         }
     }
 
@@ -92,9 +97,11 @@ impl MemberRole {
     /// The dimension a member with the role has.
     pub fn dimension(self) -> Dimension {
         match self {
-            Self::Bias | Self::BridgeVoltage | Self::SupplyPeak | Self::SupplyReversePeak => {
-                Dimension::VOLTAGE
-            }
+            Self::Bias
+            | Self::BridgeVoltage
+            | Self::SupplyPeak
+            | Self::SupplyReversePeak
+            | Self::ClampingVoltage => Dimension::VOLTAGE,
             Self::Current | Self::LimitCurrent | Self::SupplyFaultCurrent => Dimension::CURRENT,
             Self::Count => Dimension::NONE,
         }

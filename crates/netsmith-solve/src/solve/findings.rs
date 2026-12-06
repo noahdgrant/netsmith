@@ -726,6 +726,12 @@ impl SizeBlind {
             // A range with a value at an end (ADR 0066), or the end of a field's range (ADR 0098), is not told apart: never homogeneous here.
             RExpr::Range(..) | RExpr::End(..) => None,
             RExpr::Neg(inner) => self.degree(solver, inner, scaled, reach, open),
+            // The lower of two values scales with them when both scale alike.
+            RExpr::Min(a, b) => {
+                let da = self.degree(solver, a, scaled, reach, open)?;
+                let db = self.degree(solver, b, scaled, reach, open)?;
+                (da == db).then_some(da)
+            }
             RExpr::Bin(op, a, b) => {
                 let da = self.degree(solver, a, scaled, reach, open)?;
                 let db = self.degree(solver, b, scaled, reach, open)?;

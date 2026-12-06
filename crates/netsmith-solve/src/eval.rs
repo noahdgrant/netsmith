@@ -99,7 +99,8 @@ pub fn eval_with(
 /// smooth function of its fields.
 fn has_range(e: &RExpr) -> bool {
     match e {
-        RExpr::Range(..) | RExpr::End(..) => true,
+        // The lower of two values is not smooth where they cross.
+        RExpr::Range(..) | RExpr::End(..) | RExpr::Min(..) => true,
         RExpr::Neg(x) => has_range(x),
         RExpr::Bin(_, a, b) => has_range(a) || has_range(b),
         RExpr::Const(_) | RExpr::Text(_) | RExpr::Field(_) => false,
@@ -111,7 +112,7 @@ pub fn reads_end(e: &RExpr) -> bool {
     match e {
         RExpr::End(..) => true,
         RExpr::Neg(x) => reads_end(x),
-        RExpr::Bin(_, a, b) => reads_end(a) || reads_end(b),
+        RExpr::Bin(_, a, b) | RExpr::Min(a, b) => reads_end(a) || reads_end(b),
         RExpr::Range(a, b) => [a, b].into_iter().flatten().any(|e| reads_end(e)),
         RExpr::Const(_) | RExpr::Text(_) | RExpr::Field(_) => false,
     }
@@ -123,7 +124,7 @@ pub fn reads_nominal(e: &RExpr) -> bool {
         RExpr::End(RangeEnd::Nominal, _) => true,
         RExpr::End(..) => false,
         RExpr::Neg(x) => reads_nominal(x),
-        RExpr::Bin(_, a, b) => reads_nominal(a) || reads_nominal(b),
+        RExpr::Bin(_, a, b) | RExpr::Min(a, b) => reads_nominal(a) || reads_nominal(b),
         RExpr::Range(a, b) => [a, b].into_iter().flatten().any(|e| reads_nominal(e)),
         RExpr::Const(_) | RExpr::Text(_) | RExpr::Field(_) => false,
     }
@@ -320,7 +321,7 @@ fn derivative(e: &RExpr, var: FieldId) -> Option<RExpr> {
         RExpr::Const(_) | RExpr::Text(_) => None,
         // Not reached (`tight` leaves a range alone); a derivative that spans zero says that
         // its sign is unknown.
-        RExpr::Range(..) | RExpr::End(..) => {
+        RExpr::Range(..) | RExpr::End(..) | RExpr::Min(..) => {
             Quantity::interval(netsmith_quantity::Dimension::NONE, -1.0, 1.0)
                 .ok()
                 .map(Const)
@@ -425,6 +426,20 @@ fn plain(model: &Model, e: &RExpr, env: &Env, budget: &mut usize) -> Result<Val,
             };
             result.map(Val::Q).map_err(EvalError::Quantity)
         }
+        // The lower of two values (ADR 0146): every value it can take lies between the lower of
+        // the two low ends and the lower of the two high ends, and both ends are reached.
+        RExpr::Min(a, b) => {
+            let (x, y) = (plain(model, a, env, budget), plain(model, b, env, budget));
+            let (Val::Q(x), Val::Q(y)) = (x?, y?) else {
+                return Err(EvalError::Type);
+            };
+            if x.dim() != y.dim() {
+                return Err(EvalError::Type);
+            }
+            Quantity::interval(x.dim(), x.lo().min(y.lo()), x.hi().min(y.hi()))
+                .map(Val::Q)
+                .map_err(EvalError::Quantity)
+        }
         // A range with a value at an end is a claim only when both ends are known: an end
         // with no value is `Unknown`, and nothing is narrowed or checked (ADR 0066). The
         // range holds the low end's lowest value and the high end's highest, as the written
@@ -463,7 +478,7 @@ pub fn fields_in(e: &RExpr, out: &mut Vec<FieldId>) {
     match e {
         RExpr::Field(f) | RExpr::End(_, f) => out.push(*f),
         RExpr::Neg(inner) => fields_in(inner, out),
-        RExpr::Bin(_, a, b) => {
+        RExpr::Bin(_, a, b) | RExpr::Min(a, b) => {
             fields_in(a, out);
             fields_in(b, out);
         }

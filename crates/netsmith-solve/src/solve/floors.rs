@@ -113,7 +113,9 @@ fn reads_end_of(e: &RExpr, end: RangeEnd, f: FieldId) -> bool {
     match e {
         RExpr::End(e, g) => *e == end && *g == f,
         RExpr::Neg(x) => reads_end_of(x, end, f),
-        RExpr::Bin(_, a, b) => reads_end_of(a, end, f) || reads_end_of(b, end, f),
+        RExpr::Bin(_, a, b) | RExpr::Min(a, b) => {
+            reads_end_of(a, end, f) || reads_end_of(b, end, f)
+        }
         RExpr::Range(a, b) => [a, b]
             .into_iter()
             .flatten()
@@ -187,6 +189,43 @@ impl Solver<'_> {
             eval_with(&self.model, &r.lhs, windows)?,
             eval_with(&self.model, &r.rhs, windows)?,
         ))
+    }
+
+    /// `` (`vout.peak` is bounded by the clamp `t` across the rail, its `clamping_voltage`, ADR
+    /// 0146)``, for a message of a bound that reads a peak a clamp sets, so the message names the
+    /// part that gave the number. Empty when the bound reads no such peak.
+    pub(super) fn clamp_clause(&self, r: &netsmith_check::Relation) -> String {
+        let mut fields = Vec::new();
+        r.lhs.fields(&mut fields);
+        r.rhs.fields(&mut fields);
+        let mut each: Vec<String> = Vec::new();
+        for f in fields {
+            let clamps = self.model.clamps_of_peak(f);
+            if clamps.is_empty() {
+                continue;
+            }
+            let names: Vec<String> = clamps
+                .iter()
+                .map(|&c| format!("`{}`", self.model.path_of(c)))
+                .collect();
+            let (word, its) = if names.len() == 1 {
+                ("the clamp", "its")
+            } else {
+                ("the clamps", "their")
+            };
+            let line = format!(
+                "`{}` is bounded by {word} {} across the rail, {its} `clamping_voltage`",
+                self.model.path_of_field(f),
+                names.join(" and ")
+            );
+            if !each.contains(&line) {
+                each.push(line);
+            }
+        }
+        if each.is_empty() {
+            return String::new();
+        }
+        format!(" ({}, ADR 0146)", each.join("; "))
     }
 
     /// `` (with `v3.voltage` over its window 2.7V..3.36V, from its `voltage_floor`) ``, for a

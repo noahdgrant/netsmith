@@ -59,6 +59,10 @@ _Avoid_: Interrupt, abort, kill (a job is never killed; it is asked, and ends wh
 Fields that depend on each other through their equations and balances of currents while none has a value, such as the input voltage, the input current and the drop of a regulator fed through a series resistor. The build names the circle in a note and does not evaluate the checks that need it. A range stated on one of its fields starts it, and so does the range a part works in (`.vin.voltage >= 3V`, `<= 65V`) together with a value to start from (ADR 0053, proposed): the solver then grows the supply's range until the equations map it into itself and accepts it only if nothing else inside the part's range satisfies them.
 _Avoid_: Cycle, loop, algebraic loop (a loop is a feedback circuit, not a set of values)
 
+**Clamp**:
+A part across a rail that holds the rail's transients to a voltage: a part with a `bridge` and a `#[role(clamping_voltage)]` member, `Tvs` and `TvsBidirectional` in the library. It bounds the `.peak` of the rail it is across to the lower of the peak that comes in and its `.clamping_voltage` (ADR 0146). A diode across no rail is no clamp.
+_Avoid_: Crowbar (a crowbar shorts the rail and is another circuit), suppressor (for the role)
+
 **Closed-form check**:
 A relation written in the std library that gives a number from a formula (no time stepping), such as the ripple of a buck stage's output voltage, and that the solver judges in the worst case of the ranges it reads, like any other relation (`docs/research/closed-form-checks.md`; the owner's option A, 2026-11-09). It states what it assumes and when it is wrong or optimistic in the doc comment of the member. Not a simulation: it models no startup, load step or waveform, which a circuit simulator on demand would (issue #306).
 _Avoid_: Simulation, transient analysis, estimate

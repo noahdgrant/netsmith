@@ -13,6 +13,10 @@ Every change below that makes source an error was a pull request whose title has
 
 ## Unreleased
 
+### Errors in the source, the files beside it and the command line
+
+- **A clamp across a rail bounds the rail's `.peak` (issue #1737, ADR 0146).** A `Tvs` or `TvsBidirectional` across a rail whose `.peak` the board left unstated gave the rail no peak, so a fuse in a chain from it, a regulator's `.vin.peak <= .vin_abs_max` and a capacitor rated for `.vin.peak` were not evaluated. The rail's peak is now the lower of the peak that comes in along a `~>` chain and the clamp's `.clamping_voltage`, and what reads it is checked: `` fuse.supply_peak must always be at most fuse.rated_voltage, but 24.4V is not always below 6V (`fuse.supply_peak` is bounded by the clamp `tvs` across the rail, its `clamping_voltage`, ADR 0146) ``. Choose a part rated for the clamp (`.fuse: Fuse { .rated_current &= 3A }` in place of `.rated_current &= 1A`, which only a 6 V fuse fits), or state the rail's peak when you know it is lower (`.input.peak &= 16V`). The line `.vout.peak == .clamp.clamping_voltage` still holds and may be deleted. `netsmith project lock --check` may name a TVS diode or fuse the solver now picks differently; take it with `netsmith project lock --update`.
+
 ## 0.10.0: changes since 0.9.0
 
 ### A pick lock written by 0.9.0 is not current until `project lock --update` (issue #1653, #1664; issue #1683, #1697)

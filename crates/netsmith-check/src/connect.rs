@@ -799,6 +799,7 @@ impl Checker<'_> {
         self.check_isolated_grounds();
         self.balance_currents();
         self.derive_bias();
+        self.derive_clamped_peaks();
         self.derive_chain_values();
         self.chain_voltage_law();
         self.equate_bus_values();
@@ -1051,40 +1052,16 @@ impl Checker<'_> {
                 Some((id, bias, a, b, false))
             })
             .collect();
-        let rails: Vec<_> = self
-            .model
-            .instances()
-            .filter_map(|(id, _)| Some((id, self.model.rail_of(id)?)))
-            .collect();
+        let rails = self.rails();
         for (part, field, a, b, signed) in parts {
-            let (na, nb) = (self.find(a.0), self.find(b.0));
-            if na == nb {
-                continue;
-            }
-            let scope = self.model.instance(part).parent;
-            // Whether the rail is of a part or module the scope holds (the scope's own come
-            // first), the rail's path, its voltage, and whether the first terminal is on its
-            // `neg`.
-            let mut across: Vec<(bool, String, _, bool)> = Vec::new();
-            for &(rail, (voltage, pos, neg)) in &rails {
-                let Some(owner) = self.model.owner_of(rail) else {
-                    continue;
-                };
-                if Some(owner) != scope && self.model.instance(owner).parent != scope {
-                    continue;
-                }
-                let held = Some(owner) != scope;
-                let (np, nn) = (self.find(pos.0), self.find(neg.0));
-                if (np, nn) == (na, nb) {
-                    across.push((held, self.model.path_of(rail), voltage, false));
-                } else if (np, nn) == (nb, na) {
-                    across.push((held, self.model.path_of(rail), voltage, true));
-                }
-            }
-            across.sort_by(|x, y| (x.0, &x.1).cmp(&(y.0, &y.1)));
-            let Some(&(_, _, voltage, flipped)) = across.first() else {
+            let Some((rail, flipped)) = self.rail_across(part, a, b, &rails) else {
                 continue;
             };
+            let voltage = rails
+                .iter()
+                .find(|(r, _)| *r == rail)
+                .map(|&(_, (voltage, _, _))| voltage)
+                .expect("the rail is one of the rails");
             // Point at the statement that gave the value, if the design gave one: that is
             // where a contradiction is.
             let (source, span) = match self.model.field(field).narrowed_at.last() {
@@ -1107,6 +1084,194 @@ impl Checker<'_> {
                 own: false,
             });
         }
+    }
+
+    /// Every rail, with its `voltage`, `pos` and `neg`.
+    fn rails(&self) -> Vec<(InstId, (FieldId, InstId, InstId))> {
+        self.model
+            .instances()
+            .filter_map(|(id, _)| Some((id, self.model.rail_of(id)?)))
+            .collect()
+    }
+
+    /// The rail a part with the terminals `a` and `b` sits across: one of `rails` whose `pos`
+    /// and `neg` are on the two terminals' nets, either way round, among those the part's
+    /// scope can see. The rails the scope declares itself come first, then the first by path
+    /// stands, which keeps the choice independent of statement order. The rail, and whether
+    /// `a` is on its `neg`.
+    fn rail_across(
+        &mut self,
+        part: InstId,
+        a: InstId,
+        b: InstId,
+        rails: &[(InstId, (FieldId, InstId, InstId))],
+    ) -> Option<(InstId, bool)> {
+        let (na, nb) = (self.find(a.0), self.find(b.0));
+        if na == nb {
+            return None;
+        }
+        let scope = self.model.instance(part).parent;
+        // Whether the rail is of a part or module the scope holds (the scope's own come
+        // first), the rail's path, the rail, and whether the first terminal is on its `neg`.
+        let mut across: Vec<(bool, String, InstId, bool)> = Vec::new();
+        for &(rail, (_, pos, neg)) in rails {
+            let Some(owner) = self.model.owner_of(rail) else {
+                continue;
+            };
+            if Some(owner) != scope && self.model.instance(owner).parent != scope {
+                continue;
+            }
+            let held = Some(owner) != scope;
+            let (np, nn) = (self.find(pos.0), self.find(neg.0));
+            if (np, nn) == (na, nb) {
+                across.push((held, self.model.path_of(rail), rail, false));
+            } else if (np, nn) == (nb, na) {
+                across.push((held, self.model.path_of(rail), rail, true));
+            }
+        }
+        across.sort_by(|x, y| (x.0, &x.1).cmp(&(y.0, &y.1)));
+        across.first().map(|&(_, _, rail, flipped)| (rail, flipped))
+    }
+
+    /// A clamp across a rail bounds the rail's `peak` (ADR 0146). A clamp is a part with a
+    /// `bridge` and a `#[role(clamping_voltage)]` member (`Tvs`, `TvsBidirectional`); it is
+    /// across the rail whose `pos` and `neg` are on its two terminals, found as for a bias.
+    /// The rail's `peak` is the lower of the peak that comes into the rail and each clamp's
+    /// clamping voltage, as one relation `rail.peak == min(incoming, clamp.clamping_voltage)`
+    /// (`RExpr::Min`); with nothing coming in, the clamp alone sets it.
+    ///
+    /// The incoming peak is that of the rail a `~>` chain that ends on the rail's `pos` starts
+    /// on (`vin.pos ~> .fuse ~> .diode ~> .vout.pos`), found as for a fuse's `supply_peak`
+    /// (ADR 0086), when that rail's peak is given (the design states it, or a clamp bounds
+    /// it). Two or more such rails with peaks that `~` has not made one leave the clamp alone,
+    /// which is above the true peak and so safe.
+    ///
+    /// A peak the design gives the rail, or a rail `~` joins to it (an `&=`, an equation
+    /// against numbers, or any `==` statement that names it), is the design's and is left as
+    /// it is, as a stated voltage is (ADR 0076). The peaks the clamp bounds are recorded with
+    /// it (`Model::clamped_peaks`), so a check that fails on one names the clamp.
+    fn derive_clamped_peaks(&mut self) {
+        let rails = self.rails();
+        let mut clamps: Vec<(InstId, InstId, FieldId)> = Vec::new();
+        let parts: Vec<InstId> = self.model.instances().map(|(id, _)| id).collect();
+        for part in parts {
+            let Some(clamping) = self.model.clamping_voltage_of(part) else {
+                continue;
+            };
+            let Some((a, b)) = self.model.instance(part).bridge else {
+                continue;
+            };
+            if let Some((rail, _)) = self.rail_across(part, a, b, &rails)
+                && self.model.peak_of(rail).is_some()
+            {
+                clamps.push((rail, part, clamping));
+            }
+        }
+        clamps.sort_by_key(|&(rail, part, _)| (self.model.path_of(rail), self.model.path_of(part)));
+        let groups: Vec<(InstId, Vec<FieldId>)> = {
+            let mut seen: Vec<InstId> = Vec::new();
+            clamps
+                .iter()
+                .filter_map(|&(rail, _, _)| {
+                    if seen.contains(&rail) {
+                        return None;
+                    }
+                    seen.push(rail);
+                    let peak = self.model.peak_of(rail)?;
+                    Some((rail, self.peak_group(peak)))
+                })
+                .collect()
+        };
+        let clamped: HashSet<FieldId> = groups.iter().flat_map(|(_, g)| g.clone()).collect();
+        let peak_rails: Vec<(InstId, InstId)> = rails
+            .iter()
+            .filter(|(r, _)| self.model.peak_of(*r).is_some())
+            .map(|&(r, (_, pos, _))| (r, pos))
+            .collect();
+        for (rail, group) in groups {
+            if group.iter().any(|&f| self.gives_peak(f)) {
+                continue;
+            }
+            let peak = group[0];
+            let pos = self.model.rail_of(rail).expect("a rail").1;
+            let at = self.find(pos.0);
+            // The peaks that come in: one for each set of rails `~` has joined.
+            let mut incoming: Vec<Vec<FieldId>> = Vec::new();
+            for chain in self.model.chains.clone() {
+                if self.find(chain.end.0) != at {
+                    continue;
+                }
+                let Some(up) = self.chain_rail(&chain, &peak_rails) else {
+                    continue;
+                };
+                let Some(up_peak) = self.model.peak_of(up) else {
+                    continue;
+                };
+                if group.contains(&up_peak) || incoming.iter().any(|g| g.contains(&up_peak)) {
+                    continue;
+                }
+                incoming.push(self.peak_group(up_peak));
+            }
+            let incoming = match incoming.as_slice() {
+                [one]
+                    if one
+                        .iter()
+                        .any(|&f| clamped.contains(&f) || self.gives_peak(f)) =>
+                {
+                    Some(RExpr::Field(one[0]))
+                }
+                _ => None,
+            };
+            let mine: Vec<(InstId, FieldId)> = clamps
+                .iter()
+                .filter(|(r, _, _)| *r == rail)
+                .map(|&(_, part, clamping)| (part, clamping))
+                .collect();
+            let mut value = incoming;
+            for &(_, clamping) in &mine {
+                value = Some(match value {
+                    None => RExpr::Field(clamping),
+                    Some(v) => RExpr::Min(Box::new(v), Box::new(RExpr::Field(clamping))),
+                });
+            }
+            let Some(value) = value else { continue };
+            let at = self.model.instance(mine[0].0).at();
+            self.derived(peak, value, at);
+            for &f in &group {
+                for &(part, _) in &mine {
+                    self.model.clamped_peaks.push((f, part));
+                }
+            }
+        }
+    }
+
+    /// `peak` and every field `~` has joined to it, directly or through others, `peak` first.
+    fn peak_group(&self, peak: FieldId) -> Vec<FieldId> {
+        let mut group = vec![peak];
+        let mut i = 0;
+        while i < group.len() {
+            let f = group[i];
+            for &(a, b) in &self.model.equalities {
+                for (x, y) in [(a, b), (b, a)] {
+                    if x == f && !group.contains(&y) {
+                        group.push(y);
+                    }
+                }
+            }
+            i += 1;
+        }
+        group
+    }
+
+    /// Whether the design gives a rail's `peak` a value: a statement narrows it or bounds it
+    /// against numbers (`board_states`), or an `==` statement names it on one side.
+    fn gives_peak(&self, peak: FieldId) -> bool {
+        self.board_states(peak)
+            || self.model.relations.iter().any(|r| {
+                r.op == CmpOp::EqEq
+                    && r.written.is_some()
+                    && (r.lhs == RExpr::Field(peak) || r.rhs == RExpr::Field(peak))
+            })
     }
 
     /// Give the parts of each `~>` chain the values of the chain: the `peak` of the rail the
@@ -1158,6 +1323,10 @@ impl Checker<'_> {
             for &part in &chain.parts {
                 if let (Some(field), Some(peak)) = (self.model.supply_peak_of(part), peak) {
                     self.relate_chain_value(part, field, peak);
+                    // A peak a clamp bounds reaches the part: a check on it names the clamp.
+                    for clamp in self.model.clamps_of_peak(peak) {
+                        self.model.clamped_peaks.push((field, clamp));
+                    }
                 }
                 if let Some(field) = self.model.supply_reverse_peak_of(part) {
                     if let (Some(reverse), false) = (reverse, reverse_met) {

@@ -57,7 +57,7 @@ The most current one load draws at an instant, transients included: the `.peak_c
 _Avoid_: Inrush current (the inrush is one cause; the peak is the number), surge current
 
 **Peak voltage**:
-The highest voltage a rail reaches, transients included: the `.peak` of a `Rail`, where `.voltage` is the steady range. A part that clamps a transient (a TVS diode) states it for the rail behind it, joined rails share it, and the parts on the rail are rated for it. A peak below the rail's steady voltage is refused as a mistake (where a stage checks the ratings, as `BuckStage` does).
+The highest voltage a rail reaches, transients included: the `.peak` of a `Rail`, where `.voltage` is the steady range. A _Clamp_ across the rail (a TVS diode) bounds it to the lower of the peak that comes in and its clamping voltage (ADR 0146), joined rails share it, and the parts on the rail are rated for it. A peak below the rail's steady voltage is refused as a mistake (where a stage checks the ratings, as `BuckStage` does).
 _Avoid_: Surge voltage, transient voltage (the transient is the event; the peak is the number)
 
 **Peripheral**:
