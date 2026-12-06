@@ -6,8 +6,7 @@ use netsmith_fabricate::net_quality::{
 };
 use netsmith_pcb::{Board, BoardPour, CopperLayer, Pt, Rect, Track, Via};
 
-#[path = "../../netsmith-placer/tests/common/mod.rs"]
-pub(crate) mod placer_common;
+use crate::router_quality::placer_common;
 
 /// The four-layer example's board with no parts and no copper, 20 by 12 mm, its ground poured
 /// on both outer layers and stitched every `pitch` mm.
