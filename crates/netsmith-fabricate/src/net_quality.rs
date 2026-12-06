@@ -39,6 +39,10 @@
 //! the errors of the design rules check; [`Compared`] reads the rows of two states and says
 //! each one's change.
 //!
+//! With [`Quality::with_stitching`] it holds the stitching clusters ([`StitchingClusters`],
+//! issue #1738): stitching vias of a poured net that bunch together, over-built where a pour's
+//! `stitch_pitch` needs one via per pitch.
+//!
 //! The limits of `--gate` are [`Counts::LIMITS`] unless a `--max-<kind>` flag gives another: 0
 //! of each, the zero-defect check, and the report states the limits it was judged by.
 
@@ -126,6 +130,121 @@ pub struct Quality {
     /// [`Quality::with_routing`] gives them. In the JSON its keys stand beside `totals`.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub routing: Option<Routing>,
+    /// The stitching vias that bunch together (issue #1738): `None` until
+    /// [`Quality::with_stitching`] measures them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stitching_clusters: Option<StitchingClusters>,
+}
+
+/// How near, centre to centre in mm, two stitching vias are to be in one stitching cluster,
+/// unless `board nets --stitching-radius` gives another.
+pub const STITCHING_RADIUS: f64 = 1.3;
+
+/// How many stitching vias a stitching cluster has at least, unless `board nets
+/// --stitching-min-vias` gives another.
+pub const STITCHING_MIN_VIAS: usize = 4;
+
+/// The stitching clusters of a board (issue #1738). A stitching via is a through via of a net
+/// that a zone, a pour or a plane pours, inside no pad and with no track of its net ending on
+/// it: a via that only joins the net's copper across layers. Those of one net within `radius`
+/// of each other, centre to centre, or through others that are (single linkage), are a group;
+/// a group of at least `min_vias` is a cluster. A pour's stitching grid at its `stitch_pitch`
+/// puts its vias a pitch apart, so a cluster is copper over what the pitch needs.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StitchingClusters {
+    /// The distance and the least size it was measured by.
+    pub radius: f64,
+    pub min_vias: usize,
+    /// How many clusters, and the stitching vias in them.
+    pub clusters: usize,
+    pub vias: usize,
+    /// Each cluster, the largest first, then by net and place.
+    pub groups: Vec<StitchingCluster>,
+}
+
+/// One stitching cluster: its net, its vias and the centre of their places.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StitchingCluster {
+    pub net: String,
+    pub vias: usize,
+    pub at: [f64; 2],
+}
+
+impl StitchingClusters {
+    /// The stitching clusters of `board` as it stands, by `radius` (mm) and `min_vias`.
+    pub fn of_board(board: &Board, radius: f64, min_vias: usize) -> StitchingClusters {
+        let poured = poured_nets(board);
+        let in_pad = |at: Pt| {
+            board.parts.iter().any(|part| {
+                part.footprint.pads.iter().any(|pad| {
+                    part.pad_bounds(pad)
+                        .contains(&netsmith_pcb::Rect::new(at, at))
+                })
+            })
+        };
+        let mut by: BTreeMap<&str, Vec<Pt>> = BTreeMap::new();
+        for v in &board.vias {
+            if v.net.is_empty() || !poured.contains(v.net.as_str()) || v.span.is_some() {
+                continue;
+            }
+            let ends = board.tracks.iter().any(|t| {
+                t.net == v.net && (t.from.distance(v.at) < NEAR || t.to.distance(v.at) < NEAR)
+            });
+            if !ends && !in_pad(v.at) {
+                by.entry(&v.net).or_default().push(v.at);
+            }
+        }
+        let mut groups = Vec::new();
+        for (net, list) in &by {
+            for group in near_groups(list, radius) {
+                if group.len() < min_vias.max(1) {
+                    continue;
+                }
+                let n = group.len() as f64;
+                let (x, y) = group
+                    .iter()
+                    .fold((0.0, 0.0), |(x, y), &i| (x + list[i].x, y + list[i].y));
+                groups.push(StitchingCluster {
+                    net: net.to_string(),
+                    vias: group.len(),
+                    at: [x / n, y / n],
+                });
+            }
+        }
+        groups.sort_by(|a, b| {
+            b.vias
+                .cmp(&a.vias)
+                .then_with(|| a.net.cmp(&b.net))
+                .then_with(|| a.at[0].total_cmp(&b.at[0]))
+                .then_with(|| a.at[1].total_cmp(&b.at[1]))
+        });
+        StitchingClusters {
+            radius,
+            min_vias,
+            clusters: groups.len(),
+            vias: groups.iter().map(|g| g.vias).sum(),
+            groups,
+        }
+    }
+
+    /// The clusters as text for a person: a line of the counts, then one for each cluster, its
+    /// place moved by `moved`, `(dx, dy)` in mm, from the board's frame (`--frame`).
+    pub fn text(&self, moved: (f64, f64)) -> String {
+        let mut out = format!(
+            "stitching clusters: {} cluster(s) of {} or more stitching via(s) within {} mm of each other, {} via(s) in them\n",
+            self.clusters, self.min_vias, self.radius, self.vias
+        );
+        for g in &self.groups {
+            out.push_str(&format!(
+                "  {}: {} via(s) round ({:.3}, {:.3})\n",
+                g.net,
+                g.vias,
+                g.at[0] + moved.0,
+                g.at[1] + moved.1
+            ));
+        }
+        out
+    }
 }
 
 /// The counts of a board's copper that [`Quality`]'s totals and [`Objective`] do not hold, for
@@ -196,8 +315,8 @@ pub struct Row {
 
 /// The rows, in the order they are printed: the objective's length, the totals' short tracks,
 /// the objective's layer changes, the totals' via pairs, the objective's vias, then
-/// [`Routing`]'s.
-pub const ROWS: [Row; 9] = [
+/// [`Routing`]'s, then the stitching clusters'.
+pub const ROWS: [Row; 10] = [
     Row {
         key: "length",
         words: "signal length (mm)",
@@ -242,6 +361,11 @@ pub const ROWS: [Row; 9] = [
         key: "findings",
         words: "design rules errors",
         path: &["findings"],
+    },
+    Row {
+        key: "stitching_clusters",
+        words: "stitching clusters",
+        path: &["stitching_clusters", "clusters"],
     },
 ];
 
@@ -643,7 +767,28 @@ impl Quality {
             objective: None,
             power: PowerNet::of_board(board),
             routing: None,
+            stitching_clusters: None,
         }
+    }
+
+    /// The quality with the stitching clusters of `board` by `radius` (mm) and `min_vias`
+    /// (issue #1738).
+    pub fn with_stitching(self, board: &Board, radius: f64, min_vias: usize) -> Quality {
+        Quality {
+            stitching_clusters: Some(StitchingClusters::of_board(board, radius, min_vias)),
+            ..self
+        }
+    }
+
+    /// The stitching clusters when they are more than `limit`, as a kind over its limit
+    /// (`stitching_clusters`, the limit of `--max-stitching-clusters`).
+    pub fn stitching_over(&self, limit: usize) -> Option<Over> {
+        let count = self.stitching_clusters.as_ref()?.clusters;
+        (count > limit).then_some(Over {
+            kind: "stitching_clusters",
+            count,
+            limit,
+        })
     }
 
     /// The quality with the rest of the rows of a routing round (issue #1629).
@@ -676,12 +821,21 @@ impl Quality {
     /// The section as text for a person: a line of the totals, then a line for each net with
     /// a defect, the worst first.
     pub fn text(&self) -> String {
+        self.text_moved((0.0, 0.0))
+    }
+
+    /// [`Quality::text`] with the places of the stitching clusters moved by `moved`, `(dx, dy)`
+    /// in mm, from the board's frame (`--frame`).
+    pub fn text_moved(&self, moved: (f64, f64)) -> String {
         let mut out = format!("quality: {}\n", self.totals.words());
         if let Some(o) = &self.objective {
             out.push_str(&o.text());
         }
         if let Some(r) = &self.routing {
             out.push_str(&r.text());
+        }
+        if let Some(c) = &self.stitching_clusters {
+            out.push_str(&c.text(moved));
         }
         for p in &self.power {
             out.push_str(&p.text());
@@ -791,6 +945,33 @@ fn via_groups(list: &[(Pt, f64)], gap: f64) -> Vec<Vec<usize>> {
     groups
 }
 
+/// The points `list` in groups: within `radius` of each other, centre to centre, or through
+/// others that are (single linkage). Each group is its points' indices into `list`.
+fn near_groups(list: &[Pt], radius: f64) -> Vec<Vec<usize>> {
+    let mut seen = vec![false; list.len()];
+    let mut groups = Vec::new();
+    for start in 0..list.len() {
+        if seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        let mut group = vec![start];
+        let mut k = 0;
+        while k < group.len() {
+            let at = list[group[k]];
+            for (j, seen) in seen.iter_mut().enumerate() {
+                if !*seen && at.distance(list[j]) <= radius + 1e-9 {
+                    *seen = true;
+                    group.push(j);
+                }
+            }
+            k += 1;
+        }
+        groups.push(group);
+    }
+    groups
+}
+
 /// How many pairs of the vias `list` (of one net, each its centre and diameter) stand side by
 /// side, their copper no more than `gap` apart, each via taken once, the nearest first; the
 /// vias of a group side by side (through others that are) of no more than `needs` vias, what
@@ -877,6 +1058,25 @@ mod tests {
     }
 
     #[test]
+    fn points_within_the_radius_through_others_are_one_group() {
+        let p = |x: f64, y: f64| Pt::new(x, y);
+        // A chain 1 mm apart is one group at 1.3 mm; a point 2 mm on is its own.
+        let list = [
+            p(0.0, 0.0),
+            p(1.0, 0.0),
+            p(2.0, 0.0),
+            p(2.0, 1.0),
+            p(4.0, 1.0),
+        ];
+        assert_eq!(near_groups(&list, 1.3), [vec![0, 1, 2, 3], vec![4]]);
+        // A grid at 2 mm is all alone.
+        let grid: Vec<Pt> = (0..9)
+            .map(|i| p(2.0 * (i % 3) as f64, 2.0 * (i / 3) as f64))
+            .collect();
+        assert!(near_groups(&grid, 1.3).iter().all(|g| g.len() == 1));
+    }
+
+    #[test]
     fn the_gate_names_each_kind_over_its_limit() {
         let q = Quality {
             totals: Counts {
@@ -888,6 +1088,7 @@ mod tests {
             objective: None,
             power: Vec::new(),
             routing: None,
+            stitching_clusters: None,
         };
         let over = q.over(&Counts::LIMITS);
         assert_eq!(
