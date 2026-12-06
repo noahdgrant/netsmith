@@ -927,7 +927,7 @@ fn board_nets_compares_a_tidied_routes_file_with_the_one_before_and_gates_on_a_w
     let run = nets(&["--compare", "before.routes.toml", "--format", "json"]);
     let json: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap();
     let rows = json["compare"]["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 9, "{json}");
+    assert_eq!(rows.len(), 10, "{json}");
     let tracks = rows.iter().find(|r| r["row"] == "tracks").unwrap();
     assert_eq!(tracks["before"], 4.0, "{json}");
     assert_eq!(tracks["worse"], true, "{json}");
