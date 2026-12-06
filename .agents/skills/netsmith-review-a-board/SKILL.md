@@ -24,7 +24,7 @@ The review is done when every defect row has a number, every area has been walke
 
 The thresholds are starting points, not rules: a person may change them, and none is a netsmith limit except where the row says so. Say the number and let the person judge.
 
-The `quality` section of `board nets` counts its defects over the nets no zone, pour or plane pours (`board drc` notes the totals as `routing quality:`). A poured net, ground most often, is not in it: measure its vias from `routes show` and `view pcb --stitching`.
+The `quality` section of `board nets` counts its defects over the nets no zone, pour or plane pours (`board drc` notes the totals as `routing quality:`). A poured net, ground most often, is not in it, apart from its stitching clusters: measure its other vias from `routes show` and `view pcb --stitching`.
 
 | Defect | Measure | Usual fix |
 |---|---|---|
@@ -35,7 +35,7 @@ The `quality` section of `board nets` counts its defects over the nets no zone, 
 | **Nudge or unneeded copper**: a track from a pad's or via's centre to a point still inside it, a dead stub, a dangling via, a track over another of its net | `unneeded` of the net in `quality`; `routes tidy --dry-run` lists what it would remove | `routes tidy`; end a track on the centre of the pad |
 | **Short tracks**: a stair-step of tiny segments | `short` of the net in `quality` (straight tracks shorter than two of their widths) | `routes tidy` |
 | **Vias side by side**: two vias of one net, each with its own track | `via_pairs` of the net in `quality`; a group no larger than the net's current needs is left out. The `power` lines say each power net's via groups against the vias its current needs | one track to the group, or one via |
-| **Stitching blob**: many touching ground vias in one spot of open pour | a row for groups of stitching vias in `board nets`' quality section, once present; until then, from `routes show` and `view pcb --stitching`: the vias of the poured net with no track on them, grouped by distance (touching, about 1.3 mm apart), and the groups of 4 or more counted. The pour states the most space between stitching vias (`.stitch_pitch`), so one via per pitch meets it | one via per pitch; check the pour with `board fill` |
+| **Stitching blob**: many touching ground vias in one spot of open pour | `stitching clusters:` in `board nets`' quality section (`quality.stitching_clusters` in its JSON): the poured net's vias with no track ending on them, grouped by distance (`--stitching-radius`, 1.3 mm by default), and the groups of `--stitching-min-vias` (4) or more counted, each with its centre. The pour states the most space between stitching vias (`.stitch_pitch`), so one via per pitch meets it | one via per pitch; check the pour with `board fill` |
 | **Via count** | `vias` of each net and of the `objective`, split into the poured net's stitching, power and signal | the rows above; stitching is usually the largest share |
 | **Open or walled-in pad** | `board drc` `unconnected_items`; `layout check` `walled_in`; `board fill` for unjoined and starved pads | `routes join-pad`, or room |
 
