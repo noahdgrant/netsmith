@@ -365,7 +365,7 @@ fn init_keeps_a_guide_a_skill_and_a_claude_directory_that_exist() {
     assert_eq!(read(&root, ".claude/skills/other/SKILL.md"), "other\n");
     assert!(
         said.contains("kept docs/netsmith/LANGUAGE.md")
-            && said.contains("created 11 skills")
+            && said.contains("created 12 skills")
             && said.contains("kept .claude/skills"),
         "{said}"
     );
