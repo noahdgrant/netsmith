@@ -1,10 +1,10 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A clamp across a rail bounds that rail's peak
 
-Issue #1737. The owner chose the rule on the issue: a clamp across a rail bounds the rail's `.peak` by its clamping voltage, the lower of the incoming peak and the clamping voltage, and the clamping voltage alone when nothing gives a peak. The three readings below that make the rule exact (the role, what comes in, a stated peak) are this record's and wait for the owner. Meets the second test: a rail gets a value because a part sits across it, which neither the rail nor the part's code shows. It also rejects an obvious alternative, the hand-written line.
+Issue #1737. The owner chose the rule on the issue: a clamp across a rail bounds the rail's `.peak` by its clamping voltage, the lower of the incoming peak and the clamping voltage, and the clamping voltage alone when nothing gives a peak. The owner also accepted the readings below that make the rule exact (the role, what comes in, a stated peak, two feeding rails). Meets the second test: a rail gets a value because a part sits across it, which neither the rail nor the part's code shows. It also rejects an obvious alternative, the hand-written line.
 
 **Decision.** A clamp is a part with a `bridge` and a member with `#[role(clamping_voltage)]` (ADR 0125): `Tvs` and `TvsBidirectional` in `std/parts/diode.nsm`, and any project part that marks its member. It is across the rail whose `pos` and `neg` are on its two terminals, either way round, among the rails its scope can see, as a part's `.bias` is found (ADR 0013, `Checker::rail_across`). The checker gives that rail one relation, `rail.peak == min(incoming, clamp.clamping_voltage)`, or `rail.peak == clamp.clamping_voltage` when nothing comes in (`Checker::derive_clamped_peaks`, `crates/netsmith-check/src/connect.rs`). Two clamps across one rail nest: `min(min(incoming, a), b)`. The lower of two values is a new model expression, `RExpr::Min`, which only the checker writes; the source has no spelling for it. The solver works it out over ranges, from the lower of the two low ends to the lower of the two high ends, and narrows neither side through it.
 
