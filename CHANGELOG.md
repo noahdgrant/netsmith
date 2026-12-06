@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.11.0](https://github.com/noahdgrant/netsmith/compare/v0.10.0...v0.11.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* **solver:** a clamp across a rail bounds that rail's peak ([#1742](https://github.com/noahdgrant/netsmith/issues/1742))
+
+### Features
+
+* **cli:** board nets reports clusters of stitching vias ([#1741](https://github.com/noahdgrant/netsmith/issues/1741)) ([0588152](https://github.com/noahdgrant/netsmith/commit/0588152e2e38dd745f82968ce2dce9f2ffba913f))
+* **solver:** a clamp across a rail bounds that rail's peak ([#1742](https://github.com/noahdgrant/netsmith/issues/1742)) ([3103f4c](https://github.com/noahdgrant/netsmith/commit/3103f4cfc5a7fe33701d25333379c4269deb749d))
+
+
+### Documentation
+
+* **skill:** a skill to review a routed board ([#1740](https://github.com/noahdgrant/netsmith/issues/1740)) ([a3b02ad](https://github.com/noahdgrant/netsmith/commit/a3b02adabe85114b2dca9e6fdbf3753ecda071ea))
+
 ## [0.10.0](https://github.com/noahdgrant/netsmith/compare/v0.9.0...v0.10.0) (2026-11-25)
 
 
