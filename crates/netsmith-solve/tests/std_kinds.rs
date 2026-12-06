@@ -660,6 +660,70 @@ fn a_fuse_rated_voltage_is_compared_with_the_peak_of_its_rail() {
     clean(&board("60V", "    .fuse.rated_voltage >= .supply.peak"));
 }
 
+/// A clamp across a rail bounds the rail's `.peak` (ADR 0146), with no line of the board's: a
+/// part behind it rated below the clamping voltage is refused, and the message names the clamp.
+#[test]
+fn a_clamp_across_a_rail_sets_the_peak_that_what_is_behind_it_is_rated_for() {
+    let board = |rated: &str| {
+        on_12v(
+            "import std::parts::diode::Tvs\nimport std::parts::passive::Fuse",
+            &format!(
+                "    .load: Rail {{ .current &= 100mA..600mA\n .pos.net &= \"VF\"\n .neg.net &= \"GND\" }}\n    \
+                 .clamp: Tvs {{ .standoff_voltage &= 15V\n .clamping_voltage &= 24V }}\n    \
+                 .fuse: Fuse {{ .rated_current &= 1A\n .rated_voltage &= {rated} }}\n    \
+                 .supply.pos ~> .clamp ~> .supply.neg\n    \
+                 .supply.pos ~> .fuse ~> .load.pos\n    .supply.neg ~ .load.neg"
+            ),
+        )
+    };
+    clean(&board("32V"));
+    one(
+        &board("16V"),
+        &[
+            "fuse.supply_peak must always be at most fuse.rated_voltage",
+            "24V",
+            "16V",
+            "bounded by the clamp `clamp`",
+        ],
+    );
+}
+
+/// The peak that comes into a clamped rail along a chain is the other bound (ADR 0146): the
+/// rail's peak is the lower of the two.
+#[test]
+fn a_clamped_rail_takes_the_lower_of_the_incoming_peak_and_the_clamp() {
+    let board = |peak: &str, rated: &str| {
+        on_12v(
+            "import std::parts::diode::Tvs\nimport std::parts::passive::Fuse",
+            &format!(
+                "    .supply.peak &= {peak}\n    \
+                 .vout: Rail {{ .current &= 0A\n .pos.net &= \"VOUT\"\n .neg.net &= \"GND\" }}\n    \
+                 .load: Rail {{ .current &= 100mA..600mA\n .pos.net &= \"VF\"\n .neg.net &= \"GND\" }}\n    \
+                 .clamp: Tvs {{ .standoff_voltage &= 15V\n .clamping_voltage &= 24V }}\n    \
+                 .input_fuse: Fuse {{ .rated_current &= 1A\n .rated_voltage &= 60V }}\n    \
+                 .fuse: Fuse {{ .rated_current &= 1A\n .rated_voltage &= {rated} }}\n    \
+                 .supply.pos ~> .input_fuse ~> .vout.pos\n    \
+                 .vout.pos ~> .clamp ~> .vout.neg\n    \
+                 .vout.pos ~> .fuse ~> .load.pos\n    .supply.neg ~ .load.neg"
+            ),
+        )
+    };
+    // A 40 V surge comes in and the clamp holds the rail to 24 V.
+    clean(&board("40V", "32V"));
+    one(
+        &board("40V", "16V"),
+        &[
+            "fuse.supply_peak must always be at most fuse.rated_voltage",
+            "24V",
+            "16V",
+            "bounded by the clamp `clamp`",
+        ],
+    );
+    // What comes in is below the clamp: the rail's peak is what comes in.
+    clean(&board("18V", "20V"));
+    one(&board("18V", "16V"), &["18V", "16V"]);
+}
+
 /// A rail that states no `.peak` leaves the fuse's check open: it is listed as not evaluated
 /// and the board builds, as for any rating that waits on a value.
 #[test]

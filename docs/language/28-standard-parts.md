@@ -119,7 +119,7 @@ error: no `zener` candidate satisfies `z`: the closest of the 1 that fit, BZT52C
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
-A 12 V input with a fuse and a TVS diode. The values are the board's own, as if copied from datasheets.
+A 12 V input with a fuse and a TVS diode. The values are the board's own, as if copied from datasheets. The TVS diode across the input bounds the input's `.peak` to its clamping voltage (ADR 0146, _What a part in a chain sees of its rail_), so the fuse is rated for that, with no line of the board's:
 
 ```nsm evaluate
 import std::parts::diode::Tvs
@@ -129,7 +129,7 @@ import std::sources::Rail
 board Protected {
     .input: Rail { .voltage &= 12V +/- 5%; .pos.net &= "VIN" }
     .load: Rail { .current &= 100mA..400mA; .pos.net &= "VFUSED" }
-    .fuse: Fuse { .rated_current &= 1A }
+    .fuse: Fuse { .rated_current &= 3A }
     .tvs: Tvs { .protected_limit &= 36V }
     .input.pos ~> .fuse ~> .load.pos
     .input.pos ~> .tvs ~> .input.neg
@@ -152,9 +152,9 @@ board Standoff {
 
 ```text
 error: no `tvs` candidate satisfies `tvs`: the closest of the 10 that fit, SMAJ12A 12V TVS SMA C113957, fails because tvs.bias must always be at most tvs.standoff_voltage, but 11.4V..12.6V is not always below 12V
-    --> std/parts/diode.nsm:429:5
+    --> std/parts/diode.nsm:438:5
     |
-429 |     .bias <= .standoff_voltage
+438 |     .bias <= .standoff_voltage
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
@@ -1815,7 +1815,7 @@ Two more values reach a part through the chain (ADR 0091), both for a diode behi
 The rest is the board's, because only these values reach a part:
 
 - The voltage a diode blocks in series with a load when it is not the supply's reverse peak: a board states `.d.bias`, which is checked against `.max_reverse_voltage`. A diode in series is across no rail, so its `.bias` is unset until then, and the rating is listed as not evaluated. The reverse voltage across a reverse-polarity diode is the reverse peak plus what the rail behind it holds, and the second is the board's (`.d.max_reverse_voltage >= .input.reverse_peak + .load.peak`).
-- A `Switch`'s `.rated_voltage` and a `Tvs`'s `.protected_limit` are compared with nothing the chain gives them: the board writes `.sw.rated_voltage >= .input.peak` or `.tvs.clamping_voltage <= .reg.vin_abs_max`.
+- A `Switch`'s `.rated_voltage` and a `Tvs`'s `.protected_limit` are compared with nothing the chain gives them: the board writes `.sw.rated_voltage >= .input.peak` or `.tvs.protected_limit &= 36V`. What reads the rail's `.peak` behind a TVS diode (a regulator's `.vin.peak <= .vin_abs_max`, a fuse's `.supply_peak`) is checked against the clamp with no line, below.
 
 A rail with the peak stated and a fuse in a chain from it is checked with no further line:
 
@@ -1900,6 +1900,56 @@ error: d.supply_fault_current must always be at most d.max_forward_current, but 
     |
 168 |     .supply_fault_current <= .max_forward_current
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+```
+
+A clamp across a rail bounds the rail's `.peak` (ADR 0146). A clamp is a part with a `bridge` and a `#[role(clamping_voltage)]` member, `Tvs` and `TvsBidirectional` in the library; it is across the rail whose `pos` and `neg` are on its two terminals, wired with `~>` or with `~`, found as for a `.bias`. The rail's peak is the lower of the peak that comes into it and the clamp's `.clamping_voltage`, and the clamping voltage alone when none comes in. The peak that comes in is the `.peak` of the rail a `~>` chain that ends on the rail's `pos` starts on (`.input.pos ~> .fuse ~> .vout.pos`), when that rail states one or a clamp bounds it; where two such rails come in, the clamp alone sets it, which is never below the true peak. Two clamps across one rail each bound it. So the parts behind a clamp, and what reads the rail's peak, are checked against the clamped level with no line of the board's, and a message about such a peak names the clamp. A peak the board states for the rail (an `&=`, a bound against a number, an `==` that names it), or for a rail `~` joins to it, is the board's and stands, as a stated `.voltage` does (ADR 0076): the line `.vout.peak == .clamp.clamping_voltage` a board wrote before still holds, and is no longer needed. A diode across no rail, such as a reverse-polarity diode in series, bounds nothing.
+
+A 12 V input that reaches 40 V in a surge, a fuse, and a TVS diode across the fused rail. The fuse sees the 40 V of the input; the rail behind it is held to the TVS diode's clamping voltage, and the fuse of a branch from it is rated for that:
+
+```nsm evaluate
+import std::parts::diode::Tvs
+import std::parts::passive::Fuse
+import std::sources::Rail
+
+board Guarded {
+    .input: Rail { .voltage &= 12V +/- 5%; .peak &= 40V; .pos.net &= "VIN" }
+    .vout: Rail { .current &= 0A; .pos.net &= "VOUT" }
+    .branch: Rail { .current &= 100mA..400mA; .pos.net &= "VBRANCH" }
+    .input_fuse: Fuse {}
+    .clamp: Tvs { .protected_limit &= 36V }
+    .branch_fuse: Fuse { .rated_current &= 3A }
+    .input.pos ~> .input_fuse ~> .vout.pos
+    .vout.pos ~> .clamp ~> .vout.neg
+    .vout.pos ~> .branch_fuse ~> .branch.pos
+}
+```
+
+With the TVS diode held to the SMAJ15A (24.4 V), a part behind it that is rated below its clamping voltage is refused, and the message names the clamp:
+
+```nsm fails
+import std::parts::diode::Tvs
+import std::parts::passive::Fuse
+import std::sources::Rail
+
+board Underrated {
+    .input: Rail { .voltage &= 12V +/- 5%; .peak &= 40V; .pos.net &= "VIN" }
+    .vout: Rail { .current &= 0A; .pos.net &= "VOUT" }
+    .branch: Rail { .current &= 100mA..400mA; .pos.net &= "VBRANCH" }
+    .input_fuse: Fuse {}
+    .clamp: Tvs { .standoff_voltage &= 15V; .package &= "SMA"; .protected_limit &= 36V }
+    .branch_fuse: Fuse { .rated_current &= 1A }
+    .input.pos ~> .input_fuse ~> .vout.pos
+    .vout.pos ~> .clamp ~> .vout.neg
+    .vout.pos ~> .branch_fuse ~> .branch.pos
+}
+```
+
+```text
+error: no `tvs` candidate satisfies `clamp`: the closest of the 1 that fit, SMAJ15A 15V TVS SMA C113958, fails because branch_fuse.supply_peak must always be at most branch_fuse.rated_voltage, but 24.4V is not always below 6V (`branch_fuse.supply_peak` is bounded by the clamp `clamp` across the rail, its `clamping_voltage`, ADR 0146)
+    --> std/parts/passive.nsm:502:5
+    |
+502 |     .supply_peak <= .rated_voltage
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
 `Crystal` has `.frequency` (state it with its tolerance, `16MHz +/- 20ppm`) and `.load_capacitance`, and no relation: the two load capacitors are the design's. Pins `.a` and `.b` are the two terminals in every package; the four-pad 3225 package (3.2 x 2.5 mm) also has `.case`, its two case pads (2 and 4, which the makers' drawings call GND), which a board may join to ground or leave open like any passive pin, and a board that joins `.case` of a crystal in a two-pad package is refused because the pin is not there. A provider of `Crystal` gives `.case` a row. `FerriteBead` has `.impedance` at `.impedance_frequency`.
@@ -2513,7 +2563,7 @@ What it does not model, and leaves as it was: a logic pin that does not state it
 
 **What it writes.** A field of a modelled part that nothing states takes the range the circuit gives it. A range that a statement gave a field is a budget (ADR 0038): the circuit has to fit inside it, and when it needs more the error says what it needs and the states that give it. A value the solver worked out from a balance is narrowed to what both say, and when the two share no value (for a current) the design contradicts itself: an error names the field, both ranges and the states that give the analysis's nearest end (ADR 0076, amendment 15), and the field keeps the balance's number. The ranges are widened by a billionth, and by a picoampere or a nanovolt, so that a rounding does not take a value out of the range it is in.
 
-**A chain carries the voltage** (ADR 0076, amendment 5). The network of the parts in a `~>` chain is solved with the supply behind it, so a rail on a node of it has the voltage the chain leaves there: the supply's, less what each part in series drops at the current that it carries, which the loads behind it set. The pass writes that range into the rail's `.voltage` where nothing states it (a rail joined to it with `~` takes it with it), as it writes a part's `.current`: the board does not restate it with `.vout.voltage == .vin.voltage - .fuse.drop - .diode.drop`, which would list the parts of the chain a second time and go stale when one changes. A relation that reads the voltage is judged with it. A voltage that a statement gave the rail (or any rail joined to it by `~`) is the design's, and is left as it is, not narrowed: a window the board states is a claim about the rail, and it is checked (ADR 0076, amendment 17; next to the fuse's budget below): the range it states has to enclose the range the circuit gives the node, and one that does not is an error. A window that encloses it is kept as it is, so a start window above the real range stays valid. Not checked are a rail past a regulator's output (the part holds that node, and a rail past an inductor sits a little below the window the board states for it), a node a supply holds, and a network the analysis does not solve. The chain carries the voltage and not the `peak`: a transient is not a DC quantity, and `.vout.peak` is still stated (a `Tvs`'s `.clamping_voltage` on the rail it clamps, say), as ADR 0086 has a fuse take the rail's peak from the chain's start.
+**A chain carries the voltage** (ADR 0076, amendment 5). The network of the parts in a `~>` chain is solved with the supply behind it, so a rail on a node of it has the voltage the chain leaves there: the supply's, less what each part in series drops at the current that it carries, which the loads behind it set. The pass writes that range into the rail's `.voltage` where nothing states it (a rail joined to it with `~` takes it with it), as it writes a part's `.current`: the board does not restate it with `.vout.voltage == .vin.voltage - .fuse.drop - .diode.drop`, which would list the parts of the chain a second time and go stale when one changes. A relation that reads the voltage is judged with it. A voltage that a statement gave the rail (or any rail joined to it by `~`) is the design's, and is left as it is, not narrowed: a window the board states is a claim about the rail, and it is checked (ADR 0076, amendment 17; next to the fuse's budget below): the range it states has to enclose the range the circuit gives the node, and one that does not is an error. A window that encloses it is kept as it is, so a start window above the real range stays valid. Not checked are a rail past a regulator's output (the part holds that node, and a rail past an inductor sits a little below the window the board states for it), a node a supply holds, and a network the analysis does not solve. The chain carries the voltage and not the `peak`: a transient is not a DC quantity, and `.vout.peak` is stated, or given by a clamp across the rail (ADR 0146, _What a part in a chain sees of its rail_), as ADR 0086 has a fuse take the rail's peak from the chain's start.
 
 The chain below is invented: a vehicle's 4.75 V to 5.25 V supply (as a `Plug` gives it), a link of 0.1 ohm and a diode that drops 0.3 V to 0.5 V, in series, with a load of 0.1 A to 0.3 A at the end. The module `Protection` does not say what its output is, and the board asks for 4.5 V at least. The circuit leaves the output at 4.22 V to 4.94 V (4.75 V less 0.03 V less 0.5 V at the least), so the check fails with the voltage the chain carries:
 

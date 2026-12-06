@@ -331,6 +331,12 @@ generic Zener {
 /// maximum of what is behind the diode as `.protected_limit` (a voltage, from that part's
 /// datasheet), and then the clamping voltage is checked against it.
 ///
+/// Across a rail, the diode bounds the rail's `.peak` (ADR 0146). The checker makes the
+/// rail's peak the lower of the peak that comes into the rail (that of the rail a `~>` chain
+/// ending on its `pos` starts on) and `.clamping_voltage`, or `.clamping_voltage` alone when
+/// none comes in, so what is behind the diode is checked against the clamped level with no
+/// line of the board's. A peak the board states for the rail is the board's and stands.
+///
 /// `.breakdown_voltage` is the minimum breakdown voltage VBR, an optional catalog column (ADR
 /// 0073; the `catalog` statement marks it `optional`, ADR 0078): between the stand-off voltage
 /// and it the diode leaks a little, below it the diode does not conduct. A design that needs
@@ -401,7 +407,10 @@ generic Tvs {
     /// The reverse stand-off (working) voltage: the most the line may carry without the
     /// diode conducting.
     .standoff_voltage: Voltage
-    /// The voltage across the diode while it carries `.peak_pulse_current`.
+    /// The voltage across the diode while it carries `.peak_pulse_current`. Across a rail it
+    /// bounds the rail's `.peak` (ADR 0146): the rail's peak is the lower of this and the peak
+    /// that comes into the rail, and this alone when none comes in.
+    #[role(clamping_voltage)]
     .clamping_voltage: Voltage
     .peak_pulse_current: Current
     /// The minimum breakdown voltage VBR, unset until a design states it or a catalog row does.
@@ -493,7 +502,8 @@ generic TvsBidirectional {
     /// carry without the diode conducting.
     .standoff_voltage: Voltage
     /// The voltage across the diode while it carries `.peak_pulse_current`, in either
-    /// direction.
+    /// direction. Across a rail it bounds the rail's `.peak`, as for `Tvs` (ADR 0146).
+    #[role(clamping_voltage)]
     .clamping_voltage: Voltage
     .peak_pulse_current: Current
     /// The minimum breakdown voltage VBR in either direction, unset until a design states it

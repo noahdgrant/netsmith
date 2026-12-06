@@ -52,7 +52,7 @@ pub(crate) fn fixed(e: &RExpr) -> Result<Quantity, NotFixed> {
             r.map_err(|_| NotFixed::Kind)
         }
         RExpr::Field(_) | RExpr::End(..) => Err(NotFixed::Relation),
-        RExpr::Range(..) => Err(NotFixed::Relation),
+        RExpr::Range(..) | RExpr::Min(..) => Err(NotFixed::Relation),
         RExpr::Text(_) => Err(NotFixed::Kind),
     }
 }

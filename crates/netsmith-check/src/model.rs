@@ -799,6 +799,11 @@ pub enum RExpr {
     /// does not narrow `.f` through a relation that holds it, and a statement that is not `<=`
     /// or `>=` is refused it.
     End(RangeEnd, FieldId),
+    /// The lower of two values, worst case: a range that runs from the lower of the two low
+    /// ends to the lower of the two high ends. Only the checker writes it, for the peak of a
+    /// rail that a clamp is across (ADR 0146); the source has no spelling for it. The solver
+    /// works it out from its two sides and never narrows either side through it.
+    Min(Box<RExpr>, Box<RExpr>),
 }
 
 /// Which point of a field's range `min(.f)`, `max(.f)` or `nominal(.f)` reads: the least end,
@@ -829,7 +834,7 @@ impl RExpr {
             Self::Const(_) | Self::Text(_) => {}
             Self::Field(f) | Self::End(_, f) => out.push(*f),
             Self::Neg(inner) => inner.fields(out),
-            Self::Bin(_, a, b) => {
+            Self::Bin(_, a, b) | Self::Min(a, b) => {
                 a.fields(out);
                 b.fields(out);
             }
@@ -1325,6 +1330,9 @@ pub struct Model {
     /// a part inside it, as (the module's, the part's). Whether each makes the module's an
     /// alias of the part's is settled when the balances are made (ADR 0077).
     pub(crate) rail_aliases: Vec<(InstId, InstId)>,
+    /// The peaks of rails that a clamp across them bounds (ADR 0146): each `peak` field of
+    /// the rail and of the rails `~` joins to it, with the clamp, for a message that names it.
+    pub(crate) clamped_peaks: Vec<(FieldId, InstId)>,
     /// The pins of interfaces that their definition marks `optional` (`.swo: Pin optional` in
     /// `Swd`, issue 1272): a part may give such a pin no row, and `~` between two interfaces
     /// leaves it unjoined when either side has none.
@@ -1822,6 +1830,7 @@ impl Model {
             ground_groups: Vec::new(),
             part_joins: Vec::new(),
             rail_aliases: Vec::new(),
+            clamped_peaks: Vec::new(),
             optional_pins: Default::default(),
             level_tests: Vec::new(),
             voltage_steps: Vec::new(),
@@ -2011,6 +2020,8 @@ impl Model {
                 .all(|p| inside(&p.inst))
         });
         m.equalities.retain(|(a, b)| owned(a) && owned(b));
+        m.clamped_peaks
+            .retain(|(peak, clamp)| owned(peak) && inside(clamp));
         Arc::make_mut(&mut m.relations).retain(|r| {
             let mut fields = Vec::new();
             r.lhs.fields(&mut fields);
@@ -2191,6 +2202,11 @@ impl Model {
                 };
                 format!("({} {sym} {})", self.show_expr(a), self.show_expr(b))
             }
+            RExpr::Min(a, b) => format!(
+                "(the lower of {} and {})",
+                self.show_expr(a),
+                self.show_expr(b)
+            ),
             RExpr::Range(lo, hi) => {
                 let end = |e: &Option<Box<RExpr>>| e.as_ref().map(|e| self.show_expr(e));
                 format!(
@@ -2742,6 +2758,22 @@ impl Model {
     /// without a voltage field of that name, is not given one.
     pub fn supply_peak_of(&self, part: InstId) -> Option<FieldId> {
         self.chain_field_of(part, MemberRole::SupplyPeak)
+    }
+
+    /// The `clamping_voltage` field of a part with a `bridge`: the voltage it holds the rail it
+    /// is across to, which bounds that rail's `peak` (ADR 0146).
+    pub fn clamping_voltage_of(&self, part: InstId) -> Option<FieldId> {
+        self.chain_field_of(part, MemberRole::ClampingVoltage)
+    }
+
+    /// The clamps that bound `peak`, the `peak` of a rail or of a rail `~` joins to one
+    /// (ADR 0146).
+    pub fn clamps_of_peak(&self, peak: FieldId) -> Vec<InstId> {
+        self.clamped_peaks
+            .iter()
+            .filter(|(f, _)| *f == peak)
+            .map(|&(_, clamp)| clamp)
+            .collect()
     }
 
     /// The `supply_reverse_peak` field of a part, the highest voltage the supply of the `~>`

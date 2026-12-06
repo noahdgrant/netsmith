@@ -675,6 +675,7 @@ impl Solver<'_> {
                         } else {
                             message + &self.floor_clause(&windows)
                         };
+                        let message = message + &self.clamp_clause(r);
                         fail(message, gap / scale)
                     }
                 }
