@@ -60,4 +60,4 @@ There is no picture of the copper by itself yet (issue #1086). `netsmith view 3d
 
 ## Report
 
-Tell the user which connections were left and why (the stage and what was in the way), what you changed (a part moved, a `--rip-rounds` or timeout, each shape drawn with its net, layer and place, what `routes tidy` changed and refused, each lock and why), what `board drc` and the last plain `fab` say, and whatever is still open. A board `fab` marks `INCOMPLETE` is not ready to order, and `netsmith-prepare-fab-order` is the next step only when it is not.
+Tell the user which connections were left and why (the stage and what was in the way), what you changed (a part moved, a `--rip-rounds` or timeout, each shape drawn with its net, layer and place, what `routes tidy` changed and refused, each lock and why), what `board drc` and the last plain `fab` say, and whatever is still open. A board `fab` marks `INCOMPLETE` is not ready to order. When it is not, `netsmith-review-a-board` judges whether the copper is routed well, and `netsmith-prepare-fab-order` comes after it.

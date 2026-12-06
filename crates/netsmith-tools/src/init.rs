@@ -54,7 +54,7 @@ include!(concat!(env!("OUT_DIR"), "/guide_chapters.rs"));
 /// The skills for working in a project: the repository's own `netsmith-*` skills, not the
 /// `netsmith-dev-*` ones that are for working on netsmith. A test checks that this lists
 /// every one of them.
-const SKILLS: [(&str, &str); 12] = [
+const SKILLS: [(&str, &str); 13] = [
     (
         "netsmith-design-a-board",
         include_str!("../../../.agents/skills/netsmith-design-a-board/SKILL.md"),
@@ -78,6 +78,10 @@ const SKILLS: [(&str, &str); 12] = [
     (
         "netsmith-read-errors",
         include_str!("../../../.agents/skills/netsmith-read-errors/SKILL.md"),
+    ),
+    (
+        "netsmith-review-a-board",
+        include_str!("../../../.agents/skills/netsmith-review-a-board/SKILL.md"),
     ),
     (
         "netsmith-route-a-board",
