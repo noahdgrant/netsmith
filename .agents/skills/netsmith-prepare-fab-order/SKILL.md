@@ -5,7 +5,7 @@ description: Check a netsmith fab package before it is ordered from JLCPCB, read
 
 # Prepare a fab order
 
-Never place an order. Prepare the package and give the user a checklist.
+Never place an order. Prepare the package and give the user a checklist. Whether the board is routed well (long nets, loops, vias, power, pours) is a review, `netsmith-review-a-board`: run it first when nobody has.
 
 ## What `netsmith board fab` wrote
 

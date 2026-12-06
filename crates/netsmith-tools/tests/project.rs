@@ -72,6 +72,7 @@ fn init_makes_the_project_files_and_says_what_to_run() {
         ".agents/skills/netsmith-port-a-kicad-board/SKILL.md",
         ".agents/skills/netsmith-prepare-fab-order/SKILL.md",
         ".agents/skills/netsmith-read-errors/SKILL.md",
+        ".agents/skills/netsmith-review-a-board/SKILL.md",
         ".agents/skills/netsmith-route-a-board/SKILL.md",
         ".agents/skills/netsmith-use-constraints/SKILL.md",
         ".agents/skills/netsmith-use-layout/SKILL.md",
@@ -295,7 +296,7 @@ fn init_writes_the_agent_guidance_and_the_project_agrees_with_the_repository() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names.len(), 12, "{names:?}");
+    assert_eq!(names.len(), 13, "{names:?}");
     // The map comes first (issue #1099): it is the first skill the project's AGENTS.md names.
     let first = |name: &str| agents.find(&format!("`{name}`")).unwrap();
     for name in &names {

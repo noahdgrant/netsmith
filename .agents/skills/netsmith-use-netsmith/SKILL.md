@@ -22,7 +22,7 @@ Every board goes through the same steps. Do them in this order and say what each
    - `netsmith view gerber`: the files of a fab package as the board house gets them.
    - `netsmith view editor` serves the editor for the person; with it open, `netsmith view editor-3d` drives the 3D view they are looking at.
 6. `netsmith board fab` places and routes the board, runs the design rules check and writes `fab/`. For some boards and several copies, name an order in `netsmith.toml` and run `netsmith project order`.
-7. Read `fab/<Board>/fab-notes.txt` and tell the person every note it raised (`netsmith-prepare-fab-order`). Never place an order.
+7. Review the routed board (`netsmith-review-a-board`), then read `fab/<Board>/fab-notes.txt` and tell the person every note it raised (`netsmith-prepare-fab-order`). Never place an order.
 
 ## What to run for what
 
@@ -35,6 +35,7 @@ Every board goes through the same steps. Do them in this order and say what each
 | Say where parts are on the board | `layout` | `netsmith-use-layout` |
 | State where parts must be for a case or a carrier | the physical file, then `board fab` | `netsmith-use-constraints` |
 | Finish copper the router left open, keep copper a person drew, run the design rules check alone | `routes`, `board drc`, `board fab` with `--reuse-routes` | `netsmith-route-a-board` |
+| Review a routed board: whether a person would be proud of the copper, with findings to act on | `board nets`, `board drc`, `view pcb`, `board fab --for-review` into a scratch folder | `netsmith-review-a-board` |
 | Fix pins of a part's functions | `board pins` | `netsmith-design-a-board` |
 | See how many pins and serial blocks (UART, SPI, I2C) of a processor each module uses, and how many are left | `board explain <processor>` (its pin budget) | `netsmith-design-a-board` |
 | Arrange the schematic | `schematic` | `netsmith-design-a-board` |
