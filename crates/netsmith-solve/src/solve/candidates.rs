@@ -626,8 +626,11 @@ impl Solver<'_> {
             for d in derated {
                 match self.derated(job.part, d) {
                     Err(Underated::NoBias(path)) => {
+                        let why = crate::dc::unstated_outside(&self.model, job.part)
+                            .map(|u| unstated_note(&u))
+                            .unwrap_or_default();
                         return Some(format!(
-                            "`{path}` is not known, so `{}.{key}` cannot be worked out: place `{}` between a rail's pos and neg, whose voltage is known, or state `{path}`",
+                            "`{path}` is not known, so `{}.{key}` cannot be worked out: place `{}` between a rail's pos and neg, whose voltage is known, or state `{path}`{why}",
                             job.path, job.path
                         ));
                     }
@@ -1035,5 +1038,19 @@ impl std::fmt::Display for CurveMiss {
             ),
             Self::Beyond(b) => write!(f, "{b}"),
         }
+    }
+}
+
+/// What to add when a voltage is not known because the design does not say what is drawn from a
+/// net the outside is on, so the DC analysis leaves its network alone.
+fn unstated_note(u: &crate::dc::Unstated) -> String {
+    let net = &u.net;
+    match &u.rail {
+        Some(rail) => format!(
+            "; the DC analysis does not solve this supply: `{rail}` on net `{net}` states no current, so what is drawn there, or whether the outside drives it, is not known: state what is drawn (`{rail}.current &= 0A..100mA`, or `0A` for nothing)"
+        ),
+        None => format!(
+            "; the DC analysis does not solve this supply: a connector is on net `{net}` and no rail states what leaves through it: state what is drawn (`.drawn: Rail {{ .current &= 0A..100mA }}` joined to that net, or `0A` for nothing)"
+        ),
     }
 }
