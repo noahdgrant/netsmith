@@ -846,15 +846,20 @@ impl<'a> Scene<'a> {
             *xs.iter().min().expect("a drop"),
             *xs.iter().max().expect("a drop"),
         );
-        // The rail goes further out while a text or a part is on its row.
+        // The rail goes further out while a text or a part is on its row. The grid's margin
+        // round the parts is fixed, and many rails, or a few beyond a tall name, use it up:
+        // the grid grows ahead of the rail (a node off it is free to no wire), far enough for
+        // the symbol's stem and name.
         let outward = if kind == PowerKind::Supply { -1 } else { 1 };
         let mut row = row;
         for _ in 0..40 {
+            self.grid.reach_row(row + outward * SYMBOL_ROWS);
             if (lo..=hi).all(|x| self.grid.free_for((x, row), id)) {
                 break;
             }
             row += outward;
         }
+        self.grid.reach_row(row + outward * SYMBOL_ROWS);
         // Where the symbol hangs: in line with the outermost satellite on the rail, the part's
         // own centre when there is one part, else the left end.
         let centre = self

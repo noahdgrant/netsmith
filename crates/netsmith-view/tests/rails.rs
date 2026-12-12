@@ -94,3 +94,52 @@ fn two_pull_ups_on_one_rail_share_one_wire_and_one_symbol() {
     assert!(found.is_empty(), "{found:?}");
     assert_eq!(measure(&d.layout).total.crossings, 0);
 }
+
+/// Two headers, pin by pin on `count` rails of their own, all supplies or all grounds. Every
+/// rail is one wire across both, each a few rows beyond the last.
+fn stacked_rails(count: usize, kind: PowerKind) {
+    let names: Vec<String> = (1..=count).map(|i| format!("V{i}")).collect();
+    let pins: Vec<[String; 2]> = (1..=count)
+        .map(|i| [format!("J1.{i}"), format!("J2.{i}")])
+        .collect();
+    let pins: Vec<[&str; 2]> = pins.iter().map(|[a, b]| [a.as_str(), b.as_str()]).collect();
+    let nets: Vec<(&str, &[&str])> = names
+        .iter()
+        .zip(&pins)
+        .map(|(name, pins)| (name.as_str(), &pins[..]))
+        .collect();
+    let design = common::design(
+        "ManyRails",
+        &[
+            ("J1", "Header1x10", "Conn_01x10", None),
+            ("J2", "Header1x10", "Conn_01x10", None),
+        ],
+        &nets,
+    );
+    let mut rails = Rails::default();
+    match kind {
+        PowerKind::Supply => rails.positive.extend(names.iter().cloned()),
+        PowerKind::Ground => rails.ground.extend(names.iter().cloned()),
+    }
+    let lib = SymbolLib::at(netsmith_testkit::sample_symbols());
+    let layout = layout_rails(&design, &rails, &Mapping::standard(), &lib).unwrap();
+
+    assert_eq!(check(&design, &layout), []);
+    for (net, n) in design.nets.iter().enumerate() {
+        assert!(
+            layout.symbols.iter().any(|s| s.net == net),
+            "{} has no symbol",
+            n.name
+        );
+    }
+}
+
+#[test]
+fn supply_rails_that_stack_past_the_margin_above_the_parts_are_drawn() {
+    stacked_rails(10, PowerKind::Supply);
+}
+
+#[test]
+fn ground_rails_that_stack_past_the_margin_below_the_parts_are_drawn() {
+    stacked_rails(10, PowerKind::Ground);
+}

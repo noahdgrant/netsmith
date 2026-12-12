@@ -40,6 +40,9 @@ fn dir_index(d: Dir) -> usize {
 pub struct Grid {
     pub w: i32,
     pub h: i32,
+    /// The number of the first row: 0, or less when [`reach_row`](Self::reach_row) has added
+    /// rows above.
+    top: i32,
     pub x0: f64,
     pub y0: f64,
     pub step: f64,
@@ -64,6 +67,7 @@ impl Grid {
         Grid {
             w,
             h,
+            top: 0,
             x0,
             y0,
             step,
@@ -88,11 +92,37 @@ impl Grid {
     }
 
     pub fn inside(&self, n: Node) -> bool {
-        n.0 >= 0 && n.1 >= 0 && n.0 < self.w && n.1 < self.h
+        n.0 >= 0 && n.1 >= self.top && n.0 < self.w && n.1 <= self.bottom()
     }
 
     fn idx(&self, n: Node) -> usize {
-        (n.1 * self.w + n.0) as usize
+        ((n.1 - self.top) * self.w + n.0) as usize
+    }
+
+    /// The number of the last row.
+    fn bottom(&self) -> i32 {
+        self.top + self.h - 1
+    }
+
+    /// Adds empty rows above or below until row `j` is in the grid. Every node keeps its
+    /// number and what is on it.
+    pub fn reach_row(&mut self, j: i32) {
+        let above = (self.top - j).max(0);
+        let rows = above + self.h + (j - self.bottom()).max(0);
+        let (front, len) = ((above * self.w) as usize, (rows * self.w) as usize);
+        fn grow<T: Clone>(v: &mut Vec<T>, front: usize, len: usize, empty: T) {
+            v.splice(0..0, std::iter::repeat_n(empty.clone(), front));
+            v.resize(len, empty);
+        }
+        grow(&mut self.blocked, front, len, false);
+        for cut in &mut self.cut {
+            grow(cut, front, len, false);
+        }
+        for own in &mut self.own {
+            grow(own, front, len, NONE);
+        }
+        self.top -= above;
+        self.h = rows;
     }
 
     /// Blocks every node that lies in `r`, edges included.
@@ -101,7 +131,7 @@ impl Grid {
         let lo = self.node(Pt::new(r.min.x + eps, r.min.y + eps));
         let hi = self.node(Pt::new(r.max.x - eps, r.max.y - eps));
         // `node` rounds; widen by one and test the real position.
-        for j in (lo.1 - 1).max(0)..=(hi.1 + 1).min(self.h - 1) {
+        for j in (lo.1 - 1).max(self.top)..=(hi.1 + 1).min(self.bottom()) {
             for i in (lo.0 - 1).max(0)..=(hi.0 + 1).min(self.w - 1) {
                 let p = self.pt((i, j));
                 if p.x >= r.min.x - eps
@@ -123,7 +153,7 @@ impl Grid {
         let eps = 1e-6;
         let lo = self.node(Pt::new(r.min.x, r.min.y));
         let hi = self.node(Pt::new(r.max.x, r.max.y));
-        for j in (lo.1 - 2).max(0)..=(hi.1 + 2).min(self.h - 1) {
+        for j in (lo.1 - 2).max(self.top)..=(hi.1 + 2).min(self.bottom()) {
             for i in (lo.0 - 2).max(0)..=(hi.0 + 2).min(self.w - 1) {
                 let (a, k) = (self.pt((i, j)), self.idx((i, j)));
                 let (right, down) = (self.pt((i + 1, j)), self.pt((i, j + 1)));
@@ -318,14 +348,14 @@ impl Grid {
         for margin in [10, 40, i32::MAX / 4] {
             let win = (
                 (lo.0.saturating_sub(margin)).max(0),
-                (lo.1.saturating_sub(margin)).max(0),
+                (lo.1.saturating_sub(margin)).max(self.top),
                 (hi.0.saturating_add(margin)).min(self.w - 1),
-                (hi.1.saturating_add(margin)).min(self.h - 1),
+                (hi.1.saturating_add(margin)).min(self.bottom()),
             );
             if let Some(p) = self.search(net, start, headings, targets, win) {
                 return Some(p);
             }
-            if win == (0, 0, self.w - 1, self.h - 1) {
+            if win == (0, self.top, self.w - 1, self.bottom()) {
                 break;
             }
         }

@@ -57,6 +57,8 @@ const STUB_EXTRA_CELLS: i32 = 24;
 const TAG_CLEAR: f64 = 1.0;
 /// The wire from a rail's wires to its symbol, in cells.
 const STEM_CELLS: i32 = 2;
+/// The rows beyond a rail that its symbol takes: the stem, the drawing and the name.
+const SYMBOL_ROWS: i32 = 8;
 /// A supply's pins are close when their stubs end within this many grid cells (about 20 mm) of each other, and there are at
 /// most [`CLOSE_MAX_PINS`] of them: then it is wired, with its name on a stem, and has no symbol.
 const CLOSE_CELLS: i32 = 16;
