@@ -615,40 +615,40 @@
       "net_currents": [
         {
           "net": "12V",
-          "current": 0.2026536383368799,
-          "least_width": 0.041532649157284315,
+          "current": 0.20265199638278172,
+          "least_width": 0.041532185008127054,
           "vias": 1,
           "source": "the sum of the currents on it with every load on at once: rail `reg.ic.vin` 203 mA + part `reg.ic.shdn_pullup` 0.000000001 mA",
           "from": "sum"
         },
         {
           "net": "3V3",
-          "current": 0.5000544322573659,
-          "least_width": 0.14435833883579152,
+          "current": 0.5000503806823184,
+          "least_width": 0.14435672555557283,
           "vias": 1,
-          "source": "part `reg.inductor`: 0.0476 mA to 500 mA",
-          "from": "sum"
+          "source": "the most the DC analysis finds into it over every corner of its ranges; every current at its largest at once would be 500 mA",
+          "from": "analysis"
         },
         {
           "net": "GND",
-          "current": 1.0783441976818149,
-          "least_width": 0.41665162745466755,
+          "current": 1.07833546064808,
+          "least_width": 0.41664697115400584,
           "vias": 2,
           "source": "the sum of the currents on it with every load on at once: rail `reg.ic.sw` 500 mA + part `reg.ic.catch` 376 mA + rail `v12` 203 mA",
           "from": "sum"
         },
         {
           "net": "net-reg.divider.rbottom.a",
-          "current": 0.0000544322584202335,
-          "least_width": 4.931885788251611e-7,
+          "current": 0.000053928740038458515,
+          "least_width": 4.869069838973723e-7,
           "vias": 1,
-          "source": "the most the DC analysis finds into it over every corner of its ranges; every current at its largest at once would be 0.0544 mA",
+          "source": "the most the DC analysis finds into it over every corner of its ranges; every current at its largest at once would be 0.0539 mA",
           "from": "analysis"
         },
         {
           "net": "net-reg.ic.boost.b",
-          "current": 0.8756905593459349,
-          "least_width": 0.31266130293272976,
+          "current": 0.8756834642662983,
+          "least_width": 0.31265780877853516,
           "vias": 2,
           "source": "the sum of the currents on it with every load on at once: rail `reg.ic.sw` 500 mA + part `reg.ic.catch` 376 mA",
           "from": "sum"
@@ -694,18 +694,7 @@
               "pin": "1"
             }
           ],
-          "current": 0.00005443225736580124
-        },
-        {
-          "net": "net-reg.divider.rbottom.a",
-          "path": "reg.divider.rtop.b",
-          "pins": [
-            {
-              "refdes": "R2",
-              "pin": "2"
-            }
-          ],
-          "current": 0.00005443225736580124
+          "current": 0.000053928740038458515
         },
         {
           "net": "net-reg.divider.rbottom.a",
@@ -727,7 +716,7 @@
               "pin": "1"
             }
           ],
-          "current": 0.5000544322573659
+          "current": 0.5000503806823184
         }
       ],
       "outline": null,
