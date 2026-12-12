@@ -43,6 +43,7 @@ mod scenario;
 mod sequence;
 mod shared;
 mod soft_margin;
+mod stack;
 mod support;
 mod tuning;
 mod unused;
@@ -67,8 +68,8 @@ pub use model::{
     Checkpoint, Contact, ContactSide, DcElement, DcKind, DefaultFrom, DefaultNote, Direction,
     Domain, Draw, EnumId, EnumInfo, EventKind, Field, FieldId, FieldKind, GenericUse, GroundGroup,
     GroundNet, GuidelineRule, InstId, InstKind, Instance, JoinedByName, KeepApart, LayoutGuideline,
-    LevelTest, Mate, Member, Model, NearSelect, Need, Net, NetRoute, OptionalMark, OrderCode,
-    OutlinePolygon, PadContact, PartRules, PartVariants, Peripheral, PeripheralBus,
+    LevelTest, Mate, MateLink, Member, Model, NearSelect, Need, Net, NetRoute, OptionalMark,
+    OrderCode, OutlinePolygon, PadContact, PartRules, PartVariants, Peripheral, PeripheralBus,
     PeripheralFunction, PinAssignment, PinDistance, PinKind, PinRequest, PinRow, PinTable, Pinout,
     PolygonCorner, Provider, RExpr, RangeEnd, Relation, Requirement, Role, RowLimit, Scenario,
     ScenarioPath, SequenceEvent, SequenceOrder, SharedMember, SharedRes, Snapshot, SoftMargin,

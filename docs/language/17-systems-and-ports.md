@@ -100,7 +100,7 @@ Boards that plug into each other do it through connectors, and a system says whi
 
 The system names no pin and no net. After the nets of the boards are known, the checker reads what each board has behind each contact, a role: ground (the net is the `neg` of a rail), power (the `pos` of a rail), a signal (a part's `input`, `output` or `bidirectional` pin is on it) or open. Then:
 
-- The two connectors must mate: the same kind, rows, positions and pitch, and a header with a socket (a module with its host, for a soldered joint, below). A header does not mate with a header. A connector that takes a smaller one (a 1x8 header in a 1x10 socket) says which of its contacts are mated with `.mating.contacts` (below).
+- The two connectors must mate: the same kind, rows, positions and pitch, and a header with a socket (a module with its host, for a soldered joint, below). A header does not mate with a header. A connector is in one mate, unless it is stack-through ("Boards stacked on stack-through connectors", below). A connector that takes a smaller one (a 1x8 header in a 1x10 socket) says which of its contacts are mated with `.mating.contacts` (below).
 - Contact N of one board meets contact N of the other, with the rules a board already has on a net: two outputs are refused, an `input` with nothing that drives it on either board is refused (a driver or a rail behind a series part, such as `.u1.out.line ~> .r ~> .slot.p3` or a pull resistor, drives the contact, as on one board; issue #1440), ground against power or a signal is a short. A power contact against a power contact equates their voltages, as `~` of rails does, and an open contact is fine against anything but an input.
 - A signal line can go through several mates, and is judged as one line (issue #1426). A carrier with nothing of its own on a net, which only joins contact 3 of one socket to contact 3 of another, passes the line from one card to the other: the `input` of one card is driven by the `output` of the other, though neither mate on its own has both. An `input` that nothing drives on any board the line reaches is refused at each mate, with `on any board the line reaches through the mates`, and two drivers that only the carrier joins (two outputs, an output and a `tri_state` output, a push-pull and an `open_drain` output) are refused once, at the first mate on the line, with the nets of every board the line joins. A contact that is power or ground on either board carries no line.
 - An `open_drain` line is pulled up on any board it reaches (issue #1436): a card whose open-drain output goes out on a header needs no pull-up of its own when the carrier, or another card the carrier passes the line to, has a resistor from the line to a rail. When no board on the line has one, the card's net is refused with `and no pull-up, on this board or on the boards its mated connectors lead to`, and the message names the nets it looked at. A board checked alone, whose line leaves through a connector that no mate accounts for, is not judged: the pull-up may be behind the connector, as for an I2C line.
@@ -895,6 +895,142 @@ error: the mate joins `.carrier.slot_b` 3 of its contacts (1..3) and `.right.j1`
 ```
 
 The checker does not know where in the socket the header goes on the bench: a 1x2 header fits any two neighbouring contacts of a 1x4 socket, and nothing checks that it cannot go in at another place.
+
+#### Boards stacked on stack-through connectors
+
+A stack-through header is a socket on one face of its board and long pins on the other: one part with one footprint, so the same contact meets the board above and the board below, and every board of a stack shares one bus. A connector says it is one with `.mating.gender &= "stack_through"` (a `pin_header` only). The standard library has no such part yet: a project writes its own, as below. A system writes the mates of a stack as it writes any other, one for each pair of connectors that touch (ADR 0147).
+
+```nsm evaluate
+import std::parts::connector::Mating
+import std::sources::Rail
+
+/// A 1x4 header with a socket on top and long pins below. Invented, with an invented rating.
+part StackHeader1x4 {
+    pins {
+        .p1 passive "P1" "1"
+        .p2 passive "P2" "2"
+        .p3 passive "P3" "3"
+        .p4 passive "P4" "4"
+    }
+
+    .mating: Mating {
+        .kind &= "pin_header"
+        .gender &= "stack_through"
+        .pitch &= 2.54mm
+        .rows &= 1
+        .positions &= 4
+        .pin_current &= 3A
+    }
+}
+
+/// The bottom board: it feeds the stack.
+board Power {
+    .v5: Rail { .voltage &= 5V +/- 5%; .current &= 0A..8A; .pos.net &= "5V" }
+    .j1: StackHeader1x4
+    .j2: StackHeader1x4
+    .v5.pos ~ .j1.p1
+    .v5.neg ~ .j1.p2
+    .v5.neg ~ .j2.p1
+}
+
+/// A board with nothing on the bus: every contact passes through it.
+board Spacer {
+    .j1: StackHeader1x4
+    .j2: StackHeader1x4
+}
+
+board Sensor {
+    .v5: Rail { .current &= -1A..-100mA; .pos.net &= "5V" }
+    .j1: StackHeader1x4
+    .j2: StackHeader1x4
+    .v5.pos ~ .j1.p1
+    .v5.neg ~ .j1.p2
+    .v5.neg ~ .j2.p1
+}
+
+system Stack {
+    .power: Power
+    .spacer: Spacer
+    .low: Sensor
+    .top: Sensor
+
+    // Each mate says which two boards are neighbours, so together they give the order.
+    .power.j1.mating ~ .spacer.j1.mating
+    .power.j2.mating ~ .spacer.j2.mating
+    .spacer.j1.mating ~ .low.j1.mating
+    .spacer.j2.mating ~ .low.j2.mating
+    .low.j1.mating ~ .top.j1.mating
+    .low.j2.mating ~ .top.j2.mating
+}
+```
+
+- **Which mates there can be.** An ordinary header or socket is still in one mate. A stack-through connector is in up to two, to two different boards: a plain header plugs into its socket face, its pins go into a plain socket, and another stack-through connector goes on either side. The boards of a stack are one above another, so mates that close a ring of boards, a column of connectors that ends in a header at both ends or a socket at both ends, and two columns that put the same two boards opposite ways round are refused. A `.mating.contacts` subset is refused on a stack-through connector that is mated on both faces.
+- **A line is judged whole.** The checks of a mate read the nets that the contacts join, through every board on the way. Power against ground, or either against a signal, is refused with any number of boards between them. A board that only passes power or ground through has that role on its contacts and needs no wiring of its own; the voltages of the rails on a line agree, and drivers, pull-ups and logic levels are read along it (as through any mate). A board that takes power or a signal from the stack wires at least one contact to its ground.
+- **Ports.** Ports of one kind on a stack's lines are joined, whether or not their boards are neighbours, and a `~` between two of them is refused. A board that only passes a rail declares no port for it. A port a board does declare counts as what that board draws or gives.
+- **The current through the contacts** is worked out between each two neighbouring boards: what the loads on one side draw from the sources on the other, whichever board is fed. The contacts there that carry the rail, and those that carry the ground it returns on, are asked for that much, not for what the supply could give. Each connector is asked for the whole of it on its own: two connectors side by side that both carry a rail are not taken to share it. Only declared ports count, so what a board draws is seen only if the rail is a port of that board.
+- **One supply for each rail.** As at any join, two boards that both supply one rail are each asked to cover everything drawn from it (chapter above), so a stack is fed at one board, any board.
+- **The system scene** does not place boards by a stack-through mate yet: they are drawn apart (`system_apart`), and nothing is checked across them.
+
+Here two sensor boards draw 2 A each, through one connector a board. Both loads are fed across the gap between `power` and `low`, which carries 4 A, more than a 3 A contact. The gap between `low` and `top` carries only 2 A, and nothing is said about it:
+
+```nsm fails
+import std::parts::connector::Mating
+import std::sources::Rail
+
+/// A 1x4 header with a socket on top and long pins below. Invented, with an invented rating.
+part StackHeader1x4 {
+    pins {
+        .p1 passive "P1" "1"
+        .p2 passive "P2" "2"
+        .p3 passive "P3" "3"
+        .p4 passive "P4" "4"
+    }
+
+    .mating: Mating {
+        .kind &= "pin_header"
+        .gender &= "stack_through"
+        .pitch &= 2.54mm
+        .rows &= 1
+        .positions &= 4
+        .pin_current &= 3A
+    }
+}
+
+board Power {
+    .v5: Rail { .voltage &= 5V +/- 5%; .current &= 0A..8A; .pos.net &= "5V" }
+    .j1: StackHeader1x4
+    .v5.pos ~ .j1.p1
+    .v5.neg ~ .j1.p2
+}
+
+board Sensor {
+    .v5: Rail { .current &= -2A; .pos.net &= "5V" }
+    .j1: StackHeader1x4
+    .v5.pos ~ .j1.p1
+    .v5.neg ~ .j1.p2
+}
+
+system Stack {
+    .power: Power
+    .low: Sensor
+    .top: Sensor
+    .power.j1.mating ~ .low.j1.mating
+    .low.j1.mating ~ .top.j1.mating
+}
+```
+
+```text
+error: (1 * power.j1.mating.pin_current) must always be at least (the lower of -(low.v5.current + top.v5.current) and power.v5.current), but 3A is not always above 0A..4A (the currents on net `5V` in `power`: power.v5.current (0A..8A) add up to zero; net `5V` in `top`: top.v5.current (-2A) add up to zero; net `5V` in `low`: low.v5.current (-2A) add up to zero)
+   --> main.nsm:41:5
+   |
+41 |     .power.j1.mating ~ .low.j1.mating
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+error: (1 * low.j1.mating.pin_current) must always be at least (the lower of -(low.v5.current + top.v5.current) and power.v5.current), but 3A is not always above 0A..4A (the currents on net `5V` in `power`: power.v5.current (0A..8A) add up to zero; net `5V` in `top`: top.v5.current (-2A) add up to zero; net `5V` in `low`: low.v5.current (-2A) add up to zero)
+   --> main.nsm:41:5
+   |
+41 |     .power.j1.mating ~ .low.j1.mating
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+```
 
 #### Isolated grounds
 

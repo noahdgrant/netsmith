@@ -1063,6 +1063,17 @@ pub struct Mate {
     pub b_first: usize,
 }
 
+/// Two contact pins, each on a net of its board, that the mates join: a mate's own contact, or
+/// the two ends of a run through contacts that the boards between them only pass (a
+/// stack-through contact with nothing wired to it, ADR 0147).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MateLink {
+    pub a: InstId,
+    pub b: InstId,
+    /// The mate that reaches `b` (an index into `Model::mates`).
+    pub mate: usize,
+}
+
 /// One net of one board that is joined to others by mated ground contacts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroundNet {
@@ -1087,6 +1098,9 @@ pub(crate) struct MateDecl {
     pub b: InstId,
     pub source: SourceId,
     pub span: Span,
+    /// Where each connector's `.mating` is written.
+    pub a_at: Span,
+    pub b_at: Span,
 }
 
 /// A `~` between two ports as the author wrote it, kept to refuse it where a mate says the
@@ -2416,15 +2430,19 @@ impl Model {
     pub fn mated_nets(&self, start: usize) -> Vec<usize> {
         let net_of = |pin: InstId| self.nets.iter().position(|n| n.pins.contains(&pin));
         let line = |r: Role| matches!(r, Role::Signal | Role::Open);
+        let roles: std::collections::HashMap<InstId, Role> = self
+            .mates
+            .iter()
+            .flat_map(|m| &m.contacts)
+            .flat_map(|c| [(c.a.pin, c.a.role), (c.b.pin, c.b.role)])
+            .collect();
         let mut hops: Vec<(usize, usize)> = Vec::new();
-        for mate in &self.mates {
-            for c in &mate.contacts {
-                if !line(c.a.role) || !line(c.b.role) {
-                    continue;
-                }
-                if let (Some(x), Some(y)) = (net_of(c.a.pin), net_of(c.b.pin)) {
-                    hops.push((x, y));
-                }
+        for link in self.mate_links() {
+            if !line(roles[&link.a]) || !line(roles[&link.b]) {
+                continue;
+            }
+            if let (Some(x), Some(y)) = (net_of(link.a), net_of(link.b)) {
+                hops.push((x, y));
             }
         }
         let mut seen = vec![start];
@@ -2444,6 +2462,57 @@ impl Model {
             }
         }
         seen
+    }
+
+    /// The pairs of wired contact pins that the mates join ([`MateLink`]), each pair once, in
+    /// the order of the mates. A mate's contact with a pin that its board wires to nothing is
+    /// followed through that pin's other mate, if it has one, to the next wired pin.
+    pub fn mate_links(&self) -> Vec<MateLink> {
+        let wired: std::collections::HashSet<InstId> = self
+            .nets()
+            .iter()
+            .flat_map(|n| n.pins.iter().copied())
+            .collect();
+        // The partners of each contact pin, with the mate.
+        let mut partners: std::collections::HashMap<InstId, Vec<(InstId, usize)>> =
+            Default::default();
+        for (m, mate) in self.mates.iter().enumerate() {
+            for c in &mate.contacts {
+                partners.entry(c.a.pin).or_default().push((c.b.pin, m));
+                partners.entry(c.b.pin).or_default().push((c.a.pin, m));
+            }
+        }
+        let mut seen: std::collections::HashSet<(InstId, InstId)> = Default::default();
+        let mut links = Vec::new();
+        for mate in &self.mates {
+            for c in &mate.contacts {
+                for start in [c.a.pin, c.b.pin] {
+                    if !wired.contains(&start) {
+                        continue;
+                    }
+                    let mut visited = vec![start];
+                    let mut todo = vec![start];
+                    while let Some(at) = todo.pop() {
+                        for &(to, m) in &partners[&at] {
+                            if visited.contains(&to) {
+                                continue;
+                            }
+                            visited.push(to);
+                            if !wired.contains(&to) {
+                                todo.push(to);
+                            } else if seen.insert((start.min(to), start.max(to))) {
+                                links.push(MateLink {
+                                    a: start,
+                                    b: to,
+                                    mate: m,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        links
     }
 
     /// The grounds the mates join.

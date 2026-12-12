@@ -47,6 +47,7 @@ pub fn scene(system: &SolvedSystem, members: &[(&Built, &Board)]) -> SystemScene
             window: m.window,
             keyed: m.keyed,
             soldered: m.soldered,
+            stack_through: m.stack_through,
         })
         .collect();
     SystemScene::of(&system.name, inputs, mates)
@@ -298,7 +299,7 @@ impl SystemReport {
                 );
             } else {
                 text += &format!(
-                    "mate `{}` ~ `{}`: no mated height (a seat is unknown)\n",
+                    "mate `{}` ~ `{}`: no mated height (a seat is unknown, or it goes through a stack-through connector)\n",
                     m.a, m.b
                 );
             }
