@@ -49,12 +49,19 @@ pub struct SystemMate {
     /// connector is soldered in or on the other's board, face to face, so the system scene
     /// does not count a connector against its partner's board.
     pub soldered: bool,
+    /// Whether either connector is stack-through (ADR 0147). The mate has no mated height and
+    /// the system scene does not place its boards by it: the two faces of a stack-through
+    /// connector are not modelled.
+    pub stack_through: bool,
 }
 
 impl SystemMate {
     /// The distance between the two boards' faces, in mm: `(least, most)`, the two seats'
-    /// sum. `None` when a seat is unknown.
+    /// sum. `None` when a seat is unknown, and for a stack-through mate.
     pub fn mated_height(&self) -> Option<(f64, f64)> {
+        if self.stack_through {
+            return None;
+        }
         let (a, b) = (self.a_seat?, self.b_seat?);
         Some((round(a.0 + b.0), round(a.1 + b.1)))
     }
@@ -62,6 +69,12 @@ impl SystemMate {
     /// Why the mate has no mated height, naming each connector whose seat is unknown. `None`
     /// when it has one.
     pub fn unknown(&self) -> Option<String> {
+        if self.stack_through {
+            return Some(format!(
+                "the mate of `{}` and `{}` goes through a stack-through connector, whose two faces the system scene does not model yet",
+                self.a, self.b
+            ));
+        }
         let missing: Vec<String> = [(&self.a, self.a_seat), (&self.b, self.b_seat)]
             .into_iter()
             .filter(|(_, seat)| seat.is_none())
@@ -113,6 +126,7 @@ pub fn system_mates(system: &System, solution: &Solution) -> Result<Vec<SystemMa
                 .then_some((mate.a_first, mate.b_first, mate.contacts.len())),
             keyed: keyed(model, mate.a) || keyed(model, mate.b),
             soldered: kind.is_some_and(MateKind::soldered),
+            stack_through: stack_through(model, mate.a) || stack_through(model, mate.b),
         });
     }
     if errors.is_empty() {
@@ -149,6 +163,17 @@ fn keyed(model: &Model, part: InstId) -> bool {
         return false;
     };
     matches!(&model.field(field).domain, Domain::Text(k) if !k.is_empty() && k != "none")
+}
+
+/// Whether a connector's `.mating.gender` says it is stack-through, as the checker reads it.
+fn stack_through(model: &Model, part: InstId) -> bool {
+    let Some(mating) = model.mating_of(part) else {
+        return false;
+    };
+    let Some(Member::Field(field)) = model.member(mating, "gender") else {
+        return false;
+    };
+    matches!(&model.field(field).domain, Domain::Text(g) if g == "stack_through")
 }
 
 /// A connector's `.mating.kind`, `None` when it names no kind (the checker refused the mate).

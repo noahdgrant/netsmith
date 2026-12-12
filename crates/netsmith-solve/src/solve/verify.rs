@@ -163,7 +163,9 @@ impl Solver<'_> {
         }
         for (i, current) in known.iter().enumerate() {
             let Some(others) = sum(Some(i)) else { continue };
-            if current.lo() < 0.0 {
+            // A port that draws or gives nothing is no supply: a board of a stack that names
+            // a rail it does not use has one. What cannot add up to zero is said above.
+            if current.lo() < 0.0 || current.hi() == 0.0 {
                 continue;
             }
             let demand = others.neg();

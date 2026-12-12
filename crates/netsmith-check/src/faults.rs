@@ -1041,7 +1041,7 @@ impl<'a> Run<'a> {
         let unseen = std::iter::once(net).chain(others.iter().copied()).any(|n| {
             n.terminals.iter().any(|&t| {
                 crate::buses::is_connector_pin(model, t)
-                    && crate::buses::mated_pin(model, t).is_none()
+                    && crate::buses::mated_pins(model, t).is_empty()
             })
         });
         if unseen {
