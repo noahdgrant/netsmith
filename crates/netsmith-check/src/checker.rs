@@ -170,6 +170,8 @@ pub(crate) struct Checker<'a> {
     /// The `?=` statements of the elaboration in progress, resolved when every statement has
     /// been read, so that their order never matters.
     pub(crate) defaults: Vec<crate::lower::PendingDefault>,
+    /// The defaults of interfaces that wait for the joins of the nets (ADR 0148).
+    pub(crate) joined_defaults: Vec<crate::lower::PendingDefault>,
     /// The source a default is applied for, while it is applied after the statements are read.
     pub(crate) source_override: Option<SourceId>,
     /// The enums that fields of the model in progress have the type of, by the module and
@@ -337,6 +339,7 @@ impl<'a> Checker<'a> {
             touches: Vec::new(),
             default_joins: Vec::new(),
             defaults: Vec::new(),
+            joined_defaults: Vec::new(),
             source_override: None,
             enum_ids: HashMap::new(),
             bus_def_failed: HashSet::new(),
@@ -1251,6 +1254,7 @@ impl<'a> Checker<'a> {
         self.default_joins.clear();
         self.periph_joins.clear();
         self.defaults.clear();
+        self.joined_defaults.clear();
         self.board_defaults.clear();
         self.board_defaulted.clear();
         self.enum_ids.clear();

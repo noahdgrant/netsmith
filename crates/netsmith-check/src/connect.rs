@@ -803,6 +803,9 @@ impl Checker<'_> {
         self.derive_chain_values();
         self.chain_voltage_law();
         self.equate_bus_values();
+        // Every join is now an equality, so the defaults that waited for them are settled
+        // before anything reads which members have a value.
+        self.apply_joined_defaults();
         self.derive_bus_figures();
         self.derive_temperature_shift();
     }

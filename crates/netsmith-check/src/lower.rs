@@ -9,6 +9,8 @@
 //! the same narrowing as `&=` for each field that no `&=` statement states, and is dropped
 //! for the rest (ADR 0051).
 
+use std::collections::HashSet;
+
 use netsmith_lang::Span;
 use netsmith_lang::ast::{self, BinOp, CmpOp, DefKind, Expr};
 use netsmith_quantity::{Dimension, Quantity, is_offset_unit, parse_unit};
@@ -53,7 +55,13 @@ pub(crate) struct PendingDefault {
     /// left, so it is recorded where it is written. Only a module's is `own`; the default of a
     /// part or a generic has always been the design's, and stays so.
     pub(crate) own: bool,
+    /// Written in the definition of an interface, so every port of that kind offers it: it
+    /// gives way to a statement on a value that a join holds equal to the field (ADR 0148).
+    pub(crate) from_interface: bool,
 }
+
+/// A member of an interface: the definition of the port it is on, and its name.
+type InterfaceMember = ((usize, usize), String);
 
 /// What decides whether a net default applies, by class of pins joined with `~`.
 #[derive(Default)]
@@ -859,6 +867,7 @@ impl Checker<'_> {
                         source,
                         span: c.span,
                         own: self.in_kind(DefKind::Module),
+                        from_interface: self.in_kind(DefKind::Interface),
                     });
                 }
             }
@@ -1324,6 +1333,7 @@ impl Checker<'_> {
 
     /// Give each field its default unless a `&=` states it (ADR 0051). The rule looks at
     /// statements only: a value that reaches the field through `==` or `~` is not stated.
+    /// A default of an interface's own definition also gives way across a join (ADR 0148).
     /// Two defaults for one field are an error, whatever else is stated.
     pub(crate) fn resolve_defaults(&mut self) {
         let mut pending = std::mem::take(&mut self.defaults);
@@ -1362,25 +1372,96 @@ impl Checker<'_> {
             *count.entry(d.field).or_insert(0) += 1;
         }
         let classes = self.net_classes();
+        let stated = self.stated_on_interfaces();
         for d in pending {
             if count[&d.field] == 1
                 && !self.stated.contains(&d.field)
                 && self.net_default_holds(&d, &classes)
             {
-                apply.push(d);
+                // Which values the joins hold equal is not known until the nets are built.
+                // Only a default that a statement of the same member of another port could
+                // meet waits for that.
+                if d.from_interface
+                    && self
+                        .interface_member(d.field)
+                        .is_some_and(|m| stated.contains(&m))
+                {
+                    self.joined_defaults.push(d);
+                } else {
+                    apply.push(d);
+                }
             }
         }
         for d in apply {
-            self.source_override = Some(d.source);
-            let from = if self.board_defaulted.contains(&d.field) {
-                crate::model::DefaultFrom::Board
-            } else {
-                crate::model::DefaultFrom::Field
-            };
-            self.model.fields[d.field.0].default_from = Some(from);
-            self.apply_checked(d.field, d.value, CmpOp::Narrow, d.span, d.own);
+            self.apply_default(d);
         }
+    }
+
+    /// Give each default of an interface that waited for the joins its value, unless a `&=`
+    /// states a value that `~`, a shared bus or a mate holds equal to the field (ADR 0148).
+    pub(crate) fn apply_joined_defaults(&mut self) {
+        let waiting = std::mem::take(&mut self.joined_defaults);
+        if waiting.is_empty() {
+            return;
+        }
+        let mut parent: Vec<usize> = (0..self.model.fields.len()).collect();
+        fn find(parent: &mut [usize], mut x: usize) -> usize {
+            while parent[x] != x {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            x
+        }
+        for &(a, b) in &self.model.equalities {
+            let (ra, rb) = (find(&mut parent, a.0), find(&mut parent, b.0));
+            if ra != rb {
+                parent[ra] = rb;
+            }
+        }
+        let stated: HashSet<usize> = self.stated.iter().map(|f| find(&mut parent, f.0)).collect();
+        for d in waiting {
+            if !stated.contains(&find(&mut parent, d.field.0)) {
+                self.apply_default(d);
+            }
+        }
+    }
+
+    fn apply_default(&mut self, d: PendingDefault) {
+        self.source_override = Some(d.source);
+        let from = if self.board_defaulted.contains(&d.field) {
+            crate::model::DefaultFrom::Board
+        } else {
+            crate::model::DefaultFrom::Field
+        };
+        self.model.fields[d.field.0].default_from = Some(from);
+        self.apply_checked(d.field, d.value, CmpOp::Narrow, d.span, d.own);
         self.source_override = None;
+    }
+
+    /// Which member of which interface a field is, when a join can equate it with the same
+    /// member of another port: `None` for a current, a level, a figure of a pin or a role,
+    /// which `~` does not equate, and for a net name, which has its own rule (ADR 0121).
+    fn interface_member(&self, field: FieldId) -> Option<InterfaceMember> {
+        let f = self.model.field(field);
+        let owner = self.model.instance(f.owner);
+        if owner.kind != InstKind::Interface
+            || f.name == "net"
+            || self.model.is_flow(field)
+            || self.model.is_level(field)
+            || self.model.is_pin_figure(field)
+            || self.model.is_role(field)
+        {
+            return None;
+        }
+        Some((owner.def?, f.name.clone()))
+    }
+
+    /// The members of interfaces that some `&=` states, on any port of the kind.
+    fn stated_on_interfaces(&self) -> HashSet<InterfaceMember> {
+        self.stated
+            .iter()
+            .filter_map(|&f| self.interface_member(f))
+            .collect()
     }
 
     /// The classes of pins (joined with `~`) that decide a net default: those with a net named
