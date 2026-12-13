@@ -54,18 +54,16 @@ impl Joined {
         }
         let mut contacts = HashSet::new();
         let mut any = false;
-        for mate in model.mates() {
-            for c in &mate.contacts {
-                let (Some(&x), Some(&y)) = (net_of.get(&c.a.pin), net_of.get(&c.b.pin)) else {
-                    continue;
-                };
-                contacts.insert(c.a.pin);
-                contacts.insert(c.b.pin);
-                let (rx, ry) = (find(&mut parent, x), find(&mut parent, y));
-                if rx != ry {
-                    parent[rx.max(ry)] = rx.min(ry);
-                    any = true;
-                }
+        for link in model.mate_links() {
+            let (Some(&x), Some(&y)) = (net_of.get(&link.a), net_of.get(&link.b)) else {
+                continue;
+            };
+            contacts.insert(link.a);
+            contacts.insert(link.b);
+            let (rx, ry) = (find(&mut parent, x), find(&mut parent, y));
+            if rx != ry {
+                parent[rx.max(ry)] = rx.min(ry);
+                any = true;
             }
         }
         if !any {
@@ -106,23 +104,20 @@ impl Joined {
         let place = |pin: InstId| nets.iter().position(|n| n.pins.contains(&pin));
         let board = |pin: InstId| model.owner_of(pin).and_then(|o| model.board_of(o));
         let mut contacts: HashMap<usize, Vec<String>> = HashMap::new();
-        for mate in model.mates() {
-            for c in &mate.contacts {
-                let Some(a) = place(c.a.pin).filter(|&a| self.groups.contains(&self.node[a]))
-                else {
-                    continue;
-                };
-                let (first, second) = if board(c.b.pin) < board(c.a.pin) {
-                    (c.b.pin, c.a.pin)
-                } else {
-                    (c.a.pin, c.b.pin)
-                };
-                contacts.entry(self.node[a]).or_default().push(format!(
-                    "{} against {}",
-                    contact(model, first),
-                    contact(model, second)
-                ));
-            }
+        for link in model.mate_links() {
+            let Some(a) = place(link.a).filter(|&a| self.groups.contains(&self.node[a])) else {
+                continue;
+            };
+            let (first, second) = if board(link.b) < board(link.a) {
+                (link.b, link.a)
+            } else {
+                (link.a, link.b)
+            };
+            contacts.entry(self.node[a]).or_default().push(format!(
+                "{} against {}",
+                contact(model, first),
+                contact(model, second)
+            ));
         }
         for &g in &self.groups {
             let mut members: Vec<usize> = (0..nets.len()).filter(|&i| self.node[i] == g).collect();

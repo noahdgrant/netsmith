@@ -10,6 +10,11 @@
 //! `pN`, and pin 1 is the one the part's footprint marks; a header and its socket number so that
 //! contact N meets contact N.
 //!
+//! A stack-through connector (`.mating.gender &= "stack_through"`, ADR 0147) is a socket on one
+//! face of its board and long pins on the other. It may be in two mates, one on each face, so a
+//! system can stack three or more boards on it. No standard part states it yet: a project
+//! writes its own.
+//!
 //! `.pin_current` is the rated current of one contact. It is not always true of a part (it depends
 //! on the maker), so a part states it only through a `header` catalog row, whose `source` is the
 //! datasheet; a part without a row is unrated, and the check of the current through a mate
@@ -50,7 +55,9 @@ interface Mating {
     /// `header` or `socket` for a `pin_header`: a header mates with a socket, never with a
     /// header. `module` or `host` for a soldered kind: the module (the board with the pins, the
     /// castellations or the lands) is soldered to the host (the board with the holes or the land
-    /// pattern).
+    /// pattern). A `pin_header` may also be `stack_through`: a socket on one face and pins on
+    /// the other, which mates with a header, a socket or another `stack_through`, one of them on
+    /// each face (ADR 0147).
     .gender: String
     /// The distance between contacts in a row.
     .pitch: Length

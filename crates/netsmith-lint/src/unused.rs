@@ -272,7 +272,8 @@ fn pins_of(model: &Model, inst: InstId) -> Vec<InstId> {
     out
 }
 
-/// The pins that are on a net with another pin, or are a port a system joins.
+/// The pins that are on a net with another pin, are a port a system joins, or are a contact
+/// two mates meet: a board of a stack that only passes it on (a stack-through connector).
 fn joined_pins(model: &Model) -> HashSet<InstId> {
     let mut out = HashSet::new();
     for net in model.nets() {
@@ -283,6 +284,14 @@ fn joined_pins(model: &Model) -> HashSet<InstId> {
     for (a, b) in model.joins() {
         out.extend(pins_of(model, *a));
         out.extend(pins_of(model, *b));
+    }
+    let mut mated = HashSet::new();
+    for contact in model.mates().iter().flat_map(|m| &m.contacts) {
+        for pin in [contact.a.pin, contact.b.pin] {
+            if !mated.insert(pin) {
+                out.insert(pin);
+            }
+        }
     }
     out
 }

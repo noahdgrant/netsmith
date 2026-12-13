@@ -60,7 +60,8 @@
 //! rails does, and the currents are balanced as in ADR 0010 (the existing machinery,
 //! `Checker::connect_interfaces` and `balance_joins`). Direction is by pin kind only. A mate that
 //! carries power or a signal with no contact that is ground on both boards is an error. A
-//! connector is in one mate, and the two connectors of a mate are on different boards.
+//! connector is in one mate (a stack-through one in two, `stack.rs`), and the two connectors of a
+//! mate are on different boards.
 //! Voltage disagreement reads like the existing propagation message, with both connectors named.
 //! A signal line can go through several mates (a carrier with nothing of its own on a net passes
 //! it from one card to another, issue #1426): every mate is read first, the signal contacts join
@@ -98,7 +99,8 @@
 //! relation (`no header candidate satisfies carrier.slot: ... (1 * carrier.slot.mating.pin_current)
 //! must always be at least carrier.cards.current, but 3A is not always above 0A..4A`). Contacts
 //! of a multi-pin connector are rated by manufacturers with all contacts loaded, so N contacts
-//! carry `N x pin_current`; a derating column is added only if a datasheet gives one.
+//! carry `N x pin_current`; a derating column is added only if a datasheet gives one. A line of a
+//! stack is judged between each two neighbouring boards instead (`stack.rs`).
 //!
 //! **Turned end for end.** The pairing of contact N with contact `positions + 1 - N` is checked
 //! the same way; when it also works, neither connector is keyed (`.mating.keyed`, unset is
@@ -110,14 +112,14 @@
 //!
 //! **Not built** (issues #16 and #62): edge connectors and the plug-in's `card_thickness` check;
 //! flat cables and wire to board (they need a cable or harness definition); a rating of an
-//! isolation barrier; stacking, side, `.mount` and `.mated_height` (they need the layout file
-//! and part heights); derating of several loaded contacts (no datasheet read gives one).
+//! isolation barrier; side, `.mount` and `.mated_height` (they need the layout file and part
+//! heights); derating of several loaded contacts (no datasheet read gives one).
 //! Messages are one line each (the multi-line form would need a notes field on diagnostics).
 //!
 //! Pin ratings are sourced by series from public datasheets, starting with the one series the
 //! kit uses, and the rating check is "not evaluated" for a connector with no row.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use netsmith_lang::Span;
 use netsmith_lang::ast::{BinOp, CmpOp};
@@ -128,6 +130,7 @@ use crate::model::{
     Contact, ContactSide, Domain, FieldId, GroundGroup, GroundNet, InstId, InstKind, Mate,
     MateDecl, Member, Model, Net, PinKind, RExpr, Relation, Role,
 };
+use crate::stack::{Nodes, STACK_THROUGH};
 
 /// The kinds of mate (`.mating.kind`, issue #1320). Every kind joins contact N to contact N and
 /// has the same checks contact by contact; they differ in the genders that meet and in the seat.
@@ -190,12 +193,12 @@ impl MateKind {
 
 /// What the board behind one contact has on its net: the role, and the pins that say it.
 #[derive(Clone)]
-struct Side {
-    pin: InstId,
-    role: Role,
-    net: Option<String>,
+pub(crate) struct Side {
+    pub(crate) pin: InstId,
+    pub(crate) role: Role,
+    pub(crate) net: Option<String>,
     /// The root of the net in the union-find, to see which contacts share one.
-    root: Option<usize>,
+    pub(crate) root: Option<usize>,
     outputs: Vec<InstId>,
     inputs: Vec<InstId>,
     bidirectional: Vec<InstId>,
@@ -268,7 +271,7 @@ impl Window {
 }
 
 /// How two sides of a contact meet.
-enum Meeting {
+pub(crate) enum Meeting {
     Fine,
     /// The two cannot be joined: what is wrong, in words.
     Refused(String),
@@ -401,35 +404,25 @@ impl Checker<'_> {
             );
             return;
         }
-        for (p, at) in [(pa, at_a), (pb, at_b)] {
-            if self.model.mate_decls.iter().any(|d| d.a == p || d.b == p) {
-                self.error(
-                    at.span,
-                    format!(
-                        "`{}` is already mated; a connector mates with one other",
-                        at.to_source().trim_end_matches(".mating")
-                    ),
-                );
-                return;
-            }
-        }
         let source = self.cur_source();
         self.model.mate_decls.push(MateDecl {
             a: pa,
             b: pb,
             source,
             span,
+            a_at: at_a.span,
+            b_at: at_b.span,
         });
     }
 
     // ---- reading a connector --------------------------------------------------------
 
     /// `.carrier.slot_a`: the path of a part from the system.
-    fn shown(&self, part: InstId) -> String {
+    pub(crate) fn shown(&self, part: InstId) -> String {
         format!("`.{}`", self.model.path_of(part))
     }
 
-    fn text(&self, part: InstId, name: &str) -> Option<String> {
+    pub(crate) fn text(&self, part: InstId, name: &str) -> Option<String> {
         let mating = self.model.mating_of(part)?;
         match self.model.member(mating, name)? {
             Member::Field(f) => match &self.model.field(f).domain {
@@ -451,7 +444,7 @@ impl Checker<'_> {
         }
     }
 
-    fn field(&self, part: InstId, name: &str) -> Option<FieldId> {
+    pub(crate) fn field(&self, part: InstId, name: &str) -> Option<FieldId> {
         let mating = self.model.mating_of(part)?;
         match self.model.member(mating, name)? {
             Member::Field(f) => Some(f),
@@ -472,28 +465,52 @@ impl Checker<'_> {
     /// current each contact carries. Then refuse the port joins the author wrote that a mate
     /// already makes.
     pub(crate) fn analyse_mates(&mut self) {
-        let decls = self.model.mate_decls.clone();
+        let decls = self.admit_mates();
         // Every mate's contacts are read first, so that a line a board only passes from one mate
         // to another (a carrier between two cards) is judged as one line (issue #1426).
-        let mut first = Vec::new();
-        for decl in &decls {
-            first.push(self.read_sides(decl));
-        }
-        let mut lines = Lines::default();
-        for (_, read) in &first {
-            if let Some((_, sides)) = read {
-                lines.add(sides);
-            }
-        }
         let mut mates = Vec::new();
+        let mut windows = Vec::new();
         let mut read = Vec::new();
-        let mut refused_lines = Vec::new();
-        for (decl, (mate, sides)) in decls.iter().zip(first) {
-            let (mate, sides) = self.finish_mate(decl, mate, sides, &lines, &mut refused_lines);
+        for decl in &decls {
+            let (mate, contacts) = self.read_sides(decl);
             mates.push(mate);
+            let (window, sides) = contacts.unzip();
+            windows.push(window);
             read.push(sides);
         }
+        // The lines of the stacks, whatever their roles (`stack.rs`).
+        let nodes = self.nodes(&read);
+        let stacked = self.stack_nodes(&decls, &read, &nodes);
+        let refused_nodes = self.read_lines(&decls, &mut read, &nodes, &stacked);
+        let mut lines = Lines::default();
+        for sides in read.iter().flatten() {
+            lines.add(sides);
+        }
+        let mut refused_lines = Vec::new();
+        for (i, decl) in decls.iter().enumerate() {
+            let Some(window) = windows[i] else {
+                continue;
+            };
+            let Some(sides) = read[i].take() else {
+                continue;
+            };
+            let refused = sides
+                .iter()
+                .filter_map(|(a, b)| a.root.or(b.root))
+                .any(|r| refused_nodes.contains(&nodes.of(r)));
+            read[i] = self.finish_mate(
+                decl,
+                &mut mates[i],
+                window,
+                sides,
+                &lines,
+                &mut refused_lines,
+                refused,
+            );
+        }
         self.refuse_line_conflicts(&decls, &read, &lines, &refused_lines);
+        self.equate_stack_rails(&read, &nodes, &stacked);
+        self.join_stack_ports(&mut mates, &nodes, &stacked, &refused_nodes);
         // The current through a mate can be read only when every mate's ports are known: a port
         // joined to several is a hub, and what a mate carries is what the other side draws.
         let mut joins_of: HashMap<InstId, usize> = HashMap::new();
@@ -504,16 +521,22 @@ impl Checker<'_> {
             }
         }
         for ((decl, mate), sides) in decls.iter().zip(&mates).zip(&read) {
-            if let Some(sides) = sides {
-                self.require_current(decl, sides, &mate.ports, &joins_of);
-            }
+            let Some(sides) = sides else { continue };
+            // The lines of a stack are judged where they are cut, below.
+            let rest: Vec<(Side, Side)> = sides
+                .iter()
+                .filter(|(a, _)| a.root.is_none_or(|r| !stacked.contains(&nodes.of(r))))
+                .cloned()
+                .collect();
+            self.require_current(decl, &rest, &mate.ports, &joins_of);
         }
+        self.require_stack_current(&mates, &read, &nodes, &stacked);
         self.model.mates = mates;
-        self.refuse_duplicate_joins();
+        self.refuse_duplicate_joins(&nodes, &stacked);
         self.find_ground_groups();
     }
 
-    fn fail(&mut self, decl: &MateDecl, message: String) {
+    pub(crate) fn fail(&mut self, decl: &MateDecl, message: String) {
         self.report(decl.source, decl.span, message);
     }
 
@@ -564,19 +587,23 @@ impl Checker<'_> {
 
     /// Judge each contact of a mate read by [`Checker::read_sides`], on its own and on the line
     /// it is part of through every mate, and derive what a sound mate joins. The two sides of
-    /// each contact come back when the mate is sound enough to check the current of.
+    /// each contact come back when the mate is sound enough to check the current of. `refused`
+    /// says that a line of a stack that the mate is on was refused already.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one mate and what is known of the others"
+    )]
     fn finish_mate(
         &mut self,
         decl: &MateDecl,
-        mut mate: Mate,
-        read: Option<Read>,
+        mate: &mut Mate,
+        window: Window,
+        sides: Vec<(Side, Side)>,
         lines: &Lines,
         refused_lines: &mut Vec<usize>,
-    ) -> (Mate, Option<Vec<(Side, Side)>>) {
-        let Some((window, sides)) = read else {
-            return (mate, None);
-        };
-        let mut clean = true;
+        refused: bool,
+    ) -> Option<Vec<(Side, Side)>> {
+        let mut clean = !refused;
         for (i, (a, b)) in sides.iter().enumerate() {
             let why = match self.meet(a, b) {
                 Meeting::Refused(why) => Some(why),
@@ -617,10 +644,13 @@ impl Checker<'_> {
         if clean {
             self.carries_ground(decl, &sides);
             mate.reversible = self.reversible(decl, &sides);
-            mate.ports = self.derive_ports(decl, window, &sides);
-            self.equate_unported_rails(decl, &sides, &mate.ports);
+            // A stack's ports are joined over the whole stack (`join_stack_ports`).
+            if !self.is_stack_mate(decl.a, decl.b) {
+                mate.ports = self.derive_ports(decl, window, &sides);
+                self.equate_unported_rails(decl, &sides, &mate.ports);
+            }
         }
-        (mate, clean.then_some(sides))
+        clean.then_some(sides)
     }
 
     /// The pin of a connector for contact `n`.
@@ -714,17 +744,24 @@ impl Checker<'_> {
             self.text(b, "gender").expect("checked"),
         );
         let [one, other] = kind.genders();
+        // A header joint may also be stack-through: a socket on one face and pins on the other.
+        let through = |g: &str| !kind.soldered() && g == STACK_THROUGH;
         for (part, g) in [(a, &ga), (b, &gb)] {
-            if g != one && g != other {
+            if g != one && g != other && !through(g) {
+                let genders = if kind.soldered() {
+                    format!("a `{one}` or a `{other}`")
+                } else {
+                    format!("a `{one}`, a `{other}` or a `{STACK_THROUGH}`")
+                };
                 let message = format!(
-                    "{} has the gender `{g}`; a `{ka}` is a `{one}` or a `{other}`",
+                    "{} has the gender `{g}`; a `{ka}` is {genders}",
                     self.shown(part)
                 );
                 self.fail(decl, message);
                 return None;
             }
         }
-        if ga == gb {
+        if ga == gb && !through(&ga) {
             self.fail(
                 decl,
                 format!(
@@ -828,11 +865,11 @@ impl Checker<'_> {
             open_drain: Vec::new(),
             through: Vec::new(),
         };
+        side.root = Some(self.find(pin.0));
         let Some(net) = self.model.net_of(pin).cloned() else {
             return side;
         };
         side.net = Some(net.name.clone());
-        side.root = Some(self.find(pin.0));
         let (mut pos, mut neg) = (false, false);
         for &p in &net.pins {
             if let Some(iface) = self.model.instance(p).parent
@@ -931,7 +968,7 @@ impl Checker<'_> {
     }
 
     /// Whether two sides can meet, and why not.
-    fn meet(&self, a: &Side, b: &Side) -> Meeting {
+    pub(crate) fn meet(&self, a: &Side, b: &Side) -> Meeting {
         use Role::*;
         let refuse = |why: &str| Meeting::Refused(why.to_string());
         match (a.role, b.role) {
@@ -1021,6 +1058,7 @@ impl Checker<'_> {
                 };
                 let nets = members
                     .iter()
+                    .filter(|s| s.net.is_some())
                     .map(|s| {
                         let path = self.model.path_of(s.pin);
                         let board = path.split('.').next().unwrap_or_default().to_string();
@@ -1220,7 +1258,7 @@ impl Checker<'_> {
     // ---- the ports a mate joins -----------------------------------------------------------
 
     /// The pins of a port with the path of each below the port.
-    fn port_pins(&self, port: InstId) -> Vec<(String, InstId)> {
+    pub(crate) fn port_pins(&self, port: InstId) -> Vec<(String, InstId)> {
         let mut out = Vec::new();
         let mut stack = vec![(String::new(), port)];
         while let Some((prefix, at)) = stack.pop() {
@@ -1244,7 +1282,7 @@ impl Checker<'_> {
     }
 
     /// The ports (interfaces with pins) a board declares directly.
-    fn ports_of(&self, board: InstId) -> Vec<InstId> {
+    pub(crate) fn ports_of(&self, board: InstId) -> Vec<InstId> {
         self.model
             .instance(board)
             .children
@@ -1424,7 +1462,7 @@ impl Checker<'_> {
 
     /// The voltage field of the rail whose `pos` is on a side's net, the first by path; a
     /// board's own port before one inside a part or module.
-    fn rail_voltage(&self, side: &Side) -> Option<FieldId> {
+    pub(crate) fn rail_voltage(&self, side: &Side) -> Option<FieldId> {
         let net = self.model.net_of(side.pin)?;
         let mut rails: Vec<(bool, String, FieldId)> = Vec::new();
         for &p in &net.pins {
@@ -1538,16 +1576,19 @@ impl Checker<'_> {
     // ---- joins the author wrote, and grounds --------------------------------------------------
 
     /// A port join that a mate already makes is a second way to say it: refuse it.
-    fn refuse_duplicate_joins(&mut self) {
+    fn refuse_duplicate_joins(&mut self, nodes: &Nodes, stacked: &BTreeSet<usize>) {
         let explicit = self.model.explicit_joins.clone();
         let mates = self.model.mates.clone();
         for join in explicit {
-            for (index, mate) in mates.iter().enumerate() {
+            let mut said = false;
+            for mate in &mates {
                 let decl = MateDecl {
                     a: mate.a,
                     b: mate.b,
                     source: mate.source,
                     span: mate.span,
+                    a_at: mate.span,
+                    b_at: mate.span,
                 };
                 if mate.contacts.is_empty() {
                     continue;
@@ -1575,9 +1616,12 @@ impl Checker<'_> {
                     self.shown(mate.b),
                     if contacts.len() == 1 { "" } else { "s" },
                 );
-                let _ = index;
                 self.report(join.source, join.span, message);
+                said = true;
                 break;
+            }
+            if !said && let Some(message) = self.joined_by_stack(join.a, join.b, nodes, stacked) {
+                self.report(join.source, join.span, message);
             }
         }
     }
@@ -1601,10 +1645,17 @@ impl Checker<'_> {
             let mut pairs = Vec::new();
             let (ba, bb) = (self.model.board_of(mate.a), self.model.board_of(mate.b));
             for c in &mate.contacts {
-                if let (Role::Ground, Role::Ground, Some(na), Some(nb), Some(ba), Some(bb)) =
-                    (c.a.role, c.b.role, &c.a.net, &c.b.net, ba, bb)
+                if let (Role::Ground, Role::Ground, Some(ba), Some(bb)) =
+                    (c.a.role, c.b.role, ba, bb)
                 {
-                    let (x, y) = ((ba, na.clone()), (bb, nb.clone()));
+                    // A contact its board wires to nothing still joins the two nets on either
+                    // side of it in a stack: it is named by its pin, which is no net.
+                    let name = |side: &ContactSide| {
+                        side.net
+                            .clone()
+                            .unwrap_or_else(|| format!("pin {}", self.model.path_of(side.pin)))
+                    };
+                    let (x, y) = ((ba, name(&c.a)), (bb, name(&c.b)));
                     let (rx, ry) = (root(&parent, x.clone()), root(&parent, y.clone()));
                     if rx != ry {
                         parent.insert(rx, ry);
@@ -1614,6 +1665,23 @@ impl Checker<'_> {
             }
             per_mate.push(pairs);
         }
+        // A net that a board only passes a ground through (a stack-through contact it wires to
+        // nothing) joins the others, and is none of that board's grounds.
+        let returns: HashSet<BoardNet> = self
+            .model
+            .nets
+            .iter()
+            .filter(|n| {
+                n.pins.iter().any(|&p| {
+                    self.model
+                        .instance(p)
+                        .parent
+                        .and_then(|i| self.model.rail_of(i))
+                        .is_some_and(|(_, _, neg)| neg == p)
+                })
+            })
+            .filter_map(|n| Some((self.model.board_of(*n.pins.first()?)?, n.name.clone())))
+            .collect();
         let mut groups: BTreeMap<(usize, String), GroundGroup> = BTreeMap::new();
         for (index, pairs) in per_mate.iter().enumerate() {
             for (x, y) in pairs {
@@ -1624,6 +1692,9 @@ impl Checker<'_> {
                     contacts: Vec::new(),
                 });
                 for (board, net) in [x, y] {
+                    if !returns.contains(&(*board, net.clone())) {
+                        continue;
+                    }
                     let n = GroundNet {
                         board: *board,
                         net: net.clone(),
@@ -1653,7 +1724,7 @@ impl Checker<'_> {
 }
 
 /// `a`, `a and b`, `a, b and c`.
-fn and_list(items: &[String]) -> String {
+pub(crate) fn and_list(items: &[String]) -> String {
     match items {
         [] => String::new(),
         [one] => one.clone(),

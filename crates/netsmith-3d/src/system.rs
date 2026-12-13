@@ -215,6 +215,10 @@ pub struct MateInput {
     /// `land_grid`, issue #1320): each connector sits in or on its partner's board, face to
     /// face, so neither is counted against the other's board.
     pub soldered: bool,
+    /// Whether either connector is stack-through (ADR 0147). Such a mate has no mated height,
+    /// so it places nothing, and nothing is measured across it: its boards are not face to
+    /// face as a header's and a socket's are.
+    pub stack_through: bool,
 }
 
 impl MateInput {
@@ -472,6 +476,7 @@ impl SystemScene {
         let mut out_mates = Vec::new();
         let mut misaligned = Vec::new();
         let mut unmarked = Vec::new();
+        let mut looked = std::collections::HashSet::new();
         for (k, mate) in mates.into_iter().enumerate() {
             if !mate.keyed {
                 for (path, member, other, at) in [
@@ -481,7 +486,10 @@ impl SystemScene {
                     let Some(i) = at else { continue };
                     let (m, board) = (&out_members[i].0, out_members[i].1);
                     let part = MateInput::part(path, member);
-                    if let Some(f) = pin1_unmarked(board, &part, path, other, &m.name) {
+                    // A stack-through connector is in two mates and is said once.
+                    if let Some(f) = pin1_unmarked(board, &part, path, other, &m.name)
+                        && looked.insert(path.clone())
+                    {
                         unmarked.push(f);
                     }
                 }
@@ -501,6 +509,7 @@ impl SystemScene {
             let mut residual = None;
             let mut gap = None;
             if let Some((ia, ib)) = ends[k]
+                && !mate.stack_through
                 && out_members[ia].0.placed()
                 && out_members[ib].0.placed()
                 && !pairs.is_empty()

@@ -231,17 +231,22 @@ enum Beyond {
     },
 }
 
-/// The pin of the other connector that a mate meets `pin` with: contact N of one connector is
-/// contact N of the other (ADR 0040). A connector that is not mated, or whose mate is not read,
-/// has none.
-pub(crate) fn mated_pin(model: &Model, pin: InstId) -> Option<InstId> {
-    model.mates().iter().find_map(|mate| {
-        mate.contacts.iter().find_map(|c| match pin {
-            p if p == c.a.pin => Some(c.b.pin),
-            p if p == c.b.pin => Some(c.a.pin),
-            _ => None,
+/// The pins of the other connectors that the mates meet `pin` with: contact N of one connector
+/// is contact N of the other (ADR 0040). A connector that is not mated, or whose mate is not
+/// read, has none; a stack-through connector (ADR 0147) has one for each of its faces that is
+/// mated.
+pub(crate) fn mated_pins(model: &Model, pin: InstId) -> Vec<InstId> {
+    model
+        .mates()
+        .iter()
+        .filter_map(|mate| {
+            mate.contacts.iter().find_map(|c| match pin {
+                p if p == c.a.pin => Some(c.b.pin),
+                p if p == c.b.pin => Some(c.a.pin),
+                _ => None,
+            })
         })
-    })
+        .collect()
 }
 
 /// Follow a line through the connectors it leaves its board by, as a system mates them, to
@@ -267,19 +272,28 @@ fn beyond_the_connectors(model: &Model, start: usize) -> Beyond {
             .iter()
             .filter(|&&t| is_connector_pin(model, t))
         {
-            let Some(other) = mated_pin(model, t) else {
+            if mated_pins(model, t).is_empty() {
                 return Beyond::Unknown;
-            };
+            }
             if let Some(part) = model.owner_of(t) {
                 mated.push(format!("`{}`", model.path_of(part)));
             }
-            let Some(far) = model.nets().iter().position(|n| n.pins.contains(&other)) else {
-                // The mated contact is on no net of its board: nothing is behind it.
-                continue;
-            };
-            if !seen.contains(&far) {
-                seen.push(far);
-                next.push(far);
+            // Past a contact that a board only passes, the line is on the next wired one.
+            let further = model.mate_links();
+            let others = further.iter().filter_map(|l| match t {
+                t if t == l.a => Some(l.b),
+                t if t == l.b => Some(l.a),
+                _ => None,
+            });
+            for other in others {
+                // A mated contact on no net of its board has nothing behind it.
+                let Some(far) = model.nets().iter().position(|n| n.pins.contains(&other)) else {
+                    continue;
+                };
+                if !seen.contains(&far) {
+                    seen.push(far);
+                    next.push(far);
+                }
             }
         }
     }

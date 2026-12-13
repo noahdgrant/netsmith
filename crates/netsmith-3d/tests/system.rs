@@ -26,6 +26,7 @@ fn mate(a: &str, b: &str, height: Option<(f64, f64)>) -> MateInput {
         window: None,
         keyed: true,
         soldered: false,
+        stack_through: false,
     }
 }
 
@@ -305,6 +306,7 @@ fn a_soldered_mate_puts_the_boards_face_to_face_and_its_connectors_in_each_other
             &[("carrier", &carrier), ("card", &card)],
             vec![MateInput {
                 soldered,
+                stack_through: false,
                 a_body: Some((1.0, 1.0)),
                 b_body: Some((1.0, 1.0)),
                 ..mate("carrier.row", "card.row", Some((0.0, 0.0)))
@@ -471,4 +473,41 @@ fn a_stated_body_height_is_kept_out_of_the_other_board_at_its_most() {
     // A body whose most is below the least mated height stays out.
     let s = seated(Some((4.9, 5.1)));
     assert!(row_collisions(&s).is_empty(), "{:?}", codes(&s));
+}
+
+/// A mate through a stack-through connector, as the design stage hands it over: no mated
+/// height, and the reason.
+fn stacked(a: &str, b: &str) -> MateInput {
+    MateInput {
+        stack_through: true,
+        unknown: Some("goes through a stack-through connector".into()),
+        ..mate(a, b, None)
+    }
+}
+
+#[test]
+fn a_stack_through_mate_places_nothing_and_is_not_measured() {
+    let (carrier, card) = (board(), board());
+    let boards: [(&str, &Board); 2] = [("carrier", &carrier), ("card", &card)];
+    let s = system(&boards, vec![stacked("carrier.row", "card.row")]);
+    let SystemPlace::Apart { reason } = &s.member("card").unwrap().place else {
+        panic!("the card is placed");
+    };
+    assert_eq!(reason, "goes through a stack-through connector");
+    assert!(s.findings.iter().all(|f| f.code == SystemCode::SystemApart));
+    // The rows place the card. The boxes `a` are 30 mm apart, which an ordinary mate would
+    // call misaligned; through a stack-through connector nothing is measured.
+    let s = system(
+        &boards,
+        vec![
+            mate("carrier.row", "card.row", Some((5.0, 5.4))),
+            stacked("carrier.a", "card.a"),
+        ],
+    );
+    assert!(
+        s.findings.iter().all(|f| f.code != SystemCode::MateMisaligned),
+        "{:?}",
+        codes(&s)
+    );
+    assert_eq!((s.mates[1].residual, s.mates[1].gap), (None, None));
 }

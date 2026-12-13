@@ -1844,13 +1844,13 @@ impl<'a> Run<'a> {
         if a == b {
             return true;
         }
+        let roles = contact_roles(self.model);
         let edges: Vec<(usize, usize)> = self
             .model
-            .mates()
+            .mate_links()
             .iter()
-            .flat_map(|m| &m.contacts)
-            .filter(|c| c.a.role == Role::Power && c.b.role == Role::Power)
-            .filter_map(|c| Some((self.net_index(c.a.pin)?, self.net_index(c.b.pin)?)))
+            .filter(|l| roles[&l.a] == Role::Power && roles[&l.b] == Role::Power)
+            .filter_map(|l| Some((self.net_index(l.a)?, self.net_index(l.b)?)))
             .collect();
         let mut reached = BTreeSet::from([a]);
         let mut todo = vec![a];
@@ -1897,15 +1897,14 @@ impl<'a> Run<'a> {
         let model = self.model;
         // Each hop: the net on one side, the net on the other, and the two connector pins.
         let mut hops: Vec<(usize, usize, InstId, InstId, usize)> = Vec::new();
-        for (m, mate) in model.mates().iter().enumerate() {
-            for c in &mate.contacts {
-                let line = |r: Role| matches!(r, Role::Signal | Role::Open);
-                if !line(c.a.role) || !line(c.b.role) {
-                    continue;
-                }
-                if let (Some(x), Some(y)) = (self.own_net(c.a.pin), self.own_net(c.b.pin)) {
-                    hops.push((x, y, c.a.pin, c.b.pin, m));
-                }
+        let roles = contact_roles(model);
+        for link in model.mate_links() {
+            let line = |p: InstId| matches!(roles[&p], Role::Signal | Role::Open);
+            if !line(link.a) || !line(link.b) {
+                continue;
+            }
+            if let (Some(x), Some(y)) = (self.own_net(link.a), self.own_net(link.b)) {
+                hops.push((x, y, link.a, link.b, link.mate));
             }
         }
         if hops.is_empty() {
@@ -2631,4 +2630,14 @@ fn range_text((lo, hi): (f64, f64)) -> String {
 
 fn volts(v: f64) -> String {
     Quantity::point(Dimension::VOLTAGE, v).map_or_else(|_| format!("{v} V"), |q| q.to_string())
+}
+
+/// What each contact pin of the mates has behind it on its board.
+fn contact_roles(model: &Model) -> HashMap<InstId, Role> {
+    model
+        .mates()
+        .iter()
+        .flat_map(|m| &m.contacts)
+        .flat_map(|c| [(c.a.pin, c.a.role), (c.b.pin, c.b.role)])
+        .collect()
 }

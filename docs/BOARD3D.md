@@ -175,7 +175,9 @@ system declares, so the base's numbers are those of `--board System/base`.
   copper unless the part's `pads` block states `.contact_offset`, as a surface-mount header whose
   feet alternate either side of its pins does, issue #1321); the two boards' faces are the mate's
   _Mated height_ apart, the least of it (the worst case for the checks). Only straight-through
-  connectors on parallel boards are placed: every std header and socket is one.
+  connectors on parallel boards are placed: every std header and socket is one. A mate through a
+  stack-through connector places nothing, because nothing states how far apart its boards stand
+  (ADR 0147).
 - **A second mate of two placed members is checked, not used** (a card on two headers, a loop
   of three boards): each pad must land within 0.1 mm of its partner and the faces must be the
   mated height apart, else `mate_misaligned`. The mate that placed a member is checked the same
@@ -214,7 +216,7 @@ The report (`--format json`; with none a short summary):
 |---|---|
 | `schema` | The version of this shape, apart from the board report's. |
 | `members[]` | As the system declares them. `motion.matrix` is the motion by rows, acting on `(x, y, z, 1)` of the member's frame; `turn` (degrees), `flip` and `offset` are its parts. `placed` is `{"base": true}` or `{"mate": i}` (the index into `mates` of the mate that placed it); a member drawn apart has `apart: {"reason"}` in its place. `report` is the member's own report, in its own frame. |
-| `mates[]` | As the system states them: the two connectors by path in the system and their members, `contacts` (the pads of one number on both), `mated_height` (the two `seats` added; `null` when a seat is unknown), and once both members are placed `residual` (the largest distance in plan from a pad to its partner) and `gap` (the distance between the two connectors' faces). |
+| `mates[]` | As the system states them: the two connectors by path in the system and their members, `contacts` (the pads of one number on both), `mated_height` (the two `seats` added; `null` when a seat is unknown, and for a mate through a stack-through connector, which places no board and is not measured), and once both members are placed `residual` (the largest distance in plan from a pad to its partner) and `gap` (the distance between the two connectors' faces). |
 | `findings[]` | `code`, `severity` (`error` or `warning`), `error_when_strict` (an error with strict constraints, `--constraints error`, or for `pin1_unmarked` with strict guidelines), `message`, `members`, `parts` (`member/path`; a board is `member/`), and for some `mate`, `z_bottom` and `z_top` (the z both fill) and `distance` (how far into each other in plan, or how far a pad lands from its partner). |
 
 The findings, checked only between placed members, with exact geometry: every body (its box to
