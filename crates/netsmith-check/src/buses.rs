@@ -12,6 +12,14 @@
 //! net no rail is on, and a line tied to a rail or pulled down, are not pull-ups. The
 //! undriven-input rule counts every passive pin as a driver, so a connector pin is one.
 //!
+//! The line is every net that a series part joins to it, so what goes for one of them goes for
+//! all: a pull-up, a connector, a port of the board. A series part is a part with a `bridge`
+//! that conducts at DC: a resistor, an inductor, a ferrite bead, a fuse, or a part of no
+//! `#[kind]` with no `dc diode`, `dc nmos` or `dc pmos` element (a 0 ohm link, a switch). A
+//! capacitor, a diode and a transistor end the line. So does a net with the `pos` or `neg` of a
+//! rail, since a part to a supply or to ground is not the line going on, and the net of the
+//! other line of a bus, since a part between the two does not make them one.
+//!
 //! In a `system`, a line that leaves its board through connectors is followed: from each
 //! connector pin on the line's net the mate gives the pin it meets (contact N of one is
 //! contact N of the other), and the same finder looks on the net of that pin in the other
@@ -35,8 +43,10 @@ use std::collections::HashSet;
 
 use netsmith_quantity::Dimension;
 
+use netsmith_core::PartKind;
+
 use crate::diag::Diagnostic;
-use crate::model::{FieldKind, InstId, InstKind, Member, Model, Net, PinKind};
+use crate::model::{DcKind, FieldKind, InstId, InstKind, Member, Model, Net, PinKind};
 
 /// The interface whose `sda` and `scl` are open-drain. The checker knows it by name, as
 /// it knows `Rail` by its `pos` and `neg`.
@@ -63,20 +73,24 @@ pub(crate) fn i2c_pullups(model: &Model) -> Vec<Diagnostic> {
             let Some(index) = model.nets().iter().position(|n| n.pins.contains(&pin)) else {
                 continue;
             };
-            if !judged.insert(index) {
+            if judged.contains(&index) {
+                continue;
+            }
+            let mut nets = line_nets(model, index, line);
+            judged.extend(nets.iter().copied());
+            if nets
+                .iter()
+                .any(|&n| pulled_up(model, n) || is_port(model, &model.nets()[n]))
+            {
                 continue;
             }
             let net = &model.nets()[index];
-            if pulled_up(model, index) || is_port(model, net) {
-                continue;
-            }
             // A line that goes out through a connector may be pulled up on the other side. In
             // a system whose mates show where every such connector leads, the other side is
             // looked at (ADR 0090); anywhere else this board cannot see it, and says nothing.
             let mut crossed: Vec<String> = Vec::new();
-            let mut nets = vec![index];
-            if leaves_the_board(model, net) {
-                match beyond_the_connectors(model, index) {
+            if leaves_the_board(model, &nets) {
+                match beyond_the_connectors(model, &nets, line) {
                     Beyond::Unknown => continue,
                     Beyond::PulledUp(seen) => {
                         judged.extend(seen);
@@ -132,6 +146,71 @@ fn is_line(model: &Model, pin: InstId) -> bool {
         && inst
             .parent
             .is_some_and(|p| model.instance(p).type_name == I2C)
+}
+
+/// The nets that are one line of a bus with the net `start`: those that the series parts of
+/// its board join to it, `start` first. `line` is `sda` or `scl`, and the net of the other one
+/// is not part of it.
+fn line_nets(model: &Model, start: usize, line: &str) -> Vec<usize> {
+    let mut nets = vec![start];
+    // A line tied to a rail is a fault of its own; what the rail feeds is not the line.
+    if on_rail(model, &model.nets()[start]) {
+        return nets;
+    }
+    let mut at = 0;
+    while at < nets.len() {
+        for &t in &model.nets()[nets[at]].terminals {
+            let Some(other) = series_far_end(model, t) else {
+                continue;
+            };
+            let Some(far) = model.nets().iter().position(|n| n.pins.contains(&other)) else {
+                continue;
+            };
+            let net = &model.nets()[far];
+            let other_line = net
+                .pins
+                .iter()
+                .any(|&p| is_line(model, p) && model.instance(p).name != line);
+            if !nets.contains(&far) && !other_line && !on_rail(model, net) {
+                nets.push(far);
+            }
+        }
+        at += 1;
+    }
+    nets
+}
+
+/// The terminal at the other end of a series part that conducts at DC, if `pin` is one end of
+/// one.
+fn series_far_end(model: &Model, pin: InstId) -> Option<InstId> {
+    let part = model.instance(model.owner_of(pin)?);
+    let (a, b) = part.bridge?;
+    let conducts = match part.marks.declared_kind {
+        Some(kind) => matches!(
+            kind,
+            PartKind::Resistor | PartKind::Inductor | PartKind::FerriteBead | PartKind::Fuse
+        ),
+        None => !part
+            .dc
+            .iter()
+            .any(|e| matches!(e.kind, DcKind::Diode | DcKind::Nmos | DcKind::Pmos)),
+    };
+    match pin {
+        p if conducts && p == a => Some(b),
+        p if conducts && p == b => Some(a),
+        _ => None,
+    }
+}
+
+/// Whether the positive or the negative pin of a rail is on the net.
+fn on_rail(model: &Model, net: &Net) -> bool {
+    net.pins.iter().any(|&p| {
+        model
+            .instance(p)
+            .parent
+            .and_then(|i| model.rail_of(i))
+            .is_some_and(|(_, pos, neg)| p == pos || p == neg)
+    })
 }
 
 /// Whether the net reaches the positive pin of a rail through resistors: a resistor from
@@ -209,10 +288,15 @@ pub(crate) fn is_connector_pin(model: &Model, t: InstId) -> bool {
             .all(|table| table.rows.iter().all(|r| r.kind == PinKind::Passive))
 }
 
-/// Whether the line goes out through a connector: a part of several passive pins and no
-/// bridge. Its other side may have the pull-up, which this board cannot see.
-fn leaves_the_board(model: &Model, net: &Net) -> bool {
-    net.terminals.iter().any(|&t| is_connector_pin(model, t))
+/// Whether the line goes out through a connector, from any of its nets. Its other side may
+/// have the pull-up, which this board cannot see.
+fn leaves_the_board(model: &Model, nets: &[usize]) -> bool {
+    nets.iter().any(|&n| {
+        model.nets()[n]
+            .terminals
+            .iter()
+            .any(|&t| is_connector_pin(model, t))
+    })
 }
 
 /// What is on the far side of the connectors a line goes out through.
@@ -253,20 +337,13 @@ pub(crate) fn mated_pins(model: &Model, pin: InstId) -> Vec<InstId> {
 /// the nets it is on in the boards behind them, and look for a pull-up on each. The answer is
 /// "unknown" as soon as one connector on the way is not mated in this model, since the line
 /// then goes somewhere unseen.
-fn beyond_the_connectors(model: &Model, start: usize) -> Beyond {
-    let mut seen = vec![start];
-    let mut next = vec![start];
+fn beyond_the_connectors(model: &Model, start: &[usize], line: &str) -> Beyond {
+    let mut seen = start.to_vec();
     let mut mated: Vec<String> = Vec::new();
-    while let Some(index) = next.pop() {
-        let net = &model.nets()[index];
-        if index != start && (pulled_up(model, index) || is_port(model, net)) {
-            // A port of another board is brought in from outside: its pull-up is not seen.
-            return if pulled_up(model, index) {
-                Beyond::PulledUp(seen)
-            } else {
-                Beyond::Unknown
-            };
-        }
+    let mut at = 0;
+    while at < seen.len() {
+        let net = &model.nets()[seen[at]];
+        at += 1;
         for &t in net
             .terminals
             .iter()
@@ -290,9 +367,22 @@ fn beyond_the_connectors(model: &Model, start: usize) -> Beyond {
                 let Some(far) = model.nets().iter().position(|n| n.pins.contains(&other)) else {
                     continue;
                 };
-                if !seen.contains(&far) {
-                    seen.push(far);
-                    next.push(far);
+                if seen.contains(&far) {
+                    continue;
+                }
+                let nets = line_nets(model, far, line);
+                if nets.iter().any(|&n| pulled_up(model, n)) {
+                    seen.extend(nets);
+                    return Beyond::PulledUp(seen);
+                }
+                // A port of another board is brought in from outside: its pull-up is not seen.
+                if nets.iter().any(|&n| is_port(model, &model.nets()[n])) {
+                    return Beyond::Unknown;
+                }
+                for n in nets {
+                    if !seen.contains(&n) {
+                        seen.push(n);
+                    }
                 }
             }
         }
