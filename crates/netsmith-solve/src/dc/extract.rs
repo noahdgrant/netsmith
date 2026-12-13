@@ -60,6 +60,10 @@
 //! island's values (a cut at a node whose voltage a source holds loses nothing). An island that
 //! touches nets measured from different grounds, that touches a net that two rails hold as a
 //! positive and as a ground, or that touches no held net is left alone.
+//!
+//! An island that has a net which cannot be solved is not left whole (`parts_solved`): what only
+//! a current couples to that net, or a diode behind a series resistor that feeds it, is solved on
+//! its own.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -1486,9 +1490,22 @@ fn extract_in(
         groups.entry(key).or_default().push(i);
     }
 
+    // The islands to solve: each group, and after those with a net that nothing here models,
+    // the parts of them that do not depend on it.
+    let mut work: Vec<(Vec<usize>, Option<BTreeSet<usize>>)> =
+        groups.into_values().map(|m| (m, None)).collect();
+    let mut parts_of_open = Vec::new();
+    for (members, _) in &work {
+        parts_of_open.extend(
+            parts_solved(members, &mut items, &open, &held)
+                .into_iter()
+                .map(|(m, own)| (m, Some(own))),
+        );
+    }
+    work.extend(parts_of_open);
     let mut out = Vec::new();
     let mut unsolved_outputs: BTreeSet<usize> = BTreeSet::new();
-    for members in groups.values() {
+    for (members, own) in &work {
         netsmith_core::job::checkpoint();
         // A scope returns the islands of its parts only, and needs their free nets.
         if let Some(s) = scope
@@ -1527,10 +1544,21 @@ fn extract_in(
         if members.iter().all(|&i| items[i].part.is_none()) && !touches_output && !touches_supply {
             continue;
         }
+        // A part of an island measures what leaves it for a net outside it from its own
+        // ground.
+        let mine = |n: &usize| own.as_ref().is_none_or(|own| own.contains(n));
+        if own.is_some() {
+            let ground = touched.iter().find_map(|n| match held.get(n)?.hold {
+                Hold::Ground => Some(*n),
+                Hold::Pos(g) => Some(g),
+                Hold::Conflict => None,
+            });
+            touched.extend(ground);
+        }
         let free_nets: Vec<usize> = touched
             .iter()
             .copied()
-            .filter(|n| !held.contains_key(n))
+            .filter(|n| !held.contains_key(n) && mine(n))
             .collect();
         let held_nets: Vec<usize> = touched
             .iter()
@@ -1573,7 +1601,12 @@ fn extract_in(
             match free_nets.iter().position(|&n| n == net) {
                 Some(i) => i,
                 None => {
-                    free_nets.len() + held_nets.iter().position(|&n| n == net).unwrap_or_default()
+                    // A net of the island that this part of it leaves out is its ground.
+                    let at = held_nets
+                        .iter()
+                        .position(|&n| n == net)
+                        .or_else(|| held_nets.iter().position(|&n| Some(n) == ground));
+                    free_nets.len() + at.unwrap_or_default()
                 }
             }
         };
@@ -2128,6 +2161,217 @@ pub(crate) fn unstated_outside(model: &Model, part: InstId) -> Option<Unstated> 
     None
 }
 
+/// The most a series resistor may let through, with the cathode of the diode behind it at
+/// ground, for the two to be taken as a load: an indicator LED's branch, and not a series diode
+/// behind a fuse or a bead, whose bound would be no bound of use.
+const MAX_BRANCH: f64 = 0.1;
+
+/// A diode behind a series resistor: the pair, as places in the items.
+struct Branch {
+    resistor: usize,
+    diode: usize,
+    /// The resistor's far end, the net between the two, and the diode's cathode.
+    from: usize,
+    anode: usize,
+    cathode: usize,
+    /// The most it draws: the supply less the drop, over the resistance.
+    most: f64,
+}
+
+/// The parts of an island with a net that nothing here models which can be solved all the same,
+/// each with its free nets (`own`). Empty for an island with no such net, which is solved whole.
+///
+/// Nets are coupled by what has a voltage across it: a resistor, a diode, a switch, a driving
+/// pin. A current (a load, a regulator's input) couples nothing: it is the same current whatever
+/// the voltage at its far end. A diode behind a series resistor whose cathode is on a part that
+/// cannot be solved passes current only that way, so the pair draws from its supply between
+/// nothing and what the resistor lets through with the cathode at ground; it is added to
+/// `items` as such a load. A part that has no unmodelled net, and whose every net a source
+/// reaches, is solved; each current with an end in it is one of its elements, measured from its
+/// ground where the other end is outside it.
+fn parts_solved(
+    members: &[usize],
+    items: &mut Vec<Item>,
+    open: &BTreeSet<usize>,
+    held: &BTreeMap<usize, Held_>,
+) -> Vec<(Vec<usize>, BTreeSet<usize>)> {
+    let free: BTreeSet<usize> = members
+        .iter()
+        .flat_map(|&i| items[i].nets.iter().copied())
+        .filter(|n| !held.contains_key(n))
+        .collect();
+    if !free.iter().any(|n| open.contains(n)) {
+        return Vec::new();
+    }
+    let couples = |item: &Item| !matches!(item.kind, Kind::Current { .. } | Kind::Regulator { .. });
+    let reached = supplied_nets(members.iter().map(|&i| &items[i]), held);
+    let mut branches: Vec<Branch> = Vec::new();
+    for &diode in members {
+        let Kind::Diode { vf, .. } = items[diode].kind else {
+            continue;
+        };
+        let (anode, cathode) = (items[diode].nets[0], items[diode].nets[1]);
+        if !free.contains(&anode) || open.contains(&anode) {
+            continue;
+        }
+        let others: Vec<usize> = members
+            .iter()
+            .copied()
+            .filter(|&i| i != diode && items[i].nets.contains(&anode))
+            .collect();
+        let &[resistor] = others.as_slice() else {
+            continue;
+        };
+        let Kind::Resistor { r, .. } = items[resistor].kind else {
+            continue;
+        };
+        let ends = &items[resistor].nets;
+        let from = if ends[0] == anode { ends[1] } else { ends[0] };
+        let supply = reached.get(&from).copied().unwrap_or(0.0);
+        let most = (supply - vf.lo).max(0.0) / r.lo;
+        if from == anode || from == cathode || most.is_nan() || most > MAX_BRANCH {
+            continue;
+        }
+        branches.push(Branch {
+            resistor,
+            diode,
+            from,
+            anode,
+            cathode,
+            most,
+        });
+    }
+    let in_branch: HashSet<usize> = branches
+        .iter()
+        .flat_map(|b| [b.resistor, b.diode])
+        .collect();
+
+    // What the other elements join, and then each branch whose two sides can both be solved.
+    let mut group: BTreeMap<usize, usize> = free.iter().map(|&n| (n, n)).collect();
+    fn find(group: &mut BTreeMap<usize, usize>, x: usize) -> usize {
+        let parent = group[&x];
+        if parent == x {
+            return x;
+        }
+        let root = find(group, parent);
+        group.insert(x, root);
+        root
+    }
+    fn join(group: &mut BTreeMap<usize, usize>, nets: &[usize]) {
+        let free: Vec<usize> = nets
+            .iter()
+            .copied()
+            .filter(|n| group.contains_key(n))
+            .collect();
+        for w in free.windows(2) {
+            let (a, b) = (find(group, w[0]), find(group, w[1]));
+            if a != b {
+                group.insert(a.max(b), a.min(b));
+            }
+        }
+    }
+    for &i in members {
+        if couples(&items[i]) && !in_branch.contains(&i) {
+            join(&mut group, &items[i].nets);
+        }
+    }
+    let mut unsolved: BTreeSet<usize> = BTreeSet::new();
+    for &n in free.iter().filter(|n| open.contains(n)) {
+        unsolved.insert(find(&mut group, n));
+    }
+    // A branch from a part that cannot be solved, or that no source reaches, sends it on: what
+    // comes through is not known.
+    let mut anodes_left: BTreeSet<usize> = BTreeSet::new();
+    loop {
+        let before = (unsolved.len(), anodes_left.len());
+        for b in &branches {
+            if free.contains(&b.from)
+                && (!reached.contains_key(&b.from) || unsolved.contains(&find(&mut group, b.from)))
+            {
+                anodes_left.insert(b.anode);
+                if free.contains(&b.cathode) {
+                    let c = find(&mut group, b.cathode);
+                    unsolved.insert(c);
+                }
+            }
+        }
+        if before == (unsolved.len(), anodes_left.len()) {
+            break;
+        }
+    }
+    let mut left: HashSet<usize> = HashSet::new();
+    let mut loads: Vec<usize> = Vec::new();
+    for b in &branches {
+        let from_solved = !anodes_left.contains(&b.anode);
+        let cathode_solved =
+            !free.contains(&b.cathode) || !unsolved.contains(&find(&mut group, b.cathode));
+        if from_solved && cathode_solved {
+            join(&mut group, &[b.from, b.anode, b.cathode]);
+            continue;
+        }
+        left.extend([b.resistor, b.diode]);
+        if from_solved && free.contains(&b.from) {
+            // The nets are the supply side's and, for the other end, the cathode's, which is
+            // outside the part and so its ground.
+            loads.push(items.len());
+            items.push(Item {
+                kind: Kind::Current {
+                    from: 0,
+                    to: 0,
+                    i: Range::new(0.0, b.most),
+                },
+                name: items[b.resistor].name.clone(),
+                part: None,
+                flipped: false,
+                current: None,
+                drop: None,
+                nets: vec![b.from, b.cathode],
+                reg: None,
+                reads: items[b.resistor].reads.clone(),
+            });
+        }
+    }
+
+    let mut parts: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for &n in &free {
+        let root = find(&mut group, n);
+        parts.entry(root).or_default().insert(n);
+    }
+    let supplied = supplied_nets(
+        members
+            .iter()
+            .filter(|&&i| !left.contains(&i))
+            .map(|&i| &items[i]),
+        held,
+    );
+    parts
+        .into_values()
+        .filter(|own| {
+            own.iter()
+                .all(|n| !open.contains(n) && supplied.contains_key(n))
+        })
+        .map(|own| {
+            let of: Vec<usize> = members
+                .iter()
+                .chain(&loads)
+                .copied()
+                .filter(|&i| !left.contains(&i))
+                .filter(|&i| {
+                    // A load from a branch leaves at its first end only.
+                    let ends = if loads.contains(&i) {
+                        &items[i].nets[..1]
+                    } else {
+                        &items[i].nets[..]
+                    };
+                    ends.iter().any(|n| own.contains(n))
+                })
+                .collect();
+            (of, own)
+        })
+        .filter(|(of, _)| !of.is_empty())
+        .collect()
+}
+
 fn hold_net(held: &mut BTreeMap<usize, Held_>, net: usize, hold: Hold, range: Range, name: &str) {
     match held.get_mut(&net) {
         None => {
@@ -2319,7 +2563,7 @@ fn loads_into_open(
         let (Some((free, into)), Some(part)) = (ends(item), item.part) else {
             return true;
         };
-        if held.contains_key(&free) || !supplied.contains(&free) {
+        if held.contains_key(&free) || !supplied.contains_key(&free) {
             return true;
         }
         let Some(i) = given
@@ -2342,13 +2586,14 @@ fn loads_into_open(
     });
 }
 
-/// The nets that a source's positive net reaches through `items`: through a resistor or a
-/// switch either way, a diode from its anode to its cathode, and a driving pin from its supply.
-/// Nothing is reached through a ground, or through a current (a load, a regulator's input).
+/// The nets that a source's positive net reaches through `items`, each with the highest voltage
+/// of the sources that do: through a resistor or a switch either way, a diode from its anode to
+/// its cathode, and a driving pin from its supply. Nothing is reached through a ground, or through
+/// a current (a load, a regulator's input). None of these raises a voltage.
 fn supplied_nets<'a>(
     items: impl Iterator<Item = &'a Item>,
     held: &BTreeMap<usize, Held_>,
-) -> BTreeSet<usize> {
+) -> BTreeMap<usize, f64> {
     let mut edges: Vec<(usize, usize)> = Vec::new();
     for item in items {
         let n = &item.nets;
@@ -2361,19 +2606,26 @@ fn supplied_nets<'a>(
         }
     }
     let is_ground = |n: usize| held.get(&n).is_some_and(|h| h.hold == Hold::Ground);
-    let mut reached: BTreeSet<usize> = held
+    let mut reached: BTreeMap<usize, f64> = held
         .iter()
         .filter(|(_, h)| matches!(h.hold, Hold::Pos(_)))
-        .map(|(&n, _)| n)
+        .map(|(&n, h)| (n, h.range.hi))
         .collect();
     loop {
-        let before = reached.len();
+        let mut grew = false;
         for &(from, to) in &edges {
-            if reached.contains(&from) && !is_ground(to) {
-                reached.insert(to);
+            let Some(&v) = reached.get(&from) else {
+                continue;
+            };
+            // A held net has the voltage its source gives it.
+            if is_ground(to) || held.contains_key(&to) || reached.get(&to).is_some_and(|&w| w >= v)
+            {
+                continue;
             }
+            reached.insert(to, v);
+            grew = true;
         }
-        if reached.len() == before {
+        if !grew {
             return reached;
         }
     }
