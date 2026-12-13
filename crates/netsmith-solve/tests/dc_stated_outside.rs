@@ -13,7 +13,7 @@ import std::parts::passive::{{Capacitor, FerriteBead}}
 import std::parts::regulator::LinearRegulator
 import std::sources::Rail
 
-module Stack {{
+module Io {{
     .v: Rail
     .j: Header1x2
     .j.p1 ~ .v.pos
@@ -31,10 +31,10 @@ board Probe {{
     .ldo: LinearRegulator {{ .vout.voltage &= 3.3V +/- 5% }}
     .load: Rail {{ .current &= 0A..100mA }}
     .ldo.vout ~ .load
-    .stack: Stack
-    .input.pos ~> .diode ~> .stack.v.pos
-    .input.neg ~ .stack.v.neg
-    .stack.v.pos ~> .bead ~> .ldo.vin.pos
+    .io: Io
+    .input.pos ~> .diode ~> .io.v.pos
+    .input.neg ~ .io.v.neg
+    .io.v.pos ~> .bead ~> .ldo.vin.pos
     .input.neg ~ .ldo.vin.neg
 {body}}}
 "#
@@ -66,7 +66,7 @@ const CAP: &str = r#"    .cin: Capacitor { .capacitance &= 1uF..10uF; .effective
 /// current was not counted, the header pin kept the net open, and nothing behind it had a voltage.
 #[test]
 fn a_current_stated_on_a_modules_port_is_what_leaves_through_its_connector() {
-    let s = run(&format!("    .stack.v.current &= 0A..50mA\n{CAP}"));
+    let s = run(&format!("    .io.v.current &= 0A..50mA\n{CAP}"));
     assert_eq!(messages(&s), "");
     let (lo, hi) = range(&s, "ldo.vin.voltage").expect("solved");
     assert!(lo > 4.0 && hi < 5.25, "{lo}..{hi}");
@@ -79,15 +79,15 @@ fn a_current_stated_on_a_modules_port_is_what_leaves_through_its_connector() {
 fn a_supply_that_is_not_solved_names_the_rail_to_state() {
     let s = run(CAP);
     let said = messages(&s);
-    assert!(said.contains("`stack.v` on net"), "{said}");
-    assert!(said.contains("stack.v.current &= "), "{said}");
+    assert!(said.contains("`io.v` on net"), "{said}");
+    assert!(said.contains("io.v.current &= "), "{said}");
 }
 
 /// The same for a rail of the board that states nothing, with no connector at all.
 #[test]
 fn a_bare_rail_of_the_board_is_named() {
     let s = run(&format!(
-        "    .stack.v.current &= 0A\n    .spare: Rail\n    .stack.v ~ .spare\n{CAP}"
+        "    .io.v.current &= 0A\n    .spare: Rail\n    .io.v ~ .spare\n{CAP}"
     ));
     let said = messages(&s);
     assert!(said.contains("spare.current &= "), "{said}");
@@ -98,7 +98,7 @@ fn a_bare_rail_of_the_board_is_named() {
 #[test]
 fn a_supply_that_takes_current_in_is_named() {
     let s = run(
-        "    .stack.v.current &= 0A\n    .spare: Rail { .voltage &= 4V }\n    .ldo.vin ~ .spare\n",
+        "    .io.v.current &= 0A\n    .spare: Rail { .voltage &= 4V }\n    .ldo.vin ~ .spare\n",
     );
     let said = messages(&s);
     assert!(said.contains("`spare` takes current in"), "{said}");

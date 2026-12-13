@@ -16,7 +16,7 @@
 //!   independently of the current that makes it, which is not a circuit.
 //! - **What leaves through a connector.** A `Rail` of the board that states its `.current`, one
 //!   never negative, is a current from its `pos` to its `neg`, and so is a rail of a module's port
-//!   when all the module has on the net is connector pins (`.stack.bus.v12`): what goes into such
+//!   when all the module has on the net is connector pins (`.io.port.supply`): what goes into such
 //!   a port goes out of the board (`module_outflows`).
 //! - **Elements.** A part with a `dc resistor` or a `dc diode` (stage 1 of the ADR) whose value
 //!   has a range: a resistor between its two terminals, a diode between its anode and cathode.
