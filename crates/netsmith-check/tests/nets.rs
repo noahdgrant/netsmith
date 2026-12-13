@@ -295,6 +295,126 @@ fn a_bus_port_of_the_board_is_not_judged() {
     assert!(c.is_ok(), "{}", c.render());
 }
 
+// ---- a line that goes on through series parts ----------------------------------------
+
+/// A project's own 0 ohm link, and a connector.
+const LINKED: &str = "import std::parts::connector::Header1x4\npart Link {\n    .designator &= \"R\"\n    pins {\n        .a passive \"A\" \"1\"\n        .b passive \"B\" \"2\"\n    }\n    bridge .a ~> .b\n}\n";
+
+#[test]
+fn a_bus_that_reaches_a_connector_through_a_series_part_leaves_the_board() {
+    for part in [
+        "Resistor { .resistance &= 100ohm +/- 1% }",
+        "Link",
+    ] {
+        // One series part on each line, and two in a row.
+        for chain in [
+            "    .j.p1 ~> .r1 ~> .a.i2c.sda\n    .j.p2 ~> .r2 ~> .a.i2c.scl\n".to_string(),
+            format!(
+                "    .r3: {part}\n    .r4: {part}\n    .j.p1 ~> .r1 ~> .r3 ~> .a.i2c.sda\n    .j.p2 ~> .r2 ~> .r4 ~> .a.i2c.scl\n"
+            ),
+        ] {
+            let c = i2c_board_importing(
+                LINKED,
+                &format!("    .j: Header1x4\n    .r1: {part}\n    .r2: {part}\n{chain}"),
+            );
+            assert!(c.is_ok(), "{part}\n{}", c.render());
+        }
+    }
+}
+
+#[test]
+fn series_parts_on_a_bus_that_reaches_no_connector_leave_one_error_for_each_line() {
+    let c = i2c_board_importing(
+        LINKED,
+        "",
+    );
+    assert_eq!(messages(&c), [SCL, SDA], "{}", c.render());
+    let c = run(&format!(
+        "{LINKED}\nboard B {{\n{SUPPLY}    .a: Sensor\n    .b: Sensor\n    .supply ~ .a.vdd\n    .supply ~ .b.vdd\n    \
+         .r: Resistor {{ .resistance &= 100ohm +/- 1% }}\n    .l: Link\n    \
+         .a.i2c.sda ~> .r ~> .b.i2c.sda\n    .a.i2c.scl ~> .l ~> .b.i2c.scl\n}}\n"
+    ));
+    assert_eq!(messages(&c), [SCL, SDA], "{}", c.render());
+}
+
+#[test]
+fn a_pullup_beyond_a_series_link_pulls_the_whole_line_up() {
+    let c = run(&format!(
+        "{LINKED}\nboard B {{\n{SUPPLY}    .a: Sensor\n    .b: Sensor\n    .supply ~ .a.vdd\n    .supply ~ .b.vdd\n    \
+         .l1: Link\n    .l2: Link\n    .a.i2c.sda ~> .l1 ~> .b.i2c.sda\n    .a.i2c.scl ~> .l2 ~> .b.i2c.scl\n    \
+         .pullups: I2cPullups {{ .resistance &= 4.7kohm +/- 5% }}\n    .supply ~ .pullups.supply\n    .b.i2c ~ .pullups.bus\n}}\n"
+    ));
+    assert!(c.is_ok(), "{}", c.render());
+}
+
+#[test]
+fn a_part_to_ground_or_to_a_rail_is_not_the_line_going_on() {
+    // The connector carries the supply and ground. A pull-down, and a capacitor or a link to
+    // ground, do not take the line out of the board.
+    for part in [
+        "Resistor { .resistance &= 100kohm +/- 5% }",
+        "Link",
+        "Capacitor { .capacitance &= 22pF +/- 5% }",
+    ] {
+        let c = i2c_board_importing(
+            &format!("{LINKED}\nimport std::parts::passive::Capacitor"),
+            &format!(
+                "    .j: Header1x4\n    .supply.neg ~ .j.p1\n    .supply.pos ~ .j.p2\n    .r1: {part}\n    .r2: {part}\n    \
+                 .a.i2c.sda ~> .r1 ~> .supply.neg\n    .a.i2c.scl ~> .r2 ~> .supply.neg\n"
+            ),
+        );
+        let m = messages(&c);
+        for line in ["sda", "scl"] {
+            let want = format!("carries the {line} line of an I2C bus");
+            assert!(
+                m.iter().any(|m| m.contains(&want)),
+                "{part} {line}\n{}",
+                c.render()
+            );
+        }
+    }
+}
+
+#[test]
+fn a_capacitor_or_a_diode_in_series_ends_the_line() {
+    for part in [
+        "Capacitor { .capacitance &= 100nF +/- 10% }",
+        "Schottky",
+    ] {
+        let c = i2c_board_importing(
+            "import std::parts::connector::Header1x4\nimport std::parts::diode::Schottky\nimport std::parts::passive::Capacitor",
+            &format!(
+                "    .j: Header1x4\n    .x1: {part}\n    .x2: {part}\n    .j.p1 ~> .x1 ~> .a.i2c.sda\n    .j.p2 ~> .x2 ~> .a.i2c.scl\n"
+            ),
+        );
+        let m = messages(&c);
+        assert!(m.contains(&SDA.to_string()), "{part}\n{}", c.render());
+        assert!(m.contains(&SCL.to_string()), "{part}\n{}", c.render());
+    }
+}
+
+#[test]
+fn a_resistor_between_the_two_lines_does_not_make_them_one() {
+    // Both lines have a resistor to one node, and only `scl` goes on to a connector.
+    let c = i2c_board_importing(
+        "import std::parts::connector::Header1x4\nimport std::parts::mechanical::TestPoint",
+        "    .r1: Resistor { .resistance &= 4.7kohm +/- 5% }\n    .r2: Resistor { .resistance &= 4.7kohm +/- 5% }\n    \
+         .tp: TestPoint\n    .tp.p1 ~> .r1 ~> .a.i2c.sda\n    .tp.p1 ~> .r2 ~> .a.i2c.scl\n    \
+         .j: Header1x4\n    .j.p2 ~ .a.i2c.scl\n",
+    );
+    assert_eq!(messages(&c), [SDA], "{}", c.render());
+}
+
+#[test]
+fn a_port_of_the_board_behind_a_series_resistor_is_not_judged() {
+    let c = run(&format!(
+        "board B {{\n{SUPPLY}    .bus: I2c\n    .a: Sensor\n    .supply ~ .a.vdd\n    \
+         .r1: Resistor {{ .resistance &= 100ohm +/- 1% }}\n    .r2: Resistor {{ .resistance &= 100ohm +/- 1% }}\n    \
+         .a.i2c.sda ~> .r1 ~> .bus.sda\n    .a.i2c.scl ~> .r2 ~> .bus.scl\n}}\n"
+    ));
+    assert!(c.is_ok(), "{}", c.render());
+}
+
 // ---- what counts as a pull-up (ADR 0044, ADR 0090) -----------------------------------
 
 #[test]
@@ -419,4 +539,47 @@ fn a_board_alone_is_not_judged_behind_its_connector() {
          .supply.neg ~ .j.p1\n    .supply.pos ~ .j.p2\n    .a.i2c.sda ~ .j.p3\n    .a.i2c.scl ~ .j.p4\n}}\n"
     ));
     assert!(c.is_ok(), "{}", c.render());
+}
+
+/// `mated`, but each board reaches its connector through resistors in series.
+fn mated_in_series(carrier: &str, card: &str) -> Checked {
+    let series = |dev: &str, j: &str| {
+        format!(
+            "    .s1: Resistor {{ .resistance &= 100ohm +/- 1% }}\n    .s2: Resistor {{ .resistance &= 100ohm +/- 1% }}\n    \
+             .{dev}.i2c.sda ~> .s1 ~> .{j}.p3\n    .{dev}.i2c.scl ~> .s2 ~> .{j}.p4\n"
+        )
+    };
+    let (a, b) = (series("a", "j"), series("b", "h"));
+    run(&format!(
+        "import std::parts::connector::{{Header1x4, Socket1x4}}\n\
+         board Carrier {{\n{SUPPLY}    .a: Sensor\n    .supply ~ .a.vdd\n    .j: Socket1x4\n    \
+         .supply.neg ~ .j.p1\n    .supply.pos ~ .j.p2\n{a}{carrier}}}\n\
+         board Card {{\n{SUPPLY}    .b: Sensor\n    .supply ~ .b.vdd\n    .h: Header1x4\n    \
+         .supply.neg ~ .h.p1\n    .supply.pos ~ .h.p2\n{b}{card}}}\n\
+         system S {{\n    .carrier: Carrier\n    .card: Card\n    .carrier.j.mating ~ .card.h.mating\n}}\n"
+    ))
+}
+
+#[test]
+fn a_bus_in_series_with_a_mate_is_followed_to_the_other_board() {
+    let none = mated_in_series("", "");
+    let m = messages(&none);
+    assert_eq!(m.len(), 2, "{}", none.render());
+    for (message, line) in m.iter().zip(["scl", "sda"]) {
+        assert!(
+            message.contains(&format!("carries the {line} line of an I2C bus"))
+                && message.contains("`carrier.a.i2c.")
+                && message.contains("`card.b.i2c.")
+                && message.contains("`carrier.j`"),
+            "{message}"
+        );
+    }
+    // Pulled up at the far device, behind the far board's series resistors.
+    let on_card = mated_in_series(
+        "",
+        "    .pullups: I2cPullups { .resistance &= 4.7kohm +/- 5% }\n    .supply ~ .pullups.supply\n    .b.i2c ~ .pullups.bus\n",
+    );
+    assert!(on_card.is_ok(), "{}", on_card.render());
+    let on_carrier = mated_in_series(PULL_PAIR, "");
+    assert!(on_carrier.is_ok(), "{}", on_carrier.render());
 }
