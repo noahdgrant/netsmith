@@ -113,6 +113,19 @@ impl NetworkTrial {
 pub(super) struct Run {
     island: dc::net::Island,
     report: dc::Report,
+    /// See `dc::Planned::unbudgeted`.
+    unbudgeted: Vec<(usize, String)>,
+}
+
+impl Run {
+    /// The board's supplies with no stated current that take current in, in some corner or state:
+    /// a rail that states its voltage holds its net, whatever the board feeds it with.
+    fn absorbing(&self) -> impl Iterator<Item = &str> {
+        self.unbudgeted
+            .iter()
+            .filter(|(held, _)| self.report.range(Which::HeldDraw(*held)).lo < -1e-3)
+            .map(|(_, rail)| rail.as_str())
+    }
 }
 
 /// The range the pass wrote for a field, and where to read the states at its ends from.
@@ -423,6 +436,7 @@ impl Solver<'_> {
                     let run = Rc::new(Run {
                         island: planned.island,
                         report,
+                        unbudgeted: planned.unbudgeted,
                     });
                     if solved_any {
                         for sp in supplies {
@@ -864,6 +878,7 @@ impl Solver<'_> {
             let run = Rc::new(Run {
                 island: planned.island,
                 report,
+                unbudgeted: planned.unbudgeted,
             });
             for rail in rails {
                 let class = self.equated(rail.field);
@@ -1317,6 +1332,7 @@ impl Solver<'_> {
             let run = Rc::new(Run {
                 island: planned.island,
                 report,
+                unbudgeted: planned.unbudgeted,
             });
             for sink in planned.sinks.iter().filter(|s| !s.behind_hull) {
                 if let Some(m) = planned.parts.iter().find(|m| m.element == sink.element)
@@ -1635,7 +1651,13 @@ impl Solver<'_> {
                             island.driving(element, high)
                         });
                     let report = island.analyze(dc::MAX_COMBINATIONS).ok()?;
-                    (report.consistent > 0).then(|| Rc::new(Run { island, report }))
+                    (report.consistent > 0).then(|| {
+                        Rc::new(Run {
+                            island,
+                            report,
+                            unbudgeted: Vec::new(),
+                        })
+                    })
                 })
                 .clone();
             if let Some(run) = run {
@@ -1946,6 +1968,7 @@ impl Solver<'_> {
     pub(super) fn dc_note(&self, fields: &[FieldId]) -> String {
         let mut seen: Vec<FieldId> = Vec::new();
         let mut parts = Vec::new();
+        let mut absorbing: BTreeSet<&str> = BTreeSet::new();
         for &f in fields {
             if seen.contains(&f) {
                 continue;
@@ -1962,6 +1985,12 @@ impl Solver<'_> {
                 }
             }
             parts.push(text);
+            absorbing.extend(ends.run.absorbing());
+        }
+        for rail in absorbing {
+            parts.push(format!(
+                "`{rail}` takes current in: it states `.voltage` and no `.current`, so it is a supply that holds its net; if nothing supplies the board there, remove `{rail}.voltage` and state what is drawn (`{rail}.current &= 0A..100mA`)"
+            ));
         }
         if parts.is_empty() {
             String::new()

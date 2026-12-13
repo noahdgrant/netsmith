@@ -55,7 +55,9 @@ use netsmith_check::{Domain, FieldId, InstId, Model, RExpr};
 use netsmith_lang::ast::CmpOp;
 use netsmith_quantity::Dimension;
 
-pub(crate) use extract::{Index, Left, Modelled, Planned, RailNode, Reg, Supply, extract};
+pub(crate) use extract::{
+    Index, Left, Modelled, Planned, RailNode, Reg, Supply, Unstated, extract, unstated_outside,
+};
 pub(crate) use net::{Collapse, Error, MAX_COMBINATIONS, Range, Report, Which};
 
 use net::{Draw, Kind};

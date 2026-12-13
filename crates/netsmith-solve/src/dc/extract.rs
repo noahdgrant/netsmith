@@ -14,6 +14,10 @@
 //!   draws, and a module's is a port whose range the design may have written as a seed or a
 //!   promise. Treating such a range as a source would let the voltage of a node move
 //!   independently of the current that makes it, which is not a circuit.
+//! - **What leaves through a connector.** A `Rail` of the board that states its `.current`, one
+//!   never negative, is a current from its `pos` to its `neg`, and so is a rail of a module's port
+//!   when all the module has on the net is connector pins (`.io.port.supply`): what goes into such
+//!   a port goes out of the board (`module_outflows`).
 //! - **Elements.** A part with a `dc resistor` or a `dc diode` (stage 1 of the ADR) whose value
 //!   has a range: a resistor between its two terminals, a diode between its anode and cathode.
 //!   A part that has a `bridge` and no element the pass models (a boundary: an LED, an inductor
@@ -160,6 +164,10 @@ pub(crate) struct Planned {
     pub free_nets: Vec<usize>,
     /// The source rails on the held nodes that state their `.current`, one rail to a net.
     pub supplies: Vec<Supply>,
+    /// The held nodes that a board's own rail holds with no `.current` stated: its index in
+    /// `Island::held` and the rail's path, for what a failed check says when such a supply takes
+    /// current in.
+    pub unbudgeted: Vec<(usize, String)>,
     pub ground: Option<usize>,
     /// The elements that are pins taken to be open drain by ADR 0075's inference (a `vol` and
     /// no `voh`): they are low or high impedance and never high. The island's own words (a
@@ -626,6 +634,7 @@ fn extract_in(
     let mut left: Vec<Left> = Vec::new();
     let mut source_pins: HashSet<InstId> = HashSet::new();
     let mut budgeted: BTreeMap<usize, Vec<(InstId, FieldId)>> = BTreeMap::new();
+    let mut unbudgeted: BTreeMap<usize, String> = BTreeMap::new();
     let supply_rails: HashSet<InstId> = ix
         .sources
         .iter()
@@ -686,6 +695,12 @@ fn extract_in(
         }
         let name = model.path_of(iface);
         let range = Range::new(q.lo(), q.hi());
+        if !cut
+            && model.instance(parent).kind == InstKind::Board
+            && stated_draw(model, iface).is_none()
+        {
+            unbudgeted.entry(p).or_insert_with(|| name.clone());
+        }
         hold_net(&mut held, n, Hold::Ground, Range::point(0.0), &name);
         if p == n {
             hold_net(&mut held, p, Hold::Conflict, range, &name);
@@ -1094,6 +1109,8 @@ fn extract_in(
     // which something outside may drive. A module's port adds nothing: what is inside it is
     // part pins, which are looked at themselves.
     let mut outside_open: BTreeSet<usize> = BTreeSet::new();
+    // The nets on which a rail of the board states what the outside draws.
+    let mut outside_load: BTreeSet<usize> = BTreeSet::new();
     outside_open.extend(leaky_open.iter().copied());
     for &iface in &ix.board_ports {
         if !model.is_inside(iface, model.root) {
@@ -1145,12 +1162,47 @@ fn extract_in(
                     });
                     accounted.insert(pos);
                     accounted.insert(neg);
+                    // Stated, not only worked out from a balance that took the pins to
+                    // draw nothing.
+                    if model
+                        .draw_of(iface)
+                        .is_some_and(|(f, _)| !model.field(f).narrowed_at.is_empty())
+                    {
+                        outside_load.insert(np);
+                    }
                 } else {
                     outside_open.extend(net_of.get(&pos).copied());
                 }
             }
             _ => {}
         }
+    }
+    // What goes into a module's port that only connector pins are behind: it leaves the board.
+    let rails: Vec<InstId> = ix.rails.iter().map(|&(rail, _)| rail).collect();
+    for out in module_outflows(model, nets, net_of, &rails) {
+        if source_pins.contains(&out.pos)
+            || out.pins.iter().any(|&p| ix.mated_contact(p))
+            || ix.mated_node(out.np)
+        {
+            continue;
+        }
+        items.push(Item {
+            kind: Kind::Current {
+                from: 0,
+                to: 0,
+                i: out.i,
+            },
+            name: model.path_of(out.rail),
+            part: None,
+            flipped: false,
+            current: None,
+            drop: None,
+            nets: vec![out.np, out.nn],
+            reg: None,
+            reads: vec![out.current],
+        });
+        accounted.extend([out.pos, out.neg]);
+        outside_load.insert(out.np);
     }
     // Every pin of a board's own ports that is not one of those above, on a node that no mate
     // joins to another board (on one that a mate does, the outside is the other board).
@@ -1247,9 +1299,14 @@ fn extract_in(
                     open.insert(index);
                     break;
                 };
+                // A connector is where the outside joins the board, so its pin may draw or
+                // drive whatever it is. Where a rail of the board states the load on the net,
+                // that is the outside's draw, and a pin that draws nothing of its own is only
+                // where it joins (a header to probe a supply rail).
                 let connector = model.member(part, "mating").is_some();
-                let draws_nothing =
-                    ix.mated_contact(t) || (!connector && model.pin_draws_nothing(t));
+                let draws_nothing = ix.mated_contact(t)
+                    || ((!connector || outside_load.contains(&index))
+                        && model.pin_draws_nothing(t));
                 let unused = model.pin_kind(t) == Some(PinKind::NoConnect);
                 if !(draws_nothing || unused) {
                     open.insert(index);
@@ -1829,7 +1886,13 @@ fn extract_in(
                 _ => None,
             })
             .collect();
+        let unbudgeted = held_nets
+            .iter()
+            .enumerate()
+            .filter_map(|(h, n)| Some((h, unbudgeted.get(n)?.clone())))
+            .collect();
         out.push(Planned {
+            unbudgeted,
             island,
             parts,
             sinks,
@@ -1853,6 +1916,216 @@ fn extract_in(
         },
         needs,
     )
+}
+
+/// The `.current` a rail states, when a statement gave it one with finite ends: the field and the
+/// range. A current the solver worked out is not stated.
+fn stated_draw(model: &Model, iface: InstId) -> Option<(FieldId, Range)> {
+    let (current, _) = model.draw_of(iface)?;
+    let field = model.field(current);
+    let Domain::Quantity(q) = &field.domain else {
+        return None;
+    };
+    (!field.narrowed_at.is_empty()
+        && q.dim() == Dimension::CURRENT
+        && q.lo().is_finite()
+        && q.hi().is_finite())
+    .then(|| (current, Range::new(q.lo(), q.hi())))
+}
+
+/// A module's port whose stated current leaves the board (see `module_outflows`).
+struct Outflow {
+    rail: InstId,
+    pos: InstId,
+    neg: InstId,
+    np: usize,
+    nn: usize,
+    current: FieldId,
+    i: Range,
+    /// The connector pins behind the port.
+    pins: Vec<InstId>,
+}
+
+/// The rails of modules' ports that state a `.current`, never negative, where all the module has
+/// on the rail's net is connector pins: the module draws nothing of its own there, so the current
+/// is what goes out through its connectors. Of two such ports over the same pins (a module in a
+/// module) the outer one is taken. `rails` is every rail under the root, outer before inner.
+fn module_outflows(
+    model: &Model,
+    nets: &[netsmith_check::Net],
+    net_of: &HashMap<InstId, usize>,
+    rails: &[InstId],
+) -> Vec<Outflow> {
+    let mut covered: HashSet<InstId> = HashSet::new();
+    let mut out = Vec::new();
+    for &rail in rails {
+        if !model.is_inside(rail, model.root) || model.instance(rail).kind != InstKind::Interface {
+            continue;
+        }
+        let Some(module) = model.owner_of(rail) else {
+            continue;
+        };
+        if model.instance(module).kind != InstKind::Module {
+            continue;
+        }
+        let Some((current, i)) = stated_draw(model, rail).filter(|(_, i)| i.lo >= 0.0) else {
+            continue;
+        };
+        let Some((_, pos, neg)) = model.rail_of(rail) else {
+            continue;
+        };
+        let (Some(&np), Some(&nn)) = (net_of.get(&pos), net_of.get(&neg)) else {
+            continue;
+        };
+        let inside: Vec<(InstId, InstId)> = nets[np]
+            .terminals
+            .iter()
+            .filter_map(|&t| Some((t, model.owner_of(t)?)))
+            .filter(|&(_, part)| model.is_inside(part, module))
+            .collect();
+        if inside.is_empty()
+            || !inside.iter().all(|&(t, part)| {
+                model.member(part, "mating").is_some() && model.pin_draws_nothing(t)
+            })
+            || inside.iter().any(|(t, _)| covered.contains(t))
+        {
+            continue;
+        }
+        let pins: Vec<InstId> = inside.into_iter().map(|(t, _)| t).collect();
+        covered.extend(pins.iter().copied());
+        out.push(Outflow {
+            rail,
+            pos,
+            neg,
+            np,
+            nn,
+            current,
+            i,
+            pins,
+        });
+    }
+    out
+}
+
+/// A net where the design does not say what is drawn, and the rail on it to say it on.
+pub(crate) struct Unstated {
+    pub net: String,
+    /// The path of the rail to state, when there is one on the net.
+    pub rail: Option<String>,
+}
+
+/// Why the DC analysis may give no voltage at `part`: the nearest net, going from the part through
+/// resistors and diodes towards what supplies it, on which a port of the board states no current,
+/// or a connector stands with no rail stating what leaves through it. Such a net may be drawn from
+/// or driven from outside, so nothing is solved on it (for the message of a pick that waits on
+/// that voltage).
+pub(crate) fn unstated_outside(model: &Model, part: InstId) -> Option<Unstated> {
+    let joined = crate::mated::Joined::of(model);
+    let nets = crate::mated::nets(model, joined.as_ref());
+    let mut net_of: HashMap<InstId, usize> = HashMap::new();
+    for (i, n) in nets.iter().enumerate() {
+        for &p in &n.pins {
+            net_of.insert(p, i);
+        }
+    }
+    let net = |pin: InstId| net_of.get(&pin).copied();
+    let kind_of_owner = |i: InstId| model.owner_of(i).map(|o| model.instance(o).kind);
+    let rails: Vec<InstId> = model
+        .instances()
+        .map(|(i, _)| i)
+        .filter(|&i| model.is_inside(i, model.root) && model.rail_of(i).is_some())
+        .collect();
+    // The nets that something holds, and the grounds: the walk stops at both.
+    let mut held: HashSet<usize> = HashSet::new();
+    for &rail in &rails {
+        let Some((voltage, pos, neg)) = model.rail_of(rail) else {
+            continue;
+        };
+        held.extend(net(neg));
+        if kind_of_owner(rail) == Some(InstKind::Board)
+            && !model.field(voltage).narrowed_at.is_empty()
+        {
+            held.extend(net(pos));
+        }
+    }
+    let mut edges: Vec<(usize, usize)> = Vec::new();
+    for (_, dc) in model.dc_elements() {
+        match dc.kind {
+            DcKind::Resistor => {
+                if let (Some(a), Some(b)) = (net(dc.pins[0]), net(dc.pins[1])) {
+                    edges.extend([(a, b), (b, a)]);
+                }
+            }
+            // Towards the supply only: from a diode's cathode back to its anode.
+            DcKind::Diode => {
+                if let (Some(a), Some(k)) = (net(dc.pins[0]), net(dc.pins[1])) {
+                    edges.push((k, a));
+                }
+            }
+            DcKind::Source | DcKind::LinearRegulator | DcKind::SwitchingRegulator => {
+                let out = usize::from(dc.kind != DcKind::Source);
+                if let Some((_, pos, _)) = model.rail_of(dc.pins[out]) {
+                    held.extend(net(pos));
+                }
+            }
+            _ => {}
+        }
+    }
+    let leaves: HashSet<usize> = module_outflows(model, nets, &net_of, &rails)
+        .iter()
+        .map(|o| o.np)
+        .collect();
+    let mut todo: std::collections::VecDeque<usize> = nets
+        .iter()
+        .enumerate()
+        .filter(|(i, n)| {
+            !held.contains(i)
+                && n.terminals
+                    .iter()
+                    .any(|&t| model.owner_of(t).is_some_and(|o| model.is_inside(o, part)))
+        })
+        .map(|(i, _)| i)
+        .collect();
+    let mut seen: HashSet<usize> = todo.iter().copied().collect();
+    while let Some(at) = todo.pop_front() {
+        let on: Vec<InstId> = rails
+            .iter()
+            .copied()
+            .filter(|&r| {
+                kind_of_owner(r) != Some(InstKind::Part)
+                    && model.rail_of(r).and_then(|(_, pos, _)| net(pos)) == Some(at)
+            })
+            .collect();
+        let board = |r: &InstId| kind_of_owner(*r) == Some(InstKind::Board);
+        let bare = on
+            .iter()
+            .copied()
+            .find(|r| board(r) && stated_draw(model, *r).is_none());
+        let stated = leaves.contains(&at)
+            || on
+                .iter()
+                .any(|r| board(r) && stated_draw(model, *r).is_some_and(|(_, i)| i.lo >= 0.0));
+        let connector = nets[at].terminals.iter().any(|&t| {
+            model
+                .owner_of(t)
+                .is_some_and(|p| model.member(p, "mating").is_some())
+                && !joined.as_ref().is_some_and(|j| j.contacts.contains(&t))
+        });
+        if bare.is_some() || (connector && !stated) {
+            return Some(Unstated {
+                net: nets[at].name.clone(),
+                rail: bare
+                    .or_else(|| on.first().copied())
+                    .map(|r| model.path_of(r)),
+            });
+        }
+        for &(from, to) in &edges {
+            if from == at && !held.contains(&to) && seen.insert(to) {
+                todo.push_back(to);
+            }
+        }
+    }
+    None
 }
 
 fn hold_net(held: &mut BTreeMap<usize, Held_>, net: usize, hold: Hold, range: Range, name: &str) {
@@ -2014,6 +2287,13 @@ fn driver_of(
 /// or else the one its `.current` has (a `PullUp` states it); with none the resistor stays an
 /// element. A resistor whose other end is held stays one as well: a held net is no node of an
 /// island, and the balance of the net gives what it draws, as before.
+///
+/// Only a branch off a node is such a load. A resistor that is what feeds its free net (a bead
+/// from a rail with a connector on it to a regulator's input) stays an element: as a current
+/// source it would cut the free net from its supply, and the node's voltage would be the current
+/// over the least conductance of the solve, megavolts either way. So the free net has to be one
+/// that a source reaches without any such resistor (`supplied_nets`), and the current must not
+/// be one that only ever enters it.
 fn loads_into_open(
     model: &Model,
     given: &HashMap<InstId, Range>,
@@ -2022,17 +2302,24 @@ fn loads_into_open(
     items: &mut Vec<Item>,
     loads: &mut Vec<(String, usize, usize, Range)>,
 ) {
-    items.retain(|item| {
-        let (Kind::Resistor { .. }, Some(part), &[a, b]) = (&item.kind, item.part, &item.nets[..])
+    // The free and the open end of a resistor of a part that has one of each.
+    let ends = |item: &Item| {
+        let (Kind::Resistor { .. }, Some(_), &[a, b]) = (&item.kind, item.part, &item.nets[..])
         else {
+            return None;
+        };
+        match (open.contains(&a), open.contains(&b)) {
+            (false, true) => Some((a, b)),
+            (true, false) => Some((b, a)),
+            _ => None,
+        }
+    };
+    let supplied = supplied_nets(items.iter().filter(|i| ends(i).is_none()), held);
+    items.retain(|item| {
+        let (Some((free, into)), Some(part)) = (ends(item), item.part) else {
             return true;
         };
-        let (free, into) = match (open.contains(&a), open.contains(&b)) {
-            (false, true) => (a, b),
-            (true, false) => (b, a),
-            _ => return true,
-        };
-        if held.contains_key(&free) {
+        if held.contains_key(&free) || !supplied.contains(&free) {
             return true;
         }
         let Some(i) = given
@@ -2044,11 +2331,52 @@ fn loads_into_open(
         };
         // `.current` flows along the bridge, from `a` to `b` of the element unless it is
         // flipped; the load is what leaves the free net.
-        let forward = (free == a) != item.flipped;
+        let forward = (free == item.nets[0]) != item.flipped;
         let i = if forward { i } else { Range::new(-i.hi, -i.lo) };
+        // One that only ever enters the free net feeds it, beside whatever else does.
+        if i.hi <= 0.0 && i.lo < 0.0 {
+            return true;
+        }
         loads.push((item.name.clone(), free, into, i));
         false
     });
+}
+
+/// The nets that a source's positive net reaches through `items`: through a resistor or a
+/// switch either way, a diode from its anode to its cathode, and a driving pin from its supply.
+/// Nothing is reached through a ground, or through a current (a load, a regulator's input).
+fn supplied_nets<'a>(
+    items: impl Iterator<Item = &'a Item>,
+    held: &BTreeMap<usize, Held_>,
+) -> BTreeSet<usize> {
+    let mut edges: Vec<(usize, usize)> = Vec::new();
+    for item in items {
+        let n = &item.nets;
+        match item.kind {
+            Kind::Resistor { .. } => edges.extend([(n[0], n[1]), (n[1], n[0])]),
+            Kind::Mosfet { .. } => edges.extend([(n[1], n[2]), (n[2], n[1])]),
+            Kind::Diode { .. } => edges.push((n[0], n[1])),
+            Kind::Pin { .. } => edges.push((n[1], n[0])),
+            Kind::Current { .. } | Kind::Regulator { .. } => {}
+        }
+    }
+    let is_ground = |n: usize| held.get(&n).is_some_and(|h| h.hold == Hold::Ground);
+    let mut reached: BTreeSet<usize> = held
+        .iter()
+        .filter(|(_, h)| matches!(h.hold, Hold::Pos(_)))
+        .map(|(&n, _)| n)
+        .collect();
+    loop {
+        let before = reached.len();
+        for &(from, to) in &edges {
+            if reached.contains(&from) && !is_ground(to) {
+                reached.insert(to);
+            }
+        }
+        if reached.len() == before {
+            return reached;
+        }
+    }
 }
 
 /// A part's through-current (its `.current`, for a part with a `bridge`) when it has a range
