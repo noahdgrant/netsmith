@@ -558,6 +558,7 @@ impl Checker<'_> {
                     source: line.source,
                     span: line.span,
                     own: false,
+                    from_interface: false,
                 });
             }
             if given == 0 {

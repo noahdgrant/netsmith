@@ -217,7 +217,7 @@ board Bright
 Rules.
 
 - `.field ?= value` gives the field the value only if no other statement states the field. A field is stated when an `&=` statement on that same field exists anywhere that can state it: the board, a module around the field, or the part itself. Two `?=` on one field are not "stated": they are an error (below).
-- A value that only reaches the field through a relation (`==`, `>=`, `<=`) or a join (`~`) does not state it. The default stays, and the solver then checks it against what reaches the field, as it checks any value. The example below shows what that costs.
+- A value that only reaches the field through a relation (`==`, `>=`, `<=`) or a join (`~`) does not state it. The default stays, and the solver then checks it against what reaches the field, as it checks any value. The example below shows what that costs. The one exception is a default that the interface itself offers, across a join (below).
 - When a board states the field, the default is dropped. It is not intersected with the board's value, so the board's value need not overlap it: `Bright` asks for 6 mA to 9 mA and the default was 2 mA to 3 mA.
 - The order of statements never matters. `.field &= v` before or after `.field ?= w` gives `v` either way.
 - A field has at most one default. Two `?=` on one field, in the same module or one in a module and one in the board, are an error that names both lines, even when a `&=` would have replaced them both.
@@ -274,6 +274,30 @@ error: connected values disagree: `input.voltage` is 4.75V..5.25V but `sensor.su
 ```
 
 State the voltage on the sensor's supply, `.sensor.supply.voltage &= 5V +/- 5%`, and the default is dropped.
+
+**A default of the interface itself.** A `?=` written in an `interface`, such as the `0mm..2.5mm` skew of `std::bus::Can`, is offered by every port of that kind, also by one that only passes the interface on. It gives way to a `&=` on a value that a join holds equal to it: a `~`, parts wired onto one bus, or a mate of two boards, through any number of modules. So a port that states nothing does not narrow what another one states (ADR 0148):
+
+```nsm solve
+import std::bus::Can
+
+module Radio {
+    .can: Can
+    // This radio's layout allows a longer mismatch than the 2.5 mm that `Can` offers.
+    .can.skew &= 0mm..10mm
+}
+
+module Gateway {
+    .can: Can
+    .radio: Radio
+    .can ~ .radio.can
+}
+
+board Node {
+    .port: Gateway
+}
+```
+
+The skew of `.port.can` and of `.port.radio.can` is `0mm..10mm`. Where no `&=` states it on any of the joined ports, it is `0mm..2.5mm` on all of them, and where two state it, both hold.
 
 ### Defaults for every part of a kind
 
