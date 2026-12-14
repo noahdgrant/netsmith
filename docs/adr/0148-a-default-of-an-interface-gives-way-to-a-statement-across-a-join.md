@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A default of an interface gives way to a statement across a join
