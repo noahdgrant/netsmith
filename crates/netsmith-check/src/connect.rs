@@ -808,6 +808,21 @@ impl Checker<'_> {
         self.apply_joined_defaults();
         self.derive_bus_figures();
         self.derive_temperature_shift();
+        self.set_open_nets_aside();
+    }
+
+    /// Put the nets that connect nothing last and leave them out of [`Model::nets`]
+    /// (ADR 0149), so that the pins behind a module's open ports are unconnected to every later
+    /// check and stage but the DC analysis. It is the
+    /// last step: the balances above are made from what `~` joins, so a module's rail that the
+    /// board forgot to feed still has its current to account for.
+    fn set_open_nets_aside(&mut self) {
+        let nets = std::mem::take(&mut self.model.nets);
+        let (open, mut nets): (Vec<_>, Vec<_>) =
+            nets.into_iter().partition(|n| self.model.is_open(n));
+        self.model.open = open.len();
+        nets.extend(open);
+        self.model.nets = nets;
     }
 
     /// Give each `I2cPullups` the figures of the parts on its bus (ADR 0102).

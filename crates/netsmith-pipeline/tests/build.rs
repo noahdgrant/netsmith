@@ -1185,3 +1185,29 @@ fn an_installed_kicad_that_lacks_the_footprint_is_not_told_to_install_kicad() {
     assert!(!e.contains("install KiCad 9"), "{e}");
     assert!(!e.contains("no installed KiCad library has it"), "{e}");
 }
+
+#[test]
+fn a_port_the_board_leaves_open_is_on_no_net() {
+    let built = built(
+        r#"
+import std::parts::connector::Header1x4
+import std::parts::passive::Resistor
+
+module Divider {
+    .tap: Pin
+    .a: Resistor { .resistance &= 10kohm +/- 1% }
+    .b: Resistor { .resistance &= 10kohm +/- 1% }
+    .a.b ~ .b.a
+    .tap ~ .a.a
+}
+
+board Port {
+    .div: Divider
+    .j: Header1x4
+    .j.p1 ~ .j.p2
+}
+"#,
+    );
+    let nets: Vec<&str> = built[0].design.nets.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(nets, ["net-div.a.b", "net-j.p1"]);
+}

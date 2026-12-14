@@ -1170,7 +1170,8 @@ pub struct Checkpoint {
     relations: Arc<Vec<Relation>>,
 }
 
-/// An interface the board states is not used (`unused .processor.usb`, ADR 0083), and where.
+/// An interface or a pin the board states is not used (`unused .processor.usb`, ADR 0083,
+/// ADR 0149), and where.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unused {
     pub inst: InstId,
@@ -1327,6 +1328,10 @@ pub struct Model {
     pub(crate) equalities: Vec<(FieldId, FieldId)>,
     pub(crate) chains: Vec<Chain>,
     pub(crate) nets: Vec<Net>,
+    /// How many of the last of `nets` connect nothing: at most one part pin behind ports of
+    /// modules the board leaves open (ADR 0149). [`Model::nets`] leaves them out, and
+    /// [`Model::wired_nets`] has them, at the same places.
+    pub(crate) open: usize,
     pub(crate) balances: Arc<Vec<Balance>>,
     /// In a system, the pairs of ports that were joined with `~`. Their pins are not on a
     /// net together (only a board names nets); their values are equated and their currents
@@ -1836,6 +1841,7 @@ impl Model {
             equalities: Vec::new(),
             chains: Vec::new(),
             nets: Vec::new(),
+            open: 0,
             balances: Arc::new(Vec::new()),
             joins: Vec::new(),
             mate_decls: Vec::new(),
@@ -2291,6 +2297,14 @@ impl Model {
     }
 
     pub fn nets(&self) -> &[Net] {
+        &self.nets[..self.nets.len() - self.open]
+    }
+
+    /// [`Model::nets`], then the nets that connect nothing (ADR 0149). The DC analysis reads
+    /// them: a pin behind an open port is a node that nothing drives, which is how a signal the
+    /// board forgot to wire shows as no current. A net's place in this list is its place in
+    /// [`Model::nets`] when it is there.
+    pub fn wired_nets(&self) -> &[Net] {
         &self.nets
     }
 
@@ -2428,7 +2442,7 @@ impl Model {
     /// line from one card to another, issue #1426). A contact that is power or ground on either
     /// side joins nothing, as in the mate check. A net no mated contact is on is a line alone.
     pub fn mated_nets(&self, start: usize) -> Vec<usize> {
-        let net_of = |pin: InstId| self.nets.iter().position(|n| n.pins.contains(&pin));
+        let net_of = |pin: InstId| self.nets().iter().position(|n| n.pins.contains(&pin));
         let line = |r: Role| matches!(r, Role::Signal | Role::Open);
         let roles: std::collections::HashMap<InstId, Role> = self
             .mates

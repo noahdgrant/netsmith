@@ -131,6 +131,65 @@ error: `r1` is inside `Stage` and is not part of its interface: only narrowing (
    |            ^^
 ```
 
+### A port the board leaves open
+
+A module shows a port for each pin a board may want, and a board wires the ones it needs. A port that the board joins to nothing connects nothing: the pin of a part behind it is as open as a pin of the board's own part that no statement names (ADR 0149). It makes no net, so it needs no `.function &=`, and the schematic marks it as not connected.
+
+```nsm evaluate
+import std::parts::connector::Header1x4
+import std::parts::passive::Resistor
+
+module Divider {
+    .tap: Pin
+    .a: Resistor { .resistance &= 10kohm +/- 1% }
+    .b: Resistor { .resistance &= 10kohm +/- 1% }
+    .a.b ~ .b.a
+    .tap ~ .a.a
+}
+
+board Port {
+    .div: Divider
+    .j: Header1x4
+    .j.p1 ~ .j.p2
+}
+```
+
+Rules.
+
+- A port is wired when the board joins it, through however many ports of modules, to a part's pin or to a rail or a port of the board, or names its net (`.div.tap.net &= "TAP"`). Two part pins joined inside the module behind one open port stay joined.
+- What a part requires still holds. A `power` or `input` pin that must be connected, and a `required` pin, are errors when the only thing they reach is an open port, and the message names the port. A pin that may float may float behind a port too: a board that forgets to wire such a port is not told.
+- A board that leaves a required pin open on purpose says `unused` on the port (`unused .core.rst`) or on the pin behind it (`unused .core.u.rst`).
+- A function is chosen where the pin is used. A module passes the choice of its port on (`.u.p0.function == .p0.function`), and the board states it only for the ports it wires. A module may instead choose it inside (`.u.p2.function &= SCK`), and the port is then left open like any other.
+
+A pin the part requires, behind a port the board leaves open:
+
+```nsm fails
+/// A switch with an enable input. Illustrative; not a real part.
+part Switch {
+    pins {
+        .en input "EN" "1"
+    }
+}
+
+module Core {
+    .u: Switch
+    .en: Pin
+    .en ~ .u.en
+}
+
+board Bare {
+    .core: Core
+}
+```
+
+```text
+error: `core.u.en` is an input that must be connected (pad 1, `EN`), but nothing else is on its net; it reaches only `core.en`, a port of `Core` that the board leaves open
+   --> main.nsm:15:5
+   |
+15 |     .core: Core
+   |     ^^^^^^^^^^^
+```
+
 ### A module in the KiCad schematic
 
 The schematic that `build` writes (issue #563) draws each module instance of the board as a KiCad hierarchical sheet, and the board's own parts, the sheet symbols and the power flags of the nets that reach them on the root sheet, `<board>.kicad_sch`. A board with no module is one sheet, as it always was.

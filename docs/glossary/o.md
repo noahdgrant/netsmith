@@ -16,6 +16,10 @@ _Avoid_: Test Vgs, drive voltage (for the member), gate rating
 A circle of values that stayed without a value after the solver's own start, with a bound (`>=` or `<=`) that reads it, or a value worked out from it, left unevaluated. The build says so as a guideline finding (rule `open circle`): a `warning:` that names the fields, the checks and a field to start from, and an error under `--strict`. A circle that also reads a value nothing states names that value instead (ADR 0057, proposed). A circle may close through the currents of a net instead of an equation: a net of more than two currents, where the solver does not work a part's current out (ADR 0026), as a divider behind a fuse or a resistor does (issue #18); the finding then names the net and its currents, and a range on the part's current or a voltage in the circle starts it. A current that is exactly zero is not a term of the net.
 _Avoid_: Unstarted loop, stuck cycle
 
+**Open port**:
+A module's port that the board joins to nothing: no statement leads through it to a part's pin, a rail or a port of the board, or a net name. The pin behind it is unconnected (ADR 0149).
+_Avoid_: Dangling port, unwired net
+
 **Open-drain line**:
 A line that a device only pulls low or releases, and a resistor to a rail holds high, such as the `sda` of an `I2c` bus. The levels check (ADR 0075) recognises a driver of one by what its part states, a `vol` and no `voh`, on a net that a resistor joins to the positive pin of a rail: the line's high is that rail's voltage range, which the receivers' `vih` is judged against. When the DC analysis solves the line (every driver states `vol` at a test current), the high is the voltage of the line with every driver let go, which also sees a divider or a diode in the pull-up (ADR 0076, amendment 8, provisional). There is no kind or marker for it in the language.
 _Avoid_: Open-collector (KiCad's name for the pin type, which netsmith does not have), wired-AND

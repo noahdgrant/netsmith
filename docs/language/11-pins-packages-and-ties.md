@@ -159,7 +159,7 @@ error: `s.chip.en` is an input that must be connected (pad 1, `EN`), but nothing
    |     ^^^^^^^^^^^^
 ```
 
-A board that does not use the port says so with `unused` when it is an interface ("A function the board does not use", in "Narrowing and relations"), or the module's author marks the pin `optional` when the part allows it to float.
+A board that does not use the port says so with `unused`, on the port or on the pin behind it ("A function the board does not use", in "Narrowing and relations"), or the part's author marks the pin `optional` when the datasheet allows it to float.
 
 A tie that the board does not make:
 

@@ -421,7 +421,7 @@ impl Solver<'_> {
                     if solved_any && !inferred {
                         for (k, &net) in planned.free_nets.iter().enumerate() {
                             let r = report.range(Which::Through(k));
-                            let pin = self.model.nets()[net].terminals.first().copied();
+                            let pin = self.model.wired_nets()[net].terminals.first().copied();
                             if let Some(pin) = pin
                                 && r.hi.is_finite()
                                 && !r.is_empty()

@@ -253,19 +253,15 @@ fn a_function_chosen_on_a_pin_contradicts_the_statement() {
 }
 
 #[test]
-fn only_an_interface_of_a_board_can_be_stated_unused() {
+fn only_an_interface_or_a_pin_can_be_stated_unused() {
     for (body, needle) in [
         (
-            "    unused .proc.vdd.pos\n",
-            "is a pin, and `unused` names an interface",
-        ),
-        (
             "    unused .proc\n",
-            "is a `Zproc`, and `unused` names an interface",
+            "is a `Zproc`, and `unused` names an interface or a pin",
         ),
         (
             "    unused .proc.usb.vbus.voltage\n",
-            "is a value, and `unused` names an interface",
+            "is a value, and `unused` names an interface or a pin",
         ),
     ] {
         let c = run(&board(body));
@@ -827,6 +823,129 @@ fn a_path_to_a_rail_with_a_tri_state_pin_on_it_is_a_use() {
             .iter()
             .any(|m| m
                 .contains("`proc.usb.dp` is connected here through `r` (a `Resistor`) to `t.out`")),
+        "{}",
+        c.render()
+    );
+}
+
+// A pin, and what is inside a module (ADR 0149).
+
+/// Zcore, an invented module round a part with a required input and a USB port, which shows a
+/// port for each.
+const CORE: &str = r#"
+part Zmcu {
+    .vdd: Rail
+    .usb: Usb2
+    .usb.vbus.neg ~ .vdd.neg
+    .usb.vbus.voltage >= 4.35V
+
+    pins {
+        .vdd.pos      power         "VDD"  "1"
+        .vdd.neg      power         "VSS"  "2"
+        .usb.vbus.pos power         "VBUS" "3"
+        .usb.dp       bidirectional "DP"   "4"
+        .usb.dm       bidirectional "DM"   "5"
+        .rst          input         "RST"  "6"
+        .p0           bidirectional "P0"   "7" fn GPIO UART_TX
+    }
+}
+
+/// Zbuf, an invented buffer: a part that drives a line.
+part Zbuf {
+    pins {
+        .y output "Y" "1"
+    }
+}
+
+module Zcore {
+    .supply: Rail
+    .u: Zmcu
+    .supply ~ .u.vdd
+    .usb: Usb2
+    .usb ~ .u.usb
+    .rst: Pin
+    .rst ~ .u.rst
+    .p0: Pin
+    .p0 ~ .u.p0
+    .u.p0.function == .p0.function
+}
+"#;
+
+fn with_core(body: &str) -> Checked {
+    run(&format!(
+        "{PARTS}{CORE}\nboard B {{\n    .supply: Rail {{\n        .voltage &= 3.3V +/- 5%\n        .pos.net &= \"3V3\"\n        .neg.net &= \"GND\"\n    }}\n    .core: Zcore\n    .supply ~ .core.supply\n{body}}}\n"
+    ))
+}
+
+#[test]
+fn a_pin_of_a_board_s_own_part_can_be_stated_unused() {
+    // The power pin of the port, and nothing else of it.
+    let c = run(&board("    unused .proc.usb.vbus.pos\n"));
+    assert!(c.is_ok(), "{}", c.render());
+    // The pin's limits are not the interface's: they are still there.
+    assert_eq!(reading(&c, "proc.usb.vbus.voltage").len(), 2);
+}
+
+#[test]
+fn what_is_inside_a_module_can_be_stated_unused_by_its_path() {
+    let without = with_core("");
+    assert_eq!(messages(&without).len(), 2, "{}", without.render());
+    let c = with_core("    unused .core.u.usb\n    unused .core.u.rst\n");
+    assert!(c.is_ok(), "{}", c.render());
+    assert_eq!(reading(&c, "core.u.usb.vbus"), Vec::<String>::new());
+    // Through the module's ports, the pins need no connection either.
+    let c = with_core("    unused .core.usb\n    unused .core.rst\n");
+    assert!(c.is_ok(), "{}", c.render());
+    // Also from the body of the module's declaration.
+    let c = run(&format!(
+        "{PARTS}{CORE}\nboard B {{\n    .core: Zcore {{\n        unused .u.usb\n        unused .u.rst\n        unused .u.vdd\n    }}\n}}\n"
+    ));
+    assert!(c.is_ok(), "{}", c.render());
+}
+
+#[test]
+fn a_pin_inside_a_module_that_the_board_wires_is_not_unused() {
+    // A passive part only brings the net out; an output on the other side of the port uses it.
+    let c = with_core(
+        "    unused .core.u.usb\n    unused .core.u.rst\n    .tp: Zpad\n    .tp.p ~ .core.rst\n",
+    );
+    assert!(c.is_ok(), "{}", c.render());
+    let c = with_core(
+        "    unused .core.u.usb\n    unused .core.u.rst\n    .buf: Zbuf\n    .buf.y ~ .core.rst\n",
+    );
+    assert!(
+        messages(&c).iter().any(|m| m.contains(
+            "`core.u.rst` is connected here to `buf.y` (net `net-buf.y`), but `core.u.rst` is stated `unused` at test.nsm:"
+        )),
+        "{}",
+        c.render()
+    );
+}
+
+#[test]
+fn a_rail_on_a_module_port_uses_the_interface_behind_it() {
+    let c = with_core(
+        "    unused .core.u.usb\n    unused .core.rst\n    .vbus: Rail {\n        .voltage &= 5V +/- 5%\n        .pos.net &= \"VBUS\"\n        .neg.net &= \"GND\"\n    }\n    .vbus ~ .core.usb.vbus\n",
+    );
+    assert!(
+        messages(&c)
+            .iter()
+            .any(|m| m.contains("but `core.u.usb` is stated `unused` at test.nsm:")
+                && m.contains("`vbus`")),
+        "{}",
+        c.render()
+    );
+}
+
+#[test]
+fn a_function_chosen_on_the_module_s_port_uses_the_pin() {
+    let c = with_core(
+        "    unused .core.u.usb\n    unused .core.rst\n    unused .core.u.p0\n    .core.p0.function &= UART_TX\n",
+    );
+    assert!(
+        messages(&c).iter().any(|m| m.contains(
+            "`core.u.p0` is given a function here, but `core.u.p0` is stated `unused` at test.nsm:"
+        )),
         "{}",
         c.render()
     );

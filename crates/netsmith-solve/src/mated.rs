@@ -170,3 +170,9 @@ pub(crate) fn contact(model: &Model, pin: InstId) -> String {
 pub(crate) fn nets<'a>(model: &'a Model, joined: Option<&'a Joined>) -> &'a [Net] {
     joined.map_or(model.nets(), |j| &j.nets)
 }
+
+/// [`nets`] as the DC analysis reads them: on a board, with the nets that connect nothing as
+/// well (`Model::wired_nets`), at the places after the others.
+pub(crate) fn wired_nets<'a>(model: &'a Model, joined: Option<&'a Joined>) -> &'a [Net] {
+    joined.map_or(model.wired_nets(), |j| &j.nets)
+}

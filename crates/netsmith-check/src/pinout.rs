@@ -172,9 +172,38 @@ impl Model {
                 .any(|p| self.pin_facts(p).is_some())
     }
 
-    /// The net a pin is on, if it is on one with anything else or by a name.
+    /// The net a pin is on, if it is on one with anything else or by a name. A module's port
+    /// that the board joins to nothing is not "anything else" (ADR 0149).
     pub fn net_of(&self, pin: InstId) -> Option<&Net> {
         self.nets().iter().find(|n| n.pins.contains(&pin))
+    }
+
+    /// [`Model::net_of`], or what `~` joins to a pin and connects nothing: for a message that
+    /// names the port the board leaves open.
+    pub(crate) fn wired_to(&self, pin: InstId) -> Option<&Net> {
+        self.wired_nets().iter().find(|n| n.pins.contains(&pin))
+    }
+
+    /// Whether a net connects nothing: it has no name, and apart from the ports of modules it
+    /// holds one part pin or none (ADR 0149). A port only passes a connection along, so one
+    /// that leads nowhere leaves the pin behind it as open as a pin of the board's own part that
+    /// no statement names. A rail or a port of the board is a connection: the board brings
+    /// something in there.
+    pub(crate) fn is_open(&self, net: &Net) -> bool {
+        if net.explicit {
+            return false;
+        }
+        let mut ends = net.pins.iter().filter(|&&p| {
+            self.is_terminal(p)
+                || self
+                    .owner_of(p)
+                    .is_none_or(|o| o == self.root || self.instance(o).kind != InstKind::Module)
+        });
+        match (ends.next(), ends.next()) {
+            (None, _) => true,
+            (Some(&only), None) => self.is_terminal(only),
+            _ => false,
+        }
     }
 
     /// The pins on a pin's net that are neither it nor joined to it inside its part.
