@@ -152,6 +152,124 @@ fn a_module_port_the_board_connects_is_a_connection() {
     assert!(m[0].starts_with("`x.en` is an input"), "{m:?}");
 }
 
+/// The nets of the board `B`, each with its pins that are parts'.
+fn nets(c: &Checked) -> Vec<(String, Vec<String>)> {
+    let m = &c.board("B").unwrap().model;
+    m.nets()
+        .iter()
+        .map(|n| {
+            (
+                n.name.clone(),
+                n.terminals.iter().map(|&p| m.path_of(p)).collect(),
+            )
+        })
+        .collect()
+}
+
+/// A module that brings out the middle of two resistors and a pin with several functions.
+const TAPPED: &str = r#"
+part Chip {
+    pins {
+        .p0 bidirectional "P0" "1" fn GPIO UART_TX
+    }
+}
+
+module Tapped {
+    .tap: Pin
+    .p0: Pin
+    .a: Resistor
+    .b: Resistor
+    .u: Chip
+    .a.b ~ .b.a
+    .tap ~ .a.a
+    .p0 ~ .u.p0
+}
+
+module Outer {
+    .tap: Pin
+    .p0: Pin
+    .inner: Tapped
+    .tap ~ .inner.tap
+    .p0 ~ .inner.p0
+}
+"#;
+
+#[test]
+fn a_port_the_board_leaves_open_makes_no_net_of_the_pin_behind_it() {
+    for module in ["Tapped", "Outer"] {
+        let c = run(&format!("{TAPPED}board B {{\n    .m: {module}\n}}\n"));
+        // `p0` has two functions and nothing to choose between: it is not connected.
+        assert!(c.is_ok(), "{}", c.render());
+        let nets = nets(&c);
+        assert_eq!(nets.len(), 1, "{nets:?}");
+        assert!(nets[0].1.iter().all(|p| !p.ends_with("a.a")), "{nets:?}");
+    }
+}
+
+#[test]
+fn a_port_the_board_wires_or_names_makes_its_net() {
+    let c = run(&format!(
+        "{TAPPED}board B {{\n    .m: Outer\n    .r: Resistor\n    .m.tap ~ .r.a\n}}\n"
+    ));
+    assert!(
+        nets(&c).iter().any(|(_, pins)| pins == &["m.inner.a.a", "r.a"]),
+        "{:?}",
+        nets(&c)
+    );
+    // A name is the board's statement that the net is there.
+    let c = run(&format!(
+        "{TAPPED}board B {{\n    .m: Tapped\n    .m.tap.net &= \"TAP\"\n}}\n"
+    ));
+    assert!(
+        nets(&c).iter().any(|(name, _)| name == "TAP"),
+        "{:?}",
+        nets(&c)
+    );
+    // The board's own port is a connection too.
+    let c = run(&format!(
+        "{TAPPED}board B {{\n    .m: Tapped\n    .out: Pin\n    .out ~ .m.tap\n}}\n"
+    ));
+    assert!(
+        nets(&c).iter().any(|(_, pins)| pins == &["m.a.a"]),
+        "{:?}",
+        nets(&c)
+    );
+    // And a pin with several functions is asked which one once it is wired.
+    let c = run(&format!(
+        "{TAPPED}board B {{\n    .m: Tapped\n    .r: Resistor\n    .m.p0 ~ .r.a\n}}\n"
+    ));
+    assert!(
+        messages(&c)
+            .iter()
+            .any(|m| m.starts_with("`m.u.p0` has several functions")),
+        "{}",
+        c.render()
+    );
+}
+
+#[test]
+fn a_port_wired_to_a_port_that_leads_nowhere_is_still_open() {
+    let c = run(&format!(
+        "module Empty {{\n    .x: Pin\n}}\n{TAPPED}board B {{\n    .m: Tapped\n    .e: Empty\n    .m.p0 ~ .e.x\n}}\n"
+    ));
+    assert!(c.is_ok(), "{}", c.render());
+    assert_eq!(nets(&c).len(), 1, "{:?}", nets(&c));
+}
+
+#[test]
+fn a_module_rail_the_board_forgot_to_feed_is_still_found() {
+    // One pin behind `supply.pos`: no net, but the module's current has nowhere to come from.
+    let c = run(
+        "module Fed {\n    .supply: Rail { .current &= 10mA..20mA }\n    .r: Resistor\n    .supply.pos ~> .r ~> .supply.neg\n}\nboard B {\n    .m: Fed\n}\n",
+    );
+    let m = &c.board("B").unwrap().model;
+    assert!(
+        m.balances().iter().any(|b| b.draws.len() == 1),
+        "{:?}",
+        m.balances()
+    );
+}
+
 #[test]
 fn two_ports_left_open_are_named_together() {
     let c = run(

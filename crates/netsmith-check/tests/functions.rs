@@ -96,6 +96,13 @@ part Zmcu {
     }
 }
 
+/// An invented test pad, to wire a module's port to.
+part Zpad {
+    pins {
+        .p passive "P" "1"
+    }
+}
+
 /// A module that exports a pin and passes the board's choice on to the part.
 module Hub {
     .scl: Pin
@@ -173,7 +180,9 @@ fn a_function_a_module_forwards_is_read_by_the_part_and_its_net_rules() {
 
 #[test]
 fn a_function_stated_on_a_module_pin_that_nothing_reads_is_an_error_at_the_boards_line() {
-    let c = zmcu("    .bare: Bare\n    .bare.scl.function &= BUS_SCL");
+    let c = zmcu(
+        "    .bare: Bare\n    .tp: Zpad\n    .bare.scl ~ .tp.p\n    .bare.scl.function &= BUS_SCL",
+    );
     let m = messages(&c);
     // The part's own pin still has several functions to choose from, as it did, and the
     // statement of the board says why its choice does not reach the part.
@@ -233,7 +242,10 @@ fn a_wrong_forwarded_function_points_at_the_boards_line() {
 #[test]
 fn the_hint_for_a_forwarded_pin_names_the_modules_pin_the_board_can_write() {
     // Connected inside the module and not chosen: the part's pin has three functions.
+    // A port the board leaves open asks for no choice (ADR 0149).
     let c = zmcu("    .hub: Hub");
+    assert!(c.is_ok(), "{}", c.render());
+    let c = zmcu("    .hub: Hub\n    .tp: Zpad\n    .hub.scl ~ .tp.p");
     assert_eq!(
         messages(&c),
         [
@@ -244,7 +256,7 @@ fn the_hint_for_a_forwarded_pin_names_the_modules_pin_the_board_can_write() {
     );
     assert_eq!(pointed_at(&c, 0), ".hub: Hub");
     // Two modules deep, it is the outer pin.
-    let c = zmcu("    .outer: Outer");
+    let c = zmcu("    .outer: Outer\n    .tp: Zpad\n    .outer.scl ~ .tp.p");
     assert_eq!(
         messages(&c),
         [
@@ -254,7 +266,7 @@ fn the_hint_for_a_forwarded_pin_names_the_modules_pin_the_board_can_write() {
         c.render()
     );
     // Not forwarded, the hint is the part's own pin, as the module's author writes it, as before.
-    let c = zmcu("    .bare: Bare");
+    let c = zmcu("    .bare: Bare\n    .tp: Zpad\n    .bare.scl ~ .tp.p");
     assert_eq!(
         messages(&c),
         [

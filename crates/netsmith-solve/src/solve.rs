@@ -1089,6 +1089,9 @@ fn solve_model(model: &Model, catalogs: &Catalogs, unit: &str) -> Solution {
             // A member that a catalog column provides and the picked row leaves empty (ADR
             // 0074): nothing was stated that is missing, so nothing is listed.
             Verdict::Unknown if waits_on_an_empty_cell(&s.model, r) => {}
+            // A module passing a pin's function on where none was chosen, as on a port the
+            // board leaves open: nothing is waiting. A pin that needs a choice is an error.
+            Verdict::Unknown if passes_a_function(&s.model, r) => {}
             Verdict::Unknown if chain_currents.contains_key(&(r.source, r.span)) => {
                 chains_waiting.push(i);
             }
@@ -1254,6 +1257,19 @@ fn waits_on_an_empty_cell(model: &Model, r: &Relation) -> bool {
         let field = model.field(f);
         field.waits_on_row && matches!(field.domain, Domain::Unset)
     })
+}
+
+/// Whether a relation says that one pin has the function of another, as a module writes to pass
+/// its port's choice to a pin of a part (`.u.p0.function == .p0.function`).
+fn passes_a_function(model: &Model, r: &Relation) -> bool {
+    let function = |e: &RExpr| match e {
+        RExpr::Field(f) => matches!(
+            model.member(model.field(*f).owner, "function"),
+            Some(Member::Field(own)) if own == *f
+        ),
+        _ => false,
+    };
+    r.op == CmpOp::EqEq && function(&r.lhs) && function(&r.rhs)
 }
 
 /// The circles of values that stayed open and have a bound that reads them (or a value

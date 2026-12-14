@@ -1,5 +1,5 @@
-//! `unused .processor.usb`: a board states that nothing on it uses an interface of a part or a
-//! module (ADR 0083).
+//! `unused .processor.usb`: a board states that nothing on it uses an interface or a pin of a
+//! part or a module (ADR 0083, ADR 0149). What follows says "interface" for both.
 //!
 //! The statement is read like any other, and acts when the checker has read every statement and
 //! joined every pair of pins, so that its place in the board never matters:
@@ -24,7 +24,7 @@
 //!   skip the pins of the interface (the levels and absolute maximums, the pins that must be
 //!   connected).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use netsmith_lang::Span;
@@ -57,19 +57,28 @@ impl Checker<'_> {
             );
             return;
         }
-        let inst = match self.resolve_path(&u.path) {
-            Res::Inst(i) if self.model.instance(i).kind == InstKind::Interface => i,
+        // The path may enter a module, as a narrowing does (ADR 0149): only the board knows
+        // what it leaves unused, and a module shows no port for every pin of its parts.
+        self.narrowing = true;
+        let target = self.resolve_path(&u.path);
+        self.narrowing = false;
+        let inst = match target {
+            Res::Inst(i)
+                if matches!(
+                    self.model.instance(i).kind,
+                    InstKind::Interface | InstKind::Pin
+                ) =>
+            {
+                i
+            }
             Res::Inst(i) => {
                 let inst = self.model.instance(i);
-                let what = match inst.kind {
-                    InstKind::Pin => "a pin".to_string(),
-                    _ => format!("a `{}`", inst.type_name),
-                };
                 self.error(
                     u.path.span,
                     format!(
-                        "`{}` is {what}, and `unused` names an interface of a part or a module (`unused .processor.usb`); a pin that is left open is not connected, and one that must stay open is a `no_connect` pin in its table",
+                        "`{}` is a `{}`, and `unused` names an interface or a pin of a part or a module (`unused .processor.usb`)",
                         u.path.to_source(),
+                        inst.type_name
                     ),
                 );
                 return;
@@ -78,7 +87,7 @@ impl Checker<'_> {
                 self.error(
                     u.path.span,
                     format!(
-                        "`{}` is a value, and `unused` names an interface of a part or a module (`unused .processor.usb`)",
+                        "`{}` is a value, and `unused` names an interface or a pin of a part or a module (`unused .processor.usb`)",
                         u.path.to_source()
                     ),
                 );
@@ -164,16 +173,23 @@ impl Checker<'_> {
             let model = &self.model;
             let holder = model.owner_of(u.inst);
             let name = model.path_of(u.inst);
+            let what = match model.instance(u.inst).kind {
+                InstKind::Pin => "the pin",
+                _ => "the interface",
+            };
             let said = self.place_of(u.source, u.span);
             let inside: Vec<InstId> = model
                 .instances()
                 .filter(|(id, _)| model.is_inside(*id, u.inst))
                 .map(|(id, _)| id)
                 .collect();
-            // The return of a supply is not a use: every part's ground is the same net.
+            // The return of a supply is not a use: every part's ground is the same net. A pin
+            // named on its own is the return when its rail says so.
             let returns: HashSet<InstId> = inside
                 .iter()
-                .filter_map(|&i| model.rail_of(i).map(|(_, _, neg)| neg))
+                .copied()
+                .chain(model.instance(u.inst).parent)
+                .filter_map(|i| model.rail_of(i).map(|(_, _, neg)| neg))
                 .collect();
             let rails = rail_pins(model);
             let mut pins: Vec<InstId> = inside
@@ -185,9 +201,14 @@ impl Checker<'_> {
             let mut pinned = false;
             for pin in pins {
                 let path = model.path_of(pin);
-                if let Some(Member::Field(f)) = model.member(pin, "function")
-                    && let Some(&(source, span)) = model.field(f).narrowed_at.last()
-                {
+                // Chosen on the pin, or on a port of a module that passes it to the pin.
+                let chosen = model.function_chain(pin).into_iter().find_map(|p| {
+                    match model.member(p, "function") {
+                        Some(Member::Field(f)) => model.field(f).narrowed_at.last().copied(),
+                        _ => None,
+                    }
+                });
+                if let Some((source, span)) = chosen {
                     reports.push((
                         source,
                         span,
@@ -228,7 +249,7 @@ impl Checker<'_> {
                     source,
                     span,
                     format!(
-                        "`{path}` is {here}{through} to `{with}` (net `{net}`), but `{name}` is stated `unused` at {said}: the interface is either used or not; remove the connection, or remove `unused`"
+                        "`{path}` is {here}{through} to `{with}` (net `{net}`), but `{name}` is stated `unused` at {said}: {what} is either used or not; remove the connection, or remove `unused`"
                     ),
                 ));
                 pinned = true;
@@ -237,22 +258,7 @@ impl Checker<'_> {
             // pin of a part on the other side: a rail of the board that supplies the port is one.
             if !pinned {
                 let model = &self.model;
-                let mut joined: Vec<(InstId, InstId)> = model
-                    .equalities()
-                    .iter()
-                    .filter_map(|&(a, b)| {
-                        let (a, b) = (model.field(a).owner, model.field(b).owner);
-                        let outside = |x: InstId| {
-                            model.unused_by(x).is_none()
-                                && !holder.is_some_and(|h| model.is_inside(x, h))
-                        };
-                        match (model.is_inside(a, u.inst), model.is_inside(b, u.inst)) {
-                            (true, false) if outside(b) => Some((a, b)),
-                            (false, true) if outside(a) => Some((b, a)),
-                            _ => None,
-                        }
-                    })
-                    .collect();
+                let mut joined = joined_beyond(model, u.inst, holder);
                 joined.sort_by_key(|&(a, b)| (model.path_of(a), model.path_of(b)));
                 if let Some(&(mine, theirs)) = joined.first() {
                     let (source, span, here) = self.where_joined(mine, holder, u);
@@ -261,7 +267,7 @@ impl Checker<'_> {
                         source,
                         span,
                         format!(
-                            "`{mine}` is {here} to `{theirs}`, but `{name}` is stated `unused` at {said}: the interface is either used or not; remove the connection, or remove `unused`"
+                            "`{mine}` is {here} to `{theirs}`, but `{name}` is stated `unused` at {said}: {what} is either used or not; remove the connection, or remove `unused`"
                         ),
                     ));
                 }
@@ -308,6 +314,55 @@ impl Checker<'_> {
             None => (u.source, u.span, "connected".to_string()),
         }
     }
+}
+
+/// What an interface or a pin stated unused is joined to with `~`, as pairs of the member
+/// inside it and the one outside the part or module that holds it. A port of a module is only
+/// a way through (ADR 0149): the join is followed past it, so a port the board leaves open
+/// joins nothing, and one it wires is judged by what is at the far end.
+fn joined_beyond(
+    model: &crate::model::Model,
+    unused: InstId,
+    holder: Option<InstId>,
+) -> Vec<(InstId, InstId)> {
+    let mut next: HashMap<InstId, Vec<InstId>> = HashMap::new();
+    for &(a, b) in model.equalities() {
+        let (a, b) = (model.field(a).owner, model.field(b).owner);
+        next.entry(a).or_default().push(b);
+        next.entry(b).or_default().push(a);
+    }
+    let port = |x: InstId| {
+        matches!(model.instance(x).kind, InstKind::Interface | InstKind::Pin)
+            && model
+                .owner_of(x)
+                .is_some_and(|o| model.instance(o).kind == InstKind::Module)
+    };
+    let mut starts: Vec<InstId> = next
+        .keys()
+        .copied()
+        .filter(|&x| model.is_inside(x, unused))
+        .collect();
+    starts.sort_by_key(|&x| model.path_of(x));
+    let mut found = Vec::new();
+    let mut seen: HashSet<InstId> = starts.iter().copied().collect();
+    for start in starts {
+        let mut todo = vec![start];
+        while let Some(at) = todo.pop() {
+            for &to in next.get(&at).into_iter().flatten() {
+                if model.is_inside(to, unused) || !seen.insert(to) {
+                    continue;
+                }
+                if port(to) {
+                    todo.push(to);
+                } else if model.unused_by(to).is_none()
+                    && !holder.is_some_and(|h| model.is_inside(to, h))
+                {
+                    found.push((start, to));
+                }
+            }
+        }
+    }
+    found
 }
 
 /// The pins that make a net a rail for a series part: the `neg` pin of every rail (a net that

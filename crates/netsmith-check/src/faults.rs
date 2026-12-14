@@ -14,7 +14,7 @@
 //! | Required pin unconnected | `power` and `input` pins must have another part's pin on their net unless the row says `optional`; `output`, `bidirectional` and `passive` pins may float unless it says `required` | `` `u.en` is an input that must be connected (pad 6, `EN`), but nothing else is on its net `` |
 //! | Tied pin not tied | `tie .a ~ .b` in a part means the board must put the two on one net | `` `u.sense` must be on the same net as `u.vout.pos` (`Ldo9` ties them), but nothing is connected to `u.sense` ``, or, when it is on another net, `` ... but `u.sense` is on net `VIN` with ... ``; when the package is not named, the solver does not choose one that would break a tie (#848, `Model::broken_ties`) |
 //! | No-connect pin connected | a `no_connect` pin must have nothing else on its net | `` `u.nc` is a no_connect pin (pad 5, `NC`) but it is on net `3V3` with ... `` |
-//! | Module port left open | as "Required pin unconnected", when the pin's net reaches only ports of modules that the board joins to nothing else (#848) | `` ... but nothing else is on its net; it reaches only `w.rx`, a port of `Wrapped` that the board leaves open ``, at the board's line that declares the module |
+//! | Module port left open | as "Required pin unconnected", when the pin's net reaches only ports of modules that the board joins to nothing else (#848, ADR 0149) | `` ... but nothing else is on its net; it reaches only `w.rx`, a port of `Wrapped` that the board leaves open ``, at the board's line that declares the module |
 //! | Two power sources on one net | the `pos` of the rails of two `dc source`, `dc linear_regulator` or `dc switching_regulator` statements (the output rail of a regulator) on one net (#848) | ``net `VIN` has 2 power sources: `jack.vbatt` (`Jack`, `dc source`) and `ldo.vout` (`Ldo`, `dc linear_regulator`); ...`` |
 //! | Two outputs on one net | two `output` pins on one net; pins the part joins inside are one; an `output` and a `bidirectional` pin are allowed | ``net `X` has two outputs: `a.tx`, `b.tx` `` |
 //! | Output on a rail | an `output` pin on the net of a rail's `pos` or `neg` (#461); an output that is itself a rail's pin, or a rail of its own part, does not count | `` `d.out` (`Zdrv`) is an output on net `GND`, the net of rail `gnd` (`gnd.neg`): ... `` |
@@ -231,7 +231,7 @@ impl<'a> Run<'a> {
     fn forwarding_hint(&self, module: InstId, pin: InstId, own: &str) -> String {
         let model = self.model;
         let candidates: Vec<InstId> = model
-            .net_of(pin)
+            .wired_to(pin)
             .map(|n| {
                 n.pins
                     .iter()
@@ -424,7 +424,8 @@ impl<'a> Run<'a> {
     /// port that the board states `unused` (ADR 0083) has company: the board said so.
     fn company(&self, part: InstId, pin: InstId) -> Result<(), Vec<InstId>> {
         let model = self.model;
-        let Some(net) = model.net_of(pin) else {
+        // The open ports too: the message names the one the board forgot.
+        let Some(net) = model.wired_to(pin) else {
             return Err(Vec::new());
         };
         let mut ports: Vec<(usize, String, InstId)> = Vec::new();

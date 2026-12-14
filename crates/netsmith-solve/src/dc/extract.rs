@@ -276,7 +276,7 @@ pub(crate) struct Index {
 impl Index {
     pub(crate) fn new(model: &Model) -> Self {
         let joined = crate::mated::Joined::of(model);
-        let nets = crate::mated::nets(model, joined.as_ref());
+        let nets = crate::mated::wired_nets(model, joined.as_ref());
         let mut net_of: HashMap<InstId, usize> = HashMap::new();
         for (i, n) in nets.iter().enumerate() {
             for &p in &n.pins {
@@ -460,7 +460,7 @@ fn extract_in(
     scope: Option<&Scope<'_>>,
     into_open: Option<&HashMap<InstId, Range>>,
 ) -> (Extracted, BTreeSet<usize>) {
-    let nets = crate::mated::nets(model, ix.joined.as_ref());
+    let nets = crate::mated::wired_nets(model, ix.joined.as_ref());
     let net_of = &ix.net_of;
     // With a scope: the instances that make an element on its nets, and its parts, in the
     // order of their ids (the order the whole model's are looked at in).
@@ -951,7 +951,10 @@ fn extract_in(
                 accounted.extend(own);
             }
             modelled_parts.insert(part);
-            let (a, k) = (&model.nets()[nets[0]].name, &model.nets()[nets[1]].name);
+            let (a, k) = (
+                &model.wired_nets()[nets[0]].name,
+                &model.wired_nets()[nets[1]].name,
+            );
             left.push(Left {
                 at: part,
                 involves: vec![part],
@@ -2054,7 +2057,7 @@ pub(crate) struct Unstated {
 /// that voltage).
 pub(crate) fn unstated_outside(model: &Model, part: InstId) -> Option<Unstated> {
     let joined = crate::mated::Joined::of(model);
-    let nets = crate::mated::nets(model, joined.as_ref());
+    let nets = crate::mated::wired_nets(model, joined.as_ref());
     let mut net_of: HashMap<InstId, usize> = HashMap::new();
     for (i, n) in nets.iter().enumerate() {
         for &p in &n.pins {

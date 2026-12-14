@@ -660,7 +660,7 @@ A datasheet states some limits for a function whether or not a design uses it: a
 unused .processor.usb
 ```
 
-The word is `unused`, then the path of one interface of a part or a module (`.processor.usb`, `.modem.usb`). It is a statement of a board, written anywhere in it, also in the body of the part's declaration (`.processor: Processor { unused .usb }`). The parts below are invented.
+The word is `unused`, then the path of one interface or one pin of a part or a module (`.processor.usb`, `.modem.usb`, `.core.u.rst`). The path may enter a module at any depth, as a narrowing does, since only the board knows what it leaves unused (ADR 0149). It is a statement of a board, written anywhere in it, also in the body of the part's declaration (`.processor: Processor { unused .usb }`). The parts below are invented.
 
 ```nsm module=src::processor
 import std::bus::Usb2
@@ -736,7 +736,7 @@ board Sensor {
 
 Without the `unused` line the same board builds too, and its notes are the two above. The pin `.usb.vbus.pos` is a `power` pin without `optional`, which must be connected; the statement is also why `Sensor` has no error for it.
 
-What the statement does, for the interface it names and everything inside it:
+What the statement does, for the interface it names and everything inside it, or for the one pin it names (read "interface" below as either):
 
 - **The part's limits for it are not evaluated.** A relation that reads only values of the interface (`.usb.vbus.voltage >= 4.35V`) is taken out before the solve: it is not checked and not listed as not evaluated. A relation that reads another value as well (`.usb.vbus.voltage >= .vdd.voltage - 2V`) is kept: it says something about the rest of the part.
 - **Its pins need no source and no connection.** The power view has no net for the rails of the interface (so no `has no source` note), the width of the tracks of a net is not worked out for them, and a pin of the interface that its table says must be connected is not asked to be.
@@ -877,6 +877,33 @@ Rules.
 - **A board, an interface.** Only a board states it. A part, a module, a system or a panel cannot say that a function of its own is unused, and a physical file states where things are and not what the circuit is. The path must name an interface (a pin, a value, a whole part and a whole module are errors that say so), and naming one twice is an error.
 - **A use is a net or a choice.** An interface is used when one of its pins (not the return of a supply: every ground is one net) shares a net with a pin of another part that is not `passive` (also through series fuses, resistors and ferrite beads: the net at the far end of such a part counts, unless it is a return), when it is joined to another interface with `~` (a rail of the board that supplies it is one), or when the board states a function for one of its pins. The pins a part's own definition joins inside it are the part's business, and a connection made inside the module that holds the interface is the module's own wiring.
 - **Order does not matter.** The statement acts after every statement of the board is read.
+
+**A pin, and what is inside a module.** A pin is named on its own when its part has no interface for it, such as a required input the board leaves open. Inside a module, name the pin or the interface of the part by its path (`unused .core.u.usb`): the relations that read the part's interface go only when the part's interface is named, not the module's port joined to it. A module's port that the board leaves open is no use of what is behind it (see "A port the board leaves open", in Modules).
+
+```nsm evaluate
+import std::parts::connector::Header1x4
+import std::sources::Rail
+
+import src::processor::Processor
+
+/// The processor with a port for one side of its USB.
+module Core {
+    .supply: Rail
+    .processor: Processor
+    .supply ~ .processor.vdd
+    .dp: Pin
+    .dp ~ .processor.usb.dp
+}
+
+board Sensor {
+    .supply: Rail { .voltage &= 3.3V +/- 5%; .pos.net &= "3V3" }
+    .core: Core
+    .supply ~ .core.supply
+    .j: Header1x4
+    unused .core.processor.usb
+    unused .j.p1
+}
+```
 
 ### A generic part that no row can be ordered for
 
