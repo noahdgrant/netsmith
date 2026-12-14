@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.11.0](https://github.com/noahdgrant/netsmith/compare/v0.10.0...v0.11.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **solver:** a clamp across a rail bounds that rail's peak ([#1742](https://github.com/noahdgrant/netsmith/issues/1742))
+
+### Features
+
+* **cli:** board nets reports clusters of stitching vias ([#1741](https://github.com/noahdgrant/netsmith/issues/1741)) ([0588152](https://github.com/noahdgrant/netsmith/commit/0588152e2e38dd745f82968ce2dce9f2ffba913f))
+* **language:** a system stacks boards on stack-through connectors ([#1746](https://github.com/noahdgrant/netsmith/issues/1746)) ([c6013d7](https://github.com/noahdgrant/netsmith/commit/c6013d708c025fce7bc8b6fcf04924c0aa82d140)), closes [#1744](https://github.com/noahdgrant/netsmith/issues/1744)
+* **solver:** a clamp across a rail bounds that rail's peak ([#1742](https://github.com/noahdgrant/netsmith/issues/1742)) ([3103f4c](https://github.com/noahdgrant/netsmith/commit/3103f4cfc5a7fe33701d25333379c4269deb749d))
+
+
+### Bug Fixes
+
+* **check:** an interface default gives way to a statement across a join ([#1759](https://github.com/noahdgrant/netsmith/issues/1759)) ([8e780b7](https://github.com/noahdgrant/netsmith/commit/8e780b70608afb9315b279109187ab31412cae29))
+* **check:** follow an I2C line through series parts ([#1755](https://github.com/noahdgrant/netsmith/issues/1755)) ([14e0800](https://github.com/noahdgrant/netsmith/commit/14e0800e405f63186f7ac81f9c8607a287de2cd1)), closes [#1754](https://github.com/noahdgrant/netsmith/issues/1754)
+* **language:** an unwired module port connects nothing, and `unused` names a pin ([#1760](https://github.com/noahdgrant/netsmith/issues/1760)) ([195bd03](https://github.com/noahdgrant/netsmith/commit/195bd037d0b0777ce7f7a94bba57f3f5feddd3ce))
+* **solve:** a header pin on a supply rail no longer breaks the DC analysis ([#1751](https://github.com/noahdgrant/netsmith/issues/1751)) ([365a3d8](https://github.com/noahdgrant/netsmith/commit/365a3d82f6cd1a9f57321ecafe5b293fe58e4aaa))
+* **solve:** one net with no model no longer leaves its supplies unsolved ([#1753](https://github.com/noahdgrant/netsmith/issues/1753)) ([9409899](https://github.com/noahdgrant/netsmith/commit/94098999301e862a93ecfe8bcfc46f0e8df10d1d)), closes [#1752](https://github.com/noahdgrant/netsmith/issues/1752)
+* **view:** grow the schematic grid for rails that pass its edge ([#1748](https://github.com/noahdgrant/netsmith/issues/1748)) ([8fd60d8](https://github.com/noahdgrant/netsmith/commit/8fd60d8a3b8c84fcbd88a56dc647f5b355d51f84)), closes [#1747](https://github.com/noahdgrant/netsmith/issues/1747)
+
+
+### Documentation
+
+* **skill:** a skill to review a routed board ([#1740](https://github.com/noahdgrant/netsmith/issues/1740)) ([a3b02ad](https://github.com/noahdgrant/netsmith/commit/a3b02adabe85114b2dca9e6fdbf3753ecda071ea))
+
 ## [0.10.0](https://github.com/noahdgrant/netsmith/compare/v0.9.0...v0.10.0) (2026-11-25)
 
 
