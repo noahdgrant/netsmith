@@ -19,8 +19,8 @@ A page is tested by writing real std definitions in it (`Rail`, `Capacitor`, `I2
 
 | Page | Construct | Status |
 |---|---|---|
-| [01](01-values.md) | Values: numbers, units, ranges, tolerances | draft, in review |
-| 02 | Members and paths, groups | not started |
+| [01](01-values.md) | Values: numbers, units, ranges, tolerances | accepted 2026-12-21 |
+| [02](02-members.md) | Members and paths, groups | draft, in review |
 | 03 | Enums, with data on a variant | not started |
 | 04 | Relations: `&=`, `==`, `<=`, `>=`, `?=`, `optional` | not started |
 | 05 | Connections: `~` and `~>`, and what a net is | not started |
