@@ -1,0 +1,34 @@
+# The netsmith language: the spec of the reset
+
+This folder holds the spec of the next netsmith language, written one page per construct. `docs/research/language-reset-audit.md` says why the language is being reset, what it keeps and what it cuts, and lists the owner's decisions. Until the rebuild replaces it, the language that netsmith reads is the one in `docs/LANGUAGE.md` and `docs/language/`. Nothing in this folder is implemented yet.
+
+## A page
+
+Each page covers one construct and has four parts:
+
+- what the construct means;
+- its syntax;
+- one complete example;
+- its rules, each with the message you get when you break it.
+
+A page is short. The whole spec aims for under 3,000 lines. A page is reviewed and accepted by the owner before the next one is written. Language-design choices are the owner's.
+
+A page is tested by writing real std definitions in it (`Rail`, `Capacitor`, `I2cPullups`, the environment). A rule that cannot be written in the spec shows a gap in the spec.
+
+## The pages, in order
+
+| Page | Construct | Status |
+|---|---|---|
+| 01 | Values: numbers, units, ranges, tolerances | not started |
+| 02 | Members and paths, groups | not started |
+| 03 | Enums, with data on a variant | not started |
+| 04 | Relations: `&=`, `==`, `<=`, `>=`, `?=`, `optional` | not started |
+| 05 | Connections: `~` and `~>`, and what a net is | not started |
+| 06 | Definitions: `part`, `interface`, `module`, `board`, `system`, and `provides` | not started |
+| 07 | Pin tables and a part's order codes | not started |
+| 08 | Catalogs: families the solver picks from | not started |
+| 09 | `check` | not started |
+| 10 | Questions about the circuit, sets and aggregates | not started |
+| 11 | Functions and conditionals | not started |
+| 12 | Attributes: what Rust reads | not started |
+| 13 | Imports and files | not started |
