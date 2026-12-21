@@ -1,6 +1,6 @@
 # 02 Members, paths and groups
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What a member is
 
@@ -104,7 +104,7 @@ module Decoupled {
 2. **A declaration's block only states things about members of the type.** It cannot declare new ones.
 3. **A bare name finds only members of enclosing blocks** in the same definition. At the top level of a definition, it finds nothing.
 4. **A group's block holds for every member.**
-5. **A group's members are identical: one part, from one catalog row** (question 1). A member's own index is for joining and placing it, not for giving it different values. Two members that must differ are two declarations.
+5. **A group's members are identical: one part, from one catalog row** (decided, section 7). A member's own index is for joining and placing it, not for giving it different values. Two members that must differ are two declarations.
 6. **An index must be a whole number below the count.** When the solver chooses the count, an index must be below the lowest count it may choose: in `1..8 x Capacitor`, only `[0]` can be named.
 7. **A group whose count is a member waits for that member,** as a range whose end is a member does (page 01). Until the member has a value, the group has no members and the statements about them are not evaluated.
 8. **A path to the whole group where one member is wanted is an error,** for example `.decoupling.package`. The message names the members, and says the group's block or an aggregate is the way to speak of all of them.
@@ -143,8 +143,10 @@ module Decoupled {
 | A bare name may be a member, an enum variant, a pin function, an order code feature, `true` or a kind | Only a member | One meaning |
 | Naming style is a lint | A language rule | One correct way |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **Are the members of a group always identical (one part, one row)?** Recommended: yes, always. That's what a group is for, and it lets the solver choose a count without a search over every member. The other way is today's: a fixed count's members are picked one by one and may differ, while a count the solver chooses gives identical members. That makes two kinds of group behind one syntax.
-2. **Is the naming style a language rule or a lint?** Recommended: a rule (`lower_snake_case` members, `UpperCamelCase` types), so no source anywhere looks different. The other way keeps it a lint that a line may turn off.
-3. **The group syntax: `4 x Capacitor`, or something else?** Recommended: keep `4 x Capacitor`; it reads as the bill of materials does. Alternatives are `[Capacitor; 4]` (Rust's array) or `Capacitor * 4`.
+Decided on 2026-12-21:
+
+1. **The members of a group are always identical:** one part, from one catalog row.
+2. **The naming style is a language rule,** not a lint: `lower_snake_case` members and `UpperCamelCase` types.
+3. **A group is written `4 x Capacitor`,** with a number, a range or a member as the count.
