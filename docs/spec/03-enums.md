@@ -1,6 +1,6 @@
 # 03 Enums, with data on a variant
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What an enum is
 
@@ -65,6 +65,23 @@ enum Dielectric {
 
 `.dielectric.temp_min` is the field of the variant `.dielectric` is. While `.dielectric` may still be several variants, the read is the range that covers all of their values: `-55degC` here, and `85degC..125degC` for `.temp_max` of `Dielectric::{X5R, X7R}`. The read is a value like any other (page 01).
 
+### Sets of variants
+
+```nsm
+.classes: {SimClass}
+.classes &= SimClass::{B, C}
+```
+
+`{SimClass}` is a type whose value is a set of variants of `SimClass`. It is for a fact that is a set: the classes a SIM end supports, or the finishes a fabricator offers. It is not for "one of these, not yet known", which a plain `SimClass` member already says.
+
+- **A set member is stated with `&=` and a set of variants.** A second statement must give the same set, or it is a contradiction. The set is a fact, so the two statements cannot be intersected into one.
+- **`SimClass::B in .classes` tests membership.** The aggregates of page 10 run over the set: `any(c in .host.classes where .vcc.voltage in c.supply)`.
+- **A set member nobody states is not evaluated** by the checks that read it.
+
+### `Bool` is not an enum
+
+`Bool` is a built-in type whose values are the literals `true` and `false`, as `3.3V` is a literal of `Voltage`. They are not names, so the naming rule does not apply to them. A `Bool` member is narrowed with `&=` and compared with `==`. Before it is stated, it is either value. `and`, `or` and `not` are on page 11.
+
 ## 3. An example
 
 ```nsm
@@ -79,7 +96,7 @@ enum SimClass {
 interface Sim {
     .vcc: Rail
     .role: SimRole
-    .classes: {SimClass}           // the classes this end supports: a set (question 2)
+    .classes: {SimClass}           // the classes this end supports: a set
 }
 
 part Bg95 {
@@ -111,6 +128,8 @@ part Bg95 {
 | A variant that misses a field | `X5R { .temp_min &= -55degC }` | `` `Dielectric::X5R` gives no `.temp_max`; every variant gives every field `` |
 | A field that is not a constant | `X5R { .temp_max &= .other }` | `a variant's field is a constant` |
 | A field that is not a value | `.pin: Pin` in an enum | `an enum's field is a value, not a pin or a part` |
+| Two different sets for one set member | `.classes &= SimClass::{B, C}` and `SimClass::{A}` | ``contradiction on `.classes`: it is already {B, C}; a set member is stated once`` |
+| `Bool::true`, or a bare `True` | `.fitted &= Bool::true` | `write true or false` |
 
 ## 5. What is not here
 
@@ -124,12 +143,14 @@ part Bg95 {
 | A variant is written `Color::Red`, or bare after `import ...::Color::Red` | Always `Color::Red` | A bare name is only a member (page 02) |
 | A variant carries nothing; data about it is Rust (`CLASS_RANGES` in `check/environment.rs`, the SIM class ranges in `solve/sim.rs`) | A variant carries fields, with their source | The knowledge moves to std |
 | One variant or every variant; no way to say "X5R or X7R" | `Dielectric::{X5R, X7R}` | Narrowing a set is what `&=` already means |
-| `SimClasses` lists every subset as a variant (`AB`, `AC`, `BC`, `ABC`) | A set of variants (question 2) | A set is not a list of its subsets |
-| `Bool` is an enum with lowercase variants, written bare in every file (`lint: off naming` in the prelude) | Question 1 | No exception to the naming rule |
+| `SimClasses` lists every subset as a variant (`AB`, `AC`, `BC`, `ABC`) | A set type, `{SimClass}` | A set is not a list of its subsets |
+| `Bool` is an enum with lowercase variants, written bare in every file (`lint: off naming` in the prelude) | A built-in type with the literals `true` and `false` | Literals are not names, so the naming rule has no exception |
 | Text for fixed sets of words (`"top"`, `"hide"`, `"forbid"`, `"signal"`, `Mating.kind`, `Rail.isolated`) | An enum each | Page 01 |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **`Bool`.** Recommended: a built-in type whose values are the literals `true` and `false`, like a number, not variants of an enum. They are then not an exception to the naming rule, since they are not names. The other way is `enum Bool { False, True }`, written `Bool::True`, which is regular but reads badly in `.fitted &= Bool::False`.
-2. **A member whose value is a set of variants** (the classes a SIM end supports, the finishes a fabricator offers). Recommended: a set type, `{SimClass}`, whose value is a set of variants. It is narrowed with `&=` like any value, and read with `in` and with the aggregates of page 10 (`any(c in .host.classes where .vcc.voltage in c.supply)`). The other ways are a `Bool` member for each variant, or today's variant for each subset.
-3. **The syntax for one of several variants.** Recommended: `Dielectric::{X5R, X7R}`, which matches an import list. The other way is `Dielectric::X5R | Dielectric::X7R`.
+Decided on 2026-12-21:
+
+1. **`Bool`** is a built-in type with the literals `true` and `false`, not an enum.
+2. **A member whose value is a set of variants** has a set type, `{SimClass}`.
+3. **One of several variants** is written `Dielectric::{X5R, X7R}`.
