@@ -20,8 +20,8 @@ A page is tested by writing real std definitions in it (`Rail`, `Capacitor`, `I2
 | Page | Construct | Status |
 |---|---|---|
 | [01](01-values.md) | Values: numbers, units, ranges, tolerances | accepted 2026-12-21 |
-| [02](02-members.md) | Members and paths, groups | draft, in review |
-| 03 | Enums, with data on a variant | not started |
+| [02](02-members.md) | Members and paths, groups | accepted 2026-12-21 |
+| [03](03-enums.md) | Enums, with data on a variant | draft, in review |
 | 04 | Relations: `&=`, `==`, `<=`, `>=`, `?=`, `optional` | not started |
 | 05 | Connections: `~` and `~>`, and what a net is | not started |
 | 06 | Definitions: `part`, `interface`, `module`, `board`, `system`, and `provides` | not started |
