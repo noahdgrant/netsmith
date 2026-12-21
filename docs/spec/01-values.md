@@ -1,6 +1,6 @@
 # 01 Values: numbers, units, ranges, tolerances
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What a value is
 
@@ -34,12 +34,14 @@ The units, and the type of a member that holds each:
 | `S` | `Conductance` | `J` | `Energy` |
 | `W` | `Power` | `Hz` | `Frequency` |
 | `s` | `Time` | `m` | `Length` |
-| `K`, `degC` | `Temperature` | none, `%`, `ppm` | `Number` |
+| `K`, `degC` | `Temperature` | `K` | `TemperatureDifference` |
+| none, `%`, `ppm` | `Number` | | |
 
+- **A type may also be a unit expression,** for a dimension with no name: `.slew: V/s`, `.theta: K/W`. It is built from units with `*`, `/` and whole powers (`m^2`), and it is the same type as any other spelling of that dimension, so `V/s` is the type of `.voltage / .time`. A unit expression that names a dimension with a name is refused, with the name to write (`ohm*F` is `Time`).
 - **`%` and `ppm` are numbers.** `5%` is 0.05 and `20ppm` is 0.00002. They take no prefix.
 - **Every unit has one spelling, in ASCII.** It is `ohm`, never `Ω`, and `u`, never `µ`.
 - **There is no exponent form and no hex form.** There is no `5e3` and no `0x1A`. Write `5k` with its unit.
-- **A text value is written in double quotes:** `"3V3"`, `"SOT-23-5"`. Its escapes are `\"`, `\\`, `\n` and `\t`. Text has no dimension and no range, and it is only ever equal or not equal.
+- **A text value is written in double quotes:** `"3V3"`, `"SOT-23-5"`. Its escapes are `\"`, `\\`, `\n` and `\t`. Text has no dimension and no range, and it is only ever equal or not equal. Text is only for what is really free text: a net name, a package name, an order code. A fixed set of words is an enum (page 03).
 
 ### Ranges
 
@@ -111,11 +113,16 @@ The value of an expression is the exact range it takes as each member it reads v
 
 ### 4.4 Temperatures
 
-- `K` is kelvin and `degC` is degrees Celsius. `degC` is the one unit whose zero is not the zero of its dimension: `0degC` is 273.15 K, so `-40degC..125degC` is 233.15 K to 398.15 K.
-- A sign on a literal belongs to the number: `-40degC` is minus forty degrees Celsius.
-- `degC` takes no prefix.
-- A difference of temperatures (a rise, a tolerance, a coefficient's step) is written in kelvin, so `85degC +/- 5K` is 80 °C to 90 °C.
-- A message shows a temperature in both kelvin and Celsius.
+- A `Temperature` is a point on the scale and a `TemperatureDifference` is a distance between two points. Kelvin, `K`, is written for both. Degrees Celsius, `degC`, is written only for a `Temperature`.
+- `degC` is the one unit whose zero is not the zero of its dimension: `0degC` is 273.15 K, so `-40degC..125degC` is 233.15 K to 398.15 K. A sign on a literal belongs to the number: `-40degC` is minus forty degrees Celsius. `degC` takes no prefix.
+- The arithmetic keeps the two apart:
+  - a temperature minus a temperature is a difference;
+  - a temperature plus or minus a difference is a temperature;
+  - a difference plus or minus a difference is a difference;
+  - a difference times or divided by a number is a difference.
+- Two temperatures cannot be added, and a difference cannot be stored in a `Temperature` member or the other way round. So `85degC +/- 5K` is 80 °C to 90 °C, `.rise: TemperatureDifference` holds `10K`, and `10degC + 20degC` is refused.
+- In a product or a quotient (`K/W`, `ppm/K`) the temperature is a difference.
+- A message shows a temperature in both kelvin and Celsius, and a difference in kelvin.
 
 ### 4.5 Errors
 
@@ -127,6 +134,9 @@ The value of an expression is the exact range it takes as each member it reads v
 | An unknown unit | `3parsec` | `unknown unit 'parsec'` |
 | A second spelling of a unit or of `+/-` | `10kΩ`, `4.7µF`, `±` | `write 'ohm'` (or `u`, or `+/-`) |
 | A tolerance in `degC` | `85degC +/- 5degC` | `a tolerance is a difference of temperatures: write it in kelvin (85degC +/- 5K)` |
+| A sum of two temperatures | `10degC + 20degC` | `cannot add two temperatures; a temperature plus a difference (in K) is a temperature` |
+| A difference stored as a temperature, or the other way | `.temp_max &= 10K` where a point is meant | `.temp_max holds a Temperature, but this value is a TemperatureDifference` |
+| A unit expression for a dimension with a name | `.tau: ohm*F` | `ohm*F is a Time: write Time` |
 | A tolerance on a range with an open end | `(100ohm..) +/- 5%` | `cannot give a tolerance to a range with an open end` |
 | A tolerance on a member | `.x +/- 1%` | `a tolerance needs numbers; to bound a member, write a relation` |
 | A prefix on `degC`, `%` or `ppm` | `5mdegC` | `degC takes no prefix` |
@@ -150,11 +160,15 @@ The value of an expression is the exact range it takes as each member it reads v
 | `5e3`, `0x1A` | cut | Unused in std and the examples (hex appears in one file) |
 | `0A .. .x` needs a space so it isn't read as three dots | The spacing never changes meaning: `0A...x` and `0A .. .x` are the same | Whitespace carries no meaning except the newline that ends a statement |
 | The arithmetic may widen a range without saying so | A widening that decides a result is reported | A worst-case tool says when it was not exact |
-| `10degC + 20degC` is accepted (576.3 K) | Open, question 3 | |
+| `10degC + 20degC` is accepted (576.3 K) | Refused: `Temperature` and `TemperatureDifference` are two types | A rise can no longer be stored as a temperature |
+| Only 13 named quantity types; a member of another dimension cannot be declared | A unit expression is a type (`.slew: V/s`) | std never waits for a new type name |
+| Text for fixed sets of words (`"top"`, `"hide"`, `"forbid"`) | Enums | Checked names, one correct spelling |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **The type of a member whose dimension has no name** (a slew rate in V/s, a thermal resistance in K/W). Recommended: allow a unit expression as a type, `.slew: V/s`, beside the named types, so std never needs a new type name for a new formula. The other way is a fixed list of names, extended when a rule needs one.
-2. **Unit spellings.** Recommended: ASCII only (`ohm`, `u`, `+/-`). The other way is to keep `Ω` and `µ` as the only spellings, which read like a datasheet but are hard to type.
-3. **A temperature and a difference of temperatures.** Recommended: make them two types, `Temperature` and `TemperatureDifference` (written in `K`), so `10degC + 20degC` is refused and a rise cannot be stored where a temperature is wanted. The other way keeps one type and today's rule (only a `degC` tolerance is refused).
-4. **Text.** Recommended: keep text only for things that really are free text (a net name, a package name, an order code), and turn every fixed set of words into an enum (page 03).
+Decided on 2026-12-21:
+
+1. **A dimension with no name:** a unit expression is a type (`.slew: V/s`), beside the named types.
+2. **Unit spellings:** ASCII only, `ohm`, `u` and `+/-`.
+3. **Temperatures:** `Temperature` and `TemperatureDifference` are two types.
+4. **Text:** only for what is really free text. Every fixed set of words is an enum.
