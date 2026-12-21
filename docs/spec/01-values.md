@@ -1,0 +1,160 @@
+# 01 Values: numbers, units, ranges, tolerances
+
+Status: draft for the owner's review. Section 7 lists the choices that are still open.
+
+## 1. What a value is
+
+A value is a quantity with a dimension, and it is always a range: every number it may be, from a low end to a high end. A single number is a range whose ends are equal. netsmith judges a design in the worst case, so a value is never one guess inside its range. It is the whole range.
+
+Each value has one dimension, such as voltage, current or time. Values of different dimensions are never compared or added. A value with no dimension is a `Number`.
+
+## 2. Syntax
+
+### Numbers and units
+
+```nsm
+3.3V    10kohm    100nF    4.7uH    5mA    2.5ns    1.6mm    20MHz
+```
+
+A number is digits with an optional decimal point: `3`, `3.3`, `0.15`. A unit comes right after the number, with no space between them. An SI prefix may come before the unit:
+
+| Prefix | f | p | n | u | m | k | M | G | T |
+|---|---|---|---|---|---|---|---|---|---|
+| Factor | 10⁻¹⁵ | 10⁻¹² | 10⁻⁹ | 10⁻⁶ | 10⁻³ | 10³ | 10⁶ | 10⁹ | 10¹² |
+
+Lowercase `m` is milli and uppercase `M` is mega, so `1mohm` is a milliohm and `1Mohm` is a megohm.
+
+The units, and the type of a member that holds each:
+
+| Unit | Type | Unit | Type |
+|---|---|---|---|
+| `V` | `Voltage` | `F` | `Capacitance` |
+| `A` | `Current` | `H` | `Inductance` |
+| `ohm` | `Resistance` | `C` | `Charge` (the coulomb) |
+| `S` | `Conductance` | `J` | `Energy` |
+| `W` | `Power` | `Hz` | `Frequency` |
+| `s` | `Time` | `m` | `Length` |
+| `K`, `degC` | `Temperature` | none, `%`, `ppm` | `Number` |
+
+- **`%` and `ppm` are numbers.** `5%` is 0.05 and `20ppm` is 0.00002. They take no prefix.
+- **Every unit has one spelling, in ASCII.** It is `ohm`, never `Ω`, and `u`, never `µ`.
+- **There is no exponent form and no hex form.** There is no `5e3` and no `0x1A`. Write `5k` with its unit.
+- **A text value is written in double quotes:** `"3V3"`, `"SOT-23-5"`. Its escapes are `\"`, `\\`, `\n` and `\t`. Text has no dimension and no range, and it is only ever equal or not equal.
+
+### Ranges
+
+```nsm
+1.8V..2.2V        // from 1.8 V to 2.2 V
+0.15mm..          // 0.15 mm or more, with no upper limit
+..5mm             // 5 mm or less, with no lower limit
+0A .. .max_current  // from 0 A to whatever the member .max_current is
+```
+
+- A range is written low end first, with `..` between the ends.
+- Either end may be left out, which makes that end open: no limit on that side. An open end is not a very large number, and nothing is printed for it.
+- An end may be a member or an expression over members, which is then a value like any other (section 4).
+
+### Tolerances
+
+```nsm
+3.3V +/- 5%       // 3.135 V to 3.465 V
+100ohm +/- 5ohm   // 95 ohm to 105 ohm
+```
+
+`x +/- t` is the range `x - t .. x + t` when `t` has the dimension of `x`, and `x * (1 - t) .. x * (1 + t)` when `t` is a `Number`. There is one spelling, `+/-`.
+
+### Arithmetic
+
+`+`, `-`, `*`, `/`, unary `-` and parentheses. `+` and `-` need the same dimension on both sides. `*` and `/` make a new dimension: `.current * .resistance` is a voltage, and `.resistance * .capacitance` is a time.
+
+## 3. An example
+
+```nsm
+module Divider {
+    .vin: Voltage
+    .vout: Voltage
+    .rtop: Resistance
+    .rbottom: Resistance
+
+    .vin &= 12V +/- 5%
+    .rtop &= 100kohm +/- 1%
+    .rbottom &= 22kohm +/- 1%
+    .vout == .vin * .rbottom / (.rtop + .rbottom)    // 2.02 V to 2.31 V
+    .vout <= 3.3V
+}
+```
+
+`.vout` is not one number. It is every voltage the divider can give for every input and every pair of resistors inside their tolerances, and `.vout <= 3.3V` must hold for all of them.
+
+## 4. Rules
+
+### 4.1 The range of an expression
+
+The value of an expression is the exact range it takes as each member it reads varies over its own range. A member that appears twice is the same value both times, so `.x - .x` is `0`, not `.x`'s width times two.
+
+- The tool may give a range a little wider than the exact one when the arithmetic cannot be exact. It never gives a narrower one, so a check that passes always holds.
+- When the widening decides a result, the message says the range was widened and by how much, rather than presenting a widened range as exact.
+
+### 4.2 Open ends
+
+- **Arithmetic keeps an end open:** `(1V..) + 2V` is `3V..`, and `6V - (1V..)` is `..5V`.
+- **Zero times an open end is zero.**
+- **A tolerance on a range with an open end is refused.**
+- **Where a value must be a number, a range with an open end is refused.** For example, a board's coldest and hottest temperatures. The message names the member and the end that is missing.
+- **A statement ends at a newline,** so a line that ends at `..` leaves the range open. To break a range across lines, put it in parentheses, where a newline is a space.
+
+### 4.3 Ends that are values
+
+- An end that is itself a range counts at its widest: the lowest value of the low end to the highest value of the high end.
+- While an end has no value yet, a statement that reads it claims nothing: it narrows nothing and refuses nothing. The build lists it as not evaluated, with the range as written.
+- A tolerance needs numbers on both sides. `.x +/- 1%` is refused, since a tolerance on a member is a relation (page 04).
+
+### 4.4 Temperatures
+
+- `K` is kelvin and `degC` is degrees Celsius. `degC` is the one unit whose zero is not the zero of its dimension: `0degC` is 273.15 K, so `-40degC..125degC` is 233.15 K to 398.15 K.
+- A sign on a literal belongs to the number: `-40degC` is minus forty degrees Celsius.
+- `degC` takes no prefix.
+- A difference of temperatures (a rise, a tolerance, a coefficient's step) is written in kelvin, so `85degC +/- 5K` is 80 °C to 90 °C.
+- A message shows a temperature in both kelvin and Celsius.
+
+### 4.5 Errors
+
+| Error | Example | Message |
+|---|---|---|
+| The low end is above the high end | `3V..1V` | `the low end of the range is above the high end: 3V..1V` |
+| A sum or difference of two dimensions | `3V + 2mA` | `cannot add V and A` |
+| A value of the wrong dimension for its member | `.resistance &= 5mA` | `.resistance holds ohm, but this value is A` |
+| An unknown unit | `3parsec` | `unknown unit 'parsec'` |
+| A second spelling of a unit or of `+/-` | `10kΩ`, `4.7µF`, `±` | `write 'ohm'` (or `u`, or `+/-`) |
+| A tolerance in `degC` | `85degC +/- 5degC` | `a tolerance is a difference of temperatures: write it in kelvin (85degC +/- 5K)` |
+| A tolerance on a range with an open end | `(100ohm..) +/- 5%` | `cannot give a tolerance to a range with an open end` |
+| A tolerance on a member | `.x +/- 1%` | `a tolerance needs numbers; to bound a member, write a relation` |
+| A prefix on `degC`, `%` or `ppm` | `5mdegC` | `degC takes no prefix` |
+| A divisor whose range includes zero | `1V / (0A..1A)` | `the divisor 0A..1A includes zero` |
+| A space between a number and its unit | `3.3 V` | `write the unit right after the number: 3.3V` |
+
+## 5. What is not here
+
+- **The ends and centre of a range.** `min(.x)`, `max(.x)` and `nominal(.x)` are functions (page 11).
+- **A value that depends on another.** For example, a rating in steps over temperature, a logic level as a fraction of its supply, or a capacitance from its bias curve. Today each has its own syntax (`to`, `at ... interpolated`, a catalog cell's derating). In the reset they are one kind of value, a curve, on the functions page (page 11).
+- **Enums.** A value from a fixed list is on page 03.
+- **Angles and placement.** These belong to the physical file, which is rebuilt later.
+
+## 6. Changes from today's language
+
+| Today | In the reset | Why |
+|---|---|---|
+| `ohm` or `Ω`, `u` or `µ`, `+/-` or `±` | `ohm`, `u` and `+/-` only | One correct way |
+| `g` (grams) is a unit, but there is no type for it; `S` is a unit with no type | `g` is cut; `S` has the type `Conductance` | Every unit has a type, and every type has a unit |
+| No `Energy`: hold-up and charge-time formulas work in `C` and `V²` | `J` and `Energy` | std needs it once the rules move there |
+| `5e3`, `0x1A` | cut | Unused in std and the examples (hex appears in one file) |
+| `0A .. .x` needs a space so it isn't read as three dots | The spacing never changes meaning: `0A...x` and `0A .. .x` are the same | Whitespace carries no meaning except the newline that ends a statement |
+| The arithmetic may widen a range without saying so | A widening that decides a result is reported | A worst-case tool says when it was not exact |
+| `10degC + 20degC` is accepted (576.3 K) | Open, question 3 | |
+
+## 7. Open choices for the owner
+
+1. **The type of a member whose dimension has no name** (a slew rate in V/s, a thermal resistance in K/W). Recommended: allow a unit expression as a type, `.slew: V/s`, beside the named types, so std never needs a new type name for a new formula. The other way is a fixed list of names, extended when a rule needs one.
+2. **Unit spellings.** Recommended: ASCII only (`ohm`, `u`, `+/-`). The other way is to keep `Ω` and `µ` as the only spellings, which read like a datasheet but are hard to type.
+3. **A temperature and a difference of temperatures.** Recommended: make them two types, `Temperature` and `TemperatureDifference` (written in `K`), so `10degC + 20degC` is refused and a rise cannot be stored where a temperature is wanted. The other way keeps one type and today's rule (only a `degC` tolerance is refused).
+4. **Text.** Recommended: keep text only for things that really are free text (a net name, a package name, an order code), and turn every fixed set of words into an enum (page 03).

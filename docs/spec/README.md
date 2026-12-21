@@ -19,7 +19,7 @@ A page is tested by writing real std definitions in it (`Rail`, `Capacitor`, `I2
 
 | Page | Construct | Status |
 |---|---|---|
-| 01 | Values: numbers, units, ranges, tolerances | not started |
+| [01](01-values.md) | Values: numbers, units, ranges, tolerances | draft, in review |
 | 02 | Members and paths, groups | not started |
 | 03 | Enums, with data on a variant | not started |
 | 04 | Relations: `&=`, `==`, `<=`, `>=`, `?=`, `optional` | not started |
