@@ -1,6 +1,6 @@
 # 04 Relations: `&=`, `==`, `<=`, `>=`, `?=`, `optional`
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What a relation is
 
@@ -15,7 +15,7 @@ There are five relations, and no `=`:
 | `a <= b`, `a >= b` | **Bound.** Every value of one side is at most, or at least, every value of the other. |
 | `.x ?= v` | **Default.** `.x &= v`, unless some narrowing states `.x`. |
 
-A member may also be declared `optional`: a value that may stay unstated.
+A member may also be declared `optional`: a value that may not be given, which every relation that reads it must handle.
 
 ## 2. Syntax
 
@@ -25,13 +25,18 @@ A member may also be declared `optional`: a value that may stay unstated.
 .drop == .current * .resistance          // an equation
 .drop * .current <= .max_power           // a bound
 .current ?= 2mA..3mA                     // a default
-.max_dcr: Resistance optional            // a member that may stay unstated
+.max_dcr: Resistance optional            // a value the datasheet may not give
+.dcr <= .max_dcr when given(.max_dcr)    // holds only when .max_dcr is given
+.dcr <= (.max_dcr else 50mohm)           // .max_dcr, or 50 mohm when it is not given
 ```
 
 - **A narrowing and a default** have one member on the left. Their right side is a value (page 01), an enum variant or set (page 03), text, or `true`/`false`.
 - **An equation** has one member on the left and an expression on the right.
 - **A bound** has an expression on each side.
 - **`optional`** comes after the type in a declaration.
+- **`when c`** after a relation makes it hold only while the `Bool` `c` is `true`. The condition is any `Bool` expression (page 11).
+- **`given(.x)`** is `true` when something states the `optional` member `.x`.
+- **`a else b`** is `a` when `a` is given, and `b` when it is not.
 
 ## 3. An example
 
@@ -91,7 +96,11 @@ The solver picks `.r` in each lamp so that the chain's current, worked out from 
 ### 4.5 What nothing states
 
 1. **A relation that reads a member with no value claims nothing.** The build lists it as not evaluated, with the member that has no value. A part the solver picks while such a relation is not evaluated is picked without it, and a finding says so.
-2. **A relation that reads an `optional` member nobody states** is skipped, not listed. `optional` says the datasheet may not give the number, and that is not a fault of the design. Once something states the member, the relation is checked like any other.
+2. **An `optional` member may be not given.** `optional` says a datasheet may leave the figure out, and that is not a fault of the design.
+   - **Every relation that reads an `optional` member must say what happens when it is not given,** with `when given(.x)`, with `.x else fallback`, or inside a `check` (page 09). A relation that reads it bare is an error when the source is checked, before any solving.
+   - **With `when given(.x)`,** the relation holds only when `.x` is given. When it is not, the relation claims nothing and is not listed.
+   - **With `.x else b`,** the value is `.x` when it is given, and `b` when it is not.
+   - **A member that is not `optional` is never "not given".** If nothing states it, a relation that reads it is not evaluated (rule 1).
 3. **Members whose equations wait on each other in a circle** have no value until a narrowing gives one of them a range to start from. The build names the circle and the member to state.
 4. **A pick that nothing limits** is a finding: a part with a value column chosen while no relation read that value. It names the part and the row taken. A range says "any value will do".
 
@@ -115,6 +124,8 @@ The order of statements never matters. A design means the same thing with its st
 | Two defaults | `?=` in a module and in a board | ``.supply.voltage has two defaults, at line 5 and line 10; keep one, and state the other with &=`` |
 | A default of the wrong type | `.voltage ?= 2mA` | ``.voltage holds V, but this value is A`` |
 | `optional` on a pin or a part | `.en: Pin optional` | `only a value may be optional; a pin that may float says so in its pin table` |
+| An `optional` member read bare | `.dcr <= .max_dcr` | ``this reads .max_dcr, which is optional: say what happens when it is not given (`when given(.max_dcr)`, `.max_dcr else ...`, or a check)`` |
+| `given` or `else` on a member that is not `optional` | `given(.dcr)` | ``.dcr is not optional, so it is always given once stated; declare it `optional` if a datasheet may leave it out`` |
 
 ## 5. What is not here
 
@@ -132,11 +143,14 @@ The order of statements never matters. A design means the same thing with its st
 | `==` "takes" a range only when it is the only equation, with special cases for windows and picks | A member is what its equations give; its narrowings are requirements on that | The same answer in fewer words |
 | The guide says `&=` takes a constant, yet `&=` with members on its right is used | A narrowing may read members, and waits for them | Page 01 |
 | `optional` on members, pin rows, catalog columns and `lines` rows, with different meanings | `optional` is for values only | One meaning |
+| A relation that reads an unstated `optional` member is skipped silently | Each relation says what happens with `when given(.x)`, `.x else b`, or a `check` | The rule that reads the figure knows what its absence means; the source shows it |
 | `min`/`max` allowed only inside `<=` and `>=` | Functions, page 11 | |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **What a narrowing means when an equation also works the member out.** Recommended: a requirement that what the equation gives must lie inside it, which is what the language does today. The other way would make the narrowing a fact, intersected with the equation, so it narrows the result. That reads well for a source, but hides a design that falls outside its window.
-2. **Defaults across joins.** Recommended: a default gives way to a narrowing of any member that a join holds equal to it. A module's 3.3 V default on a supply then yields to the 5 V rail a board joins to it, as an interface's default already does (ADR 0148). The other way gives way only to a narrowing of the very same member, and the join is a contradiction.
-3. **Reach into modules.** Recommended: any narrowing, relation or default may name a member at any depth (ADR 0116 as it is). The other way is that a module is configured only through the members it declares at its top, which hides its insides but makes every module re-declare what a board may want to change.
-4. **`optional`.** Recommended: keep it, for values only. The other way is to drop it and list every relation that reads an unstated value as not evaluated. That is simpler, but it puts the same note on every board for figures datasheets rarely give.
+Decided on 2026-12-21:
+
+1. **A narrowing of a member that an equation works out is a requirement.** What the equation gives must lie inside it.
+2. **A default gives way across joins,** to a narrowing of any member that a join holds equal to it.
+3. **Narrowings, relations and defaults reach any depth** inside a module.
+4. **`optional` stays, for values only, and is handled where it is read.** Every relation that reads an `optional` member says what happens when it is not given (`when given(.x)`, `.x else b`, or a `check`), or it is an error.
