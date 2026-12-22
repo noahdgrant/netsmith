@@ -152,3 +152,15 @@ The packages added these readings:
     - a load switch stays on in every case;
     - a regulator whose input may fall below its output gets one tracking pass: its output is 0 V up to the lower of its value and its input;
     - a net counts as on when either net of a held pair feeds it, so a divider to ground is on.
+- **The judge (P9):**
+  - Messages that await review:
+    - ``nothing to accept: `.c.no_dcr_limit` holds``;
+    - `<message>; accepted (line N): <reason>`;
+    - `.c.vdd.pos can reach 6.6V from .c.vdd.neg, above its absolute maximum of 6V` (and the same for a minimum);
+    - the reasons given for a check that is not evaluated;
+    - the related note under a failure, `.x is 3.3V`.
+  - Readings:
+    - in a case, only checks that read DC are judged again;
+    - a contract left open has its checks skipped (09 4.4.2);
+    - a guard that reads a value not given makes the check not evaluated.
+  - A gap in the elaborator: `connected(...)` inside an open contract gives `false` where it should be pending.
