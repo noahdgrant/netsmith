@@ -187,13 +187,17 @@ pub(crate) fn lower_dc(lw: &mut Lower<'_>, stmt: &ast::Dc, _out: &mut Vec<Stmt>)
     let kind = lw.cx.program.def(def).kind;
     if !matches!(kind, DefKind::Part | DefKind::Generic) {
         let message = format!(
-            "a {} has no DC statement: only a part or a generic states its DC physics",
-            kind.word()
+            "{} has no DC statement: only a part or a generic states its DC physics",
+            crate::display::kind_words(kind)
         );
         report(lw, OUTSIDE_PART, lw.at(stmt.span), message);
         return;
     }
     let Some((element, operands)) = builtins::dc_element(&stmt.element.name) else {
+        // The parser knows the elements too, and has said so.
+        if crate::diag::syntax_within(&lw.cx.diags, lw.at(stmt.element.span)) {
+            return;
+        }
         let near = did_you_mean(&stmt.element.name, ELEMENTS.iter().copied())
             .map(|n| format!("; did you mean {n}?"))
             .unwrap_or_default();

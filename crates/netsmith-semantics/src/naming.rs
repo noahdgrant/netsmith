@@ -3,15 +3,19 @@
 //!
 //! The parser already holds a declared member's name to the case (`.MaxVoltage: Voltage`).
 //! This pass holds the rest: the names of definitions, enums, variants and type parameters,
-//! and of functions, their parameters, bound names, checks and cases. A quoted name is
+//! of functions, their parameters, bound names, checks and cases, and what a pin table
+//! declares: a row's pin (07 4.1.1) and its pools (`UpperCamelCase`, 07b 2). A quoted name is
 //! exempt: it is quoted to be written as it is.
 
-use netsmith_syntax::ast::{EnumMemberKind, Ident, ItemKind};
+use std::collections::BTreeSet;
+
+use netsmith_syntax::ast::{Block, EnumMemberKind, Ident, ItemKind, PathSegment, StmtKind};
 
 use crate::builtins;
 use crate::check::{Asts, Cx};
 use crate::diag::Diagnostic;
 use crate::items::{self, Declared, Visitor};
+use crate::kinds;
 use crate::source::{At, FileId};
 
 /// A name in the wrong case (02 7.2).
@@ -31,6 +35,7 @@ pub(crate) fn run(asts: &Asts, cx: &mut Cx) {
                     for p in &d.params {
                         names.upper(&p.name, "a type name");
                     }
+                    names.pin_tables(&d.body);
                 }
                 ItemKind::Enum(e) => {
                     names.upper(&e.name, "a type name");
@@ -86,6 +91,41 @@ impl Names<'_> {
             At::new(self.file, name.span),
             format!("{what} is lower_snake_case: `{}`", snake_case(&name.name)),
         ));
+    }
+}
+
+impl Names<'_> {
+    /// The names a pin table declares: a row's pin when it is a plain pin (`.en`; a row
+    /// declares it, 07 4.1.1), and each pool at its first row (07b 2).
+    fn pin_tables(&mut self, body: &Block) {
+        let mut rows = Vec::new();
+        kinds::each_stmt(body, &mut |s| {
+            if let StmtKind::Pins(t) = &s.kind {
+                rows.extend(&t.rows);
+            }
+        });
+        let mut pools = BTreeSet::new();
+        for row in rows {
+            if let [PathSegment::Member(name)] = row.pin.segments.as_slice()
+                && row.pin.dotted
+                && !name.quoted
+                && name.name.chars().any(|c| c.is_ascii_uppercase())
+            {
+                self.cx.report(Diagnostic::error(
+                    NAME_CASE,
+                    At::new(self.file, name.span),
+                    format!(
+                        "a member name is lower_snake_case: `.{}`",
+                        snake_case(&name.name)
+                    ),
+                ));
+            }
+            for entry in &row.pools {
+                if pools.insert(entry.pool.name.clone()) {
+                    self.upper(&entry.pool, "a pool name");
+                }
+            }
+        }
     }
 }
 

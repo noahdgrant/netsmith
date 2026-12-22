@@ -10,7 +10,10 @@
 //! Awaiting the owner's review (no table row gives these messages; open question 22):
 //! - a pool that rows name and no offer uses (the table's row gives only the other half);
 //! - a line of an offer's block that is not a pin of the offered type, and a pin there that
-//!   is not a plain pin of the part's pin table.
+//!   is not a plain pin of the part's pin table;
+//! - an offer of `Pin` with no kind, or of what is neither `Pin` nor an interface (07b 2,
+//!   4.1.2);
+//! - a line that may go on a `no_connect` pin (07b 4.1.4).
 
 use netsmith_semantics::Checked;
 
@@ -23,6 +26,8 @@ const RULES: &[&str] = &[
     "07b-line-joined",
     "07b-fixed-offer",
     "07b-line-place",
+    "07b-offer-type",
+    "07b-no-connect-line",
 ];
 
 /// The diagnostics of this package's rules: message and rule.
@@ -363,4 +368,76 @@ fn a_line_pin_is_a_pin_of_its_part() {
 fn its_rules_are_quiet_on_the_proof() {
     let checked = check_proof();
     assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review 2
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn an_offer_is_of_a_pin_with_a_kind_or_an_interface() {
+    // Finding 9 (07b 4.1.2: a `Pin` offer states its kind; 07b 2: the type is `Pin` with a
+    // kind, or an interface).
+    let checked = fragment(&mcu(
+        "offer .gpio: Pin on App\n    offer .h: Voltage on App\n    offer .n: 2 x Pin on Analog",
+    ));
+    assert_eq!(
+        mine(&checked),
+        [
+            (
+                "a `Pin` offer states its kind: `offer .gpio: Pin bidirectional on ...`".to_string(),
+                "07b-offer-type"
+            ),
+            (
+                "an offer is of `Pin` with a kind, or of an interface, and `Voltage` is neither"
+                    .to_string(),
+                "07b-offer-type"
+            ),
+            (
+                "a `Pin` offer states its kind: `offer .n: Pin bidirectional on ...`".to_string(),
+                "07b-offer-type"
+            ),
+        ]
+    );
+    none(&mcu(OFFERS));
+}
+
+#[test]
+fn no_line_goes_on_a_no_connect_pin() {
+    // Finding 20 (07b 4.1.4 with 07 2: a no-connect pin must stay open).
+    let src = format!(
+        "{BUSES}\npart Q {{\n    pins {{\n        .a no_connect \"A\" \"1\" in App\n        .b bidirectional \"B\" \"2\" in App\n        .c no_connect \"C\" \"3\"\n        .d bidirectional \"D\" \"4\"\n    }}\n    offer .g: Pin output on App\n    offer .u: Uart {{\n        .tx on .c\n        .rx on .d\n    }}\n}}\n"
+    );
+    assert_eq!(
+        mine(&fragment(&src)),
+        [
+            (
+                "`.a` is a no-connect pin and must stay open, and `.g` is offered on its pool App; take it out of the pool".to_string(),
+                "07b-no-connect-line"
+            ),
+            (
+                "`.c` is a no-connect pin and must stay open; `.u.tx` may not go on it".to_string(),
+                "07b-no-connect-line"
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_line_the_parser_refused_is_not_missing_too() {
+    // Finding 21: `.tx output on .a` is the parser's error, and its line is not also
+    // reported as having no pin.
+    let src = format!(
+        "{BUSES}\npart Q {{\n    pins {{\n        .a bidirectional \"A\" \"1\"\n        .b bidirectional \"B\" \"2\"\n    }}\n    offer .s: Uart {{\n        .tx output on .a\n        .rx on .b\n    }}\n}}\n"
+    );
+    let checked = fragment(&src);
+    assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+    assert!(
+        checked
+            .diagnostics
+            .iter()
+            .any(|d| d.message == "a line's kind is the interface's; drop 'output'"),
+        "{}",
+        checked.render()
+    );
 }

@@ -1,7 +1,7 @@
 //! Imports (page 13, 4.2–4.3) and the names of types.
 //!
 //! - An import names a module and some of its names; each is imported once, and not one the
-//!   file defines (4.2.2).
+//!   file defines (4.2.2). There is no import of a whole module (4.2.1).
 //! - A bare type name is one the file defines or imports. Nothing of std is known without an
 //!   import (4.3.2); the built-ins are, and are not looked up here.
 //! - One root cause gives one message: a name whose import failed is poisoned, and a name
@@ -26,6 +26,8 @@ pub const IMPORTED_TWICE: &str = "13-imported-twice";
 /// A name imported that the file defines (open question 22: awaiting the owner's wording).
 pub const IMPORTED_DEFINED: &str = "13-imported-defined";
 pub const NOT_IMPORTED: &str = "13-not-imported";
+/// An import of a whole module (4.2.1; no table row: awaiting the owner's wording).
+pub const WHOLE_MODULE: &str = "13-whole-module";
 /// A type name no module defines (no table row: awaiting the owner's wording).
 pub const UNKNOWN_TYPE: &str = "13-unknown-type";
 /// A name in `provides` or a bound that is an enum or a function (no table row: awaiting the
@@ -136,6 +138,29 @@ fn imports_of(cx: &mut Cx, file: FileId, ast: &netsmith_syntax::ast::File) {
         let path = ModulePath(import.module.iter().map(|i| i.name.clone()).collect());
         let path_at = At::new(file, first.span.to(last.span));
         let module = cx.items.module(&path);
+        // `import src::power`: a whole module, which there is no import of (4.2.1).
+        let whole = import.names.iter().find_map(|n| {
+            let mut inner = path.clone();
+            inner.0.push(n.name.clone());
+            let defines = module.is_some_and(|m| cx.items.defined(m, &n.name).is_some());
+            (!defines && cx.items.module(&inner).is_some()).then_some((inner, n))
+        });
+        if let Some((inner, name)) = whole {
+            let at = At::new(file, first.span.to(name.span));
+            cx.report(Diagnostic::error(
+                WHOLE_MODULE,
+                at,
+                format!(
+                    "there is no import of a whole module; name what `{inner}` gives: `import {inner}::{{Name}}`"
+                ),
+            ));
+            for n in &import.names {
+                names.entry(n.name.clone()).or_insert(Imported::Poisoned {
+                    at: At::new(file, n.span),
+                });
+            }
+            continue;
+        }
         if module.is_none() {
             let shown = path.to_string();
             let paths: Vec<String> = cx.items.paths().map(ModulePath::to_string).collect();

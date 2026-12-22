@@ -409,7 +409,10 @@ pub fn unit_expr(expr: &UnitExpr) -> Result<QTy, Refusal> {
     if let Some(name) = type_name(q) {
         return Err(Refusal::new(
             RULE_UNIT_EXPR_NAMED,
-            format!("{text} is a {name}: write {name}"),
+            format!(
+                "{text} is {}: write {name}",
+                crate::display::with_article(name)
+            ),
         ));
     }
     Ok(q)

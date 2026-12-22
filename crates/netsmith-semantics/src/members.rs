@@ -293,9 +293,9 @@ impl<'a> Walk<'_, 'a> {
                 OWN_OUTSIDE_INTERFACE,
                 own_at,
                 format!(
-                    "only a member of an interface is `own`: a join shares an interface's values, and `.{}` is in a {}",
+                    "only a member of an interface is `own`: a join shares an interface's values, and `.{}` is in {}",
                     name.name,
-                    kind.word()
+                    crate::display::kind_words(kind)
                 ),
             ));
             own = false;

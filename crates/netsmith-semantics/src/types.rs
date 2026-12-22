@@ -18,9 +18,10 @@ use crate::body::Lower;
 use crate::check::Cx;
 use crate::consts;
 use crate::diag::Diagnostic;
+use crate::display;
 use crate::ids::{DefId, ParamId};
 use crate::imports::{self, Named};
-use crate::ir::{Base, Count, PinFacts, PinKind, Place, Ty};
+use crate::ir::{Base, Count, Dim, PinFacts, PinKind, Place, QTy, Ty};
 use crate::paths;
 use crate::source::{At, FileId};
 use crate::units;
@@ -34,6 +35,14 @@ pub const TYPE_ARGUMENTS: &str = "06-type-arguments";
 pub const NOT_A_TYPE: &str = "13-not-a-type";
 /// `{X}` where `X` is not an enum (no table row: awaiting the owner's wording).
 pub const SET_NOT_ENUM: &str = "03-set-not-enum";
+/// An absolute limit that is not a voltage (07 2; no table row: awaiting the owner's
+/// wording).
+pub const LIMIT_VOLTAGE: &str = "07-limit-voltage";
+/// An absolute limit with no `from` (07 2: every limit names one; awaiting the owner's
+/// wording).
+pub const LIMIT_FROM: &str = "07-limit-from";
+/// A `from` that names what is not a pin (07 2; awaiting the owner's wording).
+pub const FROM_NOT_PIN: &str = "07-from-not-pin";
 /// A curve over what is not a quantity (no table row: awaiting the owner's wording).
 pub const CURVE_AXIS: &str = "11-curve-axis";
 
@@ -318,7 +327,8 @@ fn unresolved(at: At) -> Place {
 }
 
 /// The facts of a pin row or a `Pin` type, but `from`, which [`resolve_places`] fills. A
-/// limit that is not a constant is left out (`pins.rs` and `provides.rs` judge limits).
+/// limit that is not a constant is left out (`pins.rs` and `provides.rs` judge limits). A
+/// limit is a voltage, and names the pin it is against with `from` (07 2).
 pub(crate) fn pin_facts(
     cx: &mut Cx,
     file: FileId,
@@ -333,37 +343,83 @@ pub(crate) fn pin_facts(
         abs_max: None,
         from: None,
     };
-    let limit = |cx: &mut Cx, e: &ast::Expr| match consts::eval(e) {
-        Ok(Some(c)) => c.as_quantity().map(|(r, _)| r),
-        Ok(None) => None,
-        Err(err) => {
+    let has_from = facts.iter().any(|f| matches!(f, PinFact::From(_)));
+    let limit = |cx: &mut Cx, e: &ast::Expr, word: &str| {
+        let at = At::new(file, e.span);
+        if !has_from {
             cx.report(Diagnostic::error(
-                err.rule,
-                At::new(file, err.span),
-                err.message,
+                LIMIT_FROM,
+                at,
+                format!(
+                    "an absolute limit is against a pin: write `from .pin` after `{word} {}`",
+                    cx.sources.snippet(at).trim()
+                ),
             ));
-            None
+        }
+        match consts::eval(e) {
+            Ok(Some(c)) => match c.as_quantity() {
+                Some((r, q)) if q == QTy::of(Dim::VOLT) => Some(r),
+                _ => {
+                    let what = match &c.ty {
+                        Ty::Quantity(q) => display::ty_words(*q),
+                        t => display::with_article(&display::ty(&cx.program, t)),
+                    };
+                    cx.report(Diagnostic::error(
+                        LIMIT_VOLTAGE,
+                        at,
+                        format!(
+                            "an absolute limit is a voltage, and `{}` is {what}",
+                            cx.sources.snippet(at).trim()
+                        ),
+                    ));
+                    None
+                }
+            },
+            Ok(None) => None,
+            Err(err) => {
+                cx.report(Diagnostic::error(
+                    err.rule,
+                    At::new(file, err.span),
+                    err.message,
+                ));
+                None
+            }
         }
     };
     for f in facts {
         match f {
             PinFact::MayFloat(_) => out.may_float = true,
             PinFact::MustJoin(_) => out.must_join = true,
-            PinFact::AbsMin(e) => out.abs_min = limit(cx, e),
-            PinFact::AbsMax(e) => out.abs_max = limit(cx, e),
+            PinFact::AbsMin(e) => out.abs_min = limit(cx, e, "abs_min"),
+            PinFact::AbsMax(e) => out.abs_max = limit(cx, e, "abs_max"),
             PinFact::From(_) => {}
         }
     }
     out
 }
 
-/// The pin a pin's absolute limits are against (`from .vin.neg`), from the block of `lw`.
+/// The pin a pin's absolute limits are against (`from .vin.neg`), from the block of `lw`:
+/// `None`, said, when it names what is not a pin.
 pub(crate) fn pin_from(lw: &mut Lower<'_>, facts: &[PinFact]) -> Option<Place> {
     let path = facts.iter().find_map(|f| match f {
         PinFact::From(p) => Some(p),
         _ => None,
     })?;
-    paths::lower_path(lw, path)
+    let place = paths::lower_path(lw, path)?;
+    match &place.ty {
+        Ty::Pin | Ty::PartPin(_) => Some(place),
+        Ty::Error => None,
+        t => {
+            let what = crate::expr::words(lw, t);
+            let written = lw.cx.sources.snippet(place.at).trim().to_string();
+            lw.cx.report(Diagnostic::error(
+                FROM_NOT_PIN,
+                place.at,
+                format!("`from` names the pin a limit is against, and `{written}` is {what}"),
+            ));
+            None
+        }
+    }
 }
 
 /// Fills what [`lower_member_type`] left: a group's count member (which must be a `Number`),

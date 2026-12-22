@@ -154,8 +154,8 @@ impl Walk<'_> {
                                         JOIN_INSIDE,
                                         place.at,
                                         format!(
-                                            "`{written}` is a {} inside the {} `{}`; a join reaches only its ports",
-                                            kind.word(),
+                                            "`{written}` is {} inside the {} `{}`; a join reaches only its ports",
+                                            crate::display::kind_words(kind),
                                             c.kind.word(),
                                             c.name
                                         ),

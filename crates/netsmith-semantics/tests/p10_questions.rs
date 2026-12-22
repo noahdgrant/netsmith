@@ -420,3 +420,19 @@ fn its_rules_are_quiet_on_the_proof() {
     let checked = check_proof();
     assert!(of(&checked, RULES).is_empty(), "{}", checked.render());
 }
+
+#[test]
+fn chain_start_where_nothing_is_in_a_chain() {
+    // Review 2, finding 14: only a part is in a chain (05 4.4.1).
+    assert_eq!(
+        one("module M {\n    .v: Voltage\n    .v == chain_start(Rail).peak\n}\n"),
+        (
+            "`M` is a module, and only a part is in a chain; chain_start asks about the chain this part is in".to_string(),
+            "10-chain-start"
+        )
+    );
+    assert_eq!(
+        one("interface Bus {\n    .v: Voltage\n    .v <= upstream(Rail).peak\n}\n").0,
+        "`Bus` is an interface, and only a part is in a chain; upstream asks about the chain this part is in"
+    );
+}
