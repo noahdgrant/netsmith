@@ -1,0 +1,78 @@
+//! A solved board (design 1.1, 5): its choices and elaboration, its picks, counts and line
+//! assignment, every slot's range, its operating points and times, its labels, the judge's
+//! findings and the lock to write. This file belongs to P0.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use netsmith_elaborate::model::{CaseId, CountId, InstId, LineId, NetId, PinId};
+use netsmith_elaborate::{Choices, Elaborated};
+use netsmith_semantics::Diagnostic;
+use netsmith_semantics::ids::DefId;
+
+use super::{BoardLock, Bounds, Judged, Pick};
+use crate::Work;
+
+/// One board or system, solved and judged.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Resolved {
+    pub unit: DefId,
+    /// The providers chosen, and the elaboration with them.
+    pub choices: Choices,
+    pub elaborated: Elaborated,
+    /// One per order (07 4.3; 08).
+    pub picks: Vec<Pick>,
+    /// The value of each count variable (page 02).
+    pub counts: BTreeMap<CountId, u32>,
+    /// The pin each line is put on (07b 4.2).
+    pub pins: BTreeMap<LineId, PinId>,
+    /// Each slot's range in the base state, by `SlotId`.
+    pub values: Vec<Bounds>,
+    /// The operating points of the base state and of each case (14 4.1).
+    pub dc: DcResult,
+    pub cases: Vec<CaseResult>,
+    /// When each net is up (`up_at`, 14 4.2).
+    pub times: BTreeMap<NetId, TimeAnswer>,
+    /// Each part's `.label`, rendered (12 4.1.5).
+    pub labels: BTreeMap<InstId, String>,
+    pub judged: Judged,
+    /// Elaboration's diagnostics, then the solver's and the judge's.
+    pub diagnostics: Vec<Diagnostic>,
+    /// The lock to write (13 4.6).
+    pub lock: BoardLock,
+    pub work: Work,
+}
+
+impl Resolved {
+    /// Whether no diagnostic is an error.
+    pub fn is_ok(&self) -> bool {
+        !self
+            .diagnostics
+            .iter()
+            .any(|d| d.severity == netsmith_semantics::Severity::Error)
+    }
+}
+
+/// An operating point over ranges: what the judge reads of DC (design 3.8).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DcResult {
+    /// `voltage(a, b)` for every pair the board reads.
+    pub voltages: BTreeMap<(NetId, NetId), Bounds>,
+    /// Each physical pin's `.current`.
+    pub pin_currents: BTreeMap<PinId, Bounds>,
+    /// The nets no source that is on reaches (14 4.1.5); none in the base state.
+    pub off_nets: BTreeSet<NetId>,
+}
+
+/// One case's operating point (14 4.1).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaseResult {
+    pub case: CaseId,
+    pub dc: DcResult,
+}
+
+/// When a net is up, or why it is not given (14 4.2.3).
+#[derive(Debug, Clone, PartialEq)]
+pub enum TimeAnswer {
+    Given(Bounds),
+    NotGiven(String),
+}

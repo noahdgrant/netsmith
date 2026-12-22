@@ -1,0 +1,236 @@
+//! The solver and the judge of the reset language (`docs/spec`): one elaborated board or
+//! system, with its providers, line pins, group counts and rows picked so that every relation
+//! holds over every value of the ranges it reads, its operating points worked out, and its
+//! checks judged. Its design is `docs/research/resolve-design.md` and its method ADR 0150.
+//!
+//! - [`resolve`] runs once; a [`Resolver`] keeps its [`Elaborator`] between the provider
+//!   assignments it tries, so elaboration's caches work.
+//! - [`model`] is what the solver works with and gives: a [`Resolved`](model::Resolved).
+//! - The solver reads catalog rows itself (`netsmith_semantics::load_rows`); the lock and the
+//!   preferences come in through [`Project`], and the lock to write goes out in the
+//!   `Resolved`. It reads no file.
+//! - Nothing is timed: what the solver does is counted in [`Work`] (AGENTS.md).
+//!
+//! The driver is this file: the provider search (`search::providers`) runs [`leaf`] once per
+//! assignment. Each area of the design has its files, filled by its work package (section
+//! 6): numbers and the evaluator (`num`, `eval/expr`, `eval/bool3`, `eval/curves`,
+//! `eval/agg`; P1), quantities (`graph`, `model/quantity`; P2), exactness and relations
+//! (`eval/exact`, `eval/judge_rel`; P3), the DC netlist and point solves (`dc/netlist`,
+//! `dc/point`; P4), domains and lines (`search/domains`, `search/lines`; P5), DC over ranges
+//! (`dc/range`, `dc/power`, `dc/cases`; P6), time (`time`; P7), the value search
+//! (`search/coupling`, `search/dfs`, `search/nearest`; P8), the judge (`judge`,
+//! `model/judged`; P9), and providers and the lock (`search/providers`, `lock`,
+//! `model/lock`; P10).
+
+mod dc;
+mod eval;
+mod graph;
+mod judge;
+mod lock;
+pub mod messages;
+pub mod model;
+mod num;
+mod search;
+mod time;
+
+use netsmith_elaborate::{Elaborated, Elaborator};
+use netsmith_semantics::ids::DefId;
+use netsmith_semantics::{Checked, Diagnostic, Program, Sources};
+
+pub use lock::{read_lock, write_lock};
+pub use model::{BoardLock, Resolved};
+
+/// Resolves the board or system `unit` of `project`.
+pub fn resolve(project: &Project<'_>, unit: DefId) -> Resolved {
+    Resolver::new(project, unit).run()
+}
+
+/// What a resolve is given beside the program: the project's preferences and the lock.
+#[derive(Debug, Clone)]
+pub struct Project<'a> {
+    pub checked: &'a Checked,
+    pub prefs: Preferences,
+    /// This board's lock, from the source's lock file.
+    pub lock: Option<&'a BoardLock>,
+    /// `locked: true` (13 4.6.3): a locked choice that no longer works is an error.
+    pub locked: bool,
+}
+
+/// The project's preferences (08 4.4.1; 09 4.3.2), from its manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Preferences {
+    /// The preferred parts, each by its manufacturer (when given) and `.mpn`.
+    pub preferred: Vec<(Option<String>, String)>,
+    /// The supply channels, in the manifest's order.
+    pub channels: Vec<String>,
+    pub warnings: WarningLevel,
+}
+
+/// What a warning does to the search (09 4.3.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WarningLevel {
+    /// Reported, never avoided.
+    #[default]
+    Report,
+    /// Avoided when a design without it exists.
+    Prefer,
+    /// An error.
+    Error,
+}
+
+/// What the solver counts: never timed (AGENTS.md; design 4.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Work {
+    /// Rows, counts, pins and providers tried (each also `job::spend_try()`).
+    pub trials: u64,
+    /// Evaluator units: one per interval operation, 16 per point DC solve, ...
+    pub work: u64,
+    /// `Elaborator::run` calls that did work.
+    pub elaborations: u64,
+    /// Point operating points solved.
+    pub dc_solves: u64,
+    /// Box bisections.
+    pub splits: u64,
+    /// Complete pin matchings tried.
+    pub matchings: u64,
+}
+
+/// One unit's resolve: it keeps the elaborator between the provider assignments it tries.
+pub struct Resolver<'p> {
+    project: &'p Project<'p>,
+    unit: DefId,
+    elaborator: Elaborator<'p>,
+    work: Work,
+}
+
+impl<'p> Resolver<'p> {
+    pub fn new(project: &'p Project<'p>, unit: DefId) -> Self {
+        let checked = project.checked;
+        Resolver {
+            project,
+            unit,
+            elaborator: Elaborator::new(&checked.program, &checked.sources, unit),
+            work: Work::default(),
+        }
+    }
+
+    /// Searches the providers, then each assignment's lines, counts and rows, and judges the
+    /// first that holds (design 4.1).
+    pub fn run(&mut self) -> Resolved {
+        let mut cx = Cx::new(self.project, self.unit, self.work);
+        let found = search::providers::search(&mut cx, &mut self.elaborator, &mut leaf);
+        self.work = cx.work;
+        let search::providers::Chosen {
+            choices,
+            elaborated,
+            leaf,
+        } = found;
+        let mut diagnostics = elaborated.diagnostics.clone();
+        diagnostics.extend(cx.diagnostics);
+        netsmith_semantics::diag::sort(&mut diagnostics);
+        let lock = lock::record(self.project, &choices, &elaborated, &leaf);
+        Resolved {
+            unit: self.unit,
+            choices,
+            picks: leaf.found.picks,
+            counts: leaf.found.counts,
+            pins: leaf.pins,
+            values: leaf.values,
+            dc: leaf.dc,
+            cases: leaf.cases,
+            times: leaf.times,
+            labels: leaf.labels,
+            judged: leaf.judged,
+            elaborated,
+            diagnostics,
+            lock,
+            work: self.work,
+        }
+    }
+
+    /// What the runs so far have done.
+    pub fn work(&self) -> Work {
+        self.work
+    }
+}
+
+/// One resolve's state: the project, the diagnostics and the work.
+pub(crate) struct Cx<'p> {
+    pub project: &'p Project<'p>,
+    #[allow(dead_code)] // P10 keys the lock by the unit's name
+    pub unit: DefId,
+    pub diagnostics: Vec<Diagnostic>,
+    pub work: Work,
+}
+
+impl<'p> Cx<'p> {
+    fn new(project: &'p Project<'p>, unit: DefId, work: Work) -> Cx<'p> {
+        Cx {
+            project,
+            unit,
+            diagnostics: Vec::new(),
+            work,
+        }
+    }
+
+    pub fn program(&self) -> &'p Program {
+        &self.project.checked.program
+    }
+
+    #[allow(dead_code)] // P3 and P5 on read it for `(line N)` in their messages
+    pub fn sources(&self) -> &'p Sources {
+        &self.project.checked.sources
+    }
+
+    #[allow(dead_code)] // P2 on report their rules
+    pub fn report(&mut self, diagnostic: Diagnostic) {
+        self.diagnostics.push(diagnostic);
+    }
+}
+
+/// What one provider assignment came to: its lines, its picks and counts, its ranges and
+/// operating points, and the judge's findings.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Leaf {
+    pub pins: model::Pins,
+    pub found: search::dfs::Found,
+    pub values: Vec<model::Bounds>,
+    pub dc: model::DcResult,
+    pub cases: Vec<model::CaseResult>,
+    pub times: std::collections::BTreeMap<netsmith_elaborate::model::NetId, model::TimeAnswer>,
+    pub labels: std::collections::BTreeMap<netsmith_elaborate::model::InstId, String>,
+    pub judged: model::Judged,
+}
+
+/// Solves one elaboration (design 4.1, steps 2 to 7): the static `.mpn` rule, the lines, the
+/// quantity graph, the domains, the netlist, the value search, the ranges, operating points
+/// and times over the picks, and the judge.
+pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
+    let board = &elaborated.board;
+    search::domains::check_mpn(cx, board);
+    let pins = search::lines::assign(cx, board);
+    let graph = graph::build(cx, board, &pins);
+    let domains = search::domains::domains(cx, board, &graph);
+    let netlist = dc::netlist::build(cx, board, &graph, &pins);
+    let groups = search::coupling::groups(board, &graph, &domains, &netlist);
+    let found = search::dfs::search(cx, board, &graph, &domains, &netlist, &groups);
+    let mut ranges = dc::range::Ranges::new(board, &graph, &netlist);
+    let dc = dc::range::operating_point(cx, &mut ranges, &found.atoms);
+    let cases = dc::cases::solve(cx, board, &graph, &netlist, &found.atoms);
+    let times = time::times(cx, board, &graph, &netlist, &found.atoms);
+    let values = eval::exact::slot_bounds(cx, &graph, &found.atoms, &mut ranges);
+    let labels = judge::render::labels(cx, board, &graph, &found);
+    let mut judged = judge::checks::judge(cx, board, &graph, &found.atoms, &mut ranges, &cases);
+    judge::limits::judge(cx, board, &dc, &cases, &mut judged);
+    judge::accept::apply(cx, board, &mut judged);
+    Leaf {
+        pins,
+        found,
+        values,
+        dc,
+        cases,
+        times,
+        labels,
+        judged,
+    }
+}

@@ -1,0 +1,31 @@
+//! Page 14's `Logger`: a USB supply, a coin cell behind a diode on the 3.3 V rail, an LDO
+//! whose body diode feeds its input from behind, and a monitor that senses the USB input
+//! through a divider. In the case `backup` the USB supply is off.
+
+import proof::sources::Rail
+import proof::passive::Resistor
+import fx::parts::{CoinCell, SupplyMonitor, UsbPower, Zdiode, Zload, Zreg33}
+
+board Logger {
+    .usb: UsbPower
+    .cell: CoinCell
+    .reg: Zreg33
+    .backup: Zdiode
+    .mon: SupplyMonitor
+    .mon_top: Resistor { .mpn &= "0402WGF4702TCE" }
+    .mon_bottom: Resistor { .mpn &= "0402WGF2202TCE" }
+    .load: Zload
+    .v3v3: Rail { .pos.net &= "3V3" }
+
+    .usb.vbus ~ .reg.vin
+    .reg.vout ~ .v3v3
+    .v3v3 ~ .load.vdd
+    .v3v3 ~ .mon.vdd
+    .cell.rail.pos ~> .backup ~> .v3v3.pos
+    .cell.rail.neg ~ .v3v3.neg
+    .usb.vbus.pos ~> .mon_top ~> .mon.det.line ~> .mon_bottom ~> .usb.vbus.neg
+
+    case backup {
+        .usb.on &= false
+    }
+}

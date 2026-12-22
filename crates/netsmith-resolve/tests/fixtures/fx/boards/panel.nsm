@@ -1,0 +1,26 @@
+//! Page 04's `Panel`: two lamps on one rail, one with its default current and one with its
+//! own.
+
+import proof::sources::Rail
+import proof::passive::Resistor
+import fx::parts::Led
+
+/// An LED with the resistor that sets its current.
+module Lamp {
+    .supply: Rail
+    .current: Current
+    .current ?= 2mA..3mA                  // a board may ask for another current
+
+    .led: Led
+    .r: Resistor
+    .supply.pos ~> .r ~> .led ~> .supply.neg
+    .led.current == .current              // the chain's current is the lamp's
+}
+
+board Panel {
+    .input: Rail { .voltage &= 5V +/- 5% }
+    .dim: Lamp                            // takes 2 mA to 3 mA
+    .bright: Lamp { .current &= 6mA..9mA }  // replaces the default
+    .input ~ .dim.supply
+    .input ~ .bright.supply
+}
