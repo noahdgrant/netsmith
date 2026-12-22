@@ -2149,9 +2149,12 @@ fn fab_board_tallied(
                 )
             })
             .collect();
-        if incomplete.is_none() {
+        // A board the reset road built has no old model to read the rails' voltages from.
+        if incomplete.is_none()
+            && let Some(trace) = built.trace.old()
+        {
             drops.extend(
-                crate::track_drop::drops_of(&board, &built.trace.model)
+                crate::track_drop::drops_of(&board, &trace.model)
                     .iter()
                     .filter_map(crate::track_drop::NetDrop::finding)
                     .map(|m| {
@@ -2349,7 +2352,9 @@ fn fab_board_tallied(
         // What the check of the environment did and did not do, for a board that has one.
         extras.extend(environment.notes);
         // The conditions of each radio's grant that a person must verify (issue #1278).
-        extras.extend(netsmith_solve::radio::verify_lines(&built.trace.model));
+        if let Some(trace) = built.trace.old() {
+            extras.extend(netsmith_solve::radio::verify_lines(&trace.model));
+        }
         // The notes lead with what is wrong, so that nobody orders an incomplete board.
         if let Some(incomplete) = &incomplete {
             extras.insert(0, format!("ERROR: INCOMPLETE: {}", incomplete.headline()));

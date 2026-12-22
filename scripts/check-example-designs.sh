@@ -19,6 +19,13 @@
 # board at all (a changed folder layout would make the globs match nothing and pass for nothing),
 # and for an orphan design file: a `*.design.json` anywhere under examples/ whose source
 # `<stem>.nsm` is not beside it (the board was renamed or removed; delete the file).
+# The reset road (#1781) is checked too, until it replaces the old one: each ported example of
+# netsmith-realize (crates/netsmith-realize/tests/fixtures/ports, each `<stem>.nsm` with a lock
+# `<stem>.lock.toml` beside it) is built with `netsmith board build --reset` and compared with the
+# `<stem>.design.json` beside it, which `--update` writes too. netsmith-realize's parity test
+# (tests/parity.rs) relates those designs to the old road's of examples/, and the pipeline's
+# test `reset::` holds the files to it. NETSMITH_RESET_PORTS_DIR names the folder; with
+# NETSMITH_EXAMPLES_DIR set and it not, the ports are not checked.
 # The build runs with `--locked` and writes its schematic into a temporary folder, so the check
 # writes nothing in examples/. scripts/check-example-designs-test runs the script over a fake
 # examples folder with a stub binary; NETSMITH_EXAMPLES_DIR names that folder (default: examples/
@@ -75,15 +82,16 @@ new="$work/new.design.json"
 failed=0
 runs=0
 
-# check <label> <folder> <source, relative to the folder>: build it, and compare its designs with
-# the design file beside the source.
+# check <label> <folder> <source, relative to the folder> [flag...]: build it (with the flags,
+# `--reset` for the reset road), and compare its designs with the design file beside the source.
 check() {
     local label="$1" dir="$2" source="$3"
+    shift 3
     local fixture="$dir/${source%.nsm}.design.json"
     runs=$((runs + 1))
     rm -rf "$work/out" "$new"
     local code=0
-    (cd "$dir" && NETSMITH_NO_KICAD=1 "$bin" board build --locked --notes none --out "$work/out" \
+    (cd "$dir" && NETSMITH_NO_KICAD=1 "$bin" board build "$@" --locked --notes none --out "$work/out" \
         --emit-design "$new" "$source") > "$log" 2>&1 || code=$?
     if [ "$code" -ne 0 ] || [ ! -f "$new" ]; then
         failed=1
@@ -142,6 +150,25 @@ for manifest in "$examples"/*/netsmith.toml; do
         check "examples/$(basename "$dir")/$top" "$dir" "$top"
     done <<< "$tops"
 done
+
+# The reset road's ports: each source with a lock beside it.
+if [ -n "${NETSMITH_EXAMPLES_DIR:-}" ] && [ -z "${NETSMITH_RESET_PORTS_DIR:-}" ]; then
+    ports=""
+else
+    ports="${NETSMITH_RESET_PORTS_DIR:-$repo/crates/netsmith-realize/tests/fixtures/ports}"
+fi
+if [ -n "$ports" ]; then
+    ported=0
+    for file in "$ports"/*.nsm; do
+        [ -e "${file%.nsm}.lock.toml" ] || continue
+        ported=$((ported + 1))
+        check "ports/$(basename "$file") (reset road)" "$ports" "$(basename "$file")" --reset
+    done
+    if [ "$ported" -eq 0 ]; then
+        echo "FAIL  found no port with a lock in $ports, so the reset road is not checked (did the ports move?)"
+        failed=1
+    fi
+fi
 
 if [ "$runs" -eq 0 ]; then
     echo "FAIL  found no board in $examples: no *.nsm file and no folder with a netsmith.toml, so there is nothing to check (did the examples move?)"

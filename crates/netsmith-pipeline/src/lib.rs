@@ -12,6 +12,7 @@ pub mod pin_budget;
 pub mod portable;
 pub mod power;
 pub mod providers;
+pub mod reset;
 pub mod solved;
 
 use std::path::{Path, PathBuf};
@@ -104,15 +105,71 @@ pub struct Built {
     pub trace: Trace,
 }
 
-/// What a board was built from: the solved model, the sources its spans point into, and
-/// the instance each part of the design was made from.
+/// What a board was built from, on the road it was built by ([`reset`]): for a tool that points
+/// back into the source.
 #[derive(Debug, Clone)]
-pub struct Trace {
+pub enum Trace {
+    /// The old road's solved model.
+    Old(Box<OldTrace>),
+    /// The reset road's resolve (#1781).
+    Reset(ResetTrace),
+}
+
+impl Trace {
+    /// The old road's trace, `None` for a board the reset road built.
+    pub fn old(&self) -> Option<&OldTrace> {
+        match self {
+            Trace::Old(old) => Some(old),
+            Trace::Reset(_) => None,
+        }
+    }
+
+    /// The reset road's trace, `None` for a board the old road built.
+    pub fn reset(&self) -> Option<&ResetTrace> {
+        match self {
+            Trace::Old(_) => None,
+            Trace::Reset(reset) => Some(reset),
+        }
+    }
+}
+
+/// What the old road built a board from: the solved model, the sources its spans point into,
+/// and the instance each part of the design was made from.
+#[derive(Debug, Clone)]
+pub struct OldTrace {
     /// The solved model. For a board of a system it is scoped to the board.
     pub model: Model,
     pub sources: Sources,
     /// The instance of each part of `design`, in the design's order.
     pub origins: Vec<InstId>,
+}
+
+/// What the reset road built a board from: the check (its program and the sources its places
+/// point into), the resolve of the board or system, and the elaborated instance each part of
+/// the design was made from.
+#[derive(Debug, Clone)]
+pub struct ResetTrace {
+    pub checked: std::sync::Arc<netsmith_semantics::Checked>,
+    /// The board's resolve; for a board of a system, the system's.
+    pub resolved: std::sync::Arc<netsmith_resolve::Resolved>,
+    /// The board's instance: the root for a board, the member board's for a system.
+    pub root: netsmith_elaborate::model::InstId,
+    /// The instance of each part of `design`, in the design's order.
+    pub origins: Vec<netsmith_elaborate::model::InstId>,
+}
+
+impl ResetTrace {
+    /// Where `at` is, in lines and columns.
+    pub fn locate(&self, at: netsmith_semantics::At) -> Location {
+        reset::location(&self.checked.sources, at)
+    }
+
+    /// Where the member the `part`th part of the design is (by the design's order) is
+    /// declared.
+    pub fn declared(&self, part: usize) -> Option<Location> {
+        let inst = *self.origins.get(part)?;
+        Some(self.locate(self.resolved.elaborated.board.inst(inst).declared))
+    }
 }
 
 /// A system, solved: its whole model, with each board a member.
@@ -143,6 +200,9 @@ pub struct Outcome {
     /// What the check decided about the pin file beside the source (ADR 0101): the pins the
     /// requests got, and for each board what the pin optimizer may move (`pin_swap`).
     pub pins: netsmith_check::PinsOutcome,
+    /// The reset road's lock (`netsmith_resolve::write_lock`), with the designators the design
+    /// stage gave: `None` on the old road, whose lock is `lock`.
+    pub reset_lock: Option<netsmith_resolve::model::SourceLock>,
 }
 
 /// Where a mistake is: 1-based lines and columns (in characters) of its first and last
@@ -441,6 +501,21 @@ pub fn outcome_observed(
     libraries: Option<&Libraries>,
     observe: &dyn Fn(Step<'_>),
 ) -> Result<Outcome, Vec<Problem>> {
+    // The reset road, when it is chosen (#1781): the file is read where it is on disk.
+    if let Some(settings) = reset::chosen() {
+        let path = loader
+            .path_of(name)
+            .map_or_else(|| PathBuf::from(name), Path::to_path_buf);
+        return reset::outcome_at(
+            name,
+            &path,
+            text,
+            catalogs.strict_guidelines(),
+            &settings,
+            libraries,
+            observe,
+        );
+    }
     // A use whose provider the pick lock names is made with that provider (ADR 0113).
     let held = pick_lock::held_providers(catalogs.pick_lock());
     let checked = timings::stage("check", name, || check_with(name, text, loader, &held));
@@ -628,9 +703,9 @@ pub fn outcome_observed(
                 &board.name,
                 designed,
                 notes,
-                &solution.model,
+                old_trace(solution.model.clone(), sources),
                 sources,
-                libraries,
+                libraries.map(|l| (l, &l.mapping)),
             )
         })?;
         one.providers = provided;
@@ -856,9 +931,9 @@ pub fn outcome_observed(
                     &member.name,
                     designed,
                     notes,
-                    &scoped,
+                    old_trace(scoped.clone(), sources),
                     sources,
-                    libraries,
+                    libraries.map(|l| (l, &l.mapping)),
                 )
             })?;
             one.providers = provided;
@@ -936,6 +1011,7 @@ pub fn outcome_observed(
         lock,
         hand_picks,
         pins: checked.pins.clone(),
+        reset_lock: None,
     })
 }
 
@@ -956,12 +1032,14 @@ fn unresolved_generics(
     catalogs: &Catalogs,
     sources: &Sources,
 ) -> Result<(), Vec<Problem>> {
-    let findings =
-        resolve::unresolved_findings(&one.sourcing, &one.trace.origins, catalogs, &|inst| {
-            one.trace.model.path_of(inst)
-        });
+    let Some(trace) = one.trace.old() else {
+        return Ok(());
+    };
+    let findings = resolve::unresolved_findings(&one.sourcing, &trace.origins, catalogs, &|inst| {
+        trace.model.path_of(inst)
+    });
     if catalogs.strict_guidelines() {
-        refuse_guidelines(label, &findings, &one.trace.model, sources)
+        refuse_guidelines(label, &findings, &trace.model, sources)
     } else {
         one.guidelines.extend(findings);
         Ok(())
@@ -1551,16 +1629,30 @@ fn circular_note(model: &Model, group: &[FieldId]) -> String {
     )
 }
 
-/// The schematic and report of a designed board.
+/// The trace of a board the old road built: its model and sources, with the origins `export`
+/// puts in from the design.
+fn old_trace(model: Model, sources: &Sources) -> Trace {
+    Trace::Old(Box::new(OldTrace {
+        model,
+        sources: sources.clone(),
+        origins: Vec::new(),
+    }))
+}
+
+/// The schematic and report of a designed board. `trace` is what the board was built from;
+/// on the old road its origins are the design's (`designed.origins`).
 fn export(
     system: Option<&str>,
     board: &str,
     designed: Designed,
     notes: Vec<Noted>,
-    model: &Model,
+    mut trace: Trace,
     sources: &Sources,
-    libraries: Option<&Libraries>,
+    libraries: Option<(&Libraries, &Mapping)>,
 ) -> Result<Built, Vec<Problem>> {
+    if let Trace::Old(old) = &mut trace {
+        old.origins = designed.origins.clone();
+    }
     // The nets with a current that is not known, whose tracks are a lower bound (ADR 0036).
     let design_notes = designed.notes.len();
     let (mut notes, mut note_causes): (Vec<String>, Vec<Cause>) = notes.into_iter().unzip();
@@ -1588,7 +1680,7 @@ fn export(
     let mut footprints = std::collections::BTreeMap::new();
     let (schematic, sheets, project) = match libraries {
         None => (String::new(), Vec::new(), String::new()),
-        Some(libraries) => {
+        Some((libraries, mapping)) => {
             // A through-hole footprint is soldered by hand, whatever kind of part it is,
             // unless the design or the catalog says who assembles it (ADR 0024); the
             // footprint file says which it is. The footprint and the symbol must also
@@ -1596,11 +1688,7 @@ fn export(
             let mut disagreements = Vec::new();
             let mut pick_notes: Vec<String> = Vec::new();
             for (s, part) in sourcing.iter_mut().zip(&design.parts) {
-                let Ok(mapped) =
-                    libraries
-                        .mapping
-                        .map_part(&part.path, &s.kind, s.package.as_deref())
-                else {
+                let Ok(mapped) = mapping.map_part(&part.path, &s.kind, s.package.as_deref()) else {
                     // The schematic names the part the mapping lacks.
                     continue;
                 };
@@ -1712,17 +1800,16 @@ fn export(
                     .collect(),
                 ..design.clone()
             };
-            let schematic = emit_schematic(&drawn, &libraries.mapping, &libraries.symbols)
-                .map_err(|e| {
-                    vec![
-                        Problem::general(
-                            Stage::Design,
-                            format!("{label}: {e}"),
-                            format!("error: {label}: {e}\n"),
-                        )
-                        .on_board(&label),
-                    ]
-                })?;
+            let schematic = emit_schematic(&drawn, mapping, &libraries.symbols).map_err(|e| {
+                vec![
+                    Problem::general(
+                        Stage::Design,
+                        format!("{label}: {e}"),
+                        format!("error: {label}: {e}\n"),
+                    )
+                    .on_board(&label),
+                ]
+            })?;
             (schematic.root, schematic.sheets, project_file(&design.name))
         }
     };
@@ -1743,7 +1830,7 @@ fn export(
         system: system.map(str::to_string),
         board: board.to_string(),
         report: match libraries {
-            Some(libraries) => report(&heading, &design, &sourcing, &libraries.mapping),
+            Some((_, mapping)) => report(&heading, &design, &sourcing, mapping),
             None => String::new(),
         },
         project,
@@ -1763,11 +1850,7 @@ fn export(
         power: Vec::new(),
         picks: Vec::new(),
         alternates: Vec::new(),
-        trace: Trace {
-            model: model.clone(),
-            sources: sources.clone(),
-            origins: designed.origins,
-        },
+        trace,
     })
 }
 

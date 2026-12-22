@@ -17,6 +17,11 @@ netsmith-catalog = { path = "../netsmith-catalog" }
 netsmith-check = { path = "../netsmith-check" }
 netsmith-core = { path = "../netsmith-core" }
 netsmith-design = { path = "../netsmith-design" }
+# The reset road (#1781, src/reset.rs): the stages of the reset language, to the same Design.
+netsmith-elaborate = { path = "../netsmith-elaborate" }
+netsmith-realize = { path = "../netsmith-realize" }
+netsmith-resolve = { path = "../netsmith-resolve" }
+netsmith-semantics = { path = "../netsmith-semantics" }
 netsmith-editor = { path = "../netsmith-editor" }
 netsmith-geom = { path = "../netsmith-geom" }
 netsmith-kicad = { path = "../netsmith-kicad" }

@@ -33,7 +33,8 @@ pub(crate) struct Resolved {
 /// board's sourcing after `resolve_generics`) gives them. The error is each refusal, one
 /// message each; the board has no environment: nothing is judged and nothing is said.
 pub(crate) fn judge_resolved(built: &Built, sourcing: &[Sourced]) -> Result<Resolved, Vec<String>> {
-    let Some(designed) = &built.environment else {
+    // A board the reset road built has no environment of the old road's (std's checks judge it).
+    let (Some(designed), Some(trace)) = (&built.environment, built.trace.old()) else {
         return Ok(Resolved::default());
     };
     // The row of each generic part the design stage could not judge, or none for a part that no
@@ -47,7 +48,7 @@ pub(crate) fn judge_resolved(built: &Built, sourcing: &[Sourced]) -> Result<Reso
         .copied()
         .collect();
     for &part in &waiting {
-        let Some(at) = built.trace.origins.iter().position(|&o| o == part) else {
+        let Some(at) = trace.origins.iter().position(|&o| o == part) else {
             continue;
         };
         let Some(s) = sourcing.get(at) else { continue };
@@ -97,8 +98,8 @@ pub(crate) fn judge_resolved(built: &Built, sourcing: &[Sourced]) -> Result<Reso
             .collect()
     };
     let mut errors = Vec::new();
-    let mut judged = judge(&built.trace.model, &fit(true), &mut errors);
-    let (qualification, _) = judge_qualification(&built.trace.model, &fit(false), &mut errors);
+    let mut judged = judge(&trace.model, &fit(true), &mut errors);
+    let (qualification, _) = judge_qualification(&trace.model, &fit(false), &mut errors);
     judged.findings.extend(qualification);
     if !errors.is_empty() {
         errors.sort();

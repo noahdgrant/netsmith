@@ -4,10 +4,9 @@
 //! design is section 2 of `docs/research/elaborate-design.md`. This file belongs to EP0, then
 //! EP1 (wave B); each other `model/` file belongs to the package that fills its area.
 
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use netsmith_semantics::ids::{BranchId, DefId, MemberId};
 use netsmith_semantics::ir::{Arm, Place, Ty};
@@ -202,13 +201,29 @@ pub struct Board {
 }
 
 /// Lookups derived from a board's tables and the program, kept beside them. They change no
-/// answer: two boards with the same tables are equal whatever their lookups hold.
-#[derive(Clone, Default)]
+/// answer: two boards with the same tables are equal whatever their lookups hold. They are
+/// shareable between threads, so a board's resolve can travel with the build that made it
+/// (the pipeline's reset road, #1781).
+#[derive(Default)]
 pub(crate) struct Lookups {
     /// Each listed branch's index in `Board::branches`, by `(inst, def, branch)`.
     branches: BTreeMap<(InstId, DefId, BranchId), usize>,
     /// `tree::block_chains` of each definition asked for.
-    pub chains: RefCell<BTreeMap<DefId, Rc<Vec<Vec<MemberId>>>>>,
+    pub chains: Mutex<BTreeMap<DefId, Arc<Vec<Vec<MemberId>>>>>,
+}
+
+impl Clone for Lookups {
+    fn clone(&self) -> Lookups {
+        Lookups {
+            branches: self.branches.clone(),
+            chains: Mutex::new(
+                self.chains
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone(),
+            ),
+        }
+    }
 }
 
 impl PartialEq for Lookups {

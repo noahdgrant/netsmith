@@ -308,7 +308,7 @@ fn a_translator_supply_outside_its_range_or_a_stress_beyond_its_maxima_is_refuse
     // range than the 750 nA is narrowed to it, and one wholly above it is a contradiction.
     let source = translated("", "3.3V +/- 5%", "").replace("0A..750nA", "0A..2uA");
     let o = build(&w, &source).unwrap_or_else(|e| panic!("{e:?}"));
-    let draw = o.boards[0].trace.model.domain_at("u.vcc.current").cloned();
+    let draw = o.boards[0].trace.old().expect("the old road").model.domain_at("u.vcc.current").cloned();
     let Some(netsmith_check::Domain::Quantity(q)) = draw else {
         panic!("no draw: {draw:?}")
     };
@@ -361,7 +361,7 @@ fn a_picked_translator_row_puts_its_own_supply_current_on_the_rail() {
         translated("", "3.3V +/- 5%", "").replace("        .vcc.current &= 0A..750nA\n", "");
     assert!(!source.contains("vcc.current"));
     let o = build(&w, &source).unwrap_or_else(|e| panic!("{e:?}"));
-    let model = &o.boards[0].trace.model;
+    let model = &o.boards[0].trace.old().expect("the old road").model;
     let Some(netsmith_check::Domain::Quantity(q)) = model.domain_at("u.vcc.current") else {
         panic!("the draw has no value")
     };

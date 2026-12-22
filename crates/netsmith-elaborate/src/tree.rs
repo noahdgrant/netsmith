@@ -245,13 +245,18 @@ pub(crate) fn arm_state(
 }
 
 /// `block_chains` of `def`, computed once per board.
-pub(crate) fn chains_of(program: &Program, board: &Board, def: DefId) -> Rc<Vec<Vec<MemberId>>> {
+pub(crate) fn chains_of(
+    program: &Program,
+    board: &Board,
+    def: DefId,
+) -> std::sync::Arc<Vec<Vec<MemberId>>> {
     board
         .lookups
         .chains
-        .borrow_mut()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
         .entry(def)
-        .or_insert_with(|| Rc::new(block_chains(program, def)))
+        .or_insert_with(|| std::sync::Arc::new(block_chains(program, def)))
         .clone()
 }
 

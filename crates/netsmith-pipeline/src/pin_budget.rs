@@ -24,11 +24,15 @@ use netsmith_editor::api::{PinBudget, PinBudgetModule, SerialBlock};
 
 use crate::Built;
 
-/// The pin budget of each host of the board, in the order of the design's parts.
+/// The pin budget of each host of the board, in the order of the design's parts. None for a
+/// board the reset road built, whose pin tables the old model does not hold.
 pub fn of(built: &Built) -> Vec<PinBudget> {
-    let model = &built.trace.model;
+    let Some(trace) = built.trace.old() else {
+        return Vec::new();
+    };
+    let model = &trace.model;
     let design = &built.design;
-    let origins = &built.trace.origins;
+    let origins = &trace.origins;
     let mut net_of: HashMap<(&str, &str), usize> = HashMap::new();
     for (i, net) in design.nets.iter().enumerate() {
         for pin in &net.pins {

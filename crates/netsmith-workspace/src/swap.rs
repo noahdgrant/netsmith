@@ -99,7 +99,11 @@ impl Workspace {
                 format!("the value of `{}` cannot be written", alternative.name)
             })));
         };
-        let trace = &data.built.trace;
+        let trace = data
+            .built
+            .trace
+            .old()
+            .ok_or_else(|| refused("a board the reset road built has no value to swap yet"))?;
         let source = trace.sources.get(site.source);
         let entry = self.entry(&source.name)?;
         let Some(path) = entry.fs.filter(|_| !entry.readonly) else {
@@ -225,7 +229,10 @@ fn find(data: &BoardData, catalogs: &Catalogs, refdes: &str) -> Result<Found, Ap
         .generic
         .as_ref()
         .ok_or_else(|| ApiError::internal(format!("{refdes} has no generic part")))?;
-    let trace = &built.trace;
+    let trace = built
+        .trace
+        .old()
+        .ok_or_else(|| refused("a board the reset road built has no value to swap yet"))?;
     let model = &trace.model;
     let inst = *trace
         .origins
