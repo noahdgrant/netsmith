@@ -33,4 +33,5 @@ A page is tested by writing real std definitions in it (`Rail`, `Capacitor`, `I2
 | [11](11-functions.md) | Functions and conditionals | accepted 2026-12-21 |
 | [12](12-built-ins.md) | What the tools read: built-in members | accepted 2026-12-21 |
 | [13](13-imports-and-files.md) | Imports and files | accepted 2026-12-21 |
-| [14](14-cases-and-time.md) | Cases and time: scenarios, power-up order, corners | draft, in review |
+| [14](14-cases-and-time.md) | Cases and time: scenarios, power-up order, corners | accepted 2026-12-21 |
+| [proof](proof/README.md) | The std proof: `Rail`, `Capacitor`, `Buck`, `I2cPullups` and the environment in the spec's language, and the gaps it found | gaps in review |
