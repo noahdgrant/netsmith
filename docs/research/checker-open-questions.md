@@ -65,3 +65,10 @@ Each was answered as `checker-design.md` section 6 recommends. These are the one
 - **New messages:**
   - `support` that is not at the top of a part's body (`06-support-not-at-top`)
   - a case narrowing a line's `.pin` (`14-case-narrows-pin`)
+
+## From the spec examples
+
+No example is left awaiting the owner: each block that is not clean is a snippet, names a std definition the proof lacks, or was fixed (`tests/spec_examples.rs`). Two readings came up on the way:
+
+- **A part with pin tables per package and no order codes.** 07 4.2.2 says the order codes give `.package`, so `07-package-unset` fires on a part with no `order` (07b's `Zmcu` had none; it now has one row). Page 12 lets a part with no order code state `.mpn` itself. May it state `.package &= "QFN-32"` itself too?
+- **An offer in a module.** It is reported as a pool no row names (`07b-pool`), as no rule says only a part offers. Should it be `only a part offers pins`, like `07-pins-outside-part`?
