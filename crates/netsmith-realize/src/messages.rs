@@ -64,3 +64,18 @@ pub fn track_part(net: &str, unknown: &[String], width: &str, known: Option<&str
         ),
     }
 }
+
+/// Where a net's current comes from (`NetCurrent::source`, design 4.7): the DC analysis, and
+/// the pins whose current it did not evaluate (`` `.u.vdd.pos` ``), which may add to it.
+pub fn net_current_source(unknown: &[String]) -> String {
+    let what = "the most the DC analysis finds into it over every value of its ranges";
+    if unknown.is_empty() {
+        return what.to_string();
+    }
+    let pins = unknown
+        .iter()
+        .map(|p| format!("`{p}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("{what}; the current of {pins} is not evaluated, so it may be more")
+}

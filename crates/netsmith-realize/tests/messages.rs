@@ -51,3 +51,15 @@ fn tracks_sized_for_part_of_the_current() {
         "the current of `.u.vdd.pos` is not evaluated, so the tracks of net `VCC` are the process's least, 0.2 mm, a lower bound: no current on the net is known"
     );
 }
+
+#[test]
+fn where_a_net_current_comes_from() {
+    assert_eq!(
+        messages::net_current_source(&[]),
+        "the most the DC analysis finds into it over every value of its ranges"
+    );
+    assert_eq!(
+        messages::net_current_source(&[".u.vdd.pos".to_string(), ".v.vdd.pos".to_string()]),
+        "the most the DC analysis finds into it over every value of its ranges; the current of `.u.vdd.pos`, `.v.vdd.pos` is not evaluated, so it may be more"
+    );
+}

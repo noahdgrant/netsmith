@@ -913,6 +913,7 @@ name = "netsmith-geom"
 version = "0.11.0"
 dependencies = [
  "i_overlay",
+ "netsmith-core",
  "netsmith-sexp",
  "serde",
  "serde_json",
@@ -1036,6 +1037,7 @@ dependencies = [
  "automod",
  "netsmith-core",
  "netsmith-elaborate",
+ "netsmith-geom",
  "netsmith-resolve",
  "netsmith-semantics",
  "netsmith-testkit",

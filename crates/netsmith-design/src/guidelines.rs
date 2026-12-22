@@ -200,11 +200,7 @@
 //! milliamps, at the process's least track.
 
 use netsmith_check::{Domain, InstId, InstKind, Member, Model, PinKind};
-use netsmith_core::{CurrentFrom, Features, InnerUse, NetCurrent, OUNCE_OF_COPPER, Process};
-
-/// The temperature rise the check designs to when the board states none, in kelvin. A
-/// default of this tool's and not a published figure (ADR 0036).
-pub const DEFAULT_TEMPERATURE_RISE: f64 = 10.0;
+use netsmith_core::{CurrentFrom, Features, NetCurrent, Process};
 
 /// The part of a board's shorter side that a net's tracks may take before the board is told
 /// (issue #807): a fifth. Nothing else caps a net's width, so a large current on a small
@@ -216,7 +212,12 @@ pub const WIDE_NET_FRACTION: f64 = 0.2;
 
 // The formula, its constants and their source are in `netsmith_geom::ipc2221`, which the design
 // rules check sizes a branch's copper with too (issue #1113).
-pub use netsmith_geom::ipc2221::{Layer, TrackSizing, ipc2221_current, ipc2221_width, via_current};
+// `sizing_of` and its default rise read only the process, so they are there too (the design
+// seam's W4: the reset language's design stage sizes with them).
+pub use netsmith_geom::ipc2221::{
+    DEFAULT_TEMPERATURE_RISE, Layer, TrackSizing, ipc2221_current, ipc2221_width, sizing_of,
+    via_current,
+};
 
 /// The word for a layer in a message.
 fn layer_word(layer: Layer) -> &'static str {
@@ -866,33 +867,6 @@ fn shorter_side_at_most(features: &Features) -> Option<f64> {
     let outline = features.outline.as_ref()?;
     let side = outline.width.1.min(outline.height.1);
     (side.is_finite() && side > 0.0).then_some(side)
-}
-
-/// How copper is sized for a current on a board of `process` (ADR 0036): its outer copper, the
-/// copper of an inner signal layer, the board's `.process.max_temperature_rise` or
-/// [`DEFAULT_TEMPERATURE_RISE`], the fabricator's width tolerance and its via. `None` for a
-/// process with no copper or no rise, which sizes nothing.
-pub fn sizing_of(process: &Process) -> Option<TrackSizing> {
-    let copper = process.stackup.copper_weight * OUNCE_OF_COPPER;
-    let rise = process
-        .max_temperature_rise
-        .unwrap_or(DEFAULT_TEMPERATURE_RISE);
-    if copper <= 0.0 || rise <= 0.0 {
-        return None;
-    }
-    Some(TrackSizing {
-        copper,
-        inner_copper: process
-            .stackup
-            .inner
-            .as_ref()
-            .filter(|i| i.copper > 0.0 && i.layers.contains(&InnerUse::Signal))
-            .map(|i| i.copper),
-        rise,
-        tolerance: process.track_width_tolerance.clamp(0.0, 0.9),
-        via_drill: process.via_drill,
-        via_plating: process.hole_plating,
-    })
 }
 
 /// What the track check works out for a board (ADR 0036).

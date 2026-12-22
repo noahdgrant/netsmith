@@ -1,7 +1,11 @@
 //! The current a track or a via carries, by IPC-2221 (ADR 0036): the formula the design stage
 //! sizes each net's tracks with (`netsmith_design::guidelines`, whose header has the decisions)
 //! and the design rules check holds the copper of a branch to (issue #1113). It is here, below
-//! both, so the two size copper with one formula.
+//! both, so the two size copper with one formula. [`sizing_of`] reads a process's copper, rise,
+//! tolerance and via for it, which the old design stage and the reset language's
+//! (`netsmith-realize`) both call.
+
+use netsmith_core::{InnerUse, OUNCE_OF_COPPER, Process};
 
 /// One mil, in mm.
 const MIL: f64 = 0.0254;
@@ -26,7 +30,7 @@ const MIL: f64 = 0.0254;
 // Assumed, not from the standard (the tool's choices, accepted as built, ADR 0036): the copper
 // weight is the process's `stackup.copper_weight` (1 oz, 0.035 mm, for JLCPCB's two-layer outer
 // copper), and the rise is the board's `.process.max_temperature_rise` or, when it states none,
-// `netsmith_design::guidelines::DEFAULT_TEMPERATURE_RISE`. A net's width is for the outer layers, so `K_EXTERNAL`; on a
+// [`DEFAULT_TEMPERATURE_RISE`]. A net's width is for the outer layers, so `K_EXTERNAL`; on a
 // board with an inner signal layer the net also gets the width for that layer, `K_INTERNAL` in
 // the inner copper (`stackup.inner_copper`), which the router draws its tracks there at (issue
 // #833).
@@ -111,6 +115,37 @@ pub fn via_rise(current: f64, drill: f64, plating: f64) -> f64 {
         return f64::INFINITY;
     }
     (current / at_one).powf(1.0 / 0.44)
+}
+
+/// The temperature rise the check designs to when the board states none, in kelvin. A
+/// default of this tool's and not a published figure (ADR 0036).
+pub const DEFAULT_TEMPERATURE_RISE: f64 = 10.0;
+
+/// How copper is sized for a current on a board of `process` (ADR 0036): its outer copper, the
+/// copper of an inner signal layer, the board's `.process.max_temperature_rise` or
+/// [`DEFAULT_TEMPERATURE_RISE`], the fabricator's width tolerance and its via. `None` for a
+/// process with no copper or no rise, which sizes nothing.
+pub fn sizing_of(process: &Process) -> Option<TrackSizing> {
+    let copper = process.stackup.copper_weight * OUNCE_OF_COPPER;
+    let rise = process
+        .max_temperature_rise
+        .unwrap_or(DEFAULT_TEMPERATURE_RISE);
+    if copper <= 0.0 || rise <= 0.0 {
+        return None;
+    }
+    Some(TrackSizing {
+        copper,
+        inner_copper: process
+            .stackup
+            .inner
+            .as_ref()
+            .filter(|i| i.copper > 0.0 && i.layers.contains(&InnerUse::Signal))
+            .map(|i| i.copper),
+        rise,
+        tolerance: process.track_width_tolerance.clamp(0.0, 0.9),
+        via_drill: process.via_drill,
+        via_plating: process.hole_plating,
+    })
 }
 
 /// How copper is sized for a current on one board (issue #1113): the process's copper, the
