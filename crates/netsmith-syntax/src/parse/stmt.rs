@@ -129,7 +129,7 @@ impl Parser<'_> {
 
     /// A statement that begins with an expression: a relation, a join or a chain. In a
     /// fragment, an expression alone.
-    fn expr_stmt(&mut self) -> StmtKind {
+    pub(crate) fn expr_stmt(&mut self) -> StmtKind {
         let saved = self.save();
         let left = self.expr_at(Prec::Range);
         match self.kind() {
