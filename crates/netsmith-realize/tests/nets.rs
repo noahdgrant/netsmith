@@ -1,183 +1,54 @@
 //! The design's nets (design 4.3, W2): each net with the pads of its part pins, a tail's copies,
 //! a line on its pin, the names, and the errors of a name a tail makes several and of two nets
-//! of one name. The parts are made by the test (`table`, `parts`) until the stage makes them:
-//! pads named as the pins are, designators as the paths.
+//! of one name. A net's pins are written as their parts' paths and pins' names (`r1.b`).
 
-use netsmith_core::{Part, PartPin, PinKind};
-use netsmith_elaborate::model::{InstId, InstKind, Mult, PinSource};
-use netsmith_realize::{Expanded, Graphed, PartRow, PartTable, RowPin, fill_path, graph_of};
+use netsmith_core::{Design, PinRef};
+use netsmith_realize::{Held, Realized, realize};
 use netsmith_resolve::Resolved;
-use netsmith_semantics::Checked;
+use netsmith_semantics::{Checked, Diagnostic};
 
 use crate::common::{errors, fixtures, messages, resolve_port, resolve_with};
 
 
-/// The copies of `mult`, as the stage indexes them: the product of `lo..n` over its factors.
-fn copies(done: &Resolved, mult: &Mult) -> Vec<Vec<u32>> {
-    let board = &done.elaborated.board;
-    let mut out = vec![Vec::new()];
-    for f in &mult.factors {
-        let var = &board.counts[f.count.index()];
-        let n = done
-            .counts
-            .get(&f.count)
-            .or_else(|| var.same_as.and_then(|s| done.counts.get(&s)))
-            .copied()
-            .unwrap_or(f.lo);
-        out = out
-            .into_iter()
-            .flat_map(|i| {
-                (f.lo..n).map(move |k| {
-                    let mut i = i.clone();
-                    i.push(k);
-                    i
-                })
-            })
-            .collect();
-    }
-    out
+/// The one design of a resolved board, which must resolve and realize with no error.
+pub fn realized(checked: &Checked, done: &Resolved) -> Realized {
+    let mut r = realized_or_not(checked, done).unwrap_or_else(|e| panic!("{:?}", messages(&e)));
+    assert_eq!(r.len(), 1);
+    r.remove(0)
 }
 
-/// The parts of the board at `root`, every copy of a tail, each with its pins that have a row,
-/// one pad named as the pin is (`vin.pos`), designated by its path from the board.
-pub fn table(checked: &Checked, done: &Resolved, root: InstId) -> PartTable {
-    let program = &checked.program;
-    let board = &done.elaborated.board;
-    let under = |mut inst: InstId, top: InstId| loop {
-        if inst == top {
-            return true;
-        }
-        match board.inst(inst).parent {
-            Some((parent, _)) => inst = parent,
-            None => return false,
-        }
-    };
-    let prefix = board.inst(root).path.0.clone();
-    let cut = |path: &str| {
-        if prefix.is_empty() {
-            path.to_string()
-        } else {
-            path.strip_prefix(&format!("{prefix}."))
-                .unwrap_or(path)
-                .to_string()
-        }
-    };
-    let mut rows = Vec::new();
-    for (i, inst) in board.insts.iter().enumerate() {
-        let id = InstId::new(i);
-        if inst.kind != InstKind::Part || !under(id, root) {
-            continue;
-        }
-        for index in copies(done, &inst.mult) {
-            let tree_path = fill_path(&inst.path.0, &index);
-            let pins = board
-                .pins
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| {
-                    matches!(p.source, PinSource::Row { .. })
-                        && under(p.owner, id)
-                        && p.mult.within(&inst.mult).is_one()
-                })
-                .map(|(k, p)| {
-                    let owner = &board.inst(p.owner).path.0;
-                    let inside = owner
-                        .strip_prefix(inst.path.0.as_str())
-                        .map(|s| s.trim_start_matches('.'))
-                        .unwrap_or("");
-                    let member = &program.member(board.inst(p.owner).def, p.member).name;
-                    let name = if inside.is_empty() {
-                        member.clone()
-                    } else {
-                        format!("{inside}.{member}")
-                    };
-                    RowPin {
-                        pin: netsmith_elaborate::model::PinId::new(k),
-                        index: index.clone(),
-                        pads: vec![name.clone()],
-                        name,
-                    }
-                })
-                .collect();
-            rows.push(PartRow {
-                part: Expanded {
-                    inst: id,
-                    index: index.clone(),
-                },
-                path: cut(&tree_path),
-                refdes: cut(&tree_path),
-                tree_path,
-                pins,
-            });
-        }
-    }
-    rows.sort_by(|a, b| netsmith_core::designators::natural_path_order(&a.path, &b.path));
-    PartTable { rows }
-}
-
-/// The parts of `table`, each pin with the kind its `.kind` settles to.
-pub fn parts(checked: &Checked, done: &Resolved, table: &PartTable) -> Vec<Part> {
-    let program = &checked.program;
-    let board = &done.elaborated.board;
-    table
-        .rows
-        .iter()
-        .map(|row| Part {
-            refdes: row.refdes.clone(),
-            kind: program.def(board.inst(row.part.inst).def).name.clone(),
-            provides: Vec::new(),
-            declared_kind: None,
-            value: String::new(),
-            package: None,
-            path: row.path.clone(),
-            pins: row
-                .pins
-                .iter()
-                .map(|p| {
-                    let kind = match done.settled(program, board.pin(p.pin).kind).variant() {
-                        Some((e, v)) => {
-                            match program.enum_(e).variants[v.index()].name.to_lowercase().as_str()
-                            {
-                                "power" => PinKind::Power,
-                                _ => PinKind::Passive,
-                            }
-                        }
-                        None => PinKind::Passive,
-                    };
-                    PartPin {
-                        name: p.name.clone(),
-                        datasheet: p.name.clone(),
-                        kind,
-                        pads: p.pads.clone(),
-                        function: None,
-                        power_flow: None,
-                    }
-                })
-                .collect(),
-        })
-        .collect()
-}
-
-/// The nets and the graph of a resolved board, over the test's table, with its parts.
-pub fn graphed(checked: &Checked, done: &Resolved) -> (Graphed, Vec<Part>) {
+/// The designs of a resolved board, which must resolve with no error, or the stage's errors.
+pub fn realized_or_not(
+    checked: &Checked,
+    done: &Resolved,
+) -> Result<Vec<Realized>, Vec<Diagnostic>> {
     assert!(done.is_ok(), "{:?}", errors(done));
-    let table = table(checked, done, InstId::BOARD);
-    let mut parts = parts(checked, done, &table);
-    let g = graph_of(checked, done, InstId::BOARD, &table, &mut parts);
-    (g, parts)
+    realize(checked, done, &Held::new(), None)
 }
 
-/// Each net as its name and its pins, `refdes.pad`.
-pub fn net_list(g: &Graphed) -> Vec<(String, Vec<String>)> {
-    g.nets
+/// A net's pin as the part's path and the pin's name (`r1.b`): the part pin that has its pad.
+pub fn pin_name(d: &Design, pin: &PinRef) -> String {
+    let part = d
+        .parts
+        .iter()
+        .find(|p| p.refdes == pin.refdes)
+        .expect("a net's part is a part");
+    let on = part
+        .pins
+        .iter()
+        .find(|p| p.pads.contains(&pin.pin))
+        .expect("a net's pad is a pin's");
+    format!("{}.{}", part.path, on.name)
+}
+
+/// Each net as its name and its pins, `path.pin`.
+pub fn net_list(d: &Design) -> Vec<(String, Vec<String>)> {
+    d.nets
         .iter()
         .map(|n| {
             (
                 n.name.clone(),
-                n.pins
-                    .iter()
-                    .map(|p| format!("{}.{}", p.refdes, p.pin))
-                    .collect(),
+                n.pins.iter().map(|p| pin_name(d, p)).collect(),
             )
         })
         .collect()
@@ -205,19 +76,19 @@ part Zcap {
 #[test]
 fn the_led_ports_nets_have_their_pads_and_names() {
     let done = resolve_port("ports::led", "LedExample", "led");
-    let (g, _) = graphed(fixtures(), &done);
-    assert_eq!(messages(&g.diagnostics), vec![]);
+    let r = realized(fixtures(), &done);
+    let g = &r.design;
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     assert_eq!(
-        net_list(&g),
+        net_list(g),
         vec![
             ("GND".to_string(), s(&["led.cathode", "power_in.p2"])),
             ("VCC".to_string(), s(&["power_in.p1", "r1.a"])),
             ("net-led.anode".to_string(), s(&["led.anode", "r1.b"])),
         ]
     );
-    assert_eq!(g.work.nets, 3);
-    assert_eq!(g.work.copies, 0);
+    assert_eq!(r.work.nets, 3);
+    assert_eq!(r.work.copies, 0);
 }
 
 #[test]
@@ -233,11 +104,11 @@ board T {{
 "
     );
     let (checked, done) = resolve_with(&src, "T");
-    let (g, _) = graphed(&checked, &done);
-    assert_eq!(messages(&g.diagnostics), vec![]);
+    let r = realized(&checked, &done);
+    let g = &r.design;
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     assert_eq!(
-        net_list(&g),
+        net_list(g),
         vec![
             (
                 "GND".to_string(),
@@ -249,8 +120,9 @@ board T {{
             ),
         ]
     );
-    // Two nets, neither a copy of a tail net: the tail's pins are on the rail's nets.
-    assert_eq!((g.work.nets, g.work.copies), (2, 0));
+    // Two nets, neither a copy of a tail net: the tail's pins are on the rail's nets. The
+    // copies are the tail's two parts.
+    assert_eq!((r.work.nets, r.work.copies), (2, 2));
 }
 
 /// A stage of two capacitors in series between two ports, three to five of them, with the
@@ -279,8 +151,8 @@ board T {{
 #[test]
 fn a_tail_net_is_one_net_per_copy_named_by_its_path() {
     let (checked, done) = resolve_with(&stages(""), "T");
-    let (g, _) = graphed(&checked, &done);
-    assert_eq!(messages(&g.diagnostics), vec![]);
+    let r = realized(&checked, &done);
+    let g = &r.design;
     let names: Vec<String> = g.nets.iter().map(|n| n.name.clone()).collect();
     assert_eq!(
         names,
@@ -300,12 +172,12 @@ fn a_tail_net_is_one_net_per_copy_named_by_its_path() {
     assert_eq!(
         mid.pins
             .iter()
-            .map(|p| format!("{}.{}", p.refdes, p.pin))
+            .map(|p| pin_name(g, p))
             .collect::<Vec<_>>(),
         ["stages[2].c1.b", "stages[2].c2.a"]
     );
-    // The six nets of the tail's two stages are copies.
-    assert_eq!((g.work.nets, g.work.copies), (9, 6));
+    // The six nets of the tail's two stages are copies, and so are its four parts.
+    assert_eq!((r.work.nets, r.work.copies), (9, 10));
 }
 
 /// A group of stages, each a capacitor across a rail of its own, which `Rail` names `GND` by
@@ -334,9 +206,9 @@ board T {{
 #[test]
 fn a_default_name_on_a_net_a_tail_makes_several_is_an_error() {
     let (checked, done) = resolve_with(&rails("2.5uF"), "T");
-    let (g, _) = graphed(&checked, &done);
+    let e = realized_or_not(&checked, &done).expect_err("an error");
     assert_eq!(
-        messages(&g.diagnostics),
+        messages(&e),
         vec![(
             "`.stages[1..].r.neg.net` names 2 nets \"GND\"; name it outside the group, or name \
              each member"
@@ -349,13 +221,13 @@ fn a_default_name_on_a_net_a_tail_makes_several_is_an_error() {
 #[test]
 fn a_default_name_on_a_tail_of_one_is_its_net() {
     let (checked, done) = resolve_with(&rails("1.5uF"), "T");
-    let (g, _) = graphed(&checked, &done);
-    assert_eq!(messages(&g.diagnostics), vec![]);
+    let r = realized(&checked, &done);
+    let g = &r.design;
     let gnd = g.nets.iter().find(|n| n.name == "GND").expect("the tail's ground");
     assert_eq!(
         gnd.pins
             .iter()
-            .map(|p| format!("{}.{}", p.refdes, p.pin))
+            .map(|p| pin_name(g, p))
             .collect::<Vec<_>>(),
         ["stages[1].c.b"]
     );
@@ -380,9 +252,9 @@ board T {{
 fn two_nets_of_one_name_are_an_error() {
     // The rail's net is given the name the net between the capacitors is called after.
     let (checked, done) = resolve_with(&series(".s.pos.net &= \"net-c1.b\""), "T");
-    let (g, _) = graphed(&checked, &done);
+    let e = realized_or_not(&checked, &done).expect_err("an error");
     assert_eq!(
-        messages(&g.diagnostics),
+        messages(&e),
         vec![(
             "two nets are named \"net-c1.b\", the net of `.c1.a` and the net of `.c1.b`; a name \
              is one net: name one of them otherwise"
@@ -395,8 +267,8 @@ fn two_nets_of_one_name_are_an_error() {
 #[test]
 fn nets_of_their_own_names_are_no_error() {
     let (checked, done) = resolve_with(&series(".s.pos.net &= \"VCC\""), "T");
-    let (g, _) = graphed(&checked, &done);
-    assert_eq!(messages(&g.diagnostics), vec![]);
+    let r = realized(&checked, &done);
+    let g = &r.design;
     let names: Vec<&str> = g.nets.iter().map(|n| n.name.as_str()).collect();
     assert_eq!(names, ["GND", "VCC", "net-c1.b"]);
 }
@@ -418,12 +290,12 @@ board T {{
 "
     );
     let (checked, done) = resolve_with(&src, "T");
-    let (g, _) = graphed(&checked, &done);
-    assert_eq!(messages(&g.diagnostics), vec![]);
+    let r = realized(&checked, &done);
+    let g = &r.design;
     let on = |pad: &str| {
         g.nets
             .iter()
-            .find(|n| n.pins.iter().any(|p| format!("{}.{}", p.refdes, p.pin) == pad))
+            .find(|n| n.pins.iter().any(|p| pin_name(g, p) == pad))
             .map(|n| n.name.clone())
     };
     let line_net = on("c.a").expect("the capacitor is on a net");
