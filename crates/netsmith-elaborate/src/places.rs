@@ -56,7 +56,6 @@ impl Env {
     }
 
     /// The instance whose definition's statement it is: the outermost block.
-    #[allow(dead_code)] // EP2–EP5 read it (a check's `{self}`, a relation's scope)
     pub fn owner(&self) -> InstId {
         *self.blocks.first().unwrap_or(&InstId::BOARD)
     }

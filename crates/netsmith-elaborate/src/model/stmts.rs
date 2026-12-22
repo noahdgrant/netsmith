@@ -1,6 +1,11 @@
 //! The instantiated statements: relations, checks, accepts, cases, DC elements and orders,
 //! with every place resolved (04; 07 4.2–4.3; 09; 14 4.1). This file belongs to EP0, then EP4
 //! (wave C).
+//!
+//! An expression is the statement's with every place resolved, every user function inlined
+//! (11 4.5.2) and every aggregate expanded over its set (10 4.2); `lower.rs` makes them. A
+//! read of an enum's field (`.dielectric.temp_min`, page 03) is a `Match` over the variants,
+//! each arm the variant's value of the field (`Absent` where the variant gives none).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -42,8 +47,11 @@ pub enum IExpr {
     Const(Value),
     Slot(SlotId),
     Count(CountId),
-    /// An optional member that is not given (an IC with no `.en`).
+    /// An optional member that is not given (an IC with no `.en`). As a term of an `Agg`, a
+    /// term left out (a `where` that is false).
     Absent,
+    /// A pin as a value: the right side of a line's `.pin &= .u.pa5` (07b 7.2).
+    Pin(PinId),
     Neg(Box<IExpr>),
     Not(Box<IExpr>),
     Bin(BinOp, Box<IExpr>, Box<IExpr>),
@@ -56,8 +64,12 @@ pub enum IExpr {
     CurveRead(Box<IExpr>, Box<IExpr>),
     If(Box<IExpr>, Box<IExpr>, Box<IExpr>),
     Match(Box<IExpr>, Vec<(Vec<VariantId>, IExpr)>),
-    /// An aggregate over a set: a term per explicit element (a `where` wraps it in `If`), and
-    /// the tail's term with its count and `lo` (10 4.2).
+    /// An aggregate over a set: a term per explicit element, and the tail's term with its
+    /// count and `lo` (10 4.2): `sum` adds the tail's term `n - lo` times, `count` counts it
+    /// `n - lo` times, and `min`, `max`, `any` and `all` take it only when `n > lo`. A `where`
+    /// wraps a term in `If(filter, term, Absent)`, and an `Absent` term is left out. A set with
+    /// two tails (`{.a, .b}` of two groups) has the second as a term, an `Agg` of its own.
+    /// With no term and no tail it is the empty set's (10 4.2.5).
     Agg {
         kind: AggKind,
         terms: Vec<IExpr>,

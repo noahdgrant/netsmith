@@ -460,6 +460,7 @@ impl Printer<'_> {
             IExpr::Slot(s) => self.slot(*s),
             IExpr::Count(c) => format!("#{}", c.index()),
             IExpr::Absent => "absent".to_string(),
+            IExpr::Pin(p) => self.pin(*p),
             IExpr::Neg(x) => format!("(- {})", self.expr(x)),
             IExpr::Not(x) => format!("(not {})", self.expr(x)),
             IExpr::Bin(op, a, b) => {

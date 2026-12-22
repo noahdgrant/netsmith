@@ -76,7 +76,6 @@ pub(crate) fn elements(group: &Group) -> Vec<(Slotted, Mult)> {
 }
 
 /// How many members a group has for certain: its explicit ones, or its fixed count.
-#[allow(dead_code)] // EP4 reads it for `count(...)` of a group with no tail
 pub(crate) fn fixed_count(group: &Group) -> Option<u32> {
     match group.count {
         CountRef::Fixed(n) => Some(n),

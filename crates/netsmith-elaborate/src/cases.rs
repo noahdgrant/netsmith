@@ -1,9 +1,47 @@
 //! Cases (14 4.1): each case's narrowings, kept out of the base flow (14 4.1.2).
 //!
-//! This file belongs to EP4 (wave C). The stubs are its entry points, with their final
-//! signatures.
+//! One [`ICase`] per case of each instance that runs a definition with cases, in the board's
+//! order. Its relations are built as `relations.rs` builds the base's, with their `case`, so
+//! the flow and the solver tell them from the base by it.
+//!
+//! This file belongs to EP4.
+
+use netsmith_semantics::ir::Stmt;
+use netsmith_semantics::ir::walk::Section;
 
 use crate::elab::{Cx, Oracle, Placed};
+use crate::model::{CaseId, ICase, InstId};
+use crate::relations;
 
 /// Fills `cx.board.cases`, and the relations of their narrowings with their `case`.
-pub(crate) fn build(_cx: &mut Cx<'_>, _stmts: &[Placed<'_>], _oracle: &dyn Oracle) {}
+pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
+    // The case of each (instance, definition, index), in the order first listed.
+    let mut seen: Vec<(InstId, netsmith_semantics::ids::DefId, usize, CaseId)> = Vec::new();
+    for s in stmts {
+        let Section::Case(k) = s.section else {
+            continue;
+        };
+        let owner = s.env.owner();
+        let id = match seen
+            .iter()
+            .find(|(i, d, x, _)| *i == owner && *d == s.def && *x == k)
+        {
+            Some(&(.., id)) => id,
+            None => {
+                let case = &cx.program.def(s.def).cases[k];
+                let id = CaseId::new(cx.board.cases.len());
+                cx.board.cases.push(ICase {
+                    name: case.name.clone(),
+                    narrowings: Vec::new(),
+                    at: case.at,
+                });
+                seen.push((owner, s.def, k, id));
+                id
+            }
+        };
+        if matches!(s.stmt, Stmt::Relation(_)) {
+            let made = relations::relation(cx, oracle, stmts, s, Some(id));
+            cx.board.cases[id.index()].narrowings.extend(made);
+        }
+    }
+}

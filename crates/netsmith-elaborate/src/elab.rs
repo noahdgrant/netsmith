@@ -93,7 +93,6 @@ impl Oracle for NoFlow {
 
 /// One statement of one instance.
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // `tree::statements` makes them; EP2–EP5 read `def`, `section` and `arms`
 pub(crate) struct Placed<'p> {
     /// Where its places start: its block's instance, the enclosing ones, its binders.
     pub env: Env,
@@ -153,4 +152,23 @@ pub(crate) fn tree_only(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
     }
     let stmts = tree::statements(cx);
     crate::places::resolve_all(cx, oracle, &stmts);
+}
+
+/// Builds the tree as [`tree_only`] does, then the nets and the instantiated statements with
+/// `oracle` in place of the flow (for EP4's tests).
+pub(crate) fn statements_only(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
+    tree::build(cx, oracle);
+    let mut rounds = 0;
+    while tree::decide(cx, oracle) {
+        rounds += 1;
+        assert!(rounds < MAX_ROUNDS, "elaboration's tree hung");
+    }
+    let stmts = tree::statements(cx);
+    cx.work.statements += stmts.len() as u64;
+    nets::build(cx, &stmts, oracle);
+    relations::build(cx, &stmts, oracle);
+    cases::build(cx, &stmts, oracle);
+    checks::build(cx, &stmts, oracle);
+    dc::build(cx, oracle);
+    orders::build(cx, oracle);
 }

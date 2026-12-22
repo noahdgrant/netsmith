@@ -13,7 +13,6 @@ use crate::places::Env;
 
 /// What `question(args)`, written at `env`, answers on `cx.board`. An answer that needs the
 /// inside of an open generic is `Pending`.
-#[allow(dead_code)] // EP4 and EP5 call it
 pub(crate) fn answer(
     _cx: &mut Cx<'_>,
     _oracle: &dyn Oracle,

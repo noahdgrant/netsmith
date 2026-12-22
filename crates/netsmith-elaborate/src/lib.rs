@@ -114,6 +114,15 @@ impl<'p> Elaborator<'p> {
         self.finish(cx)
     }
 
+    /// Builds the tree and the instantiated statements (relations, cases, checks, DC
+    /// elements, orders), deciding every branch by `oracle`: no flow. For tests of the
+    /// statements with a fixed oracle.
+    pub fn statements_with(&mut self, choices: &Choices, oracle: &dyn Oracle) -> Elaborated {
+        let mut cx = self.cx(choices);
+        elab::statements_only(&mut cx, oracle);
+        self.finish(cx)
+    }
+
     /// What the runs so far have done.
     pub fn work(&self) -> Work {
         self.work
