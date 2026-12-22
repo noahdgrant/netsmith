@@ -1057,6 +1057,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "netsmith-syntax"
+version = "0.11.0"
+dependencies = [
+ "automod",
+]
+
+[[package]]
 name = "netsmith-testkit"
 version = "0.11.0"
 
