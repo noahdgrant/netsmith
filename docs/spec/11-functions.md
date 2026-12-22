@@ -1,6 +1,6 @@
 # 11 Functions and conditionals
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What this page is
 
@@ -152,7 +152,7 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 2. **`match x { V => e, ... }`** chooses by the variant of `x`. Every variant of the enum must be covered once. An arm may name several variants with `Enum::{A, B}` (page 03). When `x` may be one of several variants, the result is the range that covers their arms.
 3. **`when c` after one statement** makes it hold only when `c` may be `true` (4.1). It may follow a relation, a check, a join or a declaration.
 4. **`when c { ... }`** applies `when c` to every statement of the block. Blocks nest, and their conditions join with `and`.
-5. **A condition on a join or a declaration must be `true` or `false` once the design is checked, before the solve.** It may read what the design states (narrowings, defaults, enums, `given`), not what the solver picks or the DC analysis gives (question 1). A circuit that depends on a pick would change the netlist during the solve.
+5. **A condition on a join or a declaration must be `true` or `false` once the design is checked, before the solve.** It may read what the design states (narrowings, defaults, enums, `given`), not what the solver picks or the DC analysis gives A circuit that depends on a pick would change the netlist during the solve.
 6. **A member declared under `when c` exists only when `c` is `true`.** Reading it, joining it, or narrowing it from outside the block is an error when `c` is `false`, with the message naming the condition.
 
 ### 4.4 Curves
@@ -167,7 +167,7 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 ### 4.5 User functions
 
 1. **`fn name(a: T, ...): R = expr` names a formula.** It is declared at the top level of a file, beside definitions, and is imported as they are (page 13). Its name is lower case, and it may not take the name of a built-in function or a question of page 10.
-2. **A function is pure.** Its body reads its arguments and calls other functions; it reads no member of the block that calls it and asks no question about the circuit (question 3). The same arguments give the same result everywhere.
+2. **A function is pure.** Its body reads its arguments and calls other functions; it reads no member of the block that calls it and asks no question about the circuit. The same arguments give the same result everywhere.
 3. **An argument may be any type,** a part, an interface or a set too; the body may read the members of an argument (`c.capacitance`) and aggregate over a set argument.
 4. **A function may not call itself,** directly or through others.
 5. **A call is checked as it is written:** the argument types and the result's type are checked where the function is declared and where it is called.
@@ -192,7 +192,6 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 ## 5. What is not here
 
 - **The questions about the circuit** (`voltage`, `connected`, `board`, the aggregates). These are on page 10.
-- **What a function's body may read beyond its arguments,** if the owner chooses the other way of question 3.
 - **Power-up sequences, reverse-current scenarios and named corners** (today `sequence`, `scenario` and `corners.rs`). The audit makes them std checks over a query whose engine stays in Rust; they need a page of their own after page 13.
 
 ## 6. Changes from today's language
@@ -208,9 +207,11 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 | `direction .a to .b when .dir high` | A check with `when` | |
 | No user functions | `fn name(...): T = expr` | The audit's decision 5 |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **Who decides a condition on a join or a declaration.** Recommended: the design, before the solve (4.3.5). The netlist the solver works on is then fixed, as today. The other way lets the solver decide it, as it decides a group's count, so a design could say "add a snubber if the ripple needs one". That is more power, and a much larger search.
-2. **How a curve is read.** Recommended: explicitly, by calling it with a value, `.max_voltage(board(Environment).temperature)`. The rule says which temperature it means. The other way, from the audit's sketch, reads a curve at the board's environment wherever it is used, which is shorter but hides the axis and works only for temperature.
-3. **What a user function may read.** Recommended: its arguments only, so a function is a formula that means the same everywhere. The other way lets a function ask about the circuit of the block that calls it (`board(T)`, `voltage`), which saves arguments but makes a call's meaning depend on where it is.
-4. **The form of a conditional circuit.** Recommended: `when c` after one statement, and `when c { ... }` for several, as the two spellings of one rule (4.3.3, 4.3.4). The other way allows only the suffix, so a conditional port and its joins each repeat the condition.
+Decided on 2026-12-21.
+
+1. **The design decides a condition on a join or a declaration,** before the solve, so the solver works on a fixed netlist.
+2. **A curve is read by calling it with a value** of its axis, `.max_voltage(board(Environment).temperature)`.
+3. **A user function reads its arguments only.** It is a pure formula.
+4. **A conditional circuit is written `when c` after one statement, or `when c { ... }` for several.**
