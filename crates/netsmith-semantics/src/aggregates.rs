@@ -372,11 +372,7 @@ pub(crate) fn lower_for(lw: &mut Lower<'_>, stmt: &ast::ForStmt, out: &mut Vec<S
     let binder = bind(lw, &stmt.binder, elem.unwrap_or(Ty::Error), BinderKind::For);
     kinds::each_stmt(&stmt.body, &mut |s| refuse(lw, s));
     let mut inner = Vec::new();
-    for s in &stmt.body.stmts {
-        if allowed(&s.kind) {
-            body::lower_stmt(lw, s, &mut inner);
-        }
-    }
+    body::lower_block(lw, &stmt.body, &mut inner);
     unbind(lw);
     out.push(Stmt::For {
         binder,
@@ -387,7 +383,7 @@ pub(crate) fn lower_for(lw: &mut Lower<'_>, stmt: &ast::ForStmt, out: &mut Vec<S
 
 /// What a `for` holds: relations and checks, `if` and `match` around them (open question 8),
 /// and another `for`. A lone expression is a fragment's, typed for its errors.
-fn allowed(kind: &StmtKind) -> bool {
+pub(crate) fn allowed(kind: &StmtKind) -> bool {
     matches!(
         kind,
         StmtKind::Relation(_)

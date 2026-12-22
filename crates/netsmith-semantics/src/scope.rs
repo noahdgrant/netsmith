@@ -107,6 +107,13 @@ impl Scope {
         }
     }
 
+    /// Every name bound, outermost first.
+    pub fn binders(&self) -> impl Iterator<Item = BinderId> + '_ {
+        self.frames
+            .iter()
+            .flat_map(|f| f.binders.iter().map(|(_, id, _)| *id))
+    }
+
     /// How many frames are open: 1 at the top of a body.
     pub fn depth(&self) -> usize {
         self.frames.len()

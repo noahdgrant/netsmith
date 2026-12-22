@@ -8,7 +8,7 @@ use netsmith_syntax::ast::{Block, Stmt as AstStmt, StmtKind};
 
 use crate::check::{Asts, Cx};
 use crate::ids::{BinderId, DefId};
-use crate::ir::{Binder, Stmt};
+use crate::ir::{Binder, BinderKind, Stmt};
 use crate::scope::Scope;
 use crate::source::{At, FileId};
 use crate::{
@@ -45,6 +45,13 @@ impl Lower<'_> {
         };
         binders.push(binder);
         BinderId::new(binders.len() - 1)
+    }
+
+    /// Whether the statements lowered are inside a `for`'s body.
+    pub fn in_for(&self) -> bool {
+        self.scope
+            .binders()
+            .any(|id| self.binder(id).is_some_and(|b| b.kind == BinderKind::For))
     }
 
     /// A binder [`add_binder`](Self::add_binder) recorded.
@@ -95,8 +102,12 @@ pub(crate) fn lower_block(lw: &mut Lower<'_>, block: &Block, out: &mut Vec<Stmt>
 }
 
 /// Hands a statement to its area. A `support` section here is not at the top of a body
-/// (`run` lowers those).
+/// (`run` lowers those). Inside a `for`, a statement it does not hold is left out: the `for`
+/// reports it (`aggregates::lower_for`).
 pub(crate) fn lower_stmt(lw: &mut Lower<'_>, stmt: &AstStmt, out: &mut Vec<Stmt>) {
+    if !aggregates::allowed(&stmt.kind) && lw.in_for() {
+        return;
+    }
     let doc = stmt.doc.as_ref();
     match &stmt.kind {
         StmtKind::Decl(d) => members::lower_decl(lw, d, doc, out),

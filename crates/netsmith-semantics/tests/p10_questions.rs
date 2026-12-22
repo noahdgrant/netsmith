@@ -221,6 +221,31 @@ fn a_declaration_in_an_if_in_a_for() {
 }
 
 #[test]
+fn what_a_for_refuses_in_an_if_is_not_lowered() {
+    // Review finding 6: one error, and no join in the lowered `for`.
+    let src = format!("{PARTS}.caps: 2 x Capacitor\n.gnd: Pin\nfor c in .caps {{\n    if true {{\n        c.a ~ .gnd\n    }}\n}}\n");
+    let checked = fragment(&src);
+    assert_eq!(
+        checked.diagnostics.iter().map(|d| d.rule).collect::<Vec<_>>(),
+        ["10-for-body"],
+        "{}",
+        checked.render()
+    );
+    let p = &checked.program;
+    let i = p.defs.iter().position(|d| d.name == "Example").expect("Example");
+    let printed = netsmith_semantics::print::def(p, netsmith_semantics::ids::DefId::new(i));
+    assert!(!printed.contains("(~ "), "{printed}");
+    let case = format!("{PARTS}.caps: 2 x Capacitor\n.on: Bool\nfor c in .caps {{\n    if .on {{\n        case low {{\n            .on &= false\n        }}\n    }}\n}}\n");
+    let checked = fragment(&case);
+    assert_eq!(
+        checked.diagnostics.iter().map(|d| d.rule).collect::<Vec<_>>(),
+        ["10-for-body"],
+        "{}",
+        checked.render()
+    );
+}
+
+#[test]
 fn a_for_holds_relations_and_ifs_around_them() {
     // Open question 8: `if` and `match` around relations and checks.
     clean(".caps: 2 x Capacitor\n.v: Voltage\n.c: Bool\nfor c in .caps {\n    c.max_voltage >= .v\n    if .c {\n        c.capacitance >= 1uF\n    }\n}\n");
