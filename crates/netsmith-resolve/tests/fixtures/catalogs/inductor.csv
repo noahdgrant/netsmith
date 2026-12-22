@@ -1,0 +1,4 @@
+mpn,manufacturer,inductance,saturation_current,dc_resistance,package,source,lcsc,lcsc_class
+MTQH322512S4R7MBT,MetalLions,4.7uH +/- 20%,2.6A,0.135ohm,1210,"JLCPCB and LCSC part records, read 2026-11-13; datasheet:https://datasheet.lcsc.com/datasheet/pdf/5bd7f141a2a439f5f36fd1c10980192b.pdf (as data/jlcpcb/catalog/inductor.csv)",C17701262,extended
+MTQH322512S100MBT,MetalLions,10uH +/- 20%,1.9A,0.23ohm,1210,"JLCPCB and LCSC part records, read 2026-11-13; datasheet:https://datasheet.lcsc.com/datasheet/pdf/5bd7f141a2a439f5f36fd1c10980192b.pdf (as data/jlcpcb/catalog/inductor.csv)",C17701264,extended
+FNR8040S100MT,Changjiang,10uH +/- 20%,3.6A,0.038ohm,FNR8040S,"JLCPCB and LCSC part records, read 2026-11-16; datasheet:https://datasheet.lcsc.com/datasheet/pdf/a0b12ba9dfe6b9e66b6bb852b7c71c03.pdf (as data/jlcpcb/catalog/inductor.csv)",C168127,extended

@@ -1,0 +1,41 @@
+//! Interfaces the proof lacks, for the solver's tests: page 07b's `Uart`, and page 14's
+//! `Logic`, which std will hold. An interface is no part, so it has no part number.
+
+import proof::sources::Rail
+
+/// Which end of a UART a part is (page 07b).
+enum UartRole {
+    Dte
+    Dce
+}
+
+/// A UART: a line each way, whose kinds the role gives.
+interface Uart {
+    .tx: Pin passive
+    .rx: Pin passive
+
+    .role: UartRole own optional
+    if given(.role) {
+        match .role {
+            UartRole::Dte => {
+                .tx.kind &= PinKind::Output
+                .rx.kind &= PinKind::Input
+            }
+            UartRole::Dce => {
+                .tx.kind &= PinKind::Input
+                .rx.kind &= PinKind::Output
+            }
+        }
+    }
+}
+
+/// A logic input and the levels it reads, against its supply (page 14, section 3).
+interface Logic {
+    .line: Pin
+    .reference: Rail
+    .vil: Voltage own
+    .vih: Voltage own
+
+    check voltage(.line, .reference.neg) <= .vil or voltage(.line, .reference.neg) >= .vih
+        else error "{self} settles at {voltage(.line, .reference.neg)}, which it reads as neither low (at most {.vil}) nor high (at least {.vih})"
+}

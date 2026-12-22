@@ -125,3 +125,95 @@ The elaboration design (`elaborate-design.md`) lists 15 open questions in its se
 - **Page 07's `Probe`:** the example reports `.u.vout.pos` as unjoined, because its net holds only `.u`'s own pins. The example needs `.out: Rail` and `.u.vout ~ .out`. The page is left unchanged for you to decide.
 - **Page 07b's SPI chip select:** an `own` pin of an offered interface is not a line. Page 07b's SPI example works only if `.cs` is `own`, so std's `Spi` will declare it that way.
 - **A new message:** a chain in a system's body is refused (`06-system-chain`).
+
+## The solver (`crates/netsmith-resolve`)
+
+The solver design (`resolve-design.md`) lists 16 open questions in its section 8, each answered as it recommends. Several are language choices:
+- Q2: a narrowed column's cell must lie inside the narrowing.
+- Q3: a guarded relation is judged pointwise.
+- Q5: a board's stated rail with no source is held from outside.
+- Q9: `open` takes an optional capacitance.
+- Q15: a `dropout:` operand.
+
+The packages added these readings:
+
+- **A bound and one quantity read twice:** page 04 4.3.1 says `a <= b` holds when `a`'s highest value is at most `b`'s lowest. The solver judges it that way, on each side's range. With 01 4.1's "one quantity, the same wherever it is read", `.x <= .x + 1V` with a wide `.x` then fails, though it holds at every point. Should a bound be judged on `a - b` at each point instead?
+- **Decimal literals:** they become the nearest float, which can be half an ulp narrower than the source. Page 01 allows wider, never narrower.
+- **Messages awaiting review:**
+  - the widening clause, `; the range was widened by 41.6667mW (it reaches at least 25mW)`;
+  - `04-equal`, `04-agree` and `04-circle`;
+  - the two `07b-pool-short` forms.
+- **DC over ranges and cases (P6):**
+  - Two messages await review:
+    - ``the supply of `.reg` cannot give what it asks: at 12V in and 5A out its input falls to nothing`` (rule `07-collapse`, an error);
+    - ``the DC network of `.r1` has 2 values with ranges, more than 1; state some of them, or the checks that read it are not evaluated`` (rule `07-dc-budget`, a note).
+  - Four readings were the package's own:
+    - an `on:` that may be either counts as on;
+    - a load switch stays on in every case;
+    - a regulator whose input may fall below its output gets one tracking pass: its output is 0 V up to the lower of its value and its input;
+    - a net counts as on when either net of a held pair feeds it, so a divider to ground is on.
+- **The judge (P9):**
+  - Messages that await review:
+    - ``nothing to accept: `.c.no_dcr_limit` holds``;
+    - `<message>; accepted (line N): <reason>`;
+    - `.c.vdd.pos can reach 6.6V from .c.vdd.neg, above its absolute maximum of 6V` (and the same for a minimum);
+    - the reasons given for a check that is not evaluated;
+    - the related note under a failure, `.x is 3.3V`.
+  - Readings:
+    - in a case, only checks that read DC are judged again;
+    - a contract left open has its checks skipped (09 4.4.2);
+    - a guard that reads a value not given makes the check not evaluated.
+  - A gap in the elaborator: `connected(...)` inside an open contract gives `false` where it should be pending.
+- **Time (P7):**
+  - The reasons a time is not given are new wording that awaits review, for example ``.core` gives no soft_start, so when its output comes up is not known``.
+  - Readings:
+    - a pin pulled up through a resistor has no time until `open` takes a capacitance (Q9);
+    - a rail held from outside the board is up at 0;
+    - an enable whose node nothing else touches follows its input (14 4.2.4);
+    - an enable with no `enable_threshold` counts from its net's `up_at`;
+    - a missing `enable_delay` is 0;
+    - the low side of a supply has no time.
+- **The solver's review (fixed):** a review found seven bugs, six of which could let a design pass when it should fail. All are fixed, each with a test. The fixes added two readings and two messages:
+  - readings:
+    - a relation that reads a circle member which has not settled fails widened;
+    - a DC end that the solves give as exactly 0 is exactly 0;
+  - messages, awaiting review:
+    - ``these equations share no value inside their narrowings: `.a` (line 4) and `.b` (line 5)`` (`04-circle`);
+    - ``the accept of `.c.margin` is not settled: its guard may be true or false, so it accepts nothing`` (`09-accept-not-settled`, a warning).
+  - Left as they are, for the owner:
+    - a source whose `on:` may be either counts as on, so its off state is never analysed;
+    - a ranged absolute limit is judged at its lenient end.
+- **The value search (P8):**
+  - Messages that await review:
+    - the part of S4 and S6 after the spec's prefix: `the nearest, X, fails because …; Y fails because …`;
+    - the form for a row the filter refuses: `.u.vout.voltage is 3.234V..3.366V in this row, and the board states 2.5V`;
+    - `04-unlimited`, `04-picked-unevaluated`, `08-search-stopped` (`the search stopped after N tries`) and `02-open-count`.
+  - Readings:
+    - the count with the fewest values is chosen first (Q6);
+    - an open count stops at 64, with a note (Q13);
+    - rows are ranked by class and file only (Q10);
+    - a case's error checks do not refuse picks yet (Q7 says at the leaf);
+    - lines get no "next matching" yet.
+- **Providers and the lock (P10):**
+  - Messages that await review:
+    - S3's text after its prefix, which follows the search's listing: "every provider fails because …", " with .reg.x: Foo", "its elaboration fails: …";
+    - the lock notes (`13-lock-moved`): ``the lock's GaugeA for `.g` no longer works; picked GaugeB``, ``the lock's GONE-1 for `.led` no longer fits; picked KT-0603R``, ``the lock's pin `.u.p9` for `.a` is no longer allowed; put it on `.u.p0` ``;
+    - the lock file's format.
+  - Readings:
+    - the project's preferred list does not rank providers; only the lock does, then the program's order;
+    - a provider whose elaboration fails ranks after every static failure;
+    - a failure at an independent key below a candidate counts as that candidate's failure.
+  - A correction to the design: `buck_open` at 12 V picks `Buck<Zbuck2>`, not `Buck<Zbuck>` as the design expected. Zbuck has an EN pin that `buck_open` never joins, so that provider's elaboration fails, which is right.
+- **The DC sign fix (P8b):**
+  - **Needs your decision: an `if` whose condition is not given takes its `else` arm.** On a board with no environment, `board(Environment).life == Life::End` is not given. Before this reading, every effective capacitance was then not given too, and a bank's sum came out as 0 F. With it, a capacitor is judged as new. The other reading, closer to ADR 0150, would leave everything that reads such a branch not evaluated.
+  - A number cell read as a curve (a `.bias_ratio` of 1) is the same value at every x.
+  - When the rails' shares of one pin's current do not add up, the message is the `04-agree` wording, named after the first pin.
+  - Fixture changes:
+    - BuckTps's output went from ±3 % to ±5 %, because the TPS54202's reference alone is ±2.5 %;
+    - page 07's Probe with `.out` joined joins `.u.sense`, which only the DFN package has, so the SOT row is no longer picked.
+- **The gate (P11):**
+  - Page 14's `Logger` now fails in `backup` as the page says, `in the case backup: Logger.mon.det settles at 456.043mV..840.32mV, …`. It took one fixture change: the invented `SupplyMonitor` states its supply current (5 uA to 10 uA). With no current on a power pin, the 3.3 V rail's network has no value once the regulator stops holding it, and the check was not evaluated.
+  - The `04-picked-unevaluated` note is reworded, still awaiting review: ``.r` was picked while `.r.drop * .r.current <= .r.max_power` is not evaluated: a member it reads has no value``.
+  - Known gaps the snapshots show, each a note and not an error:
+    - `SensorNode`'s and the systems' parts draw no stated current, so most of their operating point has no value and their picks are made without the relations that read it;
+    - a bootstrap capacitor's voltage (`.cboot.bias`) has no DC value in any buck.

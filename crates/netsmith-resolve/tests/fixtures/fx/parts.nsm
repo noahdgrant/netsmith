@@ -1,0 +1,295 @@
+//! Parts the proof lacks, for the solver's tests.
+//!
+//! `Led` reads the `led` catalog, whose rows are real parts with recorded sources. `Tps54202`
+//! is a real IC, ported from `std/parts/regulator.nsm` with the sources its doc comment cites.
+//! Every other part is invented, and so is every row of its order table.
+
+import proof::sources::Rail
+import proof::regulator::BuckIc
+import proof::passive::Capacitor
+import proof::bus::{I2c, I2cRole}
+import fx::bus::{Logic, Uart, UartRole}
+
+/// The colour of an LED's light.
+enum Color {
+    Red
+    Green
+    Blue
+    Yellow
+    White
+}
+
+/// An LED, picked from the `led` family catalog.
+part Led {
+    .kind ?= PartKind::Led
+    .designator ?= "D"
+    .label ?= "{.color}"
+
+    pins {
+        .anode    passive  "A"  "1"
+        .cathode  passive  "K"  "2"
+    }
+
+    .color: Color
+    .forward_voltage: Voltage                  // the row's least to most, at its test current
+    .max_forward_current: Current              // the most it carries continuously
+    .current: Current
+
+    dc diode(anode: .anode, cathode: .cathode, forward_voltage: .forward_voltage,
+             current: .current)
+    .current <= .max_forward_current
+
+    order (.mpn, .manufacturer, .color, .forward_voltage, .max_forward_current, .package)
+        from "led"
+}
+
+/// The TPS54202, Texas Instruments' 4.5 V to 28 V, 2 A synchronous buck converter at 500 kHz,
+/// in its 6-pin SOT-23 (DDC), ported from `std/parts/regulator.nsm`.
+///
+/// Datasheet: Texas Instruments, TPS54202 4.5-V to 28-V Input, 2-A Output, EMI Friendly
+/// Synchronous Step Down Converter, SLVSD26A (April 2016, revised January 2017), the file that
+/// LCSC links for C191884.
+///
+/// - Input 4.5 V to 28 V (Recommended Operating Conditions, p.4); absolute maximums of VIN
+///   30 V and of EN 7 V (Absolute Maximum Ratings, p.4).
+/// - `.vref` 0.581 V to 0.611 V and `.fsw` 390 kHz to 590 kHz (Electrical Characteristics,
+///   p.5); 2 A out (p.1).
+/// - `.min_inductance` 5.6 uH, the smallest of Table 2 (p.17); `.min_input_capacitance` 10 uF
+///   (Input Capacitor Selection, p.14); `.min_output_capacitance` 44 uF by default, Table 2's
+///   figure for 2.5 V to 12 V (p.17).
+/// - Efficiency 0.75 to 0.95, read off the curves of Figure 17 (p.18): the row's.
+/// - Pins (Pin Configuration and Functions, p.3): 1 GND, 2 SW, 3 VIN, 4 FB, 5 EN, 6 BOOT.
+///   "Float the EN pin to enable" (p.3). The 0.1 uF bootstrap capacitor from BOOT to SW "must
+///   be connected" (p.14), rated for the 7 V BOOT-SW may reach (p.4).
+part Tps54202 provides BuckIc {
+    .vref &= 0.581V..0.611V
+    .fsw &= 390kHz..590kHz
+    .min_input_voltage &= 4.5V
+    .max_input_voltage &= 28V
+    .max_output_current &= 2A
+    .min_inductance &= 5.6uH
+    .min_input_capacitance &= 10uF
+    .min_output_capacitance ?= 44uF
+
+    pins "SOT-23-6" {
+        .vin.neg  power    "GND"   "1"
+        .sw.pos   power    "SW"    "2"
+        .vin.pos  power    "VIN"   "3"   abs_max 30V from .vin.neg
+        .fb       input    "FB"    "4"
+        .en       input    "EN"    "5"   may_float abs_max 7V from .vin.neg
+        .boot     passive  "BOOT"  "6"   must_join
+    }
+
+    support {
+        .boost: Capacitor { .capacitance &= 100nF +/- 20% }
+        .boot ~> .boost ~> .sw.pos
+        .boost.max_voltage >= 7V
+    }
+
+    order (.mpn, .manufacturer, .package, .efficiency) {
+        "TPS54202DDCR" "Texas Instruments" "SOT-23-6" 0.75..0.95 source "JLCPCB and LCSC part records, read 2026-11-13: LCSC https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C191884 (model TPS54202DDCR, brand TI, package SOT-23-6); JLCPCB part page https://jlcpcb.com/partdetail/C191884 (TPS54202DDCR, SOT-23-6, Extended); datasheet: TI SLVSD26A (April 2016, revised January 2017), https://datasheet.lcsc.com/datasheet/pdf/d157217c6eb23490850aa6db6ab39179.pdf; efficiency: 0.75..0.95 is read off the curves of Figure 17 (p.18) of TI SLVSD26A (as data/jlcpcb/catalog/tps54202.csv)" lcsc "C191884" extended
+    }
+}
+
+/// A resistor with no order table, which a board gives its `.mpn`. Invented.
+part Zres {
+    .designator ?= "R"
+
+    pins {
+        .a  passive  "1"  "1"
+        .b  passive  "2"  "2"
+    }
+
+    .resistance: Resistance
+    .max_power: Power
+    .current: Current
+    .drop: Voltage
+
+    dc resistor(from: .a, to: .b, resistance: .resistance, current: .current, drop: .drop)
+    .drop * .current <= .max_power
+}
+
+/// A load that draws from its rail and has no DC statement: its pins' currents are its
+/// rail's. Invented.
+part Zload {
+    .vdd: Rail
+    .vdd.current &= 100mA..500mA
+
+    pins {
+        .vdd.pos  power  "VDD"  "1"
+        .vdd.neg  power  "GND"  "2"
+    }
+
+    order (.mpn, .package) {
+        "ZLOAD-1" "SOT-23"  source "invented for netsmith's solver tests"
+    }
+}
+
+/// A part with four GPIO pins in one pool. Invented.
+part Zfour {
+    .vdd: Rail
+
+    pins {
+        .vdd.pos  power          "VDD"  "1"
+        .vdd.neg  power          "GND"  "2"
+        .p0       bidirectional  "P0"   "3"   in App
+        .p1       bidirectional  "P1"   "4"   in App
+        .p2       bidirectional  "P2"   "5"   in App
+        .p3       bidirectional  "P3"   "6"   in App
+    }
+
+    offer .gpio: Pin bidirectional on App
+
+    order (.mpn, .package) {
+        "ZFOUR-1" "SOT-23-6"  source "invented for netsmith's solver tests"
+    }
+}
+
+/// A sensor with a pin table and no order table, so it has no `.mpn` (page 12). Invented.
+part Sensor {
+    .vdd: Rail
+
+    pins {
+        .vdd.pos  power  "VDD"  "1"
+        .vdd.neg  power  "GND"  "2"
+    }
+}
+
+/// Page 07b's `Zmcu`: a microcontroller whose serial unit is a UART or an I2C master, not
+/// both, cut down to what the solver's tests use. Invented.
+part Zmcu {
+    .vdd: Rail
+
+    pins "QFN-32" {
+        .vdd.pos  power          "VDD"    "1" "17"
+        .vdd.neg  power          "VSS"    "8" "33"
+        .p00      bidirectional  "P0.00"  "2"   in App
+        .p01      bidirectional  "P0.01"  "3"   in App
+        .p02      bidirectional  "P0.02"  "4"   in App, Analog "AIN0"
+        .p03      bidirectional  "P0.03"  "5"   in App, Analog "AIN1"
+        .p04      bidirectional  "P0.04"  "6"   in App
+        .p05      bidirectional  "P0.05"  "7"   in App
+    }
+
+    offer .gpio: Pin bidirectional on App
+    offer .adc: Pin input on Analog
+    offer .uart0: Uart { .role &= UartRole::Dte } on App
+    offer .twim0: I2c { .role &= I2cRole::Controller } on App
+    .twim0.levels.reference ~ .vdd
+
+    check count(o in {.uart0, .twim0}: used(o)) <= 1
+        else error "SERIAL0 runs as a UART or an I2C master, not both"
+
+    order (.mpn, .package) {
+        "ZMCU-QFN32" "QFN-32"  source "invented for netsmith's solver tests"
+    }
+}
+
+/// A USB socket that gives its bus voltage while a cable is in it (page 14's `UsbPower`).
+/// Invented.
+part UsbPower {
+    .designator ?= "J"
+    .vbus: Rail
+    .vbus.voltage &= 4.75V..5.25V
+    .on: Bool
+    .on ?= true
+
+    pins {
+        .vbus.pos  power  "VBUS"  "1"
+        .vbus.neg  power  "GND"   "5"
+    }
+
+    dc source(rail: .vbus, on: .on)
+
+    order (.mpn, .package) {
+        "ZUSB-1" "USB-MICRO-B"  source "invented for netsmith's solver tests"
+    }
+}
+
+/// A coin cell in its holder (page 14's `CoinCell`). Invented.
+part CoinCell {
+    .designator ?= "BT"
+    .rail: Rail
+    .rail.voltage &= 2.8V..3.2V
+
+    pins {
+        .rail.pos  power  "+"  "1"
+        .rail.neg  power  "-"  "2"
+    }
+
+    dc source(rail: .rail)
+
+    order (.mpn, .package) {
+        "ZCELL-2032" "CR2032-HOLDER"  source "invented for netsmith's solver tests"
+    }
+}
+
+/// A 3.3 V LDO whose body diode passes current from its output back to its input (page 14's
+/// `Ap2112`, cut down). Invented.
+part Zreg33 {
+    .designator ?= "U"
+    .vin: Rail
+    .vout: Rail
+    .vin.neg ~ .vout.neg
+    .dropout: Voltage
+    .quiescent_current: Current
+    .body_drop: Voltage
+    .vout.voltage &= 3.3V +/- 2%
+    .dropout &= ..400mV
+    .quiescent_current &= 55uA..80uA
+    .body_drop &= 0.4V..0.9V
+    .vin.voltage >= .vout.voltage + .dropout
+    -.vout.current <= 600mA
+
+    dc linear_regulator(input: .vin, output: .vout, quiescent: .quiescent_current,
+                        reverse_drop: .body_drop)
+
+    pins "SOT-23-5" {
+        .vin.pos   power  "IN"   "1"   abs_max 6.5V from .vin.neg
+        .vin.neg   power  "GND"  "2"
+        .vout.pos  power  "OUT"  "5"   abs_max 6.5V from .vin.neg
+    }
+
+    order (.mpn, .package) {
+        "ZREG-33" "SOT-23-5"  source "invented for netsmith's solver tests"
+    }
+}
+
+/// A Schottky diode, for a backup supply. Invented.
+part Zdiode {
+    .designator ?= "D"
+    .forward_voltage: Voltage
+    .current: Current
+    .forward_voltage &= 0.2V..0.45V
+
+    pins {
+        .anode    passive  "A"  "1"
+        .cathode  passive  "K"  "2"
+    }
+
+    dc diode(anode: .anode, cathode: .cathode, forward_voltage: .forward_voltage,
+             current: .current)
+
+    order (.mpn, .package) {
+        "ZSCHOTTKY-1" "SOD-323"  source "invented for netsmith's solver tests"
+    }
+}
+
+/// A supply monitor that reads its input through a divider on its `.det` pin (page 14's
+/// `SupplyMonitor`). Invented.
+part SupplyMonitor {
+    .vdd: Rail
+    .vdd.current &= 5uA..10uA
+    .det: Logic { .vil &= 0.4V; .vih &= 1.2V }
+    .det.reference ~ .vdd
+
+    pins {
+        .vdd.pos   power  "VDD"  "1"
+        .vdd.neg   power  "GND"  "2"
+        .det.line  input  "DET"  "3"
+    }
+
+    order (.mpn, .package) {
+        "ZMON-1" "SOT-23"  source "invented for netsmith's solver tests"
+    }
+}
