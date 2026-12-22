@@ -25,8 +25,8 @@
 //! - **`used(.o)`** is whether the offer is used ([`offers::used`]).
 //! - **`voltage`, `up_at` and `time_at`** are `Voltage`, `UpAt` and `TimeAt` over the nets.
 //!
-//! What reads the nets (every question but `board`) waits, with no key, until they are built:
-//! the flow asks while the tree grows, before there are nets.
+//! What reads the nets (every question but `board`) waits, with no key, until they are built
+//! (`Cx::nets_built`): the flow asks while the tree grows, before there are nets.
 //!
 //! Rules: two members found by `board(T)` (open question 13; wording awaiting the owner's
 //! review). The flow resolves places every round, so a fault is reported once however often
@@ -71,7 +71,7 @@ pub(crate) fn answer(
 ) -> Answer {
     let got = match question {
         Question::Board => board_member(cx, env, args),
-        _ if !nets_built(&cx.board) => Err(Answer::Pending(Vec::new())),
+        _ if !cx.nets_built => Err(Answer::Pending(Vec::new())),
         Question::Connected => connected(cx, oracle, env, args),
         Question::Voltage => (|| {
             let a = net_arg(cx, oracle, env, args.first())?;
@@ -101,11 +101,6 @@ pub(crate) fn answer(
 
 /// An answer, or what the question gives at once when an argument stops it.
 type Got<T> = Result<T, Answer>;
-
-/// Whether `nets::build` has run: until then every pin is alone on a net with no name.
-fn nets_built(board: &Board) -> bool {
-    !board.nets.is_empty() && board.nets.iter().all(|n| !n.name.text().is_empty())
-}
 
 // ---------------------------------------------------------------------------------------------
 // Arguments

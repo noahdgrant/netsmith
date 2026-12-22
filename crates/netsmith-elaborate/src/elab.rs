@@ -40,6 +40,9 @@ pub(crate) struct Cx<'p> {
     pub read: ChoicesRead,
     pub layouts: Layouts,
     pub work: Work,
+    /// Whether `nets::build` has run: until then every pin is alone on a net of its own, and
+    /// the questions that read the nets wait.
+    pub nets_built: bool,
 }
 
 impl<'p> Cx<'p> {
@@ -63,6 +66,7 @@ impl<'p> Cx<'p> {
             read: ChoicesRead::default(),
             layouts,
             work,
+            nets_built: false,
         }
     }
 

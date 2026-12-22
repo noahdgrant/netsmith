@@ -342,3 +342,23 @@ fn connected_waits_for_a_line_and_the_time_nodes() {
         "{supply:?}"
     );
 }
+
+/// The questions over nets are answered once the nets are built, whatever the nets are
+/// called: a net named with the empty text is still a net.
+#[test]
+fn questions_wait_for_the_nets_not_for_their_names() {
+    let src = r#"import proof::sources::Rail
+import proof::passive::Resistor
+
+board Unnamed {
+    .supply: Rail { .voltage &= 3.3V; .pos.net &= "" }
+    .r: Resistor
+    .supply.pos ~ .r.a
+    .r.b ~ .supply.neg
+    .on: Bool
+    .on == connected(.r.a, .supply.pos)
+}
+"#;
+    let (checked, done) = board_with(src, "Unnamed", &Choices::none());
+    assert_eq!(relations(&checked, &done, ".", ".on =="), [".on true"]);
+}

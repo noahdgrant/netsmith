@@ -104,6 +104,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
         .collect();
     classes::merge(&mut cx.board, &named);
     names(cx, stmts, oracle);
+    cx.nets_built = true;
 }
 
 /// Whether a statement holds on this board before the solve: it is in no case, and every arm
