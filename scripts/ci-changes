@@ -141,7 +141,8 @@ KICAD_TOKENS='KicadCli|kicad-cli|KICAD_CLI|\.envs?\(|(set_var|env::var)\("(NETSM
 
 rust=false kicad=false recipes=false no_kicad=false locks=false designs=false desktop=false kicad_lookup=false
 # The crates the change touches, for `crates=`; `wide` once a path outside the crates turns `rust` on
-# and names no crate. `mapped` is the crates a path outside crates/ names (worked out for each path).
+# and names no crate. `mapped` is the crates a path outside crates/ names, and `also` the crates a
+# path inside one names beside its own (both worked out for each path).
 crates="" wide=false mapped=""
 all() { rust=true kicad=true recipes=true no_kicad=true locks=true designs=true; }
 # What CI does and what every build reads: the jobs of `all` and the desktop shell's.
@@ -232,7 +233,7 @@ while IFS= read -r path; do
     case "$path" in */*) ;; *.md) continue ;; esac
     # `rust`, `locks` and `designs` are worked out for this path alone, then added to what the
     # others gave.
-    rust_before="$rust" rust=false locks_before="$locks" locks=false mapped=""
+    rust_before="$rust" rust=false locks_before="$locks" locks=false mapped="" also=""
     designs_before="$designs" designs=false desktop_before="$desktop" desktop=false
     case "$path" in
         # The editor's browser recipes (scripts/editor-verify-js): the `recipes` job drives them
@@ -289,6 +290,11 @@ while IFS= read -r path; do
         crates/netsmith-editor/* | crates/netsmith-view/* | crates/netsmith-3d/* | crates/netsmith-draw/*) rust=true recipes=true no_kicad=true ;;
         # The test helpers: never linked into the binary, and every test builds with them.
         crates/netsmith-testkit/*) rust=true kicad=true ;;
+        # What the pipeline's reset road reads when it runs (#1781, `netsmith_pipeline::reset`): the
+        # stages' fixtures and the proof's catalogs as its std, and netsmith-realize's ports with
+        # their locks and design files, which the `designs` job builds on that road.
+        crates/netsmith-realize/tests/fixtures/* | crates/netsmith-resolve/tests/fixtures/* | crates/netsmith-elaborate/tests/fixtures/* | crates/netsmith-semantics/tests/fixtures/proof/catalogs/*)
+            rust=true designs=true also="netsmith-pipeline" ;;
         crates/*/tests/*) rust=true ;;
         crates/*) rust=true no_kicad=true locks=true designs=true ;;
         Cargo.toml | Cargo.lock | rust-toolchain* | .cargo/*) everything ;;
@@ -317,7 +323,9 @@ while IFS= read -r path; do
     if [ "$rust" = true ]; then
         case "$path" in
             crates/*/*) crate="${path#crates/}"; crate="${crate%%/*}"
-                case " $crates " in *" $crate "*) ;; *) crates="${crates:+$crates }$crate" ;; esac ;;
+                for crate in $crate $also; do
+                    case " $crates " in *" $crate "*) ;; *) crates="${crates:+$crates }$crate" ;; esac
+                done ;;
             *) if [ -z "$mapped" ]; then
                    wide=true
                else

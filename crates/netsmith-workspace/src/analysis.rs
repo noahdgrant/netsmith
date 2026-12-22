@@ -198,7 +198,9 @@ impl Snapshot {
     fn module_uses(&self) -> Option<Vec<ModuleUse>> {
         let mut uses: Vec<ModuleUse> = Vec::new();
         for (board, _) in &self.boards {
-            let trace = &board.built.trace;
+            let Some(trace) = board.built.trace.old() else {
+                continue;
+            };
             let label = board.built.label();
             for (_, inst) in trace.model.instances() {
                 if inst.kind != InstKind::Module {
@@ -947,8 +949,46 @@ impl Workspace {
 
     fn detail_of(data: &BoardData, pins: Option<&Arc<PinsOutcome>>) -> BoardDetail {
         let built = &data.built;
-        let trace = &built.trace;
-        let parts = built
+        let parts = match &built.trace {
+            netsmith_pipeline::Trace::Old(trace) => Self::parts_of(built, trace, pins),
+            netsmith_pipeline::Trace::Reset(trace) => Self::reset_parts_of(built, trace),
+        };
+        Self::detail_with(data, parts)
+    }
+
+    /// The parts of a board the reset road built (#1781): where each is declared, and nothing
+    /// of the old road's solved values or pin requests.
+    fn reset_parts_of(built: &Built, trace: &netsmith_pipeline::ResetTrace) -> Vec<PartInfo> {
+        built
+            .design
+            .parts
+            .iter()
+            .zip(&built.sourcing)
+            .enumerate()
+            .map(|(i, (part, source))| PartInfo {
+                refdes: part.refdes.clone(),
+                kind: part.kind.clone(),
+                value: part.value.clone(),
+                package: part.package.clone(),
+                path: part.path.clone(),
+                sku: source.sku.clone(),
+                assembled: source.assembled(),
+                decl: trace.declared(i).map(api_location),
+                scopes: Vec::new(),
+                solved: None,
+                pin_requests: None,
+                package_from: None,
+            })
+            .collect()
+    }
+
+    /// The parts of a board the old road built.
+    fn parts_of(
+        built: &Built,
+        trace: &netsmith_pipeline::OldTrace,
+        pins: Option<&Arc<PinsOutcome>>,
+    ) -> Vec<PartInfo> {
+        built
             .design
             .parts
             .iter()
@@ -992,7 +1032,12 @@ impl Workspace {
                     package_from: value_from(model, &trace.sources, inst, "package"),
                 }
             })
-            .collect();
+            .collect()
+    }
+
+    /// The detail of a board, with its parts.
+    fn detail_with(data: &BoardData, parts: Vec<PartInfo>) -> BoardDetail {
+        let built = &data.built;
         let by_refdes: HashMap<&str, &netsmith_core::Part> = built
             .design
             .parts
@@ -1069,17 +1114,20 @@ pub(super) use netsmith_pipeline::power::api_location;
 /// warning, because the design has a hole; a relation not evaluated and a balance that is
 /// incomplete are notes, which say what the solver left alone and are mostly expected.
 fn note_problem(built: &Built, note: &str, cause: Cause, from_design: bool) -> Problem {
-    let model = &built.trace.model;
+    let trace = built.trace.old();
     // A line of the board's `defaults` that reaches nothing is at that line (issue #625).
-    let line = model
-        .default_notes
-        .iter()
-        .find(|n| n.message == note)
-        .map(|n| api_location(locate(&built.trace.sources, n.source, n.span)));
+    let line = trace.and_then(|t| {
+        t.model
+            .default_notes
+            .iter()
+            .find(|n| n.message == note)
+            .map(|n| api_location(locate(&t.sources, n.source, n.span)))
+    });
     let at = line.or_else(|| {
-        note_path_at(model, note).map(|inst| {
-            let (src, span) = model.instance(inst).at();
-            api_location(locate(&built.trace.sources, src, span))
+        let t = trace?;
+        note_path_at(&t.model, note).map(|inst| {
+            let (src, span) = t.model.instance(inst).at();
+            api_location(locate(&t.sources, src, span))
         })
     });
     let severity = if note.contains(": not chosen") {
@@ -1100,8 +1148,8 @@ fn note_problem(built: &Built, note: &str, cause: Cause, from_design: bool) -> P
             ProblemStage::Solve
         }),
         board: Some(built.label()),
-        path: note_path_at(model, note)
-            .map(|inst| model.path_of(inst))
+        path: trace
+            .and_then(|t| note_path_at(&t.model, note).map(|inst| t.model.path_of(inst)))
             .filter(|p| !p.is_empty()),
         cause,
     }
@@ -1154,10 +1202,10 @@ fn model_problem(label: &str, severity: Severity, message: &str) -> Problem {
 /// A finding against a guideline (ADR 0036) is a warning, at the rail or part that carries
 /// the current. With `guidelines = "error"` the build fails and it is an error instead.
 fn guideline_problem(built: &Built, guideline: &netsmith_design::guidelines::Guideline) -> Problem {
-    let model = &built.trace.model;
-    let at = guideline.at.map(|inst| {
-        let (src, span) = model.instance(inst).at();
-        api_location(locate(&built.trace.sources, src, span))
+    let trace = built.trace.old();
+    let at = guideline.at.zip(trace).map(|(inst, t)| {
+        let (src, span) = t.model.instance(inst).at();
+        api_location(locate(&t.sources, src, span))
     });
     let message = format!(
         "{}: {} guideline: {}",
@@ -1174,7 +1222,8 @@ fn guideline_problem(built: &Built, guideline: &netsmith_design::guidelines::Gui
         board: Some(built.label()),
         path: guideline
             .at
-            .map(|inst| model.path_of(inst))
+            .zip(trace)
+            .map(|(inst, t)| t.model.path_of(inst))
             .filter(|p| !p.is_empty()),
         cause: None,
     }

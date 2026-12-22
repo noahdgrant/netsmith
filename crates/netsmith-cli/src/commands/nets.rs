@@ -144,8 +144,11 @@ pub fn run(args: Args) -> ExitCode {
                     let measure = |board: &netsmith_pcb::Board| {
                         let fail = |e: String| format!("error: {label}: {e}\n");
                         let table = netsmith_fabricate::net_table::of_board(board).map_err(fail)?;
-                        let drops =
-                            netsmith_fabricate::track_drop::drops_of(board, &built.trace.model);
+                        let drops = built
+                            .trace
+                            .old()
+                            .map(|t| netsmith_fabricate::track_drop::drops_of(board, &t.model))
+                            .unwrap_or_default();
                         let constraints = netsmith_pipeline::constraints::of_design(
                             &built.design,
                             placed.catalogs.constraints_warn(),

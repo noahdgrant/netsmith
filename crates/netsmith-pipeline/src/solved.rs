@@ -58,12 +58,21 @@ pub fn to_json(boards: Vec<Value>) -> String {
     text
 }
 
-/// One board of a solved file: its name and its members.
+/// One board of a solved file: its name and its members. A board the reset road built has
+/// no old model: its members and picks are empty.
 pub fn to_value(built: &Built) -> Value {
+    let Some(trace) = built.trace.old() else {
+        return json!({
+            "board": built.label(),
+            "members": [],
+            "picks": [],
+            "pin_budgets": [],
+        });
+    };
     json!({
         "board": built.label(),
-        "members": members(&built.trace.model),
-        "picks": picks(&built.picks, &built.trace.model, &built.trace.sources),
+        "members": members(&trace.model),
+        "picks": picks(&built.picks, &trace.model, &trace.sources),
         "pin_budgets": serde_json::to_value(crate::pin_budget::of(built))
             .expect("a pin budget always serialises to JSON"),
     })

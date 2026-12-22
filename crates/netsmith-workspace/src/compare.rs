@@ -787,15 +787,21 @@ fn board_digest(
     catalogs: Option<&Catalogs>,
 ) -> BoardDigest {
     let built = &data.built;
-    let trace = &built.trace;
-    let model = &trace.model;
     let sourcing = match catalogs {
         Some(catalogs) => resolve_generics(&built.sourcing, catalogs).0,
         None => built.sourcing.clone(),
     };
-    let at = |inst| {
-        let (src, span) = model.instance(inst).at();
+    let at = |trace: &netsmith_pipeline::OldTrace, inst| {
+        let (src, span) = trace.model.instance(inst).at();
         api_location(locate(&trace.sources, src, span))
+    };
+    // Where the `i`th part is declared, on either road.
+    let declared = |i: usize| match &built.trace {
+        netsmith_pipeline::Trace::Old(trace) => {
+            let inst = *trace.origins.get(i)?;
+            trace.model.instance(inst).declared.map(|_| at(trace, inst))
+        }
+        netsmith_pipeline::Trace::Reset(trace) => trace.declared(i).map(api_location),
     };
     let mut path_of: HashMap<&str, &str> = HashMap::new();
     let mut pins_of: HashMap<&str, Vec<(String, String)>> = HashMap::new();
@@ -808,7 +814,7 @@ fn board_digest(
         }
     }
     let mut parts = Vec::new();
-    for ((part, source), &inst) in built.design.parts.iter().zip(&sourcing).zip(&trace.origins) {
+    for (i, (part, source)) in built.design.parts.iter().zip(&sourcing).enumerate() {
         path_of.insert(part.refdes.as_str(), part.path.as_str());
         parts.push(PartDigest {
             path: part.path.clone(),
@@ -819,7 +825,7 @@ fn board_digest(
             sku: source.sku.clone(),
             mpn: source.mpn.clone(),
             assembly: source.assembly.word().to_string(),
-            at: model.instance(inst).declared.map(|_| at(inst)),
+            at: declared(i),
             pins: pins_of.remove(part.refdes.as_str()).unwrap_or_default(),
         });
     }
@@ -846,29 +852,33 @@ fn board_digest(
         .collect();
     let mut modules = Vec::new();
     let mut interfaces = Vec::new();
-    for (id, inst) in model.instances() {
-        if id == model.root {
-            continue;
-        }
-        let digest = || InstanceDigest {
-            path: model.path_of(id),
-            type_name: inst.type_name.clone(),
-            at: inst.declared.map(|_| at(id)),
-        };
-        match inst.kind {
-            netsmith_check::InstKind::Module => modules.push(digest()),
-            // The ports of the board and of its modules; what is inside a part is the part's.
-            netsmith_check::InstKind::Interface
-                if inst.parent.is_some_and(|p| {
-                    matches!(
-                        model.instance(p).kind,
-                        netsmith_check::InstKind::Board | netsmith_check::InstKind::Module
-                    )
-                }) =>
-            {
-                interfaces.push(digest());
+    // The reset road (#1781) lists no modules or interfaces here yet.
+    if let Some(trace) = built.trace.old() {
+        let model = &trace.model;
+        for (id, inst) in model.instances() {
+            if id == model.root {
+                continue;
             }
-            _ => {}
+            let digest = || InstanceDigest {
+                path: model.path_of(id),
+                type_name: inst.type_name.clone(),
+                at: inst.declared.map(|_| at(trace, id)),
+            };
+            match inst.kind {
+                netsmith_check::InstKind::Module => modules.push(digest()),
+                // The ports of the board and of its modules; what is inside a part is the part's.
+                netsmith_check::InstKind::Interface
+                    if inst.parent.is_some_and(|p| {
+                        matches!(
+                            model.instance(p).kind,
+                            netsmith_check::InstKind::Board | netsmith_check::InstKind::Module
+                        )
+                    }) =>
+                {
+                    interfaces.push(digest());
+                }
+                _ => {}
+            }
         }
     }
     let rails: Vec<PowerNode> = tree.map(|t| t.nodes).unwrap_or_default();

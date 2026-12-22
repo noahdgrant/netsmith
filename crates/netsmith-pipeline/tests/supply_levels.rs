@@ -88,7 +88,7 @@ fn a_receiver_in_rows_builds_with_the_level_of_its_row() {
         None,
     )
     .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)));
-    let model = &outcome.boards[0].trace.model;
+    let model = &outcome.boards[0].trace.old().expect("the old road").model;
     let Some(Member::Field(f)) = model.lookup("rx.a.vih") else {
         panic!("no level");
     };

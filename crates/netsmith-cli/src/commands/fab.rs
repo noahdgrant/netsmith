@@ -168,6 +168,10 @@ pub struct Args {
     /// Print the result of each board and the findings, not the stages.
     #[arg(long)]
     pub quiet: bool,
+    /// Build through the reset language's stages (#1781), with the lock `board build --reset`
+    /// wrote: a tool setting that goes with the old road, so it is hidden.
+    #[arg(long, hide = true)]
+    pub reset: bool,
     #[command(flatten)]
     pub placing: common::Placing,
     #[command(flatten)]
@@ -193,6 +197,12 @@ impl Args {
 /// Makes the fab package of each board.
 pub fn run(args: Args) -> ExitCode {
     let format: Format = args.output.format.into();
+    if args.reset {
+        netsmith_pipeline::reset::choose(netsmith_pipeline::reset::Settings {
+            locked: args.locked,
+            ..Default::default()
+        });
+    }
     if let Some(code) = sync_pins(args.file.as_deref(), args.locked) {
         return code;
     }
@@ -396,7 +406,7 @@ fn run_fab(
         Some(s) => s.0.as_path(),
         None => out.unwrap_or(&target.fab_out),
     };
-    let libraries = match timings::stage("libraries", "", || libraries(&target)) {
+    let mut libraries = match timings::stage("libraries", "", || libraries(&target)) {
         Ok(l) => l,
         Err(code) => return code,
     };
@@ -478,18 +488,42 @@ fn run_fab(
                 return ExitCode::from(2);
             }
         };
-        let (held, using) = match netsmith_pipeline::pick_lock::open(
-            &source.path,
-            &catalogs,
-            locked,
-            target.locks(source),
-        ) {
-            Ok(opened) => opened,
-            Err(e) => {
-                eprintln!("{e}");
-                return ExitCode::from(2);
+        // The reset road reads its own lock beside the source, and `fab` writes none (#1781).
+        let reset = netsmith_pipeline::reset::chosen().is_some();
+        let (held, using) = if reset {
+            (None, None)
+        } else {
+            match netsmith_pipeline::pick_lock::open(
+                &source.path,
+                &catalogs,
+                locked,
+                target.locks(source),
+            ) {
+                Ok((held, using)) => (held, Some(using)),
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::from(2);
+                }
             }
         };
+        // The reset road's parts are drawn from the package table (#1781): its boards are built
+        // once with no KiCad library to know which rows the mapping needs. A build that fails
+        // fails again in `fab`, which says why.
+        if reset
+            && let Ok(outcome) =
+                netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
+        {
+            match netsmith_pipeline::reset::add_packages(
+                &libraries.mapping,
+                outcome.boards.iter().map(|b| &b.design),
+            ) {
+                Ok(mapping) => libraries.mapping = mapping,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::from(2);
+                }
+            }
+        }
         let options = FabOptions {
             layout: Some(netsmith_fabricate::layout::layout_path(&source.path)),
             schematic: Some(schematic_inputs(&target, &source.path)),
@@ -497,7 +531,7 @@ fn run_fab(
                 .project
                 .as_ref()
                 .and_then(|p| p.manifest.revision.clone()),
-            lock: Some(using),
+            lock: using,
             pin_map_source: Some(source.stable_name(target.project.as_ref())),
             // `--all-refusals` moves no pin (issue #1707).
             pins: (!all_refusals).then(|| netsmith_fabricate::fab::PinsUse {
@@ -1135,6 +1169,7 @@ mod tests {
                 offline: false,
                 portable: false,
                 quiet: false,
+                reset: false,
                 placing: crate::commands::common::Placing {
                     place_seeds: None,
                     place_budget: None,

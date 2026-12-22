@@ -253,7 +253,7 @@ fn a_guideline_finding_of_the_board_with_an_alternate_fitted_is_named_under_it()
         finding.starts_with("with `alternate .r: Capacitor` (main.nsm:8) fitted in the place of `r`: `r` (Capacitor) was chosen with nothing limiting"),
         "{finding}"
     );
-    let r = board.trace.model.inst_at("r");
+    let r = board.trace.old().expect("the old road").model.inst_at("r");
     assert!(
         board
             .guidelines
