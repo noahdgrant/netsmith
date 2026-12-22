@@ -8,7 +8,8 @@
 //!   analysis asked over the box; in a case the case's, and a pin on a net that is off in the
 //!   case is not judged there. A voltage the analysis does not give is not judged.
 //! - It fails when the voltage can pass the limit: above the maximum or below the minimum,
-//!   the widening recorded when only the outer bound passes it (01 4.1).
+//!   the widening recorded when only the outer bound passes it (01 4.1). A ranged limit is
+//!   judged at its strict end: the low end of a maximum, the high end of a minimum.
 //!
 //! Its message awaits the owner's review ([`LIMIT`]): ``.u.vin.pos can reach 6.6V from
 //! .u.vin.neg, above its absolute maximum of 6V``.
@@ -130,9 +131,10 @@ fn limits(program: &Program, board: &Board, pins: &Pins) -> Vec<Limit> {
             from_pin,
             net: board.pin(named).net,
             part,
-            // `abs_max 6V`: the most the pin takes is the limit's high end.
-            min: abs_min.as_ref().and_then(|r| r.lo.or(r.hi)),
-            max: abs_max.as_ref().and_then(|r| r.hi.or(r.lo)),
+            // A ranged limit is judged at its strict end (the owner's decision of
+            // 2026-12-22): `abs_max 5.5V..6V` at 5.5V, `abs_min -0.5V..-0.3V` at -0.3V.
+            min: abs_min.as_ref().and_then(|r| r.hi.or(r.lo)),
+            max: abs_max.as_ref().and_then(|r| r.lo.or(r.hi)),
             min_at: r.abs_min_at.unwrap_or(r.at),
             max_at: r.abs_max_at.unwrap_or(r.at),
         });

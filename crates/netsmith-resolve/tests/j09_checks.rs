@@ -505,6 +505,62 @@ fn an_absolute_maximum_the_operating_point_passes_is_an_error() {
     assert_eq!(said(&diagnostics), vec![]);
 }
 
+/// A part whose absolute limits are ranges. Invented.
+const RANGED: &str = r#"
+import proof::sources::Rail
+
+part Zranged {
+    .temp_min &= -40degC
+    .temp_max &= 85degC
+    .vdd: Rail
+    pins {
+        .vdd.pos  power  "VDD"  "1"  abs_max 5.5V..6V abs_min -0.5V..-0.3V from .vdd.neg
+        .vdd.neg  power  "GND"  "2"
+    }
+    order (.mpn) {
+        "ZRANGED-1"  source "invented for netsmith's solver tests"
+    }
+}
+
+board R {
+    .s: Rail { .voltage &= 3.3V }
+    .c: Zranged
+    .s ~ .c.vdd
+}
+"#;
+
+#[test]
+fn a_ranged_absolute_limit_is_judged_at_its_strict_end() {
+    // The owner's decision of 2026-12-22: the low end of a maximum, the high end of a minimum.
+    let (checked, done) = inline(RANGED, "R");
+    let b = &done.board;
+    let (pos, neg) = (net(&checked, b, ".c.vdd.pos"), net(&checked, b, ".c.vdd.neg"));
+    let mut base = DcResult::default();
+    base.voltages.insert((pos, neg), volts(5.8, 5.8));
+    let (_, diagnostics) = judge(&checked, &done, WarningLevel::Report, &base, &[]);
+    assert_eq!(
+        said(&diagnostics),
+        vec![(
+            s(".c.vdd.pos can reach 5.8V from .c.vdd.neg, above its absolute maximum of 5.5V"),
+            Severity::Error,
+            LIMIT
+        )]
+    );
+    base.voltages.insert((pos, neg), volts(-0.4, -0.4));
+    let (_, diagnostics) = judge(&checked, &done, WarningLevel::Report, &base, &[]);
+    assert_eq!(
+        said(&diagnostics),
+        vec![(
+            s(".c.vdd.pos can fall to -400mV from .c.vdd.neg, below its absolute minimum of -300mV"),
+            Severity::Error,
+            LIMIT
+        )]
+    );
+    base.voltages.insert((pos, neg), volts(-0.3, 5.5));
+    let (_, diagnostics) = judge(&checked, &done, WarningLevel::Report, &base, &[]);
+    assert_eq!(said(&diagnostics), vec![]);
+}
+
 #[test]
 fn a_label_renders_its_row() {
     let (checked, done) = resolve_with(SRC, "Caps");
