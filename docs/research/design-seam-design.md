@@ -98,7 +98,7 @@ In the table, **R** is `Resolved`, **E** is `R.elaborated.board`, **P** is the c
 |---|---|
 | `net_widths` | IPC-2221 widths of the nets with a known current (4.7); waits for the stated widths (a rail's `.min_track` is std's) |
 | `net_clearances` | Waits (a rail's `.min_clearance`, layout spec) |
-| `rail_nets` | Both nets of every held pair of the DC analysis (4.5, open question 10) |
+| `rail_nets` | Both nets of every pair the board holds at a voltage, a buck's output past its inductor included (4.5, open question 10) |
 | `impedance_targets`, `pairs`, `length_groups`, `track_paths`, `corner` | Wait (std interfaces of layout intent) |
 | `net_currents`, `pin_currents` | `R.dc.pin_currents` and the process (4.7) |
 | `branch_currents` | The pins whose `.current` the source narrows (a stated draw), sized as the old path sizes them (4.7) |
@@ -262,9 +262,10 @@ C0 moves `natural_path_order`, `split_designator`, `held_designators` and the nu
 
 This matches the old answers for `linear_regulator`: `vin.pos` takes, `vout.pos` gives, `vin.neg` is `None`.
 
-**Rail nets.** `rail_nets` are both nets of every held pair in `R.dc.held`:
-- the rail operands of sources and regulators;
-- the board rails held from outside (resolve open question 5).
+**Rail nets.** `rail_nets` are both nets of every pair the board holds at a voltage:
+- a held pair in `R.dc.held`: a source's `rail`, a regulator's `output`, or a board rail held from outside (resolve open question 5);
+- a pair whose voltage an alias makes one value with a held pair's (`R.dc.held_alike`);
+- except a switching regulator's `output` when another pair has its value: that output is the switch node, and the other pair, past the inductor, is the rail.
 
 They are sorted and deduplicated. A rail that is joined to passive parts alone, and that nothing holds, is not one. The old field's doc says the same.
 

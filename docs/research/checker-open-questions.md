@@ -274,3 +274,14 @@ The packages added these readings:
 - **The stage judges nothing.** The environment and soldering rules become std checks.
 - **Footprints:** the KiCad exporter maps `(PartKind, package)` to a footprint, then the package alone. `kicad.toml` is deleted with the old path.
 - **Choosing the new path:** for now the pipeline takes it behind a hidden `--reset` flag or `NETSMITH_RESET=1`.
+
+Taken while building the seam:
+- **A rail net is a pair the board holds at a voltage.** That is a held pair, or a pair an alias makes one value with a held pair. A switching regulator's `output` is left out when another pair has its value, because that output is the switch node. So a buck's rails are GND, VIN and 3V3, as the old path listed them.
+- **Passive labels print their nominal value** (`{nominal(.resistance)}`, so `68kohm` rather than `67.32kohm..68.68kohm`), as a schematic does.
+- **Footprints:** the lookup is by definition name and package first, then by kind and package, then by package alone. Headers name their arrangement as KiCad's footprints do (`PinHeader_1x04_P2.54mm`).
+- **Pins and currents:**
+  - A pin is listed with its own current only when it carries less than its net.
+  - A net where current enters from outside lists no pin currents.
+  - Every bound used is the outer one.
+- **Settled values:** a guarded narrowing settles as either, because evaluating its guard needs the solver's graph.
+- **Pin groups:** a pin in a pin group's tail is not reached yet, so it is left out of the part.
