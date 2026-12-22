@@ -96,8 +96,8 @@ pub(crate) fn lower_accept(lw: &mut Lower<'_>, stmt: &ast::Accept, out: &mut Vec
         let kind = lw.cx.program.def(def).kind;
         if !matches!(kind, DefKind::Board | DefKind::Module) {
             let message = format!(
-                "accept is a statement of a board or a module, and this is a {}; accept the finding where the {} is used",
-                kind.word(),
+                "accept is a statement of a board or a module, and this is {}; accept the finding where the {} is used",
+                display::kind_words(kind),
                 kind.word()
             );
             lw.cx.report(Diagnostic::error(ACCEPT_PLACE, at, message));

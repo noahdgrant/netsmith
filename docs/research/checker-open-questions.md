@@ -72,3 +72,13 @@ No example is left awaiting the owner: each block that is not clean is a snippet
 
 - **A part with pin tables per package and no order codes.** 07 4.2.2 says the order codes give `.package`, so `07-package-unset` fires on a part with no `order` (07b's `Zmcu` had none; it now has one row). Page 12 lets a part with no order code state `.mpn` itself. May it state `.package &= "QFN-32"` itself too?
 - **An offer in a module.** It is reported as a pool no row names (`07b-pool`), as no rule says only a part offers. Should it be `only a part offers pins`, like `07-pins-outside-part`?
+
+### From the second review's fixes
+
+- **Joining two whole boards:** a system's `.a ~ .b` is allowed when every pair it makes is a port pair. The stricter reading of 06 4.7.2 refuses any join of whole boards.
+- **Generics that provide generics:** 06 4.4.1 lists only part, module and interface as providers. But 06 §3 and 4.6.1 need `.process: TwoLayer`, a generic, to provide `Process`. Generics may provide; boards and systems may not.
+- **A generic holding a generic:** a generic may hold a generic member that has only values (a process). One with pins is refused.
+- **A provider's pin row with no limit,** where the generic gives one, is refused (07 4.1.6, "meet or tighten", read literally). An earlier package read it as keeping the generic's limit.
+- **One check name from two generics:** a part that provides two generics, each with a check named `margin`, is not reported.
+- **Open-end messages:** an open end in a curve point names the point (`01-open-end`), since there is no member to name.
+- **Unknown DC elements:** only the parser reports them now, and its message has no "did you mean". The suggestion should move into the parser.
