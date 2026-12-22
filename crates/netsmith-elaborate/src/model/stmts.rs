@@ -68,8 +68,10 @@ pub enum IExpr {
     Const(Value),
     Slot(SlotId),
     Count(CountId),
-    /// An optional member that is not given (an IC with no `.en`). As a term of an `Agg`, a
-    /// term left out (a `where` that is false).
+    /// An optional member that is not given (an IC with no `.en`), or a member declared only
+    /// in arms decided not taken. As a term of an `Agg`, a term left out (a `where` that is
+    /// false). Never a member that is not decided yet: one whose arm waits for a choice is
+    /// `Pending`, one whose arm the solver decides is `Unknown`.
     Absent,
     /// A pin as a value: the right side of a line's `.pin &= .u.pa5` (07b 7.2).
     Pin(PinId),
@@ -192,6 +194,9 @@ pub enum Operand {
     Value(SlotId),
     /// An optional operand that is not given.
     Absent,
+    /// An optional pin of an open generic (the contract view): a provider may lack it, so
+    /// whether it is given waits for these choices.
+    Pending(Vec<ChoiceKey>),
 }
 
 /// What can be ordered for a part instance or a group (07 4.3; 08).

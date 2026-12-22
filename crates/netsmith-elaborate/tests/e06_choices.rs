@@ -321,3 +321,66 @@ board T {
         assert_eq!((ic.kind, ic.def), (InstKind::Part, zbuck), "{path}");
     }
 }
+
+/// In the contract view, an optional pin of the open generic may be missing from the
+/// provider, and a member in an arm that waits for a choice may be there or not: both wait
+/// for the choice, neither is "not given" (findings 20 and 21).
+#[test]
+fn what_a_provider_may_lack_or_an_open_arm_may_declare_is_pending() {
+    let src = "\
+import proof::sources::Rail
+import proof::regulator::BuckIc
+import src::ldo::Enable
+
+generic G {
+    .mode: Enable
+    .mode ?= Enable::Tied
+    match .mode {
+        Enable::Tied => { }
+        Enable::External => { .x: Voltage }
+    }
+}
+
+part P provides G {
+    .mode &= Enable::External
+    .x &= 1V
+    order (.mpn) {
+        \"P1\"  source \"invented for netsmith's elaboration tests\"
+    }
+}
+
+board T {
+    .in: Rail
+    .ic: BuckIc
+    .in ~ .ic.vin
+    check given(.ic.en) else warning \"no enable\"
+    .w: G
+    .y: Voltage
+    .y >= .w.x
+}
+";
+    let (checked, done) = board_with(src, "T", &Choices::none());
+    let printed = print::board(&checked.program, &done.board);
+    let find = |start: &str| -> String {
+        printed
+            .lines()
+            .map(str::trim)
+            .find(|l| l.starts_with(start))
+            .unwrap_or_else(|| panic!("no {start} in {printed}"))
+            .to_string()
+    };
+    assert!(
+        find("(check .").contains("(pending ic/Provider)"),
+        "{}",
+        find("(check .")
+    );
+    assert!(
+        find("(dc .ic ").contains("(enable (pending ic/Provider))"),
+        "{}",
+        find("(dc .ic ")
+    );
+    assert!(
+        printed.contains("(relation @0 . (>= .y (pending w/Provider)))"),
+        "{printed}"
+    );
+}

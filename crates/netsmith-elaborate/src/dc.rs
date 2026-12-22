@@ -6,8 +6,9 @@
 //!   member (a contract) has its generic's, as the rest of the board sees it (design 1.3).
 //! - An operand that names a pin is `Pin`; a rail is `Rail` with its two pins in the order
 //!   its interface declares them (checker open question 4); a value is `Value`; an optional
-//!   member the instance does not have (`Zbuck2`'s `.en`) is `Absent`. An optional operand
-//!   the statement does not write is left out of `operands`.
+//!   member the instance does not have (`Zbuck2`'s `.en`) is `Absent`, and one of an open
+//!   generic, which a provider may lack, is `Pending` with the provider's key. An optional
+//!   operand the statement does not write is left out of `operands`.
 //! - A tail's element has the tail's multiplicity: the solver scales its terms by the
 //!   product of `n - lo` over the tails it is inside (`Mult`).
 //!
@@ -41,7 +42,10 @@ pub(crate) fn build(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
         let mut operands = BTreeMap::new();
         for (name, place) in &stmt.operands {
             let op = match places::resolve(cx, oracle, &env, place) {
-                Resolved::Pin(p) => Operand::Pin(p),
+                Resolved::Pin(p) => match places::open_optional(program, &cx.board, p) {
+                    Some(key) => Operand::Pending(vec![key]),
+                    None => Operand::Pin(p),
+                },
                 Resolved::Slot(s) => Operand::Value(s),
                 Resolved::Inst(i) | Resolved::Element(i, _) => match rail(cx, i) {
                     Some(op) => op,

@@ -418,6 +418,7 @@ impl Printer<'_> {
                     }
                     Operand::Value(slot) => self.slot(*slot),
                     Operand::Absent => "absent".to_string(),
+                    Operand::Pending(keys) => format!("(pending {})", keys_text(keys)),
                 };
                 let _ = write!(s, " ({name} {v})");
             }

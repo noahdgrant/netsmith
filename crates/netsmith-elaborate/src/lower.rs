@@ -5,11 +5,14 @@
 //!
 //! - **A place** is its slot. A read of an enum's field is a `Match` over the variants, each
 //!   arm the variant's value (page 03). A member that is not given, or absent, is `Absent`;
-//!   one inside an open generic is `Pending` with its key. What has nothing to say (a place
+//!   one inside an open generic, or declared in an arm that waits for a choice, is `Pending`
+//!   with its key; one in an arm the solver decides is `Unknown` (never `Absent`: it may be
+//!   there). What has nothing to say (a place
 //!   that did not resolve, whose error is reported, or one through a group whose count
 //!   waits) is `Unknown`, never an empty `Pending`.
 //! - **`given(.x)`** is `true` for a pin or an instance that exists, `false` for one that is
-//!   not given, and `Given(slot)` for a value, which the flow and the solver read (gap 10).
+//!   not given, `Pending` for an optional pin of an open generic (a provider may lack it),
+//!   and `Given(slot)` for a value, which the flow and the solver read (gap 10).
 //! - **A call** of a user function is its body, with each parameter the argument's
 //!   expression (a function is pure, 11 4.5.2–3): there is no call left in an [`IExpr`].
 //! - **An aggregate** is an `Agg`: its body per explicit element and once for a tail, with its
@@ -456,9 +459,15 @@ impl Lower<'_, '_, '_> {
             Resolved::Pin(p) => IExpr::Pin(p),
             Resolved::Field(s, e, f) => self.field(s, e, f),
             Resolved::Absent { .. } | Resolved::NotGiven => IExpr::Absent,
-            // Its arm is the solver's at the end of the loop: the member may not be there,
-            // which 11 4.3.6 refuses for a declaration (EP3's).
-            Resolved::Undecided { .. } => IExpr::Absent,
+            // Not decided, which is not absent: an arm that waits for a choice is `Pending`;
+            // one the solver's at the end of the loop is 11 4.3.6's error for a declaration
+            // (`branches.rs`), and has nothing to say.
+            Resolved::Undecided { inst, arm, .. } => {
+                match places::undecided_keys(self.cx.program, &self.cx.board, inst, arm) {
+                    Some(keys) => IExpr::Pending(keys),
+                    None => IExpr::Unknown,
+                }
+            }
             Resolved::Pending(keys) => IExpr::Pending(keys),
             Resolved::Waiting { at, count } => {
                 let (program, board) = (self.cx.program, &self.cx.board);
@@ -516,12 +525,21 @@ impl Lower<'_, '_, '_> {
             return IExpr::Given(Box::new(arg));
         }
         match places::resolve(self.cx, self.oracle, env, p) {
+            Resolved::Pin(pin)
+                if let Some(key) = places::open_optional(self.cx.program, &self.cx.board, pin) =>
+            {
+                IExpr::Pending(vec![key])
+            }
             Resolved::Slot(s) => IExpr::Given(Box::new(IExpr::Slot(s))),
             Resolved::Field(s, e, f) => IExpr::Given(Box::new(self.field(s, e, f))),
             Resolved::Pin(_) | Resolved::Inst(_) | Resolved::Element(..) | Resolved::Group(_) => {
                 IExpr::Const(Value::Bool(true))
             }
             Resolved::Absent { .. } | Resolved::NotGiven => IExpr::Const(Value::Bool(false)),
+            r @ Resolved::Undecided { .. } => match self.resolved(env, r) {
+                pending @ IExpr::Pending(_) => pending,
+                x => IExpr::Given(Box::new(x)),
+            },
             r => {
                 let x = self.resolved(env, r);
                 IExpr::Given(Box::new(x))

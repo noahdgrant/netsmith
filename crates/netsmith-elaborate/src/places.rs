@@ -206,6 +206,54 @@ pub(crate) fn contract_key(program: &Program, board: &Board, inst: InstId) -> Op
     })
 }
 
+/// The choice that decides whether the pin `pin` is there: an optional pin of an open generic
+/// (the contract view), which a provider may lack (`Zbuck2` has no `.en`; gap 10), waits for
+/// the provider. `None` for a pin that is there.
+pub(crate) fn open_optional(program: &Program, board: &Board, pin: PinId) -> Option<ChoiceKey> {
+    let node = board.pin(pin);
+    if node.source != crate::model::PinSource::Contract {
+        return None;
+    }
+    let owner = board.inst(node.owner);
+    if !program.member(owner.def, node.member).optional {
+        return None;
+    }
+    let mut cur = node.owner;
+    loop {
+        let i = board.inst(cur);
+        if i.kind == InstKind::Contract {
+            return contract_key(program, board, cur);
+        }
+        cur = i.parent?.0;
+    }
+}
+
+/// The choices a member declared only in arms waits for, when an arm around it (its own, or
+/// one its arm is inside) waits for a choice (the contract view): `None` when none does, and
+/// the member is not decided for another reason (the flow left its branch to the solver).
+pub(crate) fn undecided_keys(
+    program: &Program,
+    board: &Board,
+    inst: InstId,
+    arm: Arm,
+) -> Option<Vec<ChoiceKey>> {
+    let def = board.inst(inst).def;
+    let mut cur = Some(arm);
+    while let Some(a) = cur {
+        if let Some(b) = board.branch(inst, def, a.branch)
+            && let crate::model::BranchState::Pending(keys) = &b.state
+        {
+            return Some(keys.clone());
+        }
+        cur = program
+            .def(def)
+            .branches
+            .get(a.branch.index())
+            .and_then(|b| b.parent);
+    }
+    None
+}
+
 /// What `place`, written in a statement at `env`, names on `cx.board`. An index past a
 /// group's end is reported with 02's message, and the place is `Unresolved`.
 pub(crate) fn resolve(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, place: &Place) -> Resolved {

@@ -1006,12 +1006,24 @@ impl Eval<'_, '_> {
                     self.field(s, en, f)
                 }
                 Resolved::Pending(k) => Design::Pending(k),
+                Resolved::Undecided { inst, arm, .. } => {
+                    match places::undecided_keys(self.cx.program, &self.cx.board, inst, arm) {
+                        Some(k) => Design::Pending(k),
+                        None => Design::Either,
+                    }
+                }
                 _ => Design::Either,
             },
             TExprKind::Given(p) => match self.resolve(p) {
                 Resolved::Slot(s) => {
                     self.read(s);
                     self.flow.given(s)
+                }
+                Resolved::Pin(pin)
+                    if let Some(key) =
+                        places::open_optional(self.cx.program, &self.cx.board, pin) =>
+                {
+                    Design::Pending(vec![key])
                 }
                 Resolved::Pin(_) | Resolved::Inst(_) | Resolved::Element(..) => truth(true),
                 Resolved::NotGiven | Resolved::Absent { .. } => truth(false),
