@@ -183,3 +183,14 @@ The packages added these readings:
   - Left as they are, for the owner:
     - a source whose `on:` may be either counts as on, so its off state is never analysed;
     - a ranged absolute limit is judged at its lenient end.
+- **The value search (P8):**
+  - Messages that await review:
+    - the part of S4 and S6 after the spec's prefix: `the nearest, X, fails because …; Y fails because …`;
+    - the form for a row the filter refuses: `.u.vout.voltage is 3.234V..3.366V in this row, and the board states 2.5V`;
+    - `04-unlimited`, `04-picked-unevaluated`, `08-search-stopped` (`the search stopped after N tries`) and `02-open-count`.
+  - Readings:
+    - the count with the fewest values is chosen first (Q6);
+    - an open count stops at 64, with a note (Q13);
+    - rows are ranked by class and file only (Q10);
+    - a case's error checks do not refuse picks yet (Q7 says at the leaf);
+    - lines get no "next matching" yet.
