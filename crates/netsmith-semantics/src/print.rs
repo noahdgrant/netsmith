@@ -233,7 +233,14 @@ fn held(p: &Program, d: &Def) -> Vec<String> {
         .binders
         .iter()
         .enumerate()
-        .map(|(i, b)| format!("(${i} {} {})", name_or_blank(&b.name), ty(p, &b.ty)))
+        .map(|(i, b)| {
+            format!(
+                "(${i} {} {:?} {})",
+                name_or_blank(&b.name),
+                b.kind,
+                ty(p, &b.ty)
+            )
+        })
         .collect();
     list("binders", binders);
     let inherits = d

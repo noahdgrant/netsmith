@@ -27,7 +27,7 @@ use crate::diag::Diagnostic;
 use crate::expr::{self, same_q, words};
 use crate::ids::FnId;
 use crate::imports::{self, Named};
-use crate::ir::{Binder, Question, TExpr, TExprKind, Ty};
+use crate::ir::{Binder, BinderKind, Question, TExpr, TExprKind, Ty};
 use crate::provides::provides;
 use crate::scope::Scope;
 use crate::source::At;
@@ -91,6 +91,7 @@ fn signature(asts: &Asts, cx: &mut Cx, f: FnId, d: &ast::FnDef) {
             name: p.name.name.clone(),
             ty,
             at,
+            kind: BinderKind::Parameter,
         });
     }
     let ret = types::lower_type(cx, file, None, &d.ret);

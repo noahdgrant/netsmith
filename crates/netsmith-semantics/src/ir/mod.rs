@@ -303,6 +303,29 @@ pub struct Binder {
     pub name: String,
     pub ty: Ty,
     pub at: At,
+    pub kind: BinderKind,
+}
+
+/// What binds a [`Binder`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinderKind {
+    /// `fn f(a: Resistance)`
+    Parameter,
+    /// `for c in .caps { }`
+    For,
+    /// `sum(c in .caps: c.capacitance)`, and the unnamed binder of `count(S)`.
+    Aggregate,
+}
+
+impl BinderKind {
+    /// What binds it, in a sentence: ``the `for` ``, `the aggregate`, `the parameter`.
+    pub fn words(self) -> &'static str {
+        match self {
+            BinderKind::Parameter => "the parameter",
+            BinderKind::For => "the `for`",
+            BinderKind::Aggregate => "the aggregate",
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
