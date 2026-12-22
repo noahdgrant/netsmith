@@ -1,6 +1,6 @@
 # 14 Cases and time: scenarios, power-up order, corners
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What this page is
 
@@ -79,10 +79,10 @@ It fails in `backup` with the case's name, `in the case backup: Logger.mon.det s
 
 ### 4.1 Cases
 
-1. **`case NAME { ... }` is a statement of a board.** It holds narrowings only, of members of the board at any depth. A board may have several cases. A system's case is each of its boards' (question 4).
+1. **`case NAME { ... }` is a statement of a board.** It holds narrowings only, of members of the board at any depth. A board may have several cases. A system's cases are its boards' cases.
 2. **The design is solved once, in the base state,** where every narrowing of a case is left out. The picks and the pin assignment are the same in every case: one board, one bill of materials.
 3. **In each case the DC analysis runs again** with the case's narrowings, through the DC statements' device models: a source that is `on: false` holds nothing, a regulator's output follows its input down, and current runs backwards through a part's `reverse_drop` up to its `reverse_max_current`.
-4. **Every check is judged in the base state and again in every case** (question 2). In a case, `voltage(...)` and a pin's `.current` are the case's; every other value is the base state's. Relations are judged in the base state only: they are the design's model of its normal operation.
+4. **Every check is judged in the base state and again in every case.** In a case, `voltage(...)` and a pin's `.current` are the case's; every other value is the base state's. Relations are judged in the base state only: they are the design's model of its normal operation.
 5. **A check that reads a net that is off in a case is not judged in that case.** A net is off when no source that is on reaches it. A net that a source reaches backwards is on, and is judged.
 6. **A finding in a case names it:** `in the case backup: ...`.
 
@@ -130,9 +130,11 @@ It fails in `backup` with the case's name, `in the case backup: Logger.mon.det s
 | `Corner` and `Life`, and every bound judged again at each corner | Ranges and curves; `.life` in `Environment`; the solver splits a range that is read twice | A narrowing never fails where the range holds |
 | `capacitance_at_end_of_life`, `esr_growth`, curve files over `temperature` | Members of std's `Capacitor`, and curves in the row (page 11) | |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **Corners.** Recommended: cut them, as 4.3 says. Ranges and curves already judge the whole environment, and the solver splits a range where two reads of it must agree. The other way keeps a named corner as a case of values: it would tie reads to one temperature without the solver's split, but it can never find a failure the full range misses.
-2. **What a case judges again.** Recommended: every check, with the DC analysis's voltages and currents from the case and every other value from the base state; relations in the base state only. std's normal-operation equations (a regulator's output from its divider) then stay true, and std writes the rules that matter off-state (a supply range, a level between `vil` and `vih`) as checks. The other way judges every relation in every case too, which would make std guard each equation of normal operation with an `if` on its supply.
-3. **The form of a power-up order.** Recommended: a check over `up_at` and `time_at`, so a datasheet's rule ("VDD_IO at least 2 ms after VDD_CORE") is written by the part that needs it, in std, once. The other way keeps a board statement, `sequence { .core.vout then 2ms .io.vout }`, which is shorter for a board but is a construct of its own.
-4. **Where a case is stated.** Recommended: on a board only, since a case is a state of its supplies. The other way lets a module carry a case of its own (a backup module that brings its `backup` case with it), which saves a board the lines but makes cases from many modules multiply.
+Decided on 2026-12-21.
+
+1. **Named corners are cut.** Curves judge every temperature of the environment, `.life` in `Environment` covers the end of life, and the solver splits a range that one result reads twice.
+2. **A case judges every check again,** with the case's voltages and currents, and leaves relations to the base state. std writes the rules that matter off-state, such as a supply range or a level between `vil` and `vih`, as checks.
+3. **A power-up order is a check over `up_at` and `time_at`.** There is no `sequence` statement.
+4. **Only a board states a case.**
