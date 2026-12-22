@@ -286,10 +286,8 @@ impl Lexer<'_, '_> {
                         }
                     }
                 }
-                self.error(
-                    Span::new(start, self.pos),
-                    "the language has no attributes: what the tools read is a built-in member, such as `.kind ?= PartKind::Capacitor`",
-                );
+                let message = attribute_message(&self.src[start..self.pos]);
+                self.error(Span::new(start, self.pos), message);
                 TokenKind::Error
             }
             '±' => {
@@ -643,4 +641,29 @@ fn join_spaced_units(src: &str, tokens: Vec<Token>, diags: &mut Vec<Diagnostic>)
 
 fn span_text(src: &str, span: Span) -> &str {
     span.text(src)
+}
+
+/// The message for an attribute, `#[...]`. A part's kind, `#[kind(capacitor)]`, is page 12's
+/// built-in member, and the message writes it out; another attribute gets the same advice.
+fn attribute_message(attribute: &str) -> String {
+    let kind = attribute
+        .strip_prefix("#[kind(")
+        .and_then(|rest| rest.strip_suffix(")]"))
+        .map(str::trim)
+        .filter(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+    match kind {
+        Some(kind) => {
+            let variant: String = kind
+                .split('_')
+                .filter(|w| !w.is_empty())
+                .map(|w| {
+                    let mut chars = w.chars();
+                    let first = chars.next().expect("not empty").to_ascii_uppercase();
+                    std::iter::once(first).chain(chars).collect::<String>()
+                })
+                .collect();
+            format!("the language has no attributes: write .kind ?= PartKind::{variant}")
+        }
+        None => "the language has no attributes: what the tools read is a built-in member, such as `.kind ?= PartKind::Capacitor`".into(),
+    }
 }

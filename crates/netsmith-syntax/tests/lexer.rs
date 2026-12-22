@@ -174,6 +174,14 @@ fn operators_that_do_not_exist_say_what_to_write() {
     assert_eq!(lex_errors("!a"), ["there is no `!`: write `not`"]);
     assert_eq!(
         lex_errors("#[kind(capacitor)]"),
+        ["the language has no attributes: write .kind ?= PartKind::Capacitor"]
+    );
+    assert_eq!(
+        lex_errors("#[kind(linear_regulator)]"),
+        ["the language has no attributes: write .kind ?= PartKind::LinearRegulator"]
+    );
+    assert_eq!(
+        lex_errors("#[role(bias)]"),
         ["the language has no attributes: what the tools read is a built-in member, such as `.kind ?= PartKind::Capacitor`"]
     );
 }

@@ -404,6 +404,7 @@ impl Parser<'_> {
         }
         self.bump();
         let name = self.ident().expect("checked above");
+        self.check_member_name(&name);
         if self
             .expect(&TokenKind::Colon, "`:` and the offered type")
             .is_none()

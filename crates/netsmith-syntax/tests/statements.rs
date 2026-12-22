@@ -371,7 +371,7 @@ fn an_if_that_gives_a_value_is_an_expression() {
     let (found, _) = in_module("if .c then 2 else 1");
     assert_eq!(
         found,
-        ["expected a relation (&=, ==, <=, >=, ?=) or a join (~, ~>) after this expression, found the end of the line"]
+        ["expected a relation (`&=`, `==`, `<=`, `>=`, `?=`) or a join (`~`, `~>`) after this expression, found the end of the line"]
     );
     // An `if` value with no else.
     assert_eq!(

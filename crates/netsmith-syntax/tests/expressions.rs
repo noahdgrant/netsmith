@@ -285,3 +285,16 @@ fn every_expression_has_its_span() {
     assert_eq!(r.op_span.text(src), "&=");
     assert_eq!(s.span.text(src), src);
 }
+
+/// `Bool::true` and `True` are second spellings of `true` (page 03).
+#[test]
+fn true_and_false_have_one_spelling() {
+    for src in ["Bool::true", "Bool::false", "True", "False", "Bool::True"] {
+        assert_eq!(
+            errors(&format!(".fitted &= {src}")),
+            ["write true or false"],
+            "{src}"
+        );
+    }
+    assert_eq!(expr("Bool::X"), "Bool::X");
+}

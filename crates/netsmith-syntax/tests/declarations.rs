@@ -199,7 +199,7 @@ fn there_is_no_equals() {
 fn a_comparison_is_not_a_statement() {
     assert_eq!(
         crate::common::file_errors("module M { .x < 5V }"),
-        ["`<` compares inside an expression; a statement is a relation (&=, ==, <=, >=, ?=) or a join (~, ~>)"]
+        ["`<` compares inside an expression; a statement is a relation (`&=`, `==`, `<=`, `>=`, `?=`) or a join (`~`, `~>`)"]
     );
 }
 
@@ -211,7 +211,7 @@ fn an_expression_alone_is_a_statement_only_in_a_fragment() {
     assert_eq!(stmt("..5mm"), "(.. _ 5mm)");
     assert_eq!(
         crate::common::file_errors("module M { .x + 1V }"),
-        ["expected a relation (&=, ==, <=, >=, ?=) or a join (~, ~>) after this expression, found `}`"]
+        ["expected a relation (`&=`, `==`, `<=`, `>=`, `?=`) or a join (`~`, `~>`) after this expression, found `}`"]
     );
 }
 

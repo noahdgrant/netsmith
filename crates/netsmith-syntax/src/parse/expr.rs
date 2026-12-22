@@ -499,6 +499,26 @@ impl Parser<'_> {
             _ => {}
         }
         let name = self.ident().expect("at an identifier");
+        // `Bool::true` and `True` are second spellings of `true` (page 03).
+        let bool_word = |w: &TokenKind| matches!(w, TokenKind::Ident(v) if matches!(v.as_str(), "true" | "false" | "True" | "False"));
+        if (name.name == "Bool" && self.at(&TokenKind::ColonColon) && bool_word(self.nth_kind(1)))
+            || matches!(name.name.as_str(), "True" | "False")
+        {
+            if name.name == "Bool" {
+                self.bump();
+            }
+            let word = if name.name == "Bool" {
+                self.ident().expect("checked above").name
+            } else {
+                name.name.clone()
+            };
+            let span = self.span_from(start);
+            self.error(span, "write true or false");
+            return Expr {
+                kind: ExprKind::Bool(word.eq_ignore_ascii_case("true")),
+                span,
+            };
+        }
         if name.name.starts_with(|c: char| c.is_ascii_uppercase()) {
             if self.eat(&TokenKind::ColonColon).is_some() {
                 if self.eat(&TokenKind::LBrace).is_some() {

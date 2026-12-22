@@ -107,6 +107,7 @@ impl Parser<'_> {
                 quoted: false,
             }
         });
+        self.check_member_name(&name);
         self.expect(&TokenKind::Colon, "`:` and the member's type");
         let saved = self.decl_name.replace(name.name.clone());
         let ty = self.ty();
@@ -172,7 +173,7 @@ impl Parser<'_> {
             TokenKind::Lt | TokenKind::Gt | TokenKind::NotEq => {
                 let op = self.kind().describe();
                 self.error_here(format!(
-                    "{op} compares inside an expression; a statement is a relation (&=, ==, <=, >=, ?=) or a join (~, ~>)"
+                    "{op} compares inside an expression; a statement is a relation (`&=`, `==`, `<=`, `>=`, `?=`) or a join (`~`, `~>`)"
                 ));
             }
             _ => {
@@ -180,7 +181,7 @@ impl Parser<'_> {
                 if !failed && !self.at(&TokenKind::Error) {
                     let found = self.kind().describe();
                     self.error_here(format!(
-                        "expected a relation (&=, ==, <=, >=, ?=) or a join (~, ~>) after this expression, found {found}"
+                        "expected a relation (`&=`, `==`, `<=`, `>=`, `?=`) or a join (`~`, `~>`) after this expression, found {found}"
                     ));
                 }
             }
@@ -198,7 +199,7 @@ impl Parser<'_> {
             TokenKind::GtEq => RelationOp::AtLeast,
             TokenKind::QuestionEq => RelationOp::Default,
             _ => {
-                self.expected("a relation (&=, ==, <=, >=, ?=)");
+                self.expected("a relation (`&=`, `==`, `<=`, `>=`, `?=`)");
                 self.skip_statement();
                 return StmtKind::Error;
             }

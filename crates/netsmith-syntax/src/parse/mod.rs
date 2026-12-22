@@ -122,6 +122,26 @@ pub(crate) const ITEM_WORDS: &[&str] = &[
     "import",
 ];
 
+/// `MaxVoltage` and `maxVoltage` as `max_voltage`, `VinMAX` as `vin_max`.
+fn snake_case(name: &str) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    let mut out = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        if c.is_ascii_uppercase() && i > 0 {
+            let prev = chars[i - 1];
+            let next_lower = chars.get(i + 1).is_some_and(|n| n.is_ascii_lowercase());
+            if prev.is_ascii_lowercase()
+                || prev.is_ascii_digit()
+                || (prev.is_ascii_uppercase() && next_lower)
+            {
+                out.push('_');
+            }
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    out
+}
+
 pub(crate) struct Parser<'s> {
     pub(crate) src: &'s str,
     tokens: Vec<Token>,
@@ -269,6 +289,19 @@ impl<'s> Parser<'s> {
     /// The 1-based line of a byte offset.
     pub(crate) fn line_of(&self, offset: usize) -> usize {
         self.lines.line(offset)
+    }
+
+    /// A declared member's name must be `lower_snake_case` (page 02: the naming style is a
+    /// language rule, not a lint). A quoted name is exempt: it is quoted to be written as it is.
+    pub(crate) fn check_member_name(&mut self, name: &Ident) {
+        if name.quoted || !name.name.chars().any(|c| c.is_ascii_uppercase()) {
+            return;
+        }
+        let snake = snake_case(&name.name);
+        self.error(
+            name.span,
+            format!("a member name is lower_snake_case: `.{snake}`"),
+        );
     }
 
     /// An identifier as an [`Ident`], taken.
