@@ -8,7 +8,7 @@ The expressions that the other pages use and leave for this one:
 
 - **operators:** arithmetic, comparisons, and `and`, `or`, `not`;
 - **built-in functions:** the ends and centre of a range (`min`, `max`, `nominal`) and the math the formulas need (`abs`, `sqrt`, `ln`, `exp`);
-- **conditionals:** `if`, `match`, and `when` on a statement or a block;
+- **conditionals:** `if` and `match`, for a value and for a block of statements;
 - **curves:** a value that depends on another, such as a rating in steps over temperature or a capacitance over its bias. Today these use three spellings of their own: `to`, `at ... interpolated`, and a catalog cell's `derate ... by bias`;
 - **user functions:** a formula with a name, written once in std or a project (the audit's decision 5).
 
@@ -52,13 +52,27 @@ match .dielectric {                                        // an expression, by 
     Dielectric::{X5R, X7R} => 15%,
 }
 
-.dcr <= .max_dcr when given(.max_dcr)                      // a statement (page 04)
+if given(.max_dcr) {                                       // statements (page 04)
+    .dcr <= .max_dcr
+}
 
-when .enable == Enable::External {                         // a block of statements
+if .enable == Enable::External {                           // statements, with else
     .control: Pin
     .ic.en ~ .control
+} else {
+    .ic.en ~ .vin.pos
+}
+
+match .enable {                                            // statements, by variant
+    Enable::Tied => { .ic.en ~ .vin.pos }
+    Enable::External => {
+        .control: Pin
+        .ic.en ~ .control
+    }
 }
 ```
+
+`if` and `match` are one construct each. With `then` and `else` they give a value; with braces they hold statements.
 
 ### Curves
 
@@ -92,11 +106,12 @@ module Ldo<Ic: LdoIc> {
     .ic: Ic
     .enable: Enable ?= Enable::Tied                        // was `.ic.en ?~ .vin.pos`
 
-    .ic.en ~ .vin.pos when .enable == Enable::Tied
-
-    when .enable == Enable::External {
-        .control: Pin                                      // a port only when the board drives EN
-        .ic.en ~ .control
+    match .enable {
+        Enable::Tied => { .ic.en ~ .vin.pos }
+        Enable::External => {
+            .control: Pin                                  // a port only when the board drives EN
+            .ic.en ~ .control
+        }
     }
 }
 
@@ -137,7 +152,7 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 1. **A `Bool` is `true`, `false`, or either.** A comparison is `true` when it holds for every value its sides can take, `false` when it holds for none, and either when it holds for some.
 2. **`not` turns `true` and `false` round and leaves either.** `a and b` is `false` when either side is `false`, `true` when both are `true`, and either otherwise. `or` is the same with `true` and `false` swapped.
 3. **A check holds only when its condition is `true`** (page 09). Either is a failure, since some value fails it.
-4. **A relation with `when c` holds whenever `c` may be `true`:** for `true` and for either.
+4. **A relation inside `if c { ... }` holds whenever `c` may be `true`:** for `true` and for either. One inside its `else { ... }` holds whenever `c` may be `false`.
 
 ### 4.2 Built-in functions
 
@@ -148,12 +163,13 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 
 ### 4.3 Conditionals
 
-1. **`if c then a else b`** is `a` when `c` is `true`, `b` when it is `false`, and the range that covers both when `c` is either. `a` and `b` have one type. There is no `if` without `else`.
+1. **`if c then a else b`** is `a` when `c` is `true`, `b` when it is `false`, and the range that covers both when `c` is either. `a` and `b` have one type. An `if` that gives a value always has `else`.
 2. **`match x { V => e, ... }`** chooses by the variant of `x`. Every variant of the enum must be covered once. An arm may name several variants with `Enum::{A, B}` (page 03). When `x` may be one of several variants, the result is the range that covers their arms.
-3. **`when c` after one statement** makes it hold only when `c` may be `true` (4.1). It may follow a relation, a check, a join or a declaration.
-4. **`when c { ... }`** applies `when c` to every statement of the block. Blocks nest, and their conditions join with `and`.
-5. **A condition on a join or a declaration must be `true` or `false` once the design is checked, before the solve.** It may read what the design states (narrowings, defaults, enums, `given`), not what the solver picks or the DC analysis gives A circuit that depends on a pick would change the netlist during the solve.
-6. **A member declared under `when c` exists only when `c` is `true`.** Reading it, joining it, or narrowing it from outside the block is an error when `c` is `false`, with the message naming the condition.
+3. **`if c { ... } else { ... }` holds statements:** relations, checks, joins and declarations. Each holds as 4.1 says. `else` is optional here, and `else if` chains.
+4. **`match x { V => { ... }, ... }` holds statements by variant,** and covers every variant, as the expression form does. A variant with nothing to state is written `V => {}`.
+5. **Blocks nest,** and their conditions join with `and`.
+6. **A condition on a join or a declaration must be `true` or `false` once the design is checked, before the solve.** It may read what the design states (narrowings, defaults, enums, `given`), not what the solver picks or the DC analysis gives. A circuit that depends on a pick would change the netlist during the solve.
+7. **A member declared inside a branch exists only when that branch is taken.** Reading it, joining it, or narrowing it from outside the branch is an error when the branch is not taken, with the message naming the condition.
 
 ### 4.4 Curves
 
@@ -177,11 +193,12 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 
 | Error | Example | Message |
 |---|---|---|
-| An `if` without `else` | `if .x > 1V then 2` | `an if gives a value in both cases: add else` |
+| An `if` value without `else` | `if .x > 1V then 2` | `an if gives a value in both cases: add else` |
 | Branches of two types | `if .c then 1V else 1A` | `the branches of an if have one type: a Voltage and a Current` |
 | A `match` that misses a variant | `match .d { Dielectric::C0G => 0% }` | `` the match does not cover Dielectric::X5R, Dielectric::X7R `` |
-| A circuit condition the solver decides | `.r ~ .gnd when .led.current > 1mA` | `` a join's condition must be known before the solve; `.led.current` is the solver's `` |
-| A member read where its block may be absent | `.reg.control ~ .u.gpio` with `.reg.enable` `Tied` | `` `.reg.control` exists only when `.reg.enable == Enable::External`, and it is `Tied` `` |
+| A circuit condition the solver decides | `if .led.current > 1mA { .r ~ .gnd }` | `` a join's condition must be known before the solve; `.led.current` is the solver's `` |
+| A member read where its branch is not taken | `.reg.control ~ .u.gpio` with `.reg.enable` `Tied` | `` `.reg.control` exists only when `.reg.enable` is `Enable::External`, and it is `Tied` `` |
+| A statement `match` that misses a variant | `match .enable { Enable::Tied => { ... } }` | `` the match does not cover Enable::External; write `Enable::External => {}` if it states nothing `` |
 | `sqrt` of an odd power | `sqrt(.r)` | `` the square root of a Resistance has no unit; `sqrt` takes a square, like `.l * .c` `` |
 | A curve called with the wrong type | `.max_voltage(.bias)` | `` `.max_voltage` is a Voltage over Temperature; it is read at a Temperature, not a Voltage `` |
 | Points that do not rise | `steps { 85degC: 4.2V, 70degC: 5.5V }` | `the points of a curve rise: 70degC comes before 85degC` |
@@ -203,8 +220,9 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 | Supply rows `... at 1.1V..1.95V interpolated` | `linear { ... }` | |
 | A logic level `... at 8mA` | `steps { 8mA: ... }`, read at the current | |
 | `derate capacitance by bias: 0:1 5:0.5` in a cell | `linear { 0V: 1, 5V: 0.5 }` in the cell | The same literal in source and catalog |
-| `?~`, a default join a board replaces | A member with a default, and a join `when` it says so | One default form, `?=` |
-| `direction .a to .b when .dir high` | A check with `when` | |
+| `?~`, a default join a board replaces | A member with a default, and a `match` or `if` on it | One default form, `?=` |
+| `direction .a to .b when .dir high` | A check inside `if` | |
+| `when` after a relation or a check (pages 04 and 09 as first written) | `if c { ... }` | One word for "depending on c", for values and statements |
 | No user functions | `fn name(...): T = expr` | The audit's decision 5 |
 
 ## 7. The owner's choices
@@ -214,4 +232,4 @@ Decided on 2026-12-21.
 1. **The design decides a condition on a join or a declaration,** before the solve, so the solver works on a fixed netlist.
 2. **A curve is read by calling it with a value** of its axis, `.max_voltage(board(Environment).temperature)`.
 3. **A user function reads its arguments only.** It is a pure formula.
-4. **A conditional circuit is written `when c` after one statement, or `when c { ... }` for several.**
+4. **There is no `when`.** `if` and `match` hold statements as well as give values, so one word means "depending on c". Pages 04 and 09 take this spelling. (Decided after the first four, on the owner's question why both existed.)

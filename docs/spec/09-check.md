@@ -12,7 +12,7 @@ Checks are how std holds circuit knowledge that is not an equation. "A part is r
 
 ```nsm
 check COND else SEVERITY "MESSAGE"
-check COND else SEVERITY "MESSAGE" when GUARD
+if GUARD { check COND else SEVERITY "MESSAGE" }
 check NAME: COND else SEVERITY "MESSAGE"
 accept PATH.NAME "REASON"
 ```
@@ -33,8 +33,10 @@ check connected(.sense, .vout.pos)
 check given(.max_dcr)
     else note "{self}: the datasheet gives no DC resistance limit for the inductor; check it by hand"
 
-check .dielectric in Dielectric::{C0G, X7R}
-    else warning "{self}: X5R loses capacitance above 85 °C" when board(Environment).temperature > 85degC
+if board(Environment).temperature > 85degC {
+    check .dielectric in Dielectric::{C0G, X7R}
+        else warning "{self}: X5R loses capacitance above 85 °C"
+}
 ```
 
 ## 3. An example
@@ -68,7 +70,7 @@ A check has one of three outcomes, decided in the worst case:
 
 1. **A relation inside `COND` is `true` when it holds for every value,** as on page 04. `min` and `max` (page 11) say "for some value".
 2. **A check that reads an `optional` member is allowed,** and that is one of the three ways page 04 allows. When the member is not given, the check is not evaluated and is listed as such. To make the absence itself the finding, check `given(.x)`.
-3. **`when GUARD`** makes the check apply only while `GUARD` is `true`. While the guard is `false`, the check holds. While it is not evaluated, so is the check.
+3. **A check inside `if GUARD { ... }`** applies only while `GUARD` may be `true` (page 11). While the guard is `false`, the check holds. While it is not evaluated, so is the check.
 
 ### 4.2 Severity
 
@@ -130,7 +132,6 @@ board Sensor {
 | No severity, or an unknown one | `check .a <= .b else "..."` | `write error, warning or note before the message` |
 | A name in braces that is not a member | `"{.volatge}"` | `` `.volatge` is not a member; did you mean `.voltage`? `` |
 | An unclosed brace | `"rated {.temp_max"` | `the message opens { at column 7 and does not close it` |
-| A guard that is not a `Bool` | `when .temperature` | `a guard is true or false; .temperature is a Temperature` |
 | Two checks with one name | `check margin: ...` twice in a part | `` the part already has a check named `margin` (line 12) `` |
 | Accepting a check that does not exist | `accept .reg.no_dcr "..."` | `` `.reg` (Buck) has no check named `no_dcr`; it has `no_dcr_limit` `` |
 | Accepting an error | `accept .bz.solder_temp "..."` | `` `solder_temp` is an error, which cannot be accepted; change the design `` |

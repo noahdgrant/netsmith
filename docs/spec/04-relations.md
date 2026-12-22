@@ -26,7 +26,7 @@ A member may also be declared `optional`: a value that may not be given, which e
 .drop * .current <= .max_power           // a bound
 .current ?= 2mA..3mA                     // a default
 .max_dcr: Resistance optional            // a value the datasheet may not give
-.dcr <= .max_dcr when given(.max_dcr)    // holds only when .max_dcr is given
+if given(.max_dcr) { .dcr <= .max_dcr }  // holds only when .max_dcr is given
 .dcr <= (.max_dcr else 50mohm)           // .max_dcr, or 50 mohm when it is not given
 ```
 
@@ -34,7 +34,7 @@ A member may also be declared `optional`: a value that may not be given, which e
 - **An equation** has one member on the left and an expression on the right.
 - **A bound** has an expression on each side.
 - **`optional`** comes after the type in a declaration.
-- **`when c`** after a relation makes it hold only while the `Bool` `c` is `true`. The condition is any `Bool` expression (page 11).
+- **`if c { ... }`** around relations makes them hold only while the `Bool` `c` may be `true`. The condition is any `Bool` expression (page 11).
 - **`given(.x)`** is `true` when something states the `optional` member `.x`.
 - **`a else b`** is `a` when `a` is given, and `b` when it is not.
 
@@ -97,8 +97,8 @@ The solver picks `.r` in each lamp so that the chain's current, worked out from 
 
 1. **A relation that reads a member with no value claims nothing.** The build lists it as not evaluated, with the member that has no value. A part the solver picks while such a relation is not evaluated is picked without it, and a finding says so.
 2. **An `optional` member may be not given.** `optional` says a datasheet may leave the figure out, and that is not a fault of the design.
-   - **Every relation that reads an `optional` member must say what happens when it is not given,** with `when given(.x)`, with `.x else fallback`, or inside a `check` (page 09). A relation that reads it bare is an error when the source is checked, before any solving.
-   - **With `when given(.x)`,** the relation holds only when `.x` is given. When it is not, the relation claims nothing and is not listed.
+   - **Every relation that reads an `optional` member must say what happens when it is not given,** inside `if given(.x) { ... }`, with `.x else fallback`, or inside a `check` (page 09). A relation that reads it bare is an error when the source is checked, before any solving.
+   - **Inside `if given(.x) { ... }`,** the relation holds only when `.x` is given. When it is not, the relation claims nothing and is not listed.
    - **With `.x else b`,** the value is `.x` when it is given, and `b` when it is not.
    - **A member that is not `optional` is never "not given".** If nothing states it, a relation that reads it is not evaluated (rule 1).
 3. **Members whose equations wait on each other in a circle** have no value until a narrowing gives one of them a range to start from. The build names the circle and the member to state.
@@ -124,7 +124,7 @@ The order of statements never matters. A design means the same thing with its st
 | Two defaults | `?=` in a module and in a board | ``.supply.voltage has two defaults, at line 5 and line 10; keep one, and state the other with &=`` |
 | A default of the wrong type | `.voltage ?= 2mA` | ``.voltage holds V, but this value is A`` |
 | `optional` on a pin or a part | `.en: Pin optional` | `only a value may be optional; a pin that may float says so in its pin table` |
-| An `optional` member read bare | `.dcr <= .max_dcr` | ``this reads .max_dcr, which is optional: say what happens when it is not given (`when given(.max_dcr)`, `.max_dcr else ...`, or a check)`` |
+| An `optional` member read bare | `.dcr <= .max_dcr` | ``this reads .max_dcr, which is optional: say what happens when it is not given (`if given(.max_dcr) { ... }`, `.max_dcr else ...`, or a check)`` |
 | `given` or `else` on a member that is not `optional` | `given(.dcr)` | ``.dcr is not optional, so it is always given once stated; declare it `optional` if a datasheet may leave it out`` |
 
 ## 5. What is not here
@@ -143,7 +143,7 @@ The order of statements never matters. A design means the same thing with its st
 | `==` "takes" a range only when it is the only equation, with special cases for windows and picks | A member is what its equations give; its narrowings are requirements on that | The same answer in fewer words |
 | The guide says `&=` takes a constant, yet `&=` with members on its right is used | A narrowing may read members, and waits for them | Page 01 |
 | `optional` on members, pin rows, catalog columns and `lines` rows, with different meanings | `optional` is for values only | One meaning |
-| A relation that reads an unstated `optional` member is skipped silently | Each relation says what happens with `when given(.x)`, `.x else b`, or a `check` | The rule that reads the figure knows what its absence means; the source shows it |
+| A relation that reads an unstated `optional` member is skipped silently | Each relation says what happens with `if given(.x)`, `.x else b`, or a `check` | The rule that reads the figure knows what its absence means; the source shows it |
 | `min`/`max` allowed only inside `<=` and `>=` | Functions, page 11 | |
 
 ## 7. The owner's choices
@@ -153,4 +153,4 @@ Decided on 2026-12-21:
 1. **A narrowing of a member that an equation works out is a requirement.** What the equation gives must lie inside it.
 2. **A default gives way across joins,** to a narrowing of any member that a join holds equal to it.
 3. **Narrowings, relations and defaults reach any depth** inside a module.
-4. **`optional` stays, for values only, and is handled where it is read.** Every relation that reads an `optional` member says what happens when it is not given (`when given(.x)`, `.x else b`, or a `check`), or it is an error.
+4. **`optional` stays, for values only, and is handled where it is read.** Every relation that reads an `optional` member says what happens when it is not given (`if given(.x) { ... }`, `.x else b`, or a `check`), or it is an error.
