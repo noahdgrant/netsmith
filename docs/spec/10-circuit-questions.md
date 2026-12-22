@@ -1,6 +1,6 @@
 # 10 Questions about the circuit, sets and aggregates
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What this page is
 
@@ -173,16 +173,18 @@ generic Tvs {
 | The I2C bus figures in `connect.rs`, about 240 lines | `sum(e in ends(.bus): e.capacitance)` and a `for` in std | The knowledge moves to std |
 | `environment.rs`, about 1000 lines over three crates, reading `.environment` by its name | `board(Environment)` in a check of `Part` | Found by type; the rule is std's |
 | The checker gives a chain's parts the rail's peak, reverse peak and fault current, by role | `chain_start(Rail)` and `upstream(Fuse)` in std | |
-| `tie .sense ~ .vout.pos` | `check connected(.sense, .vout.pos) else error "..."` | Page 09's example takes this page's spelling |
+| `tie .sense ~ .vout.pos` | `check connected(.sense, .vout.pos) else error "..."` | A requirement is not a join (page 09) |
 | A bank's `.total_effective_capacitance` | `sum(c in .bulk: c.effective_capacitance)` | A group is a set |
-| `shared NAME limit 1 { ... }` | `check count(o in {.uart0, .twim0}: used(o)) <= 1 else error "..."` | Page 07b's example takes this page's spelling |
+| `shared NAME limit 1 { ... }` | `check count(o in {.uart0, .twim0}: used(o)) <= 1 else error "..."` | A rule of the part is a check (page 07b) |
 | No aggregate form; each figure in Rust | One form for every aggregate | |
 
-Pages 02, 03, 07b and 09 wrote aggregates and `net(...)` before this page fixed their spelling. Once section 7 is decided, their examples take it.
+Pages 02, 03, 05, 07b and 09 wrote aggregates, `net(...)` and `board.environment` before this page fixed their spelling; their examples now take it.
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **How to ask whether two pins share a net.** Recommended: `connected(.a, .b)`, a `Bool`, with no value type for a net. A net is then only ever named (page 05) and asked about. The other way is a `Net` value type, `net(.a) == net(.b)`, which page 09 wrote; it lets a rule hold a net in a member, which nothing yet needs.
-2. **The form of an aggregate.** Recommended: `NAME(x in S: EXPR)` for every one, with `where` to filter: `sum(c in .bulk: c.capacitance)`, `count(o in S: used(o))`, `all(e in ends(.bus): e.sink_current >= 3mA)`. It reads the same in all six. The other way is Python's, `sum(c.capacitance for c in .bulk if c.fitted)`, which is familiar but reads awkwardly for `count` and `all`.
-3. **How a rule reads the board's environment.** Recommended: `board(Environment)`, which finds the member by its type, as page 06 decided, and keeps `board` from being a bare name with a meaning of its own (page 02). The other way is `board` as a value whose members are read by name, `board.environment`, which page 09 wrote; every board would then have to name its member `.environment`.
-4. **How far `ends(.x)` reaches.** Recommended: through a system's joins to other boards, so a bus over a cable counts the capacitance and the ends of both boards. The other way stops at the board, and a system states its bus's figures itself.
+Decided on 2026-12-21.
+
+1. **Two pins share a net when `connected(.a, .b)`** is `true`. There is no value type for a net.
+2. **Every aggregate has the form `NAME(x in S: EXPR)`,** with `where COND` after `S` to filter.
+3. **A rule reads the board with `board(T)`,** which finds the board's member by its type.
+4. **`ends(.x)` reaches across boards,** through a system's joins.

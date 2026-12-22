@@ -103,7 +103,7 @@ The order of joins never matters.
 
 - **Systems and the mates of connectors.** A system joins boards' ports with `~`, and two connectors mate by joining their `.mating` ports. Page 06 covers both.
 - **A part's DC statement and its pin table.** These are on page 07.
-- **A requirement that two pins share a net,** which today is `tie`. In the reset it is a `check` (page 09) over `net(...)` (page 10).
+- **A requirement that two pins share a net,** which today is `tie`. In the reset it is a `check` (page 09) over `connected(...)` (page 10).
 - **The routing intent of a net** (its width, impedance, length). This is in the physical file, rebuilt later.
 
 ## 6. Changes from today's language

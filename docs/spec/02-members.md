@@ -76,7 +76,7 @@ The count is read as `count(.decoupling)` (page 10).
 A group is one thing for every purpose that needs one:
 
 - **A chain:** `.supply.pos ~> .decoupling ~> .supply.neg` puts every member in parallel between the two ends (page 05).
-- **A total:** `sum(c.effective_capacitance for c in .bulk)` is what a bank's `.total_effective_capacitance` was (page 10).
+- **A total:** `sum(c in .bulk: c.effective_capacitance)` is what a bank's `.total_effective_capacitance` was (page 10).
 - **An index:** `.decoupling[0].a ~ .u.vdd` joins one member.
 
 ## 3. An example
@@ -91,7 +91,7 @@ module Decoupled {
 
     /// Bulk capacitance: as few capacitors as meet the total.
     .bulk: 1..6 x Capacitor { .max_voltage >= .supply.voltage * 2 }
-    sum(c.effective_capacitance for c in .bulk) >= .load_capacitance
+    sum(c in .bulk: c.effective_capacitance) >= .load_capacitance
 
     .supply.pos ~> .local ~> .supply.neg
     .supply.pos ~> .bulk ~> .supply.neg

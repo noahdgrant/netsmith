@@ -48,7 +48,7 @@ offer .serial: 2 x Uart { .role &= UartRole::Dte } on App      // two identical 
 ### Hardware that is shared
 
 ```nsm
-check count(o in {.uart0, .twim0} where used(o)) <= 1
+check count(o in {.uart0, .twim0}: used(o)) <= 1
     else error "the serial unit SERIAL0 runs as a UART or an I2C master, not both"
 ```
 
@@ -98,7 +98,7 @@ part Zmcu {
         .miso on .pa6
         .mosi on .pa7
     }
-    check count(o in {.uart0, .twim0} where used(o)) <= 1
+    check count(o in {.uart0, .twim0}: used(o)) <= 1
         else error "SERIAL0 runs as a UART or an I2C master, not both"
 }
 

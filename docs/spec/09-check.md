@@ -24,17 +24,17 @@ accept PATH.NAME "REASON"
 - **`accept` is a statement of a board or a module.** It names a check of one of its instances and gives the reason as text.
 
 ```nsm
-check board.environment.temperature in .temp_min .. .temp_max
-    else error "{self} is rated {.temp_min}..{.temp_max}, and the board reaches {board.environment.temperature}"
+check board(Environment).temperature in .temp_min .. .temp_max
+    else error "{self} is rated {.temp_min}..{.temp_max}, and the board reaches {board(Environment).temperature}"
 
-check net(.sense) == net(.vout.pos)
+check connected(.sense, .vout.pos)
     else error "{self}: SENSE must be joined to OUT (datasheet section 8.3)"
 
 check given(.max_dcr)
     else note "{self}: the datasheet gives no DC resistance limit for the inductor; check it by hand"
 
 check .dielectric in Dielectric::{C0G, X7R}
-    else warning "{self}: X5R loses capacitance above 85 °C" when board.environment.temperature > 85degC
+    else warning "{self}: X5R loses capacitance above 85 °C" when board(Environment).temperature > 85degC
 ```
 
 ## 3. An example
@@ -139,7 +139,7 @@ board Sensor {
 ## 5. What is not here
 
 - **`Bool` expressions, `and`, `or`, `not`, `if`, `min`, `max`.** These are on page 11.
-- **`net(...)`, `board`, `used(...)`, `count`, and the other questions about the circuit.** These are on page 10.
+- **`connected(...)`, `board(...)`, `used(...)`, `count`, and the other questions about the circuit.** These are on page 10.
 - **The linter's rules about style.** They are findings of a tool about the source, not checks of a design.
 
 ## 6. Changes from today's language
@@ -147,7 +147,7 @@ board Sensor {
 | Today | In the reset | Why |
 |---|---|---|
 | About half of the 15.5k lines of circuit rules in Rust are message text | The rule and its message are std | The knowledge moves to std (the audit) |
-| `tie .sense ~ .vout.pos` | `check net(.sense) == net(.vout.pos) else error "..."` | A requirement is not a join |
+| `tie .sense ~ .vout.pos` | `check connected(.sense, .vout.pos) else error "..."` | A requirement is not a join |
 | `direction .a to .b when .dir high` | A check of the translator's own | One construct for "a rule of this part" |
 | `shared NAME limit 1 { ... }` | `check count(...) <= 1 else error "..."` (page 07b) | |
 | Guideline findings with fixed wording (`unconstrained pick guideline`, `open circle guideline`) | Kept as findings of the tool; std's own warnings are checks | The tool's findings about the solve stay the tool's |

@@ -75,7 +75,7 @@ enum Dielectric {
 `{SimClass}` is a type whose value is a set of variants of `SimClass`. It is for a fact that is a set: the classes a SIM end supports, or the finishes a fabricator offers. It is not for "one of these, not yet known", which a plain `SimClass` member already says.
 
 - **A set member is stated with `&=` and a set of variants.** A second statement must give the same set, or it is a contradiction. The set is a fact, so the two statements cannot be intersected into one.
-- **`SimClass::B in .classes` tests membership.** The aggregates of page 10 run over the set: `any(c in .host.classes where .vcc.voltage in c.supply)`.
+- **`SimClass::B in .classes` tests membership.** The aggregates of page 10 run over the set: `any(c in .host.classes: .vcc.voltage in c.supply)`.
 - **A set member nobody states is not evaluated** by the checks that read it.
 
 ### `Bool` is not an enum
