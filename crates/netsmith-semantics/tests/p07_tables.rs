@@ -401,6 +401,32 @@ board B {{
     )));
 }
 
+/// A generic's join is its providers' too (06 4.3.1, 4.4.1): `.vout.neg ~ .vin.neg` in the
+/// generic makes the provider's `.vout.neg` an alias, so it needs no row.
+#[test]
+fn a_generics_join_makes_its_providers_alias() {
+    none(&with_rail(
+        "generic G {
+    .vin: Rail
+    .vout: Rail
+    .vin.neg ~ .vout.neg
+}
+part P provides G {
+    pins {
+        .vin.pos   power  \"IN\"   \"1\"
+        .vin.neg   power  \"GND\"  \"2\"
+        .vout.pos  power  \"OUT\"  \"3\"
+    }
+}
+board B {
+    .p: P
+    .o: Rail
+    .p.vout ~ .o
+}
+",
+    ));
+}
+
 #[test]
 fn a_pin_with_no_row_and_no_alias_that_is_joined() {
     one_of(

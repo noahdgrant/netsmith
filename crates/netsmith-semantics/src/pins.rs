@@ -539,14 +539,45 @@ fn part_pins(program: &Program, def: DefId) -> PartPins {
         out: Vec::new(),
     };
     // The body only, on purpose: an alias is a join of the part's own pins at its level, and
-    // the support section joins its parts to the pins.
+    // the support section joins its parts to the pins. The bodies of the generics it provides
+    // are its body too (06 4.4.1), their members mapped to the part's own.
     walk::stmts(d, &d.body, &mut joins);
+    let mut generics: Vec<DefId> = d.provides.clone();
+    let mut i = 0;
+    while i < generics.len() {
+        for &g in &program.def(generics[i]).provides {
+            if !generics.contains(&g) {
+                generics.push(g);
+            }
+        }
+        i += 1;
+    }
+    for &g in &generics {
+        let gd = program.def(g);
+        let mut theirs = Joins {
+            def: g,
+            prefix: Vec::new(),
+            out: Vec::new(),
+        };
+        walk::stmts(gd, &gd.body, &mut theirs);
+        joins.out.extend(theirs.out);
+    }
+    // A key from a generic's body, its first member mapped to the part's.
+    let own = |k: Key| -> Option<Key> {
+        let mut k = k;
+        let (from, m) = *k.first()?;
+        if from != def {
+            k[0] = (def, *d.inherited.get(&(from, m))?);
+        }
+        Some(k)
+    };
     for (prefix, j) in joins.out {
         if !prefix.is_empty() {
             continue;
         }
         for (a, b) in &j.pairs {
-            let (Some(a), Some(b)) = (key(&a.steps), key(&b.steps)) else {
+            let (Some(a), Some(b)) = (key(&a.steps).and_then(own), key(&b.steps).and_then(own))
+            else {
                 continue;
             };
             if !pins.contains(&a) || !pins.contains(&b) {
