@@ -45,6 +45,10 @@ fn sample() -> SourceLock {
             ),
         ]),
         pins: BTreeMap::from([("mcu.twim0.sda".to_string(), "mcu.p00".to_string())]),
+        designators: BTreeMap::from([
+            ("led".to_string(), "D1".to_string()),
+            ("reg.output_cap[1]".to_string(), "C3".to_string()),
+        ]),
     };
     SourceLock {
         boards: BTreeMap::from([
@@ -60,7 +64,11 @@ fn the_lock_round_trips_through_toml_byte_for_byte() {
     let text = write_lock(&lock);
     assert_eq!(
         text,
-        r#"[BuckOpen.picks]
+        r#"[BuckOpen.designators]
+led = "D1"
+"reg.output_cap[1]" = "C3"
+
+[BuckOpen.picks]
 led = { held = "the \"red\" one the case's window needs", manufacturer = "Hubei KENTO Elec", mpn = "KT-0603R" }
 "reg.output_cap" = { count = 2, mpn = "CL10A226MQ8NRNC" }
 
@@ -231,4 +239,47 @@ fn a_locked_pin_that_is_gone_is_placed_again_with_a_note() {
         )]
     );
     assert_eq!(done.lock.pins["a"], "u.p0");
+}
+
+#[test]
+fn the_designators_read_as_the_old_lock_writes_them_and_write_back_bare() {
+    // The old lock's `[unit.designators]`, every key quoted (`examples/led.lock.toml`).
+    let old = "[LedExample.designators]\n\"led\" = \"D1\"\n\"power_in\" = \"J1\"\n\"r1\" = \"R1\"\n";
+    let lock = read_lock(old).unwrap();
+    let board = &lock.boards["LedExample"];
+    assert_eq!(
+        board.designators,
+        BTreeMap::from([
+            ("led".to_string(), "D1".to_string()),
+            ("power_in".to_string(), "J1".to_string()),
+            ("r1".to_string(), "R1".to_string()),
+        ])
+    );
+    assert!(board.picks.is_empty() && board.pins.is_empty() && board.providers.is_empty());
+    let text = write_lock(&lock);
+    assert_eq!(
+        text,
+        "[LedExample.designators]\nled = \"D1\"\npower_in = \"J1\"\nr1 = \"R1\"\n"
+    );
+    assert_eq!(read_lock(&text).unwrap(), lock);
+    assert_eq!(
+        read_lock("[A.designators]\nled = 1\n").unwrap_err(),
+        "the lock's `A.designators.led` is not a text"
+    );
+}
+
+#[test]
+fn a_build_keeps_the_designators_of_its_lock() {
+    let done = indicator(None, false);
+    assert!(done.lock.designators.is_empty(), "{:?}", done.lock);
+    let lock = BoardLock {
+        designators: BTreeMap::from([
+            ("led".to_string(), "D7".to_string()),
+            ("gone".to_string(), "R9".to_string()),
+        ]),
+        ..BoardLock::default()
+    };
+    let done = indicator(Some(&lock), false);
+    assert_eq!(mine(&done, &[LOCK_MOVED]), vec![]);
+    assert_eq!(done.lock.designators, lock.designators);
 }

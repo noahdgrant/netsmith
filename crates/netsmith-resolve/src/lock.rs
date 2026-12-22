@@ -12,8 +12,11 @@
 //!   (`proof::regulator::Buck`); a pick its manufacturer, `.mpn`, the group's count and the
 //!   person's `held` reason (kept from the lock while the pick is the same; the solver
 //!   ignores it).
+//! - **Designators** by part path (`r1` to `R1`), as the old lock's `[unit.designators]`
+//!   (the seam's open question 8). The design stage (`netsmith-realize`) gives them; a
+//!   resolve keeps the ones of the lock it was given.
 //! - **The format** is the tool's (07b 5, 13 5): one table per board or system name, with a
-//!   `providers`, a `picks` and a `pins` table, every key sorted and every pick an inline
+//!   `designators`, a `providers`, a `picks` and a `pins` table, every key sorted and every pick an inline
 //!   table on one line. Writing it and reading it back gives the same lock, and the same
 //!   bytes.
 //! - **The lock records; it does not decide** (13 4.6.3). The domains and the line assignment
@@ -63,6 +66,12 @@ pub fn read_lock(text: &str) -> Result<SourceLock, String> {
                 "pins" => {
                     for (k, v) in entries {
                         out.pins
+                            .insert(k.clone(), as_text(v, &format!("{place}.{k}"))?);
+                    }
+                }
+                "designators" => {
+                    for (k, v) in entries {
+                        out.designators
                             .insert(k.clone(), as_text(v, &format!("{place}.{k}"))?);
                     }
                 }
@@ -123,7 +132,15 @@ fn read_pick(v: &Value, place: &str) -> Result<LockedPick, String> {
 pub fn write_lock(lock: &SourceLock) -> String {
     let mut out = String::new();
     for (name, board) in &lock.boards {
-        let sections: [(&str, Vec<(&String, String)>); 3] = [
+        let sections: [(&str, Vec<(&String, String)>); 4] = [
+            (
+                "designators",
+                board
+                    .designators
+                    .iter()
+                    .map(|(k, v)| (k, text(v)))
+                    .collect(),
+            ),
             (
                 "picks",
                 board.picks.iter().map(|(k, p)| (k, pick_text(p))).collect(),
@@ -242,6 +259,10 @@ pub(crate) fn record(
                 held,
             },
         );
+    }
+    // The design stage gives the designators; until it does, the lock keeps the ones it had.
+    if let Some(before) = before {
+        lock.designators = before.designators.clone();
     }
     for (&line, &pin) in &leaf.pins {
         let node = board.lines[line.index()].node;

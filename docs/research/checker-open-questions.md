@@ -259,3 +259,29 @@ The packages added these readings:
   - Known gaps the snapshots show, each a note and not an error:
     - `SensorNode`'s and the systems' parts draw no stated current, so most of their operating point has no value and their picks are made without the relations that read it;
     - a bootstrap capacitor's voltage (`.cboot.bias`) has no DC value in any buck.
+
+## The design-stage seam (`crates/netsmith-realize`)
+
+`design-seam-design.md` lists 14 open questions in its section 8. Each is taken as it recommends, on the owner's instruction to decide and log for the review at the end. The ones that shape the language or the files:
+- **The crate is `netsmith-realize`.** It depends on none of the old crates.
+- **The process is an input** from the caller, until the layout spec makes `Process`'s members built in.
+- **`Part.kind` is the definition's name.** `declared_kind` is always set, and is `Ic` when nothing says otherwise.
+- **A net name inside a group tail that stands for several nets is an error.**
+- **A group of one keeps its index in the path** (`caps[0]`).
+- **The lock gains a table of designators.**
+- **Power flow comes from the DC elements,** then from the sign of the pin's own current.
+- **Rail nets are the nets of the pairs the DC analysis holds at a voltage.**
+- **The stage judges nothing.** The environment and soldering rules become std checks.
+- **Footprints:** the KiCad exporter maps `(PartKind, package)` to a footprint, then the package alone. `kicad.toml` is deleted with the old path.
+- **Choosing the new path:** for now the pipeline takes it behind a hidden `--reset` flag or `NETSMITH_RESET=1`.
+
+Taken while building the seam:
+- **A rail net is a pair the board holds at a voltage.** That is a held pair, or a pair an alias makes one value with a held pair. A switching regulator's `output` is left out when another pair has its value, because that output is the switch node. So a buck's rails are GND, VIN and 3V3, as the old path listed them.
+- **Passive labels print their nominal value** (`{nominal(.resistance)}`, so `68kohm` rather than `67.32kohm..68.68kohm`), as a schematic does.
+- **Footprints:** the lookup is by definition name and package first, then by kind and package, then by package alone. Headers name their arrangement as KiCad's footprints do (`PinHeader_1x04_P2.54mm`).
+- **Pins and currents:**
+  - A pin is listed with its own current only when it carries less than its net.
+  - A net where current enters from outside lists no pin currents.
+  - Every bound used is the outer one.
+- **Settled values:** a guarded narrowing settles as either, because evaluating its guard needs the solver's graph.
+- **Pin groups:** a pin in a pin group's tail is not reached yet, so it is left out of the part.

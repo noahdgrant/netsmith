@@ -1,0 +1,499 @@
+[
+  {
+    "name": "Carrier",
+    "parts": [
+      {
+        "refdes": "J1",
+        "kind": "Zheader",
+        "provides": [],
+        "declared_kind": "ic",
+        "value": "ZHDR-4",
+        "package": "HDR-1x4",
+        "path": "slot",
+        "pins": [
+          {
+            "name": "mating.contacts[0]",
+            "datasheet": "1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "mating.contacts[1]",
+            "datasheet": "2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "mating.contacts[2]",
+            "datasheet": "3",
+            "kind": "passive",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "mating.contacts[3]",
+            "datasheet": "4",
+            "kind": "passive",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      }
+    ],
+    "nets": [
+      {
+        "name": "GND",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-slot.mating.contacts[0]",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-slot.mating.contacts[2]",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "3"
+          }
+        ]
+      },
+      {
+        "name": "net-slot.mating.contacts[3]",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "4"
+          }
+        ]
+      }
+    ],
+    "process": null,
+    "features": {
+      "net_widths": [],
+      "rail_nets": [
+        "GND",
+        "net-slot.mating.contacts[0]"
+      ],
+      "net_currents": [],
+      "outline": null,
+      "cutouts": [],
+      "pours": [],
+      "keepouts": [],
+      "heights": [],
+      "protrusions": [],
+      "models": [],
+      "case_models": [],
+      "hand_fitted": [],
+      "labels": [],
+      "constraints": [],
+      "offsets": [],
+      "line_texts": {}
+    },
+    "interfaces": [
+      {
+        "path": "slot.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "net-slot.mating.contacts[0]"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          },
+          {
+            "name": "contacts[2]",
+            "net": "net-slot.mating.contacts[2]"
+          },
+          {
+            "name": "contacts[3]",
+            "net": "net-slot.mating.contacts[3]"
+          }
+        ]
+      },
+      {
+        "path": "slot.power",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-slot.mating.contacts[0]"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "supply",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-slot.mating.contacts[0]"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      }
+    ],
+    "notes": [
+      {
+        "path": "",
+        "kind": "doc",
+        "text": "A board that gives a rail through a header.",
+        "at": {
+          "file": "src/boards/pair.nsm",
+          "line": 43
+        },
+        "anchors": [],
+        "result": null
+      }
+    ],
+    "modules": []
+  },
+  {
+    "name": "Card",
+    "parts": [
+      {
+        "refdes": "J1",
+        "kind": "Zheader",
+        "provides": [],
+        "declared_kind": "ic",
+        "value": "ZHDR-4",
+        "package": "HDR-1x4",
+        "path": "j1",
+        "pins": [
+          {
+            "name": "mating.contacts[0]",
+            "datasheet": "1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "mating.contacts[1]",
+            "datasheet": "2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "mating.contacts[2]",
+            "datasheet": "3",
+            "kind": "passive",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "mating.contacts[3]",
+            "datasheet": "4",
+            "kind": "passive",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "U1",
+        "kind": "Zsense",
+        "provides": [],
+        "declared_kind": "ic",
+        "value": "ZSENSE-1",
+        "package": "SOT-563",
+        "path": "t",
+        "pins": [
+          {
+            "name": "vdd.pos",
+            "datasheet": "VDD",
+            "kind": "power",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vdd.neg",
+            "datasheet": "GND",
+            "kind": "power",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "i2c.sda",
+            "datasheet": "SDA",
+            "kind": "open_drain",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "i2c.scl",
+            "datasheet": "SCL",
+            "kind": "input",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "addr",
+            "datasheet": "ADDR",
+            "kind": "input",
+            "pads": [
+              "5"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      }
+    ],
+    "nets": [
+      {
+        "name": "GND",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "2"
+          },
+          {
+            "refdes": "U1",
+            "pin": "2"
+          },
+          {
+            "refdes": "U1",
+            "pin": "5"
+          }
+        ]
+      },
+      {
+        "name": "net-j1.mating.contacts[0]",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "1"
+          },
+          {
+            "refdes": "U1",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-j1.mating.contacts[2]",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "3"
+          }
+        ]
+      },
+      {
+        "name": "net-j1.mating.contacts[3]",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "4"
+          }
+        ]
+      },
+      {
+        "name": "net-t.i2c.scl",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "4"
+          }
+        ]
+      },
+      {
+        "name": "net-t.i2c.sda",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "3"
+          }
+        ]
+      }
+    ],
+    "process": null,
+    "features": {
+      "net_widths": [],
+      "rail_nets": [
+        "GND",
+        "net-j1.mating.contacts[0]"
+      ],
+      "net_currents": [],
+      "outline": null,
+      "cutouts": [],
+      "pours": [],
+      "keepouts": [],
+      "heights": [],
+      "protrusions": [],
+      "models": [],
+      "case_models": [],
+      "hand_fitted": [],
+      "labels": [],
+      "constraints": [],
+      "offsets": [],
+      "line_texts": {}
+    },
+    "interfaces": [
+      {
+        "path": "bus",
+        "type_name": "I2c",
+        "members": [
+          {
+            "name": "sda",
+            "net": "net-t.i2c.sda"
+          },
+          {
+            "name": "scl",
+            "net": "net-t.i2c.scl"
+          }
+        ]
+      },
+      {
+        "path": "j1.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "net-j1.mating.contacts[0]"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          },
+          {
+            "name": "contacts[2]",
+            "net": "net-j1.mating.contacts[2]"
+          },
+          {
+            "name": "contacts[3]",
+            "net": "net-j1.mating.contacts[3]"
+          }
+        ]
+      },
+      {
+        "path": "j1.power",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-j1.mating.contacts[0]"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "t.i2c",
+        "type_name": "I2c",
+        "members": [
+          {
+            "name": "sda",
+            "net": "net-t.i2c.sda"
+          },
+          {
+            "name": "scl",
+            "net": "net-t.i2c.scl"
+          }
+        ]
+      },
+      {
+        "path": "t.i2c.levels.reference",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-j1.mating.contacts[0]"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "t.vdd",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-j1.mating.contacts[0]"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      }
+    ],
+    "notes": [
+      {
+        "path": "",
+        "kind": "doc",
+        "text": "A board that takes its rail through a header, with its sensor's bus as a port. It states no environment: std notes it once, and its parts' temperature checks are not evaluated.",
+        "at": {
+          "file": "src/boards/pair.nsm",
+          "line": 52
+        },
+        "anchors": [],
+        "result": null
+      }
+    ],
+    "modules": []
+  }
+]

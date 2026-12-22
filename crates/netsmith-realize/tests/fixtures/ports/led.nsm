@@ -1,0 +1,21 @@
+//! `examples/led.nsm`, ported: a supply held from outside, a chain, a catalog pick and a
+//! header. It leaves out `.process: TwoLayer`, which the caller gives (design, open question 2).
+
+import proof::sources::Rail
+import proof::passive::Resistor
+import ports::parts::{Header1x2, Led}
+
+board LedExample {
+    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
+
+    .led: Led { .current &= 5mA..15mA }
+
+    .r1: Resistor
+
+    /// The supply comes in through this header.
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    .supply.pos ~> .r1 ~> .led ~> .supply.neg
+}

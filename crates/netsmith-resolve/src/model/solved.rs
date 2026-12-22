@@ -1,6 +1,7 @@
 //! A solved board (design 1.1, 5): its choices and elaboration, its picks, counts and line
 //! assignment, every slot's range, its operating points and times, its labels, the judge's
-//! findings and the lock to write. This file belongs to P0.
+//! findings and the lock to write. This file belongs to P0, and `DcResult::held` to the seam's
+//! R0.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -61,6 +62,45 @@ pub struct DcResult {
     pub pin_currents: BTreeMap<PinId, Bounds>,
     /// The nets no source that is on reaches (14 4.1.5); none in the base state.
     pub off_nets: BTreeSet<NetId>,
+    /// The held pairs of the board's netlist (07 4.2.7), each as its `pos` net and its `neg`
+    /// net: a source's rail, a regulator's output, and a pair held from outside the board
+    /// (resolve open question 5). A side that is one node of several nets (a line's net and
+    /// its pin's) gives a pair for each of them. Sorted, each once; filled in the base
+    /// state's result only, empty in a case's.
+    pub held: Vec<(NetId, NetId)>,
+    /// The pairs whose voltage is one value with a held pair's, by an alias (`.x ==
+    /// voltage(a, b)`, `.x == .y`; a rail's `.voltage` is `voltage(.pos, .neg)`), each as
+    /// `(pair, held)`: the pair, and the held pair (of the quantity graph, as the pins' nets
+    /// give it) it is one value with. A held pair is not listed with itself. Sorted, each
+    /// once; filled in the base state's result only, empty in a case's.
+    pub held_alike: Vec<((NetId, NetId), (NetId, NetId))>,
+}
+
+/// The held pairs of `netlist`, as [`DcResult::held`] gives them.
+pub(crate) fn held_nets(netlist: &crate::dc::netlist::Netlist) -> Vec<(NetId, NetId)> {
+    let mut out = BTreeSet::new();
+    for h in &netlist.held {
+        for &pos in &netlist.nodes[h.pos].nets {
+            for &neg in &netlist.nodes[h.neg].nets {
+                out.insert((pos, neg));
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// The pairs one value with a held pair of `graph`, as [`DcResult::held_alike`] gives them.
+pub(crate) fn held_alike(graph: &crate::model::Graph) -> Vec<((NetId, NetId), (NetId, NetId))> {
+    let mut out = BTreeSet::new();
+    for h in &graph.held {
+        let Some(q) = h.quantity else { continue };
+        for (&pair, &other) in &graph.voltages {
+            if other == q && pair != (h.pos, h.neg) {
+                out.insert((pair, (h.pos, h.neg)));
+            }
+        }
+    }
+    out.into_iter().collect()
 }
 
 /// One case's operating point (14 4.1).

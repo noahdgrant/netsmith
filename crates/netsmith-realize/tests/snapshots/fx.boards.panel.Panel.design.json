@@ -1,0 +1,331 @@
+[
+  {
+    "name": "Panel",
+    "parts": [
+      {
+        "refdes": "D1",
+        "kind": "Led",
+        "provides": [],
+        "declared_kind": "led",
+        "value": "Color::Red",
+        "package": "0603",
+        "path": "bright.led",
+        "pins": [
+          {
+            "name": "anode",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "cathode",
+            "datasheet": "K",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R1",
+        "kind": "Resistor",
+        "provides": [],
+        "declared_kind": "resistor",
+        "value": "390ohm",
+        "package": "0603",
+        "path": "bright.r",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "D2",
+        "kind": "Led",
+        "provides": [],
+        "declared_kind": "led",
+        "value": "Color::Red",
+        "package": "0603",
+        "path": "dim.led",
+        "pins": [
+          {
+            "name": "anode",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "cathode",
+            "datasheet": "K",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R2",
+        "kind": "Resistor",
+        "provides": [],
+        "declared_kind": "resistor",
+        "value": "1.2kohm",
+        "package": "0603",
+        "path": "dim.r",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      }
+    ],
+    "nets": [
+      {
+        "name": "GND",
+        "pins": [
+          {
+            "refdes": "D1",
+            "pin": "2"
+          },
+          {
+            "refdes": "D2",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-bright.led.anode",
+        "pins": [
+          {
+            "refdes": "D1",
+            "pin": "1"
+          },
+          {
+            "refdes": "R1",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-dim.led.anode",
+        "pins": [
+          {
+            "refdes": "D2",
+            "pin": "1"
+          },
+          {
+            "refdes": "R2",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-dim.r.a",
+        "pins": [
+          {
+            "refdes": "R1",
+            "pin": "1"
+          },
+          {
+            "refdes": "R2",
+            "pin": "1"
+          }
+        ]
+      }
+    ],
+    "process": null,
+    "features": {
+      "net_widths": [],
+      "rail_nets": [
+        "GND",
+        "net-dim.r.a"
+      ],
+      "net_currents": [],
+      "outline": null,
+      "cutouts": [],
+      "pours": [],
+      "keepouts": [],
+      "heights": [],
+      "protrusions": [],
+      "models": [],
+      "case_models": [],
+      "hand_fitted": [],
+      "labels": [],
+      "constraints": [],
+      "offsets": [],
+      "line_texts": {}
+    },
+    "interfaces": [
+      {
+        "path": "bright.supply",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-dim.r.a"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "dim.supply",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-dim.r.a"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "input",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-dim.r.a"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      }
+    ],
+    "notes": [
+      {
+        "path": "bright",
+        "kind": "doc",
+        "text": "An LED with the resistor that sets its current.",
+        "at": {
+          "file": "fx/boards/panel.nsm",
+          "line": 10
+        },
+        "anchors": [],
+        "result": null
+      },
+      {
+        "path": "dim",
+        "kind": "doc",
+        "text": "An LED with the resistor that sets its current.",
+        "at": {
+          "file": "fx/boards/panel.nsm",
+          "line": 10
+        },
+        "anchors": [],
+        "result": null
+      },
+      {
+        "path": "bright",
+        "kind": "relation",
+        "text": ".led.current == .current",
+        "at": {
+          "file": "fx/boards/panel.nsm",
+          "line": 18
+        },
+        "anchors": [
+          "bright.led"
+        ],
+        "result": "led.current = 6.47372mA..8.67651mA"
+      },
+      {
+        "path": "dim",
+        "kind": "relation",
+        "text": ".led.current == .current",
+        "at": {
+          "file": "fx/boards/panel.nsm",
+          "line": 18
+        },
+        "anchors": [
+          "dim.led"
+        ],
+        "result": "led.current = 2.10396mA..2.81987mA"
+      }
+    ],
+    "modules": [
+      {
+        "path": "bright",
+        "type_name": "Lamp",
+        "ports": [
+          {
+            "name": "supply.neg",
+            "net": "GND"
+          },
+          {
+            "name": "supply.pos",
+            "net": "net-dim.r.a"
+          }
+        ]
+      },
+      {
+        "path": "dim",
+        "type_name": "Lamp",
+        "ports": [
+          {
+            "name": "supply.neg",
+            "net": "GND"
+          },
+          {
+            "name": "supply.pos",
+            "net": "net-dim.r.a"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -34,67 +34,9 @@ use netsmith_core::{
 };
 use netsmith_solve::{Library, Solution};
 
-/// The letters of a reference designator for a part with none stated: an integrated circuit,
-/// the one kind that has no letters of its own (IEEE 315, ASME Y14.44).
-const DEFAULT_LETTERS: &str = "U";
-
-/// The order in which parts are numbered: paths compared segment by segment, and a number at
-/// the end of a segment compared as a number, so `pads.tp2` comes before `pads.tp10` and
-/// `.tp02` and `.tp2` stay apart (the shorter digit string first). The index of a member of a
-/// group is such a number too: `decoupling[2]` before `decoupling[10]`. The same inputs always
-/// give the same order, and a path without such a number sorts as plain text does.
-pub fn natural_path_order(a: &str, b: &str) -> std::cmp::Ordering {
-    let mut left = a.split('.');
-    let mut right = b.split('.');
-    loop {
-        match (left.next(), right.next()) {
-            (None, None) => return std::cmp::Ordering::Equal,
-            (None, Some(_)) => return std::cmp::Ordering::Less,
-            (Some(_), None) => return std::cmp::Ordering::Greater,
-            (Some(x), Some(y)) => {
-                let order = natural_segment_order(x, y);
-                if order.is_ne() {
-                    return order;
-                }
-            }
-        }
-    }
-}
-
-/// `tp` and `10` of `tp10`, and `decoupling[` and `10` of `decoupling[10]` (a member of a
-/// group, ADR 0119); a segment that does not end in digits, or in an index, has none.
-fn split_trailing_number(segment: &str) -> (&str, Option<&str>) {
-    if let Some(inner) = segment.strip_suffix(']') {
-        let stem = inner.trim_end_matches(|c: char| c.is_ascii_digit());
-        if stem.len() < inner.len() && stem.ends_with('[') {
-            return (stem, Some(&inner[stem.len()..]));
-        }
-    }
-    let stem = segment.trim_end_matches(|c: char| c.is_ascii_digit());
-    if stem.len() == segment.len() {
-        (segment, None)
-    } else {
-        (stem, Some(&segment[stem.len()..]))
-    }
-}
-
-fn natural_segment_order(a: &str, b: &str) -> std::cmp::Ordering {
-    let ((stem_a, num_a), (stem_b, num_b)) = (split_trailing_number(a), split_trailing_number(b));
-    stem_a.cmp(stem_b).then_with(|| match (num_a, num_b) {
-        (None, None) => std::cmp::Ordering::Equal,
-        (None, Some(_)) => std::cmp::Ordering::Less,
-        (Some(_), None) => std::cmp::Ordering::Greater,
-        (Some(x), Some(y)) => {
-            // Without leading zeros the longer string is the larger number; the zeros are
-            // only a tie-break, so that two spellings never compare equal.
-            let (tx, ty) = (x.trim_start_matches('0'), y.trim_start_matches('0'));
-            tx.len()
-                .cmp(&ty.len())
-                .then_with(|| tx.cmp(ty))
-                .then_with(|| x.len().cmp(&y.len()))
-        }
-    })
-}
+pub use netsmith_core::Assembly;
+pub use netsmith_core::designators::natural_path_order;
+use netsmith_core::designators::{DEFAULT_LETTERS, letters_error};
 
 /// The letters of a part's reference designator (ADR 0046): the field `.designator` that its
 /// kind or the design states, else `U`. Letters that are not one or more capital letters
@@ -139,67 +81,11 @@ fn designator_of(model: &Model, part: InstId, errors: &mut Vec<String>) -> Strin
     let Some(word) = text_of(model, part, "designator") else {
         return DEFAULT_LETTERS.to_string();
     };
-    if word.is_empty() || !word.chars().all(|c| c.is_ascii_uppercase()) {
-        errors.push(format!(
-            "`{}` has `.designator` \"{word}\", which is not one or more capital letters such as \"R\" or \"IC\"",
-            model.path_of(part)
-        ));
+    if let Some(error) = letters_error(&model.path_of(part), &word) {
+        errors.push(error);
         return DEFAULT_LETTERS.to_string();
     }
     word
-}
-
-/// Who puts a part on the board (ADR 0024).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Assembly {
-    /// The board house places and solders it: a line in the BOM and the placement file.
-    Fab,
-    /// Soldered by hand after the board comes back: in the fab notes, not in the BOM or the
-    /// placement file.
-    Hand,
-    /// Not on the BOM or the placement file at all: a mounting hole, a fiducial, a pad that
-    /// a cable presses on. The fab notes list it as not fitted.
-    None,
-    /// The board house places and solders it, and the owner ships the part to the board house
-    /// (JLCPCB's consigned parts): a line in the BOM and the placement file, with no supplier
-    /// part number needed. The fab notes list it as consigned (ADR 0084).
-    Consigned,
-}
-
-impl Assembly {
-    /// The word for it in the language, in the catalog files and in messages.
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Fab => "fab",
-            Self::Hand => "hand",
-            Self::None => "none",
-            Self::Consigned => "consigned",
-        }
-    }
-
-    /// The word for it in the catalog files and the project manifest (`"fab"`).
-    pub fn parse(word: &str) -> Option<Self> {
-        [Self::Fab, Self::Hand, Self::None, Self::Consigned]
-            .into_iter()
-            .find(|a| a.word() == word)
-    }
-
-    /// The variant of the language's `AssemblyMode` for it (`Fab`, ADR 0054).
-    pub fn variant(self) -> &'static str {
-        match self {
-            Self::Fab => "Fab",
-            Self::Hand => "Hand",
-            Self::None => "None",
-            Self::Consigned => "Consigned",
-        }
-    }
-
-    /// The part a variant of `AssemblyMode` names.
-    pub fn from_variant(variant: &str) -> Option<Self> {
-        [Self::Fab, Self::Hand, Self::None, Self::Consigned]
-            .into_iter()
-            .find(|a| a.variant() == variant)
-    }
 }
 
 /// What a part shows as its value when the solver did not choose one for it: the
@@ -1443,43 +1329,6 @@ pub fn design_system_board(
     Ok(designed)
 }
 
-/// `R12` as its letters and its number, when it is capital letters and a number from 1.
-fn split_designator(designator: &str) -> Option<(&str, usize)> {
-    let digits = designator.trim_start_matches(|c: char| c.is_ascii_uppercase());
-    let letters = &designator[..designator.len() - digits.len()];
-    if letters.is_empty() || digits.is_empty() || digits.starts_with('0') {
-        return None;
-    }
-    if !digits.chars().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    Some((letters, digits.parse().ok()?))
-}
-
-/// The highest number of each set of letters among the designators the pick lock records for a
-/// board (issue #1653), the parts it no longer has too. Two parts recorded with one designator
-/// are an error that names both: a person edited the lock, and the board would have two parts
-/// of one name.
-fn held_designators(
-    held: &BTreeMap<String, String>,
-    errors: &mut Vec<String>,
-) -> BTreeMap<String, usize> {
-    let mut highest: BTreeMap<String, usize> = BTreeMap::new();
-    let mut owner: HashMap<&str, &str> = HashMap::new();
-    for (path, designator) in held {
-        if let Some(first) = owner.insert(designator.as_str(), path.as_str()) {
-            errors.push(format!(
-                "the pick lock gives `{first}` and `{path}` the same designator {designator}, and a designator names one part: give one of them another in the lock's `designators` table, or renumber with `netsmith project lock --update --renumber`"
-            ));
-        }
-        if let Some((letters, n)) = split_designator(designator) {
-            let top = highest.entry(letters.to_string()).or_insert(0);
-            *top = (*top).max(n);
-        }
-    }
-    highest
-}
-
 fn design_model(
     name: &str,
     model: &Model,
@@ -1521,39 +1370,26 @@ fn design_model(
     // others take, in path order, the number after the highest of their letters that the lock
     // records or a part has (issue #1653), so a number the lock remembers is not taken again.
     // With no record every part is new, and the parts are numbered by path from 1.
-    let mut highest = held_designators(held, &mut errors);
-    let mut lettered: HashMap<InstId, (String, Vec<Option<usize>>)> = HashMap::new();
+    // The members of each part, in path order (a bank's after one another), with its letters:
+    // the numbering itself is `netsmith_core::designators`, which the reset language's design
+    // stage calls too.
+    let mut members: Vec<(String, String)> = Vec::new();
+    let mut banks_of: Vec<usize> = Vec::with_capacity(ids.len());
     for (path, id) in &ids {
-        let id = *id;
         netsmith_core::job::checkpoint();
-        let letters = designator_of(model, id, &mut errors);
-        let bank = bank_of(model, id, &mut errors);
-        let kept = (0..bank)
-            .map(|k| {
-                let member = bank_member_path(path, k, bank);
-                held.get(&member)
-                    .and_then(|d| split_designator(d))
-                    .filter(|(l, _)| *l == letters)
-                    .map(|(_, n)| n)
-            })
-            .collect();
-        lettered.insert(id, (letters, kept));
+        let letters = designator_of(model, *id, &mut errors);
+        let bank = bank_of(model, *id, &mut errors);
+        members.extend((0..bank).map(|k| (bank_member_path(path, k, bank), letters.clone())));
+        banks_of.push(bank);
     }
+    let pairs: Vec<(&str, &str)> = members
+        .iter()
+        .map(|(p, l)| (p.as_str(), l.as_str()))
+        .collect();
+    let mut numbered = netsmith_core::designators::number(&pairs, held, &mut errors).into_iter();
     let mut refdes_by_part: HashMap<InstId, Vec<String>> = HashMap::new();
-    for (_, id) in &ids {
-        let (letters, kept) = &lettered[id];
-        let numbers = kept
-            .iter()
-            .map(|n| {
-                let n = n.unwrap_or_else(|| {
-                    let top = highest.entry(letters.clone()).or_insert(0);
-                    *top += 1;
-                    *top
-                });
-                format!("{letters}{n}")
-            })
-            .collect();
-        refdes_by_part.insert(*id, numbers);
+    for ((_, id), bank) in ids.iter().zip(banks_of) {
+        refdes_by_part.insert(*id, numbered.by_ref().take(bank).collect());
     }
 
     let kinds: HashMap<InstId, String> = declared

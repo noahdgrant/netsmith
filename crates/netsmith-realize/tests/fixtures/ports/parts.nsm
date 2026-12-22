@@ -1,0 +1,112 @@
+//! The parts and interfaces the ported examples use that the proof lacks (design 6.1), ported
+//! from today's std. Each row is the old catalog's, with the source that row records.
+//!
+//! - `Header1x2` is `std/parts/connector.nsm`'s, with the row of `data/jlcpcb/catalog/header.csv`
+//!   it was picked as. Its package is KiCad's name for the arrangement
+//!   (`PinHeader_1x02_P2.54mm`), as `netsmith_kicad::package_row` names a header's. Its
+//!   pins carry no current unless the board says what its wires carry, as the old header added
+//!   no term to a net's balance.
+//! - `Led` is `fx::parts::Led` with the old std's pads (the anode on pad 2), the old value (the
+//!   part number, the built-in default `.label`), and the rows of the `led` catalog the
+//!   examples picked.
+//! - `LinearRegulator` is `std/parts/regulator.nsm`'s, cut down to what the DC element and its
+//!   rules read; its one provider, `Xc6206p332`, has the row of `data/jlcpcb/catalog/ldo.csv`.
+//! - `Logic` is `std/logic.nsm`'s, which states levels and judges nothing.
+
+import proof::sources::Rail
+import fx::parts::Color
+
+/// A single-row header with two pins. It is where a board's wires attach.
+part Header1x2 {
+    .kind ?= PartKind::Connector
+    .designator ?= "J"
+    .assembly ?= AssemblyMode::Hand
+    .label ?= "Conn_01x02"
+
+    pins "PinHeader_1x02_P2.54mm" {
+        .p1  passive  "P1"  "1"
+        .p2  passive  "P2"  "2"
+    }
+
+    // What the wires carry, which a board states when they carry a load; none by default.
+    .p1.current ?= 0A
+    .p2.current ?= 0A
+
+    order (.mpn, .manufacturer, .package) {
+        "PH2.54-1X2P-H25" "JXTCONN" "PinHeader_1x02_P2.54mm" source "JLCPCB and LCSC part records, read 2026-11-02; datasheet:https://datasheet.lcsc.com/datasheet/pdf/9b94c2edefb375b960f2e37f6fdb7ffb.pdf (JXTCONN drawing PH2.54-1XnP-H25: 2.54 mm pitch, single row, 2 contacts, pin N on pad N) (as data/jlcpcb/catalog/header.csv)" lcsc "C42431798" extended
+    }
+}
+
+/// An LED. The `led` catalog belongs to `fx::parts::Led`, so its rows are here: the two the
+/// examples were picked as, with the sources of `data/jlcpcb/catalog/led.csv`.
+part Led {
+    .kind ?= PartKind::Led
+    .designator ?= "D"
+
+    pins {
+        .anode    passive  "A"  "2"
+        .cathode  passive  "K"  "1"
+    }
+
+    .color: Color
+    .forward_voltage: Voltage                  // the row's least to most, at its test current
+    .max_forward_current: Current              // the most it carries continuously
+    .current: Current
+
+    dc diode(anode: .anode, cathode: .cathode, forward_voltage: .forward_voltage,
+             current: .current)
+    .current <= .max_forward_current
+
+    order (.mpn, .manufacturer, .color, .forward_voltage, .max_forward_current, .package) {
+        "KT-0603R" "Hubei KENTO Elec" Color::Red 1.8V..2.4V 25mA "0603" source "JLCPCB and LCSC part records, read 2026-11-01; datasheet:https://www.lcsc.com/datasheet/lcsc_datasheet_1810231112_Hubei-KENTO-Elec-KT-0603R_C2286.pdf; max_forward_current, test_current: Hubei KENTO datasheet revision A.0 https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf, p.3 section 4 'Absolute Maximum Ratings' (DC Forward Current IF 25 mA at Ta=25 C) and p.3 electrical table (VF 1.8 to 2.4 V at IF=20mA), read 2026-11-15 (as data/jlcpcb/catalog/led.csv)" lcsc "C2286" basic
+        "LTST-C190KGKT" "Lite-On" Color::Green 1.9V..2.4V 30mA "0603" source "JLCPCB and LCSC part records, read 2026-11-01; datasheet:https://www.lcsc.com/datasheet/lcsc_datasheet_1810231512_Lite-On-LTST-C190KGKT_C125094.pdf; max_forward_current, test_current: Lite-On LTST-C190KGKT datasheet revision N https://datasheet.lcsc.com/datasheet/pdf/023ed7b8a405405e92089c3a13e8fa1b.pdf, p.3 section 3.1 'Absolute Maximum Ratings at Ta=25 C' (DC Forward Current 30 mA) and p.4 electrical table (VF 1.9 to 2.4 V at IF=20mA), read 2026-11-15 (as data/jlcpcb/catalog/led.csv)" lcsc "C125094" extended
+    }
+}
+
+/// A linear regulator with a fixed output. Its input and output share a ground, joined inside
+/// the part, so the output's ground needs no row.
+generic LinearRegulator {
+    .vin: Rail
+    .vout: Rail
+    .vin.neg ~ .vout.neg
+
+    /// The least headroom of the input over the output it needs, at its rated current.
+    .dropout: Voltage
+    .max_current: Current
+    .max_power: Power
+    /// What it draws from its input with the output unloaded; none unless a part states it.
+    .quiescent_current: Current
+    .quiescent_current ?= 0A
+
+    .vin.voltage >= min(.vout.voltage) + .dropout
+
+    dc linear_regulator(input: .vin, output: .vout, quiescent: .quiescent_current)
+
+    -.vout.current <= .max_current
+    (.vin.voltage - .vout.voltage) * (-.vout.current) + .vin.voltage * .quiescent_current
+        <= .max_power
+}
+
+/// Torex's XC6206P332MR-G, a 3.3 V linear regulator in SOT-23. Pad 1 is ground, 2 the output
+/// and 3 the input (Torex XC6206 Series datasheet ETR0305_004b).
+part Xc6206p332 provides LinearRegulator {
+    pins "SOT-23" {
+        .vin.pos   power  "IN"   "3"
+        .vin.neg   power  "GND"  "1"
+        .vout.pos  power  "OUT"  "2"
+    }
+
+    order (.mpn, .manufacturer, .vout.voltage, .dropout, .max_current, .max_power, .package) {
+        "XC6206P332MR-G" "Torex Semicon" 3.3V +/- 5% 0.68V 0.1A 0.25W "SOT-23" source "JLCPCB and LCSC part records; datasheet: https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Torex-Semicon-XC6206P332MR-G_C5446.pdf; vout.voltage: 3.3 V +/- 5% (the datasheet's +/- 2% holds only at 25 C; its +100 ppm/C and up to 60 mV of load regulation give about +/- 4.4%); dropout: 0.68 V, the datasheet maximum at 100 mA; max_current: 0.1 A (the SOT-23 package limits dissipation to 250 mW); max_power: 0.25 W, the datasheet Pd for SOT-23 (absolute maximum ratings, Ta = 25 C) (as data/jlcpcb/catalog/ldo.csv)" lcsc "C5446" basic
+    }
+}
+
+/// A logic line and the levels a datasheet gives for it, relative to its reference rail.
+interface Logic {
+    .line: Pin
+    .reference: Rail
+    .vih: Voltage optional
+    .vil: Voltage optional
+    .voh: Voltage optional
+    .vol: Voltage optional
+}

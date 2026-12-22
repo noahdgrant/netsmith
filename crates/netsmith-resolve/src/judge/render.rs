@@ -8,16 +8,15 @@
 //! - **A cell of a picked row** prints the row's cell; a text cell whose order has no pick yet
 //!   prints its text when one row is left.
 //! - **`.label`** is the part's built-in member (12 2.1): the narrowing of it, else the default
-//!   in force, else the built-in default `"{.mpn}"`.
+//!   in force (as `settled.rs` reads a statement, `stated_pieces`), else the built-in default
+//!   `"{.mpn}"`.
 //!
 //! This file belongs to P9.
 
 use std::collections::BTreeMap;
 
-use netsmith_elaborate::model::{
-    Board, Design, IExpr, IPiece, InstId, InstKind, SlotId, Slotted, Yields,
-};
-use netsmith_semantics::ir::{BinOp, MathFn, Origin, QTy, RelOp, Ty, Value};
+use netsmith_elaborate::model::{Board, Design, IExpr, IPiece, InstId, InstKind, SlotId};
+use netsmith_semantics::ir::{BinOp, MathFn, QTy, Ty, Value};
 use netsmith_semantics::units::{Dim, TempKind};
 use netsmith_semantics::{Program, display};
 
@@ -27,6 +26,7 @@ use crate::eval::expr::STATES;
 use crate::model::{AtomBox, AtomKind, DcOracle, Dom, Graph, Iv, NoDc, QDef, Truth, Val};
 use crate::search::dfs::Found;
 use crate::search::domains::Domains;
+use crate::settled::{builtin_slot, stated_pieces};
 use crate::{Work, messages};
 
 /// What `{expr}` prints for a value with none.
@@ -65,7 +65,7 @@ pub(crate) fn labels_with(
         let Some(label) = builtin_slot(program, board, InstId::new(i), "label") else {
             continue;
         };
-        let pieces = match label_text(board, label) {
+        let pieces = match stated_pieces(board, label) {
             Some(pieces) => pieces,
             // The built-in default, `"{.mpn}"` (12 2.1).
             None => match builtin_slot(program, board, InstId::new(i), "mpn") {
@@ -92,53 +92,6 @@ pub(crate) fn labels_with(
         out.insert(InstId::new(i), text);
     }
     out
-}
-
-/// The slot of the built-in member `name` of the part `inst` (12 2.1).
-pub(crate) fn builtin_slot(
-    program: &Program,
-    board: &Board,
-    inst: InstId,
-    name: &str,
-) -> Option<SlotId> {
-    let i = board.inst(inst);
-    let def = program.def(i.def);
-    let m = def.members.iter().position(|m| {
-        m.name == name
-            && match m.origin {
-                Origin::BuiltIn => true,
-                Origin::Inherited { from, .. } => Some(from) == program.builtins.part,
-                _ => false,
-            }
-    })?;
-    match i.members.get(m)? {
-        Slotted::Value(s) => Some(*s),
-        _ => None,
-    }
-}
-
-/// The text a `.label` is given: its narrowing, else its default in force, as pieces.
-fn label_text(board: &Board, label: SlotId) -> Option<Vec<IPiece>> {
-    let class = &board.class(board.slot(label).class).slots;
-    let of = |op: RelOp| {
-        board.relations.iter().find_map(|r| {
-            let IExpr::Slot(s) = r.left else { return None };
-            if r.op != op
-                || r.case.is_some()
-                || r.guard.is_some()
-                || !class.contains(&s)
-                || matches!(r.default, Some(Yields::GaveWay))
-            {
-                return None;
-            }
-            match &r.right {
-                IExpr::Template(pieces) => Some(pieces.clone()),
-                IExpr::Const(Value::Text(t)) => Some(vec![IPiece::Text(t.clone())]),
-                _ => None,
-            }
-        })
-    };
-    of(RelOp::Narrow).or_else(|| of(RelOp::Default))
 }
 
 /// What reads a value for a message: the program, and for a label the rows picked.

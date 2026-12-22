@@ -71,7 +71,7 @@ A board's process (page 06) is a member whose type provides the built-in generic
 generic Capacitor {
     .kind ?= PartKind::Capacitor
     .designator ?= "C"
-    .label ?= "{.capacitance} {.max_voltage}"     // the schematic prints C3 / 100nF 16V
+    .label ?= "{nominal(.capacitance)} {.max_voltage}"   // the schematic prints C3 / 100nF 16V
 
     .a: Pin passive
     .b: Pin passive

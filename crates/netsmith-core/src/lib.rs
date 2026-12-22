@@ -4,11 +4,13 @@
 //! It deliberately knows nothing about KiCad.
 
 pub mod design_file;
+pub mod designators;
 pub mod job;
 pub mod package_sizes;
 pub mod png;
 pub mod timings;
 
+mod assembly;
 mod board;
 mod cause;
 mod design;
@@ -19,6 +21,7 @@ mod part;
 mod process;
 mod regulator;
 
+pub use assembly::Assembly;
 pub use board::*;
 pub use cause::*;
 pub use design::*;

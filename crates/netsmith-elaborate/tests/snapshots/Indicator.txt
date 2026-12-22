@@ -153,7 +153,7 @@
   (relation @10 .led (&= .led.forward_voltage 1.8..2.2))
   (relation @11 .r1 (?= .r1.kind PartKind::Resistor))
   (relation @12 .r1 (?= .r1.designator "R"))
-  (relation @13 .r1 (?= .r1.label (message {.r1.resistance})))
+  (relation @13 .r1 (?= .r1.label (message {(nominal .r1.resistance)})))
   (relation @14 .r1 (<= (* .r1.drop .r1.current) .r1.max_power))
   (check . note false (message {self } " states no environment, so the checks that read it are not judged"))
   (check .led note (and (given .led.temp_min) (given .led.temp_max)) (message {self led} " states no temperature range, so it is not judged against the board's environment"))

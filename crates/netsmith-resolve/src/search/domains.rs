@@ -169,6 +169,9 @@ impl OrderDomain {
             row: row.at.clone(),
             manufacturer,
             mpn: mpn.unwrap_or_default(),
+            cells: row.cells.clone(),
+            source: row.source.clone(),
+            suppliers: row.suppliers.clone(),
         }
     }
 

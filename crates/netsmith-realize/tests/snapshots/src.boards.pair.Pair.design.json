@@ -1,0 +1,657 @@
+[
+  {
+    "name": "Host",
+    "parts": [
+      {
+        "refdes": "U1",
+        "kind": "Zmcu",
+        "provides": [],
+        "declared_kind": "ic",
+        "value": "ZMCU-QFN32",
+        "package": "QFN-32",
+        "path": "mcu",
+        "pins": [
+          {
+            "name": "vdd.pos",
+            "datasheet": "VDD",
+            "kind": "power",
+            "pads": [
+              "1",
+              "17"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vdd.neg",
+            "datasheet": "VSS",
+            "kind": "power",
+            "pads": [
+              "8",
+              "33"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p00",
+            "datasheet": "P0.00",
+            "kind": "bidirectional",
+            "pads": [
+              "2"
+            ],
+            "function": "twim0.sda",
+            "power_flow": null
+          },
+          {
+            "name": "p01",
+            "datasheet": "P0.01",
+            "kind": "bidirectional",
+            "pads": [
+              "3"
+            ],
+            "function": "twim0.scl",
+            "power_flow": null
+          },
+          {
+            "name": "p02",
+            "datasheet": "P0.02",
+            "kind": "bidirectional",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p03",
+            "datasheet": "P0.03",
+            "kind": "bidirectional",
+            "pads": [
+              "5"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p04",
+            "datasheet": "P0.04",
+            "kind": "bidirectional",
+            "pads": [
+              "6"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p05",
+            "datasheet": "P0.05",
+            "kind": "bidirectional",
+            "pads": [
+              "7"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R1",
+        "kind": "Resistor",
+        "provides": [],
+        "declared_kind": "resistor",
+        "value": "330ohm",
+        "package": "0402",
+        "path": "pullups.scl_pullup",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R2",
+        "kind": "Resistor",
+        "provides": [],
+        "declared_kind": "resistor",
+        "value": "330ohm",
+        "package": "0402",
+        "path": "pullups.sda_pullup",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      }
+    ],
+    "nets": [
+      {
+        "name": "GND",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "33"
+          },
+          {
+            "refdes": "U1",
+            "pin": "8"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.p02",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "4"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.p03",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "5"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.p04",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "6"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.p05",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "7"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.vdd.pos",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "1"
+          },
+          {
+            "refdes": "U1",
+            "pin": "17"
+          },
+          {
+            "refdes": "R1",
+            "pin": "1"
+          },
+          {
+            "refdes": "R2",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-pullups.scl_pullup.b",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "3"
+          },
+          {
+            "refdes": "R1",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-pullups.sda_pullup.b",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "2"
+          },
+          {
+            "refdes": "R2",
+            "pin": "2"
+          }
+        ]
+      }
+    ],
+    "process": null,
+    "features": {
+      "net_widths": [],
+      "rail_nets": [
+        "GND",
+        "net-mcu.vdd.pos"
+      ],
+      "net_currents": [],
+      "outline": null,
+      "cutouts": [],
+      "pours": [],
+      "keepouts": [],
+      "heights": [],
+      "protrusions": [],
+      "models": [],
+      "case_models": [],
+      "hand_fitted": [],
+      "labels": [],
+      "constraints": [],
+      "offsets": [],
+      "line_texts": {}
+    },
+    "interfaces": [
+      {
+        "path": "bus",
+        "type_name": "I2c",
+        "members": [
+          {
+            "name": "sda",
+            "net": "net-pullups.sda_pullup.b"
+          },
+          {
+            "name": "scl",
+            "net": "net-pullups.scl_pullup.b"
+          }
+        ]
+      },
+      {
+        "path": "mcu.twim0",
+        "type_name": "I2c",
+        "members": [
+          {
+            "name": "sda",
+            "net": "net-pullups.sda_pullup.b"
+          },
+          {
+            "name": "scl",
+            "net": "net-pullups.scl_pullup.b"
+          }
+        ]
+      },
+      {
+        "path": "mcu.twim0.levels.reference",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-mcu.vdd.pos"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "mcu.vdd",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-mcu.vdd.pos"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "pullups.bus",
+        "type_name": "I2c",
+        "members": [
+          {
+            "name": "sda",
+            "net": "net-pullups.sda_pullup.b"
+          },
+          {
+            "name": "scl",
+            "net": "net-pullups.scl_pullup.b"
+          }
+        ]
+      },
+      {
+        "path": "pullups.bus.levels.reference",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-mcu.vdd.pos"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "pullups.supply",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-mcu.vdd.pos"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "supply",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-mcu.vdd.pos"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      }
+    ],
+    "notes": [
+      {
+        "path": "",
+        "kind": "doc",
+        "text": "The I2C controller, its pull-ups and the supply, with the bus and the supply as ports.",
+        "at": {
+          "file": "src/boards/pair.nsm",
+          "line": 11
+        },
+        "anchors": [],
+        "result": null
+      }
+    ],
+    "modules": [
+      {
+        "path": "pullups",
+        "type_name": "I2cPullups",
+        "ports": [
+          {
+            "name": "bus.levels.reference.neg",
+            "net": "GND"
+          },
+          {
+            "name": "bus.levels.reference.pos",
+            "net": "net-mcu.vdd.pos"
+          },
+          {
+            "name": "bus.scl",
+            "net": "net-pullups.scl_pullup.b"
+          },
+          {
+            "name": "bus.sda",
+            "net": "net-pullups.sda_pullup.b"
+          },
+          {
+            "name": "supply.neg",
+            "net": "GND"
+          },
+          {
+            "name": "supply.pos",
+            "net": "net-mcu.vdd.pos"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Sensor",
+    "parts": [
+      {
+        "refdes": "U1",
+        "kind": "Zsense",
+        "provides": [],
+        "declared_kind": "ic",
+        "value": "ZSENSE-1",
+        "package": "SOT-563",
+        "path": "t",
+        "pins": [
+          {
+            "name": "vdd.pos",
+            "datasheet": "VDD",
+            "kind": "power",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vdd.neg",
+            "datasheet": "GND",
+            "kind": "power",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "i2c.sda",
+            "datasheet": "SDA",
+            "kind": "open_drain",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "i2c.scl",
+            "datasheet": "SCL",
+            "kind": "input",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "addr",
+            "datasheet": "ADDR",
+            "kind": "input",
+            "pads": [
+              "5"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      }
+    ],
+    "nets": [
+      {
+        "name": "GND",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "2"
+          },
+          {
+            "refdes": "U1",
+            "pin": "5"
+          }
+        ]
+      },
+      {
+        "name": "net-t.i2c.scl",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "4"
+          }
+        ]
+      },
+      {
+        "name": "net-t.i2c.sda",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "3"
+          }
+        ]
+      },
+      {
+        "name": "net-t.vdd.pos",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "1"
+          }
+        ]
+      }
+    ],
+    "process": null,
+    "features": {
+      "net_widths": [],
+      "rail_nets": [
+        "GND",
+        "net-t.vdd.pos"
+      ],
+      "net_currents": [],
+      "outline": null,
+      "cutouts": [],
+      "pours": [],
+      "keepouts": [],
+      "heights": [],
+      "protrusions": [],
+      "models": [],
+      "case_models": [],
+      "hand_fitted": [],
+      "labels": [],
+      "constraints": [],
+      "offsets": [],
+      "line_texts": {}
+    },
+    "interfaces": [
+      {
+        "path": "bus",
+        "type_name": "I2c",
+        "members": [
+          {
+            "name": "sda",
+            "net": "net-t.i2c.sda"
+          },
+          {
+            "name": "scl",
+            "net": "net-t.i2c.scl"
+          }
+        ]
+      },
+      {
+        "path": "power",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-t.vdd.pos"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "t.i2c",
+        "type_name": "I2c",
+        "members": [
+          {
+            "name": "sda",
+            "net": "net-t.i2c.sda"
+          },
+          {
+            "name": "scl",
+            "net": "net-t.i2c.scl"
+          }
+        ]
+      },
+      {
+        "path": "t.i2c.levels.reference",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-t.vdd.pos"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "t.vdd",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-t.vdd.pos"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      }
+    ],
+    "notes": [
+      {
+        "path": "",
+        "kind": "doc",
+        "text": "A sensor on the bus, powered from its port.",
+        "at": {
+          "file": "src/boards/pair.nsm",
+          "line": 24
+        },
+        "anchors": [],
+        "result": null
+      }
+    ],
+    "modules": []
+  }
+]

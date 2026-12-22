@@ -202,9 +202,11 @@ example_readers() {
     case "$name" in
         # The design files (`<stem>.design.json`) are what the tests of netsmith-core (a loader), the
         # placer and the router start from (issue #610).
-        led) echo "$any_example netsmith-core netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate" ;;
-        status_indicator) echo "$any_example netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate" ;;
-        linear_regulator) echo "$any_example netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate" ;;
+        # netsmith-realize holds its ports to the design files of led, status_indicator and
+        # linear_regulator (its parity test).
+        led) echo "$any_example netsmith-core netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate netsmith-realize" ;;
+        status_indicator) echo "$any_example netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate netsmith-realize" ;;
+        linear_regulator) echo "$any_example netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate netsmith-realize" ;;
         two_boards) echo "$any_example netsmith-core netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate" ;;
         carrier_and_cards) echo "$any_example netsmith-check netsmith-solve" ;;
         four_layer | six_layer | ten_layer) echo "$any_example netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate" ;;
