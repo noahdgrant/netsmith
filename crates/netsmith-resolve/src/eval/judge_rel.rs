@@ -86,7 +86,6 @@ pub(crate) fn check_truth(
 /// The verdict of `constraint` over `sub`, and its message when it fails: S1 for a
 /// requirement, S2 for a bound, the agreement's (`graph::agreement_message`) and [`EQUAL`].
 /// A check's message is the judge's (P9): `None` here, as for a text or an enum.
-#[allow(dead_code)] // the search (P8) reports the static constraints with it
 pub(crate) fn report(
     cx: &mut Cx<'_>,
     board: &Board,

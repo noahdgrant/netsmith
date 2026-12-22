@@ -2,7 +2,6 @@
 //! fixture board elaborates with no diagnostics, every catalog row loads, and a resolve of a
 //! board through the stubs does no work.
 
-use netsmith_resolve::Work;
 use netsmith_semantics::{CatalogOrigin, ModulePath, load_rows};
 
 use crate::common::{BOARDS, check_fixtures, def, elaborate_board, resolve_board, sources};
@@ -92,16 +91,10 @@ fn every_fixture_board_elaborates_with_no_diagnostics() {
 /// Until the packages fill the stubs, a resolve elaborates the contract view and solves
 /// nothing: it counts no work but the quantity graph's evaluator units (P2).
 #[test]
-fn a_resolve_through_the_stubs_does_no_work() {
+fn a_resolve_of_the_indicator_picks_every_order() {
     let (checked, done) = resolve_board("src::boards::indicator", "Indicator");
     assert_eq!(done.unit, def(&checked, "src::boards::indicator", "Indicator"));
-    assert_eq!(
-        Work {
-            work: 0,
-            ..done.work
-        },
-        Work::default()
-    );
-    assert!(done.picks.is_empty());
+    assert_eq!(done.picks.len(), done.elaborated.board.orders.len());
+    assert_eq!(done.work.trials, done.picks.len() as u64);
     assert!(done.is_ok(), "{:?}", done.diagnostics);
 }

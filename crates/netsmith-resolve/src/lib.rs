@@ -60,6 +60,9 @@ pub mod internals {
     pub use crate::judge::limits::LIMIT;
     pub use crate::judge::render::{NOT_GIVEN, NOT_KNOWN};
     pub use crate::num::ad::{Dual, gradient};
+    pub use crate::search::dfs::{
+        OPEN_COUNT, OPEN_COUNT_CAP, SEARCH_BUDGET, STOPPED, UNEVALUATED, UNLIMITED,
+    };
     pub use crate::search::domains::{
         Domains, OrderDomain, Refused, Why, mpn_findings, order_domains,
     };
@@ -257,8 +260,9 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
     domains.fill(&mut graph);
     let netlist = dc::netlist::build(cx, board, elaborated.system.as_ref(), &graph, &pins);
     time::build(cx.program(), board, &mut graph, &netlist);
-    let groups = search::coupling::groups(board, &graph, &domains, &netlist);
+    let groups = search::coupling::groups(cx, board, &graph, &netlist);
     let found = search::dfs::search(cx, board, &graph, &domains, &netlist, &groups);
+    found.patch(&mut graph);
     let mut ranges = dc::range::Ranges::new(board, &graph, &netlist);
     let dc = dc::range::operating_point(cx, &mut ranges, &found.atoms);
     let cases = dc::cases::solve(
