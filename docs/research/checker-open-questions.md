@@ -119,3 +119,9 @@ The elaboration design (`elaborate-design.md`) lists 15 open questions in its se
 
 - **The buck's grounds:** `Buck` now joins `.vout.neg ~ .vin.neg`, which `BuckConverter`'s `connected(.vin.neg, .vout.neg)` check needs.
 - **The pull-ups' levels:** `I2cPullups` now joins `.bus.levels.reference ~ .supply`. Without it, their levels' rail sat on nets of its own.
+
+### From the elaboration gate
+
+- **Page 07's `Probe`:** the example reports `.u.vout.pos` as unjoined, because its net holds only `.u`'s own pins. The example needs `.out: Rail` and `.u.vout ~ .out`. The page is left unchanged for you to decide.
+- **Page 07b's SPI chip select:** an `own` pin of an offered interface is not a line. Page 07b's SPI example works only if `.cs` is `own`, so std's `Spi` will declare it that way.
+- **A new message:** a chain in a system's body is refused (`06-system-chain`).
