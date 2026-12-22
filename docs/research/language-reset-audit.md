@@ -297,7 +297,7 @@ So the line between language and library is: **Rust knows electricity and graphs
 
 ## 5. Questions for the owner
 
-Decided 2026-12-21: 1 merge `generic` into `interface`; 2 keep `~`, a net is what a join makes on one board; 5 option (b), conditionals and user functions as well as `check`, queries and aggregates; 6 a clean break; 3 cut board-wide defaults per kind, so `?=` is the only default; 4 a board check is a `check` that calls std functions, with an std module only where the check carries values of its own.
+Decided 2026-12-21: 1 merge `generic` into `interface` (reversed on 2026-12-21 while writing spec page 06: `generic` stays its own kind, so a member of a generic type is picked and `interface` means only a bundle); 2 keep `~`, a net is what a join makes on one board; 5 option (b), conditionals and user functions as well as `check`, queries and aggregates; 6 a clean break; 3 cut board-wide defaults per kind, so `?=` is the only default; 4 a board check is a `check` that calls std functions, with an std module only where the check carries values of its own.
 
 1. **`generic`: a definition kind of its own, or an `interface` that parts and modules `provide`?** Recommended: merge. An interface already is a typed contract, `provides` already says "stands for", and one less kind means one less set of rules.
 2. **`~` in a system, where no net is made: the same operator, or a word of its own?** Recommended: keep `~` as "join" everywhere, and define "a net" as what a join makes on one board. A system's join is then the same join with no shared board. The alternative, a word like `mates`, makes the difference visible in the source.
