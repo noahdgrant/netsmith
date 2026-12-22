@@ -125,3 +125,21 @@ The elaboration design (`elaborate-design.md`) lists 15 open questions in its se
 - **Page 07's `Probe`:** the example reports `.u.vout.pos` as unjoined, because its net holds only `.u`'s own pins. The example needs `.out: Rail` and `.u.vout ~ .out`. The page is left unchanged for you to decide.
 - **Page 07b's SPI chip select:** an `own` pin of an offered interface is not a line. Page 07b's SPI example works only if `.cs` is `own`, so std's `Spi` will declare it that way.
 - **A new message:** a chain in a system's body is refused (`06-system-chain`).
+
+## The solver (`crates/netsmith-resolve`)
+
+The solver design (`resolve-design.md`) lists 16 open questions in its section 8, each answered as it recommends. Several are language choices:
+- Q2: a narrowed column's cell must lie inside the narrowing.
+- Q3: a guarded relation is judged pointwise.
+- Q5: a board's stated rail with no source is held from outside.
+- Q9: `open` takes an optional capacitance.
+- Q15: a `dropout:` operand.
+
+The packages added these readings:
+
+- **A bound and one quantity read twice:** page 04 4.3.1 says `a <= b` holds when `a`'s highest value is at most `b`'s lowest. The solver judges it that way, on each side's range. With 01 4.1's "one quantity, the same wherever it is read", `.x <= .x + 1V` with a wide `.x` then fails, though it holds at every point. Should a bound be judged on `a - b` at each point instead?
+- **Decimal literals:** they become the nearest float, which can be half an ulp narrower than the source. Page 01 allows wider, never narrower.
+- **Messages awaiting review:**
+  - the widening clause, `; the range was widened by 41.6667mW (it reaches at least 25mW)`;
+  - `04-equal`, `04-agree` and `04-circle`;
+  - the two `07b-pool-short` forms.
