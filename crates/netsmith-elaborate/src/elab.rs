@@ -27,7 +27,6 @@ use crate::{
 /// One run's state.
 pub(crate) struct Cx<'p> {
     pub program: &'p Program,
-    #[allow(dead_code)] // EP2–EP5 read it for `(line N)` in their messages
     pub sources: &'p Sources,
     pub unit: DefId,
     pub choices: &'p Choices,
