@@ -1,0 +1,155 @@
+//! The driver (design 3.4): build the tree, then loop over the flow and the branches it
+//! decides until no arm changes, then nets, statements, offers and the final pass.
+//!
+//! - [`Cx`] is one run's state: the program, the choices, the board being built and the
+//!   diagnostics. Every area's entry point takes it.
+//! - [`Oracle`] is what the tree asks while it grows: which arm of a branch is taken, and what
+//!   the design says of a value. The flow (`flow::Flow`, EP3) is the real one; [`NoFlow`]
+//!   decides nothing, and a test may give a fixed one (`Elaborator::tree_with`).
+//! - [`Placed`] is one statement of one instance, as `tree::statements` hands it to the areas.
+//!
+//! This file belongs to EP0.
+
+use netsmith_semantics::ids::{BranchId, DefId};
+use netsmith_semantics::ir::walk::Section;
+use netsmith_semantics::ir::{Arm, Program, Stmt};
+use netsmith_semantics::{Diagnostic, Sources};
+
+use crate::choices::{ChoicePoint, Choices};
+use crate::layout::Layouts;
+use crate::model::{Board, BranchState, Design, InstId, SlotId};
+use crate::places::Env;
+use crate::{
+    Work, branches, cases, checks, classes, dc, flow, nets, offers, orders, pins, relations,
+    system, tree,
+};
+
+/// One run's state.
+pub(crate) struct Cx<'p> {
+    pub program: &'p Program,
+    #[allow(dead_code)] // EP2–EP5 read it for `(line N)` in their messages
+    pub sources: &'p Sources,
+    pub unit: DefId,
+    #[allow(dead_code)] // EP1 reads it through `choices::provider`
+    pub choices: &'p Choices,
+    pub board: Board,
+    pub system: Option<crate::model::system::System>,
+    pub diagnostics: Vec<Diagnostic>,
+    /// The choice points reached that `choices` leaves open, in the order reached.
+    pub open: Vec<ChoicePoint>,
+    pub layouts: Layouts,
+    pub work: Work,
+}
+
+impl<'p> Cx<'p> {
+    pub fn new(
+        program: &'p Program,
+        sources: &'p Sources,
+        unit: DefId,
+        choices: &'p Choices,
+        layouts: Layouts,
+        work: Work,
+    ) -> Cx<'p> {
+        Cx {
+            program,
+            sources,
+            unit,
+            choices,
+            board: Board::new(unit),
+            system: None,
+            diagnostics: Vec::new(),
+            open: Vec::new(),
+            layouts,
+            work,
+        }
+    }
+
+    #[allow(dead_code)] // EP1–EP5 report their rules
+    pub fn report(&mut self, diagnostic: Diagnostic) {
+        self.diagnostics.push(diagnostic);
+    }
+}
+
+/// What the tree asks while it grows. The flow answers with what the design states before
+/// the solve (11 4.1).
+pub trait Oracle {
+    /// The state of the branch `branch` of `def` (its `Def::branches` index) at `inst`.
+    fn branch(&self, board: &Board, inst: InstId, def: DefId, branch: BranchId) -> BranchState;
+
+    /// What the design says of a value slot: a group's count member, an index.
+    fn value(&self, board: &Board, slot: SlotId) -> Design;
+}
+
+/// The oracle of the first build: nothing is decided and no value is known.
+pub struct NoFlow;
+
+impl Oracle for NoFlow {
+    fn branch(&self, _: &Board, _: InstId, _: DefId, _: BranchId) -> BranchState {
+        BranchState::Undecided
+    }
+
+    fn value(&self, _: &Board, _: SlotId) -> Design {
+        Design::Either
+    }
+}
+
+/// One statement of one instance.
+#[derive(Debug, Clone)]
+#[allow(dead_code)] // EP1 makes them in `tree::statements`; EP2–EP5 read them
+pub(crate) struct Placed<'p> {
+    /// Where its places start: its block's instance, the enclosing ones, its binders.
+    pub env: Env,
+    pub stmt: &'p Stmt,
+    /// The definition whose statement it is: a provider runs its generics' bodies too (06
+    /// 4.4.1), so this may be a generic of `env`'s instance.
+    pub def: DefId,
+    pub section: Section,
+    /// The arms it is inside, each at the instance of its branch, outermost first. An arm
+    /// whose branch is not `Taken` makes the statement guarded (11 4.1.4).
+    pub arms: Vec<(InstId, Arm)>,
+}
+
+/// The most rounds of the loop of 3.4: each round takes at least one arm, so a board takes
+/// fewer rounds than it has branches. This is a guard against a bug, not a limit a board meets.
+const MAX_ROUNDS: usize = 10_000;
+
+/// Elaborates `cx.unit` with `cx.choices` into `cx.board`.
+pub(crate) fn run(cx: &mut Cx<'_>) {
+    if system::is_system(cx) {
+        system::build(cx);
+        return;
+    }
+    tree::build(cx, &NoFlow);
+    let mut stmts = tree::statements(cx);
+    classes::build(cx, &stmts);
+    let mut flow = flow::run(cx, &stmts);
+    let mut rounds = 0;
+    while tree::decide(cx, &flow) {
+        rounds += 1;
+        assert!(rounds < MAX_ROUNDS, "elaboration's loop of branches hung");
+        stmts = tree::statements(cx);
+        classes::build(cx, &stmts);
+        flow = flow::run(cx, &stmts);
+    }
+    cx.work.statements += stmts.len() as u64;
+    nets::build(cx, &stmts, &flow);
+    pins::check(cx, &stmts, &flow);
+    relations::build(cx, &stmts, &flow);
+    cases::build(cx, &stmts, &flow);
+    checks::build(cx, &stmts, &flow);
+    dc::build(cx, &flow);
+    orders::build(cx, &flow);
+    offers::build(cx, &stmts, &flow);
+    flow::record(cx, &flow);
+    branches::finish(cx, &stmts, &flow);
+}
+
+/// Builds the tree only, deciding branches by `oracle` in one pass (for EP1's tests).
+pub(crate) fn tree_only(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
+    tree::build(cx, oracle);
+    let mut rounds = 0;
+    while tree::decide(cx, oracle) {
+        rounds += 1;
+        assert!(rounds < MAX_ROUNDS, "elaboration's tree hung");
+    }
+}

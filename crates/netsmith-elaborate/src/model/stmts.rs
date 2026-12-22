@@ -1,0 +1,169 @@
+//! The instantiated statements: relations, checks, accepts, cases, DC elements and orders,
+//! with every place resolved (04; 07 4.2–4.3; 09; 14 4.1). This file belongs to EP0, then EP4
+//! (wave C).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use netsmith_semantics::Severity;
+use netsmith_semantics::ids::{DefId, VariantId};
+use netsmith_semantics::ir::{AggKind, BinOp, CurveKind, DcElement, MathFn, RelOp, Value};
+use netsmith_semantics::source::At;
+
+use super::{CaseId, CheckId, CountId, InstId, InstPath, LineId, Mult, NetId, PinId, SlotId};
+use crate::choices::ChoiceKey;
+
+/// A relation of one instance: `left op right`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IRelation {
+    pub op: RelOp,
+    pub left: IExpr,
+    pub right: IExpr,
+    /// It holds while this is true: the condition of an arm the flow left to the solver (11
+    /// 4.1.4).
+    pub guard: Option<IExpr>,
+    /// A case's narrowing, kept out of the base flow (14 4.1.2).
+    pub case: Option<CaseId>,
+    pub written: Written,
+}
+
+/// Where a statement is written, for messages.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Written {
+    pub at: At,
+    /// The source text.
+    pub text: String,
+    /// The instance whose statement it is.
+    pub scope: InstId,
+}
+
+/// An expression with every place resolved.
+#[derive(Debug, Clone, PartialEq)]
+pub enum IExpr {
+    Const(Value),
+    Slot(SlotId),
+    Count(CountId),
+    /// An optional member that is not given (an IC with no `.en`).
+    Absent,
+    Neg(Box<IExpr>),
+    Not(Box<IExpr>),
+    Bin(BinOp, Box<IExpr>, Box<IExpr>),
+    Range(Option<Box<IExpr>>, Option<Box<IExpr>>),
+    Tolerance(Box<IExpr>, Box<IExpr>),
+    Else(Box<IExpr>, Box<IExpr>),
+    Given(Box<IExpr>),
+    Math(MathFn, Vec<IExpr>),
+    Curve(CurveKind, Vec<(IExpr, IExpr)>),
+    CurveRead(Box<IExpr>, Box<IExpr>),
+    If(Box<IExpr>, Box<IExpr>, Box<IExpr>),
+    Match(Box<IExpr>, Vec<(Vec<VariantId>, IExpr)>),
+    /// An aggregate over a set: a term per explicit element (a `where` wraps it in `If`), and
+    /// the tail's term with its count and `lo` (10 4.2).
+    Agg {
+        kind: AggKind,
+        terms: Vec<IExpr>,
+        tail: Option<(CountId, u32, Box<IExpr>)>,
+    },
+    /// `voltage(.a, .b)`: a node of the DC analysis over two nets.
+    Voltage(NetId, NetId),
+    /// `up_at(.a)`, `time_at(.a, v)`: nodes of the time engine (14 4.2).
+    UpAt(NetId),
+    TimeAt(NetId, Box<IExpr>),
+    /// `connected(line, pin)`, which waits for the line's assignment.
+    LineOn {
+        line: LineId,
+        pin: PinId,
+    },
+    /// A text with `{expr}` parts.
+    Template(Vec<IPiece>),
+    /// Waits for these choices (the contract view).
+    Pending(Vec<ChoiceKey>),
+}
+
+/// A check of one instance (page 09).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ICheck {
+    /// The instance it is of, for `{self}`.
+    pub inst: InstId,
+    /// The definition whose `checks` it indexes, and the index.
+    pub def: DefId,
+    pub index: usize,
+    pub name: Option<String>,
+    pub severity: Severity,
+    pub cond: IExpr,
+    pub guard: Option<IExpr>,
+    pub message: Vec<IPiece>,
+    pub at: At,
+}
+
+/// A piece of a check's message or a template.
+#[derive(Debug, Clone, PartialEq)]
+pub enum IPiece {
+    Text(String),
+    Expr(IExpr),
+    /// `{self}`: `Board.path` (09 4.5.2).
+    SelfPath(InstPath),
+}
+
+/// `accept .reg.no_dcr_limit "reason"`, resolved to the check instances it names.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IAccept {
+    pub checks: Vec<CheckId>,
+    pub reason: String,
+    pub at: At,
+}
+
+/// `case unplugged { ... }`: its narrowings, kept out of the base flow (14 4.1.2).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ICase {
+    pub name: String,
+    pub narrowings: Vec<super::RelId>,
+    pub at: At,
+}
+
+/// A DC element of one part instance, or of a group's representative (07 4.2).
+#[derive(Debug, Clone, PartialEq)]
+pub struct IDc {
+    pub inst: InstId,
+    pub element: DcElement,
+    /// By the operand's name.
+    pub operands: BTreeMap<&'static str, Operand>,
+    pub mult: Mult,
+    pub at: At,
+}
+
+/// An operand of a DC element, resolved.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Operand {
+    Pin(PinId),
+    /// A rail, as its two pins by declaration order (checker open question 4).
+    Rail {
+        pos: PinId,
+        neg: PinId,
+    },
+    Value(SlotId),
+    /// An optional operand that is not given.
+    Absent,
+}
+
+/// What can be ordered for a part instance or a group (07 4.3; 08).
+#[derive(Debug, Clone, PartialEq)]
+pub struct IOrder {
+    /// The instances one row is picked for: one part, or every member of a group (02 rule 5).
+    pub insts: Vec<InstId>,
+    /// The definition whose order table it is.
+    pub table_of: DefId,
+    /// The column slots, by the table's columns, of the first instance.
+    pub columns: Vec<SlotId>,
+    pub rows: OrderRowsRef,
+    /// The pins that exist only in some packages, with those packages (07 4.1.3).
+    pub pin_packages: Vec<(PinId, BTreeSet<String>)>,
+}
+
+/// Where an order's rows are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OrderRowsRef {
+    /// The rows of `table_of`'s own `order` table.
+    Inline,
+    /// A family catalog (page 08).
+    Catalog(String),
+}

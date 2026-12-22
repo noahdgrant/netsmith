@@ -1,0 +1,14 @@
+//! A buck converter with its IC chosen by the board.
+
+import proof::sources::Rail
+import proof::regulator::Buck
+import src::parts::Zbuck
+
+board BuckSupply {
+    .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
+    .reg: Buck<Zbuck> { .vout.voltage &= 3.3V +/- 3% }
+    .out: Rail { .pos.net &= "3V3" }
+    .input ~ .reg.vin
+    .reg.vout ~ .out
+    .reg.ic.en ~ .input.pos          // a pin of a part passed as a type argument (05 4.6.1)
+}
