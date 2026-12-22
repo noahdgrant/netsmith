@@ -164,3 +164,12 @@ The packages added these readings:
     - a contract left open has its checks skipped (09 4.4.2);
     - a guard that reads a value not given makes the check not evaluated.
   - A gap in the elaborator: `connected(...)` inside an open contract gives `false` where it should be pending.
+- **Time (P7):**
+  - The reasons a time is not given are new wording that awaits review, for example ``.core` gives no soft_start, so when its output comes up is not known``.
+  - Readings:
+    - a pin pulled up through a resistor has no time until `open` takes a capacitance (Q9);
+    - a rail held from outside the board is up at 0;
+    - an enable whose node nothing else touches follows its input (14 4.2.4);
+    - an enable with no `enable_threshold` counts from its net's `up_at`;
+    - a missing `enable_delay` is 0;
+    - the low side of a supply has no time.
