@@ -116,7 +116,7 @@ fn expect_words(e: Expect) -> String {
 }
 
 /// Whether `ty` is a rail: an interface with exactly two pins (open question 4).
-pub(crate) fn is_rail(program: &crate::ir::Program, ty: &Ty) -> bool {
+pub fn is_rail(program: &crate::ir::Program, ty: &Ty) -> bool {
     let Ty::Inst { def, .. } = ty else {
         return false;
     };
