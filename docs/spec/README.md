@@ -26,8 +26,8 @@ A page is tested by writing real std definitions in it (`Rail`, `Capacitor`, `I2
 | [05](05-connections.md) | Connections: `~` and `~>`, and what a net is | accepted 2026-12-21 |
 | [06](06-definitions.md) | Definitions: `part`, `interface`, `generic`, `module`, `board`, `system` | accepted 2026-12-21 |
 | [07](07-pin-tables.md) | Pin tables, the DC statement and a part's order codes | accepted 2026-12-21 |
-| [07b](07b-pin-functions.md) | Pin functions: peripherals, shared hardware, pins by capability, bus ends | draft, in review |
-| 08 | Catalogs: families the solver picks from | not started |
+| [07b](07b-pin-functions.md) | Pin functions: peripherals, shared hardware, pins by capability, bus ends | accepted 2026-12-21 |
+| [08](08-catalogs.md) | Catalogs: families the solver picks from | draft, in review |
 | 09 | `check` | not started |
 | 10 | Questions about the circuit, sets and aggregates | not started |
 | 11 | Functions and conditionals | not started |
