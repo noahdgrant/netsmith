@@ -162,3 +162,44 @@ fn a_regulator_whose_input_falls_below_its_output_tracks_it() {
     let vin = dc.voltages[&(fx.net(".usb.vbus.pos"), fx.net(".usb.vbus.neg"))];
     assert_exact(vin, 2.9, 3.1);
 }
+
+const DEFAULTED: &str = r#"
+import proof::sources::Rail
+import proof::passive::Resistor
+
+/// A supply whose voltage is a default. Invented.
+part Zsrc {
+    .vbus: Rail
+    .vbus.voltage ?= 5V +/- 10%
+    .on: Bool
+    .on ?= true
+    pins {
+        .vbus.pos  power  "VBUS"  "1"
+        .vbus.neg  power  "GND"   "2"
+    }
+    dc source(rail: .vbus, on: .on)
+    order (.mpn) {
+        "ZSRC-1" source "invented"
+    }
+}
+
+board T {
+    .u: Zsrc
+    .r: Resistor { .mpn &= "0402WGF4702TCE" }
+    .u.vbus.pos ~> .r ~> .u.vbus.neg
+
+    case low {
+        .u.vbus.voltage &= 3V..5V
+    }
+}
+"#;
+
+#[test]
+fn a_cases_narrowing_replaces_a_default_rather_than_meeting_it() {
+    let mut fx = Fx::inline(DEFAULTED, "T");
+    fx.set(".r.resistance", 47e3, 47e3);
+    let (dc, _, _) = case(&fx, "low");
+    let pair = (fx.net(".u.vbus.pos"), fx.net(".u.vbus.neg"));
+    let v = dc.voltages.get(&pair).copied().expect("a voltage");
+    assert_exact(v, 3.0, 5.0);
+}

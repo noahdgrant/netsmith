@@ -8,7 +8,9 @@
 //!   6)``, for two definitions whose values are constants; one that reads a range is judged
 //!   as a constraint (`ConstraintOf::Agreement`) with the rest.
 //! - `04-circle` (04 4.5.3): ``these equations wait on each other: `.a` (line 5) and `.b`
-//!   (line 6); state one of them with &=``.
+//!   (line 6); state one of them with &=``; and for a circle whose rounds find no value
+//!   inside its narrowings, ``these equations share no value inside their narrowings: `.a`
+//!   (line 4) and `.b` (line 5)``.
 //! - `04-contradiction`, the elaborator's words, for two stated narrowings of one quantity
 //!   that an alias to a held pair joins and that do not overlap.
 
@@ -412,4 +414,29 @@ fn its_rules_are_quiet_on_the_fixtures() {
         assert_eq!(graph.circles, Vec::<Vec<QId>>::new(), "{module}::{name}");
         assert_eq!(graph.of_slot.len(), done.board.slots.len());
     }
+}
+
+#[test]
+fn a_circle_whose_only_solution_is_outside_its_narrowing_is_an_error() {
+    // `.a = .b + 1V` and `.b = .a / 2` hold only at `.a = 2V`, and `.a` is narrowed to 0V..1V.
+    let src = "\
+board T {
+    .a: Voltage
+    .b: Voltage
+    .a == .b + 1V
+    .b == .a / 2
+    .a &= 0V..1V
+}
+";
+    let (checked, done) = inline(src, "T");
+    let (_, diagnostics) = graph_of(&checked, &done);
+    assert_eq!(
+        mine(&diagnostics),
+        vec![(
+            "these equations share no value inside their narrowings: `.a` (line 4) and `.b` \
+             (line 5)"
+                .to_string(),
+            "04-circle"
+        )]
+    );
 }

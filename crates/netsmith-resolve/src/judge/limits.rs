@@ -22,7 +22,6 @@ use netsmith_semantics::{Program, Severity};
 
 use super::lower;
 use crate::Cx;
-use crate::eval::exact::at_most;
 use crate::messages;
 use crate::model::{
     AtomBox, Bounds, CaseResult, DcOracle, DcQ, DcResult, Finding, Graph, Iv, Judged, Origin,
@@ -232,10 +231,10 @@ fn finding(
         });
     };
     if let Some(max) = limit.max
-        && !at_most(v.outer.hi, max)
+        && v.outer.hi > max
     {
         let widened = match v.inner {
-            Some(i) if at_most(i.hi, max) => Some(Widening {
+            Some(i) if i.hi <= max => Some(Widening {
                 outer: v.outer,
                 inner: i,
             }),
@@ -256,10 +255,10 @@ fn finding(
         );
     }
     if let Some(min) = limit.min
-        && !at_most(min, v.outer.lo)
+        && min > v.outer.lo
     {
         let widened = match v.inner {
-            Some(i) if at_most(min, i.lo) => Some(Widening {
+            Some(i) if min <= i.lo => Some(Widening {
                 outer: v.outer,
                 inner: i,
             }),

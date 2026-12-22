@@ -665,16 +665,30 @@ impl<'a> Ranges<'a> {
         self.enumerate(i, &prep, &dims)
     }
 
-    /// Island `i` at every vertex of `dims`, in each state of its implicit elements, with
-    /// the states every vertex rules out dropped.
+    /// Island `i` at every vertex of `dims`, in each state of its implicit elements and with
+    /// each reference of its driven pins, with the states every vertex rules out dropped.
+    ///
+    /// A driven pin's reference is the highest (high) or the lowest (low) of its part's power
+    /// nets, and which one that is may change inside the box: the network is linear only with
+    /// the reference fixed. So each reference is a state of its own, kept unless the vertices
+    /// rule it out: against each other power net, the difference of their potentials is a sum
+    /// of held values, linear in them, so a reference that is the highest somewhere in the box
+    /// is no lower than each other one at some vertex. A reference on a net the island solves
+    /// is never ruled out.
     fn enumerate(&mut self, i: usize, prep: &Prepared, dims: &[Vec<f64>]) -> Option<Run> {
         let w = &prep.netlist;
         let isl = &w.islands[i];
         let k = isl.implicit.len();
+        let ref_sizes: Vec<usize> = isl
+            .driven
+            .iter()
+            .map(|&d| w.driven[d].refs.len().max(1))
+            .collect();
         let bits: f64 = dims
             .iter()
             .map(|c| (c.len().max(1) as f64).log2())
             .sum::<f64>()
+            + ref_sizes.iter().map(|&n| (n as f64).log2()).sum::<f64>()
             + k as f64;
         if bits > f64::from(self.bits) || k >= 63 {
             self.note_budget(i, bits.ceil() as u64);
@@ -688,49 +702,96 @@ impl<'a> Ranges<'a> {
         }
         let mut loads = vec![0.0; w.held.len()];
         let sizes: Vec<usize> = dims.iter().map(Vec::len).collect();
+        let mut ref_choices: Vec<Vec<usize>> = Vec::new();
+        for_each_vertex(&ref_sizes, |ix| ref_choices.push(ix.to_vec()));
         let mut kept = Vec::new();
         for combination in 0..(1u64 << k) {
             let states: Vec<bool> = (0..k).map(|j| combination >> j & 1 == 1).collect();
-            let mut samples = Vec::new();
-            // For each implicit element, whether its condition failed at every vertex.
-            let mut failing = vec![true; k];
-            for_each_vertex(&sizes, |ix| {
-                let mut values = base.clone();
-                for (d, src) in prep.dims.iter().enumerate() {
-                    let x = dims[d][ix[d]];
-                    match *src {
-                        Src::Param(p) | Src::Pin(p) => values[p] = x,
-                        Src::Load(h) => loads[h] = x,
-                        Src::Draw(j) => loads[prep.switching[j].output] = x,
+            for refs in &ref_choices {
+                let mut samples = Vec::new();
+                // For each implicit element, whether its condition failed at every vertex.
+                let mut failing = vec![true; k];
+                // For each driven pin and each other power net, whether the reference chosen
+                // lost to it at every vertex.
+                let mut losing: Vec<Vec<bool>> = isl
+                    .driven
+                    .iter()
+                    .map(|&d| vec![true; w.driven[d].refs.len()])
+                    .collect();
+                for_each_vertex(&sizes, |ix| {
+                    let mut values = base.clone();
+                    for (d, src) in prep.dims.iter().enumerate() {
+                        let x = dims[d][ix[d]];
+                        match *src {
+                            Src::Param(p) | Src::Pin(p) => values[p] = x,
+                            Src::Load(h) => loads[h] = x,
+                            Src::Draw(j) => loads[prep.switching[j].output] = x,
+                        }
                     }
-                }
-                let potentials = w.potentials(&values);
-                let inputs = Inputs {
-                    values: &values,
-                    potentials: &potentials,
-                    loads: &loads,
-                };
-                let Some(a) =
-                    point::solve_state(w, IslandId::new(i), &inputs, &states, &mut self.work)
-                else {
-                    return;
-                };
-                let sample = Sample {
-                    values: Rc::new(values),
-                    potentials: Rc::new(potentials),
-                    solution: a.solution,
-                };
-                for (j, &e) in isl.implicit.iter().enumerate() {
-                    if !sample.fails(prep, i, e, states[j]) {
-                        failing[j] = false;
+                    let potentials = w.potentials(&values);
+                    let inputs = Inputs {
+                        values: &values,
+                        potentials: &potentials,
+                        loads: &loads,
+                    };
+                    let Some(a) = point::solve_driven(
+                        w,
+                        IslandId::new(i),
+                        &inputs,
+                        &states,
+                        refs,
+                        &mut self.work,
+                    ) else {
+                        return;
+                    };
+                    for (j, &d) in isl.driven.iter().enumerate() {
+                        let dr = &w.driven[d];
+                        let state = values.get(dr.state).copied().unwrap_or(f64::NAN);
+                        let high = state >= 0.5;
+                        let released = dr.drive == super::netlist::Drive::OpenDrain && high;
+                        let potential = |n: NodeIx| {
+                            if w.nodes[n].fixed {
+                                potentials[n]
+                            } else {
+                                f64::NAN
+                            }
+                        };
+                        let mine = potential(dr.refs.get(refs[j]).copied().unwrap_or(dr.node));
+                        for (o, &other) in dr.refs.iter().enumerate() {
+                            let theirs = potential(other);
+                            let wins = released
+                                || mine.is_nan()
+                                || theirs.is_nan()
+                                || if high {
+                                    mine >= theirs - point::VOLTAGE_SLACK
+                                } else {
+                                    mine <= theirs + point::VOLTAGE_SLACK
+                                };
+                            if wins {
+                                losing[j][o] = false;
+                            }
+                        }
                     }
+                    let sample = Sample {
+                        values: Rc::new(values),
+                        potentials: Rc::new(potentials),
+                        solution: a.solution,
+                    };
+                    for (j, &e) in isl.implicit.iter().enumerate() {
+                        if !sample.fails(prep, i, e, states[j]) {
+                            failing[j] = false;
+                        }
+                    }
+                    samples.push(sample);
+                });
+                if samples.is_empty()
+                    || failing.iter().any(|&f| f)
+                    || losing.iter().flatten().any(|&l| l)
+                {
+                    continue;
                 }
-                samples.push(sample);
-            });
-            if samples.is_empty() || failing.iter().any(|&f| f) {
-                continue;
+                kept.push(samples);
             }
-            kept.push(samples);
         }
         (!kept.is_empty()).then_some(Run { kept })
     }
@@ -1143,11 +1204,21 @@ fn box_key(atoms: &[AtomId], sub: &AtomBox) -> Vec<u64> {
     key
 }
 
-/// `iv` widened by the rounding of the point solves it is the hull of.
+/// `iv` widened by the rounding of the point solves it is the hull of. The margin of each end
+/// is [`OUTWARD`] of the larger finite end, not of its own: a solve's error scales with the
+/// terms it sums, so an end at or near zero (a current that cancels, a bridge's voltage) gets
+/// an absolute margin. An end the solves give as exactly zero (an open element's current, two
+/// equal potentials) is taken as zero.
 fn outward(iv: Iv) -> Iv {
+    let scale = [iv.lo, iv.hi]
+        .into_iter()
+        .filter(|x| x.is_finite())
+        .map(f64::abs)
+        .fold(0.0, f64::max);
+    let margin = |x: f64| if x == 0.0 { 0.0 } else { scale * OUTWARD };
     Iv {
-        lo: iv.lo - iv.lo.abs() * OUTWARD,
-        hi: iv.hi + iv.hi.abs() * OUTWARD,
+        lo: iv.lo - margin(iv.lo),
+        hi: iv.hi + margin(iv.hi),
     }
 }
 

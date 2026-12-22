@@ -161,6 +161,36 @@ pub fn solve_state(
     attempt(netlist, island, inputs, states, &drives, false, work)
 }
 
+/// As [`solve_state`], with the reference of each driven pin given instead of found from the
+/// potentials at the point: `refs` holds, aligned with `Island::driven`, an index into the
+/// pin's `Driven::refs`. Over a box the highest (or lowest) power net may change, so the
+/// range analysis tries each reference the box does not rule out (design 3.6).
+pub fn solve_driven(
+    netlist: &Netlist,
+    island: IslandId,
+    inputs: &Inputs<'_>,
+    states: &[bool],
+    refs: &[usize],
+    work: &mut Work,
+) -> Option<Attempt> {
+    let isl = &netlist.islands[island.index()];
+    let mut drives = Vec::with_capacity(isl.driven.len());
+    for (j, &d) in isl.driven.iter().enumerate() {
+        let dr = &netlist.driven[d];
+        let state = inputs.values.get(dr.state).copied().unwrap_or(f64::NAN);
+        if state.is_nan() {
+            return None;
+        }
+        if dr.drive == Drive::OpenDrain && state >= 0.5 {
+            drives.push(None);
+            continue;
+        }
+        let to = refs.get(j).and_then(|&k| dr.refs.get(k)).copied();
+        drives.push(to.filter(|&r| r != dr.node));
+    }
+    attempt(netlist, island, inputs, states, &drives, false, work)
+}
+
 /// Where each driven pin of the island goes: the node it is a source to, or nowhere.
 fn drives(
     netlist: &Netlist,

@@ -25,7 +25,9 @@
 //!   discrete atoms first; the relation is judged on each part where the guard may be true,
 //!   over the whole part where splitting could not decide it.
 //! - **A side with no value** makes the relation not evaluated (04 4.5.1); a side not given
-//!   (an `optional` member left out, 04 4.5.2) makes it claim nothing: it holds.
+//!   (an `optional` member left out, 04 4.5.2) makes it claim nothing: it holds. A check's
+//!   condition that reads a value not given over all or part of the box (a curve past its
+//!   end, a time a net may never reach) is not evaluated (09 4.1).
 //!
 //! The verdicts, worst first: fails, widened, not evaluated, holds. The work of one relation is
 //! held by [`BUDGET`] work units.
@@ -42,7 +44,7 @@ use netsmith_semantics::ir::{BinOp, MathFn, QTy, RelOp, Ty};
 use netsmith_semantics::units::{Dim, TempKind};
 use netsmith_semantics::{Diagnostic, Program, Sources};
 
-use super::exact::{self, Frozen, at_most, close, discrete_reads, number, ranged_reads, refine};
+use super::exact::{self, Frozen, close, discrete_reads, number, ranged_reads, refine};
 use crate::Cx;
 use crate::Work;
 use crate::eval::expr::{Ctx, truth_of};
@@ -446,21 +448,23 @@ fn sides(
         _ => {}
     }
     match (number(&l), number(&r)) {
-        (Some(a), Some(b)) => numbers(op, false, a, b),
+        (Some(a), Some(b)) => numbers(op, false, a, b, circles(graph, &[left, right])),
         (None, None) => Judgement::of(values(op, &l, &r)),
         _ => Judgement::of(Verdict::NotEvaluated(Vec::new())),
     }
 }
 
 /// A relation between two numbers' bounds (`strict` for `<` and `>` in a check).
-fn numbers(op: RelOp, strict: bool, a: Bounds, b: Bounds) -> Judgement {
+fn numbers(op: RelOp, strict: bool, a: Bounds, b: Bounds, circle: bool) -> Judgement {
     let mut j = Judgement {
         verdict: Verdict::Holds,
         left: Some(a),
         right: Some(b),
         gap: None,
     };
-    let le = |x: f64, y: f64| if strict { x < y } else { at_most(x, y) };
+    // Exactly: the bounds are rounded outward already, so a tolerance would pass a value that
+    // breaks the relation (ADR 0150).
+    let le = |x: f64, y: f64| if strict { x < y } else { x <= y };
     let (ai, bi) = (a.inner, b.inner);
     match op {
         RelOp::AtMost | RelOp::AtLeast => {
@@ -475,7 +479,9 @@ fn numbers(op: RelOp, strict: bool, a: Bounds, b: Bounds) -> Judgement {
                 return j;
             }
             let (Some(li), Some(hi)) = (low.inner, high.inner) else {
-                j.verdict = Verdict::NotEvaluated(Vec::new());
+                // Values with no point reached (a circle's range of uncertainty): the outer
+                // bounds break it, and nothing shows a point that keeps it.
+                j.verdict = unreached(low, high, circle);
                 return j;
             };
             if !le(li.hi, hi.lo) {
@@ -506,12 +512,12 @@ fn numbers(op: RelOp, strict: bool, a: Bounds, b: Bounds) -> Judgement {
             });
         }
         RelOp::Narrow | RelOp::Default => {
-            let inside = |x: Iv, r: Iv| at_most(r.lo, x.lo) && at_most(x.hi, r.hi);
+            let inside = |x: Iv, r: Iv| r.lo <= x.lo && x.hi <= r.hi;
             if bi.is_some_and(|r| inside(a.outer, r)) {
                 return j;
             }
             let Some(ai) = ai else {
-                j.verdict = Verdict::NotEvaluated(Vec::new());
+                j.verdict = unreached(a, b, circle);
                 return j;
             };
             if !inside(ai, b.outer) {
@@ -520,7 +526,7 @@ fn numbers(op: RelOp, strict: bool, a: Bounds, b: Bounds) -> Judgement {
             }
             let r = bi.unwrap_or(b.outer);
             // The end of the left side that leaves the right one, and by how much it is wide.
-            let high = !at_most(a.outer.hi, r.hi);
+            let high = a.outer.hi > r.hi;
             let gap = if high {
                 Gap {
                     by: a.outer.hi - ai.hi,
@@ -543,7 +549,7 @@ fn numbers(op: RelOp, strict: bool, a: Bounds, b: Bounds) -> Judgement {
             });
         }
         RelOp::Equate => {
-            let share = |x: Iv, y: Iv| at_most(x.lo, y.hi) && at_most(y.lo, x.hi);
+            let share = |x: Iv, y: Iv| x.lo <= y.hi && y.lo <= x.hi;
             if let (Some(x), Some(y)) = (ai, bi)
                 && share(x, y)
             {
@@ -554,7 +560,7 @@ fn numbers(op: RelOp, strict: bool, a: Bounds, b: Bounds) -> Judgement {
                 return j;
             }
             if ai.is_none() || bi.is_none() {
-                j.verdict = Verdict::NotEvaluated(Vec::new());
+                j.verdict = unreached(a, b, circle);
                 return j;
             }
             j.verdict = Verdict::Widened(Widening {
@@ -564,6 +570,37 @@ fn numbers(op: RelOp, strict: bool, a: Bounds, b: Bounds) -> Judgement {
         }
     }
     j
+}
+
+/// The verdict of a relation the outer bounds break where a side has no point reached. A side
+/// that reads a circle's member has values, a range of uncertainty no point reaches (design
+/// 2.6): the relation fails on a widening, the whole outer bound of that side (01 4.1: a
+/// widening never passes). Any other side has no value reached at all: not evaluated.
+fn unreached(a: Bounds, b: Bounds, circle: bool) -> Verdict {
+    if !circle {
+        return Verdict::NotEvaluated(Vec::new());
+    }
+    let side = if a.inner.is_none() { a } else { b };
+    Verdict::Widened(Widening {
+        outer: side.outer,
+        inner: side.inner.unwrap_or(side.outer),
+    })
+}
+
+/// Whether `nodes` read a member of a circle of equations (`Node::Clip`).
+fn circles(graph: &Graph, nodes: &[NodeId]) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut todo = nodes.to_vec();
+    while let Some(n) = todo.pop() {
+        if !seen.insert(n) {
+            continue;
+        }
+        match &graph.nodes[n.index()] {
+            Node::Clip(_) => return true,
+            other => todo.extend(crate::eval::expr::children(other)),
+        }
+    }
+    false
 }
 
 /// A relation between two values that are not numbers: a truth, variants or a text.
@@ -676,6 +713,12 @@ fn truth(
                 (Val::NotEvaluated(s), _) | (_, Val::NotEvaluated(s)) => {
                     return Tri::NotEvaluated(s.clone());
                 }
+                // A side not given over all or part of the box (a curve read past its end, a
+                // time the net may never reach): the check is not evaluated (09 4.1), never
+                // judged on the part that is given.
+                (Val::Absent | Val::Partial(_), _) | (_, Val::Absent | Val::Partial(_)) => {
+                    return Tri::NotEvaluated(Vec::new());
+                }
                 _ => {}
             }
             let (Some(x), Some(y)) = (number(&l), number(&r)) else {
@@ -686,7 +729,8 @@ fn truth(
             } else {
                 RelOp::AtLeast
             };
-            let j = numbers(rel, matches!(op, BinOp::Lt | BinOp::Gt), x, y);
+            let circle = circles(graph, &[*a, *b]);
+            let j = numbers(rel, matches!(op, BinOp::Lt | BinOp::Gt), x, y, circle);
             match j.verdict {
                 Verdict::Holds => Tri::True,
                 Verdict::Widened(w) => {
@@ -707,6 +751,7 @@ fn truth(
                         !matches!(op, BinOp::Lt | BinOp::Gt),
                         x,
                         y,
+                        circle,
                     );
                     if opposite.verdict == Verdict::Holds || sure {
                         Tri::False
@@ -736,9 +781,9 @@ fn leaf_truth(
     let v = ctx.over_box(cond);
     let t = match &v {
         Val::NotEvaluated(s) => return Tri::NotEvaluated(s.clone()),
-        // Not given: it claims nothing.
-        Val::Absent => return Tri::True,
-        Val::Partial(p) => truth_of(p),
+        // Not given over all or part of the box: a check is not evaluated (09 4.1); "claims
+        // nothing" is for relations alone (04 4.5.2).
+        Val::Absent | Val::Partial(_) => return Tri::NotEvaluated(Vec::new()),
         v => truth_of(v),
     };
     match t {

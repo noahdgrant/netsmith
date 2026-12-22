@@ -197,10 +197,13 @@ pub(crate) fn full_box(graph: &Graph, atoms: &AtomBox) -> AtomBox {
 }
 
 /// The DC questions of one case: `voltage(...)` and a pin's `.current` from the case's
-/// operating point, every other from the base state's analysis (14 4.1.4). A case's values are
-/// its ranges over the whole box, so a point of the box says nothing more of them.
+/// operating point, every other from the base state's analysis (14 4.1.4). With the case's
+/// analysis (`dc::cases::CaseAnalysis`) a case's value is asked over each part of the box, so
+/// a split on a driven pin's state judges each state alone; without it (a case's operating
+/// point given whole), it is its range over the whole box, which a split does not move.
 pub(crate) struct CaseDc<'a> {
     pub case: &'a DcResult,
+    pub analysis: Option<&'a mut dyn DcOracle>,
     pub base: &'a mut dyn DcOracle,
 }
 
@@ -221,9 +224,10 @@ impl CaseDc<'_> {
 
 impl DcOracle for CaseDc<'_> {
     fn bounds(&mut self, q: DcQ, sub: &AtomBox) -> Bounds {
-        match self.of_case(q) {
-            Some(b) => b,
-            None => self.base.bounds(q, sub),
+        match (self.of_case(q), self.analysis.as_mut()) {
+            (Some(_), Some(a)) => a.bounds(q, sub),
+            (Some(b), None) => b,
+            (None, _) => self.base.bounds(q, sub),
         }
     }
 
@@ -234,11 +238,13 @@ impl DcOracle for CaseDc<'_> {
         }
     }
 
-    /// A case's value is one range over the whole box: a split of the box does not move it.
+    /// With no analysis, a case's value is one range over the whole box: a split of the box
+    /// does not move it.
     fn depends(&mut self, q: DcQ) -> Option<Vec<crate::model::AtomId>> {
-        match self.of_case(q) {
-            Some(_) => Some(Vec::new()),
-            None => self.base.depends(q),
+        match (self.of_case(q), self.analysis.as_mut()) {
+            (Some(_), Some(a)) => a.depends(q),
+            (Some(_), None) => Some(Vec::new()),
+            (None, _) => self.base.depends(q),
         }
     }
 }

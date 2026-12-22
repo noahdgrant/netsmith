@@ -2,9 +2,9 @@
 //! off, its regulators regulating, tracking or off, the reverse paths, the operating point
 //! again, and the nets no source that is on reaches.
 //!
-//! - **The box.** A case's narrowing of a stated range replaces it (04 4.4.1: it states its
-//!   class); one of a value an equation works out, or a default, is a range of its own the
-//!   case's netlist reads.
+//! - **The box.** A case's narrowing of a stated range states its class (04 4.4.1): it replaces
+//!   a default in force and is intersected with the class's narrowings; one of a value an
+//!   equation works out is a range of its own the case's netlist reads.
 //! - **Sources.** A `source` whose `on:` the case makes false holds nothing: its pins carry
 //!   nothing. An `on:` left either is taken as on.
 //! - **Regulators.** A regulator is fed when a source that is on reaches its input through
@@ -73,13 +73,98 @@ pub fn case_point(
     atoms: &AtomBox,
     case: CaseId,
 ) -> (DcResult, Vec<Diagnostic>, Work) {
+    let (mut analysis, off_nets, mut work) =
+        analysis(program, board, system, graph, netlist, atoms, case);
+    let sub = analysis.sub.clone();
+    let ranges = &mut analysis.ranges;
+    let mut dc = ranges.result(&sub);
+    dc.off_nets = off_nets;
+    add(&mut work, ranges.work());
+    (dc, ranges.take_notes(), work)
+}
+
+/// The DC analysis of one case, for the judge: the case's [`Ranges`] over its own box, asked
+/// over a part of the picks' box. The atoms the case narrows keep the case's domain, the
+/// atoms the case adds (a value worked out that it narrows, a tracking output) theirs, and
+/// every other takes the part's: so a split of the picks' box (a driven pin's state, a range
+/// halved) moves the case's values as it moves the base state's.
+pub(crate) struct CaseAnalysis<'a> {
+    ranges: Ranges<'a>,
+    /// The case's box: the picks' box with the case's narrowings, then the atoms it adds.
+    sub: AtomBox,
+    /// The graph's atoms the case narrows.
+    replaced: BTreeSet<usize>,
+    /// The number of the graph's atoms.
+    base: usize,
+}
+
+impl CaseAnalysis<'_> {
+    /// The case's box over the part `part` of the picks' box.
+    fn over(&self, part: &AtomBox) -> AtomBox {
+        let mut sub = self.sub.clone();
+        for (i, d) in part.doms.iter().enumerate().take(self.base) {
+            if !self.replaced.contains(&i) {
+                sub.doms[i] = d.clone();
+            }
+        }
+        sub
+    }
+
+    /// What the analysis counted since the last drain.
+    pub(crate) fn work(&self) -> Work {
+        self.ranges.work()
+    }
+}
+
+impl crate::model::DcOracle for CaseAnalysis<'_> {
+    fn bounds(&mut self, q: DcQ, part: &AtomBox) -> crate::model::Bounds {
+        let sub = self.over(part);
+        crate::model::DcOracle::bounds(&mut self.ranges, q, &sub)
+    }
+
+    /// A point of the picks' box sets no atom the case adds: it says nothing of the case.
+    fn at(&mut self, _q: DcQ, _point: &crate::model::AtomPoint) -> f64 {
+        f64::NAN
+    }
+
+    /// The atoms of the picks' box the case's value reads: none the case narrows.
+    fn depends(&mut self, q: DcQ) -> Option<Vec<AtomId>> {
+        let deps = self.ranges.depends_on(q);
+        Some(
+            deps.iter()
+                .copied()
+                .filter(|a| a.index() < self.base && !self.replaced.contains(&a.index()))
+                .collect(),
+        )
+    }
+}
+
+/// The analysis of case `case` over the picks' box `atoms`, with the nets that are off in it
+/// and what building it counted.
+pub(crate) fn analysis<'a>(
+    program: &Program,
+    board: &Board,
+    system: Option<&System>,
+    graph: &'a Graph,
+    netlist: &Netlist,
+    atoms: &AtomBox,
+    case: CaseId,
+) -> (
+    CaseAnalysis<'a>,
+    BTreeSet<netsmith_elaborate::model::NetId>,
+    Work,
+) {
     let mut work = Work::default();
     let mut sub = atoms.clone();
     // A box shorter than the graph's atoms takes their own domains for the rest.
     let have = sub.doms.len();
     sub.doms
         .extend(graph.atoms.iter().skip(have).map(|a| a.dom.clone()));
+    let before = sub.clone();
     let narrowed = narrow(board, graph, case, &mut sub);
+    let replaced: BTreeSet<usize> = (0..graph.atoms.len())
+        .filter(|&i| sub.doms[i] != before.doms[i])
+        .collect();
     // The sources the case turns off.
     let mut off: BTreeSet<netsmith_elaborate::model::DcId> = BTreeSet::new();
     let mut on_params: BTreeSet<ParamIx> = BTreeSet::new();
@@ -181,11 +266,14 @@ pub fn case_point(
         n.held[h].value = n.params.len() - 1;
     }
     let off_nets = off_nets(&n);
-    let mut ranges = Ranges::owned(changed, graph, n);
-    let mut dc = ranges.result(&sub);
-    dc.off_nets = off_nets;
-    add(&mut work, ranges.work());
-    (dc, ranges.take_notes(), work)
+    let ranges = Ranges::owned(changed, graph, n);
+    let analysis = CaseAnalysis {
+        ranges,
+        sub,
+        replaced,
+        base: graph.atoms.len(),
+    };
+    (analysis, off_nets, work)
 }
 
 /// An `open` of `dc`'s instance over `pins`, two at a time: they carry nothing.
@@ -207,8 +295,13 @@ fn synthetic(sub: &mut AtomBox, dom: Dom) -> AtomId {
 
 /// Applies case `case`'s narrowings to `sub`: a stated range is narrowed in place; every
 /// other quantity's narrowing is returned, by quantity.
+///
+/// A case's narrowing states its class (04 4.4.1): where the stated range is a default in
+/// force (no narrowing outside the cases), it replaces it; where it is narrowings, it is
+/// intersected with them. Two narrowings of one class in the case are intersected.
 fn narrow(board: &Board, graph: &Graph, case: CaseId, sub: &mut AtomBox) -> BTreeMap<QId, Dom> {
     let mut out = BTreeMap::new();
+    let mut stated: BTreeSet<AtomId> = BTreeSet::new();
     for &rel in &board.cases[case.index()].narrowings {
         let r = &board.relations[rel.index()];
         if !matches!(r.op, RelOp::Narrow | RelOp::Default) {
@@ -222,8 +315,18 @@ fn narrow(board: &Board, graph: &Graph, case: CaseId, sub: &mut AtomBox) -> BTre
         };
         match graph.quantities[q.index()].def {
             QDef::Atom(a) => {
+                let narrowed = graph.quantities[q.index()]
+                    .slots
+                    .iter()
+                    .any(|&s| !board.class(board.slot(s).class).narrowings.is_empty());
                 if let Some(d) = sub.doms.get_mut(a.index()) {
-                    *d = meet(d, dom);
+                    // The first of the case's narrowings meets the base domain only when that
+                    // is narrowings; a default gives way to it.
+                    *d = if stated.insert(a) && !narrowed {
+                        dom
+                    } else {
+                        meet(d, dom)
+                    };
                 }
             }
             _ => {
@@ -234,7 +337,7 @@ fn narrow(board: &Board, graph: &Graph, case: CaseId, sub: &mut AtomBox) -> BTre
     out
 }
 
-/// `a` narrowed by `b`; `b` alone where they share nothing (it replaces a default).
+/// `a` narrowed by `b`; `b` alone where they share nothing.
 fn meet(a: &Dom, b: Dom) -> Dom {
     match (a, &b) {
         (Dom::Range(x), Dom::Range(y)) => x.intersect(*y).map_or(b, Dom::Range),

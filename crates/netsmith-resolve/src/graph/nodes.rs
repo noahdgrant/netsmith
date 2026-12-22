@@ -115,8 +115,8 @@ pub(crate) fn build(
         cx.report(d);
     }
     for (members, started) in &causal.circles {
-        if *started {
-            solve_circle(cx, &mut graph, members, &circle_rhs);
+        if *started && !solve_circle(cx, &mut graph, members, &circle_rhs) {
+            report_empty_circle(cx, board, aliases, causal, members);
         }
     }
     for q in &mut graph.quantities {
@@ -1134,13 +1134,14 @@ pub(crate) const CONTRADICTION: &str = "04-contradiction";
 
 /// Solves a circle of equations as intervals (design 2.6): each round, each member's
 /// interval is intersected with what its equation gives over the atoms' domains, until no
-/// end moves or [`CIRCLE_ROUNDS`] are spent.
+/// end moves or [`CIRCLE_ROUNDS`] are spent. `false` when an intersection is empty: the
+/// rounds are sound, so no value inside the narrowings holds every equation.
 fn solve_circle(
     cx: &mut Cx<'_>,
     graph: &mut Graph,
     members: &[usize],
     rhs: &BTreeMap<usize, NodeId>,
-) {
+) -> bool {
     let sub = AtomBox {
         doms: graph.atoms.iter().map(|a| a.dom.clone()).collect(),
     };
@@ -1159,8 +1160,7 @@ fn solve_circle(
             };
             let (lo, hi) = (cur.lo.max(b.outer.lo), cur.hi.min(b.outer.hi));
             if lo > hi {
-                // The equations share no value here; the agreement says so when judged.
-                continue;
+                return false;
             }
             let near = |a: f64, b: f64| {
                 a == b
@@ -1177,6 +1177,25 @@ fn solve_circle(
             break;
         }
     }
+    true
+}
+
+/// Reports a circle whose equations share no value inside its narrowings: ``these equations
+/// share no value inside their narrowings: `.a` (line 4) and `.b` (line 5)`` (wording awaits
+/// the owner's review).
+fn report_empty_circle(
+    cx: &mut Cx<'_>,
+    board: &Board,
+    aliases: &Aliases,
+    causal: &Causal,
+    members: &[usize],
+) {
+    let Some((at, list)) = causal::circle_list(cx, board, aliases, &causal.quantities, members)
+    else {
+        return;
+    };
+    let message = format!("these equations share no value inside their narrowings: {list}");
+    cx.report(Diagnostic::error(causal::CIRCLE, at, message));
 }
 
 /// A type with its `optional` taken off.

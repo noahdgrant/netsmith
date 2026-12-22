@@ -442,6 +442,22 @@ fn report_circle(
     plans: &[QPlan],
     members: &[usize],
 ) {
+    let Some((first, list)) = circle_list(cx, board, aliases, plans, members) else {
+        return;
+    };
+    let message = format!("these equations wait on each other: {list}; state one of them with &=");
+    cx.report(Diagnostic::error(CIRCLE, first, message));
+}
+
+/// The members of a circle as its messages name them, `` `.a` (line 3) and `.b` (line 4) ``,
+/// and the place of the first equation.
+pub(crate) fn circle_list(
+    cx: &Cx<'_>,
+    board: &Board,
+    aliases: &Aliases,
+    plans: &[QPlan],
+    members: &[usize],
+) -> Option<(netsmith_semantics::source::At, String)> {
     let program = cx.program();
     let sources = cx.sources();
     let mut named: Vec<(String, Option<netsmith_semantics::source::At>)> = Vec::new();
@@ -461,9 +477,7 @@ fn report_circle(
         let path = crate::messages::slot_path(program, board, slot);
         named.push((path, rel.map(|r| board.relations[r.index()].written.at)));
     }
-    let Some(first) = named.iter().find_map(|(_, at)| *at) else {
-        return;
-    };
+    let first = named.iter().find_map(|(_, at)| *at)?;
     let parts: Vec<String> = named
         .iter()
         .map(|(path, at)| match at {
@@ -475,8 +489,7 @@ fn report_circle(
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
         _ => parts.join(""),
     };
-    let message = format!("these equations wait on each other: {list}; state one of them with &=");
-    cx.report(Diagnostic::error(CIRCLE, first, message));
+    Some((first, list))
 }
 
 /// Tarjan's strongly connected components of `nodes` by `adjacency`, iteratively, in

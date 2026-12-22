@@ -34,9 +34,13 @@ use std::collections::BTreeSet;
 
 use netsmith_elaborate::model::OrderId;
 
+use netsmith_elaborate::model::system::System;
+
 use super::lower::{self, CaseDc, Lower};
 use super::render::Reader;
 use crate::Cx;
+use crate::dc::cases;
+use crate::dc::netlist::Netlist;
 use crate::eval::judge_rel;
 use crate::graph::nodes::atoms_of;
 use crate::messages;
@@ -46,7 +50,10 @@ use crate::model::{
 };
 
 /// Judges `board`'s checks over the picks' box `atoms`, in the base state through `dc` and
-/// in each of `cases`.
+/// in each of `cases`. With the netlist (and the system) the cases were solved over, each
+/// case's values are asked over each part of the box the judging splits; without, each is its
+/// range over the whole box.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn judge(
     cx: &mut Cx<'_>,
     board: &Board,
@@ -55,6 +62,7 @@ pub(crate) fn judge(
     picks: &[Pick],
     dc: &mut dyn DcOracle,
     cases: &[CaseResult],
+    netlist: Option<(&Netlist, Option<&System>)>,
 ) -> Judged {
     let sub = lower::full_box(graph, atoms);
     // The orders the search left with no row: what reads their cells has no value.
@@ -83,8 +91,12 @@ pub(crate) fn judge(
     // Each case: `voltage(...)` and the pins' currents are the case's (14 4.1.4).
     for case in cases {
         let mut lower = Lower::new(board, graph, Some(&case.dc));
+        let mut analysis = netlist.map(|(n, system)| {
+            cases::analysis(cx.program(), board, system, graph, n, atoms, case.case).0
+        });
         let mut case_dc = CaseDc {
             case: &case.dc,
+            analysis: analysis.as_mut().map(|a| a as &mut dyn DcOracle),
             base: &mut *dc,
         };
         for c in &graph.constraints {
@@ -127,6 +139,9 @@ pub(crate) fn judge(
                 f.message = format!("in the case {name}: {}", f.message);
                 findings.push(f);
             }
+        }
+        if let Some(a) = &analysis {
+            crate::dc::range::add(&mut cx.work, a.work());
         }
     }
     Judged { findings, ok: true }
@@ -449,6 +464,9 @@ fn why(
     });
     match paths.len() {
         0 if !times_not_given(graph, check).is_empty() => times_not_given(graph, check).join("; "),
+        0 if !past_ends(program, board, check).is_empty() => {
+            past_ends(program, board, check).join("; ")
+        }
         0 if dc => "the operating point gives no value it reads".to_string(),
         0 => "it reads a value that is not given".to_string(),
         1 if given => format!("{} is not given", paths[0]),
@@ -484,6 +502,43 @@ fn times_not_given(graph: &Graph, check: &ICheck) -> Vec<String> {
         walk(graph, g, &mut out);
     }
     walk(graph, &check.cond, &mut out);
+    out
+}
+
+/// The reads of the check that may be past what is given (09 4.1, 11 4.4): a curve read past
+/// its end, a `time_at` of a voltage its net may never reach, outside `given(...)` and the left
+/// of `else`, in the order it reads them (awaiting the owner's review).
+fn past_ends(program: &Program, board: &Board, check: &ICheck) -> Vec<String> {
+    fn walk(program: &Program, board: &Board, e: &IExpr, out: &mut Vec<String>) {
+        let why = match e {
+            IExpr::Given(_) => return,
+            IExpr::Else(_, b) | IExpr::Bin(BinOp::Else, _, b) => {
+                return walk(program, board, b, out);
+            }
+            IExpr::CurveRead(..) => Some(format!(
+                "`{}` may be read past the end of its curve",
+                messages::expr(program, board, e)
+            )),
+            IExpr::TimeAt(..) => Some(format!(
+                "`{}` is not given where its net may not reach the voltage",
+                messages::expr(program, board, e)
+            )),
+            _ => None,
+        };
+        if let Some(why) = why
+            && !out.contains(&why)
+        {
+            out.push(why);
+        }
+        for c in children(e) {
+            walk(program, board, c, out);
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(g) = &check.guard {
+        walk(program, board, g, &mut out);
+    }
+    walk(program, board, &check.cond, &mut out);
     out
 }
 

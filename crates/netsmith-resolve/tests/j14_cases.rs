@@ -138,3 +138,50 @@ fn a_check_whose_voltage_has_no_value_is_not_evaluated() {
         .collect();
     assert_eq!(whys, ["the operating point gives no value it reads"]);
 }
+
+/// A pull-up into an open-drain pin with a logic-level check, and a case that changes nothing.
+/// Every part is invented.
+const LOGIC: &str = r#"
+import proof::sources::Rail
+import fx::parts::Zres
+
+/// A part with an open-drain output and a logic check on it. Invented.
+part Zod {
+    .vdd: Rail
+    .vdd.current &= 1mA
+    pins {
+        .vdd.pos  power       "VDD"  "1"
+        .vdd.neg  power       "GND"  "2"
+        .out      open_drain  "OUT"  "3"
+    }
+    check voltage(.out, .vdd.neg) <= 0.4V or voltage(.out, .vdd.neg) >= 3V
+        else error "{self} sits between the levels"
+    order (.mpn) {
+        "ZOD-1" source "invented"
+    }
+}
+
+board T {
+    .s: Rail { .voltage &= 3.3V }
+    .u: Zod
+    .r: Zres { .resistance &= 4.7kohm +/- 1%; .max_power &= 1W; .mpn &= "ZRES-1"; .manufacturer &= "invented" }
+    .s ~ .u.vdd
+    .s.pos ~> .r ~> .u.out
+
+    case alt {
+        .s.voltage &= 3.3V
+    }
+}
+"#;
+
+#[test]
+fn in_a_case_a_driven_pin_is_judged_in_each_of_its_states() {
+    let (_, done) = crate::common::resolve_with(LOGIC, "T");
+    let between: Vec<&str> = done
+        .diagnostics
+        .iter()
+        .filter(|d| d.message.contains("sits between"))
+        .map(|d| d.message.as_str())
+        .collect();
+    assert_eq!(between, Vec::<&str>::new());
+}

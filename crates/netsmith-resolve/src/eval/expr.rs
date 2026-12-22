@@ -13,9 +13,10 @@
 //!   monotone in every atom is exact from its two points (design 2.4). A discrete atom is
 //!   taken at its first state for the low point and its last for the high one. The inner
 //!   bound is only of the value asked for: a part of it is worked out over the box alone.
-//!   At a point, a range value (`0A .. .max_current`) is every value of it, and a member of a
-//!   circle (`Node::Clip`) its interval, whose widening is the circle's own (design 2.6). A
-//!   `Dc` node alone takes the DC analysis's own bounds.
+//!   At a point, a range value (`0A .. .max_current`) is every value of it. A member of a
+//!   circle (`Node::Clip`) is its interval, a range of uncertainty: unless it is one value, a
+//!   point that reads it does not count towards the inner bound (design 2.6). A `Dc` node
+//!   alone takes the DC analysis's own bounds.
 //! - **Splitting** a box (P3): `min`, `max` and `nominal` are worked out over the box `eval`
 //!   is given, so a split that must keep them at the whole box's value evaluates them there
 //!   first.
@@ -604,7 +605,18 @@ impl<'a> Ctx<'a> {
                 Val::Truth(truth)
             }
             Node::Pin(p) => Val::Pin(*p),
-            Node::Clip(iv) => num(*iv),
+            // A circle's member is a range of uncertainty: no point of the box reaches every
+            // value of it, so a point that reads it says nothing of the inner bound unless the
+            // circle has settled on one value (design 2.6).
+            Node::Clip(iv) => {
+                let v = num(*iv);
+                if let Some(p) = pt.as_mut()
+                    && !narrow(&v)
+                {
+                    p.spoiled = true;
+                }
+                v
+            }
             Node::Absent => Val::Absent,
             Node::Unknown(slots) => Val::NotEvaluated(slots.clone()),
         }

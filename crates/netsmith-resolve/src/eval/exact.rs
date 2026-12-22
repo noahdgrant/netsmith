@@ -34,7 +34,9 @@ use crate::num::ad;
 /// at a point is one.
 pub const BUDGET: u64 = 20_000;
 
-/// How close two ends must be to meet: relative to the larger, as the design's 1e-9.
+/// How close two ends must be to meet: relative to the larger, as the design's 1e-9. It only
+/// stops a split and says whether a range is exact; whether a relation holds is decided on the
+/// outer bounds exactly (`judge_rel`), since they are rounded outward already.
 pub const MEET: f64 = 1e-9;
 
 /// The bounds of `node` over `sub`, as exact as `budget` work units allow; a value that is not
@@ -123,11 +125,6 @@ pub(crate) fn freeze(
 pub(crate) fn close(a: f64, b: f64) -> bool {
     // An infinite end is close to nothing but itself.
     a == b || (a.is_finite() && b.is_finite() && (a - b).abs() <= MEET * a.abs().max(b.abs()))
-}
-
-/// Whether `x <= y`, to [`MEET`].
-pub(crate) fn at_most(x: f64, y: f64) -> bool {
-    x <= y || close(x, y)
 }
 
 /// Whether the outer and the inner bound meet: the range is exact.

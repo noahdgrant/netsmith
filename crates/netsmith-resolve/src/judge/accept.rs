@@ -4,7 +4,9 @@
 //!
 //! - **An accept** marks every finding of its checks that fails, in the base state and in
 //!   every case, accepted with its reason and its place (09 4.6.3); while its guard is false
-//!   it accepts nothing. Only a warning or a note is accepted: the checker refuses an accept
+//!   it accepts nothing. A guard that may be true or false over the box leaves the accept not
+//!   settled: its findings stay, and a warning says so ([`NOT_SETTLED`]), since accepting
+//!   them would pass a point where the guard is false. Only a warning or a note is accepted: the checker refuses an accept
 //!   of an error (09 4.6.2).
 //! - **Nothing to accept** (09 4.6.4): an accept none of whose checks fails anywhere (and none
 //!   is not evaluated) is a warning, [`NOTHING_TO_ACCEPT`].
@@ -18,11 +20,13 @@
 //!
 //! Messages of this file that await the owner's review:
 //! - [`NOTHING_TO_ACCEPT`]: ``nothing to accept: `.reg.no_dcr_limit` holds``;
-//! - [`ACCEPTED`]: ``<the check's message>; accepted (line 12): <the reason>``.
+//! - [`ACCEPTED`]: ``<the check's message>; accepted (line 12): <the reason>``;
+//! - [`NOT_SETTLED`]: ``the accept of `.reg.no_dcr_limit` is not settled: its guard may be true
+//!   or false, so it accepts nothing``.
 //!
 //! This file belongs to P9.
 
-use netsmith_elaborate::model::{Board, CheckId};
+use netsmith_elaborate::model::{Board, CheckId, IExpr};
 use netsmith_semantics::{Diagnostic, Severity, Sources};
 
 use super::lower::{self, Lower};
@@ -34,6 +38,9 @@ use crate::{Cx, WarningLevel, messages};
 pub const NOTHING_TO_ACCEPT: &str = "09-nothing-to-accept";
 /// The rule of an accepted finding's note (awaiting the owner's review).
 pub const ACCEPTED: &str = "09-accepted";
+/// The rule of an accept whose guard may be true or false (a warning, awaiting the owner's
+/// review).
+pub const NOT_SETTLED: &str = "09-accept-not-settled";
 
 /// Applies `board`'s accepts and the project's warnings level to `judged`, reports its
 /// findings and sets its verdict. An accept's guard is judged over the picks' box `atoms`.
@@ -49,36 +56,65 @@ pub(crate) fn apply(
     let sub = lower::full_box(graph, atoms);
     let mut lower = Lower::new(board, graph, None);
     for accept in &board.accepts {
+        // Its guard: true over the whole box accepts, false over the whole box accepts
+        // nothing, and anything else leaves the accept not settled.
+        let mut settled = true;
         if let Some(g) = &accept.guard {
             let node = lower.expr(g);
-            if judge_rel::check_truth(cx, &lower.graph, node, &sub, dc) == Verdict::Fails {
-                continue;
+            let holds = judge_rel::check_truth(cx, &lower.graph, node, &sub, dc) == Verdict::Holds;
+            if !holds {
+                let not = lower.expr(&IExpr::Not(Box::new(g.clone())));
+                if judge_rel::check_truth(cx, &lower.graph, not, &sub, dc) == Verdict::Holds {
+                    continue;
+                }
+                settled = false;
             }
         }
         let mine = |f: &Finding| matches!(f.origin, Origin::Check(c) if accept.checks.contains(&c));
         let mut any = false;
+        let mut left = false;
         for f in judged.findings.iter_mut().filter(|f| mine(f)) {
             any = true;
             if f.outcome == Outcome::Fails && f.severity != Severity::Error {
-                f.outcome = Outcome::Accepted {
-                    reason: accept.reason.clone(),
-                    at: accept.at,
-                };
+                if settled {
+                    f.outcome = Outcome::Accepted {
+                        reason: accept.reason.clone(),
+                        at: accept.at,
+                    };
+                } else {
+                    left = true;
+                }
             }
         }
+        if left && let Some(&first) = accept.checks.first() {
+            judged.findings.push(Finding {
+                origin: Origin::Tool(NOT_SETTLED),
+                case: None,
+                severity: Severity::Warning,
+                outcome: Outcome::Fails,
+                message: format!(
+                    "the accept of {} is not settled: its guard may be true or false, so it \
+                     accepts nothing",
+                    names(board, &accept.checks)
+                ),
+                values: Vec::new(),
+                widened: None,
+                at: accept.at,
+                inst: board.inst(board.checks[first.index()].inst).path.clone(),
+            });
+        }
         if !any && let Some(&first) = accept.checks.first() {
-            let names: Vec<String> = accept
-                .checks
-                .iter()
-                .map(|&c| format!("`{}`", check_path(board, c)))
-                .collect();
-            let verb = if names.len() == 1 { "holds" } else { "hold" };
+            let verb = if accept.checks.len() == 1 {
+                "holds"
+            } else {
+                "hold"
+            };
             judged.findings.push(Finding {
                 origin: Origin::Check(first),
                 case: None,
                 severity: Severity::Warning,
                 outcome: Outcome::NothingToAccept,
-                message: format!("nothing to accept: {} {verb}", names.join(", ")),
+                message: format!("nothing to accept: {} {verb}", names(board, &accept.checks)),
                 values: Vec::new(),
                 widened: None,
                 at: accept.at,
@@ -104,6 +140,15 @@ pub(crate) fn apply(
         }
     }
     judged.ok = ok;
+}
+
+/// The checks of an accept as its messages name them: `` `.a`, `.b` ``.
+fn names(board: &Board, checks: &[CheckId]) -> String {
+    let names: Vec<String> = checks
+        .iter()
+        .map(|&c| format!("`{}`", check_path(board, c)))
+        .collect();
+    names.join(", ")
 }
 
 /// A check's path as an accept names it: `.reg.no_dcr_limit`, or its instance's path with

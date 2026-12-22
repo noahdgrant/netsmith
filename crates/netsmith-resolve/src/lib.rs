@@ -55,7 +55,7 @@ pub mod internals {
         report_with, truth_verdict,
     };
     pub use crate::graph::quantity_graph;
-    pub use crate::judge::accept::{ACCEPTED, NOTHING_TO_ACCEPT};
+    pub use crate::judge::accept::{ACCEPTED, NOT_SETTLED, NOTHING_TO_ACCEPT};
     pub use crate::judge::judge_board;
     pub use crate::judge::limits::LIMIT;
     pub use crate::judge::render::{NOT_GIVEN, NOT_KNOWN};
@@ -280,6 +280,7 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
         &found.picks,
         &mut ranges,
         &cases,
+        Some((&netlist, elaborated.system.as_ref())),
     );
     let atoms = &found.atoms;
     judge::limits::judge(

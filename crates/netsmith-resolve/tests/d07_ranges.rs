@@ -497,3 +497,55 @@ fn its_rules_are_quiet_on_the_fixtures() {
         assert!(found.is_empty(), "{module}::{name}: {found:?}");
     }
 }
+
+const DRIVER: &str = r#"
+import proof::sources::Rail
+import fx::parts::Zres
+
+/// A part whose output drives to the higher of its two supplies. Invented.
+part Zdrv {
+    .vdd: Rail
+    .vio: Rail
+    .vdd.current &= 1mA
+    .vio.current &= 1mA
+    .vio.neg ~ .vdd.neg
+    pins {
+        .vdd.pos  power   "VDD"  "1"
+        .vdd.neg  power   "GND"  "2"
+        .vio.pos  power   "VIO"  "3"
+        .out      output  "OUT"  "4"
+    }
+}
+
+board Drv {
+    .s1: Rail { .voltage &= 3.3V }
+    .s2: Rail { .voltage &= 3V..3.6V }
+    .u: Zdrv
+    .r1: Zres { .resistance &= 1kohm }
+    .r2: Zres { .resistance &= 1kohm }
+    .r3: Zres { .resistance &= 1kohm }
+    .s1 ~ .u.vdd
+    .s2 ~ .u.vio
+    .u.out ~> .r1 ~> .r2 ~> .s1.neg
+    .s2.pos ~> .r3 ~> .r2.a
+}
+"#;
+
+#[test]
+fn a_driven_pins_reference_that_changes_inside_the_box_is_each_reference_in_turn() {
+    // High, `.out` is at the higher of VDD (3.3V) and VIO (3V..3.6V): the current into `.r1`
+    // is (2 * max(3.3V, VIO) - VIO) / 3kohm, from 1.1mA at VIO = 3.3V to 1.2mA at either end.
+    let mut fx = Fx::inline(DRIVER, "Drv");
+    let state = fx.driven(".u.out").index();
+    fx.sub.doms[state] = Dom::States(BTreeSet::from([1]));
+    let q = DcQ::PinCurrent(fx.pin(".r1.a"));
+    let b = fx.ranges().bounds(q, &fx.sub);
+    assert!(b.outer.lo <= 1.1e-3 && b.outer.hi >= 1.2e-3 - 1e-12, "{b:?}");
+    // At VIO = 3.3V alone, the value is reached.
+    let a = fx.atom(".s2.voltage");
+    let mut mid = fx.sub.clone();
+    mid.doms[a.index()] = Dom::Range(Iv { lo: 3.3, hi: 3.3 });
+    let m = fx.ranges().bounds(q, &mid);
+    assert!(near(m.outer.lo, 1.1e-3, 1e-9), "{m:?}");
+    assert!(b.outer.lo <= m.outer.lo, "the outer bound {b:?} leaves out {m:?}");
+}

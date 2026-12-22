@@ -490,3 +490,63 @@ fn its_rules_are_quiet_on_the_fixtures() {
     }
 }
 
+
+#[test]
+fn a_bound_broken_by_less_than_a_billionth_fails() {
+    let (checked, done) = inline(
+        "\
+board T {
+    .a: Voltage
+    .a &= 1V..1.0000000005V
+    .a <= 1V
+}
+",
+        "T",
+    );
+    let found = judged(&checked, &done, &mut NoDc, RELATION_BUDGET);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].1, BOUND);
+}
+
+#[test]
+fn a_requirement_broken_by_less_than_a_billionth_fails() {
+    let (checked, done) = inline(
+        "\
+board T {
+    .a: Voltage
+    .out: Voltage
+    .a &= 3.3V..3.4650000003V
+    .out == .a
+    .out &= 3.3V +/- 5%
+}
+",
+        "T",
+    );
+    let found = judged(&checked, &done, &mut NoDc, RELATION_BUDGET);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].1, WORKS_OUT);
+}
+
+#[test]
+fn min_of_a_circles_member_is_no_narrower_than_its_interval() {
+    // The circle holds only at `.a = 2V`; its intervals do not contract from 1V..3V, so
+    // `min(.a)` is somewhere in 1V..3V, never the clip's end alone: both bounds fail widened.
+    for bound in ["min(.a) <= 1.5V", "max(.a) >= 2.5V"] {
+        let src = format!(
+            "\
+board T {{
+    .a: Voltage
+    .b: Voltage
+    .a == .b * 2 - 2V
+    .b == .a * 1
+    .a &= 1V..3V
+    {bound}
+}}
+"
+        );
+        let (checked, done) = inline(&src, "T");
+        let found = judged(&checked, &done, &mut NoDc, RELATION_BUDGET);
+        assert_eq!(found.len(), 1, "{bound}: {found:?}");
+        assert_eq!(found[0].1, BOUND, "{bound}");
+    }
+}

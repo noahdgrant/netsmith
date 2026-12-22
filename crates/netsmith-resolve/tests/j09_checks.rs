@@ -11,7 +11,11 @@
 //!   of 6V``, and ``... can fall to -1V from ..., below its absolute minimum of -0.3V``;
 //! - a value listed after a failed check, as a related note: `.c.rating is 4V`;
 //! - why a check is not evaluated: ``.c.spare` is not given``, ``.x` has no value``, `it reads
-//!   a value that is not given` (a board with no environment).
+//!   a value that is not given` (a board with no environment), ``.lim(.t)` may be read past
+//!   the end of its curve``, and ``time_at(...)` is not given where its net may not reach the
+//!   voltage``;
+//! - `09-accept-not-settled`, an accept whose guard may be true or false: ``the accept of
+//!   `.c.margin` is not settled: its guard may be true or false, so it accepts nothing``.
 //!
 //! The DC operating points are given by the tests ([`Table`]): the DC analysis over ranges
 //! (P6) is built beside this package.
@@ -19,7 +23,7 @@
 use netsmith_elaborate::model::{Board, NetId};
 use netsmith_elaborate::{Choices, Elaborated, elaborate};
 use netsmith_resolve::internals::{
-    ACCEPTED, LIMIT, NOT_KNOWN, NOTHING_TO_ACCEPT, assign_lines, judge_board, quantity_graph,
+    ACCEPTED, LIMIT, NOT_KNOWN, NOT_SETTLED, NOTHING_TO_ACCEPT, assign_lines, judge_board, quantity_graph,
 };
 use netsmith_resolve::messages::{CHECK, pin_path};
 use netsmith_resolve::model::{
@@ -31,7 +35,7 @@ use netsmith_semantics::{Checked, Diagnostic, Severity};
 use crate::common::{BOARDS, def, project, resolve_board, resolve_with, with};
 
 /// This package's rule codes.
-pub const RULES: &[&str] = &[CHECK, LIMIT, ACCEPTED, NOTHING_TO_ACCEPT];
+pub const RULES: &[&str] = &[CHECK, LIMIT, ACCEPTED, NOTHING_TO_ACCEPT, NOT_SETTLED];
 
 /// A DC operating point given by a test: what it states, and nothing else.
 pub struct Table(pub DcResult);
@@ -484,3 +488,93 @@ fn its_rules_are_quiet_on_the_fixtures() {
     }
 }
 
+
+#[test]
+fn a_check_that_reads_a_curve_past_its_end_is_not_evaluated() {
+    // The rating is given up to 50degC, and the board runs to 100degC.
+    let src = r#"
+board T {
+    .t: Temperature
+    .t &= 0degC..100degC
+    .lim: Voltage over Temperature
+    .lim &= steps { 50degC: 5V }
+    .v: Voltage
+    .v &= 4V
+    check .v <= .lim(.t) else error "over its rating"
+}
+"#;
+    let (_, done) = resolve_with(src, "T");
+    let found: Vec<(String, &Outcome)> = done
+        .judged
+        .findings
+        .iter()
+        .map(|f| (f.message.clone(), &f.outcome))
+        .collect();
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].0, "over its rating");
+    assert_eq!(
+        found[0].1,
+        &Outcome::NotEvaluated {
+            waits: Vec::new(),
+            why: "`.lim(.t)` may be read past the end of its curve".to_string()
+        }
+    );
+}
+
+const GUARDED_ACCEPT: &str = r#"
+import proof::sources::Rail
+
+/// A part with a named warning on its supply. Invented.
+part Zwarn {
+    .vdd: Rail
+    pins {
+        .vdd.pos  power  "VDD"  "1"
+        .vdd.neg  power  "GND"  "2"
+    }
+    check margin: .vdd.voltage <= 3V
+        else warning "{self} runs above 3V"
+    order (.mpn) {
+        "ZWARN-1" source "invented"
+    }
+}
+
+board T {
+    .s: Rail { .voltage &= 3.1V..3.6V }
+    .c: Zwarn
+    .s ~ .c.vdd
+    if .s.voltage > 3.3V {
+        accept .c.margin "only on the bench"
+    }
+}
+"#;
+
+#[test]
+fn an_accept_whose_guard_may_be_true_or_false_is_not_settled() {
+    let (_, done) = resolve_with(GUARDED_ACCEPT, "T");
+    let said = said(&done.diagnostics);
+    assert!(
+        said.contains(&(
+            "T.c runs above 3V".to_string(),
+            Severity::Warning,
+            CHECK
+        )),
+        "{said:#?}"
+    );
+    assert!(
+        said.contains(&(
+            "the accept of `.c.margin` is not settled: its guard may be true or false, so it \
+             accepts nothing"
+                .to_string(),
+            Severity::Warning,
+            NOT_SETTLED
+        )),
+        "{said:#?}"
+    );
+    assert!(
+        !done
+            .judged
+            .findings
+            .iter()
+            .any(|f| matches!(f.outcome, Outcome::Accepted { .. }))
+    );
+}
