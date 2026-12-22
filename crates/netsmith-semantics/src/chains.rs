@@ -391,10 +391,7 @@ fn declare(lw: &mut Lower<'_>, f: Found<'_>) {
             lw.cx.program.defs[def.index()].members[first.index()]
                 .arms
                 .push(arm);
-            lw.cx
-                .members
-                .by_at
-                .insert((at.file, at.span.start), first);
+            lw.cx.members.by_at.insert((at.file, at.span.start), first);
             return;
         }
         lw.cx.report(Diagnostic::error(
