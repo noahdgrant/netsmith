@@ -82,7 +82,7 @@ module I2cPullups {
     .supply.pos ~> .sda ~> .bus.sda
 
     // was about 240 lines of bus figures in connect.rs
-    .bus_capacitance == sum(e in ends(.bus): e.capacitance) + .trace_capacitance
+    .bus_capacitance == sum(e in ends(.bus): e.capacitance else 10pF) + .trace_capacitance
 
     for e in ends(.bus) {
         check .sda.resistance >= (.supply.voltage - e.levels.vol) / e.sink_current

@@ -91,6 +91,7 @@ part Zmcu {
 
     offer .gpio: Pin bidirectional on App
     offer .adc: Pin input on Analog
+    offer .net_gpio: Pin bidirectional on Net
     offer .uart0: Uart { .role &= UartRole::Dte } on App
     offer .twim0: I2c { .role &= I2cRole::Controller } on App
     offer .spi1: Spi { .role &= SpiRole::Master } {
@@ -100,6 +101,10 @@ part Zmcu {
     }
     check count(o in {.uart0, .twim0}: used(o)) <= 1
         else error "SERIAL0 runs as a UART or an I2C master, not both"
+
+    order (.mpn, .package) {
+        "ZMCU-QFN32" "QFN-32"  source "invented for this page"
+    }
 }
 
 board Logger {

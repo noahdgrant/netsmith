@@ -1,0 +1,2 @@
+mpn,manufacturer,inductance,saturation_current,dc_resistance,package,source,lcsc,lcsc_class
+MHCD322512A-2R2M-A8S,Chilisin,2.2uH +/- 20%,3.6A,0.085ohm,1210,"JLCPCB and LCSC part records, read 2026-11-01; datasheet https://datasheet.lcsc.com/datasheet/pdf/60f03689c2e8239983878ef0632e1ec8.pdf (as data/jlcpcb/catalog/inductor.csv)",C285758,extended

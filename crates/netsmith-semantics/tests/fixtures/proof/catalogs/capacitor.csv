@@ -1,0 +1,2 @@
+mpn,manufacturer,capacitance,bias_ratio,max_voltage,package,dielectric,esr,capacitance_at_end_of_life,esr_growth,source,lcsc,lcsc_class
+0402CG180J500NT,FH,18pF +/- 5%,1,50V,0402,C0G,,,,"JLCPCB and LCSC part records, read 2026-11-01 (as data/jlcpcb/catalog/capacitor.csv)",C1549,basic

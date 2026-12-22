@@ -1039,6 +1039,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "netsmith-semantics"
+version = "0.11.0"
+dependencies = [
+ "automod",
+ "netsmith-syntax",
+ "netsmith-testkit",
+ "toml",
+]
+
+[[package]]
 name = "netsmith-sexp"
 version = "0.11.0"
 dependencies = [

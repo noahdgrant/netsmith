@@ -115,6 +115,7 @@ A check has one of three outcomes, decided in the worst case:
 
 ```nsm
 part Buck {
+    .max_dcr: Resistance optional
     check no_dcr_limit: given(.max_dcr)
         else note "{self}: the datasheet gives no DC resistance limit for the inductor; check it by hand"
 }

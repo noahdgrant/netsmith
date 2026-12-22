@@ -298,3 +298,13 @@ fn true_and_false_have_one_spelling() {
     }
     assert_eq!(expr("Bool::X"), "Bool::X");
 }
+
+/// `parse_expr` reads one expression, a catalog cell, and refuses text after it.
+#[test]
+fn one_expression_alone() {
+    let (e, errors) = netsmith_syntax::parse_expr("linear { 0V: 1, 6.3V: 0.5 }");
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(matches!(e.kind, netsmith_syntax::ast::ExprKind::Curve { .. }));
+    let (_, errors) = netsmith_syntax::parse_expr("1kohm 2kohm");
+    assert_eq!(errors.len(), 1, "{errors:?}");
+}
