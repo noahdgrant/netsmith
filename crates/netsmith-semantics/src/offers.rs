@@ -108,8 +108,8 @@ fn pool_named(lw: &mut Lower<'_>, def: DefId, pool: &ast::Ident) -> PoolId {
     }
 }
 
-/// `.sclk on .pa5, .pb3`: the line, a pin of the offered type, and the part's pins it may
-/// go on.
+/// `.sclk on .pa5, .pb3`: the line, a pin (or a group of pins) of the offered type, and the
+/// part's pins it may go on.
 fn line(
     lw: &mut Lower<'_>,
     def: DefId,
@@ -121,7 +121,13 @@ fn line(
     let place = paths::lower_path(lw, &l.line);
     lw.scope.pop_block();
     let place = place?;
-    if !matches!(place.ty, Ty::Pin | Ty::Error) {
+    // A group of pins is lines too; its pins are the ones its elements may go on (the spec is
+    // silent: awaiting the owner's review).
+    let is_line = match &place.ty {
+        Ty::Group { elem, .. } => matches!(**elem, Ty::Pin),
+        t => matches!(t, Ty::Pin | Ty::Error),
+    };
+    if !is_line {
         let written = lw.cx.sources.snippet(place.at).trim().to_string();
         let ty = display::ty_in(&lw.cx.program, def, elem);
         lw.cx.report(Diagnostic::error(
@@ -329,8 +335,8 @@ fn lines(cx: &mut Cx, def: DefId) {
     }
 }
 
-/// The pins of an interface that are not optional, through the interfaces it holds, each with
-/// its path from the interface (`.miso`).
+/// The lines of an interface that are not optional: its pins and groups of pins, through the
+/// interfaces it holds, each with its path from the interface (`.miso`).
 fn pins_of(
     program: &Program,
     def: DefId,
@@ -342,8 +348,12 @@ fn pins_of(
             continue;
         }
         prefix.push(Step::Member(def, MemberId::new(i)));
+        let line = match &m.ty {
+            Ty::Group { elem, .. } => elem.is_pin(),
+            t => t.is_pin(),
+        };
         match &m.ty {
-            Ty::Pin => out.push((prefix.clone(), display::steps_text(program, prefix))),
+            _ if line => out.push((prefix.clone(), display::steps_text(program, prefix))),
             Ty::Inst { def: inner, .. }
                 if program.def(*inner).kind == DefKind::Interface && prefix.len() < 8 =>
             {

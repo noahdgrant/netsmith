@@ -161,6 +161,24 @@ fn a_line_of_a_group_offer_with_no_pin() {
     );
 }
 
+#[test]
+fn a_line_that_is_a_group_with_no_pin() {
+    // Review finding 10.
+    let qspi = "interface Qspi {\n    .clk: Pin passive\n    .data: 4 x Pin passive\n}\n";
+    let src = mcu(&format!(
+        "{OFFERS}\n    offer .qspi: Qspi {{\n        .clk on .pb7\n    }}\n"
+    ));
+    assert_eq!(
+        one(&format!("{qspi}{src}")),
+        (
+            "the Qspi of `.qspi` has a line `.data` that no pin is offered for".to_string(),
+            "07b-line-no-pin"
+        )
+    );
+    let given = src.replace(".clk on .pb7", ".clk on .pb7\n        .data on .pa0, .pa2, .pa5, .pa6");
+    none(&format!("{qspi}{given}"));
+}
+
 /// 07b's row "`.spi1.sclk` may go on .pa5, and not on .p00" is this error, in page 10's
 /// wording (open question 10).
 #[test]
