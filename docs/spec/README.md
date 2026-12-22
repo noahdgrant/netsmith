@@ -31,5 +31,5 @@ A page is tested by writing real std definitions in it (`Rail`, `Capacitor`, `I2
 | [09](09-check.md) | `check` | accepted 2026-12-21 |
 | [10](10-circuit-questions.md) | Questions about the circuit, sets and aggregates | accepted 2026-12-21 |
 | [11](11-functions.md) | Functions and conditionals | accepted 2026-12-21 |
-| [12](12-built-ins.md) | What the tools read: built-in members | draft, in review |
-| 13 | Imports and files | not started |
+| [12](12-built-ins.md) | What the tools read: built-in members | accepted 2026-12-21 |
+| [13](13-imports-and-files.md) | Imports and files | draft, in review |
