@@ -46,8 +46,13 @@ pub mod internals {
     pub use crate::eval::agg::aggregate;
     pub use crate::eval::bool3::{compare, logic, may_hold, not};
     pub use crate::eval::curves::{breakpoints, read};
+    pub use crate::eval::exact::{BUDGET, MEET, exact_bounds};
     pub use crate::eval::expr::{
         DIVISOR_ZERO, STATES, ZeroDivisor, divisor_message, eval, eval_noting, truth_of,
+    };
+    pub use crate::eval::judge_rel::{
+        BUDGET as RELATION_BUDGET, EQUAL, initial_box, is_static, relation_verdict, report_all,
+        report_with, truth_verdict,
     };
     pub use crate::graph::quantity_graph;
     pub use crate::num::ad::{Dual, gradient};

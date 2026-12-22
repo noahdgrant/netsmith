@@ -171,7 +171,9 @@ pub(crate) struct Ctx<'a> {
     /// The divisors that hold zero, by node.
     pub zero: BTreeMap<NodeId, Iv>,
     memo: HashMap<NodeId, Val>,
-    frozen: HashMap<NodeId, Val>,
+    /// The values of `min`, `max` and `nominal` nodes, worked out over the whole box: a split
+    /// (`eval/exact.rs`) sets them from the box it splits.
+    pub(crate) frozen: HashMap<NodeId, Val>,
     reads: HashMap<NodeId, Rc<BTreeSet<AtomId>>>,
     pub(crate) duals: HashMap<NodeId, Dual>,
     counts: Option<BTreeMap<CountId, AtomId>>,
@@ -214,6 +216,19 @@ impl<'a> Ctx<'a> {
             other => other,
         };
         alone(v)
+    }
+
+    /// The value of `id` at the point `at` of the box; `None` when the point says nothing of
+    /// the inner bound (a DC point not solved, a divisor of zero, a widened `min`). For the
+    /// splitting of `eval/exact.rs`.
+    pub(crate) fn at_point(&mut self, id: NodeId, at: AtomPoint) -> Option<Val> {
+        let mut pt = Some(Point::new(at, self.sub));
+        let v = self.val(id, &mut pt);
+        if pt.is_some_and(|p| p.spoiled) {
+            None
+        } else {
+            Some(v)
+        }
     }
 
     /// The value of `id` over the box, its outer bound.

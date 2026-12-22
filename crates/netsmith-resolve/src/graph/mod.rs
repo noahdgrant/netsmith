@@ -41,7 +41,6 @@ pub fn quantity_graph(
 /// quantity's value over the box, `second` what the other definition gives. A definition
 /// with no line is `(the operating point)`, `(the sum of its pins)` or `(its row)`. `None`
 /// for a constraint that is no agreement. Its rule is [`nodes::AGREE`].
-#[allow(dead_code)] // P3 and P9 word a failing agreement with it
 pub(crate) fn agreement_message(
     program: &netsmith_semantics::Program,
     sources: &netsmith_semantics::Sources,
