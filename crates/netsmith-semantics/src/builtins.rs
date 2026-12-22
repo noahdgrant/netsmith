@@ -165,9 +165,12 @@ pub(crate) fn ty(p: &Program, t: BuiltinTy) -> Ty {
 }
 
 /// The default of a part's built-in member (12 2.1), as a value of `p`: `.designator` is
-/// `"U"`, `.fitted` is `true`, `.assembly` is `AssemblyMode::Fab`.
-#[allow(dead_code)] // read by the stages after the checker
-pub(crate) fn default_of(p: &Program, name: &str) -> Option<Value> {
+/// `"U"`, `.fitted` is `true`, `.assembly` is `AssemblyMode::Fab`. `None` for a name that is
+/// not a built-in member of a part, or one with no default.
+///
+/// The checker states no default: the stages after it give a part's built-in member this
+/// value where the source leaves it unstated.
+pub fn default_of(p: &Program, name: &str) -> Option<Value> {
     let b = PART.iter().find(|b| b.name == name)?;
     let d = b.default?;
     let variant = |e: Option<EnumId>| {
