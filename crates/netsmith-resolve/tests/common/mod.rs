@@ -122,6 +122,21 @@ pub const BOARDS: &[(&str, &str)] = &[
     ("fx::boards::panel", "Panel"),
 ];
 
+/// What page 14 says its `Logger` reports (14 3): in the case `backup` the cell feeds the
+/// regulator's input from behind, and the monitor's divider reads it between its thresholds.
+pub const LOGGER_BACKUP: &str = "in the case backup: Logger.mon.det settles at \
+    456.043mV..840.32mV, which it reads as neither low (at most 400mV) nor high (at least 1.2V)";
+
+/// The errors a fixture board is meant to have, by its module and name: only page 14's
+/// `Logger`, in its case `backup` (rule `09-check`).
+pub fn known_errors(module: &str, name: &str) -> Vec<(String, &'static str)> {
+    if (module, name) == ("fx::boards::logger", "Logger") {
+        vec![(LOGGER_BACKUP.to_string(), "09-check")]
+    } else {
+        Vec::new()
+    }
+}
+
 /// A project of `checked` with no lock and the default preferences.
 pub fn project(checked: &Checked) -> Project<'_> {
     Project {
@@ -162,34 +177,58 @@ pub fn fixtures() -> &'static Checked {
     })
 }
 
-/// A resolve kept for the whole suite. A `Resolved` is not `Send` (the elaborated board keeps
-/// a cache of `Rc`s in a `RefCell`), so it is only ever touched under its board's lock in
-/// [`with_resolved`], which lets no reference to it out: its `Rc`s are never used by two
-/// threads at once, which is what `Send` guards against.
-struct Cached(Resolved);
-
-// SAFETY: every access is under the `Mutex` of `with_resolved`, whose closure cannot return a
-// reference into the resolve nor a clone of it (its result must be `Send`, and neither is).
-unsafe impl Send for Cached {}
+/// A question to a board's keeper: a closure it runs on the resolve it keeps.
+type Ask = Box<dyn FnOnce(&Resolved) + Send>;
 
 /// Calls `f` with the fixture board `name` of `module` (one of [`BOARDS`]), resolved once for
 /// the whole suite with no lock and the default preferences: every
-/// `its_rules_are_quiet_on_the_fixtures` reads the same resolve. Two tests that ask for one
-/// board take turns.
-pub fn with_resolved<R: Send>(module: &str, name: &str, f: impl FnOnce(&Resolved) -> R) -> R {
-    static RESOLVED: [Mutex<Option<Cached>>; BOARDS.len()] =
-        [const { Mutex::new(None) }; BOARDS.len()];
+/// `its_rules_are_quiet_on_the_fixtures` reads the same resolve.
+///
+/// A `Resolved` is not `Send` (the elaborated board keeps a cache of `Rc`s in a `RefCell`), so
+/// it never leaves the thread that made it: each board has a keeper thread that resolves it on
+/// the first question and then runs every test's `f` on it, one at a time, and sends back what
+/// `f` returns (which is `Send`) or its panic. Different boards' keepers run side by side.
+pub fn with_resolved<R: Send + 'static>(
+    module: &str,
+    name: &str,
+    f: impl FnOnce(&Resolved) -> R + Send + 'static,
+) -> R {
+    static KEEPERS: [OnceLock<Mutex<std::sync::mpsc::Sender<Ask>>>; BOARDS.len()] =
+        [const { OnceLock::new() }; BOARDS.len()];
     let i = BOARDS
         .iter()
         .position(|&(m, n)| m == module && n == name)
         .unwrap_or_else(|| panic!("{module}::{name} is no fixture board"));
-    // A test that failed holding the lock leaves the resolve as it was: read it still.
-    let mut slot = RESOLVED[i].lock().unwrap_or_else(|e| e.into_inner());
-    let done = slot.get_or_insert_with(|| {
-        let checked = fixtures();
-        Cached(resolve(&project(checked), def(checked, module, name)))
+    let keeper = KEEPERS[i].get_or_init(|| {
+        let (module, name) = BOARDS[i];
+        let (asks, questions) = std::sync::mpsc::channel::<Ask>();
+        std::thread::Builder::new()
+            .name(format!("resolve {name}"))
+            .spawn(move || {
+                let checked = fixtures();
+                let done = resolve(&project(checked), def(checked, module, name));
+                for ask in questions {
+                    ask(&done);
+                }
+            })
+            .expect("a keeper thread starts");
+        Mutex::new(asks)
     });
-    f(&done.0)
+    let (reply, answer) = std::sync::mpsc::channel();
+    let ask: Ask = Box::new(move |done| {
+        let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(done)));
+        let _ = reply.send(out);
+    });
+    keeper
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .send(ask)
+        .unwrap_or_else(|_| panic!("the resolve of {module}::{name} panicked"));
+    match answer.recv() {
+        Ok(Ok(out)) => out,
+        Ok(Err(panic)) => std::panic::resume_unwind(panic),
+        Err(_) => panic!("the resolve of {module}::{name} panicked"),
+    }
 }
 
 /// Resolves the board `name` of the inline module `fx::t`, which must check clean.

@@ -424,6 +424,28 @@ fn a_relation_is_judged_in_each_state_of_an_either_value() {
     assert_eq!(t, Verdict::Fails);
 }
 
+/// A comparison in a check is decided from the whole box first: `x * (10 - x) <= 200` holds on
+/// the unsplit bounds (0..100), so nothing is split, while `<= 30` needs the splitting that
+/// finds the peak of 25 (P8b's shortcut, for checks).
+#[test]
+fn a_comparison_in_a_check_is_decided_before_it_is_split() {
+    let mut g = G::default();
+    let x = g.atom(0.0, 10.0);
+    let ten = g.k(10.0);
+    let rest = g.bin(BinOp::Sub, ten, x);
+    let p = g.bin(BinOp::Mul, x, rest);
+    let (lots, some) = (g.k(200.0), g.k(30.0));
+    let easy = g.bin(BinOp::Le, p, lots);
+    let mut work = Work::default();
+    let t = truth_verdict(&g.graph, easy, &g.sub(), &mut NoDc, &mut work, RELATION_BUDGET);
+    assert_eq!((t, work.splits), (Verdict::Holds, 0));
+    let close = g.bin(BinOp::Le, p, some);
+    let mut work = Work::default();
+    let t = truth_verdict(&g.graph, close, &g.sub(), &mut NoDc, &mut work, RELATION_BUDGET);
+    assert_eq!(t, Verdict::Holds);
+    assert!(work.splits > 0, "{work:?}");
+}
+
 /// 04 4.3.1: `a <= b` compares the highest value of `a` with the lowest of `b`; between the
 /// bounds it fails widened, and a side with no value leaves it not evaluated.
 #[test]

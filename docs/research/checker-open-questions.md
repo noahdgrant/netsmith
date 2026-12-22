@@ -211,3 +211,9 @@ The packages added these readings:
   - Fixture changes:
     - BuckTps's output went from ±3 % to ±5 %, because the TPS54202's reference alone is ±2.5 %;
     - page 07's Probe with `.out` joined joins `.u.sense`, which only the DFN package has, so the SOT row is no longer picked.
+- **The gate (P11):**
+  - Page 14's `Logger` now fails in `backup` as the page says, `in the case backup: Logger.mon.det settles at 456.043mV..840.32mV, …`. It took one fixture change: the invented `SupplyMonitor` states its supply current (5 uA to 10 uA). With no current on a power pin, the 3.3 V rail's network has no value once the regulator stops holding it, and the check was not evaluated.
+  - The `04-picked-unevaluated` note is reworded, still awaiting review: ``.r` was picked while `.r.drop * .r.current <= .r.max_power` is not evaluated: a member it reads has no value``.
+  - Known gaps the snapshots show, each a note and not an error:
+    - `SensorNode`'s and the systems' parts draw no stated current, so most of their operating point has no value and their picks are made without the relations that read it;
+    - a bootstrap capacitor's voltage (`.cboot.bias`) has no DC value in any buck.

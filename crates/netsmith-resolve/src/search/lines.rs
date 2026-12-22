@@ -428,7 +428,7 @@ pub fn assign_lines(
     project: &crate::Project<'_>,
     elaborated: &netsmith_elaborate::Elaborated,
 ) -> (Pins, Vec<Diagnostic>, crate::Work) {
-    let mut cx = Cx::new(project, elaborated.board.def, crate::Work::default());
+    let mut cx = Cx::new(project, crate::Work::default());
     let pins = assign(&mut cx, &elaborated.board);
     (pins, cx.diagnostics, cx.work)
 }

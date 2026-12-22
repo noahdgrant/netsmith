@@ -35,8 +35,9 @@
 //! - **Decided first, closed after.** For a verdict alone (the search's), each side is first
 //!   bounded over the whole box with no split; when that holds or fails, it is the verdict,
 //!   since closing the bounds only narrows the outer one and grows the inner. Only a relation
-//!   left widened is closed under the budget. A message (`report`) closes both sides first,
-//!   so the ranges it prints are as exact as the budget lets.
+//!   left widened is closed under the budget; so is each comparison in a check's condition.
+//!   A message (`report`) closes both sides first, so the ranges it prints are as exact as the
+//!   budget lets.
 //!
 //! Messages of this file that await the owner's review (no rules-table row):
 //! - the widening clause, `; the range was widened by 12mW (it reaches at least 108mW)`, and
@@ -744,6 +745,12 @@ fn truth(
             }
         }
         Node::Bin(op @ (BinOp::Le | BinOp::Ge | BinOp::Lt | BinOp::Gt), a, b) => {
+            // Decided from the whole box first, as a relation is (`sides`): closing the bounds
+            // only narrows the outer one and grows the inner, so a comparison the first bounds
+            // decide keeps its truth, and only one left either is closed under the budget.
+            if let Some(t) = unsplit_truth(graph, *op, *a, *b, sub, frozen, dc, work, sure) {
+                return t;
+            }
             let l = refine(graph, *a, sub, frozen, dc, work, until);
             let r = refine(graph, *b, sub, frozen, dc, work, until);
             match (&l, &r) {
@@ -800,6 +807,47 @@ fn truth(
             }
         }
         _ => leaf_truth(graph, cond, sub, frozen, dc, work),
+    }
+}
+
+/// The truth of the comparison `a op b` over `sub` when the bounds of the whole box, with no
+/// split, decide it: true when they keep it, false when they break it everywhere (or `sure`,
+/// as `truth` reads a failure); `None` to close the bounds.
+#[allow(clippy::too_many_arguments)]
+fn unsplit_truth(
+    graph: &Graph,
+    op: BinOp,
+    a: NodeId,
+    b: NodeId,
+    sub: &AtomBox,
+    frozen: &Frozen,
+    dc: &mut dyn DcOracle,
+    work: &mut Work,
+    sure: bool,
+) -> Option<Tri> {
+    let l = refine(graph, a, sub, frozen, dc, work, 0);
+    let r = refine(graph, b, sub, frozen, dc, work, 0);
+    // A side not given or with no value is the full path's to word.
+    let given = |v: &Val| !matches!(v, Val::Absent | Val::Partial(_) | Val::NotEvaluated(_));
+    if !(given(&l) && given(&r)) {
+        return None;
+    }
+    let (x, y) = (number(&l)?, number(&r)?);
+    let strict = matches!(op, BinOp::Lt | BinOp::Gt);
+    let (rel, opposite) = if matches!(op, BinOp::Le | BinOp::Lt) {
+        (RelOp::AtMost, RelOp::AtLeast)
+    } else {
+        (RelOp::AtLeast, RelOp::AtMost)
+    };
+    let circle = circles(graph, &[a, b]);
+    match numbers(rel, strict, x, y, circle).verdict {
+        Verdict::Holds => Some(Tri::True),
+        Verdict::Fails
+            if sure || numbers(opposite, !strict, x, y, circle).verdict == Verdict::Holds =>
+        {
+            Some(Tri::False)
+        }
+        _ => None,
     }
 }
 

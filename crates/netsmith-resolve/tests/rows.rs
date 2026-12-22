@@ -62,8 +62,8 @@ const OWNERS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// Whether every owning file must exist: every package has written its file (P11 sets it).
-const EVERY_FILE: bool = false;
+/// Whether every owning file must exist: every package has written its file (set by P11).
+const EVERY_FILE: bool = true;
 
 /// The rows of the semantics crate's list owned by `owner` (`Solve`, `Judge`):
 /// `(page, message)`.

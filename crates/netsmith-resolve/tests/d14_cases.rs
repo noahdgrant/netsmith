@@ -41,8 +41,9 @@ fn unplugged_the_sensor_nodes_supply_nets_are_off() {
     }
 }
 
-/// Page 14's `Logger` (`fx::boards::logger`), with the monitor's supply current stated: with
-/// none, the 3.3 V rail's network waits for it once the regulator no longer holds the rail.
+/// Page 14's `Logger` (`fx::boards::logger`). The monitor states its supply current
+/// (`fx::parts::SupplyMonitor`): with none, the 3.3 V rail's network would wait for it once
+/// the regulator no longer holds the rail.
 const LOGGER: &str = r#"
 import proof::sources::Rail
 import proof::passive::Resistor
@@ -53,7 +54,7 @@ board Logger {
     .cell: CoinCell
     .reg: Zreg33
     .backup: Zdiode
-    .mon: SupplyMonitor { .vdd.current &= 5uA..10uA }
+    .mon: SupplyMonitor
     .mon_top: Resistor { .mpn &= "0402WGF4702TCE" }
     .mon_bottom: Resistor { .mpn &= "0402WGF2202TCE" }
     .load: Zload

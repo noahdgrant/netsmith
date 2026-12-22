@@ -30,6 +30,7 @@ mod lock;
 pub mod messages;
 pub mod model;
 mod num;
+pub mod print;
 mod search;
 mod time;
 
@@ -165,7 +166,7 @@ impl<'p> Resolver<'p> {
     /// Searches the providers, then each assignment's lines, counts and rows, and judges the
     /// first that holds (design 4.1).
     pub fn run(&mut self) -> Resolved {
-        let mut cx = Cx::new(self.project, self.unit, self.work);
+        let mut cx = Cx::new(self.project, self.work);
         let found = search::providers::search(&mut cx, &mut self.elaborator, &mut leaf);
         self.work = cx.work;
         let search::providers::Chosen {
@@ -205,17 +206,14 @@ impl<'p> Resolver<'p> {
 /// One resolve's state: the project, the diagnostics and the work.
 pub(crate) struct Cx<'p> {
     pub project: &'p Project<'p>,
-    #[allow(dead_code)] // P10 keys the lock by the unit's name
-    pub unit: DefId,
     pub diagnostics: Vec<Diagnostic>,
     pub work: Work,
 }
 
 impl<'p> Cx<'p> {
-    fn new(project: &'p Project<'p>, unit: DefId, work: Work) -> Cx<'p> {
+    fn new(project: &'p Project<'p>, work: Work) -> Cx<'p> {
         Cx {
             project,
-            unit,
             diagnostics: Vec::new(),
             work,
         }

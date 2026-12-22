@@ -540,7 +540,7 @@ pub fn order_domains(
     pins: &crate::model::Pins,
 ) -> (Domains, Graph, Vec<Diagnostic>, crate::Work) {
     let board = &elaborated.board;
-    let mut cx = Cx::new(project, board.def, crate::Work::default());
+    let mut cx = Cx::new(project, crate::Work::default());
     let mut graph = crate::graph::build(&mut cx, board, pins);
     let found = domains(&mut cx, board, &graph);
     found.fill(&mut graph);
@@ -552,7 +552,7 @@ pub fn mpn_findings(
     project: &crate::Project<'_>,
     elaborated: &netsmith_elaborate::Elaborated,
 ) -> Vec<Diagnostic> {
-    let mut cx = Cx::new(project, elaborated.board.def, crate::Work::default());
+    let mut cx = Cx::new(project, crate::Work::default());
     check_mpn(&mut cx, &elaborated.board);
     cx.diagnostics
 }

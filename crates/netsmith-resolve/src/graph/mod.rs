@@ -30,7 +30,7 @@ pub fn quantity_graph(
     elaborated: &Elaborated,
     pins: &Pins,
 ) -> (Graph, Vec<Diagnostic>, Work) {
-    let mut cx = Cx::new(project, elaborated.board.def, Work::default());
+    let mut cx = Cx::new(project, Work::default());
     let graph = build(&mut cx, &elaborated.board, pins);
     (graph, cx.diagnostics, cx.work)
 }

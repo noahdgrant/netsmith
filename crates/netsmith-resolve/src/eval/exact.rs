@@ -40,20 +40,6 @@ pub const BUDGET: u64 = 20_000;
 /// outer bounds exactly (`judge_rel`), since they are rounded outward already.
 pub const MEET: f64 = 1e-9;
 
-/// The bounds of `node` over `sub`, as exact as `budget` work units allow; a value that is not
-/// a number is [`Bounds::UNKNOWN`].
-#[allow(dead_code)] // the search (P8) and the judge (P9) call it
-pub(crate) fn bounds(
-    cx: &mut Cx<'_>,
-    graph: &Graph,
-    node: NodeId,
-    sub: &AtomBox,
-    dc: &mut dyn DcOracle,
-    budget: u64,
-) -> Bounds {
-    exact_bounds(graph, node, sub, dc, &mut cx.work, budget)
-}
-
 /// Every slot's bounds over the picks' box `atoms`, by `SlotId` (`Resolved::values`): each
 /// quantity's value, worked out once, within [`BUDGET`]. A slot whose value is not a number,
 /// or has none, is [`Bounds::UNKNOWN`].

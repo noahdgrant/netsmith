@@ -42,8 +42,8 @@
 //!
 //! Messages of this file that await the owner's review (no rules-table row): [`UNLIMITED`]
 //! ``nothing limits the pick of `.r1`: it took 0603WAF1200T5E; any row would do``;
-//! [`UNEVALUATED`] ``.led` was picked without `.led.current <= .max`, which is not
-//! evaluated: .x has no value``; [`STOPPED`] `the search stopped after 10 tries`;
+//! [`UNEVALUATED`] `` `.led` was picked while `.led.current <= .max` is not evaluated: .x has
+//! no value`` (or `what the board states of `.x``, `the agreement of `.x``, `the check "..."`); [`STOPPED`] `the search stopped after 10 tries`;
 //! [`OPEN_COUNT`] `` `.caps` was tried up to 64 members, and none held``; and the words of
 //! S4 and S6 after their prefixes (`nearest.rs`).
 //!
@@ -967,6 +967,47 @@ fn constraint_words(cx: &Cx<'_>, board: &Board, graph: &Graph, c: &Constraint) -
     }
 }
 
+/// A constraint named in a note: a relation by its text, a requirement or an agreement by
+/// the member it is on, a check by its message.
+fn constraint_name(cx: &Cx<'_>, board: &Board, graph: &Graph, c: &Constraint) -> String {
+    let program = cx.program();
+    match &c.origin {
+        ConstraintOf::Check(id) => {
+            let check = &board.checks[id.index()];
+            let text: String = check
+                .message
+                .iter()
+                .map(|p| match p {
+                    IPiece::Text(t) => t.clone(),
+                    IPiece::Expr(e) => messages::expr(program, board, e),
+                    IPiece::SelfPath(_) => messages::self_path(program, board, check.inst),
+                })
+                .collect();
+            format!("the check \"{text}\"")
+        }
+        ConstraintOf::Relation(rel) | ConstraintOf::Agreement { rel: Some(rel), .. } => {
+            let r = &board.relations[rel.index()];
+            format!(
+                "`{} {} {}`",
+                messages::expr(program, board, &r.left),
+                op_word(r.op),
+                messages::expr(program, board, &r.right)
+            )
+        }
+        ConstraintOf::Requirement(req) => format!(
+            "what the board states of `{}`",
+            messages::slot_path(program, board, req.slot)
+        ),
+        ConstraintOf::Agreement {
+            quantity,
+            rel: None,
+        } => format!(
+            "the agreement of `{}`",
+            quantity_path(cx, board, *quantity, graph)
+        ),
+    }
+}
+
 fn quantity_path(cx: &Cx<'_>, board: &Board, q: crate::model::QId, graph: &Graph) -> String {
     match graph.quantities[q.index()].slots.first() {
         Some(&s) => messages::slot_path(cx.program(), board, s),
@@ -1204,13 +1245,11 @@ fn notes(
                 if waits.len() == 1 { "has" } else { "have" }
             )
         };
-        let what = constraint_words(cx, board, graph, &graph.constraints[ci]);
+        let what = constraint_name(cx, board, graph, &graph.constraints[ci]);
         cx.report(note(
             UNEVALUATED,
             at,
-            format!(
-                "`{path}` was picked without a constraint that is not evaluated ({what}): {waits}"
-            ),
+            format!("`{path}` was picked while {what} is not evaluated: {waits}"),
         ));
     }
 }

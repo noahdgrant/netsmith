@@ -32,7 +32,7 @@ use netsmith_resolve::model::{
 use netsmith_resolve::{Resolved, WarningLevel};
 use netsmith_semantics::{Checked, Diagnostic, Severity};
 
-use crate::common::{BOARDS, def, project, resolve_with, with_resolved, with};
+use crate::common::{BOARDS, def, known_errors, project, resolve_with, with, with_resolved};
 
 /// This package's rule codes.
 pub const RULES: &[&str] = &[CHECK, LIMIT, ACCEPTED, NOTHING_TO_ACCEPT, NOT_SETTLED];
@@ -479,12 +479,16 @@ fn mine(done: &Resolved) -> Vec<(String, Severity, &'static str)> {
 }
 
 /// No fixture board breaks a check, a limit or an accept, beside std's note that a part
-/// states no temperature range.
+/// states no temperature range, and page 14's `Logger` in its case `backup`.
 #[test]
 fn its_rules_are_quiet_on_the_fixtures() {
     for (module, name) in BOARDS {
         let found = with_resolved(module, name, mine);
-        assert_eq!(found, vec![], "{name}");
+        let known: Vec<(String, Severity, &str)> = known_errors(module, name)
+            .into_iter()
+            .map(|(m, r)| (m, Severity::Error, r))
+            .collect();
+        assert_eq!(found, known, "{name}");
     }
 }
 

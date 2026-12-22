@@ -294,7 +294,7 @@ fn its_rules_are_quiet_on_the_fixtures() {
     // source holds is up at power-on (none states a rise), and no check is left not evaluated
     // for a time.
     for &(module, name) in BOARDS {
-        with_resolved(module, name, |done| {
+        with_resolved(module, name, move |done| {
             assert!(!done.times.is_empty(), "{module}::{name}");
             for (outcome, message) in checks(done) {
                 if let Outcome::NotEvaluated { why, .. } = &outcome {

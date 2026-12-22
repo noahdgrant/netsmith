@@ -30,7 +30,7 @@ pub fn judge_board(
     base: &DcResult,
     cases: &[CaseResult],
 ) -> (Judged, Vec<Diagnostic>, Work) {
-    let mut cx = Cx::new(project, board.def, Work::default());
+    let mut cx = Cx::new(project, Work::default());
     let mut judged = checks::judge(&mut cx, board, graph, atoms, picks, dc, cases, None);
     limits::judge(
         &mut cx,

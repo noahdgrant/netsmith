@@ -279,6 +279,7 @@ part Zdiode {
 /// `SupplyMonitor`). Invented.
 part SupplyMonitor {
     .vdd: Rail
+    .vdd.current &= 5uA..10uA
     .det: Logic { .vil &= 0.4V; .vih &= 1.2V }
     .det.reference ~ .vdd
 
