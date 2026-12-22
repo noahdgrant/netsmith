@@ -7,8 +7,8 @@
 //!   `or`, `not`, `else`, ranges with members at their ends, the built-in functions of page
 //!   11, `given`, variants (`enums.rs`), curve literals and curve reads, `if` and `match`.
 //! - A node that does not type reports once and is [`Ty::Error`], which silences every
-//!   message that would follow from it. So does a question, an aggregate, a set or a user
-//!   function's call while its package's stub gives nothing.
+//!   message that would follow from it. So does a user function's call while its package's
+//!   stub gives nothing.
 //! - `expected`, the type the expression is wanted as, only makes a message better: a bare
 //!   `Red` where a `Color` is wanted says to write `Color::Red`.
 
@@ -442,6 +442,13 @@ fn binary(
                 BinaryOp::Div => Ty::Quantity(units::div(*x, *y)),
                 _ => match units::add(*x, *y, op == BinaryOp::Sub) {
                     Ok(q) => Ty::Quantity(q),
+                    // A sum of members names their types (10, `sum(c in .caps: c.capacitance +
+                    // c.max_voltage)`); one of constants, its units (01, `3V + 2mA`).
+                    Err(r) if r.rule == units::RULE_ADD_DIMENSIONS && op == BinaryOp::Add => {
+                        let (wa, wb) = (words(lw, &a.ty), words(lw, &b.ty));
+                        report(lw, r.rule, at, format!("{wa} and {wb} cannot be added"));
+                        return TExpr::error(at);
+                    }
                     Err(r) => {
                         report(lw, r.rule, at, r.message);
                         return TExpr::error(at);

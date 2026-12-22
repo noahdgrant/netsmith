@@ -78,7 +78,6 @@ impl Scope {
     }
 
     /// Binds `name` in the current block, until `pop_binder`.
-    #[allow(dead_code)] // WP9 and WP11 bind function parameters, `for`s and aggregates
     pub fn push_binder(&mut self, name: impl Into<String>, id: BinderId, ty: Ty) {
         if let Some(f) = self.frames.last_mut() {
             f.binders.push((name.into(), id, ty));
@@ -86,7 +85,6 @@ impl Scope {
     }
 
     /// Unbinds the name bound last in the current block.
-    #[allow(dead_code)] // WP9 and WP11
     pub fn pop_binder(&mut self) {
         if let Some(f) = self.frames.last_mut() {
             f.binders.pop();
