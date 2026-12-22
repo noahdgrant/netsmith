@@ -21,6 +21,7 @@ use crate::display;
 use crate::expr;
 use crate::ids::DefId;
 use crate::ir::{Base, Count, Place, Program, QTy, Step, TExpr, TExprKind, Ty, Value};
+use crate::offers;
 use crate::scope::Bare;
 use crate::source::At;
 use crate::suggest::did_you_mean;
@@ -110,8 +111,16 @@ fn walk(lw: &mut Lower<'_>, path: &ast::Path, report: bool) -> Option<Place> {
                     return None;
                 }
                 let (step, next) = member_step(lw, &ty, name, report)?;
-                steps.push(step);
                 ty = next;
+                // `.pin` of a line of an offer is a pin of the part that offers it (12 2.2).
+                if let Step::Member(d, _) = &step
+                    && Some(*d) == lw.cx.program.builtins.pin
+                    && name.name == "pin"
+                    && let Some(part) = offers::line_part(&lw.cx.program, &steps)
+                {
+                    ty = Ty::PartPin(part);
+                }
+                steps.push(step);
             }
             PathSegment::Index(e) => {
                 let (elem, count) = match &ty {
