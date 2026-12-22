@@ -220,3 +220,58 @@ fn every_fixture_reads_its_rows_with_no_error() {
         assert_eq!(d.orders.len(), done.board.orders.len());
     }
 }
+
+/// A part whose `.ratio` has a default, read from a catalog that leaves it empty in one row.
+/// Invented.
+const DEFAULTED: &str = r#"
+part Zdef {
+    pins {
+        .a passive "A" "1"
+    }
+    .ratio: Number
+    .ratio ?= 2
+    order (.mpn, .ratio) from "zdef"
+}
+
+board T {
+    .d: Zdef
+}
+"#;
+
+#[test]
+fn a_members_default_fills_an_empty_cell() {
+    // The owner's decision of 2026-12-22 (08 4.1.4): the row that leaves `.ratio` empty has
+    // the default, 2, as if it wrote it; the other keeps its own.
+    use netsmith_semantics::source::{ModulePath, SourceFile};
+    use netsmith_semantics::{CatalogFile, CatalogOrigin, check};
+    let mut set = crate::common::sources();
+    set.modules.insert(
+        ModulePath::parse("fx::t"),
+        SourceFile {
+            name: "fx/t.nsm".to_string(),
+            text: DEFAULTED.to_string(),
+        },
+    );
+    set.catalogs.push(CatalogFile {
+        family: "zdef".to_string(),
+        name: "catalogs/zdef.csv".to_string(),
+        text: "mpn,ratio,source\n\
+               ZDEF-1,3,invented for netsmith's solver tests\n\
+               ZDEF-2,,invented for netsmith's solver tests\n"
+            .to_string(),
+        origin: CatalogOrigin::Project,
+    });
+    let checked = check(&set, &crate::common::options());
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let done = elaborate(&checked, def(&checked, "fx::t", "T"), &Choices::none());
+    assert!(done.is_ok(), "{:?}", done.diagnostics);
+    let (d, _) = domains(&project(&checked), &done);
+    let o = order_of(&d, &done, "d");
+    assert_eq!(mpns(o), ["ZDEF-1", "ZDEF-2"]);
+    let ratio = |i: usize| match &o.rows[i].cells[1] {
+        Some(netsmith_semantics::ir::Value::Range(r)) => (r.lo, r.hi),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(ratio(0), (Some(3.0), Some(3.0)));
+    assert_eq!(ratio(1), (Some(2.0), Some(2.0)));
+}
