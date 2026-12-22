@@ -194,3 +194,13 @@ The packages added these readings:
     - rows are ranked by class and file only (Q10);
     - a case's error checks do not refuse picks yet (Q7 says at the leaf);
     - lines get no "next matching" yet.
+- **Providers and the lock (P10):**
+  - Messages that await review:
+    - S3's text after its prefix, which follows the search's listing: "every provider fails because …", " with .reg.x: Foo", "its elaboration fails: …";
+    - the lock notes (`13-lock-moved`): ``the lock's GaugeA for `.g` no longer works; picked GaugeB``, ``the lock's GONE-1 for `.led` no longer fits; picked KT-0603R``, ``the lock's pin `.u.p9` for `.a` is no longer allowed; put it on `.u.p0` ``;
+    - the lock file's format.
+  - Readings:
+    - the project's preferred list does not rank providers; only the lock does, then the program's order;
+    - a provider whose elaboration fails ranks after every static failure;
+    - a failure at an independent key below a candidate counts as that candidate's failure.
+  - A correction to the design: `buck_open` at 12 V picks `Buck<Zbuck2>`, not `Buck<Zbuck>` as the design expected. Zbuck has an EN pin that `buck_open` never joins, so that provider's elaboration fails, which is right.
