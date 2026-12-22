@@ -244,7 +244,7 @@ fn parts_checks_run_at_every_part_with_self_its_path() {
         .iter()
         .filter(|c| c.inst == inductor)
         .collect();
-    assert_eq!(checks.len(), 5);
+    assert_eq!(checks.len(), 6); // with std's note on a board with no environment
     assert!(checks.iter().all(|c| p.def(c.def).name == "Part"));
     assert_eq!(
         messages::self_path(p, &done.board, checks[0].inst),

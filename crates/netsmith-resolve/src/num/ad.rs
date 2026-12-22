@@ -305,7 +305,6 @@ fn compute(cx: &mut Ctx<'_>, id: NodeId) -> Dual {
             match truth_of(&c_val) {
                 Some(Truth::True) => walk(cx, *a),
                 Some(Truth::False) => walk(cx, *b),
-                _ if matches!(c_val, Val::Absent) => walk(cx, *b),
                 _ => {
                     // Where the condition turns, the value jumps from one arm to the other.
                     let both = walk(cx, *a).hull(&walk(cx, *b));

@@ -17,6 +17,10 @@
 //! - `09-accept-not-settled`, an accept whose guard may be true or false: ``the accept of
 //!   `.c.margin` is not settled: its guard may be true or false, so it accepts nothing``.
 //!
+//! A reading that awaits the owner's review: a check that reads nothing of its instance (std's
+//! `check given(board(Environment))` in `Part`) is the board's, judged once with `{self}` the
+//! board, so a board with no environment is noted once and not once for each part.
+//!
 //! The DC operating points are given by the tests ([`Table`]): the DC analysis over ranges
 //! (P6) is built beside this package.
 
@@ -131,12 +135,21 @@ pub fn judge(
 }
 
 /// The diagnostics' messages, severities and rules.
+///
+/// The note std gives a board with no environment is left out: most boards here state none,
+/// and `a_board_with_no_environment_is_noted_once_as_the_boards` asserts it.
 pub fn said(diagnostics: &[Diagnostic]) -> Vec<(String, Severity, &'static str)> {
     diagnostics
         .iter()
+        .filter(|d| !d.message.ends_with(NO_ENVIRONMENT))
         .map(|d| (d.message.clone(), d.severity, d.rule))
         .collect()
 }
+
+/// The end of std's note on a board with no environment (`proof/env.nsm`, `Part`; the owner's
+/// decision of 2026-12-22): `Margin states no environment, ...`.
+pub const NO_ENVIRONMENT: &str =
+    " states no environment, so the checks that read it are not judged";
 
 fn s(text: &str) -> String {
     text.to_string()
@@ -318,6 +331,40 @@ fn self_is_the_board_and_the_path_and_expr_prints_a_range_with_its_unit_or_not_k
     let message = format!("Msg.h.m runs at 3.135V..3.465V with {NOT_KNOWN}");
     assert_eq!(said(&diagnostics), vec![(message, Severity::Error, CHECK)]);
     assert!(!judged.ok);
+}
+
+#[test]
+fn a_board_with_no_environment_is_noted_once_as_the_boards() {
+    // `Caps` has two parts and no environment: std's note is the board's, once.
+    let (checked, done) = board("Caps");
+    let (judged, diagnostics) =
+        judge(&checked, &done, WarningLevel::Report, &DcResult::default(), &[]);
+    let noted: Vec<(String, Severity, &str)> = diagnostics
+        .iter()
+        .filter(|d| d.message.ends_with(NO_ENVIRONMENT))
+        .map(|d| (d.message.clone(), d.severity, d.rule))
+        .collect();
+    assert_eq!(
+        noted,
+        vec![(
+            s("Caps states no environment, so the checks that read it are not judged"),
+            Severity::Note,
+            CHECK
+        )]
+    );
+    let f = judged
+        .findings
+        .iter()
+        .find(|f| f.message.ends_with(NO_ENVIRONMENT))
+        .unwrap();
+    assert_eq!(f.inst.0, "");
+    // `Stale` states one: no note.
+    let (checked, done) = board("Stale");
+    let (_, diagnostics) = judge(&checked, &done, WarningLevel::Report, &DcResult::default(), &[]);
+    assert!(
+        !diagnostics.iter().any(|d| d.message.ends_with(NO_ENVIRONMENT)),
+        "{diagnostics:#?}"
+    );
 }
 
 #[test]

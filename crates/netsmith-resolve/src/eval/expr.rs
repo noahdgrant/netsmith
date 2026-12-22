@@ -30,9 +30,9 @@
 //!   that waits for slots is `Val::NotEvaluated`, with every slot it waits for.
 //! - **`if` and `match`** take the arm their condition decides, and the hull of the arms it
 //!   leaves either (11 4.3.1): no splitting here (that is `eval/exact.rs`). An `if` whose
-//!   condition is not given takes its `else` arm: a condition that is not given does not hold
-//!   (`board(Environment).life == Life::End` on a board with no environment; awaiting the
-//!   owner's review).
+//!   condition is not given takes neither arm: it is not evaluated, and so is everything that
+//!   reads it (`board(Environment).life == Life::End` on a board with no environment; the
+//!   owner's decision of 2026-12-22).
 //! - **A number read as a curve** (a row's `.bias_ratio` of `1` where others publish a
 //!   curve) is that number at every x.
 //! - **A divisor that holds zero** has no quotient: the value is every number, and the divisor
@@ -545,9 +545,10 @@ impl<'a> Ctx<'a> {
             Node::If(c, a, b) => {
                 let c = self.val(*c, pt);
                 match c {
-                    // A condition that is not given does not hold (`board(Environment).life
-                    // == Life::End` on a board with no environment): the `else` arm.
-                    Val::Absent => self.val(*b, pt),
+                    // A condition that is not given decides no arm (`board(Environment).life
+                    // == Life::End` on a board with no environment): everything that reads
+                    // the `if` is not evaluated.
+                    Val::Absent => Val::NotEvaluated(Vec::new()),
                     Val::NotEvaluated(_) => c,
                     Val::Partial(c) => {
                         let v = self.branch(truth_of(&c), *a, *b, pt);

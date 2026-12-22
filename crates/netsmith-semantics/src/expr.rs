@@ -733,15 +733,32 @@ fn math(lw: &mut Lower<'_>, f: MathFn, name: &str, args: &[ast::Expr], at: At) -
 }
 
 /// `given(.x)` (page 04): whether `.x` has a value. Whether `.x` is `optional` is
-/// `optional.rs`'s to judge.
+/// `optional.rs`'s to judge. `given(board(T))` asks whether the board has a `T` (page 10
+/// gives `board(T)` the type `optional T`): std's note on a board with no environment.
 fn given(lw: &mut Lower<'_>, args: &[ast::Expr], at: At) -> TExpr {
-    if let [arg] = args
-        && let ExprKind::Path(p) = &strip(arg).kind
-    {
-        return match paths::lower_path(lw, p) {
-            Some(place) => mk(TExprKind::Given(place), Ty::Bool, at),
-            None => TExpr::error(at),
-        };
+    if let [arg] = args {
+        match &strip(arg).kind {
+            ExprKind::Path(p) => {
+                return match paths::lower_path(lw, p) {
+                    Some(place) => mk(TExprKind::Given(place), Ty::Bool, at),
+                    None => TExpr::error(at),
+                };
+            }
+            ExprKind::Call { name, .. } if name.name == crate::ir::Question::Board.name() => {
+                let base = lower_expr(lw, arg);
+                if matches!(base.ty, Ty::Error) {
+                    return TExpr::error(at);
+                }
+                let place = Place {
+                    base: Base::Value(Box::new(base.clone())),
+                    steps: Vec::new(),
+                    ty: base.ty,
+                    at: base.at,
+                };
+                return mk(TExprKind::Given(place), Ty::Bool, at);
+            }
+            _ => {}
+        }
     }
     report(lw, GIVEN_MEMBER, at, "`given` takes one member: given(.x)");
     TExpr::error(at)

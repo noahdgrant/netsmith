@@ -95,6 +95,14 @@ pub fn expr_as(program: &Program, board: &Board, e: &IExpr, q: Option<QTy>) -> S
     Printer { program, board }.expr(e, q, Prec::Fallback)
 }
 
+/// The two sides of a relation, a constant on either in the unit the other says
+/// (`sum(...) >= 22uF`).
+pub fn sides(program: &Program, board: &Board, a: &IExpr, b: &IExpr) -> (String, String) {
+    let p = Printer { program, board };
+    let q = p.qty(a).or_else(|| p.qty(b));
+    (p.expr(a, q, Prec::Fallback), p.expr(b, q, Prec::Fallback))
+}
+
 /// Page 11's levels, from the loosest (the parser's `Prec`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Prec {
@@ -156,6 +164,15 @@ impl Printer<'_> {
             IExpr::If(_, a, b) => self.qty(a).or_else(|| self.qty(b)),
             IExpr::Range(Some(a), _) => self.qty(a),
             IExpr::Range(None, Some(b)) => self.qty(b),
+            // A sum, a least or a greatest is of its terms' type: `sum(...) >= 22uF`.
+            IExpr::Agg {
+                kind: AggKind::Sum | AggKind::Min | AggKind::Max,
+                terms,
+                tail,
+            } => terms
+                .iter()
+                .chain(tail.iter().map(|(_, t)| &**t))
+                .find_map(|t| self.qty(t)),
             _ => None,
         }
     }

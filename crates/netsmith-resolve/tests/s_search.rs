@@ -9,9 +9,9 @@
 //! P8b: the rails of a buck share their ground, and each rail's `.neg.current` is its share
 //! of the pin or port they share (`graph/nodes.rs`), so the buck boards resolve; the buck
 //! holds 3.3V +/- 3% with 68k and 22k and the fewest output capacitors; and its resolve is
-//! counted in operating points. Awaiting the owner's review: an `if` whose condition is not
-//! given takes its `else` arm (a board with no environment judges a capacitor as new), and
-//! the agreement of shares that do not sum to the shared current keeps the `04-agree`
+//! counted in operating points. An `if` whose condition is not given takes neither arm, so
+//! what reads it is not evaluated (the owner's decision of 2026-12-22). Awaiting the owner's
+//! review: the agreement of shares that do not sum to the shared current keeps the `04-agree`
 //! wording, named after the first pin.
 //!
 //! The parts `Za`, `Zb` and `Zc` are invented for these tests, and say so in their rows.
@@ -23,9 +23,10 @@ use netsmith_resolve::internals::{SEARCH_BUDGET, STOPPED, UNEVALUATED, UNLIMITED
 use netsmith_resolve::messages::{NO_ORDER_CODE, NO_ROW, slot_path};
 use netsmith_resolve::model::Iv;
 use netsmith_resolve::{Preferences, Project, Resolved, WarningLevel, resolve};
+use netsmith_semantics::Program;
 
 use crate::common::{
-    BOARDS, def, fixtures, mine, project, resolve_board, resolve_with, with, with_resolved,
+    BOARDS, def, mine, project, resolve_board, resolve_with, with, with_resolved,
 };
 
 /// Three invented parts, each a value `.x` in three rows.
@@ -241,9 +242,8 @@ fn its_rules_are_quiet_on_the_fixtures() {
     }
 }
 
-/// The bounds of the slot at `path` (`.reg.vout.voltage`) in a resolve of the fixtures.
-fn value(done: &Resolved, path: &str) -> Iv {
-    let program = &fixtures().program;
+/// The bounds of the slot at `path` (`.reg.vout.voltage`) in a resolve of `program`.
+fn value(program: &Program, done: &Resolved, path: &str) -> Iv {
     let board = &done.elaborated.board;
     let slot = (0..board.slots.len())
         .map(SlotId::new)
@@ -266,8 +266,7 @@ fn pick<'a>(done: &'a Resolved, path: &str) -> &'a str {
 }
 
 /// The count picked for the group `member` of the instance at `owner` (no leading dot).
-fn count(done: &Resolved, owner: &str, member: &str) -> u32 {
-    let program = &fixtures().program;
+fn count(program: &Program, done: &Resolved, owner: &str, member: &str) -> u32 {
     let board = &done.elaborated.board;
     let owner = board.inst_at(owner).expect("the group's owner");
     let (i, _) = board
@@ -281,22 +280,61 @@ fn count(done: &Resolved, owner: &str, member: &str) -> u32 {
     done.counts[&CountId::new(i)]
 }
 
+/// The fixtures' `BuckSupply` on a board that states its environment, new parts: its
+/// capacitor banks are judged (with none, what reads `.life` is not evaluated).
+const BUCK_IN_AN_ENVIRONMENT: &str = r#"
+import proof::sources::Rail
+import proof::regulator::Buck
+import proof::env::{Industrial, Life}
+import src::parts::Zbuck
+
+board T {
+    .env: Industrial { .life &= Life::New }
+    .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
+    .reg: Buck<Zbuck> { .vout.voltage &= 3.3V +/- 3% }
+    .out: Rail { .pos.net &= "3V3" }
+    .input ~ .reg.vin
+    .reg.vout ~ .out
+    .reg.ic.en ~ .input.pos
+}
+"#;
+
 #[test]
 fn the_buck_holds_its_output_with_a_divider_pair_and_the_fewest_output_caps() {
+    let (checked, done) = resolve_with(BUCK_IN_AN_ENVIRONMENT, "T");
+    let program = &checked.program;
+    assert_eq!(mine(&done, &[NO_ORDER_CODE, NO_ROW, STOPPED]), vec![]);
+    // 0.8V * (1 + 68k/22k), both 1 %: inside 3.3V +/- 3%.
+    assert_eq!(pick(&done, "reg.divider.rtop"), "0603WAF6802T5E");
+    assert_eq!(pick(&done, "reg.divider.rbottom"), "0402WGF2202TCE");
+    let vout = value(program, &done, ".reg.vout.voltage");
+    assert!(3.3 * 0.97 <= vout.lo && vout.hi <= 3.3 * 1.03, "{vout:?}");
+    // The first output capacitor in file order that is rated for the rail: 47uF, of which
+    // one keeps 16.4uF..26.2uF at 3.3V, under the IC's 22uF at its low end, and two do not.
+    assert_eq!(pick(&done, "reg.output_cap[0]"), "CL21A476MQYNNNE");
+    let one = value(program, &done, ".reg.output_cap[0].effective_capacitance");
+    assert!(one.lo < 22e-6 && 2.0 * one.lo >= 22e-6, "{one:?}");
+    assert_eq!(count(program, &done, "reg", "output_cap"), 2);
+}
+
+#[test]
+fn the_buck_with_no_environment_picks_its_banks_without_their_sums() {
+    // The fixture states no environment: each bank's sum reads `.life`, is not evaluated,
+    // and the bank is picked without it (04 rule 1), with a note for each.
     with_resolved("src::boards::buck", "BuckSupply", |done| {
-        assert_eq!(mine(done, &[NO_ORDER_CODE, NO_ROW, STOPPED]), vec![]);
-        // 0.8V * (1 + 68k/22k), both 1 %: inside 3.3V +/- 3%.
-        assert_eq!(pick(done, "reg.divider.rtop"), "0603WAF6802T5E");
-        assert_eq!(pick(done, "reg.divider.rbottom"), "0402WGF2202TCE");
-        let vout = value(done, ".reg.vout.voltage");
-        assert!(3.3 * 0.97 <= vout.lo && vout.hi <= 3.3 * 1.03, "{vout:?}");
-        // The first output capacitor in file order that is rated for the rail: 47uF, of
-        // which one keeps 16.4uF..26.2uF at 3.3V, under the IC's 22uF at its low end, and
-        // two do not.
-        assert_eq!(pick(done, "reg.output_cap[0]"), "CL21A476MQYNNNE");
-        let one = value(done, ".reg.output_cap[0].effective_capacitance");
-        assert!(one.lo < 22e-6 && 2.0 * one.lo >= 22e-6, "{one:?}");
-        assert_eq!(count(done, "reg", "output_cap"), 2);
+        let notes: Vec<String> = mine(done, &[UNEVALUATED])
+            .into_iter()
+            .map(|(m, _)| m)
+            .filter(|m| m.contains("effective_capacitance"))
+            .collect();
+        assert!(
+            notes.iter().any(|m| m.starts_with("`.reg.input_cap[0]` was picked while `sum(")),
+            "{notes:#?}"
+        );
+        assert!(
+            notes.iter().any(|m| m.starts_with("`.reg.output_cap[0]` was picked while `sum(")),
+            "{notes:#?}"
+        );
     });
 }
 
@@ -336,15 +374,47 @@ fn every_buck_board_resolves_its_picks() {
 }
 
 #[test]
-fn a_bank_with_no_environment_is_picked_by_its_bias_curves() {
+fn a_bank_with_no_environment_is_picked_without_the_sum_its_life_leaves_unevaluated() {
     // No environment: `board(Environment).life` is not given, so `.effective_capacitance`'s
-    // `if ... == Life::End` takes its `else`, and a row with no curve (`.bias_ratio` 1) reads
-    // as 1 at every bias. The 18pF row is refused, and two 47uF hold 22uF at 3.3V.
+    // `if ... == Life::End` takes neither arm, and the sum that reads it is not evaluated (the
+    // owner's decision of 2026-12-22). The bank is picked without it, the fewest of the first
+    // row, and a note says so (04 rule 1).
     let src = r#"
 import proof::sources::Rail
 import proof::passive::Capacitor
 
 board T {
+    .s: Rail { .voltage &= 3.3V +/- 3% }
+    .c: 1..8 x Capacitor
+    .s.pos ~> .c ~> .s.neg
+    sum(c in .c: c.effective_capacitance) >= 22uF
+}
+"#;
+    let (_, done) = resolve_with(src, "T");
+    assert_eq!(
+        mine(&done, &[NO_ORDER_CODE, NO_ROW, UNEVALUATED]),
+        vec![(
+            "`.c[0]` was picked while `sum({.c[0].effective_capacitance, \
+             .c[1..].effective_capacitance...}) >= 22uF` is not evaluated: a member it reads \
+             has no value"
+                .to_string(),
+            UNEVALUATED
+        )]
+    );
+    assert_eq!(done.counts.values().copied().collect::<Vec<_>>(), [1]);
+}
+
+#[test]
+fn a_bank_with_an_environment_is_picked_by_its_bias_curves() {
+    // With an environment and `.life` stated, a row with no curve (`.bias_ratio` 1) reads as 1
+    // at every bias. The 18pF row is refused, and two 47uF hold 22uF at 3.3V.
+    let src = r#"
+import proof::sources::Rail
+import proof::passive::Capacitor
+import proof::env::{Industrial, Life}
+
+board T {
+    .env: Industrial { .life &= Life::New }
     .s: Rail { .voltage &= 3.3V +/- 3% }
     .c: 1..8 x Capacitor
     .s.pos ~> .c ~> .s.neg

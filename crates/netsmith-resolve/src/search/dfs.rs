@@ -946,12 +946,8 @@ fn constraint_words(cx: &Cx<'_>, board: &Board, graph: &Graph, c: &Constraint) -
         }
         ConstraintOf::Relation(rel) | ConstraintOf::Agreement { rel: Some(rel), .. } => {
             let r = &board.relations[rel.index()];
-            format!(
-                "{} {} {} does not hold",
-                messages::expr(program, board, &r.left),
-                op_word(r.op),
-                messages::expr(program, board, &r.right)
-            )
+            let (left, right) = messages::sides(program, board, &r.left, &r.right);
+            format!("{left} {} {right} does not hold", op_word(r.op))
         }
         ConstraintOf::Requirement(req) => format!(
             "{} is outside what the board states",
@@ -987,12 +983,8 @@ fn constraint_name(cx: &Cx<'_>, board: &Board, graph: &Graph, c: &Constraint) ->
         }
         ConstraintOf::Relation(rel) | ConstraintOf::Agreement { rel: Some(rel), .. } => {
             let r = &board.relations[rel.index()];
-            format!(
-                "`{} {} {}`",
-                messages::expr(program, board, &r.left),
-                op_word(r.op),
-                messages::expr(program, board, &r.right)
-            )
+            let (left, right) = messages::sides(program, board, &r.left, &r.right);
+            format!("`{left} {} {right}`", op_word(r.op))
         }
         ConstraintOf::Requirement(req) => format!(
             "what the board states of `{}`",

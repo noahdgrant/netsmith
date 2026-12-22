@@ -151,12 +151,14 @@ fn exact(b: Bounds, lo: f64, hi: f64) {
 }
 
 /// The findings of the board's own checks (not std's `Part`'s, which every part here leaves
-/// with no temperature range), as (outcome, message).
+/// with no temperature range, nor std's note on a board with no environment), as (outcome,
+/// message).
 fn checks(done: &Resolved) -> Vec<(Outcome, String)> {
     done.judged
         .findings
         .iter()
         .filter(|f| matches!(f.origin, Origin::Check(_)) && f.inst.0.is_empty())
+        .filter(|f| !f.message.ends_with(crate::j09_checks::NO_ENVIRONMENT))
         .map(|f| (f.outcome.clone(), f.message.clone()))
         .collect()
 }
