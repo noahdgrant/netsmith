@@ -31,8 +31,7 @@ part Capacitor {                                // provides Part without saying 
         .b  passive  "B"  "2"
     }
 
-    // No DC statement: page 07 has no element for a capacitor, which is open at DC, so a
-    // chain cannot pass through it (gaps.md, gap 1).
+    dc open(a: .a, b: .b)                       // no current at DC; a chain passes through it
 
     .capacitance: Capacitance                   // as marked, with its tolerance
     .max_voltage: Voltage

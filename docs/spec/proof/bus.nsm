@@ -52,7 +52,7 @@ module I2cPullups {
 
     .sda_pullup.resistance == .resistance
     .scl_pullup.resistance == .resistance
-    .supply.pos ~> .sda_pullup ~> .bus.sda          // gaps.md, gap 8: the line's DC
+    .supply.pos ~> .sda_pullup ~> .bus.sda          // the line is low or released at DC (page 07)
     .supply.pos ~> .scl_pullup ~> .bus.scl
 
     /// What the pull-ups charge: every end's pins and the traces. An end that states no

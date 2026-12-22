@@ -92,7 +92,7 @@ module Divider {
 
 ### 4.1 The range of an expression
 
-The value of an expression is the exact range it takes as each member it reads varies over its own range. A member that appears twice is the same value both times, so `.x - .x` is `0`, not `.x`'s width times two.
+The value of an expression is the exact range it takes as the design's ranges vary: every range a design states (a value, a tolerance, the environment) and every pick is one quantity, the same wherever it is read. A member that appears twice is the same value both times, so `.x - .x` is `0`, not `.x`'s width times two. A member that an equation works out keeps its link to the ranges it comes from: `.ripple`, worked out from `.vin.voltage`, and `.vin.voltage` itself are judged together, at one input voltage. How the tool keeps to this is the engine's, not the language's.
 
 - The tool may give a range a little wider than the exact one when the arithmetic cannot be exact. It never gives a narrower one, so a check that passes always holds.
 - When the widening decides a result, the message says the range was widened and by how much, rather than presenting a widened range as exact.

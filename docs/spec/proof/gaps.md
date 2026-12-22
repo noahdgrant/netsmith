@@ -1,20 +1,24 @@
 # Gaps the std proof found
 
-Each gap says where it showed up, what the spec says or leaves out, and the recommended answer. Gaps 2 and 13 were contradictions between pages, and they are fixed. The others are the owner's to decide.
+Each gap says where it showed up, what the spec says or leaves out, and the recommended answer. Gaps 2 and 13 were contradictions between pages, and they are fixed. Each other gap says *Decided* once the owner has chosen.
 
 ## The DC analysis
 
 **1. A capacitor has no DC element, so a chain cannot pass through it.** `passive.nsm`, `regulator.nsm`. Page 07 has eight elements and none is "open". Page 07 4.2.4 says a part with no DC statement is a boundary that a chain cannot pass through. Yet pages 02, 05 and 11 chain through capacitors (`.supply.pos ~> .decoupling ~> .supply.neg`), and so does `Buck`.
 *Recommended:* add a ninth element, `open(a:, b:)`. It carries no current at DC and gives the chain its two terminals. The analysis still gives the voltage across it, which is the capacitor's bias.
+*Decided:* the ninth element, `open(a:, b:)` (page 07).
 
 **8. A pull-up into a logic line has no DC current.** `bus.nsm`. `.supply.pos ~> .sda_pullup ~> .bus.sda` ends at an open-drain line, and no element says what the line's voltage is. So the resistor's current, its power and the supply's current are "not evaluated". Today's std works around it with `.sda_low: 0..1`, a fraction of the time the line is low.
 *Recommended:* the DC analysis treats a pin of a driving kind (`output`, `open_drain`, `bidirectional`, `tri_state`) as low or high, or for `open_drain` low or released, and judges every state. A pull-up's current is then the range over them. Rust already knows the pin kinds, so it names no std member.
+*Decided:* a pin that drives is low or high at DC, by its kind, and every state is judged (page 07).
 
 **11. How a regulator's output and the DC analysis agree.** `sources.nsm`, `regulator.nsm`. `Rail` writes `.voltage == voltage(.pos, .neg)`, and `Buck` sets the output from the divider (`.ic.sw.voltage == .vout.voltage`). The spec doesn't say whether the analysis takes a regulator's set point from the members or the members take it from the analysis.
 *Recommended:* say on page 07 that a regulator or source holds its output rail at that rail's `.voltage`, as a voltage source, and that the analysis and the relations are one system, solved together. `voltage(.a, .b)` is then the same value either way, and `Rail`'s equation holds by construction.
+*Decided:* one system; a source or regulator holds its output rail at the rail's `.voltage` (page 07).
 
 **12. A range read several times widens a formula.** `regulator.nsm`. The ripple formula reads `.vin.voltage` three times. Page 14 4.3.3 has the solver split a range only for temperature.
 *Recommended:* make page 14's rule general. The solver splits any range that one result reads more than once, and where it can't, the widening is reported (page 01).
+*Decided:* the meaning is in page 01: every stated range is one quantity, the same wherever it is read, and a worked-out member keeps its link to the ranges it comes from. Page 14's temperature rule follows it. The method (a monotonicity test, affine arithmetic, splitting last, a reported widening) is the engine's, for an ADR when the solver is rebuilt.
 
 ## Members and interfaces
 

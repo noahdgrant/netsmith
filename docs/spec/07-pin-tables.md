@@ -58,10 +58,11 @@ dc nmos(gate: .g, drain: .d, source: .s, threshold: .gate_threshold, on_resistan
 dc linear_regulator(input: .vin, output: .vout, quiescent: .quiescent_current)
 dc switching_regulator(input: .vin, output: .sw, efficiency: .efficiency)
 dc source(rail: .vbatt)
+dc open(a: .a, b: .b)
 dc load_switch(input: .in, output: .out, enable: .en, on_resistance: .on_resistance)
 ```
 
-One statement names the element and binds its operands to the part's members, by name. There are eight elements: `resistor`, `diode`, `nmos`, `pmos`, `linear_regulator`, `switching_regulator`, `source` and `load_switch`.
+One statement names the element and binds its operands to the part's members, by name. There are nine elements: `resistor`, `diode`, `nmos`, `pmos`, `linear_regulator`, `switching_regulator`, `source`, `load_switch` and `open`, a part that carries no current at DC (a capacitor).
 
 ### The order codes
 
@@ -143,6 +144,9 @@ board Probe {
 3. **Operands are given by name, and each is a member of the part** of the quantity its place needs. Operands marked optional in the list of elements (a regulator's `quiescent`, a resistor's `drop`) may be left out.
 4. **A part with no DC statement is a boundary:** a DC analysis cannot see through it, and a chain cannot pass through it.
 5. **A part's limits stay relations of its own,** written by std: `.drop * .current <= .max_power`.
+6. **`open` carries no current at DC** and gives a chain its two terminals. The analysis still gives the voltage across it: a capacitor's bias is `voltage(.a, .b)` (page 10).
+7. **A source or a regulator holds its output rail at that rail's `.voltage`,** as a voltage source. The DC analysis and the relations are one system, solved together, so `voltage(.pos, .neg)` of a rail and its `.voltage` are one value.
+8. **A pin that drives is low or high at DC,** by its kind: an `output`, `bidirectional` or `tri_state` pin is low or high, and an `open_drain` pin low or released. The analysis judges every state, so a pull-up's current is the range over them. A pin's kind is the language's, so this names no std member.
 
 ### 4.3 Order codes
 

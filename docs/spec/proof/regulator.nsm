@@ -96,7 +96,7 @@ module Buck<Ic: BuckIc> provides BuckConverter {
 
     .ic.vin ~ .vin
     .ic.sw.pos ~> .inductor ~> .vout.pos
-    .vin.pos ~> .input_cap ~> .vin.neg          // gaps.md, gap 1: a chain through capacitors
+    .vin.pos ~> .input_cap ~> .vin.neg
     .vout.pos ~> .output_cap ~> .vout.neg
     .divider.top ~ .vout.pos
     .divider.bottom ~ .vout.neg
@@ -104,7 +104,7 @@ module Buck<Ic: BuckIc> provides BuckConverter {
 
     .divider.vref == .ic.vref
     .divider.vout == .vout.voltage
-    .ic.sw.voltage == .vout.voltage             // gaps.md, gap 11
+    .ic.sw.voltage == .vout.voltage             // the IC holds its switch node's rail there (page 07)
     .divider.current ?= .ic.recommended_divider_current else 10uA..1mA
 
     // The input range, and what the output may give.
@@ -123,7 +123,7 @@ module Buck<Ic: BuckIc> provides BuckConverter {
     sum(c in .input_cap: c.effective_capacitance) >= .ic.min_input_capacitance
     sum(c in .output_cap: c.effective_capacitance) >= .ic.min_output_capacitance
 
-    // The switching figures. Each reads `.vin.voltage` more than once (gaps.md, gap 12).
+    // The switching figures. Each reads `.vin.voltage` more than once, as one value (page 01).
     .ripple == (.vin.voltage - .vout.voltage) * .vout.voltage
         / (.vin.voltage * .inductor.inductance * .ic.fsw)
     .on_time == .vout.voltage / (.vin.voltage * .ic.fsw)

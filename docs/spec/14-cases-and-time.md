@@ -100,7 +100,7 @@ It fails in `backup` with the case's name, `in the case backup: Logger.mon.det s
 
 1. **A temperature is read through a curve at the environment's range** (page 11), so every temperature of the range is judged.
 2. **The point of life is a value of the environment,** `.life: Life` in std's `Environment`, which is either `Life::New` or `Life::End` unless a board narrows it. A part's end-of-life figures are an `if` on it (page 11): `.capacitance * (if board(Environment).life == Life::End then .capacitance_at_end_of_life else 1)`.
-3. **Two reads of one temperature are judged together, not apart.** The solver splits the environment's range where reading it twice decides a result (`.esr(t)` and `.effective_capacitance(t)` at one `t`), so cold ESR is never put together with hot capacitance. When it cannot, the widening is reported (page 01).
+3. **Two reads of one temperature are judged together, not apart,** as two reads of any range are (page 01): `.esr(t)` and `.effective_capacitance(t)` are judged at one `t`, so cold ESR is never put together with hot capacitance. Where the tool cannot keep to that exactly, the widening is reported.
 
 ### Errors
 
