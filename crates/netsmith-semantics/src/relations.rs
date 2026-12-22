@@ -5,19 +5,22 @@
 //!   what the right side must be ([`agree`]). A curve member takes a curve or a value of its
 //!   `Y` (11 4.4.1); an enum member a variant or a set of its own variants (page 03).
 //! - A bound has an expression on each side, of one quantity; variants have no order.
-//! - An index on the left of any relation is refused (02 rule 5, open question 9): a
-//!   group's members are one part. On the right it is a read (`.output_cap[0].esr_here`).
+//! - A literal index on the left of a relation is allowed (`.u.serial[0].tx.pin &= .u.pa9`;
+//!   the owner, 2026-12-22, reversing open question 9), except into a group of parts, whose
+//!   members are one part (02 rule 5). A computed index on the left is refused. On the right
+//!   an index is a read (`.output_cap[0].esr_here`).
 //! - An optional member read into an optional target is the target's to judge, not this
 //!   file's (open question 6); whether an optional member is read bare is `optional.rs`'s.
 
 use netsmith_syntax::ast::{self, ExprKind, PathSegment};
 
 use crate::body::Lower;
+use crate::consts;
 use crate::diag::Diagnostic;
 use crate::display;
 use crate::enums;
 use crate::expr::{self, same_q, snippet, unify, words};
-use crate::ir::{RelOp, Relation, Stmt, TExpr, TExprKind, Ty, Value};
+use crate::ir::{DefKind, Program, RelOp, Relation, Step, Stmt, TExpr, TExprKind, Ty, Value};
 use crate::source::At;
 use crate::units;
 
@@ -27,8 +30,12 @@ pub const MEMBER_TYPE: &str = "01-member-type";
 pub const TEMPERATURE_KIND: &str = "01-temperature-kind";
 /// `.voltage ?= 2mA`: a default of the wrong type.
 pub const DEFAULT_TYPE: &str = "04-default-type";
-/// `.decoupling[3].package &= "0603"` (02 rule 5; open question 9).
+/// `.decoupling[3].package &= "0603"`: an index on the left into a group of parts (02 rule
+/// 5).
 pub const GROUP_MEMBER: &str = "02-group-member";
+/// `.serial[.n].tx.pin &= .pa9`: a computed index on the left of a relation (owner,
+/// 2026-12-22; no table row: awaiting the owner's wording).
+pub const INDEX_COMPUTED: &str = "02-index-computed";
 
 // The rules below have no table row: their messages await the owner's review.
 
@@ -43,18 +50,18 @@ pub const BOUND_VALUE: &str = "04-bound-value";
 pub(crate) fn lower_relation(lw: &mut Lower<'_>, stmt: &ast::Relation, out: &mut Vec<Stmt>) {
     let at = lw.at(stmt.span);
     let one_member = matches!(stmt.op, RelOp::Narrow | RelOp::Default | RelOp::Equate);
+    // A literal index on the left is allowed (owner, 2026-12-22); a computed one is refused.
     if let ExprKind::Path(p) = &stmt.left.kind
-        && let Some(i) = p
-            .segments
-            .iter()
-            .position(|s| matches!(s, PathSegment::Index(_)))
+        && let Some(i) = p.segments.iter().position(
+            |s| matches!(s, PathSegment::Index(e) if !matches!(consts::eval(e), Ok(Some(_)) | Err(_))),
+        )
     {
         let group = prefix(p, i);
         lw.cx.report(Diagnostic::error(
-            GROUP_MEMBER,
+            INDEX_COMPUTED,
             lw.at(stmt.left.span),
             format!(
-                "the members of `{group}` are one part; declare a member of its own for one that differs"
+                "an index on the left of a relation is a number written out, as in `{group}[0]`; this one is worked out"
             ),
         ));
         expr::lower_expr(lw, &stmt.right);
@@ -78,6 +85,29 @@ pub(crate) fn lower_relation(lw: &mut Lower<'_>, stmt: &ast::Relation, out: &mut
         return;
     }
     let left = expr::lower_expr(lw, &stmt.left);
+    // A group's members are one part (02 rule 5): an index on the left reaches into a group
+    // of lines, pins or interfaces, never of parts.
+    if let (ExprKind::Path(p), TExprKind::Place(place)) = (&stmt.left.kind, &left.kind)
+        && let Some(i) = part_group_index(&lw.cx.program, &place.steps)
+    {
+        let segment = p
+            .segments
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| matches!(s, PathSegment::Index(_)))
+            .nth(i)
+            .map_or(0, |(k, _)| k);
+        let group = prefix(p, segment);
+        lw.cx.report(Diagnostic::error(
+            GROUP_MEMBER,
+            lw.at(stmt.left.span),
+            format!(
+                "the members of `{group}` are one part; declare a member of its own for one that differs"
+            ),
+        ));
+        expr::lower_expr(lw, &stmt.right);
+        return;
+    }
     let right = expr::lower_expr_for(lw, &stmt.right, Some(&left.ty));
     if one_member {
         let written = snippet(lw, left.at);
@@ -94,6 +124,38 @@ pub(crate) fn lower_relation(lw: &mut Lower<'_>, stmt: &ast::Relation, out: &mut
         at,
         text,
     }));
+}
+
+/// Which index of `steps` (counting indexes only) steps into a group of parts, modules or
+/// generics, if one does.
+fn part_group_index(program: &Program, steps: &[Step]) -> Option<usize> {
+    let mut group: Option<&Ty> = None;
+    let mut n = 0;
+    for s in steps {
+        match s {
+            Step::Member(d, m) => group = Some(&program.member(*d, *m).ty),
+            Step::Index(_) => {
+                let parts = match group {
+                    Some(Ty::Group { elem, .. }) => match &**elem {
+                        Ty::Inst { def, .. } => matches!(
+                            program.def(*def).kind,
+                            DefKind::Part | DefKind::Module | DefKind::Generic
+                        ),
+                        Ty::Param(_) => true,
+                        _ => false,
+                    },
+                    _ => false,
+                };
+                if parts {
+                    return Some(n);
+                }
+                n += 1;
+                group = None;
+            }
+            Step::Field(..) => group = None,
+        }
+    }
+    None
 }
 
 /// The path up to (not including) segment `i`: `.decoupling`.

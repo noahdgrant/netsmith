@@ -438,19 +438,32 @@ fn absolute_limits_at_least_as_strict() {
     ));
 }
 
+/// A row that states no limit inherits the generic's (the owner, 2026-12-22): it is quiet,
+/// and the row has the generic's limit, against the part's own pin.
 #[test]
-fn a_provider_row_with_no_limit_is_less_strict() {
-    // Review 2, finding 7: a row that states no limit lets anything through.
+fn a_provider_row_with_no_limit_inherits_the_generic_s() {
     let src = "generic G {\n    .s: Pin passive abs_max 5V from .g\n    .g: Pin passive\n}\npart P provides G {\n    pins {\n        .s passive \"S\" \"1\"\n        .g passive \"G\" \"2\"\n    }\n}\n";
     let checked = fragment(src);
+    assert_eq!(mine(&checked), []);
+    let p = &checked.program;
+    let part = p.defs.iter().find(|d| d.name == "P").expect("P");
+    let row = &part.pins[0].rows[0];
+    assert_eq!(row.facts.abs_max.as_ref().map(|r| r.hi), Some(Some(5.0)));
+    let from = row.facts.from.as_ref().expect("a from");
+    assert!(
+        matches!(from.steps.as_slice(), [netsmith_semantics::ir::Step::Member(d, m)]
+            if p.def(*d).name == "P" && p.member(*d, *m).name == "g"),
+        "{from:?}"
+    );
+    // A row that states a looser limit is still refused.
+    let looser = src.replace(".s passive \"S\" \"1\"", ".s passive \"S\" \"1\" abs_max 6V from .g");
     assert_eq!(
-        mine(&checked),
+        mine(&fragment(&looser)),
         [(
-            "G's `.s` has abs_max 5V, and this part's row states none; a provider's limits are at least as strict as its generic's".into(),
+            "G's `.s` has abs_max 5V, and this part's 6V is less strict; a provider's limits are at least as strict as its generic's".into(),
             "06-provider-limits"
         )]
     );
-    assert_eq!(the_line_of(&checked, "06-provider-limits"), 7);
 }
 
 #[test]
@@ -686,5 +699,30 @@ fn a_kind_takes_its_article() {
             "only a part has a support section, and this is an interface: declare its parts beside its other members".into(),
             "06-support-outside-part"
         )]
+    );
+}
+
+/// A system's join of two whole boards pairs ports by name (the owner, 2026-12-22): a port of
+/// one board with no port of that name on the other has no partner.
+#[test]
+fn a_port_with_no_partner_when_two_boards_are_joined_whole() {
+    let src = format!(
+        "{RAIL}board A {{\n    .out: Rail\n}}\nboard B {{\n    .out: Rail\n    .extra: Rail\n}}\nsystem S {{\n    .a: A\n    .b: B\n    .a ~ .b\n}}\n"
+    );
+    let checked = fragment(&src);
+    let all: Vec<(String, &str)> = checked
+        .diagnostics
+        .iter()
+        .map(|d| (d.message.clone(), d.rule))
+        .collect();
+    assert_eq!(
+        all,
+        [(
+            "these have no partner: `.b.extra`; pair them in `{ }`, or leave them out with `except`"
+                .to_string(),
+            "05-no-partner"
+        )],
+        "{}",
+        checked.render()
     );
 }

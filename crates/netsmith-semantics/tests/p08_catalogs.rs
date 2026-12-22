@@ -5,8 +5,8 @@
 //! - 16: `order ... from "capacitor"` with no file in std or the project is an error.
 //! - 17: headers are checked in every check; rows in `load_rows`.
 //!
-//! An empty cell of a member with a default (`Capacitor`'s `.bias_ratio ?= 1`) is an error,
-//! as 08 4.1.4 says: the fixture catalog writes `1`.
+//! An empty cell of a member with a default (`Capacitor`'s `.bias_ratio ?= 1`) is filled by
+//! the default (the owner, 2026-12-22): the row loads with no cell there.
 //!
 //! Beyond the table (awaiting the owner's review): two parts reading one catalog, a family
 //! with no file, the header errors other than a column the order header does not list, a cell
@@ -162,6 +162,26 @@ fn an_empty_cell_in_a_column_that_is_not_optional() {
             "08-row-empty"
         )
     );
+}
+
+/// A member's default fills an empty cell (the owner, 2026-12-22): the row loads, with no
+/// cell for it, whether the part or a generic it provides gives the default.
+#[test]
+fn an_empty_cell_of_a_member_with_a_default() {
+    let empty = "0402WGF1002TCE,UNI-ROYAL,10kohm +/- 1%,,0402,,the datasheet,,";
+    let text = format!("{HEADER}\n{ROW}\n{empty}\n");
+    for src in [
+        RESISTOR.replace(".max_power >= 0W", ".max_power >= 0W\n    .max_power ?= 62.5mW"),
+        RESISTOR
+            .replace("part Resistor {", "generic Rated {\n    .max_power: Power\n    .max_power ?= 62.5mW\n}\npart Resistor provides Rated {")
+            .replace("    .max_power: Power\n    .temperature", "    .temperature"),
+    ] {
+        let checked = check_with(&src, vec![std_file(&text)]);
+        assert_eq!(mine(&checked.diagnostics), Vec::new(), "{}", checked.render());
+        let (rows, diags) = load_rows(&checked, "resistor");
+        assert_eq!(mine(&diags), Vec::new(), "{src}");
+        assert_eq!(rows.len(), 2, "{src}");
+    }
 }
 
 #[test]

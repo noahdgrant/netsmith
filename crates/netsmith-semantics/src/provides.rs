@@ -10,8 +10,8 @@
 //!   provides only a generic of values, with no pins (4.2.3).
 //! - **Conformance** (4.4.1, 4.4.4): a provider does not declare a member of its generic
 //!   again; a pin row that gives a generic's pin is of the kind the generic states, and its
-//!   absolute limits are at least as strict, against the same pin (a row that states none
-//!   lets anything through, and is refused: 07 4.1.6).
+//!   absolute limits are at least as strict, against the same pin (07 4.1.6). A row that
+//!   states none inherits the generic's (the owner, 2026-12-22).
 //! - **One kind of provider** per generic (4.3.3), and a member of a generic type has at
 //!   least one provider (4.3.2).
 //! - **A type parameter's bound** is a generic (4.5.4).
@@ -91,7 +91,19 @@ pub(crate) fn run(asts: &Asts, cx: &mut Cx) {
         heads(cx, def, file, d, &mut found);
         redeclared(&cx.program, def, &mut found);
         if cx.program.def(def).kind == DefKind::Part {
-            rows(&cx.program, def, &mut found);
+            let inherit = rows(&cx.program, def, &mut found);
+            let rows = &mut cx.program.defs[def.index()].pins;
+            for ((t, r), max, limit, from) in inherit {
+                let facts = &mut rows[t].rows[r].facts;
+                if max {
+                    facts.abs_max = Some(limit);
+                } else {
+                    facts.abs_min = Some(limit);
+                }
+                if facts.from.is_none() {
+                    facts.from = Some(from);
+                }
+            }
         }
         if cx.program.def(def).kind == DefKind::Generic {
             part_members(&cx.program, def, file, d, &mut found);
@@ -238,14 +250,27 @@ fn redeclared(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) {
     }
 }
 
+/// A limit a row inherits from its generic: the row (table, row), whether it is the
+/// `abs_max`, the limit, and the pin it is against, in the part's terms.
+type Inherited = ((usize, usize), bool, ConstRange, Place);
+
 /// The pin rows of a part that give a generic's pin: its kind, and its absolute limits. Two
 /// limits are compared only when they are against one pin: the generic's `from`, put in
-/// the part's terms, is the row's.
-fn rows(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) {
+/// the part's terms, is the row's. A row that states no limit inherits the generic's (the
+/// owner, 2026-12-22): those are returned, for the caller to put in the row.
+fn rows(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) -> Vec<Inherited> {
     let this = program.def(def);
     // A limit is of a pin's voltage (07 4.1.1).
     let q = QTy::of(Dim::VOLT);
-    for row in this.pins.iter().flat_map(|t| &t.rows) {
+    let mut inherit = Vec::new();
+    let all = this.pins.iter().enumerate().flat_map(|(t, table)| {
+        table
+            .rows
+            .iter()
+            .enumerate()
+            .map(move |(r, row)| ((t, r), row))
+    });
+    for (index, row) in all {
         let Some((g, pin)) = generic_pin(program, this, &row.pin) else {
             continue;
         };
@@ -278,14 +303,10 @@ fn rows(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) {
             let word = if max { "abs_max" } else { "abs_min" };
             let stated = display::literal(theirs, q);
             let (Some(ours), Some(at)) = (ours, at) else {
-                // A row that states no limit lets anything through (07 4.1.6).
-                out.push(Diagnostic::error(
-                    LIMITS,
-                    row.at,
-                    format!(
-                        "{generic}'s `{written}` has {word} {stated}, and this part's row states none; a provider's limits are at least as strict as its generic's"
-                    ),
-                ));
+                // A row that states no limit has the generic's.
+                if let Some(from) = own_from(def, this, facts.from.as_ref()) {
+                    inherit.push((index, max, *theirs, from));
+                }
                 continue;
             };
             match same_from(program, this, facts.from.as_ref(), row.facts.from.as_ref()) {
@@ -316,6 +337,24 @@ fn rows(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) {
             ));
         }
     }
+    inherit
+}
+
+/// The generic's `from` (written from the generic's block) in the part's terms.
+fn own_from(def: DefId, this: &crate::ir::Def, theirs: Option<&Place>) -> Option<Place> {
+    let theirs = theirs?;
+    let (Step::Member(g, m), rest) = theirs.steps.split_first()? else {
+        return None;
+    };
+    let own = *this.inherited.get(&(*g, *m))?;
+    let mut steps = vec![Step::Member(def, own)];
+    steps.extend(rest.iter().cloned());
+    Some(Place {
+        base: Base::Block,
+        steps,
+        ty: theirs.ty.clone(),
+        at: theirs.at,
+    })
 }
 
 /// Whether a generic's limits and a row's are against one pin.

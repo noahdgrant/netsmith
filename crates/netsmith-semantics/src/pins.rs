@@ -31,7 +31,7 @@ use crate::ids::{BinderId, DefId, MemberId, PoolId};
 use crate::ir::TExpr;
 use crate::ir::walk::{self, Visitor};
 use crate::ir::{
-    DefKind, OrderRows, Origin, PinFacts, PinRow, PinTable, Place, Pool, Program, Step, Stmt,
+    Base, DefKind, OrderRows, Origin, PinFacts, PinRow, PinTable, Place, Pool, Program, Step, Stmt,
     TExprKind, Ty, Value,
 };
 use crate::source::At;
@@ -626,8 +626,35 @@ fn pins_of(program: &Program, at: Key, ty: &Ty, out: &mut BTreeSet<Key>, depth: 
     }
 }
 
-/// Tables that name packages need order codes that give `.package`, and each code's package
-/// needs a table.
+/// The package a part with no order codes states itself, `.package &= "QFN-32"` (or `==`)
+/// at the top of its body, and where.
+fn stated_package(program: &Program, def: DefId) -> Option<(String, At)> {
+    program.def(def).body.iter().find_map(|s| {
+        let Stmt::Relation(r) = s else {
+            return None;
+        };
+        if !matches!(r.op, ast::RelationOp::Narrow | ast::RelationOp::Equate) {
+            return None;
+        }
+        let TExprKind::Place(p) = &r.left.kind else {
+            return None;
+        };
+        let [Step::Member(d, m)] = p.steps.as_slice() else {
+            return None;
+        };
+        if !matches!(p.base, Base::Block) || *d != def || program.member(def, *m).name != "package"
+        {
+            return None;
+        }
+        match &r.right.kind {
+            TExprKind::Const(Value::Text(t)) => Some((t.clone(), r.at)),
+            _ => None,
+        }
+    })
+}
+
+/// Tables that name packages need order codes that give `.package`, or a part with none
+/// states it, and each code's package needs a table.
 fn packages(cx: &mut Cx, def: DefId) {
     let d = cx.program.def(def);
     let named: Vec<&String> = d.pins.iter().flat_map(|t| &t.packages).collect();
@@ -646,7 +673,23 @@ fn packages(cx: &mut Cx, def: DefId) {
     };
     let mut found = Vec::new();
     match &d.order {
-        None => found.push(unset()),
+        // A part with no order codes may state its package itself (owner, 2026-12-22).
+        None => match stated_package(&cx.program, def) {
+            Some((p, _)) if named.contains(&&p) => {}
+            Some((p, at)) => found.push(Diagnostic::error(
+                PACKAGE_NO_TABLE,
+                at,
+                format!("{p:?} has no pin table in {name}"),
+            )),
+            None => found.push(Diagnostic::error(
+                PACKAGE_UNSET,
+                first.at,
+                format!(
+                    "the pin tables of {name} name packages, and it has no order codes: state its package (`.package &= {:?}`)",
+                    first.packages[0]
+                ),
+            )),
+        },
         Some(order) => {
             let column = order.columns.iter().position(|c| {
                 matches!(c.steps.as_slice(), [Step::Member(cd, m)]

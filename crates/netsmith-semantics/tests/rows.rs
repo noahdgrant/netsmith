@@ -70,7 +70,7 @@ pub const TEST_FILES: &[&str] = &[
 pub const ROWS: &[Row] = &[
     // 01-values.md
     row("01-values.md", r#"the low end of the range is above the high end: 3V..1V"#, Test("p01_values")),
-    row("01-values.md", r#"cannot add V and A"#, Test("p01_values")),
+    row("01-values.md", r#"a Voltage and a Current cannot be added"#, Test("p01_values")),
     row("01-values.md", r#".resistance holds ohm, but this value is A"#, Test("p01_typed")),
     row("01-values.md", r#"unknown unit 'parsec'"#, Parser { src: r#".x &= 3parsec"#, in_part: false }),
     row("01-values.md", r#"write 'ohm'"#, Parser { src: r#".x &= 10kΩ"#, in_part: false }),

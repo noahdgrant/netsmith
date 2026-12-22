@@ -113,8 +113,8 @@ fn base_units(d: Dim) -> String {
     s
 }
 
-/// A quantity's unit in a sentence: its [`unit`], or `a Number` (`cannot add V and a
-/// Number`).
+/// A quantity's unit in a sentence: its [`unit`], or `a Number` (`a tolerance on a Voltage
+/// is in V or a Number`).
 pub fn unit_words(q: QTy) -> String {
     if q.is_number() {
         "a Number".to_string()
