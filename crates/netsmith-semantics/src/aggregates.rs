@@ -182,20 +182,11 @@ fn bind(lw: &mut Lower<'_>, name: &Ident, ty: Ty) -> BinderId {
     if let Some(Bare::Binder(id, _)) = lw.scope.lookup(&name.name, |_| false) {
         bound_twice(lw, name, id, at);
     }
-    let id = match lw.def {
-        Some(def) => {
-            let binders = &mut lw.cx.program.defs[def.index()].binders;
-            binders.push(Binder {
-                name: name.name.clone(),
-                ty: ty.clone(),
-                at,
-            });
-            BinderId::new(binders.len() - 1)
-        }
-        // A function's body: `functions.rs` (WP9) holds its binders, after its parameters, and
-        // `Lower` does not say which function it is yet.
-        None => BinderId::new(0),
-    };
+    let id = lw.add_binder(Binder {
+        name: name.name.clone(),
+        ty: ty.clone(),
+        at,
+    });
     lw.scope.push_binder(name.name.clone(), id, ty);
     id
 }
@@ -205,10 +196,7 @@ fn unbind(lw: &mut Lower<'_>) {
 }
 
 fn bound_twice(lw: &mut Lower<'_>, name: &Ident, id: BinderId, at: At) {
-    let first = lw
-        .def
-        .and_then(|d| lw.cx.program.def(d).binders.get(id.index()))
-        .map(|b| b.at);
+    let first = lw.binder(id).map(|b| b.at);
     let by = match first {
         Some(first) => {
             let line = diag::line_of(&lw.cx.sources, first);
@@ -350,18 +338,11 @@ pub(crate) fn count_call(
         return Some(TExpr::error(at));
     };
     // `count(S)` is `count(x in S: true)`, with a binder no source names.
-    let binder = match lw.def {
-        Some(def) => {
-            let binders = &mut lw.cx.program.defs[def.index()].binders;
-            binders.push(Binder {
-                name: String::new(),
-                ty: elem,
-                at: set.at,
-            });
-            BinderId::new(binders.len() - 1)
-        }
-        None => BinderId::new(0),
-    };
+    let binder = lw.add_binder(Binder {
+        name: String::new(),
+        ty: elem,
+        at: set.at,
+    });
     let body = mk(
         TExprKind::Const(crate::ir::Value::Bool(true)),
         Ty::Bool,
