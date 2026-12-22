@@ -92,8 +92,8 @@ fn an_owning_file_holds_its_messages() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Each row the parser owns is the one diagnostic `check` gives its example, as a `syntax`
-/// error.
+/// Each row the parser owns is the one `syntax` diagnostic `check` gives its example. Its
+/// example may also name types it does not define, which the checker reports beside it.
 #[test]
 fn every_parser_row_comes_through_check() {
     let mut failures = Vec::new();
@@ -110,6 +110,7 @@ fn every_parser_row_comes_through_check() {
         let got: Vec<(&str, &str)> = checked
             .diagnostics
             .iter()
+            .filter(|d| d.rule == SYNTAX)
             .map(|d| (d.rule, d.message.as_str()))
             .collect();
         if got != [(SYNTAX, r.message)] || checked.is_ok() {

@@ -322,6 +322,10 @@ fn path(program: &Program, place: &Place) -> String {
                 s.push('.');
                 s.push_str(&program.member(*d, *m).name);
             }
+            Step::Field(e, f) => {
+                s.push('.');
+                s.push_str(&program.enum_(*e).fields[*f].name);
+            }
             Step::Index(_) => s.push_str("[_]"),
         }
     }

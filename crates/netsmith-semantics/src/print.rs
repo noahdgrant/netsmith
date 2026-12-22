@@ -52,7 +52,7 @@ pub fn def(p: &Program, id: DefId) -> String {
             s.push_str(" optional");
         }
         if let Some(pin) = &m.pin {
-            s.push_str(&format!(" (pin {})", pin.kind.word()));
+            s.push_str(&format!(" (pin {})", pin.kind.map_or("_", |k| k.word())));
         }
         match &m.origin {
             Origin::Declared(_) => {}
@@ -135,6 +135,10 @@ pub fn place(p: &Program, pl: &Place) -> String {
             Step::Member(d, m) => {
                 s.push('.');
                 s.push_str(&p.member(*d, *m).name);
+            }
+            Step::Field(e, f) => {
+                s.push('.');
+                s.push_str(&p.enum_(*e).fields[*f].name);
             }
             Step::Index(e) => s.push_str(&format!("[{}]", expr(p, e))),
         }

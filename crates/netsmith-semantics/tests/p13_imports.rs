@@ -275,9 +275,12 @@ fn a_name_defined_twice_in_a_module() {
             "`f` is already defined in this file (line 5)",
         ]
     );
-    // Every item is still in the program, the second too.
-    assert_eq!(checked.program.defs.len(), 2);
-    assert_eq!(checked.program.enums.len(), 1);
+    // Every item is still in the program, the second too (beside the built-ins, which have
+    // no module).
+    let defs = checked.program.defs.iter().filter(|d| d.module.is_some());
+    assert_eq!(defs.count(), 2);
+    let enums = checked.program.enums.iter().filter(|e| e.module.is_some());
+    assert_eq!(enums.count(), 1);
     assert_eq!(checked.program.fns.len(), 1);
 }
 

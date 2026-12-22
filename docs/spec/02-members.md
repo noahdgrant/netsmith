@@ -57,7 +57,7 @@ A bare name means only a member. A function is called with parentheses (`min(.x)
 
 ```nsm
 .decoupling: 4 x Capacitor { .capacitance &= 100nF +/- 10% }
-.bulk: 1..8 x Capacitor { .max_voltage >= .supply.voltage * 2 }
+.bulk: 1..8 x Capacitor { .max_voltage >= supply.voltage * 2 }
 .lines: .width x Pin
 ```
 
@@ -90,7 +90,7 @@ module Decoupled {
     .local: 4 x Capacitor { .capacitance &= 100nF +/- 10% }
 
     /// Bulk capacitance: as few capacitors as meet the total.
-    .bulk: 1..6 x Capacitor { .max_voltage >= .supply.voltage * 2 }
+    .bulk: 1..6 x Capacitor { .max_voltage >= supply.voltage * 2 }
     sum(c in .bulk: c.effective_capacitance) >= .load_capacitance
 
     .supply.pos ~> .local ~> .supply.neg

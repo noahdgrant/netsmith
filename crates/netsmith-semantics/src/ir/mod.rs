@@ -92,6 +92,9 @@ pub struct Builtins {
     pub part_kind: Option<EnumId>,
     /// The built-in generic `Process` (open question 23).
     pub process: Option<DefId>,
+    /// The built-in members of every pin (12 2.2), as a definition with no module: a path
+    /// through a pin steps into its members (`.a.current` is `Step::Member(pin, current)`).
+    pub pin: Option<DefId>,
     /// The std generic every part provides without saying so (06 4.1.3).
     pub part: Option<DefId>,
     /// What a system may reach (06 4.7.3, 12 4.3.2).
@@ -131,6 +134,9 @@ pub struct Def {
     pub branches: Vec<Branch>,
     /// The names bound by `for`s and aggregates: a [`BinderId`] is an index.
     pub binders: Vec<Binder>,
+    /// The raw DC terminals: the first two operands of its own `dc` statement, or of the
+    /// first generic it provides that has one (open question 3).
+    pub dc_terminals: Option<DcTerminals>,
 }
 
 impl Def {
@@ -157,6 +163,7 @@ impl Def {
             cases: Vec::new(),
             branches: Vec::new(),
             binders: Vec::new(),
+            dc_terminals: None,
         }
     }
 
@@ -181,6 +188,11 @@ pub struct TypeParam {
     pub at: At,
 }
 
+/// A member of a definition.
+///
+/// `ty` is the type as declared, never [`Ty::Optional`]: `optional` is the flag beside it.
+/// A member inherited from a generic has the generic's type, its places (a group's count
+/// member, a pin's `from`) written from the generic's block.
 #[derive(Debug, Clone)]
 pub struct Member {
     pub name: String,
@@ -188,10 +200,31 @@ pub struct Member {
     pub own: bool,
     pub optional: bool,
     pub origin: Origin,
-    /// The arm it is declared in, inside a statement `if` or `match` (11 4.3.7).
-    pub branch: Option<Arm>,
+    /// The arms it is declared in, inside statement `if`s and `match`es (11 4.3.7): it is
+    /// present when any of them is taken. Empty for a member that is always present. One name
+    /// declared in two arms of one type is one member (open question 15).
+    pub arms: Vec<Arm>,
+    /// Declared in the part's `support` section (06 4.1.2; open question 20).
+    pub support: bool,
     pub pin: Option<PinFacts>,
     pub doc: Option<String>,
+}
+
+impl Member {
+    /// A member with no arms, facts or doc.
+    pub fn new(name: impl Into<String>, ty: Ty, origin: Origin) -> Member {
+        Member {
+            name: name.into(),
+            ty,
+            own: false,
+            optional: false,
+            origin,
+            arms: Vec::new(),
+            support: false,
+            pin: None,
+            doc: None,
+        }
+    }
 }
 
 /// Where a member comes from.
@@ -212,8 +245,8 @@ pub enum Origin {
 /// What a pin member says beside its type.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PinFacts {
-    /// The declared kind, a default (12 2.2).
-    pub kind: PinKind,
+    /// The declared kind, a default (12 2.2); `None` for a `Pin` written with no kind.
+    pub kind: Option<PinKind>,
     pub may_float: bool,
     pub must_join: bool,
     pub abs_min: Option<ConstRange>,
@@ -222,7 +255,22 @@ pub struct PinFacts {
     pub from: Option<Place>,
 }
 
-/// A statement `if` or `match` of a definition.
+/// The raw DC terminals of a definition: the first two operands of a `dc` statement, by the
+/// element's order of operands (open question 3), as places from the block of `from`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DcTerminals {
+    /// The definition whose `dc` statement it is: this one, or a generic it provides.
+    pub from: DefId,
+    pub element: DcElement,
+    /// One for `source(rail: ...)`, two for every other element. An operand that does not
+    /// resolve is left out (its error is the DC statement's).
+    pub terminals: Vec<Place>,
+    pub at: At,
+}
+
+/// A statement `if` or `match` of a definition. `members::run` numbers them in the order they
+/// are written, outer before inner, everywhere in the body; `members::branch_at` finds one by
+/// the span of its statement.
 #[derive(Debug, Clone)]
 pub struct Branch {
     /// The arm it is inside, when it is nested.
@@ -449,6 +497,8 @@ pub enum Base {
 pub enum Step {
     /// A member of a definition.
     Member(DefId, MemberId),
+    /// A field of an enum's value (page 03), by the field's index: `.dielectric.temp_min`.
+    Field(EnumId, usize),
     Index(TExpr),
 }
 

@@ -255,6 +255,12 @@ fn head(cx: &mut Cx, id: DefId, file: FileId, d: &Definition, part: Option<DefId
 
 /// A name that must be a definition: a bound, or a name in `provides`.
 fn definition(cx: &mut Cx, file: FileId, name: &Ident, what: &str) -> Option<DefId> {
+    // The built-in generic (06 4.6.2), known without an import.
+    if name.name == "Process"
+        && let Some(process) = cx.program.builtins.process
+    {
+        return Some(process);
+    }
     match resolve_name(cx, file, name)? {
         Named::Def(d) => Some(d),
         Named::Enum(_) => {
@@ -338,6 +344,7 @@ fn visible_names(cx: &Cx, module: ModuleId, file: FileId) -> Vec<String> {
         names.extend(f.keys().cloned());
     }
     names.extend(BUILTIN_TYPES.iter().map(|s| s.to_string()));
+    names.extend(units::NAMED_TYPES.iter().map(|(n, _)| n.to_string()));
     names
 }
 

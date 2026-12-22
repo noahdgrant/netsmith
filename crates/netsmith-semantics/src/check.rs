@@ -6,9 +6,10 @@
 //! 1. `builtins::install`: the built-in enums and `Process`.
 //! 2. `manifest::run`, `project::run`: the manifest; file names.
 //! 3. `items::run`: every definition, enum and function, with its [`AstRef`]; unique names.
-//! 4. `imports::run`: imports, and every type name in a definition's head (`provides`, the
-//!    bounds of its parameters) into its `Def`.
-//! 5. `naming::run`, `lang::run`.
+//! 4. `imports::run`: imports, and every type name in a definition's head (`provides`, with
+//!    `Part` for every part from `Options::lang`, and the bounds of its parameters) into its
+//!    `Def`.
+//! 5. `naming::run`; `lang::run`, which records `Part` and `Mating` in `Program::builtins`.
 //! 6. `enums::run`, `members::run` (every definition's member table), `functions::run`.
 //! 7. `body::run`: every body, each statement by its area's `lower_*` function.
 //! 8. `catalog::run`: catalog declarations and CSV headers.
@@ -103,6 +104,8 @@ pub(crate) struct Cx {
     pub fn_items: Vec<AstRef>,
     pub items: items::Items,
     pub imports: imports::Imports,
+    /// The member each declaration declared, by the place of its name (`members.rs`).
+    pub members: members::Decls,
     #[allow(dead_code)] // manifest.rs fills it; WP14 reads it
     pub manifest: manifest::Manifest,
 }
@@ -178,6 +181,7 @@ pub(crate) fn run(set: &SourceSet, fragment: Option<&str>, options: &Options) ->
         fn_items: Vec::new(),
         items: items::Items::default(),
         imports: imports::Imports::default(),
+        members: members::Decls::default(),
         manifest: manifest::Manifest::default(),
     };
     passes(&asts, &mut cx);

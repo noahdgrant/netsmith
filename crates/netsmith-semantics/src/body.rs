@@ -21,18 +21,14 @@ use crate::{
 pub(crate) struct Lower<'a> {
     #[allow(dead_code)] // read by the lower_* functions WP3 to WP13 fill
     pub asts: &'a Asts,
-    #[allow(dead_code)] // read by the lower_* functions WP3 to WP13 fill
     pub cx: &'a mut Cx,
     /// The definition whose body this is; `None` in a function's body or an enum's variant.
-    #[allow(dead_code)] // read by the lower_* functions WP3 to WP13 fill
     pub def: Option<DefId>,
     pub file: FileId,
-    #[allow(dead_code)] // WP3 (scope.rs, paths.rs) reads it
     pub scope: Scope,
 }
 
 impl Lower<'_> {
-    #[allow(dead_code)] // every lower_* function calls it from WP3 on
     pub fn at(&self, span: Span) -> At {
         At::new(self.file, span)
     }

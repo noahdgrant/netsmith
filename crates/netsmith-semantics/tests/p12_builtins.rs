@@ -1,0 +1,155 @@
+//! The built-in members, enums and definitions (page 12; 06 4.6.2; open questions 13 and 23)
+//! (WP3).
+
+use netsmith_semantics::ir::{Origin, Program, Ty};
+use netsmith_semantics::{Checked, ItemPath, LangItems, Options, SourceSet, check_fragment, print};
+
+use crate::common::{check_proof, fragment};
+
+const RULES: &[&str] = &["12-builtin-declared"];
+
+fn all(checked: &Checked) -> Vec<(String, &'static str)> {
+    checked
+        .diagnostics
+        .iter()
+        .map(|d| (d.message.clone(), d.rule))
+        .collect()
+}
+
+fn def<'a>(p: &'a Program, name: &str) -> &'a netsmith_semantics::ir::Def {
+    p.defs.iter().find(|d| d.name == name).expect(name)
+}
+
+fn member_names(p: &Program, name: &str) -> Vec<String> {
+    def(p, name).members.iter().map(|m| m.name.clone()).collect()
+}
+
+#[test]
+fn a_built_in_member_declared() {
+    let checked = fragment("part Sensor {\n    .designator: Text\n    .gain: Number\n}\n");
+    assert_eq!(
+        all(&checked),
+        [(
+            "every part has `.designator`; narrow it or give it a default, do not declare it"
+                .to_string(),
+            "12-builtin-declared"
+        )]
+    );
+    // The built-in member stays, and is the only `.designator`.
+    let d = def(&checked.program, "Sensor");
+    let designators: Vec<_> = d.members.iter().filter(|m| m.name == "designator").collect();
+    assert_eq!(designators.len(), 1);
+    assert_eq!(designators[0].origin, Origin::BuiltIn);
+}
+
+#[test]
+fn every_part_has_the_built_in_members() {
+    let checked = fragment("part Sensor {\n    .gain: Number\n}\n");
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    assert_eq!(
+        member_names(&checked.program, "Sensor"),
+        [
+            "gain",
+            "designator",
+            "mpn",
+            "manufacturer",
+            "package",
+            "assembly",
+            "fitted",
+            "kind",
+            "label"
+        ]
+    );
+    let p = &checked.program;
+    let d = def(p, "Sensor");
+    let kind = d.member(d.member_named("kind").expect("kind"));
+    assert_eq!(kind.ty, Ty::Enum(p.builtins.part_kind.expect("PartKind")));
+    let assembly = d.member(d.member_named("assembly").expect("assembly"));
+    assert_eq!(print::ty(p, &assembly.ty), "AssemblyMode");
+}
+
+#[test]
+fn a_generic_has_the_part_built_ins_and_a_module_none() {
+    let checked = fragment(
+        "generic Capacitor {\n    .a: Pin passive\n}\nmodule M {\n    .x: Number\n}\ninterface I {\n    .y: Number\n}\n",
+    );
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    assert!(member_names(&checked.program, "Capacitor").contains(&"kind".to_string()));
+    assert_eq!(member_names(&checked.program, "M"), ["x"]);
+    assert_eq!(member_names(&checked.program, "I"), ["y"]);
+}
+
+#[test]
+fn a_module_providing_a_generic_does_not_take_its_built_ins() {
+    let checked = fragment(
+        "generic Stage {\n    .gain: Number\n}\nmodule Amp provides Stage {\n    .x: Number\n}\n",
+    );
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    assert_eq!(member_names(&checked.program, "Amp"), ["x", "gain"]);
+}
+
+#[test]
+fn the_built_in_enums_and_definitions() {
+    let checked = fragment("");
+    let p = &checked.program;
+    let names = |e: Option<netsmith_semantics::ids::EnumId>| -> Vec<String> {
+        p.enum_(e.expect("installed"))
+            .variants
+            .iter()
+            .map(|v| v.name.clone())
+            .collect()
+    };
+    assert_eq!(names(p.builtins.assembly_mode), ["Fab", "Consigned", "Hand", "None"]);
+    assert_eq!(names(p.builtins.pin_kind).len(), 8);
+    assert_eq!(names(p.builtins.part_kind).len(), 17);
+    let process = p.def(p.builtins.process.expect("Process"));
+    assert_eq!((process.name.as_str(), process.members.len()), ("Process", 0));
+    let pin = p.def(p.builtins.pin.expect("Pin"));
+    assert_eq!(
+        print::def(p, p.builtins.pin.expect("Pin")),
+        "(interface Pin (member .net Text (from built-in)) (member .current (q A^1) (from built-in)) (member .pin Pin (from built-in)) (member .kind PinKind (from built-in)))"
+    );
+    assert!(pin.module.is_none());
+}
+
+#[test]
+fn a_built_in_type_is_known_without_an_import() {
+    let checked = fragment(
+        "generic TwoLayer provides Process {}\nmodule M {\n    .k: PartKind\n    .p: PinKind\n    .a: AssemblyMode\n    .t: Text\n    .b: Bool\n    .s: {PinKind}\n}\n",
+    );
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+}
+
+#[test]
+fn part_and_mating_are_found_where_the_options_say() {
+    let options = Options {
+        lang: LangItems {
+            part: Some(ItemPath::new("example", "Part")),
+            mating: Some(ItemPath::new("example", "Mating")),
+        },
+    };
+    let checked = check_fragment(
+        "generic Part {\n    .temp_min: Temperature optional\n}\ninterface Mating {}\npart R {}\n",
+        &SourceSet::default(),
+        &options,
+    );
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let p = &checked.program;
+    assert_eq!(p.def(p.builtins.part.expect("Part")).name, "Part");
+    assert_eq!(p.def(p.builtins.mating.expect("Mating")).name, "Mating");
+    let r = def(p, "R");
+    let t = r.member(r.member_named("temp_min").expect("temp_min"));
+    assert!(t.optional);
+    assert!(matches!(t.origin, Origin::Inherited { .. }));
+}
+
+#[test]
+fn its_rules_are_quiet_on_the_proof() {
+    let checked = check_proof();
+    let mine: Vec<_> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| RULES.contains(&d.rule))
+        .collect();
+    assert!(mine.is_empty(), "{}", checked.render());
+}
