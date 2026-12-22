@@ -128,13 +128,22 @@ pub enum IPiece {
 pub struct IAccept {
     pub checks: Vec<CheckId>,
     pub reason: String,
+    /// It accepts while this is true: the condition of an arm around it that the flow left
+    /// to the solver (11 4.1.4). `None`: it accepts on every solve.
+    pub guard: Option<IExpr>,
     pub at: At,
 }
 
-/// `case unplugged { ... }`: its narrowings, kept out of the base flow (14 4.1.2).
+/// `case unplugged { ... }` of one instance: its narrowings, kept out of the base flow (14
+/// 4.1.2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ICase {
     pub name: String,
+    /// The instance whose definition declares it.
+    pub inst: InstId,
+    /// The board it is on: the root for a board elaborated alone, the member board's
+    /// instance in a system, where two boards may each have a case of one name.
+    pub board: InstId,
     pub narrowings: Vec<super::RelId>,
     pub at: At,
 }

@@ -375,7 +375,16 @@ impl Printer<'_> {
         }
         for a in &b.accepts {
             let list: Vec<String> = a.checks.iter().map(|c| format!("!{}", c.index())).collect();
-            self.line(format!("(accept ({}) {:?})", list.join(" "), a.reason));
+            let guard = a
+                .guard
+                .as_ref()
+                .map(|g| format!(" (guard {})", self.expr(g)))
+                .unwrap_or_default();
+            self.line(format!(
+                "(accept ({}){guard} {:?})",
+                list.join(" "),
+                a.reason
+            ));
         }
         for c in &b.cases {
             let list: Vec<String> = c
@@ -383,7 +392,12 @@ impl Printer<'_> {
                 .iter()
                 .map(|r| format!("@{}", r.index()))
                 .collect();
-            self.line(format!("(case {} {})", c.name, list.join(" ")));
+            self.line(format!(
+                "(case {} {} {})",
+                c.name,
+                self.inst(c.inst),
+                list.join(" ")
+            ));
         }
         for d in &b.dc {
             let mut s = format!("(dc {} {:?}", self.inst(d.inst), d.element);

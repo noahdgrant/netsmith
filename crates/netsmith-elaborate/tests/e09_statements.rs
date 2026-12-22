@@ -530,3 +530,80 @@ board W {
         "{printed}"
     );
 }
+
+/// An `accept` in an arm the flow leaves to the solver accepts only under its arm's
+/// condition (finding 5).
+#[test]
+fn an_accept_in_an_open_arm_is_guarded() {
+    let src = "\
+module M {
+    .x: Voltage
+    check low: .x <= 3V else warning \"x is high\"
+}
+board T {
+    .m: M
+    .b: Bool
+    if .b {
+        accept .m.low \"reviewed\"
+    }
+    accept .m.low \"always\"
+}
+";
+    let checked = with(src);
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let done = statements(&checked, "src::t", "T", &NoFlow);
+    let printed = print::board(&checked.program, &done.board);
+    let accepts: Vec<&str> = printed
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("(accept"))
+        .collect();
+    assert_eq!(
+        accepts,
+        [
+            "(accept (!0) (guard .b) \"reviewed\")",
+            "(accept (!0) \"always\"))"
+        ],
+        "{printed}"
+    );
+}
+
+/// Each system board's case names its instance and its board (finding 18).
+#[test]
+fn a_case_names_its_instance_and_its_board() {
+    let src = "\
+import proof::sources::Rail
+
+board A {
+    .s: Rail
+    .on: Bool
+    case backup { .on &= false }
+}
+system S {
+    .a: A
+    .b: A
+}
+";
+    let checked = with(src);
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let done = statements(&checked, "src::t", "S", &NoFlow);
+    let cases: Vec<(String, String, String)> = done
+        .board
+        .cases
+        .iter()
+        .map(|c| {
+            (
+                c.name.clone(),
+                done.board.inst(c.inst).path.dotted(),
+                done.board.inst(c.board).path.dotted(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        cases,
+        [
+            ("backup".to_string(), ".a".to_string(), ".a".to_string()),
+            ("backup".to_string(), ".b".to_string(), ".b".to_string()),
+        ]
+    );
+}

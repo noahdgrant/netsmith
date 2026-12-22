@@ -2174,7 +2174,7 @@
   (check .led note (and (given .led.temp_min) (given .led.temp_max)) (message {self led} " states no temperature range, so it is not judged against the board's environment"))
   (check .led error (>= (min .env.temperature) .led.temp_min) (message {self led} " works down to " {.led.temp_min} " only, and the board reaches " {(min .env.temperature)}))
   (check .led error (<= (max .env.temperature) .led.temp_max) (message {self led} " works up to " {.led.temp_max} " only, and the board reaches " {(max .env.temperature)}))
-  (case unplugged @248)
+  (case unplugged . @248)
   (dc .jack Source (on .jack.on) (rail (rail .jack.vout.pos .jack.vout.neg)))
   (dc .reg.ic SwitchingRegulator (efficiency .reg.ic.efficiency) (enable .reg.ic.en) (enable_delay .reg.ic.enable_delay) (enable_threshold .reg.ic.enable_threshold) (input (rail .reg.ic.vin.pos .reg.ic.vin.neg)) (output (rail .reg.ic.sw.pos .reg.ic.sw.neg)) (reverse_drop .reg.ic.reverse_drop) (soft_start .reg.ic.soft_start_time))
   (dc .reg.ic.cboot Open (a .reg.ic.cboot.a) (b .reg.ic.cboot.b))

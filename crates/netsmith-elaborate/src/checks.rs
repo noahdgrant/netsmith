@@ -6,7 +6,8 @@
 //!   `messages::self_path`, 09 4.5.2). Its guard is its arms' (11 4.1.4).
 //! - An `accept .x name "reason"` names the checks called `name` of the instance `.x`, or of
 //!   each member of the group `.x`, wherever the definition that declares them is (a check of
-//!   `Part` is accepted at a part). The checker has refused a name no check has.
+//!   `Part` is accepted at a part). The checker has refused a name no check has. An accept
+//!   in an arm the flow leaves to the solver has that arm's guard, as a check does.
 //! - A check through a group whose count waits goes on the not-evaluated list.
 //!
 //! This file belongs to EP4.
@@ -44,9 +45,11 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
                 _ => Vec::new(),
             };
             let checks = checks_named(cx, &targets, &a.check);
+            let guard = lower::guard(cx, oracle, stmts, s, &s.env);
             cx.board.accepts.push(IAccept {
                 checks,
                 reason: a.reason.clone(),
+                guard,
                 at: a.at,
             });
         }

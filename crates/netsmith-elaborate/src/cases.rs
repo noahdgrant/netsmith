@@ -32,6 +32,8 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
                 let id = CaseId::new(cx.board.cases.len());
                 cx.board.cases.push(ICase {
                     name: case.name.clone(),
+                    inst: owner,
+                    board: crate::system::board_root(&cx.board, owner),
                     narrowings: Vec::new(),
                     at: case.at,
                 });
