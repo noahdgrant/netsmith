@@ -1,17 +1,21 @@
-//! The package table: what KiCad draws a part with, found from the part's built-in `.kind` and
-//! `.package` (design-stage seam, section 3; spec page 13, 4.6.1).
+//! The package table: what KiCad draws a part with, found from the part's definition name,
+//! its built-in `.kind` and its `.package` (design-stage seam, section 3; spec page 13, 4.6.1).
 //!
 //! The reset language has no `kicad.toml`. A part's footprint comes from its `.package`, and
-//! KiCad's names appear only here, in the exporter. The key is `(PartKind, package)`, because
-//! KiCad's libraries split one size by kind: a 0603 resistor, capacitor, LED, inductor and fuse
-//! are five footprints with different pads. A package that fits any kind (`SOT-23-5`, most ICs)
-//! has a row with no kind, which answers when no row of the part's kind does.
+//! KiCad's names appear only here, in the exporter. The lookup has three levels:
+//! - **the definition and the package**, where KiCad draws one kind in one package two ways: a
+//!   Schottky and a Zener are both diodes, and an N and a P channel MOSFET both transistors.
+//!   The definition's name is `Part.kind`, std's data (open question 4), not a member Rust reads;
+//! - **the kind and the package**, because KiCad's libraries split one size by kind: a 0603
+//!   resistor, capacitor, LED, inductor and fuse are five footprints with different pads;
+//! - **the package alone**, for a package that fits any kind (`SOT-23-5`, most ICs).
 //!
-//! The rows are made from `std/kicad.toml` and a test holds them to it
-//! (`tests/packages.rs`). Where that file splits rows by a type name the key does not see,
-//! the table answers what the key can: a diode in `SOD-123` is drawn as a diode, whatever the
-//! type's own glyph was. Nothing calls the table yet: the pipeline switches to it when the old
-//! path goes, and `kicad.toml` goes then.
+//! A header's or socket's package names its arrangement as KiCad's footprint does
+//! (`PinHeader_1x04_P2.54mm`), so the key tells the headers apart.
+//!
+//! The rows are made from `std/kicad.toml`, and a test holds them to it (`tests/packages.rs`).
+//! Nothing calls the table yet: the pipeline switches to it when the old path goes, and
+//! `kicad.toml` goes then.
 //!
 //! There is no default row: a part of the reset language states its package (page 07, 4.1.2),
 //! and a part with none has no footprint.
@@ -25,6 +29,10 @@ use netsmith_core::PartKind::{
 /// One row of the table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PackageRow {
+    /// The definition the row is for (`Part.kind`, the definition's name: design-seam open
+    /// question 4), where KiCad draws one kind in one package two ways: a Schottky and a
+    /// Zener are both diodes. `None` for a row of a kind or of the package alone.
+    pub name: Option<&'static str>,
     /// The part kind the row is for, or `None` for a row of the package alone, which answers
     /// any kind that has no row of its own in the package.
     pub kind: Option<PartKind>,
@@ -40,29 +48,52 @@ pub struct PackageRow {
     pub pin_names: &'static [(&'static str, &'static str)],
 }
 
-/// The row that answers a part of `kind` in `package`: the row of the kind and the package,
-/// else the row of the package alone. `None` when neither exists.
-pub fn package_row(kind: PartKind, package: &str) -> Option<&'static PackageRow> {
-    PACKAGE_ROWS
-        .iter()
-        .find(|row| row.kind == Some(kind) && row.package == package)
-        .or_else(|| {
-            PACKAGE_ROWS
-                .iter()
-                .find(|row| row.kind.is_none() && row.package == package)
-        })
+/// The row that answers a part of definition `name` and `kind` in `package`, the first of:
+/// 1. the row of the definition and the package;
+/// 2. the row of the kind and the package;
+/// 3. the row of the package alone.
+///
+/// `None` when none exists.
+pub fn package_row(name: &str, kind: PartKind, package: &str) -> Option<&'static PackageRow> {
+    let find = |keep: &dyn Fn(&PackageRow) -> bool| {
+        PACKAGE_ROWS
+            .iter()
+            .find(|row| row.package == package && keep(row))
+    };
+    find(&|row| row.name == Some(name))
+        .or_else(|| find(&|row| row.name.is_none() && row.kind == Some(kind)))
+        .or_else(|| find(&|row| row.name.is_none() && row.kind.is_none()))
 }
 
 const AB: &[(&str, &str)] = &[("A", "1"), ("B", "2")];
 const SHELL: &[(&str, &str)] = &[("SHELL", "SHIELD")];
-const SIX: &[(&str, &str)] = &[
+const PINS: &[(&str, &str)] = &[
     ("P1", "Pin_1"),
     ("P2", "Pin_2"),
     ("P3", "Pin_3"),
     ("P4", "Pin_4"),
     ("P5", "Pin_5"),
     ("P6", "Pin_6"),
+    ("P7", "Pin_7"),
+    ("P8", "Pin_8"),
+    ("P9", "Pin_9"),
+    ("P10", "Pin_10"),
+    ("P11", "Pin_11"),
+    ("P12", "Pin_12"),
+    ("P13", "Pin_13"),
+    ("P14", "Pin_14"),
+    ("P15", "Pin_15"),
+    ("P16", "Pin_16"),
+    ("P17", "Pin_17"),
+    ("P18", "Pin_18"),
+    ("P19", "Pin_19"),
+    ("P20", "Pin_20"),
 ];
+
+/// The first `n` pins of a header, `P1` to `Pin_1` and on.
+const fn pins(n: usize) -> &'static [(&'static str, &'static str)] {
+    PINS.split_at(n).0
+}
 
 const fn of(
     kind: PartKind,
@@ -72,6 +103,7 @@ const fn of(
     pin_names: &'static [(&'static str, &'static str)],
 ) -> PackageRow {
     PackageRow {
+        name: None,
         kind: Some(kind),
         package,
         footprint,
@@ -86,10 +118,27 @@ const fn any(
     symbol: Option<&'static str>,
 ) -> PackageRow {
     PackageRow {
+        name: None,
         kind: None,
         package,
         footprint,
         symbol,
+        pin_names: &[],
+    }
+}
+
+const fn named(
+    name: &'static str,
+    package: &'static str,
+    footprint: &'static str,
+    symbol: &'static str,
+) -> PackageRow {
+    PackageRow {
+        name: Some(name),
+        kind: None,
+        package,
+        footprint,
+        symbol: Some(symbol),
         pin_names: &[],
     }
 }
@@ -227,6 +276,46 @@ pub const PACKAGE_ROWS: &[PackageRow] = &[
     of(Diode, "SMA", "Diode_SMD:D_SMA", "Device:D", &[]),
     of(Diode, "SMB", "Diode_SMD:D_SMB", "Device:D", &[]),
     of(Diode, "SMC", "Diode_SMD:D_SMC", "Device:D", &[]),
+    // The diodes KiCad draws with a glyph of their own, by definition.
+    named(
+        "Schottky",
+        "SOD-123",
+        "Diode_SMD:D_SOD-123",
+        "Device:D_Schottky",
+    ),
+    named(
+        "Schottky",
+        "SOD-323",
+        "Diode_SMD:D_SOD-323",
+        "Device:D_Schottky",
+    ),
+    named("Schottky", "SMA", "Diode_SMD:D_SMA", "Device:D_Schottky"),
+    named("Schottky", "SMB", "Diode_SMD:D_SMB", "Device:D_Schottky"),
+    named("Schottky", "SMC", "Diode_SMD:D_SMC", "Device:D_Schottky"),
+    named("Zener", "SOD-123", "Diode_SMD:D_SOD-123", "Device:D_Zener"),
+    named("Zener", "SOD-323", "Diode_SMD:D_SOD-323", "Device:D_Zener"),
+    named("Zener", "SMA", "Diode_SMD:D_SMA", "Device:D_Zener"),
+    named("Zener", "SMB", "Diode_SMD:D_SMB", "Device:D_Zener"),
+    named("Tvs", "SOD-123", "Diode_SMD:D_SOD-123", "Device:D_Zener"),
+    named("Tvs", "SOD-323", "Diode_SMD:D_SOD-323", "Device:D_Zener"),
+    named("Tvs", "SMA", "Diode_SMD:D_SMA", "Device:D_Zener"),
+    named("Tvs", "SMB", "Diode_SMD:D_SMB", "Device:D_Zener"),
+    named("Tvs", "SMC", "Diode_SMD:D_SMC", "Device:D_Zener"),
+    named(
+        "TvsBidirectional",
+        "SOD-123",
+        "Diode_SMD:D_SOD-123",
+        "Device:D_TVS",
+    ),
+    named(
+        "TvsBidirectional",
+        "SOD-323",
+        "Diode_SMD:D_SOD-323",
+        "Device:D_TVS",
+    ),
+    named("TvsBidirectional", "SMA", "Diode_SMD:D_SMA", "Device:D_TVS"),
+    named("TvsBidirectional", "SMB", "Diode_SMD:D_SMB", "Device:D_TVS"),
+    named("TvsBidirectional", "SMC", "Diode_SMD:D_SMC", "Device:D_TVS"),
     of(
         Inductor,
         "0402",
@@ -341,6 +430,7 @@ pub const PACKAGE_ROWS: &[PackageRow] = &[
     ),
     // The four-pad crystal is drawn from its pin table: no two-pin symbol fits it.
     PackageRow {
+        name: None,
         kind: Some(Crystal),
         package: "3225",
         footprint: "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
@@ -394,7 +484,98 @@ pub const PACKAGE_ROWS: &[PackageRow] = &[
         "TC2030-NL",
         "netsmith:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical",
         "Connector_Generic:Conn_02x03_Odd_Even",
-        SIX,
+        pins(6),
+    ),
+    // A transistor's channel is its definition's: the kind alone draws it from its pin table.
+    named(
+        "NMosfet",
+        "SOT-23",
+        "Package_TO_SOT_SMD:SOT-23",
+        "Transistor_FET:Q_NMOS_GSD",
+    ),
+    named(
+        "PMosfet",
+        "SOT-23",
+        "Package_TO_SOT_SMD:SOT-23",
+        "Transistor_FET:Q_PMOS_GSD",
+    ),
+    // Headers and sockets, by arrangement: the package is named as KiCad names the footprint.
+    of(
+        Connector,
+        "PinHeader_1x02_P2.54mm",
+        "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        "Connector_Generic:Conn_01x02",
+        pins(2),
+    ),
+    of(
+        Connector,
+        "PinHeader_1x04_P2.54mm",
+        "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",
+        "Connector_Generic:Conn_01x04",
+        pins(4),
+    ),
+    of(
+        Connector,
+        "PinHeader_1x08_P2.54mm",
+        "Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical",
+        "Connector_Generic:Conn_01x08",
+        pins(8),
+    ),
+    of(
+        Connector,
+        "PinHeader_1x10_P2.54mm",
+        "Connector_PinHeader_2.54mm:PinHeader_1x10_P2.54mm_Vertical",
+        "Connector_Generic:Conn_01x10",
+        pins(10),
+    ),
+    of(
+        Connector,
+        "PinHeader_2x03_P2.54mm",
+        "Connector_PinHeader_2.54mm:PinHeader_2x03_P2.54mm_Vertical",
+        "Connector_Generic:Conn_02x03_Odd_Even",
+        pins(6),
+    ),
+    of(
+        Connector,
+        "PinHeader_2x05_P2.54mm",
+        "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical",
+        "Connector_Generic:Conn_02x05_Odd_Even",
+        pins(10),
+    ),
+    of(
+        Connector,
+        "PinHeader_2x10_P2.54mm",
+        "Connector_PinHeader_2.54mm:PinHeader_2x10_P2.54mm_Vertical",
+        "Connector_Generic:Conn_02x10_Odd_Even",
+        pins(20),
+    ),
+    of(
+        Connector,
+        "PinSocket_1x02_P2.54mm",
+        "Connector_PinSocket_2.54mm:PinSocket_1x02_P2.54mm_Vertical",
+        "Connector:Conn_01x02_Socket",
+        pins(2),
+    ),
+    of(
+        Connector,
+        "PinSocket_1x04_P2.54mm",
+        "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical",
+        "Connector:Conn_01x04_Socket",
+        pins(4),
+    ),
+    of(
+        Connector,
+        "PinSocket_1x08_P2.54mm",
+        "Connector_PinSocket_2.54mm:PinSocket_1x08_P2.54mm_Vertical",
+        "Connector:Conn_01x08_Socket",
+        pins(8),
+    ),
+    of(
+        Connector,
+        "PinSocket_1x10_P2.54mm",
+        "Connector_PinSocket_2.54mm:PinSocket_1x10_P2.54mm_Vertical",
+        "Connector:Conn_01x10_Socket",
+        pins(10),
     ),
     of(
         MountingHole,

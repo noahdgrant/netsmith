@@ -1,7 +1,7 @@
 //! The package table (`netsmith_kicad::package_row`) held to `std/kicad.toml`: every row of the
-//! old mapping, keyed by its kind's `PartKind` and its package, gets the same footprint, symbol
-//! and pin names from the table, except the differences listed below, each with its reason.
-//! A new difference fails, and so does a listed one that no longer differs.
+//! old mapping, looked up by its type name, its kind's `PartKind` and its package, gets the same footprint, symbol
+//! and pin names from the table. A header's or socket's package is renamed by its arrangement
+//! (`new_package`); every other row is looked up as it is.
 //!
 //! A row's `kind` is a type name of the old std. Its `PartKind` is the type's `#[kind(...)]`,
 //! or the one of the first generic it provides, or `Ic` when there is none (the built-in
@@ -25,33 +25,21 @@ enum Differs {
     PinNames,
 }
 
-const HEADERS: &str = "every header and socket is a connector in `2.54mm`, so the key cannot \
-    tell them apart; the new std's connectors need packages that say the arrangement";
-const DIODE: &str = "a diode type of its own glyph is a `PartKind::Diode`, drawn as a diode";
-const FET: &str = "an N and a P channel MOSFET are one `PartKind::Transistor`: drawn from the \
-    pin table";
-
-/// The differences the key `(PartKind, package)` makes, by old type name: every row of the
-/// type differs in this way, and no other row differs.
-const EXPECTED: &[(&str, Differs, &str)] = &[
-    ("Header1x2", Differs::Unmapped, HEADERS),
-    ("Header1x4", Differs::Unmapped, HEADERS),
-    ("Header1x8", Differs::Unmapped, HEADERS),
-    ("Header1x10", Differs::Unmapped, HEADERS),
-    ("Header2x3", Differs::Unmapped, HEADERS),
-    ("Header2x5", Differs::Unmapped, HEADERS),
-    ("Header2x10", Differs::Unmapped, HEADERS),
-    ("Socket1x2", Differs::Unmapped, HEADERS),
-    ("Socket1x4", Differs::Unmapped, HEADERS),
-    ("Socket1x8", Differs::Unmapped, HEADERS),
-    ("Socket1x10", Differs::Unmapped, HEADERS),
-    ("Schottky", Differs::Symbol, DIODE),
-    ("Zener", Differs::Symbol, DIODE),
-    ("Tvs", Differs::Symbol, DIODE),
-    ("TvsBidirectional", Differs::Symbol, DIODE),
-    ("NMosfet", Differs::Symbol, FET),
-    ("PMosfet", Differs::Symbol, FET),
-];
+/// The package of an old row in the reset language: a header or socket of the old std is in
+/// `2.54mm`, and its package now names its arrangement as KiCad's footprint does
+/// (`Header1x4` is `PinHeader_1x04_P2.54mm`). Every other package is unchanged.
+fn new_package(old_type: &str, package: &str) -> String {
+    let arrangement = [("Header", "PinHeader"), ("Socket", "PinSocket")]
+        .iter()
+        .find_map(|(old, new)| Some((new, old_type.strip_prefix(old)?.split_once('x')?)));
+    match arrangement {
+        Some((new, (rows, cols))) if package == "2.54mm" => {
+            let cols: u32 = cols.parse().expect("a header's column count is a number");
+            format!("{new}_{rows}x{cols:02}_P2.54mm")
+        }
+        _ => package.to_string(),
+    }
+}
 
 fn std_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std")
@@ -160,7 +148,7 @@ fn every_row_of_kicad_toml_maps_the_same_way() {
         *rows_of.entry(row.kind.clone()).or_default() += 1;
         let kind = kind_of(&types, &row.kind);
         let mut differs = BTreeSet::new();
-        match package_row(kind, &row.package) {
+        match package_row(&row.kind, kind, &new_package(&row.kind, &row.package)) {
             None => {
                 differs.insert(Differs::Unmapped);
             }
@@ -189,21 +177,11 @@ fn every_row_of_kicad_toml_maps_the_same_way() {
         }
     }
 
-    let mut expected: BTreeMap<String, BTreeSet<Differs>> = BTreeMap::new();
-    for (name, differs, _why) in EXPECTED {
-        let rows: Vec<_> = mapping.rows().iter().filter(|r| r.kind == *name).collect();
-        assert!(!rows.is_empty(), "`{name}` is listed but has no row");
-        for row in rows {
-            expected
-                .entry(format!("{} {}", row.kind, row.package))
-                .or_default()
-                .insert(*differs);
-        }
-    }
-    assert_eq!(
-        found, expected,
-        "the table and std/kicad.toml differ other than as listed"
+    assert!(
+        found.is_empty(),
+        "the table and std/kicad.toml differ: {found:?}"
     );
+    assert!(rows_of.len() > 40, "std/kicad.toml has its rows");
 }
 
 #[test]
@@ -211,8 +189,9 @@ fn no_key_is_listed_twice() {
     let mut seen = BTreeSet::new();
     for row in PACKAGE_ROWS {
         assert!(
-            seen.insert((row.kind.map(PartKind::word), row.package)),
-            "{:?} {} is listed twice",
+            seen.insert((row.name, row.kind.map(PartKind::word), row.package)),
+            "{:?} {:?} {} is listed twice",
+            row.name,
             row.kind,
             row.package
         );
@@ -221,14 +200,19 @@ fn no_key_is_listed_twice() {
 
 #[test]
 fn a_row_of_the_kind_answers_before_the_package_alone() {
-    let resistor = package_row(PartKind::Resistor, "0603").expect("a 0603 resistor has a row");
+    let resistor = package_row("R", PartKind::Resistor, "0603").expect("a 0603 resistor has a row");
     assert_eq!(resistor.footprint, "Resistor_SMD:R_0603_1608Metric");
-    let led = package_row(PartKind::Led, "0603").expect("a 0603 LED has a row");
+    let led = package_row("L", PartKind::Led, "0603").expect("a 0603 LED has a row");
     assert_eq!(led.footprint, "LED_SMD:LED_0603_1608Metric");
     // An IC in a package of no kind takes the package's row, drawn from its pin table.
-    let ic = package_row(PartKind::Ic, "SOT-23-5").expect("SOT-23-5 has a row");
+    let ic = package_row("U", PartKind::Ic, "SOT-23-5").expect("SOT-23-5 has a row");
     assert_eq!(ic.footprint, "Package_TO_SOT_SMD:SOT-23-5");
     assert_eq!(ic.symbol, None);
+    // A definition's own row answers before its kind's.
+    let schottky = package_row("Schottky", PartKind::Diode, "SOD-123").expect("a row");
+    assert_eq!(schottky.symbol, Some("Device:D_Schottky"));
+    let diode = package_row("Rectifier", PartKind::Diode, "SOD-123").expect("a row");
+    assert_eq!(diode.symbol, Some("Device:D"));
     // A package with no row answers nothing.
-    assert_eq!(package_row(PartKind::Resistor, "ODD-PKG"), None);
+    assert_eq!(package_row("R", PartKind::Resistor, "ODD-PKG"), None);
 }
