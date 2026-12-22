@@ -14,13 +14,15 @@
 //! The area that opens a frame or binds a name pushes it and pops it around the statements
 //! it lowers: `push_block`/`pop_block`, `push_binder`/`pop_binder`.
 
-use crate::ids::{BinderId, DefId};
+use crate::ids::{BinderId, DefId, FnId};
 use crate::ir::Ty;
 
 /// The blocks around a statement, innermost last.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Scope {
     frames: Vec<Frame>,
+    /// The function whose body this is, which holds its binders.
+    function: Option<FnId>,
 }
 
 /// A block that starts a dotted scope.
@@ -57,7 +59,21 @@ impl Scope {
                 name: None,
                 binders: Vec::new(),
             }],
+            function: None,
         }
+    }
+
+    /// The scope at the top of the body of the function `f`.
+    pub fn of_function(f: FnId) -> Scope {
+        Scope {
+            function: Some(f),
+            ..Scope::new(None)
+        }
+    }
+
+    /// The function whose body this is.
+    pub fn function(&self) -> Option<FnId> {
+        self.function
     }
 
     /// Opens a block whose self is `ty`, about the member written `name` (`.r`).

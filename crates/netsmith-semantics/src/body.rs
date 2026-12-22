@@ -7,8 +7,8 @@ use netsmith_syntax::Span;
 use netsmith_syntax::ast::{Block, Stmt as AstStmt, StmtKind};
 
 use crate::check::{Asts, Cx};
-use crate::ids::DefId;
-use crate::ir::Stmt;
+use crate::ids::{BinderId, DefId};
+use crate::ir::{Binder, Stmt};
 use crate::scope::Scope;
 use crate::source::{At, FileId};
 use crate::{
@@ -30,6 +30,28 @@ pub(crate) struct Lower<'a> {
 impl Lower<'_> {
     pub fn at(&self, span: Span) -> At {
         At::new(self.file, span)
+    }
+
+    /// Records a name bound in this body (by a `for` or an aggregate) with the definition or
+    /// the function it is in. An enum variant's block holds no binder: it gets 0.
+    pub fn add_binder(&mut self, binder: Binder) -> BinderId {
+        let binders = match (self.def, self.scope.function()) {
+            (Some(def), _) => &mut self.cx.program.defs[def.index()].binders,
+            (None, Some(f)) => &mut self.cx.program.fns[f.index()].binders,
+            (None, None) => return BinderId::new(0),
+        };
+        binders.push(binder);
+        BinderId::new(binders.len() - 1)
+    }
+
+    /// A binder [`add_binder`](Self::add_binder) recorded.
+    pub fn binder(&self, id: BinderId) -> Option<&Binder> {
+        let binders = match (self.def, self.scope.function()) {
+            (Some(def), _) => &self.cx.program.def(def).binders,
+            (None, Some(f)) => &self.cx.program.function(f).binders,
+            (None, None) => return None,
+        };
+        binders.get(id.index())
     }
 }
 

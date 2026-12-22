@@ -126,7 +126,6 @@ impl Cx {
         self.enum_items.get(e.index()).copied().flatten()
     }
 
-    #[allow(dead_code)] // WP9 (functions.rs) reads it
     pub fn fn_item(&self, f: FnId) -> Option<AstRef> {
         self.fn_items.get(f.index()).copied()
     }
