@@ -259,6 +259,23 @@ fn a_member_through_a_generic_is_the_solvers() {
 }
 
 #[test]
+fn the_count_of_a_group_the_solver_sizes_is_the_solvers() {
+    // Review 2, finding 5: `1..4 x` leaves the count to the solver.
+    let src = format!(
+        "{RES}module M {{\n    .c: 1..4 x Res\n    .p: Pin\n    .q: Pin\n    if count(.c) > 2 {{ .p ~ .q }}\n}}\n"
+    );
+    assert_eq!(
+        one(&src).0,
+        "a join's condition must be known before the solve; `.c` is the solver's"
+    );
+    // A fixed count is the design's.
+    let fixed = format!(
+        "{RES}module M {{\n    .c: 3 x Res\n    .p: Pin\n    .q: Pin\n    if count(.c) > 2 {{ .p ~ .q }}\n}}\n"
+    );
+    assert_eq!(mine(&fragment(&fixed)), Vec::new());
+}
+
+#[test]
 fn an_outer_condition_around_a_join_is_checked() {
     let src = format!(
         "{LED}module M {{\n    .led: Led\n    .on: Bool\n    .r: Pin\n    .gnd: Pin\n    if .led.current > 1mA {{\n        if .on {{ .r ~ .gnd }}\n    }}\n}}\n"

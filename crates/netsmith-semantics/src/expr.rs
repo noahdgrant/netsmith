@@ -26,6 +26,7 @@ use crate::ir::{
     Base, CurveKind, MathFn, Place, Program, QTy, Step, Stmt, TExpr, TExprKind, Ty, Value,
 };
 use crate::paths;
+use crate::relations;
 use crate::source::At;
 use crate::units;
 use crate::{aggregates, functions, questions, text};
@@ -476,7 +477,7 @@ fn binary(
             }
         },
         BinaryOp::Eq | BinaryOp::Ne => {
-            if !equal(lw, &a.ty, &b.ty, at) {
+            if !equal(lw, &a, &b, at) {
                 return TExpr::error(at);
             }
             Ty::Bool
@@ -501,10 +502,25 @@ fn binary(
     mk(kind, ty, at)
 }
 
-/// Whether `a == b` may be asked: one type (one quantity, one enum).
-fn equal(lw: &mut Lower<'_>, a: &Ty, b: &Ty, at: At) -> bool {
-    match (a, b) {
+/// Whether `a == b` may be asked: two values of one type (one quantity, one enum; 04 4.2.4),
+/// or a line's `.pin` and a pin of its part, compared like a variant (10 4.4.2).
+fn equal(lw: &mut Lower<'_>, a: &TExpr, b: &TExpr, at: At) -> bool {
+    let (ta, tb) = (&a.ty, &b.ty);
+    match (ta, tb) {
         (Ty::Error, _) | (_, Ty::Error) => true,
+        (Ty::PartPin(p), Ty::PartPin(q)) if p == q => true,
+        (Ty::PartPin(_), Ty::Pin) | (Ty::Pin, Ty::PartPin(_)) => true,
+        (x, y) if !x.holds_values() || !y.holds_values() => {
+            let side = if x.holds_values() { b } else { a };
+            let (written, holds) = (snippet(lw, side.at), words(lw, &side.ty));
+            report(
+                lw,
+                relations::NOT_A_VALUE,
+                side.at,
+                format!("`{written}` is {holds}, not a value; `==` compares values"),
+            );
+            false
+        }
         (Ty::Quantity(x), Ty::Quantity(y)) => match units::compare(*x, *y) {
             Ok(()) => true,
             Err(r) => {
@@ -512,9 +528,9 @@ fn equal(lw: &mut Lower<'_>, a: &Ty, b: &Ty, at: At) -> bool {
                 false
             }
         },
-        _ if unify(a, b).is_some() => true,
+        _ if unify(ta, tb).is_some() => true,
         _ => {
-            let (wa, wb) = (words(lw, a), words(lw, b));
+            let (wa, wb) = (words(lw, ta), words(lw, tb));
             report(lw, COMPARE, at, format!("cannot compare {wa} and {wb}"));
             false
         }
@@ -568,6 +584,8 @@ fn within(lw: &mut Lower<'_>, a: &Ty, b: &Ty, at: At) -> bool {
             }
         },
         (Ty::Enum(e), Ty::EnumSet(f) | Ty::Enum(f)) => e == f,
+        // A line's `.pin` in a set of pins, like a variant in a set (10 4.4.2).
+        (Ty::PartPin(_), Ty::Set(elem)) if elem.is_pin() => true,
         (x, Ty::Set(elem)) => unify(x, elem).is_some(),
         _ => false,
     };

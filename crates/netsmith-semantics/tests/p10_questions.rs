@@ -415,6 +415,38 @@ fn connected_of_a_part() {
     );
 }
 
+/// A part whose `.s1` offers `.tx` on `.pa5` and `.pa6` (10 4.4).
+const LINES: &str = "
+interface Ser {
+    .tx: Pin output
+    .rx: Pin input
+}
+part Z {
+    pins {
+        .pa5 bidirectional \"PA5\" \"11\"
+        .pa6 bidirectional \"PA6\" \"12\"
+        .pa7 bidirectional \"PA7\" \"13\"
+    }
+    offer .s1: Ser {
+        .tx on .pa5, .pa6
+        .rx on .pa7
+    }
+}
+";
+
+#[test]
+fn a_line_s_pin_is_compared_like_a_variant() {
+    // 10 4.4.2: `.pin == .u.pb6` and `.pin in {.u.pa2, .u.pb6}`.
+    for check in [
+        "check .u.s1.tx.pin == .u.pa5 else error \"x\"",
+        "check .u.s1.tx.pin != .u.pa6 else error \"x\"",
+        "check .u.s1.tx.pin in {.u.pa5, .u.pa6} else error \"x\"",
+    ] {
+        let checked = fragment(&format!("{LINES}module M {{\n    .u: Z\n    {check}\n}}\n"));
+        assert!(checked.diagnostics.is_empty(), "{check}: {}", checked.render());
+    }
+}
+
 #[test]
 fn its_rules_are_quiet_on_the_proof() {
     let checked = check_proof();

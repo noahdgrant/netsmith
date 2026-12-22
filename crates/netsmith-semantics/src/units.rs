@@ -227,6 +227,7 @@ pub const RULES: &[&str] = &[
     crate::consts::RULE_TOLERANCE_DIMENSION,
     crate::consts::RULE_TOLERANCE_OPEN_END,
     crate::consts::RULE_DIVISOR_ZERO,
+    crate::consts::RULE_OPEN_END,
 ];
 
 /// The named value types of page 01, with their dimensions. `Temperature` and

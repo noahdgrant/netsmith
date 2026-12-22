@@ -149,25 +149,44 @@ pub(crate) fn run(cx: &mut Cx) {
     }
 }
 
+/// Two checks of one name on an instance: two in the definition, or one of its own and one
+/// of a generic it provides, whose checks its instances have too (`accept .p.margin` would
+/// name two).
 fn unique(cx: &mut Cx, def: DefId) {
-    let d = cx.program.def(def);
-    let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+    let program = &cx.program;
+    let d = program.def(def);
+    // Each name, with the line of its check and the generic it is from.
+    let mut seen: BTreeMap<&str, (usize, Option<&str>)> = BTreeMap::new();
+    for g in provided(program, def).into_iter().skip(1) {
+        let generic = program.def(g);
+        for c in &generic.checks {
+            if let (Some(name), Some(name_at)) = (&c.name, c.name_at) {
+                seen.entry(name).or_insert((
+                    diag::line_of(&cx.sources, name_at),
+                    Some(generic.name.as_str()),
+                ));
+            }
+        }
+    }
     let mut found = Vec::new();
     for c in &d.checks {
         let (Some(name), Some(name_at)) = (&c.name, c.name_at) else {
             continue;
         };
         match seen.get(name.as_str()) {
-            Some(&line) => found.push(Diagnostic::error(
-                DUPLICATE,
-                name_at,
-                format!(
-                    "the {} already has a check named `{name}` (line {line})",
-                    d.kind.word()
-                ),
-            )),
+            Some(&(line, from)) => {
+                let from = from.map(|g| format!(", from {g}")).unwrap_or_default();
+                found.push(Diagnostic::error(
+                    DUPLICATE,
+                    name_at,
+                    format!(
+                        "the {} already has a check named `{name}`{from} (line {line})",
+                        d.kind.word()
+                    ),
+                ));
+            }
             None => {
-                seen.insert(name, diag::line_of(&cx.sources, name_at));
+                seen.insert(name, (diag::line_of(&cx.sources, name_at), None));
             }
         }
     }
@@ -200,8 +219,8 @@ fn instance_def(program: &Program, def: DefId, ty: &Ty) -> Option<DefId> {
     }
 }
 
-/// The checks an instance of `def` has: its own, then those of every generic it provides.
-fn checks_of(program: &Program, def: DefId) -> Vec<&CheckDecl> {
+/// `def`, then every generic it provides, at any depth.
+fn provided(program: &Program, def: DefId) -> Vec<DefId> {
     let mut seen = vec![def];
     let mut next = 0;
     while next < seen.len() {
@@ -212,7 +231,13 @@ fn checks_of(program: &Program, def: DefId) -> Vec<&CheckDecl> {
         }
         next += 1;
     }
-    seen.iter()
+    seen
+}
+
+/// The checks an instance of `def` has: its own, then those of every generic it provides.
+fn checks_of(program: &Program, def: DefId) -> Vec<&CheckDecl> {
+    provided(program, def)
+        .iter()
         .flat_map(|d| program.def(*d).checks.iter())
         .collect()
 }

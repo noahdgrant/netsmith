@@ -10,6 +10,8 @@
 //! (`` `.p` is a Pin, which has no checks to accept ``), and the tail of "has no check named"
 //! when no name is near (`it has `a`, `b``, `it has no named check`). A brace's path is
 //! quoted as written (`` `.supply.volatge` is not a member; did you mean `.supply.voltage`? ``).
+//! A provider's check named as one of its generic's names the generic (`` the part already
+//! has a check named `margin`, from G (line 3) ``).
 
 use netsmith_semantics::diag::Severity;
 use netsmith_semantics::ir::{Stmt, TemplatePiece, Ty};
@@ -168,6 +170,19 @@ fn two_checks_with_one_name() {
         one(&src),
         (
             "the part already has a check named `margin` (line 12)".to_string(),
+            "09-duplicate-name"
+        )
+    );
+}
+
+#[test]
+fn a_check_named_as_one_of_the_generic_the_part_provides() {
+    // Review 2, finding 17: an instance of P has both checks, so `accept .p.margin` names two.
+    let src = "generic G {\n    .f: Frequency\n    check margin: .f <= 1Hz else warning \"x\"\n}\npart P provides G {\n    .a: Pin passive\n    check margin: .f <= 2Hz else warning \"y\"\n}\n";
+    assert_eq!(
+        one(src),
+        (
+            "the part already has a check named `margin`, from G (line 3)".to_string(),
             "09-duplicate-name"
         )
     );

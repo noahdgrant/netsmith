@@ -11,6 +11,7 @@
 //! - a support section outside a part;
 //! - a support section that is not at the top of its part's body (review finding 1);
 //! - a system holding what is not a board;
+//! - a system joining two ports of one board (06 4.7.2);
 //! - two processes on one board;
 //! - `provides` naming a part or a module (the row gives an interface's wording only);
 //! - an interface providing a generic with pins;
@@ -312,6 +313,42 @@ fn a_system_chaining_inside_a_board() {
         "{}",
         checked.render()
     );
+}
+
+#[test]
+fn a_system_joining_two_boards_whole_reaches_what_each_pair_reaches() {
+    // 4.7.2: `.a ~ .b` pairs `.a.p` with `.b.p`, which `.a.p ~ .b.p` written out may not join.
+    let (message, rule) = one("board A {\n    .p: Pin\n}\nsystem S {\n    .a: A\n    .b: A\n    .a ~ .b\n}\n");
+    assert_eq!(
+        (message.as_str(), rule),
+        (
+            "a system joins a board's ports and its connectors' mating; `.a.p` is inside the board",
+            "06-system-reach"
+        )
+    );
+    // Two boards whose members are all ports pair ports only.
+    none(&format!(
+        "{RAIL}board A {{\n    .out: Rail\n}}\nsystem S {{\n    .a: A\n    .b: A\n    .a ~ .b\n}}\n"
+    ));
+}
+
+#[test]
+fn a_system_joining_two_ports_of_one_board() {
+    // 4.7.2: a system joins ports on two boards; one board's nets are its own.
+    let (message, rule) = one(&format!(
+        "{RAIL}board A {{\n    .out: Rail\n    .o2: Rail\n}}\nsystem S {{\n    .a: A\n    .a.out ~ .a.o2\n}}\n"
+    ));
+    assert_eq!(
+        (message.as_str(), rule),
+        (
+            "a system joins ports on two boards; `.a.out` and `.a.o2` are both on `.a`",
+            "06-system-reach"
+        )
+    );
+    // Two boards of one group are two boards.
+    none(&format!(
+        "{RAIL}board A {{\n    .out: Rail\n}}\nsystem S {{\n    .a: 2 x A\n    .a[0].out ~ .a[1].out\n}}\n"
+    ));
 }
 
 #[test]

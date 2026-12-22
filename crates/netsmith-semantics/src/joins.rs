@@ -9,11 +9,12 @@
 //!   to the member of its name on the right, as one `~` each would, after the map's pairs and
 //!   less `except`. The join is strict: a port with no partner is an error, which names the
 //!   ports left over on both sides and suggests a map pair for a near name.
-//! - Values do not join (4.3.4). A group joins a group of the same type, as one pair.
+//! - Values do not join (4.3.4). A group joins a group of the same type, as one pair; two
+//!   counts the design fixes must be one (12 4.3.2).
 //!
 //! Awaiting the owner's review (no table row gives these messages): a value joined, a group
-//! joined to what is not a group of its type, and a map or `except` naming a member deeper
-//! than one level.
+//! joined to what is not a group of its type, two groups of different counts joined, and a
+//! map or `except` naming a member deeper than one level.
 
 use netsmith_syntax::ast::{self, ExprKind, PathSegment};
 
@@ -22,7 +23,7 @@ use crate::diag::Diagnostic;
 use crate::display;
 use crate::expr;
 use crate::ids::{DefId, MemberId};
-use crate::ir::{DefKind, Join, Origin, Place, Program, Step, Stmt, TExprKind, Ty};
+use crate::ir::{Count, DefKind, Join, Origin, Place, Program, Step, Stmt, TExprKind, Ty};
 use crate::paths;
 use crate::source::At;
 use crate::suggest::did_you_mean;
@@ -191,7 +192,12 @@ fn pair(
     let rs = shape(program, lw.def, &r.ty);
     match (&ls, &rs) {
         (Shape::Error, _) | (_, Shape::Error) => false,
-        (Shape::Pin, Shape::Pin) | (Shape::PinGroup, Shape::PinGroup) => {
+        (Shape::Pin, Shape::Pin) => {
+            pairs.push((l.clone(), r.clone()));
+            false
+        }
+        (Shape::PinGroup, Shape::PinGroup) => {
+            counts(lw, at, (l, lname), (r, rname));
             pairs.push((l.clone(), r.clone()));
             false
         }
@@ -229,6 +235,7 @@ fn pair(
             false
         }
         (Shape::Group(a), Shape::Group(b)) if a == b => {
+            counts(lw, at, (l, lname), (r, rname));
             pairs.push((l.clone(), r.clone()));
             false
         }
@@ -245,6 +252,34 @@ fn pair(
             false
         }
     }
+}
+
+/// Two groups join member `[i]` to member `[i]` (12 4.3.2), and the join is strict (05
+/// 4.3.3): two counts the design fixes must be one. A count the solver picks or a member
+/// gives is known only later.
+fn counts(lw: &mut Lower<'_>, at: At, (l, lname): Written<'_>, (r, rname): Written<'_>) {
+    let fixed = |ty: &Ty| match ty {
+        Ty::Group {
+            count: Count::Fixed(n),
+            ..
+        } => Some(*n),
+        _ => None,
+    };
+    let (Some(a), Some(b)) = (fixed(&l.ty), fixed(&r.ty)) else {
+        return;
+    };
+    if a == b {
+        return;
+    }
+    let (long, short) = if a > b { (lname, b) } else { (rname, a) };
+    let left_over: Vec<String> = (short..a.max(b))
+        .map(|i| format!("`{long}[{i}]`"))
+        .collect();
+    let message = format!(
+        "`{lname}` is a group of {a} and `{rname}` a group of {b}; a join pairs `[i]` with `[i]`, so these have no partner: {}",
+        left_over.join(", ")
+    );
+    lw.cx.report(Diagnostic::error(NO_PARTNER, at, message));
 }
 
 /// `` `.supply` is a Rail and `.r1.a` is a pin: name the Rail's pin, `.supply.pos` ``

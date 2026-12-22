@@ -10,7 +10,7 @@ use netsmith_syntax::ast::{
     Type, TypeKind,
 };
 
-use crate::common::{proof, spec_dir};
+use crate::common::{fragment, proof, spec_dir};
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
@@ -106,6 +106,47 @@ fn the_low_end_is_above_the_high_end() {
             "the low end of the range is above the high end: 3V..1V".to_string(),
             consts::RULE_LOW_ABOVE_HIGH
         )
+    );
+}
+
+#[test]
+fn a_tolerance_below_zero_can_put_the_low_end_above_the_high_end() {
+    // Review 2, finding 15: `x +/- t` is `x - t .. x + t` (01 2).
+    assert_eq!(
+        refused("1V +/- -1V"),
+        (
+            "the low end of the range is above the high end: 2V..0V".to_string(),
+            consts::RULE_LOW_ABOVE_HIGH
+        )
+    );
+    assert_eq!(refused("5V +/- -10%").1, consts::RULE_LOW_ABOVE_HIGH);
+    // A tolerance below zero on a wide enough range narrows it.
+    let v = named("Voltage");
+    assert_range("(1V..5V) +/- -1V", Some(2.0), Some(4.0), v);
+    // A tolerance in a Number moves each end by its own size, so a negative value widens too.
+    assert_range("-5V +/- 10%", Some(-5.5), Some(-4.5), v);
+    assert_range("(-1V..2V) +/- 10%", Some(-1.1), Some(2.2), v);
+}
+
+#[test]
+fn a_curve_point_with_an_open_end() {
+    // Review 2, finding 16: a point is a number (01 4.2 rule 4).
+    let checked = fragment(
+        "module M {\n    .m: Voltage over Temperature\n    .m &= steps { (70degC..): 5.5V }\n}\n",
+    );
+    let found: Vec<(String, &str)> = checked
+        .diagnostics
+        .iter()
+        .map(|d| (d.message.clone(), d.rule))
+        .collect();
+    assert_eq!(
+        found,
+        vec![(
+            "a curve's point is a number, and `(70degC..)` has no high end".to_string(),
+            consts::RULE_OPEN_END
+        )],
+        "{}",
+        checked.render()
     );
 }
 

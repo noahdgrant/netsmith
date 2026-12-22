@@ -9,7 +9,7 @@ use crate::diag::Diagnostic;
 use crate::display;
 use crate::ids::{DefId, MemberId};
 use crate::ir::walk::{self, Visitor};
-use crate::ir::{Base, DefKind, Link, Origin, Place, Program, Step, Stmt, Ty};
+use crate::ir::{Base, DefKind, Join, Link, Origin, Place, Program, Step, Stmt, TExprKind, Ty};
 use crate::kinds::head;
 use crate::source::{At, Sources};
 
@@ -32,15 +32,15 @@ pub(crate) fn run(cx: &mut Cx) {
         };
         walk::def(d, &mut w);
     }
-    for (at, written) in found {
-        cx.report(Diagnostic::error(
-            SYSTEM_REACH,
-            at,
-            format!(
-                "a system joins a board's ports and its connectors' mating; `{written}` is inside the board"
-            ),
-        ));
+    for (at, message) in found {
+        cx.report(Diagnostic::error(SYSTEM_REACH, at, message));
     }
+}
+
+fn inside_message(written: &str) -> String {
+    format!(
+        "a system joins a board's ports and its connectors' mating; `{written}` is inside the board"
+    )
 }
 
 struct Walk<'a> {
@@ -49,17 +49,14 @@ struct Walk<'a> {
     def: DefId,
     /// The declarations around the statement walked.
     prefix: Vec<Step>,
-    /// Each place inside a board, with its path as written through the step inside.
+    /// Each join or chain that reaches what a system may not, with its message.
     found: &'a mut Vec<(At, String)>,
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
     fn stmt(&mut self, s: &'a Stmt) {
         match s {
-            Stmt::Join(j) => {
-                self.place(&j.left);
-                self.place(&j.right);
-            }
+            Stmt::Join(j) => self.join(j),
             Stmt::Chain(c) => {
                 for link in &c.links {
                     match link {
@@ -82,18 +79,67 @@ impl<'a> Visitor<'a> for Walk<'_> {
 }
 
 impl Walk<'_> {
-    fn place(&mut self, place: &Place) {
-        // The steps from the system's block.
+    /// The steps of a place from the system's block, and how many of them are the
+    /// declarations' around it: `None` for a place from a binder or a value.
+    fn steps_of(&self, place: &Place) -> Option<(Vec<Step>, usize)> {
         let base = match place.base {
             Base::Block => self.prefix.len(),
-            Base::Outer(n) => match self.prefix.len().checked_sub(usize::from(n)) {
-                Some(b) => b,
-                None => return,
-            },
-            Base::Binder(_) | Base::Value(_) => return,
+            Base::Outer(n) => self.prefix.len().checked_sub(usize::from(n))?,
+            Base::Binder(_) | Base::Value(_) => return None,
         };
         let mut steps = self.prefix[..base].to_vec();
         steps.extend(place.steps.iter().cloned());
+        Some((steps, base))
+    }
+
+    /// A join: each side, then the pins a by-name join pairs (4.7.2: `.a ~ .b` of two boards
+    /// pairs their members, and each pair is held to what `~` of it would be), then whether
+    /// the sides are on two boards.
+    fn join(&mut self, j: &Join) {
+        let before = self.found.len();
+        self.place(&j.left);
+        self.place(&j.right);
+        if self.found.len() > before {
+            return;
+        }
+        for (l, r) in &j.pairs {
+            for side in [l, r] {
+                let Some((steps, _)) = self.steps_of(side) else {
+                    continue;
+                };
+                if let Some(k) = inside(self.program, &steps) {
+                    let written = display::steps_text(self.program, &steps[..=k]);
+                    self.found.push((j.at, inside_message(&written)));
+                    return;
+                }
+            }
+        }
+        let (Some((l, _)), Some((r, _))) = (self.steps_of(&j.left), self.steps_of(&j.right)) else {
+            return;
+        };
+        let (Some(lb), Some(rb)) = (board_steps(self.program, &l), board_steps(self.program, &r))
+        else {
+            return;
+        };
+        if same_steps(&l[..lb], &r[..rb]) {
+            let board = display::steps_text(self.program, &l[..lb]);
+            let (lw, rw) = (
+                self.sources.snippet(j.left.at).trim().to_string(),
+                self.sources.snippet(j.right.at).trim().to_string(),
+            );
+            self.found.push((
+                j.at,
+                format!(
+                    "a system joins ports on two boards; `{lw}` and `{rw}` are both on `{board}`"
+                ),
+            ));
+        }
+    }
+
+    fn place(&mut self, place: &Place) {
+        let Some((steps, base)) = self.steps_of(place) else {
+            return;
+        };
         let Some(k) = inside(self.program, &steps) else {
             return;
         };
@@ -108,8 +154,35 @@ impl Walk<'_> {
             // The step inside is the declaration's: the whole path from the system.
             None => display::steps_text(self.program, &steps[..=k]),
         };
-        self.found.push((place.at, written));
+        self.found.push((place.at, inside_message(&written)));
     }
+}
+
+/// How many steps of a place from the system's block name its board: the board member and
+/// the index into a group of boards. `None` when the place is not on a board.
+fn board_steps(program: &Program, steps: &[Step]) -> Option<usize> {
+    let Some(Step::Member(sys, m)) = steps.first() else {
+        return None;
+    };
+    let board = head(&program.member(*sys, *m).ty)?;
+    if program.def(board).kind != DefKind::Board {
+        return None;
+    }
+    Some(match steps.get(1) {
+        Some(Step::Index(_)) => 2,
+        _ => 1,
+    })
+}
+
+/// Whether two runs of steps name one place: an index by what it is, wherever it is written.
+fn same_steps(a: &[Step], b: &[Step]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| match (x, y) {
+            (Step::Index(x), Step::Index(y)) => {
+                matches!(x.kind, TExprKind::Const(_)) && x.kind == y.kind
+            }
+            _ => x == y,
+        })
 }
 
 /// The step of a place from the system's block that is inside a board and is not a port or

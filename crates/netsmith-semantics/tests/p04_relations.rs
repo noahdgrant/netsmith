@@ -93,6 +93,27 @@ fn defaults_in_arms_that_exclude_each_other_are_one() {
 }
 
 #[test]
+fn a_default_in_a_for_is_on_each_member_of_the_set() {
+    // Review 2, finding 11: the group's block and the `for` both default `.c[i].resistance`.
+    let src = "part Res {\n    .resistance: Resistance\n}\nmodule M {\n    .c: 2 x Res { .resistance ?= 1kohm }\n    for x in .c { x.resistance ?= 2kohm }\n}\n";
+    assert_eq!(
+        one(src),
+        (
+            ".c.resistance has two defaults, at line 5 and line 6; keep one, and state the other with &=".into(),
+            "04-two-defaults"
+        )
+    );
+    // Over a set of members, each is defaulted.
+    let set = "part Res {\n    .resistance: Resistance\n}\nmodule M {\n    .r1: Res\n    .r2: Res\n    .r2.resistance ?= 1kohm\n    for x in {.r1, .r2} { x.resistance ?= 2kohm }\n}\n";
+    assert_eq!(
+        one(set).0,
+        ".r2.resistance has two defaults, at line 7 and line 8; keep one, and state the other with &="
+    );
+    // One default in a `for` is one per member.
+    clean("part Res {\n    .resistance: Resistance\n}\nmodule M {\n    .c: 2 x Res\n    for x in .c { x.resistance ?= 2kohm }\n}\n");
+}
+
+#[test]
 fn two_defaults_of_one_value_are_one() {
     clean(&format!(
         "{RAIL}module M {{\n    .supply: Rail\n    .supply.voltage ?= 5V\n    .supply.voltage ?= 5V\n}}\n"
@@ -191,6 +212,19 @@ fn a_read_through_an_optional_member_names_it() {
 fn if_given_else_and_a_check_handle_an_optional_member() {
     clean(&coil(
         "    if given(.max_dcr) {\n        .dcr <= .max_dcr\n    }\n    .dcr <= (.max_dcr else 50mohm)\n    if .on and given(.max_dcr) {\n        .dcr <= .max_dcr\n    }\n",
+    ));
+}
+
+#[test]
+fn an_optional_member_read_bare_in_an_if_s_condition() {
+    // Review 2, finding 19: the condition decides which relations hold.
+    assert_eq!(
+        one(&coil("    if .max_dcr > 1ohm {\n        .dcr <= 2ohm\n    }\n")).1,
+        "04-optional-read-bare"
+    );
+    // `given` first, then the read.
+    clean(&coil(
+        "    if given(.max_dcr) and .max_dcr > 1ohm {\n        .dcr <= 2ohm\n    }\n    if given(.max_dcr) {\n        if .max_dcr > 1ohm {\n            .dcr <= 2ohm\n        }\n    }\n",
     ));
 }
 

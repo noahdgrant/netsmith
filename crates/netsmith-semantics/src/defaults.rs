@@ -6,14 +6,15 @@
 //! - Two defaults that give the same value (the same constant, or the same text) are one.
 //! - Two defaults in arms of one `if` or `match` that exclude each other are never both
 //!   stated.
-//! - Defaults across definitions, at depth or across joins, are elaboration's (04 4.4.3);
-//!   one inside a `for` is per element, and is not compared here.
+//! - A default inside a `for` is on each element of the set: over a group or a set of the
+//!   definition's members, it is on those members, as the group's block would state it.
+//! - Defaults across definitions, at depth or across joins, are elaboration's (04 4.4.3).
 
 use crate::check::Cx;
 use crate::diag::{self, Diagnostic};
 use crate::ids::{BinderId, DefId, EnumId, MemberId};
 use crate::ir::walk::{self, Visitor};
-use crate::ir::{Arm, Base, Program, RelOp, Relation, Step, Stmt, TExpr, TExprKind};
+use crate::ir::{Arm, Base, Place, Program, RelOp, Relation, Step, Stmt, TExpr, TExprKind};
 
 /// `.supply.voltage ?= 5V` twice in one definition.
 pub const TWO_DEFAULTS: &str = "04-two-defaults";
@@ -41,6 +42,7 @@ pub(crate) fn run(cx: &mut Cx) {
         let mut c = Collect {
             def: DefId::new(i),
             prefix: Vec::new(),
+            binders: Vec::new(),
             arms: Vec::new(),
             out: Vec::new(),
         };
@@ -77,6 +79,8 @@ pub(crate) fn run(cx: &mut Cx) {
 struct Collect<'a> {
     def: DefId,
     prefix: Vec<Key>,
+    /// Each `for` around the statement, with the members its elements are.
+    binders: Vec<(BinderId, Vec<Vec<Key>>)>,
     arms: Vec<Arm>,
     out: Vec<DefaultAt<'a>>,
 }
@@ -90,25 +94,13 @@ impl<'a> Visitor<'a> for Collect<'a> {
         let TExprKind::Place(p) = &r.left.kind else {
             return;
         };
-        let base = match p.base {
-            Base::Block => Some(self.prefix.len()),
-            Base::Outer(n) => self.prefix.len().checked_sub(n as usize),
-            Base::Binder(_) | Base::Value(_) => None,
-        };
-        let Some(base) = base else { return };
-        let mut key = self.prefix[..base].to_vec();
-        for step in &p.steps {
-            match step {
-                Step::Member(d, m) => key.push(Key::Member(*d, *m)),
-                Step::Field(e, i) => key.push(Key::Field(*e, *i)),
-                Step::Index(_) => {}
-            }
+        for key in self.keys(p) {
+            self.out.push(DefaultAt {
+                key,
+                arms: self.arms.clone(),
+                rel: r,
+            });
         }
-        self.out.push(DefaultAt {
-            key,
-            arms: self.arms.clone(),
-            rel: r,
-        });
     }
 
     fn enter_decl(&mut self, member: MemberId) {
@@ -127,9 +119,62 @@ impl<'a> Visitor<'a> for Collect<'a> {
         self.arms.pop();
     }
 
-    /// Skipped on purpose: a default inside a `for` is per element (see the module's doc).
-    fn enter_for(&mut self, _: BinderId, _: &'a TExpr) -> bool {
-        false
+    /// A `for` over the definition's members: its defaults are on them. Over anything else
+    /// (a question's answer), its defaults are on no member this pass knows.
+    fn enter_for(&mut self, binder: BinderId, set: &'a TExpr) -> bool {
+        let places: Vec<&Place> = match &set.kind {
+            TExprKind::Place(p) => vec![p],
+            TExprKind::Set(items) => items
+                .iter()
+                .filter_map(|e| match &e.kind {
+                    TExprKind::Place(p) => Some(p),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let keys = places.into_iter().flat_map(|p| self.keys(p)).collect();
+        self.binders.push((binder, keys));
+        true
+    }
+
+    fn leave_for(&mut self, _: BinderId) {
+        self.binders.pop();
+    }
+}
+
+impl Collect<'_> {
+    /// The members a place is, from the definition's block: one, or one for each element a
+    /// `for`'s binder may be; none when its base is a value or an unknown binder.
+    fn keys(&self, p: &Place) -> Vec<Vec<Key>> {
+        let starts: Vec<Vec<Key>> = match p.base {
+            Base::Block => vec![self.prefix.clone()],
+            Base::Outer(n) => match self.prefix.len().checked_sub(n as usize) {
+                Some(base) => vec![self.prefix[..base].to_vec()],
+                None => Vec::new(),
+            },
+            Base::Binder(b) => self
+                .binders
+                .iter()
+                .rev()
+                .find(|(id, _)| *id == b)
+                .map(|(_, keys)| keys.clone())
+                .unwrap_or_default(),
+            Base::Value(_) => Vec::new(),
+        };
+        starts
+            .into_iter()
+            .map(|mut key| {
+                for step in &p.steps {
+                    match step {
+                        Step::Member(d, m) => key.push(Key::Member(*d, *m)),
+                        Step::Field(e, i) => key.push(Key::Field(*e, *i)),
+                        Step::Index(_) => {}
+                    }
+                }
+                key
+            })
+            .collect()
     }
 }
 

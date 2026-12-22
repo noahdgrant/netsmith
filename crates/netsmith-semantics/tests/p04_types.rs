@@ -4,7 +4,8 @@
 //!
 //! Awaiting the owner's review (no table row gives these messages):
 //! - a narrowing, default or equation whose left side is not one member (`04-left-member`);
-//! - a relation on what is not a value, such as a part (`04-not-a-value`);
+//! - a relation on what is not a value, such as a part (`04-not-a-value`), and `==` in an
+//!   expression between what are not values;
 //! - a bound on what is not a quantity (`04-bound-value`).
 
 use netsmith_semantics::Checked;
@@ -128,6 +129,30 @@ fn a_relation_on_a_part() {
             ".c is a Capacitor, not a value; a relation states values".into(),
             "04-not-a-value"
         )
+    );
+}
+
+#[test]
+fn an_equality_in_an_expression_compares_values_only() {
+    // 04 4.2.4 and 03 rule 3: `==` is between values, in a check as in a statement.
+    let src = with_capacitor(
+        "module M {\n    .p: Pin\n    .q: Pin\n    .c: Capacitor\n    .d: Capacitor\n    check .p == .q and .c == .d else error \"x\"\n}\n",
+    );
+    let checked = fragment(&src);
+    assert_eq!(
+        all(&checked),
+        vec![
+            (
+                "`.p` is a pin, not a value; `==` compares values".into(),
+                "04-not-a-value"
+            ),
+            (
+                "`.c` is a Capacitor, not a value; `==` compares values".into(),
+                "04-not-a-value"
+            ),
+        ],
+        "{}",
+        checked.render()
     );
 }
 

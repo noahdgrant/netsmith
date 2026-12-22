@@ -165,6 +165,8 @@ pub const RULE_TOLERANCE_DIMENSION: &str = "01-tolerance-dimension";
 pub const RULE_TOLERANCE_OPEN_END: &str = "01-tolerance-open-end";
 /// `1V / (0A..1A)`
 pub const RULE_DIVISOR_ZERO: &str = "01-divisor-zero";
+/// `steps { (70degC..): 5.5V }`: an open end where a number is required (01 4.2).
+pub const RULE_OPEN_END: &str = "01-open-end";
 
 /// A constant and its type: [`Ty::Quantity`], [`Ty::Bool`], [`Ty::Text`] or [`Ty::Curve`].
 #[derive(Debug, Clone, PartialEq)]
@@ -404,8 +406,21 @@ fn tolerance_of(span: Span, value: &Expr, tolerance: &Expr) -> Result<Option<Con
             ),
         );
     }
-    // The size of the tolerance: its widest end.
-    let m = t.low().abs().max(t.high().abs());
+    // The size of the tolerance: its high end, the widest (01 4.3). `x +/- t` is
+    // `x - t .. x + t`, so a size below zero can leave the low end above the high end.
+    let m = t.high();
+    let ends = |r: ConstRange, q: QTy| {
+        if r.low() > r.high() {
+            return fail(
+                RULE_LOW_ABOVE_HIGH,
+                format!(
+                    "the low end of the range is above the high end: {}",
+                    display::range(&r, q)
+                ),
+            );
+        }
+        Ok(Some(Const::quantity(r, q)))
+    };
     if qt.is_number() {
         if qx.is_point() {
             return fail(
@@ -416,8 +431,9 @@ fn tolerance_of(span: Span, value: &Expr, tolerance: &Expr) -> Result<Option<Con
                 ),
             );
         }
-        let factor = ConstRange::new(Some(1.0 - m), Some(1.0 + m));
-        return Ok(Some(Const::quantity(x.mul(&factor), qx)));
+        // `x * (1 - t) .. x * (1 + t)`, each end moved away from the other by its own size.
+        let r = ConstRange::from_ends(x.low() - x.low().abs() * m, x.high() + x.high().abs() * m);
+        return ends(r, qx);
     }
     // A point in `x` takes a difference; every other `x` its own dimension.
     if qt.dim != qx.dim {
@@ -431,8 +447,7 @@ fn tolerance_of(span: Span, value: &Expr, tolerance: &Expr) -> Result<Option<Con
             ),
         );
     }
-    let r = ConstRange::from_ends(x.low() - m, x.high() + m);
-    Ok(Some(Const::quantity(r, qx)))
+    ends(ConstRange::from_ends(x.low() - m, x.high() + m), qx)
 }
 
 fn curve(
@@ -444,6 +459,25 @@ fn curve(
     let mut constant = true;
     for p in points {
         let x = eval(&p.x)?;
+        // A point is where a step ends or a line bends: a number (01 4.2).
+        if let Some((r, q)) = x.as_ref().and_then(Const::as_quantity) {
+            let missing = match (r.lo, r.hi) {
+                (Some(_), Some(_)) => None,
+                (Some(_), None) => Some("high end"),
+                (None, Some(_)) => Some("low end"),
+                (None, None) => Some("ends"),
+            };
+            if let Some(missing) = missing {
+                let written = display::literal(&r, q);
+                return Err(ConstError {
+                    span: p.x.span,
+                    message: format!(
+                        "a curve's point is a number, and `({written})` has no {missing}"
+                    ),
+                    rule: RULE_OPEN_END,
+                });
+            }
+        }
         let y = eval(&p.y)?;
         let (Some(x), Some(y)) = (x, y) else {
             constant = false;

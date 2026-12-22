@@ -152,6 +152,21 @@ fn a_member_with_no_partner() {
 }
 
 #[test]
+fn two_groups_of_different_counts_joined() {
+    // 05 4.3.3 with 12 4.3.2: groups join `[i]` to `[i]`, and the join is strict.
+    assert_eq!(
+        one("module M {\n    .a: 4 x Pin\n    .b: 3 x Pin\n    .a ~ .b\n}\n"),
+        (
+            "`.a` is a group of 4 and `.b` a group of 3; a join pairs `[i]` with `[i]`, so these have no partner: `.a[3]`".into(),
+            "05-no-partner"
+        )
+    );
+    clean("module M {\n    .a: 3 x Pin\n    .b: 3 x Pin\n    .a ~ .b\n}\n");
+    // A count the solver picks is known only after the solve.
+    clean("module M {\n    .a: 1..4 x Pin\n    .b: 3 x Pin\n    .a ~ .b\n}\n");
+}
+
+#[test]
 fn a_map_and_except_pair_ports_of_different_kinds() {
     let src = format!(
         "{HEADERS}module M {{\n    .header: Header\n    .chip: Chip\n    .header ~ .chip {{ .gpio4 ~ .io4; .gpio5 ~ .io5 }} except {{ .vdd }}\n}}\n"

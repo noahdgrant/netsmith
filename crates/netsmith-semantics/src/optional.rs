@@ -6,9 +6,10 @@
 //! - **A bare read.** Every relation that reads an `optional` member says what happens when
 //!   it is not given: inside `if given(.x) { ... }` (or the `else` arm of `if not
 //!   given(.x)`), on the left of `.x else b`, or in a check. The same holds inside an
-//!   expression: `if given(.x) then .x else ...`, and an aggregate's filter. Only members
-//!   declared `optional` count; a question's answer that may be not given is read bare
-//!   (open question 7). A narrowing, a default or an equation whose target is `optional`
+//!   expression: `if given(.x) then .x else ...`, the right of `given(.x) and ...`, and an
+//!   aggregate's filter. A statement `if`'s or `match`'s condition reads as the relations
+//!   it decides do. Only members declared `optional` count; a question's answer that may be
+//!   not given is read bare (open question 7). A narrowing, a default or an equation whose target is `optional`
 //!   may read an `optional` value bare: the target is then not given (open question 6).
 //! - **`given` and `else`.** `given(.x)`, and `.x else b` with a member on the left, need an
 //!   `.x` that may be not given: one declared `optional` (or reached through one), or a
@@ -201,8 +202,17 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 self.givens(&r.left);
                 self.givens(&r.right);
             }
-            Stmt::If { cond, .. } => self.givens(cond),
-            Stmt::Match { scrutinee, .. } => self.givens(scrutinee),
+            // A condition decides which relations hold, so it reads as they do (04 4.5.2).
+            Stmt::If { cond, .. } => {
+                let g = self.guards.last().cloned().unwrap_or_default();
+                self.reads(cond, &g, &mut Vec::new());
+                self.givens(cond);
+            }
+            Stmt::Match { scrutinee, .. } => {
+                let g = self.guards.last().cloned().unwrap_or_default();
+                self.reads(scrutinee, &g, &mut Vec::new());
+                self.givens(scrutinee);
+            }
             Stmt::For { set, .. } => self.givens(set),
             _ => {}
         }
@@ -253,6 +263,12 @@ impl Walk<'_> {
             }
             TExprKind::Given(_) => {}
             TExprKind::Else(_, b) => self.reads(b, g, seen),
+            // `given(.x) and .x > 1V`: the right is read only when the left is true, and
+            // after `or` only when it is false.
+            TExprKind::Bin(op @ (BinOp::And | BinOp::Or), a, b) => {
+                self.reads(a, g, seen);
+                self.reads(b, &with(&self.prefix, g, a, *op == BinOp::And), seen);
+            }
             TExprKind::If(c, a, b) => {
                 self.reads(c, g, seen);
                 self.reads(a, &with(&self.prefix, g, c, true), seen);

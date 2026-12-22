@@ -24,8 +24,8 @@ use crate::expr::{self, words};
 use crate::ids::{BranchId, DefId, MemberId, VariantId};
 use crate::ir::walk::{self, Visitor};
 use crate::ir::{
-    Base, Branch, Def, DefKind, Program, QArg, Question, RelOp, Step, Stmt, TExpr, TExprKind,
-    TemplatePiece, Ty,
+    Base, Branch, Count, Def, DefKind, Program, QArg, Question, RelOp, Step, Stmt, TExpr,
+    TExprKind, TemplatePiece, Ty,
 };
 use crate::source::At;
 
@@ -324,8 +324,24 @@ impl Walk<'_> {
                     QArg::Type(_) => None,
                 })
             }
+            // An aggregate over a group whose count the solver picks reads the pick (11 4.3.6).
+            TExprKind::Aggregate { set, .. } if self.solver_count(&set.ty) => Some(set.at),
             _ => children(e).into_iter().find_map(|c| self.solver_read(c)),
         }
+    }
+
+    /// Whether a group's count, or a count of a group inside it, is the solver's: a range,
+    /// or a member the solver gives.
+    fn solver_count(&self, ty: &Ty) -> bool {
+        let Ty::Group { elem, count } = ty else {
+            return false;
+        };
+        let picked = match count {
+            Count::Fixed(_) => false,
+            Count::Range { lo, hi } => *hi != Some(*lo),
+            Count::Member(p) => self.place(p).is_some(),
+        };
+        picked || self.solver_count(elem)
     }
 
     fn place(&self, p: &crate::ir::Place) -> Option<At> {
