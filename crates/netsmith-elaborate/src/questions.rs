@@ -352,9 +352,9 @@ struct Edge {
 /// Every pair of interface instances the board's joins that hold join whole: each pair of
 /// `Join::interfaces`, a group with a group member by member.
 fn interface_joins(cx: &mut Cx<'_>, oracle: &dyn Oracle) -> Vec<Edge> {
-    let stmts = tree::statements(cx);
+    let stmts = tree::listed(cx);
     let mut out = Vec::new();
-    for s in &stmts {
+    for s in stmts.iter() {
         let Stmt::Join(j) = s.stmt else { continue };
         if j.interfaces.is_empty() || !nets::active(cx, s) {
             continue;

@@ -362,3 +362,29 @@ board Unnamed {
     let (checked, done) = board_with(src, "Unnamed", &Choices::none());
     assert_eq!(relations(&checked, &done, ".", ".on =="), [".on true"]);
 }
+
+/// `ends` reads the board's statements once they are final, not a new list per question: a
+/// board that asks it three times builds as many lists as one that asks it once.
+#[test]
+fn ends_does_not_rebuild_the_statements() {
+    let asks = |n: usize| {
+        let mut src = String::from(
+            "import proof::bus::I2c\nimport src::parts::Zsense\n\nboard Asks {\n    .t: Zsense\n    .bus: I2c\n    .t.i2c ~ .bus\n",
+        );
+        for i in 0..n {
+            src.push_str(&format!(
+                "    .c{i}: Capacitance\n    .c{i} == sum(e in ends(.bus): e.capacitance else 10pF)\n"
+            ));
+        }
+        src.push_str("}\n");
+        let checked = crate::common::with(&src);
+        assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+        let unit = crate::common::def(&checked, "src::t", "Asks");
+        let mut e = netsmith_elaborate::Elaborator::new(&checked.program, &checked.sources, unit);
+        e.run(&Choices::none());
+        e.work().lists
+    };
+    let (one, three) = (asks(1), asks(3));
+    println!("statement lists: {one} for one question, {three} for three");
+    assert_eq!(one, three);
+}

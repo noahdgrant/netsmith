@@ -437,7 +437,7 @@ board Bus {
         );
         tree::build(&mut cx, oracle);
         while tree::decide(&mut cx, oracle) {}
-        let stmts = tree::statements(&cx);
+        let stmts = tree::statements(&mut cx);
         nets::build(&mut cx, &stmts, oracle);
         check(&mut cx, &stmts, oracle);
         cx.diagnostics.iter().map(|d| d.message.clone()).collect()

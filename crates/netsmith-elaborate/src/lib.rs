@@ -69,6 +69,9 @@ pub struct Work {
     pub statements: u64,
     /// Layouts computed (not those the cache gave).
     pub layouts: u64,
+    /// Lists of the board's statements built (`tree::statements`): one per round of the
+    /// driver's loop, and none per question.
+    pub lists: u64,
 }
 
 /// One unit's elaborations: it keeps the layouts of each `(definition, arguments)` and each

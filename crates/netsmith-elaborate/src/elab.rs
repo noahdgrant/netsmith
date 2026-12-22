@@ -10,6 +10,8 @@
 //!
 //! This file belongs to EP0.
 
+use std::rc::Rc;
+
 use netsmith_semantics::ids::{BranchId, DefId};
 use netsmith_semantics::ir::walk::Section;
 use netsmith_semantics::ir::{Arm, Program, Stmt};
@@ -40,6 +42,9 @@ pub(crate) struct Cx<'p> {
     pub read: ChoicesRead,
     pub layouts: Layouts,
     pub work: Work,
+    /// The statements of the final tree, kept by the driver once no arm changes, so a question
+    /// asked after it (`ends`) does not list them again.
+    pub statements: Option<Rc<Vec<Placed<'p>>>>,
     /// Whether `nets::build` has run: until then every pin is alone on a net of its own, and
     /// the questions that read the nets wait.
     pub nets_built: bool,
@@ -66,6 +71,7 @@ impl<'p> Cx<'p> {
             read: ChoicesRead::default(),
             layouts,
             work,
+            statements: None,
             nets_built: false,
         }
     }
@@ -133,6 +139,8 @@ pub(crate) fn run(cx: &mut Cx<'_>) {
         flow = flow::run(cx, &stmts);
     }
     cx.work.statements += stmts.len() as u64;
+    let stmts = Rc::new(stmts);
+    cx.statements = Some(stmts.clone());
     nets::build(cx, &stmts, &flow);
     system::build(cx, &stmts, &flow);
     pins::check(cx, &stmts, &flow);
@@ -168,8 +176,9 @@ pub(crate) fn statements_only(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
         rounds += 1;
         assert!(rounds < MAX_ROUNDS, "elaboration's tree hung");
     }
-    let stmts = tree::statements(cx);
+    let stmts = Rc::new(tree::statements(cx));
     cx.work.statements += stmts.len() as u64;
+    cx.statements = Some(stmts.clone());
     nets::build(cx, &stmts, oracle);
     relations::build(cx, &stmts, oracle);
     cases::build(cx, &stmts, oracle);
