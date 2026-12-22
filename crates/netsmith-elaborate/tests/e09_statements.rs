@@ -369,6 +369,21 @@ fn a_groups_order_covers_every_member() {
         "{}",
         orders[6]
     );
+    // Every member's column slots, each a column of the order (finding 15).
+    assert!(
+        orders[6].contains(") (.reg.output_cap[1..].mpn "),
+        "{}",
+        orders[6]
+    );
+    let (_, done) = crate::common::board("src::boards::buck", "BuckSupply", &Choices::none());
+    let order = &done.board.orders[6];
+    assert_eq!(order.columns.len(), order.insts.len());
+    for (k, row) in order.columns.iter().enumerate() {
+        for slot in row.iter().flatten() {
+            let class = done.board.class(done.board.slot(*slot).class);
+            assert_eq!(class.from_order.map(|o| o.index()), Some(6), "member {k}");
+        }
+    }
 }
 
 #[test]

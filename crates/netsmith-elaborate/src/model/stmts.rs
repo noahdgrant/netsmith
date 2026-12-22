@@ -201,8 +201,11 @@ pub struct IOrder {
     pub insts: Vec<InstId>,
     /// The definition whose order table it is.
     pub table_of: DefId,
-    /// The column slots, by the table's columns, of the first instance.
-    pub columns: Vec<SlotId>,
+    /// The column slots of each instance, `columns[k]` for `insts[k]`, each by the table's
+    /// columns (`None` where a column names no value of that instance). The row picked sets
+    /// every instance's cell of a column alike: a group's members are one row (02 rule 5),
+    /// and each column slot's class has `from_order` (open question 10).
+    pub columns: Vec<Vec<Option<SlotId>>>,
     pub rows: OrderRowsRef,
     /// The pins that exist only in some packages, with those packages (07 4.1.3).
     pub pin_packages: Vec<(PinId, BTreeSet<String>)>,

@@ -3,7 +3,7 @@
 //!
 //! - A part instance whose definition (or a generic it provides) has an `order` table has an
 //!   [`IOrder`]. The members of a group of parts are one row (02 rule 5), so a group has one
-//!   order for every member, explicit and tail, with the first member's column slots.
+//!   order for every member, explicit and tail, with every member's column slots.
 //! - `pin_packages` lists every pin of the order's instances whose row exists only in some
 //!   packages: the solver keeps a row whose package has them all joined (design 1.4).
 //!
@@ -37,12 +37,17 @@ pub(crate) fn build(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
         };
         let insts = members_of_group(cx, inst);
         done.extend(&insts);
-        let env = Env::at(inst);
-        let mut columns = Vec::new();
-        for c in &table.columns {
-            if let Resolved::Slot(s) = places::resolve(cx, oracle, &env, c) {
-                columns.push(s);
+        let mut columns = Vec::with_capacity(insts.len());
+        for &member in &insts {
+            let env = Env::at(member);
+            let mut row = Vec::with_capacity(table.columns.len());
+            for c in &table.columns {
+                row.push(match places::resolve(cx, oracle, &env, c) {
+                    Resolved::Slot(s) => Some(s),
+                    _ => None,
+                });
             }
+            columns.push(row);
         }
         let rows = match &table.rows {
             OrderRows::Inline(_) => OrderRowsRef::Inline,

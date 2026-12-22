@@ -431,9 +431,20 @@ impl Printer<'_> {
                 OrderRowsRef::Inline => "inline".to_string(),
                 OrderRowsRef::Catalog(f) => format!("(catalog {f:?})"),
             };
-            let cols: Vec<String> = o.columns.iter().map(|c| self.slot(*c)).collect();
+            // Each instance's column slots, in the order of `insts`.
+            let cols: Vec<String> = o
+                .columns
+                .iter()
+                .map(|row| {
+                    let row: Vec<String> = row
+                        .iter()
+                        .map(|c| c.map_or("-".to_string(), |c| self.slot(c)))
+                        .collect();
+                    format!("({})", row.join(" "))
+                })
+                .collect();
             let mut s = format!(
-                "(order ({}) {} {rows} ({})",
+                "(order ({}) {} {rows} {}",
                 insts.join(" "),
                 self.def_name(o.table_of),
                 cols.join(" ")

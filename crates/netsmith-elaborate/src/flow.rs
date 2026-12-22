@@ -545,7 +545,12 @@ pub(crate) fn record(cx: &mut Cx<'_>, flow: &Flow) {
             .board
             .orders
             .iter()
-            .position(|o| o.columns.iter().any(|s| class.slots.contains(s)))
+            .position(|o| {
+                o.columns
+                    .iter()
+                    .flatten()
+                    .any(|s| s.is_some_and(|s| class.slots.contains(&s)))
+            })
             .map(OrderId::new);
         let named = class.slots.iter().any(|s| builtin(program, &cx.board, *s));
         if !named {
