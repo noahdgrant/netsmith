@@ -114,7 +114,7 @@ part Bg95 {
 5. **Each variant states every field once,** as a constant. A field with no value in some variant is an error that names the variant. A variant may not narrow anything but its enum's fields.
 6. **A field read on a member that may be several variants** is the range that covers their values (page 01). Once the member is one variant, it is that variant's value.
 7. **A catalog column of an enum type** holds the variant's name, `X7R`, with no enum before it (page 08).
-8. **The solver may choose a variant** only where a catalog column gives it. A member that nothing narrows and no catalog fills stays every variant. A check that needs it to be one is not evaluated.
+8. **The solver may choose a variant** only where a catalog column gives it. A member that nothing narrows and no catalog fills, and that is not `optional`, stays every variant, and every one is judged: an `if` or a `match` on it gives the range that covers the arms it may take (page 11). A check that asks `==` of one variant, `check .grade == Grade::High`, is not evaluated while the member may be several, and says which: ``.grade` may be Grade::Low or Grade::High``. An `optional` member nothing states is not given (page 04).
 
 ### Errors
 
@@ -154,3 +154,7 @@ Decided on 2026-12-21:
 1. **`Bool`** is a built-in type with the literals `true` and `false`, not an enum.
 2. **A member whose value is a set of variants** has a set type, `{SimClass}`.
 3. **One of several variants** is written `Dielectric::{X5R, X7R}`.
+
+Decided on 2026-12-22 (`docs/research/checker-open-questions.md`):
+
+- **An enum member nobody states is every variant,** unless it is `optional`. An `if` or a `match` on it is judged over every variant it may be, and only a check that asks `==` of one variant is not evaluated (rule 8).

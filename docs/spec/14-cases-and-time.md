@@ -103,7 +103,7 @@ It fails in `backup` with the case's name, `in the case backup: Logger.mon.det s
 ### 4.3 What a corner was, and what replaces it
 
 1. **A temperature is read through a curve at the environment's range** (page 11), so every temperature of the range is judged.
-2. **The point of life is a value of the environment,** `.life: Life` in std's `Environment`, which is either `Life::New` or `Life::End` unless a board narrows it. A part's end-of-life figures are an `if` on it (page 11): `.capacitance * (if board(Environment).life == Life::End then .capacitance_at_end_of_life else 1)`.
+2. **The point of life is a value of the environment,** `.life: Life` in std's `Environment`, which is either `Life::New` or `Life::End` unless a board narrows it. A part's end-of-life figures are an `if` on it (page 11): `.capacitance * (if board(Environment).life == Life::End then .capacitance_at_end_of_life else 1)`. A board that leaves `.life` is judged new and at the end of life: the `if` gives the range that covers both arms (page 03, rule 8), and the solver splits on `.life` as on any value read twice, so a quantity read in both arms is not widened. A board with no environment has no `.life`, and what reads it is not evaluated (page 09). A check that asks `.life == Life::End` itself is not evaluated while `.life` is either.
 3. **Two reads of one temperature are judged together, not apart,** as two reads of any range are (page 01): `.esr(t)` and `.effective_capacitance(t)` are judged at one `t`, so cold ESR is never put together with hot capacitance. Where the tool cannot keep to that exactly, the widening is reported.
 
 ### Errors
@@ -146,3 +146,4 @@ Decided on 2026-12-21.
 Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
 
 - **An `on:` that may be either is two states:** the DC analysis takes the union of on and off, and checks are judged over both.
+- **A board that leaves `.life` is judged new and at the end of life** (4.3.2): an `if` whose condition may be true or false gives the range that covers both arms, and a `match` the arms it may take. Only a condition with no value leaves its branch not evaluated. A check that asks `==` of one variant of a member that may be several is not evaluated (page 03, rule 8).
