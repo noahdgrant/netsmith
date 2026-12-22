@@ -339,6 +339,37 @@ fn an_inline_group_lowers_to_a_declaration_and_a_link() {
 }
 
 #[test]
+fn one_inline_group_name_in_two_exclusive_arms_is_one_member() {
+    // Review finding 11, open question 15.
+    let src = with_parts(
+        "module M {\n    .v: Rail\n    .big: Bool\n    if .big {\n        .v.pos ~> 2 x Capacitor ~> .v.neg\n    } else {\n        .v.pos ~> 2 x Capacitor ~> .v.neg\n    }\n}\n",
+    );
+    let checked = clean(&src);
+    let p = &checked.program;
+    let d = p.defs.iter().find(|d| d.name == "M").expect("M");
+    let named: Vec<_> = d
+        .members
+        .iter()
+        .filter(|m| m.name == "capacitor_v_pos_v_neg")
+        .collect();
+    assert_eq!(named.len(), 1);
+    assert_eq!(named[0].arms.len(), 2);
+    let b = body(p, "M");
+    assert_eq!(
+        b[2],
+        "(if .big ((decl .capacitor_v_pos_v_neg) (~> .v.pos (inline .capacitor_v_pos_v_neg) .v.neg)) ((decl .capacitor_v_pos_v_neg) (~> .v.pos (inline .capacitor_v_pos_v_neg) .v.neg)))"
+    );
+}
+
+#[test]
+fn an_inline_group_name_twice_in_one_arm_is_taken() {
+    let src = with_parts(
+        "module M {\n    .v: Rail\n    if true {\n        .v.pos ~> 2 x Capacitor ~> .v.neg\n        .v.pos ~> 2 x Capacitor ~> .v.neg\n    }\n}\n",
+    );
+    assert_eq!(one(&src).1, "05-inline-name-taken");
+}
+
+#[test]
 fn an_inline_group_whose_name_is_taken() {
     let src = with_parts(
         "module M {\n    .v: Rail\n    .capacitor_v_pos_v_neg: Pin\n    .v.pos ~> 2 x Capacitor ~> .v.neg\n}\n",

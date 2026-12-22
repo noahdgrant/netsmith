@@ -176,11 +176,8 @@ fn needs_dc(lw: &mut Lower<'_>, def: DefId, text: &str, ty: &Ty, at: At) {
 
 /// The member [`declare_inline`] declared for the inline group at `at`.
 fn inline_member(lw: &Lower<'_>, at: At) -> Option<MemberId> {
-    let def = lw.cx.program.def(lw.def?);
-    def.members
-        .iter()
-        .position(|m| m.origin == Origin::Declared(at))
-        .map(MemberId::new)
+    lw.def?;
+    members::declared_at(lw.cx, at)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -370,12 +367,36 @@ fn path_name(cx: &Cx, file: FileId, p: &ast::Path) -> String {
     parts.join("_")
 }
 
+/// Declares the member of an inline group. A name the block already has is taken, unless
+/// both are in arms that exclude each other with one type: then they are one member, as two
+/// declarations there are (open question 15).
 fn declare(lw: &mut Lower<'_>, f: Found<'_>) {
     let Some(def) = lw.def else {
         return;
     };
     let at = lw.at(f.span);
-    if lw.cx.program.def(def).member_named(&f.name).is_some() {
+    let mut mt = types::lower_member_type(lw.cx, lw.file, Some(def), f.ty);
+    types::resolve_places(lw, f.ty, &mut mt);
+    let d = lw.cx.program.def(def);
+    if let Some(first) = d.member_named(&f.name) {
+        let m = d.member(first);
+        let one = f.arm.is_some_and(|arm| {
+            !m.arms.is_empty()
+                && m.ty == mt.ty
+                && !m.own
+                && !m.optional
+                && m.arms.iter().all(|&a| !members::related(d, a, arm))
+        });
+        if let (true, Some(arm)) = (one, f.arm) {
+            lw.cx.program.defs[def.index()].members[first.index()]
+                .arms
+                .push(arm);
+            lw.cx
+                .members
+                .by_at
+                .insert((at.file, at.span.start), first);
+            return;
+        }
         lw.cx.report(Diagnostic::error(
             INLINE_NAME_TAKEN,
             at,
@@ -386,11 +407,12 @@ fn declare(lw: &mut Lower<'_>, f: Found<'_>) {
         ));
         return;
     }
-    let mut mt = types::lower_member_type(lw.cx, lw.file, Some(def), f.ty);
-    types::resolve_places(lw, f.ty, &mut mt);
     let mut member = Member::new(f.name, mt.ty, Origin::Declared(at));
     member.arms = f.arm.into_iter().collect();
     member.support = f.support;
     member.pin = mt.pin;
-    lw.cx.program.defs[def.index()].members.push(member);
+    let defs = &mut lw.cx.program.defs[def.index()];
+    let id = MemberId::new(defs.members.len());
+    defs.members.push(member);
+    lw.cx.members.by_at.insert((at.file, at.span.start), id);
 }

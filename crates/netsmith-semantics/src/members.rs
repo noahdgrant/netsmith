@@ -47,10 +47,11 @@ pub const USE_ADDS_MEMBER: &str = "02-use-adds-member";
 /// `own` outside an interface (05 4.2.2; open question 22: awaiting the owner's wording).
 pub const OWN_OUTSIDE_INTERFACE: &str = "05-own-outside-interface";
 
-/// The member each declaration, offer and pin row declared, by the place of its name.
+/// The member each declaration, offer and pin row declared, by the place of its name, and
+/// each inline chain group (`chains.rs`), by the place of its type.
 #[derive(Debug, Default)]
 pub(crate) struct Decls {
-    by_at: BTreeMap<(FileId, usize), MemberId>,
+    pub(crate) by_at: BTreeMap<(FileId, usize), MemberId>,
 }
 
 /// The member declared by the declaration, offer or pin row whose name is at `at`: `None` for
@@ -360,7 +361,7 @@ impl<'a> Walk<'_, 'a> {
 
 /// Whether one of two arms is the other or inside it: a member in both is not in two
 /// exclusive places.
-fn related(def: &Def, a: Arm, b: Arm) -> bool {
+pub(crate) fn related(def: &Def, a: Arm, b: Arm) -> bool {
     a == b || inside(def, a, b) || inside(def, b, a)
 }
 
