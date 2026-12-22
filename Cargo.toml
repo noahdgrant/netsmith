@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/netsmith-core", "crates/netsmith-kicad", "crates/netsmith-lang", "crates/netsmith-quantity", "crates/netsmith-check", "crates/netsmith-lint", "crates/netsmith-solve", "crates/netsmith-catalog", "crates/netsmith-design", "crates/netsmith-tools", "crates/netsmith-cli", "crates/netsmith-view", "crates/netsmith-pcb", "crates/netsmith-3d", "crates/netsmith-placer", "crates/netsmith-router", "crates/netsmith-fab", "crates/netsmith-pipeline", "crates/netsmith-fabricate", "crates/netsmith-workspace", "crates/netsmith-netlist", "crates/netsmith-editor", "crates/netsmith-dxf", "crates/netsmith-testkit", "crates/netsmith-sexp", "crates/netsmith-geom", "crates/netsmith-draw", "crates/netsmith-syntax", "crates/netsmith-semantics", "crates/netsmith-elaborate"]
+members = ["crates/netsmith-core", "crates/netsmith-kicad", "crates/netsmith-lang", "crates/netsmith-quantity", "crates/netsmith-check", "crates/netsmith-lint", "crates/netsmith-solve", "crates/netsmith-catalog", "crates/netsmith-design", "crates/netsmith-tools", "crates/netsmith-cli", "crates/netsmith-view", "crates/netsmith-pcb", "crates/netsmith-3d", "crates/netsmith-placer", "crates/netsmith-router", "crates/netsmith-fab", "crates/netsmith-pipeline", "crates/netsmith-fabricate", "crates/netsmith-workspace", "crates/netsmith-netlist", "crates/netsmith-editor", "crates/netsmith-dxf", "crates/netsmith-testkit", "crates/netsmith-sexp", "crates/netsmith-geom", "crates/netsmith-draw", "crates/netsmith-syntax", "crates/netsmith-semantics", "crates/netsmith-elaborate", "crates/netsmith-resolve"]
 # The desktop shell (desktop/) is a workspace of its own: its window needs WebKit and GTK, which no
 # build or test of this workspace may need.
 exclude = ["desktop"]
@@ -44,6 +44,12 @@ opt-level = 2
 # cost is a first compile of about 30 s and less debuggable solver code.
 [profile.dev.package.netsmith-solve]
 opt-level = 2
+
+# The reset's solver (crates/netsmith-resolve) evaluates intervals over boxes of ranges and
+# solves operating points at their vertices, many thousands of small steps per board, as the
+# old solver above does.
+[profile.dev.package.netsmith-resolve]
+opt-level = 3
 
 [profile.dev.package.netsmith-quantity]
 opt-level = 2
