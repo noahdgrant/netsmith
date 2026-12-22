@@ -294,6 +294,7 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
         dc = dc::cases::hull_result(dc, &off_dc);
     }
     dc.held = model::solved::held_nets(&netlist);
+    dc.held_alike = model::solved::held_alike(&graph);
     let cases = dc::cases::solve(
         cx,
         board,

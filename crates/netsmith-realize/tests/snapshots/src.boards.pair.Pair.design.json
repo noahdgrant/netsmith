@@ -548,6 +548,10 @@
     "process": null,
     "features": {
       "net_widths": [],
+      "rail_nets": [
+        "GND",
+        "net-t.vdd.pos"
+      ],
       "net_currents": [],
       "outline": null,
       "cutouts": [],

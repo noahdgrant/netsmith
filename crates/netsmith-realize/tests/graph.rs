@@ -89,6 +89,15 @@ fn the_rail_nets_are_the_nets_of_the_held_pairs() {
 }
 
 #[test]
+fn a_bucks_rail_is_its_output_and_not_its_switch_node() {
+    // The TPS54202 holds its switch node (`.sw`, on the bootstrap capacitor's `b`); the module
+    // equates its `.vout` to it, past the inductor: that is the rail.
+    let done = resolve_board("fx::boards::buck_tps", "BuckTps");
+    let r = realized(fixtures(), &done);
+    assert_eq!(r.design.features.rail_nets, ["3V3", "GND", "VIN"]);
+}
+
+#[test]
 fn a_net_between_passive_parts_is_no_rail() {
     let src = format!(
         "{CAP}

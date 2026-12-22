@@ -368,6 +368,10 @@
     "process": null,
     "features": {
       "net_widths": [],
+      "rail_nets": [
+        "GND",
+        "net-j1.mating.contacts[0]"
+      ],
       "net_currents": [],
       "outline": null,
       "cutouts": [],

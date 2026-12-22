@@ -1,7 +1,8 @@
 //! R0 of the design-stage seam (`docs/research/design-seam-design.md` 4.1): what a solved
 //! board hands the design stage beside its ranges. Every built-in of a part and of its pins
 //! settled (`Resolved::settled`), the picked row's source and offers (`Pick`), and the held
-//! pairs of the DC analysis (`DcResult::held`).
+//! pairs of the DC analysis (`DcResult::held`) and the pairs one value with them
+//! (`DcResult::held_alike`).
 
 use netsmith_elaborate::model::{InstId, InstKind, PinId, PinSource, Slotted};
 use netsmith_resolve::messages::pin_path;
@@ -264,4 +265,23 @@ fn a_rail_held_from_outside_is_a_held_pair() {
     // Page 08's `Indicator`: nothing in the board holds `.supply`, so it is held from outside.
     let held = with_resolved("fx::boards::indicator_led", "Indicator", held);
     assert_eq!(held, [("3V3".to_string(), "GND".to_string())]);
+}
+
+#[test]
+fn a_bucks_output_rail_is_one_value_with_its_held_switch_node() {
+    // The TPS54202 holds its switch node (named for the bootstrap capacitor's `b`); the module
+    // equates its `.vout.voltage` to it past the inductor, and `.out` is joined to `.vout`.
+    let pairs = with_resolved("fx::boards::buck_tps", "BuckTps", |r| {
+        let board = &r.elaborated.board;
+        let name = |n: netsmith_elaborate::model::NetId| board.nets[n.index()].name.text();
+        let mut pairs: Vec<String> = r
+            .dc
+            .held_alike
+            .iter()
+            .map(|&((a, b), (c, d))| format!("{} {} ~ {} {}", name(a), name(b), name(c), name(d)))
+            .collect();
+        pairs.dedup();
+        pairs
+    });
+    assert_eq!(pairs, ["3V3 GND ~ net-reg.ic.boost.b GND"]);
 }

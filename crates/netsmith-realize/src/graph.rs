@@ -1,6 +1,6 @@
 //! What the board's graph says of its pins and nets (design 4.5): the power flow of each
-//! `power` pin, from the DC elements' operands and the sign of its current; the rail nets, both
-//! nets of every held pair; and the interface and module instances with their members on nets.
+//! `power` pin, from the DC elements' operands and the sign of its current; the rail nets, the
+//! nets of the pairs the board holds at a voltage ([`rail_nets`]); and the interface and module instances with their members on nets.
 //! This file belongs to W2.
 //!
 //! **Power flow** (open question 9), for a pin `PartPin::kind` says is a power pin:
@@ -23,7 +23,7 @@ use netsmith_core::{InterfaceInstance, InterfaceMember, ModuleInstance, Part, Pi
 use netsmith_elaborate::model::{InstId, InstKind, NetId, Operand, PinId, PinSource};
 use netsmith_resolve::model::Bounds;
 use netsmith_semantics::display;
-use netsmith_semantics::ir::Ty;
+use netsmith_semantics::ir::{DcElement, Ty};
 
 use crate::Cx;
 use crate::model::{PartTable, fill_path};
@@ -137,12 +137,37 @@ fn sign(current: Bounds) -> Option<PowerFlow> {
     }
 }
 
-/// Both nets of every held pair of the DC analysis (`DcResult::held`), by name, sorted and
-/// deduplicated: every copy's, for a net a tail makes several.
+/// The nets of the board's rails, by name, sorted and deduplicated: every copy's, for a net a
+/// tail makes several. A rail is a pair the board holds at a voltage:
+/// 1. a held pair of the DC analysis (`DcResult::held`): a source's `rail`, a regulator's
+///    `output`, a pair held from outside (07 4.2.7);
+/// 2. a pair whose voltage is one value with a held pair's (`DcResult::held_alike`): a
+///    module's own rail on the far side of an inductor, which the module equates to its IC's;
+/// 3. but a switching regulator's `output` with a pair of 2 is its switch node, held on the
+///    average only, and is no rail: the pair the board equates to it is.
 pub(crate) fn rail_nets(cx: &mut Cx<'_>, table: &PartTable) -> Vec<String> {
     let map = NetMap::new(cx, table);
+    let board = cx.board();
+    let dc = &cx.resolved.dc;
+    let alike: BTreeSet<(NetId, NetId)> = dc.held_alike.iter().map(|&(_, held)| held).collect();
+    // The switching regulators' outputs that another pair is one value with.
+    let switch: BTreeSet<(NetId, NetId)> = board
+        .dc
+        .iter()
+        .filter(|d| d.element == DcElement::SwitchingRegulator)
+        .filter_map(|d| match d.operands.get("output") {
+            Some(Operand::Rail { pos, neg }) => Some((board.pin(*pos).net, board.pin(*neg).net)),
+            _ => None,
+        })
+        .filter(|pair| alike.contains(pair))
+        .collect();
+    let pairs = dc
+        .held
+        .iter()
+        .filter(|pair| !switch.contains(pair))
+        .chain(dc.held_alike.iter().map(|(pair, _)| pair));
     let mut out: Vec<String> = Vec::new();
-    for &(pos, neg) in &cx.resolved.dc.held {
+    for &(pos, neg) in pairs {
         for net in [pos, neg] {
             out.extend(map.names_of(net).into_iter().map(str::to_string));
         }

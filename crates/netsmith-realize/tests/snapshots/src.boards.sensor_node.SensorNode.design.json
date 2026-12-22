@@ -1129,9 +1129,9 @@
     "features": {
       "net_widths": [],
       "rail_nets": [
+        "3V3",
         "GND",
-        "VIN",
-        "net-reg.ic.cboot.b"
+        "VIN"
       ],
       "net_currents": [],
       "outline": null,

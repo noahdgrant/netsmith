@@ -68,6 +68,12 @@ pub struct DcResult {
     /// its pin's) gives a pair for each of them. Sorted, each once; filled in the base
     /// state's result only, empty in a case's.
     pub held: Vec<(NetId, NetId)>,
+    /// The pairs whose voltage is one value with a held pair's, by an alias (`.x ==
+    /// voltage(a, b)`, `.x == .y`; a rail's `.voltage` is `voltage(.pos, .neg)`), each as
+    /// `(pair, held)`: the pair, and the held pair (of the quantity graph, as the pins' nets
+    /// give it) it is one value with. A held pair is not listed with itself. Sorted, each
+    /// once; filled in the base state's result only, empty in a case's.
+    pub held_alike: Vec<((NetId, NetId), (NetId, NetId))>,
 }
 
 /// The held pairs of `netlist`, as [`DcResult::held`] gives them.
@@ -77,6 +83,20 @@ pub(crate) fn held_nets(netlist: &crate::dc::netlist::Netlist) -> Vec<(NetId, Ne
         for &pos in &netlist.nodes[h.pos].nets {
             for &neg in &netlist.nodes[h.neg].nets {
                 out.insert((pos, neg));
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// The pairs one value with a held pair of `graph`, as [`DcResult::held_alike`] gives them.
+pub(crate) fn held_alike(graph: &crate::model::Graph) -> Vec<((NetId, NetId), (NetId, NetId))> {
+    let mut out = BTreeSet::new();
+    for h in &graph.held {
+        let Some(q) = h.quantity else { continue };
+        for (&pair, &other) in &graph.voltages {
+            if other == q && pair != (h.pos, h.neg) {
+                out.insert((pair, (h.pos, h.neg)));
             }
         }
     }
