@@ -173,3 +173,13 @@ The packages added these readings:
     - an enable with no `enable_threshold` counts from its net's `up_at`;
     - a missing `enable_delay` is 0;
     - the low side of a supply has no time.
+- **The solver's review (fixed):** a review found seven bugs, six of which could let a design pass when it should fail. All are fixed, each with a test. The fixes added two readings and two messages:
+  - readings:
+    - a relation that reads a circle member which has not settled fails widened;
+    - a DC end that the solves give as exactly 0 is exactly 0;
+  - messages, awaiting review:
+    - ``these equations share no value inside their narrowings: `.a` (line 4) and `.b` (line 5)`` (`04-circle`);
+    - ``the accept of `.c.margin` is not settled: its guard may be true or false, so it accepts nothing`` (`09-accept-not-settled`, a warning).
+  - Left as they are, for the owner:
+    - a source whose `on:` may be either counts as on, so its off state is never analysed;
+    - a ranged absolute limit is judged at its lenient end.
