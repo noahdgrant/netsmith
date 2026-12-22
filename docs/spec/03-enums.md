@@ -120,7 +120,7 @@ part Bg95 {
 
 | Error | Example | Message |
 |---|---|---|
-| A variant the enum lacks | `AssemblyMode::Hnad` | ``AssemblyMode has no variant `Hnad`; its variants are Fab, Hand, None and Consigned; did you mean `Hand`?`` |
+| A variant the enum lacks | `AssemblyMode::Hnad` | ``AssemblyMode has no variant `Hnad`; its variants are Fab, Consigned, Hand and None; did you mean `Hand`?`` |
 | A bare variant | `.color &= Red` | `` `Red` is not a member here; a variant of Color is written `Color::Red` `` |
 | Text where a variant belongs | `.assembly &= "hand"` | `` `.assembly` holds an AssemblyMode; write `AssemblyMode::Hand` `` |
 | A variant of the wrong enum | `.color &= Dielectric::X7R` | `` `.color` holds a Color, but `Dielectric::X7R` is a Dielectric `` |

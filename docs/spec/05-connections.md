@@ -61,9 +61,9 @@ The chain makes three nets: `3V3`, the node between `.r1` and `.led`, and the ra
 
 ### 4.4 Chains
 
-1. **`.p ~> .x ~> .y ~> .q` joins `.p` to the first terminal of `.x`,** `.x`'s second terminal to `.y`'s first, and so on, ending at `.q`. A part's two terminals, and which comes first, are given by its DC statement (page 07). A part with none cannot be in a chain.
+1. **`.p ~> .x ~> .y ~> .q` joins `.p` to the first terminal of `.x`,** `.x`'s second terminal to `.y`'s first, and so on, ending at `.q`. A part's two terminals, and which comes first, are given by its DC statement (page 07). A part with none cannot be in a chain, and a member of a generic type is in one only when the generic states the DC statement, so its terminals are known before the pick.
 2. **A chain may start and end at a pin,** and may pass through a pin: `.a ~> .node ~> .b` puts `.node` on the net between them.
-3. **A group alone between two pins of a chain puts each member in parallel between them** (page 02). A group may be written in the chain itself, with no name: `.v.pos ~> 2 x Capacitor { ... } ~> .v.neg`. Its members are then named from its type and the chain's ends.
+3. **A group alone between two pins of a chain puts each member in parallel between them** (page 02). A group may be written in the chain itself, with no name: `.v.pos ~> 2 x Capacitor { ... } ~> .v.neg`. Its members are then named from its type and the paths of both ends: `.v.pos ~> 2 x Capacitor ~> .v.neg` declares `.capacitor_v_pos_v_neg`, so two rails' decouplings stay apart.
 4. **A chain says one current passes through its parts.** A chain whose inner nets have nothing else joined to them passes the same current through every part. When the chain runs from a rail's `pos` to its `neg`, from one rail to another, or from a driven logic pin, the solver writes Kirchhoff's voltage law over its parts' DC models, before anything is picked. That is how an LED's current picks its resistor.
 5. **A chain also carries what its start sees to every part in it:** the rail's peak, its reverse peak, the fault current the parts upstream allow. In the reset these are read with `chain_start()` (page 10), not given by the checker.
 
@@ -72,14 +72,15 @@ The chain makes three nets: `3V3`, the node between `.r1` and `.led`, and the ra
 1. **A net is named by narrowing the `.net` of a pin on it:** `.supply.pos.net &= "VCC"`. Every pin joined to that pin is on `VCC`.
 2. **Only a board names a net with `&=`.** A part, a module or an interface that did so would give every instance the same net. An interface may offer a name with `?=`; that's how a rail's ground is `GND` (`.neg.net ?= "GND"` in `Rail`). By page 04, that default gives way to any name a board gives a pin joined to it.
 3. **Joined pins that name their net differently are an error.**
-4. **A net nobody names is called after its first pin's path:** `net-led.anode`.
+4. **A net nobody names is called after its first part pin,** in the board's order of declaration, depth first, leaving out the pins of bundles: `net-led.anode`.
 5. **Two boards may each have a `GND`.** They are two nets.
+6. **Two nets of one board may not have one name.** Nets that are not joined and name themselves alike (two rails, each named `GND` by `Rail`'s default) are an error that names a pin of each: join them, or rename one.
 
 ### 4.6 Reach
 
 1. **A join may name the members a module declares,** at any depth through the module's own interfaces (`.reg.vin.pos`), and the pins of a part the user passed to the module as a type argument (`.reg.ic.pg` of `Buck<Lt8641>`).
 2. **A join may not name a pin of a part that a module declares inside itself.** A join can change what a module does, unlike a relation, which can only remove possibilities (page 04).
-3. **A pin of a part must be joined to something unless its pin table says it may float** (page 07). A port of a module that nothing joins connects nothing. `unused .x` says, at any depth, that a function or port is meant to stay unused, so no finding is made for it.
+3. **A pin of a part must be joined to something unless its pin table says it may float** (page 07). A port of a module that nothing joins connects nothing. The message is page 07's for a pin with a row. For a pin of a generic member not yet picked, it is this page's, when every provider that may be picked is a part whose row must be joined; otherwise the build waits for the pick. `unused .x` says, at any depth, that a function or port is meant to stay unused, so no finding is made for it.
 
 ### 4.7 Order
 
@@ -96,6 +97,7 @@ The order of joins never matters.
 | A group that is not alone between two pins | `.v.pos ~> .r ~> .decoupling ~> .v.neg` | `` `.decoupling` is a group; in a chain it stands alone between two pins, each member in parallel `` |
 | A net named outside a board | `.supply.pos.net &= "VCC"` in a module | `only a board names a net: name it where the board uses this module` |
 | Two names on one net | `"A"` and `"B"` on joined pins | ``these pins are one net but name it differently: `A` on `.supply.pos`, `B` on `.r.a` `` |
+| One name on two nets | `.a: Rail` and `.b: Rail`, not joined, each with its `GND` | `two nets are named GND: .a.neg's and .b.neg's; join them or rename one` |
 | A join inside a module | `.reg.ic.fb ~ .x` where `.ic` is the module's own part | `` `.reg.ic` is a part inside the module `Buck`; a join reaches only its ports `` |
 | A pin left unjoined | `.u.en` joined to nothing | `` `.u.en` is joined to nothing; join it, mark it unused, or its pin table says whether it may float `` |
 
@@ -127,3 +129,7 @@ Decided on 2026-12-21:
 2. **`?~` is cut.** A part offers a choice of joins as a member with a default, and joins by it with a conditional join (page 11).
 3. **A join reaches a module's own members and the pins of the parts passed as type arguments,** and no deeper.
 4. **The map is written `{ .gpio4 ~ .io4 }`,** right after the join, with `except { .gnd .vdd }`.
+
+Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
+
+- **Two unjoined nets with one name on a board are an error.**

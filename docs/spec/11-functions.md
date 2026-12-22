@@ -151,10 +151,11 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 
 ### 4.1 `Bool` and the worst case
 
-1. **A `Bool` is `true`, `false`, or either.** A comparison is `true` when it holds for every value its sides can take, `false` when it holds for none, and either when it holds for some.
+1. **A `Bool` is `true`, `false`, or either.** A comparison is `true` when it holds at every point of the ranges its sides read (page 04), `false` when it holds at none, and either when it holds at some.
 2. **`not` turns `true` and `false` round and leaves either.** `a and b` is `false` when either side is `false`, `true` when both are `true`, and either otherwise. `or` is the same with `true` and `false` swapped.
 3. **A check holds only when its condition is `true`** (page 09). Either is a failure, since some value fails it.
-4. **A relation inside `if c { ... }` holds whenever `c` may be `true`:** for `true` and for either. One inside its `else { ... }` holds whenever `c` may be `false`.
+4. **A relation inside `if c { ... }` holds wherever `c` is `true`:** at every point of the design's ranges where `c` holds (page 04), so for `true` everywhere and, for either, at the points where it is `true`. One inside its `else { ... }` holds wherever `c` is `false`.
+5. **A condition that reads a value with no value has no value itself.** It is not `true`, `false` or either: no branch is taken, and everything that reads a branch is not evaluated (an `if`'s value, and the relations and checks inside `if c { ... }` and its `else`). On a board with no environment, `if board(Environment).life == Life::End then ... else 1` has no value, and nor has what reads it. Not evaluated is not a severity (page 09).
 
 ### 4.2 Built-in functions
 
@@ -171,11 +172,12 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 4. **`match x { V => { ... }; ... }` holds statements by variant,** and covers every variant, as the expression form does. A variant with nothing to state is written `V => {}`.
 5. **Blocks nest,** and their conditions join with `and`.
 6. **A condition on a join or a declaration must be `true` or `false` once the design is checked, before the solve.** It may read what the design states (narrowings, defaults, enums, `given`), not what the solver picks or the DC analysis gives. A circuit that depends on a pick would change the netlist during the solve.
-7. **A member declared inside a branch exists only when that branch is taken.** Reading it, joining it, or narrowing it from outside the branch is an error when the branch is not taken, with the message naming the condition.
+   The checker refuses a condition that reads a DC operand, an order or catalog column, a pin's `.current`, the left side of an `==`, anything through a member of a generic type, or `voltage`, `up_at`, `time_at` or `connected`. `given(.x)` reads `.x`. The board decides the rest: a condition whose members the board leaves with no value, or that one statement changes, is an error there.
+7. **A member declared inside a branch exists only when that branch is taken.** Reading it, joining it, or narrowing it from outside the branch is an error when the branch is not taken, with the message naming the condition. One name may be declared in two branches with one type: it is one member, present when either is taken.
 
 ### 4.4 Curves
 
-1. **`Y over X` is a type:** a `Y` for each value of `X`. A member of a curve type accepts a value of `Y`, which is the same for every `X`.
+1. **`Y over X` is a type:** a `Y` for each value of `X`. A member of a curve type accepts a value of `Y`, which is the same for every `X`, from a statement or a catalog cell (a `.bias_ratio` of `1`).
 2. **`steps { x1: y1, x2: y2, ... }`** is `y1` up to and at `x1`, `y2` above `x1` up to and at `x2`, and so on. Above the last point it is not given. The points rise.
 3. **`linear { x1: y1, x2: y2, ... }`** is the straight line between each pair of points. Below the first and above the last it is not given.
 4. **A curve is read by calling it with a value of `X`:** `.max_voltage(.t)`. With a range, the result is the range of the curve over all of it. A value that is not given, past the end of a curve, is handled where it is read (page 04).
@@ -237,3 +239,7 @@ Decided on 2026-12-21.
 2. **A curve is read by calling it with a value** of its axis, `.max_voltage(board(Environment).temperature)`.
 3. **A user function reads its arguments only.** It is a pure formula.
 4. **There is no `when`.** `if` and `match` hold statements as well as give values, so one word means "depending on c". Pages 04 and 09 take this spelling. (Decided after the first four, on the owner's question why both existed.)
+
+Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
+
+- **A condition with no value leaves what reads its branches not evaluated,** and not evaluated is not a severity.

@@ -20,7 +20,7 @@ accept PATH.NAME "REASON"
 - **`COND` and `GUARD` are `Bool` expressions** (page 11): relations (`.a <= .b`), `given(.x)`, `in`, `and`, `or`, `not`, and questions about the circuit (page 10).
 - **`SEVERITY` is `error`, `warning` or `note`.**
 - **`MESSAGE` is text in which `{expr}` is replaced by the value of `expr`,** with its unit and its range. `{self}` is the path of the instance the check belongs to.
-- **`NAME` is optional.** It is a lower-case name, unique among the checks of the definition, and is what `accept` refers to.
+- **`NAME` is optional.** It is a lower-case name, unique among the checks of the definition and, in a part, of every generic it provides. It is what `accept` refers to.
 - **`accept` is a statement of a board or a module.** It names a check of one of its instances and gives the reason as text.
 
 ```nsm
@@ -70,7 +70,8 @@ A check has one of three outcomes, decided in the worst case:
 
 1. **A relation inside `COND` is `true` when it holds for every value,** as on page 04. `min` and `max` (page 11) say "for some value".
 2. **A check that reads an `optional` member is allowed,** and that is one of the three ways page 04 allows. When the member is not given, the check is not evaluated and is listed as such. To make the absence itself the finding, check `given(.x)`.
-3. **A check inside `if GUARD { ... }`** applies only while `GUARD` may be `true` (page 11). While the guard is `false`, the check holds. While it is not evaluated, so is the check.
+3. **A check inside `if GUARD { ... }`** applies only while `GUARD` may be `true` (page 11). While the guard is `false`, the check holds. While it is not evaluated, so is the check: a guard that reads a value with no value, or an `optional` member that is not given, is not evaluated, and neither is anything it holds.
+4. **Not evaluated is not a severity.** It fails nothing. A rule that wants the absence reported says so with a check of its own, once: std reports a board with no environment as a note, `check given(board(Environment)) else note "..."`, not once for each check that reads it.
 
 ### 4.2 Severity
 
@@ -95,7 +96,7 @@ A check has one of three outcomes, decided in the worst case:
 ### 4.4 Where checks are
 
 1. **A check may be in any definition:** a part, an interface, a generic, a module, a board or a system. It holds for every instance of the definition.
-2. **A check in a generic** holds for every provider, and is judged with the provider's values.
+2. **A check in a generic** holds for every provider, and is judged with the provider's values. While no provider is picked, the generic's checks wait for one.
 3. **A check's message is the definition's,** so it should name the datasheet or the standard it comes from, as a row names its source.
 
 ### 4.5 Messages
@@ -108,10 +109,11 @@ A check has one of three outcomes, decided in the worst case:
 
 ### 4.6 Accepting a finding
 
-1. **A board or module accepts a named check of one of its instances** with a reason: `accept .reg.ic.no_dcr_limit "checked by hand: 30 mohm, see notes"`.
+1. **A board or module accepts a named check of one of its instances** with a reason: `accept .reg.ic.no_dcr_limit "checked by hand: 30 mohm, see notes"`. Through a member of a generic type, it names a check of the generic.
 2. **Only a `warning` or a `note` can be accepted.** An error is the design being wrong; to change it, change the design or the rule.
 3. **An accepted finding is still listed,** marked accepted, with its reason and the file and line of the `accept`.
 4. **An `accept` whose check holds is a warning** (`nothing to accept`), so a stale acceptance does not stay hidden.
+5. **An `accept` inside an `if` whose guard may be `true` or `false`** accepts nothing, and is a warning.
 
 ```nsm
 part Buck {
@@ -135,6 +137,7 @@ board Sensor {
 | A name in braces that is not a member | `"{.volatge}"` | `` `.volatge` is not a member; did you mean `.voltage`? `` |
 | An unclosed brace | `"rated {.temp_max"` | `the message opens { at column 7 and does not close it` |
 | Two checks with one name | `check margin: ...` twice in a part | `` the part already has a check named `margin` (line 12) `` |
+| Two checks with one name from two generics a part provides | `part P provides BuckIc, Thermal`, each with `check margin: ...` | `` P has two checks named `margin`: BuckIc's and Thermal's; a part's checks have one name each `` |
 | Accepting a check that does not exist | `accept .reg.no_dcr "..."` | `` `.reg` (Buck) has no check named `no_dcr`; it has `no_dcr_limit` `` |
 | Accepting an error | `accept .bz.solder_temp "..."` | `` `solder_temp` is an error, which cannot be accepted; change the design `` |
 | An acceptance with no reason | `accept .reg.no_dcr_limit` | `give the reason for accepting it as text` |
@@ -166,3 +169,7 @@ Decided on 2026-12-21.
 2. **The severities are `error`, `warning` and `note`.**
 3. **Checks may have names, and a board accepts a named warning or note with a reason** (4.6). An error cannot be accepted.
 4. **A message holds `{expr}` in its text,** and `{self}` for the instance.
+
+Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
+
+- **Two checks with one name in a part,** from two generics it provides, are an error on the part.

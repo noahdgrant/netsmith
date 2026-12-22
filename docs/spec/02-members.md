@@ -46,7 +46,7 @@ supply.voltage          // `supply` looked up in the enclosing blocks
 .decoupling[2].a        // the third member of a group, then its pin a
 ```
 
-- **A path that starts with a dot** begins at the block it is written in.
+- **A path that starts with a dot** begins at the block it is written in. In a declaration's block that is the new member: in `.bulk: 1..6 x Capacitor { .max_voltage >= supply.voltage * 2 }`, `.max_voltage` is the capacitor's and `supply` the enclosing block's.
 - **A bare name** is looked up in the enclosing blocks of the same definition, innermost first. It never leaves the definition, so a module cannot see the board that uses it.
 - **At the top level of a definition, nothing encloses a bare name,** so it is an error that says to write the dot.
 - **A path reaches any depth:** `.reg.ic.max_voltage`. Page 04 says what a statement may do with a member deep inside a module, and page 06 says what a system may reach.
@@ -68,7 +68,7 @@ A group is several members that are the same, declared in one statement: a count
 | Count | Who decides it | Was |
 |---|---|---|
 | A number, `4 x Capacitor` | The design that declares the group | A group (ADR 0119) |
-| A range, `1..8 x Capacitor` | The solver: the fewest for which every check holds | A bank (`CapacitorBank`, `#[bank]`, `#[role(count)]`) |
+| A range, `1..8 x Capacitor` | The solver: the fewest for which every check holds. An open range, `1.. x`, is tried up to 64, and the build notes where it stopped | A bank (`CapacitorBank`, `#[bank]`, `#[role(count)]`) |
 | A member, `.width x Pin` | Whoever sets the member, often the user of an interface (`.lane: LengthGroup { .width &= 8 }`) | A list (`[Pin]`) |
 
 The count is read as `count(.decoupling)` (page 10).
@@ -103,9 +103,12 @@ module Decoupled {
 1. **A declaration has one name and one type.** A name is declared once in its block.
 2. **A declaration's block only states things about members of the type.** It cannot declare new ones.
 3. **A bare name finds only members of enclosing blocks** in the same definition. At the top level of a definition, it finds nothing.
+   A message names a member by its path from the board, with a leading dot (`.reg.ic.en`). `{self}` in a check's message is the board's name and the path (`Alarm.bz`, page 09).
 4. **A group's block holds for every member.**
 5. **A group's members are identical: one part, from one catalog row** (decided, section 7). A member's own index is for joining and placing it, not for giving it different values. Two members that must differ are two declarations.
 6. **An index must be a whole number below the count.** When the solver chooses the count, an index must be below the lowest count it may choose: in `1..8 x Capacitor`, only `[0]` can be named.
+   - **On the left of a relation, an index is a literal:** `.u.serial[0].tx.pin &= .u.pa9` puts the first offered UART's TX on PA9 (page 07b). An index computed from a value is refused there. On the right, an index is a read (`.output_cap[0].esr_here`).
+   - **A literal index on the left still cannot give one member of a part group a value of its own** (rule 5). What differs between members is where each goes: its joins, and the `.pin` of each line of an offered group.
 7. **A group whose count is a member waits for that member,** as a range whose end is a member does (page 01). Until the member has a value, the group has no members and the statements about them are not evaluated.
 8. **A path to the whole group where one member is wanted is an error,** for example `.decoupling.package`. The message names the members, and says the group's block or an aggregate is the way to speak of all of them.
 
@@ -123,6 +126,7 @@ module Decoupled {
 | The whole group where a member is wanted | `.decoupling.package &= "0603"` | `` `.decoupling` is a group of 4, not one member: state it in the group's block, or name one of `[0]` to `[3]` `` |
 | A count that is not a whole number of at least 1 | `0 x Capacitor`, `2.5 x Capacitor` | `a group's count is a whole number of at least 1` |
 | Different values for one member of a group | `.decoupling[3].package &= "0603"` | `` the members of `.decoupling` are one part; declare a member of its own for one that differs `` |
+| A computed index on the left of a relation | `.u.serial[.n].tx.pin &= .u.pa9` | `` an index on the left of a relation is a number, such as `[0]`; `.n` is a value `` |
 
 ## 5. What is not here
 
@@ -150,3 +154,7 @@ Decided on 2026-12-21:
 1. **The members of a group are always identical:** one part, from one catalog row.
 2. **The naming style is a language rule,** not a lint: `lower_snake_case` members and `UpperCamelCase` types.
 3. **A group is written `4 x Capacitor`,** with a number, a range or a member as the count.
+
+Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
+
+- **A literal index may stand on the left of a relation** (`.u.serial[0].tx.pin &= .u.pa9`); a computed one may not.

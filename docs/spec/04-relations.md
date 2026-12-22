@@ -12,7 +12,7 @@ There are five relations, and no `=`:
 |---|---|
 | `.x &= v` | **Narrowing.** `.x` is within `v`. |
 | `.x == e` | **Equation.** `.x` is `e`: the same quantity. |
-| `a <= b`, `a >= b` | **Bound.** Every value of one side is at most, or at least, every value of the other. |
+| `a <= b`, `a >= b` | **Bound.** At every point of the design's ranges, one side is at most, or at least, the other. |
 | `.x ?= v` | **Default.** `.x &= v`, unless some narrowing states `.x`. |
 
 A member may also be declared `optional`: a value that may not be given, which every relation that reads it must handle.
@@ -36,7 +36,7 @@ if given(.max_dcr) { .dcr <= .max_dcr }  // holds only when .max_dcr is given
 - **`optional`** comes after the type in a declaration.
 - **`if c { ... }`** around relations makes them hold only while the `Bool` `c` may be `true`. The condition is any `Bool` expression (page 11).
 - **`given(.x)`** is `true` when the `optional` member `.x` has a value, from any statement: a narrowing, a default or an equation. `optional` says only that having none is not a fault.
-- **`a else b`** is `a` when `a` is given, and `b` when it is not.
+- **`a else b`** is `a` when `a` is given, and `b` when it is not. Both sides have one type, except that when one side is text the result is text (`{.qualification else "not stated"}`).
 
 ## 3. An example
 
@@ -70,7 +70,7 @@ The solver picks `.r` in each lamp so that the chain's current, worked out from 
 
 1. **Narrowings intersect.** Two narrowings of one member that do not overlap are a contradiction, wherever and in whatever order they are written. A narrowed range is never widened again, so a library states only what is always true and offers the rest as a default.
 2. **When nothing works a member out,** its range is the intersection of its narrowings. That is what a source is: `.voltage &= 5V +/- 5%`.
-3. **When an equation works a member out, its narrowings are requirements** (question 1). What the equation gives must lie inside every narrowing, or the design fails with both ranges.
+3. **When an equation works a member out, its narrowings are requirements** (question 1). What the equation gives must lie inside every narrowing, or the design fails with both ranges. A catalog or order row gives its columns the same way: a picked row's cell must lie inside every narrowing of its column, so `.r.resistance &= 1kohm..1.1kohm` never makes a 1 % part tighter (page 08).
 4. **A narrowing or a default whose right side reads members** waits for them, and claims nothing until they have values (page 01). A default may so read a picked value: `.temp_min ?= .dielectric.temp_min` falls back to the class's range of the picked row.
 
 ### 4.2 Equations
@@ -82,7 +82,7 @@ The solver picks `.r` in each lamp so that the chain's current, worked out from 
 
 ### 4.3 Bounds
 
-1. **`a <= b` holds when the highest value `a` can take is at most the lowest value `b` can take.** `>=` is the same with the sides swapped.
+1. **`a <= b` holds when `a - b` is at most zero at every point:** for every value of every range and pick the two sides read, taken together (page 01). A quantity read on both sides is one value, so it cancels: `.x <= .x + 1V` holds however wide `.x` is. `>=` is the same with the sides swapped. Where the arithmetic cannot be exact, the tool judges a wider `a - b`, and says so when that decides (page 01).
 2. **The solver uses a bound to refuse catalog rows** that cannot meet it. It never guesses a value to meet one.
 3. **"For some value" instead of "for every value"** is written with the ends of a range: `min(.a) <= max(.b)` (page 11).
 
@@ -100,9 +100,12 @@ The solver picks `.r` in each lamp so that the chain's current, worked out from 
    - **Every relation that reads an `optional` member must say what happens when it is not given,** inside `if given(.x) { ... }`, with `.x else fallback`, or inside a `check` (page 09). A relation that reads it bare is an error when the source is checked, before any solving.
    - **Inside `if given(.x) { ... }`,** the relation holds only when `.x` is given. When it is not, the relation claims nothing and is not listed.
    - **With `.x else b`,** the value is `.x` when it is given, and `b` when it is not.
+   - **An `optional` member may be read bare into an `optional` target:** `.output_esr ?= .output_cap[0].esr_here`, or an optional operand of a DC statement (page 07). When the member is not given, neither is the target, and the operand is absent.
+   - **A question whose answer may be not given** (`board(Environment)`, page 10) is not an `optional` member, so reading it bare is no error. A relation or a branch that reads it while it is not given is not evaluated (page 11).
+   - **What handles an `optional` member:** the `else` arm of `if not given(.x)`, `if given(.x) then .x else ...`, and an aggregate filtered by `given(...)` (page 10), beside the three forms above.
    - **A pin of a generic or an interface may be `optional` too** (`.en: Pin input optional`): a provider or an end may lack it, and a rule reads or joins it inside `if given(.en) { ... }` (page 06).
    - **A member that is not `optional` is never "not given".** If nothing states it, a relation that reads it is not evaluated (rule 1).
-3. **Members whose equations wait on each other in a circle** have no value until a narrowing gives one of them a range to start from. The build names the circle and the member to state.
+3. **Members whose equations wait on each other in a circle** have no value until a narrowing gives one of them a range to start from. The build names the circle and the member to state. A circle that starts and does not settle leaves its members wide, and a relation that reads one of them fails, with the widening reported (page 01).
 4. **A pick that nothing limits** is a finding: a part with a value column chosen while no relation read that value. It names the part and the row taken. A range says "any value will do".
 
 ### 4.6 Reach
@@ -120,7 +123,7 @@ The order of statements never matters. A design means the same thing with its st
 |---|---|---|
 | `=` | `.x = 5V` | `there is no '='; to say what .x may be write '&=', to say what it is write '=='` |
 | A contradiction | `.v &= 3.3V` and `.v &= 5V` | ``contradiction on `.v`: 3.3V (line 4) and 5V (line 9) do not overlap`` |
-| An equation outside a requirement | `.out == ...` gives 3.0 V..3.6 V, `.out &= 3.3V +/- 5%` | ``.out works out to 3.0V..3.6V, which is not inside 3.135V..3.465V`` |
+| An equation outside a requirement | `.out == ...` gives 3 V..3.6 V, `.out &= 3.3V +/- 5%` | ``.out works out to 3V..3.6V, which is not inside 3.135V..3.465V`` |
 | A bound that fails | `.drop * .current <= .max_power` | ``.r.drop * .r.current must be at most .r.max_power, but 120mW can be above 100mW`` |
 | Two defaults | `?=` in a module and in a board | ``.supply.voltage has two defaults, at line 5 and line 10; keep one, and state the other with &=`` |
 | A default of the wrong type | `.voltage ?= 2mA` | ``.voltage holds V, but this value is A`` |
@@ -155,3 +158,7 @@ Decided on 2026-12-21:
 2. **A default gives way across joins,** to a narrowing of any member that a join holds equal to it.
 3. **Narrowings, relations and defaults reach any depth** inside a module.
 4. **`optional` stays, for values only, and is handled where it is read.** Every relation that reads an `optional` member says what happens when it is not given (`if given(.x) { ... }`, `.x else b`, or a `check`), or it is an error. (The std proof later allowed it on a pin of a generic or an interface, for a pin a provider may lack.)
+
+Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
+
+- **A bound is judged at each point, on `a - b`,** so a quantity read on both sides cancels and `.x <= .x + 1V` holds.

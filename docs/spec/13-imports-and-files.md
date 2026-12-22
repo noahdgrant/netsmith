@@ -70,7 +70,7 @@ board Blink {
 }
 ```
 
-`.reg` is a generic member. The solver picks any provider of `BuckConverter` in std, in the project or in a dependency, ranked by the project's preference (page 08). The file imports none of them.
+`.reg` is a generic member. The solver picks any provider of `BuckConverter` in std, in the project or in a dependency, ranked by the lock and then the project's preferred list (4.4). The file imports none of them.
 
 ## 4. Rules
 
@@ -80,6 +80,7 @@ board Blink {
 2. **A file holds definitions, enums and functions** (pages 03, 06 and 11), in any order. Their names are unique in the module.
 3. **The text of a file is UTF-8.** Outside text values and comments it is ASCII (page 01).
 4. **Every definition is public.** Any file may import it.
+5. **A message names a line of the file it is about as `(line 9)`,** and a line of another file with the file: `(src/power.nsm line 9)`.
 
 ### 4.2 Imports
 
@@ -92,7 +93,7 @@ board Blink {
 ### 4.3 What every file knows
 
 1. **The built-ins are known everywhere, without an import:**
-   - the value types and `Bool` (page 01);
+   - the value types, `Text` and `Bool` (page 01);
    - `Pin` and the pin kinds (page 07);
    - the built-in members, `AssemblyMode`, `PartKind` and `Process` (page 12);
    - the built-in functions and questions (pages 10 and 11).
@@ -101,8 +102,8 @@ board Blink {
 ### 4.4 Which providers a generic member is picked from
 
 1. **A member of a generic type may be picked from every provider the project can see:** its own files, its dependencies and std. The file does not import them.
-2. **A board limits the choice by narrowing:** to one provider by its type (`.reg: Tps62130`), or to rows by their columns (`.reg.ic.manufacturer &= "TI"`), as for any pick.
-3. **Among the providers that work, the project's preference ranks them** (page 08), then the order std and the project list them.
+2. **A board limits the choice by narrowing:** to one provider by its type (`.reg: Buck<Tps62130>`), and then to rows by that provider's columns (`.reg.ic.manufacturer &= "TI"`), as for any pick. Through a member of the generic type, a path reaches only the generic's members (page 06).
+3. **Providers are ranked by the lock first,** which keeps the provider it holds while it still works, **then by the project's preferred list, then by the order std and the project list them.** The solver takes the first that works.
 
 ### 4.5 Comments
 
@@ -173,3 +174,7 @@ Decided on 2026-12-21.
 4. **Every definition is public.**
 5. **One CSV per family, with the supplier codes in each row.** The offers files are cut (page 08).
 6. **`kicad.toml` is cut.** A part's symbol comes from `.kind` and its pin table, and its footprint from `.package`, generated or from `footprints/<package>.kicad_mod`.
+
+Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
+
+- **Providers are ranked by the lock, then the project's preferred list, then the program's order.**
