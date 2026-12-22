@@ -36,12 +36,16 @@ impl Lower<'_> {
     }
 
     /// Records a name bound in this body (by a `for` or an aggregate) with the definition or
-    /// the function it is in. An enum variant's block holds no binder: it gets 0.
+    /// the function it is in. An enum variant's block binds nothing: page 03 gives its fields
+    /// constants only, and `enums.rs` refuses anything else before it is lowered.
     pub fn add_binder(&mut self, binder: Binder) -> BinderId {
         let binders = match (self.def, self.scope.function()) {
             (Some(def), _) => &mut self.cx.program.defs[def.index()].binders,
             (None, Some(f)) => &mut self.cx.program.fns[f.index()].binders,
-            (None, None) => return BinderId::new(0),
+            (None, None) => {
+                debug_assert!(false, "a binder outside a definition and a function");
+                return BinderId::new(0);
+            }
         };
         binders.push(binder);
         BinderId::new(binders.len() - 1)

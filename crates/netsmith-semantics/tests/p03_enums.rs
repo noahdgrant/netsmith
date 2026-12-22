@@ -318,3 +318,25 @@ fn its_rules_are_quiet_on_the_proof() {
         .collect();
     assert!(mine.is_empty(), "{}", checked.render());
 }
+
+#[test]
+fn a_variant_block_holds_constant_fields_only() {
+    // Page 03 rule 5: a variant gives its fields constants, so an aggregate, a check or an
+    // accept there is refused once, and binds nothing.
+    let agg = "enum E {\n    .n: Number\n    A { .n &= count(x in {1, 2}: x > 1) }\n}\n";
+    let checked = fragment(agg);
+    assert_eq!(
+        checked.diagnostics.iter().map(|d| d.message.as_str()).collect::<Vec<_>>(),
+        ["a variant's field is a constant"],
+        "{}",
+        checked.render()
+    );
+    let check = "enum E {\n    .n: Number\n    A {\n        .n &= 1\n        check .n > 0 else error \"no\"\n    }\n}\n";
+    let checked = fragment(check);
+    assert_eq!(
+        checked.diagnostics.iter().map(|d| d.message.as_str()).collect::<Vec<_>>(),
+        ["`E::A` states something other than a field; a variant gives only its enum's fields, with &="],
+        "{}",
+        checked.render()
+    );
+}

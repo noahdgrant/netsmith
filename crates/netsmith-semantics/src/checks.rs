@@ -53,6 +53,9 @@ pub(crate) fn lower_check(lw: &mut Lower<'_>, stmt: &ast::Check, out: &mut Vec<S
         lw.cx.report(Diagnostic::error(CONDITION, cond.at, message));
     }
     let message = text::lower_template(lw, &stmt.message);
+    // Every statement is in a definition's body: an enum variant's block is read by
+    // `enums.rs`, which refuses a check there, and a function's body is an expression.
+    debug_assert!(lw.def.is_some(), "a check outside a definition");
     let Some(def) = lw.def else {
         return;
     };
@@ -88,6 +91,7 @@ fn severity(s: ast::Severity) -> Severity {
 /// `accept PATH.NAME "REASON"`: a `Stmt::Accept`.
 pub(crate) fn lower_accept(lw: &mut Lower<'_>, stmt: &ast::Accept, out: &mut Vec<Stmt>) {
     let at = lw.at(stmt.span);
+    debug_assert!(lw.def.is_some(), "an accept outside a definition");
     if let Some(def) = lw.def {
         let kind = lw.cx.program.def(def).kind;
         if !matches!(kind, DefKind::Board | DefKind::Module) {
