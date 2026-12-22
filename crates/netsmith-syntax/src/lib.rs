@@ -2,7 +2,8 @@
 //! syntax error of a file.
 //!
 //! - [`parse_file`] reads a whole file; [`parse_fragment`] reads a piece of source that is not
-//!   one (definitions and statements in any order), as a spec example often is.
+//!   one (definitions and statements in any order), as a spec example often is;
+//!   [`parse_expr`] reads one expression, a catalog cell.
 //! - Every node of the tree ([`ast`]) has a byte [`Span`]. An error is a [`Diagnostic`]: a
 //!   span and a message, in the spec's wording where its tables give one.
 //! - The lexer ([`lexer`]) reads the text, and the layout pass ([`layout`]) decides which
@@ -50,7 +51,7 @@ pub mod token;
 pub mod units;
 
 pub use comments::{Comment, CommentKind, LintOff, lint_offs};
-pub use parse::{parse_file, parse_fragment};
+pub use parse::{parse_expr, parse_file, parse_fragment};
 pub use span::{Diagnostic, LineIndex, Span};
 
 /// The tokens of `src` after the layout pass, and the lexer's errors: what the parser reads.

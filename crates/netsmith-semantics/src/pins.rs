@@ -572,29 +572,29 @@ fn packages(cx: &mut Cx, def: DefId) {
     let mut found = Vec::new();
     match &d.order {
         None => found.push(unset()),
-        // TODO(WP14): whether the catalog's header has a `package` column.
         Some(order) => {
-            if let OrderRows::Inline(rows) = &order.rows {
-                let column = order.columns.iter().position(|c| {
-                    matches!(c.steps.as_slice(), [Step::Member(cd, m)]
-                        if *cd == def && cx.program.member(def, *m).name == "package")
-                });
-                match column {
-                    None => found.push(unset()),
-                    Some(c) => {
-                        for row in rows {
-                            if let Some(Some(Value::Text(p))) = row.cells.get(c)
-                                && !named.contains(&p)
-                            {
-                                found.push(Diagnostic::error(
-                                    PACKAGE_NO_TABLE,
-                                    row.at,
-                                    format!("{p:?} has no pin table in {name}"),
-                                ));
-                            }
+            let column = order.columns.iter().position(|c| {
+                matches!(c.steps.as_slice(), [Step::Member(cd, m)]
+                    if *cd == def && cx.program.member(def, *m).name == "package")
+            });
+            match (&order.rows, column) {
+                (_, None) => found.push(unset()),
+                (OrderRows::Inline(rows), Some(c)) => {
+                    for row in rows {
+                        if let Some(Some(Value::Text(p))) = row.cells.get(c)
+                            && !named.contains(&p)
+                        {
+                            found.push(Diagnostic::error(
+                                PACKAGE_NO_TABLE,
+                                row.at,
+                                format!("{p:?} has no pin table in {name}"),
+                            ));
                         }
                     }
                 }
+                // A catalog's header is the order header (08 2); its rows' packages are
+                // checked when they load (`rows::load_rows`).
+                (OrderRows::Catalog(_), Some(_)) => {}
             }
         }
     }

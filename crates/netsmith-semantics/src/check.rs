@@ -48,7 +48,6 @@ pub(crate) struct Parsed {
 
 /// A catalog file.
 #[derive(Debug)]
-#[allow(dead_code)] // WP14 (catalog.rs) reads it
 pub(crate) struct CatalogSource {
     pub file: FileId,
     pub family: String,
@@ -60,7 +59,6 @@ pub(crate) struct CatalogSource {
 #[derive(Debug)]
 pub(crate) struct Asts {
     pub modules: Vec<Parsed>,
-    #[allow(dead_code)] // WP14 (catalog.rs) reads it
     pub catalogs: Vec<CatalogSource>,
     pub manifest: Option<FileId>,
 }
