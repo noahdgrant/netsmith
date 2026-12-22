@@ -55,7 +55,7 @@ fn the_fab_notes_ask_a_person_to_verify_the_grants_conditions() {
         .boards
         .remove(0);
     assert_eq!(
-        netsmith_solve::radio::verify_lines(&built.trace.model),
+        netsmith_solve::radio::verify_lines(&built.trace.old().expect("the old road").model),
         [
             "verify: radio `u1.radio` (FCC ID 2ABCD-EXAMPLE): a person must verify that the antenna is of the type the grant was tested with, Dipole (`ae1.antenna` is Chip)",
             "verify: radio `u1.radio` (FCC ID 2ABCD-EXAMPLE): a person must verify that the product keeps a person at least 200mm from the antenna (the grant's exposure condition)",

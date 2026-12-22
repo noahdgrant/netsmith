@@ -81,12 +81,22 @@ pub struct Args {
     /// for the KiCad board it writes, with the models of the parts.
     #[arg(long)]
     pub portable: bool,
+    /// Build through the reset language's stages (#1781): a tool setting that goes with the old
+    /// road, so it is hidden.
+    #[arg(long, hide = true)]
+    pub reset: bool,
     #[command(flatten)]
     pub output: common::Output,
 }
 
 /// Writes the pin file, then checks and solves each board and writes its schematic.
 pub fn run(args: Args) -> ExitCode {
+    if args.reset {
+        netsmith_pipeline::reset::choose(netsmith_pipeline::reset::Settings {
+            locked: args.locked,
+            ..Default::default()
+        });
+    }
     timings::stage("build.total", "", || {
         // The pin file first: a request must have its pin before anything is built, and
         // `--locked` stops here before the pick lock or any file is written.
@@ -166,6 +176,57 @@ fn tell_built(b: &netsmith_pipeline::Built, run: &BuildRun, report: &mut Report)
     }
 }
 
+/// One source on the reset road (#1781): its outcome, and the notes of its lock, which `build`
+/// writes beside it when there is none (`--locked` refuses a lock it would change). A failure
+/// is printed or kept in `report`, and is `Err`.
+fn reset_source(
+    run: &BuildRun,
+    source: &netsmith_fabricate::project::SourceFile,
+    text: &str,
+    loader: &netsmith_check::Loader,
+    catalogs: &netsmith_solve::Catalogs,
+    libraries: &netsmith_pipeline::Libraries,
+    report: &mut Report,
+) -> Result<(netsmith_pipeline::Outcome, Vec<String>), ()> {
+    let json = run.format == Format::Json;
+    let outcome = outcome_with(&source.name, text, loader, catalogs, Some(libraries)).map_err(
+        |problems| {
+            if json {
+                report
+                    .findings
+                    .extend(netsmith_tools::findings::of_problems(&problems));
+            } else {
+                eprint!("{}", render_problems(&problems));
+            }
+        },
+    )?;
+    let Some(lock) = outcome.reset_lock.as_ref().filter(|_| run.write) else {
+        return Ok((outcome, Vec::new()));
+    };
+    match netsmith_pipeline::reset::settle_lock(&source.path, lock, run.locked) {
+        Ok(settled) => {
+            if let Some(file) = &settled.wrote
+                && !json
+            {
+                println!("wrote {}", file.display());
+            }
+            Ok((outcome, settled.notes))
+        }
+        Err(e) => {
+            if json {
+                report.findings.push(Finding::plain(
+                    Severity::Error,
+                    "lock",
+                    e.trim_start_matches("error: "),
+                ));
+            } else {
+                eprintln!("{e}");
+            }
+            Err(())
+        }
+    }
+}
+
 pub(super) fn run_build(run: &BuildRun) -> ExitCode {
     let json = run.format == Format::Json;
     let mut report = Report::new(if run.write { "build" } else { "check" });
@@ -183,7 +244,7 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
     // The solved file says why each row was taken or passed over, which the solver records only
     // when asked (issue #744).
     let catalogs = catalogs.with_explain(run.emit_solved.is_some() || run.explain.is_some());
-    let libraries = match timings::stage("libraries", "", || libraries(&target)) {
+    let mut libraries = match timings::stage("libraries", "", || libraries(&target)) {
         Ok(l) => l,
         Err(code) => return code,
     };
@@ -217,81 +278,125 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
             }
         };
 
-        // The pick lock beside the source holds the parts it names to their rows.
-        let (held, using) = match netsmith_pipeline::pick_lock::open(
-            &source.path,
-            &catalogs,
-            run.locked && run.write,
-            target.locks(source),
-        ) {
-            Ok(opened) => opened,
-            Err(e) => {
-                eprintln!("{e}");
-                return ExitCode::from(2);
-            }
-        };
-        let catalogs = held.as_ref().unwrap_or(&catalogs);
-        let outcome = match outcome_with(&source.name, &text, &loader, catalogs, Some(&libraries)) {
-            Ok(outcome) => outcome,
-            Err(problems) => {
-                code = ExitCode::FAILURE;
-                unchecked = true;
-                // What the solve got to before it failed (issue 1008).
-                solved.extend(problems.iter().filter_map(|p| p.solved.clone()));
-                if json {
-                    report
-                        .findings
-                        .extend(netsmith_tools::findings::of_problems(&problems));
-                } else {
-                    eprint!("{}", render_problems(&problems));
-                }
-                continue;
-            }
-        };
-        // `build` writes the lock when there is none, and says how the picks differ from one;
-        // `check` writes nothing and only says how they differ.
-        let lock_notes = if run.write {
-            match netsmith_pipeline::pick_lock::settle(&using, catalogs.pick_lock(), &outcome.lock)
-            {
-                Ok(settled) => {
-                    if let Some(file) = &settled.wrote
-                        && !json
-                    {
-                        println!("wrote {}", file.display());
+        // The reset road reads and writes its own lock beside the source (#1781).
+        let (held, using);
+        let (catalogs, outcome, lock_notes) = if netsmith_pipeline::reset::chosen().is_some() {
+            match reset_source(
+                run,
+                source,
+                &text,
+                &loader,
+                &catalogs,
+                &libraries,
+                &mut report,
+            ) {
+                Ok((outcome, notes)) => {
+                    // What draws the parts of the reset road (the package table) draws them
+                    // from here on: the models, the placement check and the library tables.
+                    match netsmith_pipeline::reset::add_packages(
+                        &libraries.mapping,
+                        outcome.boards.iter().map(|b| &b.design),
+                    ) {
+                        Ok(mapping) => libraries.mapping = mapping,
+                        Err(e) => {
+                            eprintln!("error: {e}");
+                            return ExitCode::from(2);
+                        }
                     }
-                    settled.notes
+                    (&catalogs, outcome, notes)
                 }
-                Err(e) => {
+                Err(()) => {
                     code = ExitCode::FAILURE;
-                    fail(
-                        &mut report,
-                        Finding::plain(Severity::Error, "lock", e.trim_start_matches("error: ")),
-                        &format!("{e}\n"),
-                    );
+                    unchecked = true;
                     continue;
                 }
             }
         } else {
-            let indent = |lines: &[String]| {
-                lines
-                    .iter()
-                    .map(|l| format!("  {l}"))
-                    .collect::<Vec<_>>()
-                    .join("\n")
+            // The pick lock beside the source holds the parts it names to their rows.
+            (held, using) = match netsmith_pipeline::pick_lock::open(
+                &source.path,
+                &catalogs,
+                run.locked && run.write,
+                target.locks(source),
+            ) {
+                Ok(opened) => opened,
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::from(2);
+                }
             };
-            let notes: Vec<String> = catalogs
-                .pick_lock()
-                .map(|old| netsmith_pipeline::pick_lock::compare(old, &outcome.lock).lines())
-                .filter(|lines| !lines.is_empty())
-                .map(|lines| {
-                    vec![format!(
-                        "the parts picked differ from {}:\n{}",
-                        using.file.display(),
-                        indent(&lines)
-                    )]
-                })
-                .unwrap_or_default();
-            notes
+            let catalogs = held.as_ref().unwrap_or(&catalogs);
+            let outcome =
+                match outcome_with(&source.name, &text, &loader, catalogs, Some(&libraries)) {
+                    Ok(outcome) => outcome,
+                    Err(problems) => {
+                        code = ExitCode::FAILURE;
+                        unchecked = true;
+                        // What the solve got to before it failed (issue 1008).
+                        solved.extend(problems.iter().filter_map(|p| p.solved.clone()));
+                        if json {
+                            report
+                                .findings
+                                .extend(netsmith_tools::findings::of_problems(&problems));
+                        } else {
+                            eprint!("{}", render_problems(&problems));
+                        }
+                        continue;
+                    }
+                };
+            // `build` writes the lock when there is none, and says how the picks differ from one;
+            // `check` writes nothing and only says how they differ.
+            let lock_notes = if run.write {
+                match netsmith_pipeline::pick_lock::settle(
+                    &using,
+                    catalogs.pick_lock(),
+                    &outcome.lock,
+                ) {
+                    Ok(settled) => {
+                        if let Some(file) = &settled.wrote
+                            && !json
+                        {
+                            println!("wrote {}", file.display());
+                        }
+                        settled.notes
+                    }
+                    Err(e) => {
+                        code = ExitCode::FAILURE;
+                        fail(
+                            &mut report,
+                            Finding::plain(
+                                Severity::Error,
+                                "lock",
+                                e.trim_start_matches("error: "),
+                            ),
+                            &format!("{e}\n"),
+                        );
+                        continue;
+                    }
+                }
+            } else {
+                let indent = |lines: &[String]| {
+                    lines
+                        .iter()
+                        .map(|l| format!("  {l}"))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                };
+                let notes: Vec<String> = catalogs
+                    .pick_lock()
+                    .map(|old| netsmith_pipeline::pick_lock::compare(old, &outcome.lock).lines())
+                    .filter(|lines| !lines.is_empty())
+                    .map(|lines| {
+                        vec![format!(
+                            "the parts picked differ from {}:\n{}",
+                            using.file.display(),
+                            indent(&lines)
+                        )]
+                    })
+                    .unwrap_or_default();
+                notes
+            };
+            (catalogs, outcome, lock_notes)
         };
         for note in &lock_notes {
             if json {
@@ -616,6 +721,7 @@ mod tests {
             emit_design: None,
             emit_solved: None,
             portable: false,
+            reset: false,
             output: output(),
         }
     }

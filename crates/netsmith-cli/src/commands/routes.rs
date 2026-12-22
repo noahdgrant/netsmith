@@ -733,7 +733,11 @@ fn tidy(
                     (
                         board.clone(),
                         placed.layout_of(built).file,
-                        netsmith_fabricate::track_drop::rail_voltages(&built.trace.model),
+                        built
+                            .trace
+                            .old()
+                            .map(|t| netsmith_fabricate::track_drop::rail_voltages(&t.model))
+                            .unwrap_or_default(),
                     )
                 })?;
                 let widen = widen(voltages);

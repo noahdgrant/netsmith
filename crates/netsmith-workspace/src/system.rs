@@ -118,7 +118,11 @@ pub fn view(snapshot: &Snapshot, name: &str) -> Result<SystemView, ApiError> {
     }
 
     let data = snapshot.board(name)?;
-    let trace = &data.built.trace;
+    let trace = data.built.trace.old().ok_or_else(|| {
+        ApiError::not_found(format!(
+            "{name} was built by the reset road, which has no board view yet"
+        ))
+    })?;
     let model = &trace.model;
     let root = model.root;
     // The members of the board: its ports, modules and parts.

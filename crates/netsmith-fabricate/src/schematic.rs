@@ -244,10 +244,13 @@ pub fn schematic_layout(
 
 /// The power nets of a board, from the checker's model: a net a rail draws from is a supply,
 /// a net the current returns on is a ground. Which nets are which is the design's to say
-/// (a `Rail`'s `pos` and `neg`), not their names.
+/// (a `Rail`'s `pos` and `neg`), not their names. None yet for a board the reset road built.
 pub fn rails_of(built: &Built) -> netsmith_view::Rails {
     let mut rails = netsmith_view::Rails::default();
-    for balance in built.trace.model.balances() {
+    let Some(trace) = built.trace.old() else {
+        return rails;
+    };
+    for balance in trace.model.balances() {
         if balance.returns {
             rails.ground.insert(balance.net.clone());
         } else {
@@ -274,7 +277,10 @@ pub fn rails_of(built: &Built) -> netsmith_view::Rails {
 /// nothing in it.
 pub fn must_connect(built: &Built) -> netsmith_view::Marks {
     use netsmith_check::{InstKind, PinKind, Pinout};
-    let model = &built.trace.model;
+    let Some(trace) = built.trace.old() else {
+        return netsmith_view::Marks::default();
+    };
+    let model = &trace.model;
     let refdes: std::collections::HashMap<&str, &str> = built
         .design
         .parts
@@ -334,9 +340,12 @@ pub fn must_connect(built: &Built) -> netsmith_view::Marks {
 /// The parts of a board grouped by the module instance of the board each is inside (a part
 /// declared on the board itself is in none), in the order the design lists the parts.
 pub fn module_groups(built: &Built) -> Vec<netsmith_view::Group> {
-    let model = &built.trace.model;
+    let Some(trace) = built.trace.old() else {
+        return Vec::new();
+    };
+    let model = &trace.model;
     let mut groups: Vec<netsmith_view::Group> = Vec::new();
-    for (part, &inst) in built.trace.origins.iter().enumerate() {
+    for (part, &inst) in trace.origins.iter().enumerate() {
         let mut top = inst;
         while let Some(parent) = model.instance(top).parent {
             if parent == model.root {

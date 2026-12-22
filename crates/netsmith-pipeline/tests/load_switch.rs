@@ -58,7 +58,7 @@ fn built(src: &str) -> netsmith_pipeline::Outcome {
 fn a_load_switch_that_can_turn_on_supplies_its_rail_and_loads_its_input() {
     let outcome = built(SRC);
     let board = &outcome.boards[0];
-    let tree = netsmith_pipeline::power::board_tree(&board.trace.model, &board.trace.sources);
+    let tree = netsmith_pipeline::power::board_tree(&board.trace.old().expect("the old road").model, &board.trace.old().expect("the old road").sources);
     assert!(
         tree.edges.iter().any(|e| e.from == "VIN"
             && e.to == "VSW"
@@ -84,7 +84,7 @@ fn a_load_switch_whose_enable_is_grounded_supplies_nothing_and_says_why() {
     let src = SRC.replace(".sw.enable ~ .supply.pos", ".sw.enable ~ .supply.neg");
     let outcome = built(&src);
     let board = &outcome.boards[0];
-    let tree = netsmith_pipeline::power::board_tree(&board.trace.model, &board.trace.sources);
+    let tree = netsmith_pipeline::power::board_tree(&board.trace.old().expect("the old road").model, &board.trace.old().expect("the old road").sources);
     assert!(
         !tree.edges.iter().any(|e| e.to == "VSW"),
         "{:?}",

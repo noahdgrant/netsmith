@@ -59,7 +59,10 @@ fn place(sources: &Sources, source: netsmith_check::SourceId, span: netsmith_lan
 /// part that resolved to a row no channel has an offer of is one; a generic part that resolved
 /// to no row is not, as `fab` refuses it as unresolved, with the nearest rows.
 pub fn find(built: &Built, sourcing: &[Sourced]) -> Vec<Unnumbered> {
-    let trace = &built.trace;
+    // A board the reset road built says where its parts are in its own sources: none here yet.
+    let Some(trace) = built.trace.old() else {
+        return Vec::new();
+    };
     let model = &trace.model;
     let mut found = Vec::new();
     for (i, s) in sourcing.iter().enumerate() {

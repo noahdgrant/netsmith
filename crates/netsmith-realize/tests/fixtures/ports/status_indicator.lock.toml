@@ -1,0 +1,13 @@
+[IndicatorExample.designators]
+enable_in = "J1"
+power_in = "J2"
+"status_indicator.bypass" = "C1"
+"status_indicator.current_limit" = "R1"
+"status_indicator.led" = "D1"
+
+[IndicatorExample.picks]
+enable_in = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+power_in = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+"status_indicator.bypass" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"status_indicator.current_limit" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+"status_indicator.led" = { manufacturer = "Lite-On", mpn = "LTST-C190KGKT" }

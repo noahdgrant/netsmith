@@ -415,7 +415,10 @@ pub fn warnings(built: &Built) -> Vec<Finding> {
         .guidelines
         .iter()
         .map(|g| Finding {
-            path: g.at.map(|at| built.trace.model.path_of(at)),
+            path: g
+                .at
+                .zip(built.trace.old())
+                .map(|(at, trace)| trace.model.path_of(at)),
             ..Finding::plain(
                 Severity::Warning,
                 stage_code(Stage::Guideline),

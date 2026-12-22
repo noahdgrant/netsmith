@@ -18,7 +18,16 @@ pub fn tree(snapshot: &Snapshot, name: &str) -> Result<PowerTree, ApiError> {
         return Ok(tree);
     }
     let data = snapshot.board(name)?;
-    let trace = &data.built.trace;
+    let Some(trace) = data.built.trace.old() else {
+        // The reset road (#1781) has no power model of the old road's yet.
+        return Ok(PowerTree {
+            title: name.to_string(),
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            stages: Vec::new(),
+            issues: Vec::new(),
+        });
+    };
     let mut tree = board_tree(&trace.model, &trace.sources);
     tree.title = name.to_string();
     Ok(tree)
