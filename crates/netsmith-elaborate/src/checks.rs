@@ -56,9 +56,9 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
 fn check(cx: &mut Cx<'_>, oracle: &dyn Oracle, stmts: &[Placed<'_>], s: &Placed<'_>, i: usize) {
     let program = cx.program;
     let decl = &program.def(s.def).checks[i];
-    let guard = lower::guard(cx, oracle, stmts, s);
     for env in lower::expand(cx, oracle, &s.env) {
         let this = env.scope();
+        let guard = lower::guard(cx, oracle, stmts, s, &env);
         let cond = lower::lower(cx, oracle, &env, &decl.cond);
         let (message, waits) = lower::template(cx, oracle, &env, &decl.message, this);
         if let Some(why) = cond.waits.or(waits) {
@@ -76,7 +76,7 @@ fn check(cx: &mut Cx<'_>, oracle: &dyn Oracle, stmts: &[Placed<'_>], s: &Placed<
             name: decl.name.clone(),
             severity: decl.severity,
             cond: cond.expr,
-            guard: guard.clone(),
+            guard,
             message,
             at: decl.at,
         });

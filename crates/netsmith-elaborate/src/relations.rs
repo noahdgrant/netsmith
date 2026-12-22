@@ -43,10 +43,10 @@ pub(crate) fn relation(
     let Stmt::Relation(r) = s.stmt else {
         return Vec::new();
     };
-    let guard = lower::guard(cx, oracle, stmts, s);
     let mut made = Vec::new();
     for env in lower::expand(cx, oracle, &s.env) {
         let left = lower::lower(cx, oracle, &env, &r.left);
+        let guard = lower::guard(cx, oracle, stmts, s, &env);
         let right = lower::lower(cx, oracle, &env, &r.right);
         if let Some(why) = left.waits.or(right.waits) {
             cx.board.not_evaluated.push(NotEvaluated {
@@ -61,7 +61,7 @@ pub(crate) fn relation(
             op: r.op,
             left: left.expr,
             right: right.expr,
-            guard: guard.clone(),
+            guard,
             case,
             written: Written {
                 at: r.at,

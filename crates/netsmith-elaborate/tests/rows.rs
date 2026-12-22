@@ -47,7 +47,8 @@ const OWNERS: &[(&str, &str, &str)] = &[
         r#"`.u.nc` is a no-connect pin and must stay open"#,
         "e07_pins",
     ),
-    // EP5
+    // EP5. Its other message, for two members found by `board(T)` (open question 13,
+    // `10-board-two` in `e10_questions`), has no row and awaits the owner's review.
     (
         "07b-pin-functions.md",
         r#".pa5 carries `.spi1.sclk` (line 12) and `.uart0.tx` (line 14); a pin carries one line"#,
