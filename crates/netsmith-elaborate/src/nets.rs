@@ -23,14 +23,12 @@
 //! - **Boundaries** (open question 14): a net that carries a `Port` pin of a bundle the board
 //!   declares itself.
 //!
-//! **How this meets the flow (EP3).** The flow's classes are built before the nets, so they
-//! cannot hold a net's `.net` slots as one class (design 3.3). Until they do, this file reads
-//! the `.net` narrowings and defaults itself, and it alone reports their two faults: the flow
-//! should leave the `.net` slots (a pin's built-in member `net`) out of its contradiction and
-//! two-defaults rules, so no fault is reported twice. Once the flow builds the `.net` classes
-//! from `Board::nets` (after this file runs, or by running the joins' half of this file
-//! first), `names` may read each net's class instead of the statements; the name rules stay
-//! here.
+//! **How this meets the flow.** The flow's classes are built before the nets, so once the
+//! union-find is done this file merges the `.net` slots of each net into one class
+//! (`classes::merge`; design 3.3), which `flow::record` then reads. This file reads the `.net`
+//! narrowings and defaults itself, and it alone reports their two faults: the flow leaves
+//! the `.net` slots (a pin's built-in member `net`) out of its contradiction and two-defaults
+//! rules, so no fault is reported twice.
 //!
 //! Rules: 05's two names on one net (row 3 of design 1.2), 04's two defaults for `.net`, and
 //! 05's strict join for two groups whose counts a member gives.
@@ -45,6 +43,7 @@ use netsmith_semantics::ir::{Program, RelOp, Stmt, TExprKind, Value};
 use netsmith_semantics::source::At;
 
 use crate::chains;
+use crate::classes;
 use crate::elab::{Cx, Oracle, Placed};
 use crate::groups;
 use crate::messages;
@@ -97,6 +96,13 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
     make(&mut cx.board, &mut uf);
     aliases(&mut cx.board);
     boundaries(&mut cx.board);
+    let named: Vec<Vec<SlotId>> = cx
+        .board
+        .nets
+        .iter()
+        .map(|n| n.pins.iter().map(|&p| cx.board.pin(p).net_name).collect())
+        .collect();
+    classes::merge(&mut cx.board, &named);
     names(cx, stmts, oracle);
 }
 

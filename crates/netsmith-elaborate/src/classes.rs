@@ -9,10 +9,10 @@
 //! - Classes are rebuilt from scratch each round, numbered by their first slot, so the class
 //!   of a slot made in a later round is stable once the joins are.
 //! - A pin's built-in slots are not unioned here. **`.pin` slots** stay one per line.
-//!   **`.net` slots** take their net as their class (05 4.5), which only the nets (EP2) know:
-//!   [`merge`] is the seam. `nets::build` calls it with the `.net` slots of each net once
-//!   the union-find is done; `flow::record` then reads the merged classes, and leaves the
-//!   net's naming rules (row 3 and two `.net` defaults on one net) to `nets.rs`.
+//!   **`.net` slots** take their net as their class (05 4.5), which only the nets know:
+//!   `nets::build` calls [`merge`] with the `.net` slots of each net once the union-find is
+//!   done; `flow::record` then reads the merged classes, and leaves the net's naming rules
+//!   (row 3 and two `.net` defaults on one net) to `nets.rs`, so each is reported once.
 //!
 //! This file belongs to EP3.
 
@@ -43,18 +43,20 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>]) {
     assign(&mut cx.board, &mut sets);
 }
 
-/// Puts `slots` in one class, and renumbers the classes by their first slot. The seam for the
-/// nets (EP2): the `.net` slots of one net are one class (05 4.5).
-#[allow(dead_code)] // EP2's `nets::build` calls it
-pub(crate) fn merge(board: &mut Board, slots: &[SlotId]) {
+/// Puts each list of `groups` in one class, keeping the classes there are, and renumbers the
+/// classes by their first slot. The seam for the nets: `nets::build` gives the `.net` slots
+/// of each net, so a net's name is one class (05 4.5).
+pub(crate) fn merge(board: &mut Board, groups: &[Vec<SlotId>]) {
     let mut sets = Sets::new(board.slots.len());
     for class in &board.classes {
         for w in class.slots.windows(2) {
             sets.union(w[0].index(), w[1].index());
         }
     }
-    for w in slots.windows(2) {
-        sets.union(w[0].index(), w[1].index());
+    for slots in groups {
+        for w in slots.windows(2) {
+            sets.union(w[0].index(), w[1].index());
+        }
     }
     assign(board, &mut sets);
 }
