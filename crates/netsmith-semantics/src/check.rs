@@ -106,7 +106,6 @@ pub(crate) struct Cx {
     pub imports: imports::Imports,
     /// The member each declaration declared, by the place of its name (`members.rs`).
     pub members: members::Decls,
-    #[allow(dead_code)] // manifest.rs fills it; WP14 reads it
     pub manifest: manifest::Manifest,
 }
 

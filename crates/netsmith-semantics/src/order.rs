@@ -260,8 +260,7 @@ fn cell(lw: &mut Lower<'_>, path: &str, column: &Ty, e: &ast::Expr) -> Option<Va
         _ => match consts::eval(inner) {
             Ok(Some(c)) => (c.value, c.ty),
             Ok(None) => {
-                // TODO(WP15): a cell is a constant (07 4.3.2); nothing here needs a full
-                // expression.
+                // A cell is a constant (07 4.3.2): nothing here needs a full expression.
                 let message = format!(
                     "a cell of an order table is a constant, and `{}` is not",
                     snippet(lw, at)

@@ -33,7 +33,6 @@ fn the_proof_loads_with_no_syntax_errors() {
 }
 
 #[test]
-#[ignore = "until WP15"]
 fn the_proof_checks_clean() {
     let checked = check_proof();
     assert!(checked.diagnostics.is_empty(), "{}", checked.render());
