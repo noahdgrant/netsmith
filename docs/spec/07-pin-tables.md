@@ -46,7 +46,7 @@ The words after the pads:
 |---|---|
 | `may_float` | A pin that must be joined by its kind may be left open (the datasheet pulls it inside). |
 | `must_join` | A pin that may float by its kind must be joined (an exposed pad that carries heat). |
-| `abs_min V`, `abs_max V`, `from .pin` | The absolute limits of the pin's voltage, against `from` (the part's ground if none). |
+| `abs_min V`, `abs_max V`, `from .pin` | The absolute limits of the pin's voltage, against the pin `from` names. Every limit names one. |
 | `fn ...` | The functions the pin can take (page 07b). |
 
 ### The DC statement
@@ -96,10 +96,10 @@ part Ldo9 {
         .vin.neg  power      "GND"   "4" "9"
         .nc       no_connect "NC"    "5"
         .en       input      "EN"    "6"
-        .vin.pos  power      "IN"    "7" "8"   abs_max 6V
+        .vin.pos  power      "IN"    "7" "8"   abs_max 6V from .vin.neg
     }
     pins "SOT-23-5" {
-        .vin.pos  power      "IN"  "1"   abs_max 6V
+        .vin.pos  power      "IN"  "1"   abs_max 6V from .vin.neg
         .vin.neg  power      "GND" "2"
         .en       input      "EN"  "3"
         .nc       no_connect "NC"  "4"

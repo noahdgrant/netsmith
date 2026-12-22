@@ -88,7 +88,7 @@ board Supply {
 
 1. **A part holds pins, values, interfaces and relations.** A pin table (page 07) gives its pins. A DC statement (page 07) says what it is at DC. Its order codes, or the family catalog it is picked from (page 08), say what can be bought.
 2. **A part holds no parts and no modules,** with one exception: its `support` section, the application circuit that its datasheet asks for and that comes with the part wherever it is placed (a bootstrap capacitor, a resistor on `RT`). The parts of a `support` section are joined only inside it.
-3. **Every part provides the std generic `Part`** without saying so. `Part` declares what every part has: `.designator`, `.mpn`, `.manufacturer`, `.assembly`, `.qualification`, `.temp_min`, `.temp_max`, `.fitted`. They are written in std, not built into the checker. A part narrows them like its own members (`.designator &= "U"`). The members about placement and silk go with the physical file.
+3. **Every part has the built-in members the tools read** (`.designator`, `.mpn`, `.manufacturer`, `.package`, `.assembly`, `.fitted`, `.kind`, `.label`; page 12), **and provides the std generic `Part`** without saying so. `Part` declares what std's own checks read: `.qualification`, `.temp_min`, `.temp_max`. A part narrows both like its own members (`.designator &= "U"`). The members about placement and silk go with the physical file.
 
 ### 4.2 `interface`
 
@@ -125,7 +125,7 @@ board Supply {
    - **it names its nets** (page 05);
    - **it has a process,** a member whose type is or provides the std generic `Process` (the design rules and the stackup). A board without one has a schematic and no layout;
    - **it may have an environment,** a member whose type provides `Environment` (its temperature range and qualification), that every part on it is checked against.
-2. **Which member is the process and which the environment is found by its type,** not by the member's name (page 12).
+2. **Which member is the process and which the environment is found by its type,** not by the member's name: the process provides the built-in generic `Process` (page 12), and the environment the std generic `Environment`, which only std's checks read (page 10).
 3. **A board is used only in a system,** never in a board or a module.
 4. **A board's ports, for a system,** are the interfaces it declares itself.
 
@@ -158,7 +158,7 @@ board Supply {
 - **The pin table, the DC statement and the order codes** of a part. These are on page 07.
 - **Family catalogs.** These are on page 08. `Resistor`, `Capacitor` and `Led` are parts picked from a family catalog, not generics, so `.r1: Resistor` is a part whose row the solver picks.
 - **Which providers are candidates** (those in scope through imports) and how std is loaded. These are on page 13.
-- **The attributes Rust reads** on `Process`, `Environment`, `Mating` and the rest. These are on page 12.
+- **The members the tools read,** built into every part and pin. These are on page 12.
 - **`panel` and `enclosure`.** These are in the physical file, rebuilt later.
 
 ## 6. Changes from today's language
@@ -167,7 +167,7 @@ board Supply {
 |---|---|---|
 | `generic`, `interface X provides G` allowed by the parser and refused by the guide | `generic`, provided by parts, modules, or (for values only) interfaces | The kind of a type says what a member of it is; the audit's merge is reversed |
 | A generic's pins are a table of kinds with no names or pads (`.signal passive required`) | Pins declared as members with a kind, `.signal: Pin passive` | A generic has no pin table |
-| 17 members every part has, built into `checker.rs` | The std generic `Part`, which every part provides | std holds them; placement goes to the physical file |
+| 17 members every part has, built into `checker.rs` | 8 built-in members the tools read (page 12), and the std generic `Part` for the 3 std's checks read | The tools' names are the language's; placement goes to the physical file |
 | `.process` and `.environment` are read by their names | Found by their type | No name is read by its spelling |
 | From outside a module, only `&=` reaches inside | Relations and defaults reach any depth too (page 04) | |
 | A system's `~` "makes no net", and `.mating` is an exception to "only ports" | A system's `~` is a join; `Mating` is a port type a system may reach | One meaning of `~` |
@@ -179,5 +179,5 @@ board Supply {
 Decided on 2026-12-21:
 
 1. **A contract that parts and modules provide is a `generic`,** a definition kind of its own, and `interface` means only a bundle. A use needs no marker: a member of a generic type is picked. This reverses the audit's merge of `generic` into `interface` (question 1 there).
-2. **The members every part has are the std generic `Part`,** which every part provides without saying so.
+2. **The members every part has are the std generic `Part`,** which every part provides without saying so. (Page 12 later made the 8 that the tools read built in, and left `Part` the 3 that std's checks read.)
 3. **A part keeps its `support` section.**

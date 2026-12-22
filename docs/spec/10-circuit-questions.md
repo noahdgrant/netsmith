@@ -162,7 +162,7 @@ generic Tvs {
 ## 5. What is not here
 
 - **`min(.x)`, `max(.x)` and `nominal(.x)` of one range, `abs`, `sqrt`, `ln`, `exp`, `and`, `or`, `not`, `if`, `match`.** These are on page 11.
-- **Which pin is a part's ground, and which `own` member is the current through which pin.** These are attributes, on page 12.
+- **The current into a pin.** It is the pin's built-in `.current`, on page 12.
 - **Naming a net.** That is `.net`, on page 05.
 
 ## 6. Changes from today's language

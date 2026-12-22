@@ -126,7 +126,7 @@ module Decoupled {
 
 ## 5. What is not here
 
-- **The members every part has** (`.designator`, `.mpn`, `.assembly`, ...). They are declared in std on a base definition, not built into the checker (page 06). Placement and silk go with the physical file.
+- **The members every part has** (`.designator`, `.mpn`, `.assembly`, ...). The ones the tools read are built in (page 12), and the rest are in std's `Part` (page 06). Placement and silk go with the physical file.
 - **A pin a board asks a part for by its capability** (`.status: .u.GPIO`). This is on page 07, with pin tables.
 - **`optional`, and what a statement may do deep inside a module.** These are on page 04.
 - **Doc comments.** These are on page 13.
