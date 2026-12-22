@@ -63,7 +63,7 @@ pub const BOUND_NOT_GENERIC: &str = "06-bound-not-generic";
 pub const GENERIC_PART_MEMBER: &str = "06-generic-part-member";
 
 /// Whether `a` provides the generic `g`: directly, or through a generic it provides.
-pub(crate) fn provides(program: &Program, a: DefId, g: DefId) -> bool {
+pub fn provides(program: &Program, a: DefId, g: DefId) -> bool {
     fn go(program: &Program, a: DefId, g: DefId, seen: &mut BTreeSet<DefId>) -> bool {
         if !seen.insert(a) {
             return false;

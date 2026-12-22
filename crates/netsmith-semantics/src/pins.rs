@@ -31,8 +31,8 @@ use crate::ids::{BinderId, DefId, MemberId, PoolId};
 use crate::ir::TExpr;
 use crate::ir::walk::{self, Visitor};
 use crate::ir::{
-    DefKind, OrderRows, Origin, PinFacts, PinRow, PinTable, Place, Pool, Program, Step, Stmt, Ty,
-    Value,
+    DefKind, OrderRows, Origin, PinFacts, PinRow, PinTable, Place, Pool, Program, Step, Stmt,
+    TExprKind, Ty, Value,
 };
 use crate::source::At;
 use crate::types;
@@ -49,7 +49,7 @@ pub const PIN_DIFFERS: &str = "07-pin-differs";
 
 /// A row naming an interface or a value (07 4.1.1).
 pub const ROW_NOT_PIN: &str = "07-row-not-pin";
-/// A pin with two rows in one table.
+/// A pin with two rows in one table (a member of a group of pins is a pin of its own).
 pub const ROW_TWICE: &str = "07-row-twice";
 /// A table with no package beside another table (07 4.1.2).
 pub const TABLES_MIXED: &str = "07-tables-mixed";
@@ -73,6 +73,36 @@ pub(crate) fn key(steps: &[Step]) -> Option<Key> {
         match s {
             Step::Member(d, m) => k.push((*d, *m)),
             Step::Index(_) => {}
+            Step::Field(..) => return None,
+        }
+    }
+    Some(k)
+}
+
+/// A row's pin as the steps from the part to it, with each constant index: `.contacts[0]`
+/// and `.contacts[1]` are two pins, where [`key`] has one member. An index that is not a
+/// whole number is `None`.
+type RowKey = Vec<(DefId, MemberId, Vec<Option<i64>>)>;
+
+/// The row key of a place's steps, or `None` when one of them is a field.
+fn row_key(steps: &[Step]) -> Option<RowKey> {
+    let mut k: RowKey = Vec::new();
+    for s in steps {
+        match s {
+            Step::Member(d, m) => k.push((*d, *m, Vec::new())),
+            Step::Index(e) => {
+                let i = match &e.kind {
+                    TExprKind::Const(Value::Range(r))
+                        if r.lo == r.hi && r.lo.is_some_and(|x| x.fract() == 0.0) =>
+                    {
+                        r.lo.map(|x| x as i64)
+                    }
+                    _ => None,
+                };
+                if let Some(last) = k.last_mut() {
+                    last.2.push(i);
+                }
+            }
             Step::Field(..) => return None,
         }
     }
@@ -115,12 +145,12 @@ pub(crate) fn lower_pins(lw: &mut Lower<'_>, stmt: &ast::PinTable, _out: &mut Ve
     header(lw, def, stmt, &packages, at);
 
     let mut rows = Vec::new();
-    let mut seen: BTreeMap<Key, At> = BTreeMap::new();
+    let mut seen: BTreeMap<RowKey, At> = BTreeMap::new();
     for row in &stmt.rows {
         let Some(lowered) = lower_row(lw, def, row) else {
             continue;
         };
-        let Some(k) = key(&lowered.pin.steps) else {
+        let Some(k) = row_key(&lowered.pin.steps) else {
             continue;
         };
         if let Some(first) = seen.get(&k) {
@@ -292,7 +322,7 @@ fn pools(
 fn differs(
     lw: &mut Lower<'_>,
     def: DefId,
-    k: &Key,
+    k: &RowKey,
     row: &PinRow,
     ast_row: &ast::PinRow,
     packages: &[String],
@@ -300,7 +330,7 @@ fn differs(
     let found = lw.cx.program.def(def).pins.iter().find_map(|t| {
         t.rows
             .iter()
-            .find(|r| key(&r.pin.steps).as_ref() == Some(k))
+            .find(|r| row_key(&r.pin.steps).as_ref() == Some(k))
             .map(|r| (t.packages.first().cloned().unwrap_or_default(), r.clone()))
     });
     let Some((then, first)) = found else {
@@ -509,14 +539,45 @@ fn part_pins(program: &Program, def: DefId) -> PartPins {
         out: Vec::new(),
     };
     // The body only, on purpose: an alias is a join of the part's own pins at its level, and
-    // the support section joins its parts to the pins.
+    // the support section joins its parts to the pins. The bodies of the generics it provides
+    // are its body too (06 4.4.1), their members mapped to the part's own.
     walk::stmts(d, &d.body, &mut joins);
+    let mut generics: Vec<DefId> = d.provides.clone();
+    let mut i = 0;
+    while i < generics.len() {
+        for &g in &program.def(generics[i]).provides {
+            if !generics.contains(&g) {
+                generics.push(g);
+            }
+        }
+        i += 1;
+    }
+    for &g in &generics {
+        let gd = program.def(g);
+        let mut theirs = Joins {
+            def: g,
+            prefix: Vec::new(),
+            out: Vec::new(),
+        };
+        walk::stmts(gd, &gd.body, &mut theirs);
+        joins.out.extend(theirs.out);
+    }
+    // A key from a generic's body, its first member mapped to the part's.
+    let own = |k: Key| -> Option<Key> {
+        let mut k = k;
+        let (from, m) = *k.first()?;
+        if from != def {
+            k[0] = (def, *d.inherited.get(&(from, m))?);
+        }
+        Some(k)
+    };
     for (prefix, j) in joins.out {
         if !prefix.is_empty() {
             continue;
         }
         for (a, b) in &j.pairs {
-            let (Some(a), Some(b)) = (key(&a.steps), key(&b.steps)) else {
+            let (Some(a), Some(b)) = (key(&a.steps).and_then(own), key(&b.steps).and_then(own))
+            else {
                 continue;
             };
             if !pins.contains(&a) || !pins.contains(&b) {
@@ -559,6 +620,8 @@ fn pins_of(program: &Program, at: Key, ty: &Ty, out: &mut BTreeSet<Key>, depth: 
                 pins_of(program, k, &m.ty, out, depth + 1);
             }
         }
+        // A group of pins or interfaces: its members' pins, by one key (no index).
+        Ty::Group { elem, .. } if depth < 8 => pins_of(program, at, elem, out, depth + 1),
         _ => {}
     }
 }

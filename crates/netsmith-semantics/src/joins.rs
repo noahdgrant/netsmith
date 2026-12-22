@@ -44,7 +44,7 @@ pub const MAP_DEPTH: &str = "05-map-depth";
 
 /// What a place is, for a join or a chain.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Shape {
+pub enum Shape {
     Pin,
     /// A group of pins.
     PinGroup,
@@ -60,7 +60,7 @@ pub(crate) enum Shape {
 
 /// The shape of `ty`, a type written in `ctx` (whose parameters a [`Ty::Param`] names: a
 /// parameter is its bound).
-pub(crate) fn shape(program: &Program, ctx: Option<DefId>, ty: &Ty) -> Shape {
+pub fn shape(program: &Program, ctx: Option<DefId>, ty: &Ty) -> Shape {
     match ty {
         Ty::Pin | Ty::PartPin(_) => Shape::Pin,
         Ty::Inst { def, .. } => match program.def(*def).kind {
@@ -108,7 +108,7 @@ pub(crate) fn extend(
 
 /// Whether a member of an interface, a part or a module is a port a join pairs: a pin, an
 /// interface or a group of either, not `own`, not in `support` and not built in.
-fn is_port(program: &Program, def: DefId, m: MemberId) -> bool {
+pub fn is_port(program: &Program, def: DefId, m: MemberId) -> bool {
     let member = program.member(def, m);
     if member.own || member.support || member.origin == Origin::BuiltIn {
         return false;
@@ -144,20 +144,21 @@ pub(crate) fn lower_join(lw: &mut Lower<'_>, stmt: &ast::Join, out: &mut Vec<Stm
     let lname = expr::snippet(lw, lw.at(stmt.left.span));
     let rname = expr::snippet(lw, lw.at(stmt.right.span));
     let at = lw.at(stmt.span);
-    let mut pairs = Vec::new();
+    let mut found = Found::default();
     let whole = pair(
         lw,
         At::new(at.file, stmt.span),
         (&left, &lname),
         (&right, &rname),
         Some((stmt.map.as_ref(), stmt.except.as_ref())),
-        &mut pairs,
+        &mut found,
     );
     out.push(Stmt::Join(Join {
         left,
         right,
-        pairs,
+        pairs: found.pairs,
         whole,
+        interfaces: found.interfaces,
         at,
     }));
 }
@@ -176,8 +177,15 @@ fn side(lw: &mut Lower<'_>, e: &ast::Expr) -> Option<Place> {
 
 type Written<'p> = (&'p Place, &'p str);
 
-/// Pairs `l` with `r` as one `~` would, pushing the pin pairs; whether they joined whole (two
-/// interfaces of one kind). `top` holds the map and `except` of the join as written: a pair
+/// What pairing a join finds: its pin pairs, and the interfaces it joins whole.
+#[derive(Default)]
+struct Found {
+    pairs: Vec<(Place, Place)>,
+    interfaces: Vec<(Place, Place)>,
+}
+
+/// Pairs `l` with `r` as one `~` would, pushing the pin pairs and the interfaces joined whole;
+/// whether they joined whole (two interfaces of one kind). `top` holds the map and `except` of the join as written: a pair
 /// the checker found inside has none.
 fn pair(
     lw: &mut Lower<'_>,
@@ -185,8 +193,9 @@ fn pair(
     (l, lname): Written<'_>,
     (r, rname): Written<'_>,
     top: Option<(Option<&ast::JoinMap>, Option<&ast::Except>)>,
-    pairs: &mut Vec<(Place, Place)>,
+    found: &mut Found,
 ) -> bool {
+    let pairs = &mut found.pairs;
     let program = &lw.cx.program;
     let ls = shape(program, lw.def, &l.ty);
     let rs = shape(program, lw.def, &r.ty);
@@ -220,11 +229,11 @@ fn pair(
                 lw.cx.report(Diagnostic::error(MAP_SAME_KIND, at, message));
                 return true;
             }
-            whole(lw, l, r, pairs);
+            whole(lw, l, r, found);
             true
         }
         (Shape::Interface(_) | Shape::Thing(_), Shape::Interface(_) | Shape::Thing(_)) => {
-            by_name(lw, at, (l, lname), (r, rname), top, pairs);
+            by_name(lw, at, (l, lname), (r, rname), top, found);
             false
         }
         (Shape::Value, _) | (_, Shape::Value) => {
@@ -316,8 +325,10 @@ fn pin_against(lw: &mut Lower<'_>, at: At, pname: &str, def: DefId, pin: &str) {
         .report(Diagnostic::error(PIN_AGAINST_INTERFACE, at, message));
 }
 
-/// Two interfaces of one definition: every pin at every depth with the pin of its name.
-fn whole(lw: &Lower<'_>, l: &Place, r: &Place, pairs: &mut Vec<(Place, Place)>) {
+/// Two interfaces of one definition: every pin at every depth with the pin of its name, and
+/// each interface in them with the interface of its name.
+fn whole(lw: &Lower<'_>, l: &Place, r: &Place, found: &mut Found) {
+    found.interfaces.push((l.clone(), r.clone()));
     let program = &lw.cx.program;
     let Some((def, args, ids)) = ports(program, lw.def, &l.ty) else {
         return;
@@ -326,9 +337,9 @@ fn whole(lw: &Lower<'_>, l: &Place, r: &Place, pairs: &mut Vec<(Place, Place)>) 
         let lp = extend(program, l, def, m, &args);
         let rp = extend(program, r, def, m, &args);
         match shape(program, lw.def, &lp.ty) {
-            Shape::Interface(_) => whole(lw, &lp, &rp, pairs),
+            Shape::Interface(_) => whole(lw, &lp, &rp, found),
             Shape::Error => {}
-            _ => pairs.push((lp, rp)),
+            _ => found.pairs.push((lp, rp)),
         }
     }
 }
@@ -357,7 +368,7 @@ fn by_name(
     (l, lname): Written<'_>,
     (r, rname): Written<'_>,
     top: Option<(Option<&ast::JoinMap>, Option<&ast::Except>)>,
-    pairs: &mut Vec<(Place, Place)>,
+    found: &mut Found,
 ) {
     let program = &lw.cx.program;
     let (Some((ldef, largs, lports)), Some((rdef, rargs, rports))) =
@@ -427,7 +438,7 @@ fn by_name(
         let rp = extend(program, r, rdef, y, &rargs);
         let ln = format!("{lname}.{}", program.member(ldef, x).name);
         let rn = format!("{rname}.{}", program.member(rdef, y).name);
-        pair(lw, at, (&lp, &ln), (&rp, &rn), None, pairs);
+        pair(lw, at, (&lp, &ln), (&rp, &rn), None, found);
     }
     if unmatched_l.is_empty() && unmatched_r.is_empty() {
         return;

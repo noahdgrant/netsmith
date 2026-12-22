@@ -98,6 +98,7 @@ module Buck<Ic: BuckIc> provides BuckConverter {
     .ic.sw.pos ~> .inductor ~> .vout.pos
     .vin.pos ~> .input_cap ~> .vin.neg
     .vout.pos ~> .output_cap ~> .vout.neg
+    .vout.neg ~ .vin.neg                 // one ground: BuckConverter checks connected(.vin.neg, .vout.neg)
     .divider.top ~ .vout.pos
     .divider.bottom ~ .vout.neg
     .divider.fb ~ .ic.fb

@@ -1,0 +1,21 @@
+[package]
+name = "netsmith-elaborate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The elaboration stage of the reset language (docs/spec): one board's instance tree, its nets, its value classes and its instantiated statements, from the checked program."
+# The tests are one executable, tests/main.rs, with the other files of the folder as its modules
+# (#190): without this, cargo builds and links every file of the folder as well.
+autotests = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+netsmith-semantics = { path = "../netsmith-semantics" }
+netsmith-syntax = { path = "../netsmith-syntax" }
+
+[dev-dependencies]
+automod = "1.0.17"
+netsmith-testkit = { path = "../netsmith-testkit" }

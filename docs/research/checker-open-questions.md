@@ -82,3 +82,46 @@ No example is left awaiting the owner: each block that is not clean is a snippet
 - **One check name from two generics:** a part that provides two generics, each with a check named `margin`, is not reported.
 - **Open-end messages:** an open end in a curve point names the point (`01-open-end`), since there is no member to name.
 - **Unknown DC elements:** only the parser reports them now, and its message has no "did you mean". The suggestion should move into the parser.
+
+## Elaboration (`crates/netsmith-elaborate`)
+
+The elaboration design (`elaborate-design.md`) lists 15 open questions in its section 6, each answered as it recommends. These are the readings the packages added:
+
+### Nets
+
+- **An unnamed net** is named after its first part pin, in the board's order of declaration (`net-led.anode`, as page 05 4.5.4 writes it).
+- **Two defaults in two files** are named with their files: `at proof/sources.nsm line 49 and src/t.nsm line 5`.
+- **Two separate nets with one name** (two `GND`s on one board) are an error nowhere.
+
+### Values and branches
+
+- **Defaults:**
+  - **An order column with a default** is `Either` before the solve (question 10: a catalog cell replaces a default, and the default stands only for rows whose cell is empty). This is the same question as the empty-cell question under Catalogs above.
+  - **A default-only member** read by a statement in an undecided arm stays `Either`.
+  - **A default inside an open generic** is `Pending`.
+- **Messages:**
+  - **Absent members:** row 8 for an `if` reads `` `.w.p` exists only when `.on`, and it is false ``.
+  - **New message:** two members found by `board(T)` give `` `.a` and `.b` are both an Environment; a board has one ``.
+
+### Choices
+
+- **A pick that is not a provider** of its generic is refused (`06-not-a-provider`), and the key stays open.
+- **The order of candidates** is the order std and the project list them. The project's preference (13 4.4.3) is the solver's.
+
+### Systems
+
+- **Each board keeps its own nets**; a system's join links pins and merges values, but makes no net.
+- **A connector carries an interface** only when the mate pairs every one of its pins.
+- **A chain in a system's body** makes nothing; the checker should refuse it.
+- **In `ends`,** an interface on a connector part counts as an end.
+
+### Fixes made to the proof while elaborating
+
+- **The buck's grounds:** `Buck` now joins `.vout.neg ~ .vin.neg`, which `BuckConverter`'s `connected(.vin.neg, .vout.neg)` check needs.
+- **The pull-ups' levels:** `I2cPullups` now joins `.bus.levels.reference ~ .supply`. Without it, their levels' rail sat on nets of its own.
+
+### From the elaboration gate
+
+- **Page 07's `Probe`:** the example reports `.u.vout.pos` as unjoined, because its net holds only `.u`'s own pins. The example needs `.out: Rail` and `.u.vout ~ .out`. The page is left unchanged for you to decide.
+- **Page 07b's SPI chip select:** an `own` pin of an offered interface is not a line. Page 07b's SPI example works only if `.cs` is `own`, so std's `Spi` will declare it that way.
+- **A new message:** a chain in a system's body is refused (`06-system-chain`).

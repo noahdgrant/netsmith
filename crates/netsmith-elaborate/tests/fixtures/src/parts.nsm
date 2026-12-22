@@ -1,0 +1,208 @@
+//! Parts the proof lacks, for elaboration's tests. Every part is invented, and so is every
+//! row of its order table.
+
+import proof::sources::Rail
+import proof::passive::Capacitor
+import proof::regulator::BuckIc
+import proof::bus::{I2c, I2cRole}
+
+/// A buck IC with an enable pin and a bootstrap capacitor. Invented.
+part Zbuck provides BuckIc {
+    .vref &= 0.8V
+    .fsw &= 500kHz
+    .min_input_voltage &= 4.5V
+    .max_input_voltage &= 28V
+    .max_output_current &= 2A
+    .efficiency &= 0.85..0.92
+    .min_inductance &= 4.7uH
+    .min_input_capacitance &= 10uF
+    .min_output_capacitance &= 22uF
+
+    pins "SOT-23-6" {
+        .vin.pos  power    "VIN"  "1"
+        .vin.neg  power    "GND"  "2"
+        .sw.pos   power    "SW"   "3"
+        .fb       input    "FB"   "4"
+        .en       input    "EN"   "5"
+        .bst      passive  "BST"  "6"
+    }
+
+    support {
+        .cboot: Capacitor { .capacitance &= 100nF +/- 10% }
+        .bst ~> .cboot ~> .sw.pos
+    }
+
+    order (.mpn, .package) {
+        "ZBUCK-1" "SOT-23-6"  source "invented for netsmith's elaboration tests"
+    }
+}
+
+/// A buck IC with no enable pin. Invented.
+part Zbuck2 provides BuckIc {
+    .vref &= 0.6V
+    .fsw &= 1MHz
+    .min_input_voltage &= 3V
+    .max_input_voltage &= 17V
+    .max_output_current &= 1A
+    .efficiency &= 0.8..0.9
+    .min_inductance &= 2.2uH
+    .min_input_capacitance &= 4.7uF
+    .min_output_capacitance &= 10uF
+
+    pins "SOT-23-5" {
+        .vin.pos  power  "VIN"  "1"
+        .vin.neg  power  "GND"  "2"
+        .sw.pos   power  "SW"   "3"
+        .fb       input  "FB"   "4"
+    }
+
+    order (.mpn, .package) {
+        "ZBUCK-2" "SOT-23-5"  source "invented for netsmith's elaboration tests"
+    }
+}
+
+/// An I2C temperature sensor with an address strap. Invented.
+part Zsense {
+    .vdd: Rail
+    .i2c: I2c { .role &= I2cRole::Target }
+    .i2c.levels.reference ~ .vdd
+
+    pins "SOT-563" {
+        .vdd.pos  power  "VDD"   "1"
+        .vdd.neg  power  "GND"   "2"
+        .i2c.sda  open_drain  "SDA"  "3"
+        .i2c.scl  input  "SCL"   "4"
+        .addr     input  "ADDR"  "5"
+    }
+
+    order (.mpn, .package) {
+        "ZSENSE-1" "SOT-563"  source "invented for netsmith's elaboration tests"
+    }
+}
+
+/// A microcontroller with a GPIO pool and two I2C masters that share one serial unit
+/// (page 07b's `Zmcu`, cut down to what elaboration's tests use). Invented.
+part Zmcu {
+    .vdd: Rail
+
+    pins "QFN-32" {
+        .vdd.pos  power          "VDD"    "1" "17"
+        .vdd.neg  power          "VSS"    "8" "33"
+        .p00      bidirectional  "P0.00"  "2"   in App
+        .p01      bidirectional  "P0.01"  "3"   in App
+        .p02      bidirectional  "P0.02"  "4"   in App, Analog "AIN0"
+        .p03      bidirectional  "P0.03"  "5"   in App, Analog "AIN1"
+        .p04      bidirectional  "P0.04"  "6"   in App
+        .p05      bidirectional  "P0.05"  "7"   in App
+    }
+
+    offer .gpio: Pin bidirectional on App
+    offer .adc: Pin input on Analog
+    offer .twim0: I2c { .role &= I2cRole::Controller } on App
+    offer .twim1: I2c { .role &= I2cRole::Controller } on App
+    .twim0.levels.reference ~ .vdd
+    .twim1.levels.reference ~ .vdd
+
+    check count(o in {.twim0, .twim1}: used(o)) <= 1
+        else error "SERIAL0 runs one I2C master at a time"
+
+    order (.mpn, .package) {
+        "ZMCU-QFN32" "QFN-32"  source "invented for netsmith's elaboration tests"
+    }
+}
+
+/// A red LED. Invented.
+part Zled {
+    .designator ?= "D"
+    .forward_voltage: Voltage
+    .current: Current
+    .forward_voltage &= 1.8V..2.2V
+
+    pins {
+        .anode    passive  "A"  "1"
+        .cathode  passive  "K"  "2"
+    }
+
+    dc diode(anode: .anode, cathode: .cathode, forward_voltage: .forward_voltage,
+             current: .current)
+
+    order (.mpn, .package) {
+        "ZLED-RED" "0603"  source "invented for netsmith's elaboration tests"
+    }
+}
+
+/// A barrel jack that gives a rail while a plug is in it. Invented.
+part Zjack {
+    .designator ?= "J"
+    .vout: Rail
+    .on: Bool
+    .on ?= true
+
+    pins {
+        .vout.pos  power  "TIP"     "1"
+        .vout.neg  power  "SLEEVE"  "2"
+    }
+
+    dc source(rail: .vout, on: .on)
+
+    order (.mpn, .package) {
+        "ZJACK-1" "THT"  source "invented for netsmith's elaboration tests"
+    }
+}
+
+/// Page 07's fixed-output LDO in two packages. Invented there.
+part Ldo9 {
+    .designator &= "U"
+    .vin: Rail
+    .vout: Rail
+    .vin.neg ~ .vout.neg
+    .dropout: Voltage
+    .quiescent_current: Current
+    .vin.voltage >= .vout.voltage + .dropout
+
+    dc linear_regulator(input: .vin, output: .vout, quiescent: .quiescent_current)
+
+    pins "DFN-8-EP" {
+        .vout.pos power      "OUT"   "1" "2"
+        .sense    input      "SENSE" "3"
+        .vin.neg  power      "GND"   "4" "9"
+        .nc       no_connect "NC"    "5"
+        .en       input      "EN"    "6"
+        .vin.pos  power      "IN"    "7" "8"   abs_max 6V from .vin.neg
+    }
+    pins "SOT-23-5" {
+        .vin.pos  power      "IN"  "1"   abs_max 6V from .vin.neg
+        .vin.neg  power      "GND" "2"
+        .en       input      "EN"  "3"
+        .nc       no_connect "NC"  "4"
+        .vout.pos power      "OUT" "5"
+    }
+
+    order (.mpn, .package, .vout.voltage, .dropout, .quiescent_current) {
+        "LDO9-33-DFN" "DFN-8-EP" 3.3V +/- 2% ..250mV 1uA..5uA  source "invented for netsmith's elaboration tests"
+        "LDO9-33-SOT" "SOT-23-5" 3.3V +/- 2% ..250mV 1uA..5uA  source "invented for netsmith's elaboration tests"
+    }
+}
+
+/// A generic with one pin that must be joined, and one part provider (row 4 of elaboration).
+generic Zopen {
+    .en: Pin input
+}
+
+/// The one provider of `Zopen`. Invented.
+part Zopen1 provides Zopen {
+    pins {
+        .en  input  "EN"  "1"
+    }
+
+    order (.mpn, .package) {
+        "ZOPEN-1" "SOT-23"  source "invented for netsmith's elaboration tests"
+    }
+}
+
+/// The voltage classes of a SIM interface (page 03; ETSI TS 102 221 clause 6.2).
+enum SimClass {
+    A
+    B
+    C
+}

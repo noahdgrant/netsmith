@@ -61,6 +61,7 @@ module I2cPullups {
 
     .sda_pullup.resistance == .resistance
     .scl_pullup.resistance == .resistance
+    .bus.levels.reference ~ .supply                 // the pull-ups' levels are their supply's
     .supply.pos ~> .sda_pullup ~> .bus.sda          // the line is low or released at DC (page 07)
     .supply.pos ~> .scl_pullup ~> .bus.scl
 

@@ -189,6 +189,40 @@ fn a_pin_has_one_row_in_a_table() {
     );
 }
 
+/// Two members of a group are two pins: `.m.contacts[0]` and `.m.contacts[1]` each have a
+/// row, and a member named twice still has two.
+#[test]
+fn each_member_of_a_group_of_pins_has_its_row() {
+    none(
+        "interface Two {
+    .contacts: 2 x Pin passive
+}
+part P {
+    .m: Two
+    pins {
+        .m.contacts[0] passive \"1\" \"1\"
+        .m.contacts[1] passive \"2\" \"2\"
+    }
+}
+",
+    );
+    one_of(
+        "interface Two {
+    .contacts: 2 x Pin passive
+}
+part P {
+    .m: Two
+    pins {
+        .m.contacts[0] passive \"1\" \"1\"
+        .m.contacts[0] passive \"2\" \"2\"
+    }
+}
+",
+        "07-row-twice",
+        "`.m.contacts[0]` has two rows in this table (line 7); a pin has one row in each package",
+    );
+}
+
 #[test]
 fn a_package_in_two_headers() {
     one_of(
@@ -365,6 +399,32 @@ board B {{
 }}
 "
     )));
+}
+
+/// A generic's join is its providers' too (06 4.3.1, 4.4.1): `.vout.neg ~ .vin.neg` in the
+/// generic makes the provider's `.vout.neg` an alias, so it needs no row.
+#[test]
+fn a_generics_join_makes_its_providers_alias() {
+    none(&with_rail(
+        "generic G {
+    .vin: Rail
+    .vout: Rail
+    .vin.neg ~ .vout.neg
+}
+part P provides G {
+    pins {
+        .vin.pos   power  \"IN\"   \"1\"
+        .vin.neg   power  \"GND\"  \"2\"
+        .vout.pos  power  \"OUT\"  \"3\"
+    }
+}
+board B {
+    .p: P
+    .o: Rail
+    .p.vout ~ .o
+}
+",
+    ));
 }
 
 #[test]

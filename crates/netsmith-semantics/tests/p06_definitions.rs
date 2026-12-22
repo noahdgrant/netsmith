@@ -17,6 +17,7 @@
 //! - a support section that is not at the top of its part's body (review finding 1);
 //! - a system holding what is not a board;
 //! - a system joining two ports of one board (06 4.7.2);
+//! - a chain in a system's body (06 4.7: a system holds only boards, so nothing to chain);
 //! - two processes on one board;
 //! - `provides` naming a part or a module (the row gives an interface's wording only);
 //! - an interface providing a generic with pins;
@@ -50,6 +51,7 @@ const RULES: &[&str] = &[
     "06-argument-bound",
     "06-generic-part-member",
     "06-system-reach",
+    "06-system-chain",
     "06-contains-itself",
 ];
 
@@ -307,17 +309,21 @@ fn a_system_joining_inside_a_board_from_a_declarations_block() {
     );
 }
 
+/// A system holds only boards, so it has no parts to chain: a chain in its body is refused,
+/// whatever it reaches (the reach of a chain is not reported as well).
 #[test]
-fn a_system_chaining_inside_a_board() {
+fn a_system_writes_no_chain() {
     let src = format!(
-        "{RAIL}part Fuse {{\n    .a: Pin passive\n    .b: Pin passive\n    .resistance: Resistance\n    dc resistor(from: .a, to: .b, resistance: .resistance)\n}}\nmodule Stage {{\n    .vout: Rail\n    .f: Fuse\n}}\nboard A {{\n    .stage: Stage\n}}\nboard B {{\n    .input: Rail\n}}\nsystem S {{\n    .a: A\n    .b: B\n    .a.stage.f ~> .b.input.pos\n}}\n"
+        "{RAIL}part Fuse {{\n    .a: Pin passive\n    .b: Pin passive\n    .resistance: Resistance\n    dc resistor(from: .a, to: .b, resistance: .resistance)\n}}\nmodule Stage {{\n    .vout: Rail\n    .f: Fuse\n}}\nboard A {{\n    .stage: Stage\n    .out: Rail\n}}\nboard B {{\n    .input: Rail\n}}\nsystem S {{\n    .a: A\n    .b: B\n    .a.stage.f ~> .b.input.pos\n    .a.out.pos ~> .b.input.pos\n}}\n"
     );
     let checked = fragment(&src);
-    assert!(
-        mine(&checked).contains(&(
-            "a system joins a board's ports and its connectors' mating; `.a.stage` is inside the board".into(),
-            "06-system-reach"
-        )),
+    let message = "a system holds no parts to chain; join its boards' ports with `~`";
+    assert_eq!(
+        mine(&checked),
+        [
+            (message.to_string(), "06-system-chain"),
+            (message.to_string(), "06-system-chain"),
+        ],
         "{}",
         checked.render()
     );

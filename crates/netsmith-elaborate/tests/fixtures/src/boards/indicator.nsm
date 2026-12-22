@@ -1,0 +1,12 @@
+//! Page 05's `Indicator`, with `Zled` for its LED.
+
+import proof::sources::Rail
+import proof::passive::Resistor
+import src::parts::Zled
+
+board Indicator {
+    .supply: Rail { .voltage &= 3.3V +/- 5%; .pos.net &= "3V3" }
+    .led: Zled { .current &= 5mA..15mA }
+    .r1: Resistor
+    .supply.pos ~> .r1 ~> .led ~> .supply.neg
+}

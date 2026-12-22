@@ -527,6 +527,12 @@ pub struct Join {
     pub pairs: Vec<(Place, Place)>,
     /// Two interfaces of one kind, joined whole.
     pub whole: bool,
+    /// The interfaces joined whole, at every depth: the join itself when it is whole, each
+    /// pair of same-kind interfaces a join by name met, and every interface inside those
+    /// (less `own` members and all in them, 05 4.2.2). Their shared values are one (05 4.2.2),
+    /// and `ends` follows them (10 4.3.5). A group of interfaces joined to a group stays in
+    /// `pairs`, as one pair.
+    pub interfaces: Vec<(Place, Place)>,
     pub at: At,
 }
 

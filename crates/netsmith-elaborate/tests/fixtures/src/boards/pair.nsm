@@ -1,0 +1,61 @@
+//! Systems for elaboration's tests (06 4.7): a host and a sensor board joined by their
+//! ports, and a carrier and a card whose headers mate.
+
+import proof::sources::Rail
+import proof::bus::{I2c, I2cPullups}
+import src::parts::{Zmcu, Zsense}
+import src::mating::Zheader
+
+/// The I2C controller, its pull-ups and the supply, with the bus and the supply as ports.
+board Host {
+    .supply: Rail { .voltage &= 3.3V +/- 5% }
+    .bus: I2c { .frequency &= 400kHz }
+    .mcu: Zmcu
+    .pullups: I2cPullups
+    .supply ~ .mcu.vdd
+    .supply ~ .pullups.supply
+    .mcu.twim0 ~ .bus
+    .pullups.bus ~ .bus
+}
+
+/// A sensor on the bus, powered from its port.
+board Sensor {
+    .power: Rail
+    .bus: I2c
+    .t: Zsense
+    .power ~ .t.vdd
+    .t.i2c ~ .bus
+    .t.addr ~ .power.neg
+}
+
+/// The host and the sensor, joined by their ports. Each keeps its own `GND`.
+system Pair {
+    .host: Host
+    .sensor: Sensor
+    .host.supply ~ .sensor.power
+    .host.bus ~ .sensor.bus
+}
+
+/// A board that gives a rail through a header.
+board Carrier {
+    .supply: Rail { .voltage &= 5V +/- 5% }
+    .slot: Zheader
+    .slot.power ~ .supply
+}
+
+/// A board that takes its rail through a header, with its sensor's bus as a port.
+board Card {
+    .bus: I2c
+    .j1: Zheader
+    .t: Zsense
+    .j1.power ~ .t.vdd
+    .t.i2c ~ .bus
+    .t.addr ~ .j1.power.neg
+}
+
+/// The carrier and the card, whose headers mate.
+system Stack {
+    .carrier: Carrier
+    .card: Card
+    .carrier.slot.mating ~ .card.j1.mating
+}

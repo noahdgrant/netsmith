@@ -185,7 +185,7 @@ pub(crate) fn run(cx: &mut Cx) {
 /// The members whose value the solve or the DC analysis gives: every DC operand, every order
 /// column, a pin's `.current`, and the left side of every `==`; and each of those that a
 /// provider inherits, as the provider's member.
-fn solver_members(program: &Program) -> BTreeSet<(DefId, MemberId)> {
+pub fn solver_members(program: &Program) -> BTreeSet<(DefId, MemberId)> {
     let mut out = BTreeSet::new();
     if let Some(pin) = program.builtins.pin
         && let Some(m) = program.def(pin).member_named("current")

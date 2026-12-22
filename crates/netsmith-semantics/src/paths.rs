@@ -289,14 +289,14 @@ fn index(
 
 /// Where the members of a type are: a definition, and the type arguments its parameters stand
 /// for (empty: they stand for themselves). A type parameter's are its bound's.
-pub(crate) struct Members {
+pub struct Members {
     pub def: DefId,
     pub args: Vec<Ty>,
 }
 
 /// The members of `ty`, a type written in `ctx` (whose parameters a [`Ty::Param`] names):
 /// `None` for a value, or a type that has none.
-pub(crate) fn members_of(program: &Program, ctx: Option<DefId>, ty: &Ty) -> Option<Members> {
+pub fn members_of(program: &Program, ctx: Option<DefId>, ty: &Ty) -> Option<Members> {
     match ty {
         Ty::Inst { def, args } => Some(Members {
             def: *def,
@@ -418,7 +418,7 @@ pub(crate) struct NotAMember {
 
 /// `ty` with `args[i]` put for each type parameter `i`. With no arguments the parameters stand
 /// for themselves (a definition's own self).
-pub(crate) fn subst(ty: &Ty, args: &[Ty]) -> Ty {
+pub fn subst(ty: &Ty, args: &[Ty]) -> Ty {
     if args.is_empty() {
         return ty.clone();
     }

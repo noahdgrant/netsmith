@@ -9,6 +9,7 @@
 //! - [`units`], [`consts`] and [`display`] are the value algebra of page 01, public for the
 //!   stages after the checker.
 //! - Catalog rows are read by [`load_rows`], which the solve calls.
+//! - [`query`] holds the checker's helpers that elaboration reads the program with.
 
 mod aggregates;
 mod body;
@@ -48,6 +49,7 @@ mod pins;
 pub mod print;
 mod project;
 mod provides;
+pub mod query;
 mod questions;
 mod reach;
 mod relations;

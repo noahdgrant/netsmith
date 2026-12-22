@@ -201,7 +201,7 @@ pub(crate) fn is_function(name: &str) -> bool {
 }
 
 /// An operand of a DC element: its name, and whether it may be left out.
-pub(crate) type DcOperand = (&'static str, bool);
+pub type DcOperand = (&'static str, bool);
 
 const RESISTOR: &[DcOperand] = &[
     ("from", false),
@@ -264,7 +264,7 @@ const OPEN: &[DcOperand] = &[("a", false), ("b", false)];
 /// The DC element of a name, and its operands in order: each name, and whether it is optional
 /// (open question 3; 14 2). The first two operands (one for `source`) are the terminals a
 /// chain passes through.
-pub(crate) fn dc_element(name: &str) -> Option<(DcElement, &'static [DcOperand])> {
+pub fn dc_element(name: &str) -> Option<(DcElement, &'static [DcOperand])> {
     Some(match name {
         "resistor" => (DcElement::Resistor, RESISTOR),
         "diode" => (DcElement::Diode, DIODE),
@@ -281,7 +281,7 @@ pub(crate) fn dc_element(name: &str) -> Option<(DcElement, &'static [DcOperand])
 
 /// How many of an element's first operands are its terminals: one for a source, two for the
 /// rest.
-pub(crate) fn terminal_count(element: DcElement) -> usize {
+pub fn terminal_count(element: DcElement) -> usize {
     match element {
         DcElement::Source => 1,
         _ => 2,

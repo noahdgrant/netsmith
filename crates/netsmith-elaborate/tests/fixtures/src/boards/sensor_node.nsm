@@ -1,0 +1,44 @@
+//! The main board of elaboration's tests: the buck, an I2C bus with two sensors and its
+//! pull-ups, a status LED on a GPIO the tool picks, and a case.
+
+import proof::sources::Rail
+import proof::regulator::Buck
+import proof::bus::{I2c, I2cPullups}
+import proof::env::Industrial
+import proof::passive::Resistor
+import src::parts::{Zbuck, Zjack, Zmcu, Zsense, Zled}
+
+board SensorNode {
+    .env: Industrial
+    .jack: Zjack
+    .vin: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
+    .reg: Buck<Zbuck> { .vout.voltage &= 3.3V +/- 3% }
+    .v3v3: Rail { .pos.net &= "3V3" }
+    .jack.vout ~ .vin
+    .vin ~ .reg.vin
+    .reg.vout ~ .v3v3
+    .reg.ic.en ~ .vin.pos
+
+    .mcu: Zmcu
+    .t1: Zsense
+    .t2: Zsense
+    .pullups: I2cPullups
+    .bus: I2c { .frequency &= 400kHz }
+    .v3v3 ~ .mcu.vdd
+    .v3v3 ~ .t1.vdd
+    .v3v3 ~ .t2.vdd
+    .v3v3 ~ .pullups.supply
+    .mcu.twim0 ~ .bus
+    .t1.i2c ~ .bus
+    .t2.i2c ~ .bus
+    .pullups.bus ~ .bus
+    .t1.addr ~ .v3v3.neg
+    .t2.addr ~ .v3v3.pos
+
+    .status: .mcu.gpio
+    .r_led: Resistor
+    .led: Zled
+    .status ~> .r_led ~> .led ~> .v3v3.neg
+
+    case unplugged { .jack.on &= false }
+}

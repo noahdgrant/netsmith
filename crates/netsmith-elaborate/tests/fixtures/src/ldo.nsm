@@ -1,0 +1,57 @@
+//! Page 11's `Ldo`: a module whose enable pin is a port only when the board drives it.
+
+import proof::sources::Rail
+
+/// How an LDO's enable pin is driven.
+enum Enable { Tied; External }
+
+/// What an LDO IC says about itself.
+generic LdoIc {
+    .vin: Rail
+    .vout: Rail
+    .en: Pin input
+    .vin.neg ~ .vout.neg
+    .dropout: Voltage
+    .quiescent_current: Current
+    .vin.voltage >= .vout.voltage + .dropout
+
+    dc linear_regulator(input: .vin, output: .vout, quiescent: .quiescent_current,
+                        enable: .en)
+}
+
+module Ldo<Ic: LdoIc> {
+    .vin: Rail
+    .vout: Rail
+    .ic: Ic
+    .enable: Enable
+    .enable ?= Enable::Tied
+
+    .vin ~ .ic.vin
+    .ic.vout ~ .vout
+
+    match .enable {
+        Enable::Tied => { .ic.en ~ .vin.pos }
+        Enable::External => {
+            .control: Pin
+            .ic.en ~ .control
+        }
+    }
+}
+
+/// A 3.3 V LDO. Invented.
+part Zldo provides LdoIc {
+    .dropout &= ..300mV
+    .quiescent_current &= 1uA..5uA
+    .vout.voltage &= 3.3V +/- 2%
+
+    pins "SOT-23-5" {
+        .vin.pos   power  "IN"   "1"
+        .vin.neg   power  "GND"  "2"
+        .en        input  "EN"   "3"
+        .vout.pos  power  "OUT"  "5"
+    }
+
+    order (.mpn, .package) {
+        "ZLDO-33" "SOT-23-5"  source "invented for netsmith's elaboration tests"
+    }
+}
