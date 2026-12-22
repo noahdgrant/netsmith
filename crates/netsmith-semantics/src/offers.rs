@@ -22,6 +22,7 @@ use crate::diag::Diagnostic;
 use crate::display;
 use crate::enums::words;
 use crate::ids::{DefId, MemberId, PoolId};
+use crate::ir::walk::{self, Section, Visitor};
 use crate::ir::{
     Base, DefKind, Join, Offer, OfferPlacement, Origin, Place, Pool, Program, RelOp, Relation,
     Step, Stmt, TExpr, TExprKind, Ty, Value,
@@ -212,41 +213,30 @@ pub(crate) fn run(cx: &mut Cx) {
         lines(cx, def);
         let d = cx.program.def(def);
         let mut found = Vec::new();
-        let mut walk = |s: &Stmt| match s {
+        let mut walk = Each(walk::EachStmt(|s: &Stmt| match s {
             Stmt::Relation(r) => narrowing(cx, r, &mut found),
             Stmt::Join(j) => joined(&cx.program, j, &mut found),
             _ => {}
-        };
-        each(&d.body, &mut walk);
-        if let Some(support) = &d.support {
-            each(support, &mut walk);
-        }
+        }));
+        walk::def(d, &mut walk);
         for diag in found {
             cx.report(diag);
         }
     }
 }
 
-/// Calls `f` on every statement of `stmts` and of the blocks in them.
-fn each(stmts: &[Stmt], f: &mut impl FnMut(&Stmt)) {
-    for s in stmts {
-        f(s);
-        match s {
-            Stmt::Decl { block, .. } => each(block, f),
-            Stmt::If {
-                then, otherwise, ..
-            } => {
-                each(then, f);
-                each(otherwise, f);
-            }
-            Stmt::Match { arms, .. } => {
-                for (_, b) in arms {
-                    each(b, f);
-                }
-            }
-            Stmt::For { body, .. } => each(body, f),
-            _ => {}
-        }
+/// Every statement of a definition but its cases'.
+struct Each<F>(walk::EachStmt<F>);
+
+impl<'a, F: FnMut(&'a Stmt)> Visitor<'a> for Each<F> {
+    /// A case is skipped on purpose: it holds narrowings only, and whether a case may narrow
+    /// a line's `.pin` at all is `cases.rs`'s (14 4.1.2).
+    fn section(&mut self, section: Section) -> bool {
+        !matches!(section, Section::Case(_))
+    }
+
+    fn stmt(&mut self, s: &'a Stmt) {
+        self.0.stmt(s);
     }
 }
 

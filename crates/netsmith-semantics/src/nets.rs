@@ -12,7 +12,8 @@ use netsmith_syntax::ast;
 use crate::body::Lower;
 use crate::check::Cx;
 use crate::diag::Diagnostic;
-use crate::ir::{DefKind, Program, RelOp, Step, Stmt, TExprKind};
+use crate::ir::walk;
+use crate::ir::{DefKind, RelOp, Step, Stmt, TExprKind};
 use crate::paths;
 
 /// A net named outside a board (05 4.5.2).
@@ -38,22 +39,13 @@ pub(crate) fn run(cx: &mut Cx) {
             continue;
         }
         let word = def.kind.word();
-        let mut walk = |stmts: &[Stmt]| named(&cx.program, word, stmts, &mut diags);
-        walk(&def.body);
-        if let Some(support) = &def.support {
-            walk(support);
-        }
-    }
-    for d in diags {
-        cx.report(d);
-    }
-}
-
-fn named(program: &Program, word: &str, stmts: &[Stmt], diags: &mut Vec<Diagnostic>) {
-    for s in stmts {
-        match s {
-            Stmt::Relation(r) if r.op == RelOp::Narrow => {
-                if let TExprKind::Place(p) = &r.left.kind
+        let program = &cx.program;
+        walk::def(
+            def,
+            &mut walk::EachStmt(|s: &Stmt| {
+                if let Stmt::Relation(r) = s
+                    && r.op == RelOp::Narrow
+                    && let TExprKind::Place(p) = &r.left.kind
                     && let Some(Step::Member(d, m)) = p.steps.last()
                     && Some(*d) == program.builtins.pin
                     && program.member(*d, *m).name == "net"
@@ -66,21 +58,10 @@ fn named(program: &Program, word: &str, stmts: &[Stmt], diags: &mut Vec<Diagnost
                         ),
                     ));
                 }
-            }
-            Stmt::Decl { block, .. } => named(program, word, block, diags),
-            Stmt::If {
-                then, otherwise, ..
-            } => {
-                named(program, word, then, diags);
-                named(program, word, otherwise, diags);
-            }
-            Stmt::Match { arms, .. } => {
-                for (_, body) in arms {
-                    named(program, word, body, diags);
-                }
-            }
-            Stmt::For { body, .. } => named(program, word, body, diags),
-            _ => {}
-        }
+            }),
+        );
+    }
+    for d in diags {
+        cx.report(d);
     }
 }

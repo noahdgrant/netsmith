@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod checks;
 pub mod generics;
 pub mod tables;
+pub mod walk;
 
 pub use catalog::{CatalogDecl, CatalogRow};
 pub use checks::{Accept, Case, CheckDecl, Template, TemplatePiece};
@@ -284,6 +285,16 @@ pub struct Branch {
 pub struct Arm {
     pub branch: BranchId,
     pub arm: u32,
+}
+
+impl Arm {
+    /// The `arm`th arm of a branch.
+    pub fn new(branch: BranchId, arm: usize) -> Arm {
+        Arm {
+            branch,
+            arm: arm as u32,
+        }
+    }
 }
 
 /// A name bound by a `for`, an aggregate or a function's parameter.

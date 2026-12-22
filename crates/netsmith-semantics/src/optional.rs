@@ -18,9 +18,10 @@ use crate::check::Cx;
 use crate::conditions::{children, place_children};
 use crate::diag::Diagnostic;
 use crate::ids::{BinderId, DefId, EnumId, MemberId};
+use crate::ir::walk::{self, Visitor};
 use crate::ir::{
-    BinOp, Def, DefKind, Origin, Place, Program, RelOp, Step, Stmt, TExpr, TExprKind,
-    TemplatePiece, Ty,
+    Arm, BinOp, CheckDecl, Def, DefKind, Origin, Place, Program, RelOp, Step, Stmt, TExpr,
+    TExprKind, TemplatePiece, Ty,
 };
 use crate::source::At;
 
@@ -41,16 +42,10 @@ pub(crate) fn run(cx: &mut Cx) {
         placement(def, &mut found);
         let mut walk = Walk {
             program: &cx.program,
-            def,
+            guards: vec![Vec::new()],
             found: &mut found,
         };
-        walk.stmts(&def.body, &[]);
-        if let Some(s) = &def.support {
-            walk.stmts(s, &[]);
-        }
-        for case in &def.cases {
-            walk.stmts(&case.body, &[]);
-        }
+        walk::def(def, &mut walk);
     }
     for f in found {
         let d = match f {
@@ -198,67 +193,61 @@ fn may_be_absent(program: &Program, p: &Place) -> bool {
 
 struct Walk<'a> {
     program: &'a Program,
-    def: &'a Def,
+    /// The places given around each arm walked; the last is the current arm's.
+    guards: Vec<Vec<Vec<Key>>>,
     found: &'a mut Vec<Found>,
 }
 
-impl Walk<'_> {
-    fn stmts(&mut self, stmts: &[Stmt], g: &[Vec<Key>]) {
-        for s in stmts {
-            match s {
-                Stmt::Decl { block, .. } => self.stmts(block, g),
-                Stmt::Relation(r) => {
-                    let target_optional = matches!(
-                        r.op,
-                        RelOp::Narrow | RelOp::Default | RelOp::Equate
-                    ) && matches!(&r.left.kind, TExprKind::Place(p) if p.steps.iter().any(|s| matches!(s, Step::Member(d, m) if self.program.member(*d, *m).optional)));
-                    let mut seen = Vec::new();
-                    if !matches!(r.op, RelOp::Narrow | RelOp::Default | RelOp::Equate) {
-                        self.reads(&r.left, g, &mut seen);
-                    }
-                    if !target_optional {
-                        self.reads(&r.right, g, &mut seen);
-                    }
-                    self.givens(&r.left);
-                    self.givens(&r.right);
+impl<'a> Visitor<'a> for Walk<'_> {
+    fn stmt(&mut self, s: &'a Stmt) {
+        match s {
+            Stmt::Relation(r) => {
+                let g = self.guards.last().cloned().unwrap_or_default();
+                let target_optional = matches!(
+                    r.op,
+                    RelOp::Narrow | RelOp::Default | RelOp::Equate
+                ) && matches!(&r.left.kind, TExprKind::Place(p) if p.steps.iter().any(|s| matches!(s, Step::Member(d, m) if self.program.member(*d, *m).optional)));
+                let mut seen = Vec::new();
+                if !matches!(r.op, RelOp::Narrow | RelOp::Default | RelOp::Equate) {
+                    self.reads(&r.left, &g, &mut seen);
                 }
-                Stmt::Check(i) => {
-                    if let Some(c) = self.def.checks.get(*i) {
-                        self.givens(&c.cond);
-                        for p in &c.message.pieces {
-                            if let TemplatePiece::Expr(e) = p {
-                                self.givens(e);
-                            }
-                        }
-                    }
+                if !target_optional {
+                    self.reads(&r.right, &g, &mut seen);
                 }
-                Stmt::If {
-                    cond,
-                    then,
-                    otherwise,
-                    ..
-                } => {
-                    self.givens(cond);
-                    self.stmts(then, &with(g, cond, true));
-                    self.stmts(otherwise, &with(g, cond, false));
-                }
-                Stmt::Match {
-                    scrutinee, arms, ..
-                } => {
-                    self.givens(scrutinee);
-                    for (_, b) in arms {
-                        self.stmts(b, g);
-                    }
-                }
-                Stmt::For { set, body, .. } => {
-                    self.givens(set);
-                    self.stmts(body, g);
-                }
-                Stmt::Join(_) | Stmt::Chain(_) | Stmt::Accept(_) | Stmt::Unused(_) => {}
+                self.givens(&r.left);
+                self.givens(&r.right);
+            }
+            Stmt::If { cond, .. } => self.givens(cond),
+            Stmt::Match { scrutinee, .. } => self.givens(scrutinee),
+            Stmt::For { set, .. } => self.givens(set),
+            _ => {}
+        }
+    }
+
+    fn check(&mut self, _: usize, c: &'a CheckDecl) {
+        self.givens(&c.cond);
+        for p in &c.message.pieces {
+            if let TemplatePiece::Expr(e) = p {
+                self.givens(e);
             }
         }
     }
 
+    fn enter_arm(&mut self, arm: Arm, branch: &'a Stmt) {
+        let outer = self.guards.last().cloned().unwrap_or_default();
+        let g = match branch {
+            Stmt::If { cond, .. } => with(&outer, cond, arm.arm == 0),
+            _ => outer,
+        };
+        self.guards.push(g);
+    }
+
+    fn leave_arm(&mut self, _: Arm) {
+        self.guards.pop();
+    }
+}
+
+impl Walk<'_> {
     /// The bare reads of optional members in a relation's side.
     fn reads(&mut self, e: &TExpr, g: &[Vec<Key>], seen: &mut Vec<Vec<Key>>) {
         match &e.kind {

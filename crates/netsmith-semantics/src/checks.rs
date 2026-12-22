@@ -20,7 +20,8 @@ use crate::diag::{self, Diagnostic, Severity};
 use crate::display;
 use crate::expr;
 use crate::ids::DefId;
-use crate::ir::{Accept, CheckDecl, DefKind, Program, Stmt, Ty};
+use crate::ir::walk;
+use crate::ir::{Accept, CheckDecl, Def, DefKind, Program, Stmt, Ty};
 use crate::paths;
 use crate::suggest::did_you_mean;
 use crate::text;
@@ -138,9 +139,7 @@ pub(crate) fn run(cx: &mut Cx) {
             continue;
         }
         unique(cx, DefId::new(index));
-        let mut accepts = Vec::new();
-        collect_accepts(&cx.program.defs[index].body, &mut accepts);
-        for a in accepts {
+        for a in collect_accepts(&cx.program.defs[index]) {
             accept(cx, DefId::new(index), &a);
         }
     }
@@ -173,26 +172,18 @@ fn unique(cx: &mut Cx, def: DefId) {
     }
 }
 
-fn collect_accepts(stmts: &[Stmt], out: &mut Vec<Accept>) {
-    for s in stmts {
-        match s {
-            Stmt::Accept(a) => out.push(a.clone()),
-            Stmt::Decl { block, .. } => collect_accepts(block, out),
-            Stmt::If {
-                then, otherwise, ..
-            } => {
-                collect_accepts(then, out);
-                collect_accepts(otherwise, out);
+/// Every `accept` of a definition, wherever it is written.
+fn collect_accepts(d: &Def) -> Vec<Accept> {
+    let mut out = Vec::new();
+    walk::def(
+        d,
+        &mut walk::EachStmt(|s: &Stmt| {
+            if let Stmt::Accept(a) = s {
+                out.push(a.clone());
             }
-            Stmt::Match { arms, .. } => {
-                for (_, b) in arms {
-                    collect_accepts(b, out);
-                }
-            }
-            Stmt::For { body, .. } => collect_accepts(body, out),
-            _ => {}
-        }
-    }
+        }),
+    );
+    out
 }
 
 /// The definition whose checks an instance of `ty` has.
