@@ -207,10 +207,10 @@ fn passes(asts: &Asts, cx: &mut Cx) {
     functions::run(asts, cx);
     body::run(asts, cx);
     catalog::run(asts, cx);
-    kinds::run(cx);
-    provides::run(cx);
+    kinds::run(asts, cx);
+    provides::run(asts, cx);
     cycles::run(cx);
-    system::run(cx);
+    system::run(asts, cx);
     reach::run(cx);
     nets::run(cx);
     offers::run(cx);

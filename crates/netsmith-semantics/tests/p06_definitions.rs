@@ -1,0 +1,479 @@
+//! Definitions and generics (page 06, 4.1–4.7) (WP5): what each kind holds, providers and
+//! their conformance, the provider index, type arguments against their bounds, what a
+//! system reaches, and a definition that contains itself.
+//!
+//! Each test asserts the diagnostics of this package's rules only, so a message another
+//! area gives for the same source does not make it fail.
+//!
+//! Awaiting the owner's review (no table row gives these messages; open question 22):
+//! - an interface holding a part or a module;
+//! - a generic with a pin table or order codes;
+//! - a support section outside a part;
+//! - a system holding what is not a board;
+//! - two processes on one board;
+//! - `provides` naming a part or a module (the row gives an interface's wording only);
+//! - an interface providing a generic with pins;
+//! - a provider's absolute limit less strict than its generic's (06 4.4.4);
+//! - a generic narrowing a part's member while a module or an interface provides it (open
+//!   question 13).
+
+use netsmith_semantics::{Checked, SourceSet, check_fragment};
+
+use crate::common::{check_proof, fragment, proof, proof_options};
+
+const RULES: &[&str] = &[
+    "06-board-in-board",
+    "06-part-holds-part",
+    "06-interface-holds-part",
+    "06-generic-table",
+    "06-support-outside-part",
+    "06-system-holds",
+    "06-two-processes",
+    "06-provides-not-generic",
+    "06-interface-provides-pins",
+    "06-provider-redeclares",
+    "06-provider-pin-kind",
+    "06-provider-limits",
+    "06-provider-kinds",
+    "06-nothing-provides",
+    "06-argument-bound",
+    "06-generic-part-member",
+    "06-system-reach",
+    "06-contains-itself",
+];
+
+/// The diagnostics of this package's rules: message and rule.
+fn mine(checked: &Checked) -> Vec<(String, &'static str)> {
+    checked
+        .diagnostics
+        .iter()
+        .filter(|d| RULES.contains(&d.rule))
+        .map(|d| (d.message.clone(), d.rule))
+        .collect()
+}
+
+fn one(src: &str) -> (String, &'static str) {
+    let checked = fragment(src);
+    let found = mine(&checked);
+    assert_eq!(found.len(), 1, "{}", checked.render());
+    found.into_iter().next().expect("one")
+}
+
+fn none(src: &str) {
+    let checked = fragment(src);
+    assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+}
+
+fn the_line_of(checked: &Checked, rule: &str) -> usize {
+    let d = checked
+        .diagnostics
+        .iter()
+        .find(|d| d.rule == rule)
+        .unwrap_or_else(|| panic!("{rule}: {}", checked.render()));
+    checked.sources.line_col(d.at).0
+}
+
+const RAIL: &str = "
+interface Rail {
+    .pos: Pin power
+    .neg: Pin power
+}
+";
+
+const COAX: &str = "
+generic CoaxReceptacle {
+    .signal: Pin passive
+    .max_frequency: Frequency
+}
+";
+
+// ---------------------------------------------------------------------------------------------
+// The rows of page 06
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_board_in_a_board_or_a_module() {
+    let src = "board Inner { }\nmodule M {\n    .inner: Inner\n}\n";
+    assert_eq!(
+        one(src),
+        (
+            "`Inner` is a board: a board is used only in a system".into(),
+            "06-board-in-board"
+        )
+    );
+    assert_eq!(one("board Inner { }\nboard Outer {\n    .inner: Inner\n}\n").1, "06-board-in-board");
+}
+
+#[test]
+fn a_part_with_a_part_outside_support() {
+    let src = "part Resistor {\n    .a: Pin passive\n}\npart Chip {\n    .r: Resistor\n}\n";
+    assert_eq!(
+        one(src),
+        (
+            "a part holds no parts; put the datasheet's application circuit in its support section, or make this a module".into(),
+            "06-part-holds-part"
+        )
+    );
+    let checked = fragment(src);
+    assert_eq!(the_line_of(&checked, "06-part-holds-part"), 5);
+}
+
+#[test]
+fn a_part_holds_a_module_neither() {
+    let src = "module Stage { }\npart Chip {\n    .s: 2 x Stage\n}\n";
+    assert_eq!(one(src).1, "06-part-holds-part");
+}
+
+#[test]
+fn a_part_holds_parts_in_its_support_section() {
+    none("part Resistor {\n    .a: Pin passive\n}\npart Chip {\n    support {\n        .rt: Resistor\n    }\n}\n");
+}
+
+#[test]
+fn a_part_may_hold_a_generic_of_values() {
+    none(&format!(
+        "{RAIL}generic Grade {{\n    .temp: Temperature\n}}\ninterface Industrial provides Grade {{ }}\npart Chip {{\n    .grade: Grade\n    .vin: Rail\n}}\n"
+    ));
+}
+
+#[test]
+fn a_provider_that_declares_the_generic_member() {
+    let src = format!(
+        "{COAX}part AcmeMicroCoax provides CoaxReceptacle {{\n    .max_frequency: Frequency\n}}\n"
+    );
+    assert_eq!(
+        one(&src),
+        (
+            "`.max_frequency` is declared by CoaxReceptacle, which this part provides; do not declare it again".into(),
+            "06-provider-redeclares"
+        )
+    );
+}
+
+#[test]
+fn a_provider_whose_pin_is_of_the_wrong_kind() {
+    let src = format!(
+        "{COAX}part AcmeMicroCoax provides CoaxReceptacle {{\n    pins {{\n        .signal output \"SIG\" \"1\"\n    }}\n}}\n"
+    );
+    assert_eq!(
+        one(&src),
+        (
+            "CoaxReceptacle's `.signal` is passive, but this part's is output".into(),
+            "06-provider-pin-kind"
+        )
+    );
+}
+
+#[test]
+fn a_provider_whose_pin_is_of_the_generic_kind() {
+    none(&format!(
+        "{COAX}part AcmeMicroCoax provides CoaxReceptacle {{\n    pins {{\n        .signal passive \"SIG\" \"1\"\n    }}\n    .max_frequency &= 6GHz\n}}\n"
+    ));
+}
+
+#[test]
+fn a_pin_of_an_interface_the_generic_declares() {
+    let src = format!(
+        "{RAIL}generic Ic {{\n    .vin: Rail\n}}\npart Chip provides Ic {{\n    pins {{\n        .vin.pos input \"VIN\" \"1\"\n        .vin.neg power \"GND\" \"2\"\n    }}\n}}\n"
+    );
+    assert_eq!(
+        one(&src),
+        (
+            "Ic's `.vin.pos` is power, but this part's is input".into(),
+            "06-provider-pin-kind"
+        )
+    );
+}
+
+#[test]
+fn providers_of_more_than_one_kind() {
+    let src = "generic G {\n    .signal: Pin passive\n}\npart AcmeMicroCoax provides G {\n    pins {\n        .signal passive \"S\" \"1\"\n    }\n}\nmodule CoaxStage provides G { }\n";
+    assert_eq!(
+        one(src),
+        (
+            "G is provided by parts (AcmeMicroCoax) and by modules (CoaxStage); a generic's providers are of one kind".into(),
+            "06-provider-kinds"
+        )
+    );
+}
+
+#[test]
+fn a_generic_that_nothing_provides() {
+    let src = format!("{COAX}.rf: CoaxReceptacle\n");
+    assert_eq!(
+        one(&src),
+        (
+            "no part in scope provides CoaxReceptacle".into(),
+            "06-nothing-provides"
+        )
+    );
+}
+
+#[test]
+fn a_generic_with_a_provider_is_picked() {
+    none(&format!(
+        "{COAX}part AcmeMicroCoax provides CoaxReceptacle {{\n    pins {{\n        .signal passive \"S\" \"1\"\n    }}\n}}\n.rf: CoaxReceptacle {{ .max_frequency >= 1.61GHz }}\n"
+    ));
+}
+
+#[test]
+fn provides_naming_an_interface_or_a_part() {
+    let src = format!("{RAIL}part X provides Rail {{ }}\n");
+    assert_eq!(
+        one(&src),
+        (
+            "`Rail` is an interface: a part joins one, and provides only a generic".into(),
+            "06-provides-not-generic"
+        )
+    );
+    assert_eq!(
+        one("part Resistor { }\nmodule X provides Resistor { }\n").0,
+        "`Resistor` is a part: a module holds one, and provides only a generic"
+    );
+}
+
+#[test]
+fn a_type_argument_that_does_not_provide_the_bound() {
+    let src = "generic BuckIc {\n    .fsw: Frequency\n}\npart Resistor { }\nmodule Buck<Ic: BuckIc> {\n    .ic: Ic\n}\n.reg: Buck<Resistor>\n";
+    assert_eq!(
+        one(src),
+        (
+            "Buck's Ic must provide BuckIc, and Resistor does not".into(),
+            "06-argument-bound"
+        )
+    );
+}
+
+#[test]
+fn a_type_argument_that_provides_the_bound() {
+    none("generic BuckIc {\n    .fsw: Frequency\n}\npart Lt8641 provides BuckIc { }\nmodule Buck<Ic: BuckIc> {\n    .ic: Ic\n}\n.reg: Buck<Lt8641>\n");
+    // A parameter passed on, whose bound is the bound.
+    none("generic BuckIc {\n    .fsw: Frequency\n}\nmodule Buck<Ic: BuckIc> {\n    .ic: Ic\n}\nmodule Two<J: BuckIc> {\n    .a: Buck<J>\n}\n");
+}
+
+#[test]
+fn a_system_joining_inside_a_board() {
+    let src = format!(
+        "{RAIL}module Stage {{\n    .vout: Rail\n}}\nboard A {{\n    .stage: Stage\n    .out: Rail\n}}\nboard B {{\n    .input: Rail\n}}\nsystem S {{\n    .a: A\n    .b: B\n    .a.stage.vout ~ .b.input\n}}\n"
+    );
+    assert_eq!(
+        one(&src),
+        (
+            "a system joins a board's ports and its connectors' mating; `.a.stage` is inside the board".into(),
+            "06-system-reach"
+        )
+    );
+}
+
+#[test]
+fn a_system_joins_ports() {
+    none(&format!(
+        "{RAIL}board A {{\n    .out: Rail\n}}\nboard B {{\n    .input: Rail\n}}\nsystem S {{\n    .a: A\n    .b: B\n    .c: B\n    .a.out ~ .b.input\n    .a.out.pos ~ .c.input.pos\n}}\n"
+    ));
+}
+
+#[test]
+fn a_system_reaches_a_connector_mating() {
+    let src = format!(
+        "{RAIL}interface Mating {{\n    .contacts: 4 x Pin passive\n}}\npart Socket {{\n    .mating: Mating\n}}\nboard Carrier {{\n    .slot: Socket\n}}\nboard Card {{\n    .j1: Socket\n}}\nsystem S {{\n    .carrier: Carrier\n    .card: Card\n    .carrier.slot.mating ~ .card.j1.mating\n}}\n"
+    );
+    let options = netsmith_semantics::Options {
+        lang: netsmith_semantics::LangItems {
+            part: None,
+            mating: Some(netsmith_semantics::ItemPath::new("example", "Mating")),
+        },
+    };
+    let checked = check_fragment(&src, &SourceSet::default(), &options);
+    assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+    // Without `Mating` known, each connector is inside its board.
+    let found: Vec<String> = mine(&fragment(&src)).into_iter().map(|(m, _)| m).collect();
+    assert_eq!(
+        found,
+        vec![
+            "a system joins a board's ports and its connectors' mating; `.carrier.slot` is inside the board",
+            "a system joins a board's ports and its connectors' mating; `.card.j1` is inside the board",
+        ]
+    );
+}
+
+#[test]
+fn a_definition_that_contains_itself() {
+    assert_eq!(
+        one("module A {\n    .inner: A\n}\n"),
+        ("A contains itself (A > A)".into(), "06-contains-itself")
+    );
+    assert_eq!(
+        one("module A {\n    .b: B\n}\nmodule B {\n    .a: 2 x A\n}\n").0,
+        "A contains itself (A > B > A)"
+    );
+}
+
+#[test]
+fn a_provider_that_contains_its_generic() {
+    assert_eq!(
+        one("generic G {\n    .f: Frequency\n}\nmodule M provides G {\n    .g: G\n}\n").0,
+        "M contains itself (M > G > M)"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rules with no table row
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn absolute_limits_at_least_as_strict() {
+    let generic = "generic Ldo {\n    .vin: Pin power abs_max 40V\n    .en: Pin input abs_min -0.3V\n}\n";
+    let src = format!(
+        "{generic}part Chip provides Ldo {{\n    pins {{\n        .vin power \"VIN\" \"1\" abs_max 42V\n        .en input \"EN\" \"2\" abs_min -0.2V\n    }}\n}}\n"
+    );
+    assert_eq!(
+        one(&src),
+        (
+            "Ldo's `.vin` has abs_max 40V, and this part's 42V is less strict; a provider's limits are at least as strict as its generic's".into(),
+            "06-provider-limits"
+        )
+    );
+    none(&format!(
+        "{generic}part Chip provides Ldo {{\n    pins {{\n        .vin power \"VIN\" \"1\" abs_max 36V\n        .en input \"EN\" \"2\"\n    }}\n}}\n"
+    ));
+}
+
+#[test]
+fn an_interface_holding_a_part() {
+    assert_eq!(
+        one("part Resistor { }\ninterface I {\n    .r: Resistor\n}\n"),
+        (
+            "an interface holds no parts or modules, and `.r` is a Resistor (part); make this a module".into(),
+            "06-interface-holds-part"
+        )
+    );
+}
+
+#[test]
+fn a_generic_with_a_pin_table_or_order_codes() {
+    let checked = fragment(
+        "generic G {\n    .a: Pin passive\n    pins {\n        .a passive \"A\" \"1\"\n    }\n    order (.mpn) from \"g\"\n}\n",
+    );
+    let found: Vec<String> = mine(&checked).into_iter().map(|(m, _)| m).collect();
+    assert_eq!(
+        found,
+        vec![
+            "a generic has no pin table: G declares its pins as members (`.sw: Pin output`), and each provider's table gives them".to_string(),
+            "a generic has no order codes: G is not bought, and each provider is sold by its own".to_string(),
+        ],
+        "{}",
+        checked.render()
+    );
+}
+
+#[test]
+fn a_support_section_outside_a_part() {
+    assert_eq!(
+        one("part Resistor { }\nmodule M {\n    support {\n        .r: Resistor\n    }\n}\n"),
+        (
+            "only a part has a support section, and this is a module: declare its parts beside its other members".into(),
+            "06-support-outside-part"
+        )
+    );
+}
+
+#[test]
+fn a_support_section_is_lowered_apart() {
+    let checked = fragment("part Resistor { }\npart Chip {\n    support {\n        .rt: Resistor\n    }\n}\n");
+    let chip = checked
+        .program
+        .defs
+        .iter()
+        .find(|d| d.name == "Chip")
+        .expect("Chip");
+    assert_eq!(chip.support.as_ref().map(Vec::len), Some(1));
+    assert!(chip.body.is_empty());
+}
+
+#[test]
+fn a_system_holding_a_part() {
+    assert_eq!(
+        one("part Resistor { }\nsystem S {\n    .r: Resistor\n}\n"),
+        (
+            "a system holds boards, and `.r` is a Resistor (part); put it on a board".into(),
+            "06-system-holds"
+        )
+    );
+}
+
+#[test]
+fn two_processes_on_one_board() {
+    let src = "interface JlcTwoLayer provides Process { }\nboard B {\n    .process: JlcTwoLayer\n    .other: JlcTwoLayer\n}\n";
+    assert_eq!(
+        one(src),
+        (
+            "a board has one process, and `.process` (line 3) is one already; `.other` is another".into(),
+            "06-two-processes"
+        )
+    );
+}
+
+#[test]
+fn an_interface_providing_a_generic_with_pins() {
+    assert_eq!(
+        one(&format!("{COAX}interface Plug provides CoaxReceptacle {{ }}\n")),
+        (
+            "CoaxReceptacle has pins, and an interface provides only a generic of values (such as a process); make Plug a part or a module".into(),
+            "06-interface-provides-pins"
+        )
+    );
+}
+
+#[test]
+fn a_generic_narrowing_a_part_member_a_module_provides() {
+    let src = "generic Cap {\n    .kind ?= PartKind::Capacitor\n}\nmodule CapStage provides Cap { }\n";
+    assert_eq!(
+        one(src),
+        (
+            "`.kind` is a part's member, and CapStage provides Cap as a module; a generic narrows a part's member only when every provider is a part".into(),
+            "06-generic-part-member"
+        )
+    );
+    none("generic Cap {\n    .kind ?= PartKind::Capacitor\n}\npart C0603 provides Cap { }\n");
+}
+
+// ---------------------------------------------------------------------------------------------
+// The index, and the proof
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn the_index_lists_every_provider_in_order() {
+    let checked = fragment(
+        "generic G {\n    .f: Frequency\n}\ngeneric H provides G { }\ninterface A provides H { }\ninterface B provides G { }\n",
+    );
+    let p = &checked.program;
+    let id = |name: &str| {
+        p.defs
+            .iter()
+            .position(|d| d.name == name)
+            .map(netsmith_semantics::ids::DefId::new)
+            .expect(name)
+    };
+    assert_eq!(p.providers.of(id("G")), &[id("A"), id("B")]);
+    assert_eq!(p.providers.of(id("H")), &[id("A")]);
+}
+
+#[test]
+fn every_part_of_the_proof_provides_part() {
+    let checked = check_fragment("", &proof(), &proof_options());
+    let p = &checked.program;
+    let part = p.builtins.part.expect("Part");
+    let names: Vec<&str> = p
+        .providers
+        .of(part)
+        .iter()
+        .map(|&d| p.def(d).name.as_str())
+        .collect();
+    assert_eq!(names, vec!["Capacitor", "Resistor", "Inductor"]);
+}
+
+#[test]
+fn its_rules_are_quiet_on_the_proof() {
+    let checked = check_proof();
+    assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+}
