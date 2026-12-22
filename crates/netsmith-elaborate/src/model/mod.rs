@@ -137,6 +137,24 @@ impl InstPath {
         InstPath(format!("{}[{lo}..]", self.0))
     }
 
+    /// The path a choice for the instance at this path is keyed at: this path with every
+    /// element's index left out, `regs[0].ic` and `regs[1..].ic` both `regs.ic`. A group's
+    /// members are one part from one row (02 rule 5), so whatever is chosen for one of them,
+    /// at any depth, is chosen for all.
+    pub fn key(&self) -> InstPath {
+        let mut out = String::with_capacity(self.0.len());
+        let mut depth = 0u32;
+        for c in self.0.chars() {
+            match c {
+                '[' => depth += 1,
+                ']' => depth = depth.saturating_sub(1),
+                _ if depth == 0 => out.push(c),
+                _ => {}
+            }
+        }
+        InstPath(out)
+    }
+
     /// As a message writes it, from the board with a leading dot: `.reg.ic` (open question 4).
     /// The board's own path is `.`.
     pub fn dotted(&self) -> String {

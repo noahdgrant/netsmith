@@ -186,8 +186,8 @@ pub(crate) fn map_member(
     go(program, def, from, m, 0)
 }
 
-/// The choice an open instance waits for: for a contract, its member's provider (keyed at the
-/// group's path for an element of a group), or the type argument its member's type names.
+/// The choice an open instance waits for: for a contract, its member's provider, or the type
+/// argument its member's type names, keyed with no element's index (`InstPath::key`).
 pub(crate) fn contract_key(program: &Program, board: &Board, inst: InstId) -> Option<ChoiceKey> {
     let i = board.inst(inst);
     if i.kind != InstKind::Contract {
@@ -201,8 +201,8 @@ pub(crate) fn contract_key(program: &Program, board: &Board, inst: InstId) -> Op
         ty = elem;
     }
     Some(match ty {
-        Ty::Param(param) => ChoiceKey::arg(&p.path.0, *param),
-        _ => ChoiceKey::provider(&p.path.member(&decl.name).0),
+        Ty::Param(param) => ChoiceKey::arg(&p.path.key().0, *param),
+        _ => ChoiceKey::provider(&p.path.member(&decl.name).key().0),
     })
 }
 

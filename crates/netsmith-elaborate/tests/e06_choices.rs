@@ -285,3 +285,39 @@ fn its_rules_are_quiet_on_the_fixtures() {
         }
     }
 }
+
+/// A group of generics is one choice, and so are its members' type arguments and the
+/// generics inside its members: the members are one part (02 rule 5; finding 6).
+#[test]
+fn a_groups_members_share_their_choices_at_every_depth() {
+    let src = "\
+import proof::regulator::{BuckConverter, Buck}
+import src::parts::Zopen
+
+module Holder {
+    .z: Zopen
+}
+
+board T {
+    .regs: 2 x BuckConverter
+    .hs: 1..3 x Holder
+}
+";
+    let checked = crate::common::with(src);
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let unit = def(&checked, "src::t", "T");
+    let buck = def(&checked, "proof::regulator", "Buck");
+    let mut e = Elaborator::new(&checked.program, &checked.sources, unit);
+    let done = e.run(&Choices::none().with(ChoiceKey::provider("regs"), buck));
+    assert_eq!(open(&done), ["regs/Arg(0)", "hs.z/Provider"]);
+    let zbuck = def(&checked, "src::parts", "Zbuck");
+    let done = e.run(
+        &Choices::none()
+            .with(ChoiceKey::provider("regs"), buck)
+            .with(ChoiceKey::arg("regs", ParamId::new(0)), zbuck),
+    );
+    for path in ["regs[0].ic", "regs[1].ic"] {
+        let ic = done.board.inst(done.board.inst_at(path).expect(path));
+        assert_eq!((ic.kind, ic.def), (InstKind::Part, zbuck), "{path}");
+    }
+}

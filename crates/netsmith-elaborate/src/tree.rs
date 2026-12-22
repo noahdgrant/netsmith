@@ -18,8 +18,9 @@
 //!   provider when `Choices` has one (`ChoiceKey::provider(path)`), else a `Contract`, an
 //!   instance of the generic itself; a provider's type parameters left out are choices too
 //!   (`ChoiceKey::arg(path, p)`, open question 12), and a member of an open parameter's type
-//!   is a contract of its bound. A member of a group of generics is keyed at the group's
-//!   path, since a group's members are one part (02 rule 5).
+//!   is a contract of its bound. A key's path leaves out every element's index
+//!   (`InstPath::key`): a group's members are one part (02 rule 5), so a group of generics,
+//!   its members' type arguments and the generics inside its members share one choice each.
 //! - **A group** has its explicit members and its tail (`groups.rs`). Every instance, pin and
 //!   slot inside a tail has the tail's `Mult::Tail`.
 //! - **An offer** of a part is an `Offer` instance (or, for a `Pin` offer, a pin node) whose
@@ -265,7 +266,8 @@ struct Decl {
     member: MemberId,
     /// The path of what is made: the member's, or an element's (`.caps[0]`, `.caps[1..]`).
     path: InstPath,
-    /// The path a choice for it is keyed at: the member's, also for an element of a group.
+    /// The path a choice for it is keyed at: its path with every element's index left out
+    /// (`InstPath::key`), so the members of a group share their choices (02 rule 5).
     key_path: InstPath,
     declared: At,
     support: bool,
@@ -485,7 +487,7 @@ impl Builder<'_, '_> {
         let decl = Decl {
             owner,
             member: m,
-            key_path: path.clone(),
+            key_path: path.key(),
             path,
             declared: member_at(program, def, m),
             support: member.support,
@@ -598,13 +600,13 @@ impl Builder<'_, '_> {
             let key = ChoiceKey::provider(&decl.key_path.0);
             return match choices::provider(self.cx, key, def, decl.declared) {
                 Some(p) => {
-                    let args = self.fill_args(&decl.path, p, &[], decl.declared);
+                    let args = self.fill_args(&decl.key_path, p, &[], decl.declared);
                     self.instance(self.spec(decl, p, args, Some(def)))
                 }
                 None => self.contract(decl, def),
             };
         }
-        let args = self.fill_args(&decl.path, def, args, decl.declared);
+        let args = self.fill_args(&decl.key_path, def, args, decl.declared);
         self.instance(self.spec(decl, def, args, bound))
     }
 
@@ -638,9 +640,10 @@ impl Builder<'_, '_> {
         self.instance(spec)
     }
 
-    /// The type arguments of an instance of `def` at `path`: those given, and for each one
-    /// left out (or left open by an open parameter of the owner) the provider chosen at
-    /// `(path, Arg(p))` among the bound's, or `Ty::Param(p)` when none is (open question 12).
+    /// The type arguments of an instance of `def` keyed at `path` (`InstPath::key`): those
+    /// given, and for each one left out (or left open by an open parameter of the owner) the
+    /// provider chosen at `(path, Arg(p))` among the bound's, or `Ty::Param(p)` when none is
+    /// (open question 12).
     fn fill_args(&mut self, path: &InstPath, def: DefId, given: &[Ty], at: At) -> Vec<Ty> {
         let program = self.cx.program;
         let params = &program.def(def).params;

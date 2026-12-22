@@ -161,7 +161,7 @@ fn type_arg(cx: &Cx<'_>, env: &Env, arg: Option<&QArg>) -> Got<DefId> {
                 match owner.args.get(p.index()) {
                     Some(t) => ty = t.clone(),
                     None => {
-                        let key = ChoiceKey::arg(&owner.path.0, p);
+                        let key = ChoiceKey::arg(&owner.path.key().0, p);
                         return Err(Answer::Pending(vec![key]));
                     }
                 }
