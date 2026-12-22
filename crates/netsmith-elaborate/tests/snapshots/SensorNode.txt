@@ -157,7 +157,7 @@
   (net 17 "net-mcu.p05" derived .mcu.p05)
   (net 18 "net-bus.levels.reference.pos" derived boundary .bus.levels.reference.pos)
   (net 19 "GND" default boundary .bus.levels.reference.neg)
-  (net 20 "net-r_led.a" derived .r_led.a .status)
+  (net 20 "net-r_led.a" derived .status .r_led.a)
   (net 21 "net-r_led.b" derived .r_led.b .led.anode)
   (slot .env.temperature Temperature (class 0))
   (slot .env.qualification Qualification (class 1))

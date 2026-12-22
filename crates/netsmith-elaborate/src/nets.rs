@@ -19,8 +19,9 @@
 //!   would: the first the offer's own line node, each later one a new line of the offer.
 //! - **Aliases** (07 4.1.4). A part's pin with no row that its part joins to a pin with one
 //!   becomes `PinSource::Alias` of that pin.
-//! - **Nets** are made in the order of their lowest pin, so in the board's depth-first order
-//!   of declaration; a net's pins are in that order too.
+//! - **Nets** are made in the order of their first pin in the board's depth-first order of
+//!   declaration (`tree_order`), whatever round of the tree made it; a net's pins are in that
+//!   order too.
 //! - **Names** (05 4.5): every `&=` and `?=` of a pin's `.net` to a constant text, grouped by
 //!   the net. Two different narrowings are 05's error (row 3 of design 1.2), two different
 //!   defaults 04's (04 4.4.3; the same text twice is one). The name is the first narrowing,
@@ -403,12 +404,64 @@ fn tied(board: &Board, mult: &Mult) -> Mult {
     out
 }
 
-/// One net per set of `uf`, in the order of their lowest pins.
+/// Every pin in the board's depth-first order of declaration: each instance's members in
+/// the order its definition declares them, an instance member's pins where it is declared,
+/// a group's explicit members then its tail. The tree makes some pins late (a member of an
+/// arm taken in a later round, a group whose count waited, a taker, another line of an
+/// offer a join takes), so their ids are not this order. A pin the walk does not reach (a
+/// line node a join made, open question 15) comes right after the pin of its member.
+pub(crate) fn tree_order(board: &Board) -> Vec<PinId> {
+    fn walk(board: &Board, inst: InstId, seen: &mut [bool], out: &mut Vec<PinId>) {
+        for s in &board.inst(inst).members {
+            slotted(board, s, seen, out);
+        }
+    }
+    fn slotted(board: &Board, s: &Slotted, seen: &mut [bool], out: &mut Vec<PinId>) {
+        match s {
+            Slotted::Pin(p) => {
+                if !std::mem::replace(&mut seen[p.index()], true) {
+                    out.push(*p);
+                }
+            }
+            Slotted::Inst(i) => walk(board, *i, seen, out),
+            Slotted::Group(g) => {
+                for (e, _) in groups::elements(g) {
+                    slotted(board, &e, seen, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut seen = vec![false; board.pins.len()];
+    let mut out = Vec::with_capacity(board.pins.len());
+    if !board.insts.is_empty() {
+        walk(board, InstId::BOARD, &mut seen, &mut out);
+    }
+    for p in (0..board.pins.len()).map(PinId::new) {
+        if seen[p.index()] {
+            continue;
+        }
+        let node = board.pin(p);
+        let key = (node.owner, node.member, node.elem);
+        let after = out.iter().rposition(|&q| {
+            let x = board.pin(q);
+            (x.owner, x.member, x.elem) == key
+        });
+        match after {
+            Some(k) => out.insert(k + 1, p),
+            None => out.push(p),
+        }
+    }
+    out
+}
+
+/// One net per set of `uf`, in the order of their first pins in the board's depth-first
+/// order of declaration ([`tree_order`]); a net's pins in that order too.
 fn make(board: &mut Board, uf: &mut UnionFind) {
     let mut of_root: BTreeMap<PinId, NetId> = BTreeMap::new();
     let mut nets: Vec<Net> = Vec::new();
-    for p in 0..board.pins.len() {
-        let pin = PinId::new(p);
+    for pin in tree_order(board) {
+        let p = pin.index();
         let root = uf.find(pin);
         let net = *of_root.entry(root).or_insert_with(|| {
             nets.push(Net {

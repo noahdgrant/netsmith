@@ -425,3 +425,38 @@ fn two_groups_join_index_by_index_and_their_tails_tie_their_counts() {
         "{nets:#?}"
     );
 }
+
+/// An unnamed net is named by its first part pin in the board's depth-first order of
+/// declaration, though the tree made it in a later round (open question 6; finding 7).
+#[test]
+fn a_net_is_named_by_its_first_part_pin_in_declaration_order() {
+    let src = "\
+import proof::passive::Resistor
+
+module M {
+    .on: Bool
+    .on ?= true
+    .p: Pin
+    if .on {
+        .r: Resistor
+        .r.a ~ .p
+    }
+}
+
+board T {
+    .m: M
+    .z: Resistor
+    .m.p ~ .z.a
+}
+";
+    let (checked, done) = board_with(src, "T", &Choices::none());
+    assert!(done.diagnostics.is_empty(), "{:?}", done.diagnostics);
+    assert_eq!(
+        lines(&checked, &done, "(net "),
+        [
+            "(net 0 \"net-m.r.a\" derived .m.p .m.r.a .z.a)",
+            "(net 1 \"net-m.r.b\" derived .m.r.b)",
+            "(net 2 \"net-z.b\" derived .z.b)",
+        ]
+    );
+}
