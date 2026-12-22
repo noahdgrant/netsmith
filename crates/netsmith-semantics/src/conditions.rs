@@ -183,7 +183,8 @@ pub(crate) fn run(cx: &mut Cx) {
 }
 
 /// The members whose value the solve or the DC analysis gives: every DC operand, every order
-/// column, a pin's `.current`, and the left side of every `==`.
+/// column, a pin's `.current`, and the left side of every `==`; and each of those that a
+/// provider inherits, as the provider's member.
 fn solver_members(program: &Program) -> BTreeSet<(DefId, MemberId)> {
     let mut out = BTreeSet::new();
     if let Some(pin) = program.builtins.pin
@@ -213,6 +214,24 @@ fn solver_members(program: &Program) -> BTreeSet<(DefId, MemberId)> {
                 }
             }),
         );
+    }
+    loop {
+        let more: Vec<(DefId, MemberId)> = program
+            .defs
+            .iter()
+            .enumerate()
+            .flat_map(|(i, d)| {
+                d.inherited
+                    .iter()
+                    .filter(|(from, _)| out.contains(from))
+                    .map(move |(_, m)| (DefId::new(i), *m))
+            })
+            .filter(|k| !out.contains(k))
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        out.extend(more);
     }
     out
 }

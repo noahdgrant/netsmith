@@ -216,6 +216,39 @@ fn a_pins_current_is_the_solvers() {
     );
 }
 
+const RES: &str = "part Res {\n    .a: Pin passive\n    .b: Pin passive\n    .resistance: Resistance\n    dc resistor(from: .a, to: .b, resistance: .resistance)\n}\n";
+
+#[test]
+fn a_dc_operand_is_the_solvers() {
+    let src = format!(
+        "{RES}module M {{\n    .r: Res\n    .x: Pin\n    .y: Pin\n    if .r.resistance > 1kohm {{ .x ~ .y }}\n}}\n"
+    );
+    assert_eq!(
+        one(&src).0,
+        "a join's condition must be known before the solve; `.r.resistance` is the solver's"
+    );
+}
+
+#[test]
+fn an_order_column_is_the_solvers() {
+    let src = "part Cap {\n    .a: Pin passive\n    .capacitance: Capacitance\n    order (.mpn, .capacitance) {\n        \"C1\" 100nF source \"datasheet\" lcsc \"C14663\" basic\n    }\n}\nmodule M {\n    .c: Cap\n    .x: Pin\n    .y: Pin\n    if .c.capacitance > 10nF { .x ~ .y }\n}\n";
+    assert_eq!(
+        one(src).0,
+        "a join's condition must be known before the solve; `.c.capacitance` is the solver's"
+    );
+}
+
+#[test]
+fn an_inherited_dc_operand_is_the_solvers() {
+    // Review finding 3: `.p.resistance` is the provider's member, inherited from the generic
+    // whose DC statement reads it.
+    let src = "generic G {\n    .a: Pin passive\n    .b: Pin passive\n    .resistance: Resistance\n    dc resistor(from: .a, to: .b, resistance: .resistance)\n}\npart P provides G { }\nmodule M {\n    .p: P\n    .x: Pin\n    .y: Pin\n    if .p.resistance > 1kohm { .x ~ .y }\n}\n";
+    assert_eq!(
+        one(src).0,
+        "a join's condition must be known before the solve; `.p.resistance` is the solver's"
+    );
+}
+
 #[test]
 fn a_member_through_a_generic_is_the_solvers() {
     let src = "generic Reg {\n    .vin: Pin\n    .fast: Bool\n}\npart Ldo provides Reg {\n    .vin: Pin\n    .fast: Bool\n}\nmodule M {\n    .reg: Reg\n    .a: Pin\n    if .reg.fast {\n        .a ~ .reg.vin\n    }\n}\n";
