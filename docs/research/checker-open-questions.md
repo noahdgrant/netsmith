@@ -143,3 +143,12 @@ The packages added these readings:
   - the widening clause, `; the range was widened by 41.6667mW (it reaches at least 25mW)`;
   - `04-equal`, `04-agree` and `04-circle`;
   - the two `07b-pool-short` forms.
+- **DC over ranges and cases (P6):**
+  - Two messages await review:
+    - ``the supply of `.reg` cannot give what it asks: at 12V in and 5A out its input falls to nothing`` (rule `07-collapse`, an error);
+    - ``the DC network of `.r1` has 2 values with ranges, more than 1; state some of them, or the checks that read it are not evaluated`` (rule `07-dc-budget`, a note).
+  - Four readings were the package's own:
+    - an `on:` that may be either counts as on;
+    - a load switch stays on in every case;
+    - a regulator whose input may fall below its output gets one tracking pass: its output is 0 V up to the lower of its value and its input;
+    - a net counts as on when either net of a held pair feeds it, so a divider to ground is on.
