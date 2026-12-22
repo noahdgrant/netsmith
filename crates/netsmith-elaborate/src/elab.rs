@@ -17,6 +17,7 @@ use netsmith_semantics::{Diagnostic, Sources};
 
 use crate::choices::{ChoicePoint, Choices};
 use crate::layout::Layouts;
+use crate::model::choices::ChoicesRead;
 use crate::model::{Board, BranchState, Design, InstId, SlotId};
 use crate::places::Env;
 use crate::{
@@ -35,6 +36,8 @@ pub(crate) struct Cx<'p> {
     pub diagnostics: Vec<Diagnostic>,
     /// The choice points reached that `choices` leaves open, in the order reached.
     pub open: Vec<ChoicePoint>,
+    /// The keys looked up in `choices`, which the cache keys the finished run by.
+    pub read: ChoicesRead,
     pub layouts: Layouts,
     pub work: Work,
 }
@@ -57,6 +60,7 @@ impl<'p> Cx<'p> {
             system: None,
             diagnostics: Vec::new(),
             open: Vec::new(),
+            read: ChoicesRead::default(),
             layouts,
             work,
         }

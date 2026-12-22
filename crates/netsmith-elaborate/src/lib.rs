@@ -94,15 +94,17 @@ impl<'p> Elaborator<'p> {
         }
     }
 
-    /// Elaborates the unit with `choices`.
+    /// Elaborates the unit with `choices`. A run whose choices give what an earlier run read
+    /// at every key it reached is that run, handed back with no work.
     pub fn run(&mut self, choices: &Choices) -> Elaborated {
         if let Some(done) = self.cache.get(choices) {
             return done.clone();
         }
         let mut cx = self.cx(choices);
         elab::run(&mut cx);
+        let read = std::mem::take(&mut cx.read);
         let done = self.finish(cx);
-        self.cache.put(choices, &done);
+        self.cache.put(read, &done);
         done
     }
 

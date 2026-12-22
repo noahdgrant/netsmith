@@ -2,11 +2,21 @@
 //! (design 1.3). Counts, rows and lines are never choices: one run holds every count as a
 //! variable and every line as an open node.
 //!
-//! This file belongs to EP0 (the types, and [`provider`], which looks a key up), then EP6
-//! (wave D), which adds what the cache needs.
+//! Keys are instance paths, so they are stable from build to build (13 4.6). A run finds
+//! them as it goes (`Elaborated::open`): a generic member opens `(path, Provider)`, a module
+//! provider with type parameters opens `(path, Arg(p))` once chosen (open question 12), and a
+//! provider's own generic members open keys below it. A key left open is the contract view
+//! (open question 11): the member is its generic, and what needs its inside is `Pending`.
+//!
+//! The candidates of a point are the generic's providers in the order std and the project
+//! list them; the project's preference (13 4.4.3, page 08) is the solver's, since elaboration
+//! reads no manifest.
+//!
+//! This file belongs to EP0 (the types), then EP6.
 
 use std::collections::BTreeMap;
 
+use netsmith_semantics::Diagnostic;
 use netsmith_semantics::ids::{DefId, ParamId};
 use netsmith_semantics::source::At;
 
@@ -84,20 +94,54 @@ pub struct ChoicePoint {
     pub at: At,
 }
 
+/// The rule of a pick that is not among its key's candidates (awaiting the owner's review).
+pub(crate) const NOT_A_PROVIDER: &str = "06-not-a-provider";
+
 /// The provider chosen at `key`, a member whose type is the generic `generic` (or a parameter
 /// bound by it). With none chosen, the key is recorded as open in `cx` and the member is its
 /// contract.
+///
+/// Every key looked up is noted in `cx.read`, which the cache keys the finished run by. A pick
+/// that does not provide `generic` is reported once (rule [`NOT_A_PROVIDER`]) and the key is
+/// left open, so the run is the contract view and `Elaborated::open` lists the candidates.
 pub(crate) fn provider(cx: &mut Cx<'_>, key: ChoiceKey, generic: DefId, at: At) -> Option<DefId> {
-    if let Some(def) = cx.choices.get(&key) {
-        return Some(def);
+    let picked = cx.choices.get(&key);
+    let first = cx.read.note(&key, picked);
+    let candidates = cx.program.providers.of(generic);
+    if let Some(def) = picked {
+        if candidates.contains(&def) {
+            return Some(def);
+        }
+        if first {
+            let message = not_a_provider(cx, &key, generic, def);
+            cx.report(Diagnostic::error(NOT_A_PROVIDER, at, message));
+        }
     }
     if !cx.open.iter().any(|p| p.key == key) {
         cx.open.push(ChoicePoint {
             key,
             generic,
-            candidates: cx.program.providers.of(generic).to_vec(),
+            candidates: candidates.to_vec(),
             at,
         });
     }
     None
+}
+
+/// The message of a pick `def` at `key` that does not provide `generic`.
+fn not_a_provider(cx: &Cx<'_>, key: &ChoiceKey, generic: DefId, def: DefId) -> String {
+    let name = |d: DefId| cx.program.def(d).name.as_str();
+    let path = key.inst.dotted();
+    match key.slot {
+        ChoiceSlot::Provider => format!(
+            "`{path}` is a {}, and {} does not provide it",
+            name(generic),
+            name(def)
+        ),
+        ChoiceSlot::Arg(_) => format!(
+            "`{path}` takes a type argument that provides {}, and {} does not",
+            name(generic),
+            name(def)
+        ),
+    }
 }
