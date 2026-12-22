@@ -146,6 +146,40 @@ pub(crate) fn listed<'p>(cx: &mut Cx<'p>) -> std::rc::Rc<Vec<Placed<'p>>> {
     }
 }
 
+/// Another instance of the `Pin` offer whose own line node is `base`, for a join that takes
+/// one as a declaration would (open question 15): a line node of the same owner and member,
+/// with its own four built-in slots, a line of the same offer and a net of its own.
+pub(crate) fn another_line(cx: &mut Cx<'_>, base: PinId) -> PinId {
+    let node = cx.board.pin(base).clone();
+    let PinSource::Line(line) = node.source else {
+        return base;
+    };
+    let offer = cx.board.lines[line.index()].offer;
+    let owner = cx.board.inst(node.owner);
+    let path = owner
+        .path
+        .member(&cx.program.member(owner.def, node.member).name);
+    let decl = Decl {
+        owner: node.owner,
+        member: node.member,
+        key_path: path.clone(),
+        path,
+        declared: member_at(cx.program, owner.def, node.member),
+        support: false,
+        elem: node.elem,
+        ctx: Ctx {
+            mult: node.mult,
+            line: Some(offer),
+            contract: false,
+        },
+    };
+    Builder {
+        cx,
+        oracle: &NoFlow,
+    }
+    .pin(&decl)
+}
+
 /// The definitions whose bodies an instance of `def` runs: `def`, then each generic it
 /// provides, directly or through another, once each (06 4.4.1). A part runs `Part`'s too.
 pub(crate) fn run_defs(program: &Program, def: DefId) -> Vec<DefId> {

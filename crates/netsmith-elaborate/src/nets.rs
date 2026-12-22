@@ -11,6 +11,9 @@
 //!   (member `[i]` with member `[i]`, the tail with the tail), or two interface instances (a
 //!   group of interfaces joined to a group is one pair: their pins pair by member, less `own`).
 //!   The checker has expanded every whole join and every join by name already (05 4.2.2).
+//! - **Offers taken by joins** (open question 15). Each join or chain that names a `Pin` pool
+//!   offer directly (`.reg.control ~ .u.gpio`) takes one instance of it, as a declaration
+//!   would: the first the offer's own line node, each later one a new line of the offer.
 //! - **Aliases** (07 4.1.4). A part's pin with no row that its part joins to a pin with one
 //!   becomes `PinSource::Alias` of that pin.
 //! - **Nets** are made in the order of their lowest pin, so in the board's depth-first order
@@ -35,11 +38,11 @@
 //!
 //! This file belongs to EP2.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use netsmith_semantics::diag::{self, Diagnostic};
 use netsmith_semantics::ir::walk::Section;
-use netsmith_semantics::ir::{Program, RelOp, Stmt, TExprKind, Value};
+use netsmith_semantics::ir::{Link, OfferPlacement, Place, Program, RelOp, Stmt, TExprKind, Value};
 use netsmith_semantics::source::At;
 
 use crate::chains;
@@ -68,16 +71,17 @@ pub const NO_PARTNER: &str = "05-no-partner";
 
 /// Builds `cx.board.nets` and sets every pin node's `net`.
 pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
+    let taken = takes(cx, stmts, oracle);
     let mut uf = UnionFind::new(cx.board.pins.len());
-    for s in stmts {
+    for (i, s) in stmts.iter().enumerate() {
         let Stmt::Join(j) = s.stmt else { continue };
         // A system's join makes no net (06 4.7.2): it is a link (`system::build`).
         if !active(cx, s) || system::crosses(cx, s) {
             continue;
         }
         for (l, r) in &j.pairs {
-            let a = places::resolve(cx, oracle, &s.env, l);
-            let b = places::resolve(cx, oracle, &s.env, r);
+            let a = taken.of(i, places::resolve(cx, oracle, &s.env, l));
+            let b = taken.of(i, places::resolve(cx, oracle, &s.env, r));
             let mut pairs = Vec::new();
             let mut short = Vec::new();
             pair(cx.program, &cx.board, &a, &b, &mut pairs, &mut short);
@@ -92,7 +96,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
             }
         }
     }
-    chains::build(cx, stmts, oracle, &mut uf);
+    chains::build(cx, stmts, oracle, &taken, &mut uf);
     make(&mut cx.board, &mut uf);
     aliases(&mut cx.board);
     boundaries(&mut cx.board);
@@ -105,6 +109,81 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
     classes::merge(&mut cx.board, &named);
     names(cx, stmts, oracle);
     cx.nets_built = true;
+}
+
+/// The instances of `Pin` pool offers that joins and chains take (open question 15): each
+/// statement that names such an offer directly (`.reg.control ~ .u.gpio`) takes one instance
+/// of it, as a declaration would. The first takes the offer's own line node, and each later
+/// one a new line node of the offer (`tree::another_line`), by the statement's index.
+#[derive(Default)]
+pub(crate) struct Taken(BTreeMap<(usize, PinId), PinId>);
+
+impl Taken {
+    /// What the statement `i` names, with the instance it takes in place of the offer's node.
+    pub(crate) fn of(&self, i: usize, r: Resolved) -> Resolved {
+        match r {
+            Resolved::Pin(p) => Resolved::Pin(self.0.get(&(i, p)).copied().unwrap_or(p)),
+            r => r,
+        }
+    }
+}
+
+/// Finds what each join and chain of `stmts` takes of a `Pin` pool offer, making a line node
+/// for each statement after the first that names one.
+fn takes(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) -> Taken {
+    let mut named: Vec<(usize, PinId)> = Vec::new();
+    for (i, s) in stmts.iter().enumerate() {
+        if !active(cx, s) || system::crosses(cx, s) {
+            continue;
+        }
+        let places: Vec<&Place> = match s.stmt {
+            Stmt::Join(j) => j.pairs.iter().flat_map(|(l, r)| [l, r]).collect(),
+            Stmt::Chain(c) => c
+                .links
+                .iter()
+                .filter_map(|l| match l {
+                    Link::Pin(p) => Some(p),
+                    _ => None,
+                })
+                .collect(),
+            _ => continue,
+        };
+        for p in places {
+            if let Resolved::Pin(pin) = places::resolve(cx, oracle, &s.env, p)
+                && pool_pin_offer(cx.program, &cx.board, pin)
+                && !named.contains(&(i, pin))
+            {
+                named.push((i, pin));
+            }
+        }
+    }
+    let mut taken = Taken::default();
+    let mut first: BTreeSet<PinId> = BTreeSet::new();
+    for (i, pin) in named {
+        if !first.insert(pin) {
+            let node = tree::another_line(cx, pin);
+            taken.0.insert((i, pin), node);
+        }
+    }
+    taken
+}
+
+/// Whether `pin` is the own line node of an offer of a `Pin` on a pool (`offer .gpio: Pin
+/// bidirectional on App`), not a taker's line.
+fn pool_pin_offer(program: &Program, board: &Board, pin: PinId) -> bool {
+    let node = board.pin(pin);
+    let PinSource::Line(l) = node.source else {
+        return false;
+    };
+    let o = &board.offers[board.lines[l.index()].offer.index()];
+    if (node.owner, node.member) != (o.part, o.member) {
+        return false;
+    }
+    program
+        .def(board.inst(o.part).def)
+        .offers
+        .iter()
+        .any(|x| x.member == o.member && matches!(x.placement, OfferPlacement::Pool(_)))
 }
 
 /// Whether a statement holds on this board before the solve: it is in no case, and every arm

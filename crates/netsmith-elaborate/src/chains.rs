@@ -27,9 +27,10 @@ pub(crate) fn build(
     cx: &mut Cx<'_>,
     stmts: &[Placed<'_>],
     oracle: &dyn Oracle,
+    taken: &nets::Taken,
     uf: &mut UnionFind,
 ) {
-    for s in stmts {
+    for (i, s) in stmts.iter().enumerate() {
         let Stmt::Chain(c) = s.stmt else { continue };
         // A system's chain makes no net (06 4.7.2); the checker refuses one
         // (`06-system-chain`), so this skips only a program that checked with errors.
@@ -41,9 +42,8 @@ pub(crate) fn build(
         let mut prev: Vec<PinId> = Vec::new();
         for link in &c.links {
             let r = match link {
-                Link::Pin(p) | Link::Part(p) | Link::Group(p) => {
-                    places::resolve(cx, oracle, &s.env, p)
-                }
+                Link::Pin(p) => taken.of(i, places::resolve(cx, oracle, &s.env, p)),
+                Link::Part(p) | Link::Group(p) => places::resolve(cx, oracle, &s.env, p),
                 Link::Inline(m) => {
                     let scope = cx.board.inst(s.env.scope());
                     match places::map_member(cx.program, scope.def, s.def, *m) {

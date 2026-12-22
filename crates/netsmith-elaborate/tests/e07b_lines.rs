@@ -176,3 +176,45 @@ board Taken {
         ["(offer .mcu.adc used (lines 1))"]
     );
 }
+
+/// Each direct join of a `Pin` pool offer takes one instance of it, as a declaration would
+/// (open question 15): two joins of `.mcu.gpio` are two lines on two nets, not one net that
+/// shorts `.a.a` to `.b.a`. A third pin joined to one of them is on that one's net only.
+#[test]
+fn two_joins_of_a_pin_offer_take_two_instances() {
+    let src = r#"import proof::sources::Rail
+import proof::passive::Resistor
+import src::parts::Zmcu
+
+board Twice {
+    .supply: Rail { .voltage &= 3.3V }
+    .mcu: Zmcu
+    .supply ~ .mcu.vdd
+    .a: Resistor
+    .b: Resistor
+    .a.a ~ .mcu.gpio
+    .b.a ~ .mcu.gpio
+    .a.b ~ .supply.neg
+    .b.b ~ .supply.neg
+}
+"#;
+    let (checked, done) = board_with(src, "Twice", &Choices::none());
+    let b = &done.board;
+    let net = |path: &str| {
+        let p = (0..b.pins.len())
+            .map(netsmith_elaborate::model::PinId::new)
+            .find(|&p| netsmith_elaborate::messages::pin_path(&checked.program, b, p) == path)
+            .unwrap_or_else(|| panic!("no pin {path}"));
+        b.pin(p).net
+    };
+    assert_ne!(net(".a.a"), net(".b.a"));
+    let gpio = b
+        .offers
+        .iter()
+        .find(|o| netsmith_elaborate::messages::member_path(&checked.program, b, o.part, o.member) == ".mcu.gpio")
+        .expect("the offer .mcu.gpio");
+    assert_eq!(gpio.lines.len(), 2);
+    let nets: Vec<_> = gpio.lines.iter().map(|l| b.pin(b.lines[l.index()].node).net).collect();
+    assert_eq!(nets, [net(".a.a"), net(".b.a")]);
+    assert!(gpio.used);
+}
