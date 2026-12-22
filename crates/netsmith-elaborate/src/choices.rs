@@ -87,7 +87,6 @@ pub struct ChoicePoint {
 /// The provider chosen at `key`, a member whose type is the generic `generic` (or a parameter
 /// bound by it). With none chosen, the key is recorded as open in `cx` and the member is its
 /// contract.
-#[allow(dead_code)] // EP1 calls it for every generic member and open type argument
 pub(crate) fn provider(cx: &mut Cx<'_>, key: ChoiceKey, generic: DefId, at: At) -> Option<DefId> {
     if let Some(def) = cx.choices.get(&key) {
         return Some(def);

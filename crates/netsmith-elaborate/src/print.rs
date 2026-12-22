@@ -173,6 +173,9 @@ impl Printer<'_> {
                         let tail = if g.tail.is_some() { " tail" } else { "" };
                         let _ = write!(s, " (group .{name} {} {count}{tail})", g.explicit.len());
                     }
+                    Slotted::NotGiven => {
+                        let _ = write!(s, " (not-given .{name})");
+                    }
                     Slotted::Inst(_) | Slotted::Pin(_) | Slotted::Value(_) => {}
                 }
             }

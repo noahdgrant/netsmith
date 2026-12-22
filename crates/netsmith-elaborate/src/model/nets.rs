@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use netsmith_semantics::ids::MemberId;
 use netsmith_semantics::source::At;
 
-use super::{InstId, LineId, Mult, NetId, PinId, SlotId};
+use super::{Elem, InstId, LineId, Mult, NetId, PinId, SlotId};
 
 /// A pin of an instance: a node of the circuit.
 #[derive(Debug, Clone, PartialEq)]
@@ -17,6 +17,11 @@ pub struct PinNode {
     /// Its built-in `.current` and `.kind` (12 2.2).
     pub current: SlotId,
     pub kind: SlotId,
+    /// Its built-in `.net` (the text of its net's name) and `.pin` (a line's physical pin).
+    pub net_name: SlotId,
+    pub part_pin: SlotId,
+    /// Its element, when its member is a group of pins.
+    pub elem: Option<Elem>,
     pub mult: Mult,
 }
 

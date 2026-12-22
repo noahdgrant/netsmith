@@ -4,14 +4,19 @@
 use netsmith_semantics::ids::MemberId;
 use netsmith_semantics::ir::{Ty, Value};
 
-use super::{ClassId, InstId, Mult, OrderId, RelId, SlotId};
+use super::{ClassId, Elem, InstId, Mult, OrderId, PinId, RelId, SlotId};
 use crate::choices::ChoiceKey;
 
-/// A value member of one instance.
+/// A value member of one instance, or a built-in member of one pin node (12 2.2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Slot {
     pub owner: InstId,
+    /// A member of the owner's definition; for a pin's built-in member, a member of
+    /// `Builtins::pin`, and `pin` is the pin.
     pub member: MemberId,
+    pub pin: Option<PinId>,
+    /// Its element, when its member is a group of values.
+    pub elem: Option<Elem>,
     /// The member's type, substituted.
     pub ty: Ty,
     pub optional: bool,

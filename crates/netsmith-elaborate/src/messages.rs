@@ -27,16 +27,38 @@ pub fn member_path(program: &Program, board: &Board, inst: InstId, member: Membe
     i.path.member(name).dotted()
 }
 
-/// A pin node's path, `.reg.ic.en`.
+/// A pin node's path, `.reg.ic.en`, and `.u.lanes[2]` for an element of a group of pins.
 pub fn pin_path(program: &Program, board: &Board, pin: PinId) -> String {
     let p = board.pin(pin);
-    member_path(program, board, p.owner, p.member)
+    let path = member_path(program, board, p.owner, p.member);
+    match p.elem {
+        Some(e) => path + &e.suffix(),
+        None => path,
+    }
 }
 
-/// A value slot's path, `.reg.vout.voltage`.
+/// A value slot's path, `.reg.vout.voltage`; a pin's built-in member's is the pin's and its
+/// name, `.reg.ic.en.current`.
 pub fn slot_path(program: &Program, board: &Board, slot: SlotId) -> String {
     let s = board.slot(slot);
-    member_path(program, board, s.owner, s.member)
+    let mut path = match s.pin {
+        Some(pin) => {
+            let pin_def = program
+                .builtins
+                .pin
+                .expect("a pin's slot needs the built-in Pin");
+            format!(
+                "{}.{}",
+                pin_path(program, board, pin),
+                program.member(pin_def, s.member).name
+            )
+        }
+        None => member_path(program, board, s.owner, s.member),
+    };
+    if let Some(e) = s.elem {
+        path += &e.suffix();
+    }
+    path
 }
 
 /// `path` relative to the instance at `to`, both as [`inst_path`] writes them: `.u.pa5` from

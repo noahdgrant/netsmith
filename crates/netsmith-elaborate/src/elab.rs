@@ -30,7 +30,6 @@ pub(crate) struct Cx<'p> {
     #[allow(dead_code)] // EP2–EP5 read it for `(line N)` in their messages
     pub sources: &'p Sources,
     pub unit: DefId,
-    #[allow(dead_code)] // EP1 reads it through `choices::provider`
     pub choices: &'p Choices,
     pub board: Board,
     pub system: Option<crate::model::system::System>,
@@ -64,7 +63,6 @@ impl<'p> Cx<'p> {
         }
     }
 
-    #[allow(dead_code)] // EP1–EP5 report their rules
     pub fn report(&mut self, diagnostic: Diagnostic) {
         self.diagnostics.push(diagnostic);
     }
@@ -95,7 +93,7 @@ impl Oracle for NoFlow {
 
 /// One statement of one instance.
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // EP1 makes them in `tree::statements`; EP2–EP5 read them
+#[allow(dead_code)] // `tree::statements` makes them; EP2–EP5 read `def`, `section` and `arms`
 pub(crate) struct Placed<'p> {
     /// Where its places start: its block's instance, the enclosing ones, its binders.
     pub env: Env,
@@ -144,7 +142,8 @@ pub(crate) fn run(cx: &mut Cx<'_>) {
     branches::finish(cx, &stmts, &flow);
 }
 
-/// Builds the tree only, deciding branches by `oracle` in one pass (for EP1's tests).
+/// Builds the tree only, deciding branches by `oracle` until nothing changes, then resolves
+/// every place of its statements, so that what does not resolve is reported (for EP1's tests).
 pub(crate) fn tree_only(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
     tree::build(cx, oracle);
     let mut rounds = 0;
@@ -152,4 +151,6 @@ pub(crate) fn tree_only(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
         rounds += 1;
         assert!(rounds < MAX_ROUNDS, "elaboration's tree hung");
     }
+    let stmts = tree::statements(cx);
+    crate::places::resolve_all(cx, oracle, &stmts);
 }

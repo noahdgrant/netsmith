@@ -228,6 +228,13 @@ impl Board {
             .position(|i| i.path.0 == path)
             .map(InstId::new)
     }
+
+    /// The branch `branch` of `def` at `inst`, once the tree has reached it.
+    pub fn branch(&self, inst: InstId, def: DefId, branch: BranchId) -> Option<&IBranch> {
+        self.branches
+            .iter()
+            .find(|b| b.inst == inst && b.def == def && b.branch == branch)
+    }
 }
 
 /// An instance of a definition.
@@ -251,7 +258,15 @@ pub struct Inst {
     pub support: bool,
     /// What each member of `def` is in this instance, by `MemberId`.
     pub members: Vec<Slotted>,
+    /// One, or a group's tail; every instance, pin and slot inside a tail has its tail's.
     pub mult: Mult,
+}
+
+impl Inst {
+    /// What the member `member` of `def` is here.
+    pub fn member(&self, member: MemberId) -> &Slotted {
+        &self.members[member.index()]
+    }
 }
 
 /// What an instance is.
@@ -282,9 +297,31 @@ pub enum Slotted {
     Undecided(Arm),
     /// A group whose count is a member with no value yet (02 rule 7): the count's place.
     Waiting(Place),
+    /// An optional pin that a part's pin tables do not list and that the part joins to
+    /// nothing inside itself: the part does not have it (an IC with no `.en`; gap 10).
+    NotGiven,
 }
 
-/// A group of members (page 02).
+/// Which element of a group a pin node or a value slot is, when its member is a group of
+/// pins or of values: `.lanes[2]`, or the tail `.lanes[1..]` (whose `mult` says how many).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Elem {
+    Nth(u32),
+    /// The tail, the members from this index on.
+    Tail(u32),
+}
+
+impl Elem {
+    /// As a path writes it after the member's name: `[2]`, `[1..]`.
+    pub fn suffix(self) -> String {
+        match self {
+            Elem::Nth(i) => format!("[{i}]"),
+            Elem::Tail(lo) => format!("[{lo}..]"),
+        }
+    }
+}
+
+/// A group of members (page 02). Its members are the elements `groups::elements` lists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group {
     /// `[0]` to `[lo-1]`: the members that always exist and may be named (02 rule 6).
