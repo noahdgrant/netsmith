@@ -246,22 +246,6 @@ pub(crate) struct Leaf {
     pub judged: model::Judged,
 }
 
-/// The hull of two operating points, entry by entry: what either state gives.
-fn hull_result(a: model::DcResult, b: &model::DcResult) -> model::DcResult {
-    let mut out = a;
-    for (k, v) in &mut out.voltages {
-        if let Some(w) = b.voltages.get(k) {
-            *v = dc::cases::hull_bounds(*v, *w);
-        }
-    }
-    for (k, v) in &mut out.pin_currents {
-        if let Some(w) = b.pin_currents.get(k) {
-            *v = dc::cases::hull_bounds(*v, *w);
-        }
-    }
-    out
-}
-
 /// Solves one elaboration (design 4.1, steps 2 to 7): the static `.mpn` rule, the lines, the
 /// quantity graph, the domains, the netlist, the value search, the ranges, operating points
 /// and times over the picks, and the judge.
@@ -275,7 +259,15 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
     let netlist = dc::netlist::build(cx, board, elaborated.system.as_ref(), &graph, &pins);
     time::build(cx.program(), board, &mut graph, &netlist);
     let groups = search::coupling::groups(cx, board, &graph, &netlist);
-    let found = search::dfs::search(cx, board, &graph, &domains, &netlist, &groups);
+    let found = search::dfs::search(
+        cx,
+        board,
+        elaborated.system.as_ref(),
+        &graph,
+        &domains,
+        &netlist,
+        &groups,
+    );
     found.patch(&mut graph);
     let mut ranges = dc::range::Ranges::new(board, &graph, &netlist);
     let mut dc = dc::range::operating_point(cx, &mut ranges, &found.atoms);
@@ -288,12 +280,16 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
         &graph,
         &netlist,
         &found.atoms,
+        None,
     );
-    let either = dc::cases::either_atoms(board, &netlist, &graph, &found.atoms);
+    let mut built = Work::default();
+    let either = dc::cases::either_atoms(board, &netlist, &graph, &found.atoms, None, &mut built)
+        .unwrap_or_default();
+    dc::range::add(&mut cx.work, built);
     if let Some((analysis, work)) = &mut off {
         dc::range::add(&mut cx.work, *work);
         let off_dc = analysis.result();
-        dc = hull_result(dc, &off_dc);
+        dc = dc::cases::hull_result(dc, &off_dc);
     }
     let cases = dc::cases::solve(
         cx,
@@ -314,7 +310,7 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
                 both = dc::cases::BothStates {
                     on: &mut ranges,
                     off: analysis,
-                    either: either.clone(),
+                    either: &either,
                 };
                 &mut both
             }

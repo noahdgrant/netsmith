@@ -95,9 +95,40 @@ pub(crate) fn judge(
         let mut analysis = netlist.map(|(n, system)| {
             cases::analysis(cx.program(), board, system, graph, n, atoms, case.case).0
         });
+        // A source whose `on:` the case leaves either is on and off: the case's values are
+        // the hull of the two (the owner's decision of 2026-12-22).
+        let mut built = crate::Work::default();
+        let mut off = netlist.and_then(|(n, system)| {
+            let either = cases::either_atoms(board, n, graph, atoms, Some(case.case), &mut built)?;
+            let (a, w) = cases::either_off(
+                cx.program(),
+                board,
+                system,
+                graph,
+                n,
+                atoms,
+                Some(case.case),
+            )?;
+            crate::dc::range::add(&mut built, w);
+            Some((a, either))
+        });
+        crate::dc::range::add(&mut cx.work, built);
+        let mut both;
+        let case_oracle: Option<&mut dyn DcOracle> = match (analysis.as_mut(), off.as_mut()) {
+            (Some(on), Some((off, either))) => {
+                both = cases::BothStates {
+                    on,
+                    off,
+                    either: either.as_slice(),
+                };
+                Some(&mut both)
+            }
+            (Some(on), None) => Some(on),
+            (None, _) => None,
+        };
         let mut case_dc = CaseDc {
             case: &case.dc,
-            analysis: analysis.as_mut().map(|a| a as &mut dyn DcOracle),
+            analysis: case_oracle,
             base: &mut *dc,
         };
         for c in &graph.constraints {
@@ -142,6 +173,9 @@ pub(crate) fn judge(
             }
         }
         if let Some(a) = &analysis {
+            crate::dc::range::add(&mut cx.work, a.work());
+        }
+        if let Some((a, _)) = &off {
             crate::dc::range::add(&mut cx.work, a.work());
         }
     }

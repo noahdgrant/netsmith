@@ -34,6 +34,8 @@
 //! - **Every trial** is counted (`Work::trials`, and `job::spend_try`) after a
 //!   `job::checkpoint`; once `job::spent()`, or once a group has done [`SEARCH_BUDGET`]
 //!   work units, the search stops, with a note.
+//! - **DC** is read through [`SearchDc`]: where a source's `on:` may be either, the hull of
+//!   it on and off, so a row is held to both states (the owner's decision of 2026-12-22).
 //! - **Curve and empty cells.** A row's curve is put in place of its cell's atom (and an empty
 //!   cell of an `optional` member is not given), in the graph the rest of the search and the
 //!   leaf read ([`Found::patch`]).
@@ -60,8 +62,8 @@ use netsmith_semantics::source::At;
 use super::coupling::{Group, Groups, Var};
 use super::domains::{Domains, OrderDomain, Why};
 use super::nearest::{self, NEAREST, Refusal};
+use crate::dc::cases::SearchDc;
 use crate::dc::netlist::Netlist;
-use crate::dc::range::Ranges;
 use crate::eval::exact::number;
 use crate::eval::expr::{Ctx, children, truth_of};
 use crate::eval::judge_rel::{self, initial_box};
@@ -71,6 +73,7 @@ use crate::model::{
     Pick, Truth, Val, Verdict,
 };
 use crate::{Cx, WarningLevel, Work};
+use netsmith_elaborate::model::system::System;
 
 /// A pick with a value column that nothing reads (04 4.5.4): a note.
 pub const UNLIMITED: &str = "04-unlimited";
@@ -115,13 +118,14 @@ impl Found {
 pub(crate) fn search(
     cx: &mut Cx<'_>,
     board: &Board,
+    system: Option<&System>,
     graph: &Graph,
     domains: &Domains,
     netlist: &Netlist,
     groups: &Groups,
 ) -> Found {
     let mut sub = initial_box(graph);
-    let mut ranges = Ranges::new(board, graph, netlist);
+    let mut ranges = SearchDc::new(cx.program(), board, system, graph, netlist, &sub);
     // The static constraints, judged once (design 4.4.1); checks are the judge's.
     for &i in &groups.statics {
         let c = &graph.constraints[i];
@@ -171,6 +175,7 @@ pub(crate) fn search(
             let mut s = Search {
                 cx: &mut *cx,
                 board,
+                system,
                 domains,
                 netlist,
                 groups,
@@ -229,6 +234,7 @@ fn warning(board: &Board, c: &Constraint) -> bool {
 struct Search<'s, 'p> {
     cx: &'s mut Cx<'p>,
     board: &'s Board,
+    system: Option<&'s System>,
     domains: &'s Domains,
     netlist: &'s Netlist,
     groups: &'s Groups,
@@ -306,7 +312,14 @@ impl<'s, 'p> Search<'s, 'p> {
             .collect();
         self.vars = self.group.vars.clone();
         self.index();
-        let mut ranges = Ranges::new(self.board, graph, self.netlist);
+        let mut ranges = SearchDc::new(
+            self.cx.program(),
+            self.board,
+            self.system,
+            graph,
+            self.netlist,
+            sub,
+        );
         let mut starved = Vec::new();
         for o in &orders {
             let p = self.position(Var::Order(*o));
@@ -446,7 +459,7 @@ impl<'s, 'p> Search<'s, 'p> {
         &mut self,
         depth: usize,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &mut AtomBox,
     ) -> Result<(), BTreeSet<usize>> {
         if depth == self.vars.len() {
@@ -492,7 +505,7 @@ impl<'s, 'p> Search<'s, 'p> {
         depth: usize,
         value: usize,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &mut AtomBox,
     ) -> Result<(), BTreeSet<usize>> {
         if let Err((mut c, ci, v)) = self.consistent(depth, graph, ranges, sub) {
@@ -511,7 +524,7 @@ impl<'s, 'p> Search<'s, 'p> {
         &mut self,
         p: usize,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &AtomBox,
     ) -> Result<(), Conflict> {
         for ci in self.by_var[p].clone() {
@@ -553,7 +566,7 @@ impl<'s, 'p> Search<'s, 'p> {
         ci: usize,
         violation: f64,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &AtomBox,
     ) {
         let row = self.domains.of(o).rows[r].at.clone();
@@ -591,7 +604,7 @@ impl<'s, 'p> Search<'s, 'p> {
         &mut self,
         ci: usize,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &AtomBox,
     ) -> Option<f64> {
         let c = graph.constraints[ci].clone();
@@ -645,7 +658,7 @@ impl<'s, 'p> Search<'s, 'p> {
         &mut self,
         ci: usize,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &AtomBox,
     ) -> (Vec<AtomId>, Vec<NodeId>) {
         if let Some(s) = self.stated.get(&ci) {
@@ -778,7 +791,14 @@ impl<'s, 'p> Search<'s, 'p> {
                 }
             }
             if let Some(ci) = self.last_fail {
-                let mut ranges = Ranges::new(self.board, graph, self.netlist);
+                let mut ranges = SearchDc::new(
+                    self.cx.program(),
+                    self.board,
+                    self.system,
+                    graph,
+                    self.netlist,
+                    sub,
+                );
                 let c = &graph.constraints[ci];
                 if let (_, Some(d)) =
                     judge_rel::report(self.cx, self.board, graph, c, sub, &mut ranges)
@@ -1025,7 +1045,7 @@ fn at_most(x: f64, y: f64) -> bool {
 /// The sound refusal of one constraint at the choices made (design 4.4.5).
 struct Refuter<'r, 'g, 'x> {
     graph: &'g Graph,
-    ranges: &'r mut Ranges<'x>,
+    ranges: &'r mut SearchDc<'x>,
     sub: &'r AtomBox,
     stated: &'r [AtomId],
     frozen: &'r HashMap<NodeId, Val>,
