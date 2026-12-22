@@ -371,6 +371,19 @@ fn absolute_limits_at_least_as_strict() {
 }
 
 #[test]
+fn absolute_limits_against_other_pins_are_not_compared() {
+    // The limits come from the lowered pin rows, with the pin each is against.
+    let generic = "generic Ldo {\n    .vin: Pin power abs_max 40V from .gnd\n    .gnd: Pin power\n    .en: Pin input\n}\n";
+    let chip = |from: &str| {
+        format!(
+            "{generic}part Chip provides Ldo {{\n    pins {{\n        .vin power \"VIN\" \"1\" abs_max 42V from {from}\n        .gnd power \"GND\" \"2\"\n        .en input \"EN\" \"3\"\n    }}\n}}\n"
+        )
+    };
+    assert_eq!(one(&chip(".gnd")).1, "06-provider-limits");
+    none(&chip(".en"));
+}
+
+#[test]
 fn an_interface_holding_a_part() {
     assert_eq!(
         one("part Resistor { }\ninterface I {\n    .r: Resistor\n}\n"),

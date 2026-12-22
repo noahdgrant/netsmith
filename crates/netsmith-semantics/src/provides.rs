@@ -22,16 +22,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use netsmith_syntax::ast::{self, ExprKind, PathSegment, PinFact, StmtKind};
+use netsmith_syntax::ast::{self, ExprKind, PathSegment, StmtKind};
 
 use crate::check::{Asts, Cx};
-use crate::consts::{self, ConstRange};
+use crate::consts::ConstRange;
 use crate::diag::Diagnostic;
 use crate::display;
 use crate::ids::{DefId, MemberId};
-use crate::ir::{DefKind, Member, Origin, Program, ProviderIndex, Step, Ty};
+use crate::ir::{Base, DefKind, Dim, Member, Origin, Place, Program, ProviderIndex, QTy, Step, Ty};
 use crate::kinds::{self, each_stmt};
-use crate::paths;
 use crate::source::{At, FileId};
 
 /// `provides` naming what is not a generic.
@@ -83,7 +82,7 @@ pub(crate) fn run(asts: &Asts, cx: &mut Cx) {
         heads(cx, def, file, d, &mut found);
         redeclared(&cx.program, def, &mut found);
         if cx.program.def(def).kind == DefKind::Part {
-            rows(cx, def, file, d, &mut found);
+            rows(&cx.program, def, &mut found);
         }
         if cx.program.def(def).kind == DefKind::Generic {
             part_members(&cx.program, def, file, d, &mut found);
@@ -201,66 +200,80 @@ fn redeclared(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// The pin rows of a part that give a generic's pin: its kind, and its absolute limits.
-fn rows(cx: &Cx, def: DefId, file: FileId, d: &ast::Definition, out: &mut Vec<Diagnostic>) {
-    let program = &cx.program;
+/// The pin rows of a part that give a generic's pin: its kind, and its absolute limits. Two
+/// limits are compared only when they are against one pin: the generic's `from`, put in
+/// the part's terms, is the row's.
+fn rows(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) {
     let this = program.def(def);
-    let mut rows = Vec::new();
-    each_stmt(&d.body, &mut |s| {
-        if let StmtKind::Pins(t) = &s.kind {
-            rows.extend(t.rows.iter());
-        }
-    });
-    for row in rows {
-        let Some((g, pin, written)) = generic_pin(program, this, &row.pin) else {
+    // A limit is of a pin's voltage (07 4.1.1).
+    let q = QTy::of(Dim::VOLT);
+    for row in this.pins.iter().flat_map(|t| &t.rows) {
+        let Some((g, pin)) = generic_pin(program, this, &row.pin) else {
             continue;
         };
         let Some(facts) = &pin.pin else {
             continue;
         };
         let generic = &program.def(g).name;
-        if let Some(kind) = facts.kind
-            && kind != row.kind
+        let written = display::steps_text(program, &row.pin.steps);
+        if let (Some(kind), Some(ours)) = (facts.kind, row.facts.kind)
+            && kind != ours
         {
             out.push(Diagnostic::error(
                 PIN_KIND,
-                At::new(file, row.kind_span),
+                row.kind_at,
                 format!(
                     "{generic}'s `{written}` is {}, but this part's is {}",
                     kind.word(),
-                    row.kind.word()
+                    ours.word()
                 ),
             ));
         }
-        for fact in &row.facts {
-            let (e, theirs, max) = match fact {
-                PinFact::AbsMax(e) => (e, &facts.abs_max, true),
-                PinFact::AbsMin(e) => (e, &facts.abs_min, false),
-                _ => continue,
-            };
-            let Some(theirs) = theirs else {
+        if !same_from(this, facts.from.as_ref(), row.facts.from.as_ref()) {
+            continue;
+        }
+        let limits = [
+            (&row.facts.abs_max, &facts.abs_max, row.abs_max_at, true),
+            (&row.facts.abs_min, &facts.abs_min, row.abs_min_at, false),
+        ];
+        for (ours, theirs, at, max) in limits {
+            let (Some(ours), Some(theirs), Some(at)) = (ours, theirs, at) else {
                 continue;
             };
-            let Ok(Some(c)) = consts::eval(e) else {
-                continue;
-            };
-            let Some((ours, q)) = c.as_quantity() else {
-                continue;
-            };
-            if !less_strict(&ours, theirs, max) {
+            if !less_strict(ours, theirs, max) {
                 continue;
             }
             let word = if max { "abs_max" } else { "abs_min" };
             out.push(Diagnostic::error(
                 LIMITS,
-                At::new(file, e.span),
+                at,
                 format!(
                     "{generic}'s `{written}` has {word} {}, and this part's {} is less strict; a provider's limits are at least as strict as its generic's",
                     display::literal(theirs, q),
-                    display::literal(&ours, q)
+                    display::literal(ours, q)
                 ),
             ));
         }
+    }
+}
+
+/// Whether a generic's limits and a row's are against one pin: the generic's `from` (written
+/// from the generic's block) is the row's once its first member is put as the part's. A
+/// `from` that is not given, or that is not a member of a generic the part provides, cannot
+/// say they differ.
+fn same_from(this: &crate::ir::Def, theirs: Option<&Place>, ours: Option<&Place>) -> bool {
+    let (Some(theirs), Some(ours)) = (theirs, ours) else {
+        return true;
+    };
+    let Some((Step::Member(g, m), rest)) = theirs.steps.split_first() else {
+        return true;
+    };
+    let Some(&own) = this.inherited.get(&(*g, *m)) else {
+        return true;
+    };
+    match ours.steps.split_first() {
+        Some((Step::Member(_, first), tail)) => *first == own && tail == rest,
+        _ => false,
     }
 }
 
@@ -279,45 +292,34 @@ fn less_strict(ours: &ConstRange, theirs: &ConstRange, max: bool) -> bool {
     }
 }
 
-/// The generic pin a pin row's path names, when its first member is one the part has from a
-/// generic: the generic, the pin's member, and the path as written.
+/// The generic pin a pin row's place names, when its first member is one the part has from a
+/// generic: the generic, and the pin's member (a member of the generic, or of an interface
+/// it declares).
 fn generic_pin<'p>(
     program: &'p Program,
     this: &crate::ir::Def,
-    path: &ast::Path,
-) -> Option<(DefId, &'p Member, String)> {
-    if !path.dotted {
+    place: &Place,
+) -> Option<(DefId, &'p Member)> {
+    if place.base != Base::Block || place.ty != Ty::Pin {
         return None;
     }
-    let mut names = Vec::new();
-    for seg in &path.segments {
-        match seg {
-            PathSegment::Member(id) => names.push(id.name.as_str()),
-            PathSegment::Index(_) => return None,
-        }
-    }
-    let (first, rest) = names.split_first()?;
-    let own = this.member_named(first)?;
-    let Origin::Inherited { from, member } = this.member(own).origin else {
+    let (Step::Member(_, own), rest) = place.steps.split_first()? else {
+        return None;
+    };
+    let Origin::Inherited { from, member } = this.member(*own).origin else {
         return None;
     };
     if program.def(from).kind != DefKind::Generic {
         return None;
     }
     let mut m = program.member(from, member);
-    let mut ctx = from;
-    for name in rest {
-        let (step, _) = paths::find_member(program, Some(ctx), &m.ty, name)?;
+    for step in rest {
         let Step::Member(d, id) = step else {
             return None;
         };
-        m = program.member(d, id);
-        ctx = d;
+        m = program.member(*d, *id);
     }
-    if !matches!(m.ty, Ty::Pin) {
-        return None;
-    }
-    Some((from, m, format!(".{}", names.join("."))))
+    Some((from, m))
 }
 
 /// A generic that narrows a part's member (a built-in, or one it has from `Part`) while a

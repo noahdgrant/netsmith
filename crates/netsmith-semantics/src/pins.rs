@@ -216,6 +216,15 @@ fn lower_row(lw: &mut Lower<'_>, def: DefId, row: &ast::PinRow) -> Option<PinRow
         facts,
         pools,
         at,
+        kind_at: lw.at(row.kind_span),
+        abs_min_at: row.facts.iter().find_map(|f| match f {
+            ast::PinFact::AbsMin(e) => Some(lw.at(e.span)),
+            _ => None,
+        }),
+        abs_max_at: row.facts.iter().find_map(|f| match f {
+            ast::PinFact::AbsMax(e) => Some(lw.at(e.span)),
+            _ => None,
+        }),
     })
 }
 
