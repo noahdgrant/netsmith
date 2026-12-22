@@ -1,6 +1,6 @@
 # 07 Pin tables, the DC statement, and a part's order codes
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What this page covers
 
@@ -10,7 +10,7 @@ A part says three things that no other definition says:
 - **what it is at DC:** one statement, which gives the chain its terminals, the DC analysis its model, and the part its basic equations;
 - **what can be ordered:** its order codes, each with the values that code has and the source the row was read from.
 
-Pin functions (the choices of a microcontroller's pins, its peripherals and the hardware they share) are a page of their own (question 1).
+Pin functions (the choices of a microcontroller's pins, its peripherals and the hardware they share) are page 07b.
 
 ## 2. Syntax
 
@@ -47,7 +47,7 @@ The words after the pads:
 | `may_float` | A pin that must be joined by its kind may be left open (the datasheet pulls it inside). |
 | `must_join` | A pin that may float by its kind must be joined (an exposed pad that carries heat). |
 | `abs_min V`, `abs_max V`, `from .pin` | The absolute limits of the pin's voltage, against `from` (the part's ground if none). |
-| `fn ...` | The functions the pin can take (the pin-function page). |
+| `fn ...` | The functions the pin can take (page 07b). |
 
 ### The DC statement
 
@@ -150,7 +150,7 @@ board Probe {
 2. **The header lists members of the part,** by path. A member may be of any value type, an enum, `Bool` or text. A row gives each a constant of its type. A range is allowed, and the member takes it as a narrowing.
 3. **`.mpn` is always a column.** Every row's `.mpn` is different.
 4. **The solver picks one row,** the way it picks from a catalog (page 08): a row whose values hold for the whole design. A board picks by hand by narrowing a column: `.mpn &= "LDO9-33-SOT"`, or `.package &= "DFN-8-EP"`, or `.gnss &= true`.
-5. **A feature that only some order codes have is a column,** usually a `Bool` (`.gnss`), so a board asks for it like any value (question 4).
+5. **A feature that only some order codes have is a column,** usually a `Bool` (`.gnss`), so a board asks for it like any value.
 6. **Another manufacturer's part for the same footprint is another row,** with its own `.manufacturer` and `.mpn`.
 7. **A part has an `order` table or is picked from a family catalog (page 08), never both.**
 8. **What a supplier sells and at what price** (the LCSC number, the stock) is not in the part. It is in the project's offers (page 08), keyed by `.mpn`.
@@ -175,7 +175,7 @@ board Probe {
 
 ## 5. What is not here
 
-- **Pin functions:** `fn`, peripherals, shared hardware, a pin asked for by its capability (`.status: .u.GPIO`) and the end of a bus a peripheral is. These go on a page of their own (question 1).
+- **Pin functions:** `fn`, peripherals, shared hardware, a pin asked for by its capability (`.status: .u.GPIO`) and the end of a bus a peripheral is. These are page 07b.
 - **Family catalogs** and the supplier's offers. These are on page 08.
 - **Pad settings** (`pads "PKG" { ... }`), a pad's contact point, and the datasheet's layout guidelines. These are in the physical file, rebuilt later.
 - **A pin a control pin turns** (`direction ... when`) and a pin that must share a net with another (`tie`). These become `check`s (page 09).
@@ -192,9 +192,11 @@ board Probe {
 | `tie .a ~ .b` | A `check` (page 09) | A requirement is not a join |
 | The source of a part written in its CSV and again in the project's offers file | Once, in the row | |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **Pin functions on their own page.** Recommended: yes, a page 07b between this page and catalogs. Functions, peripherals, shared hardware, pin requests and bus ends are about 1,300 lines of today's guide and use seven words of their own. They need a redesign of their own (the audit: direction stated once, one table form), not a section here.
-2. **Whether a pin must be joined.** Recommended: by its kind, as in the table above, with `may_float` and `must_join` to flip it in a row. The other way is that every pin must be joined unless its row says `may_float` or the board says `unused`. That is one rule, but every unused GPIO of a microcontroller would need one of the two.
-3. **The DC statement's form.** Recommended: named operands, `dc resistor(from: .a, to: .b, resistance: .resistance, current: .current)`. It says which member is the current, so `#[role(current)]` goes, and the equations follow. The other way is today's positional form, `dc resistor .a .b .resistance`, with the current found by a role.
-4. **A feature that only some order codes have.** Recommended: a column of the order table, usually a `Bool` (`.gnss`), so `.u.gnss &= true` picks the code. The other way keeps today's feature words (`.variants` and `.needs &= GNSS`).
+Decided on 2026-12-21:
+
+1. **Pin functions get a page of their own,** 07b.
+2. **Whether a pin must be joined is set by its kind,** and `may_float` or `must_join` on a row flips it.
+3. **The DC statement takes named operands,** names the current and the drop, and writes the element's equations.
+4. **A feature that only some order codes have is a column of the order table,** usually a `Bool`.
