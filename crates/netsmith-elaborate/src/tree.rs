@@ -1333,8 +1333,8 @@ mod tests {
             .iter()
             .find(|s| s.env.blocks.len() == 2 && name(s.def) == "BuckSupply")
             .unwrap();
-        // The first is `.env: Commercial { .life &= Life::New }`.
-        assert_eq!(cx.board.inst(block.env.scope()).path.dotted(), ".env");
+        // The first is `.input: Rail { .voltage &= 12V +/- 10%; ... }`.
+        assert_eq!(cx.board.inst(block.env.scope()).path.dotted(), ".input");
     }
 
     #[test]

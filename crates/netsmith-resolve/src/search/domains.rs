@@ -23,8 +23,9 @@
 //! - **Atoms.** A cell's atom ranges over its row's value: a range is its interval; a `Bool`
 //!   is state 0 or 1, a variant its `VariantId`, a text its index in [`OrderDomain::texts`]
 //!   of its column. A curve cell keeps the graph's domain (its points are read from the row by
-//!   whoever reads the curve), and so does an empty cell of an `optional` member (it stands
-//!   for no value).
+//!   whoever reads the curve), and so does an empty cell of an `optional` member with no
+//!   default: the row's pick makes its node not given (`dfs.rs`'s patches; 08 4.1.5), so
+//!   `.esr_growth else 1` is 1 for that row.
 //! - **Defaults** (08 4.1.4; the owner's decision of 2026-12-22): an empty cell of a member
 //!   with a constant default in force (`.bias_ratio ?= 1`) is that default, before the
 //!   filters, as if the row wrote it. [`Domains::fill`] sets each cell atom's

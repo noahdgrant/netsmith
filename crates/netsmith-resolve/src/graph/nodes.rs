@@ -393,6 +393,7 @@ impl Builder<'_> {
                 let node = self.intern(Node::Const(v));
                 (node, QDef::Stated(node))
             }
+            Plan::Unknown if let Some(ty) = self.unstated_enum(g) => self.discrete(g, &ty),
             Plan::Unknown => {
                 let slot = self.rep(g);
                 (
@@ -405,6 +406,29 @@ impl Builder<'_> {
         self.values[g] = Some(node);
         self.defs[g] = Some(def);
         node
+    }
+
+    /// The enum type of quantity `g` when nothing states it and it is not `optional`: it is
+    /// every variant (03 rule 8; 14 4.3.2; the owner's decision of 2026-12-22), as
+    /// `board(Environment).life` is `Life::New` and `Life::End` on a board that leaves it.
+    fn unstated_enum(&self, g: usize) -> Option<Ty> {
+        let board = self.board;
+        let mut slots = self.aliases.groups[g]
+            .classes
+            .iter()
+            .flat_map(|&c| board.class(c).slots.iter().copied());
+        let first = slots.next()?;
+        let ty = bare(&board.slot(first).ty).clone();
+        let either = self.aliases.groups[g].classes.iter().all(|&c| {
+            matches!(
+                board.class(c).design,
+                netsmith_elaborate::model::Design::Either
+            )
+        });
+        let optional = std::iter::once(first)
+            .chain(slots)
+            .any(|s| board.slot(s).optional);
+        (matches!(ty, Ty::Enum(_)) && either && !optional).then_some(ty)
     }
 
     /// The default of 12 2.1 of a part's built-in member nothing states (`.fitted` is
@@ -694,7 +718,11 @@ impl Builder<'_> {
         let mut either: Option<netsmith_elaborate::model::ClassId> = None;
         for &c in &group.classes {
             let class = board.class(c);
-            let stated = !class.narrowings.is_empty() || class.default.is_some();
+            // An enum nothing states is every variant (03 rule 8); a `Bool` is the solver's
+            // only where it is stated.
+            let stated = !class.narrowings.is_empty()
+                || class.default.is_some()
+                || matches!(ty, Ty::Enum(_));
             match &class.design {
                 Design::Known(v) => {
                     known.get_or_insert_with(|| v.clone());

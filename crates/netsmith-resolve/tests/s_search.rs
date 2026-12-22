@@ -280,16 +280,18 @@ fn count(program: &Program, done: &Resolved, owner: &str, member: &str) -> u32 {
     done.counts[&CountId::new(i)]
 }
 
-/// The fixtures' `BuckSupply` on a board that states its environment, new parts: its
-/// capacitor banks are judged (with none, what reads `.life` is not evaluated).
+/// The fixtures' `BuckSupply` on a board that states its environment and leaves `.life`, so
+/// its capacitor banks are judged new and at the end of life (with no environment, what reads
+/// `.life` is not evaluated). The catalogs' capacitors give no end-of-life figure, so each is
+/// judged as losing none.
 const BUCK_IN_AN_ENVIRONMENT: &str = r#"
 import proof::sources::Rail
 import proof::regulator::Buck
-import proof::env::{Industrial, Life}
+import proof::env::Industrial
 import src::parts::Zbuck
 
 board T {
-    .env: Industrial { .life &= Life::New }
+    .env: Industrial
     .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
     .reg: Buck<Zbuck> { .vout.voltage &= 3.3V +/- 3% }
     .out: Rail { .pos.net &= "3V3" }

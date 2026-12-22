@@ -4,14 +4,12 @@
 import proof::sources::Rail
 import proof::regulator::Buck
 import proof::bus::{I2c, I2cPullups}
-import proof::env::{Industrial, Life}
+import proof::env::Industrial
 import proof::passive::Resistor
 import src::parts::{Zbuck, Zjack, Zmcu, Zsense, Zled}
 
 board SensorNode {
-    // New only: the end of life is not judged yet, as an empty end-of-life cell of a
-    // capacitor reads as any value, not as not given.
-    .env: Industrial { .life &= Life::New }
+    .env: Industrial
     .jack: Zjack
     .vin: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
     .reg: Buck<Zbuck> { .vout.voltage &= 3.3V +/- 3% }

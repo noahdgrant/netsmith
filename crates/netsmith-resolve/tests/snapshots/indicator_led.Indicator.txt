@@ -16,7 +16,6 @@
   (value .led.cathode.current -14.0152mA..-6.06436mA)
   (value .r1.resistance 118.8ohm..121.2ohm)
   (value .r1.max_power 100mW)
-  (value .r1.temperature_coefficient .. (reaches 0))
   (value .r1.current 6.06436mA..14.0152mA)
   (value .r1.drop 735mV..1.665V)
   (value .r1.a.current 6.06436mA..14.0152mA)

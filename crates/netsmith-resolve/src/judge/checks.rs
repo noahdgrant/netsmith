@@ -9,6 +9,10 @@
 //!   value, an `optional` member that is not given outside `given(...)` and the left of
 //!   `else`, a cell of an order the search left with no row, or a DC value the operating point
 //!   does not give. Such a check is listed, not reported.
+//! - **A check that asks `==` of one variant** of a member that may still be several (an
+//!   enum nobody states is every variant, 03 rule 8) is not evaluated, and says which variants
+//!   it may be (the owner's decision of 2026-12-22; the reason awaits review). Anything else
+//!   that reads such a member, an `if` or a `match` on it, is judged over every variant.
 //! - **A contract left open** (an open generic member): its checks are not judged, since a
 //!   generic's check is judged with its provider's values (09 4.4.2).
 //! - **In a case** only a check that reads the DC analysis (a `voltage(...)`, a pin's current)
@@ -217,15 +221,18 @@ fn one(
         Verdict::Fails | Verdict::Widened(_) => Outcome::Fails,
         Verdict::NotEvaluated(waits) => Outcome::NotEvaluated {
             waits: waits.clone(),
-            why: why(
-                cx.program(),
-                board,
-                &lower.graph,
-                unpicked,
-                check,
-                waits,
-                reads_dc(&lower.graph, cond, guard),
-            ),
+            why: match several_variants(cx.program(), board, &lower.graph, check, sub) {
+                Some((_, why)) => why,
+                None => why(
+                    cx.program(),
+                    board,
+                    &lower.graph,
+                    unpicked,
+                    check,
+                    waits,
+                    reads_dc(&lower.graph, cond, guard),
+                ),
+            },
         },
     };
     let message = message(cx, lower, check, sub, dc);
@@ -275,6 +282,10 @@ fn verdict(
     if !cells.is_empty() {
         return Verdict::NotEvaluated(cells);
     }
+    if let Some((slot, _)) = several_variants(cx.program(), lower.board(), &lower.graph, check, sub)
+    {
+        return Verdict::NotEvaluated(vec![slot]);
+    }
     match guard {
         None => judge_rel::check_truth(cx, &lower.graph, cond, sub, dc),
         Some(g) => {
@@ -289,6 +300,46 @@ fn verdict(
             judge_rel::judge(cx, &lower.graph, &c, sub, dc)
         }
     }
+}
+
+/// When the check's condition is `a == b` and one side is a member that may be several
+/// variants over `sub`: that member's slot, and why the check is not evaluated, ``.g` may be
+/// Grade::Low or Grade::High` (03 rule 8; awaiting the owner's review).
+fn several_variants(
+    program: &Program,
+    board: &Board,
+    graph: &Graph,
+    check: &ICheck,
+    sub: &AtomBox,
+) -> Option<(SlotId, String)> {
+    let IExpr::Bin(BinOp::Eq, a, b) = &check.cond else {
+        return None;
+    };
+    [a, b].into_iter().find_map(|side| {
+        let IExpr::Slot(s) = **side else { return None };
+        let q = &graph.quantities[graph.of_slot[s.index()].index()];
+        let Node::Atom(atom) = graph.nodes[q.value.index()] else {
+            return None;
+        };
+        let AtomKind::EitherOf(_, e) = graph.atoms[atom.index()].kind else {
+            return None;
+        };
+        let crate::model::Dom::States(states) = sub.doms.get(atom.index())? else {
+            return None;
+        };
+        if states.len() < 2 {
+            return None;
+        }
+        let en = program.enum_(e);
+        let names: Vec<String> = states
+            .iter()
+            .filter_map(|&v| en.variants.get(v as usize))
+            .map(|v| format!("{}::{}", en.name, v.name))
+            .collect();
+        let (last, rest) = names.split_last()?;
+        let path = messages::slot_path(program, board, s);
+        Some((s, format!("`{path}` may be {} or {last}", rest.join(", "))))
+    })
 }
 
 /// The slots of the cells of unpicked orders that `cond` and `guard` read: one slot of each

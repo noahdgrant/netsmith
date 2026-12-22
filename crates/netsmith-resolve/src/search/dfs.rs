@@ -56,7 +56,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use netsmith_elaborate::model::{Board, CountId, IPiece, OrderId, OrderRowsRef, SlotId};
 use netsmith_semantics::Severity;
 use netsmith_semantics::diag::Diagnostic;
-use netsmith_semantics::ir::{BinOp, MathFn, RelOp, Ty, Value};
+use netsmith_semantics::ir::{BinOp, MathFn, RelOp, Value};
 use netsmith_semantics::source::At;
 
 use super::coupling::{Group, Groups, Var};
@@ -423,7 +423,7 @@ impl<'s, 'p> Search<'s, 'p> {
                 for (a, dom) in d.doms(row) {
                     saved.push((a, std::mem::replace(&mut sub.doms[a.index()], dom)));
                 }
-                patches = row_patches(self.board, d, row, self.atom_node, &self.groups.read);
+                patches = row_patches(self.board, d, row, self.atom_node, Some(&self.groups.read));
             }
             Var::Count(a) => {
                 let dom = Dom::Range(Iv::point(value as f64));
@@ -709,7 +709,6 @@ impl<'s, 'p> Search<'s, 'p> {
 
     /// Keeps the group's values: its picks and counts, its atoms and patches.
     fn keep(&mut self, found: &mut Found, sub: &mut AtomBox) {
-        let groups_read = &self.groups.read;
         for p in 0..self.vars.len() {
             let value = self.value[p];
             match self.vars[p] {
@@ -719,13 +718,11 @@ impl<'s, 'p> Search<'s, 'p> {
                     for (a, dom) in d.doms(row) {
                         sub.doms[a.index()] = dom;
                     }
-                    found.patches.extend(row_patches(
-                        self.board,
-                        d,
-                        row,
-                        self.atom_node,
-                        groups_read,
-                    ));
+                    // Every cell the row leaves empty or holds as a curve, a text or a
+                    // variant, read by the search or not: the judge and the print read them.
+                    found
+                        .patches
+                        .extend(row_patches(self.board, d, row, self.atom_node, None));
                     found.picks.push(d.pick(row));
                 }
                 Var::Count(a) => {
@@ -902,19 +899,20 @@ impl<'s, 'p> Search<'s, 'p> {
 }
 
 /// What makes a row's curve, text, variant and empty cells known to the graph: the node of
-/// each such cell's atom, and its value (the cell, or not given).
+/// each such cell's atom, and its value (the cell, or not given: an empty cell of an
+/// `optional` member with no default, 08 4.1.5). With `read`, only the atoms it holds.
 fn row_patches(
     board: &Board,
     d: &OrderDomain,
     row: &crate::model::Row,
     atom_node: &HashMap<AtomId, NodeId>,
-    read: &BTreeSet<AtomId>,
+    read: Option<&BTreeSet<AtomId>>,
 ) -> Vec<(NodeId, Node)> {
     let order = &board.orders[d.order.index()];
     let mut out = Vec::new();
     for (j, atom) in d.atoms.iter().enumerate() {
         let Some(a) = atom else { continue };
-        if !read.contains(a) {
+        if read.is_some_and(|read| !read.contains(a)) {
             continue;
         }
         let Some(&n) = atom_node.get(a) else { continue };
@@ -929,7 +927,7 @@ fn row_patches(
                     .columns
                     .iter()
                     .find_map(|c| c.get(j).copied().flatten());
-                if slot.is_some_and(|s| matches!(board.slot(s).ty, Ty::Optional(_))) {
+                if slot.is_some_and(|s| board.slot(s).optional) {
                     out.push((n, Node::Absent));
                 }
             }
