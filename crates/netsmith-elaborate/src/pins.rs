@@ -18,7 +18,9 @@
 //!   kind, for a part's pin with a row; 05's for a pin of an open generic when every candidate
 //!   provider is a part whose row for the pin must be joined. A generic with a module among its
 //!   providers waits for the choice. A pin a package lacks is not reported: it becomes a
-//!   constraint on the row (design 1.4). An alias is its target's pin and is not reported.
+//!   constraint on the row (design 1.4), unless the design states the part's `.package` and
+//!   the pin is in it (page 07's `Probe`, `.package &= "DFN-8-EP"`). An alias is its target's
+//!   pin and is not reported.
 //!
 //! Each pin is reported once per board, at the declaration of its part.
 //!
@@ -92,12 +94,17 @@ pub(crate) fn check(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
         };
         let path = || messages::pin_path(program, board, id);
         let at = board.inst(part).declared;
-        match &pin.source {
+        // A pin some packages lack exists once the design states the part's package (07
+        // 4.1.3): a narrowing to one it is in makes it a pin like any other.
+        let present = match &pin.source {
             PinSource::Row {
-                table,
-                row,
-                packages: None,
-            } => {
+                packages: Some(set),
+                ..
+            } => package(program, board, oracle, part).is_some_and(|p| set.contains(&p)),
+            _ => true,
+        };
+        match &pin.source {
+            PinSource::Row { table, row, .. } if present => {
                 let r = &program.def(board.inst(part).def).pins[*table].rows[*row];
                 let kind = stated.or(r.facts.kind);
                 if kind == Some(PinKind::NoConnect) {
@@ -137,6 +144,20 @@ pub(crate) fn check(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
         if !cx.diagnostics.contains(&d) {
             cx.report(d);
         }
+    }
+}
+
+/// The package the design states for the part `part` before the solve: its `.package`, when
+/// the flow knows it.
+fn package(program: &Program, board: &Board, oracle: &dyn Oracle, part: InstId) -> Option<String> {
+    let inst = board.inst(part);
+    let m = program.def(inst.def).member_named("package")?;
+    let Slotted::Value(slot) = inst.member(m) else {
+        return None;
+    };
+    match oracle.value(board, *slot) {
+        Design::Known(Value::Text(p)) => Some(p),
+        _ => None,
     }
 }
 
