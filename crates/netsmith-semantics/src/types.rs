@@ -45,6 +45,8 @@ pub(crate) struct MemberType {
     pub optional: Option<At>,
     /// The facts of a `Pin` type, or of a group of pins.
     pub pin: Option<PinFacts>,
+    /// The offer an offer type names (`.u.gpio`), once [`resolve_places`] has resolved it.
+    pub takes: Option<Place>,
 }
 
 /// The type `ty` written in `file`, inside the definition `def` (whose parameters it may
@@ -69,6 +71,7 @@ pub(crate) fn lower_member_type(
         own: ty.own.map(|s| At::new(file, s)),
         optional: ty.optional.map(|s| At::new(file, s)),
         pin,
+        takes: None,
     }
 }
 
@@ -364,13 +367,24 @@ pub(crate) fn pin_from(lw: &mut Lower<'_>, facts: &[PinFact]) -> Option<Place> {
 }
 
 /// Fills what [`lower_member_type`] left: a group's count member (which must be a `Number`),
-/// an offer type (the type of the offered member it names) and a pin's `from`. A count or an
+/// an offer type (the type of the offered member it names, and the offer in `takes`) and a
+/// pin's `from`. A count or an
 /// offer that does not resolve makes the type [`Ty::Error`].
 pub(crate) fn resolve_places(lw: &mut Lower<'_>, ast_ty: &ast::Type, mt: &mut MemberType) {
     if let Some(facts) = pin_facts_of(ast_ty)
         && let Some(pin) = &mut mt.pin
     {
         pin.from = pin_from(lw, facts);
+    }
+    if let ast::TypeKind::Offer(path) = &ast_ty.kind {
+        // It takes one instance (07b 2): one element of a group offer (`.dbg: .u.serial`).
+        mt.takes = paths::lower_path(lw, path);
+        mt.ty = match mt.takes.as_ref().map(|p| &p.ty) {
+            Some(Ty::Group { elem, .. }) => (**elem).clone(),
+            Some(t) => t.clone(),
+            None => Ty::Error,
+        };
+        return;
     }
     mt.ty = resolve_ty(lw, ast_ty, std::mem::replace(&mut mt.ty, Ty::Error));
 }

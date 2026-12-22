@@ -257,6 +257,38 @@ fn a_declaration_that_takes_a_fixed_offer() {
 }
 
 #[test]
+fn a_declaration_that_takes_an_offer_narrows_its_pin() {
+    // `.status` takes one instance of `.u.gpio`, so its `.pin` is a pin of Zmcu (07b 2).
+    let checked = fragment(&board(".status: .u.gpio\n    .status.pin &= {.u.p00, .u.p03}"));
+    let rules: Vec<&str> = checked
+        .diagnostics
+        .iter()
+        .map(|d| d.rule)
+        .filter(|r| *r != "07-package-unset")
+        .collect();
+    assert!(rules.is_empty(), "{}", checked.render());
+    let p = &checked.program;
+    let b = p.defs.iter().position(|d| d.name == "B").expect("B");
+    let printed = netsmith_semantics::print::def(p, netsmith_semantics::ids::DefId::new(b));
+    assert!(printed.contains("(member .status Pin"), "{printed}");
+    assert!(printed.contains("(takes .u.gpio)"), "{printed}");
+    // Its narrowings are held to the offer's pins, as a line's are.
+    assert_eq!(
+        one(&board(".status: .u.gpio\n    .status.pin &= .u.pa0")),
+        (
+            "`.u.pa0` does not offer gpio; it is offered on `.u.p00`, `.u.p01`, `.u.p02` and `.u.p03`"
+                .to_string(),
+            "07b-not-offered"
+        )
+    );
+    // And a line of an interface taken from a group offer.
+    assert_eq!(
+        one(&board(".dbg: .u.serial\n    .dbg.tx.pin &= .u.pa0")).1,
+        "07b-not-offered"
+    );
+}
+
+#[test]
 fn a_line_that_is_not_a_pin_of_the_offered_type() {
     // Awaiting the owner's review.
     let src = mcu(&OFFERS.replace(".sclk on .pa5", ".sclk on .pa5\n        .role on .pa0"));

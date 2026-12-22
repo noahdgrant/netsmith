@@ -208,6 +208,9 @@ pub struct Member {
     /// Declared in the part's `support` section (06 4.1.2; open question 20).
     pub support: bool,
     pub pin: Option<PinFacts>,
+    /// The offer a declaration takes one instance from (`.status: .u.gpio`, 07b 2), as a
+    /// place from the definition's block: its `.pin` is a pin of the offering part.
+    pub takes: Option<Place>,
     pub doc: Option<String>,
 }
 
@@ -223,6 +226,7 @@ impl Member {
             arms: Vec::new(),
             support: false,
             pin: None,
+            takes: None,
             doc: None,
         }
     }

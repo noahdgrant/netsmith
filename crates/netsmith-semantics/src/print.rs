@@ -6,8 +6,8 @@
 //!   `(pins ...)`, `(pools ...)`, `(offers ...)`, `(dc ...)`, `(order ...)`,
 //!   `(dc-terminals ...)`, `(branches ...)`, `(binders ...)` and `(inherits ...)`. A check is
 //!   printed where it is placed, with its message.
-//! - A member is `(member .name TYPE own optional support (pin KIND ...) (arms B.A ...)
-//!   (from ORIGIN))`, each part only when it holds.
+//! - A member is `(member .name TYPE own optional support (pin KIND ...) (takes OFFER)
+//!   (arms B.A ...) (from ORIGIN))`, each part only when it holds.
 //! - A place is its member names, `.supply.pos`, with `[INDEX]`, `^1.` for an outer block
 //!   and `$NAME.` for a binder.
 //! - A quantity type prints its exponents, `(q kg^1 m^2 s^-3 A^-1 K^0)`, until `display.rs`
@@ -62,6 +62,9 @@ pub fn def(p: &Program, id: DefId) -> String {
         }
         if let Some(pin) = &m.pin {
             s.push_str(&format!(" {}", facts(p, pin)));
+        }
+        if let Some(t) = &m.takes {
+            s.push_str(&format!(" (takes {})", place(p, t)));
         }
         if !m.arms.is_empty() {
             let arms: Vec<String> = m

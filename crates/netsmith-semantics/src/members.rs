@@ -127,11 +127,13 @@ pub(crate) fn run(asts: &Asts, cx: &mut Cx) {
                         own: None,
                         optional: None,
                         pin: member.pin.clone(),
+                        takes: None,
                     };
                     types::resolve_places(&mut lw, ast_ty, &mut mt);
                     let member = &mut lw.cx.program.defs[i].members[m.index()];
                     member.ty = mt.ty;
                     member.pin = mt.pin;
+                    member.takes = mt.takes;
                 }
                 Pending::Row(m, facts) => {
                     let from = types::pin_from(&mut lw, facts);

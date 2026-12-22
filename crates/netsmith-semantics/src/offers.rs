@@ -167,12 +167,54 @@ fn line(
 }
 
 /// The part whose offer a path to a pin's `.pin` passes through (`steps` without the `.pin`
-/// step): `.u.uart1.tx` is a line of `Zmcu`'s offer `.uart1`.
+/// step): `.u.uart1.tx` is a line of `Zmcu`'s offer `.uart1`, and so is `.dbg.tx` after
+/// `.dbg: .u.uart1`.
 pub(crate) fn line_part(program: &Program, steps: &[Step]) -> Option<DefId> {
-    offer_step(program, steps).map(|(_, d, _)| d)
+    through(program, steps).map(|t| t.part)
 }
 
-/// The last step of `steps` that is an offered member: its index, the part and the member.
+/// How a line's steps pass through an offer.
+struct Through {
+    /// The steps to the instance of the part that offers it, from the line's base.
+    instance: Vec<Step>,
+    part: DefId,
+    /// The offered member.
+    offer: MemberId,
+    /// How many of the line's steps come before its steps inside the offered type.
+    after: usize,
+}
+
+/// The last offer `steps` pass through: an offered member, or a member declared to take an
+/// instance of one (`.status: .u.gpio`, [`Member::takes`](crate::ir::Member)).
+fn through(program: &Program, steps: &[Step]) -> Option<Through> {
+    steps.iter().enumerate().rev().find_map(|(i, s)| {
+        let Step::Member(d, m) = s else {
+            return None;
+        };
+        let member = program.member(*d, *m);
+        if matches!(member.origin, Origin::Offer(_)) {
+            return Some(Through {
+                instance: steps[..i].to_vec(),
+                part: *d,
+                offer: *m,
+                after: i + 1,
+            });
+        }
+        let taken = member.takes.as_ref().filter(|t| t.base == Base::Block)?;
+        let inner = through(program, &taken.steps).filter(|t| t.after == taken.steps.len())?;
+        let mut instance = steps[..i].to_vec();
+        instance.extend(inner.instance);
+        Some(Through {
+            instance,
+            after: i + 1,
+            ..inner
+        })
+    })
+}
+
+/// The last step of `steps` that is an offered member: its index, the part and the member. A
+/// member that takes an instance of an offer is not one: it is joined as any pin is
+/// (`.status ~ .led_r.a`, 07b 2).
 fn offer_step(program: &Program, steps: &[Step]) -> Option<(usize, DefId, MemberId)> {
     steps.iter().enumerate().rev().find_map(|(i, s)| match s {
         Step::Member(d, m) if matches!(program.member(*d, *m).origin, Origin::Offer(_)) => {
@@ -381,11 +423,17 @@ fn narrowing(cx: &Cx, r: &Relation, found: &mut Vec<Diagnostic>) {
     let Some((_, line)) = left.steps.split_last() else {
         return;
     };
-    let Some((i, part, offer)) = offer_step(program, line) else {
+    let Some(Through {
+        instance,
+        part,
+        offer,
+        after,
+    }) = through(program, line)
+    else {
         return;
     };
-    let instance = &line[..i];
-    let allowed = allowed(program, part, offer, &line[i + 1..]);
+    let instance = &instance[..];
+    let allowed = allowed(program, part, offer, &line[after..]);
     if allowed.is_empty() {
         return;
     }
@@ -420,13 +468,16 @@ fn narrowing(cx: &Cx, r: &Relation, found: &mut Vec<Diagnostic>) {
             .collect();
         let list: Vec<&str> = list.iter().map(String::as_str).collect();
         let written = cx.sources.snippet(pin.at).trim();
-        let name = display::steps_text(program, &line[i..]);
+        let name = format!(
+            "{}{}",
+            program.member(part, offer).name,
+            display::steps_text(program, &line[after..])
+        );
         found.push(Diagnostic::error(
             NOT_OFFERED,
             pin.at,
             format!(
-                "`{written}` does not offer {}; it is offered on {}",
-                name.trim_start_matches('.'),
+                "`{written}` does not offer {name}; it is offered on {}",
                 words(&list)
             ),
         ));
