@@ -88,7 +88,9 @@ pub struct ChoicePoint {
     pub key: ChoiceKey,
     /// The generic (or the parameter's bound) a candidate provides.
     pub generic: DefId,
-    /// Its providers, in the project's order of preference (13 4.4.3).
+    /// Its providers, in the program's order of definitions (`Program::providers`). This is
+    /// no preference: the project's (13 4.4.3, page 08) is the solver's, since elaboration
+    /// reads no manifest.
     pub candidates: Vec<DefId>,
     /// Where the member is declared.
     pub at: At,
