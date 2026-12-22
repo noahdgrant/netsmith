@@ -23,8 +23,8 @@ A page is tested by writing real std definitions in it (`Rail`, `Capacitor`, `I2
 | [02](02-members.md) | Members and paths, groups | accepted 2026-12-21 |
 | [03](03-enums.md) | Enums, with data on a variant | accepted 2026-12-21 |
 | [04](04-relations.md) | Relations: `&=`, `==`, `<=`, `>=`, `?=`, `optional` | accepted 2026-12-21 |
-| [05](05-connections.md) | Connections: `~` and `~>`, and what a net is | draft, in review |
-| 06 | Definitions: `part`, `interface`, `module`, `board`, `system`, and `provides` | not started |
+| [05](05-connections.md) | Connections: `~` and `~>`, and what a net is | accepted 2026-12-21 |
+| [06](06-definitions.md) | Definitions: `part`, `interface`, `module`, `board`, `system`, and `provides` | draft, in review |
 | 07 | Pin tables and a part's order codes | not started |
 | 08 | Catalogs: families the solver picks from | not started |
 | 09 | `check` | not started |
