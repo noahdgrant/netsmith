@@ -65,6 +65,10 @@ pub enum Answer {
     Inst(InstId),
     /// Not given (`board(T)` with none, 10 4.3.6).
     Absent,
-    /// It waits for these choices.
+    /// It waits for these choices; with none, for the nets, which a finished run always has
+    /// (the flow asks while the tree grows).
     Pending(Vec<ChoiceKey>),
+    /// Nothing to say: an argument that did not resolve to what the question asks about,
+    /// whose error is reported.
+    Unknown,
 }

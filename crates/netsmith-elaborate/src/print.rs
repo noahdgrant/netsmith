@@ -108,6 +108,7 @@ pub fn answer(program: &Program, b: &Board, a: &Answer) -> String {
         Answer::Inst(i) => inst_path(b, *i),
         Answer::Absent => "absent".to_string(),
         Answer::Pending(keys) => format!("(pending {})", keys_text(keys)),
+        Answer::Unknown => "unknown".to_string(),
     }
 }
 
@@ -558,6 +559,7 @@ impl Printer<'_> {
             IExpr::LineOn { line, pin } => format!("(line-on {} {})", line.index(), self.pin(*pin)),
             IExpr::Template(pieces) => self.pieces(pieces),
             IExpr::Pending(keys) => format!("(pending {})", keys_text(keys)),
+            IExpr::Unknown => "unknown".to_string(),
         }
     }
 }

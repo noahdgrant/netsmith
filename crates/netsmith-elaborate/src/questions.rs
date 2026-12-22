@@ -71,6 +71,7 @@ pub(crate) fn answer(
 ) -> Answer {
     let got = match question {
         Question::Board => board_member(cx, env, args),
+        // What reads the nets waits for them, with no key: never so in a finished run.
         _ if !cx.nets_built => Err(Answer::Pending(Vec::new())),
         Question::Connected => connected(cx, oracle, env, args),
         Question::Voltage => (|| {
@@ -84,7 +85,7 @@ pub(crate) fn answer(
         Question::TimeAt => (|| {
             let n = net_arg(cx, oracle, env, args.first())?;
             let Some(QArg::Expr(v)) = args.get(1) else {
-                return Err(Answer::Pending(Vec::new()));
+                return Err(Answer::Unknown);
             };
             let def = cx.board.inst(env.owner()).def;
             let v = lower::expr(cx, oracle, env, def, v);
@@ -123,7 +124,7 @@ fn stop(r: Resolved) -> Answer {
     match r {
         Resolved::Pending(keys) => Answer::Pending(keys),
         Resolved::NotGiven | Resolved::Absent { .. } | Resolved::Undecided { .. } => Answer::Absent,
-        _ => Answer::Pending(Vec::new()),
+        _ => Answer::Unknown,
     }
 }
 
@@ -149,7 +150,7 @@ fn inst_arg(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, arg: Option<&QArg>)
 /// in. A parameter the choices leave open waits for its choice.
 fn type_arg(cx: &Cx<'_>, env: &Env, arg: Option<&QArg>) -> Got<DefId> {
     let Some(QArg::Type(ty)) = arg else {
-        return Err(Answer::Pending(Vec::new()));
+        return Err(Answer::Unknown);
     };
     let mut ty = ty.clone();
     for _ in 0..8 {
@@ -168,7 +169,7 @@ fn type_arg(cx: &Cx<'_>, env: &Env, arg: Option<&QArg>) -> Got<DefId> {
             _ => break,
         }
     }
-    Err(Answer::Pending(Vec::new()))
+    Err(Answer::Unknown)
 }
 
 /// Whether `def` is `t` or provides it.
@@ -565,7 +566,7 @@ fn used(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, args: &[QArg]) -> Got<A
         r => return Err(stop(r)),
     };
     let Some(offer) = offer else {
-        return Err(Answer::Pending(Vec::new()));
+        return Err(Answer::Unknown);
     };
     let used = offers::used(cx.program, &cx.board, offer);
     Ok(Answer::Expr(IExpr::Const(Value::Bool(used))))

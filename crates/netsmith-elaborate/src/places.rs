@@ -206,7 +206,7 @@ pub(crate) fn resolve(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, place: &P
                 Answer::Inst(i) => Resolved::Inst(i),
                 Answer::Absent => Resolved::NotGiven,
                 Answer::Pending(keys) => Resolved::Pending(keys),
-                Answer::Expr(_) | Answer::Insts(_) => Resolved::Unresolved,
+                Answer::Expr(_) | Answer::Insts(_) | Answer::Unknown => Resolved::Unresolved,
             },
             _ => Resolved::Unresolved,
         },

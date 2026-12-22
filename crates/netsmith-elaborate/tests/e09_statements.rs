@@ -404,3 +404,32 @@ fn its_rules_are_quiet_on_the_fixtures() {
         assert!(done.diagnostics.is_empty(), "{name}: {:#?}", done.diagnostics);
     }
 }
+
+/// A function's parameter read through a field (`d.temp_min` of a `Dielectric`) is the field
+/// of the argument: of a member, a match over its variants; of a variant, its value.
+#[test]
+fn a_function_reads_a_field_of_its_parameter() {
+    let src = "\
+import proof::passive::Dielectric
+
+fn low(d: Dielectric): Temperature = d.temp_min
+
+board F {
+    .d: Dielectric
+    .t: Temperature
+    .t == low(.d)
+    .u: Temperature
+    .u == low(Dielectric::X5R)
+}
+";
+    let checked = with(src);
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let done = statements(&checked, "src::t", "F", &NoFlow);
+    let r = written(&done, ".t == low(.d)");
+    assert_eq!(
+        show(&checked, &done, &r[0].right),
+        "(match .d ((0) 218.15) ((1) 218.15) ((2) 218.15))"
+    );
+    let r = written(&done, ".u == low(Dielectric::X5R)");
+    assert_eq!(show(&checked, &done, &r[0].right), "218.15");
+}

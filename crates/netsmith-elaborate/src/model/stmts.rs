@@ -87,8 +87,12 @@ pub enum IExpr {
     },
     /// A text with `{expr}` parts.
     Template(Vec<IPiece>),
-    /// Waits for these choices (the contract view).
+    /// Waits for these choices (the contract view). Never empty in a finished run.
     Pending(Vec<ChoiceKey>),
+    /// Elaboration has nothing to say of it: what it reads did not resolve (an error is
+    /// reported), or the statement waits for a member with no value yet and is on the
+    /// not-evaluated list (02 rule 7).
+    Unknown,
 }
 
 /// A check of one instance (page 09).
