@@ -1,6 +1,6 @@
 # 05 Connections: `~` and `~>`, and what a net is
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What a connection is
 
@@ -49,7 +49,7 @@ The chain makes three nets: `3V3`, the node between `.r1` and `.led`, and the ra
 ### 4.2 Interfaces of one kind
 
 1. **`.a ~ .b` between two interfaces of one definition joins each pin to the pin of the same name,** and each interface member to the member of the same name, at every depth.
-2. **It makes every shared value equal.** A value member of an interface is shared unless it is declared `own` (question 1). An `own` value belongs to each end: a rail's `.current` is what each end draws, and a logic pin's `.vih` is what each receiver needs.
+2. **It makes every shared value equal.** A value member of an interface is shared unless it is declared `own`, after its type: `.current: Current own`. An `own` value belongs to each end: a rail's `.current` is what each end draws, and a logic pin's `.vih` is what each receiver needs.
 3. **At every net, the currents of the ends sum to zero** (Kirchhoff's current law). Which `own` member of an interface is the current through which of its pins is said by an attribute (page 12). The language and the solver, not std, hold this law.
 
 ### 4.3 Ports of different kinds, by name
@@ -77,7 +77,7 @@ The chain makes three nets: `3V3`, the node between `.r1` and `.led`, and the ra
 
 ### 4.6 Reach
 
-1. **A join may name the members a module declares,** at any depth through the module's own interfaces (`.reg.vin.pos`), and the pins of a part the user passed to the module as a type argument (`.reg.ic.pg` of `Buck<Lt8641>`) (question 3).
+1. **A join may name the members a module declares,** at any depth through the module's own interfaces (`.reg.vin.pos`), and the pins of a part the user passed to the module as a type argument (`.reg.ic.pg` of `Buck<Lt8641>`).
 2. **A join may not name a pin of a part that a module declares inside itself.** A join can change what a module does, unlike a relation, which can only remove possibilities (page 04).
 3. **A pin of a part must be joined to something unless its pin table says it may float** (page 07). A port of a module that nothing joins connects nothing. `unused .x` says, at any depth, that a function or port is meant to stay unused, so no finding is made for it.
 
@@ -113,15 +113,17 @@ The order of joins never matters.
 | `~` has six meanings; a system's `~` "makes no net" | `~` means "join"; a net is what joins make on one board | One meaning (the audit's question 2) |
 | A rename map `{ gpio4 = io4 }` | `{ .gpio4 ~ .io4 }` | No `=` anywhere; the map says what it does |
 | `except { gnd vdd }` with bare names | `except { .gnd .vdd }` | A member is written with its dot |
-| `?~`, a default join a board replaces | Cut (question 2) | A choice of joins is a member with a default and a conditional join |
+| `?~`, a default join a board replaces | Cut | A choice of joins is a member with a default and a conditional join |
 | `tie .a ~ .b`, a join that is a requirement | A `check` | A requirement is not a join |
 | `bridge .a ~> .b`, plus `dc resistor .a .b .resistance`, plus the equations | One DC statement gives the terminals (page 07) | A part states its physics once |
-| Which interface values `~` does not share is a list of names in the checker (`is_level`, `is_pin_figure`) | `own` on the member (question 1) | std says it, not Rust |
+| Which interface values `~` does not share is a list of names in the checker (`is_level`, `is_pin_figure`) | `own` on the member | std says it, not Rust |
 | The checker gives a chain's parts the rail's peak, reverse peak and fault current, by role | std reads `chain_start()` | The knowledge moves to std |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **How an interface says a value belongs to each end and is not shared by a join** (a rail's `.current`, a logic pin's `.vih`). Recommended: the word `own` after the type, `.current: Current own`, beside `optional`. That's language, since it changes what `~` means, so it is not an attribute. The other way is the opposite default: values are each end's own unless declared `shared`. But most values of an interface are the connection's (a rail's voltage, a bus's frequency).
-2. **`?~`, a join a part offers and a board replaces** (the `Lt8641`'s `BIAS` on ground unless the board joins it to the output). Recommended: cut it. A part offers the choice as a member with a default, and joins by it: `.bias_from: BiasFrom ?= BiasFrom::Ground` with a conditional join (page 11). The choice then has a name the board states, and a join is never silently undone. The other way keeps `?~`.
-3. **How deep a join may reach into a module.** Recommended: only to the module's own members and the pins of the parts the user passed as type arguments, as ADR 0120 has it. The other way lets a join reach any pin at any depth, which is easy for a quick fix but lets a board rewire a module's insides.
-4. **The map syntax.** Recommended: `.header ~ .chip { .gpio4 ~ .io4 } except { .gnd .vdd }`. The other way is `.header ~ .chip with { .gpio4 ~ .io4 } except { ... }`, with a word before the map.
+Decided on 2026-12-21:
+
+1. **A value that belongs to each end** is declared `own` after its type (`.current: Current own`). Values are shared by a join unless declared `own`.
+2. **`?~` is cut.** A part offers a choice of joins as a member with a default, and joins by it with a conditional join (page 11).
+3. **A join reaches a module's own members and the pins of the parts passed as type arguments,** and no deeper.
+4. **The map is written `{ .gpio4 ~ .io4 }`,** right after the join, with `except { .gnd .vdd }`.
