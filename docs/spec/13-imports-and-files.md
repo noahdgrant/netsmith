@@ -21,8 +21,9 @@ The formats of the physical and layout files come with the layout spec, after th
 //! Power stages.                                  // the file's doc comment, first in the file
 
 import std::parts::passive::Capacitor              // one name
+import std::sources::Rail
 import std::parts::passive::{Resistor, Led}        // several names from one module
-import src::power::Bypassed                        // a file of the project
+import src::sensors::Thermistor                    // a file of the project
 import shared::env::Lab                            // a dependency, by its name in netsmith.toml
 
 /// A rail with a bypass capacitor across it.      // the doc comment of what follows
@@ -57,6 +58,7 @@ import std::sources::Rail
 import std::parts::passive::Led
 import std::regulators::BuckConverter
 import src::power::Bypassed
+import shared::env::Lab
 
 board Blink {
     .env: Lab { .temperature &= -20degC..60degC }

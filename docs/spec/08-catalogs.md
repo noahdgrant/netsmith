@@ -21,6 +21,8 @@ part Resistor {
     .resistance: Resistance
     .max_power: Power
     .temperature_coefficient: Number optional
+    .current: Current
+    .drop: Voltage
     dc resistor(from: .a, to: .b, resistance: .resistance, current: .current, drop: .drop)
     .drop * .current <= .max_power
 
