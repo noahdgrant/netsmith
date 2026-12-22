@@ -77,7 +77,7 @@ fn fields(cx: &mut Cx, file: FileId, id: EnumId, e: &ast::EnumDef) {
             continue;
         };
         let mut ty = types::lower_type(cx, file, None, &d.ty);
-        if !is_value(&ty) {
+        if !ty.is_value() {
             cx.report(Diagnostic::error(
                 FIELD_VALUE,
                 At::new(file, d.ty.span),
@@ -93,21 +93,6 @@ fn fields(cx: &mut Cx, file: FileId, id: EnumId, e: &ast::EnumDef) {
         });
     }
     cx.program.enums[id.index()].fields = out;
-}
-
-/// Whether a type is a value: a quantity, a `Bool`, a text, a variant, a set of variants or
-/// a curve.
-fn is_value(ty: &Ty) -> bool {
-    matches!(
-        ty,
-        Ty::Quantity(_)
-            | Ty::Bool
-            | Ty::Text
-            | Ty::Enum(_)
-            | Ty::EnumSet(_)
-            | Ty::Curve { .. }
-            | Ty::Error
-    )
 }
 
 fn variants(asts: &Asts, cx: &mut Cx, file: FileId, id: EnumId, e: &ast::EnumDef) {

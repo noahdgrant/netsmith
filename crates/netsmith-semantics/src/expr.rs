@@ -138,17 +138,9 @@ pub(crate) fn words(lw: &Lower<'_>, ty: &Ty) -> String {
                 Some(d) => display::ty_in(program, d, t),
                 None => display::ty(program, t),
             };
-            article(&name)
+            display::with_article(&name)
         }
     }
-}
-
-fn article(name: &str) -> String {
-    let vowel = name
-        .chars()
-        .next()
-        .is_some_and(|c| "AEIOUaeiou".contains(c));
-    format!("{} {name}", if vowel { "an" } else { "a" })
 }
 
 /// Whether two quantity types are one: one dimension and, for temperatures, one kind.
@@ -995,8 +987,8 @@ pub(crate) fn pattern_variants(
             at,
             format!(
                 "the match is on {}, but `{written}` is {}",
-                article(&on),
-                article(&of)
+                display::with_article(&on),
+                display::with_article(&of)
             ),
         );
         return None;

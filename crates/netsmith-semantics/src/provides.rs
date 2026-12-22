@@ -145,7 +145,7 @@ fn heads(cx: &Cx, def: DefId, file: FileId, d: &ast::Definition, out: &mut Vec<D
                 format!(
                     "`{}` is {} {}: a {} {verb} one, and provides only a generic",
                     gd.name,
-                    article(gd.kind.word()),
+                    display::article(gd.kind.word()),
                     gd.kind.word(),
                     this.kind.word()
                 ),
@@ -160,14 +160,6 @@ fn heads(cx: &Cx, def: DefId, file: FileId, d: &ast::Definition, out: &mut Vec<D
                 ),
             ));
         }
-    }
-}
-
-fn article(word: &str) -> &'static str {
-    if word.starts_with(['a', 'e', 'i', 'o', 'u']) {
-        "an"
-    } else {
-        "a"
     }
 }
 
@@ -377,7 +369,7 @@ fn part_members(
                 name.name,
                 od.name,
                 this.name,
-                article(od.kind.word()),
+                display::article(od.kind.word()),
                 od.kind.word()
             ),
         ));

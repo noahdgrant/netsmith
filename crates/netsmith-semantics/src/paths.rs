@@ -23,7 +23,6 @@ use crate::ids::DefId;
 use crate::ir::{Base, Count, Place, Program, QTy, Step, TExpr, TExprKind, Ty, Value};
 use crate::offers;
 use crate::scope::Bare;
-use crate::source::At;
 use crate::suggest::did_you_mean;
 
 /// A name that is not a member of the type it is looked up in.
@@ -241,7 +240,7 @@ fn index(
                 at,
                 format!(
                     "an index is a whole number from 0, and this is {}",
-                    snippet(lw, at)
+                    expr::snippet(lw, at)
                 ),
             ));
         }
@@ -285,10 +284,6 @@ fn index(
         ty: Ty::Quantity(QTy::NUMBER),
         at,
     })
-}
-
-fn snippet(lw: &Lower<'_>, at: At) -> String {
-    lw.cx.sources.snippet(at).trim().to_string()
 }
 
 /// Where the members of a type are: a definition, and the type arguments its parameters stand

@@ -55,7 +55,7 @@ pub(crate) fn run(cx: &mut Cx) {
                 "only a value may be optional; a pin that may float says so in its pin table",
             ),
             Found::Bare(at, cut, total) => {
-                let x = path_text(cx.sources.snippet(at), cut, total);
+                let x = cut_path(cx.sources.snippet(at), cut, total);
                 Diagnostic::error(
                     READ_BARE,
                     at,
@@ -96,32 +96,10 @@ fn placement(def: &Def, found: &mut Vec<Found>) {
         let (Origin::Declared(at) | Origin::Offer(at)) = m.origin else {
             continue;
         };
-        if !m.optional || is_value(&m.ty) || (pins_may && is_pin(&m.ty)) {
+        if !m.optional || m.ty.holds_values() || (pins_may && m.ty.holds_pins()) {
             continue;
         }
         found.push(Found::NotValue(at));
-    }
-}
-
-fn is_value(ty: &Ty) -> bool {
-    match ty {
-        Ty::Quantity(_)
-        | Ty::Bool
-        | Ty::Text
-        | Ty::Enum(_)
-        | Ty::EnumSet(_)
-        | Ty::Curve { .. }
-        | Ty::Error => true,
-        Ty::Set(e) | Ty::Optional(e) | Ty::Group { elem: e, .. } => is_value(e),
-        Ty::Pin | Ty::PartPin(_) | Ty::Inst { .. } | Ty::Param(_) => false,
-    }
-}
-
-fn is_pin(ty: &Ty) -> bool {
-    match ty {
-        Ty::Pin | Ty::PartPin(_) => true,
-        Ty::Group { elem, .. } | Ty::Optional(elem) => is_pin(elem),
-        _ => false,
     }
 }
 
@@ -338,7 +316,7 @@ impl Walk<'_> {
 
 /// The text of a path through its member or field step `cut` (counted from 0) of `total`:
 /// `.a.b[0].c` cut at 1 is `.a.b[0]`. The whole path when it cannot be cut.
-fn path_text(snippet: &str, cut: usize, total: usize) -> String {
+fn cut_path(snippet: &str, cut: usize, total: usize) -> String {
     let text = snippet.trim();
     let mut depth = 0i32;
     let mut dots = Vec::new();

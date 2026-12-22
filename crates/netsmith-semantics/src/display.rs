@@ -12,7 +12,7 @@
 
 use crate::consts::ConstRange;
 use crate::ids::DefId;
-use crate::ir::{Base, Count, Place, Program, Step, Ty, Value};
+use crate::ir::{Base, Count, Place, Program, Step, TExpr, TExprKind, Ty, Value};
 use crate::units::{BASE_SYMBOLS, DEGC_ZERO, Dim, QTy, TempKind, type_name};
 
 /// The units a message names a dimension by, in the order a unit expression is looked for,
@@ -134,12 +134,18 @@ pub fn ty_words(q: QTy) -> String {
     with_article(&qty(q))
 }
 
-fn with_article(name: &str) -> String {
-    let vowel = name
-        .chars()
-        .next()
-        .is_some_and(|c| "AEIOUaeiou".contains(c));
-    format!("{} {name}", if vowel { "an" } else { "a" })
+/// A name with its article: `a Resistance`, `an Energy`, `an interface`.
+pub(crate) fn with_article(name: &str) -> String {
+    format!("{} {name}", article(name))
+}
+
+/// The article of a name: `an` before a vowel, `a` before anything else.
+pub(crate) fn article(name: &str) -> &'static str {
+    if name.starts_with(|c: char| "AEIOUaeiou".contains(c)) {
+        "an"
+    } else {
+        "a"
+    }
 }
 
 /// A number to six significant digits, with no exponent: `3.135`, `0.05`, `-40`.
@@ -330,4 +336,44 @@ fn path(program: &Program, place: &Place) -> String {
         }
     }
     s
+}
+
+/// A place's path as written from its base: `.u.spi1.sclk`.
+pub(crate) fn place_text(program: &Program, base: &Base, steps: &[Step]) -> String {
+    let s = steps_text(program, steps);
+    match base {
+        Base::Outer(_) => s.trim_start_matches('.').to_string(),
+        _ => s,
+    }
+}
+
+/// A place's steps as written: `.u.serial[0].tx` (an index that is not a constant is `[_]`).
+pub(crate) fn steps_text(program: &Program, steps: &[Step]) -> String {
+    let mut s = String::new();
+    for step in steps {
+        match step {
+            Step::Member(d, m) => {
+                s.push('.');
+                s.push_str(&program.member(*d, *m).name);
+            }
+            Step::Field(e, f) => {
+                s.push('.');
+                s.push_str(&program.enum_(*e).fields[*f].name);
+            }
+            Step::Index(e) => s.push_str(&index_text(e)),
+        }
+    }
+    s
+}
+
+fn index_text(e: &TExpr) -> String {
+    match &e.kind {
+        TExprKind::Const(Value::Range(ConstRange {
+            lo: Some(x),
+            hi: Some(y),
+        })) if x == y => {
+            format!("[{}]", number(*x))
+        }
+        _ => "[_]".to_string(),
+    }
 }

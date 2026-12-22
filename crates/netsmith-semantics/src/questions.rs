@@ -27,6 +27,7 @@ use netsmith_syntax::ast::{self, DefinitionKind, ExprKind, Ident};
 use crate::aggregates;
 use crate::body::Lower;
 use crate::diag::Diagnostic;
+use crate::display;
 use crate::expr;
 use crate::ids::DefId;
 use crate::imports::{self, Named};
@@ -62,22 +63,6 @@ fn report(lw: &mut Lower<'_>, rule: &'static str, at: At, message: impl Into<Str
     lw.cx.report(Diagnostic::error(rule, at, message));
 }
 
-fn question(name: &str) -> Option<Question> {
-    Some(match name {
-        "connected" => Question::Connected,
-        "voltage" => Question::Voltage,
-        "parts_on" => Question::PartsOn,
-        "ends" => Question::Ends,
-        "chain_start" => Question::ChainStart,
-        "upstream" => Question::Upstream,
-        "board" => Question::Board,
-        "used" => Question::Used,
-        "up_at" => Question::UpAt,
-        "time_at" => Question::TimeAt,
-        _ => return None,
-    })
-}
-
 /// How a question is written, for a message about its arguments.
 fn signature(q: Question) -> &'static str {
     match q {
@@ -108,7 +93,7 @@ pub(crate) fn lower_question(
     args: &[ast::Expr],
     at: At,
 ) -> Option<TExpr> {
-    let Some(q) = question(&name.name) else {
+    let Some(q) = Question::named(&name.name) else {
         return aggregates::count_call(lw, name, args, at);
     };
     if args.len() != arity(q) {
@@ -211,15 +196,11 @@ fn strip(e: &ast::Expr) -> &ast::Expr {
 // Arguments
 // ---------------------------------------------------------------------------------------------
 
-fn is_pin(ty: &Ty) -> bool {
-    matches!(ty, Ty::Pin | Ty::PartPin(_))
-}
-
 /// A pin argument: `.a`. Anything else is reported under `rule`, with a pin inside it to
 /// write instead when it has one: `` `.io` is a module: write `.io.vout.pos` ``.
 fn pin(lw: &mut Lower<'_>, q: &str, rule: &'static str, e: &ast::Expr) -> Option<TExpr> {
     let t = expr::lower_expr(lw, e);
-    if is_pin(&t.ty) {
+    if t.ty.is_pin() {
         return Some(t);
     }
     if t.ty == Ty::Error {
@@ -252,15 +233,7 @@ fn what_is(lw: &Lower<'_>, ty: &Ty) -> String {
         _ => None,
     };
     match def {
-        Some(d) => {
-            let word = program.def(d).kind.word();
-            let article = if word.starts_with(['a', 'e', 'i', 'o', 'u']) {
-                "an"
-            } else {
-                "a"
-            };
-            format!("{article} {word}")
-        }
+        Some(d) => display::with_article(program.def(d).kind.word()),
         None => expr::words(lw, ty),
     }
 }
@@ -276,7 +249,7 @@ fn first_pin(lw: &Lower<'_>, def: DefId, depth: usize) -> Option<String> {
         if m.origin == Origin::BuiltIn || m.own || m.support {
             continue;
         }
-        if is_pin(&m.ty) {
+        if m.ty.is_pin() {
             return Some(format!(".{}", m.name));
         }
         if let Ty::Inst { def: inner, .. } = &m.ty

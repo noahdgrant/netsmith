@@ -10,7 +10,9 @@
 
 use crate::check::Cx;
 use crate::ids::{DefId, EnumId};
-use crate::ir::{DcElement, Def, DefKind, Enum, Member, Origin, Program, QTy, Ty, Value, Variant};
+use crate::ir::{
+    DcElement, Def, DefKind, Enum, Member, Origin, Program, QTy, Question, Ty, Value, Variant,
+};
 use crate::source::At;
 use crate::units::Dim;
 
@@ -181,39 +183,18 @@ pub(crate) fn default_of(p: &Program, name: &str) -> Option<Value> {
     }
 }
 
-/// The built-in functions, aggregates and questions (pages 04, 10, 11 and 14), by name.
+/// The built-in functions and aggregates (pages 04, 10 and 11), by name; the questions are
+/// [`Question::named`]'s.
 const FUNCTIONS: &[&str] = &[
     // page 11
-    "min",
-    "max",
-    "nominal",
-    "abs",
-    "sqrt",
-    "ln",
-    "exp",
-    // page 04
-    "given",
-    // page 10: the aggregates, then the questions
-    "count",
-    "sum",
-    "any",
-    "all",
-    "connected",
-    "voltage",
-    "parts_on",
-    "ends",
-    "chain_start",
-    "upstream",
-    "board",
-    "used",
-    // page 14
-    "up_at",
-    "time_at",
+    "min", "max", "nominal", "abs", "sqrt", "ln", "exp",   // page 04
+    "given", // page 10: the aggregates
+    "count", "sum", "any", "all",
 ];
 
 /// Whether `name` is a built-in function or question (pages 10 and 11).
 pub(crate) fn is_function(name: &str) -> bool {
-    FUNCTIONS.contains(&name)
+    FUNCTIONS.contains(&name) || Question::named(name).is_some()
 }
 
 /// An operand of a DC element: its name, and whether it may be left out.

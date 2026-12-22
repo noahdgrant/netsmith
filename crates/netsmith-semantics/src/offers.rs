@@ -17,7 +17,6 @@ use netsmith_syntax::ast;
 
 use crate::body::{self, Lower};
 use crate::check::Cx;
-use crate::consts::ConstRange;
 use crate::diag::Diagnostic;
 use crate::display;
 use crate::enums::words;
@@ -25,7 +24,7 @@ use crate::ids::{DefId, MemberId, PoolId};
 use crate::ir::walk::{self, Section, Visitor};
 use crate::ir::{
     Base, DefKind, Join, Offer, OfferPlacement, Origin, Place, Pool, Program, RelOp, Relation,
-    Step, Stmt, TExpr, TExprKind, Ty, Value,
+    Step, Stmt, TExprKind, Ty,
 };
 use crate::members;
 use crate::paths;
@@ -344,7 +343,7 @@ fn pins_of(
         }
         prefix.push(Step::Member(def, MemberId::new(i)));
         match &m.ty {
-            Ty::Pin => out.push((prefix.clone(), path_text(program, prefix))),
+            Ty::Pin => out.push((prefix.clone(), display::steps_text(program, prefix))),
             Ty::Inst { def: inner, .. }
                 if program.def(*inner).kind == DefKind::Interface && prefix.len() < 8 =>
             {
@@ -404,14 +403,14 @@ fn narrowing(cx: &Cx, r: &Relation, found: &mut Vec<Diagnostic>) {
         if ok {
             continue;
         }
-        let shown = text(program, &left.base, instance);
+        let shown = display::place_text(program, &left.base, instance);
         let list: Vec<String> = allowed
             .iter()
             .map(|m| format!("`{shown}.{}`", program.member(part, *m).name))
             .collect();
         let list: Vec<&str> = list.iter().map(String::as_str).collect();
         let written = cx.sources.snippet(pin.at).trim();
-        let name = path_text(program, &line[i..]);
+        let name = display::steps_text(program, &line[i..]);
         found.push(Diagnostic::error(
             NOT_OFFERED,
             pin.at,
@@ -474,8 +473,8 @@ fn joined(program: &Program, j: &Join, found: &mut Vec<Diagnostic>) {
             };
             if own {
                 let (l, p) = (
-                    text(program, &line.base, &line.steps),
-                    text(program, &pin.base, &pin.steps),
+                    display::place_text(program, &line.base, &line.steps),
+                    display::place_text(program, &pin.base, &pin.steps),
                 );
                 found.push(Diagnostic::error(
                     LINE_JOINED,
@@ -510,44 +509,4 @@ fn same_steps(a: &[Step], b: &[Step]) -> bool {
             (Step::Index(_), _) | (_, Step::Index(_)) => false,
             _ => x == y,
         })
-}
-
-/// A place's path as written from its base: `.u.spi1.sclk`.
-fn text(program: &Program, base: &Base, steps: &[Step]) -> String {
-    let s = path_text(program, steps);
-    match base {
-        Base::Outer(_) => s.trim_start_matches('.').to_string(),
-        _ => s,
-    }
-}
-
-/// `.u.serial[0].tx`
-fn path_text(program: &Program, steps: &[Step]) -> String {
-    let mut s = String::new();
-    for step in steps {
-        match step {
-            Step::Member(d, m) => {
-                s.push('.');
-                s.push_str(&program.member(*d, *m).name);
-            }
-            Step::Field(e, f) => {
-                s.push('.');
-                s.push_str(&program.enum_(*e).fields[*f].name);
-            }
-            Step::Index(e) => s.push_str(&index_text(e)),
-        }
-    }
-    s
-}
-
-fn index_text(e: &TExpr) -> String {
-    match &e.kind {
-        TExprKind::Const(Value::Range(ConstRange {
-            lo: Some(x),
-            hi: Some(y),
-        })) if x == y => {
-            format!("[{}]", display::number(*x))
-        }
-        _ => "[_]".to_string(),
-    }
 }
