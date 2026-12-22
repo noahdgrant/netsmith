@@ -197,6 +197,12 @@ pub trait DcOracle {
     fn bounds(&mut self, q: DcQ, sub: &AtomBox) -> Bounds;
     /// `q` at one point of the box.
     fn at(&mut self, q: DcQ, point: &AtomPoint) -> f64;
+    /// The atoms `q` depends on, in id order; `None` when not known, and then the evaluator
+    /// takes it to read every ranged atom of the box (design 2.4). P6 says which (design
+    /// 3.6), so the monotonicity test and the splitting see an atom no DC quantity reads.
+    fn depends(&mut self, _q: DcQ) -> Option<Vec<AtomId>> {
+        None
+    }
 }
 
 /// A DC oracle that knows nothing: every quantity is [`Bounds::UNKNOWN`], and every point

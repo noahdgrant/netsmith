@@ -320,8 +320,8 @@ impl<'a> Ctx<'a> {
         counts.get(&c).copied()
     }
 
-    /// The atoms `id` reads; every ranged atom of the box for a node of the DC analysis or of
-    /// time, whose atoms the graph does not say.
+    /// The atoms `id` reads; for a node of the DC analysis those its oracle says it depends
+    /// on, and every ranged atom of the box for one of time or one the oracle does not say.
     pub(crate) fn reads(&mut self, id: NodeId) -> Rc<BTreeSet<AtomId>> {
         if let Some(r) = self.reads.get(&id) {
             return r.clone();
@@ -334,14 +334,21 @@ impl<'a> Ctx<'a> {
                 set.insert(*a);
             }
             Node::Dc(_) | Node::UpAt(_) | Node::TimeAt(..) => {
-                set.extend(
-                    self.sub
-                        .doms
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, d)| matches!(d, Dom::Range(_)))
-                        .map(|(i, _)| AtomId::new(i)),
-                );
+                let known = match node {
+                    Node::Dc(q) => self.dc.depends(*q),
+                    _ => None,
+                };
+                match known {
+                    Some(atoms) => set.extend(atoms),
+                    None => set.extend(
+                        self.sub
+                            .doms
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, d)| matches!(d, Dom::Range(_)))
+                            .map(|(i, _)| AtomId::new(i)),
+                    ),
+                }
             }
             Node::Agg {
                 tail: Some((mult, _)),
