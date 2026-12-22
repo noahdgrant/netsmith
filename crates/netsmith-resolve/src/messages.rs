@@ -38,6 +38,9 @@ pub const NO_ROW: &str = "08-no-row";
 /// S7 (12): ``.u3` (Sensor) has no .mpn: give it an order table (page 07) or state .mpn``
 /// (P5).
 pub const NO_MPN: &str = "12-no-mpn";
+/// A locked provider, row or pin that the build no longer keeps (13 4.6.3): a note, an error
+/// with `locked: true` (P10; awaiting the owner's review).
+pub const LOCK_MOVED: &str = "13-lock-moved";
 /// J1 (07b), and every check that fails: its own message, at its own severity (P9).
 pub const CHECK: &str = "09-check";
 
