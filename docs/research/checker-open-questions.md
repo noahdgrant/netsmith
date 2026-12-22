@@ -204,3 +204,10 @@ The packages added these readings:
     - a provider whose elaboration fails ranks after every static failure;
     - a failure at an independent key below a candidate counts as that candidate's failure.
   - A correction to the design: `buck_open` at 12 V picks `Buck<Zbuck2>`, not `Buck<Zbuck>` as the design expected. Zbuck has an EN pin that `buck_open` never joins, so that provider's elaboration fails, which is right.
+- **The DC sign fix (P8b):**
+  - **Needs your decision: an `if` whose condition is not given takes its `else` arm.** On a board with no environment, `board(Environment).life == Life::End` is not given. Before this reading, every effective capacitance was then not given too, and a bank's sum came out as 0 F. With it, a capacitor is judged as new. The other reading, closer to ADR 0150, would leave everything that reads such a branch not evaluated.
+  - A number cell read as a curve (a `.bias_ratio` of 1) is the same value at every x.
+  - When the rails' shares of one pin's current do not add up, the message is the `04-agree` wording, named after the first pin.
+  - Fixture changes:
+    - BuckTps's output went from ±3 % to ±5 %, because the TPS54202's reference alone is ±2.5 %;
+    - page 07's Probe with `.out` joined joins `.u.sense`, which only the DFN package has, so the SOT row is no longer picked.
