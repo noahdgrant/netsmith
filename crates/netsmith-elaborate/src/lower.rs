@@ -47,7 +47,6 @@ pub(crate) struct Lowered {
 
 /// `e`, a typed expression of the definition `def` written at `env`, with every place
 /// resolved.
-#[allow(dead_code)] // EP5 calls it
 pub(crate) fn expr(
     cx: &mut Cx<'_>,
     oracle: &dyn Oracle,
@@ -93,14 +92,17 @@ pub(crate) fn template(
     (pieces, l.waits)
 }
 
-/// The guard of the statement `s` of `stmts`: the conjunction of the conditions of the arms
-/// it is inside whose branch is not `Taken`, each lowered where its `if` or `match` is
-/// written, or `None` when every one is taken.
+/// The guard of the statement `s` of `stmts` at `env` (`&s.env`, or one [`expand`] gives):
+/// the conjunction of the conditions of the arms it is inside whose branch is not `Taken`,
+/// each lowered where its `if` or `match` is written with its binders bound as `env` binds
+/// them (so `if given(e.sink_current)` in a `for` reads each element), or `None` when every
+/// one is taken.
 pub(crate) fn guard(
     cx: &mut Cx<'_>,
     oracle: &dyn Oracle,
     stmts: &[Placed<'_>],
     s: &Placed<'_>,
+    env: &Env,
 ) -> Option<IExpr> {
     let mut out: Option<IExpr> = None;
     for &(inst, arm) in &s.arms {
@@ -110,7 +112,16 @@ pub(crate) fn guard(
         let Some(branch) = branch_of(stmts, s, inst, arm) else {
             continue;
         };
-        let cond = arm_condition(cx, oracle, branch, arm);
+        let at = Env {
+            blocks: branch.env.blocks.clone(),
+            binders: env
+                .binders
+                .iter()
+                .take(branch.env.binders.len())
+                .cloned()
+                .collect(),
+        };
+        let cond = arm_condition(cx, oracle, branch, &at, arm);
         out = Some(match out {
             None => cond,
             Some(prev) => IExpr::Bin(BinOp::And, Box::new(prev), Box::new(cond)),
@@ -144,10 +155,16 @@ fn extends(inner: &Env, outer: &Env) -> bool {
 }
 
 /// The condition under which `arm` of the branch statement `b` is taken.
-fn arm_condition(cx: &mut Cx<'_>, oracle: &dyn Oracle, b: &Placed<'_>, arm: Arm) -> IExpr {
+fn arm_condition(
+    cx: &mut Cx<'_>,
+    oracle: &dyn Oracle,
+    b: &Placed<'_>,
+    env: &Env,
+    arm: Arm,
+) -> IExpr {
     match b.stmt {
         Stmt::If { cond, .. } => {
-            let c = lower(cx, oracle, &b.env, cond).expr;
+            let c = lower(cx, oracle, env, cond).expr;
             if arm.arm == 0 {
                 c
             } else {
@@ -157,7 +174,7 @@ fn arm_condition(cx: &mut Cx<'_>, oracle: &dyn Oracle, b: &Placed<'_>, arm: Arm)
         Stmt::Match {
             scrutinee, arms, ..
         } => {
-            let s = lower(cx, oracle, &b.env, scrutinee).expr;
+            let s = lower(cx, oracle, env, scrutinee).expr;
             let list = arms
                 .iter()
                 .enumerate()
@@ -371,10 +388,29 @@ impl Lower<'_, '_, '_> {
             .iter()
             .map(|p| match p {
                 TemplatePiece::Text(s) => IPiece::Text(s.clone()),
-                TemplatePiece::Expr(e) => IPiece::Expr(self.expr(env, e)),
+                // An instance in a message (`{e}` of a `for` over `ends`) is named as
+                // `{self}` is.
+                TemplatePiece::Expr(e) => match self.instance(env, e) {
+                    Some(i) => IPiece::SelfPath(self.cx.board.inst(i).path.clone()),
+                    None => IPiece::Expr(self.expr(env, e)),
+                },
                 TemplatePiece::SelfRef => IPiece::SelfPath(self.cx.board.inst(this).path.clone()),
             })
             .collect()
+    }
+
+    /// The instance `e` names, when it is a place that names one.
+    fn instance(&mut self, env: &Env, e: &TExpr) -> Option<InstId> {
+        let TExprKind::Place(p) = &e.kind else {
+            return None;
+        };
+        if self.param(env, p).is_some() {
+            return None;
+        }
+        match places::resolve(self.cx, self.oracle, env, p) {
+            Resolved::Inst(i) | Resolved::Element(i, _) => Some(i),
+            _ => None,
+        }
     }
 
     fn place(&mut self, env: &Env, p: &Place) -> IExpr {
