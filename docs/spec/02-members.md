@@ -107,8 +107,8 @@ module Decoupled {
 4. **A group's block holds for every member.**
 5. **A group's members are identical: one part, from one catalog row** (decided, section 7). A member's own index is for joining and placing it, not for giving it different values. Two members that must differ are two declarations.
 6. **An index must be a whole number below the count.** When the solver chooses the count, an index must be below the lowest count it may choose: in `1..8 x Capacitor`, only `[0]` can be named.
-   - **On the left of a relation, an index is a literal:** `.u.serial[0].tx.pin &= .u.pa9` puts the first offered UART's TX on PA9 (page 07b). An index computed from a value is refused there. On the right, an index is a read (`.output_cap[0].esr_here`).
-   - **A literal index on the left still cannot give one member of a part group a value of its own** (rule 5). What differs between members is where each goes: its joins, and the `.pin` of each line of an offered group.
+   - **On the left of a relation, an index is a number written out,** never one worked out from a value. It is allowed into a group of values, pins or interfaces (`.rails[1].voltage &= 3.3V`) and into the lines of an offered group (`.u.serial[0].tx.pin &= .u.pa9` puts the first UART's TX on PA9, page 07b). On the right, an index is a read (`.output_cap[0].esr_here`).
+   - **An index on the left into a group of parts is refused** (rule 5): its members are one part. What differs between them is where each goes, its joins.
 7. **A group whose count is a member waits for that member,** as a range whose end is a member does (page 01). Until the member has a value, the group has no members and the statements about them are not evaluated.
 8. **A path to the whole group where one member is wanted is an error,** for example `.decoupling.package`. The message names the members, and says the group's block or an aggregate is the way to speak of all of them.
 
@@ -126,7 +126,7 @@ module Decoupled {
 | The whole group where a member is wanted | `.decoupling.package &= "0603"` | `` `.decoupling` is a group of 4, not one member: state it in the group's block, or name one of `[0]` to `[3]` `` |
 | A count that is not a whole number of at least 1 | `0 x Capacitor`, `2.5 x Capacitor` | `a group's count is a whole number of at least 1` |
 | Different values for one member of a group | `.decoupling[3].package &= "0603"` | `` the members of `.decoupling` are one part; declare a member of its own for one that differs `` |
-| A computed index on the left of a relation | `.u.serial[.n].tx.pin &= .u.pa9` | `` an index on the left of a relation is a number, such as `[0]`; `.n` is a value `` |
+| A computed index on the left of a relation | `.rails[.n].voltage &= 3.3V` | `` an index on the left of a relation is a number written out, as in `.rails[0]`; this one is worked out `` |
 
 ## 5. What is not here
 

@@ -65,7 +65,7 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 2. **Every row has a source.** A row without one does not load (the data rule of `data/jlcpcb/README.md`).
 3. **A cell must be of its member's type** and inside every narrowing the part itself states. A part that says `.max_power >= 0W` refuses a row with a negative rating when the file loads. The headers are checked with the source; the rows when the solver loads them, and std's by a test of its own.
 4. **A cell is a narrowing of its member,** so it replaces the member's default (page 04).
-5. **An empty cell means the row does not give that value.** The member's default fills it (`.bias_ratio ?= 1`, for rows that publish no curve). With no default, an `optional` member is not given (page 04). An empty cell for a member that has no default and is not `optional` is an error.
+5. **An empty cell means the row does not give that value.** The member's default fills it, from the part or from a generic it provides (`.bias_ratio ?= 1`, for rows that publish no curve). With no default, an `optional` member is not given (page 04). An empty cell for a member that has no default and is not `optional` is an error.
 6. **A range in a cell is the row's range:** `1kohm +/- 1%` is every value the part may be.
 
 ### 4.2 Files
@@ -105,7 +105,7 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 |---|---|---|
 | A row with no source | `0402WGF1001TCE,...,` | `resistor.csv line 2: every row states its source` |
 | A cell of the wrong type | `10k` in `resistance` | `` resistor.csv line 2, resistance: `10k` has no unit; write `10kohm` `` |
-| An empty cell in a column with no default that is not optional | empty `max_power` | `` resistor.csv line 3: `max_power` is empty, and `.max_power` has no default and is not optional `` |
+| An empty cell in a column with no default that is not optional | empty `max_power` | `` resistor.csv line 3: `max_power` is empty, and `.max_power` is not optional `` |
 | A cell outside the part's own narrowing | `-1W` | `` resistor.csv line 4: max_power -1W is outside what Resistor states (0W..) `` |
 | A part twice | two rows of `UNI-ROYAL 0402WGF1001TCE` | `` UNI-ROYAL 0402WGF1001TCE is in resistor.csv line 2 and catalogs/resistor.csv line 7 `` |
 | A column the header does not list | `tolerance` in the file | `` resistor.csv: `tolerance` is not a column of Resistor's order header `` |

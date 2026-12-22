@@ -137,7 +137,7 @@ board Sensor {
 | A name in braces that is not a member | `"{.volatge}"` | `` `.volatge` is not a member; did you mean `.voltage`? `` |
 | An unclosed brace | `"rated {.temp_max"` | `the message opens { at column 7 and does not close it` |
 | Two checks with one name | `check margin: ...` twice in a part | `` the part already has a check named `margin` (line 12) `` |
-| Two checks with one name from two generics a part provides | `part P provides BuckIc, Thermal`, each with `check margin: ...` | `` P has two checks named `margin`: BuckIc's and Thermal's; a part's checks have one name each `` |
+| Two checks with one name from two generics a part provides | `part P provides G, H`, each with `check margin: ...` | `` the part has two checks named `margin`, from G (line 3) and from H (line 7); an instance has one check of a name `` |
 | Accepting a check that does not exist | `accept .reg.no_dcr "..."` | `` `.reg` (Buck) has no check named `no_dcr`; it has `no_dcr_limit` `` |
 | Accepting an error | `accept .bz.solder_temp "..."` | `` `solder_temp` is an error, which cannot be accepted; change the design `` |
 | An acceptance with no reason | `accept .reg.no_dcr_limit` | `give the reason for accepting it as text` |

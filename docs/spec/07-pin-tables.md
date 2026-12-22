@@ -182,7 +182,7 @@ board Probe {
 |---|---|---|
 | A row for a pin already declared | `.en: Pin` and a row `.en ...` | `` `.en` is declared at line 4; a row declares its pin, so drop the declaration `` |
 | A package in two headers | `pins "SOT-23"` twice | `` "SOT-23" has two tables (lines 10 and 18) `` |
-| A package that no table names | `.package &= "SOIC-8"` in `Ldo9` | `"SOIC-8" has no pin table in Ldo9` |
+| A package that no table names | `.package &= "SOT-89"` in a part `P` whose only table is `"SOT-23"` | `"SOT-89" has no pin table in P` |
 | A pin that differs between packages | `.en input` and `.en bidirectional` | `` `.en` is input in "DFN-8-EP" and bidirectional in "SOT-23-5"; a pin has one kind `` |
 | An unjoined pin that must be joined | `.u.en` joined to nothing | `` `.u.en` (EN, input) is joined to nothing; join it, or mark it unused `` |
 | A joined `no_connect` | `.u.nc ~ .gnd` | `` `.u.nc` is a no-connect pin and must stay open `` |

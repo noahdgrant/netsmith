@@ -69,7 +69,7 @@ The units, and the type of a member that holds each:
 
 `+`, `-`, `*`, `/`, unary `-` and parentheses. `+` and `-` need the same dimension on both sides. `*` and `/` make a new dimension: `.current * .resistance` is a voltage, and `.resistance * .capacitance` is a time.
 
-A message names a dimension by its quantity (`a Voltage and a Current cannot be added`), and a dimension with no name by its unit expression (`V/s`).
+A message names a dimension by its quantity (`a Voltage and a Current cannot be added`, `a Current cannot be subtracted from a Voltage`), and a dimension with no name by its unit expression (`V/s`).
 
 ## 3. An example
 

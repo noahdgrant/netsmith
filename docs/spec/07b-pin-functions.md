@@ -61,13 +61,12 @@ Hardware that only some of the offers can use at once is a `check` (page 09) ove
 .u.spi1.sclk.pin &= .u.pa5      // and put its clock on PA5
 .status: .u.gpio                // a pin of the board, which takes one GPIO from the pool
 .status ~ .led_r.a
-.status on .u.p02               // and put it on P0.02
 .sense: .u.adc                  // an analog input; the tool picks a pin of Analog
 .dbg: .u.serial                 // one of the two identical UARTs
 ```
 
 - **An offer that is one instance is used by joining it:** `.u.uart0 ~ ...`.
-- **A declaration whose type is an offer takes one instance from it:** `.status: .u.gpio`. This is today's pin request, kept. It's the way to use an offer that is a pool (`Pin on App`) or a group (`2 x Uart`). A member that takes a pin is put on one with `on`, as a line of an offer's block is: `.status on .u.p02`, or `.status on .u.p02, .u.p03` for a choice.
+- **A declaration whose type is an offer takes one instance from it:** `.status: .u.gpio`. This is today's pin request, kept. It's the way to use an offer that is a pool (`Pin on App`) or a group (`2 x Uart`). A member that takes a pin is a line, and is put on a pin by narrowing its `.pin`: `.status.pin &= .u.p02`.
 - **Every offered line has a member `.pin`,** whose values are the part's pins the line is offered on. A board narrows it to choose: `.u.spi1.sclk.pin &= .u.pa5`, and a line of a group's member by a literal index, `.u.serial[0].tx.pin &= .u.p01` (page 02). It reads like any narrowing, and `~` keeps meaning a wire between parts.
 
 ## 3. An example
@@ -140,7 +139,7 @@ The tool puts `.twim0`'s two lines, `.flash_cs` and `.battery` on four different
 
 1. **An offer is used when it is joined,** or when a declaration takes an instance of it. An offer nobody uses takes no pin. A join of a `Pin` offer that is a pool (`.reg.control ~ .u.gpio`) takes one instance, as a declaration would.
 2. **Each line of a used offer goes on one pin,** and each pin carries at most one line. A line's `.pin` is a value whose values are the pins it is offered on, and it is narrowed like any value (page 04). A narrowing to a set of pins (`.pin &= {.pa2, .pb6}`) leaves the tool a choice among them. The tool assigns every `.pin` that is left with more than one value.
-3. **A physical pin that the board joins directly, with no line on it,** is the pin as its row says: its kind, with no function. A line, or a member that takes an offer, is never joined to a pin of its own part: it is put on one with `.pin` or `on`.
+3. **A physical pin that the board joins directly, with no line on it,** is the pin as its row says: its kind, with no function. A line, or a member that takes an offer, is never joined to a pin of its own part: it is put on one by narrowing its `.pin`.
 4. **The assignment is found once, and kept.** It is recorded in the source's lock, beside it, with the picks (page 13). A later build keeps it unless a pin is no longer allowed, or the board asks the tool to place the pins again.
 5. **A module exports an offered line or instance by joining it to a port** (`.dbg ~ .mcu.uart0`). A board using the module cannot choose the pins inside it (page 05), so the tool assigns them.
 
@@ -161,7 +160,7 @@ The build writes the pin map for firmware from the lock: each instance taken by 
 | A line with no pin | `offer .spi1: Spi { .sclk on .pa5 }` with no `.miso` | `` the Spi of `.spi1` has a line `.miso` that no pin is offered for `` |
 | A line put on a pin it is not offered on | `.u.spi1.sclk.pin &= .u.p00` | `` `.u.p00` does not offer spi1.sclk; it is offered on `.u.pa5` `` |
 | A line joined to its own part's pin | `.u.spi1.sclk ~ .u.pa5` | `` a line is put on a pin by narrowing its `.pin`: `.u.spi1.sclk.pin &= .u.pa5` `` |
-| A member that takes an offer, joined to its own part's pin | `.status: .u.gpio` and `.status ~ .u.p02` | `` `.status` takes its pin from `.u.gpio`; put it on one with `on`: `.status on .u.p02` `` |
+| A member that takes an offer, joined to its own part's pin | `.status: .u.gpio` and `.status ~ .u.pa0` | `` a line is put on a pin by narrowing its `.pin`: `.status.pin &= .u.pa0` `` |
 | An offer outside a part | `offer .gpio: Pin bidirectional on App` in a module | `only a part offers pins` |
 | Two lines on one pin | `.u.spi1.sclk.pin &= .u.pa5` and `.u.uart0.tx.pin &= .u.pa5` | `` .pa5 carries `.spi1.sclk` (line 12) and `.uart0.tx` (line 14); a pin carries one line `` |
 | More lines than pins | five instances of a pool of four | `` the pool App has 4 pins, and the board takes 5: `.a`, `.b`, ... `` |
@@ -202,4 +201,4 @@ Decided on 2026-12-21:
 Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
 
 - **Only a part offers pins.**
-- **A member that takes an offer is not joined to a pin of its own part;** it is put on one with `on` (`.status on .u.p02`).
+- **A member that takes an offer is not joined to a pin of its own part;** it is put on one by narrowing its `.pin` (`.status.pin &= .u.p02`).
