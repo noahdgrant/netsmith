@@ -9,6 +9,7 @@
 //! - an interface holding a part or a module;
 //! - a generic with a pin table or order codes;
 //! - a support section outside a part;
+//! - a support section that is not at the top of its part's body (review finding 1);
 //! - a system holding what is not a board;
 //! - two processes on one board;
 //! - `provides` naming a part or a module (the row gives an interface's wording only);
@@ -27,6 +28,7 @@ const RULES: &[&str] = &[
     "06-interface-holds-part",
     "06-generic-table",
     "06-support-outside-part",
+    "06-support-not-at-top",
     "06-system-holds",
     "06-two-processes",
     "06-provides-not-generic",
@@ -127,6 +129,21 @@ fn a_part_holds_a_module_neither() {
 #[test]
 fn a_part_holds_parts_in_its_support_section() {
     none("part Resistor {\n    .a: Pin passive\n}\npart Chip {\n    support {\n        .rt: Resistor\n    }\n}\n");
+}
+
+#[test]
+fn a_support_section_is_at_the_top_of_its_part() {
+    let in_if = "part Resistor {\n    .a: Pin passive\n}\npart Chip {\n    .x: Bool\n    if .x {\n        support {\n            .rt: Resistor\n        }\n    }\n}\n";
+    let msg = "a support section is written at the top of its part's body, outside every block, `if` and `match`: move it there".to_string();
+    assert_eq!(one(in_if), (msg.clone(), "06-support-not-at-top"));
+    // Its statements stay where they are written, under their condition.
+    let checked = fragment(in_if);
+    let i = checked.program.defs.iter().position(|d| d.name == "Chip").expect("Chip");
+    let chip = netsmith_semantics::print::def(&checked.program, netsmith_semantics::ids::DefId::new(i));
+    assert!(!chip.contains("(support "), "{chip}");
+    assert!(chip.contains("(if .x ((decl .rt))"), "{chip}");
+    let in_block = "part Resistor {\n    .a: Pin passive\n    .r: Resistance\n}\npart Chip {\n    .r: Resistor {\n        support {\n            .rt: Resistor\n        }\n    }\n}\n";
+    assert!(mine(&fragment(in_block)).contains(&(msg, "06-support-not-at-top")));
 }
 
 #[test]

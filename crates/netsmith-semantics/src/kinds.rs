@@ -38,11 +38,14 @@ pub const GENERIC_TABLE: &str = "06-generic-table";
 pub const SUPPORT_OUTSIDE_PART: &str = "06-support-outside-part";
 /// A system with a member that is not a board (awaiting the owner's wording).
 pub const SYSTEM_HOLDS: &str = "06-system-holds";
+/// A `support` section inside a block, an `if` or a `match` (awaiting the owner's wording).
+pub const SUPPORT_NOT_AT_TOP: &str = "06-support-not-at-top";
 /// Two processes on one board (awaiting the owner's wording).
 pub const TWO_PROCESSES: &str = "06-two-processes";
 
-/// `support { }`: its statements into `Def::support`. Only a part has one.
-pub(crate) fn lower_support(lw: &mut Lower<'_>, stmt: &ast::Support, _out: &mut Vec<Stmt>) {
+/// `support { }` at the top of a definition's body: its statements into `Def::support`. Only
+/// a part has one.
+pub(crate) fn lower_support(lw: &mut Lower<'_>, stmt: &ast::Support) {
     let Some(def) = lw.def else {
         return;
     };
@@ -64,6 +67,18 @@ pub(crate) fn lower_support(lw: &mut Lower<'_>, stmt: &ast::Support, _out: &mut 
         .support
         .get_or_insert_with(Vec::new)
         .extend(stmts);
+}
+
+/// `support { }` anywhere but the top of a body: refused, and its statements lowered where
+/// they are written, so that they keep their block and their conditions.
+pub(crate) fn lower_nested_support(lw: &mut Lower<'_>, stmt: &ast::Support, out: &mut Vec<Stmt>) {
+    let at = At::new(lw.file, keyword(lw.cx, lw.file, stmt.span, "support"));
+    lw.cx.report(Diagnostic::error(
+        SUPPORT_NOT_AT_TOP,
+        at,
+        "a support section is written at the top of its part's body, outside every block, `if` and `match`: move it there",
+    ));
+    body::lower_block(lw, &stmt.body, out);
 }
 
 /// The definition a member of type `ty` is (through a group): `None` for a value, a pin or a

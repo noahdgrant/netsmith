@@ -77,7 +77,12 @@ pub(crate) fn run(asts: &Asts, cx: &mut Cx) {
             misses: None,
         };
         let mut out = Vec::new();
-        lower_block(&mut lw, &definition.body, &mut out);
+        for stmt in &definition.body.stmts {
+            match &stmt.kind {
+                StmtKind::Support(s) => kinds::lower_support(&mut lw, s),
+                _ => lower_stmt(&mut lw, stmt, &mut out),
+            }
+        }
         cx.program.defs[index].body = out;
     }
 }
@@ -89,7 +94,8 @@ pub(crate) fn lower_block(lw: &mut Lower<'_>, block: &Block, out: &mut Vec<Stmt>
     }
 }
 
-/// Hands a statement to its area.
+/// Hands a statement to its area. A `support` section here is not at the top of a body
+/// (`run` lowers those).
 pub(crate) fn lower_stmt(lw: &mut Lower<'_>, stmt: &AstStmt, out: &mut Vec<Stmt>) {
     let doc = stmt.doc.as_ref();
     match &stmt.kind {
@@ -108,7 +114,7 @@ pub(crate) fn lower_stmt(lw: &mut Lower<'_>, stmt: &AstStmt, out: &mut Vec<Stmt>
         StmtKind::Order(o) => order::lower_order(lw, o, out),
         StmtKind::Offer(o) => offers::lower_offer(lw, o, doc, out),
         StmtKind::Dc(d) => dc::lower_dc(lw, d, out),
-        StmtKind::Support(s) => kinds::lower_support(lw, s, out),
+        StmtKind::Support(s) => kinds::lower_nested_support(lw, s, out),
         StmtKind::Expr(e) => expr::lower_expr_stmt(lw, e, out),
         StmtKind::Error => {}
     }
