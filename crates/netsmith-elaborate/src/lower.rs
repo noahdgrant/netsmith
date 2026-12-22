@@ -210,7 +210,7 @@ pub(crate) fn expand(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env) -> Vec<Env
         match set_elements(cx, oracle, &e, &set) {
             Ok(items) => {
                 // In reverse, so that the stack gives them back in order.
-                for item in items.into_iter().rev() {
+                for (item, _) in items.into_iter().rev() {
                     let mut next = e.clone();
                     next.binders[k].1 = item;
                     todo.push(next);
@@ -222,21 +222,22 @@ pub(crate) fn expand(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env) -> Vec<Env
     done
 }
 
-/// The elements of a set: a group's, `{.a, .b}`'s, or a question's answer's instances. An
-/// answer that waits is `Err` with its keys.
+/// The elements of a set: a group's, `{.a, .b}`'s, or a question's answer's instances, each
+/// with how many it stands for in the set (`places::elements`). An answer that waits is
+/// `Err` with its keys.
 fn set_elements(
     cx: &mut Cx<'_>,
     oracle: &dyn Oracle,
     env: &Env,
     set: &TExpr,
-) -> Result<Vec<Resolved>, IExpr> {
+) -> Result<Vec<(Resolved, Mult)>, IExpr> {
     match &set.kind {
         TExprKind::Question(q, args) => match questions::answer(cx, oracle, env, *q, args) {
             Answer::Insts(list) => Ok(list
                 .into_iter()
-                .map(|(i, m)| Resolved::Element(i, m))
+                .map(|(i, m)| (Resolved::Element(i, m.clone()), m))
                 .collect()),
-            Answer::Inst(i) => Ok(vec![Resolved::Element(i, Mult::One)]),
+            Answer::Inst(i) => Ok(vec![(Resolved::Element(i, Mult::ONE), Mult::ONE)]),
             Answer::Absent => Ok(Vec::new()),
             Answer::Pending(keys) => Err(IExpr::Pending(keys)),
             Answer::Unknown => Err(IExpr::Unknown),
@@ -325,27 +326,23 @@ impl Lower<'_, '_, '_> {
                 };
                 let mut terms = Vec::new();
                 let mut tail = None;
-                for item in items {
-                    let mult = match &item {
-                        Resolved::Element(_, m) => *m,
-                        _ => Mult::One,
-                    };
+                for (item, mult) in items {
                     let inner = env.bind(*binder, item);
                     let mut term = self.expr(&inner, body);
                     if let Some(f) = filter {
                         let f = self.expr(&inner, f);
                         term = IExpr::If(b(f), b(term), b(IExpr::Absent));
                     }
-                    match mult {
-                        Mult::Tail { count, lo } if tail.is_none() => {
-                            tail = Some((count, lo, b(term)));
-                        }
-                        Mult::Tail { count, lo } => terms.push(IExpr::Agg {
+                    if mult.is_one() {
+                        terms.push(term);
+                    } else if tail.is_none() {
+                        tail = Some((mult, b(term)));
+                    } else {
+                        terms.push(IExpr::Agg {
                             kind: *kind,
                             terms: Vec::new(),
-                            tail: Some((count, lo, b(term))),
-                        }),
-                        Mult::One => terms.push(term),
+                            tail: Some((mult, b(term))),
+                        });
                     }
                 }
                 IExpr::Agg {

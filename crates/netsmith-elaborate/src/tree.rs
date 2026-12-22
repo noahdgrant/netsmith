@@ -236,7 +236,7 @@ pub(crate) fn arm_state(
 // ---------------------------------------------------------------------------------------------
 
 /// What an instance's subtree inherits from where it is.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 struct Ctx {
     mult: Mult,
     /// Its pins are lines of this offer.
@@ -298,7 +298,7 @@ impl Builder<'_, '_> {
             stands_for: spec.stands_for,
             support: spec.support,
             members: vec![Slotted::NotGiven; n],
-            mult: spec.ctx.mult,
+            mult: spec.ctx.mult.clone(),
         });
         let layout = self
             .cx
@@ -332,7 +332,7 @@ impl Builder<'_, '_> {
             )
             .collect();
         for m in order {
-            let s = self.member(id, m, &layout, spec.ctx);
+            let s = self.member(id, m, &layout, spec.ctx.clone());
             self.cx.board.insts[id.index()].members[m.index()] = s;
         }
         if d.kind == DefKind::Part {
@@ -401,7 +401,7 @@ impl Builder<'_, '_> {
         let program = self.cx.program;
         let (def, args, mult) = {
             let i = self.cx.board.inst(inst);
-            (i.def, i.args.clone(), i.mult)
+            (i.def, i.args.clone(), i.mult.clone())
         };
         let layout = self.cx.layouts.get(program, def, &args, &mut self.cx.work);
         let ctx = Ctx {
@@ -741,6 +741,7 @@ impl Builder<'_, '_> {
                     member: decl.member,
                     lo: explicit,
                     hi,
+                    same_as: None,
                 });
                 CountRef::Var(c)
             }
@@ -757,11 +758,9 @@ impl Builder<'_, '_> {
         }
         let tail = match count_ref {
             CountRef::Var(c) => {
-                let mut ctx = decl.ctx;
-                ctx.mult = Mult::Tail {
-                    count: c,
-                    lo: explicit,
-                };
+                let mut ctx = decl.ctx.clone();
+                // Inside a tail already, it is a tail of each of those members.
+                ctx.mult = decl.ctx.mult.times(c, explicit);
                 let d = Decl {
                     path: decl.path.tail(explicit),
                     key_path: decl.key_path.clone(),
@@ -798,7 +797,7 @@ impl Builder<'_, '_> {
                 ty: b.ty.clone(),
                 optional: false,
                 class: crate::model::ClassId::new(0),
-                mult: decl.ctx.mult,
+                mult: decl.ctx.mult.clone(),
             });
             slots.insert(b.name.as_str(), s);
         }
@@ -823,6 +822,7 @@ impl Builder<'_, '_> {
             pins: vec![id],
             name: NetName::Derived(String::new()),
             boundary: false,
+            mult: decl.ctx.mult.clone(),
         });
         self.cx.board.pins.push(PinNode {
             owner: decl.owner,
@@ -834,7 +834,7 @@ impl Builder<'_, '_> {
             net_name: slots["net"],
             part_pin: slots["pin"],
             elem: decl.elem,
-            mult: decl.ctx.mult,
+            mult: decl.ctx.mult.clone(),
         });
         id
     }
@@ -853,7 +853,7 @@ impl Builder<'_, '_> {
             ty,
             optional,
             class: crate::model::ClassId::new(0),
-            mult: decl.ctx.mult,
+            mult: decl.ctx.mult.clone(),
         })
     }
 
@@ -999,7 +999,7 @@ impl<'p> Statements<'_, 'p> {
                 Stmt::For { binder, set, body } => {
                     match places::elements(program, self.board, &NoFlow, env, set) {
                         Some(items) => {
-                            for item in items {
+                            for (item, _) in items {
                                 self.list(def, section, body, &env.bind(*binder, item), arms);
                             }
                         }
@@ -1103,7 +1103,14 @@ mod tests {
             Resolved::Slot(s) => messages::slot_path(p, b, *s),
             Resolved::Pin(x) => messages::pin_path(p, b, *x),
             Resolved::Inst(i) => messages::inst_path(b, *i),
-            Resolved::Element(i, m) => format!("{} {m:?}", messages::inst_path(b, *i)),
+            Resolved::Element(i, m) => {
+                let factors: Vec<String> = m
+                    .factors
+                    .iter()
+                    .map(|f| format!(" #{} {}", f.count.index(), f.lo))
+                    .collect();
+                format!("{}{}", messages::inst_path(b, *i), factors.concat())
+            }
             other => format!("{other:?}"),
         }
     }
@@ -1237,10 +1244,10 @@ mod tests {
         assert_eq!(
             bound,
             [
-                ".reg.input_cap[0] One",
-                ".reg.input_cap[1..] Tail { count: CountId(0), lo: 1 }",
-                ".reg.output_cap[0] One",
-                ".reg.output_cap[1..] Tail { count: CountId(1), lo: 1 }",
+                ".reg.input_cap[0]",
+                ".reg.input_cap[1..] #0 1",
+                ".reg.output_cap[0]",
+                ".reg.output_cap[1..] #1 1",
             ]
         );
         // A group's block runs at each member: `Zbuck`'s `.cboot` block once, and none of

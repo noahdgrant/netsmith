@@ -4,7 +4,8 @@
 //! - A fixed count `n` has `n` explicit members and no tail.
 //! - A range `lo..hi` has `lo` explicit members, the ones that always exist and may be named
 //!   (02 rule 6), and one tail representative of the members from `lo` on when `hi > lo` or
-//!   `hi` is open. The tail's `Mult::Tail { count, lo }` says there are `n - lo` of them.
+//!   `hi` is open. The tail's factor `(count, lo)` says there are `n - lo` of them, times
+//!   the multiplicity of the instance the group is in (`Mult`).
 //! - A member count waits until the flow gives the member a whole number of at least 1 (02
 //!   rule 7); then it has that many explicit members.
 //!
@@ -55,21 +56,18 @@ pub(crate) fn plan(count: &Count, member: Option<f64>) -> Plan {
     }
 }
 
-/// A group's elements: each explicit member with `Mult::One`, then the tail with its
-/// multiplicity.
+/// A group's elements: each explicit member with `Mult::ONE`, then the tail with its own
+/// factor (the group's, not those of the tails the group is inside).
 pub(crate) fn elements(group: &Group) -> Vec<(Slotted, Mult)> {
     let mut out: Vec<(Slotted, Mult)> = group
         .explicit
         .iter()
-        .map(|s| (s.clone(), Mult::One))
+        .map(|s| (s.clone(), Mult::ONE))
         .collect();
     if let Some((tail, count)) = &group.tail {
         out.push((
             (**tail).clone(),
-            Mult::Tail {
-                count: *count,
-                lo: group.explicit.len() as u32,
-            },
+            Mult::tail(*count, group.explicit.len() as u32),
         ));
     }
     out

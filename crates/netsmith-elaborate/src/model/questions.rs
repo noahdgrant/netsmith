@@ -59,7 +59,9 @@ pub struct ILine {
 pub enum Answer {
     /// A value, or an expression for the solver (`LineOn`, `Voltage`).
     Expr(IExpr),
-    /// A set of instances, each with its multiplicity (`ends`, `parts_on`).
+    /// A set of instances, each with its multiplicity as the asker sees it (`Mult::within`
+    /// the asker's): a part in the same tail member as the asker is one (`ends`,
+    /// `parts_on`).
     Insts(Vec<(InstId, Mult)>),
     /// One instance (`board(T)`, `chain_start(T)`).
     Inst(InstId),

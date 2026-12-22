@@ -248,25 +248,27 @@ pub(crate) fn lookup(
         .unwrap_or(Resolved::Unresolved)
 }
 
-/// The elements of the set `set`, written at `env`: a group's explicit members and its tail
-/// (each with its multiplicity), each place of `{.a, .b}`, one instance alone. `None` for a
-/// question's answer, which [`lookup`] cannot give; an empty list for a set that waits, is
-/// absent or does not resolve.
+/// The elements of the set `set`, written at `env`: a group's explicit members and its tail,
+/// each place of `{.a, .b}`, one instance alone. Each comes with how many members it stands
+/// for in the set: `Mult::ONE`, or for a group's tail the group's own factor (whatever tails
+/// the group is inside, which every element shares). `None` for a question's answer, which
+/// [`lookup`] cannot give; an empty list for a set that waits, is absent or does not resolve.
 pub(crate) fn elements(
     program: &Program,
     board: &Board,
     oracle: &dyn Oracle,
     env: &Env,
     set: &TExpr,
-) -> Option<Vec<Resolved>> {
+) -> Option<Vec<(Resolved, Mult)>> {
     match &set.kind {
         TExprKind::Place(p) => Some(match lookup(program, board, oracle, env, p) {
             Resolved::Group(g) => groups::elements(&g)
-                .iter()
-                .filter_map(|(s, m)| Resolved::element(s, *m))
+                .into_iter()
+                .filter_map(|(s, m)| Some((Resolved::element(&s, m.clone())?, m)))
                 .collect(),
-            Resolved::Inst(i) => vec![Resolved::Element(i, Mult::One)],
-            r @ (Resolved::Element(..) | Resolved::Pin(_) | Resolved::Slot(_)) => vec![r],
+            Resolved::Inst(i) => vec![(Resolved::Element(i, Mult::ONE), Mult::ONE)],
+            Resolved::Element(i, m) => vec![(Resolved::Element(i, m.clone()), m)],
+            r @ (Resolved::Pin(_) | Resolved::Slot(_)) => vec![(r, Mult::ONE)],
             _ => Vec::new(),
         }),
         TExprKind::Set(items) => {

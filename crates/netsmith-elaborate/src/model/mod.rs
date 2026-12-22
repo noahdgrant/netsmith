@@ -258,7 +258,8 @@ pub struct Inst {
     pub support: bool,
     /// What each member of `def` is in this instance, by `MemberId`.
     pub members: Vec<Slotted>,
-    /// One, or a group's tail; every instance, pin and slot inside a tail has its tail's.
+    /// How many instances it stands for: the product of the tails it is inside ([`Mult`]).
+    /// Every pin, slot and instance inside it has at least its factors.
     pub mult: Mult,
 }
 
@@ -341,16 +342,88 @@ pub enum CountRef {
     Member(SlotId),
 }
 
-/// How many of a thing there are.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Mult {
-    #[default]
-    One,
-    /// A group's tail: `n - lo` of them, where `n` is the count variable's value.
-    Tail { count: CountId, lo: u32 },
+/// How many of a thing there are: the product, over every group tail it is inside, of the
+/// members that tail stands for. Each factor is `n - lo`, where `n` is the value of the
+/// factor's count variable; the factors run from the outermost tail in.
+///
+/// One (no factor) is a thing outside every tail. `.stages[1..]` of `.stages: 1..4 x Stage`
+/// is `[(#0, 1)]`, `n0 - 1` instances; `.stages[1..].caps[1..]`, where `Stage` has
+/// `.caps: 1..3 x Capacitor`, is `[(#0, 1), (#1, 1)]`, `(n0 - 1) * (n1 - 1)` instances. A
+/// pin, a slot, a DC element or a net inside such an instance has the same product.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Mult {
+    /// The tails it is inside, the outermost first. Empty: one.
+    pub factors: Vec<Factor>,
+}
+
+/// One factor of a [`Mult`]: a group's tail, the members from `lo` on, `n - lo` of them where
+/// `n` is the count variable's value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Factor {
+    pub count: CountId,
+    pub lo: u32,
+}
+
+impl Mult {
+    /// One thing: outside every tail.
+    pub const ONE: Mult = Mult {
+        factors: Vec::new(),
+    };
+
+    /// The members of one tail, inside no other.
+    pub fn tail(count: CountId, lo: u32) -> Mult {
+        Mult {
+            factors: vec![Factor { count, lo }],
+        }
+    }
+
+    /// Whether it is one thing, outside every tail.
+    pub fn is_one(&self) -> bool {
+        self.factors.is_empty()
+    }
+
+    /// This multiplicity times one more tail, inside the others.
+    pub fn times(&self, count: CountId, lo: u32) -> Mult {
+        let mut factors = self.factors.clone();
+        factors.push(Factor { count, lo });
+        Mult { factors }
+    }
+
+    /// This multiplicity as seen from inside `outer`: the factors left once those it shares
+    /// with `outer` from the outermost in are taken off. A thing at `[(#0, 1), (#1, 1)]` seen
+    /// from `[(#0, 1)]` (another instance of the same tail member) is `[(#1, 1)]`.
+    pub fn within(&self, outer: &Mult) -> Mult {
+        let shared = self
+            .factors
+            .iter()
+            .zip(&outer.factors)
+            .take_while(|(a, b)| a == b)
+            .count();
+        Mult {
+            factors: self.factors[shared..].to_vec(),
+        }
+    }
+
+    /// The factors two multiplicities share from the outermost in: what a net of pins of both
+    /// stands for.
+    pub fn shared(&self, other: &Mult) -> Mult {
+        let shared = self
+            .factors
+            .iter()
+            .zip(&other.factors)
+            .take_while(|(a, b)| a == b)
+            .count();
+        Mult {
+            factors: self.factors[..shared].to_vec(),
+        }
+    }
 }
 
 /// The count of a group whose count is a range: `lo..hi`, `hi` open when `None`.
+///
+/// A group inside a tail has one count variable for every member the tail stands for: a
+/// group's members are identical, one part from one row (02 rule 5), so `.stages[1..].caps`
+/// is one count however many stages there are, and `owner` is the tail's representative.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CountVar {
     /// The instance the group is a member of, and the member.
@@ -358,6 +431,10 @@ pub struct CountVar {
     pub member: MemberId,
     pub lo: u32,
     pub hi: Option<u32>,
+    /// A join pairs this group's members with another's `[i]` to `[i]` (05 4.3.3), so their
+    /// counts are one: the lowest-numbered count of the groups so joined, which the solver
+    /// gives this one's value. `None` when no join ties it (it is its own).
+    pub same_as: Option<CountId>,
 }
 
 /// A statement `if` or `match` of a definition, at one instance.

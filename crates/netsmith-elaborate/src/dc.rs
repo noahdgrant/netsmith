@@ -8,7 +8,8 @@
 //!   its interface declares them (checker open question 4); a value is `Value`; an optional
 //!   member the instance does not have (`Zbuck2`'s `.en`) is `Absent`. An optional operand
 //!   the statement does not write is left out of `operands`.
-//! - A tail's element has the tail's multiplicity: the solver scales its terms by `n - lo`.
+//! - A tail's element has the tail's multiplicity: the solver scales its terms by the
+//!   product of `n - lo` over the tails it is inside (`Mult`).
 //!
 //! The equations an element writes are the solver's (design 1.5, item 4).
 //!
@@ -50,7 +51,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
             };
             operands.insert(*name, op);
         }
-        let mult = cx.board.inst(inst).mult;
+        let mult = cx.board.inst(inst).mult.clone();
         cx.board.dc.push(IDc {
             inst,
             element: stmt.element,

@@ -101,7 +101,7 @@ pub fn answer(program: &Program, b: &Board, a: &Answer) -> String {
         Answer::Insts(list) => {
             let items: Vec<String> = list
                 .iter()
-                .map(|(i, m)| format!("{}{}", inst_path(b, *i), p.mult(*m)))
+                .map(|(i, m)| format!("{}{}", inst_path(b, *i), p.mult(m)))
                 .collect();
             format!("(insts {})", items.join(" "))
         }
@@ -155,10 +155,11 @@ impl Printer<'_> {
         display::ty(self.program, ty)
     }
 
-    fn mult(&self, m: Mult) -> String {
-        match m {
-            Mult::One => String::new(),
-            Mult::Tail { count, lo } => format!(" (tail #{} {lo})", count.index()),
+    fn mult(&self, m: &Mult) -> String {
+        if m.is_one() {
+            String::new()
+        } else {
+            format!(" (tail {})", factors(m))
         }
     }
 
@@ -188,7 +189,7 @@ impl Printer<'_> {
             if inst.support {
                 s.push_str(" support");
             }
-            s.push_str(&self.mult(inst.mult));
+            s.push_str(&self.mult(&inst.mult));
             for (m, slotted) in inst.members.iter().enumerate() {
                 let name = &self
                     .program
@@ -246,7 +247,7 @@ impl Printer<'_> {
             let s = format!(
                 "(pin {path} {source} (net {}){})",
                 pin.net.index(),
-                self.mult(pin.mult)
+                self.mult(&pin.mult)
             );
             self.line(s);
         }
@@ -259,7 +260,8 @@ impl Printer<'_> {
             let pins: Vec<String> = net.pins.iter().map(|p| self.pin(*p)).collect();
             let boundary = if net.boundary { " boundary" } else { "" };
             self.line(format!(
-                "(net {i} {name:?} {how}{boundary} {})",
+                "(net {i} {name:?} {how}{boundary}{} {})",
+                self.mult(&net.mult),
                 pins.join(" ")
             ));
         }
@@ -270,7 +272,7 @@ impl Printer<'_> {
                 self.slot(crate::model::SlotId::new(i)),
                 self.ty(&slot.ty),
                 slot.class.index(),
-                self.mult(slot.mult)
+                self.mult(&slot.mult)
             );
             self.line(s);
         }
@@ -392,7 +394,7 @@ impl Printer<'_> {
                 };
                 let _ = write!(s, " ({name} {v})");
             }
-            s.push_str(&self.mult(d.mult));
+            s.push_str(&self.mult(&d.mult));
             s.push(')');
             self.line(s);
         }
@@ -547,8 +549,8 @@ impl Printer<'_> {
             }
             IExpr::Agg { kind, terms, tail } => {
                 let mut s = format!("({} ({})", agg(*kind), list(terms));
-                if let Some((count, lo, body)) = tail {
-                    let _ = write!(s, " (tail #{} {lo} {})", count.index(), self.expr(body));
+                if let Some((mult, body)) = tail {
+                    let _ = write!(s, " (tail {} {})", factors(mult), self.expr(body));
                 }
                 s.push(')');
                 s
@@ -562,6 +564,16 @@ impl Printer<'_> {
             IExpr::Unknown => "unknown".to_string(),
         }
     }
+}
+
+/// A multiplicity's factors, the outermost first: `#0 1 #2 1`.
+fn factors(m: &Mult) -> String {
+    let list: Vec<String> = m
+        .factors
+        .iter()
+        .map(|f| format!("#{} {}", f.count.index(), f.lo))
+        .collect();
+    list.join(" ")
 }
 
 fn math(f: MathFn) -> &'static str {

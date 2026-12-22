@@ -53,6 +53,10 @@ pub struct Net {
     /// It carries a pin of a bundle the board declares itself: where current enters the board
     /// (open question 14).
     pub boundary: bool,
+    /// How many nets it stands for: the tails all its pins are inside ([`Mult::shared`] of
+    /// their multiplicities). A net whose pins are all inside `.stages[1..]` is one net per
+    /// stage of the tail, `n - lo` of them; one with a pin outside every tail is one.
+    pub mult: Mult,
 }
 
 /// A net's name (05 4.5).

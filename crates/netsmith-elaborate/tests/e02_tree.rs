@@ -472,3 +472,60 @@ fn a_row_of_a_group_that_waited_gives_its_pin() {
     assert_eq!(pin(".slot.mating.contacts[3]"), "(pin .slot.mating.contacts[3] row 0:3 (net 3))");
     assert!(pin(".slot.power.pos").contains(" alias .slot.mating.contacts[0] "), "{}", pin(".slot.power.pos"));
 }
+
+/// A stage of capacitors, grouped on the board: a tail inside a tail (findings 3, 12, 16).
+const STAGES: &str = "\
+import proof::sources::Rail
+import proof::passive::Capacitor
+
+module Stage {
+    .v: Rail
+    .caps: 1..3 x Capacitor
+    .v.pos ~> .caps ~> .v.neg
+}
+
+board B {
+    .stages: 1..4 x Stage
+}
+";
+
+#[test]
+fn a_tail_inside_a_tail_is_the_product_of_both() {
+    let (checked, done) = crate::common::board_with(STAGES, "B", &Choices::none());
+    assert!(done.diagnostics.is_empty(), "{:?}", done.diagnostics);
+    // `.stages[1..].caps[1..]` stands for `(n0 - 1) * (n2 - 1)` capacitors: both factors.
+    assert_eq!(
+        lines(&checked, &done, "(inst .stages[1..].caps"),
+        [
+            "(inst .stages[1..].caps[0] Capacitor part (tail #0 1))",
+            "(inst .stages[1..].caps[1..] Capacitor part (tail #0 1 #2 1))",
+        ]
+    );
+    assert_eq!(
+        lines(&checked, &done, "(pin .stages[1..].caps[1..]"),
+        [
+            "(pin .stages[1..].caps[1..].a row 0:0 (tail #0 1 #2 1))",
+            "(pin .stages[1..].caps[1..].b row 0:1 (tail #0 1 #2 1))",
+        ]
+    );
+    // One count of the inner group stands for every stage of the tail (02 rule 5).
+    assert_eq!(
+        lines(&checked, &done, "(count"),
+        [
+            "(count .stages 1..4)",
+            "(count .stages[0].caps 1..3)",
+            "(count .stages[1..].caps 1..3)",
+        ]
+    );
+    // A net all of whose pins are in the tail stands for one net per stage of it; one with a
+    // pin outside every tail is one.
+    assert_eq!(
+        lines(&checked, &done, "(net "),
+        [
+            "(net 0 \"net-stages[0].caps[0].a\" derived .stages[0].v.pos .stages[0].caps[0].a .stages[0].caps[1..].a)",
+            "(net 1 \"GND\" default .stages[0].v.neg .stages[0].caps[0].b .stages[0].caps[1..].b)",
+            "(net 2 \"net-stages[1..].caps[0].a\" derived (tail #0 1) .stages[1..].v.pos .stages[1..].caps[0].a .stages[1..].caps[1..].a)",
+            "(net 3 \"GND\" default (tail #0 1) .stages[1..].v.neg .stages[1..].caps[0].b .stages[1..].caps[1..].b)",
+        ]
+    );
+}

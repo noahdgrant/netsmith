@@ -72,9 +72,12 @@ fn a_sum_over_a_group_has_a_term_per_member_and_the_tail() {
     };
     assert_eq!(*kind, AggKind::Sum);
     assert_eq!(terms.len(), 1);
-    let (count, lo, body) = tail.as_ref().expect("a tail");
-    assert_eq!(*lo, 1);
-    assert_eq!(done.board.counts[count.index()].lo, 1);
+    let (mult, body) = tail.as_ref().expect("a tail");
+    let [factor] = mult.factors.as_slice() else {
+        panic!("{mult:?}")
+    };
+    assert_eq!(factor.lo, 1);
+    assert_eq!(done.board.counts[factor.count.index()].lo, 1);
     assert_eq!(
         show(&checked, &done, body),
         ".reg.output_cap[1..].effective_capacitance"
@@ -432,4 +435,56 @@ board F {
     );
     let r = written(&done, ".u == low(Dielectric::X5R)");
     assert_eq!(show(&checked, &done, &r[0].right), "218.15");
+}
+
+#[test]
+fn an_aggregate_over_a_group_of_values_or_pins_keeps_its_tail() {
+    let src = "\
+import proof::sources::Rail
+import proof::passive::Capacitor
+
+module Stage {
+    .v: Rail
+    .caps: 1..3 x Capacitor
+    .v.pos ~> .caps ~> .v.neg
+}
+
+board T {
+    .v: 1..4 x Voltage
+    .p: 1..4 x Pin
+    .w: 2..4 x Voltage
+    .stages: 1..4 x Stage
+    .total: Voltage
+    .total == sum(x in .v: x)
+    .n: Number
+    .n == count(x in .p: true)
+    .m: Voltage
+    .m == min(x in .v: x)
+    .k: Number
+    .k == count(.w)
+    .c: Capacitance
+    .c == sum(s in .stages: sum(c in s.caps: c.capacitance))
+}
+";
+    let checked = with(src);
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let done = statements(&checked, "src::t", "T", &NoFlow);
+    let right = |text: &str| {
+        let r = written(&done, text);
+        assert_eq!(r.len(), 1, "{text}");
+        show(&checked, &done, &r[0].right)
+    };
+    assert_eq!(right(".total == sum(x in .v: x)"), "(sum (.v[0]) (tail #0 1 .v[1..]))");
+    assert_eq!(right(".n == count(x in .p: true)"), "(count (true) (tail #1 1 true))");
+    assert_eq!(right(".m == min(x in .v: x)"), "(min (.v[0]) (tail #0 1 .v[1..]))");
+    assert_eq!(
+        right(".k == count(.w)"),
+        "(count (true true) (tail #2 2 true))"
+    );
+    // A tail inside a tail: the inner sum is of one stage, its tail the inner group's own.
+    assert_eq!(
+        right(".c == sum(s in .stages: sum(c in s.caps: c.capacitance))"),
+        "(sum ((sum (.stages[0].caps[0].capacitance) (tail #4 1 .stages[0].caps[1..].capacitance))) \
+         (tail #3 1 (sum (.stages[1..].caps[0].capacitance) (tail #5 1 .stages[1..].caps[1..].capacitance))))"
+    );
 }

@@ -206,6 +206,12 @@ fn open_generic(board: &Board, inst: InstId) -> Option<InstId> {
 }
 
 /// Sorted by instance, each once.
+/// How many instances `inst` stands for, as `asker` sees it: the tails of `inst` that are
+/// not the asker's own.
+fn seen_from(board: &Board, inst: InstId, asker: InstId) -> Mult {
+    board.inst(inst).mult.within(&board.inst(asker).mult)
+}
+
 fn insts(mut found: Vec<(InstId, Mult)>) -> Answer {
     found.sort_by_key(|(i, _)| *i);
     found.dedup_by_key(|(i, _)| *i);
@@ -272,7 +278,7 @@ fn parts_on(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, args: &[QArg]) -> G
         }
         let inst = board.inst(part);
         if is_a(program, inst.def, t) {
-            found.push((part, inst.mult));
+            found.push((part, seen_from(board, part, asker)));
         } else if inst.kind == InstKind::Contract
             && may_be(program, inst.def, t)
             && let Some(key) = places::contract_key(program, board, part)
@@ -334,7 +340,7 @@ fn ends(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, args: &[QArg]) -> Got<A
             }
             continue;
         }
-        found.push((i, board.inst(i).mult));
+        found.push((i, seen_from(board, i, env.owner())));
     }
     if !keys.is_empty() {
         return Err(Answer::Pending(keys));
@@ -397,8 +403,7 @@ fn pair(a: &Resolved, b: &Resolved, out: &mut Vec<(InstId, InstId)>) {
                 _ => None,
             };
             let (ge, he) = (groups::elements(g), groups::elements(h));
-            let explicit =
-                |e: &[(Slotted, Mult)]| e.iter().filter(|(_, m)| *m == Mult::One).count();
+            let explicit = |e: &[(Slotted, Mult)]| e.iter().filter(|(_, m)| m.is_one()).count();
             for k in 0..explicit(&ge).min(explicit(&he)) {
                 if let (Some(x), Some(y)) = (inst(&ge[k].0), inst(&he[k].0)) {
                     out.push((x, y));
@@ -502,7 +507,7 @@ fn upstream(cx: &mut Cx<'_>, env: &Env, args: &[QArg]) -> Got<Answer> {
         };
         for &i in parts {
             if is_a(program, board.inst(i).def, t) {
-                found.push((i, board.inst(i).mult));
+                found.push((i, seen_from(board, i, env.owner())));
             }
         }
     }

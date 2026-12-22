@@ -32,7 +32,7 @@ fn bucks_elements_are_its_ic_its_resistors_and_its_capacitors() {
         .board
         .dc
         .iter()
-        .map(|d| (done.board.inst(d.inst).path.dotted(), d.element, d.mult))
+        .map(|d| (done.board.inst(d.inst).path.dotted(), d.element, d.mult.clone()))
         .collect();
     let count = |e: DcElement| elements.iter().filter(|x| x.1 == e).count();
     assert_eq!(count(DcElement::SwitchingRegulator), 1);
@@ -48,7 +48,7 @@ fn bucks_elements_are_its_ic_its_resistors_and_its_capacitors() {
     let open: Vec<(&str, bool)> = elements
         .iter()
         .filter(|x| x.1 == DcElement::Open)
-        .map(|x| (x.0.as_str(), matches!(x.2, Mult::Tail { lo: 1, .. })))
+        .map(|x| (x.0.as_str(), matches!(x.2.factors.as_slice(), [f] if f.lo == 1)))
         .collect();
     assert_eq!(
         open,

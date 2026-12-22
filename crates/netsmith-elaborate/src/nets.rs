@@ -245,8 +245,7 @@ pub(crate) fn pair(
         ) => insts(program, board, *x, *y, out, short),
         (Resolved::Group(g), Resolved::Group(h)) => {
             let (ge, he) = (groups::elements(g), groups::elements(h));
-            let explicit =
-                |e: &[(Slotted, Mult)]| e.iter().filter(|(_, m)| *m == Mult::One).count();
+            let explicit = |e: &[(Slotted, Mult)]| e.iter().filter(|(_, m)| m.is_one()).count();
             let (gn, hn) = (explicit(&ge), explicit(&he));
             if gn != hn && g.tail.is_none() && h.tail.is_none() && gn > 0 && hn > 0 {
                 short.push(counts(program, board, &ge, gn, &he, hn));
@@ -351,10 +350,13 @@ fn make(board: &mut Board, uf: &mut UnionFind) {
                 pins: Vec::new(),
                 name: NetName::Derived(String::new()),
                 boundary: false,
+                mult: board.pins[p].mult.clone(),
             });
             NetId::new(nets.len() - 1)
         });
-        nets[net.index()].pins.push(pin);
+        let n = &mut nets[net.index()];
+        n.pins.push(pin);
+        n.mult = n.mult.shared(&board.pins[p].mult);
         board.pins[p].net = net;
     }
     board.nets = nets;
@@ -499,11 +501,13 @@ fn net_slot(program: &Program, board: &Board, slot: SlotId) -> Option<PinId> {
 }
 
 /// `net-` and the path of the net's first part pin, in the board's depth-first order of
-/// declaration, with no tail and no port (open question 6); failing one, its first pin of an
+/// declaration, with no tail (beyond the net's own) and no port (open question 6); failing one, its first pin of an
 /// open generic, of a line, or any pin outside a tail, in that order.
 fn derived(program: &Program, board: &Board, net: NetId) -> String {
     let pins = &board.net(net).pins;
-    let one = |p: &PinId| board.pin(*p).mult == Mult::One;
+    // No tail beyond the net's own: a net all inside `.stages[1..]` is named by a pin of
+    // that stage, not of a tail inside it.
+    let one = |p: &PinId| board.pin(*p).mult == board.net(net).mult;
     let first = |ok: &dyn Fn(&PinSource) -> bool| {
         pins.iter()
             .copied()

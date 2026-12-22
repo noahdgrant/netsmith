@@ -64,16 +64,19 @@ pub enum IExpr {
     CurveRead(Box<IExpr>, Box<IExpr>),
     If(Box<IExpr>, Box<IExpr>, Box<IExpr>),
     Match(Box<IExpr>, Vec<(Vec<VariantId>, IExpr)>),
-    /// An aggregate over a set: a term per explicit element, and the tail's term with its
-    /// count and `lo` (10 4.2): `sum` adds the tail's term `n - lo` times, `count` counts it
-    /// `n - lo` times, and `min`, `max`, `any` and `all` take it only when `n > lo`. A `where`
-    /// wraps a term in `If(filter, term, Absent)`, and an `Absent` term is left out. A set with
-    /// two tails (`{.a, .b}` of two groups) has the second as a term, an `Agg` of its own.
-    /// With no term and no tail it is the empty set's (10 4.2.5).
+    /// An aggregate over a set (10 4.2): a term per element that is one, and the term of an
+    /// element that stands for several with how many, as the set's owner sees it (its
+    /// [`Mult`] seen from the instance the set is of, or from the asker of a question): a
+    /// group's tail is one factor, and a part `parts_on` finds inside two tails is two. Where
+    /// `m` is the product of `n - lo` over its factors, `sum` adds the tail's term `m` times,
+    /// `count` counts it `m` times, and `min`, `max`, `any` and `all` take it only when
+    /// `m > 0`. A `where` wraps a term in `If(filter, term, Absent)`, and an `Absent` term is
+    /// left out. A set with two such elements (`{.a, .b}` of two groups) has the second as a
+    /// term, an `Agg` of its own. With no term and no tail it is the empty set's (10 4.2.5).
     Agg {
         kind: AggKind,
         terms: Vec<IExpr>,
-        tail: Option<(CountId, u32, Box<IExpr>)>,
+        tail: Option<(Mult, Box<IExpr>)>,
     },
     /// `voltage(.a, .b)`: a node of the DC analysis over two nets.
     Voltage(NetId, NetId),
