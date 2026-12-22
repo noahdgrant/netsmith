@@ -2,6 +2,32 @@
 
 The checker (`crates/netsmith-semantics`, design in `checker-design.md`) was built package by package. Where the spec was silent, each package took the recommended answer of the design's section 6, or a reading of its own. This page lists those answers so they can be confirmed or changed. Each is one change in the checker if you choose otherwise.
 
+
+## Decided by the owner, 2026-12-22
+
+These answers replace the readings below where they differ. Each still has to be made in the spec and the code.
+
+- **An `if` whose condition has no value** leaves everything that reads its branch not evaluated. Not evaluated is not a severity. std reports a board with no environment once, as a note (`check given(board(Environment)) else note ...`). This replaces the solver's reading that such an `if` takes its `else` arm.
+- **A bound is judged at each point, on `a - b`,** so an atom read on both sides cancels and `.x <= .x + 1V` holds. Page 04 4.3.1 changes.
+- **A member's default fills an empty catalog cell.** An empty cell for a member that has no default and is not `optional` is an error. Page 08 4.1.4 changes.
+- **Units that cannot be added are named by their quantities everywhere:** `a Capacitance and a Voltage cannot be added`. Page 01 changes.
+- **An `on:` that may be either is two states.** DC takes the union of on and off, and checks are judged over both.
+- **A ranged absolute limit is judged at its strict end.**
+- **Page 07's `Probe` is fixed:** it gains `.out: Rail` and `.u.vout ~ .out`.
+- **A part with no order codes may state `.package` itself,** naming one of its pin tables' packages. Page 07 4.2.2 adds the rule.
+- **Only a part offers pins:** an offer in a module is its own error, `only a part offers pins`. Page 07b adds the row.
+- **A member that takes an offer may not be joined to a pin of its own part.** That is `07b-line-joined`; the way to choose its pin is `.status on .u.pa0`.
+- **A literal index on the left of a relation is allowed** (`.u.serial[0].tx.pin &= .u.pa9`). A computed index is still refused. This reverses Q9 below.
+- **`Environment` stays in std.** The elaborator's message for two environments on one board is enough.
+- **A provider's pin row with no limit inherits the generic's limit.** A row that states a limit must meet or tighten it.
+- **A system may join two whole boards** when every pair the join makes is a port pair. A port with no partner is an error.
+- **Providers are ranked** by the lock first, then the project's preferred list, then the program's order.
+- **Two checks with one name in a part,** from two generics it provides, are an error on the part.
+- **Two unjoined nets with one name on a board** are an error: `two nets are named GND: .a.neg's and .b.neg's; join them or rename one`.
+- **The messages the spec gives no text for** are to be collected on one page, each with its rule and an example input, for the owner to mark. The rest then go into the spec's rules tables.
+- **Every other reading on this page is accepted.** Each becomes a rule in its spec page.
+- **ADR 0150 is accepted.**
+
 ## The design's 23 questions
 
 Each was answered as `checker-design.md` section 6 recommends. These are the ones that shape the language most:
