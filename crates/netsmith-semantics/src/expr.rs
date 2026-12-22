@@ -322,6 +322,21 @@ fn type_as_value(lw: &mut Lower<'_>, name: &Ident, expected: Option<&Ty>) {
         );
         return;
     }
+    // A name that is no type at all is not "a type": say it is unknown, or not imported.
+    let param = lw.def.is_some_and(|d| {
+        lw.cx
+            .program
+            .def(d)
+            .params
+            .iter()
+            .any(|p| p.name == name.name)
+    });
+    if !param
+        && !crate::imports::is_builtin_type(&name.name)
+        && crate::imports::resolve_name(lw.cx, lw.file, name).is_none()
+    {
+        return;
+    }
     report(
         lw,
         TYPE_AS_VALUE,

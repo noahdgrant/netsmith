@@ -330,3 +330,26 @@ fn its_rules_are_quiet_on_the_proof() {
         .collect();
     assert!(mine.is_empty(), "{}", checked.render());
 }
+
+#[test]
+fn a_type_where_a_value_belongs() {
+    let src = module(".n: Number", ".n == count(Dielectric)");
+    assert_eq!(
+        one(&src),
+        (
+            "`Dielectric` is a type, not a value".to_string(),
+            "11-type-as-value"
+        )
+    );
+}
+
+/// A name that is no type is not called one: it is unknown (found by the spec's examples,
+/// page 10's `count(S)`).
+#[test]
+fn a_name_that_is_no_type_where_a_value_belongs() {
+    let src = module(".n: Number", ".n == count(Unknown)");
+    assert_eq!(
+        one(&src),
+        ("there is no type `Unknown`".to_string(), "13-unknown-type")
+    );
+}
