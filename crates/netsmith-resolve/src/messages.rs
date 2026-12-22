@@ -86,6 +86,12 @@ pub fn expr(program: &Program, board: &Board, e: &IExpr) -> String {
     Printer { program, board }.expr(e, None, Prec::Fallback)
 }
 
+/// As [`expr`], with a constant that `e` is, or is added to, in the unit of `q`: one side of a
+/// relation, whose other side says the unit (`.p <= 30mW`).
+pub fn expr_as(program: &Program, board: &Board, e: &IExpr, q: Option<QTy>) -> String {
+    Printer { program, board }.expr(e, q, Prec::Fallback)
+}
+
 /// Page 11's levels, from the loosest (the parser's `Prec`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Prec {
