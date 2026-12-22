@@ -110,3 +110,24 @@ fn its_rules_are_quiet_on_the_proof() {
     let checked = check_proof();
     assert!(mine(&checked).is_empty(), "{}", checked.render());
 }
+
+#[test]
+fn a_pin_row_and_a_pool_are_in_their_case() {
+    // Review 2, finding 8: a row declares its pin (07 4.1.1), and a pool is UpperCamelCase
+    // (07b 2). A pool is named once, at its first row.
+    assert_eq!(
+        messages(
+            "part Q {\n    pins {\n        .PinA bidirectional \"A\" \"1\" in my_pool\n        .pin_b bidirectional \"B\" \"2\" in my_pool\n    }\n    offer .g: Pin input on my_pool\n}\n"
+        ),
+        [
+            "a member name is lower_snake_case: `.pin_a`",
+            "a pool name is UpperCamelCase: `MyPool`",
+        ]
+    );
+    assert_eq!(
+        messages(
+            "interface Rail {\n    .pos: Pin power\n}\npart Q {\n    .vdd: Rail\n    pins {\n        .vdd.pos power \"V\" \"1\" in App\n    }\n    offer .g: Pin input on App\n}\n"
+        ),
+        Vec::<String>::new()
+    );
+}

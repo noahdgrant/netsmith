@@ -18,6 +18,9 @@
 //!   one), a column that is not a value or is named twice, no `.mpn` column, a row with the
 //!   wrong number of cells, a cell that is not a constant.
 //!
+//! - absolute limits: one that is not a voltage, one with no `from`, a `from` that names
+//!   what is not a pin (07 2).
+//!
 //! The DC elements and their operands are open question 3's table; a rail operand is an
 //! interface with exactly two pins (open question 4); an optional member may be given to any
 //! operand (open question 6).
@@ -55,6 +58,10 @@ const RULES: &[&str] = &[
     "07-order-no-mpn",
     "07-order-cells",
     "07-order-not-constant",
+    "07-limit-voltage",
+    "07-limit-from",
+    "07-from-not-pin",
+    "03-bare-variant",
 ];
 
 /// The diagnostics of this package's rules: message and rule.
@@ -574,10 +581,20 @@ fn a_diode_s_and_a_regulator_s_equations() {
 
 #[test]
 fn a_dc_element_and_its_operands() {
-    one_of(
-        &resistor("dc resistr(from: .a, to: .b, resistance: .resistance)"),
-        "07-dc-element",
-        "there is no DC element `resistr`; the elements are resistor, diode, nmos, pmos, linear_regulator, switching_regulator, load_switch, source and open; did you mean resistor?",
+    // The parser knows the elements, and says so once (review 2, finding 21).
+    let checked = fragment(&resistor(
+        "dc resistr(from: .a, to: .b, resistance: .resistance)",
+    ));
+    assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+    let syntax: Vec<&str> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.rule == "syntax")
+        .map(|d| d.message.as_str())
+        .collect();
+    assert_eq!(
+        syntax,
+        ["`resistr` is not a DC element; the elements are resistor, diode, nmos, pmos, linear_regulator, switching_regulator, source, load_switch and open"]
     );
     one_of(
         &resistor("dc resistor(from: .a, to: .b, resistence: .resistance)"),
@@ -909,4 +926,71 @@ fn pools_collect_their_pins() {
 fn its_rules_are_quiet_on_the_proof() {
     let checked = check_proof();
     assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review 2
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn an_absolute_limit_is_a_voltage_against_a_pin() {
+    // Finding 6 (07 2: "the absolute limits of the pin's voltage, against the pin `from`
+    // names. Every limit names one.").
+    let checked = fragment(
+        "part Q {\n    .x: Voltage\n    pins {\n        .a power \"A\" \"1\" abs_max 6V\n        .b power \"B\" \"2\" abs_max 6mA from .a\n        .c power \"C\" \"3\" abs_max 6V from .x\n        .d power \"D\" \"4\" abs_max \"6\" from .a\n    }\n}\n",
+    );
+    assert_eq!(
+        mine(&checked),
+        [
+            (
+                "an absolute limit is against a pin: write `from .pin` after `abs_max 6V`".into(),
+                "07-limit-from"
+            ),
+            (
+                "an absolute limit is a voltage, and `6mA` is a Current".into(),
+                "07-limit-voltage"
+            ),
+            (
+                "`from` names the pin a limit is against, and `.x` is a Voltage".into(),
+                "07-from-not-pin"
+            ),
+            (
+                "an absolute limit is a voltage, and `\"6\"` is a Text".into(),
+                "07-limit-voltage"
+            ),
+        ]
+    );
+    // A `Pin` type states the same facts as a row (07 4.1.7).
+    assert_eq!(
+        one("generic G {\n    .s: Pin passive abs_min -1V\n}\n"),
+        (
+            "an absolute limit is against a pin: write `from .pin` after `abs_min -1V`".into(),
+            "07-limit-from"
+        )
+    );
+    none(
+        "part Q {\n    pins {\n        .a power \"A\" \"1\" abs_min -0.3V abs_max 6V from .g\n        .g power \"G\" \"2\"\n    }\n}\n",
+    );
+}
+
+#[test]
+fn a_bare_variant_in_an_order_cell() {
+    // Finding 21: a bare variant gets page 03's message.
+    let src = "enum Color { Red; Green }\npart P {\n    .c: Color\n    pins {\n        .a passive \"A\" \"1\"\n    }\n    order (.mpn, .c) {\n        \"X\" Red source \"s\"\n    }\n}\n";
+    assert_eq!(
+        one(src),
+        (
+            "`Red` is not a member here; a variant of Color is written `Color::Red`".into(),
+            "03-bare-variant"
+        )
+    );
+}
+
+#[test]
+fn a_part_takes_its_article() {
+    // Finding 21: "a interface has no pin table" was printed.
+    assert_eq!(
+        one("interface I {\n    pins {\n        .a passive \"A\" \"1\"\n    }\n}\n").0,
+        "an interface has no pin table: only a part has pads, and its rows give them"
+    );
 }

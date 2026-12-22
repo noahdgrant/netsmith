@@ -17,14 +17,14 @@ use netsmith_syntax::ast;
 
 use crate::body::{self, Lower};
 use crate::check::Cx;
-use crate::diag::Diagnostic;
+use crate::diag::{self, Diagnostic};
 use crate::display;
 use crate::enums::words;
 use crate::ids::{DefId, MemberId, PoolId};
 use crate::ir::walk::{self, Section, Visitor};
 use crate::ir::{
-    Base, DefKind, Join, Offer, OfferPlacement, Origin, Place, Pool, Program, RelOp, Relation,
-    Step, Stmt, TExprKind, Ty,
+    Base, DefKind, Join, Offer, OfferPlacement, Origin, PinKind, Place, Pool, Program, RelOp,
+    Relation, Step, Stmt, TExprKind, Ty,
 };
 use crate::members;
 use crate::paths;
@@ -44,6 +44,13 @@ pub const FIXED_OFFER: &str = "07b-fixed-offer";
 /// A line of an offer's block that is not a pin of its type, or a pin there that is not a
 /// plain pin of the part (no table row: awaiting the owner's wording).
 pub const LINE_PLACE: &str = "07b-line-place";
+
+/// An offer whose type is not `Pin` with a kind or an interface (07b 2, 4.1.2; no table row:
+/// awaiting the owner's wording).
+pub const OFFER_TYPE: &str = "07b-offer-type";
+/// A line of an offer that may go on a `no_connect` pin (07b 4.1.4; no table row: awaiting
+/// the owner's wording).
+pub const NO_CONNECT_LINE: &str = "07b-no-connect-line";
 
 /// `offer .name: Type { } on Pool`: an offer in `Def::offers` of the member `members::run`
 /// declared.
@@ -67,6 +74,7 @@ pub(crate) fn lower_offer(
         t => t.clone(),
     };
     let name = format!(".{}", stmt.name.name);
+    offer_type(lw, def, &stmt.ty, &elem, &name);
     let mut block = Vec::new();
     if let Some(b) = &stmt.block {
         lw.scope.push_block(elem.clone(), name.clone());
@@ -89,6 +97,33 @@ pub(crate) fn lower_offer(
         at,
     });
     out.push(Stmt::Decl { member, block });
+}
+
+/// The type of an offer: `Pin` with a kind, or an interface; a group of either (07b 2, 4.1.2).
+fn offer_type(lw: &mut Lower<'_>, def: DefId, ast_ty: &ast::Type, elem: &Ty, name: &str) {
+    let mut written = ast_ty;
+    while let ast::TypeKind::Group { elem, .. } = &written.kind {
+        written = elem;
+    }
+    let at = lw.at(written.span);
+    let program = &lw.cx.program;
+    let message = match elem {
+        Ty::Error => return,
+        Ty::Pin => match &written.kind {
+            ast::TypeKind::Pin { kind: None, .. } => {
+                format!("a `Pin` offer states its kind: `offer {name}: Pin bidirectional on ...`")
+            }
+            _ => return,
+        },
+        Ty::Inst { def: d, .. } if program.def(*d).kind == DefKind::Interface => return,
+        t => {
+            let shown = display::ty_in(program, def, t);
+            format!(
+                "an offer is of `Pin` with a kind, or of an interface, and `{shown}` is neither"
+            )
+        }
+    };
+    lw.cx.report(Diagnostic::error(OFFER_TYPE, at, message));
 }
 
 /// The pool an offer names; made, with no pins, when no row has named it yet.
@@ -258,6 +293,7 @@ pub(crate) fn run(cx: &mut Cx) {
         }
         pools(cx, def);
         lines(cx, def);
+        no_connect(cx, def);
         let d = cx.program.def(def);
         let mut found = Vec::new();
         let mut walk = Each(walk::EachStmt(|s: &Stmt| match s {
@@ -337,6 +373,68 @@ fn pools(cx: &mut Cx, def: DefId) {
     }
 }
 
+/// A line of an offer that may go on a `no_connect` pin: a line is checked as a pin (07b
+/// 4.1.4), and that pin must stay open (07 2). Said at the row for a pool an offer uses, and
+/// at the offer for a line given the pin.
+fn no_connect(cx: &mut Cx, def: DefId) {
+    let d = cx.program.def(def);
+    let open = |m: MemberId| {
+        d.pins.iter().flat_map(|t| &t.rows).find(|r| {
+            r.facts.kind == Some(PinKind::NoConnect)
+                && matches!(r.pin.steps.as_slice(), [Step::Member(o, p)] if *o == def && *p == m)
+        })
+    };
+    let mut found = Vec::new();
+    let mut said = Vec::new();
+    for offer in &d.offers {
+        let offered = &d.member(offer.member).name;
+        match &offer.placement {
+            OfferPlacement::Pool(p) => {
+                let pool = &d.pools[p.index()];
+                for &m in &pool.pins {
+                    let Some(row) = open(m) else {
+                        continue;
+                    };
+                    if said.contains(&(m, *p)) {
+                        continue;
+                    }
+                    said.push((m, *p));
+                    found.push(Diagnostic::error(
+                        NO_CONNECT_LINE,
+                        row.at,
+                        format!(
+                            "`.{}` is a no-connect pin and must stay open, and `.{offered}` is offered on its pool {}; take it out of the pool",
+                            d.member(m).name,
+                            pool.name
+                        ),
+                    ));
+                }
+            }
+            OfferPlacement::Lines(lines) => {
+                for (line, pins) in lines {
+                    for &m in pins {
+                        if open(m).is_none() {
+                            continue;
+                        }
+                        found.push(Diagnostic::error(
+                            NO_CONNECT_LINE,
+                            line.at,
+                            format!(
+                                "`.{}` is a no-connect pin and must stay open; `.{offered}{}` may not go on it",
+                                d.member(m).name,
+                                display::steps_text(&cx.program, &line.steps)
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    for diag in found {
+        cx.report(diag);
+    }
+}
+
 /// Every line of an offer with a block has pins (07b 4.1.3).
 fn lines(cx: &mut Cx, def: DefId) {
     let d = cx.program.def(def);
@@ -345,6 +443,10 @@ fn lines(cx: &mut Cx, def: DefId) {
         let OfferPlacement::Lines(given) = &offer.placement else {
             continue;
         };
+        // A line the parser refused is missing here, and was reported there.
+        if diag::syntax_within(&cx.diags, offer.at) {
+            continue;
+        }
         let m = d.member(offer.member);
         let elem = match &m.ty {
             Ty::Group { elem, .. } => &**elem,

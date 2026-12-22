@@ -7,6 +7,11 @@
 //!
 //! Awaiting the owner's review (no table row gives these messages; open question 22):
 //! - an interface holding a part or a module;
+//! - a generic holding a part, a module or a generic with pins (06 4.3.1);
+//! - `provides` written by a board or a system (06 4.4.1);
+//! - a type parameter whose bound is not a generic (06 4.5.4);
+//! - a provider's row that states no limit where its generic's pin has one, or a limit
+//!   against another pin (06 4.4.4);
 //! - a generic with a pin table or order codes;
 //! - a support section outside a part;
 //! - a support section that is not at the top of its part's body (review finding 1);
@@ -26,6 +31,9 @@ use crate::common::{check_proof, fragment, proof, proof_options};
 const RULES: &[&str] = &[
     "06-board-in-board",
     "06-part-holds-part",
+    "06-generic-holds-part",
+    "06-cannot-provide",
+    "06-bound-not-generic",
     "06-interface-holds-part",
     "06-generic-table",
     "06-support-outside-part",
@@ -408,9 +416,9 @@ fn a_provider_that_contains_its_generic() {
 
 #[test]
 fn absolute_limits_at_least_as_strict() {
-    let generic = "generic Ldo {\n    .vin: Pin power abs_max 40V\n    .en: Pin input abs_min -0.3V\n}\n";
+    let generic = "generic Ldo {\n    .vin: Pin power abs_max 40V from .gnd\n    .en: Pin input abs_min -0.3V from .gnd\n    .gnd: Pin power\n}\n";
     let src = format!(
-        "{generic}part Chip provides Ldo {{\n    pins {{\n        .vin power \"VIN\" \"1\" abs_max 42V\n        .en input \"EN\" \"2\" abs_min -0.2V\n    }}\n}}\n"
+        "{generic}part Chip provides Ldo {{\n    pins {{\n        .vin power \"VIN\" \"1\" abs_max 42V from .gnd\n        .en input \"EN\" \"2\" abs_min -0.2V from .gnd\n        .gnd power \"GND\" \"3\"\n    }}\n}}\n"
     );
     assert_eq!(
         one(&src),
@@ -420,12 +428,27 @@ fn absolute_limits_at_least_as_strict() {
         )
     );
     none(&format!(
-        "{generic}part Chip provides Ldo {{\n    pins {{\n        .vin power \"VIN\" \"1\" abs_max 36V\n        .en input \"EN\" \"2\"\n    }}\n}}\n"
+        "{generic}part Chip provides Ldo {{\n    pins {{\n        .vin power \"VIN\" \"1\" abs_max 36V from .gnd\n        .en input \"EN\" \"2\" abs_min -0.3V from .gnd\n        .gnd power \"GND\" \"3\"\n    }}\n}}\n"
     ));
 }
 
 #[test]
-fn absolute_limits_against_other_pins_are_not_compared() {
+fn a_provider_row_with_no_limit_is_less_strict() {
+    // Review 2, finding 7: a row that states no limit lets anything through.
+    let src = "generic G {\n    .s: Pin passive abs_max 5V from .g\n    .g: Pin passive\n}\npart P provides G {\n    pins {\n        .s passive \"S\" \"1\"\n        .g passive \"G\" \"2\"\n    }\n}\n";
+    let checked = fragment(src);
+    assert_eq!(
+        mine(&checked),
+        [(
+            "G's `.s` has abs_max 5V, and this part's row states none; a provider's limits are at least as strict as its generic's".into(),
+            "06-provider-limits"
+        )]
+    );
+    assert_eq!(the_line_of(&checked, "06-provider-limits"), 7);
+}
+
+#[test]
+fn absolute_limits_against_another_pin() {
     // The limits come from the lowered pin rows, with the pin each is against.
     let generic = "generic Ldo {\n    .vin: Pin power abs_max 40V from .gnd\n    .gnd: Pin power\n    .en: Pin input\n}\n";
     let chip = |from: &str| {
@@ -434,7 +457,14 @@ fn absolute_limits_against_other_pins_are_not_compared() {
         )
     };
     assert_eq!(one(&chip(".gnd")).1, "06-provider-limits");
-    none(&chip(".en"));
+    // Review 2, finding 7: a limit against another pin does not meet the generic's.
+    assert_eq!(
+        one(&chip(".en")),
+        (
+            "Ldo's `.vin` has abs_max 40V from `.gnd`, and this part's is from `.en`; a provider's limits are against the pin its generic's are".into(),
+            "06-provider-limits"
+        )
+    );
 }
 
 #[test]
@@ -575,4 +605,80 @@ fn every_part_of_the_proof_provides_part() {
 fn its_rules_are_quiet_on_the_proof() {
     let checked = check_proof();
     assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review 2
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_generic_holds_no_part_or_module() {
+    // Finding 3: a generic holds pins, values, interfaces and relations (06 4.3.1).
+    let checked = fragment(
+        "part Resistor {\n    .a: Pin passive\n}\nmodule Q { }\ngeneric G {\n    .r: Resistor\n    .q: Q\n}\n",
+    );
+    assert_eq!(
+        mine(&checked),
+        [
+            (
+                "a generic holds pins, values, interfaces and relations, and `.r` is a Resistor (part); each provider holds its own circuit".into(),
+                "06-generic-holds-part"
+            ),
+            (
+                "a generic holds pins, values, interfaces and relations, and `.q` is a Q (module); each provider holds its own circuit".into(),
+                "06-generic-holds-part"
+            ),
+        ]
+    );
+    none(&format!(
+        "{RAIL}generic Process2 {{\n    .w: Length\n}}\ninterface Jlc provides Process2 {{ }}\ngeneric G {{\n    .v: Rail\n    .p: Process2\n    .s: Pin passive\n}}\n"
+    ));
+}
+
+#[test]
+fn a_bound_is_a_generic() {
+    // Finding 12 (06 4.5.4).
+    let src = "part Resistor {\n    .a: Pin passive\n}\nmodule Buck<Ic: Resistor> {\n    .x: Ic\n}\n";
+    assert_eq!(
+        one(src),
+        (
+            "a bound is a generic, and `Resistor` is a part: bound Ic by a generic that Resistor provides".into(),
+            "06-bound-not-generic"
+        )
+    );
+    none(&format!("{COAX}module Stage<C: CoaxReceptacle> {{\n    .c: C\n}}\n"));
+}
+
+#[test]
+fn only_a_part_a_module_or_an_interface_provides() {
+    // Finding 13 (06 4.4.1).
+    let g = "generic G {\n    .f: Frequency\n}\n";
+    assert_eq!(
+        one(&format!("{g}board Bp provides G {{ }}\n")),
+        (
+            "a board provides no generic: only a part, a module, an interface or a generic provides one".into(),
+            "06-cannot-provide"
+        )
+    );
+    assert_eq!(
+        one(&format!("{g}system S provides G {{ }}\n")).0,
+        "a system provides no generic: only a part, a module, an interface or a generic provides one"
+    );
+    // A generic refines another: `.process: TwoLayer` is a process (06 3 and 4.6.1).
+    none(&format!("{g}generic H provides G {{ }}\n"));
+    none(&format!("{g}module M provides G {{ }}\n"));
+    none(&format!("{g}interface I provides G {{ }}\n"));
+}
+
+#[test]
+fn a_kind_takes_its_article() {
+    // Finding 21: "a interface" was printed.
+    let checked = fragment("interface I {\n    support {\n    }\n}\n");
+    assert_eq!(
+        mine(&checked),
+        [(
+            "only a part has a support section, and this is an interface: declare its parts beside its other members".into(),
+            "06-support-outside-part"
+        )]
+    );
 }

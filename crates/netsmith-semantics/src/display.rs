@@ -12,7 +12,7 @@
 
 use crate::consts::ConstRange;
 use crate::ids::DefId;
-use crate::ir::{Base, Count, Place, Program, Step, TExpr, TExprKind, Ty, Value};
+use crate::ir::{Base, Count, DefKind, Place, Program, Step, TExpr, TExprKind, Ty, Value};
 use crate::units::{BASE_SYMBOLS, DEGC_ZERO, Dim, QTy, TempKind, type_name};
 
 /// The units a message names a dimension by, in the order a unit expression is looked for,
@@ -137,6 +137,11 @@ pub fn ty_words(q: QTy) -> String {
 /// A name with its article: `a Resistance`, `an Energy`, `an interface`.
 pub(crate) fn with_article(name: &str) -> String {
     format!("{} {name}", article(name))
+}
+
+/// A kind of definition with its article: `a part`, `an interface`.
+pub(crate) fn kind_words(kind: DefKind) -> String {
+    with_article(kind.word())
 }
 
 /// The article of a name: `an` before a vowel, `a` before anything else.
@@ -309,7 +314,8 @@ fn write_ty(program: &Program, def: Option<DefId>, t: &Ty) -> String {
                 Count::Member(place) => format!("{} x {elem}", path(program, place)),
             }
         }
-        Ty::Set(elem) => format!("a set of {}", write_ty(program, def, elem)),
+        // A name, as every type's is: a sentence gives it its article (`a set of Pin`).
+        Ty::Set(elem) => format!("set of {}", write_ty(program, def, elem)),
         Ty::Curve { y, x } => format!("{} over {}", write_ty(program, def, y), qty(*x)),
         Ty::Optional(inner) => format!("{} optional", write_ty(program, def, inner)),
         Ty::Error => "?".to_string(),
@@ -397,5 +403,20 @@ pub(crate) fn cut_path(snippet: &str, cut: usize, total: usize) -> String {
     match (cut + 1).checked_sub(bare).and_then(|n| dots.get(n)) {
         Some(&end) => text[..end].to_string(),
         None => text.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_takes_one_article() {
+        // Review 2, finding 21: "an a set of Pin" and "a interface" were printed.
+        let program = Program::default();
+        let set = Ty::Set(Box::new(Ty::Pin));
+        assert_eq!(with_article(&ty(&program, &set)), "a set of Pin");
+        assert_eq!(kind_words(DefKind::Interface), "an interface");
+        assert_eq!(kind_words(DefKind::Part), "a part");
     }
 }

@@ -61,8 +61,8 @@ pub(crate) fn lower_order(lw: &mut Lower<'_>, stmt: &ast::Order, _out: &mut Vec<
         DefKind::Generic => return,
         kind => {
             let message = format!(
-                "a {} has no order codes: only a part is bought, and each of its rows is one code",
-                kind.word()
+                "{} has no order codes: only a part is bought, and each of its rows is one code",
+                display::kind_words(kind)
             );
             report(lw, OUTSIDE_PART, at, message);
             return;
@@ -256,6 +256,12 @@ fn cell(lw: &mut Lower<'_>, path: &str, column: &Ty, e: &ast::Expr) -> Option<Va
                 set.insert(enums::variant(lw.cx, lw.file, en, v)?);
             }
             (Value::Variants(en, set), Ty::EnumSet(en))
+        }
+        // A bare name: a variant written without its enum (page 03), or a type; the
+        // expression's own message says which.
+        ExprKind::TypeName(_) => {
+            crate::expr::lower_expr_for(lw, inner, Some(column));
+            return None;
         }
         _ => match consts::eval(inner) {
             Ok(Some(c)) => (c.value, c.ty),

@@ -53,6 +53,7 @@ const RULES: &[&str] = &[
     "13-imported-twice",
     "13-imported-defined",
     "13-not-imported",
+    "13-whole-module",
     "13-unknown-type",
     "13-not-a-definition",
     "13-defined-twice",
@@ -498,4 +499,27 @@ fn a_manifest_that_is_not_toml() {
 fn its_rules_are_quiet_on_the_proof() {
     let checked = check_proof();
     assert!(all(&checked).is_empty(), "{}", checked.render());
+}
+
+#[test]
+fn there_is_no_import_of_a_whole_module() {
+    // Review 2, finding 22 (13 4.2.1). Awaiting the owner's wording.
+    let checked = run(&[
+        ("src::power", "module Bypassed {}\n"),
+        ("src::sub::d", "import src::power\nmodule D {}\n"),
+    ]);
+    assert_eq!(
+        all(&checked),
+        [(
+            "there is no import of a whole module; name what `src::power` gives: `import src::power::{Name}`".to_string(),
+            "13-whole-module"
+        )]
+    );
+    let checked = run(&[
+        ("src::parts::passive", "part Resistor {}\n"),
+        ("src::parts::other", "part Other {}\n"),
+        ("src::main", "import src::parts::passive\n"),
+    ]);
+    assert_eq!(of(&checked, "13-whole-module").len(), 1, "{}", checked.render());
+    assert_eq!(of(&checked, "13-unknown-name"), Vec::<String>::new());
 }

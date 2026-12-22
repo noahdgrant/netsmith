@@ -54,6 +54,17 @@ impl Diagnostic {
     }
 }
 
+/// Whether the parser already reported an error inside `at`: a statement it reported is not
+/// reported again by the checker, which sees only what the parser kept of it.
+pub(crate) fn syntax_within(diags: &[Diagnostic], at: At) -> bool {
+    diags.iter().any(|d| {
+        d.rule == SYNTAX
+            && d.at.file == at.file
+            && d.at.span.start >= at.span.start
+            && d.at.span.end <= at.span.end
+    })
+}
+
 /// The 1-based line of `at`, for a message that names it.
 pub fn line_of(sources: &Sources, at: At) -> usize {
     sources.line_col(at).0

@@ -97,8 +97,8 @@ pub(crate) fn lower_pins(lw: &mut Lower<'_>, stmt: &ast::PinTable, _out: &mut Ve
         DefKind::Generic => return,
         kind => {
             let message = format!(
-                "a {} has no pin table: only a part has pads, and its rows give them",
-                kind.word()
+                "{} has no pin table: only a part has pads, and its rows give them",
+                crate::display::kind_words(kind)
             );
             let at = lw.at(stmt.span);
             lw.cx

@@ -5,12 +5,14 @@
 //! - A part holds no parts and no modules outside its `support` section (4.1.2); an
 //!   interface holds none at all (4.2.1). A generic of values only (no pins anywhere in it,
 //!   06 4.2.3) is no circuit, and either may hold one.
+//! - A generic holds pins, values, interfaces and relations (4.3.1): no part, no module, and
+//!   no generic with pins (whose providers are parts or modules).
 //! - A generic has no pin table and no order codes (4.3.1).
 //! - Only a part has a `support` section (4.1.2).
 //! - A system holds boards (4.7.1), and a board has one process (4.6.1).
 //!
-//! Awaiting the owner's wording (open question 22): an interface holding a part, a generic
-//! with a pin table or order codes, a support section outside a part, a system holding what
+//! Awaiting the owner's wording (open question 22): an interface or a generic holding a part,
+//! a generic with a pin table or order codes, a support section outside a part, a system holding what
 //! is not a board, and two processes on one board.
 
 use std::collections::BTreeSet;
@@ -21,6 +23,7 @@ use netsmith_syntax::ast::{self, Block, ElseBranch, StmtKind};
 use crate::body::{self, Lower};
 use crate::check::{Asts, Cx};
 use crate::diag::{self, Diagnostic};
+use crate::display;
 use crate::ids::DefId;
 use crate::ir::{DefKind, Origin, Program, Stmt, Ty};
 use crate::provides;
@@ -32,6 +35,8 @@ pub const BOARD_IN_BOARD: &str = "06-board-in-board";
 pub const PART_HOLDS_PART: &str = "06-part-holds-part";
 /// An interface with a part or a module (awaiting the owner's wording).
 pub const INTERFACE_HOLDS_PART: &str = "06-interface-holds-part";
+/// A generic with a part, a module or a generic with pins (awaiting the owner's wording).
+pub const GENERIC_HOLDS_PART: &str = "06-generic-holds-part";
 /// A generic with a pin table or order codes (awaiting the owner's wording).
 pub const GENERIC_TABLE: &str = "06-generic-table";
 /// A `support` section outside a part (awaiting the owner's wording).
@@ -56,8 +61,8 @@ pub(crate) fn lower_support(lw: &mut Lower<'_>, stmt: &ast::Support) {
             SUPPORT_OUTSIDE_PART,
             at,
             format!(
-                "only a part has a support section, and this is a {}: declare its parts beside its other members",
-                kind.word()
+                "only a part has a support section, and this is {}: declare its parts beside its other members",
+                display::kind_words(kind)
             ),
         ));
     }
@@ -240,8 +245,21 @@ fn members(cx: &mut Cx, def: DefId) {
                     INTERFACE_HOLDS_PART,
                     at,
                     format!(
-                        "an interface holds no parts or modules, and `.{}` is a {named} ({}); make this a module",
+                        "an interface holds no parts or modules, and `.{}` is {} ({}); make this a module",
                         m.name,
+                        display::with_article(&named),
+                        hd.kind.word()
+                    ),
+                ));
+            }
+            DefKind::Generic if is_circuit(program, h) => {
+                found.push(Diagnostic::error(
+                    GENERIC_HOLDS_PART,
+                    at,
+                    format!(
+                        "a generic holds pins, values, interfaces and relations, and `.{}` is {} ({}); each provider holds its own circuit",
+                        m.name,
+                        display::with_article(&named),
                         hd.kind.word()
                     ),
                 ));
@@ -251,8 +269,9 @@ fn members(cx: &mut Cx, def: DefId) {
                     SYSTEM_HOLDS,
                     at,
                     format!(
-                        "a system holds boards, and `.{}` is a {named} ({}); put it on a board",
+                        "a system holds boards, and `.{}` is {} ({}); put it on a board",
                         m.name,
+                        display::with_article(&named),
                         hd.kind.word()
                     ),
                 ));

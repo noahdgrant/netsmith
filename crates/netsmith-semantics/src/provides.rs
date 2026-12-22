@@ -4,19 +4,24 @@
 //! - **The index** lists, for every generic, each definition that provides it, directly or
 //!   through a generic it provides, in the order the program holds them (std and the
 //!   project's files in their listing order, 13 4.4.3). A generic is not a provider.
-//! - **`provides`** names a generic only (4.4.1). An interface provides only a generic of
-//!   values, with no pins (4.2.3).
+//! - **`provides`** is written by a part, a module, an interface or a generic, never a board
+//!   or a system (4.4.1: a generic is not in its list, but 4.6.1 and 06 3 need `.process:
+//!   TwoLayer`, a generic, to provide `Process`), and names a generic only. An interface
+//!   provides only a generic of values, with no pins (4.2.3).
 //! - **Conformance** (4.4.1, 4.4.4): a provider does not declare a member of its generic
 //!   again; a pin row that gives a generic's pin is of the kind the generic states, and its
-//!   absolute limits are at least as strict (a row that states none keeps the generic's).
+//!   absolute limits are at least as strict, against the same pin (a row that states none
+//!   lets anything through, and is refused: 07 4.1.6).
 //! - **One kind of provider** per generic (4.3.3), and a member of a generic type has at
 //!   least one provider (4.3.2).
+//! - **A type parameter's bound** is a generic (4.5.4).
 //! - **A type argument** provides its parameter's bound (4.5.4): a definition that provides
 //!   it, the bound itself, or a type parameter whose bound does.
 //! - **A generic narrows a part's member** (a built-in, or one of `Part`'s) only when every
 //!   provider is a part (open question 13).
 //!
-//! Awaiting the owner's wording (open question 22): `provides` naming a part or a module,
+//! Awaiting the owner's wording (open question 22): `provides` written by a board or a
+//! system, a bound that is not a generic, `provides` naming a part or a module,
 //! an interface providing a generic with pins, a limit less strict than the generic's, and a
 //! generic narrowing a part's member that a module or an interface provides.
 
@@ -49,6 +54,10 @@ pub const PROVIDER_KINDS: &str = "06-provider-kinds";
 pub const NOTHING_PROVIDES: &str = "06-nothing-provides";
 /// A type argument that does not provide its parameter's bound.
 pub const ARGUMENT_BOUND: &str = "06-argument-bound";
+/// A board or a system that provides a generic (awaiting the owner's wording).
+pub const CANNOT_PROVIDE: &str = "06-cannot-provide";
+/// A type parameter whose bound is not a generic (awaiting the owner's wording).
+pub const BOUND_NOT_GENERIC: &str = "06-bound-not-generic";
 /// A generic narrowing a part's member while a provider is not a part (open question 13;
 /// awaiting the owner's wording).
 pub const GENERIC_PART_MEMBER: &str = "06-generic-part-member";
@@ -122,6 +131,36 @@ fn index(program: &Program) -> ProviderIndex {
 fn heads(cx: &Cx, def: DefId, file: FileId, d: &ast::Definition, out: &mut Vec<Diagnostic>) {
     let program = &cx.program;
     let this = program.def(def);
+    for (p, param) in d.params.iter().zip(&this.params) {
+        let Some(bound) = param.bound else {
+            continue;
+        };
+        let bd = program.def(bound);
+        if bd.kind != DefKind::Generic {
+            out.push(Diagnostic::error(
+                BOUND_NOT_GENERIC,
+                At::new(file, p.bound.span),
+                format!(
+                    "a bound is a generic, and `{}` is {}: bound {} by a generic that {} provides",
+                    bd.name,
+                    display::kind_words(bd.kind),
+                    param.name,
+                    bd.name
+                ),
+            ));
+        }
+    }
+    if !d.provides.is_empty() && matches!(this.kind, DefKind::Board | DefKind::System) {
+        let first = &d.provides[0];
+        out.push(Diagnostic::error(
+            CANNOT_PROVIDE,
+            At::new(file, first.span),
+            format!(
+                "{} provides no generic: only a part, a module, an interface or a generic provides one",
+                display::kind_words(this.kind)
+            ),
+        ));
+    }
     for name in &d.provides {
         let Some(&g) = this
             .provides
@@ -142,11 +181,10 @@ fn heads(cx: &Cx, def: DefId, file: FileId, d: &ast::Definition, out: &mut Vec<D
                 NOT_A_GENERIC,
                 at,
                 format!(
-                    "`{}` is {} {}: a {} {verb} one, and provides only a generic",
+                    "`{}` is {}: {} {verb} one, and provides only a generic",
                     gd.name,
-                    display::article(gd.kind.word()),
-                    gd.kind.word(),
-                    this.kind.word()
+                    display::kind_words(gd.kind),
+                    display::kind_words(this.kind)
                 ),
             ));
         } else if this.kind == DefKind::Interface && kinds::has_pins(program, g) {
@@ -229,27 +267,50 @@ fn rows(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) {
                 ),
             ));
         }
-        if !same_from(this, facts.from.as_ref(), row.facts.from.as_ref()) {
-            continue;
-        }
         let limits = [
             (&row.facts.abs_max, &facts.abs_max, row.abs_max_at, true),
             (&row.facts.abs_min, &facts.abs_min, row.abs_min_at, false),
         ];
         for (ours, theirs, at, max) in limits {
-            let (Some(ours), Some(theirs), Some(at)) = (ours, theirs, at) else {
+            let Some(theirs) = theirs else {
                 continue;
             };
+            let word = if max { "abs_max" } else { "abs_min" };
+            let stated = display::literal(theirs, q);
+            let (Some(ours), Some(at)) = (ours, at) else {
+                // A row that states no limit lets anything through (07 4.1.6).
+                out.push(Diagnostic::error(
+                    LIMITS,
+                    row.at,
+                    format!(
+                        "{generic}'s `{written}` has {word} {stated}, and this part's row states none; a provider's limits are at least as strict as its generic's"
+                    ),
+                ));
+                continue;
+            };
+            match same_from(program, this, facts.from.as_ref(), row.facts.from.as_ref()) {
+                From::Same => {}
+                // `from` is missing or names no pin: `types.rs` says so.
+                From::Unknown => continue,
+                From::Other { theirs, ours } => {
+                    out.push(Diagnostic::error(
+                        LIMITS,
+                        at,
+                        format!(
+                            "{generic}'s `{written}` has {word} {stated} from `{theirs}`, and this part's is from `{ours}`; a provider's limits are against the pin its generic's are"
+                        ),
+                    ));
+                    continue;
+                }
+            }
             if !less_strict(ours, theirs, max) {
                 continue;
             }
-            let word = if max { "abs_max" } else { "abs_min" };
             out.push(Diagnostic::error(
                 LIMITS,
                 at,
                 format!(
-                    "{generic}'s `{written}` has {word} {}, and this part's {} is less strict; a provider's limits are at least as strict as its generic's",
-                    display::literal(theirs, q),
+                    "{generic}'s `{written}` has {word} {stated}, and this part's {} is less strict; a provider's limits are at least as strict as its generic's",
                     display::literal(ours, q)
                 ),
             ));
@@ -257,23 +318,46 @@ fn rows(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) {
     }
 }
 
+/// Whether a generic's limits and a row's are against one pin.
+enum From {
+    Same,
+    /// Against two pins, as written: the generic's `from`, and the row's.
+    Other {
+        theirs: String,
+        ours: String,
+    },
+    /// Not known: a `from` is missing, or does not resolve.
+    Unknown,
+}
+
 /// Whether a generic's limits and a row's are against one pin: the generic's `from` (written
-/// from the generic's block) is the row's once its first member is put as the part's. A
-/// `from` that is not given, or that is not a member of a generic the part provides, cannot
-/// say they differ.
-fn same_from(this: &crate::ir::Def, theirs: Option<&Place>, ours: Option<&Place>) -> bool {
+/// from the generic's block) is the row's once its first member is put as the part's.
+fn same_from(
+    program: &Program,
+    this: &crate::ir::Def,
+    theirs: Option<&Place>,
+    ours: Option<&Place>,
+) -> From {
     let (Some(theirs), Some(ours)) = (theirs, ours) else {
-        return true;
+        return From::Unknown;
     };
     let Some((Step::Member(g, m), rest)) = theirs.steps.split_first() else {
-        return true;
+        return From::Unknown;
     };
     let Some(&own) = this.inherited.get(&(*g, *m)) else {
-        return true;
+        return From::Unknown;
     };
-    match ours.steps.split_first() {
+    let same = match ours.steps.split_first() {
         Some((Step::Member(_, first), tail)) => *first == own && tail == rest,
         _ => false,
+    };
+    if same {
+        From::Same
+    } else {
+        From::Other {
+            theirs: display::steps_text(program, &theirs.steps),
+            ours: display::steps_text(program, &ours.steps),
+        }
     }
 }
 
@@ -367,12 +451,11 @@ fn part_members(
             GENERIC_PART_MEMBER,
             At::new(file, name.span),
             format!(
-                "`.{}` is a part's member, and {} provides {} as {} {}; a generic narrows a part's member only when every provider is a part",
+                "`.{}` is a part's member, and {} provides {} as {}; a generic narrows a part's member only when every provider is a part",
                 name.name,
                 od.name,
                 this.name,
-                display::article(od.kind.word()),
-                od.kind.word()
+                display::kind_words(od.kind)
             ),
         ));
     }

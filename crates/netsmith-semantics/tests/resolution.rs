@@ -61,10 +61,11 @@ fn a_dotted_path_reaches_any_depth() {
 
 #[test]
 fn a_pin_has_its_built_in_members() {
-    let src = "module M {\n    .a: Pin\n    .n: 2 x Pin\n    .p: Pin from .n[1].current\n}\n";
+    // `from` names a pin (07 2), and a relation reads a pin's built-in member.
+    let src = "module M {\n    .a: Pin\n    .n: 2 x Pin\n    .p: Pin from .n[1]\n    .c: Current\n    .c == .n[1].current\n}\n";
     let checked = clean(src);
     let p = &checked.program;
-    assert_eq!(from_place(p, "M", "p"), ".n[1].current");
+    assert_eq!(from_place(p, "M", "p"), ".n[1]");
 }
 
 #[test]

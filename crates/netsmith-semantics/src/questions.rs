@@ -408,7 +408,8 @@ fn level(lw: &mut Lower<'_>, e: &ast::Expr) -> Option<TExpr> {
 // ---------------------------------------------------------------------------------------------
 
 /// `chain_start` and `upstream` ask about the chain this part is in: a part with no DC
-/// statement is in none (10 4.3.6). In a generic, each part that provides it needs one (open
+/// statement is in none (10 4.3.6), and nor is what is not a part (05 4.4.1; awaiting the
+/// owner's wording). In a generic, each part that provides it needs one (open
 /// question 11), reported once at the part.
 fn in_a_chain(lw: &mut Lower<'_>, q: &str, at: At) {
     let Some(def) = lw.def else {
@@ -445,6 +446,19 @@ fn in_a_chain(lw: &mut Lower<'_>, q: &str, at: At) {
                 );
                 report(lw, CHAIN_START, part_at, message);
             }
+        }
+        // Only a part is in a chain (05 4.4.1): a module, a board, a system or an interface
+        // never is.
+        DefinitionKind::Module
+        | DefinitionKind::Board
+        | DefinitionKind::System
+        | DefinitionKind::Interface => {
+            let message = format!(
+                "`{}` is {}, and only a part is in a chain; {q} asks about the chain this part is in",
+                d.name,
+                display::kind_words(d.kind)
+            );
+            report(lw, CHAIN_START, at, message);
         }
         _ => {}
     }
