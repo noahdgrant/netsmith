@@ -23,10 +23,39 @@ pub(crate) fn members(_kind: DefKind) -> &'static [BuiltinMember] {
     &[]
 }
 
+/// The built-in functions, aggregates and questions (pages 04, 10, 11 and 14), by name.
+const FUNCTIONS: &[&str] = &[
+    // page 11
+    "min",
+    "max",
+    "nominal",
+    "abs",
+    "sqrt",
+    "ln",
+    "exp",
+    // page 04
+    "given",
+    // page 10: the aggregates, then the questions
+    "count",
+    "sum",
+    "any",
+    "all",
+    "connected",
+    "voltage",
+    "parts_on",
+    "ends",
+    "chain_start",
+    "upstream",
+    "board",
+    "used",
+    // page 14
+    "up_at",
+    "time_at",
+];
+
 /// Whether `name` is a built-in function or question (pages 10 and 11).
-#[allow(dead_code)] // WP3 fills it; WP1 (naming.rs) and WP4 call it
-pub(crate) fn is_function(_name: &str) -> bool {
-    false
+pub(crate) fn is_function(name: &str) -> bool {
+    FUNCTIONS.contains(&name)
 }
 
 /// The DC element of a name, and its operands: each name, and whether it is optional (open

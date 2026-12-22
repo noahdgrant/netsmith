@@ -3,10 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use netsmith_semantics::{
-    CatalogFile, CatalogOrigin, Checked, ModulePath, Options, SourceFile, SourceSet, check,
-    check_fragment,
-};
+use netsmith_semantics::{CatalogOrigin, Checked, Options, SourceSet, check, check_fragment};
 
 pub fn manifest_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -16,66 +13,17 @@ pub fn spec_dir() -> PathBuf {
     manifest_dir().join("../../docs/spec")
 }
 
-/// Every `.nsm` file under `dir` as a module whose path starts with `prefix`:
-/// `dir/power/buck.nsm` is `prefix::power::buck` (page 13, 4.1.1). Each file's display name
-/// is its path relative to `dir`, after `prefix/`.
+/// Every `.nsm` file under `dir` as a module whose path starts with `prefix`
+/// (`SourceSet::from_dir`).
 pub fn from_dir(dir: &Path, prefix: &str) -> SourceSet {
-    let mut set = SourceSet::default();
-    add_dir(&mut set, dir, dir, prefix);
-    set
+    SourceSet::from_dir(dir, prefix).unwrap_or_else(|e| panic!("{} reads: {e}", dir.display()))
 }
 
-fn add_dir(set: &mut SourceSet, root: &Path, dir: &Path, prefix: &str) {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("{} reads: {e}", dir.display()))
-        .map(|e| e.expect("a directory entry").path())
-        .collect();
-    entries.sort();
-    for path in entries {
-        if path.is_dir() {
-            add_dir(set, root, &path, prefix);
-            continue;
-        }
-        if path.extension().is_none_or(|e| e != "nsm") {
-            continue;
-        }
-        let rel = path
-            .strip_prefix(root)
-            .expect("under the root")
-            .with_extension("");
-        let mut segments = vec![prefix.to_string()];
-        segments.extend(
-            rel.components()
-                .map(|c| c.as_os_str().to_string_lossy().into_owned()),
-        );
-        let text = std::fs::read_to_string(&path).expect("a source reads");
-        let name = format!("{prefix}/{}.nsm", rel.display());
-        set.modules
-            .insert(ModulePath(segments), SourceFile { name, text });
-    }
-}
-
-/// Every `.csv` file of `dir` as a catalog of the family of its name.
+/// Every `.csv` file of `dir` as a catalog of the family of its name
+/// (`SourceSet::add_catalogs`).
 pub fn add_catalogs(set: &mut SourceSet, dir: &Path, origin: CatalogOrigin) {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("{} reads: {e}", dir.display()))
-        .map(|e| e.expect("a directory entry").path())
-        .filter(|p| p.extension().is_some_and(|e| e == "csv"))
-        .collect();
-    files.sort();
-    for path in files {
-        let family = path
-            .file_stem()
-            .expect("a file name")
-            .to_string_lossy()
-            .into_owned();
-        set.catalogs.push(CatalogFile {
-            name: format!("catalogs/{family}.csv"),
-            family,
-            text: std::fs::read_to_string(&path).expect("a catalog reads"),
-            origin,
-        });
-    }
+    set.add_catalogs(dir, origin)
+        .unwrap_or_else(|e| panic!("{} reads: {e}", dir.display()));
 }
 
 /// The proof (`docs/spec/proof/*.nsm`) as the dependency `proof`, with the fixture catalogs

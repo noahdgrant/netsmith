@@ -1045,6 +1045,7 @@ dependencies = [
  "automod",
  "netsmith-syntax",
  "netsmith-testkit",
+ "toml",
 ]
 
 [[package]]

@@ -38,7 +38,6 @@ pub(crate) const FRAGMENT_DEF: &str = "Example";
 /// A parsed module.
 #[derive(Debug)]
 pub(crate) struct Parsed {
-    #[allow(dead_code)] // WP1 (items.rs) reads it
     pub path: ModulePath,
     pub file: FileId,
     pub ast: ast::File,
@@ -60,7 +59,6 @@ pub(crate) struct Asts {
     pub modules: Vec<Parsed>,
     #[allow(dead_code)] // WP14 (catalog.rs) reads it
     pub catalogs: Vec<CatalogSource>,
-    #[allow(dead_code)] // WP1 (manifest.rs) reads it
     pub manifest: Option<FileId>,
 }
 
@@ -92,7 +90,6 @@ impl Asts {
 /// What the passes build.
 #[derive(Debug)]
 pub(crate) struct Cx {
-    #[allow(dead_code)] // WP3 (lang.rs) reads it
     pub options: Options,
     pub sources: Sources,
     pub program: Program,
@@ -104,16 +101,13 @@ pub(crate) struct Cx {
     pub enum_items: Vec<Option<AstRef>>,
     /// The item of each function, by [`FnId`].
     pub fn_items: Vec<AstRef>,
-    #[allow(dead_code)] // WP1 fills and reads it
     pub items: items::Items,
-    #[allow(dead_code)] // WP1 fills it; WP3 reads it
     pub imports: imports::Imports,
-    #[allow(dead_code)] // WP1 fills it; WP14 reads it
+    #[allow(dead_code)] // manifest.rs fills it; WP14 reads it
     pub manifest: manifest::Manifest,
 }
 
 impl Cx {
-    #[allow(dead_code)] // every pass reports through it from WP1 on
     pub fn report(&mut self, d: Diagnostic) {
         self.diags.push(d);
     }
