@@ -28,8 +28,9 @@ const CURRENTS: &[&str] = &[
 ];
 
 /// The relative gap two numbers may have and be equal: two analyses of one circuit (design
-/// 6.2).
-const TOLERANCE: f64 = 1e-9;
+/// 6.2). It is 2e-9, not 1e-9: led's committed file gives `net-led.anode`'s current twice,
+/// and its own two readings differ by 1.1e-9.
+const TOLERANCE: f64 = 2e-9;
 
 /// One difference: where it is (`parts[0].value`), and the old and the new value there, `None`
 /// where one side has nothing.
@@ -480,6 +481,20 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
                  stated draws (design 4.7)",
         ports: &["led", "linear_regulator"],
         matches: |d| is_field(&d.at, "features.net_currents", "from"),
+    },
+    Exception {
+        name: "pin currents equal to their net's",
+        reason: "a pin's current is listed only when it is below its net's; led's two pins each \
+                 carry the whole net's current, which adds nothing (design 4.7)",
+        ports: &["led"],
+        matches: |d| d.at == "features.pin_currents" && d.new.is_none(),
+    },
+    Exception {
+        name: "the header's branch",
+        reason: "the port states the output's draw on the header's pins, not on its rail (Z0), \
+                 so the analysis finds the header's ground pin below GND's current and lists it",
+        ports: &["linear_regulator"],
+        matches: |d| d.at == "features.branch_currents" && d.old.is_none(),
     },
 ];
 
