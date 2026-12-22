@@ -380,6 +380,7 @@ fn a_system_reaches_a_connector_mating() {
     let options = netsmith_semantics::Options {
         lang: netsmith_semantics::LangItems {
             part: None,
+            board: None,
             mating: Some(netsmith_semantics::ItemPath::new("example", "Mating")),
         },
     };
@@ -618,6 +619,26 @@ fn every_part_of_the_proof_provides_part() {
         .map(|&d| p.def(d).name.as_str())
         .collect();
     assert_eq!(names, vec!["Capacitor", "Resistor", "Inductor"]);
+}
+
+#[test]
+fn every_board_provides_board_and_only_a_board() {
+    // 06 4.6.5: a board provides std's `Board` without saying so, as a part provides `Part`.
+    let checked = check_fragment(
+        "import proof::env::Commercial\nboard Plain { }\nboard Warm {\n    .env: Commercial\n}\nmodule M { }\n",
+        &proof(),
+        &proof_options(),
+    );
+    assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+    let p = &checked.program;
+    let board = p.builtins.board.expect("Board");
+    let names: Vec<&str> = p
+        .providers
+        .of(board)
+        .iter()
+        .map(|&d| p.def(d).name.as_str())
+        .collect();
+    assert_eq!(names, vec!["Plain", "Warm"]);
 }
 
 #[test]

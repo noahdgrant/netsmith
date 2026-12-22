@@ -214,5 +214,6 @@
   (relation @34 .out (>= .out.peak (max .out.voltage)))
   (relation @35 .out (<= .out.voltage_floor (min .out.voltage)) (guard (given .out.voltage_floor)))
   (relation @36 .out (?= .out.neg.net "GND"))
+  (check . note false (message {self } " states no environment, so the checks that read it are not judged"))
   (check .reg error false (message {self reg} ": the output returns to the input's ground")))
 (open reg/Provider BuckConverter (candidates Buck))

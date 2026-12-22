@@ -77,26 +77,12 @@ pub(crate) fn judge(
         ConstraintOf::Check(id) if !in_contract(board, board.checks[id.index()].inst) => Some(id),
         _ => None,
     };
-    // The base state: the graph's own constraints. A check that reads nothing of its
-    // instance is the board's: judged once, with `{self}` the board.
+    // The base state: the graph's own constraints. std's board-wide checks are `Board`'s,
+    // which every board provides (06 4.6.5): one instance, judged once.
     let mut base = Lower::new(board, graph, None);
-    let mut board_wide = BTreeSet::new();
     for c in &graph.constraints {
         let Some(id) = judged(c) else { continue };
         let check = &board.checks[id.index()];
-        let owned;
-        let check = if reads_nothing(cx.program(), check) {
-            if !board_wide.insert((check.def, check.index)) {
-                continue;
-            }
-            owned = ICheck {
-                inst: root(board, check.inst),
-                ..check.clone()
-            };
-            &owned
-        } else {
-            check
-        };
         if let Some(f) = one(
             cx, &mut base, &unpicked, id, check, c.left, c.guard, &sub, dc, None,
         ) {
@@ -160,47 +146,6 @@ pub(crate) fn judge(
         }
     }
     Judged { findings, ok: true }
-}
-
-/// Whether a check reads nothing of the instance it is of: no guard, and a condition and a
-/// message that read only `board(...)` and constants, as std's `check
-/// given(board(Environment))` in `Part` does. Its outcome is the same on every instance, so it
-/// is the board's (awaiting the owner's review).
-fn reads_nothing(program: &Program, check: &ICheck) -> bool {
-    fn board_only(e: &TExpr) -> bool {
-        let on_board = |p: &netsmith_semantics::ir::Place| {
-            matches!(&p.base, Base::Value(v)
-                if matches!(v.kind, TExprKind::Question(netsmith_semantics::ir::Question::Board, _)))
-                && p.steps.iter().all(|s| !matches!(s, Step::Index(_)))
-        };
-        match &e.kind {
-            TExprKind::Const(_) => true,
-            TExprKind::Place(p) | TExprKind::Given(p) => on_board(p),
-            TExprKind::Neg(a) | TExprKind::Not(a) => board_only(a),
-            TExprKind::Bin(_, a, b) | TExprKind::Else(a, b) => board_only(a) && board_only(b),
-            _ => false,
-        }
-    }
-    if check.guard.is_some() {
-        return false;
-    }
-    let Some(decl) = program.def(check.def).checks.get(check.index) else {
-        return false;
-    };
-    board_only(&decl.cond)
-        && decl.message.pieces.iter().all(|p| match p {
-            netsmith_semantics::ir::TemplatePiece::Expr(e) => board_only(e),
-            _ => true,
-        })
-}
-
-/// The board's own instance: the one `inst` is inside that has no parent.
-fn root(board: &Board, inst: InstId) -> InstId {
-    let mut i = inst;
-    while let Some((p, _)) = board.inst(i).parent {
-        i = p;
-    }
-    i
 }
 
 /// Whether `inst` is an open generic member's contract, or inside one.

@@ -316,6 +316,7 @@ fn the_head_of_a_definition_is_resolved() {
     let options = Options {
         lang: LangItems {
             part: Some(netsmith_semantics::ItemPath::new("lib", "Part")),
+            board: None,
             mating: None,
         },
     };
@@ -362,7 +363,14 @@ fn every_module_and_item_is_in_the_program() {
     let defs: Vec<&str> = env.defs.iter().map(|&d| p.def(d).name.as_str()).collect();
     assert_eq!(
         defs,
-        ["Environment", "Commercial", "Industrial", "Automotive", "Part"]
+        [
+            "Environment",
+            "Commercial",
+            "Industrial",
+            "Automotive",
+            "Part",
+            "Board"
+        ]
     );
     let enums: Vec<&str> = env
         .enums

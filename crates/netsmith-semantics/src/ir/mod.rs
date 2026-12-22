@@ -98,6 +98,9 @@ pub struct Builtins {
     pub pin: Option<DefId>,
     /// The std generic every part provides without saying so (06 4.1.3).
     pub part: Option<DefId>,
+    /// The std generic every board provides without saying so (06 4.6.5): std's board-wide
+    /// checks.
+    pub board: Option<DefId>,
     /// What a system may reach (06 4.7.3, 12 4.3.2).
     pub mating: Option<DefId>,
 }
@@ -115,7 +118,7 @@ pub struct Def {
     pub at: At,
     pub doc: Option<String>,
     pub params: Vec<TypeParam>,
-    /// As written, plus `Part` for a part.
+    /// As written, plus `Part` for a part and `Board` for a board.
     pub provides: Vec<DefId>,
     /// All of them; a [`MemberId`] is an index.
     pub members: Vec<Member>,

@@ -41,6 +41,6 @@
   (finding Error (not-evaluated "`.r1.temp_max` is not given") "Indicator.r1 works up to (not given) only, and the board reaches (not given)")
   (finding Error (not-evaluated "`.r1.qualification` is not given") "Indicator.r1 is not AEC qualified (not stated), and the board asks for it")
   (ok true)
-  (diagnostic Note 09-check "Indicator states no environment, so the checks that read it are not judged")
   (diagnostic Note 09-check "Indicator.led states no temperature range, so it is not judged against the board's environment")
-  (diagnostic Note 09-check "Indicator.r1 states no temperature range, so it is not judged against the board's environment"))
+  (diagnostic Note 09-check "Indicator.r1 states no temperature range, so it is not judged against the board's environment")
+  (diagnostic Note 09-check "Indicator states no environment, so the checks that read it are not judged"))

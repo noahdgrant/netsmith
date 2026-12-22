@@ -1259,7 +1259,14 @@ mod tests {
             .filter(|s| name(s.def) == "Part" && at(s) == ".reg.inductor")
             .filter(|s| matches!(s.stmt, Stmt::Check(_)))
             .collect();
-        assert_eq!(part_checks.len(), 6); // with std's note on a board with no environment
+        assert_eq!(part_checks.len(), 5);
+        // `Board`'s check runs once, at the board itself (06 4.6.5).
+        let board_checks: Vec<String> = stmts
+            .iter()
+            .filter(|s| name(s.def) == "Board" && matches!(s.stmt, Stmt::Check(_)))
+            .map(at)
+            .collect();
+        assert_eq!(board_checks, vec!["."]);
         let Stmt::Check(i) = part_checks[0].stmt else {
             unreachable!()
         };

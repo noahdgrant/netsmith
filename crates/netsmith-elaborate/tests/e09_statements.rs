@@ -244,7 +244,7 @@ fn parts_checks_run_at_every_part_with_self_its_path() {
         .iter()
         .filter(|c| c.inst == inductor)
         .collect();
-    assert_eq!(checks.len(), 6); // with std's note on a board with no environment
+    assert_eq!(checks.len(), 5);
     assert!(checks.iter().all(|c| p.def(c.def).name == "Part"));
     assert_eq!(
         messages::self_path(p, &done.board, checks[0].inst),
@@ -576,8 +576,9 @@ board T {
     assert_eq!(
         accepts,
         [
-            "(accept (!0) (guard .b) \"reviewed\")",
-            "(accept (!0) \"always\"))"
+            // `!0` is `Board`'s note on a board with no environment (06 4.6.5).
+            "(accept (!1) (guard .b) \"reviewed\")",
+            "(accept (!1) \"always\"))"
         ],
         "{printed}"
     );

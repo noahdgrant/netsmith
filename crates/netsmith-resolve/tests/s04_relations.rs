@@ -229,6 +229,12 @@ board T {
     let graph = graph_of(&checked, &done);
     let sub = initial_box(&graph);
     for c in &graph.constraints {
+        // `Board`'s note on a board with no environment (06 4.6.5) is not this test's.
+        if let ConstraintOf::Check(id) = c.origin
+            && checked.program.def(done.board.checks[id.index()].def).name == "Board"
+        {
+            continue;
+        }
         let v = relation_verdict(&graph, c, &sub, &mut NoDc, &mut Work::default(), RELATION_BUDGET);
         assert_eq!(v, Verdict::Holds, "{c:?}");
     }

@@ -17,8 +17,8 @@
 //! - `09-accept-not-settled`, an accept whose guard may be true or false: ``the accept of
 //!   `.c.margin` is not settled: its guard may be true or false, so it accepts nothing``.
 //!
-//! A reading that awaits the owner's review: a check that reads nothing of its instance (std's
-//! `check given(board(Environment))` in `Part`) is the board's, judged once with `{self}` the
+//! std's `check given(board(Environment))` is in `Board`, which every board provides (06
+//! 4.6.5, the owner's decision of 2026-12-22): it is judged once per board, with `{self}` the
 //! board, so a board with no environment is noted once and not once for each part.
 //!
 //! The DC operating points are given by the tests ([`Table`]): the DC analysis over ranges
@@ -275,6 +275,12 @@ board Caps {
     .s ~ .c2.vdd
     .s.pos ~> .c1 ~> .s.neg
 }
+
+/// Two boards, one with an environment: each provides `Board` (06 4.6.5).
+system Duo {
+    .bare: Caps
+    .warm: Stale
+}
 "#;
 
 fn board(name: &str) -> (Checked, Elaborated) {
@@ -331,6 +337,26 @@ fn self_is_the_board_and_the_path_and_expr_prints_a_range_with_its_unit_or_not_k
     let message = format!("Msg.h.m runs at 3.135V..3.465V with {NOT_KNOWN}");
     assert_eq!(said(&diagnostics), vec![(message, Severity::Error, CHECK)]);
     assert!(!judged.ok);
+}
+
+#[test]
+fn each_board_of_a_system_is_noted_once_when_it_states_no_environment() {
+    // `Board`'s check is judged once per board, with `{self}` the board's instance (06 4.6.5).
+    let (checked, done) = board("Duo");
+    let (_, diagnostics) = judge(&checked, &done, WarningLevel::Report, &DcResult::default(), &[]);
+    let noted: Vec<(String, Severity, &str)> = diagnostics
+        .iter()
+        .filter(|d| d.message.ends_with(NO_ENVIRONMENT))
+        .map(|d| (d.message.clone(), d.severity, d.rule))
+        .collect();
+    assert_eq!(
+        noted,
+        vec![(
+            s("Duo.bare states no environment, so the checks that read it are not judged"),
+            Severity::Note,
+            CHECK
+        )]
+    );
 }
 
 #[test]
@@ -615,6 +641,7 @@ board T {
         .judged
         .findings
         .iter()
+        .filter(|f| !f.message.ends_with(NO_ENVIRONMENT))
         .map(|f| (f.message.clone(), &f.outcome))
         .collect();
     assert_eq!(found.len(), 1, "{found:#?}");
