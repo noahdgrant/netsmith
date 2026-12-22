@@ -1,6 +1,6 @@
 # 09 `check`: a rule with its own message
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What a check is
 
@@ -13,11 +13,15 @@ Checks are how std holds circuit knowledge that is not an equation. "A part is r
 ```nsm
 check COND else SEVERITY "MESSAGE"
 check COND else SEVERITY "MESSAGE" when GUARD
+check NAME: COND else SEVERITY "MESSAGE"
+accept PATH.NAME "REASON"
 ```
 
 - **`COND` and `GUARD` are `Bool` expressions** (page 11): relations (`.a <= .b`), `given(.x)`, `in`, `and`, `or`, `not`, and questions about the circuit (page 10).
 - **`SEVERITY` is `error`, `warning` or `note`.**
 - **`MESSAGE` is text in which `{expr}` is replaced by the value of `expr`,** with its unit and its range. `{self}` is the path of the instance the check belongs to.
+- **`NAME` is optional.** It is a lower-case name, unique among the checks of the definition, and is what `accept` refers to.
+- **`accept` is a statement of a board or a module.** It names a check of one of its instances and gives the reason as text.
 
 ```nsm
 check board.environment.temperature in .temp_min .. .temp_max
@@ -69,13 +73,22 @@ A check has one of three outcomes, decided in the worst case:
 ### 4.2 Severity
 
 1. **`error`:** the design is wrong. The build fails.
-2. **`warning`:** the design may be wrong. The build succeeds and lists it. A project or a command may make warnings fail the build (`--strict`).
+2. **`warning`:** the design meets its limits but goes against a margin of good practice: a resistor above half its power rating, a capacitor with a rating less than 1.5 times its voltage, an X5R capacitor on a hot board. The build lists it; what it does to the pick and to the build is the project's setting (4.3).
 3. **`note`:** something a person should look at. It is listed and fails nothing.
 
 ### 4.3 What a check does to the pick
 
-1. **An `error` check constrains the solver like a relation** (question 1). A row that would make it fail is not picked, and the solver tries the next. When nothing makes it hold, the build fails with the check's message.
-2. **A `warning` or a `note` never changes a pick.** It is judged on the finished design and only reported.
+1. **An `error` check constrains the solver like a relation.** A row that would make it fail is not picked, and the solver tries the next. When nothing makes it hold, the build fails with the check's message.
+2. **What a `warning` does is the project's setting,** `warnings` in `netsmith.toml`, one of three levels. A command may raise the level for one run (`--warnings error`) but never lower it.
+
+   | Level | While picking | The build |
+   |---|---|---|
+   | `report` (the default) | Ignores the warning, and judges the finished design | Lists the warnings and succeeds |
+   | `prefer` | Picks a combination that avoids every warning if one exists; if none does, picks as `report` does | Lists the warnings that are left and succeeds |
+   | `error` | Treats the warning as an error | Fails if a warning is left |
+
+3. **A `note` never changes a pick and fails nothing.**
+4. **An accepted warning or note (4.6) counts as holding** at every level: it does not steer the pick and does not fail the build.
 
 ### 4.4 Where checks are
 
@@ -90,6 +103,25 @@ A check has one of three outcomes, decided in the worst case:
 3. **A failed check prints its message, then the values of the members `COND` reads,** so the numbers are there even if the message leaves them out.
 4. **`{` and `}` are written `{{` and `}}`** when they are meant as characters.
 
+### 4.6 Accepting a finding
+
+1. **A board or module accepts a named check of one of its instances** with a reason: `accept .reg.ic.no_dcr_limit "checked by hand: 30 mohm, see notes"`.
+2. **Only a `warning` or a `note` can be accepted.** An error is the design being wrong; to change it, change the design or the rule.
+3. **An accepted finding is still listed,** marked accepted, with its reason and the file and line of the `accept`.
+4. **An `accept` whose check holds is a warning** (`nothing to accept`), so a stale acceptance does not stay hidden.
+
+```nsm
+part Buck {
+    check no_dcr_limit: given(.max_dcr)
+        else note "{self}: the datasheet gives no DC resistance limit for the inductor; check it by hand"
+}
+
+board Sensor {
+    .reg: Buck
+    accept .reg.no_dcr_limit "checked by hand against the 30 mohm in the app note"
+}
+```
+
 ### Errors
 
 | Error | Example | Message |
@@ -99,6 +131,10 @@ A check has one of three outcomes, decided in the worst case:
 | A name in braces that is not a member | `"{.volatge}"` | `` `.volatge` is not a member; did you mean `.voltage`? `` |
 | An unclosed brace | `"rated {.temp_max"` | `the message opens { at column 7 and does not close it` |
 | A guard that is not a `Bool` | `when .temperature` | `a guard is true or false; .temperature is a Temperature` |
+| Two checks with one name | `check margin: ...` twice in a part | `` the part already has a check named `margin` (line 12) `` |
+| Accepting a check that does not exist | `accept .reg.no_dcr "..."` | `` `.reg` (Buck) has no check named `no_dcr`; it has `no_dcr_limit` `` |
+| Accepting an error | `accept .bz.solder_temp "..."` | `` `solder_temp` is an error, which cannot be accepted; change the design `` |
+| An acceptance with no reason | `accept .reg.no_dcr_limit` | `give the reason for accepting it as text` |
 
 ## 5. What is not here
 
@@ -117,10 +153,13 @@ A check has one of three outcomes, decided in the worst case:
 | Guideline findings with fixed wording (`unconstrained pick guideline`, `open circle guideline`) | Kept as findings of the tool; std's own warnings are checks | The tool's findings about the solve stay the tool's |
 | A relation that cannot be evaluated is a note with the tool's wording | The same, and a check says it in its own words | |
 | Rules of a board that the user wants to add (a margin of their house) | A `check` in the board | Anyone can write a rule |
+| `--strict` makes warnings fail the build | The `warnings` setting: `report`, `prefer` or `error` | A strict team can also have warnings steer the pick |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **Whether a `warning` changes a pick.** Recommended: no. Only an `error` check constrains the solver, as a relation does, and a warning is judged on the finished design. A warning that steered the pick would be an error in all but name. The other way lets the solver prefer rows that avoid warnings when it can.
-2. **The severities.** Recommended: `error`, `warning`, `note`. The other way is `error` and `warning` only, with notes left to the tool's own findings.
-3. **Accepting a warning.** Recommended: a check may have a name (`check no_dcr_limit: given(.max_dcr) else warning "..."`), and a board accepts a named warning or note with a reason, `accept .reg.ic.no_dcr_limit "checked by hand: 30 mohm, see notes"`. An accepted finding is listed as accepted with its reason, and an error cannot be accepted. The other way has no acceptance: a board that disagrees changes the design until the warning goes.
-4. **The message syntax.** Recommended: `{expr}` inside the text, `{self}` for the instance. The other way is a list of values after the text, `"... rated %, board reaches %" (.temp_max, board.environment.temperature)`, which keeps text and values apart.
+Decided on 2026-12-21.
+
+1. **What a `warning` does to the pick is a project setting** with three levels, `report` (the default), `prefer` and `error` (4.3).
+2. **The severities are `error`, `warning` and `note`.**
+3. **Checks may have names, and a board accepts a named warning or note with a reason** (4.6). An error cannot be accepted.
+4. **A message holds `{expr}` in its text,** and `{self}` for the instance.
