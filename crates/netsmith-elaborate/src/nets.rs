@@ -3,12 +3,429 @@
 //! [`Net`](crate::model::Net) per set, named by a `.net` narrowing, a default in force, or its
 //! first part pin, and marked a boundary when it carries a pin of a bundle the board declares.
 //!
-//! Rules: 05's two names on one net (row 3 of design 1.2), and 04's two defaults for `.net`.
+//! - **Which statements count.** A join, a chain or a `.net` narrowing counts when it is
+//!   unconditional or every arm around it is taken ([`active`]); one in an arm the flow left
+//!   "either" is the flow's error (11 4.3.6), and a case's statements are kept apart (14
+//!   4.1.2).
+//! - **Pairs.** Each pair of `Join::pairs` resolves to two pins (one union), two groups
+//!   (member `[i]` with member `[i]`, the tail with the tail), or two interface instances (a
+//!   group of interfaces joined to a group is one pair: their pins pair by member, less `own`).
+//!   The checker has expanded every whole join and every join by name already (05 4.2.2).
+//! - **Aliases** (07 4.1.4). A part's pin with no row that its part joins to a pin with one
+//!   becomes `PinSource::Alias` of that pin.
+//! - **Nets** are made in the order of their lowest pin, so in the board's depth-first order
+//!   of declaration; a net's pins are in that order too.
+//! - **Names** (05 4.5): every `&=` and `?=` of a pin's `.net` to a constant text, grouped by
+//!   the net. Two different narrowings are 05's error (row 3 of design 1.2), two different
+//!   defaults 04's (04 4.4.3; the same text twice is one). The name is the first narrowing,
+//!   else the default in force, else `net-` and the path of the net's first part pin (open
+//!   question 6: no tail, no port).
+//! - **Boundaries** (open question 14): a net that carries a `Port` pin of a bundle the board
+//!   declares itself.
 //!
-//! This file belongs to EP2 (wave C). The stubs are its entry points, with their final
-//! signatures.
+//! **How this meets the flow (EP3).** The flow's classes are built before the nets, so they
+//! cannot hold a net's `.net` slots as one class (design 3.3). Until they do, this file reads
+//! the `.net` narrowings and defaults itself, and it alone reports their two faults: the flow
+//! should leave the `.net` slots (a pin's built-in member `net`) out of its contradiction and
+//! two-defaults rules, so no fault is reported twice. Once the flow builds the `.net` classes
+//! from `Board::nets` (after this file runs, or by running the joins' half of this file
+//! first), `names` may read each net's class instead of the statements; the name rules stay
+//! here.
+//!
+//! Rules: 05's two names on one net (row 3 of design 1.2), 04's two defaults for `.net`, and
+//! 05's strict join for two groups whose counts a member gives.
+//!
+//! This file belongs to EP2.
 
+use std::collections::BTreeMap;
+
+use netsmith_semantics::diag::{self, Diagnostic};
+use netsmith_semantics::ir::walk::Section;
+use netsmith_semantics::ir::{Program, RelOp, Stmt, TExprKind, Value};
+use netsmith_semantics::source::At;
+
+use crate::chains;
 use crate::elab::{Cx, Oracle, Placed};
+use crate::groups;
+use crate::messages;
+use crate::model::{
+    Board, InstId, InstKind, Mult, Net, NetId, NetName, PinId, PinSource, SlotId, Slotted,
+};
+use crate::places::{self, Resolved};
+use crate::tree::{self, ArmState};
+use crate::uf::UnionFind;
+
+/// Joined pins that name their net differently (05 4.5.3; row 3 of design 1.2).
+pub const TWO_NAMES: &str = "05-two-net-names";
+
+/// Two different defaults on the `.net` of pins on one net (04 4.4.3): the checker's rule
+/// across definitions.
+pub const TWO_DEFAULTS: &str = "04-two-defaults";
+
+/// Two groups whose counts differ joined member by member (05 4.3.3): the checker's rule,
+/// for a count only elaboration knows.
+pub const NO_PARTNER: &str = "05-no-partner";
 
 /// Builds `cx.board.nets` and sets every pin node's `net`.
-pub(crate) fn build(_cx: &mut Cx<'_>, _stmts: &[Placed<'_>], _oracle: &dyn Oracle) {}
+pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
+    let mut uf = UnionFind::new(cx.board.pins.len());
+    for s in stmts {
+        let Stmt::Join(j) = s.stmt else { continue };
+        if !active(cx, s) {
+            continue;
+        }
+        for (l, r) in &j.pairs {
+            let a = places::resolve(cx, oracle, &s.env, l);
+            let b = places::resolve(cx, oracle, &s.env, r);
+            let mut pairs = Vec::new();
+            let mut short = Vec::new();
+            pair(cx.program, &cx.board, &a, &b, &mut pairs, &mut short);
+            for (x, y) in pairs {
+                uf.union(x, y);
+            }
+            for s in short {
+                let d = Diagnostic::error(NO_PARTNER, j.at, s);
+                if !cx.diagnostics.contains(&d) {
+                    cx.report(d);
+                }
+            }
+        }
+    }
+    chains::build(cx, stmts, oracle, &mut uf);
+    make(&mut cx.board, &mut uf);
+    aliases(&mut cx.board);
+    boundaries(&mut cx.board);
+    names(cx, stmts, oracle);
+}
+
+/// Whether a statement holds on this board before the solve: it is in no case, and every arm
+/// around it is taken.
+pub(crate) fn active(cx: &Cx<'_>, s: &Placed<'_>) -> bool {
+    !matches!(s.section, Section::Case(_))
+        && s.arms.iter().all(|(inst, arm)| {
+            tree::arm_state(cx.program, &cx.board, *inst, s.def, *arm) == ArmState::Taken
+        })
+}
+
+/// The part (or open generic) a pin of the instance `inst` belongs to: `inst` itself, or the
+/// nearest one above it through interfaces and offers. `None` for a pin of a board's or a
+/// module's bundle, or of a taker.
+pub(crate) fn part_of(board: &Board, inst: InstId) -> Option<InstId> {
+    let mut cur = inst;
+    loop {
+        let i = board.inst(cur);
+        match i.kind {
+            InstKind::Part | InstKind::Contract => return Some(cur),
+            InstKind::Interface | InstKind::Offer => cur = i.parent?.0,
+            InstKind::Board | InstKind::Module | InstKind::Taker => return None,
+        }
+    }
+}
+
+/// Whether the instance `inst` is the board or a bundle the board declares itself, at any
+/// depth of its interfaces: where a pin is a port of the board.
+pub(crate) fn board_bundle(board: &Board, inst: InstId) -> bool {
+    let mut cur = inst;
+    loop {
+        let i = board.inst(cur);
+        match i.kind {
+            InstKind::Board => return true,
+            InstKind::Interface => match i.parent {
+                Some((p, _)) => cur = p,
+                None => return false,
+            },
+            _ => return false,
+        }
+    }
+}
+
+/// The pin pairs two resolved sides of a join make, and the message of each pair of groups
+/// whose counts differ.
+fn pair(
+    program: &Program,
+    board: &Board,
+    a: &Resolved,
+    b: &Resolved,
+    out: &mut Vec<(PinId, PinId)>,
+    short: &mut Vec<String>,
+) {
+    match (a, b) {
+        (Resolved::Pin(x), Resolved::Pin(y)) => out.push((*x, *y)),
+        (
+            Resolved::Inst(x) | Resolved::Element(x, _),
+            Resolved::Inst(y) | Resolved::Element(y, _),
+        ) => insts(program, board, *x, *y, out, short),
+        (Resolved::Group(g), Resolved::Group(h)) => {
+            let (ge, he) = (groups::elements(g), groups::elements(h));
+            let explicit =
+                |e: &[(Slotted, Mult)]| e.iter().filter(|(_, m)| *m == Mult::One).count();
+            let (gn, hn) = (explicit(&ge), explicit(&he));
+            if gn != hn && g.tail.is_none() && h.tail.is_none() && gn > 0 && hn > 0 {
+                short.push(counts(program, board, &ge, gn, &he, hn));
+            }
+            for k in 0..gn.min(hn) {
+                slotted(program, board, &ge[k].0, &he[k].0, out, short);
+            }
+            if let (Some((t, _)), Some((u, _))) = (&g.tail, &h.tail) {
+                slotted(program, board, t, u, out, short);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn slotted(
+    program: &Program,
+    board: &Board,
+    a: &Slotted,
+    b: &Slotted,
+    out: &mut Vec<(PinId, PinId)>,
+    short: &mut Vec<String>,
+) {
+    let r = |s: &Slotted| match s {
+        Slotted::Pin(p) => Resolved::Pin(*p),
+        Slotted::Inst(i) => Resolved::Inst(*i),
+        Slotted::Group(g) => Resolved::Group(g.clone()),
+        _ => Resolved::Unresolved,
+    };
+    pair(program, board, &r(a), &r(b), out, short);
+}
+
+/// Two interface instances joined whole: each pin to the pin of the same member (of the same
+/// name, for two definitions), at every depth, less `own` members (05 4.2.2).
+fn insts(
+    program: &Program,
+    board: &Board,
+    a: InstId,
+    b: InstId,
+    out: &mut Vec<(PinId, PinId)>,
+    short: &mut Vec<String>,
+) {
+    let (ia, ib) = (board.inst(a), board.inst(b));
+    for (m, member) in program.def(ia.def).members.iter().enumerate() {
+        if member.own {
+            continue;
+        }
+        let mb = if ia.def == ib.def {
+            Some(m)
+        } else {
+            program
+                .def(ib.def)
+                .members
+                .iter()
+                .position(|x| x.name == member.name && !x.own)
+        };
+        let Some(mb) = mb else { continue };
+        let (Some(x), Some(y)) = (ia.members.get(m), ib.members.get(mb)) else {
+            continue;
+        };
+        slotted(program, board, x, y, out, short);
+    }
+}
+
+/// 05's strict join for two groups of different counts.
+fn counts(
+    program: &Program,
+    board: &Board,
+    ge: &[(Slotted, Mult)],
+    gn: usize,
+    he: &[(Slotted, Mult)],
+    hn: usize,
+) -> String {
+    let name = |e: &[(Slotted, Mult)]| {
+        let path = match &e[0].0 {
+            Slotted::Pin(p) => messages::pin_path(program, board, *p),
+            Slotted::Inst(i) => messages::inst_path(board, *i),
+            _ => String::new(),
+        };
+        path.strip_suffix("[0]").unwrap_or(&path).to_string()
+    };
+    let (lname, rname) = (name(ge), name(he));
+    let (long, short) = if gn > hn { (&lname, hn) } else { (&rname, gn) };
+    let left_over: Vec<String> = (short..gn.max(hn))
+        .map(|i| format!("`{long}[{i}]`"))
+        .collect();
+    format!(
+        "`{lname}` is a group of {gn} and `{rname}` a group of {hn}; a join pairs `[i]` with `[i]`, so these have no partner: {}",
+        left_over.join(", ")
+    )
+}
+
+/// One net per set of `uf`, in the order of their lowest pins.
+fn make(board: &mut Board, uf: &mut UnionFind) {
+    let mut of_root: BTreeMap<PinId, NetId> = BTreeMap::new();
+    let mut nets: Vec<Net> = Vec::new();
+    for p in 0..board.pins.len() {
+        let pin = PinId::new(p);
+        let root = uf.find(pin);
+        let net = *of_root.entry(root).or_insert_with(|| {
+            nets.push(Net {
+                pins: Vec::new(),
+                name: NetName::Derived(String::new()),
+                boundary: false,
+            });
+            NetId::new(nets.len() - 1)
+        });
+        nets[net.index()].pins.push(pin);
+        board.pins[p].net = net;
+    }
+    board.nets = nets;
+}
+
+/// A part's pin with no row on one net with a pin of the same part that has one is its alias
+/// (07 4.1.4). The part's own join put them there; a pin with no row that is on no such net
+/// stays a `Port` (the checker refuses one that is joined to anything).
+fn aliases(board: &mut Board) {
+    for p in 0..board.pins.len() {
+        let pin = &board.pins[p];
+        if pin.source != PinSource::Port {
+            continue;
+        }
+        let Some(part) = part_of(board, pin.owner) else {
+            continue;
+        };
+        if board.inst(part).kind != InstKind::Part {
+            continue;
+        }
+        let target = board.net(pin.net).pins.iter().copied().find(|&q| {
+            let other = board.pin(q);
+            matches!(other.source, PinSource::Row { .. })
+                && part_of(board, other.owner) == Some(part)
+        });
+        if let Some(q) = target {
+            board.pins[p].source = PinSource::Alias(q);
+        }
+    }
+}
+
+/// A net that carries a port of a bundle the board declares is a boundary (open question 14).
+fn boundaries(board: &mut Board) {
+    for n in 0..board.nets.len() {
+        let boundary = board.nets[n].pins.iter().any(|&p| {
+            let pin = board.pin(p);
+            pin.source == PinSource::Port && board_bundle(board, pin.owner)
+        });
+        board.nets[n].boundary = boundary;
+    }
+}
+
+/// A `.net` stated to a constant text.
+struct Said {
+    text: String,
+    at: At,
+    pin: PinId,
+    slot: SlotId,
+}
+
+/// Names every net (05 4.5), and reports two names or two defaults on one.
+fn names(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
+    let mut narrowed: BTreeMap<NetId, Vec<Said>> = BTreeMap::new();
+    let mut defaulted: BTreeMap<NetId, Vec<Said>> = BTreeMap::new();
+    for s in stmts {
+        let Stmt::Relation(r) = s.stmt else { continue };
+        if !matches!(r.op, RelOp::Narrow | RelOp::Default) || !active(cx, s) {
+            continue;
+        }
+        let TExprKind::Const(Value::Text(text)) = &r.right.kind else {
+            continue;
+        };
+        let TExprKind::Place(place) = &r.left.kind else {
+            continue;
+        };
+        let Resolved::Slot(slot) = places::resolve(cx, oracle, &s.env, place) else {
+            continue;
+        };
+        let Some(pin) = net_slot(cx.program, &cx.board, slot) else {
+            continue;
+        };
+        let said = Said {
+            text: text.clone(),
+            at: r.at,
+            pin,
+            slot,
+        };
+        let net = cx.board.pin(pin).net;
+        let list = if r.op == RelOp::Narrow {
+            &mut narrowed
+        } else {
+            &mut defaulted
+        };
+        list.entry(net).or_default().push(said);
+    }
+    for n in 0..cx.board.nets.len() {
+        let net = NetId::new(n);
+        let given = narrowed.get(&net).map(Vec::as_slice).unwrap_or(&[]);
+        let defaults = defaulted.get(&net).map(Vec::as_slice).unwrap_or(&[]);
+        if let Some(first) = given.first()
+            && let Some(other) = given.iter().find(|x| x.text != first.text)
+        {
+            let message = format!(
+                "these pins are one net but name it differently: `{}` on `{}`, `{}` on `{}`",
+                first.text,
+                messages::pin_path(cx.program, &cx.board, first.pin),
+                other.text,
+                messages::pin_path(cx.program, &cx.board, other.pin),
+            );
+            cx.report(
+                Diagnostic::error(TWO_NAMES, other.at, message)
+                    .with_related(first.at, "the first name"),
+            );
+        }
+        if let Some(first) = defaults.first()
+            && let Some(other) = defaults.iter().find(|x| x.text != first.text)
+        {
+            let name = messages::slot_path(cx.program, &cx.board, first.slot);
+            let l1 = diag::line_of(cx.sources, first.at);
+            let l2 = diag::line_of(cx.sources, other.at);
+            let (w1, w2) = if first.at.file == other.at.file {
+                (format!("line {l1}"), format!("line {l2}"))
+            } else {
+                (
+                    format!("{} line {l1}", cx.sources.name(first.at.file)),
+                    format!("{} line {l2}", cx.sources.name(other.at.file)),
+                )
+            };
+            let message = format!(
+                "{name} has two defaults, at {w1} and {w2}; keep one, and state the other with &="
+            );
+            cx.report(
+                Diagnostic::error(TWO_DEFAULTS, other.at, message)
+                    .with_related(first.at, "the first default"),
+            );
+        }
+        let name = match (given.first(), defaults.first()) {
+            (Some(g), _) => NetName::Given(g.text.clone(), g.at),
+            (None, Some(d)) => NetName::Default(d.text.clone(), d.at),
+            (None, None) => NetName::Derived(derived(cx.program, &cx.board, net)),
+        };
+        cx.board.nets[n].name = name;
+    }
+}
+
+/// The pin whose built-in `.net` the slot `slot` is.
+fn net_slot(program: &Program, board: &Board, slot: SlotId) -> Option<PinId> {
+    let s = board.slot(slot);
+    let pin = s.pin?;
+    let pin_def = program.builtins.pin?;
+    (program.member(pin_def, s.member).name == "net").then_some(pin)
+}
+
+/// `net-` and the path of the net's first part pin, in the board's depth-first order of
+/// declaration, with no tail and no port (open question 6); failing one, its first pin of an
+/// open generic, of a line, or any pin outside a tail, in that order.
+fn derived(program: &Program, board: &Board, net: NetId) -> String {
+    let pins = &board.net(net).pins;
+    let one = |p: &PinId| board.pin(*p).mult == Mult::One;
+    let first = |ok: &dyn Fn(&PinSource) -> bool| {
+        pins.iter()
+            .copied()
+            .find(|p| one(p) && ok(&board.pin(*p).source))
+    };
+    let pin = first(&|s| matches!(s, PinSource::Row { .. } | PinSource::Alias(_)))
+        .or_else(|| first(&|s| matches!(s, PinSource::Contract)))
+        .or_else(|| first(&|s| matches!(s, PinSource::Line(_))))
+        .or_else(|| first(&|_| true))
+        .unwrap_or(pins[0]);
+    let path = messages::pin_path(program, board, pin);
+    format!("net-{}", path.strip_prefix('.').unwrap_or(&path))
+}
