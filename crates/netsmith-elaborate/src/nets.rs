@@ -52,6 +52,7 @@ use crate::model::{
     Board, InstId, InstKind, Mult, Net, NetId, NetName, PinId, PinSource, SlotId, Slotted,
 };
 use crate::places::{self, Resolved};
+use crate::system;
 use crate::tree::{self, ArmState};
 use crate::uf::UnionFind;
 
@@ -71,7 +72,8 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
     let mut uf = UnionFind::new(cx.board.pins.len());
     for s in stmts {
         let Stmt::Join(j) = s.stmt else { continue };
-        if !active(cx, s) {
+        // A system's join makes no net (06 4.7.2): it is a link (`system::build`).
+        if !active(cx, s) || system::crosses(cx, s) {
             continue;
         }
         for (l, r) in &j.pairs {
@@ -141,7 +143,7 @@ pub(crate) fn board_bundle(board: &Board, inst: InstId) -> bool {
 
 /// The pin pairs two resolved sides of a join make, and the message of each pair of groups
 /// whose counts differ.
-fn pair(
+pub(crate) fn pair(
     program: &Program,
     board: &Board,
     a: &Resolved,

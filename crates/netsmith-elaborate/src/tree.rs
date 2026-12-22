@@ -1025,7 +1025,10 @@ mod tests {
         let checked = check(
             &set,
             &Options {
-                lang: LangItems::proof(),
+                lang: LangItems {
+                    mating: Some(netsmith_semantics::ItemPath::new("src::mating", "Mating")),
+                    ..LangItems::proof()
+                },
             },
         );
         assert!(checked.diagnostics.is_empty(), "{}", checked.render());

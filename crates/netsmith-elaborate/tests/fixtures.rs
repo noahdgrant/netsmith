@@ -21,8 +21,10 @@ fn every_fixture_file_is_loaded() {
             "src::boards::buck",
             "src::boards::buck_open",
             "src::boards::indicator",
+            "src::boards::pair",
             "src::boards::sensor_node",
             "src::ldo",
+            "src::mating",
             "src::parts",
         ]
     );

@@ -59,6 +59,25 @@ pub(crate) fn merge(board: &mut Board, slots: &[SlotId]) {
     assign(board, &mut sets);
 }
 
+/// Unions the shared values of each pair of interface instances in `pairs`, as a join of the
+/// two would, keeping the classes there are: the seam for a system's carried ports
+/// (`system::build`, 06 4.7.3), which only the nets show.
+pub(crate) fn join(program: &Program, board: &mut Board, pairs: &[(InstId, InstId)]) {
+    if pairs.is_empty() {
+        return;
+    }
+    let mut sets = Sets::new(board.slots.len());
+    for class in &board.classes {
+        for w in class.slots.windows(2) {
+            sets.union(w[0].index(), w[1].index());
+        }
+    }
+    for &(a, b) in pairs {
+        insts(program, board, &mut sets, a, b, 0);
+    }
+    assign(board, &mut sets);
+}
+
 /// How deep interfaces nest inside one another: a guard against a cycle, which a tree cannot
 /// have.
 const MAX_DEPTH: u32 = 64;

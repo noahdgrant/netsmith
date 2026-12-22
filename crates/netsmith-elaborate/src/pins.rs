@@ -67,6 +67,14 @@ const KINDS: [PinKind; 8] = [
 pub(crate) fn check(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
     let (unused_pins, unused_insts) = unused(cx, stmts, oracle);
     let narrowed = narrowed_kinds(cx, stmts, oracle);
+    // A net a system's join or mate links to another board's is joined (06 4.7).
+    let linked: BTreeSet<_> = cx
+        .system
+        .iter()
+        .flat_map(|s| &s.links)
+        .flat_map(|l| [l.left, l.right])
+        .map(|p| cx.board.pin(p).net)
+        .collect();
     let program = cx.program;
     let mut found = Vec::new();
     for p in 0..cx.board.pins.len() {
@@ -77,7 +85,11 @@ pub(crate) fn check(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
             continue;
         };
         let stated = stated_kind(program, board, oracle, id).or(narrowed.get(&id).copied());
-        let open = || !joined(board, id, part) && !under(board, id, &unused_pins, &unused_insts);
+        let open = || {
+            !joined(board, id, part)
+                && !linked.contains(&pin.net)
+                && !under(board, id, &unused_pins, &unused_insts)
+        };
         let path = || messages::pin_path(program, board, id);
         let at = board.inst(part).declared;
         match &pin.source {

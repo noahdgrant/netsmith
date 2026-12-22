@@ -113,12 +113,9 @@ pub(crate) struct Placed<'p> {
 /// fewer rounds than it has branches. This is a guard against a bug, not a limit a board meets.
 const MAX_ROUNDS: usize = 10_000;
 
-/// Elaborates `cx.unit` with `cx.choices` into `cx.board`.
+/// Elaborates `cx.unit` with `cx.choices` into `cx.board`; a system as one tree, with its
+/// links in `cx.system` (`system.rs`).
 pub(crate) fn run(cx: &mut Cx<'_>) {
-    if system::is_system(cx) {
-        system::build(cx);
-        return;
-    }
     tree::build(cx, &NoFlow);
     let mut stmts = tree::statements(cx);
     classes::build(cx, &stmts);
@@ -133,6 +130,7 @@ pub(crate) fn run(cx: &mut Cx<'_>) {
     }
     cx.work.statements += stmts.len() as u64;
     nets::build(cx, &stmts, &flow);
+    system::build(cx, &stmts, &flow);
     pins::check(cx, &stmts, &flow);
     relations::build(cx, &stmts, &flow);
     cases::build(cx, &stmts, &flow);

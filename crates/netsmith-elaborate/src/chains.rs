@@ -31,7 +31,8 @@ pub(crate) fn build(
 ) {
     for s in stmts {
         let Stmt::Chain(c) = s.stmt else { continue };
-        if !nets::active(cx, s) {
+        // A system's chain makes no net (06 4.7.2).
+        if !nets::active(cx, s) || crate::system::crosses(cx, s) {
             continue;
         }
         let mut links = Vec::new();

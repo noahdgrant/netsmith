@@ -53,6 +53,7 @@ use crate::model::{
 use crate::nets;
 use crate::offers;
 use crate::places::{self, Env, Resolved};
+use crate::system;
 use crate::tree;
 
 /// Two members of a board found by `board(T)` (open question 13; wording awaiting the
@@ -377,6 +378,14 @@ fn interface_joins(cx: &mut Cx<'_>, oracle: &dyn Oracle) -> Vec<Edge> {
             }
         }
     }
+    // The ports two mated connectors carry, as if the system had joined them (06 4.7.3).
+    for (a, b) in system::edges(cx) {
+        out.push(Edge {
+            a,
+            b,
+            written: InstId::BOARD,
+        });
+    }
     out
 }
 
@@ -508,9 +517,11 @@ fn upstream(cx: &mut Cx<'_>, env: &Env, args: &[QArg]) -> Got<Answer> {
 fn board_member(cx: &mut Cx<'_>, env: &Env, args: &[QArg]) -> Got<Answer> {
     let t = type_arg(cx, env, args.first())?;
     let (program, board) = (cx.program, &cx.board);
-    let Some(root) = board.insts.first() else {
+    if board.insts.is_empty() {
         return Ok(Answer::Absent);
-    };
+    }
+    // The board the asker is on: a system's member board, or the board elaborated alone.
+    let root = board.inst(system::board_root(board, env.owner()));
     let found: Vec<InstId> = root
         .members
         .iter()

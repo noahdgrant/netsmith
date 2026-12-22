@@ -161,8 +161,9 @@ impl<'p> Elaborator<'p> {
 /// One elaboration of a unit.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Elaborated {
-    /// The board; for a system, its own definition with no members ([`Elaborated::system`]
-    /// holds its boards).
+    /// The board; for a system, one tree whose root is the system and whose member boards
+    /// are instances of kind `Board` under it ([`Elaborated::system`] says which, and what
+    /// joins them; no net crosses two).
     pub board: Board,
     /// A system's boards and what joins them; `None` for a board.
     pub system: Option<System>,

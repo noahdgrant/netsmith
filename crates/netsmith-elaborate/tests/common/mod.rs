@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use netsmith_elaborate::{Choices, Elaborated, elaborate};
 use netsmith_semantics::ids::DefId;
 use netsmith_semantics::source::{ModulePath, SourceFile};
-use netsmith_semantics::{CatalogOrigin, Checked, LangItems, Options, SourceSet, check};
+use netsmith_semantics::{CatalogOrigin, Checked, ItemPath, LangItems, Options, SourceSet, check};
 
 pub fn manifest_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -42,10 +42,14 @@ pub fn sources() -> SourceSet {
     set
 }
 
-/// The options of a check against the proof: `Part` is `proof::env::Part`.
+/// The options of a check against the proof: `Part` is `proof::env::Part`, and `Mating` the
+/// fixtures' `src::mating::Mating` (12 4.3.2).
 pub fn options() -> Options {
     Options {
-        lang: LangItems::proof(),
+        lang: LangItems {
+            mating: Some(ItemPath::new("src::mating", "Mating")),
+            ..LangItems::proof()
+        },
     }
 }
 

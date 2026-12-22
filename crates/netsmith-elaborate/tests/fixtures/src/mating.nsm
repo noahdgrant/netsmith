@@ -1,0 +1,38 @@
+//! The language's `Mating` (12 4.3.2), which std will hold, and a connector that mates
+//! through it, for elaboration's tests of systems. Every part is invented, and so is every
+//! row of its order table.
+
+import proof::sources::Rail
+
+/// What two connectors mate by: a system's join of two pairs `.contacts[i]` with
+/// `.contacts[i]` (06 4.7.3).
+interface Mating {
+    .contacts: 4 x Pin passive
+}
+
+/// A four-contact header that carries a rail on its first two contacts. Invented.
+///
+/// Its contacts are aliases of pins of its own: the checker keys a pin table's row by the
+/// member, not by its index, so `.mating.contacts[1]` would be a second row of `.contacts`.
+part Zheader {
+    .designator ?= "J"
+    .mating: Mating
+    .power: Rail
+    .mating.contacts[0] ~ .p1
+    .mating.contacts[1] ~ .p2
+    .mating.contacts[2] ~ .p3
+    .mating.contacts[3] ~ .p4
+    .power.pos ~ .p1
+    .power.neg ~ .p2
+
+    pins {
+        .p1  passive  "1"  "1"
+        .p2  passive  "2"  "2"
+        .p3  passive  "3"  "3"
+        .p4  passive  "4"  "4"
+    }
+
+    order (.mpn, .package) {
+        "ZHDR-4" "HDR-1x4"  source "invented for netsmith's elaboration tests"
+    }
+}
