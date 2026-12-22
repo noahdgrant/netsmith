@@ -209,6 +209,16 @@ fn an_if_expression_on_given_handles_it() {
 }
 
 #[test]
+fn a_guard_outside_a_declaration_handles_a_read_inside_its_block() {
+    // Review finding 2: the guard is keyed from the definition, not from its block.
+    clean(
+        "part R {\n    .a: Pin\n    .max_voltage: Voltage\n}\nmodule M {\n    .x: Voltage optional\n    if given(.x) {\n        .r: R {\n            .max_voltage &= x\n        }\n    }\n}\n",
+    );
+    let unguarded = "part R {\n    .a: Pin\n    .max_voltage: Voltage\n}\nmodule M {\n    .x: Voltage optional\n    .y: Voltage optional\n    if given(.y) {\n        .r: R {\n            .max_voltage &= x\n        }\n    }\n}\n";
+    assert_eq!(one(unguarded).1, "04-optional-read-bare");
+}
+
+#[test]
 fn a_guard_on_another_member_does_not_handle_it() {
     let src = "part P {\n    .a: Resistance optional\n    .b: Resistance optional\n    .r: Resistance\n    if given(.a) {\n        .r <= .b\n    }\n}\n";
     assert_eq!(

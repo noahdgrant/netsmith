@@ -36,13 +36,15 @@ pub const NOT_OPTIONAL: &str = "04-not-optional";
 /// Checks every read of an optional member.
 pub(crate) fn run(cx: &mut Cx) {
     let mut found: Vec<Found> = Vec::new();
-    for def in &cx.program.defs {
+    for (i, def) in cx.program.defs.iter().enumerate() {
         if def.module.is_none() {
             continue;
         }
         placement(def, &mut found);
         let mut walk = Walk {
             program: &cx.program,
+            def: DefId::new(i),
+            prefix: Vec::new(),
             guards: vec![Vec::new()],
             found: &mut found,
         };
@@ -104,27 +106,27 @@ fn placement(def: &Def, found: &mut Vec<Found>) {
     }
 }
 
-/// A place as a guard compares it: where it starts and its member steps (an index is any
-/// index: a group's members are one part).
+/// A place as a guard compares it: the member and field steps from the definition's block
+/// (or from a binder), so a guard written outside a declaration covers a read inside its
+/// block. An index is any index: a group's members are one part.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Key {
-    Block,
-    Outer(u8),
     Binder(BinderId),
     Member(DefId, MemberId),
     Field(EnumId, usize),
     Index,
 }
 
-/// The key of `p` up to and including its `n` first steps; `None` for a place that starts
-/// at a value.
-fn key(p: &Place, n: usize) -> Option<Vec<Key>> {
-    let mut out = vec![match &p.base {
-        crate::ir::Base::Block => Key::Block,
-        crate::ir::Base::Outer(k) => Key::Outer(*k),
-        crate::ir::Base::Binder(b) => Key::Binder(*b),
+/// The key of `p` up to and including its `n` first steps, written inside the declarations
+/// `prefix` (outermost first); `None` for a place that starts at a value, or outside the
+/// definition.
+fn key(prefix: &[Key], p: &Place, n: usize) -> Option<Vec<Key>> {
+    let mut out = match &p.base {
+        crate::ir::Base::Block => prefix.to_vec(),
+        crate::ir::Base::Outer(k) => prefix[..prefix.len().checked_sub(*k as usize)?].to_vec(),
+        crate::ir::Base::Binder(b) => vec![Key::Binder(*b)],
         crate::ir::Base::Value(_) => return None,
-    }];
+    };
     for s in p.steps.iter().take(n) {
         out.push(match s {
             Step::Member(d, m) => Key::Member(*d, *m),
@@ -136,25 +138,25 @@ fn key(p: &Place, n: usize) -> Option<Vec<Key>> {
 }
 
 /// The places `cond` says are given when it is `positive` (`true`) or `false`.
-fn guards(cond: &TExpr, positive: bool, out: &mut Vec<Vec<Key>>) {
+fn guards(prefix: &[Key], cond: &TExpr, positive: bool, out: &mut Vec<Vec<Key>>) {
     match &cond.kind {
-        TExprKind::Given(p) if positive => out.extend(key(p, p.steps.len())),
-        TExprKind::Not(e) => guards(e, !positive, out),
+        TExprKind::Given(p) if positive => out.extend(key(prefix, p, p.steps.len())),
+        TExprKind::Not(e) => guards(prefix, e, !positive, out),
         TExprKind::Bin(BinOp::And, a, b) if positive => {
-            guards(a, true, out);
-            guards(b, true, out);
+            guards(prefix, a, true, out);
+            guards(prefix, b, true, out);
         }
         TExprKind::Bin(BinOp::Or, a, b) if !positive => {
-            guards(a, false, out);
-            guards(b, false, out);
+            guards(prefix, a, false, out);
+            guards(prefix, b, false, out);
         }
         _ => {}
     }
 }
 
-fn with(outer: &[Vec<Key>], cond: &TExpr, positive: bool) -> Vec<Vec<Key>> {
+fn with(prefix: &[Key], outer: &[Vec<Key>], cond: &TExpr, positive: bool) -> Vec<Vec<Key>> {
     let mut g = outer.to_vec();
-    guards(cond, positive, &mut g);
+    guards(prefix, cond, positive, &mut g);
     g
 }
 
@@ -172,6 +174,9 @@ fn may_be_absent(program: &Program, p: &Place) -> bool {
 
 struct Walk<'a> {
     program: &'a Program,
+    def: DefId,
+    /// The declarations around the statement walked, outermost first.
+    prefix: Vec<Key>,
     /// The places given around each arm walked; the last is the current arm's.
     guards: Vec<Vec<Vec<Key>>>,
     found: &'a mut Vec<Found>,
@@ -215,7 +220,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
     fn enter_arm(&mut self, arm: Arm, branch: &'a Stmt) {
         let outer = self.guards.last().cloned().unwrap_or_default();
         let g = match branch {
-            Stmt::If { cond, .. } => with(&outer, cond, arm.arm == 0),
+            Stmt::If { cond, .. } => with(&self.prefix, &outer, cond, arm.arm == 0),
             _ => outer,
         };
         self.guards.push(g);
@@ -223,6 +228,14 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn leave_arm(&mut self, _: Arm) {
         self.guards.pop();
+    }
+
+    fn enter_decl(&mut self, member: MemberId) {
+        self.prefix.push(Key::Member(self.def, member));
+    }
+
+    fn leave_decl(&mut self, _: MemberId) {
+        self.prefix.pop();
     }
 }
 
@@ -242,8 +255,8 @@ impl Walk<'_> {
             TExprKind::Else(_, b) => self.reads(b, g, seen),
             TExprKind::If(c, a, b) => {
                 self.reads(c, g, seen);
-                self.reads(a, &with(g, c, true), seen);
-                self.reads(b, &with(g, c, false), seen);
+                self.reads(a, &with(&self.prefix, g, c, true), seen);
+                self.reads(b, &with(&self.prefix, g, c, false), seen);
             }
             TExprKind::Aggregate {
                 set, filter, body, ..
@@ -252,7 +265,7 @@ impl Walk<'_> {
                 match filter {
                     Some(f) => {
                         self.reads(f, g, seen);
-                        self.reads(body, &with(g, f, true), seen);
+                        self.reads(body, &with(&self.prefix, g, f, true), seen);
                     }
                     None => self.reads(body, g, seen),
                 }
@@ -276,7 +289,7 @@ impl Walk<'_> {
             match s {
                 Step::Member(d, m) => {
                     if self.program.member(*d, *m).optional {
-                        let k = key(p, i + 1);
+                        let k = key(&self.prefix, p, i + 1);
                         let guarded = k.as_ref().is_some_and(|k| g.contains(k));
                         if !guarded && k.as_ref().is_none_or(|k| !seen.contains(k)) {
                             seen.extend(k);
