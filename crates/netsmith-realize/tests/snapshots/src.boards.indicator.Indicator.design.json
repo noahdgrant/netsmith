@@ -1,0 +1,142 @@
+[
+  {
+    "name": "Indicator",
+    "parts": [
+      {
+        "refdes": "D1",
+        "kind": "Zled",
+        "provides": [],
+        "declared_kind": "ic",
+        "value": "ZLED-RED",
+        "package": "0603",
+        "path": "led",
+        "pins": [
+          {
+            "name": "anode",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "cathode",
+            "datasheet": "K",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R1",
+        "kind": "Resistor",
+        "provides": [],
+        "declared_kind": "resistor",
+        "value": "120ohm",
+        "package": "0603",
+        "path": "r1",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      }
+    ],
+    "nets": [
+      {
+        "name": "3V3",
+        "pins": [
+          {
+            "refdes": "R1",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "GND",
+        "pins": [
+          {
+            "refdes": "D1",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-led.anode",
+        "pins": [
+          {
+            "refdes": "D1",
+            "pin": "1"
+          },
+          {
+            "refdes": "R1",
+            "pin": "2"
+          }
+        ]
+      }
+    ],
+    "process": null,
+    "features": {
+      "net_widths": [],
+      "rail_nets": [
+        "3V3",
+        "GND"
+      ],
+      "net_currents": [],
+      "outline": null,
+      "cutouts": [],
+      "pours": [],
+      "keepouts": [],
+      "heights": [],
+      "protrusions": [],
+      "models": [],
+      "case_models": [],
+      "hand_fitted": [],
+      "labels": [],
+      "constraints": [],
+      "offsets": [],
+      "line_texts": {}
+    },
+    "interfaces": [
+      {
+        "path": "supply",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "3V3"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      }
+    ],
+    "notes": [],
+    "modules": []
+  }
+]

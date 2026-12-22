@@ -1,20 +1,19 @@
 //! What the graph says (design 4.5, W2): the power flow of power pins, the rail nets, the
-//! interface instances and the module instances, over the test's parts (`nets::table`).
+//! interface instances and the module instances.
 
 use netsmith_core::{InterfaceInstance, ModuleInstance, Part, PowerFlow};
-use netsmith_realize::graph_of;
 
-use crate::common::{fixtures, messages, resolve_board, resolve_port, resolve_with};
-use crate::nets::{CAP, graphed, parts, table};
+use crate::common::{fixtures, resolve_board, resolve_port, resolve_with};
+use crate::nets::{CAP, realized, realized_or_not};
 
-/// Each power flow a part's pins have, `refdes.pin`.
+/// Each power flow a part's pins have, `path.pin`.
 fn flows(parts: &[Part]) -> Vec<(String, PowerFlow)> {
     parts
         .iter()
         .flat_map(|p| {
             p.pins
                 .iter()
-                .filter_map(move |q| q.power_flow.map(|f| (format!("{}.{}", p.refdes, q.name), f)))
+                .filter_map(move |q| q.power_flow.map(|f| (format!("{}.{}", p.path, q.name), f)))
         })
         .collect()
 }
@@ -22,10 +21,9 @@ fn flows(parts: &[Part]) -> Vec<(String, PowerFlow)> {
 #[test]
 fn a_regulators_output_gives_its_input_takes_and_its_ground_has_none() {
     let done = resolve_port("ports::linear_regulator", "RegulatorExample", "linear_regulator");
-    let (g, parts) = graphed(fixtures(), &done);
-    assert_eq!(messages(&g.diagnostics), vec![]);
+    let r = realized(fixtures(), &done);
     assert_eq!(
-        flows(&parts),
+        flows(&r.design.parts),
         vec![
             ("stage.regulator.vin.pos".to_string(), PowerFlow::Takes),
             ("stage.regulator.vout.pos".to_string(), PowerFlow::Gives),
@@ -64,9 +62,9 @@ board T {{
 #[test]
 fn a_power_pin_above_its_ground_takes_by_its_current() {
     let (checked, done) = resolve_with(&load("100mA..500mA"), "T");
-    let (_, parts) = graphed(&checked, &done);
+    let r = realized(&checked, &done);
     assert_eq!(
-        flows(&parts),
+        flows(&r.design.parts),
         vec![("l.vdd.pos".to_string(), PowerFlow::Takes)]
     );
 }
@@ -74,18 +72,20 @@ fn a_power_pin_above_its_ground_takes_by_its_current() {
 #[test]
 fn a_current_of_either_sign_settles_no_flow() {
     let (checked, done) = resolve_with(&load("-1mA..1mA"), "T");
-    let (_, parts) = graphed(&checked, &done);
-    assert_eq!(flows(&parts), vec![]);
+    let r = realized(&checked, &done);
+    assert_eq!(flows(&r.design.parts), vec![]);
 }
 
 #[test]
 fn the_rail_nets_are_the_nets_of_the_held_pairs() {
     let done = resolve_port("ports::linear_regulator", "RegulatorExample", "linear_regulator");
-    let (g, _) = graphed(fixtures(), &done);
-    assert_eq!(g.rail_nets, ["3V3", "GND", "VIN"]);
+    let r = realized(fixtures(), &done);
+    let g = &r.design;
+    assert_eq!(g.features.rail_nets, ["3V3", "GND", "VIN"]);
     let done = resolve_port("ports::led", "LedExample", "led");
-    let (g, _) = graphed(fixtures(), &done);
-    assert_eq!(g.rail_nets, ["GND", "VCC"]);
+    let r = realized(fixtures(), &done);
+    let g = &r.design;
+    assert_eq!(g.features.rail_nets, ["GND", "VCC"]);
 }
 
 #[test]
@@ -101,8 +101,9 @@ board T {{
 "
     );
     let (checked, done) = resolve_with(&src, "T");
-    let (g, _) = graphed(&checked, &done);
-    assert_eq!(g.rail_nets, ["GND", "net-c1.a"]);
+    let r = realized(&checked, &done);
+    let g = &r.design;
+    assert_eq!(g.features.rail_nets, ["GND", "net-c1.a"]);
 }
 
 /// Each interface as its path, its type and its members, `name=net`.
@@ -136,7 +137,8 @@ fn module_list(list: &[ModuleInstance]) -> Vec<String> {
 #[test]
 fn the_interfaces_and_modules_are_on_the_nets_their_pins_are_on() {
     let done = resolve_port("ports::status_indicator", "IndicatorExample", "status_indicator");
-    let (g, _) = graphed(fixtures(), &done);
+    let r = realized(fixtures(), &done);
+    let g = &r.design;
     let (v, line) = (
         "net-status_indicator.bypass.a",
         "net-status_indicator.current_limit.a",
@@ -165,7 +167,8 @@ fn the_interfaces_and_modules_are_on_the_nets_their_pins_are_on() {
 #[test]
 fn a_parts_own_interfaces_are_listed_and_a_module_gives_its_ports_by_path() {
     let done = resolve_port("ports::linear_regulator", "RegulatorExample", "linear_regulator");
-    let (g, _) = graphed(fixtures(), &done);
+    let r = realized(fixtures(), &done);
+    let g = &r.design;
     assert_eq!(
         interface_list(&g.interfaces),
         [
@@ -186,17 +189,9 @@ fn a_parts_own_interfaces_are_listed_and_a_module_gives_its_ports_by_path() {
 #[test]
 fn a_member_board_is_written_from_itself_and_an_offer_on_its_lines_pins() {
     let done = resolve_board("src::boards::pair", "Pair");
-    let checked = fixtures();
-    let boards = &done.elaborated.system.as_ref().expect("a system").boards;
-    let mut got = Vec::new();
-    for &root in boards {
-        let t = table(checked, &done, root);
-        let mut p = parts(checked, &done, &t);
-        let g = graph_of(checked, &done, root, &t, &mut p);
-        assert_eq!(messages(&g.diagnostics), vec![]);
-        got.push(g);
-    }
-    let (host, sensor) = (&got[0], &got[1]);
+    let got = realized_or_not(fixtures(), &done)
+        .unwrap_or_else(|e| panic!("{:?}", crate::common::messages(&e)));
+    let (host, sensor) = (&got[0].design, &got[1].design);
     // The offer's lines are on the pins they are put on, with the pull-ups; the second
     // offer, which nothing uses, is not listed.
     let sda = "net-pullups.sda_pullup.b";
