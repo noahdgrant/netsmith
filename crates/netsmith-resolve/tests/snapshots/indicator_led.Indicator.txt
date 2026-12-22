@@ -31,7 +31,7 @@
   (time GND (not given "`.supply.neg` is the low side of its supply: it does not rise"))
   (time net-led.anode (not given "`.led.anode` is pulled up through `.r1`, and its RC time needs the capacitance on it, which no DC statement gives"))
   (label .led "Color::Red")
-  (label .r1 "118.8ohm..121.2ohm")
+  (label .r1 "120ohm")
   (finding Note fails "Indicator.led states no temperature range, so it is not judged against the board's environment")
   (finding Error (not-evaluated "`.led.temp_min` is not given") "Indicator.led works down to (not given) only, and the board reaches 273.15K (0degC)")
   (finding Error (not-evaluated "`.led.temp_max` is not given") "Indicator.led works up to (not given) only, and the board reaches 343.15K (70degC)")

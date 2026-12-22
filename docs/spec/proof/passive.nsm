@@ -24,7 +24,7 @@ enum Dielectric {
 part Capacitor {                                // provides Part without saying so (page 06)
     .kind ?= PartKind::Capacitor
     .designator ?= "C"
-    .label ?= "{.capacitance} {.max_voltage}"
+    .label ?= "{nominal(.capacitance)} {.max_voltage}"
 
     pins {
         .a  passive  "A"  "1"
@@ -87,7 +87,7 @@ part Capacitor {                                // provides Part without saying 
 part Resistor {
     .kind ?= PartKind::Resistor
     .designator ?= "R"
-    .label ?= "{.resistance}"
+    .label ?= "{nominal(.resistance)}"
 
     pins {
         .a  passive  "1"  "1"
@@ -112,7 +112,7 @@ part Resistor {
 part Inductor {
     .kind ?= PartKind::Inductor
     .designator ?= "L"
-    .label ?= "{.inductance}"
+    .label ?= "{nominal(.inductance)}"
 
     pins {
         .a  passive  "1"  "1"

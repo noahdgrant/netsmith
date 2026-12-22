@@ -110,7 +110,7 @@ fn every_builtin_of_page_08s_indicator_settles() {
         parts,
         [
             r#"led: "D" "KT-0603R" "Hubei KENTO Elec" "0603" AssemblyMode::Fab true PartKind::Led "Color::Red""#,
-            r#"r1: "R" "0603WAF1200T5E" "UNI-ROYAL" "0603" AssemblyMode::Fab true PartKind::Resistor "118.8ohm..121.2ohm""#,
+            r#"r1: "R" "0603WAF1200T5E" "UNI-ROYAL" "0603" AssemblyMode::Fab true PartKind::Resistor "120ohm""#,
         ]
     );
     assert_eq!(
@@ -134,14 +134,14 @@ fn every_builtin_of_the_tps54202_buck_settles() {
         parts,
         [
             r#"reg.ic: "U" "TPS54202DDCR" "Texas Instruments" "SOT-23-6" AssemblyMode::Fab true PartKind::Ic "TPS54202DDCR""#,
-            r#"reg.ic.boost: "C" "CL05B104KO5NNNC" "Samsung Electro-Mechanics" "0402" AssemblyMode::Fab true PartKind::Capacitor "80nF..120nF 16V""#,
-            r#"reg.divider.rtop: "R" "0603WAF6802T5E" "UNI-ROYAL" "0603" AssemblyMode::Fab true PartKind::Resistor "67.32kohm..68.68kohm""#,
-            r#"reg.divider.rbottom: "R" "0402WGF1502TCE" "UNI-ROYAL" "0402" AssemblyMode::Fab true PartKind::Resistor "14.85kohm..15.15kohm""#,
-            r#"reg.inductor: "L" "MTQH322512S100MBT" "MetalLions" "1210" AssemblyMode::Fab true PartKind::Inductor "8uH..12uH""#,
-            r#"reg.input_cap[0]: "C" "CL32B225KCJSNNE" "Samsung Electro-Mechanics" "1210" AssemblyMode::Fab true PartKind::Capacitor "1.98uF..2.42uF 100V""#,
-            r#"reg.input_cap[1..]: "C" "CL32B225KCJSNNE" "Samsung Electro-Mechanics" "1210" AssemblyMode::Fab true PartKind::Capacitor "1.98uF..2.42uF 100V""#,
-            r#"reg.output_cap[0]: "C" "CL21A476MQYNNNE" "Samsung Electro-Mechanics" "0805" AssemblyMode::Fab true PartKind::Capacitor "37.6uF..56.4uF 6.3V""#,
-            r#"reg.output_cap[1..]: "C" "CL21A476MQYNNNE" "Samsung Electro-Mechanics" "0805" AssemblyMode::Fab true PartKind::Capacitor "37.6uF..56.4uF 6.3V""#,
+            r#"reg.ic.boost: "C" "CL05B104KO5NNNC" "Samsung Electro-Mechanics" "0402" AssemblyMode::Fab true PartKind::Capacitor "100nF 16V""#,
+            r#"reg.divider.rtop: "R" "0603WAF6802T5E" "UNI-ROYAL" "0603" AssemblyMode::Fab true PartKind::Resistor "68kohm""#,
+            r#"reg.divider.rbottom: "R" "0402WGF1502TCE" "UNI-ROYAL" "0402" AssemblyMode::Fab true PartKind::Resistor "15kohm""#,
+            r#"reg.inductor: "L" "MTQH322512S100MBT" "MetalLions" "1210" AssemblyMode::Fab true PartKind::Inductor "10uH""#,
+            r#"reg.input_cap[0]: "C" "CL32B225KCJSNNE" "Samsung Electro-Mechanics" "1210" AssemblyMode::Fab true PartKind::Capacitor "2.2uF 100V""#,
+            r#"reg.input_cap[1..]: "C" "CL32B225KCJSNNE" "Samsung Electro-Mechanics" "1210" AssemblyMode::Fab true PartKind::Capacitor "2.2uF 100V""#,
+            r#"reg.output_cap[0]: "C" "CL21A476MQYNNNE" "Samsung Electro-Mechanics" "0805" AssemblyMode::Fab true PartKind::Capacitor "47uF 6.3V""#,
+            r#"reg.output_cap[1..]: "C" "CL21A476MQYNNNE" "Samsung Electro-Mechanics" "0805" AssemblyMode::Fab true PartKind::Capacitor "47uF 6.3V""#,
             // An inline row that gives no manufacturer.
             r#"load: "U" "ZLOAD-1" none "SOT-23" AssemblyMode::Fab true PartKind::Ic "ZLOAD-1""#,
         ]
@@ -187,7 +187,7 @@ fn a_narrowing_settles_before_the_row_and_a_template_reads_what_settled() {
     assert_eq!(
         parts(p, &done),
         [
-            r#"kept: "R" "0603WAF1201T5E" "UNI-ROYAL" "0603" AssemblyMode::Fab true PartKind::Resistor "1.14kohm..1.26kohm""#,
+            r#"kept: "R" "0603WAF1201T5E" "UNI-ROYAL" "0603" AssemblyMode::Fab true PartKind::Resistor "1.2kohm""#,
             r#"spare: "RX" "0603WAF1201T5E" "UNI-ROYAL" "0603" AssemblyMode::Hand false PartKind::Resistor "spare RX""#,
         ]
     );
