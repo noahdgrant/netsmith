@@ -293,6 +293,14 @@ fn chain_start_in_a_generic_asks_a_dc_statement_of_each_part_that_provides_it() 
 }
 
 #[test]
+fn a_part_in_no_chain_is_reported_once_however_many_questions_ask() {
+    assert_eq!(
+        mine("generic Tvs {\n    .max_clamp_voltage: Voltage\n    .max_clamp_voltage >= chain_start(Rail).peak\n    .max_clamp_voltage <= upstream(Rail).peak\n}\npart Smbj provides Tvs {\n    .a: Pin passive\n}\n").len(),
+        1
+    );
+}
+
+#[test]
 fn the_answers_have_their_types() {
     clean(
         ".a: Pin passive

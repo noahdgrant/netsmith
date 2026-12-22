@@ -423,24 +423,21 @@ fn in_a_chain(lw: &mut Lower<'_>, q: &str, at: At) {
         }
         DefinitionKind::Generic if d.dc_terminals.is_none() => {
             let generic = d.name.clone();
-            let parts: Vec<(At, String)> = program
+            let parts: Vec<(DefId, At, String)> = program
                 .defs
                 .iter()
-                .filter(|p| {
+                .enumerate()
+                .filter(|(_, p)| {
                     p.module.is_some()
                         && p.kind == DefinitionKind::Part
                         && p.provides.contains(&def)
                         && p.dc_terminals.is_none()
                 })
-                .map(|p| (p.at, p.name.clone()))
+                .map(|(i, p)| (DefId::new(i), p.at, p.name.clone()))
                 .collect();
-            for (part_at, part) in parts {
-                let reported = lw
-                    .cx
-                    .diags
-                    .iter()
-                    .any(|x| x.rule == CHAIN_START && x.at == part_at);
-                if reported {
+            for (id, part_at, part) in parts {
+                // A part is reported once, however many questions ask about it.
+                if !lw.cx.chainless.insert(id) {
                     continue;
                 }
                 let message = format!(
