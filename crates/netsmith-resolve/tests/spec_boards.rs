@@ -1,5 +1,5 @@
-//! The spec's example boards, solved (P11; design 6): 04 `Panel`, 05 `Indicator`, 07 `Probe`
-//! (with `.out` joined, elaboration's finding), 08 `Indicator` and 14 `Logger`'s case, each
+//! The spec's example boards, solved (P11; design 6): 04 `Panel`, 05 `Indicator`, 07 `Probe`,
+//! 08 `Indicator` and 14 `Logger`'s case, each
 //! read from its page and resolved beside the proof and the fixtures as the module `fx::t`.
 //!
 //! An example names what the proof does not have (`Led`, page 14's parts): each test imports
@@ -156,22 +156,11 @@ fn page_08_indicator() {
 // 07 Probe
 // ---------------------------------------------------------------------------------------------
 
-/// Page 07's example, with its output joined to a rail of the board's own, `.out` (the
-/// owner's fix of the page; added here while the page lacks it). "The package
+/// Page 07's example as written: its output joined to a rail of the board's own, `.out`. "The package
 /// narrowing leaves one order code": the DFN row, whose output is 3.3 V +/- 2 %.
 #[test]
 fn page_07_probe() {
     let code = block("07-pin-tables.md", "board Probe {");
-    // The owner fixed the page (2026-12-22): once it has `.out`, it is read as written.
-    let code = if code.contains(".out: Rail") {
-        code
-    } else {
-        edit(
-            &code,
-            "    .u.sense ~ .u.vout.pos\n",
-            "    .u.sense ~ .u.vout.pos; .out: Rail; .u.vout ~ .out\n",
-        )
-    };
     let src = format!("{code}\nimport proof::sources::Rail\n");
     let (checked, done) = resolve_with(&src, "Probe");
     assert_eq!(errors(&done), []);
