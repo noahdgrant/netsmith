@@ -38,6 +38,9 @@ use netsmith_semantics::{Checked, Diagnostic, Program, Severity, Sources};
 
 pub use model::{Expanded, PartRow, PartTable, RowPin, fill_path};
 
+#[doc(hidden)] // for the tests of the nets and the graph before the parts are made (W2)
+pub use graph::{Graphed, graph_of};
+
 /// The designators the lock records (design 1.1, open question 8): each part's designator by
 /// its path from the tree's root, with every tail's index put in (`stage.caps[2]`). For a
 /// system the path starts with the member board's (`left.r1`).
