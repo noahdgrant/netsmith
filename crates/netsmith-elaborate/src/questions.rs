@@ -398,21 +398,10 @@ fn pair(a: &Resolved, b: &Resolved, out: &mut Vec<(InstId, InstId)>) {
             Resolved::Inst(y) | Resolved::Element(y, _),
         ) => out.push((*x, *y)),
         (Resolved::Group(g), Resolved::Group(h)) => {
-            let inst = |s: &Slotted| match s {
-                Slotted::Inst(i) => Some(*i),
-                _ => None,
-            };
-            let (ge, he) = (groups::elements(g), groups::elements(h));
-            let explicit = |e: &[(Slotted, Mult)]| e.iter().filter(|(_, m)| m.is_one()).count();
-            for k in 0..explicit(&ge).min(explicit(&he)) {
-                if let (Some(x), Some(y)) = (inst(&ge[k].0), inst(&he[k].0)) {
-                    out.push((x, y));
+            for (x, y) in groups::pair(g, h).pairs {
+                if let (Slotted::Inst(x), Slotted::Inst(y)) = (x, y) {
+                    out.push((*x, *y));
                 }
-            }
-            if let (Some((t, _)), Some((u, _))) = (&g.tail, &h.tail)
-                && let (Some(x), Some(y)) = (inst(t), inst(u))
-            {
-                out.push((x, y));
             }
         }
         _ => {}

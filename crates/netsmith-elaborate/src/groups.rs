@@ -13,7 +13,7 @@
 
 use netsmith_semantics::ir::Count;
 
-use crate::model::{CountRef, Group, Mult, Slotted};
+use crate::model::{CountId, CountRef, Group, Mult, Slotted};
 
 /// What a group of `count` holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +71,40 @@ pub(crate) fn elements(group: &Group) -> Vec<(Slotted, Mult)> {
         ));
     }
     out
+}
+
+/// What a join of two groups pairs (05 4.3.3; 12 4.3.2): member `[i]` with member `[i]`.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Pairing<'g> {
+    /// The members paired: each explicit member with the other's of its index, and the tail
+    /// with the tail.
+    pub pairs: Vec<(&'g Slotted, &'g Slotted)>,
+    /// Two tails paired: the two counts are one, which the solver must keep.
+    pub tie: Option<(CountId, CountId)>,
+    /// The two cannot pair `[i]` with `[i]` for every count: different fixed counts, or a
+    /// tail on one side only, or tails from different indexes (a member one side always has
+    /// would pair with one the other's tail stands for). Only the explicit members both have
+    /// are paired then.
+    pub mismatch: bool,
+}
+
+/// How a join pairs the members of `g` and `h`. A group with no member at all (a count
+/// member that is not a whole number, whose error is reported) pairs nothing and is no
+/// mismatch.
+pub(crate) fn pair<'g>(g: &'g Group, h: &'g Group) -> Pairing<'g> {
+    let empty = |x: &Group| x.explicit.is_empty() && x.tail.is_none();
+    let fits = g.explicit.len() == h.explicit.len() && g.tail.is_some() == h.tail.is_some();
+    let mut pairs: Vec<(&Slotted, &Slotted)> = g.explicit.iter().zip(&h.explicit).collect();
+    let mut tie = None;
+    if fits && let (Some((t, c)), Some((u, d))) = (&g.tail, &h.tail) {
+        pairs.push((&**t, &**u));
+        tie = (c != d).then_some((*c, *d));
+    }
+    Pairing {
+        pairs,
+        tie,
+        mismatch: !fits && !empty(g) && !empty(h),
+    }
 }
 
 /// How many members a group has for certain: its explicit ones, or its fixed count.

@@ -346,3 +346,82 @@ board Grounds {
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].1, "04-two-defaults");
 }
+
+/// Modules with a group of pins each, of different counts (finding 1).
+const GROUPS: &str = "\
+import proof::passive::Resistor
+
+module M {
+    .p: 1..3 x Pin
+    .r: Resistor
+    .p[0] ~ .r.a
+}
+module N {
+    .q: 2..3 x Pin
+    .r: Resistor
+    .q[1] ~ .r.a
+}
+module F {
+    .q: 3 x Pin
+    .r: Resistor
+    .q[2] ~ .r.a
+}
+module L {
+    .q: 1..5 x Pin
+}
+
+board B {
+    .m: M
+    .n: N
+    .f: F
+    .l: L
+    .m.p ~ .n.q
+    .m.p ~ .f.q
+    .m.p ~ .l.q
+}
+";
+
+#[test]
+fn two_groups_join_index_by_index_and_their_tails_tie_their_counts() {
+    let (checked, done) = board_with(GROUPS, "B", &Choices::none());
+    // A tail joins a tail from the same index, and their counts are one.
+    assert_eq!(
+        lines(&checked, &done, "(count"),
+        [
+            "(count .m.p 1..3)",
+            "(count .n.q 2..3)",
+            "(count .l.q 1..5 (same #0))",
+        ]
+    );
+    let nets = lines(&checked, &done, "(net ");
+    assert!(
+        nets.iter()
+            .any(|n| n.ends_with("derived (tail #0 1) .m.p[1..] .l.q[1..])")),
+        "{nets:#?}"
+    );
+    // `.n.q` has a member `[1]` that `.m.p`'s tail stands for, and `.f.q` has no tail:
+    // neither pairs `[i]` with `[i]` for every count. Only `[0]` is joined.
+    let one = "a join pairs `[i]` with `[i]`, so their counts must be one: give both the same count, or ranges from the same lowest count";
+    assert_eq!(
+        mine(&done, RULES),
+        [
+            (
+                format!("`.m.p` is a group of 1..3 and `.n.q` a group of 2..3; {one}"),
+                "05-no-partner"
+            ),
+            (
+                format!("`.m.p` is a group of 1..3 and `.f.q` a group of 3; {one}"),
+                "05-no-partner"
+            ),
+        ]
+    );
+    assert!(
+        nets.iter()
+            .any(|n| n.ends_with(" .m.p[0] .m.r.a .n.q[0] .f.q[0] .l.q[0])")),
+        "{nets:#?}"
+    );
+    assert!(
+        !nets.iter().any(|n| n.contains(".m.p[1..] .n.q[1]")),
+        "{nets:#?}"
+    );
+}

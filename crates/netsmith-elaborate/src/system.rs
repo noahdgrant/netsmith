@@ -118,8 +118,11 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
         for (l, r) in &j.pairs {
             let a = places::resolve(cx, oracle, &s.env, l);
             let b = places::resolve(cx, oracle, &s.env, r);
-            let (mut pairs, mut short) = (Vec::new(), Vec::new());
-            nets::pair(cx.program, &cx.board, &a, &b, &mut pairs, &mut short);
+            let (mut pairs, mut short, mut ties) = (Vec::new(), Vec::new(), Vec::new());
+            nets::pair(
+                cx.program, &cx.board, &a, &b, &mut pairs, &mut short, &mut ties,
+            );
+            nets::tie(&mut cx.board, &ties);
             for (left, right) in pairs {
                 links.push(SystemLink {
                     left,

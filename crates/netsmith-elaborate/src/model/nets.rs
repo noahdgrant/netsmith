@@ -54,7 +54,8 @@ pub struct Net {
     /// (open question 14).
     pub boundary: bool,
     /// How many nets it stands for: the tails all its pins are inside ([`Mult::shared`] of
-    /// their multiplicities). A net whose pins are all inside `.stages[1..]` is one net per
+    /// their multiplicities, with each count the one a join ties it to,
+    /// `CountVar::same_as`). A net whose pins are all inside `.stages[1..]` is one net per
     /// stage of the tail, `n - lo` of them; one with a pin outside every tail is one.
     pub mult: Mult,
 }

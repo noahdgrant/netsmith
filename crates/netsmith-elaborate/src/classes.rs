@@ -5,7 +5,8 @@
 //! - A join counts once it is unconditional or in arms that are all taken: one in an arm not
 //!   decided yet waits for a later round of the driver's loop, and one in an arm left to the
 //!   solver is `branches.rs`'s error (11 4.3.6).
-//! - A group of interfaces joined to a group (`Join::pairs`) unions member by member.
+//! - A group of interfaces joined to a group (`Join::pairs`) unions member by member, as
+//!   `groups::pair` pairs them (the nets report two that cannot pair).
 //! - Classes are rebuilt from scratch each round, numbered by their first slot, so the class
 //!   of a slot made in a later round is stable once the joins are.
 //! - A pin's built-in slots are not unioned here. **`.pin` slots** stay one per line.
@@ -92,11 +93,8 @@ fn same(program: &Program, board: &Board, sets: &mut Sets, a: &Resolved, b: &Res
             Resolved::Inst(y) | Resolved::Element(y, _),
         ) => insts(program, board, sets, *x, *y, depth),
         (Resolved::Group(g), Resolved::Group(h)) => {
-            let (ga, gb) = (groups::elements(g), groups::elements(h));
-            if ga.len() == gb.len() {
-                for ((sa, _), (sb, _)) in ga.iter().zip(&gb) {
-                    slotted(program, board, sets, sa, sb, depth);
-                }
+            for (sa, sb) in groups::pair(g, h).pairs {
+                slotted(program, board, sets, sa, sb, depth);
             }
         }
         _ => {}
@@ -142,11 +140,8 @@ fn slotted(
             insts(program, board, sets, *x, *y, depth)
         }
         (Slotted::Group(g), Slotted::Group(h)) => {
-            let (ga, gb) = (groups::elements(g), groups::elements(h));
-            if ga.len() == gb.len() {
-                for ((sa, _), (sb, _)) in ga.iter().zip(&gb) {
-                    slotted(program, board, sets, sa, sb, depth + 1);
-                }
+            for (sa, sb) in groups::pair(g, h).pairs {
+                slotted(program, board, sets, sa, sb, depth + 1);
             }
         }
         _ => {}

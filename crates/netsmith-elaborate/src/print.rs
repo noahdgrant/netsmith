@@ -319,7 +319,11 @@ impl Printer<'_> {
         for c in &b.counts {
             let hi = c.hi.map(|h| h.to_string()).unwrap_or_default();
             let path = crate::messages::member_path(self.program, b, c.owner, c.member);
-            self.line(format!("(count {path} {}..{hi})", c.lo));
+            let same = c
+                .same_as
+                .map(|s| format!(" (same #{})", s.index()))
+                .unwrap_or_default();
+            self.line(format!("(count {path} {}..{hi}{same})", c.lo));
         }
         for br in &b.branches {
             let state = match &br.state {

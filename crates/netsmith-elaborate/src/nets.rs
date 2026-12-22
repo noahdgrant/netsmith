@@ -8,8 +8,11 @@
 //!   "either" is the flow's error (11 4.3.6), and a case's statements are kept apart (14
 //!   4.1.2).
 //! - **Pairs.** Each pair of `Join::pairs` resolves to two pins (one union), two groups
-//!   (member `[i]` with member `[i]`, the tail with the tail), or two interface instances (a
-//!   group of interfaces joined to a group is one pair: their pins pair by member, less `own`).
+//!   (member `[i]` with member `[i]`, the tail with the tail, `groups::pair`), or two
+//!   interface instances (a group of interfaces joined to a group is one pair: their pins pair
+//!   by member, less `own`). Two tails joined tie their counts (`CountVar::same_as`); two
+//!   groups that cannot pair `[i]` with `[i]` for every count (different fixed counts, a tail
+//!   on one side only, tails from different indexes) are 05's strict join.
 //!   The checker has expanded every whole join and every join by name already (05 4.2.2).
 //! - **Offers taken by joins** (open question 15). Each join or chain that names a `Pin` pool
 //!   offer directly (`.reg.control ~ .u.gpio`) takes one instance of it, as a declaration
@@ -51,7 +54,8 @@ use crate::elab::{Cx, Oracle, Placed};
 use crate::groups;
 use crate::messages;
 use crate::model::{
-    Board, InstId, InstKind, Mult, Net, NetId, NetName, PinId, PinSource, SlotId, Slotted,
+    Board, CountId, CountRef, Group, InstId, InstKind, Mult, Net, NetId, NetName, PinId, PinSource,
+    SlotId, Slotted,
 };
 use crate::places::{self, Resolved};
 use crate::system;
@@ -73,6 +77,7 @@ pub const NO_PARTNER: &str = "05-no-partner";
 pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
     let taken = takes(cx, stmts, oracle);
     let mut uf = UnionFind::new(cx.board.pins.len());
+    let mut ties = Vec::new();
     for (i, s) in stmts.iter().enumerate() {
         let Stmt::Join(j) = s.stmt else { continue };
         // A system's join makes no net (06 4.7.2): it is a link (`system::build`).
@@ -84,7 +89,9 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
             let b = taken.of(i, places::resolve(cx, oracle, &s.env, r));
             let mut pairs = Vec::new();
             let mut short = Vec::new();
-            pair(cx.program, &cx.board, &a, &b, &mut pairs, &mut short);
+            pair(
+                cx.program, &cx.board, &a, &b, &mut pairs, &mut short, &mut ties,
+            );
             for (x, y) in pairs {
                 uf.union(x, y);
             }
@@ -97,6 +104,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
         }
     }
     chains::build(cx, stmts, oracle, &taken, &mut uf);
+    tie(&mut cx.board, &ties);
     make(&mut cx.board, &mut uf);
     aliases(&mut cx.board);
     boundaries(&mut cx.board);
@@ -227,8 +235,8 @@ pub(crate) fn board_bundle(board: &Board, inst: InstId) -> bool {
     }
 }
 
-/// The pin pairs two resolved sides of a join make, and the message of each pair of groups
-/// whose counts differ.
+/// The pin pairs two resolved sides of a join make, the message of each pair of groups that
+/// cannot pair `[i]` with `[i]`, and the counts two joined tails tie.
 pub(crate) fn pair(
     program: &Program,
     board: &Board,
@@ -236,25 +244,22 @@ pub(crate) fn pair(
     b: &Resolved,
     out: &mut Vec<(PinId, PinId)>,
     short: &mut Vec<String>,
+    ties: &mut Vec<(CountId, CountId)>,
 ) {
     match (a, b) {
         (Resolved::Pin(x), Resolved::Pin(y)) => out.push((*x, *y)),
         (
             Resolved::Inst(x) | Resolved::Element(x, _),
             Resolved::Inst(y) | Resolved::Element(y, _),
-        ) => insts(program, board, *x, *y, out, short),
+        ) => insts(program, board, *x, *y, out, short, ties),
         (Resolved::Group(g), Resolved::Group(h)) => {
-            let (ge, he) = (groups::elements(g), groups::elements(h));
-            let explicit = |e: &[(Slotted, Mult)]| e.iter().filter(|(_, m)| m.is_one()).count();
-            let (gn, hn) = (explicit(&ge), explicit(&he));
-            if gn != hn && g.tail.is_none() && h.tail.is_none() && gn > 0 && hn > 0 {
-                short.push(counts(program, board, &ge, gn, &he, hn));
+            let p = groups::pair(g, h);
+            if p.mismatch {
+                short.push(counts(program, board, g, h));
             }
-            for k in 0..gn.min(hn) {
-                slotted(program, board, &ge[k].0, &he[k].0, out, short);
-            }
-            if let (Some((t, _)), Some((u, _))) = (&g.tail, &h.tail) {
-                slotted(program, board, t, u, out, short);
+            ties.extend(p.tie);
+            for (x, y) in p.pairs {
+                slotted(program, board, x, y, out, short, ties);
             }
         }
         _ => {}
@@ -268,6 +273,7 @@ fn slotted(
     b: &Slotted,
     out: &mut Vec<(PinId, PinId)>,
     short: &mut Vec<String>,
+    ties: &mut Vec<(CountId, CountId)>,
 ) {
     let r = |s: &Slotted| match s {
         Slotted::Pin(p) => Resolved::Pin(*p),
@@ -275,7 +281,35 @@ fn slotted(
         Slotted::Group(g) => Resolved::Group(g.clone()),
         _ => Resolved::Unresolved,
     };
-    pair(program, board, &r(a), &r(b), out, short);
+    pair(program, board, &r(a), &r(b), out, short, ties);
+}
+
+/// Sets each count's `same_as` from `ties` and the ties it has already: the lowest count of
+/// those tied together, directly or through others. A system's joins add theirs.
+pub(crate) fn tie(board: &mut Board, ties: &[(CountId, CountId)]) {
+    let n = board.counts.len();
+    let mut root: Vec<usize> = board
+        .counts
+        .iter()
+        .enumerate()
+        .map(|(c, v)| v.same_as.map_or(c, CountId::index))
+        .collect();
+    fn find(root: &mut [usize], mut x: usize) -> usize {
+        while root[x] != x {
+            root[x] = root[root[x]];
+            x = root[x];
+        }
+        x
+    }
+    for &(a, b) in ties {
+        let (ra, rb) = (find(&mut root, a.index()), find(&mut root, b.index()));
+        // The lower stays the root, so a set's root is its lowest count.
+        root[ra.max(rb)] = ra.min(rb);
+    }
+    for c in 0..n {
+        let first = find(&mut root, c);
+        board.counts[c].same_as = (first != c).then_some(CountId::new(first));
+    }
 }
 
 /// Two interface instances joined whole: each pin to the pin of the same member (of the same
@@ -287,6 +321,7 @@ fn insts(
     b: InstId,
     out: &mut Vec<(PinId, PinId)>,
     short: &mut Vec<String>,
+    ties: &mut Vec<(CountId, CountId)>,
 ) {
     let (ia, ib) = (board.inst(a), board.inst(b));
     for (m, member) in program.def(ia.def).members.iter().enumerate() {
@@ -306,36 +341,66 @@ fn insts(
         let (Some(x), Some(y)) = (ia.members.get(m), ib.members.get(mb)) else {
             continue;
         };
-        slotted(program, board, x, y, out, short);
+        slotted(program, board, x, y, out, short, ties);
     }
 }
 
-/// 05's strict join for two groups of different counts.
-fn counts(
-    program: &Program,
-    board: &Board,
-    ge: &[(Slotted, Mult)],
-    gn: usize,
-    he: &[(Slotted, Mult)],
-    hn: usize,
-) -> String {
-    let name = |e: &[(Slotted, Mult)]| {
-        let path = match &e[0].0 {
-            Slotted::Pin(p) => messages::pin_path(program, board, *p),
-            Slotted::Inst(i) => messages::inst_path(board, *i),
+/// 05's strict join for two groups that cannot pair `[i]` with `[i]`: two different fixed
+/// counts name the members left over; a tail on one side only, or tails from different
+/// indexes, ask for one count (awaiting the owner's wording).
+fn counts(program: &Program, board: &Board, g: &Group, h: &Group) -> String {
+    let name = |x: &Group| {
+        let path = match groups::elements(x).first().map(|e| &e.0) {
+            Some(Slotted::Pin(p)) => messages::pin_path(program, board, *p),
+            Some(Slotted::Inst(i)) => messages::inst_path(board, *i),
             _ => String::new(),
         };
-        path.strip_suffix("[0]").unwrap_or(&path).to_string()
+        match path.rfind('[') {
+            Some(k) => path[..k].to_string(),
+            None => path,
+        }
     };
-    let (lname, rname) = (name(ge), name(he));
-    let (long, short) = if gn > hn { (&lname, hn) } else { (&rname, gn) };
-    let left_over: Vec<String> = (short..gn.max(hn))
-        .map(|i| format!("`{long}[{i}]`"))
-        .collect();
+    let (lname, rname) = (name(g), name(h));
+    let (gn, hn) = (g.explicit.len(), h.explicit.len());
+    if g.tail.is_none() && h.tail.is_none() {
+        let (long, short) = if gn > hn { (&lname, hn) } else { (&rname, gn) };
+        let left_over: Vec<String> = (short..gn.max(hn))
+            .map(|i| format!("`{long}[{i}]`"))
+            .collect();
+        return format!(
+            "`{lname}` is a group of {gn} and `{rname}` a group of {hn}; a join pairs `[i]` with `[i]`, so these have no partner: {}",
+            left_over.join(", ")
+        );
+    }
+    let count = |x: &Group| match x.count {
+        CountRef::Var(c) => {
+            let v = &board.counts[c.index()];
+            format!(
+                "{}..{}",
+                v.lo,
+                v.hi.map(|h| h.to_string()).unwrap_or_default()
+            )
+        }
+        CountRef::Fixed(n) => n.to_string(),
+        CountRef::Member(_) => x.explicit.len().to_string(),
+    };
     format!(
-        "`{lname}` is a group of {gn} and `{rname}` a group of {hn}; a join pairs `[i]` with `[i]`, so these have no partner: {}",
-        left_over.join(", ")
+        "`{lname}` is a group of {} and `{rname}` a group of {}; a join pairs `[i]` with `[i]`, so their counts must be one: give both the same count, or ranges from the same lowest count",
+        count(g),
+        count(h)
     )
+}
+
+/// `mult` with each factor's count the one a join ties it to (`CountVar::same_as`): two
+/// tails joined are one tail.
+fn tied(board: &Board, mult: &Mult) -> Mult {
+    let mut out = mult.clone();
+    for f in &mut out.factors {
+        if let Some(c) = board.counts[f.count.index()].same_as {
+            f.count = c;
+        }
+    }
+    out
 }
 
 /// One net per set of `uf`, in the order of their lowest pins.
@@ -350,13 +415,14 @@ fn make(board: &mut Board, uf: &mut UnionFind) {
                 pins: Vec::new(),
                 name: NetName::Derived(String::new()),
                 boundary: false,
-                mult: board.pins[p].mult.clone(),
+                mult: tied(board, &board.pins[p].mult),
             });
             NetId::new(nets.len() - 1)
         });
+        let mult = tied(board, &board.pins[p].mult);
         let n = &mut nets[net.index()];
         n.pins.push(pin);
-        n.mult = n.mult.shared(&board.pins[p].mult);
+        n.mult = n.mult.shared(&mult);
         board.pins[p].net = net;
     }
     board.nets = nets;
