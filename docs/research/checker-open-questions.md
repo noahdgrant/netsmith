@@ -28,6 +28,22 @@ These answers replace the readings below where they differ. Each still has to be
 - **Every other reading on this page is accepted.** Each becomes a rule in its spec page.
 - **ADR 0150 is accepted.**
 
+### Decided while making the decisions
+
+The owner decided the first two. The rest were taken while doing the work, on the owner's instruction to decide and log for a review at the end. Each was taken as the reading that is sound under ADR 0150 and fits the spec.
+
+- **A literal index into a group of parts stays refused.** A group of parts is one pick, so the way to vary one element is a member of its own.
+- **Every board provides std's generic `Board` without saying so,** as every part provides `Part`. std's board-wide checks live there, and the solver's rule that a check reading only `board(...)` belongs to the board is removed.
+- **An enum member nobody states (not `optional`) is every variant,** and an `if` or `match` that may take several arms gives the hull of those arms. Only a condition with no value at all leaves its branch not evaluated. A check whose whole condition is `a == b`, with one side a member that may be several variants, is not evaluated, with the reason ``.g` may be Grade::Low or Grade::High` (awaiting review).
+- **A `Bool` nobody states** stays unstated, with no value. The decision above names enums only, though page 03 calls an unstated `Bool` either value.
+- **A line is put on a pin with `.status.pin &= .u.pa0`.** `.status on .u.pa0` does not parse in a board.
+- **The fixture boards state an environment.** One test board keeps none, to test the note.
+- **No catalog row gives an end-of-life figure,** so every capacitor is judged as losing nothing at end of life, with std's note. The fixture bucks pick the same banks new and at end of life.
+
+Gaps that are still open:
+- A bootstrap capacitor's bias has no DC value, so its effective capacitance is the whole curve's range.
+- A member like `.r.current` keeps its base value in a case (page 14 4.1.4), even when the case leaves an `on:` either.
+
 ## The design's 23 questions
 
 Each was answered as `checker-design.md` section 6 recommends. These are the ones that shape the language most:
