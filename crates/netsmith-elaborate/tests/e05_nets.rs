@@ -80,10 +80,8 @@ fn indicator_has_three_nets() {
 /// grounds are the input's; `.sw.neg` has no row in `Zbuck`, so it is an alias of `.vin.neg`
 /// (07 4.1.4).
 ///
-/// The output's ground is a net of its own: `proof::regulator::Buck` joins `.vout.neg` to the
-/// divider and the output capacitors only, never to `.vin.neg` or `.ic.sw.neg`, so the board
-/// has two nets that `Rail`'s default names `GND`. The proof lacks that join (and
-/// `BuckConverter`'s `connected(.vin.neg, .vout.neg)` check would fail on it).
+/// The output's ground is the same net: `proof::regulator::Buck` joins `.vout.neg` to
+/// `.vin.neg`, so the board has one net that `Rail`'s default names `GND`.
 #[test]
 fn buck_joins_its_ic_ground_to_the_input() {
     let (checked, done) = board("src::boards::buck", "BuckSupply", &Choices::none());
@@ -94,8 +92,7 @@ fn buck_joins_its_ic_ground_to_the_input() {
     assert_eq!(
         gnd,
         [
-            r#"(net 1 "GND" default boundary .input.neg .reg.ic.vin.neg .reg.ic.sw.neg .reg.input_cap[0].b .reg.input_cap[1..].b .reg.vin.neg)"#,
-            r#"(net 6 "GND" default boundary .reg.divider.bottom .reg.divider.rbottom.b .reg.output_cap[0].b .reg.output_cap[1..].b .reg.vout.neg .out.neg)"#,
+            r#"(net 1 "GND" default boundary .input.neg .reg.ic.vin.neg .reg.ic.sw.neg .reg.divider.bottom .reg.divider.rbottom.b .reg.input_cap[0].b .reg.input_cap[1..].b .reg.output_cap[0].b .reg.output_cap[1..].b .reg.vin.neg .reg.vout.neg .out.neg)"#,
         ]
     );
     assert_eq!(
@@ -141,7 +138,7 @@ fn sensor_node_has_one_net_per_bus_line() {
         .collect();
     assert_eq!(
         sda,
-        [r#"(net 9 "net-t1.i2c.sda" derived boundary .mcu.twim0.sda .t1.i2c.sda .t2.i2c.sda .pullups.bus.sda .pullups.sda_pullup.b .bus.sda)"#]
+        [r#"(net 8 "net-t1.i2c.sda" derived boundary .mcu.twim0.sda .t1.i2c.sda .t2.i2c.sda .pullups.bus.sda .pullups.sda_pullup.b .bus.sda)"#]
     );
     // An offered interface's `own` levels join the part's own rail inside it: aliases.
     assert_eq!(
