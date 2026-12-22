@@ -1,6 +1,6 @@
 # 10 Questions about the circuit, sets and aggregates
 
-Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
+Status: accepted by the owner on 2026-12-21.
 
 ## 1. What this page is
 
