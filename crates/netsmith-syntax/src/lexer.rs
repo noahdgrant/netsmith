@@ -183,10 +183,15 @@ impl Lexer<'_, '_> {
             return self.text(start, false);
         }
         if in_text && c == '\\' && self.peek_at(1) == Some('"') {
-            // `\"` inside an interpolation opens a text, as env.nsm writes
-            // `{.qualification else \"not stated\"}`.
+            // Inside `{ }` a text is written with plain quotes (page 09):
+            // `{.qualification else "not stated"}`. Read `\"..\"` as that text, so
+            // one error is all it gives.
             self.bump();
             self.bump();
+            self.error(
+                Span::new(start, self.pos),
+                "inside `{ }` a text is written with plain quotes: `\"not stated\"`, not `\\\"not stated\\\"`",
+            );
             return self.text(start, true);
         }
         if c == '\'' {

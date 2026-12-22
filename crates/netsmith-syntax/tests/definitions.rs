@@ -73,9 +73,8 @@ fn a_plain_enum() {
         file("enum PinKind {\n    Power; Input; Output\n}"),
         "(enum PinKind Power Input Output)"
     );
-    // Page 11's example separates variants with commas.
     assert_eq!(
-        file("enum Enable { Tied, External }"),
+        file("enum Enable { Tied; External }"),
         "(enum Enable Tied External)"
     );
 }

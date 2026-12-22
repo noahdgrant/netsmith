@@ -202,11 +202,6 @@ fn text_holds_expressions_in_braces() {
         token_line(r#""{.qualification else "not stated"}""#),
         "\"{. qualification else \"not stated\"}\""
     );
-    // env.nsm writes the inner quotes escaped.
-    assert_eq!(
-        token_line(r#""({.qualification else \"not stated\"})""#),
-        "\"({. qualification else \"not stated\"})\""
-    );
     // A set in braces inside the braces.
     assert_eq!(
         token_line(r#""{count({.a, .b})}""#),

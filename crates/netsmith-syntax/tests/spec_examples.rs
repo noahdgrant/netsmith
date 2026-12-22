@@ -19,11 +19,9 @@ fn the_examples_are_found() {
     );
 }
 
-/// Every example parses with no error. Phase 3 turns this on, once the statements of
-/// `statements.rs` and `tables.rs` are parsed (they report "not parsed yet" until then) and
-/// the examples that elide with `...` are settled.
+/// Every example of the spec parses with no error, and so does every file of the std proof.
+/// A syntax template (`check COND else SEVERITY`) is fenced as `text`, not `nsm`.
 #[test]
-#[ignore = "phase 3: needs every statement kind parsed"]
 fn every_example_parses() {
     let mut failures = Vec::new();
     for example in spec_examples() {

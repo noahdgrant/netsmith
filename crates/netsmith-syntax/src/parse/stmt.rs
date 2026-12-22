@@ -214,12 +214,4 @@ impl Parser<'_> {
             span,
         })
     }
-
-    /// Reports "not parsed yet: `what`" and skips the statement. For the statement kinds
-    /// whose parse functions are not written yet.
-    pub(crate) fn not_parsed_yet(&mut self, what: &str) -> StmtKind {
-        self.error_here(format!("not parsed yet: {what}"));
-        self.skip_statement();
-        StmtKind::Error
-    }
 }

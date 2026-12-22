@@ -193,13 +193,21 @@ impl Parser<'_> {
         };
         let mut members = Vec::new();
         loop {
-            // Variants are one per line or separated by `;` (page 03). Page 11's example
-            // writes `enum Enable { Tied, External }`, so a comma separates them too.
+            // Variants are one per line or separated by `;` (page 03), never by a comma.
             while matches!(
                 self.kind(),
                 TokenKind::Newline | TokenKind::Semi | TokenKind::Comma
             ) {
-                self.bump();
+                if self.at(&TokenKind::Comma) {
+                    let comma = self.here();
+                    self.bump();
+                    self.error(
+                        self.span_from(comma),
+                        "variants are separated by a new line or `;`, not `,`",
+                    );
+                } else {
+                    self.bump();
+                }
             }
             if self.eat(&TokenKind::RBrace).is_some() {
                 break;

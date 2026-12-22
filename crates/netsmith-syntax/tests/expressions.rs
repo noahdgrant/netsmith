@@ -251,10 +251,6 @@ fn text_with_expressions() {
         r#""{(else .qualification "not stated")}""#
     );
     assert_eq!(
-        expr(r#""({.qualification else \"not stated\"})""#),
-        r#""({(else .qualification "not stated")})""#
-    );
-    assert_eq!(
         expr(r#""up by {max(up_at(.core.vout.pos))}""#),
         r#""up by {(call max (call up_at .core.vout.pos))}""#
     );

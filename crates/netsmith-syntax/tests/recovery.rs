@@ -101,3 +101,24 @@ fn a_lexer_error_is_reported_once() {
         ["there is no `!`: write `not`"]
     );
 }
+
+/// One way to write each thing: a comma between variants and `\"` inside `{ }` are errors
+/// that name the one spelling.
+#[test]
+fn a_second_spelling_is_an_error_that_names_the_first() {
+    let (_, diags) = parse_file("enum Enable { Tied, External }\n");
+    assert_eq!(
+        messages_of(&diags),
+        ["variants are separated by a new line or `;`, not `,`"],
+    );
+    let (_, diags) = parse_file("enum Enable { Tied; External }\n");
+    assert!(diags.is_empty());
+
+    let (_, diags) = parse_file(
+        "module M {\n    check .x else error \"{.q else \\\"none\\\"}\"\n}\n",
+    );
+    assert_eq!(
+        messages_of(&diags),
+        ["inside `{ }` a text is written with plain quotes: `\"not stated\"`, not `\\\"not stated\\\"`"],
+    );
+}

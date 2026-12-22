@@ -242,7 +242,7 @@ fn a_checks_condition_stops_at_else() {
     );
     // The message's braces hold expressions, a fallback too.
     assert_eq!(
-        stmt("check .x else error \"{.q else \\\"none\\\"}\""),
+        stmt("check .x else error \"{.q else \"none\"}\""),
         "(check .x error \"{(else .q \"none\")}\")"
     );
 }
