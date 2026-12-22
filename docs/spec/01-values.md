@@ -103,7 +103,7 @@ The value of an expression is the exact range it takes as the design's ranges va
 - **Zero times an open end is zero.**
 - **A tolerance on a range with an open end is refused.**
 - **Where a value must be a number, a range with an open end is refused.** For example, a board's coldest and hottest temperatures. The message names the member and the end that is missing.
-- **A statement ends at a newline,** so a line that ends at `..` leaves the range open. To break a range across lines, put it in parentheses, where a newline is a space.
+- **A statement ends at a newline,** so a line that ends at `..` leaves the range open. To break a range across lines, put it in parentheses, where a newline is a space, or begin the next line with an operator (page 02).
 
 ### 4.3 Ends that are values
 

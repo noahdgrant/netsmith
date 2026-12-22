@@ -29,7 +29,7 @@ Members are what a definition is made of. Every statement of the language is abo
 - **A declaration is `.name: Type`,** with an optional block `{ }` of statements about the new member.
 - **The type** is a value type, `Pin`, an enum, or a definition in scope (page 13).
 - **The block can only speak about members the type already has.** It narrows them, relates them and joins them, but it cannot declare new ones. A use never changes what a type is.
-- **A statement ends at a newline or a `;`.** Inside `( )`, a newline is a space.
+- **A statement ends at a newline or a `;`.** Inside `( )`, a newline is a space. A line that begins with `else`, `then`, `from` or a binary operator other than `-` continues the statement above it, as rustfmt lays out a long Rust expression; a line that begins with `-` starts a new statement (`-.sw.current <= .max_output_current`).
 
 ### Names
 
