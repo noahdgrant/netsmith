@@ -189,6 +189,7 @@ impl<'a> Ranges<'a> {
             voltages,
             pin_currents,
             off_nets: BTreeSet::new(),
+            held: Vec::new(),
         }
     }
 

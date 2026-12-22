@@ -4,7 +4,8 @@
 //! `docs/research/resolve-design.md`.
 //!
 //! Every table is a `Vec` and every reference into one is an id, as in the elaborator's
-//! model. This file belongs to P0, and so does `nodes.rs`; each other `model/` file belongs
+//! model. This file belongs to P0 (and `Pick`'s row fields to the seam's R0), and so does
+//! `nodes.rs`; each other `model/` file belongs
 //! to the package that fills its area (`quantity.rs` P2, `judged.rs` P9, `lock.rs` P10;
 //! `solved.rs` P0).
 
@@ -249,11 +250,17 @@ pub struct Row {
 }
 
 /// The row picked for an order, with its identity (manufacturer and `.mpn`, as the lock keeps
-/// it).
+/// it), and what the design stage reads of the row: its cells, its source and its offers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pick {
     pub order: OrderId,
     pub row: RowRef,
     pub manufacturer: Option<String>,
     pub mpn: String,
+    /// The row's cells by the table's columns (`IOrder::columns`), `None` for an empty cell.
+    pub cells: Vec<Option<Value>>,
+    /// The row's recorded source (`data/jlcpcb/README.md`; 08 4.1).
+    pub source: String,
+    /// The row's offers, in the row's order (page 08).
+    pub suppliers: Vec<Supplier>,
 }

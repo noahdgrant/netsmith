@@ -32,6 +32,7 @@ pub mod model;
 mod num;
 pub mod print;
 mod search;
+mod settled;
 mod time;
 
 use netsmith_elaborate::{Elaborated, Elaborator};
@@ -88,6 +89,7 @@ pub mod internals {
     }
 }
 pub use model::{BoardLock, Resolved};
+pub use settled::{DEPTH as SETTLE_DEPTH, Settled};
 
 /// Resolves the board or system `unit` of `project`.
 pub fn resolve(project: &Project<'_>, unit: DefId) -> Resolved {
@@ -291,6 +293,7 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
         let off_dc = analysis.result();
         dc = dc::cases::hull_result(dc, &off_dc);
     }
+    dc.held = model::solved::held_nets(&netlist);
     let cases = dc::cases::solve(
         cx,
         board,
