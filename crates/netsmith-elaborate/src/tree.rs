@@ -422,6 +422,13 @@ impl Builder<'_, '_> {
                 .retain(|n| !(n.scope == inst && matches!(n.why, Why::Count(_)) && n.at == at));
         }
         self.cx.board.insts[inst.index()].members[m.index()] = s;
+        // A part's rows may name the pins just made (`.mating.contacts[0]`, a group whose count
+        // is a member): they get their rows now.
+        if let Some(part) = crate::nets::part_of(&self.cx.board, inst)
+            && self.cx.board.inst(part).kind == InstKind::Part
+        {
+            self.rows(part);
+        }
         true
     }
 

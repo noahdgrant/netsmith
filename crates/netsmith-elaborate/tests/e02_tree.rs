@@ -452,3 +452,23 @@ fn its_rules_are_quiet_on_the_fixtures() {
         assert!(mine(&done, RULES).is_empty(), "{name}: {:?}", mine(&done, RULES));
     }
 }
+
+/// A part's row for a member of a group whose count is a member gives that pin its row once
+/// the count is known and the group is built (02 rule 7, 07 4.1.1): the header's contacts are
+/// rows, and the rail it joins to them inside itself is their alias (07 4.1.4).
+#[test]
+fn a_row_of_a_group_that_waited_gives_its_pin() {
+    let (checked, done) = crate::common::board("src::boards::pair", "Carrier", &Choices::none());
+    let printed = print::board(&checked.program, &done.board);
+    let pin = |path: &str| {
+        printed
+            .lines()
+            .map(str::trim)
+            .find(|l| l.starts_with(&format!("(pin {path} ")))
+            .unwrap_or_else(|| panic!("no pin {path} in {printed}"))
+            .to_string()
+    };
+    assert_eq!(pin(".slot.mating.contacts[0]"), "(pin .slot.mating.contacts[0] row 0:0 (net 0))");
+    assert_eq!(pin(".slot.mating.contacts[3]"), "(pin .slot.mating.contacts[3] row 0:3 (net 3))");
+    assert!(pin(".slot.power.pos").contains(" alias .slot.mating.contacts[0] "), "{}", pin(".slot.power.pos"));
+}
