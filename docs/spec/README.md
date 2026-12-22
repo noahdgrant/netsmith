@@ -27,8 +27,8 @@ A page is tested by writing real std definitions in it (`Rail`, `Capacitor`, `I2
 | [06](06-definitions.md) | Definitions: `part`, `interface`, `generic`, `module`, `board`, `system` | accepted 2026-12-21 |
 | [07](07-pin-tables.md) | Pin tables, the DC statement and a part's order codes | accepted 2026-12-21 |
 | [07b](07b-pin-functions.md) | Pin functions: peripherals, shared hardware, pins by capability, bus ends | accepted 2026-12-21 |
-| [08](08-catalogs.md) | Catalogs: families the solver picks from | draft, in review |
-| 09 | `check` | not started |
+| [08](08-catalogs.md) | Catalogs: families the solver picks from | accepted 2026-12-21 |
+| [09](09-check.md) | `check` | draft, in review |
 | 10 | Questions about the circuit, sets and aggregates | not started |
 | 11 | Functions and conditionals | not started |
 | 12 | Attributes: what Rust reads | not started |
