@@ -209,7 +209,7 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 ## 5. What is not here
 
 - **The questions about the circuit** (`voltage`, `connected`, `board`, the aggregates). These are on page 10.
-- **Power-up sequences, reverse-current scenarios and named corners** (today `sequence`, `scenario` and `corners.rs`). The audit makes them std checks over a query whose engine stays in Rust; they need a page of their own after page 13.
+- **Power-up sequences, reverse-current scenarios and named corners** (today `sequence`, `scenario` and `corners.rs`). The audit makes them std checks over a query whose engine stays in Rust; they are on page 14.
 
 ## 6. Changes from today's language
 

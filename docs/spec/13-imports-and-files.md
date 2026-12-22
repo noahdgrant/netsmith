@@ -1,6 +1,6 @@
 # 13 Imports and files
 
-Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
+Status: accepted by the owner on 2026-12-21.
 
 ## 1. What this page is
 
@@ -146,7 +146,7 @@ board Blink {
 
 - **The formats of the lock, the physical file and the layout files,** and the package names netsmith generates. The lock's format is the tool's; the others come with the layout spec.
 - **The manifest's keys for the placer, the router and the fab package.** These are settings of the tools, not of the language.
-- **Power-up sequences, reverse-current scenarios and named corners.** They need a page of their own (page 11, section 5).
+- **Power-up sequences, reverse-current scenarios and named corners.** These are on page 14.
 
 ## 6. Changes from today's language
 
