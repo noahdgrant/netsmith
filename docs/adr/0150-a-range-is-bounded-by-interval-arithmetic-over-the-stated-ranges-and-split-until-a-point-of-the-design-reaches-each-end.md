@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A range is bounded by interval arithmetic over the stated ranges, and split until a point of the design reaches each end
