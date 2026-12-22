@@ -109,7 +109,7 @@ board Supply {
 ### 4.4 `provides`
 
 1. **`part X provides G`, `module X provides G`, `interface X provides G` or `generic X provides G`** says `X` has every member of `G` and meets every relation of `G`. `X` does not declare `G`'s members again; it narrows and joins them.
-2. **A provider may provide several generics:** `provides CoaxReceptacle, RfConnector`. A generic that provides a generic stands for it with all its own providers (`generic TwoLayer provides Process`). A board and a system provide nothing.
+2. **A provider may provide several generics:** `provides CoaxReceptacle, RfConnector`. A generic that provides a generic stands for it with all its own providers (`generic TwoLayer provides Process`). A board and a system write no `provides`; a board provides std's `Board` without saying so (4.6).
    Two checks with one name, from two generics a part provides, are an error on the part: each name is unique among a part's checks and those of every generic it provides (page 09).
 3. **A provider whose own names differ from the generic's** joins its pin to the generic's (`.signal ~ .rf`) and equates its value (`.max_frequency == .fmax`).
 4. **A provider's pin must be of the kind the generic's pin states,** and its absolute limits at least as strict.
@@ -132,6 +132,7 @@ board Supply {
 2. **Which member is the process and which the environment is found by its type,** not by the member's name: the process provides the built-in generic `Process` (page 12), and the environment the std generic `Environment`, which only std's checks read (page 10).
 3. **A board is used only in a system,** never in a board or a module.
 4. **A board's ports, for a system,** are the interfaces it declares itself. A pin the board declares on its own is not a port.
+5. **Every board provides the std generic `Board`** without saying so, as every part provides `Part` (4.1). `Board` holds std's checks of a whole board, such as the note on a board that states no environment (page 10). Its members and checks apply to each board: a check of `Board` is judged once per board, and `{self}` in its message is the board. Each board of a system provides it, so each is judged on its own.
 
 ### 4.7 `system`
 
@@ -187,3 +188,7 @@ Decided on 2026-12-21:
 1. **A contract that parts and modules provide is a `generic`,** a definition kind of its own, and `interface` means only a bundle. A use needs no marker: a member of a generic type is picked. This reverses the audit's merge of `generic` into `interface` (question 1 there).
 2. **The members every part has are the std generic `Part`,** which every part provides without saying so. (Page 12 later made the 8 that the tools read built in, and left `Part` the 3 that std's checks read.)
 3. **A part keeps its `support` section.**
+
+Decided on 2026-12-22:
+
+4. **Every board provides the std generic `Board`,** as every part provides `Part`. std's checks of a whole board are `Board`'s, judged once per board; no rule of the judge decides that a check belongs to the board by what it reads.

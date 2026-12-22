@@ -4,7 +4,7 @@ The audit's plan (section 4.6) proves the spec by writing std's hardest definiti
 
 | File | Today's definitions | What moves out of Rust |
 |---|---|---|
-| [env.nsm](env.nsm) | `Environment`, the named environments, `Qualification`, `Life`, the base `Part` | The temperature and qualification rules of `environment.rs` (433 lines in `netsmith-check`, 604 in `netsmith-design`) |
+| [env.nsm](env.nsm) | `Environment`, the named environments, `Qualification`, `Life`, the base `Part` and `Board` | The temperature and qualification rules of `environment.rs` (433 lines in `netsmith-check`, 604 in `netsmith-design`) |
 | [sources.nsm](sources.nsm) | `Rail` | Kirchhoff's law by role, and the peak a chain hands on |
 | [passive.nsm](passive.nsm) | `Dielectric`, `Capacitor`, `CapacitorBank`, `Resistor`, `Inductor` | The bias role and rule, the dielectric class ranges, `corners.rs` (662 lines), `#[series]`, `#[bank]` |
 | [bus.nsm](bus.nsm) | `Levels`, `I2c`, `I2cPullups` | The bus figures of `connect.rs`: capacitance, sink current and levels of every end |

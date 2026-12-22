@@ -120,6 +120,7 @@ interface Rail {
 1. **The environment.** Only std's checks read it, through `board(Environment)` (page 10), so `Environment` is a std generic.
 2. **The mating of two connectors.** A std interface `Mating` holds `.contacts: .n x Pin`, and a system's join pairs `.contacts[i]` with `.contacts[i]`, as every join of two interfaces pairs their members (page 05).
 3. **`.temp_min`, `.temp_max`, `.qualification`.** std's own checks read them, so they stay in the std generic `Part` (page 06).
+4. **The checks of a whole board.** They are in the std generic `Board`, which every board provides without saying so (page 06), as every part provides `Part`. The language names `Part`, `Board` and `Mating` as items of std; it names no member of them.
 
 ### Errors
 
