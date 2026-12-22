@@ -109,6 +109,19 @@ pub fn parse_fragment(src: &str) -> (Fragment, Vec<Diagnostic>) {
     (fragment, p.finish())
 }
 
+/// Parses one expression and nothing after it: a catalog cell (`10kohm +/- 1%`,
+/// `linear { 0V: 1, 6.3V: 0.5 }`). Text after the expression is an error.
+pub fn parse_expr(src: &str) -> (crate::ast::Expr, Vec<Diagnostic>) {
+    let (mut p, _) = Parser::new(src, true);
+    p.skip_separators();
+    let expr = p.expr();
+    p.skip_separators();
+    if !p.at(&TokenKind::Eof) {
+        p.expected("the end of the value");
+    }
+    (expr, p.finish())
+}
+
 /// The words that begin an item at the top of a file, when a name follows them.
 pub(crate) const ITEM_WORDS: &[&str] = &[
     "part",
