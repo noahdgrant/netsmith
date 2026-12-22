@@ -114,8 +114,9 @@ pub(crate) struct Placed<'p> {
     /// 4.4.1), so this may be a generic of `env`'s instance.
     pub def: DefId,
     pub section: Section,
-    /// The arms it is inside, each at the instance of its branch, outermost first. An arm
-    /// whose branch is not `Taken` makes the statement guarded (11 4.1.4).
+    /// The arms it is inside, each at the instance of its branch (`IBranch::inst`: the block
+    /// the branch is written in), outermost first. An arm whose branch is not `Taken` makes
+    /// the statement guarded (11 4.1.4).
     pub arms: Vec<(InstId, Arm)>,
 }
 

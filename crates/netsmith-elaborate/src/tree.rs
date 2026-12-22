@@ -207,7 +207,9 @@ pub(crate) enum ArmState {
 }
 
 /// The state of the arm `arm` of a branch of `def` at `inst`, by `Board::branches`: an arm
-/// inside an arm not taken is not taken.
+/// inside an arm not taken is not taken. `inst` is the instance of the block the branch is
+/// written in (`IBranch::inst`); a parent branch outside that block is at the instance the
+/// block is in.
 pub(crate) fn arm_state(
     program: &Program,
     board: &Board,
@@ -220,16 +222,101 @@ pub(crate) fn arm_state(
         .branches
         .get(arm.branch.index())
         .and_then(|b| b.parent);
-    if let Some(p) = parent
-        && arm_state(program, board, inst, def, p) == ArmState::NotTaken
-    {
-        return ArmState::NotTaken;
+    if let Some(p) = parent {
+        let chains = block_chains(program, def);
+        let depth = |b: BranchId| chains.get(b.index()).map_or(0, Vec::len);
+        let mut at = inst;
+        for _ in depth(p.branch)..depth(arm.branch) {
+            match board.inst(at).parent {
+                Some((up, _)) => at = up,
+                None => break,
+            }
+        }
+        if arm_state(program, board, at, def, p) == ArmState::NotTaken {
+            return ArmState::NotTaken;
+        }
     }
     match board.branch(inst, def, arm.branch).map(|b| &b.state) {
         Some(BranchState::Taken(k)) if *k == arm.arm => ArmState::Taken,
         Some(BranchState::Taken(_)) => ArmState::NotTaken,
         _ => ArmState::Open,
     }
+}
+
+/// For each branch of `def` (by `BranchId`), the members whose declaration blocks it is
+/// written in, the outermost first: empty for a branch of the body, `[.r]` for one in
+/// `.r: 2 x Rail { if ... }`. Such a branch is decided at each instance of the block's member
+/// (each member of a group alone), not at the instance whose definition it is.
+pub(crate) fn block_chains(program: &Program, def: DefId) -> Vec<Vec<MemberId>> {
+    fn walk(list: &[Stmt], chain: &mut Vec<MemberId>, out: &mut [Vec<MemberId>]) {
+        for s in list {
+            match s {
+                Stmt::Decl { member, block } => {
+                    chain.push(*member);
+                    walk(block, chain, out);
+                    chain.pop();
+                }
+                Stmt::If {
+                    then,
+                    otherwise,
+                    branch,
+                    ..
+                } => {
+                    if let Some(x) = out.get_mut(branch.index()) {
+                        *x = chain.clone();
+                    }
+                    walk(then, chain, out);
+                    walk(otherwise, chain, out);
+                }
+                Stmt::Match { arms, branch, .. } => {
+                    if let Some(x) = out.get_mut(branch.index()) {
+                        *x = chain.clone();
+                    }
+                    for (_, body) in arms {
+                        walk(body, chain, out);
+                    }
+                }
+                Stmt::For { body, .. } => walk(body, chain, out),
+                _ => {}
+            }
+        }
+    }
+    let d = program.def(def);
+    let mut out = vec![Vec::new(); d.branches.len()];
+    let mut chain = Vec::new();
+    walk(&d.body, &mut chain, &mut out);
+    if let Some(support) = &d.support {
+        walk(support, &mut chain, &mut out);
+    }
+    for case in &d.cases {
+        walk(&case.body, &mut chain, &mut out);
+    }
+    out
+}
+
+/// The instances of the blocks `chain` (members of `def`, as `block_chains` gives them) at
+/// `inst`: `inst` itself for an empty chain, each instance of the member for one block (a
+/// group's explicit members and its tail), and so on. None while a member is not built.
+fn block_scopes(
+    program: &Program,
+    board: &Board,
+    inst: InstId,
+    def: DefId,
+    chain: &[MemberId],
+) -> Vec<InstId> {
+    let Some((first, rest)) = chain.split_first() else {
+        return vec![inst];
+    };
+    let i = board.inst(inst);
+    let Some(m) = places::map_member(program, i.def, def, *first) else {
+        return Vec::new();
+    };
+    children(i.member(m))
+        .into_iter()
+        // An inner block's member is still named by `def`'s statement, mapped at the child's
+        // definition, as `Statements::list` maps it.
+        .flat_map(|child| block_scopes(program, board, child, def, rest))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -344,29 +431,34 @@ impl Builder<'_, '_> {
     }
 
     /// Lists the branches of every definition `inst` runs that are now reached (no parent, or
-    /// a parent arm taken) and not listed yet, each with the oracle's state. Whether any was.
+    /// a parent arm taken) and not listed yet, each with the oracle's state: a branch of the
+    /// body at `inst`, one in a declaration's block at each instance of the block's member
+    /// once it is built (`block_chains`). Whether any was.
     fn register_branches(&mut self, inst: InstId) -> bool {
         let program = self.cx.program;
         let mut added = false;
         for d in run_defs(program, self.cx.board.inst(inst).def) {
+            let chains = block_chains(program, d);
             for (bi, br) in program.def(d).branches.iter().enumerate() {
                 let branch = BranchId::new(bi);
-                if self.cx.board.branch(inst, d, branch).is_some() {
-                    continue;
-                }
-                let reached = match br.parent {
-                    None => true,
-                    Some(p) => arm_state(program, &self.cx.board, inst, d, p) == ArmState::Taken,
-                };
-                if reached {
-                    let state = self.oracle.branch(&self.cx.board, inst, d, branch);
-                    self.cx.board.branches.push(IBranch {
-                        inst,
-                        def: d,
-                        branch,
-                        state,
-                    });
-                    added = true;
+                for at in block_scopes(program, &self.cx.board, inst, d, &chains[bi]) {
+                    if self.cx.board.branch(at, d, branch).is_some() {
+                        continue;
+                    }
+                    let reached = match br.parent {
+                        None => true,
+                        Some(p) => arm_state(program, &self.cx.board, at, d, p) == ArmState::Taken,
+                    };
+                    if reached {
+                        let state = self.oracle.branch(&self.cx.board, at, d, branch);
+                        self.cx.board.branches.push(IBranch {
+                            inst: at,
+                            def: d,
+                            branch,
+                            state,
+                        });
+                        added = true;
+                    }
                 }
             }
         }
@@ -960,7 +1052,6 @@ impl<'p> Statements<'_, 'p> {
         arms: &[(InstId, Arm)],
     ) {
         let program = self.program;
-        let owner = env.owner();
         for s in list {
             self.out.push(Placed {
                 env: env.clone(),
@@ -989,14 +1080,14 @@ impl<'p> Statements<'_, 'p> {
                     ..
                 } => {
                     for (k, body) in [then, otherwise].into_iter().enumerate() {
-                        self.arm(def, section, *branch, k, body, env, arms, owner);
+                        self.arm(def, section, *branch, k, body, env, arms, env.scope());
                     }
                 }
                 Stmt::Match {
                     arms: list, branch, ..
                 } => {
                     for (k, (_, body)) in list.iter().enumerate() {
-                        self.arm(def, section, *branch, k, body, env, arms, owner);
+                        self.arm(def, section, *branch, k, body, env, arms, env.scope());
                     }
                 }
                 Stmt::For { binder, set, body } => {
@@ -1027,14 +1118,14 @@ impl<'p> Statements<'_, 'p> {
         body: &'p [Stmt],
         env: &Env,
         arms: &[(InstId, Arm)],
-        owner: InstId,
+        scope: InstId,
     ) {
         let arm = Arm::new(branch, k);
-        if arm_state(self.program, self.board, owner, def, arm) == ArmState::NotTaken {
+        if arm_state(self.program, self.board, scope, def, arm) == ArmState::NotTaken {
             return;
         }
         let mut inner = arms.to_vec();
-        inner.push((owner, arm));
+        inner.push((scope, arm));
         self.list(def, section, body, env, &inner);
     }
 }

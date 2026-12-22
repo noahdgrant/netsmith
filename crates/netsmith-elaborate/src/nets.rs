@@ -288,7 +288,6 @@ fn slotted(
 /// Sets each count's `same_as` from `ties` and the ties it has already: the lowest count of
 /// those tied together, directly or through others. A system's joins add theirs.
 pub(crate) fn tie(board: &mut Board, ties: &[(CountId, CountId)]) {
-    let n = board.counts.len();
     let mut root: Vec<usize> = board
         .counts
         .iter()
@@ -307,9 +306,9 @@ pub(crate) fn tie(board: &mut Board, ties: &[(CountId, CountId)]) {
         // The lower stays the root, so a set's root is its lowest count.
         root[ra.max(rb)] = ra.min(rb);
     }
-    for c in 0..n {
+    for (c, count) in board.counts.iter_mut().enumerate() {
         let first = find(&mut root, c);
-        board.counts[c].same_as = (first != c).then_some(CountId::new(first));
+        count.same_as = (first != c).then_some(CountId::new(first));
     }
 }
 

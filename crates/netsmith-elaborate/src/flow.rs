@@ -243,9 +243,9 @@ fn pass(cx: &mut Cx<'_>, stmts: &[Placed<'_>], prev: &Flow) -> Flow {
             }
             _ => continue,
         };
-        let key = (p.env.owner(), p.def, branch);
-        // One branch listed twice (in a `for`, a group's block) is decided when every
-        // listing agrees.
+        let key = (p.env.scope(), p.def, branch);
+        // One branch listed twice (in a `for`) is decided when every listing agrees; a
+        // group's block is listed at each member, each its own branch.
         match branches.get(&key) {
             Some(s) if *s != state => {
                 branches.insert(key, BranchState::Either);

@@ -145,7 +145,7 @@ fn branch_of<'s, 'p>(
 ) -> Option<&'s Placed<'p>> {
     stmts
         .iter()
-        .filter(|p| p.def == s.def && p.env.owner() == inst)
+        .filter(|p| p.def == s.def && p.env.scope() == inst)
         .filter(|p| match p.stmt {
             Stmt::If { branch, .. } | Stmt::Match { branch, .. } => *branch == arm.branch,
             _ => false,

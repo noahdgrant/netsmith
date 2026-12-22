@@ -61,7 +61,7 @@ pub(crate) fn finish(cx: &mut Cx<'_>, stmts: &[Placed<'_>], flow: &Flow) {
     absent_reads(cx, stmts, flow);
 }
 
-/// The listed statement of the branch `branch` of `def` at `inst`.
+/// The listed statement of the branch `branch` of `def` at `inst`, the instance of its block.
 fn branch_stmt<'a, 'p>(
     stmts: &'a [Placed<'p>],
     inst: InstId,
@@ -69,7 +69,7 @@ fn branch_stmt<'a, 'p>(
     branch: BranchId,
 ) -> Option<&'a Placed<'p>> {
     stmts.iter().find(|p| {
-        p.env.owner() == inst
+        p.env.scope() == inst
             && p.def == def
             && matches!(p.stmt, Stmt::If { branch: b, .. } | Stmt::Match { branch: b, .. } if *b == branch)
     })

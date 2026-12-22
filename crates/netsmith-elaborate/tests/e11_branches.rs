@@ -228,3 +228,53 @@ board T {
         ]
     );
 }
+
+/// A branch in a group's block is decided per member: the members' values may differ by
+/// what each is joined to, and one member's arm is not the other's (finding 22).
+#[test]
+fn a_branch_in_a_groups_block_is_decided_per_member() {
+    let src = "\
+import proof::sources::Rail
+
+board T {
+    .a: Rail { .voltage &= 3V }
+    .b: Rail { .voltage &= 12V }
+    .r: 2 x Rail {
+        if .voltage <= 5V {
+            .peak &= 5V
+        } else {
+            .peak &= 20V
+        }
+    }
+    .r[0] ~ .a
+    .r[1] ~ .b
+}
+";
+    let (checked, done) = board_with(src, "T", &Choices::none());
+    assert!(done.diagnostics.is_empty(), "{:?}", done.diagnostics);
+    let printed = netsmith_elaborate::print::board(&checked.program, &done.board);
+    let branches: Vec<&str> = printed
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("(branch .r[") && l.contains(" T "))
+        .collect();
+    assert_eq!(
+        branches,
+        ["(branch .r[0] T 0 (taken 0))", "(branch .r[1] T 0 (taken 1))"],
+        "{printed}"
+    );
+    // Each member's arm holds for it alone, with no guard.
+    let peaks: Vec<&str> = printed
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("(relation") && l.contains("(&= .r["))
+        .collect();
+    assert_eq!(
+        peaks,
+        [
+            "(relation @2 .r[0] (&= .r[0].peak 5))",
+            "(relation @3 .r[1] (&= .r[1].peak 20))",
+        ],
+        "{printed}"
+    );
+}

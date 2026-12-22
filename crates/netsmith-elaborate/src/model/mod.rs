@@ -181,7 +181,7 @@ pub struct Board {
     pub slots: Vec<Slot>,
     pub classes: Vec<ValueClass>,
     pub counts: Vec<CountVar>,
-    /// Every statement `if` and `match` reached, at its instance.
+    /// Every statement `if` and `match` reached, at the instance of its block.
     pub branches: Vec<IBranch>,
     pub relations: Vec<IRelation>,
     pub checks: Vec<ICheck>,
@@ -459,6 +459,11 @@ pub struct CountVar {
 /// A statement `if` or `match` of a definition, at one instance.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IBranch {
+    /// The instance of the block it is written in: the instance whose definition it is, for
+    /// a branch of the body; the member's instance for one in a declaration's block, each
+    /// member of a group (and its tail) with its own state, since what each is joined to may
+    /// differ. A branch in a `for`'s body has one state for every element: the flow makes it
+    /// `Either` when they differ.
     pub inst: InstId,
     /// The definition whose `branches` it indexes (a provider runs its generic's body too).
     pub def: DefId,
