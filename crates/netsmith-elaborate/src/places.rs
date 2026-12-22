@@ -294,7 +294,7 @@ pub(crate) fn resolve_all(cx: &mut Cx<'_>, oracle: &dyn Oracle, stmts: &[Placed<
 }
 
 /// The places a statement holds itself, not those of the statements inside it.
-fn stmt_places<'a>(s: &'a Stmt, out: &mut Vec<&'a Place>) {
+pub(crate) fn stmt_places<'a>(s: &'a Stmt, out: &mut Vec<&'a Place>) {
     match s {
         Stmt::Relation(r) => {
             expr_places(&r.left, out);

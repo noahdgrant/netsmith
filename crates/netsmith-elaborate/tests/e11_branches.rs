@@ -1,0 +1,192 @@
+//! Branches whose conditions are known before the solve (EP3; page 11, 4.1 and 4.3.5–4.3.7;
+//! design 3.4): the flow decides them, a join under a condition it cannot decide is an
+//! error, a condition that changes after it was decided is an error, and so is a read of a
+//! member whose branch is not taken.
+
+use netsmith_elaborate::Choices;
+use netsmith_elaborate::model::BranchState;
+
+use crate::common::{BOARDS, board_with, check_fixtures, def, mine};
+
+/// EP3's rule codes.
+const RULES: &[&str] = &[
+    "04-contradiction",
+    "03-contradiction",
+    "03-set-stated-once",
+    "04-two-defaults",
+    "11-condition-unknown",
+    "11-condition-changed",
+    "11-branch-not-taken",
+];
+
+const ROW_8: &str = "\
+import proof::sources::Rail
+import src::ldo::{Ldo, Zldo}
+import src::parts::Zled
+
+board T {
+    .input: Rail
+    .reg: Ldo<Zldo>
+    .led: Zled
+    .input ~ .reg.vin
+    .reg.control ~ .led.anode
+}
+";
+
+/// Row 8 (11 4.3.7): `.reg.enable`'s default `Tied` takes the first arm, so `.reg.control`
+/// does not exist, and joining it is an error that names the condition.
+#[test]
+fn a_member_whose_branch_is_not_taken_is_absent() {
+    let (checked, done) = board_with(ROW_8, "T", &Choices::none());
+    assert_eq!(
+        mine(&done, RULES),
+        [(
+            "`.reg.control` exists only when `.reg.enable` is `Enable::External`, and it is `Tied`"
+                .to_string(),
+            "11-branch-not-taken"
+        )]
+    );
+    let d = done
+        .diagnostics
+        .iter()
+        .find(|d| d.rule == "11-branch-not-taken")
+        .unwrap();
+    assert_eq!(netsmith_semantics::diag::line_of(&checked.sources, d.at), 10);
+
+    // Narrowed to `External`, the member is there and the join is no error.
+    let external = ROW_8.replace(".reg: Ldo<Zldo>", ".reg: Ldo<Zldo> { .enable &= Enable::External }")
+        .replace("{Ldo, Zldo}", "{Ldo, Zldo, Enable}");
+    let (_, done) = board_with(&external, "T", &Choices::none());
+    assert!(mine(&done, RULES).is_empty(), "{:?}", mine(&done, RULES));
+    let reg = done.board.inst_at("reg").unwrap();
+    let b = done.board.branches.iter().find(|b| b.inst == reg).unwrap();
+    assert_eq!(b.state, BranchState::Taken(1));
+}
+
+const ROW_8_IF: &str = "\
+module W {
+    .on: Bool
+    .on ?= false
+    if .on {
+        .p: Pin
+    }
+}
+
+board B {
+    .w: W
+    .q: Pin
+    .w.p ~ .q
+}
+";
+
+/// Row 8 for an `if` (wording awaiting review, open question 9).
+#[test]
+fn a_member_of_an_if_not_taken_is_absent() {
+    let (_, done) = board_with(ROW_8_IF, "B", &Choices::none());
+    assert_eq!(
+        mine(&done, RULES),
+        [(
+            "`.w.p` exists only when `.on`, and it is false".to_string(),
+            "11-branch-not-taken"
+        )]
+    );
+}
+
+const EITHER: &str = "\
+import proof::sources::Rail
+import proof::passive::Resistor
+
+board E {
+    .a: Rail
+    .r: Resistor
+    .on: Bool
+    if .on {
+        .r.a ~ .a.pos
+    }
+    if .on {
+        .r.resistance &= 1000ohm
+    }
+}
+";
+
+/// 11 4.3.6, the board's half: a join under a condition the design leaves to the solver is
+/// an error (wording awaiting review, open question 9); a relation under one is guarded.
+#[test]
+fn a_join_under_a_condition_left_to_the_solver_is_an_error() {
+    let (_, done) = board_with(EITHER, "E", &Choices::none());
+    assert_eq!(
+        mine(&done, RULES),
+        [(
+            "a join's condition must be known before the solve; `.on` has no value on this board"
+                .to_string(),
+            "11-condition-unknown"
+        )]
+    );
+    let states: Vec<&BranchState> = done
+        .board
+        .branches
+        .iter()
+        .filter(|b| b.inst == netsmith_elaborate::model::InstId::BOARD)
+        .map(|b| &b.state)
+        .collect();
+    assert_eq!(states, [&BranchState::Either, &BranchState::Either]);
+
+    // Stated, the condition decides the branch.
+    let stated = EITHER.replace("    .on: Bool\n", "    .on: Bool\n    .on &= true\n");
+    let (_, done) = board_with(&stated, "E", &Choices::none());
+    assert!(mine(&done, RULES).is_empty(), "{:?}", mine(&done, RULES));
+}
+
+const CHANGES: &str = "\
+import proof::passive::Resistor
+
+interface Link {
+    .p: Pin
+    .fast: Bool
+}
+
+module Src {
+    .out: Link
+    .out.fast &= false
+}
+
+board N {
+    .sel: Bool
+    .sel &= true
+    .link: Link
+    .link.fast ?= true
+    if .sel {
+        .src: Src
+        .src.out ~ .link
+    }
+    if .link.fast {
+        .r: Resistor
+    }
+}
+";
+
+/// Design 3.4, step 5: the second branch is decided by `.link.fast`'s default before the
+/// module the first branch declares states it through a join; the final pass finds that the
+/// condition changed (wording awaiting review, open question 9).
+#[test]
+fn a_condition_that_changes_after_it_is_decided_is_an_error() {
+    let (_, done) = board_with(CHANGES, "N", &Choices::none());
+    assert_eq!(
+        mine(&done, RULES),
+        [(
+            "the condition at line 22 changes once `.link.fast` is stated at line 10; state it where the condition can see it"
+                .to_string(),
+            "11-condition-changed"
+        )]
+    );
+}
+
+#[test]
+fn its_rules_are_quiet_on_the_fixtures() {
+    let checked = check_fixtures();
+    for (module, name) in BOARDS {
+        let unit = def(&checked, module, name);
+        let done = netsmith_elaborate::elaborate(&checked, unit, &Choices::none());
+        assert!(mine(&done, RULES).is_empty(), "{name}: {:?}", mine(&done, RULES));
+    }
+}
