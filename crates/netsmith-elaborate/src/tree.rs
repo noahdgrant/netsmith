@@ -1259,7 +1259,7 @@ mod tests {
             .filter(|s| name(s.def) == "Part" && at(s) == ".reg.inductor")
             .filter(|s| matches!(s.stmt, Stmt::Check(_)))
             .collect();
-        assert_eq!(part_checks.len(), 5);
+        assert_eq!(part_checks.len(), 6); // with std's note on a board with no environment
         let Stmt::Check(i) = part_checks[0].stmt else {
             unreachable!()
         };

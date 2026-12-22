@@ -156,17 +156,22 @@ fn page_08_indicator() {
 // 07 Probe
 // ---------------------------------------------------------------------------------------------
 
-/// Page 07's example, with its output joined to a rail of the board's own (elaboration's
-/// finding: as written, `.u.vout.pos` and `.u.sense` are joined to nothing). "The package
+/// Page 07's example, with its output joined to a rail of the board's own, `.out` (the
+/// owner's fix of the page; added here while the page lacks it). "The package
 /// narrowing leaves one order code": the DFN row, whose output is 3.3 V +/- 2 %.
 #[test]
 fn page_07_probe() {
     let code = block("07-pin-tables.md", "board Probe {");
-    let code = edit(
-        &code,
-        "    .u.sense ~ .u.vout.pos\n",
-        "    .u.sense ~ .u.vout.pos; .out: Rail; .u.vout ~ .out\n",
-    );
+    // The owner fixed the page (2026-12-22): once it has `.out`, it is read as written.
+    let code = if code.contains(".out: Rail") {
+        code
+    } else {
+        edit(
+            &code,
+            "    .u.sense ~ .u.vout.pos\n",
+            "    .u.sense ~ .u.vout.pos; .out: Rail; .u.vout ~ .out\n",
+        )
+    };
     let src = format!("{code}\nimport proof::sources::Rail\n");
     let (checked, done) = resolve_with(&src, "Probe");
     assert_eq!(errors(&done), []);
