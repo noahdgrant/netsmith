@@ -51,7 +51,7 @@ board Logger {
     .usb.vbus ~ .reg.vin
     .reg.vout ~ .load
     .cell.rail.pos ~> .backup ~> .reg.vout.pos
-    ...
+    // ...
 
     case backup {
         .usb.on &= false

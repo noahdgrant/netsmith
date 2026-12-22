@@ -48,8 +48,8 @@ Parentheses group. Inside an expression `==` is a comparison; as a statement it 
 if .vin.voltage > 5V then 2 else 1                         // an expression
 
 match .dielectric {                                        // an expression, by variant
-    Dielectric::C0G => 0%,
-    Dielectric::{X5R, X7R} => 15%,
+    Dielectric::C0G => 0%
+    Dielectric::{X5R, X7R} => 15%
 }
 
 if given(.max_dcr) {                                       // statements (page 04)
@@ -98,7 +98,7 @@ fn tau(r: Resistance, c: Capacitance): Time = r * c
 
 ```nsm
 /// How an LDO's enable pin is driven.
-enum Enable { Tied, External }
+enum Enable { Tied; External }
 
 module Ldo<Ic: LdoIc> {
     .vin: Rail
@@ -165,10 +165,10 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 
 ### 4.3 Conditionals
 
-1. **`if c then a else b`** is `a` when `c` is `true`, `b` when it is `false`, and the range that covers both when `c` is either. `a` and `b` have one type. An `if` that gives a value always has `else`.
-2. **`match x { V => e, ... }`** chooses by the variant of `x`. Every variant of the enum must be covered once. An arm may name several variants with `Enum::{A, B}` (page 03). When `x` may be one of several variants, the result is the range that covers their arms.
+1. **`if c then a else b`** is `a` when `c` is `true`, `b` when it is `false`, and the range that covers both when `c` is either. `a` and `b` have one type. An `if` that gives a value always has `else`. `else` takes the rest of the expression, so an `else` branch that is a comparison is written in parentheses, on one side or the other: `(if c then a else b) <= x` or `else (b <= x)`.
+2. **`match x { V => e; ... }`** chooses by the variant of `x`. Its arms are one per line or separated by `;`, as a block's statements are, never by a comma. Every variant of the enum must be covered once. An arm may name several variants with `Enum::{A, B}` (page 03). When `x` may be one of several variants, the result is the range that covers their arms.
 3. **`if c { ... } else { ... }` holds statements:** relations, checks, joins and declarations. Each holds as 4.1 says. `else` is optional here, and `else if` chains.
-4. **`match x { V => { ... }, ... }` holds statements by variant,** and covers every variant, as the expression form does. A variant with nothing to state is written `V => {}`.
+4. **`match x { V => { ... }; ... }` holds statements by variant,** and covers every variant, as the expression form does. A variant with nothing to state is written `V => {}`.
 5. **Blocks nest,** and their conditions join with `and`.
 6. **A condition on a join or a declaration must be `true` or `false` once the design is checked, before the solve.** It may read what the design states (narrowings, defaults, enums, `given`), not what the solver picks or the DC analysis gives. A circuit that depends on a pick would change the netlist during the solve.
 7. **A member declared inside a branch exists only when that branch is taken.** Reading it, joining it, or narrowing it from outside the branch is an error when the branch is not taken, with the message naming the condition.
@@ -196,6 +196,8 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 | Error | Example | Message |
 |---|---|---|
 | An `if` value without `else` | `if .x > 1V then 2` | `an if gives a value in both cases: add else` |
+| An `else` branch that is a comparison | `if .c then 2 else 1 <= .x` | `` this `<=` compares only the else branch: write `(if c then a else b) <= x`, or `else (b <= x)` `` |
+| Arms separated by a comma | `match .d { A => 1, B => 2 }` | `` arms are separated by a new line or `;`, not `,` `` |
 | Branches of two types | `if .c then 1V else 1A` | `the branches of an if have one type: a Voltage and a Current` |
 | A `match` that misses a variant | `match .d { Dielectric::C0G => 0% }` | `` the match does not cover Dielectric::X5R, Dielectric::X7R `` |
 | A circuit condition the solver decides | `if .led.current > 1mA { .r ~ .gnd }` | `` a join's condition must be known before the solve; `.led.current` is the solver's `` |

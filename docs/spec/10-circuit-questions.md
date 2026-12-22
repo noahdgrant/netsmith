@@ -120,7 +120,7 @@ generic Tvs {
 ### 4.2 Aggregates
 
 1. **Every aggregate over a set has the form `NAME(x in S: EXPR)`,** with an optional `where COND` after `S`. `count(S)` alone counts the set.
-2. **`x` is a name bound inside the aggregate,** in lower case. A bare name is looked up in the enclosing blocks, innermost first (page 02), and an aggregate is the innermost of them. A name already bound in an enclosing aggregate or `for` is an error.
+2. **`x` is a name bound inside the aggregate,** in lower case. A bare name is looked up in the enclosing blocks, innermost first (page 02), and an aggregate is the innermost of them. A name already bound in an enclosing aggregate or `for` is an error, and so is a word that begins a statement (`check`, `if`, `match`, `for`, `case`, ...), for an aggregate's name as for a `for`'s.
 3. **`sum`, `min` and `max` take a value of one quantity type** and give that type. Each is judged worst case: `sum` adds the ranges, and `min` gives the range from the least low end to the least high end.
 4. **`count`, `any` and `all` take a `Bool`.** `count` gives a `Number`.
 5. **Over an empty set,** `sum` is zero of its type, `count` is 0, `any` is `false`, `all` is `true`, and `min` and `max` are not given (page 04: they are handled where they are read).
@@ -151,6 +151,7 @@ generic Tvs {
 | An aggregate over a value that is not a set | `sum(c in .r1: c.resistance)` | `` `.r1` is one Resistor, not a set; an aggregate runs over a group, a set or a question's answer `` |
 | A sum of two quantities | `sum(c in .caps: c.capacitance + c.max_voltage)` | `a Capacitance and a Voltage cannot be added` |
 | `any`, `all` or `count` over a value that is not a `Bool` | `any(c in .caps: c.capacitance)` | `any asks a question of each member; c.capacitance is a Capacitance` |
+| A bound name that begins a statement | `sum(check in .caps: check.capacitance)` | `` `check` begins a statement, so it cannot be a bound name; choose another name `` |
 | A name bound twice | `for c in .caps { check all(c in .bulk: ...) ... }` | `` `c` is already bound by the `for` on line 8 `` |
 | A declaration or a join in a `for` | `for c in .caps { c.a ~ .gnd }` | `a for states rules for each member; join a group with a chain instead (page 05)` |
 | A question's type that is not a type | `parts_on(.a, .r1)` | `` parts_on looks for a type; `.r1` is a member `` |
