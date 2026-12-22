@@ -754,7 +754,7 @@ pub enum ExprKind {
         then: Box<Expr>,
         otherwise: Box<Expr>,
     },
-    /// `match x { V => e, ... }`
+    /// `match x { V => e; ... }`
     Match {
         scrutinee: Box<Expr>,
         arms: Vec<MatchArm>,

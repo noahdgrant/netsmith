@@ -260,6 +260,16 @@ fn a_row_may_end_with_supplier_codes() {
     );
 }
 
+/// The parser takes any word as a supplier and as a class; the checker, which reads the
+/// catalogs, says which it knows.
+#[test]
+fn any_word_is_a_supplier_or_a_class() {
+    assert_eq!(
+        stmt("order (.mpn) { \"X\" source \"s\" farnell \"F1\" cheap lcsc \"C1\" }"),
+        "(order (.mpn) (row \"X\" (source \"s\") (farnell \"F1\" cheap) (lcsc \"C1\")))"
+    );
+}
+
 #[test]
 fn the_header_may_break_across_lines() {
     assert_eq!(
@@ -330,16 +340,8 @@ fn errors_of_an_order_table() {
             "a row states one source; put every reference in its text",
         ),
         (
-            "order (.mpn) { \"X\" source \"a\" farnell \"F1\" }",
-            "`farnell` is not a supplier; a row's supplier codes are lcsc, digikey or mouser: `lcsc \"C25804\" basic`",
-        ),
-        (
             "order (.mpn) { \"X\" source \"a\" lcsc }",
             "expected the part's number at lcsc as text (`lcsc \"C25804\"`), found `}`",
-        ),
-        (
-            "order (.mpn) { \"X\" source \"a\" lcsc \"C1\" cheap }",
-            "`cheap` is not a supplier's class; it is basic, preferred or extended",
         ),
         (
             "order (.mpn) { \"X\" source \"a\" 5 }",

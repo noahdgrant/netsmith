@@ -52,12 +52,6 @@ pub(crate) const DC_ELEMENTS: &[&str] = &[
     "open",
 ];
 
-/// The suppliers whose codes a row may give after its source (page 08, 4.5).
-pub(crate) const SUPPLIERS: &[&str] = &["lcsc", "digikey", "mouser"];
-
-/// The classes a supplier sorts its parts into (page 08, 4.5).
-pub(crate) const SUPPLIER_CLASSES: &[&str] = &["basic", "preferred", "extended"];
-
 const PIN_KINDS: &str =
     "power, input, output, bidirectional, tri_state, open_drain, passive or no_connect";
 
@@ -305,9 +299,11 @@ impl Parser<'_> {
         })
     }
 
-    /// Whether the cursor is at a supplier's code: `lcsc "C25804"`.
+    /// Whether the cursor is at a supplier's code: a word and the part's number as text,
+    /// `lcsc "C25804"`. Any word is a supplier here: the suppliers are the tool's (page 08),
+    /// and the checker, which reads the catalogs, says which it knows.
     fn at_supplier(&self) -> bool {
-        matches!(self.kind(), TokenKind::Ident(w) if SUPPLIERS.contains(&w.as_str()))
+        matches!(self.kind(), TokenKind::Ident(w) if w != "source")
             && matches!(self.nth_kind(1), TokenKind::Text(_))
     }
 
@@ -315,7 +311,9 @@ impl Parser<'_> {
     fn order_row(&mut self) -> Option<OrderRow> {
         let start = self.here();
         let mut cells = Vec::new();
-        while !self.at_stmt_end() && !self.at_word("source") && !self.at_supplier() {
+        // The cells end at `source`; a supplier's code before it is a cell here, and the row
+        // is then an error for its missing source.
+        while !self.at_stmt_end() && !self.at_word("source") {
             let before = self.diags.len();
             cells.push(self.cell());
             if self.diags.len() > before {
@@ -363,16 +361,8 @@ impl Parser<'_> {
                 self.error_here("a row states one source; put every reference in its text");
                 return None;
             }
-            TokenKind::Ident(w) if SUPPLIERS.contains(&w.as_str()) => {
-                self.ident().expect("at an identifier")
-            }
-            TokenKind::Ident(w) => {
-                let w = w.clone();
-                self.error_here(format!(
-                    "`{w}` is not a supplier; a row's supplier codes are lcsc, digikey or mouser: `lcsc \"C25804\" basic`"
-                ));
-                return None;
-            }
+            // Any word names a supplier: the checker, which reads the catalogs, checks it.
+            TokenKind::Ident(_) => self.ident().expect("at an identifier"),
             _ => {
                 self.expected("the end of the row, or a supplier's code (`lcsc \"C25804\"`)");
                 return None;
@@ -386,16 +376,9 @@ impl Parser<'_> {
             return None;
         };
         let class = match self.kind() {
-            TokenKind::Ident(w) if !self.at_supplier() && w != "source" => {
-                if !SUPPLIER_CLASSES.contains(&w.as_str()) {
-                    let w = w.clone();
-                    self.error_here(format!(
-                        "`{w}` is not a supplier's class; it is basic, preferred or extended"
-                    ));
-                    return None;
-                }
-                self.ident()
-            }
+            // Any word is a class (`basic`, `extended`): the checker, which reads the
+            // catalogs, checks it against the supplier's classes.
+            TokenKind::Ident(w) if !self.at_supplier() && w != "source" => self.ident(),
             _ => None,
         };
         Some(SupplierCode {

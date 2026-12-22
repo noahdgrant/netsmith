@@ -19,13 +19,16 @@
 //!   follows `..` cannot begin an operand ([`Parser::starts_operand`]).
 //! - `if c then a else b` is a primary whose condition and `then` branch stop at `else`
 //!   (they are parsed to `or`) and whose `else` branch takes the rest; a fallback in the
-//!   condition or the `then` branch is written in parentheses, as std does.
+//!   condition or the `then` branch is written in parentheses, as std does. An `else` branch
+//!   whose top is a comparison (`else b <= x`) is an error: a reader may take the comparison
+//!   for the whole `if`, so it is written in parentheses, on one side or the other.
 //! - A minus written before a number literal belongs to it (page 01, 4.4): `-40degC` is one
 //!   [`Quantity`] with `negative`.
 //! - A `.` with a space before it does not continue a path: `.gnd .vdd` is two paths (the
 //!   `except` list of page 05). An index `[i]` continues a path with or without a space.
 
 use super::Parser;
+use super::stmt::STATEMENT_WORDS;
 use crate::ast::{
     Aggregate, BinaryOp, CurveKind, CurvePoint, Expr, ExprKind, Ident, MatchArm, Path, PathSegment,
     Quantity, Text, TextPart, UnaryOp,
@@ -553,9 +556,45 @@ impl Parser<'_> {
                 span: self.span_from(start),
             };
         }
-        let first = self.expr();
+        // A binder named like a statement word (`sum(check in .caps: ...)`) is an error, as a
+        // `for`'s is; it is read as a name, so `if` and `match` do not begin an expression.
+        let statement_word = match (self.kind(), self.nth_kind(1)) {
+            (TokenKind::Ident(w), next)
+                if STATEMENT_WORDS.contains(&w.as_str()) && next.is_word("in") =>
+            {
+                let binder = self.ident().expect("at an identifier");
+                self.error(
+                    binder.span,
+                    format!(
+                        "`{}` begins a statement, so it cannot be a bound name; choose another name",
+                        binder.name
+                    ),
+                );
+                Some(binder)
+            }
+            _ => None,
+        };
+        let (first, bound) = match statement_word {
+            Some(binder) => {
+                self.bump();
+                let set = self.range();
+                let span = binder.span.to(set.span);
+                (
+                    Expr {
+                        kind: ExprKind::Error,
+                        span,
+                    },
+                    Some((binder, set)),
+                )
+            }
+            None => {
+                let first = self.expr();
+                let bound = Self::binding(&first);
+                (first, bound)
+            }
+        };
         if self.at(&TokenKind::Colon) || self.at_word("where") {
-            if let Some((binder, set)) = Self::binding(&first) {
+            if let Some((binder, set)) = bound {
                 let filter = self.eat_word("where").map(|_| self.expr());
                 let body = if self
                     .expect(&TokenKind::Colon, "`:` and the expression")
@@ -646,7 +685,30 @@ impl Parser<'_> {
         }
         let then = self.expr_at(Prec::Or);
         let otherwise = if self.eat_word("else").is_some() {
-            self.expr()
+            let otherwise = self.expr();
+            if let ExprKind::Binary { op, op_span, .. } = &otherwise.kind
+                && matches!(
+                    op,
+                    BinaryOp::Eq
+                        | BinaryOp::Ne
+                        | BinaryOp::Le
+                        | BinaryOp::Ge
+                        | BinaryOp::Lt
+                        | BinaryOp::Gt
+                        | BinaryOp::In
+                )
+            {
+                // `else` takes the rest, so `if c then a else b <= x` compares only `b`: a
+                // reader may take it for the whole `if`, so it is written in parentheses.
+                let op = op_span.text(self.src).to_string();
+                self.error(
+                    *op_span,
+                    format!(
+                        "this `{op}` compares only the else branch: write `(if c then a else b) {op} x`, or `else (b {op} x)`"
+                    ),
+                );
+            }
+            otherwise
         } else {
             self.error(
                 self.span_from(start),
@@ -664,7 +726,7 @@ impl Parser<'_> {
         }
     }
 
-    /// `match x { V => e, Enum::{A, B} => e }`
+    /// `match x { V => e; Enum::{A, B} => e }`, one arm per line or separated by `;`.
     fn match_expr(&mut self) -> Expr {
         let start = self.bump().span;
         let scrutinee = self.expr();
@@ -673,7 +735,7 @@ impl Parser<'_> {
             return self.error_expr();
         }
         self.bump();
-        let arms = self.brace_list(|p| {
+        let arms = self.arm_list(|p| {
             let pattern = p.expr_at(Prec::Or);
             if p.expect(&TokenKind::FatArrow, "`=>`").is_none() {
                 return MatchArm {
@@ -697,6 +759,47 @@ impl Parser<'_> {
             },
             span: self.span_from(start),
         }
+    }
+
+    /// The arms of a match, after the `{`, to the `}`: one per line or separated by `;`, as
+    /// a block's statements are, never by a comma (page 11). A comma is reported and passed
+    /// over.
+    pub(crate) fn arm_list<T>(&mut self, mut arm: impl FnMut(&mut Self) -> T) -> Vec<T> {
+        let mut arms = Vec::new();
+        loop {
+            while matches!(
+                self.kind(),
+                TokenKind::Newline | TokenKind::Semi | TokenKind::Comma
+            ) {
+                if self.at(&TokenKind::Comma) {
+                    let comma = self.bump().span;
+                    self.error(comma, "arms are separated by a new line or `;`, not `,`");
+                } else {
+                    self.bump();
+                }
+            }
+            if self.eat(&TokenKind::RBrace).is_some() {
+                break;
+            }
+            if self.at(&TokenKind::Eof) {
+                self.expected("`}`");
+                break;
+            }
+            arms.push(arm(self));
+            if !matches!(
+                self.kind(),
+                TokenKind::Newline
+                    | TokenKind::Semi
+                    | TokenKind::Comma
+                    | TokenKind::RBrace
+                    | TokenKind::Eof
+            ) {
+                self.expected("a new line, `;` or `}` after the arm");
+                self.skip_to(&TokenKind::RBrace);
+                break;
+            }
+        }
+        arms
     }
 
     /// The items of a list in braces, after the `{`, separated by commas (a trailing comma is

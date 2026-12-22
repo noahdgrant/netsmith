@@ -114,11 +114,11 @@ fn an_if_value_needs_else() {
 #[test]
 fn match_gives_a_value() {
     assert_eq!(
-        expr("match .dielectric {\n    Dielectric::C0G => 0%,\n    Dielectric::{X5R, X7R} => 15%,\n}"),
+        expr("match .dielectric {\n    Dielectric::C0G => 0%\n    Dielectric::{X5R, X7R} => 15%\n}"),
         "(match .dielectric (=> Dielectric::C0G 0%) (=> Dielectric::{X5R, X7R} 15%))"
     );
     assert_eq!(
-        expr("match .d { Dielectric::C0G => 0%, Dielectric::X5R => 1% }"),
+        expr("match .d { Dielectric::C0G => 0%; Dielectric::X5R => 1% }"),
         "(match .d (=> Dielectric::C0G 0%) (=> Dielectric::X5R 1%))"
     );
 }

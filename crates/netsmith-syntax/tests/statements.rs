@@ -431,7 +431,7 @@ fn a_match_holds_statements_by_variant() {
 #[test]
 fn a_matchs_arms_may_name_several_variants_and_be_separated_by_commas() {
     assert_eq!(
-        stmt("match .d { Dielectric::{X5R, X7R} => { .x &= 1 }, Dielectric::C0G => {}, }"),
+        stmt("match .d { Dielectric::{X5R, X7R} => { .x &= 1 }; Dielectric::C0G => {}; }"),
         "(match .d (=> Dielectric::{X5R, X7R} { (&= .x 1) }) (=> Dielectric::C0G {}))"
     );
     assert_eq!(
@@ -444,16 +444,16 @@ fn a_matchs_arms_may_name_several_variants_and_be_separated_by_commas() {
 #[test]
 fn a_match_that_gives_a_value_is_an_expression() {
     assert_eq!(
-        stmt("match .dielectric {\n    Dielectric::C0G => 0%,\n    Dielectric::{X5R, X7R} => 15%,\n}"),
+        stmt("match .dielectric {\n    Dielectric::C0G => 0%\n    Dielectric::{X5R, X7R} => 15%\n}"),
         "(match .dielectric (=> Dielectric::C0G 0%) (=> Dielectric::{X5R, X7R} 15%))"
     );
     assert_eq!(
-        stmt("match .d { A => 1V, B => 2V } <= .x"),
+        stmt("match .d { A => 1V; B => 2V } <= .x"),
         "(<= (match .d (=> A 1V) (=> B 2V)) .x)"
     );
     // Arms whose values are sets: a relation after the match says it is a value.
     assert_eq!(
-        stmt("match .d { A => {.uart0}, B => {.twim0} } == .serial"),
+        stmt("match .d { A => {.uart0}; B => {.twim0} } == .serial"),
         "(== (match .d (=> A {.uart0}) (=> B {.twim0})) .serial)"
     );
 }

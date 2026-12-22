@@ -28,7 +28,7 @@
 //! check    := "check" [name ":"] cond "else" ("error" | "warning" | "note") text
 //! accept   := "accept" path text
 //! if       := "if" cond block ["else" (if | block)]
-//! match    := "match" expr "{" (pattern "=>" block) separated by newlines or "," "}"
+//! match    := "match" expr "{" (pattern "=>" block) separated by newlines or ";" "}"
 //! for      := "for" name "in" expr block
 //! case     := "case" name block
 //! unused   := "unused" path+
@@ -370,7 +370,7 @@ impl Parser<'_> {
         })
     }
 
-    /// `match x { V => { }, Enum::{A, B} => { } }`, or an expression statement that begins
+    /// `match x { V => { }; Enum::{A, B} => { } }`, or an expression statement that begins
     /// with a `match` whose arms give values. At `match`.
     pub(crate) fn match_stmt(&mut self) -> StmtKind {
         let saved = self.save();
@@ -391,7 +391,7 @@ impl Parser<'_> {
         {
             return StmtKind::Error;
         }
-        let arms = self.brace_list(|p| p.match_stmt_arm());
+        let arms = self.arm_list(|p| p.match_stmt_arm());
         // A match of blocks that a relation follows was a value after all (`{ }` is a set).
         if matches!(
             self.kind(),
