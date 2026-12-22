@@ -218,3 +218,50 @@ board Twice {
     assert_eq!(nets, [net(".a.a"), net(".b.a")]);
     assert!(gpio.used);
 }
+
+/// A literal index on the left narrows one element of a group offer (the owner, 2026-12-22):
+/// `.u.serial[0].tx.pin` takes the narrowing, `.u.serial[1].tx.pin` keeps its candidates.
+#[test]
+fn one_element_of_a_group_offer_is_narrowed() {
+    let src = r#"import proof::sources::Rail
+
+board Pair {
+    .supply: Rail { .voltage &= 3.3V; .pos.net &= "3V3" }
+    .u: Zmcu3
+    .supply ~ .u.vdd
+    .u.serial[0].tx.pin &= .u.pa9
+}
+
+/// A UART with its transmit line only.
+interface Uart {
+    .tx: Pin output
+}
+
+/// A microcontroller with two identical UARTs on one pool. Invented.
+part Zmcu3 {
+    .vdd: Rail
+
+    pins "QFN-16" {
+        .vdd.pos  power          "VDD"  "1"
+        .vdd.neg  power          "VSS"  "2"
+        .pa5      bidirectional  "PA5"  "3"  in App
+        .pa9      bidirectional  "PA9"  "4"  in App
+    }
+
+    offer .serial: 2 x Uart on App
+
+    order (.mpn, .package) {
+        "ZMCU3-QFN16" "QFN-16"  source "invented for netsmith's elaboration tests"
+    }
+}
+"#;
+    let (checked, done) = board_with(src, "Pair", &Choices::none());
+    assert_eq!(done.diagnostics, [], "{:?}", done.diagnostics);
+    assert_eq!(
+        lines(&checked, &done, "(line "),
+        [
+            "(line 0 .u.serial[0].tx (pin .u.serial[0].tx.pin) (candidates .u.pa5 .u.pa9) (narrowed .u.pa9))",
+            "(line 1 .u.serial[1].tx (pin .u.serial[1].tx.pin) (candidates .u.pa5 .u.pa9))",
+        ]
+    );
+}

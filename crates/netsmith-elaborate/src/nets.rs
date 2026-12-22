@@ -37,8 +37,9 @@
 //! the `.net` slots (a pin's built-in member `net`) out of its contradiction and two-defaults
 //! rules, so no fault is reported twice.
 //!
-//! Rules: 05's two names on one net (row 3 of design 1.2), 04's two defaults for `.net`, and
-//! 05's strict join for two groups whose counts a member gives.
+//! Rules: 05's two names on one net (row 3 of design 1.2), two nets of one board with one
+//! name (the owner, 2026-12-22), 04's two defaults for `.net`, and 05's strict join for two
+//! groups whose counts a member gives.
 //!
 //! This file belongs to EP2.
 
@@ -69,6 +70,9 @@ pub const TWO_NAMES: &str = "05-two-net-names";
 /// Two different defaults on the `.net` of pins on one net (04 4.4.3): the checker's rule
 /// across definitions.
 pub const TWO_DEFAULTS: &str = "04-two-defaults";
+
+/// Two nets of one board, not joined, with one name (the owner, 2026-12-22).
+pub const ONE_NAME_TWO_NETS: &str = "05-one-name-two-nets";
 
 /// Two groups whose counts differ joined member by member (05 4.3.3): the checker's rule,
 /// for a count only elaboration knows.
@@ -560,6 +564,7 @@ fn names(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
         };
         list.entry(net).or_default().push(said);
     }
+    let mut by: Vec<(NetId, &Said)> = Vec::new();
     for n in 0..cx.board.nets.len() {
         let net = NetId::new(n);
         let given = narrowed.get(&net).map(Vec::as_slice).unwrap_or(&[]);
@@ -593,11 +598,65 @@ fn names(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
             );
         }
         let name = match (given.first(), defaults.first()) {
-            (Some(g), _) => NetName::Given(g.text.clone(), g.at),
-            (None, Some(d)) => NetName::Default(d.text.clone(), d.at),
+            (Some(g), _) => {
+                by.push((net, g));
+                NetName::Given(g.text.clone(), g.at)
+            }
+            (None, Some(d)) => {
+                by.push((net, d));
+                NetName::Default(d.text.clone(), d.at)
+            }
             (None, None) => NetName::Derived(derived(cx.program, &cx.board, net)),
         };
         cx.board.nets[n].name = name;
+    }
+    one_name_one_net(cx, &by);
+}
+
+/// Two nets of one board that are not joined and have one name (the owner, 2026-12-22): `by`
+/// is each named net with the statement whose name it has. Only nets with a part's pin
+/// count, and none with a pin of an open generic. In a system each board's nets are its own,
+/// so two boards may each have a `GND`.
+fn one_name_one_net(cx: &mut Cx<'_>, by: &[(NetId, &Said)]) {
+    let mut first: BTreeMap<(InstId, &str), &Said> = BTreeMap::new();
+    let mut found = Vec::new();
+    for &(net, said) in by {
+        // A net with no part's pin is no copper, and one with a pin of an open generic may be
+        // joined by the provider it gets.
+        let sources = || {
+            cx.board
+                .net(net)
+                .pins
+                .iter()
+                .map(|&p| &cx.board.pin(p).source)
+        };
+        if !sources().any(|s| matches!(s, PinSource::Row { .. } | PinSource::Alias(_)))
+            || sources().any(|s| matches!(s, PinSource::Contract))
+        {
+            continue;
+        }
+        let owner = cx.board.pin(said.pin).owner;
+        let key = (system::board_root(&cx.board, owner), said.text.as_str());
+        match first.get(&key) {
+            None => {
+                first.insert(key, said);
+            }
+            Some(one) => {
+                let message = format!(
+                    "two nets are named {}: {}'s and {}'s; join them or rename one",
+                    said.text,
+                    messages::pin_path(cx.program, &cx.board, one.pin),
+                    messages::pin_path(cx.program, &cx.board, said.pin),
+                );
+                found.push(
+                    Diagnostic::error(ONE_NAME_TWO_NETS, said.at, message)
+                        .with_related(one.at, "the other net's name"),
+                );
+            }
+        }
+    }
+    for d in found {
+        cx.report(d);
     }
 }
 

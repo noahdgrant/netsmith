@@ -9,6 +9,7 @@ use crate::common::{BOARDS, board, board_with, mine};
 /// EP2's rule codes.
 const RULES: &[&str] = &[
     "05-two-net-names",
+    "05-one-name-two-nets",
     "04-two-defaults",
     "05-no-partner",
     "05-pin-unjoined",
@@ -169,6 +170,47 @@ board Names {
             "05-two-net-names"
         )]
     );
+}
+
+/// Two nets of one board that are not joined and have one name are an error (the owner,
+/// 2026-12-22): here two rails' `GND` defaults, each net with a part's pin. Joined, they are
+/// one net; with no part's pin, a net is no copper and is not counted.
+#[test]
+fn two_nets_with_one_name() {
+    let src = "\
+import proof::sources::Rail
+import proof::passive::Resistor
+
+board Grounds {
+    .a: Rail
+    .b: Rail
+    .ra: Resistor
+    .rb: Resistor
+    .a.pos ~> .ra ~> .a.neg
+    .b.pos ~> .rb ~> .b.neg
+}
+";
+    let (_, done) = board_with(src, "Grounds", &Choices::none());
+    assert_eq!(
+        mine(&done, RULES),
+        [(
+            "two nets are named GND: .a.neg's and .b.neg's; join them or rename one".to_string(),
+            "05-one-name-two-nets"
+        )]
+    );
+    let joined = src.replace("    .b.pos ~> .rb ~> .b.neg\n", "    .b.pos ~> .rb ~> .b.neg\n    .a.neg ~ .b.neg\n");
+    let (_, done) = board_with(&joined, "Grounds", &Choices::none());
+    assert_eq!(mine(&done, RULES), []);
+    let named = src.replace("    .b: Rail\n", "    .b: Rail { .neg.net &= \"AGND\" }\n");
+    let (_, done) = board_with(&named, "Grounds", &Choices::none());
+    assert_eq!(mine(&done, RULES), []);
+    // Rails with no part on them.
+    let (_, done) = board_with(
+        "import proof::sources::Rail\n\nboard Bare {\n    .a: Rail\n    .b: Rail\n}\n",
+        "Bare",
+        &Choices::none(),
+    );
+    assert_eq!(mine(&done, RULES), []);
 }
 
 /// A board's name replaces a rail's default (04 4.4.1): no fault.
