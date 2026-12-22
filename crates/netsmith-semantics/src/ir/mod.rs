@@ -1,0 +1,557 @@
+//! The checked program: what the checker hands to elaboration and the solve.
+//!
+//! Every node has its [`At`] and every reference is resolved to an id. The design is section 3
+//! of `docs/research/checker-design.md`. This file belongs to WP0, then WP3 (wave C), then WP4
+//! (wave D); the other `ir/` files belong to the package that fills their area.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+pub mod catalog;
+pub mod checks;
+pub mod generics;
+pub mod tables;
+
+pub use catalog::{CatalogDecl, CatalogRow};
+pub use checks::{Accept, Case, CheckDecl, Template, TemplatePiece};
+pub use generics::ProviderIndex;
+pub use netsmith_syntax::ast::{
+    BinaryOp as BinOp, CurveKind, DefinitionKind as DefKind, PinKind, RelationOp as RelOp,
+};
+pub use tables::{
+    DcElement, DcStmt, Offer, OfferPlacement, OrderRow, OrderRows, OrderTable, PinRow, PinTable,
+    Pool, Supplier,
+};
+
+pub use crate::consts::ConstRange;
+use crate::ids::{BinderId, BranchId, DefId, EnumId, FnId, MemberId, ModuleId, ParamId, VariantId};
+use crate::source::{At, FileId, ModulePath};
+pub use crate::units::{Dim, QTy, TempKind};
+
+// ---------------------------------------------------------------------------------------------
+// The program
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Default)]
+pub struct Program {
+    pub modules: Vec<Module>,
+    pub defs: Vec<Def>,
+    pub enums: Vec<Enum>,
+    pub fns: Vec<Function>,
+    /// generic -> providers, in the project's order of preference of listing.
+    pub providers: ProviderIndex,
+    /// family -> the part that reads it, its header columns, its files.
+    pub catalogs: BTreeMap<String, CatalogDecl>,
+    pub builtins: Builtins,
+}
+
+impl Program {
+    pub fn def(&self, id: DefId) -> &Def {
+        &self.defs[id.index()]
+    }
+
+    pub fn enum_(&self, id: EnumId) -> &Enum {
+        &self.enums[id.index()]
+    }
+
+    pub fn function(&self, id: FnId) -> &Function {
+        &self.fns[id.index()]
+    }
+
+    pub fn module(&self, id: ModuleId) -> &Module {
+        &self.modules[id.index()]
+    }
+
+    pub fn member(&self, def: DefId, member: MemberId) -> &Member {
+        &self.def(def).members[member.index()]
+    }
+
+    /// The definition of a name in a module.
+    pub fn def_named(&self, module: &ModulePath, name: &str) -> Option<DefId> {
+        let m = self.modules.iter().find(|m| &m.path == module)?;
+        m.defs.iter().copied().find(|&d| self.def(d).name == name)
+    }
+}
+
+/// A file: a module of the program (page 13, 4.1).
+#[derive(Debug, Clone)]
+pub struct Module {
+    pub path: ModulePath,
+    pub file: FileId,
+    pub doc: Option<String>,
+    pub defs: Vec<DefId>,
+    pub enums: Vec<EnumId>,
+    pub fns: Vec<FnId>,
+}
+
+/// The built-ins the program holds as definitions and enums, and the std definitions the
+/// language names (`lang.rs`).
+#[derive(Debug, Clone, Default)]
+pub struct Builtins {
+    pub assembly_mode: Option<EnumId>,
+    pub pin_kind: Option<EnumId>,
+    pub part_kind: Option<EnumId>,
+    /// The built-in generic `Process` (open question 23).
+    pub process: Option<DefId>,
+    /// The std generic every part provides without saying so (06 4.1.3).
+    pub part: Option<DefId>,
+    /// What a system may reach (06 4.7.3, 12 4.3.2).
+    pub mating: Option<DefId>,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Definitions and members
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct Def {
+    pub name: String,
+    pub kind: DefKind,
+    /// `None` for a built-in (`Process`).
+    pub module: Option<ModuleId>,
+    pub at: At,
+    pub doc: Option<String>,
+    pub params: Vec<TypeParam>,
+    /// As written, plus `Part` for a part.
+    pub provides: Vec<DefId>,
+    /// All of them; a [`MemberId`] is an index.
+    pub members: Vec<Member>,
+    /// A generic's member -> this definition's.
+    pub inherited: BTreeMap<(DefId, MemberId), MemberId>,
+    pub body: Vec<Stmt>,
+    pub support: Option<Vec<Stmt>>,
+    pub pins: Vec<PinTable>,
+    pub pools: Vec<Pool>,
+    pub offers: Vec<Offer>,
+    pub dc: Vec<DcStmt>,
+    pub order: Option<OrderTable>,
+    /// Also placed as `Stmt::Check(i)`, so the guards around a check are structural.
+    pub checks: Vec<CheckDecl>,
+    pub cases: Vec<Case>,
+    /// The statement `if`s and `match`es: a [`BranchId`] is an index.
+    pub branches: Vec<Branch>,
+    /// The names bound by `for`s and aggregates: a [`BinderId`] is an index.
+    pub binders: Vec<Binder>,
+}
+
+impl Def {
+    /// A definition with nothing in it yet.
+    pub fn new(name: impl Into<String>, kind: DefKind, module: Option<ModuleId>, at: At) -> Def {
+        Def {
+            name: name.into(),
+            kind,
+            module,
+            at,
+            doc: None,
+            params: Vec::new(),
+            provides: Vec::new(),
+            members: Vec::new(),
+            inherited: BTreeMap::new(),
+            body: Vec::new(),
+            support: None,
+            pins: Vec::new(),
+            pools: Vec::new(),
+            offers: Vec::new(),
+            dc: Vec::new(),
+            order: None,
+            checks: Vec::new(),
+            cases: Vec::new(),
+            branches: Vec::new(),
+            binders: Vec::new(),
+        }
+    }
+
+    pub fn member(&self, id: MemberId) -> &Member {
+        &self.members[id.index()]
+    }
+
+    pub fn member_named(&self, name: &str) -> Option<MemberId> {
+        self.members
+            .iter()
+            .position(|m| m.name == name)
+            .map(MemberId::new)
+    }
+}
+
+/// `Ic: BuckIc`
+#[derive(Debug, Clone)]
+pub struct TypeParam {
+    pub name: String,
+    /// `None` when the bound does not resolve (its error is reported).
+    pub bound: Option<DefId>,
+    pub at: At,
+}
+
+#[derive(Debug, Clone)]
+pub struct Member {
+    pub name: String,
+    pub ty: Ty,
+    pub own: bool,
+    pub optional: bool,
+    pub origin: Origin,
+    /// The arm it is declared in, inside a statement `if` or `match` (11 4.3.7).
+    pub branch: Option<Arm>,
+    pub pin: Option<PinFacts>,
+    pub doc: Option<String>,
+}
+
+/// Where a member comes from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Origin {
+    Declared(At),
+    /// A row of a pin table (07 4.1.1).
+    PinRow(At),
+    /// An offer (07b 2).
+    Offer(At),
+    Inherited {
+        from: DefId,
+        member: MemberId,
+    },
+    BuiltIn,
+}
+
+/// What a pin member says beside its type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PinFacts {
+    /// The declared kind, a default (12 2.2).
+    pub kind: PinKind,
+    pub may_float: bool,
+    pub must_join: bool,
+    pub abs_min: Option<ConstRange>,
+    pub abs_max: Option<ConstRange>,
+    /// The pin the absolute limits are against.
+    pub from: Option<Place>,
+}
+
+/// A statement `if` or `match` of a definition.
+#[derive(Debug, Clone)]
+pub struct Branch {
+    /// The arm it is inside, when it is nested.
+    pub parent: Option<Arm>,
+    pub at: At,
+}
+
+/// One arm of a [`Branch`]: for an `if`, 0 is `then` and 1 the `else`; for a `match`, the
+/// arm's index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Arm {
+    pub branch: BranchId,
+    pub arm: u32,
+}
+
+/// A name bound by a `for`, an aggregate or a function's parameter.
+#[derive(Debug, Clone)]
+pub struct Binder {
+    pub name: String,
+    pub ty: Ty,
+    pub at: At,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Enums and functions
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct Enum {
+    pub name: String,
+    /// `None` for a built-in enum (`AssemblyMode`, `PinKind`, `PartKind`).
+    pub module: Option<ModuleId>,
+    pub at: At,
+    pub doc: Option<String>,
+    pub fields: Vec<EnumField>,
+    pub variants: Vec<Variant>,
+}
+
+impl Enum {
+    pub fn variant_named(&self, name: &str) -> Option<VariantId> {
+        self.variants
+            .iter()
+            .position(|v| v.name == name)
+            .map(VariantId::new)
+    }
+}
+
+/// `.temp_min: Temperature`
+#[derive(Debug, Clone)]
+pub struct EnumField {
+    pub name: String,
+    pub ty: Ty,
+    pub at: At,
+    pub doc: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Variant {
+    pub name: String,
+    pub at: At,
+    /// On a variant with data, its source (page 03).
+    pub doc: Option<String>,
+    /// The value of each field, by the field's index; `None` where it is not given.
+    pub values: Vec<Option<Value>>,
+}
+
+/// `fn parallel(a: Resistance, b: Resistance): Resistance = a * b / (a + b)`
+#[derive(Debug, Clone)]
+pub struct Function {
+    pub name: String,
+    pub module: ModuleId,
+    pub at: At,
+    pub doc: Option<String>,
+    /// The parameters: binder `i` is parameter `i`.
+    pub binders: Vec<Binder>,
+    pub ret: Ty,
+    pub body: Option<TExpr>,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ty {
+    Quantity(QTy),
+    Bool,
+    Text,
+    Enum(EnumId),
+    /// `{SimClass}`
+    EnumSet(EnumId),
+    Pin,
+    /// `.pin`'s value: a pin of that part (07b 7.2).
+    PartPin(DefId),
+    Inst {
+        def: DefId,
+        args: Vec<Ty>,
+    },
+    /// A type parameter of the definition the type is written in.
+    Param(ParamId),
+    Group {
+        elem: Box<Ty>,
+        count: Count,
+    },
+    Set(Box<Ty>),
+    Curve {
+        y: Box<Ty>,
+        x: QTy,
+    },
+    Optional(Box<Ty>),
+    /// A type that did not resolve: it silences every message that follows from it.
+    Error,
+}
+
+/// A group's count.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Count {
+    Fixed(u32),
+    Range {
+        lo: u32,
+        hi: Option<u32>,
+    },
+    /// `.width x Pin`
+    Member(Box<Place>),
+}
+
+// ---------------------------------------------------------------------------------------------
+// Statements
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Stmt {
+    /// The block's self is the new member.
+    Decl {
+        member: MemberId,
+        block: Vec<Stmt>,
+    },
+    Relation(Relation),
+    Join(Join),
+    Chain(Chain),
+    /// An index into the definition's `checks`.
+    Check(usize),
+    Accept(Accept),
+    If {
+        cond: TExpr,
+        then: Vec<Stmt>,
+        otherwise: Vec<Stmt>,
+        branch: BranchId,
+    },
+    Match {
+        scrutinee: TExpr,
+        arms: Vec<(Vec<VariantId>, Vec<Stmt>)>,
+        branch: BranchId,
+    },
+    For {
+        binder: BinderId,
+        set: TExpr,
+        body: Vec<Stmt>,
+    },
+    Unused(Vec<Place>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Relation {
+    pub left: TExpr,
+    pub op: RelOp,
+    pub right: TExpr,
+    pub at: At,
+    /// The source text, for messages.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Join {
+    pub left: Place,
+    pub right: Place,
+    /// The pin pairs the checker computed: by name, by the map, less `except`.
+    pub pairs: Vec<(Place, Place)>,
+    /// Two interfaces of one kind, joined whole.
+    pub whole: bool,
+    pub at: At,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chain {
+    pub links: Vec<Link>,
+    pub at: At,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Link {
+    Pin(Place),
+    Part(Place),
+    Group(Place),
+    /// A group written in the chain with no name: the member the checker declared for it.
+    Inline(MemberId),
+}
+
+// ---------------------------------------------------------------------------------------------
+// Places and expressions
+// ---------------------------------------------------------------------------------------------
+
+/// A resolved path: where it starts, and each step.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Place {
+    pub base: Base,
+    pub steps: Vec<Step>,
+    pub ty: Ty,
+    pub at: At,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Base {
+    /// The block the path is written in.
+    Block,
+    /// An enclosing block, this many out.
+    Outer(u8),
+    Binder(BinderId),
+    /// A value's member: `board(T).x`, a question's answer.
+    Value(Box<TExpr>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    /// A member of a definition.
+    Member(DefId, MemberId),
+    Index(TExpr),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TExpr {
+    pub kind: TExprKind,
+    pub ty: Ty,
+    pub at: At,
+}
+
+impl TExpr {
+    /// An expression that did not type, of [`Ty::Error`].
+    pub fn error(at: At) -> TExpr {
+        TExpr {
+            kind: TExprKind::Error,
+            ty: Ty::Error,
+            at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TExprKind {
+    Const(Value),
+    Place(Place),
+    Neg(Box<TExpr>),
+    Not(Box<TExpr>),
+    Bin(BinOp, Box<TExpr>, Box<TExpr>),
+    Range(Option<Box<TExpr>>, Option<Box<TExpr>>),
+    Tolerance(Box<TExpr>, Box<TExpr>),
+    Else(Box<TExpr>, Box<TExpr>),
+    Given(Place),
+    Math(MathFn, Vec<TExpr>),
+    Question(Question, Vec<QArg>),
+    Aggregate {
+        kind: AggKind,
+        binder: BinderId,
+        set: Box<TExpr>,
+        filter: Option<Box<TExpr>>,
+        body: Box<TExpr>,
+    },
+    Curve(CurveKind, Vec<(TExpr, TExpr)>),
+    CurveRead(Box<TExpr>, Box<TExpr>),
+    If(Box<TExpr>, Box<TExpr>, Box<TExpr>),
+    Match(Box<TExpr>, Vec<(Vec<VariantId>, TExpr)>),
+    Set(Vec<TExpr>),
+    Call(FnId, Vec<TExpr>),
+    /// An expression that did not parse or type; its error is reported.
+    Error,
+}
+
+/// The built-in functions of page 11.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MathFn {
+    Min,
+    Max,
+    Nominal,
+    Abs,
+    Sqrt,
+    Ln,
+    Exp,
+}
+
+/// The circuit questions of pages 10 and 14.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Question {
+    Connected,
+    Voltage,
+    PartsOn,
+    Ends,
+    ChainStart,
+    Upstream,
+    Board,
+    Used,
+    UpAt,
+    TimeAt,
+}
+
+/// An argument of a question: a value or a type (`parts_on(.a, Capacitor)`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum QArg {
+    Expr(TExpr),
+    Type(Ty),
+}
+
+/// The aggregates of page 10.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AggKind {
+    Count,
+    Sum,
+    Min,
+    Max,
+    Any,
+    All,
+}
+
+/// A constant.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Range(ConstRange),
+    Bool(bool),
+    Text(String),
+    Variant(EnumId, VariantId),
+    Variants(EnumId, BTreeSet<VariantId>),
+    Curve(CurveKind, Vec<(ConstRange, ConstRange)>),
+}
