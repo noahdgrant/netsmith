@@ -85,6 +85,21 @@ pub fn self_path(program: &Program, board: &Board, inst: InstId) -> String {
     }
 }
 
+/// `line 3` and `line 8` for two statements of one file, `proof/sources.nsm line 23` and
+/// `src/t.nsm line 9` for two of two files: each names its file then (04's two defaults, as
+/// the checker words it).
+pub fn two_lines(sources: &Sources, a: At, b: At) -> (String, String) {
+    let (la, lb) = (diag::line_of(sources, a), diag::line_of(sources, b));
+    if a.file == b.file {
+        (format!("line {la}"), format!("line {lb}"))
+    } else {
+        (
+            format!("{} line {la}", sources.name(a.file)),
+            format!("{} line {lb}", sources.name(b.file)),
+        )
+    }
+}
+
 /// `(line 9)` for `at` in a message whose first statement is at `first`, or
 /// `(src/power.nsm line 9)` when `at` is in another file.
 pub fn line(sources: &Sources, first: At, at: At) -> String {

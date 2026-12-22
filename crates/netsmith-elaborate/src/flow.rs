@@ -138,6 +138,18 @@ enum Problem {
     },
 }
 
+impl Problem {
+    /// The two facts it names, the first and the one that clashes with it.
+    fn facts(&self) -> (usize, usize) {
+        match *self {
+            Problem::Overlap { first, second }
+            | Problem::Enum { first, second, .. }
+            | Problem::Set { first, second }
+            | Problem::Defaults { first, second } => (first, second),
+        }
+    }
+}
+
 /// What the design states before the solve, for one round of the driver's loop.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Flow {
@@ -546,7 +558,23 @@ pub(crate) fn record(cx: &mut Cx<'_>, flow: &Flow) {
         class.from_order = from_order;
         class.design = cf.design.clone();
     }
+    // A fault of a group's block (or of a `for` over a group) is one fault, whichever member
+    // it is found at: reported once, at its first member.
+    let mut seen = Vec::new();
     for p in found {
+        let (first, second) = p.facts();
+        let (a, b) = (&flow.facts[first], &flow.facts[second]);
+        let path = messages::slot_path(program, &cx.board, a.slot);
+        let key = (
+            std::mem::discriminant(&p),
+            a.at,
+            b.at,
+            crate::model::InstPath(path).key(),
+        );
+        if seen.contains(&key) {
+            continue;
+        }
+        seen.push(key);
         let d = problem(cx, &flow.facts, &p);
         if !cx.diagnostics.contains(&d) {
             cx.report(d);
@@ -641,14 +669,13 @@ fn problem(cx: &Cx<'_>, facts: &[Fact], p: &Problem) -> Diagnostic {
         }
         Problem::Defaults { first, second } => {
             let (a, b) = (&facts[*first], &facts[*second]);
+            let (wa, wb) = messages::two_lines(cx.sources, a.at, b.at);
             Diagnostic::error(
                 TWO_DEFAULTS,
                 b.at,
                 format!(
-                    "{} has two defaults, at {} and {}; keep one, and state the other with &=",
+                    "{} has two defaults, at {wa} and {wb}; keep one, and state the other with &=",
                     path(*first),
-                    line_words(cx, a.at, a.at),
-                    line_words(cx, a.at, b.at),
                 ),
             )
             .with_related(a.at, "the first default")

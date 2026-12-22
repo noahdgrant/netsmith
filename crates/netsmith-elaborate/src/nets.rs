@@ -44,7 +44,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use netsmith_semantics::diag::{self, Diagnostic};
+use netsmith_semantics::diag::Diagnostic;
 use netsmith_semantics::ir::walk::Section;
 use netsmith_semantics::ir::{Link, OfferPlacement, Place, Program, RelOp, Stmt, TExprKind, Value};
 use netsmith_semantics::source::At;
@@ -584,16 +584,7 @@ fn names(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
             && let Some(other) = defaults.iter().find(|x| x.text != first.text)
         {
             let name = messages::slot_path(cx.program, &cx.board, first.slot);
-            let l1 = diag::line_of(cx.sources, first.at);
-            let l2 = diag::line_of(cx.sources, other.at);
-            let (w1, w2) = if first.at.file == other.at.file {
-                (format!("line {l1}"), format!("line {l2}"))
-            } else {
-                (
-                    format!("{} line {l1}", cx.sources.name(first.at.file)),
-                    format!("{} line {l2}", cx.sources.name(other.at.file)),
-                )
-            };
+            let (w1, w2) = messages::two_lines(cx.sources, first.at, other.at);
             let message = format!(
                 "{name} has two defaults, at {w1} and {w2}; keep one, and state the other with &="
             );

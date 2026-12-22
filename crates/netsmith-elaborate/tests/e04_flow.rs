@@ -364,3 +364,32 @@ fn its_rules_are_quiet_on_the_fixtures() {
         assert!(mine(&done, RULES).is_empty(), "{name}: {:?}", mine(&done, RULES));
     }
 }
+
+/// Two defaults in two files name both files (as the checker does, and as `.net`'s two
+/// defaults do); a fault of a group's block is reported once, not once per member (findings
+/// 8 and 9).
+#[test]
+fn two_defaults_in_two_files_name_both_and_a_groups_block_reports_once() {
+    let src = "\
+import proof::sources::Rail
+
+board T {
+    .r: 3 x Rail { .peak ?= 1V }
+    .s: Rail { .peak ?= 2V }
+}
+";
+    let (_, done) = board_with(src, "T", &Choices::none());
+    let found = mine(&done, RULES);
+    let line = |path: &str, n: u32| {
+        format!(
+            "{path} has two defaults, at proof/sources.nsm line 23 and src/t.nsm line {n}; keep one, and state the other with &="
+        )
+    };
+    assert_eq!(
+        found,
+        [
+            (line(".r[0].peak", 4), "04-two-defaults"),
+            (line(".s.peak", 5), "04-two-defaults"),
+        ]
+    );
+}
