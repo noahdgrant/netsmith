@@ -89,7 +89,7 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 
 ### 4.5 Offers
 
-1. **A row's offers are its supplier columns,** after `source`: the supplier's number (`lcsc`, `digikey`, `mouser`) and, for a supplier that sorts its parts, its class (`lcsc_class`: `basic`, `preferred`, `extended`). The suppliers are the tool's, as the built-in members are (page 12). An empty cell is a supplier that does not sell the part.
+1. **A row's offers are its supplier columns,** after `source`: the supplier's number (`lcsc`, `digikey`, `mouser`) and, for a supplier that sorts its parts, its class (`lcsc_class`: `basic`, `preferred`, `extended`). The suppliers are the tool's, as the built-in members are (page 12). An empty cell is a supplier that does not sell the part. The row's `source` also says where its supplier codes were read (`"UNI-ROYAL 0402WGF datasheet, p.2; LCSC record, read 2026-11-01"`), as every part number needs a recorded source.
 2. **An order table in a part (page 07) writes them after its source:** `source "..." lcsc "C25804" basic`.
 3. **Price and stock are in no file of the source.** They change daily; the order tools read them from the supplier when they rank or order.
 4. **There is no offers file.** A part's facts and its supplier codes are one row, in one place.
