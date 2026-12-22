@@ -121,7 +121,6 @@ fn buck_joins_its_ic_ground_to_the_input() {
             ("derived", "net-reg.ic.cboot.b".to_string()),
             ("derived", "net-reg.ic.fb".to_string()),
             ("given", "3V3".to_string()),
-            ("default", "GND".to_string()),
         ]
     );
 }
