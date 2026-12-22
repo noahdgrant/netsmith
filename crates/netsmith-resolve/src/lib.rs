@@ -51,6 +51,19 @@ pub mod internals {
     };
     pub use crate::graph::quantity_graph;
     pub use crate::num::ad::{Dual, gradient};
+
+    /// The DC netlist and its point solves (P4).
+    pub mod dc {
+        pub use crate::dc::netlist::{
+            Contrib, Draw, Drive, Driven, DrivenIx, ElemIx, ElemKind, Element, Held, HeldBy,
+            HeldIx, InjIx, Injection, Island, MIN_RESISTANCE, Netlist, NodeDef, NodeIx, Param,
+            ParamDef, ParamIx, Port, Wait, Weight, driven_pins, of, physical,
+        };
+        pub use crate::dc::point::{
+            Attempt, BoardPoint, COLLAPSE_VOLTS, CURRENT_SLACK, GMIN, Inputs, MAX_STATES, Solution,
+            VOLTAGE_SLACK, WORK_PER_SOLVE, board, solve, solve_island, solve_state,
+        };
+    }
 }
 pub use model::{BoardLock, Resolved};
 
@@ -223,7 +236,7 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
     let pins = search::lines::assign(cx, board);
     let graph = graph::build(cx, board, &pins);
     let domains = search::domains::domains(cx, board, &graph);
-    let netlist = dc::netlist::build(cx, board, &graph, &pins);
+    let netlist = dc::netlist::build(cx, board, elaborated.system.as_ref(), &graph, &pins);
     let groups = search::coupling::groups(board, &graph, &domains, &netlist);
     let found = search::dfs::search(cx, board, &graph, &domains, &netlist, &groups);
     let mut ranges = dc::range::Ranges::new(board, &graph, &netlist);
