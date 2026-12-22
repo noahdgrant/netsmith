@@ -123,7 +123,11 @@ pub(crate) fn decide(cx: &mut Cx<'_>, oracle: &dyn Oracle) -> bool {
 /// that waits lists nothing inside it; one over a question's answer lists its body once with
 /// its binder bound to `Resolved::Each` (EP5 expands it). A group's block is listed once per
 /// explicit member and once for the tail.
-pub(crate) fn statements<'p>(cx: &Cx<'p>) -> Vec<Placed<'p>> {
+///
+/// Each call builds the list anew, and counts it in `Work::lists`; once the tree is final,
+/// [`listed`] gives the list the driver kept.
+pub(crate) fn statements<'p>(cx: &mut Cx<'p>) -> Vec<Placed<'p>> {
+    cx.work.lists += 1;
     let mut w = Statements {
         program: cx.program,
         board: &cx.board,
@@ -131,6 +135,49 @@ pub(crate) fn statements<'p>(cx: &Cx<'p>) -> Vec<Placed<'p>> {
     };
     w.instance(InstId::BOARD);
     w.out
+}
+
+/// The statements of the final tree, as the driver kept them once no arm changes
+/// (`Cx::statements`); built anew while the tree still grows.
+pub(crate) fn listed<'p>(cx: &mut Cx<'p>) -> std::rc::Rc<Vec<Placed<'p>>> {
+    match &cx.statements {
+        Some(s) => s.clone(),
+        None => std::rc::Rc::new(statements(cx)),
+    }
+}
+
+/// Another instance of the `Pin` offer whose own line node is `base`, for a join that takes
+/// one as a declaration would (open question 15): a line node of the same owner and member,
+/// with its own four built-in slots, a line of the same offer and a net of its own.
+pub(crate) fn another_line(cx: &mut Cx<'_>, base: PinId) -> PinId {
+    let node = cx.board.pin(base).clone();
+    let PinSource::Line(line) = node.source else {
+        return base;
+    };
+    let offer = cx.board.lines[line.index()].offer;
+    let owner = cx.board.inst(node.owner);
+    let path = owner
+        .path
+        .member(&cx.program.member(owner.def, node.member).name);
+    let decl = Decl {
+        owner: node.owner,
+        member: node.member,
+        key_path: path.clone(),
+        path,
+        declared: member_at(cx.program, owner.def, node.member),
+        support: false,
+        elem: node.elem,
+        ctx: Ctx {
+            mult: node.mult,
+            line: Some(offer),
+            contract: false,
+        },
+    };
+    Builder {
+        cx,
+        oracle: &NoFlow,
+    }
+    .pin(&decl)
 }
 
 /// The definitions whose bodies an instance of `def` runs: `def`, then each generic it
@@ -375,6 +422,13 @@ impl Builder<'_, '_> {
                 .retain(|n| !(n.scope == inst && matches!(n.why, Why::Count(_)) && n.at == at));
         }
         self.cx.board.insts[inst.index()].members[m.index()] = s;
+        // A part's rows may name the pins just made (`.mating.contacts[0]`, a group whose count
+        // is a member): they get their rows now.
+        if let Some(part) = crate::nets::part_of(&self.cx.board, inst)
+            && self.cx.board.inst(part).kind == InstKind::Part
+        {
+            self.rows(part);
+        }
         true
     }
 
@@ -1078,7 +1132,7 @@ mod tests {
             Work::default(),
         );
         build(&mut cx, &NoFlow);
-        let stmts = statements(&cx);
+        let stmts = statements(&mut cx);
         let name = |d: DefId| p.def(d).name.as_str();
         let at = |s: &Placed<'_>| cx.board.inst(s.env.owner()).path.dotted();
 
@@ -1174,7 +1228,7 @@ mod tests {
             Work::default(),
         );
         build(&mut cx, &NoFlow);
-        let stmts = statements(&cx);
+        let stmts = statements(&mut cx);
         let bound: Vec<String> = stmts
             .iter()
             .filter(|s| p.def(s.def).name == "Buck" && matches!(s.stmt, Stmt::Relation(_)))
@@ -1213,13 +1267,13 @@ mod tests {
             Work::default(),
         );
         build(&mut cx, &NoFlow);
-        let count = |cx: &Cx<'_>| {
+        let count = |cx: &mut Cx<'_>| {
             statements(cx)
                 .iter()
                 .filter(|s| p.def(s.def).name == "BuckIc" && !s.arms.is_empty())
                 .count()
         };
-        assert_eq!(count(&cx), 1, "`.reverse_drop ?= ...`, undecided");
+        assert_eq!(count(&mut cx), 1, "`.reverse_drop ?= ...`, undecided");
         let ic = cx.board.inst_at("reg.ic").unwrap();
         let b = cx
             .board
@@ -1228,7 +1282,7 @@ mod tests {
             .find(|b| b.inst == ic && p.def(b.def).name == "BuckIc")
             .unwrap();
         b.state = BranchState::Taken(1);
-        assert_eq!(count(&cx), 0);
+        assert_eq!(count(&mut cx), 0);
     }
 
     fn lookup_test(cx: &Cx<'_>, env: &Env, place: &Place) -> String {

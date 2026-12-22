@@ -5,7 +5,9 @@
 //!
 //! - **A place** is its slot. A read of an enum's field is a `Match` over the variants, each
 //!   arm the variant's value (page 03). A member that is not given, or absent, is `Absent`;
-//!   one inside an open generic is `Pending` with its key.
+//!   one inside an open generic is `Pending` with its key. What has nothing to say (a place
+//!   that did not resolve, whose error is reported, or one through a group whose count
+//!   waits) is `Unknown`, never an empty `Pending`.
 //! - **`given(.x)`** is `true` for a pin or an instance that exists, `false` for one that is
 //!   not given, and `Given(slot)` for a value, which the flow and the solver read (gap 10).
 //! - **A call** of a user function is its body, with each parameter the argument's
@@ -22,7 +24,7 @@
 
 use netsmith_semantics::ids::{DefId, EnumId, VariantId};
 use netsmith_semantics::ir::{
-    AggKind, Arm, Base, BinOp, ConstRange, Place, QArg, Stmt, TExpr, TExprKind, Template,
+    AggKind, Arm, Base, BinOp, ConstRange, Place, QArg, Step, Stmt, TExpr, TExprKind, Template,
     TemplatePiece, Value,
 };
 
@@ -237,6 +239,7 @@ fn set_elements(
             Answer::Inst(i) => Ok(vec![Resolved::Element(i, Mult::One)]),
             Answer::Absent => Ok(Vec::new()),
             Answer::Pending(keys) => Err(IExpr::Pending(keys)),
+            Answer::Unknown => Err(IExpr::Unknown),
             Answer::Expr(e) => Err(e),
         },
         TExprKind::Set(items) => {
@@ -379,7 +382,7 @@ impl Lower<'_, '_, '_> {
             }
             // A set outside an aggregate or a question, and what did not type (its error is
             // reported): nothing to say.
-            TExprKind::Set(_) | TExprKind::Error => IExpr::Pending(Vec::new()),
+            TExprKind::Set(_) | TExprKind::Error => IExpr::Unknown,
         }
     }
 
@@ -432,10 +435,21 @@ impl Lower<'_, '_, '_> {
         }
         let args = self.params.last()?;
         let arg = args.get(b.index())?;
-        Some(if p.steps.is_empty() {
-            arg.clone()
-        } else {
-            IExpr::Pending(Vec::new())
+        Some(match (p.steps.as_slice(), arg) {
+            ([], _) => arg.clone(),
+            // `d.temp_min` of an enum parameter: the argument's field (page 03).
+            ([Step::Field(e, f)], IExpr::Slot(s)) => self.field(*s, *e, *f),
+            ([Step::Field(_, f)], IExpr::Const(Value::Variant(e, v))) => self
+                .cx
+                .program
+                .enum_(*e)
+                .variants
+                .get(v.index())
+                .and_then(|x| x.values.get(*f).cloned().flatten())
+                .map_or(IExpr::Absent, IExpr::Const),
+            // A field of an argument that is no member and no variant (an `else` or an `if`
+            // of variants): the checker types it, and elaboration has nothing to say of it.
+            _ => IExpr::Unknown,
         })
     }
 
@@ -457,18 +471,18 @@ impl Lower<'_, '_, '_> {
                         _ => Why::Pending(Vec::new()),
                     };
                 self.waits.get_or_insert(why);
-                IExpr::Pending(Vec::new())
+                IExpr::Unknown
             }
             Resolved::Each(set) => match set_elements(self.cx, self.oracle, env, &set) {
                 Err(pending) => pending,
-                Ok(_) => IExpr::Pending(Vec::new()),
+                Ok(_) => IExpr::Unknown,
             },
             // An instance or a group as a value is a question's argument or a set, which their
             // own lowering reads; what does not resolve is reported.
             Resolved::Inst(_)
             | Resolved::Element(..)
             | Resolved::Group(_)
-            | Resolved::Unresolved => IExpr::Pending(Vec::new()),
+            | Resolved::Unresolved => IExpr::Unknown,
         }
     }
 
@@ -513,9 +527,10 @@ impl Lower<'_, '_, '_> {
             Answer::Expr(e) => e,
             Answer::Absent => IExpr::Absent,
             Answer::Pending(keys) => IExpr::Pending(keys),
+            Answer::Unknown => IExpr::Unknown,
             // A set or an instance is an aggregate's or a place's (`board(T).x`), which read
             // it there.
-            Answer::Insts(_) | Answer::Inst(_) => IExpr::Pending(Vec::new()),
+            Answer::Insts(_) | Answer::Inst(_) => IExpr::Unknown,
         }
     }
 
@@ -523,8 +538,9 @@ impl Lower<'_, '_, '_> {
     fn call(&mut self, env: &Env, f: netsmith_semantics::ids::FnId, args: &[TExpr]) -> IExpr {
         let args: Vec<IExpr> = args.iter().map(|a| self.expr(env, a)).collect();
         let program = self.cx.program;
+        // A function with no body did not lower: the checker reported it.
         let Some(body) = program.function(f).body.as_ref() else {
-            return IExpr::Pending(Vec::new());
+            return IExpr::Unknown;
         };
         assert!(
             self.depth < MAX_INLINE,

@@ -2,8 +2,8 @@
 //! `tests/rows.rs` has an owner here, the test file of the package that reports it (section 4
 //! of `docs/research/elaborate-design.md`), and that file holds the row's message.
 //!
-//! A package that adds its owning file makes the message check hold for its rows. Until the
-//! gate (EP8) sets [`EVERY_FILE`], a file not written yet is allowed.
+//! Every owning file must exist ([`EVERY_FILE`], set by the gate, EP8), and hold its row's
+//! message.
 
 /// The semantics crate's list of rows and their owners.
 const SEMANTICS_ROWS: &str = include_str!("../../netsmith-semantics/tests/rows.rs");
@@ -62,8 +62,8 @@ const OWNERS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// Whether every owning file must exist (EP8 sets it).
-const EVERY_FILE: bool = false;
+/// Whether every owning file must exist: every package has written its file (EP8 set it).
+const EVERY_FILE: bool = true;
 
 /// The `Elaborate` rows of the semantics crate's list: `(page, message)`.
 fn elaborate_rows() -> Vec<(String, String)> {

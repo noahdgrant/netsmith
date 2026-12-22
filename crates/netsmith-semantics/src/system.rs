@@ -1,22 +1,28 @@
 //! What a system may reach (page 06, 4.6.4 and 4.7): a board's ports, the interfaces the
 //! board declares itself, and its connectors' `Mating` (`Program::builtins.mating`).
 //!
-//! Every join and chain of a system is read from the lowered body, wherever it is written:
-//! in a declaration's block, a place is the block's path followed by its own.
+//! Every join of a system is read from the lowered body, wherever it is written: in a
+//! declaration's block, a place is the block's path followed by its own. A chain in a
+//! system's body is refused: a system holds only boards, so it has no parts to chain (06 4.7;
+//! its message awaits the owner's review).
 
 use crate::check::Cx;
 use crate::diag::Diagnostic;
 use crate::display;
 use crate::ids::{DefId, MemberId};
 use crate::ir::walk::{self, Visitor};
-use crate::ir::{Base, DefKind, Join, Link, Origin, Place, Program, Step, Stmt, TExprKind, Ty};
+use crate::ir::{Base, DefKind, Join, Origin, Place, Program, Step, Stmt, TExprKind, Ty};
 use crate::kinds::head;
 use crate::source::{At, Sources};
 
 /// A system joining inside a board.
 pub const SYSTEM_REACH: &str = "06-system-reach";
+/// A chain in a system's body (awaiting the owner's review: no table row gives it).
+pub const SYSTEM_CHAIN: &str = "06-system-chain";
 
-/// Checks every join and chain of every system.
+const CHAIN_MESSAGE: &str = "a system holds no parts to chain; join its boards' ports with `~`";
+
+/// Checks every join of every system, and refuses its chains.
 pub(crate) fn run(cx: &mut Cx) {
     let mut found = Vec::new();
     for (i, d) in cx.program.defs.iter().enumerate() {
@@ -32,8 +38,8 @@ pub(crate) fn run(cx: &mut Cx) {
         };
         walk::def(d, &mut w);
     }
-    for (at, message) in found {
-        cx.report(Diagnostic::error(SYSTEM_REACH, at, message));
+    for (rule, at, message) in found {
+        cx.report(Diagnostic::error(rule, at, message));
     }
 }
 
@@ -49,22 +55,17 @@ struct Walk<'a> {
     def: DefId,
     /// The declarations around the statement walked.
     prefix: Vec<Step>,
-    /// Each join or chain that reaches what a system may not, with its message.
-    found: &'a mut Vec<(At, String)>,
+    /// Each join that reaches what a system may not, and each chain, with its message.
+    found: &'a mut Vec<(&'static str, At, String)>,
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
     fn stmt(&mut self, s: &'a Stmt) {
         match s {
             Stmt::Join(j) => self.join(j),
-            Stmt::Chain(c) => {
-                for link in &c.links {
-                    match link {
-                        Link::Pin(p) | Link::Part(p) | Link::Group(p) => self.place(p),
-                        Link::Inline(_) => {}
-                    }
-                }
-            }
+            Stmt::Chain(c) => self
+                .found
+                .push((SYSTEM_CHAIN, c.at, CHAIN_MESSAGE.to_string())),
             _ => {}
         }
     }
@@ -109,7 +110,8 @@ impl Walk<'_> {
                 };
                 if let Some(k) = inside(self.program, &steps) {
                     let written = display::steps_text(self.program, &steps[..=k]);
-                    self.found.push((j.at, inside_message(&written)));
+                    self.found
+                        .push((SYSTEM_REACH, j.at, inside_message(&written)));
                     return;
                 }
             }
@@ -128,6 +130,7 @@ impl Walk<'_> {
                 self.sources.snippet(j.right.at).trim().to_string(),
             );
             self.found.push((
+                SYSTEM_REACH,
                 j.at,
                 format!(
                     "a system joins ports on two boards; `{lw}` and `{rw}` are both on `{board}`"
@@ -154,7 +157,8 @@ impl Walk<'_> {
             // The step inside is the declaration's: the whole path from the system.
             None => display::steps_text(self.program, &steps[..=k]),
         };
-        self.found.push((place.at, inside_message(&written)));
+        self.found
+            .push((SYSTEM_REACH, place.at, inside_message(&written)));
     }
 }
 

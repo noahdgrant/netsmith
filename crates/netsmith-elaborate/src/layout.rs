@@ -1,5 +1,7 @@
-//! The layout of a definition with its type arguments: each member's substituted type, its
-//! shape, and whether a join pairs it (design 3.1). Memoised per `(definition, arguments)`;
+//! The layout of a definition with its type arguments: each member's substituted type
+//! (design 3.1). A member's shape and whether a join pairs it are the checker's, which has
+//! already expanded every join (`Join::pairs`, `Join::interfaces`), so the layout keeps
+//! neither. Memoised per `(definition, arguments)`;
 //! each layout computed counts as one `Work::layouts`.
 //!
 //! An argument the choices leave open is `Ty::Param(p)` itself, so a member of type `Ic`
@@ -12,7 +14,7 @@ use std::rc::Rc;
 
 use netsmith_semantics::ids::{DefId, MemberId};
 use netsmith_semantics::ir::{Program, Ty};
-use netsmith_semantics::query::{self, Shape};
+use netsmith_semantics::query;
 
 use crate::Work;
 
@@ -36,11 +38,6 @@ impl Layout {
 pub(crate) struct MemberLayout {
     /// The member's type, its arguments substituted (`query::subst`).
     pub ty: Ty,
-    /// What it is for a join (`query::shape`).
-    pub shape: Shape,
-    /// Whether a join pairs it (`query::is_port`).
-    #[allow(dead_code)] // EP2 and EP5 read it (ports, `ends`)
-    pub port: bool,
 }
 
 /// The layouts computed so far, kept by the `Elaborator` between runs.
@@ -67,11 +64,8 @@ impl Layouts {
         let members = (0..d.members.len())
             .map(|i| {
                 let m = MemberId::new(i);
-                let ty = query::subst(&d.member(m).ty, args);
                 MemberLayout {
-                    shape: query::shape(program, Some(def), &ty),
-                    port: query::is_port(program, def, m),
-                    ty,
+                    ty: query::subst(&d.member(m).ty, args),
                 }
             })
             .collect();

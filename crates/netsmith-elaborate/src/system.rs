@@ -7,9 +7,10 @@
 //!   two boards is written with the ids of both: a value class, an `ends` answer, a
 //!   relation. [`System::boards`] says which instances are the boards, and
 //!   [`System::board_of`] which board an instance is on.
-//! - **Nets** (06 4.7.2, 05 4.5.5). A join or a chain written in the system's own body (its
-//!   declarations' blocks too) makes no net: `nets::build` and `chains::build` leave it out
-//!   ([`crosses`]). Each board keeps its own nets, so two boards may each have a `GND`. A net
+//! - **Nets** (06 4.7.2, 05 4.5.5). A join written in the system's own body (its
+//!   declarations' blocks too) makes no net: `nets::build` leaves it out ([`crosses`]). The
+//!   checker refuses a chain there (`06-system-chain`: a system has no parts to chain), and
+//!   `chains::build` leaves out one that a program with errors still holds. Each board keeps its own nets, so two boards may each have a `GND`. A net
 //!   nobody names is called after its first pin's path from its own board
 //!   (`net-mcu.vdd.pos`, not `net-host.mcu.vdd.pos`), as it would be on the board alone.
 //! - **Links.** Each pin pair of a system's join (`Join::pairs`, a group with a group member

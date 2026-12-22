@@ -38,12 +38,30 @@ board Probe {{
 /// table), and a part's own pins do not join it (07 4.1.5).
 const VOUT: &str = "`.u.vout.pos` (OUT, power) is joined to nothing; join it, or mark it unused";
 
+/// `.u.sense`, on `.u.vout.pos`'s net: only the DFN package has it, and `Probe` narrows the
+/// package to DFN, so the pin exists and must be joined (07 4.1.3).
+const SENSE: &str = "`.u.sense` (SENSE, input) is joined to nothing; join it, or mark it unused";
+
 /// `Probe` as page 07 writes it: `.u.en ~ .u.vin.pos` joins `.u.en`, through the net of the
-/// board's rail. `.u.sense` is only in the DFN package, so it is not reported (it becomes a
-/// constraint on the row).
+/// board's rail. Its output and the sense pin joined only to it are left open.
 #[test]
 fn probe_joins_its_enable_through_the_rail() {
     let (_, done) = board_with(&probe("    .u.en ~ .u.vin.pos\n"), "Probe", &Choices::none());
+    assert_eq!(
+        mine(&done, RULES),
+        [
+            (VOUT.to_string(), "07-pin-unjoined"),
+            (SENSE.to_string(), "07-pin-unjoined")
+        ]
+    );
+}
+
+/// A pin some packages lack is not reported while the package is open: it becomes a
+/// constraint on the row (design 1.4). `Probe` with no `.package` narrowing.
+#[test]
+fn a_pin_some_packages_lack_waits_for_the_package() {
+    let src = probe("    .u.en ~ .u.vin.pos\n").replace(" { .package &= \"DFN-8-EP\" }", "");
+    let (_, done) = board_with(&src, "Probe", &Choices::none());
     assert_eq!(mine(&done, RULES), [(VOUT.to_string(), "07-pin-unjoined")]);
 }
 
@@ -55,6 +73,7 @@ fn a_part_pin_left_open() {
         mine(&done, RULES),
         [
             (VOUT.to_string(), "07-pin-unjoined"),
+            (SENSE.to_string(), "07-pin-unjoined"),
             (
                 "`.u.en` (EN, input) is joined to nothing; join it, or mark it unused".to_string(),
                 "07-pin-unjoined"
@@ -68,7 +87,7 @@ fn a_part_pin_left_open() {
 #[test]
 fn unused_silences_an_open_pin() {
     let (_, done) = board_with(
-        &probe("    unused .u.en\n    unused .u.vout\n"),
+        &probe("    unused .u.en\n    unused .u.vout\n    unused .u.sense\n"),
         "Probe",
         &Choices::none(),
     );
@@ -79,7 +98,7 @@ fn unused_silences_an_open_pin() {
 #[test]
 fn a_no_connect_pin_joined() {
     let (_, done) = board_with(
-        &probe("    .u.en ~ .u.vin.pos\n    .u.nc ~ .input.neg\n    unused .u.vout\n"),
+        &probe("    .u.en ~ .u.vin.pos\n    .u.nc ~ .input.neg\n    unused .u.vout .u.sense\n"),
         "Probe",
         &Choices::none(),
     );

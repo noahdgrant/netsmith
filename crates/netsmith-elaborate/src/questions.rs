@@ -25,8 +25,8 @@
 //! - **`used(.o)`** is whether the offer is used ([`offers::used`]).
 //! - **`voltage`, `up_at` and `time_at`** are `Voltage`, `UpAt` and `TimeAt` over the nets.
 //!
-//! What reads the nets (every question but `board`) waits, with no key, until they are built:
-//! the flow asks while the tree grows, before there are nets.
+//! What reads the nets (every question but `board`) waits, with no key, until they are built
+//! (`Cx::nets_built`): the flow asks while the tree grows, before there are nets.
 //!
 //! Rules: two members found by `board(T)` (open question 13; wording awaiting the owner's
 //! review). The flow resolves places every round, so a fault is reported once however often
@@ -71,7 +71,8 @@ pub(crate) fn answer(
 ) -> Answer {
     let got = match question {
         Question::Board => board_member(cx, env, args),
-        _ if !nets_built(&cx.board) => Err(Answer::Pending(Vec::new())),
+        // What reads the nets waits for them, with no key: never so in a finished run.
+        _ if !cx.nets_built => Err(Answer::Pending(Vec::new())),
         Question::Connected => connected(cx, oracle, env, args),
         Question::Voltage => (|| {
             let a = net_arg(cx, oracle, env, args.first())?;
@@ -84,7 +85,7 @@ pub(crate) fn answer(
         Question::TimeAt => (|| {
             let n = net_arg(cx, oracle, env, args.first())?;
             let Some(QArg::Expr(v)) = args.get(1) else {
-                return Err(Answer::Pending(Vec::new()));
+                return Err(Answer::Unknown);
             };
             let def = cx.board.inst(env.owner()).def;
             let v = lower::expr(cx, oracle, env, def, v);
@@ -101,11 +102,6 @@ pub(crate) fn answer(
 
 /// An answer, or what the question gives at once when an argument stops it.
 type Got<T> = Result<T, Answer>;
-
-/// Whether `nets::build` has run: until then every pin is alone on a net with no name.
-fn nets_built(board: &Board) -> bool {
-    !board.nets.is_empty() && board.nets.iter().all(|n| !n.name.text().is_empty())
-}
 
 // ---------------------------------------------------------------------------------------------
 // Arguments
@@ -128,7 +124,7 @@ fn stop(r: Resolved) -> Answer {
     match r {
         Resolved::Pending(keys) => Answer::Pending(keys),
         Resolved::NotGiven | Resolved::Absent { .. } | Resolved::Undecided { .. } => Answer::Absent,
-        _ => Answer::Pending(Vec::new()),
+        _ => Answer::Unknown,
     }
 }
 
@@ -154,7 +150,7 @@ fn inst_arg(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, arg: Option<&QArg>)
 /// in. A parameter the choices leave open waits for its choice.
 fn type_arg(cx: &Cx<'_>, env: &Env, arg: Option<&QArg>) -> Got<DefId> {
     let Some(QArg::Type(ty)) = arg else {
-        return Err(Answer::Pending(Vec::new()));
+        return Err(Answer::Unknown);
     };
     let mut ty = ty.clone();
     for _ in 0..8 {
@@ -173,7 +169,7 @@ fn type_arg(cx: &Cx<'_>, env: &Env, arg: Option<&QArg>) -> Got<DefId> {
             _ => break,
         }
     }
-    Err(Answer::Pending(Vec::new()))
+    Err(Answer::Unknown)
 }
 
 /// Whether `def` is `t` or provides it.
@@ -357,9 +353,9 @@ struct Edge {
 /// Every pair of interface instances the board's joins that hold join whole: each pair of
 /// `Join::interfaces`, a group with a group member by member.
 fn interface_joins(cx: &mut Cx<'_>, oracle: &dyn Oracle) -> Vec<Edge> {
-    let stmts = tree::statements(cx);
+    let stmts = tree::listed(cx);
     let mut out = Vec::new();
-    for s in &stmts {
+    for s in stmts.iter() {
         let Stmt::Join(j) = s.stmt else { continue };
         if j.interfaces.is_empty() || !nets::active(cx, s) {
             continue;
@@ -570,7 +566,7 @@ fn used(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, args: &[QArg]) -> Got<A
         r => return Err(stop(r)),
     };
     let Some(offer) = offer else {
-        return Err(Answer::Pending(Vec::new()));
+        return Err(Answer::Unknown);
     };
     let used = offers::used(cx.program, &cx.board, offer);
     Ok(Answer::Expr(IExpr::Const(Value::Bool(used))))

@@ -39,6 +39,46 @@ pub fn board(program: &Program, b: &Board) -> String {
     p.out
 }
 
+/// A whole run: the board as [`board`] prints it, then each open choice point (`(open
+/// reg/Provider BuckConverter (candidates Buck))`) and, for a system, its boards, links and
+/// carried ports. For the gate's snapshots.
+pub fn elaborated(program: &Program, e: &crate::Elaborated) -> String {
+    let b = &e.board;
+    let mut p = Printer {
+        program,
+        b,
+        out: String::new(),
+    };
+    p.board();
+    for o in &e.open {
+        let candidates: Vec<&str> = o.candidates.iter().map(|&d| p.def_name(d)).collect();
+        let s = format!(
+            "(open {} {} (candidates {}))",
+            key(&o.key),
+            p.def_name(o.generic),
+            candidates.join(" ")
+        );
+        p.out.push_str(&s);
+        p.out.push('\n');
+    }
+    if let Some(sys) = &e.system {
+        let boards: Vec<String> = sys.boards.iter().map(|&i| p.inst(i)).collect();
+        p.out
+            .push_str(&format!("(system (boards {})\n", boards.join(" ")));
+        for l in &sys.links {
+            let mate = if l.mate { " mate" } else { "" };
+            let s = format!("(link {} {}{mate})", p.pin(l.left), p.pin(l.right));
+            p.line(s);
+        }
+        for c in &sys.carried {
+            let s = format!("(carried {} {})", p.inst(c.left), p.inst(c.right));
+            p.line(s);
+        }
+        p.out.push_str(")\n");
+    }
+    p.out
+}
+
 /// One expression, as [`board`] prints it.
 pub fn expr(program: &Program, b: &Board, e: &IExpr) -> String {
     Printer {
@@ -68,6 +108,7 @@ pub fn answer(program: &Program, b: &Board, a: &Answer) -> String {
         Answer::Inst(i) => inst_path(b, *i),
         Answer::Absent => "absent".to_string(),
         Answer::Pending(keys) => format!("(pending {})", keys_text(keys)),
+        Answer::Unknown => "unknown".to_string(),
     }
 }
 
@@ -518,6 +559,7 @@ impl Printer<'_> {
             IExpr::LineOn { line, pin } => format!("(line-on {} {})", line.index(), self.pin(*pin)),
             IExpr::Template(pieces) => self.pieces(pieces),
             IExpr::Pending(keys) => format!("(pending {})", keys_text(keys)),
+            IExpr::Unknown => "unknown".to_string(),
         }
     }
 }

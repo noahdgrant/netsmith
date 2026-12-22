@@ -140,6 +140,18 @@ fn a_pool_no_offer_uses() {
     );
 }
 
+/// An `own` pin of an offered interface is no line (open question 1 of elaboration's design,
+/// for a pin as for an interface): a whole join leaves it out, so the offer needs no pin for
+/// it. Page 07b's `Logger` joins the flash's SPI chip select to a GPIO of its own.
+#[test]
+fn an_own_pin_of_an_offer_is_no_line() {
+    let src = mcu(OFFERS).replace(
+        "    .role: SpiRole own optional\n",
+        "    .role: SpiRole own optional\n    .cs: Pin passive own\n",
+    );
+    none(&src);
+}
+
 #[test]
 fn a_line_with_no_pin() {
     let src = mcu(&OFFERS.replace("        .miso on .pa6\n", ""));

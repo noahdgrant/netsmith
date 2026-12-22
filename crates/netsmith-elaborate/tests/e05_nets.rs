@@ -267,3 +267,82 @@ board Grounds {
     );
 }
 
+
+/// The class of the slot at `path` (`.a.neg.net`).
+fn class_of(checked: &Checked, done: &Elaborated, path: &str) -> netsmith_elaborate::model::ClassId {
+    let b = &done.board;
+    let slot = (0..b.slots.len())
+        .map(netsmith_elaborate::model::SlotId::new)
+        .find(|&s| netsmith_elaborate::messages::slot_path(&checked.program, b, s) == path)
+        .unwrap_or_else(|| panic!("no slot {path}"));
+    b.slot(slot).class
+}
+
+/// The `.net` slots of the pins of one net are one class (design 3.3), so the class says the
+/// net's name; the `.net` of a pin on another net is a class of its own.
+#[test]
+fn the_net_slots_of_one_net_are_one_class() {
+    let src = "\
+import proof::sources::Rail
+
+board Two {
+    .a: Rail
+    .b: Rail
+    .a ~ .b
+}
+";
+    let (checked, done) = board_with(src, "Two", &Choices::none());
+    let a = class_of(&checked, &done, ".a.neg.net");
+    assert_eq!(a, class_of(&checked, &done, ".b.neg.net"));
+    assert_ne!(a, class_of(&checked, &done, ".a.pos.net"));
+    assert_eq!(class_of(&checked, &done, ".a.pos.net"), class_of(&checked, &done, ".b.pos.net"));
+    assert_eq!(
+        done.board.class(a).design,
+        netsmith_elaborate::model::Design::Known(netsmith_semantics::ir::Value::Text(
+            "GND".to_string()
+        ))
+    );
+}
+
+/// Each fault of a net's name is reported once, by the nets, though the flow's class of the
+/// net's `.net` slots holds both statements: row 3, and two `.net` defaults.
+#[test]
+fn a_net_s_name_faults_are_reported_once() {
+    let names = "\
+import proof::sources::Rail
+import proof::passive::Resistor
+
+board Names {
+    .supply: Rail { .pos.net &= \"A\" }
+    .r: Resistor
+    .r.a.net &= \"B\"
+    .supply.pos ~ .r.a
+}
+";
+    let (_, done) = board_with(names, "Names", &Choices::none());
+    let found = crate::common::messages(&done);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].1, "05-two-net-names");
+
+    let defaults = "\
+interface Dgnd {
+    .neg: Pin power
+    .neg.net ?= \"GND\"
+}
+
+interface Agnd {
+    .neg: Pin power
+    .neg.net ?= \"AGND\"
+}
+
+board Grounds {
+    .d: Dgnd
+    .a: Agnd
+    .d.neg ~ .a.neg
+}
+";
+    let (_, done) = board_with(defaults, "Grounds", &Choices::none());
+    let found = crate::common::messages(&done);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].1, "04-two-defaults");
+}

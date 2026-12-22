@@ -14,7 +14,8 @@
 //!   candidate set, and more lines than pins, are the pin assignment's.
 //!
 //! Joining a `Pin` pool offer directly (`.reg.control ~ .u.gpio`, open question 15) uses it
-//! as a declaration would; the line is the offer's own node.
+//! as a declaration would: each join or chain that names it takes one instance, the first
+//! the offer's own node and each later one a line `nets::build` adds to the offer.
 //!
 //! This file belongs to EP5.
 
