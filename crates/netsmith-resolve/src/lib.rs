@@ -38,6 +38,19 @@ use netsmith_semantics::ids::DefId;
 use netsmith_semantics::{Checked, Diagnostic, Program, Sources};
 
 pub use lock::{read_lock, write_lock};
+
+/// The solver's parts, for this crate's own tests: not a stable interface. Each package adds
+/// the entry points its tests call.
+#[doc(hidden)]
+pub mod internals {
+    pub use crate::eval::agg::aggregate;
+    pub use crate::eval::bool3::{compare, logic, may_hold, not};
+    pub use crate::eval::curves::{breakpoints, read};
+    pub use crate::eval::expr::{
+        DIVISOR_ZERO, STATES, ZeroDivisor, divisor_message, eval, eval_noting, truth_of,
+    };
+    pub use crate::num::ad::{Dual, gradient};
+}
 pub use model::{BoardLock, Resolved};
 
 /// Resolves the board or system `unit` of `project`.
