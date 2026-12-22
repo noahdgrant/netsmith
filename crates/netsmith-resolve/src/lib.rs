@@ -51,6 +51,10 @@ pub mod internals {
     };
     pub use crate::graph::quantity_graph;
     pub use crate::num::ad::{Dual, gradient};
+    pub use crate::search::domains::{
+        Domains, OrderDomain, Refused, Why, mpn_findings, order_domains,
+    };
+    pub use crate::search::lines::assign_lines;
 }
 pub use model::{BoardLock, Resolved};
 
@@ -221,8 +225,9 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
     let board = &elaborated.board;
     search::domains::check_mpn(cx, board);
     let pins = search::lines::assign(cx, board);
-    let graph = graph::build(cx, board, &pins);
+    let mut graph = graph::build(cx, board, &pins);
     let domains = search::domains::domains(cx, board, &graph);
+    domains.fill(&mut graph);
     let netlist = dc::netlist::build(cx, board, &graph, &pins);
     let groups = search::coupling::groups(board, &graph, &domains, &netlist);
     let found = search::dfs::search(cx, board, &graph, &domains, &netlist, &groups);
