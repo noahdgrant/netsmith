@@ -1,6 +1,6 @@
 # 08 Catalogs: families the solver picks from
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What a catalog is
 
@@ -28,7 +28,7 @@ part Resistor {
 }
 ```
 
-`order (...) from "name"` is the order table of page 07, with its rows in the catalog file `name.csv` instead of inline (question 1). The header lists the part's members that are the file's columns.
+`order (...) from "name"` is the order table of page 07, with its rows in the catalog file `name.csv` instead of inline. The header lists the part's members that are the file's columns.
 
 ### The file
 
@@ -77,11 +77,11 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 2. **A board narrows a column to choose among the rows,** as for an order table: `.r1.package &= "0603"`, `.r1.mpn &= "0402WGF1001TCE"`.
 3. **A group's members are one row** (page 02).
 4. **When no row works, the build fails** and names, for the nearest rows, the relation each one breaks.
-5. **Every pick is a real, orderable row** (question 3). There is no picked value that a row is found for later.
+5. **Every pick is a real, orderable row.** There is no picked value that a row is found for later.
 
 ### 4.4 Which row, when several work
 
-1. **Among the rows that work, the solver takes the one the project prefers** (question 2), in this order:
+1. **Among the rows that work, the solver takes the one the project prefers,** in this order:
    - the rows the project lists as preferred;
    - then by the project's supply channels, in the order its manifest lists them, each by its own rule (JLCPCB's Basic parts, then Preferred, then Extended; in stock, then the lowest price);
    - then the order of the file.
@@ -122,8 +122,10 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 | Generic parts: an E-series value with no part number, found a real row at the bill of materials, or "unresolved" | Every pick is a real row | A pick that cannot be ordered is not a pick |
 | `derate capacitance by bias: 0:1 5:0.5` in a cell | A curve (page 11) | One form for a value over another |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **One statement for what can be ordered.** Recommended: `order (...)` with its rows inline (page 07) or `from "resistor"` (a file), so a part's order codes and a family catalog are one idea. The other way keeps a separate `catalog name { columns }` statement for families.
-2. **Which row the solver takes when several work.** Recommended: the project's preference (its preferred parts, then its supply channels' rules, then the file's order), so the part picked is the one the bill of materials would choose. The other way is today's: the first row of the file that works.
-3. **Values with no part number** (today's generic parts: a resistor of any E24 value at a package's usual rating, found a real row later). Recommended: cut them. Every pick is a real, orderable row from a catalog, and a value no row has is a row to add, with its source (`netsmith catalog add`). This removes the second stage that resolves values to rows, the "unresolved part" finding, and the series setting. The cost is that std's catalogs must hold the values designs use: today's std catalogs hold 219 resistors, 61 capacitors, 27 inductors and 14 LEDs. The other way keeps today's two stages.
+Decided on 2026-12-21:
+
+1. **What can be ordered is one statement,** `order (...)`, with its rows inline (page 07) or `from "name"`, a catalog file.
+2. **Among the rows that work, the solver takes the project's preference:** its preferred parts, then its supply channels' rules, then the file's order.
+3. **Every pick is a real, orderable row.** Values with no part number (today's generic parts, the series setting, the resolution at the bill of materials) are cut.
