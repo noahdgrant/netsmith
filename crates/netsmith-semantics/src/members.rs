@@ -115,6 +115,7 @@ pub(crate) fn run(asts: &Asts, cx: &mut Cx) {
             def: Some(def),
             file: asts.file_of(item),
             scope: Scope::new(Some(def)),
+            misses: None,
         };
         for p in pending {
             match p {
@@ -563,6 +564,7 @@ fn dc_terminals(asts: &Asts, cx: &mut Cx) {
             def: Some(def),
             file: asts.file_of(item),
             scope: Scope::new(Some(def)),
+            misses: None,
         };
         let mut terminals = Vec::new();
         for (name, _) in operands.iter().take(builtins::terminal_count(element)) {

@@ -112,6 +112,7 @@ fn body(asts: &Asts, cx: &mut Cx, f: FnId, d: &ast::FnDef) {
         def: None,
         file,
         scope: Scope::of_function(f),
+        misses: None,
     };
     impure(&mut lw, &d.body);
     let params: Vec<(String, Ty)> = lw

@@ -47,6 +47,7 @@ pub(crate) fn run(asts: &Asts, cx: &mut Cx) {
             def: Some(def),
             file: asts.file_of(item),
             scope: Scope::new(Some(def)),
+            misses: None,
         };
         for path in sides {
             if !path.dotted {

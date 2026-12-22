@@ -23,6 +23,7 @@ use crate::ids::DefId;
 use crate::ir::{Base, Count, Place, Program, QTy, Step, TExpr, TExprKind, Ty, Value};
 use crate::offers;
 use crate::scope::Bare;
+use crate::source::At;
 use crate::suggest::did_you_mean;
 
 /// A name that is not a member of the type it is looked up in.
@@ -386,7 +387,16 @@ pub(crate) fn member_step(
             })
             .unwrap_or_default(),
     };
-    let near = did_you_mean(&name.name, candidates.iter().map(String::as_str))
+    let near = did_you_mean(&name.name, candidates.iter().map(String::as_str));
+    let at = lw.at(name.span);
+    if let Some(misses) = &mut lw.misses {
+        misses.push(NotAMember {
+            at,
+            near: near.map(str::to_string),
+        });
+        return None;
+    }
+    let near = near
         .map(|n| format!("; did you mean `.{n}`?"))
         .unwrap_or_default();
     let shown = match lw.def {
@@ -394,9 +404,16 @@ pub(crate) fn member_step(
         None => display::ty(program, ty),
     };
     let message = format!("`{}` is not a member of this {shown}{near}", name.name);
-    lw.cx
-        .report(Diagnostic::error(NOT_A_MEMBER, lw.at(name.span), message));
+    lw.cx.report(Diagnostic::error(NOT_A_MEMBER, at, message));
     None
+}
+
+/// A name that is not a member of the type it is looked up in, while [`Lower::misses`]
+/// collects them: where the name is, and the nearest member's name.
+#[derive(Debug, Clone)]
+pub(crate) struct NotAMember {
+    pub at: At,
+    pub near: Option<String>,
 }
 
 /// `ty` with `args[i]` put for each type parameter `i`. With no arguments the parameters stand

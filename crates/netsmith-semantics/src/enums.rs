@@ -103,6 +103,7 @@ fn variants(asts: &Asts, cx: &mut Cx, file: FileId, id: EnumId, e: &ast::EnumDef
         def: None,
         file,
         scope: Scope::new(None),
+        misses: None,
     };
     let mut out: Vec<Variant> = Vec::new();
     for m in &e.members {
