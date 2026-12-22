@@ -11,7 +11,9 @@
 //! when no name is near (`it has `a`, `b``, `it has no named check`). A brace's path is
 //! quoted as written (`` `.supply.volatge` is not a member; did you mean `.supply.voltage`? ``).
 //! A provider's check named as one of its generic's names the generic (`` the part already
-//! has a check named `margin`, from G (line 3) ``).
+//! has a check named `margin`, from G (line 3) ``), and two generics it provides with one
+//! check name name both (`` the part has two checks named `margin`, from G (line 3) and from
+//! H (line 7); an instance has one check of a name ``).
 
 use netsmith_semantics::diag::Severity;
 use netsmith_semantics::ir::{Stmt, TemplatePiece, Ty};
@@ -186,6 +188,24 @@ fn a_check_named_as_one_of_the_generic_the_part_provides() {
             "09-duplicate-name"
         )
     );
+}
+
+/// Two checks with one name from two generics a part provides are an error on the part (the
+/// owner, 2026-12-22; the message awaits review).
+#[test]
+fn two_generics_with_a_check_of_one_name() {
+    let src = "generic G {\n    .f: Frequency\n    check margin: .f <= 1Hz else warning \"x\"\n}\ngeneric H {\n    .g: Frequency\n    check margin: .g <= 1Hz else warning \"y\"\n}\npart P provides G, H {\n    .a: Pin passive\n}\n";
+    let checked = fragment(src);
+    assert_eq!(
+        one(src),
+        (
+            "the part has two checks named `margin`, from G (line 3) and from H (line 7); an instance has one check of a name"
+                .to_string(),
+            "09-duplicate-name"
+        )
+    );
+    let d = checked.diagnostics.iter().find(|d| d.rule == "09-duplicate-name").expect("one");
+    assert_eq!(netsmith_semantics::diag::line_of(&checked.sources, d.at), 9);
 }
 
 #[test]

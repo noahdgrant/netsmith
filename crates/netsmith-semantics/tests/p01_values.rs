@@ -155,7 +155,7 @@ fn a_sum_of_two_dimensions() {
     assert_eq!(
         refused("3V + 2mA"),
         (
-            "cannot add V and A".to_string(),
+            "a Voltage and a Current cannot be added".to_string(),
             units::RULE_ADD_DIMENSIONS
         )
     );
@@ -231,9 +231,9 @@ fn messages_awaiting_review() {
     let cases: Vec<(String, &str)> = vec![
         (
             refused("3V - 2mA").0,
-            "cannot subtract A from V",
+            "a Current cannot be subtracted from a Voltage",
         ),
-        (refused("3V + 2").0, "cannot add V and a Number"),
+        (refused("3V + 2").0, "a Voltage and a Number cannot be added"),
         (
             refused("1V..2A").0,
             "the ends of a range have one type: a Voltage and a Current",

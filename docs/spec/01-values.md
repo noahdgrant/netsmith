@@ -34,10 +34,10 @@ The units, and the type of a member that holds each:
 | `S` | `Conductance` | `J` | `Energy` |
 | `W` | `Power` | `Hz` | `Frequency` |
 | `s` | `Time` | `m` | `Length` |
-| `K`, `degC` | `Temperature` | `K` | `TemperatureDifference` |
+| `degC` | `Temperature` | `K` | `TemperatureDifference` |
 | none, `%`, `ppm` | `Number` | | |
 
-- **A type may also be a unit expression,** for a dimension with no name: `.slew: V/s`, `.theta: K/W`. It is built from units with `*`, `/` and whole powers (`m^2`), and it is the same type as any other spelling of that dimension, so `V/s` is the type of `.voltage / .time`. A unit expression that names a dimension with a name is refused, with the name to write (`ohm*F` is `Time`).
+- **A type may also be a unit expression,** for a dimension with no name: `.slew: V/s`, `.theta: K/W`. It is built from units with `*`, `/` and whole powers (`m^2`), with no prefix (`mV/s` is refused), and it is the same type as any other spelling of that dimension, so `V/s` is the type of `.voltage / .time`. A unit expression that names a dimension with a name is refused, with the name to write (`ohm*F` is `Time`).
 - **`%` and `ppm` are numbers.** `5%` is 0.05 and `20ppm` is 0.00002. They take no prefix.
 - **Every unit has one spelling, in ASCII.** It is `ohm`, never `Ω`, and `u`, never `µ`.
 - **There is no exponent form and no hex form.** There is no `5e3` and no `0x1A`. Write `5k` with its unit.
@@ -69,6 +69,8 @@ The units, and the type of a member that holds each:
 
 `+`, `-`, `*`, `/`, unary `-` and parentheses. `+` and `-` need the same dimension on both sides. `*` and `/` make a new dimension: `.current * .resistance` is a voltage, and `.resistance * .capacitance` is a time.
 
+A message names a dimension by its quantity (`a Voltage and a Current cannot be added`, `a Current cannot be subtracted from a Voltage`), and a dimension with no name by its unit expression (`V/s`).
+
 ## 3. An example
 
 ```nsm
@@ -96,13 +98,14 @@ The value of an expression is the exact range it takes as the design's ranges va
 
 - The tool may give a range a little wider than the exact one when the arithmetic cannot be exact. It never gives a narrower one, so a check that passes always holds.
 - When the widening decides a result, the message says the range was widened and by how much, rather than presenting a widened range as exact.
+- A decimal literal is held as the nearest number the tool can hold, which may be half a unit in its last place from the literal.
 
 ### 4.2 Open ends
 
 - **Arithmetic keeps an end open:** `(1V..) + 2V` is `3V..`, and `6V - (1V..)` is `..5V`.
 - **Zero times an open end is zero.**
 - **A tolerance on a range with an open end is refused.**
-- **Where a value must be a number, a range with an open end is refused.** For example, a board's coldest and hottest temperatures. The message names the member and the end that is missing.
+- **Where a value must be a number, a range with an open end is refused.** For example, a board's coldest and hottest temperatures. The message names the member and the end that is missing, or the point of a curve (page 11), which has no member.
 - **A statement ends at a newline,** so a line that ends at `..` leaves the range open. To break a range across lines, put it in parentheses, where a newline is a space, or begin the next line with an operator (page 02).
 
 ### 4.3 Ends that are values
@@ -113,14 +116,14 @@ The value of an expression is the exact range it takes as the design's ranges va
 
 ### 4.4 Temperatures
 
-- A `Temperature` is a point on the scale and a `TemperatureDifference` is a distance between two points. Kelvin, `K`, is written for both. Degrees Celsius, `degC`, is written only for a `Temperature`.
+- A `Temperature` is a point on the scale and a `TemperatureDifference` is a distance between two points. A `Temperature` is written in degrees Celsius, `degC`, and a `K` literal is always a `TemperatureDifference`.
 - `degC` is the one unit whose zero is not the zero of its dimension: `0degC` is 273.15 K, so `-40degC..125degC` is 233.15 K to 398.15 K. A sign on a literal belongs to the number: `-40degC` is minus forty degrees Celsius. `degC` takes no prefix.
 - The arithmetic keeps the two apart:
   - a temperature minus a temperature is a difference;
   - a temperature plus or minus a difference is a temperature;
   - a difference plus or minus a difference is a difference;
   - a difference times or divided by a number is a difference.
-- Two temperatures cannot be added, and a difference cannot be stored in a `Temperature` member or the other way round. So `85degC +/- 5K` is 80 °C to 90 °C, `.rise: TemperatureDifference` holds `10K`, and `10degC + 20degC` is refused.
+- Two temperatures cannot be added, and a difference cannot be stored in a `Temperature` member or the other way round. So `85degC +/- 5K` is 80 °C to 90 °C, `.rise: TemperatureDifference` holds `10K`, and `10degC + 20degC` is refused. A tolerance on a temperature is a difference, never a `Number`: `85degC +/- 5%` is refused.
 - In a product or a quotient (`K/W`, `ppm/K`) the temperature is a difference.
 - A message shows a temperature in both kelvin and Celsius, and a difference in kelvin.
 
@@ -129,7 +132,7 @@ The value of an expression is the exact range it takes as the design's ranges va
 | Error | Example | Message |
 |---|---|---|
 | The low end is above the high end | `3V..1V` | `the low end of the range is above the high end: 3V..1V` |
-| A sum or difference of two dimensions | `3V + 2mA` | `cannot add V and A` |
+| A sum or difference of two dimensions | `3V + 2mA` | `a Voltage and a Current cannot be added` |
 | A value of the wrong dimension for its member | `.resistance &= 5mA` | `.resistance holds ohm, but this value is A` |
 | An unknown unit | `3parsec` | `unknown unit 'parsec'` |
 | A second spelling of a unit or of `+/-` | `10kΩ`, `4.7µF`, `±` | `write 'ohm'` (or `u`, or `+/-`) |
@@ -172,3 +175,7 @@ Decided on 2026-12-21:
 2. **Unit spellings:** ASCII only, `ohm`, `u` and `+/-`.
 3. **Temperatures:** `Temperature` and `TemperatureDifference` are two types.
 4. **Text:** only for what is really free text. Every fixed set of words is an enum.
+
+Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
+
+- **Units that cannot be added are named by their quantities:** `a Voltage and a Current cannot be added`.

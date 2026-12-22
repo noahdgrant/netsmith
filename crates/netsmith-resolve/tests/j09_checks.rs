@@ -17,6 +17,10 @@
 //! - `09-accept-not-settled`, an accept whose guard may be true or false: ``the accept of
 //!   `.c.margin` is not settled: its guard may be true or false, so it accepts nothing``.
 //!
+//! std's `check given(board(Environment))` is in `Board`, which every board provides (06
+//! 4.6.5, the owner's decision of 2026-12-22): it is judged once per board, with `{self}` the
+//! board, so a board with no environment is noted once and not once for each part.
+//!
 //! The DC operating points are given by the tests ([`Table`]): the DC analysis over ranges
 //! (P6) is built beside this package.
 
@@ -131,12 +135,21 @@ pub fn judge(
 }
 
 /// The diagnostics' messages, severities and rules.
+///
+/// The note std gives a board with no environment is left out: most boards here state none,
+/// and `a_board_with_no_environment_is_noted_once_as_the_boards` asserts it.
 pub fn said(diagnostics: &[Diagnostic]) -> Vec<(String, Severity, &'static str)> {
     diagnostics
         .iter()
+        .filter(|d| !d.message.ends_with(NO_ENVIRONMENT))
         .map(|d| (d.message.clone(), d.severity, d.rule))
         .collect()
 }
+
+/// The end of std's note on a board with no environment (`proof/env.nsm`, `Part`; the owner's
+/// decision of 2026-12-22): `Margin states no environment, ...`.
+pub const NO_ENVIRONMENT: &str =
+    " states no environment, so the checks that read it are not judged";
 
 fn s(text: &str) -> String {
     text.to_string()
@@ -262,6 +275,12 @@ board Caps {
     .s ~ .c2.vdd
     .s.pos ~> .c1 ~> .s.neg
 }
+
+/// Two boards, one with an environment: each provides `Board` (06 4.6.5).
+system Duo {
+    .bare: Caps
+    .warm: Stale
+}
 "#;
 
 fn board(name: &str) -> (Checked, Elaborated) {
@@ -318,6 +337,60 @@ fn self_is_the_board_and_the_path_and_expr_prints_a_range_with_its_unit_or_not_k
     let message = format!("Msg.h.m runs at 3.135V..3.465V with {NOT_KNOWN}");
     assert_eq!(said(&diagnostics), vec![(message, Severity::Error, CHECK)]);
     assert!(!judged.ok);
+}
+
+#[test]
+fn each_board_of_a_system_is_noted_once_when_it_states_no_environment() {
+    // `Board`'s check is judged once per board, with `{self}` the board's instance (06 4.6.5).
+    let (checked, done) = board("Duo");
+    let (_, diagnostics) = judge(&checked, &done, WarningLevel::Report, &DcResult::default(), &[]);
+    let noted: Vec<(String, Severity, &str)> = diagnostics
+        .iter()
+        .filter(|d| d.message.ends_with(NO_ENVIRONMENT))
+        .map(|d| (d.message.clone(), d.severity, d.rule))
+        .collect();
+    assert_eq!(
+        noted,
+        vec![(
+            s("Duo.bare states no environment, so the checks that read it are not judged"),
+            Severity::Note,
+            CHECK
+        )]
+    );
+}
+
+#[test]
+fn a_board_with_no_environment_is_noted_once_as_the_boards() {
+    // `Caps` has two parts and no environment: std's note is the board's, once.
+    let (checked, done) = board("Caps");
+    let (judged, diagnostics) =
+        judge(&checked, &done, WarningLevel::Report, &DcResult::default(), &[]);
+    let noted: Vec<(String, Severity, &str)> = diagnostics
+        .iter()
+        .filter(|d| d.message.ends_with(NO_ENVIRONMENT))
+        .map(|d| (d.message.clone(), d.severity, d.rule))
+        .collect();
+    assert_eq!(
+        noted,
+        vec![(
+            s("Caps states no environment, so the checks that read it are not judged"),
+            Severity::Note,
+            CHECK
+        )]
+    );
+    let f = judged
+        .findings
+        .iter()
+        .find(|f| f.message.ends_with(NO_ENVIRONMENT))
+        .unwrap();
+    assert_eq!(f.inst.0, "");
+    // `Stale` states one: no note.
+    let (checked, done) = board("Stale");
+    let (_, diagnostics) = judge(&checked, &done, WarningLevel::Report, &DcResult::default(), &[]);
+    assert!(
+        !diagnostics.iter().any(|d| d.message.ends_with(NO_ENVIRONMENT)),
+        "{diagnostics:#?}"
+    );
 }
 
 #[test]
@@ -458,6 +531,62 @@ fn an_absolute_maximum_the_operating_point_passes_is_an_error() {
     assert_eq!(said(&diagnostics), vec![]);
 }
 
+/// A part whose absolute limits are ranges. Invented.
+const RANGED: &str = r#"
+import proof::sources::Rail
+
+part Zranged {
+    .temp_min &= -40degC
+    .temp_max &= 85degC
+    .vdd: Rail
+    pins {
+        .vdd.pos  power  "VDD"  "1"  abs_max 5.5V..6V abs_min -0.5V..-0.3V from .vdd.neg
+        .vdd.neg  power  "GND"  "2"
+    }
+    order (.mpn) {
+        "ZRANGED-1"  source "invented for netsmith's solver tests"
+    }
+}
+
+board R {
+    .s: Rail { .voltage &= 3.3V }
+    .c: Zranged
+    .s ~ .c.vdd
+}
+"#;
+
+#[test]
+fn a_ranged_absolute_limit_is_judged_at_its_strict_end() {
+    // The owner's decision of 2026-12-22: the low end of a maximum, the high end of a minimum.
+    let (checked, done) = inline(RANGED, "R");
+    let b = &done.board;
+    let (pos, neg) = (net(&checked, b, ".c.vdd.pos"), net(&checked, b, ".c.vdd.neg"));
+    let mut base = DcResult::default();
+    base.voltages.insert((pos, neg), volts(5.8, 5.8));
+    let (_, diagnostics) = judge(&checked, &done, WarningLevel::Report, &base, &[]);
+    assert_eq!(
+        said(&diagnostics),
+        vec![(
+            s(".c.vdd.pos can reach 5.8V from .c.vdd.neg, above its absolute maximum of 5.5V"),
+            Severity::Error,
+            LIMIT
+        )]
+    );
+    base.voltages.insert((pos, neg), volts(-0.4, -0.4));
+    let (_, diagnostics) = judge(&checked, &done, WarningLevel::Report, &base, &[]);
+    assert_eq!(
+        said(&diagnostics),
+        vec![(
+            s(".c.vdd.pos can fall to -400mV from .c.vdd.neg, below its absolute minimum of -300mV"),
+            Severity::Error,
+            LIMIT
+        )]
+    );
+    base.voltages.insert((pos, neg), volts(-0.3, 5.5));
+    let (_, diagnostics) = judge(&checked, &done, WarningLevel::Report, &base, &[]);
+    assert_eq!(said(&diagnostics), vec![]);
+}
+
 #[test]
 fn a_label_renders_its_row() {
     let (checked, done) = resolve_with(SRC, "Caps");
@@ -512,6 +641,7 @@ board T {
         .judged
         .findings
         .iter()
+        .filter(|f| !f.message.ends_with(NO_ENVIRONMENT))
         .map(|f| (f.message.clone(), &f.outcome))
         .collect();
     assert_eq!(found.len(), 1, "{found:#?}");

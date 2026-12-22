@@ -123,15 +123,16 @@ fn a_built_in_type_is_known_without_an_import() {
 }
 
 #[test]
-fn part_and_mating_are_found_where_the_options_say() {
+fn part_board_and_mating_are_found_where_the_options_say() {
     let options = Options {
         lang: LangItems {
             part: Some(ItemPath::new("example", "Part")),
+            board: Some(ItemPath::new("example", "Board")),
             mating: Some(ItemPath::new("example", "Mating")),
         },
     };
     let checked = check_fragment(
-        "generic Part {\n    .temp_min: Temperature optional\n}\ninterface Mating {}\npart R {}\n",
+        "generic Part {\n    .temp_min: Temperature optional\n}\ngeneric Board {\n    .spare: Voltage optional\n}\ninterface Mating {}\npart R {}\nboard B {\n    .r: R\n}\n",
         &SourceSet::default(),
         &options,
     );
@@ -139,10 +140,19 @@ fn part_and_mating_are_found_where_the_options_say() {
     let p = &checked.program;
     assert_eq!(p.def(p.builtins.part.expect("Part")).name, "Part");
     assert_eq!(p.def(p.builtins.mating.expect("Mating")).name, "Mating");
+    let board = p.builtins.board.expect("Board");
+    assert_eq!(p.def(board).name, "Board");
     let r = def(p, "R");
     let t = r.member(r.member_named("temp_min").expect("temp_min"));
     assert!(t.optional);
     assert!(matches!(t.origin, Origin::Inherited { .. }));
+    // Every board provides `Board` without saying so (06 4.6.5), and has its members; a part
+    // does not.
+    let b = def(p, "B");
+    assert!(b.provides.contains(&board));
+    let spare = b.member(b.member_named("spare").expect("spare"));
+    assert!(matches!(spare.origin, Origin::Inherited { from, .. } if from == board));
+    assert!(!r.provides.contains(&board));
 }
 
 #[test]

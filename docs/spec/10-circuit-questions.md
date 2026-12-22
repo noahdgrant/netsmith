@@ -112,7 +112,7 @@ generic Tvs {
 
 ### 4.1 Sets
 
-1. **A set holds members of one type,** or of types that all provide one generic, which is then the set's type. A set has no order and holds each member once.
+1. **A set holds members of one type,** or of types that all provide one generic, which is then the set's type. `Part`, which every part provides, does not count, so `{.r1, .c1}` is refused. A set of offers may hold offers of different types (`{.uart0, .twim0}`), since `used` asks the same of each. A set has no order and holds each member once.
 2. **A set is written `{.a, .b}`, or is a group, or is a question's answer.** A set of enum variants is page 03's, `Enum::{A, B}`.
 3. **`.x in S` is `true` when `.x` is a member of `S`.**
 4. **A group whose count is the solver's (`1..8 x Capacitor`) is a set whose size is the solver's.** A relation over it, such as a `sum`, is one the solver holds when it picks the count.
@@ -124,17 +124,17 @@ generic Tvs {
 3. **`sum`, `min` and `max` take a value of one quantity type** and give that type. Each is judged worst case: `sum` adds the ranges, and `min` gives the range from the least low end to the least high end.
 4. **`count`, `any` and `all` take a `Bool`.** `count` gives a `Number`.
 5. **Over an empty set,** `sum` is zero of its type, `count` is 0, `any` is `false`, `all` is `true`, and `min` and `max` are not given (page 04: they are handled where they are read).
-6. **`for x in S { ... }` holds each relation and check of its body for every member.** A body may hold relations and checks only, no declarations or joins: a `for` states rules, and does not build circuit.
+6. **`for x in S { ... }` holds each relation and check of its body for every member.** A body may hold relations and checks only, and `if` and `match` around them (`if given(e.sink_current) { check ... }`), no declarations or joins: a `for` states rules, and does not build circuit.
 
 ### 4.3 Questions
 
 1. **A question reads the circuit and changes nothing.** It is a value like any other, and a relation over it is one the solver holds.
 2. **`connected(.a, .b)` asks whether two pins are on one net** of one board (page 05). Pins on two boards are never connected; their boards' join is a mating, not a net.
-3. **`voltage(.a, .b)` is the range the DC analysis gives** for the voltage of `.a`'s net against `.b`'s. A net the analysis cannot reach (behind a part with no DC statement, page 07) has no voltage, and a relation over it is not evaluated.
+3. **`voltage(.a, .b)` is the range the DC analysis gives** for the voltage of `.a`'s net against `.b`'s. A net the analysis cannot reach (behind a part with no DC statement, page 07) has no voltage, and a relation over it is not evaluated. Across two boards it is given when a system's joins link the two nets, each join counting as a wire with no resistance.
 4. **`parts_on(.a, T)` finds the parts with a pin on `.a`'s net** whose type is `T` or provides `T`, and gives them as `T`.
-5. **`ends(.x)` finds every other instance of `.x`'s interface joined to `.x`,** on its board and through a system's joins to other boards (page 06). It is how an `own` value (page 05) is read from each end.
-6. **`chain_start(T)` and `upstream(T)` ask about the chain this part is in** (page 05). Either is an error in a part with no DC statement. A part in no chain, or a chain that starts on no instance of `T`, gives a `chain_start` that is not given and an empty `upstream`.
-7. **`board(T)` reads the board this instance is on.** It finds the board's member whose type is or provides `T` (page 06: the process and the environment are found by type). A board with none gives a value that is not given. It is the one way a definition reads past its own block; it reads, and joins nothing.
+5. **`ends(.x)` finds every other instance of `.x`'s interface joined to `.x`,** on its board and through a system's joins to other boards (page 06). It is how an `own` value (page 05) is read from each end. An instance that its own owner joins whole to another (a port that forwards the bus, a board's hub `.bus: I2c`) is not an end; the instances behind it are. An interface of a connector part is an end.
+6. **`chain_start(T)` and `upstream(T)` ask about the chain this part is in** (page 05). Either is an error in a part with no DC statement; in a generic with none, it is reported at each provider that has none. `chain_start(T)` looks first at the owners of the chain's first pin, then at the instances of `T` on that pin's net, nearest in the tree first. A part in no chain, or a chain that starts on no instance of `T`, gives a `chain_start` that is not given and an empty `upstream`.
+7. **`board(T)` reads the board this instance is on.** It finds the board's member whose type is or provides `T` (page 06: the process and the environment are found by type). A board with none gives a value that is not given, and what reads it is not evaluated (page 09); std reports such a board once, as a note, by a check of `Board`, which every board provides (page 06). A board with two members it finds is an error. It is the one way a definition reads past its own block; it reads, and joins nothing.
 8. **`used(.o)` is `true` when the offer is used** (page 07b).
 
 ### 4.4 A line's pin

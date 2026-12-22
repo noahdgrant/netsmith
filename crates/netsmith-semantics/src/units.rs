@@ -439,17 +439,18 @@ pub fn div(a: QTy, b: QTy) -> QTy {
 pub fn add(a: QTy, b: QTy, sub: bool) -> Result<QTy, Refusal> {
     let (a, b) = (normal(a), normal(b));
     if a.dim != b.dim {
+        // Named by their quantities, for constants and members alike (owner, 2026-12-22).
         let message = if sub {
             format!(
-                "cannot subtract {} from {}",
-                display::unit_words(b),
-                display::unit_words(a)
+                "{} cannot be subtracted from {}",
+                display::ty_words(b),
+                display::ty_words(a)
             )
         } else {
             format!(
-                "cannot add {} and {}",
-                display::unit_words(a),
-                display::unit_words(b)
+                "{} and {} cannot be added",
+                display::ty_words(a),
+                display::ty_words(b)
             )
         };
         return Err(Refusal::new(RULE_ADD_DIMENSIONS, message));

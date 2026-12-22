@@ -7,8 +7,8 @@
 //! - pin tables: a row naming what is not a pin, a pin with two rows in one table, a table
 //!   with no package beside another, a pin whose datasheet name, `may_float`/`must_join` or
 //!   absolute limits differ between packages, a table outside a part, tables that name
-//!   packages with no `.package` column, an order code whose package has no table, a pin with
-//!   no row and no alias that is joined;
+//!   packages with no `.package` column or, with no order codes, no stated package, an order
+//!   code or a stated package with no table, a pin with no row and no alias that is joined;
 //! - DC statements: one outside a part or a generic, an element that does not exist, an
 //!   operand the element does not have, an operand it needs left out, an
 //!   operand that is not a path, a value operand that is not a member, an operand of the
@@ -332,7 +332,7 @@ fn tables_that_name_packages_need_order_codes_that_give_it() {
 }
 ",
         "07-package-unset",
-        "the pin tables of P name packages, so its order codes give `.package`: add it as a column",
+        "the pin tables of P name packages, and it has no order codes: state its package (`.package &= \"SOT-23\"`)",
     );
     one_of(
         "part P {
@@ -351,6 +351,35 @@ fn tables_that_name_packages_need_order_codes_that_give_it() {
         \"P-1\" \"SOT-23\" source \"the datasheet\"
         \"P-2\" \"SOT-89\" source \"the datasheet\"
     }
+    pins \"SOT-23\" {
+        .a passive \"A\" \"1\"
+    }
+}
+",
+        "07-package-no-table",
+        "\"SOT-89\" has no pin table in P",
+    );
+}
+
+/// A part with no order codes states its package itself, naming one of its tables'
+/// (owner, 2026-12-22).
+#[test]
+fn a_part_with_no_order_codes_states_its_package() {
+    none(
+        "part P {
+    .package &= \"QFN-32\"
+    pins \"SOT-23\" {
+        .a passive \"A\" \"1\"
+    }
+    pins \"QFN-32\" {
+        .a passive \"A\" \"5\"
+    }
+}
+",
+    );
+    one_of(
+        "part P {
+    .package &= \"SOT-89\"
     pins \"SOT-23\" {
         .a passive \"A\" \"1\"
     }

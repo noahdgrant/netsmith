@@ -1260,6 +1260,13 @@ mod tests {
             .filter(|s| matches!(s.stmt, Stmt::Check(_)))
             .collect();
         assert_eq!(part_checks.len(), 5);
+        // `Board`'s check runs once, at the board itself (06 4.6.5).
+        let board_checks: Vec<String> = stmts
+            .iter()
+            .filter(|s| name(s.def) == "Board" && matches!(s.stmt, Stmt::Check(_)))
+            .map(at)
+            .collect();
+        assert_eq!(board_checks, vec!["."]);
         let Stmt::Check(i) = part_checks[0].stmt else {
             unreachable!()
         };
@@ -1326,6 +1333,7 @@ mod tests {
             .iter()
             .find(|s| s.env.blocks.len() == 2 && name(s.def) == "BuckSupply")
             .unwrap();
+        // The first is `.input: Rail { .voltage &= 12V +/- 10%; ... }`.
         assert_eq!(cx.board.inst(block.env.scope()).path.dotted(), ".input");
     }
 

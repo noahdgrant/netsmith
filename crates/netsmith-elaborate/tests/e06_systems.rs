@@ -339,3 +339,30 @@ fn board_reads_the_askers_own_board() {
     assert!(temp(".carrier.slot").contains(".carrier.env.temperature"), "{}", temp(".carrier.slot"));
     assert!(temp(".card.j1").contains("absent"), "{}", temp(".card.j1"));
 }
+
+/// Each board of a system provides std's `Board` (06 4.6.5): its check runs once per board,
+/// at the board's own instance, and reads that board's environment.
+#[test]
+fn each_board_of_a_system_runs_boards_checks_once() {
+    let (checked, done) = board_with(LOAD, "S", &Choices::none());
+    let p = &checked.program;
+    let found: Vec<(String, String, String)> = done
+        .board
+        .checks
+        .iter()
+        .filter(|c| p.def(c.def).name == "Board")
+        .map(|c| {
+            (
+                done.board.inst(c.inst).path.dotted(),
+                messages::self_path(p, &done.board, c.inst),
+                print::expr(p, &done.board, &c.cond),
+            )
+        })
+        .collect();
+    let paths: Vec<(&str, &str)> = found
+        .iter()
+        .map(|(a, b, _)| (a.as_str(), b.as_str()))
+        .collect();
+    assert_eq!(paths, [(".carrier", "S.carrier"), (".card", "S.card")]);
+    assert_ne!(found[0].2, found[1].2, "{found:?}");
+}

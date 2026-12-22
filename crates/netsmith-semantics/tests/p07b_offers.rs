@@ -28,6 +28,7 @@ const RULES: &[&str] = &[
     "07b-line-place",
     "07b-offer-type",
     "07b-no-connect-line",
+    "07b-offer-outside-part",
 ];
 
 /// The diagnostics of this package's rules: message and rule.
@@ -112,6 +113,18 @@ const OFFERS: &str = r#"
 /// The part with every offer, and a board whose body is `body`.
 fn board(body: &str) -> String {
     format!("{}\nboard B {{\n    .u: Zmcu\n    {body}\n}}\n", mcu(OFFERS))
+}
+
+/// Only a part offers pins (owner, 2026-12-22; 07b's row is to come).
+#[test]
+fn an_offer_in_a_module() {
+    let src = format!(
+        "{BUSES}\nmodule M {{\n    offer .uart0: Uart {{ .role &= UartRole::Dte }} on App\n}}\n"
+    );
+    assert_eq!(
+        one(&src),
+        ("only a part offers pins".to_string(), "07b-offer-outside-part")
+    );
 }
 
 #[test]
@@ -273,6 +286,21 @@ fn a_declaration_that_takes_a_fixed_offer() {
     );
 }
 
+/// A member that takes an offer, joined to a pin of its own part, is a line joined so
+/// (owner, 2026-12-22).
+#[test]
+fn a_declaration_that_takes_an_offer_joined_to_its_part_s_pin() {
+    assert_eq!(
+        one(&board(".status: .u.gpio\n    .status ~ .u.pa0")),
+        (
+            "a line is put on a pin by narrowing its `.pin`: `.status.pin &= .u.pa0`".to_string(),
+            "07b-line-joined"
+        )
+    );
+    // Joined to another part's pin, it is a wire.
+    none(&board(".status: .u.gpio\n    .v: Zmcu\n    .status ~ .v.pa0"));
+}
+
 #[test]
 fn a_declaration_that_takes_an_offer_narrows_its_pin() {
     // `.status` takes one instance of `.u.gpio`, so its `.pin` is a pin of Zmcu (07b 2).
@@ -347,8 +375,30 @@ fn offers_used_as_the_spec_writes_them() {
     .status: .u.gpio
     .dbg: .u.serial
     .battery: .u.adc
-    .status ~ .u.pa0"#,
+    .status.pin &= .u.p00"#,
     ));
+}
+
+/// A literal index on the left narrows one element of a group offer (the owner,
+/// 2026-12-22); its pin is still held to the offer's.
+#[test]
+fn one_element_of_a_group_offer_is_narrowed() {
+    let checked = fragment(&board(".u.serial[0].tx.pin &= .u.p01\n    .u.serial[1].tx.pin &= .u.p02"));
+    let rules: Vec<&str> = checked
+        .diagnostics
+        .iter()
+        .map(|d| d.rule)
+        .filter(|r| *r != "07-package-unset")
+        .collect();
+    assert!(rules.is_empty(), "{}", checked.render());
+    assert_eq!(
+        one(&board(".u.serial[0].tx.pin &= .u.pa0")),
+        (
+            "`.u.pa0` does not offer serial[0].tx; it is offered on `.u.p00`, `.u.p01`, `.u.p02` and `.u.p03`"
+                .to_string(),
+            "07b-not-offered"
+        )
+    );
 }
 
 #[test]

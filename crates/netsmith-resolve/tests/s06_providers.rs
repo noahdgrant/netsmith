@@ -155,6 +155,40 @@ fn the_locked_provider_is_tried_first() {
 }
 
 #[test]
+fn providers_rank_by_the_lock_then_the_preferred_list_then_the_program() {
+    // The owner's decision of 2026-12-22 (13 4.4.3): the preferred list names GaugeB's row, so
+    // it is tried before GaugeA, which the program lists first; the lock still comes first.
+    let src = gauge("");
+    let checked = with(&src);
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let unit = def(&checked, "fx::t", "T");
+    let base = project(&checked);
+    let prefs = netsmith_resolve::Preferences {
+        preferred: vec![(None, "GAUGE-B".to_string())],
+        ..base.prefs.clone()
+    };
+    let preferring = Project {
+        prefs: prefs.clone(),
+        ..base.clone()
+    };
+    let done = resolve(&preferring, unit);
+    assert_eq!(mine(&done, RULES), vec![]);
+    assert_eq!(mpns(&done), ["GAUGE-B"]);
+    let lock = BoardLock {
+        providers: BTreeMap::from([("g".to_string(), "fx::t::GaugeA".to_string())]),
+        ..BoardLock::default()
+    };
+    let locked = Project {
+        lock: Some(&lock),
+        prefs,
+        ..base
+    };
+    let done = resolve(&locked, unit);
+    assert_eq!(mine(&done, RULES), vec![]);
+    assert_eq!(mpns(&done), ["GAUGE-A"]);
+}
+
+#[test]
 fn a_locked_provider_that_no_longer_works_is_searched_again_with_a_note() {
     let lock = BoardLock {
         providers: BTreeMap::from([("g".to_string(), "fx::t::GaugeA".to_string())]),

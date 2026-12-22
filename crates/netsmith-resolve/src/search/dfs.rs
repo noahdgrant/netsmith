@@ -34,6 +34,8 @@
 //! - **Every trial** is counted (`Work::trials`, and `job::spend_try`) after a
 //!   `job::checkpoint`; once `job::spent()`, or once a group has done [`SEARCH_BUDGET`]
 //!   work units, the search stops, with a note.
+//! - **DC** is read through [`SearchDc`]: where a source's `on:` may be either, the hull of
+//!   it on and off, so a row is held to both states (the owner's decision of 2026-12-22).
 //! - **Curve and empty cells.** A row's curve is put in place of its cell's atom (and an empty
 //!   cell of an `optional` member is not given), in the graph the rest of the search and the
 //!   leaf read ([`Found::patch`]).
@@ -54,14 +56,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use netsmith_elaborate::model::{Board, CountId, IPiece, OrderId, OrderRowsRef, SlotId};
 use netsmith_semantics::Severity;
 use netsmith_semantics::diag::Diagnostic;
-use netsmith_semantics::ir::{BinOp, MathFn, RelOp, Ty, Value};
+use netsmith_semantics::ir::{BinOp, MathFn, RelOp, Value};
 use netsmith_semantics::source::At;
 
 use super::coupling::{Group, Groups, Var};
 use super::domains::{Domains, OrderDomain, Why};
 use super::nearest::{self, NEAREST, Refusal};
+use crate::dc::cases::SearchDc;
 use crate::dc::netlist::Netlist;
-use crate::dc::range::Ranges;
 use crate::eval::exact::number;
 use crate::eval::expr::{Ctx, children, truth_of};
 use crate::eval::judge_rel::{self, initial_box};
@@ -71,6 +73,7 @@ use crate::model::{
     Pick, Truth, Val, Verdict,
 };
 use crate::{Cx, WarningLevel, Work};
+use netsmith_elaborate::model::system::System;
 
 /// A pick with a value column that nothing reads (04 4.5.4): a note.
 pub const UNLIMITED: &str = "04-unlimited";
@@ -115,13 +118,14 @@ impl Found {
 pub(crate) fn search(
     cx: &mut Cx<'_>,
     board: &Board,
+    system: Option<&System>,
     graph: &Graph,
     domains: &Domains,
     netlist: &Netlist,
     groups: &Groups,
 ) -> Found {
     let mut sub = initial_box(graph);
-    let mut ranges = Ranges::new(board, graph, netlist);
+    let mut ranges = SearchDc::new(cx.program(), board, system, graph, netlist, &sub);
     // The static constraints, judged once (design 4.4.1); checks are the judge's.
     for &i in &groups.statics {
         let c = &graph.constraints[i];
@@ -171,6 +175,7 @@ pub(crate) fn search(
             let mut s = Search {
                 cx: &mut *cx,
                 board,
+                system,
                 domains,
                 netlist,
                 groups,
@@ -229,6 +234,7 @@ fn warning(board: &Board, c: &Constraint) -> bool {
 struct Search<'s, 'p> {
     cx: &'s mut Cx<'p>,
     board: &'s Board,
+    system: Option<&'s System>,
     domains: &'s Domains,
     netlist: &'s Netlist,
     groups: &'s Groups,
@@ -306,7 +312,14 @@ impl<'s, 'p> Search<'s, 'p> {
             .collect();
         self.vars = self.group.vars.clone();
         self.index();
-        let mut ranges = Ranges::new(self.board, graph, self.netlist);
+        let mut ranges = SearchDc::new(
+            self.cx.program(),
+            self.board,
+            self.system,
+            graph,
+            self.netlist,
+            sub,
+        );
         let mut starved = Vec::new();
         for o in &orders {
             let p = self.position(Var::Order(*o));
@@ -410,7 +423,7 @@ impl<'s, 'p> Search<'s, 'p> {
                 for (a, dom) in d.doms(row) {
                     saved.push((a, std::mem::replace(&mut sub.doms[a.index()], dom)));
                 }
-                patches = row_patches(self.board, d, row, self.atom_node, &self.groups.read);
+                patches = row_patches(self.board, d, row, self.atom_node, Some(&self.groups.read));
             }
             Var::Count(a) => {
                 let dom = Dom::Range(Iv::point(value as f64));
@@ -446,7 +459,7 @@ impl<'s, 'p> Search<'s, 'p> {
         &mut self,
         depth: usize,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &mut AtomBox,
     ) -> Result<(), BTreeSet<usize>> {
         if depth == self.vars.len() {
@@ -492,7 +505,7 @@ impl<'s, 'p> Search<'s, 'p> {
         depth: usize,
         value: usize,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &mut AtomBox,
     ) -> Result<(), BTreeSet<usize>> {
         if let Err((mut c, ci, v)) = self.consistent(depth, graph, ranges, sub) {
@@ -511,7 +524,7 @@ impl<'s, 'p> Search<'s, 'p> {
         &mut self,
         p: usize,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &AtomBox,
     ) -> Result<(), Conflict> {
         for ci in self.by_var[p].clone() {
@@ -553,7 +566,7 @@ impl<'s, 'p> Search<'s, 'p> {
         ci: usize,
         violation: f64,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &AtomBox,
     ) {
         let row = self.domains.of(o).rows[r].at.clone();
@@ -591,7 +604,7 @@ impl<'s, 'p> Search<'s, 'p> {
         &mut self,
         ci: usize,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &AtomBox,
     ) -> Option<f64> {
         let c = graph.constraints[ci].clone();
@@ -645,7 +658,7 @@ impl<'s, 'p> Search<'s, 'p> {
         &mut self,
         ci: usize,
         graph: &Graph,
-        ranges: &mut Ranges<'_>,
+        ranges: &mut SearchDc<'_>,
         sub: &AtomBox,
     ) -> (Vec<AtomId>, Vec<NodeId>) {
         if let Some(s) = self.stated.get(&ci) {
@@ -696,7 +709,6 @@ impl<'s, 'p> Search<'s, 'p> {
 
     /// Keeps the group's values: its picks and counts, its atoms and patches.
     fn keep(&mut self, found: &mut Found, sub: &mut AtomBox) {
-        let groups_read = &self.groups.read;
         for p in 0..self.vars.len() {
             let value = self.value[p];
             match self.vars[p] {
@@ -706,13 +718,11 @@ impl<'s, 'p> Search<'s, 'p> {
                     for (a, dom) in d.doms(row) {
                         sub.doms[a.index()] = dom;
                     }
-                    found.patches.extend(row_patches(
-                        self.board,
-                        d,
-                        row,
-                        self.atom_node,
-                        groups_read,
-                    ));
+                    // Every cell the row leaves empty or holds as a curve, a text or a
+                    // variant, read by the search or not: the judge and the print read them.
+                    found
+                        .patches
+                        .extend(row_patches(self.board, d, row, self.atom_node, None));
                     found.picks.push(d.pick(row));
                 }
                 Var::Count(a) => {
@@ -778,7 +788,14 @@ impl<'s, 'p> Search<'s, 'p> {
                 }
             }
             if let Some(ci) = self.last_fail {
-                let mut ranges = Ranges::new(self.board, graph, self.netlist);
+                let mut ranges = SearchDc::new(
+                    self.cx.program(),
+                    self.board,
+                    self.system,
+                    graph,
+                    self.netlist,
+                    sub,
+                );
                 let c = &graph.constraints[ci];
                 if let (_, Some(d)) =
                     judge_rel::report(self.cx, self.board, graph, c, sub, &mut ranges)
@@ -882,19 +899,20 @@ impl<'s, 'p> Search<'s, 'p> {
 }
 
 /// What makes a row's curve, text, variant and empty cells known to the graph: the node of
-/// each such cell's atom, and its value (the cell, or not given).
+/// each such cell's atom, and its value (the cell, or not given: an empty cell of an
+/// `optional` member with no default, 08 4.1.5). With `read`, only the atoms it holds.
 fn row_patches(
     board: &Board,
     d: &OrderDomain,
     row: &crate::model::Row,
     atom_node: &HashMap<AtomId, NodeId>,
-    read: &BTreeSet<AtomId>,
+    read: Option<&BTreeSet<AtomId>>,
 ) -> Vec<(NodeId, Node)> {
     let order = &board.orders[d.order.index()];
     let mut out = Vec::new();
     for (j, atom) in d.atoms.iter().enumerate() {
         let Some(a) = atom else { continue };
-        if !read.contains(a) {
+        if read.is_some_and(|read| !read.contains(a)) {
             continue;
         }
         let Some(&n) = atom_node.get(a) else { continue };
@@ -909,7 +927,7 @@ fn row_patches(
                     .columns
                     .iter()
                     .find_map(|c| c.get(j).copied().flatten());
-                if slot.is_some_and(|s| matches!(board.slot(s).ty, Ty::Optional(_))) {
+                if slot.is_some_and(|s| board.slot(s).optional) {
                     out.push((n, Node::Absent));
                 }
             }
@@ -946,12 +964,8 @@ fn constraint_words(cx: &Cx<'_>, board: &Board, graph: &Graph, c: &Constraint) -
         }
         ConstraintOf::Relation(rel) | ConstraintOf::Agreement { rel: Some(rel), .. } => {
             let r = &board.relations[rel.index()];
-            format!(
-                "{} {} {} does not hold",
-                messages::expr(program, board, &r.left),
-                op_word(r.op),
-                messages::expr(program, board, &r.right)
-            )
+            let (left, right) = messages::sides(program, board, &r.left, &r.right);
+            format!("{left} {} {right} does not hold", op_word(r.op))
         }
         ConstraintOf::Requirement(req) => format!(
             "{} is outside what the board states",
@@ -987,12 +1001,8 @@ fn constraint_name(cx: &Cx<'_>, board: &Board, graph: &Graph, c: &Constraint) ->
         }
         ConstraintOf::Relation(rel) | ConstraintOf::Agreement { rel: Some(rel), .. } => {
             let r = &board.relations[rel.index()];
-            format!(
-                "`{} {} {}`",
-                messages::expr(program, board, &r.left),
-                op_word(r.op),
-                messages::expr(program, board, &r.right)
-            )
+            let (left, right) = messages::sides(program, board, &r.left, &r.right);
+            format!("`{left} {} {right}`", op_word(r.op))
         }
         ConstraintOf::Requirement(req) => format!(
             "what the board states of `{}`",
@@ -1033,7 +1043,7 @@ fn at_most(x: f64, y: f64) -> bool {
 /// The sound refusal of one constraint at the choices made (design 4.4.5).
 struct Refuter<'r, 'g, 'x> {
     graph: &'g Graph,
-    ranges: &'r mut Ranges<'x>,
+    ranges: &'r mut SearchDc<'x>,
     sub: &'r AtomBox,
     stated: &'r [AtomId],
     frozen: &'r HashMap<NodeId, Val>,
@@ -1153,12 +1163,43 @@ impl Refuter<'_, '_, '_> {
                 u = u.min(x.hi);
             }
         }
-        if l.is_finite() && u.is_finite() && !at_most(l, u) {
-            let scale = self.side(high, &self.sub.clone()).unwrap_or(Iv::point(u));
-            Some(nearest::above(l, u, scale))
-        } else {
-            None
+        let scale = self.side(high, &self.sub.clone()).unwrap_or(Iv::point(u));
+        let sides = l.is_finite() && u.is_finite() && !at_most(l, u);
+        // At each point (04 4.3.1): the difference must break it for every completion too,
+        // or an atom read on both sides would refuse a row the relation keeps.
+        match self.difference(low, high) {
+            None if sides => Some(nearest::above(l, u, scale)),
+            None => None,
+            Some(d) if d > 0.0 => Some(if sides {
+                nearest::above(l, u, scale)
+            } else {
+                nearest::above(d, 0.0, scale)
+            }),
+            Some(_) => None,
         }
+    }
+
+    /// How far `low - high` is surely above zero for every completion, at the point of the
+    /// stated ranges that raises it most: from the graph's difference node of the pair, in
+    /// either order. `None` where the graph has none.
+    fn difference(&mut self, low: NodeId, high: NodeId) -> Option<f64> {
+        if let Some(&d) = self.graph.differences.get(&(low, high)) {
+            let mut most = f64::NEG_INFINITY;
+            for p in self.points(d, true) {
+                if let Some(x) = self.side(d, &p) {
+                    most = most.max(x.lo);
+                }
+            }
+            return Some(most);
+        }
+        let &d = self.graph.differences.get(&(high, low))?;
+        let mut least = f64::INFINITY;
+        for p in self.points(d, false) {
+            if let Some(x) = self.side(d, &p) {
+                least = least.min(x.hi);
+            }
+        }
+        Some(-least)
     }
 
     /// A check's condition, which must be true.

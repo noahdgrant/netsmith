@@ -6,7 +6,11 @@
 //!   a default in force and is intersected with the class's narrowings; one of a value an
 //!   equation works out is a range of its own the case's netlist reads.
 //! - **Sources.** A `source` whose `on:` the case makes false holds nothing: its pins carry
-//!   nothing. An `on:` left either is taken as on.
+//!   nothing. An `on:` that may be either is two states (the owner's decision of
+//!   2026-12-22), in the base state, in each case that leaves it either, and in the value
+//!   search: [`either_off`] is the off state's analysis, and [`BothStates`] (or
+//!   [`SearchDc`], for the search) answers the hull of the two, so values and checks are
+//!   judged over both, and a case's operating point is the hull of its two.
 //! - **Regulators.** A regulator is fed when a source that is on reaches its input through
 //!   conducting elements, its own reverse path left out (resistors, switches and links either
 //!   way, a diode from its anode, a fed regulator from its input to its output). A regulator
@@ -80,6 +84,16 @@ pub fn case_point(
     let mut dc = ranges.result(&sub);
     dc.off_nets = off_nets;
     add(&mut work, ranges.work());
+    // A source whose `on:` the case leaves either is on and off: the hull of the two (the
+    // owner's decision of 2026-12-22). The nets off are those off with it on.
+    if let Some((mut off, w)) =
+        either_off(program, board, system, graph, netlist, atoms, Some(case))
+    {
+        add(&mut work, w);
+        let off_dc = off.result();
+        add(&mut work, off.work());
+        dc = hull_result(dc, &off_dc);
+    }
     (dc, ranges.take_notes(), work)
 }
 
@@ -154,6 +168,75 @@ pub(crate) fn analysis<'a>(
     BTreeSet<netsmith_elaborate::model::NetId>,
     Work,
 ) {
+    analysis_with(
+        program,
+        board,
+        system,
+        graph,
+        netlist,
+        atoms,
+        Some(case),
+        false,
+    )
+}
+
+/// The analysis of case `case` (none: the base state) with every source whose `on:` may be
+/// either there off, over the picks' box `atoms`: the off state of a two-state `on:` (the
+/// owner's decision of 2026-12-22), with what building it counted. `None` when no source's
+/// `on:` may be either there.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn either_off<'a>(
+    program: &Program,
+    board: &Board,
+    system: Option<&System>,
+    graph: &'a Graph,
+    netlist: &Netlist,
+    atoms: &AtomBox,
+    case: Option<CaseId>,
+) -> Option<(CaseAnalysis<'a>, Work)> {
+    let mut work = Work::default();
+    either_atoms(board, netlist, graph, atoms, case, &mut work)?;
+    let (analysis, _, w) = analysis_with(program, board, system, graph, netlist, atoms, case, true);
+    add(&mut work, w);
+    Some((analysis, work))
+}
+
+/// The box and the narrowings of case `case` over `atoms` (none: the base state's, with the
+/// graph's own domains past the end of `atoms`).
+fn case_box(
+    board: &Board,
+    graph: &Graph,
+    atoms: &AtomBox,
+    case: Option<CaseId>,
+) -> (AtomBox, BTreeMap<QId, Dom>) {
+    let mut sub = atoms.clone();
+    let have = sub.doms.len();
+    sub.doms
+        .extend(graph.atoms.iter().skip(have).map(|a| a.dom.clone()));
+    let narrowed = match case {
+        Some(case) => narrow(board, graph, case, &mut sub),
+        None => BTreeMap::new(),
+    };
+    (sub, narrowed)
+}
+
+/// [`analysis`] of case `case` (none: the base state), with every source whose `on:` may be
+/// either off when `either_off`.
+#[allow(clippy::too_many_arguments)]
+fn analysis_with<'a>(
+    program: &Program,
+    board: &Board,
+    system: Option<&System>,
+    graph: &'a Graph,
+    netlist: &Netlist,
+    atoms: &AtomBox,
+    case: Option<CaseId>,
+    either_off: bool,
+) -> (
+    CaseAnalysis<'a>,
+    BTreeSet<netsmith_elaborate::model::NetId>,
+    Work,
+) {
     let mut work = Work::default();
     let mut sub = atoms.clone();
     // A box shorter than the graph's atoms takes their own domains for the rest.
@@ -161,7 +244,13 @@ pub(crate) fn analysis<'a>(
     sub.doms
         .extend(graph.atoms.iter().skip(have).map(|a| a.dom.clone()));
     let before = sub.clone();
-    let narrowed = narrow(board, graph, case, &mut sub);
+    let narrowed = match case {
+        Some(case) => narrow(board, graph, case, &mut sub),
+        None => BTreeMap::new(),
+    };
+    let either = |p, sub: &AtomBox, work: &mut Work| {
+        may_be_either(board, netlist, graph, p, sub, &narrowed, work)
+    };
     let replaced: BTreeSet<usize> = (0..graph.atoms.len())
         .filter(|&i| sub.doms[i] != before.doms[i])
         .collect();
@@ -171,7 +260,9 @@ pub(crate) fn analysis<'a>(
     for held in &netlist.held {
         if let (HeldBy::Source(dc), Some(p)) = (held.by, held.on) {
             on_params.insert(p);
-            if !is_on(netlist, graph, p, &sub, &narrowed, &mut work) {
+            if !is_on(netlist, graph, p, &sub, &narrowed, &mut work)
+                || (either_off && either(p, &sub, &mut work))
+            {
                 off.insert(dc);
             }
         }
@@ -361,6 +452,251 @@ fn const_dom(e: &IExpr) -> Option<Dom> {
         IExpr::Const(Value::Variant(_, v)) => Some(Dom::States(BTreeSet::from([v.0]))),
         IExpr::Const(Value::Variants(_, vs)) => Some(Dom::States(vs.iter().map(|v| v.0).collect())),
         _ => None,
+    }
+}
+
+/// Whether the `on:` parameter `p` may be true and false over `sub`, with a case's
+/// narrowings `narrowed`: a `Bool` left either, a two-state atom (the owner's decision of
+/// 2026-12-22).
+fn may_be_either(
+    board: &Board,
+    netlist: &Netlist,
+    graph: &Graph,
+    p: ParamIx,
+    sub: &AtomBox,
+    narrowed: &BTreeMap<QId, Dom>,
+    work: &mut Work,
+) -> bool {
+    if let Some(d) = netlist.params[p].q.and_then(|q| narrowed.get(&q)) {
+        return match d {
+            Dom::States(s) => s.contains(&0) && s.contains(&1),
+            Dom::Range(iv) => iv.lo < 0.5 && iv.hi >= 0.5,
+        };
+    }
+    match netlist.params[p].param {
+        Param::Const(_) => false,
+        // A `Bool` nothing states is either value (03 4.3).
+        Param::Unknown => netlist.params[p]
+            .slot
+            .is_some_and(|s| matches!(board.slot(s).ty, netsmith_semantics::ir::Ty::Bool)),
+        Param::Atom(a) => match sub.doms.get(a.index()) {
+            Some(Dom::States(s)) => s.contains(&0) && s.contains(&1),
+            Some(Dom::Range(iv)) => iv.lo < 0.5 && iv.hi >= 0.5,
+            None => false,
+        },
+        Param::Derived(q) => {
+            let node = graph.quantities[q.index()].value;
+            let v = crate::eval::expr::eval(graph, node, sub, &mut NoDc, work);
+            matches!(crate::eval::expr::truth_of(&v), Some(Truth::Either))
+        }
+    }
+}
+
+/// The DC analysis of a board with a source whose `on:` may be either (the owner's decision
+/// of 2026-12-22): over a box, the hull of the on state's value and the off state's; at a
+/// point, the on state's when the point sets every such `on:` true, else no value (a point
+/// with a source off says nothing of the inner bound).
+pub(crate) struct BothStates<'r, 'a> {
+    pub on: &'r mut dyn crate::model::DcOracle,
+    pub off: &'r mut CaseAnalysis<'a>,
+    /// The atoms of the `on:`s that may be either.
+    pub either: &'r [AtomId],
+}
+
+impl crate::model::DcOracle for BothStates<'_, '_> {
+    fn bounds(&mut self, q: DcQ, sub: &AtomBox) -> crate::model::Bounds {
+        // A box that sets every such `on:` true is the on state's alone; one that sets one
+        // false is the off state's.
+        let state = |v: u32| {
+            self.either.iter().all(|a| {
+                matches!(sub.doms.get(a.index()), Some(Dom::States(s)) if s.len() == 1 && s.contains(&v))
+            })
+        };
+        if !self.either.is_empty() && state(1) {
+            return self.on.bounds(q, sub);
+        }
+        let any_off = self.either.iter().any(|a| {
+            matches!(sub.doms.get(a.index()), Some(Dom::States(s)) if s.len() == 1 && s.contains(&0))
+        });
+        let off = self.off.bounds(q, sub);
+        if any_off {
+            return off;
+        }
+        hull_bounds(self.on.bounds(q, sub), off)
+    }
+
+    fn at(&mut self, q: DcQ, point: &crate::model::AtomPoint) -> f64 {
+        let on = self
+            .either
+            .iter()
+            .all(|a| point.values.get(a.index()).is_some_and(|&v| v >= 0.5));
+        if on { self.on.at(q, point) } else { f64::NAN }
+    }
+
+    fn depends(&mut self, q: DcQ) -> Option<Vec<AtomId>> {
+        let mut deps: BTreeSet<AtomId> = self.on.depends(q)?.into_iter().collect();
+        deps.extend(self.off.depends(q)?);
+        deps.extend(self.either.iter().copied());
+        Some(deps.into_iter().collect())
+    }
+
+    fn spent(&self) -> u64 {
+        self.on.spent()
+    }
+}
+
+/// The hull of two bounds: every value either takes, and every value either reaches.
+pub(crate) fn hull_bounds(
+    a: crate::model::Bounds,
+    b: crate::model::Bounds,
+) -> crate::model::Bounds {
+    crate::model::Bounds {
+        outer: a.outer.hull(b.outer),
+        inner: match (a.inner, b.inner) {
+            (Some(x), Some(y)) => Some(x.hull(y)),
+            (x, y) => x.or(y),
+        },
+    }
+}
+
+/// The atoms of the sources' `on:`s that may be either over `atoms` in case `case` (none:
+/// the base state); `None` when no source's `on:` may be either there.
+pub(crate) fn either_atoms(
+    board: &Board,
+    netlist: &Netlist,
+    graph: &Graph,
+    atoms: &AtomBox,
+    case: Option<CaseId>,
+    work: &mut Work,
+) -> Option<Vec<AtomId>> {
+    let (sub, narrowed) = case_box(board, graph, atoms, case);
+    let mut any = false;
+    let mut out = Vec::new();
+    for held in &netlist.held {
+        if let (HeldBy::Source(_), Some(p)) = (held.by, held.on)
+            && may_be_either(board, netlist, graph, p, &sub, &narrowed, work)
+        {
+            any = true;
+            if let Param::Atom(a) = netlist.params[p].param {
+                out.push(a);
+            }
+        }
+    }
+    any.then_some(out)
+}
+
+/// The hull of two operating points, entry by entry: what either state gives. The nets off
+/// are `a`'s.
+pub(crate) fn hull_result(a: DcResult, b: &DcResult) -> DcResult {
+    let mut out = a;
+    for (k, v) in &mut out.voltages {
+        if let Some(w) = b.voltages.get(k) {
+            *v = hull_bounds(*v, *w);
+        }
+    }
+    for (k, v) in &mut out.pin_currents {
+        if let Some(w) = b.pin_currents.get(k) {
+            *v = hull_bounds(*v, *w);
+        }
+    }
+    out
+}
+
+/// The DC analysis the value search reads (the owner's decision of 2026-12-22): the base
+/// state's, and where a source's `on:` may be either, the hull of it on and off, as
+/// [`BothStates`] answers the judge.
+pub(crate) struct SearchDc<'a> {
+    pub on: Ranges<'a>,
+    off: Option<(CaseAnalysis<'a>, Vec<AtomId>)>,
+    /// What building the off state counted, not yet drained.
+    built: Work,
+}
+
+impl<'a> SearchDc<'a> {
+    /// The analysis of `board` over `graph`, with its off state when a source's `on:` may be
+    /// either over `atoms`.
+    pub(crate) fn new(
+        program: &Program,
+        board: &'a Board,
+        system: Option<&System>,
+        graph: &'a Graph,
+        netlist: &'a Netlist,
+        atoms: &AtomBox,
+    ) -> SearchDc<'a> {
+        let mut built = Work::default();
+        let either = either_atoms(board, netlist, graph, atoms, None, &mut built);
+        let off = either.and_then(|either| {
+            let (analysis, w) = either_off(program, board, system, graph, netlist, atoms, None)?;
+            add(&mut built, w);
+            Some((analysis, either))
+        });
+        SearchDc {
+            on: Ranges::new(board, graph, netlist),
+            off,
+            built,
+        }
+    }
+
+    /// What the analysis has counted since the last drain.
+    pub(crate) fn work(&self) -> Work {
+        let mut w = self.on.work();
+        add(&mut w, self.built);
+        if let Some((off, _)) = &self.off {
+            add(&mut w, off.work());
+        }
+        w
+    }
+
+    /// Hands what was counted and found to the resolve: the off state's work, and the on
+    /// state's work and notes.
+    pub(crate) fn drain(&mut self, cx: &mut Cx<'_>) {
+        add(&mut cx.work, std::mem::take(&mut self.built));
+        if let Some((off, _)) = &mut self.off {
+            add(&mut cx.work, off.ranges.take_work());
+        }
+        self.on.drain(cx);
+    }
+
+    /// The oracle over both states, or the on state's alone.
+    fn oracle(&mut self) -> (&mut Ranges<'a>, Option<(&mut CaseAnalysis<'a>, &[AtomId])>) {
+        let off = self.off.as_mut().map(|(a, e)| (a, e.as_slice()));
+        (&mut self.on, off)
+    }
+}
+
+impl crate::model::DcOracle for SearchDc<'_> {
+    fn bounds(&mut self, q: DcQ, sub: &AtomBox) -> crate::model::Bounds {
+        match self.oracle() {
+            (on, Some((off, either))) => BothStates { on, off, either }.bounds(q, sub),
+            (on, None) => on.bounds(q, sub),
+        }
+    }
+
+    fn at(&mut self, q: DcQ, point: &crate::model::AtomPoint) -> f64 {
+        match self.oracle() {
+            (on, Some((off, either))) => BothStates { on, off, either }.at(q, point),
+            (on, None) => on.at(q, point),
+        }
+    }
+
+    fn depends(&mut self, q: DcQ) -> Option<Vec<AtomId>> {
+        match self.oracle() {
+            (on, Some((off, either))) => BothStates { on, off, either }.depends(q),
+            (on, None) => on.depends(q),
+        }
+    }
+
+    fn spent(&self) -> u64 {
+        let off = self.off.as_ref().map_or(0, |(a, _)| a.work().work);
+        self.on.spent() + off
+    }
+}
+
+impl CaseAnalysis<'_> {
+    /// The operating point of the analysis over its own box.
+    pub(crate) fn result(&mut self) -> DcResult {
+        let sub = self.sub.clone();
+        self.ranges.result(&sub)
     }
 }
 

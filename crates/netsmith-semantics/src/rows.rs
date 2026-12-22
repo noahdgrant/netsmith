@@ -6,8 +6,8 @@
 //!   `Dielectric::X7R`); `true` or `false`; or text with no quotes (`0402`).
 //! - **A cell is inside every narrowing the part states of its member** in its own body, with
 //!   a constant (`.max_power >= 0W`, `.x &= 1V..5V`), 08 4.1.3.
-//! - **An empty cell is allowed only for an `optional` member** (08 4.1.4), even when the part
-//!   gives the member a default: the row does not give the value, and the spec says no.
+//! - **An empty cell is allowed for an `optional` member, or one with a default** (08 4.1.4;
+//!   the owner, 2026-12-22): the default fills it. Any other empty cell is an error.
 //! - **A row states its source** (08 4.1.2), and **is one part,** known by its manufacturer and
 //!   `.mpn`, across every file of the catalog (08 4.1.1).
 //! - **Its offers are its supplier columns** (08 4.5.1): an empty cell is a supplier that does
@@ -78,6 +78,9 @@ struct Column {
     name: String,
     ty: Ty,
     optional: bool,
+    /// The part, or a generic it provides, gives it a default (`?=`), which fills an empty
+    /// cell (the owner, 2026-12-22).
+    default: bool,
     /// What the part states of it, with a constant.
     narrowing: Option<ConstRange>,
 }
@@ -107,14 +110,18 @@ impl<'a> Loader<'a> {
                     _ => None,
                 });
                 let optional = member.is_some_and(|(d, m)| program.member(d, m).optional);
-                let narrowing = match place.steps.as_slice() {
-                    [Step::Member(d, m)] if *d == decl.part => narrowing(&def.body, decl.part, *m),
-                    _ => None,
+                let (narrowing, default) = match place.steps.as_slice() {
+                    [Step::Member(d, m)] if *d == decl.part => (
+                        narrowing(&def.body, decl.part, *m),
+                        has_default(program, decl.part, *m),
+                    ),
+                    _ => (None, false),
                 };
                 Column {
                     name: catalog::column_name(program, place),
                     ty: place.ty.clone(),
                     optional,
+                    default,
                     narrowing,
                 }
             })
@@ -209,7 +216,7 @@ impl<'a> Loader<'a> {
                 Role::Column(c) => {
                     let column = &self.columns[c];
                     if text.is_empty() {
-                        if !column.optional {
+                        if !column.optional && !column.default {
                             errors.push(Diagnostic::error(
                                 EMPTY,
                                 cell_at(i),
@@ -518,6 +525,26 @@ fn inside(r: &ConstRange, n: &ConstRange) -> bool {
 /// What a part's body states of one of its members with a constant: `.x >= 0W`,
 /// `.x <= 5V`, `.x &= 1V..5V`, `0W <= .x`. The statements inside an `if`, a `match` or a
 /// `for` hold only on some boards, and are not read.
+/// Whether the part `part`, or a generic it has `member` from, gives `member` a default
+/// (`.bias_ratio ?= 1`) at the top of its body.
+fn has_default(program: &Program, part: DefId, member: MemberId) -> bool {
+    let defaults = |body: &[Stmt], d: DefId, m: MemberId| {
+        body.iter().any(|s| {
+            matches!(s, Stmt::Relation(r) if r.op == RelationOp::Default
+                && matches!(&r.left.kind, TExprKind::Place(p)
+                    if p.base == Base::Block
+                        && matches!(p.steps.as_slice(), [Step::Member(x, y)] if *x == d && *y == m)))
+        })
+    };
+    let def = program.def(part);
+    defaults(&def.body, part, member)
+        || def
+            .inherited
+            .iter()
+            .filter(|(_, own)| **own == member)
+            .any(|(&(g, m), _)| defaults(&program.def(g).body, g, m))
+}
+
 fn narrowing(body: &[Stmt], part: DefId, member: MemberId) -> Option<ConstRange> {
     let mut out: Option<ConstRange> = None;
     let is_member = |e: &TExpr| {

@@ -119,6 +119,8 @@ board Probe {
     .input ~ .u.vin
     .u.en ~ .u.vin.pos
     .u.sense ~ .u.vout.pos
+    .out: Rail                                // what the board is for: the 3.3 V output
+    .u.vout ~ .out
 }
 ```
 
@@ -127,11 +129,12 @@ board Probe {
 ### 4.1 Pin tables
 
 1. **A row declares the pin it names.** The pin is a plain pin of the part (`.en`) or a pin of one of its interfaces (`.vin.pos`). A row may not name a pin already declared with `: Pin`, nor an interface or a value.
-2. **A part has one table with no package, or one table per package.** A package appears in one header only. A table that names packages needs the part to have a `.package` (from `Part`, page 06), and the order codes give its value.
+2. **A part has one table with no package, or one table per package.** A package appears in one header only. A table that names packages needs the part's `.package` (page 12). The order codes give it as a column. A part with no order codes states it itself, naming one of its tables' packages: `.package &= "QFN-32"`.
 3. **A pin has one kind, one datasheet name, one `may_float` or `must_join`, and one set of absolute limits in every package.** Its pads and functions may differ between packages. A pin that a package lacks does not exist in that package.
 4. **An alias is a pin that has no row but is joined inside the part to a pin that has one** (`.vout.neg ~ .vin.neg`). It needs no pad. A pin with no row and no alias that is joined to anything is an error.
-5. **A pin must be joined by its kind, or by `must_join`, unless `may_float` says otherwise.** A board may say a pin is meant to stay open with `unused` (page 05). "Joined" means another part's pin, or a rail the board declares, is on its net.
-6. **Absolute limits are written only in the row.** A generic's pin states limits that every provider's row must meet or tighten (page 06).
+5. **A pin must be joined by its kind, or by `must_join`, unless `may_float` says otherwise.** A board may say a pin is meant to stay open with `unused` (page 05). "Joined" means a pin of another part, a line of an offer (page 07b), or a pin of a bundle the board declares is on its net. The part's own pins count only through such a net, which is how `Probe`'s `.u.en ~ .u.vin.pos` is joined.
+6. **Absolute limits are written only in the row.** A generic's pin states limits that every provider's row must meet or tighten (page 06). A provider's row that states no limit has the generic's.
+   A limit may be a range (`abs_max 5.5V..6V`, a datasheet that gives a minimum and a typical). It is judged at its strict end: the low end of an `abs_max`, the high end of an `abs_min`.
 7. **The pin's member type in a generic or an interface** is `Pin` with an optional kind, `.signal: Pin passive`, and its limits: the same facts as a row, without a name or pads.
 
 ### 4.2 The DC statement
@@ -141,12 +144,26 @@ board Probe {
    - **the terminals of a chain** (page 05): the first operand and the second (`from` and `to`, `anode` and `cathode`, `drain` and `source`, `input` and `output`) are the pins or rails a chain enters and leaves by;
    - **the model of the DC analysis;**
    - **the equations,** which the language writes once, for the element: a resistor's `.drop == .current * .resistance`, a diode's `.current >= 0A`, a linear regulator's `.input.current == -.output.current + .quiescent`, a switching regulator's power balance. The part does not write them again.
-3. **Operands are given by name, and each is a member of the part** of the quantity its place needs. Operands marked optional in the list of elements (a regulator's `quiescent`, a resistor's `drop`) may be left out.
+3. **Operands are given by name, and each is a member of the part** of the quantity its place needs. Those marked `?` may be left out:
+
+   | Element | Operands |
+   |---|---|
+   | `resistor` | `from`, `to`, `resistance`, `current?`, `drop?` |
+   | `diode` | `anode`, `cathode`, `forward_voltage`, `current?` |
+   | `nmos`, `pmos` | `gate`, `drain`, `source`, `threshold`, `on_resistance` |
+   | `linear_regulator` | `input`, `output`, `quiescent?`, `dropout?` |
+   | `switching_regulator` | `input`, `output`, `efficiency` |
+   | `load_switch` | `input`, `output`, `enable`, `on_resistance` |
+   | `source` | `rail`, `on?`, `rise?` |
+   | `open` | `a`, `b`, `capacitance?` |
+
+   The regulators and the load switch also take page 14's operands. A rail operand (`input: .vin`) is an interface with two pins, the first declared the positive one, so the element holds the voltage between them and names no member of `Rail`.
 4. **A part with no DC statement is a boundary:** a DC analysis cannot see through it, and a chain cannot pass through it.
 5. **A part's limits stay relations of its own,** written by std: `.drop * .current <= .max_power`.
 6. **`open` carries no current at DC** and gives a chain its two terminals. The analysis still gives the voltage across it: a capacitor's bias is `voltage(.a, .b)` (page 10).
-7. **A source or a regulator holds its output rail at that rail's `.voltage`,** as a voltage source. The DC analysis and the relations are one system, solved together, so `voltage(.pos, .neg)` of a rail and its `.voltage` are one value.
-8. **A pin that drives is low or high at DC,** by its kind: an `output`, `bidirectional` or `tri_state` pin is low or high, and an `open_drain` pin low or released. The analysis judges every state, so a pull-up's current is the range over them. A pin's kind is the language's, so this names no std member.
+7. **A source or a regulator holds its output rail at that rail's `.voltage`,** as a voltage source. The DC analysis and the relations are one system, solved together, so `voltage(.pos, .neg)` of a rail and its `.voltage` are one value. A rail a board states and nothing in the board holds (page 04's `Panel`) is held from outside the board.
+8. **A pin that drives is low or high at DC,** by its kind: an `output`, `bidirectional` or `tri_state` pin is low or high, and an `open_drain` pin low or released. The analysis judges every state, so a pull-up's current is the range over them. Low and high are the nets of the part's lowest and highest `power` pins, rail to rail; std's checks judge `vol` and `voh`. A pin's kind is the language's, so this names no std member.
+9. **An `input` pin whose `.current` nothing states draws none.**
 
 ### 4.3 Order codes
 
@@ -165,6 +182,7 @@ board Probe {
 |---|---|---|
 | A row for a pin already declared | `.en: Pin` and a row `.en ...` | `` `.en` is declared at line 4; a row declares its pin, so drop the declaration `` |
 | A package in two headers | `pins "SOT-23"` twice | `` "SOT-23" has two tables (lines 10 and 18) `` |
+| A package that no table names | `.package &= "SOT-89"` in a part `P` whose only table is `"SOT-23"` | `"SOT-89" has no pin table in P` |
 | A pin that differs between packages | `.en input` and `.en bidirectional` | `` `.en` is input in "DFN-8-EP" and bidirectional in "SOT-23-5"; a pin has one kind `` |
 | An unjoined pin that must be joined | `.u.en` joined to nothing | `` `.u.en` (EN, input) is joined to nothing; join it, or mark it unused `` |
 | A joined `no_connect` | `.u.nc ~ .gnd` | `` `.u.nc` is a no-connect pin and must stay open `` |
@@ -204,3 +222,10 @@ Decided on 2026-12-21:
 2. **Whether a pin must be joined is set by its kind,** and `may_float` or `must_join` on a row flips it.
 3. **The DC statement takes named operands,** names the current and the drop, and writes the element's equations.
 4. **A feature that only some order codes have is a column of the order table,** usually a `Bool`.
+
+Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
+
+- **A part with no order codes may state `.package` itself,** naming one of its pin tables' packages.
+- **A provider's row with no limit has the generic's;** a row that states one meets or tightens it.
+- **A ranged absolute limit is judged at its strict end.**
+- **The example's `Probe` uses its output:** `.out: Rail` and `.u.vout ~ .out`.

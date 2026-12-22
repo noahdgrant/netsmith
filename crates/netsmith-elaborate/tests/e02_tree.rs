@@ -127,6 +127,7 @@ fn buck_puts_its_type_argument_in() {
         lines(&checked, &done, "(inst"),
         [
             "(inst . BuckSupply board)",
+            "(inst .env Commercial interface)",
             "(inst .input Rail interface)",
             "(inst .reg Buck<Zbuck> module (group .input_cap 1 #0 tail) (group .output_cap 1 #1 tail))",
             "(inst .reg.ic Zbuck part (stands-for BuckIc))",
@@ -191,6 +192,7 @@ fn buck_open_is_a_contract_until_chosen() {
         lines(&checked, &done, "(inst"),
         [
             "(inst . BuckOpen board)",
+            "(inst .env Commercial interface)",
             "(inst .input Rail interface)",
             "(inst .reg BuckConverter contract (stands-for BuckConverter))",
             "(inst .reg.vin Rail interface)",
@@ -492,7 +494,10 @@ board B {
 #[test]
 fn a_tail_inside_a_tail_is_the_product_of_both() {
     let (checked, done) = crate::common::board_with(STAGES, "B", &Choices::none());
-    assert!(done.diagnostics.is_empty(), "{:?}", done.diagnostics);
+    // The stages' grounds are not joined, so the board has two nets named GND (the owner,
+    // 2026-12-22); that is the only fault.
+    let rules: Vec<&str> = done.diagnostics.iter().map(|d| d.rule).collect();
+    assert_eq!(rules, ["05-one-name-two-nets"], "{:?}", done.diagnostics);
     // `.stages[1..].caps[1..]` stands for `(n0 - 1) * (n2 - 1)` capacitors: both factors.
     assert_eq!(
         lines(&checked, &done, "(inst .stages[1..].caps"),

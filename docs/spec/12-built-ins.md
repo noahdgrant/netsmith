@@ -113,12 +113,14 @@ interface Rail {
 2. **At every net, the `.current`s of the part pins on it sum to zero** (Kirchhoff's current law, page 05). The solver holds it.
 3. **A part's DC statement writes its terminals' currents** (page 07): `dc resistor(from: .a, to: .b, ..., current: .current)` makes `.a.current == .current` and `.b.current == -.current`.
 4. **An interface's pins are the pins of the parts behind them** (page 06), so an interface writes its currents as equations over its pins, as `Rail` does. A value per end is still declared `own` (page 05).
+5. **A pin of a module's or a board's bundle has, as its `.current`, the sum of the `.current`s of the part pins on its net inside that owner.** A bundle the board declares is where current enters the board: Kirchhoff's law at its net counts the part pins and one more term, the board's draw from outside.
 
 ### 4.3 What is not built in
 
 1. **The environment.** Only std's checks read it, through `board(Environment)` (page 10), so `Environment` is a std generic.
 2. **The mating of two connectors.** A std interface `Mating` holds `.contacts: .n x Pin`, and a system's join pairs `.contacts[i]` with `.contacts[i]`, as every join of two interfaces pairs their members (page 05).
 3. **`.temp_min`, `.temp_max`, `.qualification`.** std's own checks read them, so they stay in the std generic `Part` (page 06).
+4. **The checks of a whole board.** They are in the std generic `Board`, which every board provides without saying so (page 06), as every part provides `Part`. The language names `Part`, `Board` and `Mating` as items of std; it names no member of them.
 
 ### Errors
 
@@ -128,7 +130,7 @@ interface Rail {
 | A fitted part with no `.mpn` | a part with no order code and no row | `` `.u3` (Sensor) has no .mpn: give it an order table (page 07) or state .mpn `` |
 | A brace in a label that is not a member | `.label ?= "{.capacitence}"` | `` `.capacitence` is not a member; did you mean `.capacitance`? `` |
 | An attribute | `#[kind(capacitor)]` | `the language has no attributes: write .kind ?= PartKind::Capacitor` |
-| The wrong kind of value | `.kind &= "capacitor"` | `` `.kind` holds a PartKind; write PartKind::Capacitor `` |
+| The wrong kind of value | `.kind &= "capacitor"` | `` `.kind` holds a PartKind; write `PartKind::Capacitor` `` |
 
 ## 5. What is not here
 

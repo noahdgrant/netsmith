@@ -66,8 +66,8 @@ Hardware that only some of the offers can use at once is a `check` (page 09) ove
 ```
 
 - **An offer that is one instance is used by joining it:** `.u.uart0 ~ ...`.
-- **A declaration whose type is an offer takes one instance from it:** `.status: .u.gpio`. This is today's pin request, kept. It's the way to use an offer that is a pool (`Pin on App`) or a group (`2 x Uart`).
-- **Every offered line has a member `.pin`,** whose values are the part's pins the line is offered on. A board narrows it to choose: `.u.spi1.sclk.pin &= .u.pa5`. It reads like any narrowing, and `~` keeps meaning a wire between parts.
+- **A declaration whose type is an offer takes one instance from it:** `.status: .u.gpio`. This is today's pin request, kept. It's the way to use an offer that is a pool (`Pin on App`) or a group (`2 x Uart`). A member that takes a pin is a line, and is put on a pin by narrowing its `.pin`: `.status.pin &= .u.p02`.
+- **Every offered line has a member `.pin`,** whose values are the part's pins the line is offered on. A board narrows it to choose: `.u.spi1.sclk.pin &= .u.pa5`, and a line of a group's member by a literal index, `.u.serial[0].tx.pin &= .u.p01` (page 02). It reads like any narrowing, and `~` keeps meaning a wire between parts.
 
 ## 3. An example
 
@@ -129,17 +129,17 @@ The tool puts `.twim0`'s two lines, `.flash_cs` and `.battery` on four different
 
 ### 4.1 Pools and offers
 
-1. **A pool is the set of rows that name it.** A pool no row names, or no offer uses, is an error.
-2. **An offer's pins are those of its type,** with the kinds the interface's role gives (a `Uart` DTE's `tx` is an output). A `Pin` offer states its kind. A line's kind is written only in the interface. No row and no offer writes it again.
-3. **Every line of an offer has at least one pin it may go on.** An offer with a block gives every line its pins. An offer `on Pool` gives every line the whole pool.
+1. **Only a part offers pins.** A pool is the set of rows of its part that name it. A pool no row names, or no offer uses, is an error.
+2. **An offer's lines are the pins of its type,** at every depth, with the kinds the interface's role gives (a `Uart` DTE's `tx` is an output). An `optional` pin, an `own` pin (an SPI's `.cs`, which each end has for itself) and the pins inside an `own` member of an interface type are not lines; the part joins those inside itself (`.twim0.levels.reference ~ .vdd`). A `Pin` offer states its kind. A line's kind is written only in the interface. No row and no offer writes it again.
+3. **Every line of an offer has at least one pin it may go on.** An offer with a block gives every line its pins. A line that is a group is given pins for its members: `.data on .pa0, .pa2, .pa5, .pa6`. An offer `on Pool` gives every line the whole pool.
 4. **A line of an offer is a pin of the part,** and it is checked as one: its kind, its absolute limits (those of the physical pin it is put on) and its net.
 5. **A part's interfaces that are not offered** (`.vdd: Rail` above) are fixed in its pin table, as on page 07.
 
 ### 4.2 Using offers
 
-1. **An offer is used when it is joined,** or when a declaration takes an instance of it. An offer nobody uses takes no pin.
+1. **An offer is used when it is joined,** or when a declaration takes an instance of it. An offer nobody uses takes no pin. A join of a `Pin` offer that is a pool (`.reg.control ~ .u.gpio`) takes one instance, as a declaration would.
 2. **Each line of a used offer goes on one pin,** and each pin carries at most one line. A line's `.pin` is a value whose values are the pins it is offered on, and it is narrowed like any value (page 04). A narrowing to a set of pins (`.pin &= {.pa2, .pb6}`) leaves the tool a choice among them. The tool assigns every `.pin` that is left with more than one value.
-3. **A physical pin that the board joins directly, with no line on it,** is the pin as its row says: its kind, with no function.
+3. **A physical pin that the board joins directly, with no line on it,** is the pin as its row says: its kind, with no function. A line, or a member that takes an offer, is never joined to a pin of its own part: it is put on one by narrowing its `.pin`.
 4. **The assignment is found once, and kept.** It is recorded in the source's lock, beside it, with the picks (page 13). A later build keeps it unless a pin is no longer allowed, or the board asks the tool to place the pins again.
 5. **A module exports an offered line or instance by joining it to a port** (`.dbg ~ .mcu.uart0`). A board using the module cannot choose the pins inside it (page 05), so the tool assigns them.
 
@@ -158,8 +158,10 @@ The build writes the pin map for firmware from the lock: each instance taken by 
 |---|---|---|
 | A pool that no offer uses, or an offer of a pool no row names | `offer .adc: Pin input on Analgo` | `no row of Zmcu is in a pool Analgo; did you mean Analog?` |
 | A line with no pin | `offer .spi1: Spi { .sclk on .pa5 }` with no `.miso` | `` the Spi of `.spi1` has a line `.miso` that no pin is offered for `` |
-| A line put on a pin it is not offered on | `.u.spi1.sclk.pin &= .u.p00` | `` `.spi1.sclk` may go on .pa5, and not on .p00 `` |
+| A line put on a pin it is not offered on | `.u.spi1.sclk.pin &= .u.p00` | `` `.u.p00` does not offer spi1.sclk; it is offered on `.u.pa5` `` |
 | A line joined to its own part's pin | `.u.spi1.sclk ~ .u.pa5` | `` a line is put on a pin by narrowing its `.pin`: `.u.spi1.sclk.pin &= .u.pa5` `` |
+| A member that takes an offer, joined to its own part's pin | `.status: .u.gpio` and `.status ~ .u.pa0` | `` a line is put on a pin by narrowing its `.pin`: `.status.pin &= .u.pa0` `` |
+| An offer outside a part | `offer .gpio: Pin bidirectional on App` in a module | `only a part offers pins` |
 | Two lines on one pin | `.u.spi1.sclk.pin &= .u.pa5` and `.u.uart0.tx.pin &= .u.pa5` | `` .pa5 carries `.spi1.sclk` (line 12) and `.uart0.tx` (line 14); a pin carries one line `` |
 | More lines than pins | five instances of a pool of four | `` the pool App has 4 pins, and the board takes 5: `.a`, `.b`, ... `` |
 | A shared-hardware check that fails | `.u.uart0` and `.u.twim0` both joined | `SERIAL0 runs as a UART or an I2C master, not both` (the part's message), with the two joins |
@@ -195,3 +197,8 @@ Decided on 2026-12-21:
 2. **A board chooses a line's pin by narrowing the line's `.pin`:** `.u.uart1.tx.pin &= .u.pb6`. `~` keeps meaning a wire between parts. A pin of a part is a value that `.pin` can hold; that value type is new, and page 10 defines its operations with the other questions about the circuit.
 3. **Shared hardware is a `check` over `used(...)`.**
 4. **Pins are grouped into pools on the rows** (`in App, Analog "AIN0"`), which offers name (`on App`), beside per-line pin lists for dedicated pins.
+
+Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
+
+- **Only a part offers pins.**
+- **A member that takes an offer is not joined to a pin of its own part;** it is put on one by narrowing its `.pin` (`.status.pin &= .u.p02`).

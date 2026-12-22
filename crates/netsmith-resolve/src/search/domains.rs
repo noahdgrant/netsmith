@@ -23,8 +23,12 @@
 //! - **Atoms.** A cell's atom ranges over its row's value: a range is its interval; a `Bool`
 //!   is state 0 or 1, a variant its `VariantId`, a text its index in [`OrderDomain::texts`]
 //!   of its column. A curve cell keeps the graph's domain (its points are read from the row by
-//!   whoever reads the curve), and so does an empty cell (it stands for no value, and a
-//!   default stands where it has one, elaborate Q10). [`Domains::fill`] sets each cell atom's
+//!   whoever reads the curve), and so does an empty cell of an `optional` member with no
+//!   default: the row's pick makes its node not given (`dfs.rs`'s patches; 08 4.1.5), so
+//!   `.esr_growth else 1` is 1 for that row.
+//! - **Defaults** (08 4.1.4; the owner's decision of 2026-12-22): an empty cell of a member
+//!   with a constant default in force (`.bias_ratio ?= 1`) is that default, before the
+//!   filters, as if the row wrote it. [`Domains::fill`] sets each cell atom's
 //!   domain before any pick: the hull over its order's rows left.
 //!
 //! This file belongs to P5 (wave C).
@@ -32,7 +36,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use netsmith_elaborate::model::{
-    Board, Design, InstId, InstKind, OrderId, OrderRowsRef, PinId, PinSource, SlotId, Slotted,
+    Board, Design, IExpr, InstId, InstKind, OrderId, OrderRowsRef, PinId, PinSource, SlotId,
+    Slotted,
 };
 use netsmith_semantics::consts::ConstRange;
 use netsmith_semantics::diag::Diagnostic;
@@ -233,6 +238,30 @@ pub(crate) fn domains(cx: &mut Cx<'_>, board: &Board, graph: &Graph) -> Domains 
         };
         let (mpn, manufacturer, package) =
             (builtin("mpn"), builtin("manufacturer"), builtin("package"));
+        // A member's default fills an empty cell (08 4.1.4; the owner's decision of
+        // 2026-12-22): `.bias_ratio ?= 1` for a row that publishes no curve.
+        let defaults: Vec<Option<Value>> = (0..width)
+            .map(|j| {
+                let slot = column_slot(j)?;
+                let rel = board.class(board.slot(slot).class).default?;
+                match &board.relations[rel.index()].right {
+                    IExpr::Const(v) => Some(v.clone()),
+                    _ => None,
+                }
+            })
+            .collect();
+        let mut rows = rows;
+        if defaults.iter().any(Option::is_some) {
+            for row in &mut rows {
+                for (j, default) in defaults.iter().enumerate() {
+                    if let Some(v) = default
+                        && let Some(cell @ None) = row.cells.get_mut(j)
+                    {
+                        *cell = Some(v.clone());
+                    }
+                }
+            }
+        }
         let mut texts: Vec<Vec<String>> = vec![Vec::new(); width];
         for row in &rows {
             for (j, cell) in row.cells.iter().enumerate().take(width) {

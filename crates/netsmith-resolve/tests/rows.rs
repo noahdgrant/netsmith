@@ -15,7 +15,7 @@ const OWNERS: &[(&str, &str, &str)] = &[
     // P3
     (
         "04-relations.md",
-        r#".out works out to 3.0V..3.6V, which is not inside 3.135V..3.465V"#,
+        r#".out works out to 3V..3.6V, which is not inside 3.135V..3.465V"#,
         "s04_relations",
     ),
     // P3

@@ -1,6 +1,7 @@
 //! Systems for elaboration's tests (06 4.7): a host and a sensor board joined by their
 //! ports, and a carrier and a card whose headers mate.
 
+import proof::env::Commercial
 import proof::sources::Rail
 import proof::bus::{I2c, I2cPullups}
 import src::parts::{Zmcu, Zsense}
@@ -8,6 +9,7 @@ import src::mating::Zheader
 
 /// The I2C controller, its pull-ups and the supply, with the bus and the supply as ports.
 board Host {
+    .env: Commercial
     .supply: Rail { .voltage &= 3.3V +/- 5% }
     .bus: I2c { .frequency &= 400kHz }
     .mcu: Zmcu
@@ -20,6 +22,7 @@ board Host {
 
 /// A sensor on the bus, powered from its port.
 board Sensor {
+    .env: Commercial
     .power: Rail
     .bus: I2c
     .t: Zsense
@@ -38,12 +41,14 @@ system Pair {
 
 /// A board that gives a rail through a header.
 board Carrier {
+    .env: Commercial
     .supply: Rail { .voltage &= 5V +/- 5% }
     .slot: Zheader
     .slot.power ~ .supply
 }
 
-/// A board that takes its rail through a header, with its sensor's bus as a port.
+/// A board that takes its rail through a header, with its sensor's bus as a port. It states
+/// no environment: std notes it once, and its parts' temperature checks are not evaluated.
 board Card {
     .bus: I2c
     .j1: Zheader

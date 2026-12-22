@@ -142,9 +142,25 @@ fn page_05_indicator() {
 /// nothing is reported (the second half of this test).
 #[test]
 fn page_07_probe() {
+    // The page's board joins `.u.vout` to `.out` (decided 2026-12-22), so it builds clean.
     let code = block("07-pin-tables.md", "board Probe {");
     let src = format!("{code}\nimport proof::sources::Rail\n");
     let (checked, done) = board_with(&src, "Probe", &Choices::none());
+    assert_eq!(found(&done), []);
+    assert_eq!(
+        lines(&checked, &done, "(pin .u.vout.neg"),
+        ["(pin .u.vout.neg alias .u.vin.neg (net 1))"]
+    );
+    assert!(
+        nets(&checked, &done).contains(&"VIN: .input.pos .u.vin.pos .u.en".to_string()),
+        "{:?}",
+        nets(&checked, &done)
+    );
+
+    // Without the output join, the regulator's output and its sense pin are joined to nothing.
+    let bare = edit(&code, "    .u.vout ~ .out\n", "    // no output join\n");
+    let src = format!("{bare}\nimport proof::sources::Rail\n");
+    let (_, done) = board_with(&src, "Probe", &Choices::none());
     assert_eq!(
         found(&done),
         [
@@ -158,24 +174,6 @@ fn page_07_probe() {
             ),
         ]
     );
-    assert_eq!(
-        lines(&checked, &done, "(pin .u.vout.neg"),
-        ["(pin .u.vout.neg alias .u.vin.neg (net 1))"]
-    );
-    assert!(
-        nets(&checked, &done).contains(&"VIN: .input.pos .u.vin.pos .u.en".to_string()),
-        "{:?}",
-        nets(&checked, &done)
-    );
-
-    let used = edit(
-        &code,
-        "    .u.sense ~ .u.vout.pos\n",
-        "    .u.sense ~ .u.vout.pos; .out: Rail; .u.vout ~ .out\n",
-    );
-    let src = format!("{used}\nimport proof::sources::Rail\n");
-    let (_, done) = board_with(&src, "Probe", &Choices::none());
-    assert_eq!(found(&done), []);
 }
 
 // ---------------------------------------------------------------------------------------------

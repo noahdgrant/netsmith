@@ -3,10 +3,14 @@
 //! break it, and between the two fails on a widening; a guarded one is judged where its guard
 //! may be true. Its messages are rows S1 and S2 (`messages::WORKS_OUT`, `messages::BOUND`).
 //!
-//! - **Each side is a range** (04 4.3.1): `a <= b` holds when the highest value `a` can take
-//!   is at most the lowest `b` can take, each side's bounds closed by `eval/exact.rs`. It fails
-//!   when the highest value `a` reaches is above the lowest `b` reaches, and is widened
-//!   between.
+//! - **A bound is judged at each point** (04 4.3.1, the owner's decision of 2026-12-22): `a <=
+//!   b` holds when `a - b` is at most zero over the whole box, so an atom read on both sides
+//!   cancels (`.x <= .x + 1V` holds for a wide `.x`). The sides first: when the highest value
+//!   `a` can take is at most the lowest `b` can take, it holds. Otherwise the difference's
+//!   node (`Graph::differences`), closed by `eval/exact.rs`, decides: it fails when a value
+//!   the difference reaches is above zero, and is widened between. With independent atoms
+//!   the two agree, and the message keeps the sides' ranges. The same holds for a comparison
+//!   in a check's condition, and for the search's refusals (`search/dfs.rs`).
 //! - **A requirement** (04 4.1.3) holds when the outer bound of what works the member out
 //!   lies inside what the right side reaches, and fails when what it reaches is not inside the
 //!   right side's outer bound. The right side is the range of values it takes over the box: a
@@ -449,20 +453,118 @@ fn sides(
     // closing the bounds further cannot change it (the outer bound only narrows and the
     // inner only grows), so the verdict is the same at a fraction of the work. Only a
     // relation left widened is closed further.
+    // A bound the sides do not keep is judged at each point, on `left - right` (04 4.3.1):
+    // the sides' ranges keep it soundly, but break it only where they reach their ends at
+    // one point, which an atom read on both sides may not.
+    let bound = matches!(op, RelOp::AtMost | RelOp::AtLeast);
     if early {
         let l = refine(graph, left, sub, frozen, dc, work, 0);
         let r = refine(graph, right, sub, frozen, dc, work, 0);
         let j = judged_sides(graph, op, left, right, &l, &r);
-        if matches!(
-            j.verdict,
-            Verdict::Holds | Verdict::Fails | Verdict::NotEvaluated(_)
-        ) {
-            return j;
+        match j.verdict {
+            Verdict::Holds | Verdict::NotEvaluated(_) => return j,
+            Verdict::Fails if !bound => return j,
+            Verdict::Fails | Verdict::Widened(_) if bound => {
+                let d = pointwise(graph, op, false, left, right, sub, frozen, dc, work, 0);
+                match d {
+                    Some(Point::Holds) => return held(j),
+                    Some(Point::Fails) | None if j.verdict == Verdict::Fails => return j,
+                    _ => {}
+                }
+            }
+            _ => {}
         }
     }
     let l = refine(graph, left, sub, frozen, dc, work, until);
     let r = refine(graph, right, sub, frozen, dc, work, until);
-    judged_sides(graph, op, left, right, &l, &r)
+    let j = judged_sides(graph, op, left, right, &l, &r);
+    if !bound || !matches!(j.verdict, Verdict::Fails | Verdict::Widened(_)) {
+        return j;
+    }
+    let d = pointwise(graph, op, false, left, right, sub, frozen, dc, work, until);
+    by_points(j, d)
+}
+
+/// What a bound comes to at each point, on its difference.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Point {
+    Holds,
+    Fails,
+    Widened,
+}
+
+/// The bound `a op b` (`AtMost` or `AtLeast`, `strict` for `<` and `>`) judged on the node
+/// `a - b` over `sub`: it holds when the difference's outer bound keeps it, fails when a value
+/// it reaches breaks it, and is widened between. `None` where the graph has no difference
+/// for the pair, or it is no number with a value reached (a circle's member).
+#[allow(clippy::too_many_arguments)]
+fn pointwise(
+    graph: &Graph,
+    op: RelOp,
+    strict: bool,
+    a: NodeId,
+    b: NodeId,
+    sub: &AtomBox,
+    frozen: &Frozen,
+    dc: &mut dyn DcOracle,
+    work: &mut Work,
+    until: u64,
+) -> Option<Point> {
+    let d = *graph.differences.get(&(a, b))?;
+    let v = refine(graph, d, sub, frozen, dc, work, until);
+    let bounds = number(&v)?;
+    let inner = bounds.inner?;
+    let outer = bounds.outer;
+    // `a <= b` is `a - b <= 0`; `a >= b` is `a - b >= 0`.
+    let (keeps, breaks) = match (op, strict) {
+        (RelOp::AtMost, false) => (outer.hi <= 0.0, inner.hi > 0.0),
+        (RelOp::AtMost, true) => (outer.hi < 0.0, inner.hi >= 0.0),
+        (_, false) => (outer.lo >= 0.0, inner.lo < 0.0),
+        (_, true) => (outer.lo > 0.0, inner.lo <= 0.0),
+    };
+    Some(if keeps {
+        Point::Holds
+    } else if breaks {
+        Point::Fails
+    } else {
+        Point::Widened
+    })
+}
+
+/// A judgement of the sides that the difference keeps: it holds.
+fn held(j: Judgement) -> Judgement {
+    Judgement {
+        verdict: Verdict::Holds,
+        gap: None,
+        ..j
+    }
+}
+
+/// The sides' judgement `j` of a bound they do not keep, with what its difference says: the
+/// difference decides, and the sides' bounds stay for the message. A widening the sides do
+/// not show has no clause.
+fn by_points(j: Judgement, d: Option<Point>) -> Judgement {
+    match (d, &j.verdict) {
+        (None, _) => j,
+        (Some(Point::Holds), _) => held(j),
+        (Some(Point::Fails), Verdict::Fails) | (Some(Point::Widened), Verdict::Widened(_)) => j,
+        (Some(Point::Fails), _) => Judgement {
+            verdict: Verdict::Fails,
+            gap: None,
+            ..j
+        },
+        (Some(Point::Widened), _) => {
+            let side = j.left.or(j.right).unwrap_or(Bounds::UNKNOWN);
+            Judgement {
+                verdict: Verdict::Widened(Widening {
+                    outer: side.outer,
+                    inner: side.inner.unwrap_or(side.outer),
+                }),
+                gap: None,
+                ..j
+            }
+        }
+    }
 }
 
 /// The judgement of `left op right` from each side's value.
@@ -748,8 +850,21 @@ fn truth(
             // Decided from the whole box first, as a relation is (`sides`): closing the bounds
             // only narrows the outer one and grows the inner, so a comparison the first bounds
             // decide keeps its truth, and only one left either is closed under the budget.
-            if let Some(t) = unsplit_truth(graph, *op, *a, *b, sub, frozen, dc, work, sure) {
-                return t;
+            let rel = if matches!(op, BinOp::Le | BinOp::Lt) {
+                RelOp::AtMost
+            } else {
+                RelOp::AtLeast
+            };
+            let strict = matches!(op, BinOp::Lt | BinOp::Gt);
+            match unsplit_truth(graph, *op, *a, *b, sub, frozen, dc, work, sure) {
+                Some(Tri::True) => return Tri::True,
+                // The sides break it: at each point too? (04 4.3.1)
+                Some(t) => match pointwise(graph, rel, strict, *a, *b, sub, frozen, dc, work, 0) {
+                    Some(Point::Holds) => return Tri::True,
+                    Some(Point::Fails) | None => return t,
+                    Some(Point::Widened) => {}
+                },
+                None => {}
             }
             let l = refine(graph, *a, sub, frozen, dc, work, until);
             let r = refine(graph, *b, sub, frozen, dc, work, until);
@@ -768,13 +883,12 @@ fn truth(
             let (Some(x), Some(y)) = (number(&l), number(&r)) else {
                 return leaf_truth(graph, cond, sub, frozen, dc, work);
             };
-            let rel = if matches!(op, BinOp::Le | BinOp::Lt) {
-                RelOp::AtMost
-            } else {
-                RelOp::AtLeast
-            };
             let circle = circles(graph, &[*a, *b]);
-            let j = numbers(rel, matches!(op, BinOp::Lt | BinOp::Gt), x, y, circle);
+            let mut j = numbers(rel, strict, x, y, circle);
+            if matches!(j.verdict, Verdict::Fails | Verdict::Widened(_)) {
+                let d = pointwise(graph, rel, strict, *a, *b, sub, frozen, dc, work, until);
+                j = by_points(j, d);
+            }
             match j.verdict {
                 Verdict::Holds => Tri::True,
                 Verdict::Widened(w) => {
@@ -784,20 +898,18 @@ fn truth(
                     Tri::Either
                 }
                 Verdict::NotEvaluated(s) => Tri::NotEvaluated(s),
-                // The inner bounds break it: is it false everywhere, or only somewhere?
+                // A value reached breaks it: is it false everywhere, or only somewhere?
                 Verdict::Fails => {
-                    let opposite = numbers(
-                        if rel == RelOp::AtMost {
-                            RelOp::AtLeast
-                        } else {
-                            RelOp::AtMost
-                        },
-                        !matches!(op, BinOp::Lt | BinOp::Gt),
-                        x,
-                        y,
-                        circle,
-                    );
-                    if opposite.verdict == Verdict::Holds || sure {
+                    let reverse = if rel == RelOp::AtMost {
+                        RelOp::AtLeast
+                    } else {
+                        RelOp::AtMost
+                    };
+                    let opposite = numbers(reverse, !strict, x, y, circle);
+                    let everywhere = opposite.verdict == Verdict::Holds
+                        || pointwise(graph, reverse, !strict, *a, *b, sub, frozen, dc, work, 0)
+                            == Some(Point::Holds);
+                    if everywhere || sure {
                         Tri::False
                     } else {
                         // Some values break it and some keep it: under `not` or `or`, either.

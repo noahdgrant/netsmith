@@ -2104,6 +2104,7 @@
   (relation @246 .led (?= .led.designator "D"))
   (relation @247 .led (&= .led.forward_voltage 1.8..2.2))
   (relation @248 . (&= .jack.on false) (case 0))
+  (check . note true (message {self } " states no environment, so the checks that read it are not judged"))
   (check .jack note (and (given .jack.temp_min) (given .jack.temp_max)) (message {self jack} " states no temperature range, so it is not judged against the board's environment"))
   (check .jack error (>= (min .env.temperature) .jack.temp_min) (message {self jack} " works down to " {.jack.temp_min} " only, and the board reaches " {(min .env.temperature)}))
   (check .jack error (<= (max .env.temperature) .jack.temp_max) (message {self jack} " works up to " {.jack.temp_max} " only, and the board reaches " {(max .env.temperature)}))

@@ -87,26 +87,32 @@ pub(crate) enum Named {
 }
 
 /// Resolves every import, and every type name in a definition's head into its `Def`: the
-/// names of `provides` (plus `Part` for a part, from `Options::lang`) and the bounds of its
+/// names of `provides` (plus `Part` for a part and `Board` for a board, from `Options::lang`)
+/// and the bounds of its
 /// parameters. Then resolves every other type name written, so a name that is not imported
 /// is reported where it is written.
 pub(crate) fn run(asts: &Asts, cx: &mut Cx) {
     for parsed in &asts.modules {
         imports_of(cx, parsed.file, &parsed.ast);
     }
-    let part = cx.options.lang.part.as_ref().and_then(|p| {
+    let lang = |cx: &Cx, p: Option<&crate::lang::ItemPath>| {
+        let p = p?;
         let m = cx.items.module(&p.module)?;
         match cx.items.defined(m, &p.name)? {
             (Named::Def(d), _) => Some(d),
             _ => None,
         }
-    });
+    };
+    let implied = Implied {
+        part: lang(cx, cx.options.lang.part.as_ref()),
+        board: lang(cx, cx.options.lang.board.as_ref()),
+    };
     for (index, def) in cx.def_items.clone().into_iter().enumerate() {
         let Some(r) = def else { continue };
         let Some(d) = asts.definition(r) else {
             continue;
         };
-        head(cx, DefId::new(index), asts.file_of(r), d, part);
+        head(cx, DefId::new(index), asts.file_of(r), d, implied);
     }
     for parsed in &asts.modules {
         for item in &parsed.ast.items {
@@ -249,8 +255,16 @@ fn import_path_at(ast: &netsmith_syntax::ast::File, at: At) -> String {
     String::new()
 }
 
+/// The std generics a definition provides without saying so: `Part` for a part (06 4.1.3),
+/// `Board` for a board (06 4.6.5).
+#[derive(Debug, Clone, Copy)]
+struct Implied {
+    part: Option<DefId>,
+    board: Option<DefId>,
+}
+
 /// A definition's head: its parameters' bounds and what it provides.
-fn head(cx: &mut Cx, id: DefId, file: FileId, d: &Definition, part: Option<DefId>) {
+fn head(cx: &mut Cx, id: DefId, file: FileId, d: &Definition, implied: Implied) {
     let mut params = Vec::new();
     for p in &d.params {
         let bound = definition(cx, file, &p.bound, "a bound");
@@ -266,12 +280,16 @@ fn head(cx: &mut Cx, id: DefId, file: FileId, d: &Definition, part: Option<DefId
             provides.push(g);
         }
     }
-    if d.kind == DefKind::Part
-        && let Some(part) = part
-        && part != id
-        && !provides.contains(&part)
+    let given = match d.kind {
+        DefKind::Part => implied.part,
+        DefKind::Board => implied.board,
+        _ => None,
+    };
+    if let Some(g) = given
+        && g != id
+        && !provides.contains(&g)
     {
-        provides.push(part);
+        provides.push(g);
     }
     let def = &mut cx.program.defs[id.index()];
     def.params = params;

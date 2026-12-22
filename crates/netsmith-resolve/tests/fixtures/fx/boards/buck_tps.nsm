@@ -3,11 +3,13 @@
 //! each way), so with 1 % resistors the output holds 3.3V to 5 %, not to the 3 % of
 //! `BuckSupply`: no divider pair of the catalog holds 3 %.
 
+import proof::env::Commercial
 import proof::sources::Rail
 import proof::regulator::Buck
 import fx::parts::{Tps54202, Zload}
 
 board BuckTps {
+    .env: Commercial
     .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
     .reg: Buck<Tps54202> { .vout.voltage &= 3.3V +/- 5% }
     .out: Rail { .pos.net &= "3V3" }

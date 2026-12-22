@@ -10,7 +10,7 @@
 //! - `04-equal`: `.a + .b must equal .c, but 1V..2V and 3V..4V share no value`.
 //!
 //! Open question 1: row S1 writes `3.0V`, and `display` prints `3V` (one spelling per value).
-//! The test asserts the printed form and keeps the row's text in [`S1_ROW`].
+//! The test asserts the row's text as the solver prints it.
 
 use netsmith_elaborate::model::{Board, RelId, SlotId};
 use netsmith_elaborate::{Choices, Elaborated, elaborate};
@@ -33,9 +33,7 @@ use crate::e01_numbers::{G, near, near_iv};
 /// This package's rule codes, and the agreement's, which it words with the graph's words.
 const RULES: &[&str] = &[WORKS_OUT, BOUND, EQUAL, "04-agree"];
 
-/// Row S1 as the rules table writes it (open question 1: `display` prints `3V`).
-const S1_ROW: &str = r#".out works out to 3.0V..3.6V, which is not inside 3.135V..3.465V"#;
-/// Row S1 as the solver prints it.
+/// Row S1, as the rules table writes it and the solver prints it.
 const S1: &str = ".out works out to 3V..3.6V, which is not inside 3.135V..3.465V";
 /// Row S2.
 const S2: &str = r#".r.drop * .r.current must be at most .r.max_power, but 120mW can be above 100mW"#;
@@ -115,7 +113,6 @@ board T {
     let found = judged(&checked, &done, &mut NoDc, RELATION_BUDGET);
     assert_eq!(found, vec![(S1.to_string(), WORKS_OUT)]);
     // The row's own spelling differs only in `3.0V` (open question 1).
-    assert_eq!(S1_ROW.replace("3.0V", "3V"), S1);
 }
 
 #[test]
@@ -210,6 +207,55 @@ fn s2_a_bound_that_fails() {
     assert!(is_static(&graph, c, &initial_box(&graph), &mut dc));
     // With no DC analysis, it waits: not evaluated, and no message.
     assert_eq!(judged(&checked, &done, &mut NoDc, RELATION_BUDGET), vec![]);
+}
+
+/// 04 4.3.1, the owner's decision of 2026-12-22: a bound is judged at each point, on `a - b`,
+/// so an atom read on both sides cancels; with independent atoms it is judged as before.
+#[test]
+fn a_bound_is_judged_at_each_point_so_a_shared_atom_cancels() {
+    let src = "\
+board T {
+    .x: Voltage
+    .y: Voltage
+    .x &= 0V..10V
+    .y &= 0V..10V
+    .x <= .x + 1V
+    .x * 2 >= .x
+    check .x < .x + 1V else error \"{self}: .x is not below itself and a volt\"
+}
+";
+    let (checked, done) = inline(src, "T");
+    assert_eq!(judged(&checked, &done, &mut NoDc, RELATION_BUDGET), vec![]);
+    let graph = graph_of(&checked, &done);
+    let sub = initial_box(&graph);
+    for c in &graph.constraints {
+        // `Board`'s note on a board with no environment (06 4.6.5) is not this test's.
+        if let ConstraintOf::Check(id) = c.origin
+            && checked.program.def(done.board.checks[id.index()].def).name == "Board"
+        {
+            continue;
+        }
+        let v = relation_verdict(&graph, c, &sub, &mut NoDc, &mut Work::default(), RELATION_BUDGET);
+        assert_eq!(v, Verdict::Holds, "{c:?}");
+    }
+    // Independent atoms: the sides' ranges, and S2's words, as before.
+    let src = "\
+board T {
+    .x: Voltage
+    .y: Voltage
+    .x &= 0V..10V
+    .y &= 0V..10V
+    .x <= .y + 1V
+}
+";
+    let (checked, done) = inline(src, "T");
+    assert_eq!(
+        judged(&checked, &done, &mut NoDc, RELATION_BUDGET),
+        vec![(
+            ".x must be at most .y + 1V, but 10V can be above 1V".to_string(),
+            BOUND
+        )]
+    );
 }
 
 /// 01 4.1: a member read twice is one value: `.x - .x` is exactly `0`, by monotonicity (its

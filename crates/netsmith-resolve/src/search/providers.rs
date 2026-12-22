@@ -1,15 +1,17 @@
 //! Providers (06 4.3.2; 13 4.4; design 4.2): the contract view first; then each open key's
-//! candidates in the order of the lock, then std's and the project's order, each pruned on
-//! its elaboration and its static relations, recursing into nested keys; the first whose
-//! leaf holds wins; and row S3, no provider that works (`messages::NO_PROVIDER`), nearest
-//! first.
+//! candidates in the order of the lock, then the preferred list, then std's and the project's
+//! order, each pruned on its elaboration and its static relations, recursing into nested keys;
+//! the first whose leaf holds wins; and row S3, no provider that works
+//! (`messages::NO_PROVIDER`), nearest first.
 //!
 //! - **The contract view** is `Choices::none()`. A board with no open key is that one leaf.
 //!   Otherwise, a static relation the contract view already breaks (the board against the
 //!   generic's own relations) fails every provider: S3 says so, with none tried.
 //! - **The order** of the keys: the first open key by instance path, then by the order the run
-//!   reached them. Each key's candidates: the lock's provider first (13 4.6.3), then the
-//!   program's order of definitions (`ChoicePoint::candidates`).
+//!   reached them. Each key's candidates: the lock's provider first (13 4.6.3), then those
+//!   the project's preferred list names, by the first entry that names a row of theirs (13
+//!   4.4.3; the owner's decision of 2026-12-22), then the program's order of definitions
+//!   (`ChoicePoint::candidates`).
 //! - **Pruning** (design 4.2 step 2). A candidate's elaboration with an error fails it, with
 //!   that error. Then its static relations (those that read no row's cell, count or line, and
 //!   no DC quantity) are judged over its box; the first that fails, in constraint order, is
@@ -238,7 +240,8 @@ fn first_open(el: &Elaborated) -> &ChoicePoint {
         .expect("a key is open")
 }
 
-/// The candidates of `point`, the lock's first (13 4.6.3), then in the program's order.
+/// The candidates of `point`, the lock's first (13 4.6.3), then those the project's preferred
+/// list names (13 4.4.3), in its order, then in the program's order.
 fn ordered(
     cx: &Cx<'_>,
     el: &Elaborated,
@@ -250,6 +253,10 @@ fn ordered(
         l.providers.get(&name)
     });
     let mut out = point.candidates.clone();
+    if !cx.project.prefs.preferred.is_empty() {
+        // A stable sort: the program's order stays among equals.
+        out.sort_by_cached_key(|&d| preferred_rank(cx, d));
+    }
     if let Some(locked) = locked
         && let Some(k) = out.iter().position(|&d| def_path(program, d) == *locked)
     {
@@ -257,6 +264,51 @@ fn ordered(
         out.insert(0, d);
     }
     out
+}
+
+/// Where a provider ranks in the project's preferred list: the first entry that names one of
+/// its order's rows (by `.mpn`, and by `.manufacturer` where the entry gives one); past the
+/// end for a provider with no row it names, or no order.
+fn preferred_rank(cx: &Cx<'_>, def: netsmith_semantics::ids::DefId) -> usize {
+    use netsmith_semantics::ir::{OrderRows, Origin, Step, Value};
+    let program = cx.program();
+    let preferred = &cx.project.prefs.preferred;
+    let Some(table) = &program.def(def).order else {
+        return preferred.len();
+    };
+    let builtin = |name: &str| {
+        table.columns.iter().position(|c| match c.steps.as_slice() {
+            [Step::Member(d, m)] => {
+                let m = program.member(*d, *m);
+                m.name == name && matches!(m.origin, Origin::BuiltIn)
+            }
+            _ => false,
+        })
+    };
+    let (Some(mpn), maker) = (builtin("mpn"), builtin("manufacturer")) else {
+        return preferred.len();
+    };
+    let rows: Vec<Vec<Option<Value>>> = match &table.rows {
+        OrderRows::Inline(rows) => rows.iter().map(|r| r.cells.clone()).collect(),
+        OrderRows::Catalog(family) => netsmith_semantics::load_rows(cx.project.checked, family)
+            .0
+            .into_iter()
+            .map(|r| r.cells)
+            .collect(),
+    };
+    let text = |cells: &[Option<Value>], j: Option<usize>| match j.and_then(|j| cells.get(j)) {
+        Some(Some(Value::Text(t))) => Some(t.clone()),
+        _ => None,
+    };
+    rows.iter()
+        .filter_map(|cells| {
+            let (m, p) = (text(cells, maker), text(cells, Some(mpn))?);
+            preferred
+                .iter()
+                .position(|(pm, pp)| *pp == p && (pm.is_none() || *pm == m))
+        })
+        .min()
+        .unwrap_or(preferred.len())
 }
 
 /// An elaboration's first error, as a failure with no violation.

@@ -1,9 +1,11 @@
 //! A buck converter the board does not name: the solver chooses the provider.
 
+import proof::env::Commercial
 import proof::sources::Rail
 import proof::regulator::BuckConverter
 
 board BuckOpen {
+    .env: Commercial
     .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
     .reg: BuckConverter { .vout.voltage &= 3.3V +/- 3% }
     .out: Rail { .pos.net &= "3V3" }

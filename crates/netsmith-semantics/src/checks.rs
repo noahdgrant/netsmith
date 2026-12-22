@@ -157,18 +157,44 @@ fn unique(cx: &mut Cx, def: DefId) {
     let d = program.def(def);
     // Each name, with the line of its check and the generic it is from.
     let mut seen: BTreeMap<&str, (usize, Option<&str>)> = BTreeMap::new();
+    let mut found = Vec::new();
+    // The generic each name came from first, to tell two generics apart.
+    let mut first: BTreeMap<&str, DefId> = BTreeMap::new();
     for g in provided(program, def).into_iter().skip(1) {
         let generic = program.def(g);
         for c in &generic.checks {
-            if let (Some(name), Some(name_at)) = (&c.name, c.name_at) {
-                seen.entry(name).or_insert((
-                    diag::line_of(&cx.sources, name_at),
-                    Some(generic.name.as_str()),
-                ));
+            let (Some(name), Some(name_at)) = (&c.name, c.name_at) else {
+                continue;
+            };
+            let line = diag::line_of(&cx.sources, name_at);
+            match first.get(name.as_str()) {
+                None => {
+                    first.insert(name, g);
+                    seen.insert(name, (line, Some(generic.name.as_str())));
+                }
+                // Two generics this definition provides, each with a check of one name (the
+                // owner, 2026-12-22). One that provides the other reports it itself.
+                Some(&other)
+                    if other != g
+                        && !provided(program, other).contains(&g)
+                        && !provided(program, g).contains(&other) =>
+                {
+                    let (was, _) = seen[name.as_str()];
+                    found.push(Diagnostic::error(
+                        DUPLICATE,
+                        d.at,
+                        format!(
+                            "the {} has two checks named `{name}`, from {} (line {was}) and from {} (line {line}); an instance has one check of a name",
+                            d.kind.word(),
+                            program.def(other).name,
+                            generic.name
+                        ),
+                    ));
+                }
+                Some(_) => {}
             }
         }
     }
-    let mut found = Vec::new();
     for c in &d.checks {
         let (Some(name), Some(name_at)) = (&c.name, c.name_at) else {
             continue;

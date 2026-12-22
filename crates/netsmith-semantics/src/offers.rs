@@ -48,6 +48,8 @@ pub const LINE_PLACE: &str = "07b-line-place";
 /// An offer whose type is not `Pin` with a kind or an interface (07b 2, 4.1.2; no table row:
 /// awaiting the owner's wording).
 pub const OFFER_TYPE: &str = "07b-offer-type";
+/// An offer in a module, an interface, a generic, a board or a system (owner, 2026-12-22).
+pub const OFFER_OUTSIDE_PART: &str = "07b-offer-outside-part";
 /// A line of an offer that may go on a `no_connect` pin (07b 4.1.4; no table row: awaiting
 /// the owner's wording).
 pub const NO_CONNECT_LINE: &str = "07b-no-connect-line";
@@ -64,6 +66,16 @@ pub(crate) fn lower_offer(
         return;
     };
     if lw.scope.depth() > 1 {
+        return;
+    }
+    // Only a part offers pins (owner, 2026-12-22): a module joins a part's offer to a port.
+    if lw.cx.program.def(def).kind != DefKind::Part {
+        let at = lw.at(stmt.span);
+        lw.cx.report(Diagnostic::error(
+            OFFER_OUTSIDE_PART,
+            at,
+            "only a part offers pins",
+        ));
         return;
     }
     let Some(member) = members::declared_at(lw.cx, lw.at(stmt.name.span)) else {
@@ -621,6 +633,18 @@ fn joined(program: &Program, j: &Join, found: &mut Vec<Diagnostic>) {
     };
     for (a, b) in pairs {
         for (line, pin) in [(a, b), (b, a)] {
+            if taker_joined(program, line, pin) {
+                let (l, p) = (
+                    display::place_text(program, &line.base, &line.steps),
+                    display::place_text(program, &pin.base, &pin.steps),
+                );
+                found.push(Diagnostic::error(
+                    LINE_JOINED,
+                    j.at,
+                    format!("a line is put on a pin by narrowing its `.pin`: `{l}.pin &= {p}`"),
+                ));
+                return;
+            }
             let Some((i, part, _)) = offer_step(program, &line.steps) else {
                 continue;
             };
@@ -650,6 +674,33 @@ fn joined(program: &Program, j: &Join, found: &mut Vec<Diagnostic>) {
             }
         }
     }
+}
+
+/// `.status: .u.gpio` and then `.status ~ .u.pa0`: a member that takes an offer, joined to
+/// a plain pin of the part whose offer it takes (owner, 2026-12-22).
+fn taker_joined(program: &Program, line: &Place, pin: &Place) -> bool {
+    if !matches!(pin.ty, Ty::Pin) || same_base(&line.base, &pin.base).is_none() {
+        return false;
+    }
+    let Some((Step::Member(d, m), prefix)) = line.steps.split_last() else {
+        return false;
+    };
+    let Some(taken) = &program.member(*d, *m).takes else {
+        return false;
+    };
+    if !matches!(taken.base, Base::Block) {
+        return false;
+    }
+    let Some((i, part, _)) = offer_step(program, &taken.steps) else {
+        return false;
+    };
+    let Some((Step::Member(pd, pm), before)) = pin.steps.split_last() else {
+        return false;
+    };
+    let instance: Vec<Step> = prefix.iter().chain(&taken.steps[..i]).cloned().collect();
+    *pd == part
+        && !matches!(program.member(*pd, *pm).origin, Origin::Offer(_))
+        && same_steps(before, &instance)
 }
 
 /// Whether two bases are the same block; `None` when they cannot be compared.

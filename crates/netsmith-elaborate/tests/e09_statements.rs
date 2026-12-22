@@ -576,8 +576,9 @@ board T {
     assert_eq!(
         accepts,
         [
-            "(accept (!0) (guard .b) \"reviewed\")",
-            "(accept (!0) \"always\"))"
+            // `!0` is `Board`'s note on a board with no environment (06 4.6.5).
+            "(accept (!1) (guard .b) \"reviewed\")",
+            "(accept (!1) \"always\"))"
         ],
         "{printed}"
     );

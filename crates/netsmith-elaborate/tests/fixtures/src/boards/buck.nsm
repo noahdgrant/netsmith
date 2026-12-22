@@ -1,10 +1,12 @@
 //! A buck converter with its IC chosen by the board.
 
+import proof::env::Commercial
 import proof::sources::Rail
 import proof::regulator::Buck
 import src::parts::Zbuck
 
 board BuckSupply {
+    .env: Commercial
     .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
     .reg: Buck<Zbuck> { .vout.voltage &= 3.3V +/- 3% }
     .out: Rail { .pos.net &= "3V3" }

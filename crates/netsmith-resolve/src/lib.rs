@@ -259,10 +259,38 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
     let netlist = dc::netlist::build(cx, board, elaborated.system.as_ref(), &graph, &pins);
     time::build(cx.program(), board, &mut graph, &netlist);
     let groups = search::coupling::groups(cx, board, &graph, &netlist);
-    let found = search::dfs::search(cx, board, &graph, &domains, &netlist, &groups);
+    let found = search::dfs::search(
+        cx,
+        board,
+        elaborated.system.as_ref(),
+        &graph,
+        &domains,
+        &netlist,
+        &groups,
+    );
     found.patch(&mut graph);
     let mut ranges = dc::range::Ranges::new(board, &graph, &netlist);
-    let dc = dc::range::operating_point(cx, &mut ranges, &found.atoms);
+    let mut dc = dc::range::operating_point(cx, &mut ranges, &found.atoms);
+    // A source whose `on:` may be either is two states: the DC is the hull of on and off,
+    // and the checks are judged over both (the owner's decision of 2026-12-22).
+    let mut off = dc::cases::either_off(
+        cx.program(),
+        board,
+        elaborated.system.as_ref(),
+        &graph,
+        &netlist,
+        &found.atoms,
+        None,
+    );
+    let mut built = Work::default();
+    let either = dc::cases::either_atoms(board, &netlist, &graph, &found.atoms, None, &mut built)
+        .unwrap_or_default();
+    dc::range::add(&mut cx.work, built);
+    if let Some((analysis, work)) = &mut off {
+        dc::range::add(&mut cx.work, *work);
+        let off_dc = analysis.result();
+        dc = dc::cases::hull_result(dc, &off_dc);
+    }
     let cases = dc::cases::solve(
         cx,
         board,
@@ -272,31 +300,51 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
         &found.atoms,
     );
     let times = time::times(cx, board, &graph, &found.atoms);
-    let values = eval::exact::slot_bounds(cx, &graph, &found.atoms, &mut ranges);
-    let labels = judge::render::labels(cx, board, &graph, &domains, &found);
-    let mut judged = judge::checks::judge(
-        cx,
-        board,
-        &graph,
-        &found.atoms,
-        &found.picks,
-        &mut ranges,
-        &cases,
-        Some((&netlist, elaborated.system.as_ref())),
-    );
-    let atoms = &found.atoms;
-    judge::limits::judge(
-        cx,
-        board,
-        &graph,
-        &pins,
-        atoms,
-        &mut ranges,
-        &dc,
-        &cases,
-        &mut judged,
-    );
-    judge::accept::apply(cx, board, &graph, atoms, &mut ranges, &mut judged);
+    let labels;
+    let mut judged;
+    let values;
+    {
+        let mut both;
+        let oracle: &mut dyn model::DcOracle = match &mut off {
+            Some((analysis, _)) => {
+                both = dc::cases::BothStates {
+                    on: &mut ranges,
+                    off: analysis,
+                    either: &either,
+                };
+                &mut both
+            }
+            None => &mut ranges,
+        };
+        values = eval::exact::slot_bounds(cx, &graph, &found.atoms, oracle);
+        labels = judge::render::labels(cx, board, &graph, &domains, &found);
+        judged = judge::checks::judge(
+            cx,
+            board,
+            &graph,
+            &found.atoms,
+            &found.picks,
+            oracle,
+            &cases,
+            Some((&netlist, elaborated.system.as_ref())),
+        );
+        let atoms = &found.atoms;
+        judge::limits::judge(
+            cx,
+            board,
+            &graph,
+            &pins,
+            atoms,
+            oracle,
+            &dc,
+            &cases,
+            &mut judged,
+        );
+        judge::accept::apply(cx, board, &graph, atoms, oracle, &mut judged);
+    }
+    if let Some((analysis, _)) = &off {
+        dc::range::add(&mut cx.work, analysis.work());
+    }
     ranges.drain(cx);
     Leaf {
         pins,

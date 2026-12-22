@@ -63,20 +63,21 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 
 1. **A row is a part, known by its manufacturer and `.mpn`.** Two rows with the same manufacturer and `.mpn` are an error, across every file of the catalog.
 2. **Every row has a source.** A row without one does not load (the data rule of `data/jlcpcb/README.md`).
-3. **A cell must be of its member's type** and inside every narrowing the part itself states. A part that says `.max_power >= 0W` refuses a row with a negative rating when the file loads.
-4. **An empty cell is allowed only in the column of an `optional` member,** and means the row does not give that value (page 04). A row with an empty cell for a member that is not `optional` is an error.
-5. **A range in a cell is the row's range:** `1kohm +/- 1%` is every value the part may be.
+3. **A cell must be of its member's type** and inside every narrowing the part itself states. A part that says `.max_power >= 0W` refuses a row with a negative rating when the file loads. The headers are checked with the source; the rows when the solver loads them, and std's by a test of its own.
+4. **A cell is a narrowing of its member,** so it replaces the member's default (page 04).
+5. **An empty cell means the row does not give that value.** The member's default fills it, from the part or from a generic it provides (`.bias_ratio ?= 1`, for rows that publish no curve). With no default, an `optional` member is not given (page 04). An empty cell for a member that has no default and is not `optional` is an error.
+6. **A range in a cell is the row's range:** `1kohm +/- 1%` is every value the part may be.
 
 ### 4.2 Files
 
 1. **A catalog is one name, and its rows may come from several files of that name:** std's (`data/jlcpcb/catalog/resistor.csv`, shipped inside netsmith) and the project's (`catalogs/resistor.csv`). The project's rows add to std's.
 2. **A catalog belongs to one part.** Two parts that read one catalog are an error.
-3. **A file whose name is not a catalog of any part in scope** is an error that names the file.
+3. **A file whose name is not a catalog of any part in scope** is an error that names the file, and so is an `order ... from "name"` with no file of that name in std or the project.
 
 ### 4.3 Picking
 
 1. **The solver picks one row for each use of the part,** such that every relation of the whole design holds in the worst case with the row's values.
-2. **A board narrows a column to choose among the rows,** as for an order table: `.r1.package &= "0603"`, `.r1.mpn &= "0402WGF1001TCE"`.
+2. **A board narrows a column to choose among the rows,** as for an order table: `.r1.package &= "0603"`, `.r1.mpn &= "0402WGF1001TCE"`. A row is taken only when its cell lies inside the narrowing: `.r1.resistance &= 1kohm..1.1kohm` takes a 1 % part of 1 kohm, and never makes it tighter.
 3. **A group's members are one row** (page 02).
 4. **When no row works, the build fails** and names, for the nearest rows, the relation each one breaks.
 5. **Every pick is a real, orderable row.** There is no picked value that a row is found for later.
@@ -85,8 +86,10 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 
 1. **Among the rows that work, the solver takes the one the project prefers,** in this order:
    - the rows the project lists as preferred;
-   - then by the project's supply channels, in the order its manifest lists them, each by its own rule (JLCPCB's Basic parts, then Preferred, then Extended; in stock, then the lowest price);
+   - then by the project's supply channels, in the order its manifest lists them, each by the class it gives a part (JLCPCB's Basic parts, then Preferred, then Extended);
    - then the order of the file.
+
+   A group whose count the solver chooses takes the fewest members first (page 02), then the preference; several such groups take the fewest in the order of their paths. Stock and price do not rank rows, so a build gives the same picks on any day; `netsmith project lock --update` reads them when it picks again.
 2. **Once picked, a row is kept.** The pick lock records it, and a later build keeps it while it still works, so a change to a catalog does not move a design's parts by itself.
 
 ### 4.5 Offers
@@ -102,7 +105,7 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 |---|---|---|
 | A row with no source | `0402WGF1001TCE,...,` | `resistor.csv line 2: every row states its source` |
 | A cell of the wrong type | `10k` in `resistance` | `` resistor.csv line 2, resistance: `10k` has no unit; write `10kohm` `` |
-| An empty cell in a column that is not optional | empty `max_power` | `` resistor.csv line 3: `max_power` is empty, and `.max_power` is not optional `` |
+| An empty cell in a column with no default that is not optional | empty `max_power` | `` resistor.csv line 3: `max_power` is empty, and `.max_power` is not optional `` |
 | A cell outside the part's own narrowing | `-1W` | `` resistor.csv line 4: max_power -1W is outside what Resistor states (0W..) `` |
 | A part twice | two rows of `UNI-ROYAL 0402WGF1001TCE` | `` UNI-ROYAL 0402WGF1001TCE is in resistor.csv line 2 and catalogs/resistor.csv line 7 `` |
 | A column the header does not list | `tolerance` in the file | `` resistor.csv: `tolerance` is not a column of Resistor's order header `` |
@@ -135,3 +138,7 @@ Decided on 2026-12-21:
 2. **Among the rows that work, the solver takes the project's preference:** its preferred parts, then its supply channels' rules, then the file's order.
 3. **Every pick is a real, orderable row.** Values with no part number (today's generic parts, the series setting, the resolution at the bill of materials) are cut.
 4. **A row holds its supplier codes, and there is no offers file** (decided with page 13): one CSV per family, in std and in a project.
+
+Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
+
+- **A member's default fills an empty cell.** An empty cell for a member with no default that is not `optional` is an error.

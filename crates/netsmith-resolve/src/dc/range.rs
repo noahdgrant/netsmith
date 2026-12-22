@@ -146,6 +146,11 @@ impl<'a> Ranges<'a> {
         self.work
     }
 
+    /// What the analysis has counted since the last drain, taken.
+    pub(crate) fn take_work(&mut self) -> Work {
+        std::mem::take(&mut self.work)
+    }
+
     /// The notes and errors found while noting, and taken.
     pub fn take_notes(&mut self) -> Vec<Diagnostic> {
         std::mem::take(&mut self.notes)

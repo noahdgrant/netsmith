@@ -1,6 +1,7 @@
 //! Page 04's `Panel`: two lamps on one rail, one with its default current and one with its
 //! own.
 
+import proof::env::Commercial
 import proof::sources::Rail
 import proof::passive::Resistor
 import fx::parts::Led
@@ -18,6 +19,7 @@ module Lamp {
 }
 
 board Panel {
+    .env: Commercial
     .input: Rail { .voltage &= 5V +/- 5% }
     .dim: Lamp                            // takes 2 mA to 3 mA
     .bright: Lamp { .current &= 6mA..9mA }  // replaces the default

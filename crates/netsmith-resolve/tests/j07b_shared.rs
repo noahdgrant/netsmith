@@ -71,7 +71,11 @@ board T {{
 fn j1_a_serial_unit_used_twice_prints_the_parts_message_and_both_joins() {
     let (_, done) = resolve_with(&board(true), "T");
     assert_eq!(errors(&done), vec![(J1.to_string(), CHECK)]);
-    let d = done.diagnostics.iter().find(|d| d.rule == CHECK).unwrap();
+    let d = done
+        .diagnostics
+        .iter()
+        .find(|d| d.rule == CHECK && d.severity == netsmith_semantics::Severity::Error)
+        .unwrap();
     let related: Vec<&str> = d.related.iter().map(|(_, n)| n.as_str()).collect();
     assert_eq!(
         related,

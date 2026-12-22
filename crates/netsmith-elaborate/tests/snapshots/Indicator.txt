@@ -155,6 +155,7 @@
   (relation @12 .r1 (?= .r1.designator "R"))
   (relation @13 .r1 (?= .r1.label (message {.r1.resistance})))
   (relation @14 .r1 (<= (* .r1.drop .r1.current) .r1.max_power))
+  (check . note false (message {self } " states no environment, so the checks that read it are not judged"))
   (check .led note (and (given .led.temp_min) (given .led.temp_max)) (message {self led} " states no temperature range, so it is not judged against the board's environment"))
   (check .led error (>= (min absent) .led.temp_min) (message {self led} " works down to " {.led.temp_min} " only, and the board reaches " {(min absent)}))
   (check .led error (<= (max absent) .led.temp_max) (message {self led} " works up to " {.led.temp_max} " only, and the board reaches " {(max absent)}))

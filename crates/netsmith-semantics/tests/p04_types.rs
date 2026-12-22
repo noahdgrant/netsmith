@@ -6,7 +6,12 @@
 //! - a narrowing, default or equation whose left side is not one member (`04-left-member`);
 //! - a relation on what is not a value, such as a part (`04-not-a-value`), and `==` in an
 //!   expression between what are not values;
-//! - a bound on what is not a quantity (`04-bound-value`).
+//! - a bound on what is not a quantity (`04-bound-value`);
+//! - a computed index on the left of a relation (`02-index-computed`).
+//!
+//! A literal index on the left is allowed into a group of interfaces, pins or lines (the
+//! owner, 2026-12-22, reversing open question 9); into a group of parts it is still
+//! `02-group-member` (02 rule 5).
 
 use netsmith_semantics::Checked;
 
@@ -18,6 +23,7 @@ const RULES: &[&str] = &[
     "04-left-member",
     "04-not-a-value",
     "04-bound-value",
+    "02-index-computed",
 ];
 
 fn all(checked: &Checked) -> Vec<(String, &'static str)> {
@@ -84,6 +90,35 @@ fn an_index_on_the_left_of_a_bound_is_refused_too() {
         "module M {\n    .bulk: 1..8 x Capacitor\n    .bulk[0].esr <= 10mohm\n}\n",
     );
     assert_eq!(one(&src).1, "02-group-member");
+}
+
+const RAIL: &str = "
+interface Rail {
+    .pos: Pin power
+    .neg: Pin power
+    .voltage: Voltage
+}
+";
+
+#[test]
+fn a_literal_index_on_the_left_into_a_group_of_interfaces() {
+    clean(&format!(
+        "{RAIL}module M {{\n    .rails: 2 x Rail\n    .rails[1].voltage &= 3.3V\n    .rails[0].voltage <= 5V\n}}\n"
+    ));
+}
+
+#[test]
+fn a_computed_index_on_the_left_is_refused() {
+    assert_eq!(
+        one(&format!(
+            "{RAIL}module M {{\n    .n: Number\n    .rails: 2 x Rail\n    .rails[.n].voltage &= 3.3V\n}}\n"
+        )),
+        (
+            "an index on the left of a relation is a number written out, as in `.rails[0]`; this one is worked out"
+                .into(),
+            "02-index-computed"
+        )
+    );
 }
 
 #[test]

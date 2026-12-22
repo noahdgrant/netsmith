@@ -87,7 +87,7 @@ board Supply {
 ### 4.1 `part`
 
 1. **A part holds pins, values, interfaces and relations.** A pin table (page 07) gives its pins. A DC statement (page 07) says what it is at DC. Its order codes, or the family catalog it is picked from (page 08), say what can be bought.
-2. **A part holds no parts and no modules,** with one exception: its `support` section, the application circuit that its datasheet asks for and that comes with the part wherever it is placed (a bootstrap capacitor, a resistor on `RT`). The parts of a `support` section are joined only inside it.
+2. **A part holds no parts and no modules,** with one exception: its `support` section, the application circuit that its datasheet asks for and that comes with the part wherever it is placed (a bootstrap capacitor, a resistor on `RT`). The section is written at the top level of the part's body, outside every `if` and `match`. Its parts are members of the part, so a relation or a message from outside reaches them (page 04), and they are joined only inside it.
 3. **Every part has the built-in members the tools read** (`.designator`, `.mpn`, `.manufacturer`, `.package`, `.assembly`, `.fitted`, `.kind`, `.label`; page 12), **and provides the std generic `Part`** without saying so. `Part` declares what std's own checks read: `.qualification`, `.temp_min`, `.temp_max`. A part narrows both like its own members (`.designator &= "U"`). The members about placement and silk go with the physical file.
 
 ### 4.2 `interface`
@@ -100,41 +100,47 @@ board Supply {
 
 1. **A generic holds what is always true of everything that stands in its place:** pins with their kinds and absolute limits (`.signal: Pin passive`), values, interfaces and relations. It has no pin table, no pads and no order codes.
    It may join its own members' pins (`.sw.neg ~ .vin.neg`), which says they are one net in every provider, and a provider's pin table then gives that pin once. A pin a provider may lack is `optional` (page 04).
-2. **A member of a generic type is picked.** The solver chooses a provider for which the whole design holds, and the build names it. A use narrows the generic's members like any member: `.rf: CoaxReceptacle { .max_frequency >= 1.61GHz }`.
+   It has the built-in members of a part (page 12) and `Part`'s, and may narrow or default them (`.kind ?= PartKind::Capacitor`) only when every provider is a part.
+   It may hold a member of a generic of values only (`.process: TwoLayer`), and no member of a generic with pins.
+2. **A member of a generic type is picked.** The solver chooses a provider for which the whole design holds, and the build names it. A use narrows the generic's members like any member: `.rf: CoaxReceptacle { .max_frequency >= 1.61GHz }`. A path through the member reaches the generic's members only, since the provider is not known where the path is written; a board that needs a provider's own members names the provider's type (page 13). A pick, from the lock or by hand, that is not a provider of the generic is refused. When no provider works, the build gives each one's first failure, nearest first: a provider whose own elaboration fails (a pin it leaves unjoined) comes after every one that fails a relation, and a failure at a choice below a provider counts as that provider's.
 3. **All providers of one generic are of one kind:** all parts, all modules, or all interfaces (for a generic of values only).
 4. **A generic bounds a type parameter** (4.5).
 
 ### 4.4 `provides`
 
-1. **`part X provides G`, `module X provides G` or `interface X provides G`** says `X` has every member of `G` and meets every relation of `G`. `X` does not declare `G`'s members again; it narrows and joins them.
-2. **A provider may provide several generics:** `provides CoaxReceptacle, RfConnector`.
+1. **`part X provides G`, `module X provides G`, `interface X provides G` or `generic X provides G`** says `X` has every member of `G` and meets every relation of `G`. `X` does not declare `G`'s members again; it narrows and joins them.
+2. **A provider may provide several generics:** `provides CoaxReceptacle, RfConnector`. A generic that provides a generic stands for it with all its own providers (`generic TwoLayer provides Process`). A board and a system write no `provides`; a board provides std's `Board` without saying so (4.6).
+   Two checks with one name, from two generics a part provides, are an error on the part: each name is unique among a part's checks and those of every generic it provides (page 09).
 3. **A provider whose own names differ from the generic's** joins its pin to the generic's (`.signal ~ .rf`) and equates its value (`.max_frequency == .fmax`).
 4. **A provider's pin must be of the kind the generic's pin states,** and its absolute limits at least as strict.
 5. **A provider is checked where it is written,** whether or not anything uses it.
-6. **No definition contains itself,** directly or through another, and no provider contains a use of the generic it provides.
+6. **No definition contains itself,** directly or through another, and no provider contains a use of the generic it provides. A generic counts as containing each of its providers: `M contains itself (M > G > M)`.
 
 ### 4.5 `module`
 
 1. **A module holds members of every kind:** parts, generics, modules, interfaces, pins, values and groups. It holds relations and joins between them.
 2. **A module's ports are the pins and interfaces it declares itself.** A join from outside reaches only these, and the pins of the parts passed to it as type arguments (page 05). A relation or a default from outside reaches any depth (page 04).
 3. **A module names no nets** (page 05). Two instances of one module are separate, and their inner nets are named from their paths.
-4. **Type parameters.** `module Buck<Ic: BuckIc>` takes a type that provides the generic `BuckIc`. A use names it: `.reg: Buck<Lt8641>`. Inside the module, the member `.ic: Ic` has the members of `BuckIc` and no others, so the module works with every provider. A board that names `Lt8641` may join any pin of `.reg.ic`.
+4. **Type parameters.** `module Buck<Ic: BuckIc>` takes a type that provides the generic `BuckIc`. A use names it: `.reg: Buck<Lt8641>`. Where such a module provides a generic, each type argument it leaves open is one more choice, among the providers of its bound. Inside the module, the member `.ic: Ic` has the members of `BuckIc` and no others, so the module works with every provider. A board that names `Lt8641` may join any pin of `.reg.ic`.
 
 ### 4.6 `board`
 
 1. **A board is a module that is one circuit board.** It holds everything a module holds, and also:
    - **it names its nets** (page 05);
-   - **it has a process,** a member whose type is or provides the std generic `Process` (the design rules and the stackup). A board without one has a schematic and no layout;
-   - **it may have an environment,** a member whose type provides `Environment` (its temperature range and qualification), that every part on it is checked against.
+   - **it has a process,** a member whose type is or provides the built-in generic `Process` (the design rules and the stackup). A board without one has a schematic and no layout;
+   - **it may have an environment,** a member whose type provides `Environment` (its temperature range and qualification), that every part on it is checked against. A board has at most one process and one environment (page 10).
 2. **Which member is the process and which the environment is found by its type,** not by the member's name: the process provides the built-in generic `Process` (page 12), and the environment the std generic `Environment`, which only std's checks read (page 10).
 3. **A board is used only in a system,** never in a board or a module.
-4. **A board's ports, for a system,** are the interfaces it declares itself.
+4. **A board's ports, for a system,** are the interfaces it declares itself. A pin the board declares on its own is not a port.
+5. **Every board provides the std generic `Board`** without saying so, as every part provides `Part` (4.1). `Board` holds std's checks of a whole board, such as the note on a board that states no environment (page 10). Its members and checks apply to each board: a check of `Board` is judged once per board, and `{self}` in its message is the board. Each board of a system provides it, so each is judged on its own.
 
 ### 4.7 `system`
 
 1. **A system holds boards** and the joins between them. The same board may be placed twice, as two members.
 2. **`.a.out ~ .b.in` joins two ports of the same kind on two boards.** It makes their shared values equal and balances their currents, as any join does (page 05). Each board keeps its own nets, so no net crosses.
-3. **Two connectors mate** when a system joins their `Mating` interfaces: `.carrier.slot.mating ~ .card.j1.mating`. That's the one thing inside a board, besides its ports, that a system reaches. The mate joins contact N to contact N. The ports the connectors carry are joined as if the system had joined them.
+   **A system may join two whole boards,** `.a ~ .b`, when every pair the join makes by name (page 05) is a pair of ports. A port with no partner is an error, as in any join by name.
+   **A system's body holds no chain:** a chain makes nets, and a system makes none.
+3. **Two connectors mate** when a system joins their `Mating` interfaces: `.carrier.slot.mating ~ .card.j1.mating`. That's the one thing inside a board, besides its ports, that a system reaches. The mate joins contact N to contact N. The ports the connectors carry are joined as if the system had joined them. A connector carries an interface only when the mate pairs every one of its pins.
 4. **A system names no nets** and narrows a board through its ports and its declared values, as page 04 allows any block to.
 
 ### Errors
@@ -182,3 +188,7 @@ Decided on 2026-12-21:
 1. **A contract that parts and modules provide is a `generic`,** a definition kind of its own, and `interface` means only a bundle. A use needs no marker: a member of a generic type is picked. This reverses the audit's merge of `generic` into `interface` (question 1 there).
 2. **The members every part has are the std generic `Part`,** which every part provides without saying so. (Page 12 later made the 8 that the tools read built in, and left `Part` the 3 that std's checks read.)
 3. **A part keeps its `support` section.**
+
+Decided on 2026-12-22:
+
+4. **Every board provides the std generic `Board`,** as every part provides `Part`. std's checks of a whole board are `Board`'s, judged once per board; no rule of the judge decides that a check belongs to the board by what it reads.
