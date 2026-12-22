@@ -31,9 +31,14 @@ pub struct ValueClass {
     pub slots: Vec<SlotId>,
     /// The intersection of its constant narrowings.
     pub narrowed: Option<Value>,
-    /// Every `&=` on a slot of it, constant or reading members.
+    /// Every `&=` on a slot of it outside cases, constant or reading members, those in arms
+    /// left to the solver with their `guard`.
     pub narrowings: Vec<RelId>,
-    /// The default in force: none when a narrowing states the class (04 4.4.2).
+    /// The default in force: none when a narrowing that holds on every solve states the
+    /// class (04 4.4.2). When only narrowings in arms left to the solver state it, it is
+    /// still here, and holds only where none of them does: its relation's `default` is
+    /// `Yields::Unless` and its `guard` says where. Every default on the class's slots is
+    /// marked so (`IRelation::default`); a default that gave way is `Yields::GaveWay`.
     pub default: Option<RelId>,
     /// A column of an order: a row's cell may state it (open question 10).
     pub from_order: Option<OrderId>,

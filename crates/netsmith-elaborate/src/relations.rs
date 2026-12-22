@@ -12,12 +12,12 @@
 //!
 //! This file belongs to EP4.
 
-use netsmith_semantics::ir::Stmt;
 use netsmith_semantics::ir::walk::Section;
+use netsmith_semantics::ir::{RelOp, Stmt};
 
 use crate::elab::{Cx, Oracle, Placed};
 use crate::lower;
-use crate::model::{CaseId, IRelation, NotEvaluated, RelId, Written};
+use crate::model::{CaseId, IRelation, NotEvaluated, RelId, Written, Yields};
 
 /// Fills `cx.board.relations` from the relations of `stmts` outside cases.
 pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
@@ -63,6 +63,7 @@ pub(crate) fn relation(
             right: right.expr,
             guard,
             case,
+            default: (r.op == RelOp::Default).then_some(Yields::InForce),
             written: Written {
                 at: r.at,
                 text: r.text.clone(),

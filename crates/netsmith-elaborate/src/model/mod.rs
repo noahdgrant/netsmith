@@ -21,6 +21,7 @@ pub use nets::{Net, NetName, PinNode, PinSource};
 pub use questions::{Answer, ChainLink, IChain, ILine, IOffer};
 pub use stmts::{
     IAccept, ICase, ICheck, IDc, IExpr, IOrder, IPiece, IRelation, Operand, OrderRowsRef, Written,
+    Yields,
 };
 pub use values::{Design, Slot, ValueClass};
 

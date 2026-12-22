@@ -14,7 +14,9 @@ use netsmith_semantics::ids::{DefId, VariantId};
 use netsmith_semantics::ir::{AggKind, BinOp, CurveKind, DcElement, MathFn, RelOp, Value};
 use netsmith_semantics::source::At;
 
-use super::{CaseId, CheckId, CountId, InstId, InstPath, LineId, Mult, NetId, PinId, SlotId};
+use super::{
+    CaseId, CheckId, CountId, InstId, InstPath, LineId, Mult, NetId, PinId, RelId, SlotId,
+};
 use crate::choices::ChoiceKey;
 
 /// A relation of one instance: `left op right`.
@@ -24,11 +26,30 @@ pub struct IRelation {
     pub left: IExpr,
     pub right: IExpr,
     /// It holds while this is true: the condition of an arm the flow left to the solver (11
-    /// 4.1.4).
+    /// 4.1.4), and for a default that narrowings in such arms may replace, the negation of
+    /// theirs (`Yields::Unless`).
     pub guard: Option<IExpr>,
     /// A case's narrowing, kept out of the base flow (14 4.1.2).
     pub case: Option<CaseId>,
+    /// For a default (`?=`), whether it is in force (04 4.4.1–2); `None` for every other
+    /// relation.
+    pub default: Option<Yields>,
     pub written: Written,
+}
+
+/// Whether a default holds, by the narrowings of its class outside cases (04 4.4.2: any
+/// `&=` on a slot of the class states it, constant or reading members).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Yields {
+    /// Nothing states its class: it holds wherever its own `guard` does.
+    InForce,
+    /// A narrowing that holds on every solve states its class: the default holds nowhere,
+    /// and the solver drops it.
+    GaveWay,
+    /// Only narrowings in arms left to the solver state its class: it holds where none of
+    /// them does, which its `guard` already says (the negation of their guards, with its
+    /// own).
+    Unless(Vec<RelId>),
 }
 
 /// Where a statement is written, for messages.

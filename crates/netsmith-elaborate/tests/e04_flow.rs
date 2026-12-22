@@ -393,3 +393,67 @@ board T {
         ]
     );
 }
+
+/// A default that a narrowing states gave way, and one that narrowings in arms left to the
+/// solver state holds only where none of them does; the relations say so (findings 13 and
+/// 14).
+#[test]
+fn a_default_says_whether_it_gave_way_or_where_it_holds() {
+    let src = "\
+board T {
+    .x: Voltage
+    .x ?= 1V
+    .b: Bool
+    if .b {
+        .x &= 2V
+    }
+    .y: Voltage
+    .y ?= 1V
+    .y &= .x
+    .z: Voltage
+    .z ?= 1V
+}
+";
+    let (checked, done) = board_with(src, "T", &Choices::none());
+    assert!(done.diagnostics.is_empty(), "{:?}", done.diagnostics);
+    let printed = print::board(&checked.program, &done.board);
+    let relations: Vec<&str> = printed
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("(relation"))
+        // The board's last line closes the board too.
+        .map(|l| {
+            if l.matches(')').count() > l.matches('(').count() {
+                &l[..l.len() - 1]
+            } else {
+                l
+            }
+        })
+        .collect();
+    assert_eq!(
+        relations,
+        [
+            "(relation @0 . (?= .x 1) (guard (not .b)) (unless @1))",
+            "(relation @1 . (&= .x 2) (guard .b))",
+            "(relation @2 . (?= .y 1) gave-way)",
+            "(relation @3 . (&= .y .x))",
+            "(relation @4 . (?= .z 1))",
+        ],
+        "{printed}"
+    );
+    let classes: Vec<&str> = printed
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("(class"))
+        .collect();
+    assert_eq!(
+        classes,
+        [
+            "(class 0 (.x) (narrowings @1) (default @0) either)",
+            "(class 1 (.b) either)",
+            "(class 2 (.y) (narrowings @3) either)",
+            "(class 3 (.z) (default @4) (known 1V))",
+        ],
+        "{printed}"
+    );
+}

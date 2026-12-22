@@ -25,7 +25,7 @@ use crate::choices::{ChoiceKey, ChoiceSlot};
 use crate::messages::{inst_path, pin_path, slot_path};
 use crate::model::{
     Answer, Board, BranchState, ChainLink, CountRef, Design, IExpr, IPiece, InstId, InstKind, Mult,
-    NetName, Operand, OrderRowsRef, PinSource, Slotted, Why,
+    NetName, Operand, OrderRowsRef, PinSource, Slotted, Why, Yields,
 };
 
 /// The board, one row a line.
@@ -352,6 +352,15 @@ impl Printer<'_> {
             }
             if let Some(c) = r.case {
                 let _ = write!(s, " (case {})", c.index());
+            }
+            match &r.default {
+                Some(Yields::GaveWay) => s.push_str(" gave-way"),
+                Some(Yields::Unless(list)) => {
+                    let list: Vec<String> =
+                        list.iter().map(|r| format!("@{}", r.index())).collect();
+                    let _ = write!(s, " (unless {})", list.join(" "));
+                }
+                Some(Yields::InForce) | None => {}
             }
             s.push(')');
             self.line(s);

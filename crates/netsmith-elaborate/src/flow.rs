@@ -43,7 +43,7 @@ use crate::choices::ChoiceKey;
 use crate::elab::{Cx, Oracle, Placed};
 use crate::messages;
 use crate::model::{
-    Board, BranchState, ClassId, Design, IExpr, InstId, InstKind, OrderId, RelId, SlotId,
+    Board, BranchState, ClassId, Design, IExpr, InstId, InstKind, OrderId, RelId, SlotId, Yields,
 };
 use crate::places::{self, Env, Resolved};
 use crate::tree::{self, ArmState};
@@ -551,6 +551,7 @@ pub(crate) fn record(cx: &mut Cx<'_>, flow: &Flow) {
         if !named {
             found.extend(cf.problems.iter().cloned());
         }
+        mark_defaults(&mut cx.board, c, &narrowings);
         let class = &mut cx.board.classes[c];
         class.narrowed = cf.narrowed.clone();
         class.narrowings = narrowings;
@@ -578,6 +579,56 @@ pub(crate) fn record(cx: &mut Cx<'_>, flow: &Flow) {
         let d = problem(cx, &flow.facts, &p);
         if !cx.diagnostics.contains(&d) {
             cx.report(d);
+        }
+    }
+}
+
+/// Marks every default on the slots of the class `c` by the class's `narrowings` (04 4.4.2):
+/// one that holds on every solve makes them give way; those in arms left to the solver
+/// replace them only under their guards, so each default's guard gains `not (g1 or g2 ...)`.
+fn mark_defaults(board: &mut Board, c: usize, narrowings: &[RelId]) {
+    let slots = &board.classes[c].slots;
+    let defaults: Vec<usize> = board
+        .relations
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.op == RelOp::Default && r.case.is_none())
+        .filter(|(_, r)| matches!(r.left, IExpr::Slot(s) if slots.contains(&s)))
+        .map(|(i, _)| i)
+        .collect();
+    if defaults.is_empty() {
+        return;
+    }
+    let guards: Vec<Option<IExpr>> = narrowings
+        .iter()
+        .map(|r| board.relations[r.index()].guard.clone())
+        .collect();
+    let yields = if narrowings.is_empty() {
+        Yields::InForce
+    } else if guards.iter().any(Option::is_none) {
+        Yields::GaveWay
+    } else {
+        Yields::Unless(narrowings.to_vec())
+    };
+    let unless = match &yields {
+        Yields::Unless(_) => guards
+            .into_iter()
+            .flatten()
+            .reduce(|a, b| IExpr::Bin(BinOp::Or, Box::new(a), Box::new(b))),
+        _ => None,
+    };
+    for d in defaults {
+        let r = &mut board.relations[d];
+        if r.default == Some(yields.clone()) {
+            continue;
+        }
+        r.default = Some(yields.clone());
+        if let Some(any) = &unless {
+            let not = IExpr::Not(Box::new(any.clone()));
+            r.guard = Some(match r.guard.take() {
+                None => not,
+                Some(g) => IExpr::Bin(BinOp::And, Box::new(g), Box::new(not)),
+            });
         }
     }
 }
