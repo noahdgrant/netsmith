@@ -480,7 +480,9 @@ fn lines(cx: &mut Cx, def: DefId) {
 }
 
 /// The lines of an interface that are not optional: its pins and groups of pins, through the
-/// interfaces it holds, each with its path from the interface (`.miso`).
+/// interfaces it holds, each with its path from the interface (`.miso`). An `own` member and
+/// all in it is no line: a whole join leaves it out, and the offering part joins it inside
+/// itself or not at all (elaboration's open question 1).
 fn pins_of(
     program: &Program,
     def: DefId,
@@ -488,7 +490,7 @@ fn pins_of(
     out: &mut Vec<(Vec<Step>, String)>,
 ) {
     for (i, m) in program.def(def).members.iter().enumerate() {
-        if m.optional || matches!(m.origin, Origin::BuiltIn) {
+        if m.optional || m.own || matches!(m.origin, Origin::BuiltIn) {
             continue;
         }
         prefix.push(Step::Member(def, MemberId::new(i)));
