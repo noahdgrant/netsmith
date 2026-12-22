@@ -1,0 +1,184 @@
+# 06 Definitions: `part`, `interface`, `generic`, `module`, `board`, `system`
+
+Status: accepted by the owner on 2026-12-21.
+
+## 1. What a definition is
+
+A definition is a named type made of members (page 02) and statements (pages 04 and 05). There are seven kinds:
+
+| Kind | What it is |
+|---|---|
+| `part` | One physical component: its pins, its values, what it is at DC, and the order codes it is sold by. |
+| `interface` | A set of pins, values and relations that is joined as one: a `Rail`, an `I2c`. Nothing is bought. |
+| `generic` | What a part, a module or a set of values must be to stand in its place: a `CoaxReceptacle`, a `BuckConverter`, a `TwoLayer` process. A member of a generic type is picked by the solver. |
+| `module` | A reusable circuit made of parts, modules and joins. |
+| `board` | One circuit board: a module that names its nets and is made by a process. |
+| `system` | Boards, and which of their ports meet. |
+| `enum` | A value from a fixed list (page 03). |
+
+The kind of a type says what a member of it is. A member of a part type is that part. A member of an interface type is a bundle. A member of a generic type is a part, a module or a set of values that the solver picks. `panel` and `enclosure` go with the physical file, which is rebuilt later.
+
+## 2. Syntax
+
+```nsm
+kind Name {
+    // members and statements
+}
+
+part Name provides Generic, Other { ... }
+module Name<Param: Generic> provides Generic { ... }
+```
+
+A file holds any number of definitions, in any order. A definition's name is `UpperCamelCase` and is unique in its module path (page 13).
+
+## 3. An example
+
+```nsm
+/// A power rail: what is joined, not bought.
+interface Rail {
+    .pos: Pin
+    .neg: Pin
+    .voltage: Voltage
+    .current: Current own
+}
+
+/// What every buck converter IC offers a buck stage.
+generic BuckIc {
+    .vin: Rail
+    .sw: Pin output
+    .fb: Pin input
+    .fsw: Frequency
+    .min_on_time: Time
+}
+
+/// A buck stage, whatever its IC.
+generic BuckConverter {
+    .vin: Rail
+    .vout: Rail
+}
+
+part Lt8641 provides BuckIc {
+    pins "QFN-18" { ... }                  // page 07
+    .fsw &= 2MHz +/- 10%
+    .min_on_time &= 35ns
+    order { ... }                          // its order codes, page 07
+}
+
+module Buck<Ic: BuckIc> provides BuckConverter {
+    .ic: Ic
+    .inductor: Inductor
+    .output_cap: 1..6 x Capacitor
+    .vin ~ .ic.vin
+    // ...
+    .vout.voltage / .vin.voltage / .ic.fsw >= .ic.min_on_time
+}
+
+board Supply {
+    .process: TwoLayer                     // a generic: the solver picks a fabricator's process
+    .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }   // an interface: a bundle
+    .reg: BuckConverter { .vout.voltage &= 3.3V +/- 3% }          // a generic: the solver picks a provider
+    .header: Header1x2                     // a part: that part
+    .input ~ .reg.vin
+}
+```
+
+## 4. Rules
+
+### 4.1 `part`
+
+1. **A part holds pins, values, interfaces and relations.** A pin table (page 07) gives its pins. A DC statement (page 07) says what it is at DC. Its order codes, or the family catalog it is picked from (page 08), say what can be bought.
+2. **A part holds no parts and no modules,** with one exception: its `support` section, the application circuit that its datasheet asks for and that comes with the part wherever it is placed (a bootstrap capacitor, a resistor on `RT`). The parts of a `support` section are joined only inside it.
+3. **Every part has the built-in members the tools read** (`.designator`, `.mpn`, `.manufacturer`, `.package`, `.assembly`, `.fitted`, `.kind`, `.label`; page 12), **and provides the std generic `Part`** without saying so. `Part` declares what std's own checks read: `.qualification`, `.temp_min`, `.temp_max`. A part narrows both like its own members (`.designator &= "U"`). The members about placement and silk go with the physical file.
+
+### 4.2 `interface`
+
+1. **An interface holds pins, values, interfaces and relations.** It holds no parts, no modules and no joins between parts; it may join its own members' pins, as a generic may (4.3).
+2. **A member of an interface type is a bundle:** a set of pins and values that is joined as one (`.supply ~ .reg.vin`, page 05). Its pins are backed by the pins of the parts it is joined to.
+3. **An interface may provide a generic** when the generic is a set of values only, with no pins. A fabricator's process is one: `interface JlcTwoLayer1oz provides TwoLayer`.
+
+### 4.3 `generic`
+
+1. **A generic holds what is always true of everything that stands in its place:** pins with their kinds and absolute limits (`.signal: Pin passive`), values, interfaces and relations. It has no pin table, no pads and no order codes.
+   It may join its own members' pins (`.sw.neg ~ .vin.neg`), which says they are one net in every provider, and a provider's pin table then gives that pin once. A pin a provider may lack is `optional` (page 04).
+2. **A member of a generic type is picked.** The solver chooses a provider for which the whole design holds, and the build names it. A use narrows the generic's members like any member: `.rf: CoaxReceptacle { .max_frequency >= 1.61GHz }`.
+3. **All providers of one generic are of one kind:** all parts, all modules, or all interfaces (for a generic of values only).
+4. **A generic bounds a type parameter** (4.5).
+
+### 4.4 `provides`
+
+1. **`part X provides G`, `module X provides G` or `interface X provides G`** says `X` has every member of `G` and meets every relation of `G`. `X` does not declare `G`'s members again; it narrows and joins them.
+2. **A provider may provide several generics:** `provides CoaxReceptacle, RfConnector`.
+3. **A provider whose own names differ from the generic's** joins its pin to the generic's (`.signal ~ .rf`) and equates its value (`.max_frequency == .fmax`).
+4. **A provider's pin must be of the kind the generic's pin states,** and its absolute limits at least as strict.
+5. **A provider is checked where it is written,** whether or not anything uses it.
+6. **No definition contains itself,** directly or through another, and no provider contains a use of the generic it provides.
+
+### 4.5 `module`
+
+1. **A module holds members of every kind:** parts, generics, modules, interfaces, pins, values and groups. It holds relations and joins between them.
+2. **A module's ports are the pins and interfaces it declares itself.** A join from outside reaches only these, and the pins of the parts passed to it as type arguments (page 05). A relation or a default from outside reaches any depth (page 04).
+3. **A module names no nets** (page 05). Two instances of one module are separate, and their inner nets are named from their paths.
+4. **Type parameters.** `module Buck<Ic: BuckIc>` takes a type that provides the generic `BuckIc`. A use names it: `.reg: Buck<Lt8641>`. Inside the module, the member `.ic: Ic` has the members of `BuckIc` and no others, so the module works with every provider. A board that names `Lt8641` may join any pin of `.reg.ic`.
+
+### 4.6 `board`
+
+1. **A board is a module that is one circuit board.** It holds everything a module holds, and also:
+   - **it names its nets** (page 05);
+   - **it has a process,** a member whose type is or provides the std generic `Process` (the design rules and the stackup). A board without one has a schematic and no layout;
+   - **it may have an environment,** a member whose type provides `Environment` (its temperature range and qualification), that every part on it is checked against.
+2. **Which member is the process and which the environment is found by its type,** not by the member's name: the process provides the built-in generic `Process` (page 12), and the environment the std generic `Environment`, which only std's checks read (page 10).
+3. **A board is used only in a system,** never in a board or a module.
+4. **A board's ports, for a system,** are the interfaces it declares itself.
+
+### 4.7 `system`
+
+1. **A system holds boards** and the joins between them. The same board may be placed twice, as two members.
+2. **`.a.out ~ .b.in` joins two ports of the same kind on two boards.** It makes their shared values equal and balances their currents, as any join does (page 05). Each board keeps its own nets, so no net crosses.
+3. **Two connectors mate** when a system joins their `Mating` interfaces: `.carrier.slot.mating ~ .card.j1.mating`. That's the one thing inside a board, besides its ports, that a system reaches. The mate joins contact N to contact N. The ports the connectors carry are joined as if the system had joined them.
+4. **A system names no nets** and narrows a board through its ports and its declared values, as page 04 allows any block to.
+
+### Errors
+
+| Error | Example | Message |
+|---|---|---|
+| A board in a board or a module | `.inner: Inner` where `Inner` is a board | `` `Inner` is a board: a board is used only in a system `` |
+| A part with a part outside `support` | `.r: Resistor` in a part | `a part holds no parts; put the datasheet's application circuit in its support section, or make this a module` |
+| A provider that declares the generic's member | `.max_frequency: Frequency` in a provider of `CoaxReceptacle` | `` `.max_frequency` is declared by CoaxReceptacle, which this part provides; do not declare it again `` |
+| A provider whose pin is of the wrong kind | `.signal output` where the generic says `passive` | `` CoaxReceptacle's `.signal` is passive, but this part's is output `` |
+| Providers of more than one kind | a part and a module both provide `G` | `G is provided by parts (AcmeMicroCoax) and by modules (CoaxStage); a generic's providers are of one kind` |
+| A generic that nothing provides | `.rf: CoaxReceptacle` | `no part in scope provides CoaxReceptacle` |
+| No provider works | every provider fails | `no provider of BuckConverter works for .reg: ...`, with each provider's first failure, nearest first |
+| `provides` naming an interface or a part | `part X provides Rail` | `` `Rail` is an interface: a part joins one, and provides only a generic `` |
+| A type argument that does not provide the bound | `Buck<Resistor>` | `Buck's Ic must provide BuckIc, and Resistor does not` |
+| A module reaching past its parameter's bound | `.ic.en` in `Buck` | `` `en` is not in BuckIc, the bound of Ic; a module reaches only its bound's members `` |
+| A system joining inside a board | `.a.stage.vout ~ .b.input` | `` a system joins a board's ports and its connectors' mating; `.a.stage` is inside the board `` |
+| A definition that contains itself | `module A { .inner: A }` | `A contains itself (A > A)` |
+
+## 5. What is not here
+
+- **The pin table, the DC statement and the order codes** of a part. These are on page 07.
+- **Family catalogs.** These are on page 08. `Resistor`, `Capacitor` and `Led` are parts picked from a family catalog, not generics, so `.r1: Resistor` is a part whose row the solver picks.
+- **Which providers are candidates** (every provider the project can see) and how std is loaded. These are on page 13.
+- **The members the tools read,** built into every part and pin. These are on page 12.
+- **`panel` and `enclosure`.** These are in the physical file, rebuilt later.
+
+## 6. Changes from today's language
+
+| Today | In the reset | Why |
+|---|---|---|
+| `generic`, `interface X provides G` allowed by the parser and refused by the guide | `generic`, provided by parts, modules, or (for values only) interfaces | The kind of a type says what a member of it is; the audit's merge is reversed |
+| A generic's pins are a table of kinds with no names or pads (`.signal passive required`) | Pins declared as members with a kind, `.signal: Pin passive` | A generic has no pin table |
+| 17 members every part has, built into `checker.rs` | 8 built-in members the tools read (page 12), and the std generic `Part` for the 3 std's checks read | The tools' names are the language's; placement goes to the physical file |
+| `.process` and `.environment` are read by their names | Found by their type | No name is read by its spelling |
+| From outside a module, only `&=` reaches inside | Relations and defaults reach any depth too (page 04) | |
+| A system's `~` "makes no net", and `.mating` is an exception to "only ports" | A system's `~` is a join; `Mating` is a port type a system may reach | One meaning of `~` |
+| `panel`, `enclosure` | Later, with the physical file | Not circuit |
+| A provider has its own one-row catalog | Order codes in the part (page 07) | The audit's question 7 |
+
+## 7. The owner's choices
+
+Decided on 2026-12-21:
+
+1. **A contract that parts and modules provide is a `generic`,** a definition kind of its own, and `interface` means only a bundle. A use needs no marker: a member of a generic type is picked. This reverses the audit's merge of `generic` into `interface` (question 1 there).
+2. **The members every part has are the std generic `Part`,** which every part provides without saying so. (Page 12 later made the 8 that the tools read built in, and left `Part` the 3 that std's checks read.)
+3. **A part keeps its `support` section.**

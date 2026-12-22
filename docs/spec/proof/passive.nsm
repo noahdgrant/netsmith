@@ -1,0 +1,132 @@
+//! Capacitors.
+//!
+//! Proof of the spec: today's `Capacitor` and `CapacitorBank` (`std/parts/passive.nsm`),
+//! the bias role, the dielectric class ranges in `environment.rs`, the corners of
+//! `corners.rs`, and the capacitor's half of the burst check, written in the reset's language.
+
+import proof::env::{Environment, Life}
+
+/// The dielectric class of a ceramic capacitor, with the temperature range its class code
+/// stands for.
+enum Dielectric {
+    .temp_min: Temperature
+    .temp_max: Temperature
+
+    /// Murata C03E (2019-11-22) p.2; Samsung MLCC catalog (2015-11) p.5.
+    C0G { .temp_min &= -55degC; .temp_max &= 125degC }
+    /// Murata C03E (2019-11-22) p.2; Samsung MLCC catalog (2015-11) p.5.
+    X5R { .temp_min &= -55degC; .temp_max &= 85degC }
+    /// Murata C03E p.2; Samsung MLCC catalog p.5; Yageo X7R datasheet V.26 (2024-11-19) p.14.
+    X7R { .temp_min &= -55degC; .temp_max &= 125degC }
+}
+
+/// A capacitor, picked from the `capacitor` family catalog.
+part Capacitor {                                // provides Part without saying so (page 06)
+    .kind ?= PartKind::Capacitor
+    .designator ?= "C"
+    .label ?= "{.capacitance} {.max_voltage}"
+
+    pins {
+        .a  passive  "A"  "1"
+        .b  passive  "B"  "2"
+    }
+
+    dc open(a: .a, b: .b)                       // no current at DC; a chain passes through it
+
+    .capacitance: Capacitance                   // as marked, with its tolerance
+    .max_voltage: Voltage
+    .dielectric: Dielectric optional            // a ceramic's class; none for another kind
+    .bias_ratio: Number over Voltage            // what is left of it under DC bias
+    .esr: Resistance over Temperature optional
+    .capacitance_at_end_of_life: Number optional
+    .esr_growth: Number optional
+
+    .bias_ratio ?= 1                            // a row that publishes no curve
+
+    /// The voltage across it, from `a` to `b`. Was `#[role(bias)]` and a rule in `connect.rs`.
+    .bias: Voltage
+    .bias == voltage(.a, .b)
+
+    /// The capacitance it keeps: under its bias and, at the end of its life, what its maker's
+    /// endurance test leaves. An end-of-life figure it does not state is taken as none lost,
+    /// and a note says so.
+    .effective_capacitance: Capacitance
+    .effective_capacitance == .capacitance * .bias_ratio(abs(.bias))
+        * (if board(Environment).life == Life::End then (.capacitance_at_end_of_life else 1) else 1)
+
+    /// The ESR it has on this board: over the environment's temperatures, and grown at the end
+    /// of its life. Given when `.esr` is (page 04).
+    .esr_here: Resistance optional
+    if given(.esr) {
+        .esr_here == .esr(board(Environment).temperature else 25degC)
+            * (if board(Environment).life == Life::End then (.esr_growth else 1) else 1)
+    }
+
+    // The rules. A bare capacitor is rated for the rail it is across: today's std has no such
+    // relation, and nothing checks it.
+    abs(.bias) <= .max_voltage
+
+    if given(.dielectric) {
+        .temp_min ?= .dielectric.temp_min        // the class's range where the row has none
+        .temp_max ?= .dielectric.temp_max
+    }
+
+    if board(Environment).life == Life::End {
+        check given(.capacitance_at_end_of_life)
+            else note "{self} states no capacitance at the end of its life; it is judged as losing none"
+    }
+
+    order (.mpn, .manufacturer, .capacitance, .bias_ratio, .max_voltage, .package, .dielectric,
+           .esr, .capacitance_at_end_of_life, .esr_growth) from "capacitor"
+}
+
+// Today's `CapacitorBank` is a group: `.bulk: 1..8 x Capacitor { ... }` (page 02), and its
+// `.total_effective_capacitance` is `sum(c in .bulk: c.effective_capacitance)` (page 10).
+
+/// A resistor, picked from the `resistor` family catalog.
+part Resistor {
+    .kind ?= PartKind::Resistor
+    .designator ?= "R"
+    .label ?= "{.resistance}"
+
+    pins {
+        .a  passive  "1"  "1"
+        .b  passive  "2"  "2"
+    }
+
+    .resistance: Resistance
+    .max_power: Power
+    .temperature_coefficient: Number optional
+    .current: Current
+    .drop: Voltage
+
+    dc resistor(from: .a, to: .b, resistance: .resistance, current: .current, drop: .drop)
+    .drop * .current <= .max_power
+
+    order (.mpn, .manufacturer, .resistance, .max_power, .package, .temperature_coefficient)
+        from "resistor"
+}
+
+/// An inductor, picked from the `inductor` family catalog. At DC it is its winding's
+/// resistance, so it needs no element of its own.
+part Inductor {
+    .kind ?= PartKind::Inductor
+    .designator ?= "L"
+    .label ?= "{.inductance}"
+
+    pins {
+        .a  passive  "1"  "1"
+        .b  passive  "2"  "2"
+    }
+
+    .inductance: Inductance
+    .saturation_current: Current
+    .dc_resistance: Resistance
+    .current: Current
+    .drop: Voltage
+
+    dc resistor(from: .a, to: .b, resistance: .dc_resistance, current: .current, drop: .drop)
+
+    order (.mpn, .manufacturer, .inductance, .saturation_current, .dc_resistance, .package)
+        from "inductor"
+}

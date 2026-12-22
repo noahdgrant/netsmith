@@ -1,0 +1,173 @@
+# 13 Imports and files
+
+Status: accepted by the owner on 2026-12-21.
+
+## 1. What this page is
+
+How source is split into files and found:
+
+- the module a file is;
+- `import`;
+- what every file knows without an import;
+- which providers a generic member may be picked from;
+- comments;
+- the files a project keeps beside its source, and which of them the language reads.
+
+The formats of the physical and layout files come with the layout spec, after the language.
+
+## 2. Syntax
+
+```nsm
+//! Power stages.                                  // the file's doc comment, first in the file
+
+import std::parts::passive::Capacitor              // one name
+import std::parts::passive::{Resistor, Led}        // several names from one module
+import src::power::Bypassed                        // a file of the project
+import shared::env::Lab                            // a dependency, by its name in netsmith.toml
+
+/// A rail with a bypass capacitor across it.      // the doc comment of what follows
+module Bypassed {
+    .rail: Rail                                    // a plain comment
+    .cap: Capacitor { .capacitance &= 100nF +/- 20% }
+    .rail.pos ~> .cap ~> .rail.neg
+}
+```
+
+## 3. An example
+
+A project:
+
+```text
+blink/
+  netsmith.toml          the manifest
+  src/
+    main.nsm             module src::main: the board
+    main.lock.toml       written by the tool: the picks and the pin assignment
+    power.nsm            module src::power
+  catalogs/
+    resistor.csv         only if std lacks a row: rows added to std's resistor catalog,
+                         with their supplier codes (page 08)
+  footprints/
+    ODD-PKG.kicad_mod    only for a package netsmith cannot generate
+```
+
+```nsm
+// src/main.nsm
+import std::sources::Rail
+import std::parts::passive::Led
+import std::regulators::BuckConverter
+import src::power::Bypassed
+
+board Blink {
+    .env: Lab { .temperature &= -20degC..60degC }
+    .vin: Rail { .voltage &= 12V +/- 10% }
+    .reg: BuckConverter { .vout.voltage &= 3.3V +/- 3% }   // the solver picks a provider
+    .filter: Bypassed
+    .vin ~ .reg.vin
+    .reg.vout ~ .filter.rail
+}
+```
+
+`.reg` is a generic member. The solver picks any provider of `BuckConverter` in std, in the project or in a dependency, ranked by the project's preference (page 08). The file imports none of them.
+
+## 4. Rules
+
+### 4.1 Files and modules
+
+1. **A file is a module,** named by its path: `src/power.nsm` is `src::power`, std's `parts/passive.nsm` is `std::parts::passive`, and a dependency's files start with the dependency's name. A file name is lower case with underscores.
+2. **A file holds definitions, enums and functions** (pages 03, 06 and 11), in any order. Their names are unique in the module.
+3. **The text of a file is UTF-8.** Outside text values and comments it is ASCII (page 01).
+4. **Every definition is public.** Any file may import it.
+
+### 4.2 Imports
+
+1. **An import names a module and one or more of its names:** `import std::parts::passive::{Resistor, Led}`. There is no import of a whole module and no `*`.
+2. **A name is imported once,** and may not be a name the file defines.
+3. **A type is written as its bare name** where it is used. `std::parts::passive::Resistor` in a declaration is an error that says to import it.
+4. **Imports may form a cycle:** two files may import from each other. Order does not matter, in a file or between files. A definition that contains itself through its members is still an error (page 06).
+5. **An import is used when the file writes the name.** The linter reports one that is not used.
+
+### 4.3 What every file knows
+
+1. **The built-ins are known everywhere, without an import:**
+   - the value types and `Bool` (page 01);
+   - `Pin` and the pin kinds (page 07);
+   - the built-in members, `AssemblyMode`, `PartKind` and `Process` (page 12);
+   - the built-in functions and questions (pages 10 and 11).
+2. **Nothing of std is known without an import**. `Rail`, `Resistor` and `Environment` are imported like any definition.
+
+### 4.4 Which providers a generic member is picked from
+
+1. **A member of a generic type may be picked from every provider the project can see:** its own files, its dependencies and std. The file does not import them.
+2. **A board limits the choice by narrowing:** to one provider by its type (`.reg: Tps62130`), or to rows by their columns (`.reg.ic.manufacturer &= "TI"`), as for any pick.
+3. **Among the providers that work, the project's preference ranks them** (page 08), then the order std and the project list them.
+
+### 4.5 Comments
+
+1. **`//` starts a comment** to the end of the line. There are no block comments.
+2. **`///` is the doc comment** of the definition, member, variant or function on the next line. Several lines make one comment. On a variant with data it is the variant's source (page 03).
+3. **`//!` is the doc comment of the file,** before anything else in it.
+4. **`// lint: off rule` turns a linter rule off for its line.** It is a comment for the linter, not part of the language.
+
+### 4.6 The files of a project
+
+| File | Written by | Read by the language | What it is |
+|---|---|---|---|
+| `netsmith.toml` | people | yes | The manifest: the top-level files, the dependencies, the folder of catalogs, the project's preference (page 08), `warnings` (page 09) |
+| `src/**/*.nsm` | people | yes | The source |
+| `catalogs/<family>.csv` | people and `netsmith catalog add` | yes | Rows added to the family of that name, with their supplier codes (page 08). At most one file per family |
+| `footprints/<package>.kicad_mod` | people | no | The footprint of a package netsmith cannot generate |
+| `<stem>.lock.toml` | the tool, committed | yes | Beside each source: the picks (page 08) and the pin assignment (page 07b), kept from build to build |
+| `<stem>.physical.nsm` and the layout files | people and the tool | no | Placement, outline, copper: the layout spec |
+| `<stem>.design.json` | the tool, committed | no | What the design stage hands the placer, kept to review changes |
+
+1. **A part is drawn and placed from its own members,** with no mapping file:
+   - **its symbol from `.kind` and its pin table** (page 12): the glyph of a resistor or a diode, or a box with an IC's pins;
+   - **its footprint from `.package`:** a standard package name (`0603`, `SOT-23-5`, `QFN-32-EP-5x5`) is generated, and any other name is the file `footprints/<package>.kicad_mod`, whose pads are named as the pin table's pads. A package that is neither is an error.
+   KiCad's names appear only in the exporter.
+2. **The manifest gives no defaults to the design.** Today's `environment` and `assembly` keys are cut: a board declares its environment, and a part's assembly is `?=` (page 12). A design reads the same with any manifest.
+3. **The lock records; it does not decide.** A build keeps a pick or a pin while it still works. A pick that no longer works is picked again, and the build says so; `--locked` makes that an error.
+
+### Errors
+
+| Error | Example | Message |
+|---|---|---|
+| An unknown module | `import src::powr::Bypassed` | `` there is no module `src::powr`; did you mean `src::power`? `` |
+| An unknown name | `import std::parts::passive::Resistors` | `` `std::parts::passive` has no `Resistors`; did you mean `Resistor`? `` |
+| A name imported twice | `import a::X` and `import b::X` | `` `X` is already imported from `a` (line 2) `` |
+| A path where a type goes | `.r: std::parts::passive::Resistor` | `` import Resistor, then write `.r: Resistor` `` |
+| A name not in scope | `.r: Resistor` with no import | `` `Resistor` is not imported; it is in `std::parts::passive` `` |
+| A doc comment that documents nothing | `///` before a blank line | `a doc comment goes on the line before what it documents` |
+| A package with no footprint | `.package &= "ODD-PKG"` and no file | `` netsmith cannot generate "ODD-PKG"; add footprints/ODD-PKG.kicad_mod `` |
+| Two files for one family | `catalogs/resistor.csv` and `more/resistor.csv` | `` the resistor family has two project files; keep one `` |
+| A cut manifest key | `environment = "std::env::Environment"` | `` netsmith.toml: `environment` is gone; declare the environment in the board (.env: Environment) `` |
+
+## 5. What is not here
+
+- **The formats of the lock, the physical file and the layout files,** and the package names netsmith generates. The lock's format is the tool's; the others come with the layout spec.
+- **The manifest's keys for the placer, the router and the fab package.** These are settings of the tools, not of the language.
+- **Power-up sequences, reverse-current scenarios and named corners.** These are on page 14.
+
+## 6. Changes from today's language
+
+| Today | In the reset | Why |
+|---|---|---|
+| A generic is picked from the providers "in scope through imports", and an import used by no name brings an IC into scope | Every provider the project can see; a board narrows | An import says which names a file writes, and nothing else |
+| The pin file, beside the lock | One lock per source, with picks and pins | One file the tool keeps |
+| `environment` and `assembly` in the manifest | Cut | `?=` is the only default (page 04), and a design does not change with its manifest |
+| `guidelines` and `--strict` | `warnings` (page 09) | |
+| `offers/<supplier>.csv`, keyed by `.mpn` | Supplier columns in the part's row (page 08) | One place per part |
+| `kicad.toml`: a (kind, package) pair to a symbol, a footprint and pin names; std's is 881 lines | Cut: the symbol from `.kind` and the pin table, the footprint from `.package` | netsmith draws every symbol and generates every footprint already (ADR 0097) |
+| `import` of one name or a list | The same | |
+| Modules `src::...` and `std::...`, and dependencies by name | The same | |
+
+## 7. The owner's choices
+
+Decided on 2026-12-21.
+
+1. **A generic member is picked from every provider the project can see:** its files, its dependencies and std, ranked by the project's preference and limited by narrowing.
+2. **There is no prelude.** Only the built-ins are known without an import.
+3. **The tool keeps one lock per source,** with the picks and the pin assignment. Page 07b takes this.
+4. **Every definition is public.**
+5. **One CSV per family, with the supplier codes in each row.** The offers files are cut (page 08).
+6. **`kicad.toml` is cut.** A part's symbol comes from `.kind` and its pin table, and its footprint from `.package`, generated or from `footprints/<package>.kicad_mod`.
