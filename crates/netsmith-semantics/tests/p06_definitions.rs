@@ -266,6 +266,38 @@ fn a_system_joining_inside_a_board() {
 }
 
 #[test]
+fn a_system_joining_inside_a_board_from_a_declarations_block() {
+    // Finding 8 of the review: the pass walks the lowered body, so a join in a
+    // declaration's block is checked too, from the system's block.
+    let src = format!(
+        "{RAIL}module Stage {{\n    .vout: Rail\n}}\nboard A {{\n    .stage: Stage\n    .out: Rail\n}}\nboard B {{\n    .input: Rail\n}}\nsystem S {{\n    .b: B\n    .a: A {{\n        .stage.vout ~ b.input\n    }}\n}}\n"
+    );
+    assert_eq!(
+        one(&src),
+        (
+            "a system joins a board's ports and its connectors' mating; `.stage` is inside the board".into(),
+            "06-system-reach"
+        )
+    );
+}
+
+#[test]
+fn a_system_chaining_inside_a_board() {
+    let src = format!(
+        "{RAIL}part Fuse {{\n    .a: Pin passive\n    .b: Pin passive\n    .resistance: Resistance\n    dc resistor(from: .a, to: .b, resistance: .resistance)\n}}\nmodule Stage {{\n    .vout: Rail\n    .f: Fuse\n}}\nboard A {{\n    .stage: Stage\n}}\nboard B {{\n    .input: Rail\n}}\nsystem S {{\n    .a: A\n    .b: B\n    .a.stage.f ~> .b.input.pos\n}}\n"
+    );
+    let checked = fragment(&src);
+    assert!(
+        mine(&checked).contains(&(
+            "a system joins a board's ports and its connectors' mating; `.a.stage` is inside the board".into(),
+            "06-system-reach"
+        )),
+        "{}",
+        checked.render()
+    );
+}
+
+#[test]
 fn a_system_joins_ports() {
     none(&format!(
         "{RAIL}board A {{\n    .out: Rail\n}}\nboard B {{\n    .input: Rail\n}}\nsystem S {{\n    .a: A\n    .b: B\n    .c: B\n    .a.out ~ .b.input\n    .a.out.pos ~ .c.input.pos\n}}\n"

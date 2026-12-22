@@ -215,7 +215,7 @@ fn passes(asts: &Asts, cx: &mut Cx) {
     kinds::run(asts, cx);
     provides::run(asts, cx);
     cycles::run(cx);
-    system::run(asts, cx);
+    system::run(cx);
     reach::run(cx);
     nets::run(cx);
     offers::run(cx);

@@ -377,3 +377,25 @@ fn index_text(e: &TExpr) -> String {
         _ => "[_]".to_string(),
     }
 }
+
+/// The text of a path through its member or field step `cut` (counted from 0) of `total`:
+/// `.a.b[0].c` cut at 1 is `.a.b[0]`. The whole path when it cannot be cut.
+pub(crate) fn cut_path(snippet: &str, cut: usize, total: usize) -> String {
+    let text = snippet.trim();
+    let mut depth = 0i32;
+    let mut dots = Vec::new();
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            '.' if depth == 0 => dots.push(i),
+            _ => {}
+        }
+    }
+    // A bare first name (an outer block's member) has no dot of its own.
+    let bare = total.saturating_sub(dots.len());
+    match (cut + 1).checked_sub(bare).and_then(|n| dots.get(n)) {
+        Some(&end) => text[..end].to_string(),
+        None => text.to_string(),
+    }
+}

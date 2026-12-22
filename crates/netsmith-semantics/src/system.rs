@@ -1,83 +1,124 @@
 //! What a system may reach (page 06, 4.6.4 and 4.7): a board's ports, the interfaces the
 //! board declares itself, and its connectors' `Mating` (`Program::builtins.mating`).
 //!
-//! The join paths are resolved here from the trees (`paths::resolve_quiet`), so this pass
-//! does not wait on the join's own lowering, which reports a path that names nothing.
+//! Every join and chain of a system is read from the lowered body, wherever it is written:
+//! in a declaration's block, a place is the block's path followed by its own.
 
-use netsmith_syntax::ast::{self, ExprKind, PathSegment, StmtKind};
-
-use crate::body::Lower;
-use crate::check::{Asts, Cx};
+use crate::check::Cx;
 use crate::diag::Diagnostic;
-use crate::ids::DefId;
-use crate::ir::{DefKind, Origin, Place, Step, Ty};
-use crate::kinds::{each_stmt, head};
-use crate::paths;
-use crate::scope::Scope;
+use crate::display;
+use crate::ids::{DefId, MemberId};
+use crate::ir::walk::{self, Visitor};
+use crate::ir::{Base, DefKind, Link, Origin, Place, Program, Step, Stmt, Ty};
+use crate::kinds::head;
+use crate::source::{At, Sources};
 
 /// A system joining inside a board.
 pub const SYSTEM_REACH: &str = "06-system-reach";
 
-/// Checks every join of every system.
-pub(crate) fn run(asts: &Asts, cx: &mut Cx) {
-    for i in 0..cx.program.defs.len() {
-        let def = DefId::new(i);
-        if cx.program.def(def).kind != DefKind::System {
+/// Checks every join and chain of every system.
+pub(crate) fn run(cx: &mut Cx) {
+    let mut found = Vec::new();
+    for (i, d) in cx.program.defs.iter().enumerate() {
+        if d.kind != DefKind::System || d.module.is_none() {
             continue;
         }
-        let Some(item) = cx.def_item(def) else {
-            continue;
+        let mut w = Walk {
+            program: &cx.program,
+            sources: &cx.sources,
+            def: DefId::new(i),
+            prefix: Vec::new(),
+            found: &mut found,
         };
-        let Some(d) = asts.definition(item) else {
-            continue;
-        };
-        let mut sides = Vec::new();
-        each_stmt(&d.body, &mut |s| {
-            if let StmtKind::Join(j) = &s.kind {
-                for e in [&j.left, &j.right] {
-                    if let ExprKind::Path(p) = &e.kind {
-                        sides.push(p);
-                    }
-                }
-            }
-        });
-        let mut lw = Lower {
-            asts,
-            cx: &mut *cx,
-            def: Some(def),
-            file: asts.file_of(item),
-            scope: Scope::new(Some(def)),
-            misses: None,
-        };
-        for path in sides {
-            if !path.dotted {
-                continue;
-            }
-            let Some(place) = paths::resolve_quiet(&mut lw, path) else {
-                continue;
-            };
-            if let Some(k) = inside(&lw, &place) {
-                let written = written(&lw, path, k);
-                let at = lw.at(path.span);
-                lw.cx.report(Diagnostic::error(
-                    SYSTEM_REACH,
-                    at,
-                    format!(
-                        "a system joins a board's ports and its connectors' mating; `{written}` is inside the board"
-                    ),
-                ));
-            }
-        }
+        walk::def(d, &mut w);
+    }
+    for (at, written) in found {
+        cx.report(Diagnostic::error(
+            SYSTEM_REACH,
+            at,
+            format!(
+                "a system joins a board's ports and its connectors' mating; `{written}` is inside the board"
+            ),
+        ));
     }
 }
 
-/// The step of `place` that is inside a board and is not a port or a mating: `None` when the
-/// place is a board, a port, or a connector's mating (or what is inside one of them).
-fn inside(lw: &Lower<'_>, place: &Place) -> Option<usize> {
-    let program = &lw.cx.program;
+struct Walk<'a> {
+    program: &'a Program,
+    sources: &'a Sources,
+    def: DefId,
+    /// The declarations around the statement walked.
+    prefix: Vec<Step>,
+    /// Each place inside a board, with its path as written through the step inside.
+    found: &'a mut Vec<(At, String)>,
+}
+
+impl<'a> Visitor<'a> for Walk<'_> {
+    fn stmt(&mut self, s: &'a Stmt) {
+        match s {
+            Stmt::Join(j) => {
+                self.place(&j.left);
+                self.place(&j.right);
+            }
+            Stmt::Chain(c) => {
+                for link in &c.links {
+                    match link {
+                        Link::Pin(p) | Link::Part(p) | Link::Group(p) => self.place(p),
+                        Link::Inline(_) => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn enter_decl(&mut self, member: MemberId) {
+        self.prefix.push(Step::Member(self.def, member));
+    }
+
+    fn leave_decl(&mut self, _: MemberId) {
+        self.prefix.pop();
+    }
+}
+
+impl Walk<'_> {
+    fn place(&mut self, place: &Place) {
+        // The steps from the system's block.
+        let base = match place.base {
+            Base::Block => self.prefix.len(),
+            Base::Outer(n) => match self.prefix.len().checked_sub(usize::from(n)) {
+                Some(b) => b,
+                None => return,
+            },
+            Base::Binder(_) | Base::Value(_) => return,
+        };
+        let mut steps = self.prefix[..base].to_vec();
+        steps.extend(place.steps.iter().cloned());
+        let Some(k) = inside(self.program, &steps) else {
+            return;
+        };
+        let written = match k.checked_sub(base) {
+            // Through the step inside, as the source writes it.
+            Some(k) => {
+                let named = |s: &&Step| !matches!(s, Step::Index(_));
+                let cut = place.steps[..k].iter().filter(named).count();
+                let total = place.steps.iter().filter(named).count();
+                display::cut_path(self.sources.snippet(place.at), cut, total)
+            }
+            // The step inside is the declaration's: the whole path from the system.
+            None => display::steps_text(self.program, &steps[..=k]),
+        };
+        self.found.push((place.at, written));
+    }
+}
+
+/// The step of a place from the system's block that is inside a board and is not a port or
+/// a mating: `None` when the place is a board, a port, or a connector's mating (or what is
+/// inside one of them).
+fn inside(program: &Program, steps: &[Step]) -> Option<usize> {
     let mating = program.builtins.mating;
     let is_mating = |ty: &Ty| mating.is_some() && head(ty) == mating;
-    let mut steps = place.steps.iter().enumerate();
+    let mut steps = steps.iter().enumerate();
     // The board.
     let (_, Step::Member(sys, m)) = steps.next()? else {
         return None;
@@ -86,7 +127,7 @@ fn inside(lw: &Lower<'_>, place: &Place) -> Option<usize> {
     if program.def(board).kind != DefKind::Board {
         return None;
     }
-    let mut first: Option<(usize, DefId, crate::ids::MemberId)> = None;
+    let mut first: Option<(usize, DefId, MemberId)> = None;
     let mut rest = Vec::new();
     for (k, step) in steps {
         let Step::Member(d, id) = step else {
@@ -119,27 +160,4 @@ fn inside(lw: &Lower<'_>, place: &Place) -> Option<usize> {
         return None;
     }
     Some(k)
-}
-
-/// The path through segment `k`, as written: `.a.stage`, `.boards[1].x`.
-fn written(lw: &Lower<'_>, path: &ast::Path, k: usize) -> String {
-    let mut s = String::new();
-    for seg in path.segments.iter().take(k + 1) {
-        match seg {
-            PathSegment::Member(id) => {
-                s.push('.');
-                if id.quoted {
-                    s.push_str(&format!("'{}'", id.name));
-                } else {
-                    s.push_str(&id.name);
-                }
-            }
-            PathSegment::Index(e) => {
-                s.push('[');
-                s.push_str(lw.cx.sources.snippet(lw.at(e.span)).trim());
-                s.push(']');
-            }
-        }
-    }
-    s
 }
