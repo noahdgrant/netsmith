@@ -76,22 +76,9 @@ pub struct Sourcing {
     pub not_fitted: bool,
 }
 
-/// Who puts a part on the board: the built-in `.assembly` (12 2.1; ADR 0024).
-///
-/// It is the old design stage's `Assembly`, which C0 moves to `netsmith-core`; once it is there
-/// this enum becomes `pub use netsmith_core::Assembly`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Assembly {
-    /// The board house places and solders it.
-    #[default]
-    Fab,
-    /// Soldered by hand after the board comes back.
-    Hand,
-    /// Not on the bill of materials or the placement file at all.
-    None,
-    /// The board house places it, and the owner ships the part to it (ADR 0084).
-    Consigned,
-}
+/// Who puts a part on the board: the built-in `.assembly` (12 2.1; ADR 0024), the old design
+/// stage's `Assembly`, shared through `netsmith-core`.
+pub use netsmith_core::Assembly;
 
 /// What the stage counts: never timed (AGENTS.md; design 6.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -206,8 +193,7 @@ pub(crate) struct Cx<'a> {
     pub resolved: &'a Resolved,
     /// The board's instance: `InstId::BOARD` for a board, a member board's for a system.
     pub root: InstId,
-    /// The lock's designators (W1 reads them).
-    #[allow(dead_code)] // read by W1's numbering
+    /// The lock's designators.
     pub held: &'a Held,
     pub process: Option<&'a Process>,
     /// The errors found; an error on any board stops the stage.
