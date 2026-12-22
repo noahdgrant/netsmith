@@ -57,3 +57,11 @@ Each was answered as `checker-design.md` section 6 recommends. These are the one
 ### Pin functions
 
 - **Interface lines** are the interface's pins, recursively, leaving out optional pins.
+
+### Added by the integration pass
+
+- **A group line can be given pins:** `.data on .pa0, .pa2, .pa5, .pa6` puts its elements on those pins.
+- **A member that takes an offer, joined to its own part's pin** (`.status ~ .u.pa0` after `.status: .u.gpio`), is not reported as `07b-line-joined`. Should it be?
+- **New messages:**
+  - `support` that is not at the top of a part's body (`06-support-not-at-top`)
+  - a case narrowing a line's `.pin` (`14-case-narrows-pin`)
