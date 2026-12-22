@@ -1,11 +1,15 @@
 //! Elaboration's `BuckSupply` with a load on its output: what the DC analysis draws from it.
 
+import proof::env::{Commercial, Life}
 import proof::sources::Rail
 import proof::regulator::Buck
 import src::parts::Zbuck
 import fx::parts::Zload
 
 board BuckLoad {
+    // New only: the end of life is not judged yet, as an empty end-of-life cell of a
+    // capacitor reads as any value, not as not given.
+    .env: Commercial { .life &= Life::New }
     .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
     .reg: Buck<Zbuck> { .vout.voltage &= 3.3V +/- 3% }
     .out: Rail { .pos.net &= "3V3" }

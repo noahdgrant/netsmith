@@ -1,10 +1,12 @@
 //! Page 08's `Indicator`: a red LED from the `led` catalog and a resistor from `resistor`.
 
+import proof::env::Commercial
 import proof::sources::Rail
 import proof::passive::Resistor
 import fx::parts::{Color, Led}
 
 board Indicator {
+    .env: Commercial
     .supply: Rail { .voltage &= 3.3V +/- 5%; .pos.net &= "3V3" }
     .led: Led { .current &= 5mA..15mA; .color &= Color::Red }
     .r1: Resistor

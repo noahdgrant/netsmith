@@ -317,25 +317,51 @@ fn the_buck_holds_its_output_with_a_divider_pair_and_the_fewest_output_caps() {
     assert_eq!(count(program, &done, "reg", "output_cap"), 2);
 }
 
+/// The fixtures' `BuckSupply` on a board that states no environment.
+const BUCK_WITH_NO_ENVIRONMENT: &str = r#"
+import proof::sources::Rail
+import proof::regulator::Buck
+import src::parts::Zbuck
+
+board T {
+    .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
+    .reg: Buck<Zbuck> { .vout.voltage &= 3.3V +/- 3% }
+    .out: Rail { .pos.net &= "3V3" }
+    .input ~ .reg.vin
+    .reg.vout ~ .out
+    .reg.ic.en ~ .input.pos
+}
+"#;
+
 #[test]
 fn the_buck_with_no_environment_picks_its_banks_without_their_sums() {
-    // The fixture states no environment: each bank's sum reads `.life`, is not evaluated,
-    // and the bank is picked without it (04 rule 1), with a note for each.
-    with_resolved("src::boards::buck", "BuckSupply", |done| {
-        let notes: Vec<String> = mine(done, &[UNEVALUATED])
-            .into_iter()
-            .map(|(m, _)| m)
-            .filter(|m| m.contains("effective_capacitance"))
-            .collect();
-        assert!(
-            notes.iter().any(|m| m.starts_with("`.reg.input_cap[0]` was picked while `sum(")),
-            "{notes:#?}"
-        );
-        assert!(
-            notes.iter().any(|m| m.starts_with("`.reg.output_cap[0]` was picked while `sum(")),
-            "{notes:#?}"
-        );
-    });
+    // No environment: each bank's sum reads `.life`, is not evaluated, and the bank is picked
+    // without it (04 rule 1), with a note for each; and std's `Board` notes the board once.
+    let (_, done) = resolve_with(BUCK_WITH_NO_ENVIRONMENT, "T");
+    let notes: Vec<String> = mine(&done, &[UNEVALUATED])
+        .into_iter()
+        .map(|(m, _)| m)
+        .filter(|m| m.contains("effective_capacitance"))
+        .collect();
+    assert!(
+        notes.iter().any(|m| m.starts_with("`.reg.input_cap[0]` was picked while `sum(")),
+        "{notes:#?}"
+    );
+    assert!(
+        notes.iter().any(|m| m.starts_with("`.reg.output_cap[0]` was picked while `sum(")),
+        "{notes:#?}"
+    );
+    let noted: Vec<(String, &str)> = mine(&done, &["09-check"])
+        .into_iter()
+        .filter(|(m, _)| m.contains("states no environment"))
+        .collect();
+    assert_eq!(
+        noted,
+        vec![(
+            "T states no environment, so the checks that read it are not judged".to_string(),
+            "09-check"
+        )]
+    );
 }
 
 #[test]

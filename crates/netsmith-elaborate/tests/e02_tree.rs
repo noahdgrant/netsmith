@@ -127,6 +127,7 @@ fn buck_puts_its_type_argument_in() {
         lines(&checked, &done, "(inst"),
         [
             "(inst . BuckSupply board)",
+            "(inst .env Commercial interface)",
             "(inst .input Rail interface)",
             "(inst .reg Buck<Zbuck> module (group .input_cap 1 #0 tail) (group .output_cap 1 #1 tail))",
             "(inst .reg.ic Zbuck part (stands-for BuckIc))",
@@ -191,6 +192,7 @@ fn buck_open_is_a_contract_until_chosen() {
         lines(&checked, &done, "(inst"),
         [
             "(inst . BuckOpen board)",
+            "(inst .env Commercial interface)",
             "(inst .input Rail interface)",
             "(inst .reg BuckConverter contract (stands-for BuckConverter))",
             "(inst .reg.vin Rail interface)",

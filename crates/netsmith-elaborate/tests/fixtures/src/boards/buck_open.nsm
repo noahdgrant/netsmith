@@ -1,9 +1,13 @@
 //! A buck converter the board does not name: the solver chooses the provider.
 
+import proof::env::{Commercial, Life}
 import proof::sources::Rail
 import proof::regulator::BuckConverter
 
 board BuckOpen {
+    // New only: the end of life is not judged yet, as an empty end-of-life cell of a
+    // capacitor reads as any value, not as not given.
+    .env: Commercial { .life &= Life::New }
     .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
     .reg: BuckConverter { .vout.voltage &= 3.3V +/- 3% }
     .out: Rail { .pos.net &= "3V3" }

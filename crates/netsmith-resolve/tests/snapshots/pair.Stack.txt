@@ -4,6 +4,7 @@
     "card.j1" = { mpn = "ZHDR-4" }
     "card.t" = { mpn = "ZSENSE-1" }
     "carrier.slot" = { mpn = "ZHDR-4" })
+  (value .carrier.env.temperature 273.15K..343.15K (0degC..70degC))
   (value .carrier.slot.mating.n 4)
   (value .card.bus.sda.current 0A)
   (value .card.bus.scl.current 0A)
@@ -54,11 +55,9 @@
   (label .carrier.slot "ZHDR-4")
   (label .card.j1 "ZHDR-4")
   (label .card.t "ZSENSE-1")
-  (finding Note fails "Stack.carrier states no environment, so the checks that read it are not judged")
   (finding Note fails "Stack.carrier.slot states no temperature range, so it is not judged against the board's environment")
-  (finding Error (not-evaluated "`.carrier.slot.temp_min` is not given") "Stack.carrier.slot works down to (not given) only, and the board reaches (not given)")
-  (finding Error (not-evaluated "`.carrier.slot.temp_max` is not given") "Stack.carrier.slot works up to (not given) only, and the board reaches (not given)")
-  (finding Error (not-evaluated "`.carrier.slot.qualification` is not given") "Stack.carrier.slot is not AEC qualified (not stated), and the board asks for it")
+  (finding Error (not-evaluated "`.carrier.slot.temp_min` is not given") "Stack.carrier.slot works down to (not given) only, and the board reaches 273.15K (0degC)")
+  (finding Error (not-evaluated "`.carrier.slot.temp_max` is not given") "Stack.carrier.slot works up to (not given) only, and the board reaches 343.15K (70degC)")
   (finding Note fails "Stack.card states no environment, so the checks that read it are not judged")
   (finding Note fails "Stack.card.j1 states no temperature range, so it is not judged against the board's environment")
   (finding Error (not-evaluated "`.card.j1.temp_min` is not given") "Stack.card.j1 works down to (not given) only, and the board reaches (not given)")
@@ -72,5 +71,4 @@
   (diagnostic Note 09-check "Stack.carrier.slot states no temperature range, so it is not judged against the board's environment")
   (diagnostic Note 09-check "Stack.card.j1 states no temperature range, so it is not judged against the board's environment")
   (diagnostic Note 09-check "Stack.card.t states no temperature range, so it is not judged against the board's environment")
-  (diagnostic Note 09-check "Stack.carrier states no environment, so the checks that read it are not judged")
   (diagnostic Note 09-check "Stack.card states no environment, so the checks that read it are not judged"))
