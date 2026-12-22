@@ -12,7 +12,7 @@ Each value has one dimension, such as voltage, current or time. Values of differ
 
 ### Numbers and units
 
-```nsm
+```text
 3.3V    10kohm    100nF    4.7uH    5mA    2.5ns    1.6mm    20MHz
 ```
 

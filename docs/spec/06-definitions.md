@@ -20,7 +20,7 @@ The kind of a type says what a member of it is. A member of a part type is that 
 
 ## 2. Syntax
 
-```nsm
+```text
 kind Name {
     // members and statements
 }
@@ -58,10 +58,10 @@ generic BuckConverter {
 }
 
 part Lt8641 provides BuckIc {
-    pins "QFN-18" { ... }                  // page 07
+    // its pin table, page 07
     .fsw &= 2MHz +/- 10%
     .min_on_time &= 35ns
-    order { ... }                          // its order codes, page 07
+    // its order codes, page 07
 }
 
 module Buck<Ic: BuckIc> provides BuckConverter {

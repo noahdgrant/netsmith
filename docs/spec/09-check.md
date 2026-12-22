@@ -10,7 +10,7 @@ Checks are how std holds circuit knowledge that is not an equation. "A part is r
 
 ## 2. Syntax
 
-```nsm
+```text
 check COND else SEVERITY "MESSAGE"
 if GUARD { check COND else SEVERITY "MESSAGE" }
 check NAME: COND else SEVERITY "MESSAGE"

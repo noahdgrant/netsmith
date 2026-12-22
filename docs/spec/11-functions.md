@@ -98,7 +98,7 @@ fn tau(r: Resistance, c: Capacitance): Time = r * c
 
 ```nsm
 /// How an LDO's enable pin is driven.
-enum Enable { Tied, External }
+enum Enable { Tied; External }
 
 module Ldo<Ic: LdoIc> {
     .vin: Rail
