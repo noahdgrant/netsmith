@@ -69,9 +69,14 @@ fn all(checked: &Checked) -> Vec<(String, &'static str)> {
         .collect()
 }
 
+/// The one diagnostic of this page's rules (and the support join's); other pages' rules,
+/// such as a generic with no provider, are left to their own tests.
 fn one(src: &str) -> (String, &'static str) {
     let checked = fragment(src);
-    let all = all(&checked);
+    let all: Vec<_> = all(&checked)
+        .into_iter()
+        .filter(|(_, rule)| rule.starts_with("05-") || *rule == "06-support-join")
+        .collect();
     assert_eq!(all.len(), 1, "{}", checked.render());
     all.into_iter().next().expect("one")
 }
