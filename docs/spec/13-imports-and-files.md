@@ -1,6 +1,6 @@
 # 13 Imports and files
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What this page is
 
@@ -77,7 +77,7 @@ board Blink {
 1. **A file is a module,** named by its path: `src/power.nsm` is `src::power`, std's `parts/passive.nsm` is `std::parts::passive`, and a dependency's files start with the dependency's name. A file name is lower case with underscores.
 2. **A file holds definitions, enums and functions** (pages 03, 06 and 11), in any order. Their names are unique in the module.
 3. **The text of a file is UTF-8.** Outside text values and comments it is ASCII (page 01).
-4. **Every definition is public.** Any file may import it (question 4).
+4. **Every definition is public.** Any file may import it.
 
 ### 4.2 Imports
 
@@ -94,11 +94,11 @@ board Blink {
    - `Pin` and the pin kinds (page 07);
    - the built-in members, `AssemblyMode`, `PartKind` and `Process` (page 12);
    - the built-in functions and questions (pages 10 and 11).
-2. **Nothing of std is known without an import** (question 2). `Rail`, `Resistor` and `Environment` are imported like any definition.
+2. **Nothing of std is known without an import**. `Rail`, `Resistor` and `Environment` are imported like any definition.
 
 ### 4.4 Which providers a generic member is picked from
 
-1. **A member of a generic type may be picked from every provider the project can see:** its own files, its dependencies and std (question 1). The file does not import them.
+1. **A member of a generic type may be picked from every provider the project can see:** its own files, its dependencies and std. The file does not import them.
 2. **A board limits the choice by narrowing:** to one provider by its type (`.reg: Tps62130`), or to rows by their columns (`.reg.ic.manufacturer &= "TI"`), as for any pick.
 3. **Among the providers that work, the project's preference ranks them** (page 08), then the order std and the project list them.
 
@@ -117,7 +117,7 @@ board Blink {
 | `src/**/*.nsm` | people | yes | The source |
 | `catalogs/*.csv` | people and `netsmith catalog add` | yes | Rows added to a catalog of that name (page 08) |
 | `offers/*.csv` | people and the tool | yes | What a supplier sells each part as (page 08) |
-| `<stem>.lock.toml` | the tool, committed | yes | Beside each source: the picks (page 08) and the pin assignment (page 07b), kept from build to build (question 3) |
+| `<stem>.lock.toml` | the tool, committed | yes | Beside each source: the picks (page 08) and the pin assignment (page 07b), kept from build to build |
 | `kicad.toml` | people | no | Which symbol and footprint draw the project's own parts |
 | `<stem>.physical.nsm` and the layout files | people and the tool | no | Placement, outline, copper: the layout spec |
 | `<stem>.design.json` | the tool, committed | no | What the design stage hands the placer, kept to review changes |
@@ -154,9 +154,11 @@ board Blink {
 | `import` of one name or a list | The same | |
 | Modules `src::...` and `std::...`, and dependencies by name | The same | |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **Which providers a generic member is picked from.** Recommended: every provider in the project, its dependencies and std, ranked by the project's preference, and limited by narrowing. A design then picks a buck converter it never named, which is what a generic is for. The other way keeps today's rule, the providers imported into the file, which gives the file control but makes an import that no name uses.
-2. **A prelude.** Recommended: none; only the built-ins are known without an import, so a reader sees in the imports every std name a file uses. The other way gives every file a small std prelude (`Rail`, `Resistor`, `Capacitor`, `Led`, `Environment`), which saves the commonest imports.
-3. **The files the tool keeps.** Recommended: one lock per source, `<stem>.lock.toml`, with the picks and the pin assignment. The other way keeps the pin assignment in a pin file of its own, as page 07b first said.
-4. **Private definitions.** Recommended: none; every definition is public, as today. A helper that std does not mean for projects says so in its doc comment. The other way adds a word, such as `private`, so a module can hide a helper generic or function.
+Decided on 2026-12-21.
+
+1. **A generic member is picked from every provider the project can see:** its files, its dependencies and std, ranked by the project's preference and limited by narrowing.
+2. **There is no prelude.** Only the built-ins are known without an import.
+3. **The tool keeps one lock per source,** with the picks and the pin assignment. Page 07b takes this.
+4. **Every definition is public.**

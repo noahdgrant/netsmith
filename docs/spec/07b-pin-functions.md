@@ -118,7 +118,7 @@ board Logger {
 }
 ```
 
-The tool puts `.twim0`'s two lines, `.flash_cs` and `.battery` on four different pins of the pools they name, and records the result in the pin file. Using `.u.uart0` as well would fail the part's check.
+The tool puts `.twim0`'s two lines, `.flash_cs` and `.battery` on four different pins of the pools they name, and records the result in the source's lock. Using `.u.uart0` as well would fail the part's check.
 
 ## 4. Rules
 
@@ -135,7 +135,7 @@ The tool puts `.twim0`'s two lines, `.flash_cs` and `.battery` on four different
 1. **An offer is used when it is joined,** or when a declaration takes an instance of it. An offer nobody uses takes no pin.
 2. **Each line of a used offer goes on one pin,** and each pin carries at most one line. A line's `.pin` is a value whose values are the pins it is offered on, and it is narrowed like any value (page 04). A narrowing to a set of pins (`.pin &= {.pa2, .pb6}`) leaves the tool a choice among them. The tool assigns every `.pin` that is left with more than one value.
 3. **A physical pin that the board joins directly, with no line on it,** is the pin as its row says: its kind, with no function.
-4. **The assignment is found once, and kept.** It is recorded in the board's pin file, beside the source. A later build keeps it unless a pin is no longer allowed, or the board asks the tool to place the pins again.
+4. **The assignment is found once, and kept.** It is recorded in the source's lock, beside it, with the picks (page 13). A later build keeps it unless a pin is no longer allowed, or the board asks the tool to place the pins again.
 5. **A module exports an offered line or instance by joining it to a port** (`.dbg ~ .mcu.uart0`). A board using the module cannot choose the pins inside it (page 05), so the tool assigns them.
 
 ### 4.3 Shared hardware
@@ -145,7 +145,7 @@ The tool puts `.twim0`'s two lines, `.flash_cs` and `.battery` on four different
 
 ### 4.4 The pin map
 
-The build writes the pin map for firmware from the pin file: each instance taken by a declaration (`.status`, `.battery`) with its pin, its pad, the offer it came from, and the pin's name in the pool (`AIN0`).
+The build writes the pin map for firmware from the lock: each instance taken by a declaration (`.status`, `.battery`) with its pin, its pad, the offer it came from, and the pin's name in the pool (`AIN0`).
 
 ### Errors
 
@@ -165,7 +165,7 @@ The build writes the pin map for firmware from the pin file: each instance taken
 
 - **Bus roles and lines** (which lines a `Uart` DTE has, their kinds, which cross). They are in the interface, in std (page 06), as `lines` tables are today.
 - **`used`, `count`, sets `{...}`.** These are on page 10.
-- **The pin file's format.** That goes with the files a run writes (page 13).
+- **The lock's format.** It is the tool's (page 13).
 
 ## 6. Changes from today's language
 

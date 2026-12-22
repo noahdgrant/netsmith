@@ -134,7 +134,7 @@ part Bg95 {
 ## 5. What is not here
 
 - **`match`,** which chooses between expressions by variant and checks that every variant is covered. It is on page 11, with conditionals.
-- **The enums every file knows without an import** (`AssemblyMode`, `Qualification`). They are on page 13, with the prelude.
+- **The enums every file knows without an import.** Only the built-in ones, `AssemblyMode` and `PartKind` (page 12); std's, such as `Qualification`, are imported (page 13).
 
 ## 6. Changes from today's language
 

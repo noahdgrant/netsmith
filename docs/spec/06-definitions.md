@@ -157,7 +157,7 @@ board Supply {
 
 - **The pin table, the DC statement and the order codes** of a part. These are on page 07.
 - **Family catalogs.** These are on page 08. `Resistor`, `Capacitor` and `Led` are parts picked from a family catalog, not generics, so `.r1: Resistor` is a part whose row the solver picks.
-- **Which providers are candidates** (those in scope through imports) and how std is loaded. These are on page 13.
+- **Which providers are candidates** (every provider the project can see) and how std is loaded. These are on page 13.
 - **The members the tools read,** built into every part and pin. These are on page 12.
 - **`panel` and `enclosure`.** These are in the physical file, rebuilt later.
 
