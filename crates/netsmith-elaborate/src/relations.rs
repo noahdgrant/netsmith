@@ -21,12 +21,13 @@ use crate::model::{CaseId, IRelation, NotEvaluated, RelId, Written, Yields};
 
 /// Fills `cx.board.relations` from the relations of `stmts` outside cases.
 pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
+    let branches = lower::Branches::new(cx, stmts);
     for s in stmts {
         if matches!(s.section, Section::Case(_)) {
             continue;
         }
         if matches!(s.stmt, Stmt::Relation(_)) {
-            relation(cx, oracle, stmts, s, None);
+            relation(cx, oracle, &branches, s, None);
         }
     }
 }
@@ -36,7 +37,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
 pub(crate) fn relation(
     cx: &mut Cx<'_>,
     oracle: &dyn Oracle,
-    stmts: &[Placed<'_>],
+    stmts: &lower::Branches<'_, '_>,
     s: &Placed<'_>,
     case: Option<CaseId>,
 ) -> Vec<RelId> {

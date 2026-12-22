@@ -12,6 +12,8 @@
 //!
 //! This file belongs to EP4.
 
+use std::collections::BTreeMap;
+
 use netsmith_semantics::ir::Stmt;
 use netsmith_semantics::ir::walk::Section;
 
@@ -23,12 +25,23 @@ use crate::places::{self, Resolved};
 
 /// Fills `cx.board.checks` and `cx.board.accepts`.
 pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
+    let branches = lower::Branches::new(cx, stmts);
     for s in stmts {
         if matches!(s.section, Section::Case(_)) {
             continue;
         }
         if let Stmt::Check(i) = s.stmt {
-            check(cx, oracle, stmts, s, *i);
+            check(cx, oracle, &branches, s, *i);
+        }
+    }
+    // The checks of each (instance, name), in the board's order.
+    let mut named: BTreeMap<(InstId, String), Vec<CheckId>> = BTreeMap::new();
+    for (k, c) in cx.board.checks.iter().enumerate() {
+        if let Some(name) = &c.name {
+            named
+                .entry((c.inst, name.clone()))
+                .or_default()
+                .push(CheckId::new(k));
         }
     }
     for s in stmts {
@@ -44,8 +57,8 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
                     .collect(),
                 _ => Vec::new(),
             };
-            let checks = checks_named(cx, &targets, &a.check);
-            let guard = lower::guard(cx, oracle, stmts, s, &s.env);
+            let checks = checks_named(&named, &targets, &a.check);
+            let guard = lower::guard(cx, oracle, &branches, s, &s.env);
             cx.board.accepts.push(IAccept {
                 checks,
                 reason: a.reason.clone(),
@@ -56,7 +69,13 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
     }
 }
 
-fn check(cx: &mut Cx<'_>, oracle: &dyn Oracle, stmts: &[Placed<'_>], s: &Placed<'_>, i: usize) {
+fn check(
+    cx: &mut Cx<'_>,
+    oracle: &dyn Oracle,
+    stmts: &lower::Branches<'_, '_>,
+    s: &Placed<'_>,
+    i: usize,
+) {
     let program = cx.program;
     let decl = &program.def(s.def).checks[i];
     for env in lower::expand(cx, oracle, &s.env) {
@@ -86,13 +105,19 @@ fn check(cx: &mut Cx<'_>, oracle: &dyn Oracle, stmts: &[Placed<'_>], s: &Placed<
     }
 }
 
-/// The checks called `name` of the instances `targets`.
-fn checks_named(cx: &Cx<'_>, targets: &[InstId], name: &str) -> Vec<CheckId> {
-    cx.board
-        .checks
+/// The checks called `name` of the instances `targets`, in the board's order.
+fn checks_named(
+    named: &BTreeMap<(InstId, String), Vec<CheckId>>,
+    targets: &[InstId],
+    name: &str,
+) -> Vec<CheckId> {
+    let mut out: Vec<CheckId> = targets
         .iter()
-        .enumerate()
-        .filter(|(_, c)| targets.contains(&c.inst) && c.name.as_deref() == Some(name))
-        .map(|(k, _)| CheckId::new(k))
-        .collect()
+        .filter_map(|&i| named.get(&(i, name.to_string())))
+        .flatten()
+        .copied()
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }

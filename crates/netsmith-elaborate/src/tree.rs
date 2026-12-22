@@ -66,6 +66,7 @@ pub const GROUP_COUNT: &str = "02-group-count";
 /// decided is `Slotted::Undecided`. Every branch reached is listed in `Board::branches`.
 pub(crate) fn build(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
     cx.board = Board::new(cx.unit);
+    cx.tree_changes += 1;
     let def = cx.unit;
     let declared = cx.program.def(def).at;
     let mut b = Builder { cx, oracle };
@@ -223,7 +224,7 @@ pub(crate) fn arm_state(
         .get(arm.branch.index())
         .and_then(|b| b.parent);
     if let Some(p) = parent {
-        let chains = block_chains(program, def);
+        let chains = chains_of(program, board, def);
         let depth = |b: BranchId| chains.get(b.index()).map_or(0, Vec::len);
         let mut at = inst;
         for _ in depth(p.branch)..depth(arm.branch) {
@@ -241,6 +242,17 @@ pub(crate) fn arm_state(
         Some(BranchState::Taken(_)) => ArmState::NotTaken,
         _ => ArmState::Open,
     }
+}
+
+/// `block_chains` of `def`, computed once per board.
+pub(crate) fn chains_of(program: &Program, board: &Board, def: DefId) -> Rc<Vec<Vec<MemberId>>> {
+    board
+        .lookups
+        .chains
+        .borrow_mut()
+        .entry(def)
+        .or_insert_with(|| Rc::new(block_chains(program, def)))
+        .clone()
 }
 
 /// For each branch of `def` (by `BranchId`), the members whose declaration blocks it is
@@ -377,6 +389,7 @@ impl Builder<'_, '_> {
         let id = InstId::new(self.cx.board.insts.len());
         let n = program.def(spec.def).members.len();
         self.cx.work.instances += 1;
+        self.cx.tree_changes += 1;
         self.cx.board.insts.push(Inst {
             path: spec.path,
             def: spec.def,
@@ -422,6 +435,7 @@ impl Builder<'_, '_> {
             .collect();
         for m in order {
             let s = self.member(id, m, &layout, spec.ctx.clone());
+            self.cx.tree_changes += 1;
             self.cx.board.insts[id.index()].members[m.index()] = s;
         }
         if d.kind == DefKind::Part {
@@ -438,7 +452,7 @@ impl Builder<'_, '_> {
         let program = self.cx.program;
         let mut added = false;
         for d in run_defs(program, self.cx.board.inst(inst).def) {
-            let chains = block_chains(program, d);
+            let chains = chains_of(program, &self.cx.board, d);
             for (bi, br) in program.def(d).branches.iter().enumerate() {
                 let branch = BranchId::new(bi);
                 for at in block_scopes(program, &self.cx.board, inst, d, &chains[bi]) {
@@ -451,7 +465,7 @@ impl Builder<'_, '_> {
                     };
                     if reached {
                         let state = self.oracle.branch(&self.cx.board, at, d, branch);
-                        self.cx.board.branches.push(IBranch {
+                        self.cx.board.add_branch(IBranch {
                             inst: at,
                             def: d,
                             branch,
@@ -515,6 +529,7 @@ impl Builder<'_, '_> {
                 .not_evaluated
                 .retain(|n| !(n.scope == inst && matches!(n.why, Why::Count(_)) && n.at == at));
         }
+        self.cx.tree_changes += 1;
         self.cx.board.insts[inst.index()].members[m.index()] = s;
         // A part's rows may name the pins just made (`.mating.contacts[0]`, a group whose count
         // is a member): they get their rows now.

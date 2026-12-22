@@ -10,6 +10,7 @@
 //!
 //! This file belongs to EP0.
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use netsmith_semantics::ids::{BranchId, DefId};
@@ -26,6 +27,9 @@ use crate::{
     Work, branches, cases, checks, classes, dc, flow, nets, offers, orders, pins, relations,
     system, tree,
 };
+
+/// What `board(T)` found on one board root, and the `Cx::tree_changes` it was found at.
+pub(crate) type BoardMembers = (u64, Rc<Vec<InstId>>);
 
 /// One run's state.
 pub(crate) struct Cx<'p> {
@@ -48,6 +52,16 @@ pub(crate) struct Cx<'p> {
     /// Whether `nets::build` has run: until then every pin is alone on a net of its own, and
     /// the questions that read the nets wait.
     pub nets_built: bool,
+    /// How many times the tree has changed (an instance made, a member set): what a lookup
+    /// kept across calls (`board_members`) is good for while it stays the same.
+    pub tree_changes: u64,
+    /// `board(T)`'s members of each board root, by `(root, T)`, with the `tree_changes` they
+    /// were found at: every part asks it (finding 11 of the review).
+    pub board_members: BTreeMap<(InstId, DefId), BoardMembers>,
+    /// The interface edges `ends` follows, once the tree, the nets and the system are final.
+    pub edges: Option<Rc<crate::questions::Edges>>,
+    /// Whether the tree, the nets and the system's links are final, so `edges` may be kept.
+    pub edges_final: bool,
 }
 
 impl<'p> Cx<'p> {
@@ -73,6 +87,10 @@ impl<'p> Cx<'p> {
             work,
             statements: None,
             nets_built: false,
+            tree_changes: 0,
+            board_members: BTreeMap::new(),
+            edges: None,
+            edges_final: false,
         }
     }
 
@@ -144,6 +162,7 @@ pub(crate) fn run(cx: &mut Cx<'_>) {
     cx.statements = Some(stmts.clone());
     nets::build(cx, &stmts, &flow);
     system::build(cx, &stmts, &flow);
+    cx.edges_final = true;
     pins::check(cx, &stmts, &flow);
     relations::build(cx, &stmts, &flow);
     cases::build(cx, &stmts, &flow);

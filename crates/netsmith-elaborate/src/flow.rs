@@ -519,44 +519,32 @@ fn analyse(
 pub(crate) fn record(cx: &mut Cx<'_>, flow: &Flow) {
     let classes = analyse_all(cx, &flow.facts);
     let program = cx.program;
+    let index = RecordIndex::build(&mut cx.work.steps, &cx.board);
     let mut found = Vec::new();
     for (c, cf) in classes.iter().enumerate() {
         let class = &cx.board.classes[c];
-        let narrowings: Vec<RelId> = cx
-            .board
-            .relations
+        let narrowings: Vec<RelId> = index.narrowings[c]
             .iter()
-            .enumerate()
-            .filter(|(_, r)| r.op == RelOp::Narrow && r.case.is_none())
-            .filter(|(_, r)| matches!(r.left, IExpr::Slot(s) if class.slots.contains(&s)))
-            .map(|(i, _)| RelId::new(i))
+            .copied()
+            .map(RelId::new)
             .collect();
         let default = cf.default.and_then(|d| {
             let f = &flow.facts[d];
-            cx.board
-                .relations
-                .iter()
-                .position(|r| {
-                    r.op == RelOp::Default && r.left == IExpr::Slot(f.slot) && r.written.at == f.at
-                })
+            index
+                .defaults
+                .get(&f.slot)
+                .into_iter()
+                .flatten()
+                .copied()
+                .find(|&i| cx.board.relations[i].written.at == f.at)
                 .map(RelId::new)
         });
-        let from_order = cx
-            .board
-            .orders
-            .iter()
-            .position(|o| {
-                o.columns
-                    .iter()
-                    .flatten()
-                    .any(|s| s.is_some_and(|s| class.slots.contains(&s)))
-            })
-            .map(OrderId::new);
+        let from_order = index.from_order[c].map(OrderId::new);
         let named = class.slots.iter().any(|s| builtin(program, &cx.board, *s));
         if !named {
             found.extend(cf.problems.iter().cloned());
         }
-        mark_defaults(&mut cx.board, c, &narrowings);
+        mark_defaults(&mut cx.board, &index.unguarded_defaults[c], &narrowings);
         let class = &mut cx.board.classes[c];
         class.narrowed = cf.narrowed.clone();
         class.narrowings = narrowings;
@@ -566,7 +554,7 @@ pub(crate) fn record(cx: &mut Cx<'_>, flow: &Flow) {
     }
     // A fault of a group's block (or of a `for` over a group) is one fault, whichever member
     // it is found at: reported once, at its first member.
-    let mut seen = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for p in found {
         let (first, second) = p.facts();
         let (a, b) = (&flow.facts[first], &flow.facts[second]);
@@ -577,10 +565,9 @@ pub(crate) fn record(cx: &mut Cx<'_>, flow: &Flow) {
             b.at,
             crate::model::InstPath(path).key(),
         );
-        if seen.contains(&key) {
+        if !seen.insert(key) {
             continue;
         }
-        seen.push(key);
         let d = problem(cx, &flow.facts, &p);
         if !cx.diagnostics.contains(&d) {
             cx.report(d);
@@ -588,19 +575,11 @@ pub(crate) fn record(cx: &mut Cx<'_>, flow: &Flow) {
     }
 }
 
-/// Marks every default on the slots of the class `c` by the class's `narrowings` (04 4.4.2):
+/// Marks the `defaults` on the slots of a class (outside cases) by the class's `narrowings`
+/// (04 4.4.2):
 /// one that holds on every solve makes them give way; those in arms left to the solver
 /// replace them only under their guards, so each default's guard gains `not (g1 or g2 ...)`.
-fn mark_defaults(board: &mut Board, c: usize, narrowings: &[RelId]) {
-    let slots = &board.classes[c].slots;
-    let defaults: Vec<usize> = board
-        .relations
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| r.op == RelOp::Default && r.case.is_none())
-        .filter(|(_, r)| matches!(r.left, IExpr::Slot(s) if slots.contains(&s)))
-        .map(|(i, _)| i)
-        .collect();
+fn mark_defaults(board: &mut Board, defaults: &[usize], narrowings: &[RelId]) {
     if defaults.is_empty() {
         return;
     }
@@ -622,7 +601,7 @@ fn mark_defaults(board: &mut Board, c: usize, narrowings: &[RelId]) {
             .reduce(|a, b| IExpr::Bin(BinOp::Or, Box::new(a), Box::new(b))),
         _ => None,
     };
-    for d in defaults {
+    for &d in defaults {
         let r = &mut board.relations[d];
         if r.default == Some(yields.clone()) {
             continue;
@@ -635,6 +614,60 @@ fn mark_defaults(board: &mut Board, c: usize, narrowings: &[RelId]) {
                 Some(g) => IExpr::Bin(BinOp::And, Box::new(g), Box::new(not)),
             });
         }
+    }
+}
+
+/// What `record` looks up per class, built in one pass over the relations and the orders
+/// rather than one per class (finding 11 of the review).
+struct RecordIndex {
+    /// Each class's narrowings outside cases on one of its slots, in the relations' order.
+    narrowings: Vec<Vec<usize>>,
+    /// Each class's defaults outside cases on one of its slots, in the relations' order.
+    unguarded_defaults: Vec<Vec<usize>>,
+    /// Every default on each slot, in the relations' order.
+    defaults: BTreeMap<SlotId, Vec<usize>>,
+    /// Each class's first order with a column on one of its slots.
+    from_order: Vec<Option<usize>>,
+}
+
+impl RecordIndex {
+    fn build(steps: &mut u64, board: &Board) -> RecordIndex {
+        let n = board.classes.len();
+        let mut class_of: BTreeMap<SlotId, usize> = BTreeMap::new();
+        for (c, class) in board.classes.iter().enumerate() {
+            for &s in &class.slots {
+                *steps += 1;
+                class_of.insert(s, c);
+            }
+        }
+        let mut index = RecordIndex {
+            narrowings: vec![Vec::new(); n],
+            unguarded_defaults: vec![Vec::new(); n],
+            defaults: BTreeMap::new(),
+            from_order: vec![None; n],
+        };
+        for (i, r) in board.relations.iter().enumerate() {
+            *steps += 1;
+            let IExpr::Slot(s) = r.left else { continue };
+            if r.op == RelOp::Default {
+                index.defaults.entry(s).or_default().push(i);
+            }
+            let Some(&c) = class_of.get(&s) else { continue };
+            match r.op {
+                RelOp::Narrow if r.case.is_none() => index.narrowings[c].push(i),
+                RelOp::Default if r.case.is_none() => index.unguarded_defaults[c].push(i),
+                _ => {}
+            }
+        }
+        for (o, order) in board.orders.iter().enumerate() {
+            for s in order.columns.iter().flatten().flatten() {
+                *steps += 1;
+                if let Some(&c) = class_of.get(s) {
+                    index.from_order[c].get_or_insert(o);
+                }
+            }
+        }
+        index
     }
 }
 

@@ -6,6 +6,8 @@
 //!
 //! This file belongs to EP4.
 
+use std::collections::BTreeMap;
+
 use netsmith_semantics::ir::Stmt;
 use netsmith_semantics::ir::walk::Section;
 
@@ -16,17 +18,16 @@ use crate::relations;
 /// Fills `cx.board.cases`, and the relations of their narrowings with their `case`.
 pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) {
     // The case of each (instance, definition, index), in the order first listed.
-    let mut seen: Vec<(InstId, netsmith_semantics::ids::DefId, usize, CaseId)> = Vec::new();
+    let mut seen: BTreeMap<(InstId, netsmith_semantics::ids::DefId, usize), CaseId> =
+        BTreeMap::new();
+    let branches = crate::lower::Branches::new(cx, stmts);
     for s in stmts {
         let Section::Case(k) = s.section else {
             continue;
         };
         let owner = s.env.owner();
-        let id = match seen
-            .iter()
-            .find(|(i, d, x, _)| *i == owner && *d == s.def && *x == k)
-        {
-            Some(&(.., id)) => id,
+        let id = match seen.get(&(owner, s.def, k)) {
+            Some(&id) => id,
             None => {
                 let case = &cx.program.def(s.def).cases[k];
                 let id = CaseId::new(cx.board.cases.len());
@@ -37,12 +38,12 @@ pub(crate) fn build(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
                     narrowings: Vec::new(),
                     at: case.at,
                 });
-                seen.push((owner, s.def, k, id));
+                seen.insert((owner, s.def, k), id);
                 id
             }
         };
         if matches!(s.stmt, Stmt::Relation(_)) {
-            let made = relations::relation(cx, oracle, stmts, s, Some(id));
+            let made = relations::relation(cx, oracle, &branches, s, Some(id));
             cx.board.cases[id.index()].narrowings.extend(made);
         }
     }

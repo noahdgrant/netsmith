@@ -25,7 +25,9 @@
 //!
 //! This file belongs to EP4.
 
-use netsmith_semantics::ids::{DefId, EnumId, VariantId};
+use std::collections::BTreeMap;
+
+use netsmith_semantics::ids::{BranchId, DefId, EnumId, VariantId};
 use netsmith_semantics::ir::{
     AggKind, Arm, Base, BinOp, ConstRange, Place, QArg, Step, Stmt, TExpr, TExprKind, Template,
     TemplatePiece, Value,
@@ -105,7 +107,7 @@ pub(crate) fn template(
 pub(crate) fn guard(
     cx: &mut Cx<'_>,
     oracle: &dyn Oracle,
-    stmts: &[Placed<'_>],
+    stmts: &Branches<'_, '_>,
     s: &Placed<'_>,
     env: &Env,
 ) -> Option<IExpr> {
@@ -114,7 +116,7 @@ pub(crate) fn guard(
         if tree::arm_state(cx.program, &cx.board, inst, s.def, arm) == ArmState::Taken {
             continue;
         }
-        let Some(branch) = branch_of(stmts, s, inst, arm) else {
+        let Some(branch) = stmts.of(s, inst, arm) else {
             continue;
         };
         let at = Env {
@@ -135,23 +137,49 @@ pub(crate) fn guard(
     out
 }
 
-/// The `if` or `match` of `arm` at `inst` that `s` is inside: the innermost listed statement
-/// of that branch whose env `s`'s env extends.
-fn branch_of<'s, 'p>(
+/// A list of statements with its `if`s and `match`es indexed by `(definition, block's
+/// instance, branch)`, built once per list: a search of the whole list per guard made
+/// elaboration quadratic in the parts (finding 11 of the review).
+pub(crate) struct Branches<'s, 'p> {
     stmts: &'s [Placed<'p>],
-    s: &Placed<'_>,
-    inst: InstId,
-    arm: Arm,
-) -> Option<&'s Placed<'p>> {
-    stmts
-        .iter()
-        .filter(|p| p.def == s.def && p.env.scope() == inst)
-        .filter(|p| match p.stmt {
-            Stmt::If { branch, .. } | Stmt::Match { branch, .. } => *branch == arm.branch,
-            _ => false,
-        })
-        .filter(|p| extends(&s.env, &p.env))
-        .max_by_key(|p| (p.env.blocks.len(), p.env.binders.len()))
+    of: BTreeMap<(DefId, InstId, BranchId), Vec<usize>>,
+}
+
+impl<'s, 'p> Branches<'s, 'p> {
+    pub fn new(cx: &mut Cx<'_>, stmts: &'s [Placed<'p>]) -> Branches<'s, 'p> {
+        let mut of: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+        for (k, p) in stmts.iter().enumerate() {
+            cx.work.steps += 1;
+            if let Stmt::If { branch, .. } | Stmt::Match { branch, .. } = p.stmt {
+                of.entry((p.def, p.env.scope(), *branch))
+                    .or_default()
+                    .push(k);
+            }
+        }
+        Branches { stmts, of }
+    }
+
+    /// The listed statements of the branch `branch` of `def` at `inst`, in the list's order.
+    pub fn at(
+        &self,
+        def: DefId,
+        inst: InstId,
+        branch: BranchId,
+    ) -> impl Iterator<Item = &'s Placed<'p>> + '_ {
+        self.of
+            .get(&(def, inst, branch))
+            .into_iter()
+            .flatten()
+            .map(|&k| &self.stmts[k])
+    }
+
+    /// The `if` or `match` of `arm` at `inst` that `s` is inside: the innermost listed
+    /// statement of that branch whose env `s`'s env extends.
+    fn of(&self, s: &Placed<'_>, inst: InstId, arm: Arm) -> Option<&'s Placed<'p>> {
+        self.at(s.def, inst, arm.branch)
+            .filter(|p| extends(&s.env, &p.env))
+            .max_by_key(|p| (p.env.blocks.len(), p.env.binders.len()))
+    }
 }
 
 /// Whether `inner` is `outer`, or `outer` inside more blocks or binders.
