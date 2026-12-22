@@ -1030,6 +1030,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "netsmith-realize"
+version = "0.11.0"
+dependencies = [
+ "automod",
+ "netsmith-core",
+ "netsmith-elaborate",
+ "netsmith-resolve",
+ "netsmith-semantics",
+ "netsmith-testkit",
+ "serde_json",
+]
+
+[[package]]
 name = "netsmith-resolve"
 version = "0.11.0"
 dependencies = [
