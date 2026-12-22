@@ -98,9 +98,15 @@ pub(crate) enum Resolved {
         member: MemberId,
         arm: Arm,
     },
-    /// Through a group whose count is a member with no value yet (02 rule 7), or an index
-    /// whose value the flow does not give yet: the place.
-    Waiting(Place),
+    /// Through a group whose count is a member with no value yet (02 rule 7): the count's
+    /// place, written at the instance `at` the group is a member of.
+    Waiting {
+        at: InstId,
+        count: Place,
+    },
+    /// Through an index whose value the flow does not give yet: the index's place, written
+    /// where the place that holds it is.
+    WaitingIndex(Place),
     /// Inside an open generic (the contract view).
     Pending(Vec<ChoiceKey>),
     /// An optional member that is not given: a part's optional pin its tables leave out
@@ -132,7 +138,10 @@ impl Resolved {
                 member,
                 arm: *arm,
             },
-            Slotted::Waiting(p) => Resolved::Waiting(p.clone()),
+            Slotted::Waiting(p) => Resolved::Waiting {
+                at: inst,
+                count: p.clone(),
+            },
             Slotted::NotGiven => Resolved::NotGiven,
         }
     }
@@ -288,15 +297,22 @@ pub(crate) fn elements(
 pub(crate) fn resolve_all(cx: &mut Cx<'_>, oracle: &dyn Oracle, stmts: &[Placed<'_>]) {
     for s in stmts {
         let mut places = Vec::new();
-        stmt_places(s.stmt, &mut places);
+        stmt_places(cx.program, s.def, s.stmt, &mut places);
         for p in places {
             resolve(cx, oracle, &s.env, p);
         }
     }
 }
 
-/// The places a statement holds itself, not those of the statements inside it.
-pub(crate) fn stmt_places<'a>(s: &'a Stmt, out: &mut Vec<&'a Place>) {
+/// The places a statement of `def` holds itself, not those of the statements inside it: a
+/// check's are its condition's and its message's. A place that starts at a binder is listed
+/// too; it resolves where its binder is bound (a `for`'s, in the env of its body).
+pub(crate) fn stmt_places<'a>(
+    program: &'a Program,
+    def: DefId,
+    s: &'a Stmt,
+    out: &mut Vec<&'a Place>,
+) {
     match s {
         Stmt::Relation(r) => {
             expr_places(&r.left, out);
@@ -323,7 +339,21 @@ pub(crate) fn stmt_places<'a>(s: &'a Stmt, out: &mut Vec<&'a Place>) {
         Stmt::For { set, .. } => expr_places(set, out),
         Stmt::Unused(list) => out.extend(list),
         Stmt::Accept(a) => out.push(&a.target),
-        Stmt::Decl { .. } | Stmt::Check(_) => {}
+        Stmt::Check(i) => {
+            if let Some(c) = program.def(def).checks.get(*i) {
+                expr_places(&c.cond, out);
+                template_places(&c.message, out);
+            }
+        }
+        Stmt::Decl { .. } => {}
+    }
+}
+
+fn template_places<'a>(t: &'a netsmith_semantics::ir::Template, out: &mut Vec<&'a Place>) {
+    for piece in &t.pieces {
+        if let TemplatePiece::Expr(x) = piece {
+            expr_places(x, out);
+        }
     }
 }
 
@@ -331,10 +361,7 @@ fn expr_places<'a>(e: &'a TExpr, out: &mut Vec<&'a Place>) {
     let mut each = |e: &'a TExpr| expr_places(e, out);
     match &e.kind {
         TExprKind::Place(p) | TExprKind::Given(p) => {
-            // A place that starts at an aggregate's binder is resolved with its binder bound.
-            if !matches!(p.base, Base::Binder(_)) {
-                out.push(p);
-            }
+            out.push(p);
             for s in &p.steps {
                 if let Step::Index(i) = s {
                     expr_places(i, out);
@@ -375,13 +402,7 @@ fn expr_places<'a>(e: &'a TExpr, out: &mut Vec<&'a Place>) {
                 each(x);
             }
         }
-        TExprKind::Template(t) => {
-            for piece in &t.pieces {
-                if let TemplatePiece::Expr(x) = piece {
-                    each(x);
-                }
-            }
-        }
+        TExprKind::Template(t) => template_places(t, out),
         TExprKind::Question(..) | TExprKind::Const(_) | TExprKind::Error => {}
     }
 }
@@ -422,7 +443,8 @@ impl Walk<'_> {
                 cur,
                 Resolved::Absent { .. }
                     | Resolved::Undecided { .. }
-                    | Resolved::Waiting(_)
+                    | Resolved::Waiting { .. }
+                    | Resolved::WaitingIndex(_)
                     | Resolved::Pending(_)
                     | Resolved::NotGiven
                     | Resolved::Each(_)
@@ -506,7 +528,7 @@ impl Walk<'_> {
         };
         let Some(n) = value.filter(|n| *n >= 0.0 && n.fract() == 0.0) else {
             return Ok(match &e.kind {
-                TExprKind::Place(p) => Resolved::Waiting(p.clone()),
+                TExprKind::Place(p) => Resolved::WaitingIndex(p.clone()),
                 _ => Resolved::Unresolved,
             });
         };

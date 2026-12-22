@@ -216,7 +216,7 @@ fn absent_reads(cx: &mut Cx<'_>, stmts: &[Placed<'_>], flow: &Flow) {
             continue;
         }
         let mut list: Vec<&Place> = Vec::new();
-        places::stmt_places(p.stmt, &mut list);
+        places::stmt_places(program, p.def, p.stmt, &mut list);
         for place in list {
             let Resolved::Absent { inst, member, arm } =
                 places::lookup(program, &cx.board, flow, &p.env, place)

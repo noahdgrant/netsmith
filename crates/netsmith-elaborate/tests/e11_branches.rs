@@ -190,3 +190,41 @@ fn its_rules_are_quiet_on_the_fixtures() {
         assert!(mine(&done, RULES).is_empty(), "{name}: {:?}", mine(&done, RULES));
     }
 }
+
+/// Row 8 from a check's condition and from the body of a `for`, whose places start at its
+/// binder (finding 4).
+#[test]
+fn a_check_or_a_for_that_reads_an_absent_member_is_row_8() {
+    let src = "\
+import proof::sources::Rail
+import src::ldo::{Ldo, Zldo}
+
+board T {
+    .input: Rail
+    .out: Rail
+    .reg: Ldo<Zldo>
+    .regs: 2 x Ldo<Zldo>
+    .input ~ .reg.vin
+    .reg.vout ~ .out
+    check .input.current >= .reg.control.current else error \"x\"
+    for r in .regs {
+        r.control.current <= 1A
+    }
+}
+";
+    let (_, done) = board_with(src, "T", &Choices::none());
+    // `.reg.control` exists only when `.reg.enable` is external.
+    let message = |reg: &str| {
+        format!(
+            "`{reg}.control` exists only when `{reg}.enable` is `Enable::External`, and it is `Tied`"
+        )
+    };
+    assert_eq!(
+        mine(&done, RULES),
+        [
+            (message(".reg"), "11-branch-not-taken"),
+            (message(".regs[0]"), "11-branch-not-taken"),
+            (message(".regs[1]"), "11-branch-not-taken"),
+        ]
+    );
+}
