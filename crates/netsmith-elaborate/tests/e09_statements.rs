@@ -488,3 +488,45 @@ board T {
          (tail #3 1 (sum (.stages[1..].caps[0].capacitance) (tail #5 1 .stages[1..].caps[1..].capacitance))))"
     );
 }
+
+/// A statement waits for an index the flow does not give, labelled as an index; and for a
+/// count of a group in a module, read where the group is (finding 10).
+#[test]
+fn a_statement_waits_for_an_index_or_a_count_by_what_it_is() {
+    let src = "\
+module M {
+    .n: Number
+    .vals: .n x Voltage
+}
+
+board W {
+    .i: Number
+    .vs: 4 x Voltage
+    .x: Voltage
+    .x == .vs[.i]
+    .m: M
+    .y: Voltage
+    .y == .m.vals[0]
+}
+";
+    let checked = with(src);
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let done = statements(&checked, "src::t", "W", &NoFlow);
+    let printed = print::board(&checked.program, &done.board);
+    // The board's last line closes the board too.
+    let waits: Vec<&str> = printed
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("(not-evaluated"))
+        .map(|l| if l.matches(')').count() > l.matches('(').count() { &l[..l.len() - 1] } else { l })
+        .collect();
+    assert_eq!(
+        waits,
+        [
+            "(not-evaluated .m (count .m.n))",
+            "(not-evaluated . (index .i))",
+            "(not-evaluated . (count .m.n))",
+        ],
+        "{printed}"
+    );
+}

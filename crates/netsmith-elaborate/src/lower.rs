@@ -315,7 +315,7 @@ impl Lower<'_, '_, '_> {
                 }
                 // A group whose count waits makes the statement wait (02 rule 7).
                 if let TExprKind::Place(p) = &set.kind
-                    && let r @ Resolved::Waiting(_) =
+                    && let r @ (Resolved::Waiting { .. } | Resolved::WaitingIndex(_)) =
                         places::lookup(self.cx.program, &self.cx.board, self.oracle, env, p)
                 {
                     return self.resolved(env, r);
@@ -460,13 +460,23 @@ impl Lower<'_, '_, '_> {
             // which 11 4.3.6 refuses for a declaration (EP3's).
             Resolved::Undecided { .. } => IExpr::Absent,
             Resolved::Pending(keys) => IExpr::Pending(keys),
-            Resolved::Waiting(place) => {
-                let why =
-                    match places::lookup(self.cx.program, &self.cx.board, self.oracle, env, &place)
-                    {
-                        Resolved::Slot(s) => Why::Count(s),
-                        _ => Why::Pending(Vec::new()),
-                    };
+            Resolved::Waiting { at, count } => {
+                let (program, board) = (self.cx.program, &self.cx.board);
+                let why = match places::lookup(program, board, self.oracle, &Env::at(at), &count) {
+                    Resolved::Slot(s) => Why::Count(s),
+                    Resolved::Pending(keys) => Why::Pending(keys),
+                    _ => Why::Pending(Vec::new()),
+                };
+                self.waits.get_or_insert(why);
+                IExpr::Unknown
+            }
+            Resolved::WaitingIndex(place) => {
+                let (program, board) = (self.cx.program, &self.cx.board);
+                let why = match places::lookup(program, board, self.oracle, env, &place) {
+                    Resolved::Slot(s) => Why::Index(s),
+                    Resolved::Pending(keys) => Why::Pending(keys),
+                    _ => Why::Pending(Vec::new()),
+                };
                 self.waits.get_or_insert(why);
                 IExpr::Unknown
             }

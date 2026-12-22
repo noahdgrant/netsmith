@@ -472,6 +472,7 @@ impl Printer<'_> {
         for n in &b.not_evaluated {
             let why = match &n.why {
                 Why::Count(slot) => format!("(count {})", self.slot(*slot)),
+                Why::Index(slot) => format!("(index {})", self.slot(*slot)),
                 Why::Question(q) => format!("(question {})", q.name()),
                 Why::Pending(keys) => format!("(pending {})", keys_text(keys)),
             };

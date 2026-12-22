@@ -473,6 +473,8 @@ pub struct NotEvaluated {
 pub enum Why {
     /// A group whose count is a member that has no value yet (02 rule 7).
     Count(SlotId),
+    /// An index of a group that reads a member with no value yet (02 rule 6).
+    Index(SlotId),
     /// A question that has no answer on this board.
     Question(netsmith_semantics::ir::Question),
     /// It waits for these choices.
