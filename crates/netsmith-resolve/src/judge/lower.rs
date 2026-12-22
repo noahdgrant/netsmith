@@ -40,7 +40,22 @@ impl<'a> Lower<'a> {
 
     fn push(&mut self, node: Node) -> NodeId {
         let id = NodeId::new(self.graph.nodes.len());
+        let bound = match node {
+            Node::Bin(
+                netsmith_semantics::ir::BinOp::Le
+                | netsmith_semantics::ir::BinOp::Ge
+                | netsmith_semantics::ir::BinOp::Lt
+                | netsmith_semantics::ir::BinOp::Gt,
+                a,
+                b,
+            ) => Some((a, b)),
+            _ => None,
+        };
         self.graph.nodes.push(node);
+        // A comparison is judged on its difference (04 4.3.1).
+        if let Some((a, b)) = bound {
+            self.graph.add_difference(a, b);
+        }
         id
     }
 

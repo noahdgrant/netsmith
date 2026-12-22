@@ -1145,12 +1145,43 @@ impl Refuter<'_, '_, '_> {
                 u = u.min(x.hi);
             }
         }
-        if l.is_finite() && u.is_finite() && !at_most(l, u) {
-            let scale = self.side(high, &self.sub.clone()).unwrap_or(Iv::point(u));
-            Some(nearest::above(l, u, scale))
-        } else {
-            None
+        let scale = self.side(high, &self.sub.clone()).unwrap_or(Iv::point(u));
+        let sides = l.is_finite() && u.is_finite() && !at_most(l, u);
+        // At each point (04 4.3.1): the difference must break it for every completion too,
+        // or an atom read on both sides would refuse a row the relation keeps.
+        match self.difference(low, high) {
+            None if sides => Some(nearest::above(l, u, scale)),
+            None => None,
+            Some(d) if d > 0.0 => Some(if sides {
+                nearest::above(l, u, scale)
+            } else {
+                nearest::above(d, 0.0, scale)
+            }),
+            Some(_) => None,
         }
+    }
+
+    /// How far `low - high` is surely above zero for every completion, at the point of the
+    /// stated ranges that raises it most: from the graph's difference node of the pair, in
+    /// either order. `None` where the graph has none.
+    fn difference(&mut self, low: NodeId, high: NodeId) -> Option<f64> {
+        if let Some(&d) = self.graph.differences.get(&(low, high)) {
+            let mut most = f64::NEG_INFINITY;
+            for p in self.points(d, true) {
+                if let Some(x) = self.side(d, &p) {
+                    most = most.max(x.lo);
+                }
+            }
+            return Some(most);
+        }
+        let &d = self.graph.differences.get(&(high, low))?;
+        let mut least = f64::INFINITY;
+        for p in self.points(d, false) {
+            if let Some(x) = self.side(d, &p) {
+                least = least.min(x.hi);
+            }
+        }
+        Some(-least)
     }
 
     /// A check's condition, which must be true.

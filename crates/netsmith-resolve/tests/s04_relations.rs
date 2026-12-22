@@ -212,6 +212,49 @@ fn s2_a_bound_that_fails() {
     assert_eq!(judged(&checked, &done, &mut NoDc, RELATION_BUDGET), vec![]);
 }
 
+/// 04 4.3.1, the owner's decision of 2026-12-22: a bound is judged at each point, on `a - b`,
+/// so an atom read on both sides cancels; with independent atoms it is judged as before.
+#[test]
+fn a_bound_is_judged_at_each_point_so_a_shared_atom_cancels() {
+    let src = "\
+board T {
+    .x: Voltage
+    .y: Voltage
+    .x &= 0V..10V
+    .y &= 0V..10V
+    .x <= .x + 1V
+    .x * 2 >= .x
+    check .x < .x + 1V else error \"{self}: .x is not below itself and a volt\"
+}
+";
+    let (checked, done) = inline(src, "T");
+    assert_eq!(judged(&checked, &done, &mut NoDc, RELATION_BUDGET), vec![]);
+    let graph = graph_of(&checked, &done);
+    let sub = initial_box(&graph);
+    for c in &graph.constraints {
+        let v = relation_verdict(&graph, c, &sub, &mut NoDc, &mut Work::default(), RELATION_BUDGET);
+        assert_eq!(v, Verdict::Holds, "{c:?}");
+    }
+    // Independent atoms: the sides' ranges, and S2's words, as before.
+    let src = "\
+board T {
+    .x: Voltage
+    .y: Voltage
+    .x &= 0V..10V
+    .y &= 0V..10V
+    .x <= .y + 1V
+}
+";
+    let (checked, done) = inline(src, "T");
+    assert_eq!(
+        judged(&checked, &done, &mut NoDc, RELATION_BUDGET),
+        vec![(
+            ".x must be at most .y + 1V, but 10V can be above 1V".to_string(),
+            BOUND
+        )]
+    );
+}
+
 /// 01 4.1: a member read twice is one value: `.x - .x` is exactly `0`, by monotonicity (its
 /// derivative is `0`), with no split.
 #[test]

@@ -19,7 +19,9 @@ use crate::{Cx, Project, Work};
 pub(crate) fn build(cx: &mut Cx<'_>, board: &Board, pins: &Pins) -> Graph {
     let aliases = alias::union(cx.program(), board, pins);
     let causal = causal::define(cx, board, pins, &aliases);
-    nodes::build(cx, board, pins, &aliases, &causal)
+    let mut graph = nodes::build(cx, board, pins, &aliases, &causal);
+    graph.add_differences();
+    graph
 }
 
 /// The quantity graph of an elaborated board with its lines on `pins`, with what building it

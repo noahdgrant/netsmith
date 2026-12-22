@@ -38,6 +38,63 @@ pub struct Graph {
     /// When each net is up (14 4.2), as `time/` (P7) works it out over the power tree: its
     /// ramp, or why its time is not given. Empty until `time::build` runs.
     pub times: BTreeMap<NetId, TimeNode>,
+    /// The node of `a - b` for each bound `a <= b` or `a >= b`, a constraint's or a check's
+    /// comparison, by `(a, b)`: a bound is judged at each point on it, so an atom read on
+    /// both sides cancels (04 4.3.1, the owner's decision of 2026-12-22). Filled by
+    /// [`Graph::add_differences`].
+    pub differences: BTreeMap<(NodeId, NodeId), NodeId>,
+}
+
+impl Graph {
+    /// Adds the node `a - b` of every bound the graph has no difference for yet: each
+    /// constraint `a <= b` or `a >= b`, and each comparison `<=`, `>=`, `<`, `>` of its nodes.
+    pub(crate) fn add_differences(&mut self) {
+        use netsmith_semantics::ir::BinOp;
+        let mut pairs: Vec<(NodeId, NodeId)> = self
+            .constraints
+            .iter()
+            .filter(|c| matches!(c.op, RelOp::AtMost | RelOp::AtLeast))
+            .map(|c| (c.left, c.right))
+            .collect();
+        pairs.extend(self.nodes.iter().filter_map(|n| match n {
+            Node::Bin(BinOp::Le | BinOp::Ge | BinOp::Lt | BinOp::Gt, a, b) => Some((*a, *b)),
+            _ => None,
+        }));
+        // A difference the graph has already is that node: equal nodes are one.
+        let made: BTreeMap<(NodeId, NodeId), NodeId> = self
+            .nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, n)| match n {
+                Node::Bin(BinOp::Sub, a, b) => Some(((*a, *b), NodeId::new(i))),
+                _ => None,
+            })
+            .collect();
+        for pair in pairs {
+            if let Some(&d) = made.get(&pair) {
+                self.differences.entry(pair).or_insert(d);
+            } else {
+                self.add_difference(pair.0, pair.1);
+            }
+        }
+    }
+
+    /// Adds the node `a - b` unless the graph has it.
+    pub(crate) fn add_difference(&mut self, a: NodeId, b: NodeId) {
+        use netsmith_semantics::ir::BinOp;
+        if self.differences.contains_key(&(a, b)) {
+            return;
+        }
+        let same = Node::Bin(BinOp::Sub, a, b);
+        let d = match self.nodes.iter().rposition(|n| *n == same) {
+            Some(i) => NodeId::new(i),
+            None => {
+                self.nodes.push(same);
+                NodeId::new(self.nodes.len() - 1)
+            }
+        };
+        self.differences.insert((a, b), d);
+    }
 }
 
 /// When a net is up (14 4.2; design 3.9): a linear ramp, or why its time is not given.

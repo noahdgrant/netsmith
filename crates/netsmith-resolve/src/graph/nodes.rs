@@ -1232,6 +1232,7 @@ impl Builder<'_> {
             voltages,
             circles,
             times: BTreeMap::new(),
+            differences: BTreeMap::new(),
         }
     }
 }
