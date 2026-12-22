@@ -467,6 +467,7 @@ impl<'a> Ranges<'a> {
         if self.noting {
             self.note_collapses(&at, &values);
         }
+        bounded(&mut self.points);
         self.points.insert(key, at.clone());
         at
     }
@@ -613,6 +614,7 @@ impl<'a> Ranges<'a> {
         }
         let r = self.compute_run(i, sub).map(Rc::new);
         self.visiting.remove(&i);
+        bounded(&mut self.runs);
         self.runs.insert(key, r.clone());
         r
     }
@@ -1040,6 +1042,7 @@ impl DcOracle for Ranges<'_> {
                 }
             }
         };
+        bounded(&mut self.bounds);
         self.bounds.insert(key, b);
         b
     }
@@ -1064,6 +1067,17 @@ pub(crate) fn operating_point(
     let r = ranges.result(atoms);
     ranges.drain(cx);
     r
+}
+
+/// The most entries a cache of [`Ranges`] keyed by a box or a point holds: a search tries
+/// many boxes, and each solve is cheap to do again, so a full cache is emptied.
+pub const CACHE_BOUND: usize = 20_000;
+
+/// Empties `cache` when it is full ([`CACHE_BOUND`]).
+fn bounded<K, V>(cache: &mut HashMap<K, V>) {
+    if cache.len() >= CACHE_BOUND {
+        cache.clear();
+    }
 }
 
 /// Adds `b`'s counts to `a`'s.
