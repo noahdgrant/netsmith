@@ -37,6 +37,12 @@ impl Part {
     pub fn is_connector(&self) -> bool {
         self.declared_kind == Some(PartKind::Connector)
     }
+
+    /// Whether the part is board artwork, a label or a logo, by its kind
+    /// ([`PartKind::is_artwork`]).
+    pub fn is_artwork(&self) -> bool {
+        self.declared_kind.is_some_and(PartKind::is_artwork)
+    }
 }
 
 /// What the tools treat a part as: the word of a definition's `#[kind(...)]` (ADR 0125). A
@@ -57,6 +63,10 @@ pub enum PartKind {
     Crystal,
     /// An integrated circuit: a regulator, a logic gate.
     Ic,
+    /// The integrated circuit of a buck converter (`std::parts::regulator::BuckIc`), whose
+    /// pins `vin`, `sw` and `fb` the power-stage report and the switch-node note read. Every
+    /// tool that treats an [`PartKind::Ic`] in its own way treats it as one ([`PartKind::is_ic`]).
+    BuckIc,
     Connector,
     MountingHole,
     PlatedHole,
@@ -70,15 +80,8 @@ pub enum PartKind {
     Logo,
 }
 
-/// Whether a part's type name (`Label`, `Logo`) is board artwork: printed or etched, with no
-/// pins, no symbol, no body and no height, so the schematic, the bill of materials and the
-/// height checks leave it out.
-pub fn is_artwork(type_name: &str) -> bool {
-    matches!(type_name, "Label" | "Logo")
-}
-
 impl PartKind {
-    pub const ALL: [PartKind; 17] = [
+    pub const ALL: [PartKind; 18] = [
         Self::Resistor,
         Self::Capacitor,
         Self::Inductor,
@@ -89,6 +92,7 @@ impl PartKind {
         Self::Transistor,
         Self::Crystal,
         Self::Ic,
+        Self::BuckIc,
         Self::Connector,
         Self::MountingHole,
         Self::PlatedHole,
@@ -111,6 +115,7 @@ impl PartKind {
             Self::Transistor => "transistor",
             Self::Crystal => "crystal",
             Self::Ic => "ic",
+            Self::BuckIc => "buck_ic",
             Self::Connector => "connector",
             Self::MountingHole => "mounting_hole",
             Self::PlatedHole => "plated_hole",
@@ -137,6 +142,18 @@ impl PartKind {
         matches!(self, Self::MountingHole | Self::PlatedHole | Self::Fiducial)
     }
 
+    /// Whether a part of the kind is an integrated circuit: an `Ic` or a `BuckIc`.
+    pub fn is_ic(self) -> bool {
+        matches!(self, Self::Ic | Self::BuckIc)
+    }
+
+    /// Whether a part of the kind is board artwork, a label or a logo: printed or etched, with
+    /// no pins, no symbol, no body and no height, so the schematic, the bill of materials and
+    /// the height checks leave it out.
+    pub fn is_artwork(self) -> bool {
+        matches!(self, Self::Label | Self::Logo)
+    }
+
     /// Whether a part of the kind is a hole that a case's screw may pass (a mounting hole or a
     /// plated hole).
     pub fn is_hole(self) -> bool {
@@ -145,19 +162,26 @@ impl PartKind {
 }
 
 /// The package of a hole that states its drill (`.diameter &= 2.375mm` on a `MountingHole` or a
-/// `PlatedHole`) and no stock package: `2.375mm drill`, the drill in mm with at most four
-/// decimals. The design stage gives it to the part, and the footprint mapping answers it with a
-/// generated footprint of that drill ([`drill_of_package`] reads it back).
-pub fn drilled_package(drill_mm: f64) -> String {
+/// `PlatedHole`) and no stock package: `2.375mm drill`, or `2.375mm plated drill` for a plated
+/// hole, the drill in mm with at most four decimals. The design stage gives it to the part, and
+/// the footprint mapping answers it with a generated footprint of that drill and plating
+/// ([`drill_of_package`] reads it back), so the mapping needs no name of a definition.
+pub fn drilled_package(drill_mm: f64, plated: bool) -> String {
     let text = format!("{drill_mm:.4}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
-    format!("{text}mm drill")
+    let plating = if plated { "plated " } else { "" };
+    format!("{text}mm {plating}drill")
 }
 
-/// The drill, in mm, that a package of [`drilled_package`]'s spelling names.
-pub fn drill_of_package(package: &str) -> Option<f64> {
-    let drill: f64 = package.strip_suffix("mm drill")?.parse().ok()?;
-    (drill.is_finite() && drill > 0.0).then_some(drill)
+/// The drill, in mm, that a package of [`drilled_package`]'s spelling names, and whether the
+/// hole is plated.
+pub fn drill_of_package(package: &str) -> Option<(f64, bool)> {
+    let (text, plated) = match package.strip_suffix("mm plated drill") {
+        Some(text) => (text, true),
+        None => (package.strip_suffix("mm drill")?, false),
+    };
+    let drill: f64 = text.parse().ok()?;
+    (drill.is_finite() && drill > 0.0).then_some((drill, plated))
 }
 
 /// What a pin is electrically. It is the datasheet's word for the pin, not a CAD tool's.

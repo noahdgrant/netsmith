@@ -184,7 +184,7 @@ impl Glyph {
         mapping: &Mapping,
         lib: &SymbolLib,
     ) -> Glyph {
-        if netsmith_core::is_artwork(&part.kind) {
+        if part.is_artwork() {
             return Glyph::text_box(part);
         }
         let mapped = match mapping.map_part(&part.path, &part.kind, part.package.as_deref()) {
@@ -289,7 +289,7 @@ impl Glyph {
         mapping: &Mapping,
         lib: &SymbolLib,
     ) -> Option<Vec<(u32, Glyph)>> {
-        if netsmith_core::is_artwork(&part.kind) {
+        if part.is_artwork() {
             return None;
         }
         let mapped = mapping
@@ -1451,12 +1451,7 @@ mod tests {
 
     fn part(kind: &str, package: Option<&str>) -> Part {
         Part {
-            // What the design stage records for a standard connector (ADR 0068).
-            provides: if netsmith_testkit::std_kind(kind) == Some("connector") {
-                vec!["Connector".to_string()]
-            } else {
-                Vec::new()
-            },
+            provides: Vec::new(),
             declared_kind: netsmith_testkit::std_kind(kind)
                 .and_then(netsmith_core::PartKind::from_word),
             refdes: "X1".into(),

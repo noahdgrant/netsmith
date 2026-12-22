@@ -122,6 +122,81 @@ mod tests {
     }
 
     #[test]
+    fn artwork_is_a_part_of_the_label_or_the_logo_kind() {
+        let mut p = part("G1");
+        p.kind = "Label".into();
+        assert!(!p.is_artwork(), "the name of a definition makes no artwork");
+        for kind in [crate::PartKind::Label, crate::PartKind::Logo] {
+            p.declared_kind = Some(kind);
+            assert!(p.is_artwork(), "{kind:?}");
+        }
+        p.declared_kind = None;
+        assert!(!p.is_artwork());
+    }
+
+    /// A buck IC `U1` whose pins `vin.pos`, `vin.neg` and `sw.pos` are on nets.
+    fn buck(declared_kind: Option<crate::PartKind>, provides: &[&str]) -> Design {
+        let pin = |name: &str, pad: &str| crate::PartPin {
+            name: name.into(),
+            datasheet: name.into(),
+            kind: crate::PinKind::Power,
+            pads: vec![pad.into()],
+            function: None,
+            power_flow: None,
+        };
+        let mut ic = part("U1");
+        ic.kind = "MyBuck".into();
+        ic.declared_kind = declared_kind;
+        ic.provides = provides.iter().map(|p| p.to_string()).collect();
+        ic.pins = vec![pin("vin.pos", "1"), pin("vin.neg", "2"), pin("sw.pos", "3")];
+        let net = |name: &str, pad: &str| Net {
+            name: name.into(),
+            pins: vec![PinRef {
+                refdes: "U1".into(),
+                pin: pad.into(),
+            }],
+        };
+        Design {
+            modules: Vec::new(),
+            name: "t".into(),
+            parts: vec![ic],
+            nets: vec![net("VIN", "1"), net("GND", "2"), net("SW", "3")],
+            process: None,
+            features: Features::default(),
+            interfaces: Vec::new(),
+            notes: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_switching_regulator_is_a_part_of_the_buck_ic_kind() {
+        let found = crate::switching_regulators(&buck(Some(crate::PartKind::BuckIc), &[]));
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            (found[0].sw.net.as_str(), found[0].vin.net.as_str()),
+            ("SW", "VIN")
+        );
+        // The name of a generic it provides makes none.
+        let by_name = buck(Some(crate::PartKind::Ic), &["BuckIc"]);
+        assert!(crate::switching_regulators(&by_name).is_empty());
+    }
+
+    #[test]
+    fn a_drilled_package_says_its_drill_and_its_plating() {
+        assert_eq!(crate::drilled_package(2.375, false), "2.375mm drill");
+        assert_eq!(crate::drilled_package(4.5, true), "4.5mm plated drill");
+        assert_eq!(
+            crate::drill_of_package("2.375mm drill"),
+            Some((2.375, false))
+        );
+        assert_eq!(
+            crate::drill_of_package("4.5mm plated drill"),
+            Some((4.5, true))
+        );
+        assert_eq!(crate::drill_of_package("0402"), None);
+    }
+
+    #[test]
     fn rejects_duplicate_refdes() {
         let d = Design {
             modules: Vec::new(),

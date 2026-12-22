@@ -374,7 +374,7 @@ impl PortableProject<'_> {
         // The footprints, each once, as the build reads them.
         let mut ids: BTreeSet<String> = BTreeSet::new();
         for part in &design.parts {
-            if netsmith_core::is_artwork(&part.kind) {
+            if part.is_artwork() {
                 continue;
             }
             if let Ok(mapped) =

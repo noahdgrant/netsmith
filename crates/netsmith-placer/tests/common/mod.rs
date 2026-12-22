@@ -508,12 +508,7 @@ fn synthetic_board_with(
         };
         let refdes = format!("{}{}", &kind[..1], i + 1);
         parts.push(Part {
-            // What the design stage records for a standard connector (ADR 0068).
-            provides: if netsmith_testkit::std_kind(kind) == Some("connector") {
-                vec!["Connector".to_string()]
-            } else {
-                Vec::new()
-            },
+            provides: Vec::new(),
             declared_kind: netsmith_testkit::std_kind(kind)
                 .and_then(netsmith_core::PartKind::from_word),
             refdes: refdes.clone(),
@@ -931,11 +926,7 @@ pub fn routing_board(seed: u64, extra: usize, objective: f64) -> Board {
         (state >> 33) as usize % bound
     };
     let part = |refdes: &str, kind: &str, value: &str, package: Option<&str>| Part {
-        provides: if kind == "Header1x2" {
-            vec!["Connector".to_string()]
-        } else {
-            Vec::new()
-        },
+        provides: Vec::new(),
         declared_kind: netsmith_testkit::std_kind(kind)
             .and_then(netsmith_core::PartKind::from_word),
         refdes: refdes.into(),

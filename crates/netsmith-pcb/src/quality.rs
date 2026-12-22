@@ -64,7 +64,11 @@ fn shared_segments(a: &str, b: &str) -> usize {
 fn decoupled_by_any_pin(part: &Placed) -> bool {
     matches!(
         part.declared_kind,
-        None | Some(netsmith_core::PartKind::Ic | netsmith_core::PartKind::Connector)
+        None | Some(
+            netsmith_core::PartKind::Ic
+                | netsmith_core::PartKind::BuckIc
+                | netsmith_core::PartKind::Connector
+        )
     )
 }
 

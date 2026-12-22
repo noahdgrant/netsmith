@@ -1707,7 +1707,7 @@ fn export(
                 parts: design
                     .parts
                     .iter()
-                    .filter(|p| !netsmith_core::is_artwork(&p.kind))
+                    .filter(|p| !p.is_artwork())
                     .cloned()
                     .collect(),
                 ..design.clone()
@@ -1774,9 +1774,9 @@ fn export(
 fn report(heading: &str, design: &Design, sourcing: &[Sourced], mapping: &Mapping) -> String {
     let mut out = format!("board {heading}\n");
     for (p, source) in design.parts.iter().zip(sourcing) {
-        let footprint = if p.kind == "Label" {
+        let footprint = if p.declared_kind == Some(netsmith_core::PartKind::Label) {
             "silkscreen text".to_string()
-        } else if p.kind == "Logo" {
+        } else if p.declared_kind == Some(netsmith_core::PartKind::Logo) {
             match design.features.logos.iter().find(|l| l.path == p.path) {
                 Some(l) => format!("logo in {}", l.layer.word()),
                 None => "logo".to_string(),

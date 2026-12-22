@@ -285,3 +285,13 @@ Taken while building the seam:
   - Every bound used is the outer one.
 - **Settled values:** a guarded narrowing settles as either, because evaluating its guard needs the solver's graph.
 - **Pin groups:** a pin in a pin group's tail is not reached yet, so it is left out of the part.
+
+### Taken while moving reads to declared_kind (#1780)
+
+**One new kind, `PartKind::BuckIc` (`buck_ic`).** It is the only read that had no kind. A label, a logo, the two holes, a test point and a fiducial already had one. `BuckIc` states it in today's std (`#[kind(buck_ic)]`) and in the proof (`.kind ?= PartKind::BuckIc`), and page 12's enum lists it. The power-stage report and the switch-node note find a regulator by this kind, not by `provides` naming `BuckIc`. Every other tool treats a `BuckIc` as an `Ic` (`PartKind::is_ic`). One thing changes: the height warning ranks a buck IC with the ICs, where it used to rank it as a part with no kind. The design files of `buck_converter` and `two_buck` change only by the new `declared_kind`.
+
+**A drilled hole's package states its plating** (`2.375mm drill` or `2.375mm plated drill`). The footprint mapping chooses the `PlatedHole` or `MountingHole` generator from the package alone, so it no longer reads the part's definition name. The unplated spelling is unchanged, and no example states a `.diameter`.
+
+**Artwork is a kind.** `netsmith_core::is_artwork(&str)` is gone. `Part::is_artwork`, `Placed::is_artwork` and `PartKind::is_artwork` read `declared_kind` instead. This covers the callers in pcb, pipeline, kicad, view, 3d and tools.
+
+**Not moved:** the footprint generator names in `netsmith-pcb` (`gen:MountingHole(...)`, the `MountingHole`/`TestPoint`/`Fiducial` libraries) are the names of KiCad footprints and generators, not reads of `Part::kind`. The mapping's rows (`kicad.toml`) are still keyed by the definition name until the old path's mapping is deleted. Elaboration's `BuckIc` reads (`netsmith-elaborate/src/tree.rs`) come before the design stage and are outside this issue.

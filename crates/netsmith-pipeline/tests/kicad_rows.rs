@@ -79,12 +79,7 @@ pub(crate) fn part_of(kind: &str, package: &str) -> netsmith_core::Part {
     netsmith_core::Part {
         refdes: "U1".into(),
         kind: kind.into(),
-        // What the design stage records for a standard connector (ADR 0068).
-        provides: if netsmith_testkit::std_kind(kind) == Some("connector") {
-            vec!["Connector".to_string()]
-        } else {
-            Vec::new()
-        },
+        provides: Vec::new(),
         declared_kind: netsmith_testkit::std_kind(kind).and_then(netsmith_core::PartKind::from_word),
         value: String::new(),
         package: Some(package.into()),

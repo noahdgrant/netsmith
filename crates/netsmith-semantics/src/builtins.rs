@@ -88,6 +88,7 @@ const PART_KIND: &[&str] = &[
     "Transistor",
     "Crystal",
     "Ic",
+    "BuckIc",
     "Connector",
     "MountingHole",
     "PlatedHole",

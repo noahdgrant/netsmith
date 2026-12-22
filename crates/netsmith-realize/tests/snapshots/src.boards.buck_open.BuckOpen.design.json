@@ -70,7 +70,7 @@
         "provides": [
           "BuckIc"
         ],
-        "declared_kind": "ic",
+        "declared_kind": "buck_ic",
         "value": "ZBUCK-2",
         "package": "SOT-23-5",
         "path": "reg.ic",

@@ -190,6 +190,13 @@ pub struct Placed {
 }
 
 impl Placed {
+    /// Whether the part is board artwork, a label or a logo, by its kind
+    /// ([`netsmith_core::PartKind::is_artwork`]).
+    pub fn is_artwork(&self) -> bool {
+        self.declared_kind
+            .is_some_and(netsmith_core::PartKind::is_artwork)
+    }
+
     /// Where the contact of `pad` is, in the footprint's frame: the centre of its copper moved by
     /// the offset the part states for its number, if any (issue #1321).
     pub fn contact(&self, pad: &crate::Pad) -> Pt {
@@ -214,7 +221,7 @@ impl Placed {
     /// design or the catalog row gives one, which always wins, and for a footprint the table has
     /// no row for.
     pub fn standard_height(&self) -> Option<&'static crate::standard_height::StandardHeight> {
-        if self.height.is_some() || netsmith_core::is_artwork(&self.kind) {
+        if self.height.is_some() || self.is_artwork() {
             return None;
         }
         crate::standard_height::of(&self.library_id)
@@ -230,7 +237,7 @@ impl Placed {
     /// nothing. `None` for a part on the board (a standoff of zero limits nothing: the courtyard
     /// does) and for a label.
     pub fn standoff_zone(&self) -> Option<crate::placement::CarriedZone> {
-        if self.standoff <= 0.0 || netsmith_core::is_artwork(&self.kind) {
+        if self.standoff <= 0.0 || self.is_artwork() {
             return None;
         }
         let back = self.side == Side::Back;
@@ -278,7 +285,7 @@ impl Placed {
     /// The box round the text the silkscreen prints for the part, on the board, turned as it
     /// is ([`Placed::text_turn`]); `None` for a part that prints none, and for artwork.
     pub fn text_rect(&self, rules: &Rules) -> Option<Rect> {
-        if netsmith_core::is_artwork(&self.kind) || self.silk_text().is_none() {
+        if self.is_artwork() || self.silk_text().is_none() {
             return None;
         }
         let (w, h) = (self.text_width(rules) / 2.0, self.text_height(rules) / 2.0);

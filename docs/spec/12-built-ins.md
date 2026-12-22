@@ -56,7 +56,7 @@ enum PinKind {
 
 enum PartKind {
     Resistor; Capacitor; Inductor; FerriteBead; Fuse; Led; Diode; Transistor; Crystal
-    Ic; Connector; MountingHole; PlatedHole; Fiducial; TestPoint; Label; Logo
+    Ic; BuckIc; Connector; MountingHole; PlatedHole; Fiducial; TestPoint; Label; Logo
 }
 ```
 
@@ -142,7 +142,7 @@ interface Rail {
 
 | Today | In the reset | Why |
 |---|---|---|
-| Seven attributes, nine roles, seventeen kinds | No attributes; eight built-in members of a part, three of a pin, two built-in enums | One construct fewer, and the list is in one place |
+| Seven attributes, nine roles, eighteen kinds | No attributes; eight built-in members of a part, three of a pin, two built-in enums | One construct fewer, and the list is in one place |
 | `#[kind(capacitor)]` | `.kind ?= PartKind::Capacitor` | A value like any other |
 | `#[value("LED")]` | `.label ?= "..."`, with `{expr}` | It prints the picked row's values |
 | `#[assembly(hand)]` | `.assembly ?= AssemblyMode::Hand` | One default (page 04) |

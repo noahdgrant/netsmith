@@ -105,7 +105,7 @@ impl Hierarchy {
                 .parts
                 .iter()
                 .enumerate()
-                .filter(|(_, p)| !netsmith_core::is_artwork(&p.kind) && p.path.starts_with(&prefix))
+                .filter(|(_, p)| !p.is_artwork() && p.path.starts_with(&prefix))
                 .map(|(i, _)| i)
                 .collect();
             if parts.is_empty() {
@@ -131,7 +131,7 @@ impl Hierarchy {
             .parts
             .iter()
             .zip(&part_sheet)
-            .filter(|(p, _)| !netsmith_core::is_artwork(&p.kind))
+            .filter(|(p, _)| !p.is_artwork())
             .map(|(p, s)| (p.refdes.as_str(), *s))
             .collect();
         // The board's names of the nets the root sheet labels: those on a part of the board or
@@ -332,7 +332,7 @@ impl Hierarchy {
     pub fn links(&self, design: &Design) -> Vec<Option<SymbolLink>> {
         (0..design.parts.len())
             .map(|part| {
-                if netsmith_core::is_artwork(&design.parts[part].kind) {
+                if design.parts[part].is_artwork() {
                     return None;
                 }
                 let symbol = uuid_for(&format!("{}/symbol", self.symbol_key(design, part)));

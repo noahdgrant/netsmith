@@ -541,12 +541,12 @@ impl Mapping {
         }
         // A hole that states its drill (`.diameter`) has no row: its footprint is generated for
         // the drill, and it is drawn as the kind's default row is (issue #89).
-        if let Some(drill) = package
-            .and_then(netsmith_core::drill_of_package)
-            .filter(|_| matches!(kind, "MountingHole" | "PlatedHole"))
+        // The design stage gives a drilled package to a hole alone, and it says the plating.
+        if let Some((drill, plated)) = package.and_then(netsmith_core::drill_of_package)
             && let Some(row) = self.rows.iter().find(|r| r.kind == kind && r.default)
         {
-            let generator = format!("gen:{kind}(drill={drill}mm)");
+            let generator = if plated { "PlatedHole" } else { "MountingHole" };
+            let generator = format!("gen:{generator}(drill={drill}mm)");
             let spec = FootprintSpec::parse(&generator).expect("a generator and a length parse");
             return Ok(Mapped {
                 lib_id: row.symbol.clone(),

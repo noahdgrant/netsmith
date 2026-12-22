@@ -302,7 +302,7 @@ impl Libraries {
             &self.mapping,
             &self.symbols,
         )) {
-            if netsmith_core::is_artwork(&part.kind) {
+            if part.is_artwork() {
                 continue;
             }
             if let Ok((_, symbol)) = drawn

@@ -165,17 +165,14 @@ impl Board {
                 limit: u.limit,
             });
         }
-        for a in self.parts.iter().filter(|a| {
-            a.height.is_none()
-                && a.standard_height().is_none()
-                && !netsmith_core::is_artwork(&a.kind)
-        }) {
+        for a in self
+            .parts
+            .iter()
+            .filter(|a| a.height.is_none() && a.standard_height().is_none() && !a.is_artwork())
+        {
             let body = a.body();
             for q in self.parts.iter().filter(|q| {
-                q.path != a.path
-                    && q.side == a.side
-                    && q.standoff <= 0.0
-                    && !netsmith_core::is_artwork(&q.kind)
+                q.path != a.path && q.side == a.side && q.standoff <= 0.0 && !q.is_artwork()
             }) {
                 let height = q.height.or(q.standard_height().map(|s| s.max));
                 if let Some(height) = height.filter(|h| *h > HEIGHT_TOLERANCE)
@@ -250,7 +247,7 @@ impl Board {
         for a in self
             .parts
             .iter()
-            .filter(|a| a.height.is_none() && !netsmith_core::is_artwork(&a.kind))
+            .filter(|a| a.height.is_none() && !a.is_artwork())
         {
             let body = a.body();
             for k in keepouts

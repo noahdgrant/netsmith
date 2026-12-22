@@ -825,12 +825,11 @@ pub(crate) fn hole_package(
     stated: Option<String>,
     errors: &mut Vec<String>,
 ) -> Option<String> {
-    if !matches!(
-        model.instance(inst).marks.declared_kind,
-        Some(PartKind::MountingHole | PartKind::PlatedHole)
-    ) {
-        return stated;
-    }
+    let plated = match model.instance(inst).marks.declared_kind {
+        Some(PartKind::MountingHole) => false,
+        Some(PartKind::PlatedHole) => true,
+        _ => return stated,
+    };
     let path = model.path_of(inst);
     let Some(diameter) = exact(model, inst, "diameter", errors) else {
         return stated;
@@ -848,7 +847,7 @@ pub(crate) fn hole_package(
             ));
             Some(package)
         }
-        None => Some(netsmith_core::drilled_package(diameter)),
+        None => Some(netsmith_core::drilled_package(diameter, plated)),
     }
 }
 
