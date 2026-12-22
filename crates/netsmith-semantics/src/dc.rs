@@ -385,7 +385,8 @@ enum Canon {
     Other,
 }
 
-fn path_text(p: &ast::Path) -> Option<String> {
+/// A path of member names only, as written (`.a.b`); `None` when it holds an index.
+fn member_path(p: &ast::Path) -> Option<String> {
     let mut s = String::new();
     for (i, seg) in p.segments.iter().enumerate() {
         let PathSegment::Member(id) = seg else {
@@ -402,7 +403,7 @@ fn path_text(p: &ast::Path) -> Option<String> {
 fn canon(e: &ast::Expr) -> Canon {
     match &e.kind {
         ExprKind::Paren(inner) => canon(inner),
-        ExprKind::Path(p) => path_text(p).map_or(Canon::Other, Canon::Path),
+        ExprKind::Path(p) => member_path(p).map_or(Canon::Other, Canon::Path),
         ExprKind::Unary {
             op: UnaryOp::Neg,
             operand,

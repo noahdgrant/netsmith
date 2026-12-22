@@ -27,7 +27,9 @@ use crate::body::Lower;
 use crate::check::Cx;
 use crate::diag::{Diagnostic, line_of};
 use crate::expr::{snippet, words};
-use crate::ids::{DefId, MemberId, PoolId};
+use crate::ids::{BinderId, DefId, MemberId, PoolId};
+use crate::ir::TExpr;
+use crate::ir::walk::{self, Visitor};
 use crate::ir::{
     DefKind, OrderRows, Origin, PinFacts, PinRow, PinTable, Place, Pool, Program, Step, Stmt, Ty,
     Value,
@@ -214,6 +216,15 @@ fn lower_row(lw: &mut Lower<'_>, def: DefId, row: &ast::PinRow) -> Option<PinRow
         facts,
         pools,
         at,
+        kind_at: lw.at(row.kind_span),
+        abs_min_at: row.facts.iter().find_map(|f| match f {
+            ast::PinFact::AbsMin(e) => Some(lw.at(e.span)),
+            _ => None,
+        }),
+        abs_max_at: row.facts.iter().find_map(|f| match f {
+            ast::PinFact::AbsMax(e) => Some(lw.at(e.span)),
+            _ => None,
+        }),
     })
 }
 
@@ -367,13 +378,13 @@ pub(crate) fn run(cx: &mut Cx) {
         if d.module.is_none() {
             continue;
         }
-        let mut joins = Vec::new();
-        let def = DefId::new(index);
-        joins_of(def, &d.body, &mut Vec::new(), &mut joins);
-        if let Some(support) = &d.support {
-            joins_of(def, support, &mut Vec::new(), &mut joins);
-        }
-        for (prefix, join) in joins {
+        let mut joins = Joins {
+            def: DefId::new(index),
+            prefix: Vec::new(),
+            out: Vec::new(),
+        };
+        walk::def(d, &mut joins);
+        for (prefix, join) in joins.out {
             for (a, b) in &join.pairs {
                 for side in [a, b] {
                     let Some(rest) = key(&side.steps) else {
@@ -408,41 +419,36 @@ pub(crate) fn run(cx: &mut Cx) {
     }
 }
 
-/// The joins of a body at the definition's level and in its declarations' blocks, each with
-/// the steps from the definition to the block it is in.
-fn joins_of<'a>(
+/// The joins of a definition at its level and in its declarations' blocks, each with the
+/// steps from the definition to the block it is in.
+struct Joins<'a> {
     def: DefId,
-    stmts: &'a [Stmt],
-    prefix: &mut Key,
-    out: &mut Vec<(Key, &'a crate::ir::Join)>,
-) {
-    for s in stmts {
-        match s {
-            Stmt::Join(j) => {
-                if j.pairs.iter().all(|(a, b)| {
-                    a.base == crate::ir::Base::Block && b.base == crate::ir::Base::Block
-                }) {
-                    out.push((prefix.clone(), j));
-                }
-            }
-            Stmt::If {
-                then, otherwise, ..
-            } => {
-                joins_of(def, then, prefix, out);
-                joins_of(def, otherwise, prefix, out);
-            }
-            Stmt::Match { arms, .. } => {
-                for (_, body) in arms {
-                    joins_of(def, body, prefix, out);
-                }
-            }
-            Stmt::Decl { member, block } => {
-                prefix.push((def, *member));
-                joins_of(def, block, prefix, out);
-                prefix.pop();
-            }
-            _ => {}
+    prefix: Key,
+    out: Vec<(Key, &'a crate::ir::Join)>,
+}
+
+impl<'a> Visitor<'a> for Joins<'a> {
+    fn stmt(&mut self, s: &'a Stmt) {
+        if let Stmt::Join(j) = s
+            && j.pairs
+                .iter()
+                .all(|(a, b)| a.base == crate::ir::Base::Block && b.base == crate::ir::Base::Block)
+        {
+            self.out.push((self.prefix.clone(), j));
         }
+    }
+
+    fn enter_decl(&mut self, member: MemberId) {
+        self.prefix.push((self.def, member));
+    }
+
+    fn leave_decl(&mut self, _: MemberId) {
+        self.prefix.pop();
+    }
+
+    /// Skipped on purpose: a `for` holds no join (10 FOR_BODY refuses one).
+    fn enter_for(&mut self, _: BinderId, _: &'a TExpr) -> bool {
+        false
     }
 }
 
@@ -497,9 +503,15 @@ fn part_pins(program: &Program, def: DefId) -> PartPins {
         }
         x
     }
-    let mut joins = Vec::new();
-    joins_of(def, &d.body, &mut Vec::new(), &mut joins);
-    for (prefix, j) in joins {
+    let mut joins = Joins {
+        def,
+        prefix: Vec::new(),
+        out: Vec::new(),
+    };
+    // The body only, on purpose: an alias is a join of the part's own pins at its level, and
+    // the support section joins its parts to the pins.
+    walk::stmts(d, &d.body, &mut joins);
+    for (prefix, j) in joins.out {
         if !prefix.is_empty() {
             continue;
         }

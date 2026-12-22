@@ -140,8 +140,8 @@ pub(crate) fn lower_join(lw: &mut Lower<'_>, stmt: &ast::Join, out: &mut Vec<Stm
     let (Some(left), Some(right)) = (left, right) else {
         return;
     };
-    let lname = snippet(lw, stmt.left.span);
-    let rname = snippet(lw, stmt.right.span);
+    let lname = expr::snippet(lw, lw.at(stmt.left.span));
+    let rname = expr::snippet(lw, lw.at(stmt.right.span));
     let at = lw.at(stmt.span);
     let mut pairs = Vec::new();
     let whole = pair(
@@ -171,10 +171,6 @@ fn side(lw: &mut Lower<'_>, e: &ast::Expr) -> Option<Place> {
             _ => None,
         },
     }
-}
-
-fn snippet(lw: &Lower<'_>, span: netsmith_syntax::Span) -> String {
-    lw.cx.sources.snippet(lw.at(span)).trim().to_string()
 }
 
 type Written<'p> = (&'p Place, &'p str);

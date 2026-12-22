@@ -194,11 +194,7 @@ pub(crate) fn agree(
                 snippet(lw, value.at),
                 lw.cx.program.enum_(*f).name.clone(),
             );
-            let of = if of.starts_with(|c: char| "AEIOU".contains(c)) {
-                format!("an {of}")
-            } else {
-                format!("a {of}")
-            };
+            let of = display::with_article(&of);
             report(
                 lw,
                 enums::WRONG_ENUM,

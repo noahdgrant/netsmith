@@ -13,7 +13,7 @@ use crate::scope::Scope;
 use crate::source::{At, FileId};
 use crate::{
     aggregates, cases, chains, checks, conditions, dc, expr, joins, kinds, members, nets, offers,
-    order, pins, relations,
+    order, paths, pins, relations,
 };
 
 /// What lowering a body needs: the trees, the program being built, where the statements are,
@@ -25,6 +25,9 @@ pub(crate) struct Lower<'a> {
     pub def: Option<DefId>,
     pub file: FileId,
     pub scope: Scope,
+    /// While `Some`, a name that is not a member is collected here instead of reported, for
+    /// the caller to report in its own words (a template's braces, `text.rs`).
+    pub misses: Option<Vec<paths::NotAMember>>,
 }
 
 impl Lower<'_> {
@@ -71,6 +74,7 @@ pub(crate) fn run(asts: &Asts, cx: &mut Cx) {
             def: Some(def),
             file: asts.file_of(item),
             scope: Scope::new(Some(def)),
+            misses: None,
         };
         let mut out = Vec::new();
         lower_block(&mut lw, &definition.body, &mut out);

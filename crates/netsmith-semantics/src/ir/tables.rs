@@ -27,6 +27,11 @@ pub struct PinRow {
     /// The pools the pin is in, each with the pin's name in it.
     pub pools: Vec<(PoolId, Option<String>)>,
     pub at: At,
+    /// Where the kind is written.
+    pub kind_at: At,
+    /// Where the `abs_min` and the `abs_max` values are written, when the row gives them.
+    pub abs_min_at: Option<At>,
+    pub abs_max_at: Option<At>,
 }
 
 /// A pool of a pin table: the pins its rows put in it.

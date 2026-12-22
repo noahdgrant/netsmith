@@ -182,6 +182,21 @@ fn a_name_bound_twice_by_aggregates() {
 }
 
 #[test]
+fn a_name_bound_twice_by_a_parameter() {
+    // The binder's kind is stored: a parameter is named as one, not as an aggregate.
+    let checked = fragment("fn total(c: Number): Number = c + sum(c in {1, 2}: c)\n");
+    assert_eq!(
+        of(&checked, RULES),
+        vec![(
+            "`c` is already bound by the parameter on line 1".to_string(),
+            "10-bound-twice"
+        )],
+        "{}",
+        checked.render()
+    );
+}
+
+#[test]
 fn a_join_in_a_for() {
     assert_eq!(
         one(".caps: 2 x Capacitor\n.gnd: Pin\nfor c in .caps {\n    c.a ~ .gnd\n}\n"),
@@ -289,6 +304,14 @@ fn chain_start_in_a_generic_asks_a_dc_statement_of_each_part_that_provides_it() 
                 .to_string(),
             "10-chain-start"
         )]
+    );
+}
+
+#[test]
+fn a_part_in_no_chain_is_reported_once_however_many_questions_ask() {
+    assert_eq!(
+        mine("generic Tvs {\n    .max_clamp_voltage: Voltage\n    .max_clamp_voltage >= chain_start(Rail).peak\n    .max_clamp_voltage <= upstream(Rail).peak\n}\npart Smbj provides Tvs {\n    .a: Pin passive\n}\n").len(),
+        1
     );
 }
 

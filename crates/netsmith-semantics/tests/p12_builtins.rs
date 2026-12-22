@@ -2,7 +2,9 @@
 //! (WP3).
 
 use netsmith_semantics::ir::{Origin, Program, Ty};
-use netsmith_semantics::{Checked, ItemPath, LangItems, Options, SourceSet, check_fragment, print};
+use netsmith_semantics::{
+    Checked, ItemPath, LangItems, Options, SourceSet, check_fragment, default_of, print,
+};
 
 use crate::common::{check_proof, fragment};
 
@@ -152,4 +154,17 @@ fn its_rules_are_quiet_on_the_proof() {
         .filter(|d| RULES.contains(&d.rule))
         .collect();
     assert!(mine.is_empty(), "{}", checked.render());
+}
+
+#[test]
+fn a_parts_built_in_members_have_their_defaults() {
+    let checked = fragment("part Sensor { }\n");
+    let p = &checked.program;
+    let value = |name: &str| default_of(p, name).map(|v| print::value(p, &v));
+    assert_eq!(value("designator").as_deref(), Some("\"U\""));
+    assert_eq!(value("fitted").as_deref(), Some("true"));
+    assert_eq!(value("assembly").as_deref(), Some("AssemblyMode::Fab"));
+    assert_eq!(value("kind").as_deref(), Some("PartKind::Ic"));
+    assert_eq!(value("mpn"), None);
+    assert_eq!(value("nosuch"), None);
 }

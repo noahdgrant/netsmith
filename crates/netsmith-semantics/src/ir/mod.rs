@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod checks;
 pub mod generics;
 pub mod tables;
+pub mod walk;
 
 pub use catalog::{CatalogDecl, CatalogRow};
 pub use checks::{Accept, Case, CheckDecl, Template, TemplatePiece};
@@ -286,12 +287,45 @@ pub struct Arm {
     pub arm: u32,
 }
 
+impl Arm {
+    /// The `arm`th arm of a branch.
+    pub fn new(branch: BranchId, arm: usize) -> Arm {
+        Arm {
+            branch,
+            arm: arm as u32,
+        }
+    }
+}
+
 /// A name bound by a `for`, an aggregate or a function's parameter.
 #[derive(Debug, Clone)]
 pub struct Binder {
     pub name: String,
     pub ty: Ty,
     pub at: At,
+    pub kind: BinderKind,
+}
+
+/// What binds a [`Binder`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinderKind {
+    /// `fn f(a: Resistance)`
+    Parameter,
+    /// `for c in .caps { }`
+    For,
+    /// `sum(c in .caps: c.capacitance)`, and the unnamed binder of `count(S)`.
+    Aggregate,
+}
+
+impl BinderKind {
+    /// What binds it, in a sentence: ``the `for` ``, `the aggregate`, `the parameter`.
+    pub fn words(self) -> &'static str {
+        match self {
+            BinderKind::Parameter => "the parameter",
+            BinderKind::For => "the `for`",
+            BinderKind::Aggregate => "the aggregate",
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -383,6 +417,44 @@ pub enum Ty {
     Optional(Box<Ty>),
     /// A type that did not resolve: it silences every message that follows from it.
     Error,
+}
+
+impl Ty {
+    /// Whether it is one pin: a `Pin`, or a part's pin (`.pin`'s value).
+    pub fn is_pin(&self) -> bool {
+        matches!(self, Ty::Pin | Ty::PartPin(_))
+    }
+
+    /// Whether it holds pins only: a pin, or a group or an optional of them.
+    pub fn holds_pins(&self) -> bool {
+        match self {
+            Ty::Group { elem, .. } | Ty::Optional(elem) => elem.holds_pins(),
+            t => t.is_pin(),
+        }
+    }
+
+    /// Whether it is one value: a quantity, a `Bool`, a text, a variant, a set of variants or
+    /// a curve. [`Ty::Error`] is one, so that it silences what follows.
+    pub fn is_value(&self) -> bool {
+        matches!(
+            self,
+            Ty::Quantity(_)
+                | Ty::Bool
+                | Ty::Text
+                | Ty::Enum(_)
+                | Ty::EnumSet(_)
+                | Ty::Curve { .. }
+                | Ty::Error
+        )
+    }
+
+    /// Whether it holds values only: a value, or a set, a group or an optional of them.
+    pub fn holds_values(&self) -> bool {
+        match self {
+            Ty::Set(e) | Ty::Optional(e) | Ty::Group { elem: e, .. } => e.holds_values(),
+            t => t.is_value(),
+        }
+    }
 }
 
 /// A group's count.
@@ -578,6 +650,43 @@ pub enum Question {
     Used,
     UpAt,
     TimeAt,
+}
+
+impl Question {
+    /// Every question, in the order the pages give them.
+    pub const ALL: [Question; 10] = [
+        Question::Connected,
+        Question::Voltage,
+        Question::PartsOn,
+        Question::Ends,
+        Question::ChainStart,
+        Question::Upstream,
+        Question::Board,
+        Question::Used,
+        Question::UpAt,
+        Question::TimeAt,
+    ];
+
+    /// How the source names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Question::Connected => "connected",
+            Question::Voltage => "voltage",
+            Question::PartsOn => "parts_on",
+            Question::Ends => "ends",
+            Question::ChainStart => "chain_start",
+            Question::Upstream => "upstream",
+            Question::Board => "board",
+            Question::Used => "used",
+            Question::UpAt => "up_at",
+            Question::TimeAt => "time_at",
+        }
+    }
+
+    /// The question the source names `name`.
+    pub fn named(name: &str) -> Option<Question> {
+        Question::ALL.into_iter().find(|q| q.name() == name)
+    }
 }
 
 /// An argument of a question: a value or a type (`parts_on(.a, Capacitor)`).

@@ -18,6 +18,8 @@
 //! 9. The passes over the program: `kinds`, `provides`, `cycles`, `system`, `reach`, `nets`,
 //!    `offers`, `optional`, `conditions`, `defaults`, `checks`, `cases`.
 
+use std::collections::BTreeSet;
+
 use netsmith_syntax::Span;
 use netsmith_syntax::ast::{
     self, Block, Definition, DefinitionKind, FragmentEntry, Ident, Item, ItemKind,
@@ -106,8 +108,10 @@ pub(crate) struct Cx {
     pub imports: imports::Imports,
     /// The member each declaration declared, by the place of its name (`members.rs`).
     pub members: members::Decls,
-    #[allow(dead_code)] // manifest.rs fills it; WP14 reads it
     pub manifest: manifest::Manifest,
+    /// The parts already reported as in no chain (`10-chain-start`), so each is reported once
+    /// however many questions ask about it.
+    pub chainless: BTreeSet<DefId>,
 }
 
 impl Cx {
@@ -181,6 +185,7 @@ pub(crate) fn run(set: &SourceSet, fragment: Option<&str>, options: &Options) ->
         imports: imports::Imports::default(),
         members: members::Decls::default(),
         manifest: manifest::Manifest::default(),
+        chainless: BTreeSet::new(),
     };
     passes(&asts, &mut cx);
     let mut diagnostics = cx.diags;
@@ -210,7 +215,7 @@ fn passes(asts: &Asts, cx: &mut Cx) {
     kinds::run(asts, cx);
     provides::run(asts, cx);
     cycles::run(cx);
-    system::run(asts, cx);
+    system::run(cx);
     reach::run(cx);
     nets::run(cx);
     offers::run(cx);

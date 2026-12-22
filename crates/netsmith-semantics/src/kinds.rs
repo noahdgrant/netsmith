@@ -76,15 +76,6 @@ pub(crate) fn head(ty: &Ty) -> Option<DefId> {
     }
 }
 
-/// Whether `ty` is a pin, or a group of them.
-fn is_pin(ty: &Ty) -> bool {
-    match ty {
-        Ty::Pin | Ty::PartPin(_) => true,
-        Ty::Group { elem, .. } | Ty::Optional(elem) => is_pin(elem),
-        _ => false,
-    }
-}
-
 /// Whether a definition has a pin anywhere in it: its own, or one of a member's. A generic
 /// with none is a set of values only (06 4.2.3).
 pub(crate) fn has_pins(program: &Program, def: DefId) -> bool {
@@ -96,7 +87,7 @@ pub(crate) fn has_pins(program: &Program, def: DefId) -> bool {
             if m.origin == Origin::BuiltIn {
                 return false;
             }
-            if is_pin(&m.ty) {
+            if m.ty.holds_pins() {
                 return true;
             }
             match head(&m.ty) {

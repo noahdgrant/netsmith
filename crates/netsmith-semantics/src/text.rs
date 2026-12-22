@@ -9,6 +9,7 @@
 use netsmith_syntax::ast::{self, ExprKind, PathSegment, TextPart};
 
 use crate::body::Lower;
+use crate::diag::Diagnostic;
 use crate::expr;
 use crate::ir::{Template, TemplatePiece};
 use crate::paths;
@@ -24,9 +25,12 @@ pub(crate) fn lower_template(lw: &mut Lower<'_>, text: &ast::Text) -> Template {
             TextPart::Str { value, .. } => pieces.push(TemplatePiece::Text(value.clone())),
             TextPart::Interp(e) if is_self(e) => pieces.push(TemplatePiece::SelfRef),
             TextPart::Interp(e) => {
-                let first = lw.cx.diags.len();
+                let outer = lw.misses.replace(Vec::new());
                 let typed = expr::lower_expr(lw, e);
-                reword(lw, first);
+                let misses = std::mem::replace(&mut lw.misses, outer).unwrap_or_default();
+                for miss in misses {
+                    not_a_member(lw, &miss);
+                }
                 pieces.push(TemplatePiece::Expr(typed));
             }
         }
@@ -45,29 +49,21 @@ fn is_self(e: &ast::Expr) -> bool {
     }
 }
 
-/// Rewords every "not a member" the braces gave since `first`: the path as written, and the
-/// nearest member's path. The path rule's message ends in "; did you mean `.name`?" when it
-/// has a near name, which is where the name is read from.
-fn reword(lw: &mut Lower<'_>, first: usize) {
-    for i in first..lw.cx.diags.len() {
-        if lw.cx.diags[i].rule != paths::NOT_A_MEMBER {
-            continue;
-        }
-        let at = lw.cx.diags[i].at;
-        let src = lw.cx.sources.text(at.file);
-        let start = path_start(src.as_bytes(), at.span.start);
-        let written = &src[start..at.span.end];
-        let before = &src[start..at.span.start];
-        let near = lw.cx.diags[i]
-            .message
-            .split_once("; did you mean `.")
-            .and_then(|(_, rest)| rest.strip_suffix("`?"))
-            .map(|n| format!("; did you mean `{before}{n}`?"))
-            .unwrap_or_default();
-        let d = &mut lw.cx.diags[i];
-        d.message = format!("`{written}` is not a member{near}");
-        d.rule = NOT_A_MEMBER;
-    }
+/// A name in braces that is not a member, in the words of 09 and 12: the path as written,
+/// and the nearest member's path.
+fn not_a_member(lw: &mut Lower<'_>, miss: &paths::NotAMember) {
+    let at = miss.at;
+    let src = lw.cx.sources.text(at.file);
+    let start = path_start(src.as_bytes(), at.span.start);
+    let written = &src[start..at.span.end];
+    let before = &src[start..at.span.start];
+    let near = miss
+        .near
+        .as_ref()
+        .map(|n| format!("; did you mean `{before}{n}`?"))
+        .unwrap_or_default();
+    let message = format!("`{written}` is not a member{near}");
+    lw.cx.report(Diagnostic::error(NOT_A_MEMBER, at, message));
 }
 
 /// Where the path holding the name at `end` starts: back over names, dots and `[...]`.

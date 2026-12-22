@@ -19,7 +19,7 @@ use crate::body::{self, Lower};
 use crate::diag::{self, Diagnostic};
 use crate::expr;
 use crate::ids::BinderId;
-use crate::ir::{AggKind, Base, Binder, Origin, QTy, Step, Stmt, TExpr, TExprKind, Ty};
+use crate::ir::{AggKind, Base, Binder, BinderKind, Origin, QTy, Step, Stmt, TExpr, TExprKind, Ty};
 use crate::kinds;
 use crate::scope::Bare;
 use crate::source::At;
@@ -177,7 +177,7 @@ fn element_of(lw: &mut Lower<'_>, set: &TExpr, what: &str) -> Option<Ty> {
 /// Binds `name` to `ty` in the current block, once its name is checked: a name an enclosing
 /// `for` or aggregate already binds is reported. Every binder is pushed, so the body still
 /// types; [`unbind`] pops it.
-fn bind(lw: &mut Lower<'_>, name: &Ident, ty: Ty) -> BinderId {
+fn bind(lw: &mut Lower<'_>, name: &Ident, ty: Ty, kind: BinderKind) -> BinderId {
     let at = lw.at(name.span);
     if let Some(Bare::Binder(id, _)) = lw.scope.lookup(&name.name, |_| false) {
         bound_twice(lw, name, id, at);
@@ -186,6 +186,7 @@ fn bind(lw: &mut Lower<'_>, name: &Ident, ty: Ty) -> BinderId {
         name: name.name.clone(),
         ty: ty.clone(),
         at,
+        kind,
     });
     lw.scope.push_binder(name.name.clone(), id, ty);
     id
@@ -196,17 +197,10 @@ fn unbind(lw: &mut Lower<'_>) {
 }
 
 fn bound_twice(lw: &mut Lower<'_>, name: &Ident, id: BinderId, at: At) {
-    let first = lw.binder(id).map(|b| b.at);
-    let by = match first {
-        Some(first) => {
+    let by = match lw.binder(id).map(|b| (b.at, b.kind)) {
+        Some((first, kind)) => {
             let line = diag::line_of(&lw.cx.sources, first);
-            let text = &lw.cx.sources.text(first.file)[..first.span.start];
-            let what = if text.trim_end().ends_with("for") {
-                "the `for`"
-            } else {
-                "the aggregate"
-            };
-            format!(" by {what} on line {line}")
+            format!(" by {} on line {line}", kind.words())
         }
         None => String::new(),
     };
@@ -250,7 +244,12 @@ pub(crate) fn lower_aggregate(lw: &mut Lower<'_>, agg: &ast::Aggregate, at: At) 
     }
     let set = expr::lower_expr(lw, &agg.set);
     let elem = element_of(lw, &set, "an aggregate");
-    let binder = bind(lw, &agg.binder, elem.clone().unwrap_or(Ty::Error));
+    let binder = bind(
+        lw,
+        &agg.binder,
+        elem.clone().unwrap_or(Ty::Error),
+        BinderKind::Aggregate,
+    );
     let filter = agg.filter.as_ref().map(|f| expr::lower_expr(lw, f));
     let body = expr::lower_expr(lw, &agg.body);
     unbind(lw);
@@ -342,6 +341,7 @@ pub(crate) fn count_call(
         name: String::new(),
         ty: elem,
         at: set.at,
+        kind: BinderKind::Aggregate,
     });
     let body = mk(
         TExprKind::Const(crate::ir::Value::Bool(true)),
@@ -369,7 +369,7 @@ pub(crate) fn count_call(
 pub(crate) fn lower_for(lw: &mut Lower<'_>, stmt: &ast::ForStmt, out: &mut Vec<Stmt>) {
     let set = expr::lower_expr(lw, &stmt.set);
     let elem = element_of(lw, &set, "a for");
-    let binder = bind(lw, &stmt.binder, elem.unwrap_or(Ty::Error));
+    let binder = bind(lw, &stmt.binder, elem.unwrap_or(Ty::Error), BinderKind::For);
     kinds::each_stmt(&stmt.body, &mut |s| refuse(lw, s));
     let mut inner = Vec::new();
     for s in &stmt.body.stmts {

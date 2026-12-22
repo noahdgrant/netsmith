@@ -11,8 +11,9 @@
 
 use crate::check::Cx;
 use crate::diag::{self, Diagnostic};
-use crate::ids::{DefId, EnumId, MemberId};
-use crate::ir::{Arm, Base, Program, RelOp, Relation, Step, Stmt, TExprKind};
+use crate::ids::{BinderId, DefId, EnumId, MemberId};
+use crate::ir::walk::{self, Visitor};
+use crate::ir::{Arm, Base, Program, RelOp, Relation, Step, Stmt, TExpr, TExprKind};
 
 /// `.supply.voltage ?= 5V` twice in one definition.
 pub const TWO_DEFAULTS: &str = "04-two-defaults";
@@ -37,12 +38,14 @@ pub(crate) fn run(cx: &mut Cx) {
         if def.module.is_none() {
             continue;
         }
-        let mut all = Vec::new();
-        let d = DefId::new(i);
-        collect(&def.body, d, &mut Vec::new(), &mut Vec::new(), &mut all);
-        if let Some(s) = &def.support {
-            collect(s, d, &mut Vec::new(), &mut Vec::new(), &mut all);
-        }
+        let mut c = Collect {
+            def: DefId::new(i),
+            prefix: Vec::new(),
+            arms: Vec::new(),
+            out: Vec::new(),
+        };
+        walk::def(def, &mut c);
+        let all = c.out;
         for (j, b) in all.iter().enumerate() {
             let Some(a) = all[..j].iter().find(|a| {
                 a.key == b.key && !exclusive(&a.arms, &b.arms) && !same_value(cx, a.rel, b.rel)
@@ -70,73 +73,63 @@ pub(crate) fn run(cx: &mut Cx) {
     }
 }
 
-/// Every default of `stmts`, with the declarations (`prefix`) and arms around it.
-fn collect<'a>(
-    stmts: &'a [Stmt],
+/// Every default of a definition, with the declarations (`prefix`) and arms around it.
+struct Collect<'a> {
     def: DefId,
-    prefix: &mut Vec<Key>,
-    arms: &mut Vec<Arm>,
-    out: &mut Vec<DefaultAt<'a>>,
-) {
-    for s in stmts {
-        match s {
-            Stmt::Relation(r) if r.op == RelOp::Default => {
-                if let TExprKind::Place(p) = &r.left.kind {
-                    let base = match p.base {
-                        Base::Block => Some(prefix.len()),
-                        Base::Outer(n) => prefix.len().checked_sub(n as usize),
-                        Base::Binder(_) | Base::Value(_) => None,
-                    };
-                    let Some(base) = base else { continue };
-                    let mut key = prefix[..base].to_vec();
-                    for step in &p.steps {
-                        match step {
-                            Step::Member(d, m) => key.push(Key::Member(*d, *m)),
-                            Step::Field(e, i) => key.push(Key::Field(*e, *i)),
-                            Step::Index(_) => {}
-                        }
-                    }
-                    out.push(DefaultAt {
-                        key,
-                        arms: arms.clone(),
-                        rel: r,
-                    });
-                }
-            }
-            Stmt::Decl { member, block } => {
-                prefix.push(Key::Member(def, *member));
-                collect(block, def, prefix, arms, out);
-                prefix.pop();
-            }
-            Stmt::If {
-                then,
-                otherwise,
-                branch,
-                ..
-            } => {
-                for (k, b) in [then, otherwise].into_iter().enumerate() {
-                    arms.push(Arm {
-                        branch: *branch,
-                        arm: k as u32,
-                    });
-                    collect(b, def, prefix, arms, out);
-                    arms.pop();
-                }
-            }
-            Stmt::Match {
-                arms: ms, branch, ..
-            } => {
-                for (k, (_, b)) in ms.iter().enumerate() {
-                    arms.push(Arm {
-                        branch: *branch,
-                        arm: k as u32,
-                    });
-                    collect(b, def, prefix, arms, out);
-                    arms.pop();
-                }
-            }
-            _ => {}
+    prefix: Vec<Key>,
+    arms: Vec<Arm>,
+    out: Vec<DefaultAt<'a>>,
+}
+
+impl<'a> Visitor<'a> for Collect<'a> {
+    fn stmt(&mut self, s: &'a Stmt) {
+        let Stmt::Relation(r) = s else { return };
+        if r.op != RelOp::Default {
+            return;
         }
+        let TExprKind::Place(p) = &r.left.kind else {
+            return;
+        };
+        let base = match p.base {
+            Base::Block => Some(self.prefix.len()),
+            Base::Outer(n) => self.prefix.len().checked_sub(n as usize),
+            Base::Binder(_) | Base::Value(_) => None,
+        };
+        let Some(base) = base else { return };
+        let mut key = self.prefix[..base].to_vec();
+        for step in &p.steps {
+            match step {
+                Step::Member(d, m) => key.push(Key::Member(*d, *m)),
+                Step::Field(e, i) => key.push(Key::Field(*e, *i)),
+                Step::Index(_) => {}
+            }
+        }
+        self.out.push(DefaultAt {
+            key,
+            arms: self.arms.clone(),
+            rel: r,
+        });
+    }
+
+    fn enter_decl(&mut self, member: MemberId) {
+        self.prefix.push(Key::Member(self.def, member));
+    }
+
+    fn leave_decl(&mut self, _: MemberId) {
+        self.prefix.pop();
+    }
+
+    fn enter_arm(&mut self, arm: Arm, _: &'a Stmt) {
+        self.arms.push(arm);
+    }
+
+    fn leave_arm(&mut self, _: Arm) {
+        self.arms.pop();
+    }
+
+    /// Skipped on purpose: a default inside a `for` is per element (see the module's doc).
+    fn enter_for(&mut self, _: BinderId, _: &'a TExpr) -> bool {
+        false
     }
 }
 

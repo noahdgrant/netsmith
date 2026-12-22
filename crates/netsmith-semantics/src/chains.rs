@@ -219,6 +219,7 @@ pub(crate) fn declare_inline(asts: &Asts, cx: &mut Cx) {
             def: Some(def),
             file,
             scope: Scope::new(Some(def)),
+            misses: None,
         };
         for f in found {
             declare(&mut lw, f);

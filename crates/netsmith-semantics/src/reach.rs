@@ -16,7 +16,8 @@
 use crate::check::Cx;
 use crate::diag::Diagnostic;
 use crate::display;
-use crate::ids::DefId;
+use crate::ids::{DefId, MemberId};
+use crate::ir::walk::{self, Section, Visitor};
 use crate::ir::{Base, DefKind, Link, Place, Program, Step, Stmt, TExprKind, Ty, Value};
 
 /// A join that names a part inside a module (05 4.6.2).
@@ -50,11 +51,7 @@ pub(crate) fn run(cx: &mut Cx) {
             support: false,
             diags: &mut diags,
         };
-        w.stmts(&def.body);
-        if let Some(support) = &def.support {
-            w.support = true;
-            w.stmts(support);
-        }
+        walk::def(def, &mut w);
     }
     for d in diags {
         cx.report(d);
@@ -69,14 +66,13 @@ struct Walk<'a> {
     diags: &'a mut Vec<Diagnostic>,
 }
 
-impl Walk<'_> {
-    fn stmts(&mut self, stmts: &[Stmt]) {
-        for s in stmts {
-            self.stmt(s);
-        }
+impl<'a> Visitor<'a> for Walk<'_> {
+    fn section(&mut self, section: Section) -> bool {
+        self.support = section == Section::Support;
+        true
     }
 
-    fn stmt(&mut self, s: &Stmt) {
+    fn stmt(&mut self, s: &'a Stmt) {
         match s {
             Stmt::Join(j) => {
                 self.place(&j.left);
@@ -90,29 +86,22 @@ impl Walk<'_> {
                     }
                 }
             }
-            Stmt::Decl { member, block } => {
-                let ty = &self.program.member(self.def, *member).ty;
-                let frame = frame_of(self.program, self.def, ty);
-                self.frames.push(frame);
-                self.stmts(block);
-                self.frames.pop();
-            }
-            Stmt::If {
-                then, otherwise, ..
-            } => {
-                self.stmts(then);
-                self.stmts(otherwise);
-            }
-            Stmt::Match { arms, .. } => {
-                for (_, body) in arms {
-                    self.stmts(body);
-                }
-            }
-            Stmt::For { body, .. } => self.stmts(body),
             _ => {}
         }
     }
 
+    fn enter_decl(&mut self, member: MemberId) {
+        let ty = &self.program.member(self.def, member).ty;
+        let frame = frame_of(self.program, self.def, ty);
+        self.frames.push(frame);
+    }
+
+    fn leave_decl(&mut self, _: MemberId) {
+        self.frames.pop();
+    }
+}
+
+impl Walk<'_> {
     fn place(&mut self, place: &Place) {
         let (mut frame, mut written) = match &place.base {
             Base::Block => (*self.frames.last().unwrap_or(&Frame::Own), String::new()),

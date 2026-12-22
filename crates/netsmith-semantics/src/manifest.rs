@@ -22,7 +22,6 @@ pub const DEFAULT_CATALOG_DIR: &str = "catalogs";
 
 /// What the manifest says, for the passes after it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)] // WP14 (catalog.rs) reads it
 pub(crate) struct Manifest {
     /// The names of `[dependencies]`: the first segment of their modules' paths.
     pub dependencies: Vec<String>,

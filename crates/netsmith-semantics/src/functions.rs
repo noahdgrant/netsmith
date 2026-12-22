@@ -27,7 +27,7 @@ use crate::diag::Diagnostic;
 use crate::expr::{self, same_q, words};
 use crate::ids::FnId;
 use crate::imports::{self, Named};
-use crate::ir::{Binder, TExpr, TExprKind, Ty};
+use crate::ir::{Binder, BinderKind, Question, TExpr, TExprKind, Ty};
 use crate::provides::provides;
 use crate::scope::Scope;
 use crate::source::At;
@@ -45,20 +45,6 @@ pub const RESULT: &str = "11-function-result";
 pub const ARGUMENTS: &str = "11-function-arguments";
 /// Two parameters of one function with one name.
 pub const PARAMETER_TWICE: &str = "11-parameter-twice";
-
-/// The questions of pages 10 and 14, which a function may not ask (the aggregates it may).
-const QUESTIONS: &[&str] = &[
-    "connected",
-    "voltage",
-    "parts_on",
-    "ends",
-    "chain_start",
-    "upstream",
-    "board",
-    "used",
-    "up_at",
-    "time_at",
-];
 
 /// Lowers every function's signature and body into `Program::fns`, and checks that none
 /// reads a member or calls itself.
@@ -105,6 +91,7 @@ fn signature(asts: &Asts, cx: &mut Cx, f: FnId, d: &ast::FnDef) {
             name: p.name.name.clone(),
             ty,
             at,
+            kind: BinderKind::Parameter,
         });
     }
     let ret = types::lower_type(cx, file, None, &d.ret);
@@ -125,6 +112,7 @@ fn body(asts: &Asts, cx: &mut Cx, f: FnId, d: &ast::FnDef) {
         def: None,
         file,
         scope: Scope::of_function(f),
+        misses: None,
     };
     impure(&mut lw, &d.body);
     let params: Vec<(String, Ty)> = lw
@@ -172,7 +160,8 @@ fn impure(lw: &mut Lower<'_>, e: &ast::Expr) {
             }
         }
         ExprKind::Call { name, args } => {
-            if QUESTIONS.contains(&name.name.as_str()) {
+            // A function may not ask a question (pages 10 and 14); it may aggregate.
+            if Question::named(&name.name).is_some() {
                 let at = lw.at(e.span);
                 let written = expr::snippet(lw, at);
                 lw.cx.report(Diagnostic::error(

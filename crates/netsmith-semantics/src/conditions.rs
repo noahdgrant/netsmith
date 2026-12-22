@@ -22,8 +22,9 @@ use crate::check::Cx;
 use crate::diag::Diagnostic;
 use crate::expr::{self, words};
 use crate::ids::{BranchId, DefId, MemberId, VariantId};
+use crate::ir::walk::{self, Visitor};
 use crate::ir::{
-    Base, Branch, DefKind, Program, QArg, Question, RelOp, Step, Stmt, TExpr, TExprKind,
+    Base, Branch, Def, DefKind, Program, QArg, Question, RelOp, Step, Stmt, TExpr, TExprKind,
     TemplatePiece, Ty,
 };
 use crate::source::At;
@@ -164,13 +165,11 @@ pub(crate) fn run(cx: &mut Cx) {
         }
         let mut walk = Walk {
             program: &cx.program,
+            def,
             solved: &solved,
             found: &mut found,
         };
-        walk.stmts(&def.body);
-        if let Some(s) = &def.support {
-            walk.stmts(s);
-        }
+        walk::def(def, &mut walk);
     }
     for (at, join) in found {
         let text = cx.sources.snippet(at).trim().to_string();
@@ -203,10 +202,17 @@ fn solver_members(program: &Program) -> BTreeSet<(DefId, MemberId)> {
                 out.extend(last_member(&col.steps));
             }
         }
-        equations(&def.body, &mut out);
-        if let Some(s) = &def.support {
-            equations(s, &mut out);
-        }
+        walk::def(
+            def,
+            &mut walk::EachStmt(|s: &Stmt| {
+                if let Stmt::Relation(r) = s
+                    && r.op == RelOp::Equate
+                    && let TExprKind::Place(p) = &r.left.kind
+                {
+                    out.extend(last_member(&p.steps));
+                }
+            }),
+        );
     }
     out
 }
@@ -218,100 +224,65 @@ fn last_member(steps: &[Step]) -> Option<(DefId, MemberId)> {
     }
 }
 
-/// The members on the left of every `==` in `stmts`.
-fn equations(stmts: &[Stmt], out: &mut BTreeSet<(DefId, MemberId)>) {
-    for s in stmts {
-        match s {
-            Stmt::Relation(r) if r.op == RelOp::Equate => {
-                if let TExprKind::Place(p) = &r.left.kind {
-                    out.extend(last_member(&p.steps));
-                }
-            }
-            Stmt::Decl { block, .. } => equations(block, out),
-            Stmt::If {
-                then, otherwise, ..
-            } => {
-                equations(then, out);
-                equations(otherwise, out);
-            }
-            Stmt::Match { arms, .. } => {
-                for (_, b) in arms {
-                    equations(b, out);
-                }
-            }
-            Stmt::For { body, .. } => equations(body, out),
-            _ => {}
-        }
-    }
-}
-
 /// Whether `stmts` hold a join or a chain (`Some(true)`), else a declaration (`Some(false)`),
 /// at any depth.
-fn guarded(stmts: &[Stmt]) -> Option<bool> {
-    let mut decl = false;
-    for s in stmts {
-        let inner = match s {
-            Stmt::Join(_) | Stmt::Chain(_) => return Some(true),
-            Stmt::Decl { block, .. } => {
-                decl = true;
-                guarded(block)
-            }
-            Stmt::If {
-                then, otherwise, ..
-            } => guarded(then).max(guarded(otherwise)),
-            Stmt::Match { arms, .. } => arms.iter().map(|(_, b)| guarded(b)).max().flatten(),
-            Stmt::For { body, .. } => guarded(body),
-            _ => None,
-        };
-        match inner {
-            Some(true) => return Some(true),
-            Some(false) => decl = true,
-            None => {}
-        }
+fn guarded(def: &Def, stmts: &[Stmt]) -> Option<bool> {
+    let (mut join, mut decl) = (false, false);
+    walk::stmts(
+        def,
+        stmts,
+        &mut walk::EachStmt(|s: &Stmt| match s {
+            Stmt::Join(_) | Stmt::Chain(_) => join = true,
+            Stmt::Decl { .. } => decl = true,
+            _ => {}
+        }),
+    );
+    if join {
+        Some(true)
+    } else {
+        decl.then_some(false)
     }
-    decl.then_some(false)
 }
 
 struct Walk<'a> {
     program: &'a Program,
+    def: &'a Def,
     solved: &'a BTreeSet<(DefId, MemberId)>,
     /// The solver's read in each condition that guards a join (`true`) or a declaration.
     found: &'a mut Vec<(At, bool)>,
 }
 
-impl Walk<'_> {
-    fn stmts(&mut self, stmts: &[Stmt]) {
-        for s in stmts {
-            match s {
-                Stmt::Decl { block, .. } => self.stmts(block),
-                Stmt::If {
-                    cond,
-                    then,
-                    otherwise,
-                    ..
-                } => {
-                    if let Some(join) = guarded(then).max(guarded(otherwise)) {
-                        self.condition(cond, join);
-                    }
-                    self.stmts(then);
-                    self.stmts(otherwise);
+impl<'a> Visitor<'a> for Walk<'a> {
+    fn stmt(&mut self, s: &'a Stmt) {
+        match s {
+            Stmt::If {
+                cond,
+                then,
+                otherwise,
+                ..
+            } => {
+                if let Some(join) = guarded(self.def, then).max(guarded(self.def, otherwise)) {
+                    self.condition(cond, join);
                 }
-                Stmt::Match {
-                    scrutinee, arms, ..
-                } => {
-                    if let Some(join) = arms.iter().map(|(_, b)| guarded(b)).max().flatten() {
-                        self.condition(scrutinee, join);
-                    }
-                    for (_, b) in arms {
-                        self.stmts(b);
-                    }
-                }
-                Stmt::For { body, .. } => self.stmts(body),
-                _ => {}
             }
+            Stmt::Match {
+                scrutinee, arms, ..
+            } => {
+                if let Some(join) = arms
+                    .iter()
+                    .map(|(_, b)| guarded(self.def, b))
+                    .max()
+                    .flatten()
+                {
+                    self.condition(scrutinee, join);
+                }
+            }
+            _ => {}
         }
     }
+}
 
+impl Walk<'_> {
     fn condition(&mut self, e: &TExpr, join: bool) {
         if let Some(at) = self.solver_read(e) {
             self.found.push((at, join));

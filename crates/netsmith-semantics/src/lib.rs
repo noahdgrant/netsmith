@@ -60,6 +60,7 @@ mod text;
 mod types;
 pub mod units;
 
+pub use builtins::default_of;
 pub use diag::{Diagnostic, Severity};
 pub use ir::Program;
 pub use lang::{ItemPath, LangItems};
