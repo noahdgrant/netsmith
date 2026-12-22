@@ -1,0 +1,61 @@
+//! `examples/linear_regulator.nsm`, ported: a 5 V input regulated down to 3.3 V, with a
+//! capacitor on each side of the regulator. It leaves out `.process: TwoLayer`, which the
+//! caller gives (design, open question 2).
+
+import proof::env::Commercial
+import proof::sources::Rail
+import proof::passive::Capacitor
+import ports::parts::{Header1x2, LinearRegulator}
+
+/// A linear regulator with a capacitor on its input and on its output.
+module LdoStage {
+    .vin: Rail
+    .vout: Rail
+
+    .regulator: LinearRegulator
+    // What each capacitor must still have in use, after the voltage across it and its tolerance
+    // have taken their share.
+    .input_cap: Capacitor { .effective_capacitance >= 1uF }
+    .output_cap: Capacitor { .effective_capacitance >= 4.7uF }
+
+    .vin ~ .regulator.vin
+    .regulator.vout ~ .vout
+
+    // A capacitor must be rated for at least one and a half times the rail it sits on.
+    .input_cap.max_voltage >= .vin.voltage * 1.5
+    .output_cap.max_voltage >= .vout.voltage * 1.5
+
+    .vin.pos ~> .input_cap ~> .vin.neg
+    .vout.pos ~> .output_cap ~> .vout.neg
+}
+
+board RegulatorExample {
+    // Not in the example. The proof's `Capacitor` reads the environment in its
+    // `.effective_capacitance`, which is not evaluated on a board that states none, and the
+    // capacitors would be picked without their rules.
+    .env: Commercial
+
+    /// The input rail is supplied from outside the board.
+    .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN" }
+
+    .stage: LdoStage { .vout.voltage &= 3.3V +/- 5% }
+
+    .output: Rail { .pos.net &= "3V3" }
+
+    .input ~ .stage.vin
+    .stage.vout ~ .output
+
+    .power_in: Header1x2
+    .power_out: Header1x2
+    .input.pos ~ .power_in.p1
+    .input.neg ~ .power_in.p2
+    .output.pos ~ .power_out.p1
+    .output.neg ~ .power_out.p2
+
+    /// What the outside world draws from the output, through its header. (The example states
+    /// it as `.output.current`; a board's own rail is where current enters it, and its current
+    /// is what the parts on its nets draw, 12 4.2.)
+    .power_out.p1.current &= 0mA..50mA
+    .power_out.p2.current &= -50mA..0mA
+    .power_out.p2.current == -.power_out.p1.current
+}
