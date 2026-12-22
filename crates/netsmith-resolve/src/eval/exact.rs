@@ -121,7 +121,8 @@ pub(crate) fn freeze(
 
 /// Whether `a` and `b` are the same to [`MEET`] (or the same infinity).
 pub(crate) fn close(a: f64, b: f64) -> bool {
-    a == b || (a - b).abs() <= MEET * a.abs().max(b.abs())
+    // An infinite end is close to nothing but itself.
+    a == b || (a.is_finite() && b.is_finite() && (a - b).abs() <= MEET * a.abs().max(b.abs()))
 }
 
 /// Whether `x <= y`, to [`MEET`].

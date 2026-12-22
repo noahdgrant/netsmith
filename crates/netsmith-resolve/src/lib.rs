@@ -55,6 +55,10 @@ pub mod internals {
         report_with, truth_verdict,
     };
     pub use crate::graph::quantity_graph;
+    pub use crate::judge::accept::{ACCEPTED, NOTHING_TO_ACCEPT};
+    pub use crate::judge::judge_board;
+    pub use crate::judge::limits::LIMIT;
+    pub use crate::judge::render::{NOT_GIVEN, NOT_KNOWN};
     pub use crate::num::ad::{Dual, gradient};
     pub use crate::search::domains::{
         Domains, OrderDomain, Refused, Why, mpn_findings, order_domains,
@@ -265,10 +269,29 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
     );
     let times = time::times(cx, board, &graph, &netlist, &found.atoms);
     let values = eval::exact::slot_bounds(cx, &graph, &found.atoms, &mut ranges);
-    let labels = judge::render::labels(cx, board, &graph, &found);
-    let mut judged = judge::checks::judge(cx, board, &graph, &found.atoms, &mut ranges, &cases);
-    judge::limits::judge(cx, board, &dc, &cases, &mut judged);
-    judge::accept::apply(cx, board, &mut judged);
+    let labels = judge::render::labels(cx, board, &graph, &domains, &found);
+    let mut judged = judge::checks::judge(
+        cx,
+        board,
+        &graph,
+        &found.atoms,
+        &found.picks,
+        &mut ranges,
+        &cases,
+    );
+    let atoms = &found.atoms;
+    judge::limits::judge(
+        cx,
+        board,
+        &graph,
+        &pins,
+        atoms,
+        &mut ranges,
+        &dc,
+        &cases,
+        &mut judged,
+    );
+    judge::accept::apply(cx, board, &graph, atoms, &mut ranges, &mut judged);
     ranges.drain(cx);
     Leaf {
         pins,

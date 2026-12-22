@@ -59,7 +59,6 @@ pub const BUDGET: u64 = 4 * exact::BUDGET;
 pub const EQUAL: &str = "04-equal";
 
 /// The verdict of `constraint` over `sub`.
-#[allow(dead_code)] // the search (P8) calls it
 pub(crate) fn judge(
     cx: &mut Cx<'_>,
     graph: &Graph,
@@ -72,7 +71,6 @@ pub(crate) fn judge(
 
 /// Whether a check's condition `cond` is true over `sub` (09 4.1): shared by the search,
 /// for error checks (09 4.3.1), and the judge.
-#[allow(dead_code)] // the search (P8) and the judge (P9) call it
 pub(crate) fn check_truth(
     cx: &mut Cx<'_>,
     graph: &Graph,
