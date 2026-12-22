@@ -34,7 +34,8 @@
 //!
 //! This file belongs to EP5.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use netsmith_semantics::diag::Diagnostic;
 use netsmith_semantics::ids::DefId;
@@ -296,19 +297,23 @@ fn parts_on(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, args: &[QArg]) -> G
 /// `ends(.x)`.
 fn ends(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, args: &[QArg]) -> Got<Answer> {
     let x = inst_arg(cx, oracle, env, args.first())?;
-    let edges = interface_joins(cx, oracle);
+    let edges = match &cx.edges {
+        Some(e) => e.clone(),
+        None => {
+            let e = Rc::new(Edges::new(interface_joins(cx, oracle)));
+            if cx.edges_final {
+                cx.edges = Some(e.clone());
+            }
+            e
+        }
+    };
     let board = &cx.board;
     let mut seen = BTreeSet::from([x]);
     let mut todo = vec![x];
     while let Some(i) = todo.pop() {
-        for e in &edges {
-            let other = if e.a == i {
-                e.b
-            } else if e.b == i {
-                e.a
-            } else {
-                continue;
-            };
+        for e in edges.at(i) {
+            cx.work.steps += 1;
+            let other = if e.a == i { e.b } else { e.a };
             if seen.insert(other) {
                 todo.push(other);
             }
@@ -322,9 +327,7 @@ fn ends(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, args: &[QArg]) -> Got<A
         let Some((owner, _)) = inst.parent else {
             return false;
         };
-        edges
-            .iter()
-            .any(|e| (e.a == i || e.b == i) && e.written == owner)
+        edges.at(i).any(|e| e.written == owner)
     };
     let mut found = Vec::new();
     let mut keys = Vec::new();
@@ -346,6 +349,35 @@ fn ends(cx: &mut Cx<'_>, oracle: &dyn Oracle, env: &Env, args: &[QArg]) -> Got<A
         return Err(Answer::Pending(keys));
     }
     Ok(insts(found))
+}
+
+/// The edges `ends` follows, with each instance's edges listed: a search of every edge per
+/// step made `ends` quadratic (finding 11 of the review).
+pub(crate) struct Edges {
+    list: Vec<Edge>,
+    of: BTreeMap<InstId, Vec<usize>>,
+}
+
+impl Edges {
+    fn new(list: Vec<Edge>) -> Edges {
+        let mut of: BTreeMap<InstId, Vec<usize>> = BTreeMap::new();
+        for (k, e) in list.iter().enumerate() {
+            of.entry(e.a).or_default().push(k);
+            if e.b != e.a {
+                of.entry(e.b).or_default().push(k);
+            }
+        }
+        Edges { list, of }
+    }
+
+    /// The edges with `i` at one end.
+    fn at(&self, i: InstId) -> impl Iterator<Item = &Edge> + '_ {
+        self.of
+            .get(&i)
+            .into_iter()
+            .flatten()
+            .map(|&k| &self.list[k])
+    }
 }
 
 /// Two interface instances a whole join pairs, and the instance whose body (or block) the
@@ -511,15 +543,27 @@ fn board_member(cx: &mut Cx<'_>, env: &Env, args: &[QArg]) -> Got<Answer> {
         return Ok(Answer::Absent);
     }
     // The board the asker is on: a system's member board, or the board elaborated alone.
-    let root = board.inst(system::board_root(board, env.owner()));
-    let found: Vec<InstId> = root
-        .members
-        .iter()
-        .filter_map(|s| match s {
-            Slotted::Inst(i) if is_a(program, board.inst(*i).def, t) => Some(*i),
-            _ => None,
-        })
-        .collect();
+    let root_id = system::board_root(board, env.owner());
+    let found = match cx.board_members.get(&(root_id, t)) {
+        Some((at, found)) if *at == cx.tree_changes => found.clone(),
+        _ => {
+            let root = board.inst(root_id);
+            cx.work.steps += root.members.len() as u64;
+            let found: Rc<Vec<InstId>> = Rc::new(
+                root.members
+                    .iter()
+                    .filter_map(|s| match s {
+                        Slotted::Inst(i) if is_a(program, board.inst(*i).def, t) => Some(*i),
+                        _ => None,
+                    })
+                    .collect(),
+            );
+            cx.board_members
+                .insert((root_id, t), (cx.tree_changes, found.clone()));
+            found
+        }
+    };
+    let board = &cx.board;
     let Some(&first) = found.first() else {
         return Ok(Answer::Absent);
     };

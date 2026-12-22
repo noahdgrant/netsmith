@@ -27,7 +27,7 @@ use netsmith_semantics::source::At;
 
 use crate::elab::{Cx, Oracle, Placed};
 use crate::messages;
-use crate::model::{Board, IOffer, InstKind, LineId, OfferId, PinId, Slotted};
+use crate::model::{Board, IOffer, InstKind, LineId, OfferId, PinId, SlotId, Slotted};
 use crate::nets;
 use crate::places::{self, Resolved};
 
@@ -136,6 +136,11 @@ fn names(program: &Program, steps: &[Step]) -> Vec<String> {
 /// their first narrowing is written.
 fn narrowings(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) -> Vec<LineId> {
     let mut order = Vec::new();
+    // Each line by its `.pin` slot (the first, as a search from the start finds).
+    let mut line_of: BTreeMap<SlotId, usize> = BTreeMap::new();
+    for (k, l) in cx.board.lines.iter().enumerate() {
+        line_of.entry(l.pin_slot).or_insert(k);
+    }
     for s in stmts {
         let Stmt::Relation(r) = s.stmt else { continue };
         if r.op != RelOp::Narrow || !nets::active(cx, s) {
@@ -147,7 +152,7 @@ fn narrowings(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) -> Vec
         let Resolved::Slot(slot) = places::resolve(cx, oracle, &s.env, left) else {
             continue;
         };
-        let Some(line) = cx.board.lines.iter().position(|l| l.pin_slot == slot) else {
+        let Some(&line) = line_of.get(&slot) else {
             continue;
         };
         let items: Vec<_> = match &r.right.kind {

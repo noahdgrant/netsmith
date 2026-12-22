@@ -72,6 +72,10 @@ pub struct Work {
     /// Lists of the board's statements built (`tree::statements`): one per round of the
     /// driver's loop, and none per question.
     pub lists: u64,
+    /// Steps of the inner loops that walk a board's parts, pins, nets, classes, relations or
+    /// branches (an index probe, an edge followed, a member of a net summarised): what grows
+    /// with the board's size inside a round. A test of scaling compares it between sizes.
+    pub steps: u64,
 }
 
 /// One unit's elaborations: it keeps the layouts of each `(definition, arguments)` and each

@@ -4,7 +4,10 @@
 //! design is section 2 of `docs/research/elaborate-design.md`. This file belongs to EP0, then
 //! EP1 (wave B); each other `model/` file belongs to the package that fills its area.
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fmt;
+use std::rc::Rc;
 
 use netsmith_semantics::ids::{BranchId, DefId, MemberId};
 use netsmith_semantics::ir::{Arm, Place, Ty};
@@ -193,6 +196,31 @@ pub struct Board {
     pub offers: Vec<IOffer>,
     pub lines: Vec<ILine>,
     pub not_evaluated: Vec<NotEvaluated>,
+    /// Lookups derived from the tables above (finding 11 of the review: a scan per lookup
+    /// made elaboration quadratic in the parts).
+    pub(crate) lookups: Lookups,
+}
+
+/// Lookups derived from a board's tables and the program, kept beside them. They change no
+/// answer: two boards with the same tables are equal whatever their lookups hold.
+#[derive(Clone, Default)]
+pub(crate) struct Lookups {
+    /// Each listed branch's index in `Board::branches`, by `(inst, def, branch)`.
+    branches: BTreeMap<(InstId, DefId, BranchId), usize>,
+    /// `tree::block_chains` of each definition asked for.
+    pub chains: RefCell<BTreeMap<DefId, Rc<Vec<Vec<MemberId>>>>>,
+}
+
+impl PartialEq for Lookups {
+    fn eq(&self, _: &Lookups) -> bool {
+        true
+    }
+}
+
+impl fmt::Debug for Lookups {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Lookups")
+    }
 }
 
 impl Board {
@@ -217,6 +245,7 @@ impl Board {
             offers: Vec::new(),
             lines: Vec::new(),
             not_evaluated: Vec::new(),
+            lookups: Lookups::default(),
         }
     }
 
@@ -250,9 +279,23 @@ impl Board {
 
     /// The branch `branch` of `def` at `inst`, once the tree has reached it.
     pub fn branch(&self, inst: InstId, def: DefId, branch: BranchId) -> Option<&IBranch> {
-        self.branches
-            .iter()
-            .find(|b| b.inst == inst && b.def == def && b.branch == branch)
+        let at = |b: &&IBranch| b.inst == inst && b.def == def && b.branch == branch;
+        match self.lookups.branches.get(&(inst, def, branch)) {
+            Some(&i) => self.branches.get(i).filter(at),
+            // A branch pushed to `branches` without `add_branch` is not indexed.
+            None if self.lookups.branches.len() != self.branches.len() => {
+                self.branches.iter().find(at)
+            }
+            None => None,
+        }
+    }
+
+    /// Lists a branch the tree reached, indexed for `branch`.
+    pub(crate) fn add_branch(&mut self, b: IBranch) {
+        self.lookups
+            .branches
+            .insert((b.inst, b.def, b.branch), self.branches.len());
+        self.branches.push(b);
     }
 }
 

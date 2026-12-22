@@ -9,19 +9,36 @@
 //!
 //! This file belongs to EP4.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use netsmith_semantics::ir::OrderRows;
 
 use crate::elab::{Cx, Oracle};
-use crate::model::{IOrder, InstId, InstKind, OrderRowsRef, PinSource, Slotted};
+use crate::model::{IOrder, InstId, InstKind, OrderRowsRef, PinId, PinSource, Slotted};
 use crate::places::{self, Env, Resolved};
 use crate::tree;
 
 /// Fills `cx.board.orders`.
 pub(crate) fn build(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
     let program = cx.program;
-    let mut done: Vec<InstId> = Vec::new();
+    let mut done: BTreeSet<InstId> = BTreeSet::new();
+    // The pins with a row only in some packages, by owner, in the board's order.
+    let mut by_owner: BTreeMap<InstId, Vec<(PinId, BTreeSet<String>)>> = BTreeMap::new();
+    for (k, p) in cx.board.pins.iter().enumerate() {
+        cx.work.steps += 1;
+        if let PinSource::Row {
+            packages: Some(pk), ..
+        } = &p.source
+        {
+            by_owner
+                .entry(p.owner)
+                .or_default()
+                .push((PinId::new(k), pk.clone()));
+        }
+    }
     for k in 0..cx.board.insts.len() {
         let inst = InstId::new(k);
+        cx.work.steps += 1;
         if done.contains(&inst) {
             continue;
         }
@@ -53,19 +70,15 @@ pub(crate) fn build(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
             OrderRows::Inline(_) => OrderRowsRef::Inline,
             OrderRows::Catalog(f) => OrderRowsRef::Catalog(f.clone()),
         };
-        let pin_packages = cx
-            .board
-            .pins
+        let mut pin_packages: Vec<(PinId, BTreeSet<String>)> = insts
             .iter()
-            .enumerate()
-            .filter(|(_, p)| insts.contains(&p.owner))
-            .filter_map(|(k, p)| match &p.source {
-                PinSource::Row {
-                    packages: Some(pk), ..
-                } => Some((crate::model::PinId::new(k), pk.clone())),
-                _ => None,
-            })
+            .filter_map(|i| by_owner.get(i))
+            .flatten()
+            .cloned()
             .collect();
+        // In the board's order of pins, as a walk of every pin gives them.
+        pin_packages.sort_by_key(|(p, _)| *p);
+        pin_packages.dedup_by_key(|(p, _)| *p);
         cx.board.orders.push(IOrder {
             insts,
             table_of,

@@ -27,6 +27,7 @@ use netsmith_semantics::ir::{Arm, Place, Stmt, TExpr, Ty, Value};
 
 use crate::elab::{Cx, Oracle, Placed};
 use crate::flow::{self, Flow, Guard};
+use crate::lower;
 use crate::messages;
 use crate::model::{BranchState, Design, InstId, SlotId};
 use crate::places::{self, Resolved};
@@ -43,8 +44,9 @@ pub const BRANCH_NOT_TAKEN: &str = "11-branch-not-taken";
 /// after they were decided, and every read of an absent member.
 pub(crate) fn finish(cx: &mut Cx<'_>, stmts: &[Placed<'_>], flow: &Flow) {
     let branches = cx.board.branches.clone();
+    let listed = lower::Branches::new(cx, stmts);
     for b in &branches {
-        let Some(p) = branch_stmt(stmts, b.inst, b.def, b.branch) else {
+        let Some(p) = listed.at(b.def, b.inst, b.branch).next() else {
             continue;
         };
         match &b.state {
@@ -59,20 +61,6 @@ pub(crate) fn finish(cx: &mut Cx<'_>, stmts: &[Placed<'_>], flow: &Flow) {
         }
     }
     absent_reads(cx, stmts, flow);
-}
-
-/// The listed statement of the branch `branch` of `def` at `inst`, the instance of its block.
-fn branch_stmt<'a, 'p>(
-    stmts: &'a [Placed<'p>],
-    inst: InstId,
-    def: DefId,
-    branch: BranchId,
-) -> Option<&'a Placed<'p>> {
-    stmts.iter().find(|p| {
-        p.env.scope() == inst
-            && p.def == def
-            && matches!(p.stmt, Stmt::If { branch: b, .. } | Stmt::Match { branch: b, .. } if *b == branch)
-    })
 }
 
 /// A branch's condition: an `if`'s, or a `match`'s scrutinee.
@@ -205,6 +193,21 @@ fn changed(cx: &mut Cx<'_>, flow: &Flow, p: &Placed<'_>) {
     if !cx.diagnostics.contains(&d) {
         cx.report(d);
     }
+}
+
+/// The listed statement of the branch `branch` of `def` at `inst`, the instance of its block
+/// (for a message: `Branches` is the index of a walk of every branch).
+fn branch_stmt<'a, 'p>(
+    stmts: &'a [Placed<'p>],
+    inst: InstId,
+    def: DefId,
+    branch: BranchId,
+) -> Option<&'a Placed<'p>> {
+    stmts.iter().find(|p| {
+        p.env.scope() == inst
+            && p.def == def
+            && matches!(p.stmt, Stmt::If { branch: b, .. } | Stmt::Match { branch: b, .. } if *b == branch)
+    })
 }
 
 /// Every place of a listed statement that resolves to a member whose arms are not taken.

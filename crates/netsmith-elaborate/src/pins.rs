@@ -78,6 +78,7 @@ pub(crate) fn check(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
         .map(|p| cx.board.pin(p).net)
         .collect();
     let program = cx.program;
+    let nets = summarise(&mut cx.work.steps, &cx.board);
     let mut found = Vec::new();
     for p in 0..cx.board.pins.len() {
         let id = PinId::new(p);
@@ -88,7 +89,7 @@ pub(crate) fn check(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
         };
         let stated = stated_kind(program, board, oracle, id).or(narrowed.get(&id).copied());
         let open = || {
-            !joined(board, id, part)
+            !joined(board, &nets, id, part)
                 && !linked.contains(&pin.net)
                 && !under(board, id, &unused_pins, &unused_insts)
         };
@@ -108,7 +109,7 @@ pub(crate) fn check(cx: &mut Cx<'_>, stmts: &[Placed<'_>], oracle: &dyn Oracle) 
                 let r = &program.def(board.inst(part).def).pins[*table].rows[*row];
                 let kind = stated.or(r.facts.kind);
                 if kind == Some(PinKind::NoConnect) {
-                    if joined(board, id, part) {
+                    if joined(board, &nets, id, part) {
                         let message =
                             format!("`{}` is a no-connect pin and must stay open", path());
                         found.push(Diagnostic::error(NO_CONNECT, at, message));
@@ -167,22 +168,68 @@ fn must_join(kind: Option<PinKind>, facts: &PinFacts) -> bool {
     kind != Some(PinKind::NoConnect) && (by_kind || facts.must_join) && !facts.may_float
 }
 
-/// Whether the pin `pin` of the part `part` is joined (open question 2).
-fn joined(board: &Board, pin: PinId, part: InstId) -> bool {
-    board.net(board.pin(pin).net).pins.iter().any(|&q| {
-        if q == pin {
-            return false;
-        }
-        let other = board.pin(q);
-        match other.source {
-            PinSource::Line(l) => {
-                let offer = board.lines[l.index()].offer;
-                board.offers[offer.index()].part != part
+/// What a pin node counts for in its net when another pin of it asks whether it is joined.
+#[derive(Clone, Copy, PartialEq)]
+enum Counts {
+    /// Joins any other pin: a port of a bundle the board declares.
+    Always,
+    /// Joins a pin of any part but this one: a pin of the part, or a line of its offer.
+    Part(InstId),
+    /// Joins nothing.
+    Never,
+}
+
+/// What a net holds that may join one of its pins: how many pin nodes count for every pin,
+/// and how many for every pin but those of each part. Built once per check, so the question
+/// `joined` asks of a large net costs a lookup, not a walk of the net per pin.
+#[derive(Default)]
+struct NetSummary {
+    always: usize,
+    parts: usize,
+    by_part: BTreeMap<InstId, usize>,
+}
+
+/// What the pin node `q` counts for in its net.
+fn counts(board: &Board, q: PinId) -> Counts {
+    let other = board.pin(q);
+    match other.source {
+        PinSource::Line(l) => Counts::Part(board.offers[board.lines[l.index()].offer.index()].part),
+        PinSource::Port if nets::board_bundle(board, other.owner) => Counts::Always,
+        _ => part_of(board, other.owner).map_or(Counts::Never, Counts::Part),
+    }
+}
+
+/// Every net's summary, by `NetId` index, one step per pin node.
+fn summarise(steps: &mut u64, board: &Board) -> Vec<NetSummary> {
+    let mut out: Vec<NetSummary> = board.nets.iter().map(|_| NetSummary::default()).collect();
+    for (n, net) in board.nets.iter().enumerate() {
+        let sum = &mut out[n];
+        for &q in &net.pins {
+            *steps += 1;
+            match counts(board, q) {
+                Counts::Always => sum.always += 1,
+                Counts::Part(o) => {
+                    sum.parts += 1;
+                    *sum.by_part.entry(o).or_default() += 1;
+                }
+                Counts::Never => {}
             }
-            PinSource::Port if nets::board_bundle(board, other.owner) => true,
-            _ => part_of(board, other.owner).is_some_and(|o| o != part),
         }
-    })
+    }
+    out
+}
+
+/// Whether the pin `pin` of the part `part` is joined (open question 2): its net holds,
+/// besides `pin` itself (every pin node is on its net once), a pin node that counts for
+/// `part`'s pins.
+fn joined(board: &Board, nets: &[NetSummary], pin: PinId, part: InstId) -> bool {
+    let sum = &nets[board.pin(pin).net.index()];
+    let own = counts(board, pin);
+    let always = sum.always - usize::from(own == Counts::Always);
+    let parts = sum.parts - usize::from(matches!(own, Counts::Part(_)));
+    let same =
+        sum.by_part.get(&part).copied().unwrap_or(0) - usize::from(own == Counts::Part(part));
+    always > 0 || parts > same
 }
 
 /// Whether `unused` names the pin or an instance it is in.
