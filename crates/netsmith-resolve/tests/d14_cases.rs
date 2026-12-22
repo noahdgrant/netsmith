@@ -205,3 +205,77 @@ fn a_cases_narrowing_replaces_a_default_rather_than_meeting_it() {
     let v = dc.voltages.get(&pair).copied().expect("a voltage");
     assert_exact(v, 3.0, 5.0);
 }
+
+/// A source whose `on:` nothing states: a `Bool` left either. Invented.
+const EITHER: &str = r#"
+import proof::sources::Rail
+import proof::passive::Resistor
+
+part Zplug {
+    .vbus: Rail
+    .vbus.voltage &= 5V
+    .on: Bool
+
+    pins {
+        .vbus.pos  power  "VBUS"  "1"
+        .vbus.neg  power  "GND"   "2"
+    }
+
+    dc source(rail: .vbus, on: .on)
+
+    order (.mpn) {
+        "ZPLUG-1"  source "invented for netsmith's solver tests"
+    }
+}
+
+board T {
+    .usb: Zplug
+    .r: Resistor { .mpn &= "0402WGF2202TCE" }
+    .usb.vbus.pos ~> .r ~> .usb.vbus.neg
+    check .r.current >= 100uA
+        else warning "{self}: the load can draw as little as {.r.current}"
+}
+"#;
+
+#[test]
+fn an_on_that_may_be_either_is_judged_on_and_off() {
+    // The owner's decision of 2026-12-22: the DC is the hull of the source on and off, and the
+    // check is judged over both, so it fails in the off state.
+    let (checked, done) = crate::common::resolve_with(EITHER, "T");
+    let b = &done.elaborated.board;
+    let net = |path: &str| {
+        let pin = (0..b.pins.len())
+            .map(netsmith_elaborate::model::PinId::new)
+            .find(|&p| netsmith_resolve::messages::pin_path(&checked.program, b, p) == path)
+            .unwrap();
+        b.pin(pin).net
+    };
+    let (pos, neg) = (net(".usb.vbus.pos"), net(".usb.vbus.neg"));
+    let v = done
+        .dc
+        .voltages
+        .get(&(pos, neg))
+        .copied()
+        .unwrap_or_else(|| panic!("{:?}", done.dc.voltages));
+    assert!(v.outer.lo <= 0.0 && v.outer.hi >= 5.0, "{v:?}");
+    assert_eq!(
+        mine(&done, &["09-check"])
+            .into_iter()
+            .filter(|(m, _)| m.starts_with("T: "))
+            .collect::<Vec<_>>(),
+        vec![(
+            "T: the load can draw as little as 0A..229.568uA".to_string(),
+            "09-check"
+        )]
+    );
+    // Stated on, it is one state: the check holds.
+    let on = EITHER.replace("    .usb: Zplug\n", "    .usb: Zplug { .on &= true }\n");
+    let (_, done) = crate::common::resolve_with(&on, "T");
+    assert!(
+        !crate::common::messages(&done)
+            .iter()
+            .any(|(m, _)| m.starts_with("T: the load")),
+        "{:#?}",
+        done.diagnostics
+    );
+}
