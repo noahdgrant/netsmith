@@ -2,7 +2,8 @@
 //! names, and each narrowing lowered as a relation of the case.
 //!
 //! Beyond the table (awaiting the owner's review): the messages for a statement other than a
-//! join in a case, and for a case under an `if` or a `match` (`14-case-in-branch`).
+//! join in a case, for a case under an `if` or a `match` (`14-case-in-branch`), and for a
+//! case that narrows a line's `.pin` (`14-case-narrows-pin`, review finding 7).
 
 use netsmith_semantics::ir::{Def, RelOp, Stmt};
 use netsmith_semantics::{Checked, Program};
@@ -15,6 +16,7 @@ const RULES: &[&str] = &[
     "14-case-narrows-nothing",
     "14-case-twice",
     "14-case-in-branch",
+    "14-case-narrows-pin",
 ];
 
 fn mine(checked: &Checked) -> Vec<(String, &'static str)> {
@@ -206,4 +208,24 @@ fn a_case_under_an_if() {
 fn its_rules_are_quiet_on_the_proof() {
     let checked = check_proof();
     assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+}
+
+#[test]
+fn a_case_does_not_narrow_a_lines_pin() {
+    // 14 4.1.2: the pin assignment is the same in every case.
+    let src = "part Chip {\n    pins {\n        .p0 bidirectional \"P0\" \"1\" in App\n        .p1 bidirectional \"P1\" \"2\" in App\n    }\n    offer .gpio: Pin bidirectional on App\n}\nboard B {\n    .u: Chip\n    .u.gpio.pin &= {.u.p0, .u.p1}\n    case low {\n        .u.gpio.pin &= .u.p0\n    }\n}\n";
+    let checked = fragment(src);
+    assert_eq!(
+        mine(&checked),
+        [(
+            "a case cannot narrow a line's `.pin`: the pin assignment is the same in every case"
+                .to_string(),
+            "14-case-narrows-pin"
+        )],
+        "{}",
+        checked.render()
+    );
+    // Reported once: the offers' pass does not walk a case.
+    assert_eq!(checked.diagnostics.len(), 1, "{}", checked.render());
+    assert!(def(&checked.program, "B").cases[0].body.is_empty());
 }

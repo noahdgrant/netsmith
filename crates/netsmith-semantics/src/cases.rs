@@ -4,9 +4,11 @@
 //!   module, a system, a declaration's block) it is refused, and its body is not lowered.
 //! - Under an `if` or a `match` it is refused too: the design is solved once (14 4.1.2), so a
 //!   case cannot hang on a condition. The spec is silent; the message awaits the owner's review.
-//! - Its body holds `&=` only. Each narrowing lowers as a [`Stmt::Relation`] into
-//!   [`Case::body`], not into the board's body, so the base state leaves it out and later
-//!   stages judge the checks again with the case's values.
+//! - Its body holds `&=` only, and no narrowing of a line's `.pin`: the pin assignment is the
+//!   same in every case (14 4.1.2). `offers.rs` does not walk a case, so that is said once.
+//!   Each narrowing lowers as a [`Stmt::Relation`] into [`Case::body`], not into the board's
+//!   body, so the base state leaves it out and later stages judge the checks again with the
+//!   case's values.
 //! - A case with no statement narrows nothing. One whose statements were all refused has its
 //!   error already, and gets no second one.
 //! - Names are unique in a board ([`run`]); the second is reported, naming the first's line.
@@ -16,7 +18,7 @@ use netsmith_syntax::ast::{self, RelationOp, StmtKind};
 use crate::body::{self, Lower};
 use crate::check::Cx;
 use crate::diag::{self, Diagnostic};
-use crate::ir::{Case, DefKind, Stmt};
+use crate::ir::{Case, DefKind, Stmt, Ty};
 
 /// `case backup { ... }` in a module, a system or a declaration's block.
 pub const OUTSIDE_BOARD: &str = "14-case-outside-board";
@@ -31,6 +33,8 @@ pub const CASE_TWICE: &str = "14-case-twice";
 
 /// `if .x { case y { ... } }`: a case under a condition.
 pub const CASE_IN_BRANCH: &str = "14-case-in-branch";
+/// `case y { .u.gpio.pin &= .u.p0 }`: a case that narrows a line's `.pin` (14 4.1.2).
+pub const NARROWS_PIN: &str = "14-case-narrows-pin";
 
 /// `case NAME { }`: a case in `Def::cases`.
 pub(crate) fn lower_case(lw: &mut Lower<'_>, stmt: &ast::Case, _out: &mut Vec<Stmt>) {
@@ -57,6 +61,18 @@ pub(crate) fn lower_case(lw: &mut Lower<'_>, stmt: &ast::Case, _out: &mut Vec<St
         match &s.kind {
             StmtKind::Relation(r) if r.op == RelationOp::Narrow => {
                 body::lower_stmt(lw, s, &mut inner);
+                if let Some(Stmt::Relation(rel)) = inner.last()
+                    && matches!(rel.left.ty, Ty::PartPin(_))
+                {
+                    let at = rel.at;
+                    inner.pop();
+                    refused = true;
+                    lw.cx.report(Diagnostic::error(
+                        NARROWS_PIN,
+                        at,
+                        "a case cannot narrow a line's `.pin`: the pin assignment is the same in every case",
+                    ));
+                }
             }
             StmtKind::Error => refused = true,
             kind => {
