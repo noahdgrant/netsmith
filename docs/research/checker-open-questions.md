@@ -259,3 +259,18 @@ The packages added these readings:
   - Known gaps the snapshots show, each a note and not an error:
     - `SensorNode`'s and the systems' parts draw no stated current, so most of their operating point has no value and their picks are made without the relations that read it;
     - a bootstrap capacitor's voltage (`.cboot.bias`) has no DC value in any buck.
+
+## The design-stage seam (`crates/netsmith-realize`)
+
+`design-seam-design.md` lists 14 open questions in its section 8. Each is taken as it recommends, on the owner's instruction to decide and log for the review at the end. The ones that shape the language or the files:
+- **The crate is `netsmith-realize`.** It depends on none of the old crates.
+- **The process is an input** from the caller, until the layout spec makes `Process`'s members built in.
+- **`Part.kind` is the definition's name.** `declared_kind` is always set, and is `Ic` when nothing says otherwise.
+- **A net name inside a group tail that stands for several nets is an error.**
+- **A group of one keeps its index in the path** (`caps[0]`).
+- **The lock gains a table of designators.**
+- **Power flow comes from the DC elements,** then from the sign of the pin's own current.
+- **Rail nets are the nets of the pairs the DC analysis holds at a voltage.**
+- **The stage judges nothing.** The environment and soldering rules become std checks.
+- **Footprints:** the KiCad exporter maps `(PartKind, package)` to a footprint, then the package alone. `kicad.toml` is deleted with the old path.
+- **Choosing the new path:** for now the pipeline takes it behind a hidden `--reset` flag or `NETSMITH_RESET=1`.
