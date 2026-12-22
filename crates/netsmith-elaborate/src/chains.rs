@@ -31,7 +31,8 @@ pub(crate) fn build(
 ) {
     for s in stmts {
         let Stmt::Chain(c) = s.stmt else { continue };
-        // A system's chain makes no net (06 4.7.2).
+        // A system's chain makes no net (06 4.7.2); the checker refuses one
+        // (`06-system-chain`), so this skips only a program that checked with errors.
         if !nets::active(cx, s) || crate::system::crosses(cx, s) {
             continue;
         }
