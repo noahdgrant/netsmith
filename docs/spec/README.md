@@ -30,6 +30,6 @@ A page is tested by writing real std definitions in it (`Rail`, `Capacitor`, `I2
 | [08](08-catalogs.md) | Catalogs: families the solver picks from | accepted 2026-12-21 |
 | [09](09-check.md) | `check` | accepted 2026-12-21 |
 | [10](10-circuit-questions.md) | Questions about the circuit, sets and aggregates | accepted 2026-12-21 |
-| [11](11-functions.md) | Functions and conditionals | draft, in review |
-| 12 | Attributes: what Rust reads | not started |
+| [11](11-functions.md) | Functions and conditionals | accepted 2026-12-21 |
+| [12](12-attributes.md) | Attributes: what Rust reads | draft, in review |
 | 13 | Imports and files | not started |
