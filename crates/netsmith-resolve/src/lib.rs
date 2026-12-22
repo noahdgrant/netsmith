@@ -54,6 +54,8 @@ pub mod internals {
 
     /// The DC netlist and its point solves (P4).
     pub mod dc {
+        /// DC over ranges, the power tree and cases (P6).
+        pub use crate::dc::cases::case_point;
         pub use crate::dc::netlist::{
             Contrib, Draw, Drive, Driven, DrivenIx, ElemIx, ElemKind, Element, Held, HeldBy,
             HeldIx, InjIx, Injection, Island, MIN_RESISTANCE, Netlist, NodeDef, NodeIx, Param,
@@ -63,6 +65,8 @@ pub mod internals {
             Attempt, BoardPoint, COLLAPSE_VOLTS, CURRENT_SLACK, GMIN, Inputs, MAX_STATES, Solution,
             VOLTAGE_SLACK, WORK_PER_SOLVE, board, solve, solve_island, solve_state,
         };
+        pub use crate::dc::power::order as power_order;
+        pub use crate::dc::range::{BUDGET, COLLAPSE, Ranges, VERTEX_BITS};
     }
 }
 pub use model::{BoardLock, Resolved};
@@ -241,13 +245,21 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
     let found = search::dfs::search(cx, board, &graph, &domains, &netlist, &groups);
     let mut ranges = dc::range::Ranges::new(board, &graph, &netlist);
     let dc = dc::range::operating_point(cx, &mut ranges, &found.atoms);
-    let cases = dc::cases::solve(cx, board, &graph, &netlist, &found.atoms);
+    let cases = dc::cases::solve(
+        cx,
+        board,
+        elaborated.system.as_ref(),
+        &graph,
+        &netlist,
+        &found.atoms,
+    );
     let times = time::times(cx, board, &graph, &netlist, &found.atoms);
     let values = eval::exact::slot_bounds(cx, &graph, &found.atoms, &mut ranges);
     let labels = judge::render::labels(cx, board, &graph, &found);
     let mut judged = judge::checks::judge(cx, board, &graph, &found.atoms, &mut ranges, &cases);
     judge::limits::judge(cx, board, &dc, &cases, &mut judged);
     judge::accept::apply(cx, board, &mut judged);
+    ranges.drain(cx);
     Leaf {
         pins,
         found,
