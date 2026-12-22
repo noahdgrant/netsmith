@@ -202,7 +202,6 @@ fn a_group_that_is_not_alone_between_two_pins() {
 }
 
 #[test]
-#[ignore = "until WP4 lowers relations (wave D): the rule reads a lowered `&=`"]
 fn a_net_named_outside_a_board() {
     let src = with_parts("module M {\n    .supply: Rail\n    .supply.pos.net &= \"VCC\"\n}\n");
     assert_eq!(
@@ -215,7 +214,6 @@ fn a_net_named_outside_a_board() {
 }
 
 #[test]
-#[ignore = "until WP4 lowers relations (wave D): the rule reads a lowered `&=`"]
 fn a_board_names_a_net_and_an_interface_offers_one() {
     let src = with_parts(
         "interface Gnd {\n    .p: Pin\n    .p.net ?= \"GND\"\n}\nboard B {\n    .supply: Rail { .pos.net &= \"3V3\" }\n    .supply.neg.net &= \"GND\"\n}\n",
