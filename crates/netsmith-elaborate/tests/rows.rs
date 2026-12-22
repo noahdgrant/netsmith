@@ -35,6 +35,12 @@ const OWNERS: &[(&str, &str, &str)] = &[
         r#"`.u.en` is joined to nothing; join it, mark it unused, or its pin table says whether it may float"#,
         "e07_pins",
     ),
+    // Decided 2026-12-22
+    (
+        "05-connections.md",
+        r#"two nets are named GND: .a.neg's and .b.neg's; join them or rename one"#,
+        "e05_nets",
+    ),
     // EP2
     (
         "07-pin-tables.md",
@@ -91,7 +97,7 @@ fn elaborate_rows() -> Vec<(String, String)> {
 #[test]
 fn every_elaborate_row_has_an_owner() {
     let rows = elaborate_rows();
-    assert_eq!(rows.len(), 8, "{rows:#?}");
+    assert_eq!(rows.len(), 9, "{rows:#?}");
     let owned: Vec<(String, String)> = OWNERS
         .iter()
         .map(|(p, m, _)| (p.to_string(), m.to_string()))

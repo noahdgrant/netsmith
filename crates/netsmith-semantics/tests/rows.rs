@@ -94,8 +94,9 @@ pub const ROWS: &[Row] = &[
     row("02-members.md", r#"`.decoupling` is a group of 4, not one member: state it in the group's block, or name one of `[0]` to `[3]`"#, Test("p02_members")),
     row("02-members.md", r#"a group's count is a whole number of at least 1"#, Test("p02_members")),
     row("02-members.md", r#"the members of `.decoupling` are one part; declare a member of its own for one that differs"#, Test("p04_types")),
+    row("02-members.md", r#"an index on the left of a relation is a number written out, as in `.rails[0]`; this one is worked out"#, Test("p04_types")),
     // 03-enums.md
-    row("03-enums.md", r#"AssemblyMode has no variant `Hnad`; its variants are Fab, Hand, None and Consigned; did you mean `Hand`?"#, Test("p03_enums")),
+    row("03-enums.md", r#"AssemblyMode has no variant `Hnad`; its variants are Fab, Consigned, Hand and None; did you mean `Hand`?"#, Test("p03_enums")),
     row("03-enums.md", r#"`Red` is not a member here; a variant of Color is written `Color::Red`"#, Test("p03_enums")),
     row("03-enums.md", r#"`.assembly` holds an AssemblyMode; write `AssemblyMode::Hand`"#, Test("p03_enums")),
     row("03-enums.md", r#"`.color` holds a Color, but `Dielectric::X7R` is a Dielectric"#, Test("p03_enums")),
@@ -108,7 +109,7 @@ pub const ROWS: &[Row] = &[
     // 04-relations.md
     row("04-relations.md", r#"there is no '='; to say what .x may be write '&=', to say what it is write '=='"#, Parser { src: r#".x = 5V"#, in_part: false }),
     row("04-relations.md", r#"contradiction on `.v`: 3.3V (line 4) and 5V (line 9) do not overlap"#, Elaborate),
-    row("04-relations.md", r#".out works out to 3.0V..3.6V, which is not inside 3.135V..3.465V"#, Solve),
+    row("04-relations.md", r#".out works out to 3V..3.6V, which is not inside 3.135V..3.465V"#, Solve),
     row("04-relations.md", r#".r.drop * .r.current must be at most .r.max_power, but 120mW can be above 100mW"#, Solve),
     row("04-relations.md", r#".supply.voltage has two defaults, at line 5 and line 10; keep one, and state the other with &="#, Test("p04_relations")),
     row("04-relations.md", r#".voltage holds V, but this value is A"#, Test("p04_types")),
@@ -125,6 +126,7 @@ pub const ROWS: &[Row] = &[
     row("05-connections.md", r#"these pins are one net but name it differently: `A` on `.supply.pos`, `B` on `.r.a`"#, Elaborate),
     row("05-connections.md", r#"`.reg.ic` is a part inside the module `Buck`; a join reaches only its ports"#, Test("p05_connections")),
     row("05-connections.md", r#"`.u.en` is joined to nothing; join it, mark it unused, or its pin table says whether it may float"#, Elaborate),
+    row("05-connections.md", r#"two nets are named GND: .a.neg's and .b.neg's; join them or rename one"#, Elaborate),
     // 06-definitions.md
     row("06-definitions.md", r#"`Inner` is a board: a board is used only in a system"#, Test("p06_definitions")),
     row("06-definitions.md", r#"a part holds no parts; put the datasheet's application circuit in its support section, or make this a module"#, Test("p06_definitions")),
@@ -152,13 +154,16 @@ pub const ROWS: &[Row] = &[
     row("07-pin-tables.md", r#"`.vout.voltage` holds V, but this cell is text"#, Test("p07_tables")),
     row("07-pin-tables.md", r#""LDO9-33-SOT" is in two rows"#, Test("p07_tables")),
     row("07-pin-tables.md", r#"no order code of Ldo9 fits: ..."#, Solve),
+    row("07-pin-tables.md", r#""SOT-89" has no pin table in P"#, Test("p07_tables")),
     // 07b-pin-functions.md
     row("07b-pin-functions.md", r#"no row of Zmcu is in a pool Analgo; did you mean Analog?"#, Test("p07b_offers")),
     row("07b-pin-functions.md", r#"the Spi of `.spi1` has a line `.miso` that no pin is offered for"#, Test("p07b_offers")),
     // Open question 10: one error with page 10's row; reported in page 10's wording, by the
     // same test (`a_line_put_on_a_pin_it_is_not_offered_on`).
-    row("07b-pin-functions.md", r#"`.spi1.sclk` may go on .pa5, and not on .p00"#, Test("p07b_offers")),
+    row("07b-pin-functions.md", r#"`.u.p00` does not offer spi1.sclk; it is offered on `.u.pa5`"#, Test("p07b_offers")),
     row("07b-pin-functions.md", r#"a line is put on a pin by narrowing its `.pin`: `.u.spi1.sclk.pin &= .u.pa5`"#, Test("p07b_offers")),
+    row("07b-pin-functions.md", r#"a line is put on a pin by narrowing its `.pin`: `.status.pin &= .u.pa0`"#, Test("p07b_offers")),
+    row("07b-pin-functions.md", r#"only a part offers pins"#, Test("p07b_offers")),
     row("07b-pin-functions.md", r#".pa5 carries `.spi1.sclk` (line 12) and `.uart0.tx` (line 14); a pin carries one line"#, Elaborate),
     row("07b-pin-functions.md", r#"the pool App has 4 pins, and the board takes 5: `.a`, `.b`, ..."#, Solve),
     row("07b-pin-functions.md", r#"SERIAL0 runs as a UART or an I2C master, not both"#, Judge),
@@ -179,6 +184,7 @@ pub const ROWS: &[Row] = &[
     row("09-check.md", r#"`.volatge` is not a member; did you mean `.voltage`?"#, Test("p09_checks")),
     row("09-check.md", r#"the message opens { at column 7 and does not close it"#, Parser { src: r#"check .a <= .b else error "rated {.temp_max""#, in_part: false }),
     row("09-check.md", r#"the part already has a check named `margin` (line 12)"#, Test("p09_checks")),
+    row("09-check.md", r#"the part has two checks named `margin`, from G (line 3) and from H (line 7); an instance has one check of a name"#, Test("p09_checks")),
     row("09-check.md", r#"`.reg` (Buck) has no check named `no_dcr`; it has `no_dcr_limit`"#, Test("p09_checks")),
     row("09-check.md", r#"`solder_temp` is an error, which cannot be accepted; change the design"#, Test("p09_checks")),
     row("09-check.md", r#"give the reason for accepting it as text"#, Parser { src: r#"accept .reg.no_dcr_limit"#, in_part: false }),
@@ -215,7 +221,7 @@ pub const ROWS: &[Row] = &[
     row("12-built-ins.md", r#"`.u3` (Sensor) has no .mpn: give it an order table (page 07) or state .mpn"#, Solve),
     row("12-built-ins.md", r#"`.capacitence` is not a member; did you mean `.capacitance`?"#, Test("p09_checks")),
     row("12-built-ins.md", r#"the language has no attributes: write .kind ?= PartKind::Capacitor"#, Parser { src: r#"#[kind(capacitor)]"#, in_part: false }),
-    row("12-built-ins.md", r#"`.kind` holds a PartKind; write PartKind::Capacitor"#, Test("p03_enums")),
+    row("12-built-ins.md", r#"`.kind` holds a PartKind; write `PartKind::Capacitor`"#, Test("p03_enums")),
     // 13-imports-and-files.md
     row("13-imports-and-files.md", r#"there is no module `src::powr`; did you mean `src::power`?"#, Test("p13_imports")),
     row("13-imports-and-files.md", r#"`std::parts::passive` has no `Resistors`; did you mean `Resistor`?"#, Test("p13_imports")),

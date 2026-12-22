@@ -10,7 +10,7 @@
 //! - `04-equal`: `.a + .b must equal .c, but 1V..2V and 3V..4V share no value`.
 //!
 //! Open question 1: row S1 writes `3.0V`, and `display` prints `3V` (one spelling per value).
-//! The test asserts the printed form and keeps the row's text in [`S1_ROW`].
+//! The test asserts the row's text as the solver prints it.
 
 use netsmith_elaborate::model::{Board, RelId, SlotId};
 use netsmith_elaborate::{Choices, Elaborated, elaborate};
@@ -33,9 +33,7 @@ use crate::e01_numbers::{G, near, near_iv};
 /// This package's rule codes, and the agreement's, which it words with the graph's words.
 const RULES: &[&str] = &[WORKS_OUT, BOUND, EQUAL, "04-agree"];
 
-/// Row S1 as the rules table writes it (open question 1: `display` prints `3V`).
-const S1_ROW: &str = r#".out works out to 3.0V..3.6V, which is not inside 3.135V..3.465V"#;
-/// Row S1 as the solver prints it.
+/// Row S1, as the rules table writes it and the solver prints it.
 const S1: &str = ".out works out to 3V..3.6V, which is not inside 3.135V..3.465V";
 /// Row S2.
 const S2: &str = r#".r.drop * .r.current must be at most .r.max_power, but 120mW can be above 100mW"#;
@@ -115,7 +113,6 @@ board T {
     let found = judged(&checked, &done, &mut NoDc, RELATION_BUDGET);
     assert_eq!(found, vec![(S1.to_string(), WORKS_OUT)]);
     // The row's own spelling differs only in `3.0V` (open question 1).
-    assert_eq!(S1_ROW.replace("3.0V", "3V"), S1);
 }
 
 #[test]
