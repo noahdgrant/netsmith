@@ -16,6 +16,7 @@ mod hierarchy;
 mod install;
 mod mapping;
 mod model_rows;
+mod packages;
 mod passives;
 mod pinout;
 mod resolve;
@@ -50,6 +51,7 @@ pub use model_rows::{
     model_rows,
 };
 pub use netsmith_core::{PartPin, PinKind, PowerFlow};
+pub use packages::{PACKAGE_ROWS, PackageRow, package_row};
 pub use passives::{
     answer_id as passive_answer_id, ids as passive_symbol_ids, symbol as passive_symbol,
 };
