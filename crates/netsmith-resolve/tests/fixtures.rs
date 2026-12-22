@@ -90,12 +90,18 @@ fn every_fixture_board_elaborates_with_no_diagnostics() {
 }
 
 /// Until the packages fill the stubs, a resolve elaborates the contract view and solves
-/// nothing: it counts no work.
+/// nothing: it counts no work but the quantity graph's evaluator units (P2).
 #[test]
 fn a_resolve_through_the_stubs_does_no_work() {
     let (checked, done) = resolve_board("src::boards::indicator", "Indicator");
     assert_eq!(done.unit, def(&checked, "src::boards::indicator", "Indicator"));
-    assert_eq!(done.work, Work::default());
+    assert_eq!(
+        Work {
+            work: 0,
+            ..done.work
+        },
+        Work::default()
+    );
     assert!(done.picks.is_empty());
     assert!(done.is_ok(), "{:?}", done.diagnostics);
 }

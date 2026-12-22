@@ -4,7 +4,12 @@
 //!
 //! This file belongs to P0 (the types), then P2 (wave B).
 
-use netsmith_elaborate::model::{CheckId, ClassId, CountId, LineId, OrderId, PinId, RelId, SlotId};
+use std::collections::BTreeMap;
+
+use netsmith_elaborate::model::{
+    CheckId, ClassId, CountId, DcId, LineId, NetId, OrderId, PinId, RelId, SlotId,
+};
+use netsmith_semantics::ids::EnumId;
 use netsmith_semantics::ir::RelOp;
 
 use super::{AtomId, DcQ, Dom, NodeId, QId};
@@ -21,6 +26,36 @@ pub struct Graph {
     /// What must hold: the relations that are not definitions, the requirements, the
     /// agreements of a quantity's other definitions, and the checks (design 4.4.1).
     pub constraints: Vec<Constraint>,
+    /// The pairs whose voltage is an input to the DC analysis, not an output (07 4.2.7, gap
+    /// 11): a source's `rail`, a regulator's `output`, and a board's own rail that nothing in
+    /// the board holds (open question 5). By the pair's nets.
+    pub held: Vec<Held>,
+    /// The quantity of each `voltage(a, b)` an alias names, by its nets (from `a` to `b`).
+    pub voltages: BTreeMap<(NetId, NetId), QId>,
+    /// The circles of equations (04 4.5.3; design 2.6), each its quantities: their values are
+    /// `Node::Clip`s, solved as intervals from a narrowing, or unknown with none.
+    pub circles: Vec<Vec<QId>>,
+}
+
+/// A pair of nets whose voltage something holds (design 3.3): the DC analysis takes it at the
+/// value of `quantity`, which the aliases equate with `voltage(pos, neg)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Held {
+    pub pos: NetId,
+    pub neg: NetId,
+    pub by: HeldBy,
+    /// `None` when no alias names the pair: it is held at a value nothing states.
+    pub quantity: Option<QId>,
+}
+
+/// What holds a pair.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum HeldBy {
+    /// A `source`'s `rail` or a regulator's `output`.
+    Element(DcId),
+    /// Nothing in the board: a rail the board declares itself, with both nets at its
+    /// boundary, stated and held from outside (open question 5).
+    Outside,
 }
 
 /// One thing that must hold, as nodes: `left op right`, where `guard` may be true.
@@ -38,10 +73,14 @@ pub struct Constraint {
 pub enum ConstraintOf {
     /// A relation `<=`, `>=`, or `==` that defines nothing.
     Relation(RelId),
-    /// A narrowing or a default of a quantity with a definition (04 4.1.3).
+    /// A narrowing or a default of a quantity with a definition, or of a slot an alias works
+    /// out (04 4.1.3, 4.4.2): `left` is the quantity's value, `op` is `Narrow` (it must lie
+    /// inside `right`, for a default too), and `right` the narrowing's value.
     Requirement(Req),
     /// A second definition of a quantity, whose range must share a value with the first's
-    /// (04 4.2.1–4.2.2).
+    /// (04 4.2.1–4.2.2): `left` is the quantity's value, `right` what the other definition
+    /// gives, and `op` is `Equate`. `rel` is the other definition's equation, `None` for one
+    /// of the DC analysis, a port's sum or a cell. `graph::agreement_message` words it.
     Agreement { quantity: QId, rel: Option<RelId> },
     /// A check's condition, which must be true (09 4.1): `left` is the condition, and `right`
     /// the constant `true`.
@@ -57,8 +96,13 @@ pub struct Quantity {
     pub worked_out: Vec<SlotId>,
     pub def: QDef,
     pub requirements: Vec<Req>,
-    /// The atoms its value reads.
+    /// The atoms its value reads, in id order (not through `Node::Dc`, whose atoms are the
+    /// DC analysis's).
     pub atoms: Vec<AtomId>,
+    /// The node every read of it is (design 2.1).
+    pub value: NodeId,
+    /// The `voltage(a, b)` pairs an alias makes it, by their nets.
+    pub voltages: Vec<(NetId, NetId)>,
 }
 
 /// What gives a quantity its value.
@@ -70,6 +114,23 @@ pub enum QDef {
     Equation(RelId, NodeId),
     /// A quantity of the DC analysis.
     Dc(DcQ),
+    /// Equations `==` in arms the solver decides (11 4.1.4), in `RelId` order: the node is
+    /// the `If` over them, each where its guard holds, and not given (or unknown) where none
+    /// does.
+    Guarded(Vec<RelId>, NodeId),
+    /// A port's `.current`: the sum of the part pins on its net inside the port's owner, or
+    /// for a board's own bundle minus the sum of every part pin on its net (design 3.1;
+    /// elaborate Q14). The node is the sum.
+    PortSum(PinId, NodeId),
+    /// A value the board fixes by its structure: a pin's `.net` (05 4.5) or a placed line's
+    /// `.pin` (07b 7.2).
+    Fixed(NodeId),
+    /// A stated range whose ends read members (04 4.1.4), or a stated value chosen by arms
+    /// the solver decides (11 4.1.4): the node of that range, or the `If` over the arms'
+    /// atoms.
+    Stated(NodeId),
+    /// An `optional` member nothing states: not given (04 4.5.2).
+    Absent,
     /// Nothing: what reads it is not evaluated (04 4.5.1).
     Unknown,
 }
@@ -102,8 +163,12 @@ pub enum AtomKind {
     CurvePoint { class: ClassId, point: usize },
     /// A count variable (page 02).
     Count(CountId),
-    /// A `Bool` or an enum the design leaves either (the environment's `.life`, 11 4.1).
+    /// A `Bool` or an enum the design leaves either (the environment's `.life`, 11 4.1). The
+    /// graph builder makes this kind for a `Bool` only (states 0 false and 1 true), and
+    /// [`AtomKind::EitherOf`] for an enum.
     Either(ClassId),
+    /// An enum the design leaves either, with its enum: its states are `VariantId`s.
+    EitherOf(ClassId, EnumId),
     /// A driven pin's state, low or high (or released) (07 4.2.8).
     Driven(PinId),
     /// The pin a line is put on, by the line assignment (a `LineOn` reads it).

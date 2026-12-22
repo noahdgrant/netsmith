@@ -49,6 +49,7 @@ pub mod internals {
     pub use crate::eval::expr::{
         DIVISOR_ZERO, STATES, ZeroDivisor, divisor_message, eval, eval_noting, truth_of,
     };
+    pub use crate::graph::quantity_graph;
     pub use crate::num::ad::{Dual, gradient};
 }
 pub use model::{BoardLock, Resolved};
@@ -190,12 +191,10 @@ impl<'p> Cx<'p> {
         &self.project.checked.program
     }
 
-    #[allow(dead_code)] // P3 and P5 on read it for `(line N)` in their messages
     pub fn sources(&self) -> &'p Sources {
         &self.project.checked.sources
     }
 
-    #[allow(dead_code)] // P2 on report their rules
     pub fn report(&mut self, diagnostic: Diagnostic) {
         self.diagnostics.push(diagnostic);
     }
