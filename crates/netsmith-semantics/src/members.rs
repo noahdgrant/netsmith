@@ -23,7 +23,7 @@
 //! A parameter's bound members are not copied: a path through `.ic: Ic` steps into the
 //! bound's own table (`paths.rs`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use netsmith_syntax::ast::{self, Block, ElseBranch, PathSegment, StmtKind};
 
@@ -33,7 +33,7 @@ use crate::check::{Asts, Cx};
 use crate::diag::{self, Diagnostic};
 use crate::display;
 use crate::ids::{BranchId, DefId, MemberId};
-use crate::ir::{Arm, Branch, DcTerminals, Def, DefKind, Member, Origin, Stmt, Ty};
+use crate::ir::{Arm, Branch, DcTerminals, Def, DefKind, Member, Origin, Program, Stmt, Ty};
 use crate::offers;
 use crate::paths;
 use crate::scope::Scope;
@@ -586,16 +586,27 @@ fn dc_terminals(asts: &Asts, cx: &mut Cx) {
             at,
         });
     }
-    for i in 0..cx.program.defs.len() {
-        if cx.program.defs[i].dc_terminals.is_some() {
-            continue;
-        }
-        let found = cx.program.defs[i]
-            .provides
-            .iter()
-            .find_map(|&g| cx.program.def(g).dc_terminals.clone());
-        cx.program.defs[i].dc_terminals = found;
+    let found: Vec<Option<DcTerminals>> = (0..cx.program.defs.len())
+        .map(|i| provided_dc(&cx.program, DefId::new(i), &mut BTreeSet::new()))
+        .collect();
+    for (d, t) in cx.program.defs.iter_mut().zip(found) {
+        d.dc_terminals = t;
     }
+}
+
+/// A definition's own raw DC terminals, else the first of the generics it provides that has
+/// some, depth first in the order written, however far up and wherever they are written.
+fn provided_dc(program: &Program, def: DefId, seen: &mut BTreeSet<DefId>) -> Option<DcTerminals> {
+    if !seen.insert(def) {
+        return None;
+    }
+    let d = program.def(def);
+    if let Some(t) = &d.dc_terminals {
+        return Some(t.clone());
+    }
+    d.provides
+        .iter()
+        .find_map(|&g| provided_dc(program, g, seen))
 }
 
 // ---------------------------------------------------------------------------------------------

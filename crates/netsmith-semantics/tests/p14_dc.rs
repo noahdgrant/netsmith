@@ -161,3 +161,18 @@ fn its_rules_are_quiet_on_the_proof() {
     let checked = check_proof();
     assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
 }
+
+#[test]
+fn raw_dc_terminals_come_through_every_generic_in_any_order() {
+    // Review finding 4: `R` is written before `Sub`, and the `dc` is two generics up.
+    let checked = fragment(
+        "part R provides Sub { }\ngeneric Sub provides Two { }\ngeneric Two {\n    .a: Pin passive\n    .b: Pin passive\n    .resistance: Resistance\n    dc resistor(from: .a, to: .b, resistance: .resistance)\n}\n",
+    );
+    let p = &checked.program;
+    let r = p.defs.iter().position(|d| d.name == "R").expect("R");
+    let printed = netsmith_semantics::print::def(p, netsmith_semantics::ids::DefId::new(r));
+    assert!(
+        printed.contains("(dc-terminals Two Resistor .a .b)"),
+        "{printed}"
+    );
+}
