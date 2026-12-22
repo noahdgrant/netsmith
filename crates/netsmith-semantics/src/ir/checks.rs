@@ -8,6 +8,8 @@ use crate::source::At;
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckDecl {
     pub name: Option<String>,
+    /// Where the name is written.
+    pub name_at: Option<At>,
     pub severity: Severity,
     pub cond: TExpr,
     pub message: Template,
@@ -35,6 +37,8 @@ pub struct Accept {
     pub target: Place,
     /// The check's name.
     pub check: String,
+    /// Where the check's name is written.
+    pub check_at: At,
     pub reason: String,
     pub at: At,
 }
