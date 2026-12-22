@@ -267,7 +267,7 @@ fn reading_a_field_and_narrowing_to_a_set() {
     clean(&with(
         &[DIELECTRIC],
         "part Capacitor {
-    .dielectric: Dielectric optional
+    .dielectric: Dielectric
     .lowest: Temperature
     .lowest ?= .dielectric.temp_min
 }
