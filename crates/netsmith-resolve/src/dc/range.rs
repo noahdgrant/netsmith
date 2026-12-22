@@ -1055,6 +1055,10 @@ impl DcOracle for Ranges<'_> {
     fn depends(&mut self, q: DcQ) -> Option<Vec<AtomId>> {
         Some(self.depends_on(q).to_vec())
     }
+
+    fn spent(&self) -> u64 {
+        self.work.work
+    }
 }
 
 /// The base state's operating point over the picks' box `atoms`: every voltage the board

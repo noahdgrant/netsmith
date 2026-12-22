@@ -1,5 +1,7 @@
 //! A buck converter on a real IC, the TPS54202, with a load on its output. Its enable pin
-//! floats, which the IC allows (`may_float`).
+//! floats, which the IC allows (`may_float`). Its reference alone is 0.581V..0.611V (2.5 %
+//! each way), so with 1 % resistors the output holds 3.3V to 5 %, not to the 3 % of
+//! `BuckSupply`: no divider pair of the catalog holds 3 %.
 
 import proof::sources::Rail
 import proof::regulator::Buck
@@ -7,7 +9,7 @@ import fx::parts::{Tps54202, Zload}
 
 board BuckTps {
     .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
-    .reg: Buck<Tps54202> { .vout.voltage &= 3.3V +/- 3% }
+    .reg: Buck<Tps54202> { .vout.voltage &= 3.3V +/- 5% }
     .out: Rail { .pos.net &= "3V3" }
     .load: Zload
     .input ~ .reg.vin

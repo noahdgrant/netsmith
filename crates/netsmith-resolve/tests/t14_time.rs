@@ -21,7 +21,7 @@ use netsmith_resolve::messages::pin_path;
 use netsmith_resolve::model::{Bounds, Origin, Outcome, TimeAnswer};
 use netsmith_semantics::Checked;
 
-use crate::common::{BOARDS, resolve_board, resolve_with};
+use crate::common::{BOARDS, resolve_board, resolve_with, with_resolved};
 
 /// A 5 V source that rises over `.rise`, and a regulator with an enable, a threshold, a delay
 /// and a soft-start. Invented.
@@ -294,17 +294,18 @@ fn its_rules_are_quiet_on_the_fixtures() {
     // source holds is up at power-on (none states a rise), and no check is left not evaluated
     // for a time.
     for &(module, name) in BOARDS {
-        let (_, done) = resolve_board(module, name);
-        assert!(!done.times.is_empty(), "{module}::{name}");
-        for (outcome, message) in checks(&done) {
-            if let Outcome::NotEvaluated { why, .. } = &outcome {
-                assert!(!why.contains("soft_start"), "{module}::{name}: {message}: {why}");
+        with_resolved(module, name, |done| {
+            assert!(!done.times.is_empty(), "{module}::{name}");
+            for (outcome, message) in checks(done) {
+                if let Outcome::NotEvaluated { why, .. } = &outcome {
+                    assert!(!why.contains("soft_start"), "{module}::{name}: {message}: {why}");
+                }
             }
-        }
-        for t in done.times.values() {
-            if let TimeAnswer::Given(b) = t {
-                assert!(b.outer.lo >= 0.0, "{module}::{name}: {b:?}");
+            for t in done.times.values() {
+                if let TimeAnswer::Given(b) = t {
+                    assert!(b.outer.lo >= 0.0, "{module}::{name}: {b:?}");
+                }
             }
-        }
+        });
     }
 }

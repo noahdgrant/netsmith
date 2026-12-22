@@ -179,7 +179,7 @@ pub(crate) fn value(
     work: &mut Work,
 ) -> Val {
     let frozen = exact::freeze(graph, &[node], sub, dc, work);
-    let until = work.work.saturating_add(BUDGET);
+    let until = exact::used(work, dc).saturating_add(BUDGET);
     exact::refine(graph, node, sub, &frozen, dc, work, until)
 }
 
@@ -246,5 +246,9 @@ impl DcOracle for CaseDc<'_> {
             (Some(_), None) => Some(Vec::new()),
             (None, _) => self.base.depends(q),
         }
+    }
+
+    fn spent(&self) -> u64 {
+        self.base.spent() + self.analysis.as_ref().map_or(0, |a| a.spent())
     }
 }

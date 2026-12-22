@@ -17,6 +17,12 @@
 //!   is the judge's to render.
 //! - **Constraints**, in this order: the requirements (quantity order, then `RelId`), the
 //!   agreements, the relations that define nothing (`RelId` order), and the checks.
+//! - **Pins that share a current.** The ports of one module or board on one net (a buck's
+//!   `.vin.neg` and `.vout.neg`), and a physical pin with the pins of no row joined to it in
+//!   its part (an IC's GND pin, which its `.vin.neg` and `.sw.neg` are), carry one current
+//!   between them: each pin's own equation (Rail's `.neg.current == -.current`) is its share,
+//!   and one agreement holds the sum of the shares to the port's sum or the pin's DC current,
+//!   in place of an agreement of each share with the whole.
 //! - Two definitions whose values are both constant and share no value are an error now
 //!   (04 4.2.2); every other agreement is judged with the rest.
 //!
@@ -910,7 +916,12 @@ impl Builder<'_> {
                 guard,
             });
         }
-        // The agreements.
+        // The agreements. Pins that share one current (the ports of one owner on one net, a
+        // physical pin and the pins joined to it in its part) are held together: the sum of
+        // their equations is the current they share, not each alone.
+        let shared = self.shared_currents();
+        let in_shared: BTreeSet<usize> = shared.iter().flat_map(|(m, _)| m.clone()).collect();
+        let total_cand = |c: &Cand| matches!(c, Cand::PortSum(_) | Cand::Dc(DcQ::PinCurrent(_)));
         let mut equations: BTreeSet<RelId> = BTreeSet::new();
         for g in 0..self.causal.quantities.len() {
             let plan = &self.causal.quantities[g];
@@ -937,6 +948,12 @@ impl Builder<'_> {
                 .collect();
             let first = plan.cands[chosen].clone();
             for other in others {
+                if in_shared.contains(&g)
+                    && (total_cand(&first) || total_cand(&other))
+                    && (matches!(first, Cand::Equation(_)) || matches!(other, Cand::Equation(_)))
+                {
+                    continue;
+                }
                 let left = self.value(g);
                 let (right, _) = self.cand(&other);
                 let rel = match &other {
@@ -958,6 +975,41 @@ impl Builder<'_> {
                     guard: None,
                 });
             }
+        }
+        for (members, total) in shared {
+            let mut shares = Vec::new();
+            for &g in &members {
+                let eq = self.causal.quantities[g]
+                    .cands
+                    .iter()
+                    .find(|c| matches!(c, Cand::Equation(_)))
+                    .cloned();
+                // A pin with no equation of its own leaves the shares unknown: no agreement.
+                let Some(eq) = eq else {
+                    shares.clear();
+                    break;
+                };
+                shares.push(self.cand(&eq).0);
+            }
+            if shares.is_empty() {
+                continue;
+            }
+            let left = self.intern(Node::Agg {
+                kind: AggKind::Sum,
+                terms: shares,
+                tail: None,
+            });
+            let (right, _) = self.cand(&total);
+            out.push(Constraint {
+                origin: ConstraintOf::Agreement {
+                    quantity: QId::new(members[0]),
+                    rel: None,
+                },
+                op: RelOp::Equate,
+                left,
+                right,
+                guard: None,
+            });
         }
         // The relations that define nothing.
         for (i, r) in board.relations.iter().enumerate() {
@@ -996,6 +1048,63 @@ impl Builder<'_> {
                 right: yes,
                 guard,
             });
+        }
+        out
+    }
+
+    /// The quantities of pins that share one current, each set with what gives that current:
+    /// the ports of one module or board on one net (their sum, elaborate Q14), and a
+    /// physical pin with the pins of no row joined to it in its part (the DC analysis's
+    /// current of the physical pin). Only sets of two or more quantities.
+    fn shared_currents(&self) -> Vec<(Vec<usize>, Cand)> {
+        let board = self.board;
+        let mut out = Vec::new();
+        let mut ports: BTreeMap<
+            (InstId, netsmith_elaborate::model::NetId),
+            (BTreeSet<usize>, PinId),
+        > = BTreeMap::new();
+        for (i, pin) in board.pins.iter().enumerate() {
+            let p = PinId::new(i);
+            if !matches!(pin.source, PinSource::Port) {
+                continue;
+            }
+            let g = self.group_of_slot(pin.current);
+            if !self.causal.quantities[g].cands.contains(&Cand::PortSum(p)) {
+                continue;
+            }
+            let Some(owner) = self.owners.owner(board, pin.owner) else {
+                continue;
+            };
+            ports
+                .entry((owner, pin.net))
+                .or_insert_with(|| (BTreeSet::new(), p))
+                .0
+                .insert(g);
+        }
+        for (members, p) in ports.into_values() {
+            if members.len() > 1 {
+                out.push((members.into_iter().collect(), Cand::PortSum(p)));
+            }
+        }
+        for (phys, aliases) in causal::shared_physical(board) {
+            let total = Cand::Dc(DcQ::PinCurrent(phys));
+            let g = self.group_of_slot(board.pin(phys).current);
+            if !self.causal.quantities[g].cands.contains(&total) {
+                continue;
+            }
+            let mut members = BTreeSet::from([g]);
+            members.extend(
+                aliases
+                    .iter()
+                    .map(|&a| self.group_of_slot(board.pin(a).current)),
+            );
+            if members.len() > 1 {
+                let mut members: Vec<usize> = members.into_iter().collect();
+                // The physical pin's quantity first: the agreement is named after it.
+                members.retain(|&m| m != g);
+                members.insert(0, g);
+                out.push((members, total));
+            }
         }
         out
     }

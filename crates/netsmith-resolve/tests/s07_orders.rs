@@ -14,7 +14,8 @@ use crate::common::{mine, resolve_with};
 const S4_ROW: &str = r#"no order code of Ldo9 fits: ..."#;
 
 /// Page 07's `Ldo9` (invented, as the page says) and its `Probe`, with `extra` in the LDO's
-/// block.
+/// block, and its output joined to a rail of the board's own (`.out`, elaborate's finding):
+/// the rails' grounds share the LDO's GND pin and the board's ground net.
 fn probe(extra: &str) -> String {
     format!(
         r#"
@@ -60,6 +61,8 @@ board Probe {{
     .input ~ .u.vin
     .u.en ~ .u.vin.pos
     .u.sense ~ .u.vout.pos
+    .out: Rail {{ .pos.net &= "OUT" }}
+    .u.vout ~ .out
 }}
 "#
     )
@@ -84,10 +87,24 @@ fn no_order_code_fits_a_narrowing_no_row_meets() {
 
 #[test]
 fn a_package_narrowing_picks_its_order_code() {
-    let (_, done) = resolve_with(&probe(r#".package &= "SOT-23-5""#), "Probe");
+    // `.u.sense` is in the DFN package only: with it left open, the SOT-23-5 row is picked.
+    let src = probe(r#".package &= "SOT-23-5""#).replace("    .u.sense ~ .u.vout.pos\n", "");
+    let (_, done) = resolve_with(&src, "Probe");
     assert_eq!(mine(&done, &[NO_ORDER_CODE]), vec![]);
     let mpns: Vec<&str> = done.picks.iter().map(|p| p.mpn.as_str()).collect();
     assert_eq!(mpns, ["LDO9-33-SOT"]);
+    // Joined to the board's output rail, it leaves no row (07 4.1.3).
+    let (_, done) = resolve_with(&probe(r#".package &= "SOT-23-5""#), "Probe");
+    assert_eq!(
+        mine(&done, &[NO_ORDER_CODE]),
+        vec![(
+            "no order code of Ldo9 fits: the nearest, LDO9-33-DFN, fails because .u.package is \
+             \"DFN-8-EP\" in this row, and the board states \"SOT-23-5\"; LDO9-33-SOT fails \
+             because the board joins .u.sense, which only DFN-8-EP has"
+                .to_string(),
+            NO_ORDER_CODE
+        )]
+    );
 }
 
 #[test]

@@ -31,7 +31,8 @@ use crate::model::{
 use crate::num::ad;
 
 /// The budget of one value, in work units (`Work::work`): each node worked out over a box or
-/// at a point is one.
+/// at a point is one, and each point solve the DC analysis does for it its
+/// `WORK_PER_SOLVE` ([`DcOracle::spent`]).
 pub const BUDGET: u64 = 20_000;
 
 /// How close two ends must be to meet: relative to the larger, as the design's 1e-9. It only
@@ -85,7 +86,7 @@ pub fn exact_bounds(
     budget: u64,
 ) -> Bounds {
     let frozen = freeze(graph, &[node], sub, dc, work);
-    let until = work.work.saturating_add(budget);
+    let until = used(work, dc).saturating_add(budget);
     match refine(graph, node, sub, &frozen, dc, work, until) {
         Val::Num(b) => b,
         Val::Partial(p) => match *p {
@@ -119,6 +120,11 @@ pub(crate) fn freeze(
         ctx.over_box(n);
     }
     Frozen(std::mem::take(&mut ctx.frozen))
+}
+
+/// The work done so far towards a budget: the evaluator's and the DC oracle's point solves.
+pub(crate) fn used(work: &Work, dc: &dyn DcOracle) -> u64 {
+    work.work.saturating_add(dc.spent())
 }
 
 /// Whether `a` and `b` are the same to [`MEET`] (or the same infinity).
@@ -161,7 +167,7 @@ pub(crate) fn refine(
     let mut leaves = vec![root];
     loop {
         let hull = hull_of(&leaves);
-        if inner.is_some_and(|i| meets(hull, i)) || work.work >= until {
+        if inner.is_some_and(|i| meets(hull, i)) || used(work, dc) >= until {
             break;
         }
         // The box whose outer bound reaches furthest past what is reached.

@@ -11,6 +11,9 @@
 //!   one (each where its guard holds, not given elsewhere); a port's sum of the part pins on its net; and
 //!   the DC analysis (a physical pin's `.current` when an element names the pin, an element's
 //!   `current:` or `drop:`, a `voltage(a, b)` an alias names on a pair nothing holds).
+//! - **A physical pin that pins of no row are joined to** in its part (an IC's GND pin, the
+//!   `.neg` of two rails) takes the DC analysis's current first: it carries all of their
+//!   currents, and each one's equation is its share (`nodes.rs`).
 //! - **A quantity with none** is stated: its narrowings intersected and its default in force
 //!   are an atom, a narrowing whose ends read members is that range (04 4.1.4), and the arms
 //!   the solver decides choose among them (11 4.1.4). A narrowing or a default on a slot an
@@ -245,6 +248,18 @@ pub(crate) fn define(cx: &mut Cx<'_>, board: &Board, pins: &Pins, aliases: &Alia
         });
         if let Some(pin) = physical {
             plan.cands.push(Cand::Dc(DcQ::PinCurrent(pin)));
+        }
+    }
+
+    // A physical pin that pins of no row are joined to inside its part (a GND pin that two
+    // rails' `.neg` share) carries all of their currents: its `.current` is the DC
+    // analysis's, and each rail's equation is its share (`nodes.rs` holds their sum to it).
+    for p in shared_physical(board).into_keys() {
+        let plan = &mut plans[group_of_slot(board.pin(p).current)];
+        let dc = Cand::Dc(DcQ::PinCurrent(p));
+        if let Some(i) = plan.cands.iter().position(|c| *c == dc) {
+            let c = plan.cands.remove(i);
+            plan.cands.insert(0, c);
         }
     }
 
@@ -759,6 +774,22 @@ pub(crate) fn port_terms(
         })
         .map(|p| (p, board.pin(p).mult.within(&pin.mult)))
         .collect()
+}
+
+/// The physical pins that a pin of no row is joined to inside their part (07 4.1.4), each
+/// with those pins: a GND pin that the `.neg` of two rails share. `pub(crate)` for the nodes.
+pub(crate) fn shared_physical(board: &Board) -> BTreeMap<PinId, Vec<PinId>> {
+    let mut out: BTreeMap<PinId, Vec<PinId>> = BTreeMap::new();
+    for (i, pin) in board.pins.iter().enumerate() {
+        if matches!(pin.source, PinSource::Alias(_)) {
+            let p = PinId::new(i);
+            let phys = crate::dc::netlist::physical(board, p);
+            if phys != p && matches!(board.pin(phys).source, PinSource::Row { .. }) {
+                out.entry(phys).or_default().push(p);
+            }
+        }
+    }
+    out
 }
 
 /// Whether a port is a board's own: its sum is negated (12 2.2's sign).

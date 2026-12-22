@@ -29,7 +29,12 @@
 //!   right side where its left is not given, and `given` is `false`, either or `true`. A value
 //!   that waits for slots is `Val::NotEvaluated`, with every slot it waits for.
 //! - **`if` and `match`** take the arm their condition decides, and the hull of the arms it
-//!   leaves either (11 4.3.1): no splitting here (that is `eval/exact.rs`).
+//!   leaves either (11 4.3.1): no splitting here (that is `eval/exact.rs`). An `if` whose
+//!   condition is not given takes its `else` arm: a condition that is not given does not hold
+//!   (`board(Environment).life == Life::End` on a board with no environment; awaiting the
+//!   owner's review).
+//! - **A number read as a curve** (a row's `.bias_ratio` of `1` where others publish a
+//!   curve) is that number at every x.
 //! - **A divisor that holds zero** has no quotient: the value is every number, and the divisor
 //!   is noted with its range, for the message `the divisor 0A..1A includes zero` (01 4.5,
 //!   [`divisor_message`]).
@@ -531,13 +536,19 @@ impl<'a> Ctx<'a> {
                 let x = self.val(*x, pt);
                 lift2(c, x, |c, x| match (c, x) {
                     (Val::Curve(kind, points), Val::Num(x)) => curves::read(kind, &points, &x),
+                    // A number where a curve is read is the same at every x: a row that
+                    // publishes no curve (`.bias_ratio ?= 1`).
+                    (c @ Val::Num(_), Val::Num(_)) => c,
                     _ => mistyped(),
                 })
             }
             Node::If(c, a, b) => {
                 let c = self.val(*c, pt);
                 match c {
-                    Val::NotEvaluated(_) | Val::Absent => c,
+                    // A condition that is not given does not hold (`board(Environment).life
+                    // == Life::End` on a board with no environment): the `else` arm.
+                    Val::Absent => self.val(*b, pt),
+                    Val::NotEvaluated(_) => c,
                     Val::Partial(c) => {
                         let v = self.branch(truth_of(&c), *a, *b, pt);
                         partial(v)

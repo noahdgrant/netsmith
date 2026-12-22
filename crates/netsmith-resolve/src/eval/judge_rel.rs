@@ -30,7 +30,13 @@
 //!   end, a time a net may never reach) is not evaluated (09 4.1).
 //!
 //! The verdicts, worst first: fails, widened, not evaluated, holds. The work of one relation is
-//! held by [`BUDGET`] work units.
+//! held by [`BUDGET`] work units, the DC analysis's point solves it asks for included.
+//!
+//! - **Decided first, closed after.** For a verdict alone (the search's), each side is first
+//!   bounded over the whole box with no split; when that holds or fails, it is the verdict,
+//!   since closing the bounds only narrows the outer one and grows the inner. Only a relation
+//!   left widened is closed under the budget. A message (`report`) closes both sides first,
+//!   so the ranges it prints are as exact as the budget lets.
 //!
 //! Messages of this file that await the owner's review (no rules-table row):
 //! - the widening clause, `; the range was widened by 12mW (it reaches at least 108mW)`, and
@@ -68,7 +74,7 @@ pub(crate) fn judge(
     sub: &AtomBox,
     dc: &mut dyn DcOracle,
 ) -> Verdict {
-    judge_core(graph, constraint, sub, dc, &mut cx.work, BUDGET).verdict
+    judge_core(graph, constraint, sub, dc, &mut cx.work, BUDGET, true).verdict
 }
 
 /// Whether a check's condition `cond` is true over `sub` (09 4.1): shared by the search,
@@ -117,7 +123,7 @@ pub fn relation_verdict(
     work: &mut Work,
     budget: u64,
 ) -> Verdict {
-    judge_core(graph, constraint, sub, dc, work, budget).verdict
+    judge_core(graph, constraint, sub, dc, work, budget, true).verdict
 }
 
 /// [`check_truth`] with its work counted in `work` and its own budget: for this crate's tests.
@@ -129,7 +135,7 @@ pub fn truth_verdict(
     work: &mut Work,
     budget: u64,
 ) -> Verdict {
-    let until = work.work.saturating_add(budget);
+    let until = exact::used(work, dc).saturating_add(budget);
     let frozen = exact::freeze(graph, &[cond], sub, dc, work);
     by_states(
         graph,
@@ -170,7 +176,8 @@ pub fn report_with(
     work: &mut Work,
     budget: u64,
 ) -> (Verdict, Option<Diagnostic>) {
-    let j = judge_core(graph, constraint, sub, dc, work, budget);
+    // A message prints the bounds: they are closed as far as the budget lets.
+    let j = judge_core(graph, constraint, sub, dc, work, budget, false);
     let message = match j.verdict {
         Verdict::Fails | Verdict::Widened(_) => {
             message(program, sources, board, graph, constraint, &j)
@@ -242,8 +249,9 @@ fn judge_core(
     dc: &mut dyn DcOracle,
     work: &mut Work,
     budget: u64,
+    early: bool,
 ) -> Judgement {
-    let until = work.work.saturating_add(budget);
+    let until = exact::used(work, dc).saturating_add(budget);
     let mut reads = vec![c.left, c.right];
     reads.extend(c.guard);
     let frozen = exact::freeze(graph, &reads, sub, dc, work);
@@ -279,7 +287,9 @@ fn judge_core(
                     );
                     tri_judgement(t, widened)
                 }
-                _ => sides(graph, c.op, c.left, c.right, sub, &frozen, dc, work, until),
+                _ => sides(
+                    graph, c.op, c.left, c.right, sub, &frozen, dc, work, until, early,
+                ),
             },
         );
         let failed = j.verdict == Verdict::Fails;
@@ -305,7 +315,7 @@ fn by_states(
     let mut stack = vec![sub.clone()];
     let mut out = Judgement::of(Verdict::Holds);
     while let Some(b) = stack.pop() {
-        let discrete = if work.work < until {
+        let discrete = if exact::used(work, dc) < until {
             discrete_reads(graph, nodes, &b, dc, work)
         } else {
             Vec::new()
@@ -369,7 +379,7 @@ fn decide(
             }
             _ => {}
         }
-        if work.work >= until {
+        if exact::used(work, dc) >= until {
             out.push(b);
             continue;
         }
@@ -432,10 +442,38 @@ fn sides(
     dc: &mut dyn DcOracle,
     work: &mut Work,
     until: u64,
+    early: bool,
 ) -> Judgement {
+    // Each side over the whole box first, with no split: when that decides the relation,
+    // closing the bounds further cannot change it (the outer bound only narrows and the
+    // inner only grows), so the verdict is the same at a fraction of the work. Only a
+    // relation left widened is closed further.
+    if early {
+        let l = refine(graph, left, sub, frozen, dc, work, 0);
+        let r = refine(graph, right, sub, frozen, dc, work, 0);
+        let j = judged_sides(graph, op, left, right, &l, &r);
+        if matches!(
+            j.verdict,
+            Verdict::Holds | Verdict::Fails | Verdict::NotEvaluated(_)
+        ) {
+            return j;
+        }
+    }
     let l = refine(graph, left, sub, frozen, dc, work, until);
     let r = refine(graph, right, sub, frozen, dc, work, until);
-    match (&l, &r) {
+    judged_sides(graph, op, left, right, &l, &r)
+}
+
+/// The judgement of `left op right` from each side's value.
+fn judged_sides(
+    graph: &Graph,
+    op: RelOp,
+    left: NodeId,
+    right: NodeId,
+    l: &Val,
+    r: &Val,
+) -> Judgement {
+    match (l, r) {
         (Val::NotEvaluated(a), Val::NotEvaluated(b)) => {
             return Judgement::of(Verdict::NotEvaluated(union(a, b)));
         }
@@ -446,9 +484,9 @@ fn sides(
         (Val::Absent, _) | (_, Val::Absent) => return Judgement::of(Verdict::Holds),
         _ => {}
     }
-    match (number(&l), number(&r)) {
+    match (number(l), number(r)) {
         (Some(a), Some(b)) => numbers(op, false, a, b, circles(graph, &[left, right])),
-        (None, None) => Judgement::of(values(op, &l, &r)),
+        (None, None) => Judgement::of(values(op, l, r)),
         _ => Judgement::of(Verdict::NotEvaluated(Vec::new())),
     }
 }

@@ -6,14 +6,27 @@
 //! Messages of this file that await the owner's review: ``nothing limits the pick of `.a`:
 //! it took ZA-1; any row would do`` (`04-unlimited`), and the others of `search/dfs.rs`.
 //!
+//! P8b: the rails of a buck share their ground, and each rail's `.neg.current` is its share
+//! of the pin or port they share (`graph/nodes.rs`), so the buck boards resolve; the buck
+//! holds 3.3V +/- 3% with 68k and 22k and the fewest output capacitors; and its resolve is
+//! counted in operating points. Awaiting the owner's review: an `if` whose condition is not
+//! given takes its `else` arm (a board with no environment judges a capacitor as new), and
+//! the agreement of shares that do not sum to the shared current keeps the `04-agree`
+//! wording, named after the first pin.
+//!
 //! The parts `Za`, `Zb` and `Zc` are invented for these tests, and say so in their rows.
 
 use netsmith_core::job::{self, Cancel, Cancelled};
-use netsmith_resolve::internals::{SEARCH_BUDGET, STOPPED, UNLIMITED};
-use netsmith_resolve::messages::{NO_ORDER_CODE, NO_ROW};
+use netsmith_elaborate::model::{CountId, SlotId};
+use netsmith_resolve::internals::dc::WORK_PER_SOLVE;
+use netsmith_resolve::internals::{SEARCH_BUDGET, STOPPED, UNEVALUATED, UNLIMITED};
+use netsmith_resolve::messages::{NO_ORDER_CODE, NO_ROW, slot_path};
+use netsmith_resolve::model::Iv;
 use netsmith_resolve::{Preferences, Project, Resolved, WarningLevel, resolve};
 
-use crate::common::{BOARDS, def, mine, project, resolve_board, resolve_with, with};
+use crate::common::{
+    BOARDS, def, fixtures, mine, project, resolve_board, resolve_with, with, with_resolved,
+};
 
 /// Three invented parts, each a value `.x` in three rows.
 const PARTS: &str = r#"
@@ -218,36 +231,131 @@ fn the_logger_fails_in_its_backup_case_once_it_is_picked() {
     );
 }
 
-/// Resolves the fixture board `name` of `module` and asserts this package's rules are quiet.
-fn quiet(module: &str, name: &str) {
-    let (_, done) = resolve_board(module, name);
-    let found = mine(&done, &[NO_ORDER_CODE, NO_ROW, UNLIMITED]);
-    assert!(found.is_empty(), "{module}::{name}: {found:#?}");
+#[test]
+fn its_rules_are_quiet_on_the_fixtures() {
+    for &(module, name) in BOARDS {
+        let found = with_resolved(module, name, |done| {
+            mine(done, &[NO_ORDER_CODE, NO_ROW, UNLIMITED])
+        });
+        assert!(found.is_empty(), "{module}::{name}: {found:#?}");
+    }
+}
+
+/// The bounds of the slot at `path` (`.reg.vout.voltage`) in a resolve of the fixtures.
+fn value(done: &Resolved, path: &str) -> Iv {
+    let program = &fixtures().program;
+    let board = &done.elaborated.board;
+    let slot = (0..board.slots.len())
+        .map(SlotId::new)
+        .find(|&s| slot_path(program, board, s) == path)
+        .unwrap_or_else(|| panic!("no slot {path}"));
+    done.values[slot.index()].outer
+}
+
+/// The row picked for the instance at `path` (`reg.divider.rtop`).
+fn pick<'a>(done: &'a Resolved, path: &str) -> &'a str {
+    let board = &done.elaborated.board;
+    let inst = board.inst_at(path).unwrap_or_else(|| panic!("no instance {path}"));
+    let order = board
+        .orders
+        .iter()
+        .position(|o| o.insts.contains(&inst))
+        .unwrap_or_else(|| panic!("{path} has no order"));
+    let p = done.picks.iter().find(|p| p.order.index() == order);
+    p.unwrap_or_else(|| panic!("{path} is not picked")).mpn.as_str()
+}
+
+/// The count picked for the group `member` of the instance at `owner` (no leading dot).
+fn count(done: &Resolved, owner: &str, member: &str) -> u32 {
+    let program = &fixtures().program;
+    let board = &done.elaborated.board;
+    let owner = board.inst_at(owner).expect("the group's owner");
+    let (i, _) = board
+        .counts
+        .iter()
+        .enumerate()
+        .find(|(_, c)| {
+            c.owner == owner && program.member(board.inst(owner).def, c.member).name == member
+        })
+        .unwrap_or_else(|| panic!("no group {member}"));
+    done.counts[&CountId::new(i)]
 }
 
 #[test]
-fn its_rules_are_quiet_on_the_fixtures() {
-    // The heavier boards have tests of their own, below. The buck boards (BuckSupply,
-    // BuckOpen, BuckLoad, BuckTps) wait on the DC model: a rail's ground current and its port
-    // sum have opposite signs, so every divider is refused (P8's report).
-    for (module, name) in BOARDS {
-        if module.contains("buck") || module.ends_with("sensor_node") || *name == "Pair" {
-            continue;
-        }
-        quiet(module, name);
+fn the_buck_holds_its_output_with_a_divider_pair_and_the_fewest_output_caps() {
+    with_resolved("src::boards::buck", "BuckSupply", |done| {
+        assert_eq!(mine(done, &[NO_ORDER_CODE, NO_ROW, STOPPED]), vec![]);
+        // 0.8V * (1 + 68k/22k), both 1 %: inside 3.3V +/- 3%.
+        assert_eq!(pick(done, "reg.divider.rtop"), "0603WAF6802T5E");
+        assert_eq!(pick(done, "reg.divider.rbottom"), "0402WGF2202TCE");
+        let vout = value(done, ".reg.vout.voltage");
+        assert!(3.3 * 0.97 <= vout.lo && vout.hi <= 3.3 * 1.03, "{vout:?}");
+        // The first output capacitor in file order that is rated for the rail: 47uF, of
+        // which one keeps 16.4uF..26.2uF at 3.3V, under the IC's 22uF at its low end, and
+        // two do not.
+        assert_eq!(pick(done, "reg.output_cap[0]"), "CL21A476MQYNNNE");
+        let one = value(done, ".reg.output_cap[0].effective_capacitance");
+        assert!(one.lo < 22e-6 && 2.0 * one.lo >= 22e-6, "{one:?}");
+        assert_eq!(count(done, "reg", "output_cap"), 2);
+    });
+}
+
+#[test]
+fn a_buck_is_resolved_with_a_bounded_count_of_operating_points() {
+    // Counted, never timed. Each value and relation that reads DC spends its budget in work
+    // units, the operating points it asks the DC analysis for included (16 units each), and
+    // a relation its first bounds decide is not closed further: the buck takes about 30,000
+    // point solves. Judging through DC to the end of every budget, as before, took more than
+    // 2 million and stopped the search; a value whose budget leaves out the DC work it asks
+    // for comes back the same way.
+    let work = with_resolved("src::boards::buck", "BuckSupply", |done| done.work);
+    assert!(work.dc_solves > 0, "{work:?}");
+    assert!(work.dc_solves <= 50_000, "{work:?}");
+    assert!(work.dc_solves * WORK_PER_SOLVE <= work.work, "{work:?}");
+}
+
+#[test]
+fn every_buck_board_resolves_its_picks() {
+    // The rails of a buck share their ground: the IC's GND pin carries its input's return and
+    // its switch node's, and the module's and the board's ground ports carry both rails'. Each
+    // rail's `.neg.current == -.current` is its share, and the shares sum to what the pin or
+    // the port carries, so no row is refused for the sign of a ground current.
+    for (module, name) in [
+        ("src::boards::buck", "BuckSupply"),
+        ("src::boards::buck_open", "BuckOpen"),
+        ("fx::boards::buck_load", "BuckLoad"),
+        ("fx::boards::buck_tps", "BuckTps"),
+    ] {
+        let (found, picked, orders) = with_resolved(module, name, |done| {
+            let found = mine(done, &[NO_ORDER_CODE, NO_ROW, STOPPED, "04-agree"]);
+            (found, done.picks.len(), done.elaborated.board.orders.len())
+        });
+        assert!(found.is_empty(), "{module}::{name}: {found:#?}");
+        assert_eq!(picked, orders, "{module}::{name}");
     }
 }
 
 #[test]
-fn its_rules_are_quiet_on_the_sensor_node() {
-    quiet("src::boards::sensor_node", "SensorNode");
-}
+fn a_bank_with_no_environment_is_picked_by_its_bias_curves() {
+    // No environment: `board(Environment).life` is not given, so `.effective_capacitance`'s
+    // `if ... == Life::End` takes its `else`, and a row with no curve (`.bias_ratio` 1) reads
+    // as 1 at every bias. The 18pF row is refused, and two 47uF hold 22uF at 3.3V.
+    let src = r#"
+import proof::sources::Rail
+import proof::passive::Capacitor
 
-#[test]
-fn its_rules_are_quiet_on_the_pair() {
-    quiet("src::boards::pair", "Pair");
+board T {
+    .s: Rail { .voltage &= 3.3V +/- 3% }
+    .c: 1..8 x Capacitor
+    .s.pos ~> .c ~> .s.neg
+    sum(c in .c: c.effective_capacitance) >= 22uF
 }
-
+"#;
+    let (_, done) = resolve_with(src, "T");
+    assert_eq!(mine(&done, &[NO_ORDER_CODE, NO_ROW, UNEVALUATED]), vec![]);
+    assert_eq!(mpns(&done), ["CL21A476MQYNNNE"]);
+    assert_eq!(done.counts.values().copied().collect::<Vec<_>>(), [2]);
+}
 
 #[test]
 fn a_search_with_no_end_in_sight_stops_at_its_budget() {

@@ -9,7 +9,7 @@ use netsmith_elaborate::model::CaseId;
 use netsmith_resolve::internals::dc::{BUDGET, COLLAPSE, Ranges, case_point};
 use netsmith_resolve::model::{DcOracle, DcQ, DcResult};
 
-use crate::common::{BOARDS, mine, resolve_board};
+use crate::common::{BOARDS, mine, with_resolved};
 use crate::d07_ranges::{Fx, assert_exact};
 
 fn case(fx: &Fx, name: &str) -> (DcResult, Vec<netsmith_semantics::Diagnostic>, netsmith_resolve::Work) {
@@ -115,12 +115,13 @@ fn in_backup_the_cell_feeds_the_rail_and_the_body_diode_feeds_the_monitor() {
 #[test]
 fn its_rules_are_quiet_on_the_fixtures() {
     for &(module, name) in BOARDS {
-        let (_, done) = resolve_board(module, name);
-        let found = mine(&done, &[BUDGET, COLLAPSE]);
+        let (found, solved, cases) = with_resolved(module, name, |done| {
+            let found = mine(done, &[BUDGET, COLLAPSE]);
+            (found, done.cases.len(), done.elaborated.board.cases.len())
+        });
         assert!(found.is_empty(), "{module}::{name}: {found:?}");
         // Every case of the board is solved.
-        let cases = done.elaborated.board.cases.len();
-        assert_eq!(done.cases.len(), cases, "{module}::{name}");
+        assert_eq!(solved, cases, "{module}::{name}");
     }
 }
 
