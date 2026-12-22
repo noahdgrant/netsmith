@@ -8,7 +8,7 @@ A **catalog** is the list of real parts that one part definition can be: every r
 
 A part's own few order codes are written in the part (page 07). A catalog is for a **family** too large to write there: hundreds of resistors, capacitors, LEDs, inductors. Its rows are in a CSV file, because they are data that tools read, write and refresh.
 
-A **supplier's offer** is what a supplier sells a part as: its number at that supplier, how the supplier sorts it, and where that was read. Offers are files of the project, not part of the language. This page says only how a pick reads them.
+A **supplier's offer** is what a supplier sells a part as: its number at that supplier and how the supplier sorts it. It is written in the part's own row, after `source`, so a part's facts and its supplier codes are in one place. The language does not read it; the order tools and the ranking of 4.4 do.
 
 ## 2. Syntax
 
@@ -33,12 +33,12 @@ part Resistor {
 ### The file
 
 ```csv
-mpn,manufacturer,resistance,max_power,package,temperature_coefficient,source
-0402WGF1001TCE,UNI-ROYAL,1kohm +/- 1%,62.5mW,0402,100ppm,"UNI-ROYAL 0402WGF datasheet rev. 2021, p.2"
-0402WGF1002TCE,UNI-ROYAL,10kohm +/- 1%,62.5mW,0402,,"UNI-ROYAL 0402WGF datasheet rev. 2021, p.2"
+mpn,manufacturer,resistance,max_power,package,temperature_coefficient,source,lcsc,lcsc_class
+0402WGF1001TCE,UNI-ROYAL,1kohm +/- 1%,62.5mW,0402,100ppm,"UNI-ROYAL 0402WGF datasheet rev. 2021, p.2",C11702,basic
+0402WGF1002TCE,UNI-ROYAL,10kohm +/- 1%,62.5mW,0402,,"UNI-ROYAL 0402WGF datasheet rev. 2021, p.2",C25744,basic
 ```
 
-- **The first line names the columns:** the members of the header without their dot, and `source`.
+- **The first line names the columns:** the members of the header without their dot, `source`, and then the supplier columns the file uses (4.5).
 - **A cell is a value as page 01 writes it,** with its unit (`10kohm +/- 1%`, `1.8V..5.5V`), an enum variant's name (`X7R`), `true` or `false`, or text with no quotes (`0402`).
 - **A cell may hold a curve,** a value that depends on another (a capacitor's capacitance over its bias), in the form page 11 gives.
 
@@ -89,8 +89,10 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 
 ### 4.5 Offers
 
-1. **An offer is a row of the project's `offers/<supplier>.csv`:** the part's manufacturer and `.mpn`, the supplier's number for it, the supplier's class (`Basic`, `Extended`), and the source and day it was read.
-2. **A catalog row and an order code carry no supplier's number.** The bill of materials, the order and the preference above read the number from the offers.
+1. **A row's offers are its supplier columns,** after `source`: the supplier's number (`lcsc`, `digikey`, `mouser`) and, for a supplier that sorts its parts, its class (`lcsc_class`: `basic`, `preferred`, `extended`). The suppliers are the tool's, as the built-in members are (page 12). An empty cell is a supplier that does not sell the part.
+2. **An order table in a part (page 07) writes them after its source:** `source "..." lcsc "C25804" basic`.
+3. **Price and stock are in no file of the source.** They change daily; the order tools read them from the supplier when they rank or order.
+4. **There is no offers file.** A part's facts and its supplier codes are one row, in one place.
 
 ### Errors
 
@@ -108,7 +110,7 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 ## 5. What is not here
 
 - **How the solver searches** (its order of work, its backtracking, its limits). The spec says what a pick is, not how it is found.
-- **The pick lock, the offers files, the supply channels and the manifest.** These are project files, with page 13.
+- **The pick lock, the supply channels and the manifest.** These are project files, with page 13.
 - **Curves** (a capacitance over bias, a rating over temperature). These are on page 11.
 
 ## 6. Changes from today's language
@@ -121,6 +123,7 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 | The order of the file decides the pick, then preferred parts and channels decide the row a generic value resolves to | The project's preference decides, and the file's order last | The pick and the bill of materials agree |
 | Generic parts: an E-series value with no part number, found a real row at the bill of materials, or "unresolved" | Every pick is a real row | A pick that cannot be ordered is not a pick |
 | `derate capacitance by bias: 0:1 5:0.5` in a cell | A curve (page 11) | One form for a value over another |
+| A catalog file for the part, and an offers file per supplier keyed by `.mpn` | One row with the supplier columns after `source` | One file per family, one place per part (page 13) |
 
 ## 7. The owner's choices
 
@@ -129,3 +132,4 @@ Decided on 2026-12-21:
 1. **What can be ordered is one statement,** `order (...)`, with its rows inline (page 07) or `from "name"`, a catalog file.
 2. **Among the rows that work, the solver takes the project's preference:** its preferred parts, then its supply channels' rules, then the file's order.
 3. **Every pick is a real, orderable row.** Values with no part number (today's generic parts, the series setting, the resolution at the bill of materials) are cut.
+4. **A row holds its supplier codes, and there is no offers file** (decided with page 13): one CSV per family, in std and in a project.

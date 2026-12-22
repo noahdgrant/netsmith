@@ -40,15 +40,15 @@ A project:
 ```text
 blink/
   netsmith.toml          the manifest
-  kicad.toml             the project's own symbols and footprints
   src/
     main.nsm             module src::main: the board
     main.lock.toml       written by the tool: the picks and the pin assignment
     power.nsm            module src::power
   catalogs/
-    resistor.csv         rows added to std's resistor catalog (page 08)
-  offers/
-    lcsc.csv             what a supplier sells the parts as (page 08)
+    resistor.csv         only if std lacks a row: rows added to std's resistor catalog,
+                         with their supplier codes (page 08)
+  footprints/
+    ODD-PKG.kicad_mod    only for a package netsmith cannot generate
 ```
 
 ```nsm
@@ -113,17 +113,20 @@ board Blink {
 
 | File | Written by | Read by the language | What it is |
 |---|---|---|---|
-| `netsmith.toml` | people | yes | The manifest: the top-level files, the dependencies, the folders of catalogs and offers, the project's preference (page 08), `warnings` (page 09) |
+| `netsmith.toml` | people | yes | The manifest: the top-level files, the dependencies, the folder of catalogs, the project's preference (page 08), `warnings` (page 09) |
 | `src/**/*.nsm` | people | yes | The source |
-| `catalogs/*.csv` | people and `netsmith catalog add` | yes | Rows added to a catalog of that name (page 08) |
-| `offers/*.csv` | people and the tool | yes | What a supplier sells each part as (page 08) |
+| `catalogs/<family>.csv` | people and `netsmith catalog add` | yes | Rows added to the family of that name, with their supplier codes (page 08). At most one file per family |
+| `footprints/<package>.kicad_mod` | people | no | The footprint of a package netsmith cannot generate |
 | `<stem>.lock.toml` | the tool, committed | yes | Beside each source: the picks (page 08) and the pin assignment (page 07b), kept from build to build |
-| `kicad.toml` | people | no | Which symbol and footprint draw the project's own parts |
 | `<stem>.physical.nsm` and the layout files | people and the tool | no | Placement, outline, copper: the layout spec |
 | `<stem>.design.json` | the tool, committed | no | What the design stage hands the placer, kept to review changes |
 
-1. **The manifest gives no defaults to the design.** Today's `environment` and `assembly` keys are cut: a board declares its environment, and a part's assembly is `?=` (page 12). A design reads the same with any manifest.
-2. **The lock records; it does not decide.** A build keeps a pick or a pin while it still works. A pick that no longer works is picked again, and the build says so; `--locked` makes that an error.
+1. **A part is drawn and placed from its own members,** with no mapping file:
+   - **its symbol from `.kind` and its pin table** (page 12): the glyph of a resistor or a diode, or a box with an IC's pins;
+   - **its footprint from `.package`:** a standard package name (`0603`, `SOT-23-5`, `QFN-32-EP-5x5`) is generated, and any other name is the file `footprints/<package>.kicad_mod`, whose pads are named as the pin table's pads. A package that is neither is an error.
+   KiCad's names appear only in the exporter.
+2. **The manifest gives no defaults to the design.** Today's `environment` and `assembly` keys are cut: a board declares its environment, and a part's assembly is `?=` (page 12). A design reads the same with any manifest.
+3. **The lock records; it does not decide.** A build keeps a pick or a pin while it still works. A pick that no longer works is picked again, and the build says so; `--locked` makes that an error.
 
 ### Errors
 
@@ -135,11 +138,13 @@ board Blink {
 | A path where a type goes | `.r: std::parts::passive::Resistor` | `` import Resistor, then write `.r: Resistor` `` |
 | A name not in scope | `.r: Resistor` with no import | `` `Resistor` is not imported; it is in `std::parts::passive` `` |
 | A doc comment that documents nothing | `///` before a blank line | `a doc comment goes on the line before what it documents` |
+| A package with no footprint | `.package &= "ODD-PKG"` and no file | `` netsmith cannot generate "ODD-PKG"; add footprints/ODD-PKG.kicad_mod `` |
+| Two files for one family | `catalogs/resistor.csv` and `more/resistor.csv` | `` the resistor family has two project files; keep one `` |
 | A cut manifest key | `environment = "std::env::Environment"` | `` netsmith.toml: `environment` is gone; declare the environment in the board (.env: Environment) `` |
 
 ## 5. What is not here
 
-- **The formats of the lock, the physical file, the layout files and `kicad.toml`.** The lock's format is the tool's; the others come with the layout spec.
+- **The formats of the lock, the physical file and the layout files,** and the package names netsmith generates. The lock's format is the tool's; the others come with the layout spec.
 - **The manifest's keys for the placer, the router and the fab package.** These are settings of the tools, not of the language.
 - **Power-up sequences, reverse-current scenarios and named corners.** They need a page of their own (page 11, section 5).
 
@@ -151,6 +156,8 @@ board Blink {
 | The pin file, beside the lock | One lock per source, with picks and pins | One file the tool keeps |
 | `environment` and `assembly` in the manifest | Cut | `?=` is the only default (page 04), and a design does not change with its manifest |
 | `guidelines` and `--strict` | `warnings` (page 09) | |
+| `offers/<supplier>.csv`, keyed by `.mpn` | Supplier columns in the part's row (page 08) | One place per part |
+| `kicad.toml`: a (kind, package) pair to a symbol, a footprint and pin names; std's is 881 lines | Cut: the symbol from `.kind` and the pin table, the footprint from `.package` | netsmith draws every symbol and generates every footprint already (ADR 0097) |
 | `import` of one name or a list | The same | |
 | Modules `src::...` and `std::...`, and dependencies by name | The same | |
 
@@ -162,3 +169,5 @@ Decided on 2026-12-21.
 2. **There is no prelude.** Only the built-ins are known without an import.
 3. **The tool keeps one lock per source,** with the picks and the pin assignment. Page 07b takes this.
 4. **Every definition is public.**
+5. **One CSV per family, with the supplier codes in each row.** The offers files are cut (page 08).
+6. **`kicad.toml` is cut.** A part's symbol comes from `.kind` and its pin table, and its footprint from `.package`, generated or from `footprints/<package>.kicad_mod`.

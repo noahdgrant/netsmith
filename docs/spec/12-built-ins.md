@@ -127,7 +127,7 @@ interface Rail {
 
 ## 5. What is not here
 
-- **Which symbol and footprint draw a part.** That is `kicad.toml`, a file beside the source, with the other files on page 13.
+- **Which symbol and footprint draw a part.** There is no mapping: the symbol comes from `.kind` and the pin table, and the footprint from `.package` (page 13).
 - **The members of `Process`, and the physical file** (placement and silk). These come with the layout spec, after the language.
 - **The linter's `// lint: off rule`.** It is a comment for the linter, not part of the language, and stays as it is.
 

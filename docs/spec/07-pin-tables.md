@@ -153,7 +153,7 @@ board Probe {
 5. **A feature that only some order codes have is a column,** usually a `Bool` (`.gnss`), so a board asks for it like any value.
 6. **Another manufacturer's part for the same footprint is another row,** with its own `.manufacturer` and `.mpn`.
 7. **A part has an `order` table or is picked from a family catalog (page 08), never both.**
-8. **What a supplier sells and at what price** (the LCSC number, the stock) is not in the part. It is in the project's offers (page 08), keyed by `.mpn`.
+8. **A row may end with its supplier codes,** after its source: `source "..." lcsc "C25804" basic` (page 08). Price and stock are in no file.
 
 ### Errors
 
