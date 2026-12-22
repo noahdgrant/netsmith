@@ -1,0 +1,59 @@
+# The checker's open questions, for the owner
+
+The checker (`crates/netsmith-semantics`, design in `checker-design.md`) was built package by package. Where the spec was silent, each package took the recommended answer of the design's section 6, or a reading of its own. This page lists those answers so they can be confirmed or changed. Each is one change in the checker if you choose otherwise.
+
+## The design's 23 questions
+
+Each was answered as `checker-design.md` section 6 recommends. These are the ones that shape the language most:
+
+1. **Dotted paths in a declaration's block** (Q1): `.x` means the new member, and the outer one is written bare (`supply.voltage`). Page 02's `.bulk` example was changed to match.
+2. **A `K` literal is a difference** (Q5): `Temperature` is written in `degC`. `.temp_max &= 10K` is refused, and so is a `Number` tolerance on a temperature.
+3. **An index on the left of a relation is refused** (Q9), which means a group offer's lines (`.u.serial[0].tx.pin &= ...`) cannot be narrowed at all.
+4. **Generics get the part built-ins and `Part`'s members** (Q13). A generic may narrow one of them only when every provider is a part.
+5. **Conditions on joins and declarations** (Q18) may not read a DC operand, an order or catalog column, a pin's `.current`, the left of an `==`, anything through a generic-typed member, or `voltage`/`up_at`/`time_at`/`connected`.
+6. **Inline chain groups** (Q19): named after their type and the paths of both ends, `.v.pos ~> 2 x Capacitor ~> .v.neg` declares `.capacitor_v_pos_v_neg`. The full paths keep two rails' decouplings apart.
+7. **Messages the spec doesn't give** (Q22): written in the spec's style. Each test file's header lists its own, awaiting review.
+
+## Readings the packages chose
+
+### Values and types
+
+- **The spec contradicts itself in two places.** The checker follows page 03 in both:
+  - **`AssemblyMode`'s order:** page 03's message lists `Fab, Hand, None, Consigned`, while page 12 declares `Fab, Consigned, Hand, None`. The checker lists the variants in the order they are declared.
+  - **Backticks:** page 12's "wrong kind of value" message has no backticks around `PartKind::Capacitor`, while page 03's has them.
+- **Two wordings for one error:** page 01 says `cannot add V and A`, page 10 says `a Capacitance and a Voltage cannot be added`. Constants use page 01's, and anything that reads a member uses page 10's. Choose one.
+- **`a else b` of two types** is refused, except when one side is Text; then the result is Text (env.nsm's `{.qualification else "not stated"}`).
+- **A prefix in a type's unit expression** (`mV/s`) is refused.
+
+### Optional values
+
+- **What counts as handling an optional member:**
+  - the `else` arm of `if not given(.x)`;
+  - `if given(.x) then .x else ...`;
+  - an aggregate filtered by `given(...)`.
+- **`given(.reg.en)` in a join's condition** reads `.reg.en`. So when `.reg.en` is reached through a generic member, the condition is refused.
+
+### Sets and questions
+
+- **Sets:**
+  - **`Part`:** sets do not count `Part` as a generic the elements share; otherwise page 10's own `{.r1, .c1}` example would pass.
+  - **Offers:** a set of offers of different interfaces (page 07b's `{.uart0, .twim0}`) is accepted.
+- **`chain_start` in a generic** is reported at each provider part that has no DC statement.
+
+### Catalogs
+
+- **An empty catalog cell for a member with a default** is an error. Page 08 4.1.4 allows an empty cell only for an `optional` member, but page 11 and `passive.nsm` say `.bias_ratio ?= 1` is "for rows that publish none". Should a default fill an empty cell?
+
+### Systems, cycles and boards
+
+- **Two environments on one board** is not checked. It needs `Environment` as a language item, beside `Part` and `Mating`.
+- **A cycle through a generic** is refused (`M contains itself (M > G > M)`), counting a generic as containing each of its providers.
+- **A pin of the board itself** is not a port for a system (06 4.6.4 says interfaces only).
+
+### Cases
+
+- **A case under an `if` or `match` in a board** is refused (`14-case-in-branch`).
+
+### Pin functions
+
+- **Interface lines** are the interface's pins, recursively, leaving out optional pins.
