@@ -104,6 +104,7 @@ A check has one of three outcomes, decided in the worst case:
 2. **`{self}` prints the instance's path from its board:** `Alarm.bz`.
 3. **A failed check prints its message, then the values of the members `COND` reads,** so the numbers are there even if the message leaves them out.
 4. **`{` and `}` are written `{{` and `}}`** when they are meant as characters.
+5. **Inside `{ }` is an expression,** text literals included: `"{.qualification else "not stated"}"`. The message ends only at a quote outside the braces.
 
 ### 4.6 Accepting a finding
 

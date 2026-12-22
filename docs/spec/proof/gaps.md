@@ -40,17 +40,21 @@ Each gap says where it showed up, what the spec says or leaves out, and the reco
 
 **7. A default that reads a picked value.** `passive.nsm`. `.temp_min ?= .dielectric.temp_min` reads the dielectric of the picked row, so the default is known only with the pick. Page 04 4.1.4 lets a narrowing wait for the members it reads, but says nothing of a default.
 *Recommended:* say on page 04 that a default may read members and waits for them, as a narrowing does. It is how a row with no temperature range falls back to its class's range.
+*Decided:* a default may read members and waits for them (page 04).
 
 **9. One pin known by two paths, and joins in a generic.** `regulator.nsm`. A buck IC's switch-node return and its input ground are one `GND` pin (`.sw.neg` and `.vin.neg`). Today `BuckIc` joins them, but page 06 4.3.1 lets a generic hold no joins. The proof uses `check connected(...)`, which says it must be so without making it so.
 *Recommended:* a generic and an interface may join their own members' pins (`.sw.neg ~ .vin.neg`). That says the two are one net in every provider, and a provider's pin table then gives the pin once.
+*Decided:* a generic or an interface may join its own members' pins (page 06). `BuckIc` joins `.sw.neg ~ .vin.neg`.
 
 **10. A pin that a provider may not have.** `regulator.nsm`. A buck IC may have an enable pin or not. Today's `Swd` has `.swo: Pin optional`. Page 04 says `optional` is for values only.
 *Recommended:* allow `optional` on a pin of a generic or interface. A provider or end may lack it, and a rule reads or joins it inside `if given(.en) { ... }`. The DC statement's `enable:` operand then takes an optional pin.
+*Decided:* `optional` on a pin of a generic or an interface (pages 04 and 06). `BuckIc` has `.en: Pin input optional`.
 
 ## Text
 
 **14. Quotes inside a message's braces.** `env.nsm`. `"{.qualification else "not stated"}"` puts text inside an interpolation. Page 09 doesn't say how the lexer reads it.
 *Recommended:* inside `{ }` is an expression, which may hold text literals, and the message ends only at a quote outside the braces.
+*Decided:* inside `{ }` is an expression, text literals included (page 09).
 
 ## Fixed: contradictions between pages
 

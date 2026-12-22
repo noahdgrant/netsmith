@@ -71,7 +71,7 @@ The solver picks `.r` in each lamp so that the chain's current, worked out from 
 1. **Narrowings intersect.** Two narrowings of one member that do not overlap are a contradiction, wherever and in whatever order they are written. A narrowed range is never widened again, so a library states only what is always true and offers the rest as a default.
 2. **When nothing works a member out,** its range is the intersection of its narrowings. That is what a source is: `.voltage &= 5V +/- 5%`.
 3. **When an equation works a member out, its narrowings are requirements** (question 1). What the equation gives must lie inside every narrowing, or the design fails with both ranges.
-4. **A narrowing whose right side reads members** waits for them, and claims nothing until they have values (page 01).
+4. **A narrowing or a default whose right side reads members** waits for them, and claims nothing until they have values (page 01). A default may so read a picked value: `.temp_min ?= .dielectric.temp_min` falls back to the class's range of the picked row.
 
 ### 4.2 Equations
 
@@ -100,6 +100,7 @@ The solver picks `.r` in each lamp so that the chain's current, worked out from 
    - **Every relation that reads an `optional` member must say what happens when it is not given,** inside `if given(.x) { ... }`, with `.x else fallback`, or inside a `check` (page 09). A relation that reads it bare is an error when the source is checked, before any solving.
    - **Inside `if given(.x) { ... }`,** the relation holds only when `.x` is given. When it is not, the relation claims nothing and is not listed.
    - **With `.x else b`,** the value is `.x` when it is given, and `b` when it is not.
+   - **A pin of a generic or an interface may be `optional` too** (`.en: Pin input optional`): a provider or an end may lack it, and a rule reads or joins it inside `if given(.en) { ... }` (page 06).
    - **A member that is not `optional` is never "not given".** If nothing states it, a relation that reads it is not evaluated (rule 1).
 3. **Members whose equations wait on each other in a circle** have no value until a narrowing gives one of them a range to start from. The build names the circle and the member to state.
 4. **A pick that nothing limits** is a finding: a part with a value column chosen while no relation read that value. It names the part and the row taken. A range says "any value will do".
@@ -142,7 +143,7 @@ The order of statements never matters. A design means the same thing with its st
 | An interface's default gives way across a join (ADR 0148); other defaults do not, so a joined 5 V rail and a module's 3.3 V default contradict | Every default gives way to a narrowing through a join | One rule for every default |
 | `==` "takes" a range only when it is the only equation, with special cases for windows and picks | A member is what its equations give; its narrowings are requirements on that | The same answer in fewer words |
 | The guide says `&=` takes a constant, yet `&=` with members on its right is used | A narrowing may read members, and waits for them | Page 01 |
-| `optional` on members, pin rows, catalog columns and `lines` rows, with different meanings | `optional` is for values only | One meaning |
+| `optional` on members, pin rows, catalog columns and `lines` rows, with different meanings | `optional` is for values, and for a pin a provider may lack | One meaning: it may be absent, and that is no fault |
 | A relation that reads an unstated `optional` member is skipped silently | Each relation says what happens with `if given(.x)`, `.x else b`, or a `check` | The rule that reads the figure knows what its absence means; the source shows it |
 | `min`/`max` allowed only inside `<=` and `>=` | Functions, page 11 | |
 
@@ -153,4 +154,4 @@ Decided on 2026-12-21:
 1. **A narrowing of a member that an equation works out is a requirement.** What the equation gives must lie inside it.
 2. **A default gives way across joins,** to a narrowing of any member that a join holds equal to it.
 3. **Narrowings, relations and defaults reach any depth** inside a module.
-4. **`optional` stays, for values only, and is handled where it is read.** Every relation that reads an `optional` member says what happens when it is not given (`if given(.x) { ... }`, `.x else b`, or a `check`), or it is an error.
+4. **`optional` stays, for values only, and is handled where it is read.** Every relation that reads an `optional` member says what happens when it is not given (`if given(.x) { ... }`, `.x else b`, or a `check`), or it is an error. (The std proof later allowed it on a pin of a generic or an interface, for a pin a provider may lack.)

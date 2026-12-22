@@ -92,13 +92,14 @@ board Supply {
 
 ### 4.2 `interface`
 
-1. **An interface holds pins, values, interfaces and relations.** It holds no parts, no modules and no joins between parts.
+1. **An interface holds pins, values, interfaces and relations.** It holds no parts, no modules and no joins between parts; it may join its own members' pins, as a generic may (4.3).
 2. **A member of an interface type is a bundle:** a set of pins and values that is joined as one (`.supply ~ .reg.vin`, page 05). Its pins are backed by the pins of the parts it is joined to.
 3. **An interface may provide a generic** when the generic is a set of values only, with no pins. A fabricator's process is one: `interface JlcTwoLayer1oz provides TwoLayer`.
 
 ### 4.3 `generic`
 
 1. **A generic holds what is always true of everything that stands in its place:** pins with their kinds and absolute limits (`.signal: Pin passive`), values, interfaces and relations. It has no pin table, no pads and no order codes.
+   It may join its own members' pins (`.sw.neg ~ .vin.neg`), which says they are one net in every provider, and a provider's pin table then gives that pin once. A pin a provider may lack is `optional` (page 04).
 2. **A member of a generic type is picked.** The solver chooses a provider for which the whole design holds, and the build names it. A use narrows the generic's members like any member: `.rf: CoaxReceptacle { .max_frequency >= 1.61GHz }`.
 3. **All providers of one generic are of one kind:** all parts, all modules, or all interfaces (for a generic of values only).
 4. **A generic bounds a type parameter** (4.5).

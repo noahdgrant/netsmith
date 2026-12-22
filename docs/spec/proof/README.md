@@ -31,4 +31,4 @@ The five files are 501 lines with their comments.
 
 ## What it could not say
 
-[gaps.md](gaps.md) lists 14 gaps, each with where it showed up and a recommended answer. Two were contradictions between pages, and they are fixed. The other twelve are the owner's to decide.
+[gaps.md](gaps.md) lists 14 gaps, each with where it showed up. Two were contradictions between pages, and they are fixed. The owner decided the other twelve on 2026-12-21, and the spec pages and these files take the decisions.

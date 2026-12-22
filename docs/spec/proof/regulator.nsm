@@ -12,10 +12,8 @@ generic BuckIc {
     .vin: Rail
     .sw: Rail                            // the switch node, which the IC supplies
     .fb: Pin input
-    // The switch node's return is the input's ground. A generic holds no joins (page 06), and
-    // one pin known by two paths has no spelling yet (gaps.md, gap 9).
-    check connected(.sw.neg, .vin.neg)
-        else error "{self}: the switch node returns to the input's ground"
+    .en: Pin input optional              // an IC may have an enable pin or not (page 04)
+    .sw.neg ~ .vin.neg                   // one GND pin in every provider (page 06)
 
     .vref: Voltage
     .fsw: Frequency
@@ -33,6 +31,7 @@ generic BuckIc {
     .min_off_time: Time optional
     .soft_start_time: Time optional
     .enable_delay: Time
+    .enable_threshold: Voltage optional
     .recommended_divider_current: Current optional
     .reverse_drop: Voltage optional      // a body diode's drop; none for a part that blocks
     .reverse_blocks: Bool
@@ -45,8 +44,9 @@ generic BuckIc {
 
     // The DC statement writes the power balance that today's IC writes by hand
     // (`.vin.current == -.sw.current * .sw.voltage / (.vin.voltage * .efficiency)`), and
-    // gives page 14's engine its timing and its reverse path. An enable pin is gap 10.
+    // gives page 14's engine its timing and its reverse path.
     dc switching_regulator(input: .vin, output: .sw, efficiency: .efficiency,
+                           enable: .en, enable_threshold: .enable_threshold,
                            enable_delay: .enable_delay, soft_start: .soft_start_time,
                            reverse_drop: .reverse_drop)
 
