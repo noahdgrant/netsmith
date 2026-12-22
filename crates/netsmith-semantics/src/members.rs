@@ -60,7 +60,6 @@ pub(crate) fn declared_at(cx: &Cx, at: At) -> Option<MemberId> {
 
 /// The branch of the statement `if` or `match` whose span is `at` (an `else if` is a branch
 /// of its own, inside arm 1 of the one before it).
-#[allow(dead_code)] // WP7 (conditions.rs) calls it
 pub(crate) fn branch_at(def: &Def, at: At) -> Option<BranchId> {
     def.branches
         .iter()
