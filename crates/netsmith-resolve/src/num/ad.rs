@@ -7,7 +7,7 @@
 //! - Each derivative holds every slope of the value over the box, so an atom whose derivative
 //!   keeps one sign is one in which the value is monotone. Where the value jumps (an `if` or
 //!   a `where` left either, a step of a curve, a value given over part of the box) or where
-//!   nothing is known (the DC analysis and time, design 2.4), the atoms it reads have the
+//!   nothing is known (the DC analysis, design 2.4), the atoms it reads have the
 //!   derivative [`Iv::ENTIRE`].
 //! - A value at a kink (`abs`, the corner of a `linear` curve, `min` of a set) has the hull of
 //!   the slopes on each side, which holds every slope near it.

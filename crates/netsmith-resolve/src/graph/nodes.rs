@@ -1122,6 +1122,7 @@ impl Builder<'_> {
             held,
             voltages,
             circles,
+            times: BTreeMap::new(),
         }
     }
 }

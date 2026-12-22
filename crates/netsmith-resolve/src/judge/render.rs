@@ -262,6 +262,7 @@ pub(crate) fn qty(board: &Board, e: &IExpr) -> Option<QTy> {
         },
         IExpr::Const(Value::Range(_)) => None,
         IExpr::Voltage(..) => Some(of(Dim::VOLT)),
+        IExpr::UpAt(_) | IExpr::TimeAt(..) => Some(of(Dim::SECOND)),
         IExpr::Neg(a) | IExpr::Tolerance(a, _) => qty(board, a),
         IExpr::Bin(BinOp::Add | BinOp::Sub | BinOp::Else, a, b) | IExpr::Else(a, b) => {
             qty(board, a).or_else(|| qty(board, b))

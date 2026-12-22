@@ -321,7 +321,8 @@ impl<'a> Ctx<'a> {
     }
 
     /// The atoms `id` reads; for a node of the DC analysis those its oracle says it depends
-    /// on, and every ranged atom of the box for one of time or one the oracle does not say.
+    /// on, and every ranged atom of the box for one the oracle does not say. A time is its
+    /// formula (`time::build`), and one not given reads nothing.
     pub(crate) fn reads(&mut self, id: NodeId) -> Rc<BTreeSet<AtomId>> {
         if let Some(r) = self.reads.get(&id) {
             return r.clone();
@@ -333,23 +334,17 @@ impl<'a> Ctx<'a> {
             Node::Atom(a) => {
                 set.insert(*a);
             }
-            Node::Dc(_) | Node::UpAt(_) | Node::TimeAt(..) => {
-                let known = match node {
-                    Node::Dc(q) => self.dc.depends(*q),
-                    _ => None,
-                };
-                match known {
-                    Some(atoms) => set.extend(atoms),
-                    None => set.extend(
-                        self.sub
-                            .doms
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, d)| matches!(d, Dom::Range(_)))
-                            .map(|(i, _)| AtomId::new(i)),
-                    ),
-                }
-            }
+            Node::Dc(q) => match self.dc.depends(*q) {
+                Some(atoms) => set.extend(atoms),
+                None => set.extend(
+                    self.sub
+                        .doms
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, d)| matches!(d, Dom::Range(_)))
+                        .map(|(i, _)| AtomId::new(i)),
+                ),
+            },
             Node::Agg {
                 tail: Some((mult, _)),
                 ..
@@ -585,8 +580,9 @@ impl<'a> Ctx<'a> {
                     }
                 }
             },
-            // Time is the time engine's (P7), read where a check reads it.
-            Node::UpAt(_) | Node::TimeAt(..) => Val::NotEvaluated(Vec::new()),
+            // A time that is given is its formula (`time::build`, `time::lower`): a question
+            // left is one whose time is not given (14 4.2.3).
+            Node::UpAt(_) | Node::TimeAt(..) => Val::Absent,
             Node::LineOn { line, pin } => {
                 let atom = graph
                     .atoms

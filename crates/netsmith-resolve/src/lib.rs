@@ -64,6 +64,7 @@ pub mod internals {
         Domains, OrderDomain, Refused, Why, mpn_findings, order_domains,
     };
     pub use crate::search::lines::assign_lines;
+    pub use crate::time::{answers as time_answers, build_times};
 
     /// The DC netlist and its point solves (P4).
     pub mod dc {
@@ -255,6 +256,7 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
     let domains = search::domains::domains(cx, board, &graph);
     domains.fill(&mut graph);
     let netlist = dc::netlist::build(cx, board, elaborated.system.as_ref(), &graph, &pins);
+    time::build(cx.program(), board, &mut graph, &netlist);
     let groups = search::coupling::groups(board, &graph, &domains, &netlist);
     let found = search::dfs::search(cx, board, &graph, &domains, &netlist, &groups);
     let mut ranges = dc::range::Ranges::new(board, &graph, &netlist);
@@ -267,7 +269,7 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
         &netlist,
         &found.atoms,
     );
-    let times = time::times(cx, board, &graph, &netlist, &found.atoms);
+    let times = time::times(cx, board, &graph, &found.atoms);
     let values = eval::exact::slot_bounds(cx, &graph, &found.atoms, &mut ranges);
     let labels = judge::render::labels(cx, board, &graph, &domains, &found);
     let mut judged = judge::checks::judge(

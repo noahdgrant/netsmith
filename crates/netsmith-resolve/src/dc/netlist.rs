@@ -513,7 +513,7 @@ fn inside(board: &Board, inst: InstId, outer: InstId) -> bool {
 
 /// A pin's effective kind (12 2.2): its `.kind` once the design gives it one variant, else
 /// its row's, else its member's.
-fn kind_of(program: &Program, board: &Board, pin: PinId) -> Option<PinKind> {
+pub(crate) fn kind_of(program: &Program, board: &Board, pin: PinId) -> Option<PinKind> {
     let node = board.pin(pin);
     let class = board.class(board.slot(node.kind).class);
     let stated = match &class.design {

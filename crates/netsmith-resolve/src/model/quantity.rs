@@ -35,6 +35,25 @@ pub struct Graph {
     /// The circles of equations (04 4.5.3; design 2.6), each its quantities: their values are
     /// `Node::Clip`s, solved as intervals from a narrowing, or unknown with none.
     pub circles: Vec<Vec<QId>>,
+    /// When each net is up (14 4.2), as `time/` (P7) works it out over the power tree: its
+    /// ramp, or why its time is not given. Empty until `time::build` runs.
+    pub times: BTreeMap<NetId, TimeNode>,
+}
+
+/// When a net is up (14 4.2; design 3.9): a linear ramp, or why its time is not given.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TimeNode {
+    /// It starts to rise at `start` and rises linearly over `rise` (none: at once) to `full`,
+    /// the voltage its supply holds it at (none: not stated, only when `rise` is none). `up`
+    /// is its `up_at`: when it first reaches the low end of `full`.
+    Ramp {
+        start: NodeId,
+        rise: Option<NodeId>,
+        full: Option<NodeId>,
+        up: NodeId,
+    },
+    /// Not given (14 4.2.3), with the reason a check that reads it is not evaluated for.
+    NotGiven(String),
 }
 
 /// A pair of nets whose voltage something holds (design 3.3): the DC analysis takes it at the

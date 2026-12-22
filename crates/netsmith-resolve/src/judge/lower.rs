@@ -125,8 +125,12 @@ impl<'a> Lower<'a> {
                 }
             }
             IExpr::Voltage(a, b) => return self.voltage(*a, *b),
-            IExpr::UpAt(n) => Node::UpAt(*n),
-            IExpr::TimeAt(n, v) => Node::TimeAt(*n, self.expr(v)),
+            // A time is its formula over the power tree (P7).
+            IExpr::UpAt(n) => return crate::time::lower(&mut self.graph, *n, None),
+            IExpr::TimeAt(n, v) => {
+                let v = self.expr(v);
+                return crate::time::lower(&mut self.graph, *n, Some(v));
+            }
             IExpr::LineOn { line, pin } => Node::LineOn {
                 line: *line,
                 pin: *pin,

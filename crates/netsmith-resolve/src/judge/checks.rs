@@ -300,6 +300,10 @@ fn absent_reads(graph: &Graph, e: &IExpr, out: &mut Vec<Option<SlotId>>) {
             }
         }
         IExpr::Absent => out.push(None),
+        // A time that is not given (14 4.2.3).
+        IExpr::UpAt(n) | IExpr::TimeAt(n, _) if crate::time::not_given(graph, *n).is_some() => {
+            out.push(None)
+        }
         e => {
             for c in children(e) {
                 absent_reads(graph, c, out);
@@ -444,9 +448,7 @@ fn why(
             || matches!(board.slot(s).ty, netsmith_semantics::ir::Ty::Optional(_))
     });
     match paths.len() {
-        0 if reads_time(check) => {
-            "it reads a time (up_at or time_at), which is not worked out".to_string()
-        }
+        0 if !times_not_given(graph, check).is_empty() => times_not_given(graph, check).join("; "),
         0 if dc => "the operating point gives no value it reads".to_string(),
         0 => "it reads a value that is not given".to_string(),
         1 if given => format!("{} is not given", paths[0]),
@@ -463,11 +465,26 @@ fn why(
     }
 }
 
-fn reads_time(check: &ICheck) -> bool {
-    fn any(e: &IExpr) -> bool {
-        matches!(e, IExpr::UpAt(_) | IExpr::TimeAt(..)) || children(e).into_iter().any(any)
+/// Why each time the check reads is not given (14 4.2.3), in the order it reads them, each
+/// once (P7's reasons, `time/`).
+fn times_not_given(graph: &Graph, check: &ICheck) -> Vec<String> {
+    fn walk(graph: &Graph, e: &IExpr, out: &mut Vec<String>) {
+        if let IExpr::UpAt(n) | IExpr::TimeAt(n, _) = e
+            && let Some(why) = crate::time::not_given(graph, *n)
+            && !out.iter().any(|w| w == why)
+        {
+            out.push(why.to_string());
+        }
+        for c in children(e) {
+            walk(graph, c, out);
+        }
     }
-    any(&check.cond) || check.guard.as_ref().is_some_and(any)
+    let mut out = Vec::new();
+    if let Some(g) = &check.guard {
+        walk(graph, g, &mut out);
+    }
+    walk(graph, &check.cond, &mut out);
+    out
 }
 
 /// The check's message, `{expr}` and `{self}` filled in (09 4.5).
