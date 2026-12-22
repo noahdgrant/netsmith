@@ -19,7 +19,6 @@ use crate::{
 /// What lowering a body needs: the trees, the program being built, where the statements are,
 /// and the blocks around them.
 pub(crate) struct Lower<'a> {
-    #[allow(dead_code)] // read by the lower_* functions WP3 to WP13 fill
     pub asts: &'a Asts,
     pub cx: &'a mut Cx,
     /// The definition whose body this is; `None` in a function's body or an enum's variant.

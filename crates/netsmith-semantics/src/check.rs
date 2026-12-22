@@ -12,7 +12,8 @@
 //! 5. `naming::run`; `lang::run`, which records `Part` and `Mating` in `Program::builtins`.
 //! 6. `enums::run`, `members::run` (every definition's member table), `chains::declare_inline`
 //!    (the members of groups written in chains), `functions::run`.
-//! 7. `body::run`: every body, each statement by its area's `lower_*` function.
+//! 7. `body::run`: every body, each statement by its area's `lower_*` function; then
+//!    `pins::run`, the rules on a part's tables that need its whole body and every join.
 //! 8. `catalog::run`: catalog declarations and CSV headers.
 //! 9. The passes over the program: `kinds`, `provides`, `cycles`, `system`, `reach`, `nets`,
 //!    `offers`, `optional`, `conditions`, `defaults`, `checks`, `cases`.
@@ -29,7 +30,7 @@ use crate::source::{At, CatalogOrigin, FileId, ModulePath, SourceSet, Sources};
 use crate::{
     Checked, Options, body, builtins, cases, catalog, chains, checks, conditions, cycles, defaults,
     enums, functions, imports, items, kinds, lang, manifest, members, naming, nets, offers,
-    optional, project, provides, reach, system,
+    optional, pins, project, provides, reach, system,
 };
 
 /// The module path of a fragment's file.
@@ -207,6 +208,7 @@ fn passes(asts: &Asts, cx: &mut Cx) {
     chains::declare_inline(asts, cx);
     functions::run(asts, cx);
     body::run(asts, cx);
+    pins::run(cx);
     catalog::run(asts, cx);
     kinds::run(asts, cx);
     provides::run(asts, cx);
