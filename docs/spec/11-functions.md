@@ -177,7 +177,7 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 2. **`steps { x1: y1, x2: y2, ... }`** is `y1` up to and at `x1`, `y2` above `x1` up to and at `x2`, and so on. Above the last point it is not given. The points rise.
 3. **`linear { x1: y1, x2: y2, ... }`** is the straight line between each pair of points. Below the first and above the last it is not given.
 4. **A curve is read by calling it with a value of `X`:** `.max_voltage(.t)`. With a range, the result is the range of the curve over all of it. A value that is not given, past the end of a curve, is handled where it is read (page 04).
-5. **The points may be expressions** in an equation: `.voh == steps { 8mA: .vdd.voltage - 0.4V }` says a logic level that holds up to 8 mA. A narrowing takes constants only (page 04).
+5. **The points may be expressions** in an equation: `.voh == steps { 8mA: .vdd.voltage - 0.4V }` says a logic level that holds up to 8 mA. A narrowing may read members too, and waits for them (page 04).
 6. **A catalog cell holds a curve as the same literal,** quoted for its commas.
 
 ### 4.5 User functions

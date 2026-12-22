@@ -43,15 +43,15 @@ In the reset these members are **built in**: they belong to the language, every 
 
 ```nsm
 enum AssemblyMode {
-    Fab,          // the board house places it from its stock
-    Consigned,    // the board house places parts the project sends
-    Hand,         // someone solders it after the board arrives
-    None,         // nothing is soldered: a fiducial, a mounting hole
+    Fab           // the board house places it from its stock
+    Consigned     // the board house places parts the project sends
+    Hand          // someone solders it after the board arrives
+    None          // nothing is soldered: a fiducial, a mounting hole
 }
 
 enum PartKind {
-    Resistor, Capacitor, Inductor, FerriteBead, Fuse, Led, Diode, Transistor, Crystal,
-    Ic, Connector, MountingHole, PlatedHole, Fiducial, TestPoint, Label, Logo,
+    Resistor; Capacitor; Inductor; FerriteBead; Fuse; Led; Diode; Transistor; Crystal
+    Ic; Connector; MountingHole; PlatedHole; Fiducial; TestPoint; Label; Logo
 }
 ```
 

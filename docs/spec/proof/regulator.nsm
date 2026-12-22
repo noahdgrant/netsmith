@@ -1,0 +1,159 @@
+//! A buck converter: the IC's contract, the feedback divider, and the module around them.
+//!
+//! Proof of the spec: today's `BuckIc`, `BuckConverter`, `FeedbackDivider` and `Buck`
+//! (`std/parts/regulator.nsm`, about 470 lines with doc comments), written in the reset's
+//! language.
+
+import proof::sources::Rail
+import proof::passive::{Capacitor, Inductor, Resistor}
+
+/// What a buck converter IC says about itself.
+generic BuckIc {
+    .vin: Rail
+    .sw: Rail                            // the switch node, which the IC supplies
+    .fb: Pin input
+    // The switch node's return is the input's ground. A generic holds no joins (page 06), and
+    // one pin known by two paths has no spelling yet (gaps.md, gap 9).
+    check connected(.sw.neg, .vin.neg)
+        else error "{self}: the switch node returns to the input's ground"
+
+    .vref: Voltage
+    .fsw: Frequency
+    .min_input_voltage: Voltage
+    .max_input_voltage: Voltage
+    .max_output_current: Current
+    .efficiency: Number
+    .min_inductance: Inductance
+    .min_input_capacitance: Capacitance
+    .min_output_capacitance: Capacitance
+    .min_inductor_saturation: Current optional
+    .max_inductor_dcr: Resistance optional
+    .high_side_resistance: Resistance optional
+    .min_on_time: Time optional
+    .min_off_time: Time optional
+    .soft_start_time: Time optional
+    .enable_delay: Time
+    .recommended_divider_current: Current optional
+    .reverse_drop: Voltage optional      // a body diode's drop; none for a part that blocks
+    .reverse_blocks: Bool
+
+    .enable_delay ?= 0s
+    .reverse_blocks ?= false
+    if not .reverse_blocks {
+        .reverse_drop ?= 0.4V..1.2V      // wide on purpose: a part that states nothing
+    }
+
+    // The DC statement writes the power balance that today's IC writes by hand
+    // (`.vin.current == -.sw.current * .sw.voltage / (.vin.voltage * .efficiency)`), and
+    // gives page 14's engine its timing and its reverse path. An enable pin is gap 10.
+    dc switching_regulator(input: .vin, output: .sw, efficiency: .efficiency,
+                           enable_delay: .enable_delay, soft_start: .soft_start_time,
+                           reverse_drop: .reverse_drop)
+
+    -.sw.current <= .max_output_current
+}
+
+/// Any buck converter: what a board asks for when it does not name the IC.
+generic BuckConverter {
+    .vin: Rail
+    .vout: Rail
+    .output_ripple: Voltage
+    .output_esr: Resistance optional
+
+    check connected(.vin.neg, .vout.neg)
+        else error "{self}: the output returns to the input's ground"
+    .vin.voltage >= .vout.voltage
+}
+
+/// Two resistors that set a regulator's output from its reference.
+module FeedbackDivider {
+    .top: Pin
+    .fb: Pin
+    .bottom: Pin
+    .vref: Voltage
+    .vout: Voltage
+    .current: Current
+    .rtop: Resistor
+    .rbottom: Resistor
+
+    .top ~> .rtop ~> .fb ~> .rbottom ~> .bottom
+    .vout == .vref * (1 + .rtop.resistance / .rbottom.resistance)
+    .current == .rtop.current
+}
+
+/// A buck converter: an IC, its inductor, its divider and its capacitors.
+module Buck<Ic: BuckIc> provides BuckConverter {
+    .ic: Ic
+    .divider: FeedbackDivider
+    .inductor: Inductor
+    .input_cap: 1..8 x Capacitor         // was `CapacitorBank`: the solver picks the count
+    .output_cap: 1..8 x Capacitor
+    .ripple: Current
+    .on_time: Time
+    .off_time: Time
+    .voltage_margin: Number
+    .voltage_margin ?= 1
+
+    .ic.vin ~ .vin
+    .ic.sw.pos ~> .inductor ~> .vout.pos
+    .vin.pos ~> .input_cap ~> .vin.neg          // gaps.md, gap 1: a chain through capacitors
+    .vout.pos ~> .output_cap ~> .vout.neg
+    .divider.top ~ .vout.pos
+    .divider.bottom ~ .vout.neg
+    .divider.fb ~ .ic.fb
+
+    .divider.vref == .ic.vref
+    .divider.vout == .vout.voltage
+    .ic.sw.voltage == .vout.voltage             // gaps.md, gap 11
+    .divider.current ?= .ic.recommended_divider_current else 10uA..1mA
+
+    // The input range, and what the output may give.
+    .vin.voltage >= .ic.min_input_voltage
+    .vin.voltage <= .ic.max_input_voltage
+    .vout.max_peak_current == .ic.max_output_current
+
+    // Every capacitor is rated for its rail's peak, with the board's margin. Today's two
+    // relations each (voltage and peak) are one, since a rail's peak is at least its voltage.
+    for c in .input_cap {
+        c.max_voltage >= max(.vin.peak) * .voltage_margin
+    }
+    for c in .output_cap {
+        c.max_voltage >= max(.vout.peak) * .voltage_margin
+    }
+    sum(c in .input_cap: c.effective_capacitance) >= .ic.min_input_capacitance
+    sum(c in .output_cap: c.effective_capacitance) >= .ic.min_output_capacitance
+
+    // The switching figures. Each reads `.vin.voltage` more than once (gaps.md, gap 12).
+    .ripple == (.vin.voltage - .vout.voltage) * .vout.voltage
+        / (.vin.voltage * .inductor.inductance * .ic.fsw)
+    .on_time == .vout.voltage / (.vin.voltage * .ic.fsw)
+    .off_time == (.vin.voltage - .vout.voltage) / (.vin.voltage * .ic.fsw)
+    if given(.ic.min_on_time) {
+        .on_time >= .ic.min_on_time
+    }
+    if given(.ic.min_off_time) {
+        .off_time >= .ic.min_off_time
+    }
+
+    // The output's ripple, from the capacitance and the ESR of one capacitor over the count
+    // (a group's members are one row, page 02).
+    .output_esr ?= .output_cap[0].esr_here
+    .output_ripple == .ripple / (8 * .ic.fsw * sum(c in .output_cap: c.effective_capacitance))
+        + .ripple * (.output_esr else 0ohm) / count(.output_cap)
+
+    // The inductor. Its current is the DC analysis's (the load and the divider through it), so
+    // today's `.inductor.current == -.vout.current + .divider_current` is not written.
+    .inductor.inductance >= .ic.min_inductance
+    .inductor.current + .ripple / 2 <= .inductor.saturation_current
+    if given(.ic.min_inductor_saturation) {
+        .inductor.saturation_current >= .ic.min_inductor_saturation
+    }
+    if given(.ic.max_inductor_dcr) {
+        .inductor.dc_resistance <= .ic.max_inductor_dcr
+    }
+
+    // Dropout: the input must hold the output's least, or its floor, across the high-side
+    // switch and the winding.
+    .vin.voltage >= min(.vout.voltage_floor else .vout.voltage)
+        + .inductor.current * ((.ic.high_side_resistance else 0ohm) + .inductor.dc_resistance)
+}

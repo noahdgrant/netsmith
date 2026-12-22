@@ -1,0 +1,51 @@
+//! Power rails.
+//!
+//! Proof of the spec: today's `Rail` (`std/sources.nsm`, 150 lines with its doc comments) and
+//! what the checker gives it by role, written in the reset's language. The copper members
+//! (`.min_track`, `.min_clearance`, `.rms_current`) go with the layout spec.
+
+/// A DC power rail: two terminals and the voltage between them.
+interface Rail {
+    .pos: Pin power
+    .neg: Pin power
+
+    /// The steady voltage between `pos` and `neg`. Shared by a join.
+    .voltage: Voltage
+    .voltage == voltage(.pos, .neg)
+
+    /// What this end draws through `pos`: positive when it draws, negative when it gives.
+    .current: Current own
+    .pos.current == .current
+    .neg.current == -.current
+
+    /// The highest voltage the rail reaches, transients included. Shared.
+    .peak: Voltage
+    .peak ?= max(.voltage)
+    .peak >= max(.voltage)
+
+    /// The highest voltage the wrong way round, as a positive number. Shared.
+    .reverse_peak: Voltage optional
+
+    /// The most this end draws at an instant (an inrush, a burst).
+    .peak_current: Current own optional
+    /// The most the source behind the rail gives at an instant. Shared.
+    .max_peak_current: Current optional
+    if given(.peak_current) and given(.max_peak_current) {
+        .peak_current <= .max_peak_current
+    }
+
+    /// How long one burst of this end lasts, and the share of the time spent in bursts.
+    .burst: Time own optional
+    .duty: Number own optional
+    if given(.peak_current) and given(.duty) {
+        max(.current) >= max(.peak_current) * max(.duty)
+    }
+
+    /// The least the rail may fall to while the regulator behind it is in dropout. Shared.
+    .voltage_floor: Voltage optional
+    if given(.voltage_floor) {
+        .voltage_floor <= min(.voltage)
+    }
+
+    .neg.net ?= "GND"
+}

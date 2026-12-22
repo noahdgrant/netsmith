@@ -1,0 +1,85 @@
+//! Logic levels and the I2C bus, with its pull-ups.
+//!
+//! Proof of the spec: today's `Levels`, `I2c` and `I2cPullups` (`std/logic.nsm`,
+//! `std/bus.nsm`) and the bus figures that `connect.rs` works out for them (about 240 lines),
+//! written in the reset's language.
+
+import proof::sources::Rail
+import proof::passive::Resistor
+
+/// The levels of a logic end: what it reads as low and high, and what it drives.
+interface Levels {
+    .reference: Rail                 // the supply the levels are measured from
+    .vih: Voltage
+    .vil: Voltage
+    .voh: Voltage
+    .vol: Voltage
+
+    .reference.current &= 0A         // the levels draw nothing: the part's own rail does
+}
+
+enum I2cRole {
+    Controller
+    Target
+}
+
+/// An I2C bus end.
+interface I2c {
+    .sda: Pin
+    .scl: Pin
+    // The kinds by role cannot be written yet (gaps.md, gap 5). Today:
+    //   lines I2cRole::Controller { .sda bidirectional; .scl bidirectional }
+    //   lines I2cRole::Target     { .sda bidirectional; .scl input }
+
+    .role: I2cRole own optional      // the pull-ups are an end of neither role
+    .frequency: Frequency            // shared: the bus runs at one clock
+
+    /// This end's levels. Each end has its own, from its own supply (gaps.md, gap 4).
+    .levels: Levels own
+    /// This end's pin capacitance, and the most it sinks at its `vol`.
+    .capacitance: Capacitance own optional
+    .sink_current: Current own optional
+}
+
+/// Pull-ups for an I2C bus, sized from every end on it, across boards too (page 10).
+module I2cPullups {
+    .bus: I2c
+    .supply: Rail
+    .resistance: Resistance
+    .sda_pullup: Resistor
+    .scl_pullup: Resistor
+    .trace_capacitance: Capacitance optional
+
+    .sda_pullup.resistance == .resistance
+    .scl_pullup.resistance == .resistance
+    .supply.pos ~> .sda_pullup ~> .bus.sda          // gaps.md, gap 8: the line's DC
+    .supply.pos ~> .scl_pullup ~> .bus.scl
+
+    /// What the pull-ups charge: every end's pins and the traces. An end that states no
+    /// capacitance counts as the 10 pF the I2C specification allows a pin
+    /// (NXP UM10204 rev. 7.0, 2021-10-01, table 10, Ci).
+    .bus_capacitance: Capacitance
+    .bus_capacitance == sum(e in ends(.bus): e.capacitance else 10pF)
+        + (.trace_capacitance else 0pF)
+
+    /// The rise time from 30 % to 70 % of the supply, and the most the bus's mode allows
+    /// (UM10204 table 10, tr: 1000 ns standard mode, 300 ns fast mode, 120 ns fast mode plus).
+    .rise_time: Time
+    .rise_time == 0.8473 * .resistance * .bus_capacitance
+    .max_rise_time: Time
+    .max_rise_time == if max(.bus.frequency) <= 100kHz then 1000ns
+        else if max(.bus.frequency) <= 400kHz then 300ns
+        else 120ns
+
+    check .rise_time <= .max_rise_time
+        else error "{self}: the bus rises in {.rise_time} through {.resistance} and {.bus_capacitance}, over the {.max_rise_time} its {.bus.frequency} allows; lower the resistance"
+
+    for e in ends(.bus) {
+        if given(e.sink_current) {
+            check .resistance >= (max(.supply.voltage) - e.levels.vol) / e.sink_current
+                else error "{self}: {e} sinks {e.sink_current}, which pulls {.resistance} from {.supply.voltage} no lower than {max(.supply.voltage) - .resistance * e.sink_current}, above its vol {e.levels.vol}"
+        }
+        check max(.supply.voltage) <= max(e.levels.reference.voltage) + 0.5V
+            else error "{self}: the pull-ups' {.supply.voltage} is above {e}'s supply {e.levels.reference.voltage}"
+    }
+}
