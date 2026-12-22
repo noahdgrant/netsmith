@@ -19,7 +19,7 @@ use netsmith_semantics::consts::{ConstRange, RULE_DIVISOR_ZERO};
 use netsmith_semantics::ir::{BinOp, MathFn, QTy, Value};
 use netsmith_semantics::units::Dim;
 
-use crate::common::{BOARDS, mine, resolve_board};
+use crate::common::{BOARDS, mine, with_resolved};
 
 /// A graph built by hand: its atoms' domains are the box.
 #[derive(Default)]
@@ -401,7 +401,7 @@ fn an_evaluation_counts_its_work() {
 #[test]
 fn its_rules_are_quiet_on_the_fixtures() {
     for (module, name) in BOARDS {
-        let (_, done) = resolve_board(module, name);
-        assert_eq!(mine(&done, &[DIVISOR_ZERO]), [], "{name}");
+        let found = with_resolved(module, name, |done| mine(done, &[DIVISOR_ZERO]));
+        assert_eq!(found, [], "{name}");
     }
 }

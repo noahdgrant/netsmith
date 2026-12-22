@@ -8,6 +8,7 @@
 #![allow(dead_code)] // each test file uses some of the helpers
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use netsmith_elaborate::{Choices, Elaborated, elaborate};
 use netsmith_resolve::{Preferences, Project, Resolved, resolve};
@@ -149,6 +150,46 @@ pub fn resolve_board(module: &str, name: &str) -> (Checked, Resolved) {
     let unit = def(&checked, module, name);
     let done = resolve(&project(&checked), unit);
     (checked, done)
+}
+
+/// The fixtures checked once for the whole suite (they must check clean).
+pub fn fixtures() -> &'static Checked {
+    static CHECKED: OnceLock<Checked> = OnceLock::new();
+    CHECKED.get_or_init(|| {
+        let checked = check_fixtures();
+        assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+        checked
+    })
+}
+
+/// A resolve kept for the whole suite. A `Resolved` is not `Send` (the elaborated board keeps
+/// a cache of `Rc`s in a `RefCell`), so it is only ever touched under its board's lock in
+/// [`with_resolved`], which lets no reference to it out: its `Rc`s are never used by two
+/// threads at once, which is what `Send` guards against.
+struct Cached(Resolved);
+
+// SAFETY: every access is under the `Mutex` of `with_resolved`, whose closure cannot return a
+// reference into the resolve nor a clone of it (its result must be `Send`, and neither is).
+unsafe impl Send for Cached {}
+
+/// Calls `f` with the fixture board `name` of `module` (one of [`BOARDS`]), resolved once for
+/// the whole suite with no lock and the default preferences: every
+/// `its_rules_are_quiet_on_the_fixtures` reads the same resolve. Two tests that ask for one
+/// board take turns.
+pub fn with_resolved<R: Send>(module: &str, name: &str, f: impl FnOnce(&Resolved) -> R) -> R {
+    static RESOLVED: [Mutex<Option<Cached>>; BOARDS.len()] =
+        [const { Mutex::new(None) }; BOARDS.len()];
+    let i = BOARDS
+        .iter()
+        .position(|&(m, n)| m == module && n == name)
+        .unwrap_or_else(|| panic!("{module}::{name} is no fixture board"));
+    // A test that failed holding the lock leaves the resolve as it was: read it still.
+    let mut slot = RESOLVED[i].lock().unwrap_or_else(|e| e.into_inner());
+    let done = slot.get_or_insert_with(|| {
+        let checked = fixtures();
+        Cached(resolve(&project(checked), def(checked, module, name)))
+    });
+    f(&done.0)
 }
 
 /// Resolves the board `name` of the inline module `fx::t`, which must check clean.

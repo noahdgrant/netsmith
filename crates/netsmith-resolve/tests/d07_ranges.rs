@@ -22,7 +22,7 @@ use netsmith_resolve::model::{
 use netsmith_resolve::{Work, model::Node};
 use netsmith_semantics::Checked;
 
-use crate::common::{BOARDS, check_fixtures, def, mine, project, resolve_board, with};
+use crate::common::{BOARDS, check_fixtures, def, mine, project, with_resolved, with};
 
 /// A board elaborated, its graph and netlist, and a box of its atoms.
 pub struct Fx {
@@ -492,8 +492,7 @@ fn every_point_solve_is_counted_and_a_box_asked_again_solves_nothing() {
 #[test]
 fn its_rules_are_quiet_on_the_fixtures() {
     for &(module, name) in BOARDS {
-        let (_, done) = resolve_board(module, name);
-        let found = mine(&done, &[BUDGET, COLLAPSE]);
+        let found = with_resolved(module, name, |done| mine(done, &[BUDGET, COLLAPSE]));
         assert!(found.is_empty(), "{module}::{name}: {found:?}");
     }
 }

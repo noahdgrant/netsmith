@@ -305,6 +305,7 @@ fn compute(cx: &mut Ctx<'_>, id: NodeId) -> Dual {
             match truth_of(&c_val) {
                 Some(Truth::True) => walk(cx, *a),
                 Some(Truth::False) => walk(cx, *b),
+                _ if matches!(c_val, Val::Absent) => walk(cx, *b),
                 _ => {
                     // Where the condition turns, the value jumps from one arm to the other.
                     let both = walk(cx, *a).hull(&walk(cx, *b));
@@ -369,6 +370,8 @@ fn curve_read(cx: &mut Ctx<'_>, id: NodeId, c: NodeId, x: NodeId) -> Dual {
                 })
                 .collect(),
         ),
+        // A number read as a curve is the same at every x.
+        _ if matches!(cx.over_box(c), Val::Num(_)) => return walk(cx, c),
         _ => return opaque(cx, id),
     };
     // A point whose x moves has no fixed segment.

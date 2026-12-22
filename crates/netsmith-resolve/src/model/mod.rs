@@ -205,6 +205,11 @@ pub trait DcOracle {
     fn depends(&mut self, _q: DcQ) -> Option<Vec<AtomId>> {
         None
     }
+    /// The work units the oracle has done so far (its point solves): a value's budget counts
+    /// them with the evaluator's own (`eval::exact`), so a value read through DC keeps it.
+    fn spent(&self) -> u64 {
+        0
+    }
 }
 
 /// A DC oracle that knows nothing: every quantity is [`Bounds::UNKNOWN`], and every point

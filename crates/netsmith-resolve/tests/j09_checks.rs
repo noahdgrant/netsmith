@@ -32,7 +32,7 @@ use netsmith_resolve::model::{
 use netsmith_resolve::{Resolved, WarningLevel};
 use netsmith_semantics::{Checked, Diagnostic, Severity};
 
-use crate::common::{BOARDS, def, project, resolve_board, resolve_with, with};
+use crate::common::{BOARDS, def, project, resolve_with, with_resolved, with};
 
 /// This package's rule codes.
 pub const RULES: &[&str] = &[CHECK, LIMIT, ACCEPTED, NOTHING_TO_ACCEPT, NOT_SETTLED];
@@ -483,8 +483,8 @@ fn mine(done: &Resolved) -> Vec<(String, Severity, &'static str)> {
 #[test]
 fn its_rules_are_quiet_on_the_fixtures() {
     for (module, name) in BOARDS {
-        let (_, done) = resolve_board(module, name);
-        assert_eq!(mine(&done), vec![], "{name}");
+        let found = with_resolved(module, name, mine);
+        assert_eq!(found, vec![], "{name}");
     }
 }
 
