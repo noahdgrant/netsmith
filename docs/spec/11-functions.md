@@ -104,7 +104,8 @@ module Ldo<Ic: LdoIc> {
     .vin: Rail
     .vout: Rail
     .ic: Ic
-    .enable: Enable ?= Enable::Tied                        // was `.ic.en ?~ .vin.pos`
+    .enable: Enable
+    .enable ?= Enable::Tied                                // was `.ic.en ?~ .vin.pos`
 
     match .enable {
         Enable::Tied => { .ic.en ~ .vin.pos }
@@ -131,7 +132,8 @@ generic Supercap {
 generic Capacitor {
     .capacitance: Capacitance
     .bias: Voltage
-    .bias_ratio: Number over Voltage ?= 1                  // a flat curve, for rows that publish none
+    .bias_ratio: Number over Voltage
+    .bias_ratio ?= 1                                       // a flat curve, for rows that publish none
     .effective_capacitance: Capacitance
 
     .effective_capacitance == .capacitance * .bias_ratio(abs(.bias))

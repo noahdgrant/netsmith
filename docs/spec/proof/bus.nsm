@@ -25,16 +25,25 @@ enum I2cRole {
 
 /// An I2C bus end.
 interface I2c {
-    .sda: Pin
-    .scl: Pin
-    // The kinds by role cannot be written yet (gaps.md, gap 5). Today:
-    //   lines I2cRole::Controller { .sda bidirectional; .scl bidirectional }
-    //   lines I2cRole::Target     { .sda bidirectional; .scl input }
+    .sda: Pin passive                // an end with no role, such as the pull-ups, keeps these
+    .scl: Pin passive
 
-    .role: I2cRole own optional      // the pull-ups are an end of neither role
+    .role: I2cRole own optional
+    if given(.role) {
+        match .role {                    // was `lines I2cRole::Controller { ... }`
+            I2cRole::Controller => {
+                .sda.kind &= PinKind::OpenDrain
+                .scl.kind &= PinKind::OpenDrain
+            }
+            I2cRole::Target => {
+                .sda.kind &= PinKind::OpenDrain
+                .scl.kind &= PinKind::Input
+            }
+        }
+    }
     .frequency: Frequency            // shared: the bus runs at one clock
 
-    /// This end's levels. Each end has its own, from its own supply (gaps.md, gap 4).
+    /// This end's levels. Each end has its own, from its own supply.
     .levels: Levels own
     /// This end's pin capacitance, and the most it sinks at its `vol`.
     .capacitance: Capacitance own optional

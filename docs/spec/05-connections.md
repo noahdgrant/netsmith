@@ -49,7 +49,7 @@ The chain makes three nets: `3V3`, the node between `.r1` and `.led`, and the ra
 ### 4.2 Interfaces of one kind
 
 1. **`.a ~ .b` between two interfaces of one definition joins each pin to the pin of the same name,** and each interface member to the member of the same name, at every depth.
-2. **It makes every shared value equal.** A value member of an interface is shared unless it is declared `own`, after its type: `.current: Current own`. An `own` value belongs to each end: a rail's `.current` is what each end draws, and a logic pin's `.vih` is what each receiver needs.
+2. **It makes every shared value equal.** A value member of an interface is shared unless it is declared `own`, after its type: `.current: Current own`. An `own` value belongs to each end: a rail's `.current` is what each end draws, and a logic pin's `.vih` is what each receiver needs. A member of an interface type may be `own` too (`.levels: Levels own`): the join leaves it and everything in it alone, so each end keeps its own levels and the supply they are measured from.
 3. **At every net, the currents into the part pins on it sum to zero** (Kirchhoff's current law). Every pin has a built-in `.current`, the current into it, and an interface relates its `own` current to its pins' with equations (page 12). The language and the solver, not std, hold this law.
 
 ### 4.3 Ports of different kinds, by name

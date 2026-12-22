@@ -38,6 +38,7 @@ In the reset these members are **built in**: they belong to the language, every 
 | `.net` | `Text` | The net's name (page 05) |
 | `.current` | `Current` | The DC analysis and Kirchhoff's current law: the current into the pin |
 | `.pin` | a pin of the part | On a line of an offer only: the part's pin that carries it (pages 07b and 10) |
+| `.kind` | `PinKind` | Electrical rules checking and the DC analysis (page 07). Its declaration's kind is its default, and an interface narrows it by role: `match .role { I2cRole::Target => { .scl.kind &= PinKind::Input } ... }` |
 
 ### Built-in enums
 
@@ -47,6 +48,10 @@ enum AssemblyMode {
     Consigned     // the board house places parts the project sends
     Hand          // someone solders it after the board arrives
     None          // nothing is soldered: a fiducial, a mounting hole
+}
+
+enum PinKind {
+    Power; Input; Output; Bidirectional; TriState; OpenDrain; Passive; NoConnect
 }
 
 enum PartKind {

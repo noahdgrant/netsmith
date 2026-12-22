@@ -35,7 +35,7 @@ if given(.max_dcr) { .dcr <= .max_dcr }  // holds only when .max_dcr is given
 - **A bound** has an expression on each side.
 - **`optional`** comes after the type in a declaration.
 - **`if c { ... }`** around relations makes them hold only while the `Bool` `c` may be `true`. The condition is any `Bool` expression (page 11).
-- **`given(.x)`** is `true` when something states the `optional` member `.x`.
+- **`given(.x)`** is `true` when the `optional` member `.x` has a value, from any statement: a narrowing, a default or an equation. `optional` says only that having none is not a fault.
 - **`a else b`** is `a` when `a` is given, and `b` when it is not.
 
 ## 3. An example

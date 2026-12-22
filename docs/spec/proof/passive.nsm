@@ -55,8 +55,8 @@ part Capacitor {                                // provides Part without saying 
         * (if board(Environment).life == Life::End then (.capacitance_at_end_of_life else 1) else 1)
 
     /// The ESR it has on this board: over the environment's temperatures, and grown at the end
-    /// of its life. A rule reads it only where `.esr` is given (gaps.md, gap 6).
-    .esr_here: Resistance
+    /// of its life. Given when `.esr` is (page 04).
+    .esr_here: Resistance optional
     if given(.esr) {
         .esr_here == .esr(board(Environment).temperature else 25degC)
             * (if board(Environment).life == Life::End then (.esr_growth else 1) else 1)

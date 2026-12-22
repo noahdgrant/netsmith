@@ -24,15 +24,19 @@ Each gap says where it showed up, what the spec says or leaves out, and the reco
 
 **3. A declaration with its default on one line.** Page 11's examples write `.enable: Enable ?= Enable::Tied` and `.bias_ratio: Number over Voltage ?= 1`. Page 02's syntax has no such form, so the proof writes two lines.
 *Recommended:* fix page 11's examples to two lines, so a default is always a statement of its own. The other way allows the one-line form as a second spelling.
+*Decided:* two lines. Page 11's examples are fixed.
 
 **4. A bundle inside an interface that belongs to each end.** `bus.nsm`. An I2C end's `.levels` holds its own supply rail, `.levels.reference`. Joining two ends joins every member of the same name (page 05 4.3.1), so every end's supply would be joined. Page 05's `own` is for values only.
 *Recommended:* allow `own` on a member of an interface type. The outer join leaves it alone, and each end keeps its own.
+*Decided:* `own` on a member of an interface type (page 05).
 
 **5. Pin kinds that depend on a role, and an end with no role.** `bus.nsm`. Today's `lines I2cRole::Target { .scl input }` has no form in the spec. Page 07b says the kinds come from the interface's role and leaves the form open. The pull-ups are an end of neither role.
 *Recommended:* every pin gets a built-in `.kind: PinKind` (page 12). The declaration's kind is its default, and an interface narrows it in a `match .role { ... }` (page 11). An end with no role keeps the declared kind. Electrical rules checking (ERC) reads `.kind`. The other way declares the pins inside the `match` arms, but then an end with no role has no pins.
+*Decided:* every pin has a built-in `.kind: PinKind`, narrowed by role in a `match` (page 12). `bus.nsm` writes I2C's kinds so.
 
 **6. `given` of a member that an equation works out.** `passive.nsm`, `regulator.nsm`. `.esr_here` has a value only when `.esr` is given, and `.output_esr ?= .output_cap[0].esr_here` reads it. Page 04 makes `given(.x)` true when something *states* `.x`, and an equation does not state. So a member worked out from an optional one cannot itself be optional: it just has no value, and every relation that reads it becomes a "not evaluated" note.
 *Recommended:* `given(.x)` is true when `.x` has a value from any statement, an equation included. `optional` then says only that having no value is not a fault. Page 04's rule that a default gives way to a narrowing and not to an equation is separate, and stays.
+*Decided:* `given(.x)` is true when `.x` has a value from any statement, an equation included (page 04).
 
 **7. A default that reads a picked value.** `passive.nsm`. `.temp_min ?= .dielectric.temp_min` reads the dielectric of the picked row, so the default is known only with the pick. Page 04 4.1.4 lets a narrowing wait for the members it reads, but says nothing of a default.
 *Recommended:* say on page 04 that a default may read members and waits for them, as a narrowing does. It is how a row with no temperature range falls back to its class's range.
