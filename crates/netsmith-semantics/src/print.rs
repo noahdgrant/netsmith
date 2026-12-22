@@ -211,6 +211,7 @@ pub fn expr(p: &Program, e: &TExpr) -> String {
                 .collect::<Vec<_>>()
                 .join(" ")
         ),
+        TExprKind::Template(t) => format!("(text {} pieces)", t.pieces.len()),
         TExprKind::Error => "?".into(),
     }
 }

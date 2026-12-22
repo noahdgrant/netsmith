@@ -8,7 +8,6 @@ use crate::body::Lower;
 use crate::ir::Template;
 
 /// The typed template of a text.
-#[allow(dead_code)] // WP10 fills it and calls it from checks.rs and for `.label`
 pub(crate) fn lower_template(_lw: &mut Lower<'_>, _text: &ast::Text) -> Template {
     Template::default()
 }

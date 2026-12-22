@@ -9,13 +9,11 @@ use crate::ir::{Stmt, TExpr};
 use crate::source::At;
 
 /// `sum(c in .bulk where c.fitted: c.capacitance)`, typed.
-#[allow(dead_code)] // WP11 fills it; WP4 (expr.rs) calls it
 pub(crate) fn lower_aggregate(_lw: &mut Lower<'_>, _agg: &ast::Aggregate, at: At) -> TExpr {
     TExpr::error(at)
 }
 
 /// `{.uart0, .twim0}`, typed: a set holds one type.
-#[allow(dead_code)] // WP11 fills it; WP4 (expr.rs) calls it
 pub(crate) fn lower_set(_lw: &mut Lower<'_>, _elems: &[ast::Expr], at: At) -> TExpr {
     TExpr::error(at)
 }

@@ -546,6 +546,9 @@ pub enum TExprKind {
     Match(Box<TExpr>, Vec<(Vec<VariantId>, TExpr)>),
     Set(Vec<TExpr>),
     Call(FnId, Vec<TExpr>),
+    /// A text with `{expr}` parts (`.label ?= "{.capacitance}"`), as `text.rs` types it. A
+    /// text with none is a `Const`.
+    Template(Template),
     /// An expression that did not parse or type; its error is reported.
     Error,
 }

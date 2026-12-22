@@ -10,7 +10,6 @@ use crate::ir::TExpr;
 use crate::source::At;
 
 /// A call of a question by name, typed; `None` when `name` is not a question.
-#[allow(dead_code)] // WP11 fills it; WP4 (expr.rs) calls it
 pub(crate) fn lower_question(
     _lw: &mut Lower<'_>,
     _name: &ast::Ident,

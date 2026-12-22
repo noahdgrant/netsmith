@@ -121,7 +121,6 @@ impl Cx {
         self.def_items.get(def.index()).copied().flatten()
     }
 
-    #[allow(dead_code)] // WP4 (enums.rs) reads it
     pub fn enum_item(&self, e: EnumId) -> Option<AstRef> {
         self.enum_items.get(e.index()).copied().flatten()
     }
