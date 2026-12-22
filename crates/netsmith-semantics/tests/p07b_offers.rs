@@ -1,0 +1,316 @@
+//! Pin functions (page 07b, 4.1–4.3; page 10, 4.4) (WP12).
+//!
+//! Each test asserts the diagnostics of this package's rules only, so a message another
+//! area gives for the same source does not make it fail.
+//!
+//! Open question 10: 07b's row "`.spi1.sclk` may go on .pa5, and not on .p00" and page 10's
+//! last row are one error. It takes page 10's wording, which lists the allowed pins, and
+//! [`a_line_put_on_a_pin_it_is_not_offered_on`] covers both rows.
+//!
+//! Awaiting the owner's review (no table row gives these messages; open question 22):
+//! - a pool that rows name and no offer uses (the table's row gives only the other half);
+//! - a line of an offer's block that is not a pin of the offered type, and a pin there that
+//!   is not a plain pin of the part's pin table.
+
+use netsmith_semantics::Checked;
+
+use crate::common::{check_proof, fragment};
+
+const RULES: &[&str] = &[
+    "07b-pool",
+    "07b-line-no-pin",
+    "07b-not-offered",
+    "07b-line-joined",
+    "07b-fixed-offer",
+    "07b-line-place",
+];
+
+/// The diagnostics of this package's rules: message and rule.
+fn mine(checked: &Checked) -> Vec<(String, &'static str)> {
+    checked
+        .diagnostics
+        .iter()
+        .filter(|d| RULES.contains(&d.rule))
+        .map(|d| (d.message.clone(), d.rule))
+        .collect()
+}
+
+fn one(src: &str) -> (String, &'static str) {
+    let checked = fragment(src);
+    let found = mine(&checked);
+    assert_eq!(found.len(), 1, "{}", checked.render());
+    found.into_iter().next().expect("one")
+}
+
+fn none(src: &str) {
+    let checked = fragment(src);
+    assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+}
+
+/// The interfaces the part offers.
+const BUSES: &str = r#"
+enum SpiRole { Master; Slave }
+enum UartRole { Dte; Dce }
+interface Spi {
+    .sclk: Pin passive
+    .mosi: Pin passive
+    .miso: Pin passive
+    .role: SpiRole own optional
+}
+interface Uart {
+    .tx: Pin passive
+    .rx: Pin passive
+    .role: UartRole own optional
+}
+"#;
+
+/// Page 07b's `Zmcu`, with page 10's `.uart1`, and `offers` put after its pin table.
+fn mcu(offers: &str) -> String {
+    format!(
+        r#"{BUSES}
+part Zmcu {{
+    pins "QFN-32" {{
+        .p00 bidirectional "P0.00" "2"  in App
+        .p01 bidirectional "P0.01" "3"  in App
+        .p02 bidirectional "P0.02" "4"  in App, Analog "AIN0"
+        .p03 bidirectional "P0.03" "5"  in App, Analog "AIN1"
+        .pa0 bidirectional "PA0"   "10"
+        .pa2 bidirectional "PA2"   "14"
+        .pa5 bidirectional "PA5"   "11"
+        .pa6 bidirectional "PA6"   "12"
+        .pa7 bidirectional "PA7"   "13"
+        .pb6 bidirectional "PB6"   "15"
+        .pb7 bidirectional "PB7"   "16"
+    }}
+    {offers}
+}}
+"#
+    )
+}
+
+const OFFERS: &str = r#"
+    offer .gpio: Pin bidirectional on App
+    offer .adc: Pin input on Analog
+    offer .uart0: Uart { .role &= UartRole::Dte } on App
+    offer .serial: 2 x Uart { .role &= UartRole::Dte } on App
+    offer .uart1: Uart { .role &= UartRole::Dte } {
+        .tx on .pa2, .pb6
+        .rx on .pb7
+    }
+    offer .spi1: Spi { .role &= SpiRole::Master } {
+        .sclk on .pa5
+        .miso on .pa6
+        .mosi on .pa7
+    }
+"#;
+
+/// The part with every offer, and a board whose body is `body`.
+fn board(body: &str) -> String {
+    format!("{}\nboard B {{\n    .u: Zmcu\n    {body}\n}}\n", mcu(OFFERS))
+}
+
+#[test]
+fn an_offer_of_a_pool_no_row_names() {
+    let src = mcu(&OFFERS.replace("on Analog", "on Analgo"));
+    assert_eq!(
+        one(&src),
+        (
+            "no row of Zmcu is in a pool Analgo; did you mean Analog?".to_string(),
+            "07b-pool"
+        )
+    );
+}
+
+#[test]
+fn a_pool_no_offer_uses() {
+    // Awaiting the owner's review: the table's row gives no message for this half.
+    let src = mcu(&OFFERS.replace("offer .adc: Pin input on Analog", ""));
+    assert_eq!(
+        one(&src),
+        (
+            "no offer of Zmcu is on the pool Analog; offer one `on Analog`, or take the pool off its rows"
+                .to_string(),
+            "07b-pool"
+        )
+    );
+}
+
+#[test]
+fn a_line_with_no_pin() {
+    let src = mcu(&OFFERS.replace("        .miso on .pa6\n", ""));
+    assert_eq!(
+        one(&src),
+        (
+            "the Spi of `.spi1` has a line `.miso` that no pin is offered for".to_string(),
+            "07b-line-no-pin"
+        )
+    );
+}
+
+#[test]
+fn a_line_of_a_group_offer_with_no_pin() {
+    let src = mcu(&format!(
+        "{OFFERS}\n    offer .units: 2 x Uart {{\n        .tx on .p00\n    }}\n"
+    ));
+    assert_eq!(
+        one(&src),
+        (
+            "the Uart of `.units` has a line `.rx` that no pin is offered for".to_string(),
+            "07b-line-no-pin"
+        )
+    );
+}
+
+/// 07b's row "`.spi1.sclk` may go on .pa5, and not on .p00" is this error, in page 10's
+/// wording (open question 10).
+#[test]
+fn a_line_put_on_a_pin_it_is_not_offered_on() {
+    assert_eq!(
+        one(&board(".u.uart1.tx.pin &= .u.pa0")),
+        (
+            "`.u.pa0` does not offer uart1.tx; it is offered on `.u.pa2` and `.u.pb6`".to_string(),
+            "07b-not-offered"
+        )
+    );
+    // 07b's example.
+    assert_eq!(
+        one(&board(".u.spi1.sclk.pin &= .u.p00")),
+        (
+            "`.u.p00` does not offer spi1.sclk; it is offered on `.u.pa5`".to_string(),
+            "07b-not-offered"
+        )
+    );
+}
+
+#[test]
+fn a_set_of_pins_names_one_that_is_not_offered() {
+    assert_eq!(
+        one(&board(".u.uart0.tx.pin &= {.u.p00, .u.pa5}")),
+        (
+            "`.u.pa5` does not offer uart0.tx; it is offered on `.u.p00`, `.u.p01`, `.u.p02` and `.u.p03`"
+                .to_string(),
+            "07b-not-offered"
+        )
+    );
+}
+
+#[test]
+fn a_pin_of_another_part_is_not_offered() {
+    let (message, rule) = one(&board(".v: Zmcu\n    .u.uart1.tx.pin &= .v.pa2"));
+    assert_eq!(
+        (message.as_str(), rule),
+        (
+            "`.v.pa2` does not offer uart1.tx; it is offered on `.u.pa2` and `.u.pb6`",
+            "07b-not-offered"
+        )
+    );
+}
+
+#[test]
+fn a_line_joined_to_its_own_parts_pin() {
+    assert_eq!(
+        one(&board(".u.spi1.sclk ~ .u.pa5")),
+        (
+            "a line is put on a pin by narrowing its `.pin`: `.u.spi1.sclk.pin &= .u.pa5`"
+                .to_string(),
+            "07b-line-joined"
+        )
+    );
+    // Written the other way round.
+    assert_eq!(
+        one(&board(".u.pa5 ~ .u.spi1.sclk")),
+        (
+            "a line is put on a pin by narrowing its `.pin`: `.u.spi1.sclk.pin &= .u.pa5`"
+                .to_string(),
+            "07b-line-joined"
+        )
+    );
+}
+
+#[test]
+fn a_declaration_that_takes_a_fixed_offer() {
+    assert_eq!(
+        one(&board(".dbg: .u.uart0")),
+        (
+            "`.uart0` is one Uart: join it (`.u.uart0 ~ ...`)".to_string(),
+            "07b-fixed-offer"
+        )
+    );
+}
+
+#[test]
+fn a_line_that_is_not_a_pin_of_the_offered_type() {
+    // Awaiting the owner's review.
+    let src = mcu(&OFFERS.replace(".sclk on .pa5", ".sclk on .pa5\n        .role on .pa0"));
+    assert_eq!(
+        one(&src),
+        (
+            "`.role` is not a line of the Spi of `.spi1`; a line is a pin".to_string(),
+            "07b-line-place"
+        )
+    );
+}
+
+#[test]
+fn a_line_on_what_is_not_a_plain_pin() {
+    // Awaiting the owner's review.
+    let src = mcu(&OFFERS.replace(".sclk on .pa5", ".sclk on .pa5, .gpio"));
+    assert_eq!(
+        one(&src),
+        (
+            "a line goes on a pin of Zmcu's pin table, and `.gpio` is not one".to_string(),
+            "07b-line-place"
+        )
+    );
+}
+
+/// Every use of page 07b: joins, declarations that take from a pool or a group, narrowings
+/// of `.pin` to one pin and to a set, and `.pin` read in a check.
+#[test]
+fn offers_used_as_the_spec_writes_them() {
+    none(&board(
+        r#".flash: Spi
+    .console: Uart
+    .u.spi1 ~ .flash
+    .u.uart0 ~ .console
+    .u.spi1.sclk.pin &= .u.pa5
+    .u.uart1.tx.pin &= {.u.pa2, .u.pb6}
+    .u.uart0.tx.pin &= .u.p01
+    .u.gpio.pin &= .u.p03
+    .status: .u.gpio
+    .dbg: .u.serial
+    .battery: .u.adc
+    .status ~ .u.pa0"#,
+    ));
+}
+
+#[test]
+fn a_part_narrows_its_own_lines() {
+    none(&mcu(&format!("{OFFERS}\n    .spi1.sclk.pin &= .pa5\n")));
+    assert_eq!(
+        one(&mcu(&format!("{OFFERS}\n    .spi1.sclk.pin &= .pa6\n"))),
+        (
+            "`.pa6` does not offer spi1.sclk; it is offered on `.pa5`".to_string(),
+            "07b-not-offered"
+        )
+    );
+}
+
+#[test]
+fn a_line_pin_is_a_pin_of_its_part() {
+    let checked = fragment(&board(".u.spi1.sclk.pin &= .u.pa5"));
+    assert!(
+        !checked
+            .diagnostics
+            .iter()
+            .any(|d| d.rule == "04-not-a-value"),
+        "{}",
+        checked.render()
+    );
+}
+
+#[test]
+fn its_rules_are_quiet_on_the_proof() {
+    let checked = check_proof();
+    assert_eq!(mine(&checked), Vec::new(), "{}", checked.render());
+}

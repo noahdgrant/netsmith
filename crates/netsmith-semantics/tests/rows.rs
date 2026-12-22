@@ -155,6 +155,8 @@ pub const ROWS: &[Row] = &[
     // 07b-pin-functions.md
     row("07b-pin-functions.md", r#"no row of Zmcu is in a pool Analgo; did you mean Analog?"#, Test("p07b_offers")),
     row("07b-pin-functions.md", r#"the Spi of `.spi1` has a line `.miso` that no pin is offered for"#, Test("p07b_offers")),
+    // Open question 10: one error with page 10's row; reported in page 10's wording, by the
+    // same test (`a_line_put_on_a_pin_it_is_not_offered_on`).
     row("07b-pin-functions.md", r#"`.spi1.sclk` may go on .pa5, and not on .p00"#, Test("p07b_offers")),
     row("07b-pin-functions.md", r#"a line is put on a pin by narrowing its `.pin`: `.u.spi1.sclk.pin &= .u.pa5`"#, Test("p07b_offers")),
     row("07b-pin-functions.md", r#".pa5 carries `.spi1.sclk` (line 12) and `.uart0.tx` (line 14); a pin carries one line"#, Elaborate),

@@ -223,6 +223,9 @@ pub(crate) fn agree(
             false
         }
         (Ty::Bool, Ty::Bool) | (Ty::Text, Ty::Text) => true,
+        // A line's `.pin` takes a pin, or a set of pins; `offers::run` checks which (10 4.4).
+        (Ty::PartPin(_), Ty::Pin | Ty::PartPin(_)) => true,
+        (Ty::PartPin(_), Ty::Set(e)) if matches!(**e, Ty::Pin | Ty::PartPin(_)) => true,
         (Ty::Quantity(_) | Ty::Bool | Ty::Text | Ty::EnumSet(_), _) => {
             mismatch(lw, general, written, target, &value.ty, at)
         }

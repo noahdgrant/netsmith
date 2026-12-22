@@ -34,6 +34,7 @@ use crate::diag::{self, Diagnostic};
 use crate::display;
 use crate::ids::{BranchId, DefId, MemberId};
 use crate::ir::{Arm, Branch, DcTerminals, Def, DefKind, Member, Origin, Stmt, Ty};
+use crate::offers;
 use crate::paths;
 use crate::scope::Scope;
 use crate::source::{At, FileId};
@@ -635,6 +636,9 @@ pub(crate) fn lower_decl(
     let Some(member) = declared_at(lw.cx, lw.at(stmt.name.span)) else {
         return;
     };
+    if let ast::TypeKind::Offer(path) = &stmt.ty.kind {
+        offers::takes(lw, path);
+    }
     let mut block = Vec::new();
     if let Some(b) = &stmt.block {
         let self_ty = match &lw.cx.program.member(def, member).ty {
