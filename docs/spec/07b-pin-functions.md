@@ -1,12 +1,12 @@
 # 07b Pin functions: what a part offers on its pins
 
-Status: draft for the owner's review. Section 7 lists the choices that are still open.
+Status: draft for the owner's review. The choices of section 7 were decided on 2026-12-21.
 
 ## 1. What a pin function is
 
 A microcontroller's pin can be one of several things: a plain input or output, a line of a UART, an ADC channel. Which one is a choice the board makes, or leaves to the tool. Some hardware can carry only some of these at once: one serial unit is a UART or an I2C master, not both.
 
-In the reset, **a part offers interfaces on its pins.** A UART unit is an offered `Uart`, an SPI unit an offered `Spi`, and a plain GPIO an offered `Pin`. The board uses an offer the way it uses any interface: it joins it. The tool assigns each line of the offer to a pin that may carry it. A board that wants a line on a given pin joins the line to that pin.
+In the reset, **a part offers interfaces on its pins.** A UART unit is an offered `Uart`, an SPI unit an offered `Spi`, and a plain GPIO an offered `Pin`. The board uses an offer the way it uses any interface: it joins it. The tool assigns each line of the offer to a pin that may carry it. A board that wants a line on a given pin narrows the line's `.pin`.
 
 This replaces seven words of today's language (`fn`, `class`, `of`, `peripheral ... on ... as`, `shared ... limit`, `F:kind`, and `.function &=`) with two (`offer` and `in`), plus what interfaces and joins already are.
 
@@ -58,7 +58,7 @@ Hardware that only some of the offers can use at once is a `check` (page 09) ove
 
 ```nsm
 .u.uart0 ~ .console.uart        // use the UART; the tool picks its pins in App
-.u.spi1.sclk ~ .u.pa5           // and put its clock on PA5
+.u.spi1.sclk.pin &= .u.pa5      // and put its clock on PA5
 .status: .u.gpio                // a pin of the board, which takes one GPIO from the pool
 .status ~ .led_r.a
 .sense: .u.adc                  // an analog input; the tool picks a pin of Analog
@@ -67,7 +67,7 @@ Hardware that only some of the offers can use at once is a `check` (page 09) ove
 
 - **An offer that is one instance is used by joining it:** `.u.uart0 ~ ...`.
 - **A declaration whose type is an offer takes one instance from it:** `.status: .u.gpio`. This is today's pin request, kept. It's the way to use an offer that is a pool (`Pin on App`) or a group (`2 x Uart`).
-- **A join of an offered line to one of the part's own pins** puts the line on that pin: `.u.spi1.sclk ~ .u.pa5`. That's how a board chooses a pin.
+- **Every offered line has a member `.pin`,** whose values are the part's pins the line is offered on. A board narrows it to choose: `.u.spi1.sclk.pin &= .u.pa5`. It reads like any narrowing, and `~` keeps meaning a wire between parts.
 
 ## 3. An example
 
@@ -133,7 +133,7 @@ The tool puts `.twim0`'s two lines, `.flash_cs` and `.battery` on four different
 ### 4.2 Using offers
 
 1. **An offer is used when it is joined,** or when a declaration takes an instance of it. An offer nobody uses takes no pin.
-2. **Each line of a used offer goes on one pin,** and each pin carries at most one line. A board fixes a line's pin by joining the line to one of the part's own pins; the line may only go on a pin it is offered on. The tool assigns the rest.
+2. **Each line of a used offer goes on one pin,** and each pin carries at most one line. A line's `.pin` is a value whose values are the pins it is offered on, and it is narrowed like any value (page 04). A narrowing to a set of pins (`.pin &= {.pa2, .pb6}`) leaves the tool a choice among them. The tool assigns every `.pin` that is left with more than one value.
 3. **A physical pin that the board joins directly, with no line on it,** is the pin as its row says: its kind, with no function.
 4. **The assignment is found once, and kept.** It is recorded in the board's pin file, beside the source. A later build keeps it unless a pin is no longer allowed, or the board asks the tool to place the pins again.
 5. **A module exports an offered line or instance by joining it to a port** (`.dbg ~ .mcu.uart0`). A board using the module cannot choose the pins inside it (page 05), so the tool assigns them.
@@ -153,8 +153,9 @@ The build writes the pin map for firmware from the pin file: each instance taken
 |---|---|---|
 | A pool that no offer uses, or an offer of a pool no row names | `offer .adc: Pin input on Analgo` | `no row of Zmcu is in a pool Analgo; did you mean Analog?` |
 | A line with no pin | `offer .spi1: Spi { .sclk on .pa5 }` with no `.miso` | `` the Spi of `.spi1` has a line `.miso` that no pin is offered for `` |
-| A line put on a pin it is not offered on | `.u.spi1.sclk ~ .u.p00` | `` `.spi1.sclk` may go on .pa5, and not on .p00 `` |
-| Two lines on one pin | `.u.spi1.sclk ~ .u.pa5` and `.u.uart0.tx ~ .u.pa5` | `` .pa5 carries `.spi1.sclk` (line 12) and `.uart0.tx` (line 14); a pin carries one line `` |
+| A line put on a pin it is not offered on | `.u.spi1.sclk.pin &= .u.p00` | `` `.spi1.sclk` may go on .pa5, and not on .p00 `` |
+| A line joined to its own part's pin | `.u.spi1.sclk ~ .u.pa5` | `` a line is put on a pin by narrowing its `.pin`: `.u.spi1.sclk.pin &= .u.pa5` `` |
+| Two lines on one pin | `.u.spi1.sclk.pin &= .u.pa5` and `.u.uart0.tx.pin &= .u.pa5` | `` .pa5 carries `.spi1.sclk` (line 12) and `.uart0.tx` (line 14); a pin carries one line `` |
 | More lines than pins | five instances of a pool of four | `` the pool App has 4 pins, and the board takes 5: `.a`, `.b`, ... `` |
 | A shared-hardware check that fails | `.u.uart0` and `.u.twim0` both joined | `SERIAL0 runs as a UART or an I2C master, not both` (the part's message), with the two joins |
 | A kind written twice | `offer .uart0: Uart ... { .tx output on ... }` | `a line's kind is the interface's; drop 'output'` |
@@ -175,15 +176,17 @@ The build writes the pin map for firmware from the pin file: each instance taken
 | `AIN1 of ANALOG` | `in Analog "AIN1"` | The channel is the pin's name in the pool |
 | `peripheral SPIM0 ... as Spi SpiRole::Master { SPIM0_SCK:output as sclk }` | `offer .spim0: Spi { .role &= SpiRole::Master } on App` | A peripheral is an instance of its interface; kinds come from the interface's role |
 | `F:kind` on functions | The kind is written only in the interface | Direction stated once (the audit) |
-| `.u.pa2.function &= UART1_TX` | `.u.uart1.tx ~ .u.pa2` | Choosing a pin is a join |
+| `.u.pa2.function &= UART1_TX` | `.u.uart1.tx.pin &= .u.pa2` | Choosing a pin is a narrowing of the line's pin |
 | `.mcu.pa2.function == .scl.function` to pass a choice through a module | The module joins the offer to a port; the tool assigns | No function values to pass on |
 | `.flash_bus: .u.Spi`, a request for any SPI end | `.flash_bus: .u.spi` for a group of SPIs, or join one | Requests take from an offer, whatever its type |
 | `shared NAME limit N { ... }` | A `check` over `used(...)` | A rule of the part is a check |
 | `.status: .u.GPIO` | `.status: .u.gpio` | Kept; the offer is a member, so it is `lower_snake_case` |
 
-## 7. Open choices for the owner
+## 7. The owner's choices
 
-1. **Peripherals as offered interfaces.** Recommended: a part `offer`s a `Uart`, an `Spi` or a `Pin` on its pins, and a board uses it by joining it. The other way keeps today's model, function names on the rows grouped by `peripheral` statements, with the words cleaned up.
-2. **Choosing a line's pin.** Recommended: join the line to the part's pin, `.u.spi1.sclk ~ .u.pa5`. The other way is a narrowing on the pin, `.u.pa5.carries &= .spi1.sclk`, which keeps "a join is a net" pure. The join form is shorter, and a line on a pin is the same node.
-3. **Shared hardware.** Recommended: a `check` over `used(...)`, as in the example, so the part's own words name the hardware in the message. The other way keeps a statement for it, `shared SERIAL0 limit 1 { .uart0 .twim0 }`, which is shorter for the common case.
-4. **Pools.** Recommended: `in App, Analog "AIN0"` on a row, and `on App` on an offer. The other way lists the pins in the offer (`on .p00, .p01, ...`). That's long for a 100-pin part where any pin of a core carries any peripheral.
+Decided on 2026-12-21:
+
+1. **Peripherals are interfaces a part offers.** A board uses an offer by joining it, or by declaring a member that takes an instance of it.
+2. **A board chooses a line's pin by narrowing the line's `.pin`:** `.u.uart1.tx.pin &= .u.pb6`. `~` keeps meaning a wire between parts. A pin of a part is a value that `.pin` can hold; that value type is new, and page 10 defines its operations with the other questions about the circuit.
+3. **Shared hardware is a `check` over `used(...)`.**
+4. **Pins are grouped into pools on the rows** (`in App, Analog "AIN0"`), which offers name (`on App`), beside per-line pin lists for dedicated pins.
