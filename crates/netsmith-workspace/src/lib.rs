@@ -1067,7 +1067,7 @@ impl Workspace {
         let changes = edit
             .changes
             .iter()
-            .map(|c| pcb::routes_edit(entry.placed(), c))
+            .map(|c| pcb::routes_edit(entry.placed().designed(), c))
             .collect::<Result<Vec<_>, _>>()?;
         // The nets the edit changes, in the order they first appear.
         let mut nets: Vec<String> = Vec::new();
@@ -1432,7 +1432,9 @@ impl Backend for Workspace {
                         start.file.display()
                     ));
                     rip = start.rip;
-                    Some(start.before)
+                    Some(netsmith_pcb::stage::Routed::unrouted(
+                        netsmith_pcb::stage::Placed::from_board(start.before),
+                    ))
                 }
                 Ok(None) => None,
                 Err(why) => {
@@ -1635,7 +1637,7 @@ impl Backend for Workspace {
             .pcb
             .get(board)
             .filter(|e| e.is_routed())
-            .map(|e| e.board.board());
+            .map(|e| &e.board);
         pcb::copper(&data, board, routed)
     }
 

@@ -89,10 +89,10 @@ use netsmith_editor::{
         PcbWalk, PcbWalked, RequiredPlace, RoutesChange, RuleArea, Severity, StitchingVia,
     },
 };
-use netsmith_pcb::stage::{Placed, Routed};
+use netsmith_pcb::stage::{Designed, Placed, Routed};
 use netsmith_pcb::{
-    Board, BoardLayout, KeepoutPlace, LayerId, Layout, LayoutFace, PartPlace, Rect, Routes,
-    RoutesNote, Side, copper_layers, render_svg_view,
+    BoardLayout, KeepoutPlace, LayerId, Layout, LayoutFace, PartPlace, Rect, Routes, RoutesNote,
+    Side, copper_layers, render_svg_view,
 };
 use netsmith_router::{RouteOptions, route_seed};
 use std::path::{Path, PathBuf};
@@ -212,14 +212,14 @@ impl RoutedBoard {
 
 impl RoutedBoards {
     /// The routed board that started from `start`, if one is kept.
-    pub fn find(&self, start: &Board) -> Option<&RoutedBoard> {
-        self.list.iter().rev().find(|r| r.start.board() == start)
+    pub fn find(&self, start: &Routed) -> Option<&RoutedBoard> {
+        self.list.iter().rev().find(|r| r.start == *start)
     }
 
     /// The board routed last, to carry the copper of from: only one of the same board name,
     /// outline and rules, so that copper drawn for other rules is never kept.
-    pub fn last_like(&self, board: &Board) -> Option<&Board> {
-        self.list.back().map(|r| r.board.board()).filter(|b| {
+    pub fn last_like(&self, board: &Routed) -> Option<&Routed> {
+        self.list.back().map(|r| &r.board).filter(|b| {
             b.name == board.name && b.outline == board.outline && b.rules == board.rules
         })
     }
@@ -499,15 +499,9 @@ pub fn place_with(
         )
     {
         let explained = ended.explain(&data.built.design);
-        let refusal =
-            findings::refusal_findings(&ended.board, &failure.message(), &explained.proofs);
-        let mut entry = Entry::with_routes(
-            data,
-            name,
-            Placed::from_board(ended.board),
-            layout,
-            layout_stamp,
-        )?;
+        let board = Placed::from_board(ended.board);
+        let refusal = findings::refusal_findings(&board, &failure.message(), &explained.proofs);
+        let mut entry = Entry::with_routes(data, name, board, layout, layout_stamp)?;
         entry.refusal = refusal;
         entry.refused = Some(failure.message());
         entry.place_options = ended.options;
@@ -573,7 +567,7 @@ impl Entry {
             Vec::new()
         } else {
             findings::case_findings(
-                &board,
+                board.placed(),
                 &netsmith_fabricate::board3d::scene(&data.built, &board).case,
             )
         };
@@ -676,7 +670,7 @@ impl Entry {
         name: &str,
         say: &Say,
         show: &Show,
-        before: Option<(&Board, &BTreeSet<String>)>,
+        before: Option<(&Routed, &BTreeSet<String>)>,
     ) -> RoutedBoard {
         watching_live(name, "route", show, || {
             self.route_unwatched(name, say, before)
@@ -687,7 +681,7 @@ impl Entry {
         &mut self,
         name: &str,
         say: &Say,
-        before: Option<(&Board, &BTreeSet<String>)>,
+        before: Option<(&Routed, &BTreeSet<String>)>,
     ) -> RoutedBoard {
         let started = Instant::now();
         CANCEL.store(false, Ordering::Relaxed);
@@ -854,9 +848,9 @@ impl Entry {
     /// it is routed) of the connections left and of the copper, and what KiCad's check found
     /// if it was asked for.
     pub fn findings(&self, name: &str) -> PcbFindings {
-        let mut all = findings::placement_findings(&self.board);
+        let mut all = findings::placement_findings(self.board.placed());
         all.extend(findings::layout_findings(
-            &self.board,
+            self.board.placed(),
             self.layout
                 .as_ref()
                 .and_then(|(l, _)| l.boards.get(&self.board.name)),
@@ -869,7 +863,7 @@ impl Entry {
             .and_then(Path::file_name)
             .map_or(String::new(), |n| n.to_string_lossy().into_owned());
         all.extend(findings::routes_findings(
-            &self.board,
+            self.board.placed(),
             &file,
             &self.routes_notes,
         ));
@@ -971,7 +965,11 @@ pub fn summary(
 /// the files, with no placing and no routing. The teardrop fills are counted when `routed` is
 /// the board after the router has drawn them (the entry of a board routed here), and not
 /// otherwise.
-pub fn copper(data: &BoardData, name: &str, routed: Option<&Board>) -> Result<PcbCopper, ApiError> {
+pub fn copper(
+    data: &BoardData,
+    name: &str,
+    routed: Option<&Routed>,
+) -> Result<PcbCopper, ApiError> {
     let design = &data.built.design;
     let areas = match &data.layout {
         Some((layout, _)) => netsmith_fabricate::routes::copper_areas(design, layout),
@@ -1009,7 +1007,7 @@ fn fill_answer(
 /// of [`Filling::fill`], which takes longer than anything else the view asks for, and the table
 /// of [`Filling::nets`] run with no lock held.
 pub struct Filling {
-    board: Board,
+    board: Routed,
     layout_stamp: String,
     routes_stamp: String,
     routed: bool,
@@ -1018,7 +1016,7 @@ pub struct Filling {
 impl Filling {
     pub fn of(entry: &Entry) -> Filling {
         Filling {
-            board: entry.board.board().clone(),
+            board: entry.board.clone(),
             layout_stamp: entry.layout_stamp().to_string(),
             routes_stamp: entry.routes_stamp().to_string(),
             routed: entry.is_routed(),
@@ -1028,7 +1026,9 @@ impl Filling {
     /// How the fill of the board's pours joins its pads (`netsmith board fill`, issue #1187), as
     /// the entry has it placed (and routed): [`netsmith_pcb::FillReport`] with camelCase keys.
     pub fn fill(self, name: &str) -> Result<PcbFill, ApiError> {
-        let report = netsmith_pcb::FillReport::of(&self.board)
+        let report = self
+            .board
+            .fill_report()
             .map_err(|e| ApiError::internal(format!("the fill of {name}: {e}")))?;
         fill_answer(
             &report,
@@ -1476,7 +1476,7 @@ fn route_nets(entry: &Entry) -> Vec<PcbRouteNet> {
 /// A change of the PCB view to the routes file of `board` (placed), as `netsmith routes` would
 /// make it: its places from the sheet to the file's frame, the outline's top left corner.
 pub fn routes_edit(
-    board: &Board,
+    board: &Designed,
     change: &RoutesChange,
 ) -> Result<netsmith_fabricate::routes::Edit, ApiError> {
     use netsmith_fabricate::routes::{Edit, Shape};
@@ -1561,8 +1561,8 @@ impl Entry {
     /// The board a track drawn now is checked against: as placed, with the copper of the routes
     /// file on it and none of the router's, which an edit of the routes file discards, as
     /// `netsmith_fabricate::routes::edit_all` reads it.
-    pub fn board_for_walk(&self) -> Board {
-        let mut board = self.placed.board().clone();
+    pub fn board_for_walk(&self) -> Routed {
+        let mut board = Routed::seed(self.placed.clone());
         // A file that does not apply is the scene's finding; the walk is then of the board as placed.
         let _ = netsmith_pcb::apply_routes(&mut board, &self.routes, "the routes file");
         board
@@ -1573,7 +1573,7 @@ impl Entry {
     /// (straight or an arc, issue 1009) or a via of the routes file that is not locked, in a
     /// record that is not locked and is current (its pads are where it was written). Everything
     /// else of the routes file stays on the board.
-    pub fn board_for_shove(&self) -> (Board, Vec<Movable>) {
+    pub fn board_for_shove(&self) -> (Routed, Vec<Movable>) {
         let mut routes = self.routes.clone();
         let mut movable = Vec::new();
         if let Some(table) = routes.boards.get_mut(&self.placed.name) {
@@ -1611,7 +1611,7 @@ impl Entry {
                 });
             }
         }
-        let mut board = self.placed.board().clone();
+        let mut board = Routed::seed(self.placed.clone());
         // A file that does not apply is the scene's finding; the walk is then of the board as placed.
         let _ = netsmith_pcb::apply_routes(&mut board, &routes, "the routes file");
         (board, movable)
@@ -1640,7 +1640,7 @@ impl Entry {
     /// The router's copper on the board, if it was routed: what the board has beyond the copper
     /// of the routes file (`walk_board`, [`Entry::board_for_walk`]), pieces equal to it counted
     /// once each.
-    pub fn router_copper(&self, walk_board: &Board) -> RouterCopper {
+    pub fn router_copper(&self, walk_board: &Routed) -> RouterCopper {
         if !self.routed {
             return RouterCopper::default();
         }
@@ -1675,12 +1675,12 @@ pub struct RouterCopper {
 /// What a walk is asked on, built once for a placed board and its routes file and kept with its
 /// [`Entry`] (issue 1009): the board as [`Entry::board_for_walk`] makes it and its ground.
 pub struct Grounds {
-    pub board: Board,
+    pub board: Routed,
     pub ground: netsmith_router::walk::Ground,
 }
 
 impl Grounds {
-    pub fn of(board: Board) -> Result<Grounds, ApiError> {
+    pub fn of(board: Routed) -> Result<Grounds, ApiError> {
         let ground = netsmith_router::walk::Ground::of(&board).map_err(ApiError::internal)?;
         Ok(Grounds { board, ground })
     }
@@ -1694,7 +1694,7 @@ pub struct ShoveGrounds {
 }
 
 impl ShoveGrounds {
-    pub fn of((board, movable): (Board, Vec<Movable>)) -> Result<ShoveGrounds, ApiError> {
+    pub fn of((board, movable): (Routed, Vec<Movable>)) -> Result<ShoveGrounds, ApiError> {
         let ground = netsmith_router::walk::Ground::of(&board).map_err(ApiError::internal)?;
         Ok(ShoveGrounds { movable, ground })
     }
@@ -1728,7 +1728,7 @@ impl ShoveGrounds {
 /// The copper of a track drawn before its last layer change (`PcbWalk::earlier`) and the vias
 /// at its changes (`PcbWalk::vias`), as new copper of the net.
 fn earlier_copper(
-    board: &Board,
+    board: &Designed,
     walk: &PcbWalk,
 ) -> Result<Vec<netsmith_router::shove::What>, ApiError> {
     use netsmith_router::shove::What;
@@ -1762,7 +1762,7 @@ fn earlier_copper(
 /// A via of `net` at `at`, of the process's size unless `diameter` is given: a through via, or
 /// with `layers` the process's blind or buried via that ends on them (issue 1071).
 fn process_via(
-    board: &Board,
+    board: &Designed,
     net: &str,
     at: netsmith_pcb::Pt,
     diameter: Option<f64>,
@@ -1783,7 +1783,10 @@ fn process_via(
 }
 
 /// The two layers a via of the view names (`["top", "inner1"]`), `None` for none.
-fn via_layers(board: &Board, words: Option<&[String]>) -> Result<Option<[LayerId; 2]>, ApiError> {
+fn via_layers(
+    board: &Designed,
+    words: Option<&[String]>,
+) -> Result<Option<[LayerId; 2]>, ApiError> {
     let Some(words) = words else {
         return Ok(None);
     };
@@ -1806,7 +1809,7 @@ fn via_layers(board: &Board, words: Option<&[String]>) -> Result<Option<[LayerId
 /// The router's copper crossed by the new copper of a walk: each run of the track on its layer.
 fn crossed_by(
     ground: &netsmith_router::walk::Ground,
-    board: &Board,
+    board: &Designed,
     router: &RouterCopper,
     walk: &PcbWalk,
     corners: &[netsmith_pcb::Pt],
@@ -1847,7 +1850,7 @@ pub fn walk(
     shove: Option<&ShoveGrounds>,
     walk: &PcbWalk,
 ) -> Result<PcbWalked, ApiError> {
-    let board = &grounds.board;
+    let board = grounds.board.designed();
     let layer = track_layer(board, &walk.layer)?;
     if !board.nets.iter().any(|n| n.name == walk.net) {
         return Err(ApiError::bad_request(format!(
@@ -1951,7 +1954,7 @@ pub fn shove_answer(
     ask: &PcbShove,
 ) -> Result<PcbShoveAnswer, ApiError> {
     use netsmith_router::shove::What;
-    let board = &grounds.board;
+    let board = grounds.board.designed();
     if !board.nets.iter().any(|n| n.name == ask.net) {
         return Err(ApiError::bad_request(format!(
             "the board {} has no net `{}`",
@@ -2028,7 +2031,7 @@ pub fn reroute(
     walk: &PcbWalk,
 ) -> Result<PcbRerouted, ApiError> {
     use netsmith_router::shove::What;
-    let board = &grounds.board;
+    let board = grounds.board.designed();
     let layer = track_layer(board, &walk.layer)?;
     let width = walk
         .width
@@ -2054,7 +2057,7 @@ pub fn reroute(
         }
     }
     let round = netsmith_router::round::reroute_round(
-        board,
+        &grounds.board,
         &router.tracks,
         &router.vias,
         &tracks,
@@ -2590,7 +2593,7 @@ pub fn digest(entry: &Entry, data: &BoardData) -> PcbDigest {
 
 /// The copper layer a track tool names by its word: `top`, `bottom` or one of the board's inner
 /// signal layers (`inner2`, issue 833).
-fn track_layer(board: &Board, word: &str) -> Result<LayerId, ApiError> {
+fn track_layer(board: &Designed, word: &str) -> Result<LayerId, ApiError> {
     LayerId::of_word(word)
         .filter(|l| l.is_outer() || board.signal_layers().contains(l))
         .ok_or_else(|| {

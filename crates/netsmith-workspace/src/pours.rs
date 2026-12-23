@@ -17,7 +17,8 @@
 use std::fmt::Write as _;
 
 use netsmith_editor::api::{PcbPourLayer, PcbPourNet, PcbPours};
-use netsmith_pcb::{Area, Board, Pt};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{Area, Pt};
 
 use super::pcb::Entry;
 
@@ -28,7 +29,7 @@ const TOLERANCE: f64 = 0.002;
 /// entry so that the fill, which takes longer than anything else the view asks for, runs with
 /// no lock of the workspace held.
 pub struct Placement {
-    board: Board,
+    board: Routed,
     layout_stamp: String,
     routes_stamp: String,
     routed: bool,
@@ -37,7 +38,7 @@ pub struct Placement {
 impl Placement {
     pub fn of(entry: &Entry) -> Placement {
         Placement {
-            board: entry.board.board().clone(),
+            board: entry.board.clone(),
             layout_stamp: entry.layout_stamp().to_string(),
             routes_stamp: entry.routes_stamp().to_string(),
             routed: entry.is_routed(),
@@ -49,7 +50,7 @@ impl Placement {
     /// that cannot be filled (its file would not plot either) is answered with the reason and no
     /// layers.
     pub fn pours(self, name: &str) -> PcbPours {
-        let (layers, error) = match netsmith_pcb::pours_of(&self.board) {
+        let (layers, error) = match self.board.pours() {
             Ok(layers) => (
                 layers
                     .into_iter()
