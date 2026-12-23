@@ -1,8 +1,16 @@
 # The physical side: open questions
 
-Status: draft for the owner's review, 2026-12-22 (see P1).
+Status: decided, 2026-12-23 (see the triage below).
 
-Every point the draft leaves to the owner, in page order. Each has its options and a recommendation, which the pages already use, so that accepting a recommendation changes no page. The audit's remaining questions 5–8, 10, 11, 13, 14, 16 and 19 are here as 8, 4, 22, 10, 28, 29, 30, 15, 16 and 23. What the draft settled itself is in `docs/research/physical-decisions-log.md`.
+Every point the draft left open, in page order.
+
+## Triage (2026-12-23)
+
+Two questions need the owner: **8** (a new statement form and the word `soft`) and **17** (it moves local pours from the physical file, where ADR 0048 decision 5 put them, to the routes file). Every other question is decided by its recommendation. Those either follow a rule already accepted (every quantity has a unit and a fixed set of words is an enum, page 01; what the tools read is built in, page 12; `accept` is the language's word for a person's waiver, page 09; intent is declared, not guessed), or they are inside the implementation, or the owner's decisions of `physical-what-is-needed.md` §7.1 settle them (the panel is frozen, kelvin and the radio notes have no users and are cut by the cut rule, #1790 settled the budget in 31: a count of search states, `--route-budget`, `route_budget`, 2 billion by default). The pages already use the recommendations, so no page changes. The decisions log (`docs/research/physical-decisions-log.md`) holds no choice for the owner. Its one conflict, the hang guard of 30 minutes or an hour, is settled at an hour in P7 §6.
+
+The owner answered both on 2026-12-23. For question 8 they chose (a), keeping the word `soft`: a soft bound is a preference the placer may break with a warning, not an approximate distance, which is a hard bound with a tolerance (`&= 8mm +/- 1mm`). An operator such as `~>=` was considered, and turned down because `~` reads as "about". For question 17 they chose (a), so ADR 0048 decision 5 is to be superseded for local pours.
+
+Read the rest of this file as a record of the options, not as open work. Each has its options and a recommendation, which the pages already use, so that accepting a recommendation changes no page. The audit's remaining questions 5–8, 10, 11, 13, 14, 16 and 19 are here as 8, 4, 22, 10, 28, 29, 30, 15, 16 and 23. What the draft settled itself is in `docs/research/physical-decisions-log.md`.
 
 ## The physical file (P2)
 
