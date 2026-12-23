@@ -2153,6 +2153,13 @@ fn fab_board_tallied(
         if incomplete.is_none()
             && let Some(trace) = built.trace.old()
         {
+            for line in crate::track_drop::unmeasured_of(&board, &trace.model) {
+                say(format!(
+                    "{}: note: {} guideline: {line}",
+                    built.label(),
+                    crate::track_drop::RULE
+                ));
+            }
             drops.extend(
                 crate::track_drop::drops_of(&board, &trace.model)
                     .iter()

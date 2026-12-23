@@ -20,11 +20,14 @@
 //! places where the fill crosses the pad grown by half the gap. A track of the pad's net on the
 //! layer that runs from the pad onto the fill counts as a spoke, as KiCad counts it, since it
 //! carries the pad's current and heat to the pour as one does. A pad is judged when the zone
-//! joins it with thermal spokes and its centre is in the zone's outline.
+//! joins it with thermal spokes and its centre is in the zone's outline. A pad that other copper
+//! of its net already joins to a fill of the net (a track to the pour, a patch of the net over
+//! it, a via to a plane: [`crate::connectivity::Connectivity::pad_joined_besides`], issue #1771)
+//! is not starved, since its spokes are not its only way to the pour.
 //!
 //! **A pad no spoke joins (issue #1222).** A relief with no spoke on the fill and no track is not
-//! starved, as KiCad's check skips it too (and reports the pad as unconnected instead, which
-//! netsmith's connection check, which joins every pad in a pour's outline, does not see). It is
+//! starved, as KiCad's check skips it too (and reports the pad as unconnected instead, as the
+//! connection check does where nothing else joins it, since a pour joins through its fill). It is
 //! `unjoinable_thermal`, netsmith's own warning, which says why the fill makes none of its
 //! spokes (`fill::Unjoinable`: the spoke under the minimum thickness, or what keeps the fill off
 //! the end of each, another net's clearance by name, the edge, a keepout, a strip of fill
@@ -80,32 +83,23 @@ pub(crate) fn run(out: &mut Out<'_>) {
         return;
     }
     // An outline that is not closed is `invalid_outline`; the pours are then not judged.
-    let Ok(edge) = crate::edge::outline(m.art) else {
+    let Some(all) = m.judged() else {
         return;
     };
-    let rules = plot::Rules {
-        edge_clearance: m.rules.copper_edge,
-        hole_clearance: Some(m.rules.hole_clearance),
-        classes: m
-            .rules
-            .classes
-            .iter()
-            .filter(|c| c.clearance.is_some())
-            .cloned()
-            .collect(),
-    };
+    let rules = m.fill_rules();
+    let conn = m.connectivity();
     // Every layer at once, so that a pad another fill of its net joins is not unjoinable
     // (`fill::judge_board`, issue #1292).
-    for (layer, judged) in
-        fill::judge_board(m.art, &m.layers, &edge, &rules, slivers.then_some(width))
-    {
+    for (layer, judged) in all {
+        let layer = layer.as_str();
         // Two zones that overlap with the same priority cannot be filled: `fab` says so.
         let Ok(judged) = judged else {
             continue;
         };
         if cut {
-            cut_pieces(out, layer, &judged, &rules);
+            cut_pieces(out, layer, judged, &rules);
         }
+        let layer_index = m.layers.iter().position(|l| l == layer);
         for j in judged {
             let zone = &m.art.zones[j.zone];
             let net = zone.net.clone().unwrap_or_default();
@@ -120,10 +114,15 @@ pub(crate) fn run(out: &mut Out<'_>) {
                 pad: None,
                 net: zone.net.clone(),
             };
-            for r in j.reliefs {
+            for r in &j.reliefs {
                 let unjoined = r.unjoined();
-                if !(starved && fill::starved(r.reach, r.lone, r.tracks) || unjoinable && unjoined)
-                {
+                // A pad that other copper of its net joins to a fill (its own track to the
+                // pour, a patch of the net over it, a via to a plane) is not starved: the
+                // spokes are not its only way (issue #1771).
+                let starved_here = starved
+                    && fill::starved(r.reach, r.lone, r.tracks)
+                    && !layer_index.is_some_and(|l| conn.pad_joined_besides(r.pad, j.zone, l));
+                if !(starved_here || unjoinable && unjoined) {
                     continue;
                 }
                 let Some(item) = m
@@ -178,7 +177,7 @@ pub(crate) fn run(out: &mut Out<'_>) {
                 "the pour"
             };
             if islands {
-                for (at, area) in j.islands {
+                for &(at, area) in &j.islands {
                     out.push(
                         Rule::IsolatedCopper,
                         format!("a piece of {whose} of {area:.3} mm² touches no copper of its net"),
@@ -189,7 +188,7 @@ pub(crate) fn run(out: &mut Out<'_>) {
                 }
             }
             if slivers {
-                for at in j.spikes {
+                for &at in &j.spikes {
                     out.push(
                         Rule::CopperSliver,
                         format!(
@@ -200,7 +199,7 @@ pub(crate) fn run(out: &mut Out<'_>) {
                         vec![zone_item(at)],
                     );
                 }
-                for (at, area) in j.slivers {
+                for &(at, area) in &j.slivers {
                     out.push(
                         Rule::CopperSliver,
                         format!(
@@ -505,6 +504,22 @@ mod tests {
     }
 
     #[test]
+    fn a_pad_its_own_copper_joins_to_a_fill_of_its_net_is_not_starved() {
+        // Issue #1771: a pad joined solidly to its net by other copper is not starved by a
+        // relief with one spoke on the fill: here its own via, to a GND pour on the back.
+        let one = format!("{PAD} {} {} {}", cut("right"), cut("left"), cut("down"));
+        let back = r#"(zone (net 1) (net_name "GND") (layer "B.Cu") (connect_pads (clearance 0.3)) (min_thickness 0.25)
+            (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))
+            (polygon (pts (xy 0.2 0.2) (xy 19.8 0.2) (xy 19.8 19.8) (xy 0.2 19.8))))"#;
+        let via = r#"(via (at 10 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))"#;
+        assert_eq!(starved(&format!("{one} {back}")).len(), 1);
+        assert_eq!(
+            starved(&format!("{one} {back} {via}")),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
     fn a_pad_joined_solid_or_left_out_of_the_pour_has_no_relief_to_judge() {
         let one = format!("{} {} {}", cut("right"), cut("left"), cut("down"));
         for connect in ["(zone_connect 2)", "(zone_connect 0)"] {
@@ -790,8 +805,7 @@ mod tests {
 
     #[test]
     fn a_pad_a_track_of_another_net_cut_off_from_its_fill_is_a_pad_island_cut() {
-        // Issue #1509: the SIG ring cuts the piece of the pour round R1's pad off from the via,
-        // which the check's connectivity (a pad joined by the pour's outline) does not see.
+        // Issue #1509: the SIG ring cuts the piece of the pour round R1's pad off from the via.
         let report = cut_board("", &Extras::default());
         let found = cuts(&report);
         assert_eq!(found.len(), 1, "{report}");
@@ -812,8 +826,9 @@ mod tests {
             .find(|f| f.rule == Rule::PadIslandCut)
             .unwrap();
         assert_eq!(f.severity, Severity::Warning);
-        // The connectivity still joins the pad: no missing connection says it.
-        assert_eq!(report.count(Rule::UnconnectedItems), 0, "{report}");
+        // The connectivity joins a pour through its fill, so it sees the cut too: the pad is
+        // not connected to the rest of its net, as KiCad says.
+        assert_eq!(report.count(Rule::UnconnectedItems), 1, "{report}");
     }
 
     #[test]

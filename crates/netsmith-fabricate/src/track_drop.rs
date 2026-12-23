@@ -77,6 +77,24 @@ pub fn drops_of(board: &Board, model: &netsmith_check::Model) -> Vec<NetDrop> {
     drops(board, &rail_voltages(model))
 }
 
+/// The nets of the routed `board` of a design whose checked model is `model` that [`drops_of`]
+/// does not measure, each as a line that says so and why (issue #1765): a power net whose rail
+/// has a voltage, with tracks, and a plane, pour or zone that carries some of its current.
+/// `fab` notes each, so that a net the guideline does not judge is never silent.
+pub fn unmeasured_of(board: &Board, model: &netsmith_check::Model) -> Vec<String> {
+    unmeasured(board, &rail_voltages(model))
+}
+
+/// [`unmeasured_of`] with the rails' voltages given.
+pub fn unmeasured(board: &Board, voltages: &[(String, f64)]) -> Vec<String> {
+    board
+        .track_drops_unmeasured()
+        .into_iter()
+        .filter(|u| voltages.iter().any(|(n, v)| *n == u.net && *v > 0.0))
+        .map(|u| format!("net {}: {}", u.net, u.why))
+        .collect()
+}
+
 /// The voltage of each net's rail in the checked `model`, by net name, as [`drops_of`] reads
 /// them: what `routes tidy --widen-to-guideline` measures the drop against (issue #1611).
 pub fn rail_voltages(model: &netsmith_check::Model) -> Vec<(String, f64)> {

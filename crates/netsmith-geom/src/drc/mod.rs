@@ -205,7 +205,7 @@ mod exposed_pad;
 mod fab_rules;
 mod marks;
 mod mask_webs;
-mod model;
+pub(crate) mod model;
 mod near;
 mod pour;
 mod room;
@@ -1395,11 +1395,16 @@ pub fn check_artwork(
 }
 
 /// Whether the copper of its net joins the pad `number` of `part` in `art` to a pour of its net,
-/// as the check's connectivity joins copper ([`connect`]: a pour by its outline, not its fill),
-/// or `None` when the board has no such pad on a net. It is the connectivity alone, none of the
+/// as the check's connectivity joins copper ([`crate::connectivity`]: a pour by its fill, filled
+/// with KiCad's default clearances; [`crate::PourReach::NotMeasured`] where only an outline
+/// stands in for it), or `None` when the board has no such pad on a net. It is the connectivity alone, none of the
 /// other rules, so it costs what the pad's net holds: `routes join-pad` asks it of a board cut
 /// to the pad's net (issue 1474).
-pub fn pad_reaches_pour(art: &Artwork, part: &str, number: &str) -> Option<bool> {
+pub fn pad_reaches_pour(
+    art: &Artwork,
+    part: &str,
+    number: &str,
+) -> Option<crate::connectivity::PourReach> {
     let rules = Rules::default();
     let extras = Extras::default();
     let model = model::Model::new(art, &rules, &extras, false);

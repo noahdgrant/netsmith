@@ -51,8 +51,6 @@ pub(crate) struct Pour {
     pub layer: usize,
     pub net: Option<String>,
     pub polygons: Vec<Vec<Pt>>,
-    /// Whether the zone joins the pads of its net (`connect_pads` is not `no`).
-    pub joins_pads: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -81,6 +79,11 @@ pub(crate) struct Model<'a> {
     /// The board's edge as KiCad's check measures against it ([`edge_of`]).
     pub edge: Vec<(Shape, Item)>,
     pub via_item: Vec<usize>,
+    /// The fills of the zones, worked out once when a check first asks ([`Model::judged`]).
+    judged: std::cell::OnceCell<Option<Vec<crate::connectivity::LayerFill>>>,
+    /// The connectivity of the copper, built once when a check first asks
+    /// ([`Model::connectivity`]).
+    connectivity: std::cell::OnceCell<crate::connectivity::Connectivity>,
 }
 
 fn net_text(net: &Option<String>) -> String {
@@ -466,7 +469,6 @@ impl<'a> Model<'a> {
                     layer,
                     net: z.net.clone(),
                     polygons,
-                    joins_pads: z.connect != crate::artwork::Connect::None,
                 });
             }
         }
@@ -521,7 +523,58 @@ impl<'a> Model<'a> {
             holes,
             edge,
             via_item,
+            judged: std::cell::OnceCell::new(),
+            connectivity: std::cell::OnceCell::new(),
         }
+    }
+
+    /// The rules a pour is filled with: the check's clearances.
+    pub(crate) fn fill_rules(&self) -> crate::plot::Rules {
+        crate::plot::Rules {
+            edge_clearance: self.rules.copper_edge,
+            hole_clearance: Some(self.rules.hole_clearance),
+            classes: self
+                .rules
+                .classes
+                .iter()
+                .filter(|c| c.clearance.is_some())
+                .cloned()
+                .collect(),
+        }
+    }
+
+    /// The fill of every zone of a net on every copper layer, with the copper slivers when the
+    /// check judges them; `None` when the board's outline is not closed (`invalid_outline`), so
+    /// that no fill can be worked out. Worked out once, for the pour rules and the
+    /// connectivity alike.
+    pub(crate) fn judged(&self) -> Option<&[crate::connectivity::LayerFill]> {
+        self.judged
+            .get_or_init(|| {
+                if !self
+                    .art
+                    .zones
+                    .iter()
+                    .any(|z| z.keepout.is_none() && z.net.is_some() && !z.teardrop)
+                {
+                    return Some(Vec::new());
+                }
+                let slivers = self
+                    .rules
+                    .severity(super::Rule::CopperSliver)
+                    .is_some()
+                    .then_some(self.rules.track_width);
+                crate::connectivity::judged_of(self.art, &self.layers, &self.fill_rules(), slivers)
+            })
+            .as_deref()
+    }
+
+    /// The connectivity of the board's copper, its pours joined through their fill
+    /// ([`crate::connectivity`]).
+    pub(crate) fn connectivity(&self) -> &crate::connectivity::Connectivity {
+        self.connectivity.get_or_init(|| {
+            let (pieces, unmeasured) = crate::connectivity::fills_of(self, self.judged());
+            crate::connectivity::Connectivity::build(self, pieces, unmeasured)
+        })
     }
 
     pub(crate) fn layer_name(&self, i: usize) -> &str {

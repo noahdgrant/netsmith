@@ -1,0 +1,21 @@
+# Decisions on the physical side, for the owner's review
+
+The owner delegated these choices; each is logged here so it can be confirmed or changed.
+
+## Copper connectivity
+
+**Where the model lives and what it is built from.** `netsmith_geom::Connectivity` (`crates/netsmith-geom/src/connectivity.rs`) is built from the design rules check's copper items (`drc::model::Model`), so its nodes are the check's exact shapes and the check's item numbering, and the check reads it without a second copy. Its public constructors take an `Artwork` (`Connectivity::of`, which fills the pours, and `Connectivity::with_fills`, which takes fills the caller already has). It is built from `Artwork` and not yet from the board model; that waits for the staged board types (step 3).
+
+**One join rule.** Two nodes of a net are joined when their copper runs into each other by more than `JOIN`, with KiCad's arc exception (issue #1542), as the check joined them before. The rule moved from `drc/connect.rs` into the model; `connect.rs` keeps only the wording of the findings.
+
+**Pours join through their fill, piece by piece.** Each piece of a zone's fill on a layer is a node, so a piece that a track of another net cuts off is a piece of its own. The fill is the one the board file holds, else the one `fill.rs` works out, shared once per check with the pour rules (`Model::judged`). Where it cannot be worked out (the outline is not closed, or two zones of one layer overlap with one priority), the zone's outline stands in and the model says so (`Connectivity::unmeasured`, `PourReach::NotMeasured`). The check now reports as `unconnected_items` a pad the pour's outline holds but no spoke or copper joins, as KiCad does; it used to see such a pad as joined. One test changed for it (`a_pad_a_track_of_another_net_cut_off_from_its_fill_is_a_pad_island_cut`).
+
+**A pad that other copper joins is not starved (issue #1771).** `starved_thermal` is not reported for a pad that reaches a fill of its net other than through this relief: by its own track, a via, another pad or another fill, through any number of joins. `ThermalJoin::starved`, which the router reads to decide whether to keep a pad's own via, is unchanged. If it took the same rule, the via it keeps would itself make the pad "not starved", and the router would drop the via that the pad needs.
+
+**The ratsnest reads the model, except for the router's start.** `Ratsnest::of` (fab's list of unrouted connections, `routes show`, the router's `left`) joins routed copper and zone fills by the model whenever the board has tracks, vias or fills: a pad under a wider track (#1769) and a pad that a zone's fill runs into off its centre (#1768) are joined. The router's start, `Ratsnest::without_pour_fills`, keeps the old box-and-centre-line joins, because another rework of the router is under way. #1770 is left for after it lands. The pours of an unlocked net, and the planes, are joined as before: a plane through the vias that reach it, and an unlocked net's pour not at all, since the router routes those nets in full. Whether `of` should join an unlocked net's pour by its fill is part of #1770.
+
+**Places round to the board file's precision.** The model reads the board through the KiCad tree, which holds places to 0.1 µm. A track's end exactly at the touching distance is on either side of the join by that rounding, as it is in KiCad. One ratsnest test now tries the touch 0.2 µm past it.
+
+**Track drop says what it does not measure (issue #1765).** A power net with tracks and a current that a plane, a pour or a zone carries is listed by `Board::track_drops_unmeasured` with `not measured: zone: ...`, and `fab` prints it as a note of the `track drop` guideline. The drop is not yet computed on the model's nodal network. That needs a fill's resistance, which is not modelled; the network gives each fill as a place of no resistance and says so.
+
+**The current network is built, but nothing reads it yet.** `Connectivity::network` turns a net into places and conductors (each track between the places its ends join; a join on a track's middle is taken at its nearer end). `track_current`, `via_current` (#1767), `board resistance` and the track drop move onto it in a later step, with a current solver.
