@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Tests scripts/fab-witness with stub `netsmith` binaries over the real examples list (no build,
+# no fab: a stub writes a text and a binary file for `board fab --out <dir>` and prints `{}` for
+# `board drc`). The same stub twice must say `same` and exit 0; two stubs whose text, binary file
+# or exit code differ must exit 1 and name the file; stubs that differ only in the version they
+# print and write, and in the key of the record of the package (a hash of the executable), must
+# exit 0 (both are normalised); a bad argument or a missing binary
+# must exit 2. It needs nothing but bash, perl and the coreutils.
+#   scripts/fab-witness-test
+# The witness itself, over real binaries, is run by hand (it fabs every example twice):
+#   systemd-run --user --scope -p MemoryMax=6G timeout 60m scripts/fab-witness BIN BIN
+set -eu
+
+here="$(cd "$(dirname "$0")" && pwd)"
+script="$here/fab-witness"
+
+tree="$(mktemp -d)"
+trap 'rm -rf "$tree"' EXIT
+
+# The witness takes off PATH every folder with a kicad-cli, /usr/bin too where KiCad is installed
+# there, so the stub names its shell by its path and finds mkdir in a folder of its own.
+bash="$(command -v bash)"
+mkdir -p "$tree/tools"
+ln -s "$(command -v mkdir)" "$tree/tools/mkdir"
+export PATH="$tree/tools:$PATH"
+
+# stub <name> <version> <text> <byte> <fab exit code>: a netsmith that writes <text> (and its
+# version) to board.txt and <byte> to board.bin.
+stub() {
+    # The record's key is a hash of the executable: a different one for each stub.
+    local key
+    key="$(printf '%064d' "$(printf '%s' "$1" | cksum | cut -d' ' -f1)")"
+    cat > "$tree/$1" <<STUB
+#!$bash
+[ "\$1" = --version ] && { echo "netsmith $2"; exit 0; }
+if [ "\$2" = fab ]; then
+    while [ "\$#" -gt 0 ]; do
+        if [ "\$1" = --out ]; then
+            mkdir -p "\$2"
+            printf 'made by netsmith $2\n$3\n' > "\$2/board.txt"
+            printf '\\x00$4' > "\$2/board.bin"
+            printf '{\n  "key": "%s",\n  "format": 1\n}\n' "$key" > "\$2/.fab-record.json"
+            shift
+        fi
+        shift
+    done
+    echo "fab took \$RANDOM ms" >&2
+    exit $5
+fi
+# A source of several boards wants --board, as two_boards.nsm does.
+case " \$* " in
+    *" two_boards.nsm --board "*) echo "{\"board\": \"\$5 $3\"}" ;;
+    *" two_boards.nsm "*) echo 'error: two_boards.nsm has 2 boards; say which with \`--board <name>\`: Two/power, Two/led' >&2; exit 1 ;;
+    *) echo '{}' ;;
+esac
+STUB
+    chmod +x "$tree/$1"
+}
+stub same 1.0.0 hello A 0
+stub text 1.0.0 world A 0
+stub binary 1.0.0 hello B 0
+stub code 1.0.0 hello A 1
+stub version 1.0.10 hello A 0
+
+failed=0
+# check <name> <want exit> <text the output must hold or ''> [arguments...]
+check() {
+    local name="$1" want="$2" text="$3" got=0
+    shift 3
+    "$script" "$@" > "$tree/out" 2>&1 || got=$?
+    if [ "$got" -ne "$want" ]; then
+        echo "FAIL  $name: exit $got, want $want"
+        sed 's/^/      /' "$tree/out"
+        failed=1
+    elif [ -n "$text" ] && ! grep -qF -- "$text" "$tree/out"; then
+        echo "FAIL  $name: output lacks \"$text\""
+        sed 's/^/      /' "$tree/out"
+        failed=1
+    else
+        echo "ok    $name"
+    fi
+}
+
+check "the same binary twice" 0 "every output is the same" "$tree/same" "$tree/same"
+check "a text file differs" 1 "differs: fab/board.txt" "$tree/same" "$tree/text"
+check "the diff is shown" 1 "+world" "$tree/same" "$tree/text"
+check "one board of a source of several" 1 "differs: drc.Two_led.json" "$tree/same" "$tree/text"
+check "a binary file differs" 1 "differs: fab/board.bin (binary" "$tree/same" "$tree/binary"
+check "an exit code differs" 1 "differs: fab.exit" "$tree/same" "$tree/code"
+check "only the version differs" 0 "every output is the same" "$tree/same" "$tree/version"
+FAB_WITNESS_ONLY=led check "FAB_WITNESS_ONLY" 0 "(1 examples)" "$tree/same" "$tree/same"
+check "one argument" 2 "usage" "$tree/same"
+check "an unknown flag" 2 "usage" --nope a
+check "a missing binary" 2 "is not an executable" "$tree/same" "$tree/none"
+check "a bad revision" 2 "is not a revision" --rev no-such-revision-here
+
+[ "$failed" -eq 0 ] || { echo "fab-witness-test: FAILED"; exit 1; }
+echo "fab-witness-test: ok"
