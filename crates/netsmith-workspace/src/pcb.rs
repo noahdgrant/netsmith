@@ -516,6 +516,10 @@ pub fn place_with(
         netsmith_fabricate::layout::PlaceFailure::Layout(e) => {
             PlaceError::Layout(format!("{name}: {e}"))
         }
+        // A hang is a fault of the placer, not a placement to show (ADR 0152).
+        netsmith_fabricate::layout::PlaceFailure::Hung(e) => {
+            PlaceError::Other(ApiError::internal(format!("{name}: {e}")))
+        }
         failure @ netsmith_fabricate::layout::PlaceFailure::Unplaced { .. } => {
             PlaceError::Other(ApiError::unprocessable(
                 format!("{name}: {}", failure.message()),

@@ -25,7 +25,7 @@
 //!   nearest failure, nearest first, ties by the order tried: ``no provider of BuckConverter
 //!   works for .reg: the nearest, Buck<Zbuck>, fails because …; Buck<Zbuck2> fails because
 //!   …``. With every provider failing, the resolve is the contract view, with no picks.
-//! - **Work.** Each candidate is a trial (`Work::trials`, `job::spend_try`) after a
+//! - **Work.** Each candidate is a trial (`Work::trials`, `job::spend`) after a
 //!   `job::checkpoint`, and each `Elaborator::run` that did work is one
 //!   `Work::elaborations`. Once `job::spent()`, no further candidate is tried.
 //!
@@ -160,7 +160,7 @@ impl Search<'_, '_, '_> {
                 break;
             }
             netsmith_core::job::checkpoint();
-            netsmith_core::job::spend_try();
+            netsmith_core::job::spend();
             cx.work.trials += 1;
             let next = choices.clone().with(point.key.clone(), def);
             let done = self.elaborate(cx, &next);

@@ -1282,36 +1282,26 @@ mod tests {
     }
 
     #[test]
-    fn fab_takes_place_seeds_and_a_place_budget_of_seconds_or_tries() {
-        use netsmith_core::job::Limit;
-        use std::time::Duration;
-        let f = fab(&["--place-seeds", "3", "--place-budget", "90"]);
+    fn fab_takes_place_seeds_and_a_place_budget_of_work() {
+        use netsmith_fabricate::layout::place_limit;
+        let f = fab(&["--place-seeds", "3", "--place-budget", "50M"]);
         assert_eq!(f.placing.place_seeds, Some(3));
+        assert_eq!(f.placing.place_budget, Some(place_limit(Some(50_000_000))));
         assert_eq!(
-            f.placing.place_budget,
-            Some(Limit {
-                time: Some(Duration::from_secs(90)),
-                tries: None
-            })
+            fab(&["--place-budget", "none"]).placing.place_budget,
+            Some(place_limit(None))
         );
-        assert_eq!(
-            fab(&["--place-budget", "2m+5tries"]).placing.place_budget,
-            Some(Limit {
-                time: Some(Duration::from_secs(120)),
-                tries: Some(5)
-            })
-        );
-        for bad in ["0", "soon", "5tries+3tries", "1.5tries"] {
+        for bad in ["0", "90", "soon", "2m+5tries", "1try", "1.5M"] {
             let e = parse(&["board", "fab", "--place-budget", bad]).unwrap_err();
             assert!(e.contains("--place-budget"), "{bad}: {e}");
         }
         assert!(parse(&["board", "fab", "--place-seeds", "0"]).is_err());
         assert!(parse(&["board", "fab", "--place-seeds", "33"]).is_err());
-        assert!(parse(&["board", "build", "--place-budget", "9"]).is_err());
-        let Ok(Leaf::Board3d(b)) = parse(&["dev", "board3d", "--place-budget", "1try"]) else {
+        assert!(parse(&["board", "build", "--place-budget", "40k"]).is_err());
+        let Ok(Leaf::Board3d(b)) = parse(&["dev", "board3d", "--place-budget", "40k"]) else {
             panic!()
         };
-        assert_eq!(b.placing.place_budget.and_then(|l| l.tries), Some(1));
+        assert_eq!(b.placing.place_budget.and_then(|l| l.work), Some(40_000));
     }
 
     #[test]

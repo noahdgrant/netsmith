@@ -35,8 +35,8 @@ impl<'a> Engine<'a> {
     /// (issue #766). A pose is costed only against the parts near it ([`Engine::near`]), and the poses
     /// whose courtyard cannot be inside the walls are not tried ([`Engine::inside_walls`]);
     /// neither changes which pose is found first. The pass says how many parts it has been through
-    /// (`parts legalised`), a cancel stops it at each ring, and a limit whose time is up (issue #764) ends
-    /// it, the parts not yet reached left where they are.
+    /// (`parts legalised`), a cancel stops it at each ring, and a spent limit (issue #764) ends
+    /// it at the pose it refuses, the parts not yet placed left where they are.
     pub(super) fn legalise_by(&mut self, step: i64, reach: i64) -> bool {
         let mut all = true;
         let total = self.free.len() as u64;
@@ -46,13 +46,14 @@ impl<'a> Engine<'a> {
             if self.hard_of(i) <= HARD_EPS {
                 continue;
             }
-            if netsmith_core::job::time_up() {
+            if netsmith_core::job::spent() {
                 all = false;
                 break;
             }
             let start = self.poses[i];
             let inside = self.inside_walls(i, start, step);
             let mut found = false;
+            let mut refused = false;
             'rings: for ring in 1..=reach {
                 // A ring is up to `8 * ring` poses, each a pass over the parts near it.
                 netsmith_core::job::checkpoint();
@@ -74,6 +75,12 @@ impl<'a> Engine<'a> {
                             && !((b.0..=b.2).contains(&dx) && (b.1..=b.3).contains(&dy))
                         {
                             continue;
+                        }
+                        // Each pose tried is a unit of the placer's work (ADR 0152): one
+                        // refused leaves the part where it was and ends the pass.
+                        if !netsmith_core::job::spend() {
+                            refused = true;
+                            break 'rings;
                         }
                         self.poses_tried += 1;
                         if inside.is_some()
@@ -110,6 +117,9 @@ impl<'a> Engine<'a> {
             if !found {
                 self.put(i, start);
                 all = false;
+            }
+            if refused {
+                break;
             }
         }
         netsmith_core::job::report("parts legalised", total, Some(total));

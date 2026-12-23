@@ -499,7 +499,7 @@ pub struct LockedPick { pub manufacturer: Option<String>, pub mpn: String, pub c
 
 ```rust
 pub struct Work {
-    pub trials: u64,        // rows, counts, pins and providers tried (each also job::spend_try())
+    pub trials: u64,        // rows, counts, pins and providers tried (each also job::spend())
     pub work: u64,          // evaluator units: one per interval op, 16 per point DC solve, ...
     pub elaborations: u64,  // Elaborator::run calls that did work (its own Work, summed)
     pub dc_solves: u64,     // point operating points

@@ -50,11 +50,11 @@ What each stage of the physical side takes, gives and promises, and the model th
 
 ## 6. Budgets count work
 
-1. **The placer, the router and the fill stop on counts, never on a clock** (owner decision 3; needs §3 requirement 1). The placer counts its tries and moves; the router counts its work in the units the manifest's budget is in.
+1. **The placer, the router and the fill stop on counts, never on a clock** (owner decision 3; needs §3 requirement 1). The placer counts its moves and the poses it tries a part at (`place_budget`, ADR 0152); the router counts the states its searches take (`route_budget`, ADR 0151).
 2. **The same inputs and budgets give the same bytes,** on any machine, with any number of threads.
 3. **A route that spends its budget** gives the `Routed` board with the connections it left, which `fab` refuses as not connected.
-4. **A wall clock is only a hang guard,** of 30 minutes by default. A stage that reaches it gives no board: it stops with an error that says it hung, and a cache keeps nothing of it.
-5. **The budgets are in `netsmith.toml`,** with defaults, and a run may raise them. **Open:** the unit of the router's budget, its default and its name (question 31).
+4. **A wall clock is only a hang guard,** of an hour by default, the same for every stage: five times what a debug build takes to spend the router's default budget, so a slow machine does not meet it. A stage that reaches it gives no board: it stops with an error that says it hung, and a cache keeps nothing of it.
+5. **The budgets are in `netsmith.toml`,** with defaults, and a run may raise them: `route_budget` (2 billion) and `place_budget` (30 million). **Open:** the fill's budget.
 
 ## 7. Checks over the routed board
 
@@ -66,5 +66,5 @@ What each stage of the physical side takes, gives and promises, and the model th
 |---|---|---|
 | A placement refused | two windows that cannot both hold on the outline | `` placing Node: `usb` (main.physical.nsm:12) and `hole2` (line 9) both need x 2mm..4mm at the top edge; no place meets both `` |
 | A route left short | the budget spent | `` Node: 3 connections left after the router's budget (route_work 2,000,000): GND U1.4–C3.2, ... ; raise route_work or see routing-report.json `` |
-| A hang | a stage past the guard | `` the router hung: 30 min with no end; this is a bug, please report it with the board `` |
+| A hang | a stage past the guard | `` the placer hung: 60 min with no end; this is a fault of the placer, not a result: please report it with the board `` |
 | fab on an open board | connections left | `` not orderable: 3 connections are not routed (listed above) `` |

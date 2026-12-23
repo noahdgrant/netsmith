@@ -108,7 +108,7 @@ The pin table of a part in one package: for each pin its kind, the name the data
 _Avoid_: Pin table, pin map (the pin map is the pins that requests got, _Pin map_)
 
 **Place budget**:
-How long the placer may look for a placement of a board before it gives the closest try (issue #764): seconds, tries, or both (`--place-budget 120s+5tries`, `place_budget` in `netsmith.toml`), whichever is spent first. A try is one run of the placer in a fixed outline. When it is spent the placer ends the run it is in with what it has and begins no other seed, and `fab` and `dev board3d` stop with `placed nothing in ...` and what blocks the closest try. Unlike a cancel, it keeps what was made, as the router's Stop does. It is not a current _budget_ (see _Balance_).
+How much work the placer may do for a board before it gives the closest try (issue #764, ADR 0152): a count of its moves and of the poses it tries parts at, never a time (`--place-budget 50M`, `place_budget` in `netsmith.toml`; 30 million by default), so it stops at the same move on every machine. When it is spent the placer ends the run it is in with what it has and begins no other seed, and `fab` and `dev board3d` stop with `placed nothing in ...` and what blocks the closest try. Unlike a cancel, it keeps what was made, as the router's Stop does. It is not a current _budget_ (see _Balance_).
 _Avoid_: Timeout (for the placer: the router's limit is its _Route budget_, a count of work), place limit
 
 **Placed board**:

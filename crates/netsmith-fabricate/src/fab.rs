@@ -283,9 +283,9 @@ pub struct FabOptions {
     /// `netsmith.toml`, issue #458; [`crate::layout::DEFAULT_PLACE_SEEDS`] when it does not
     /// say).
     pub place_seeds: u32,
-    /// How long the placer may look for a placement of a board before it gives the closest
-    /// try (`--place-budget`, `place_budget` in `netsmith.toml`, issue #764). The default is
-    /// no limit.
+    /// The placer's work budget for a board before it gives the closest try (`--place-budget`,
+    /// `place_budget` in `netsmith.toml`, issue #764, ADR 0152): a count of its work, with the
+    /// hang guard. The default is [`crate::layout::default_place_budget`].
     pub place_budget: netsmith_core::job::Limit,
     /// The weight of the placer's objective for routing (`--routing-objective`,
     /// `routing_objective` in `netsmith.toml`, issue 1544). The default is 0: the objective is
@@ -445,7 +445,7 @@ impl Default for FabOptions {
             revision: None,
             models: None,
             place_seeds: crate::layout::DEFAULT_PLACE_SEEDS,
-            place_budget: netsmith_core::job::Limit::default(),
+            place_budget: crate::layout::default_place_budget(),
             routing_objective: 0.0,
             seed_writes: SeedWrites::Write,
             offline: false,
@@ -1311,6 +1311,20 @@ fn requirement_failure(
     }
 }
 
+/// The work the placer did for a board, against its budget (ADR 0152): the same count on every
+/// machine, so a person sees how near a board is to the budget and what `--place-budget` to
+/// give.
+fn placer_work(label: &str, seeds: &crate::layout::Seeds) -> String {
+    format!(
+        "{label}: the placer did {} units of work{}",
+        seeds.work,
+        match seeds.budget.work {
+            Some(budget) => format!(" of its budget of {budget}"),
+            None => ", with no budget".to_string(),
+        }
+    )
+}
+
 /// What a seed after the layout file's that placed the board does (issue #458): it is said,
 /// with the seed it replaces (stale, if the file states it) and what blocked each seed tried,
 /// and written to the layout file as the board's seed, so that the next run starts from it.
@@ -1676,16 +1690,21 @@ fn fab_board_tallied(
             crate::layout::PlaceFailure::Board(netsmith_pcb::BoardError::DoesNotFit(e)) => {
                 does_not_fit(fail(placement_failure(&e, out)), &e)
             }
-            crate::layout::PlaceFailure::Unplaced { error, seeds } => does_not_fit(
-                fail(format!(
-                    "{}\n{}",
-                    seeds.report(),
-                    placement_failure(&error, out)
-                )),
-                &error,
-            ),
+            crate::layout::PlaceFailure::Unplaced { error, seeds } => {
+                say(placer_work(&label, &seeds));
+                does_not_fit(
+                    fail(format!(
+                        "{}\n{}",
+                        seeds.report(),
+                        placement_failure(&error, out)
+                    )),
+                    &error,
+                )
+            }
             crate::layout::PlaceFailure::Board(e) => fail(e.to_string()).into(),
-            crate::layout::PlaceFailure::Layout(e) => fail(e).into(),
+            crate::layout::PlaceFailure::Layout(e) | crate::layout::PlaceFailure::Hung(e) => {
+                fail(e).into()
+            }
         })?;
         let crate::layout::Placing {
             mut board,
@@ -1693,6 +1712,7 @@ fn fab_board_tallied(
             seeds,
         } = placing;
         tally.reached = Reached::Placed;
+        say(placer_work(&label, &seeds));
         if let Err(e) = settle_seed(
             (label.as_str(), name.as_str()),
             &seeds,
@@ -4349,6 +4369,7 @@ mod tests {
             )],
             blockers: Vec::new(),
             budget: netsmith_core::job::Limit::default(),
+            work: 0,
             ran_out: false,
         }
     }

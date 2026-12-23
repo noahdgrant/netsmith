@@ -28,15 +28,16 @@ pub struct Placing {
     /// a board no seed places costs about this many times five runs.
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..=32))]
     pub place_seeds: Option<u32>,
-    /// How long the placer may look, over `place_budget` in netsmith.toml.
+    /// The placer's work budget, a count (`50M`) or `none`, over `place_budget` in netsmith.toml.
     ///
-    /// Seconds (`120`, `120s`, `2m`), tries (`5tries`; a try is one run of the placer in a fixed
-    /// outline), or both (`120s+5tries`), whichever is spent first; no limit by default. When it
-    /// is spent the placer ends the run it is in, begins no other seed and gives the closest try,
-    /// with what is still out: `placed nothing in 120 s (...): the placer tried 2 of 8 seeds ...,
-    /// and the closest is seed 1, where this blocks it:` and the parts by name. A budget of tries
-    /// gives the same answer on every machine; a budget of time does not.
-    #[arg(long, value_name = "BUDGET", value_parser = netsmith_fabricate::layout::parse_place_budget)]
+    /// A unit is a move of the placer or a pose it tries a part at: a count, so the same board
+    /// and budget give the same placement on every machine (ADR 0152). Takes `k`, `M` and `G`;
+    /// at least 10k; the default is far more than any example needs. When it is spent the
+    /// placer ends the run it is in, begins no other seed and gives the closest try, with what is
+    /// still out: `placed nothing in a budget of 50000000 units (...): the placer tried 2 of 8
+    /// seeds ..., and the closest is seed 1, where this blocks it:` and the parts by name. `fab`
+    /// prints the work the placer did. Seconds and tries are refused: the unit changed.
+    #[arg(long, value_name = "UNITS", value_parser = netsmith_fabricate::layout::parse_place_budget)]
     pub place_budget: Option<netsmith_core::job::Limit>,
     /// How much the placer weighs routing, over `routing_objective` in netsmith.toml.
     ///
