@@ -21,9 +21,9 @@ pub struct Args {
     /// The folder to write into (default the project's fab folder).
     #[arg(long, value_name = "DIR")]
     pub out: Option<PathBuf>,
-    /// Seconds the router may take for a board; 0 is no limit (default 300).
-    #[arg(long, value_name = "SECS")]
-    pub route_timeout: Option<u64>,
+    /// The router's work budget for a board, as for `board fab` (default 2G).
+    #[arg(long, value_name = "UNITS", value_parser = common::parse_route_budget)]
+    pub route_budget: Option<common::RouteBudget>,
     /// Rounds of rip-up and re-route for connections left open; 0 is none.
     ///
     /// As `board fab --rip-rounds`; `rip_rounds` in netsmith.toml sets it for a project, and this
@@ -116,7 +116,7 @@ pub fn run(args: Args) -> ExitCode {
         fab::run_order(
             &args.request(),
             args.out.as_deref(),
-            args.route_timeout,
+            args.route_budget,
             args.rip_rounds,
             args.allow_drc_violations,
             args.cross_check,
@@ -170,9 +170,12 @@ mod tests {
         // A flag is not its name.
         let o = order(&["--out", "x"]);
         assert_eq!((o.request(), o.out), (OrderRequest::List, Some("x".into())));
-        let o = order(&["--out", "x", "d", "--route-timeout", "9", "--offline"]);
+        let o = order(&["--out", "x", "d", "--route-budget", "9", "--offline"]);
         assert_eq!(o.request(), OrderRequest::Make("d".into()));
-        assert_eq!(o.route_timeout, Some(9));
+        assert_eq!(
+            o.route_budget,
+            Some(crate::commands::common::RouteBudget(Some(9)))
+        );
         assert!(o.offline);
         // The cost of vias in pads is accepted for one run (issue #1118).
         assert!(!o.accept_via_in_pad);

@@ -16,7 +16,7 @@
 //!
 //! The cells each path fought over cost more from then on (the negotiation's history), so a net
 //! ripped up does not come back to the same place. **Bounds, all counts** (the same answer on
-//! every machine; the time limit stops it only as a hang guard): at most
+//! every machine; the router's work budget stops it too): at most
 //! [`RouteOptions::rip_rounds`] rounds ([`RIP_ROUNDS`] by default), [`RIP_MOST`] rips of one net
 //! (after that its copper is hard to these searches, as a protected line's is), and
 //! [`RIP_SEARCHES`] searches in all. The best state the rounds see, the fewest lines left, is
@@ -27,7 +27,7 @@
 //! other try completes, and otherwise the try with the fewest lines left.
 //!
 //! **Measured** (2026-11-17, main at db86ed84 against this; the agent's choice of the bounds).
-//! The three ported boards (`netsmith board fab`, and `netsmith dev route --tries 1 --route-timeout 0
+//! The three ported boards (`netsmith board fab`, and `netsmith dev route --tries 1 --route-budget none
 //! --turn T` at T = 24 to 27) route before the rounds and write byte for byte the same board
 //! files. One try of the invented boards (`NETSMITH_TRIES=1`, `tight::measured` seeds 0 to 10,
 //! `mixed::measured` seeds 0 to 8): tight leaves 5 lines with the rounds and without; mixed 7

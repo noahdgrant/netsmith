@@ -37,10 +37,12 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 
 # The projects that are built here and not fabbed, as "name|reason", though they have a physical
-# file: a run of this script has about a minute for each.
+# file. The router stops on a budget of work, not a clock, so a project that routes completely
+# does so on every machine and is fabbed here however slow the runner (rp2350_minimal needs 124
+# million units of the default 2 billion, about a minute of a debug build); what is named here is
+# a board the router does not finish in any budget, whose run exits 1 with INCOMPLETE.
 no_fab=(
-    "rp2350_minimal|the placer takes 3 s, but the router needs 35 s on an idle machine for the seed the project's layout file names (97 s for seed 0), more than the 60 s that one run of this script may take, and a run the router has to stop exits 1 with INCOMPLETE; the test rp2350_minimal_pcb_matches_raspberry_pi (crates/netsmith-cli/tests/rp2350_parity.rs) runs fab on the project with NETSMITH_NO_KICAD=1 and a route timeout of 20 s, and gates on the parity checker, in the test slices"
-    "power_manifold_charger|89 parts on a 101.2 x 24 mm board: the placer takes 15 s, but the router does not finish (4 of 256 connections are left after its 4 tries, in 5 min in a debug build), and a run the router cannot finish exits 1 with INCOMPLETE; the test power_manifold_pcb_matches_the_original_where_it_can (crates/netsmith-cli/tests/power_manifold_parity.rs) runs fab on the project with NETSMITH_NO_KICAD=1 and a route timeout of 20 s, and gates on the parity checker, in the test slices (README, \"The PCB\")"
+    "power_manifold_charger|89 parts on a 101.2 x 24 mm board: the placer takes 15 s, but the router does not finish (16 of 254 connections are left when its counts end, after 711 million units of its work, under the default budget, in 5 min in a debug build), and a run the router cannot finish exits 1 with INCOMPLETE; the test power_manifold_pcb_matches_the_original_where_it_can (crates/netsmith-cli/tests/power_manifold_parity.rs) runs fab on the project with NETSMITH_NO_KICAD=1 and a route budget of 20M, and gates on the parity checker, in the test slices (README, \"The PCB\")"
 )
 
 # What of examples/ is not built, as "name|reason". A file is named by its file name, a folder

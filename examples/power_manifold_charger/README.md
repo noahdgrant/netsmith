@@ -159,7 +159,7 @@ netsmith dev parity fab/PowerManifoldCharger/PowerManifoldCharger.kicad_pcb \
 ```
 
 The gate is `crates/netsmith-cli/tests/power_manifold_parity.rs` (`NETSMITH_NO_KICAD=1`,
-`board fab --locked --route-timeout 20`, every must-match item `ok` but the two known failures of the
+`board fab --locked --route-budget 20M`, every must-match item `ok` but the two known failures of the
 outline, which it names, and the committed overlay equal to the one the board gives).
 
 **Result: `must-match: 144 ok, 2 failed`** (the two are the outline's corner radius and

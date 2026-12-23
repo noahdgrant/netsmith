@@ -190,6 +190,48 @@ fn parse_weight(s: &str) -> Result<f64, String> {
     Ok(v)
 }
 
+/// The router's work budget a command line gives (`--route-budget`): a count of its unit of
+/// work (`netsmith_router::RouteOptions::work_budget`), or `none` for no limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RouteBudget(pub Option<u64>);
+
+impl RouteBudget {
+    /// The budget `given` for one run, else the project's `route_budget`, else the default.
+    pub fn of(
+        project: Option<&netsmith_fabricate::project::Project>,
+        given: Option<RouteBudget>,
+    ) -> Option<u64> {
+        netsmith_fabricate::fab::route_budget(project, given.map(|b| b.0))
+    }
+}
+
+/// A work budget: a whole number with an optional `k`, `M` or `G` (a thousand, a million, a
+/// billion of the router's units), or `none`.
+pub fn parse_route_budget(text: &str) -> Result<RouteBudget, String> {
+    if text == "none" {
+        return Ok(RouteBudget(None));
+    }
+    let (digits, scale) = match text.strip_suffix(['k', 'M', 'G']) {
+        Some(digits) => (
+            digits,
+            match text.as_bytes()[text.len() - 1] {
+                b'k' => 1_000,
+                b'M' => 1_000_000,
+                _ => 1_000_000_000,
+            },
+        ),
+        None => (text, 1),
+    };
+    digits
+        .parse::<u64>()
+        .ok()
+        .and_then(|n| n.checked_mul(scale))
+        .map(|n| RouteBudget(Some(n)))
+        .ok_or_else(|| {
+            format!("a route budget is a whole number of work units (such as 400M or 4G) or `none`, not `{text}`")
+        })
+}
+
 /// `--progress` and `--to-editor`, of `fab` and `dev board3d` (issue #764).
 #[derive(Debug, PartialEq, ClapArgs)]
 pub struct Watching {

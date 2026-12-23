@@ -11,10 +11,9 @@ fn project() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/orbit")
 }
 
-/// The longest `fab` may route in the test, in seconds (see `rp2350_parity.rs`): the board file is
-/// written either way, marked INCOMPLETE when the router is stopped, and the checker reads the
-/// places of the parts, which the placer fixes before the router starts.
-const ROUTE_SECONDS: &str = "20";
+/// The router's default budget (see `rp2350_parity.rs`): this board routes completely in 41
+/// million units of its work, a fiftieth of it, the same on every machine.
+const ROUTE_BUDGET: Option<&str> = None;
 
 /// Builds ORBIT with `netsmith board fab --locked` and no KiCad (the project needs none, ADR 0097) and
 /// gates on the checker: the outline, the four plated holes, USB1, BAT1, J1, J2, SW1, SW2, BOOT0
@@ -27,7 +26,7 @@ fn orbit_pcb_matches_the_original() {
         tag: "orbit-parity-fab",
         parts: 48,
         min_ok: 129,
-        route_seconds: ROUTE_SECONDS,
+        route_budget: ROUTE_BUDGET,
         regenerate: "from examples/orbit run `netsmith board fab --locked`, then\n  netsmith \
                      dev parity fab/Orbit/Orbit.kicad_pcb --table \
                      reference/placements.toml --svg \

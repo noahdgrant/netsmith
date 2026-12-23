@@ -9,14 +9,13 @@
 //!
 //! Each example is copied to a folder of its own first, since `fab` writes the seed it placed
 //! with to the layout file. The single-file examples are routed; the projects, which take the
-//! router minutes, are fabricated with a route timeout of zero, as what is checked is the file and
+//! router minutes, are fabricated with a route budget of zero, as what is checked is the file and
 //! not the routing. KiCad 9.0.0 also refused a board for a footprint of a project's library saved
 //! by a newer KiCad (`units`, `duplicate_pad_numbers_are_jumpers`), which the projects
 //! `rp2350_minimal` and `easyduino_esp32s3` have.
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use netsmith_fab::KicadCliExe;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
@@ -62,9 +61,9 @@ fn kicad_opens(name: &str) {
     let dir = TempDir::new(&format!("kicad-opens-{name}"));
     let source = dir.join("source");
     let project = examples().join(name);
-    let (target, route_timeout) = if project.is_dir() {
+    let (target, route_budget) = if project.is_dir() {
         copy_dir(&project, &source);
-        (Target::resolve_from(&source, None), Some(Duration::ZERO))
+        (Target::resolve_from(&source, None), Some(0))
     } else {
         fs::create_dir_all(&source).unwrap();
         for file in fs::read_dir(examples()).unwrap().flatten() {
@@ -78,7 +77,7 @@ fn kicad_opens(name: &str) {
         let file = source.join(format!("{name}.nsm"));
         (
             Target::resolve_from(&source, Some(&file.to_string_lossy())),
-            FabOptions::default().route_timeout,
+            FabOptions::default().route_budget,
         )
     };
     let target = target.unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -100,7 +99,7 @@ fn kicad_opens(name: &str) {
             &libraries,
             None,
             &FabOptions {
-                route_timeout,
+                route_budget,
                 layout: Some(netsmith_fabricate::layout::layout_path(&file.path)),
                 glb: false,
                 step: false,

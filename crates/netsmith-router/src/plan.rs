@@ -51,7 +51,7 @@
 //!
 //! Main at 713126c (#566, with the pour pass of #565): this branch with the plan off, whose
 //! search is main's; placements saved by its `fab`. One try with no time limit: `netsmith
-//! route <placed> --tries 1 --route-timeout 0 --turn T`, at the least track (`--margin 1`)
+//! route <placed> --tries 1 --route-budget none --turn T`, at the least track (`--margin 1`)
 //! and the board's own margin. The plan counts crossings, its corridor is on both layers.
 //! Lines left and vias at T = 24 / 25 / 26 / 27 (RP2350 falls back to the least track at its
 //! own margin on main and with the plan, so its two rows are alike):

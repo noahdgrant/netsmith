@@ -577,7 +577,7 @@ the verdicts are those of the RP2350A Minimal's checker, described in
 `examples/rp2350_minimal/README.md` ("Parity"); the checker is `netsmith_tools::parity`. Without
 `--table` and `--parts` the command reads those of the project's `reference/` folder. The test
 `orbit_pcb_matches_the_original` (`crates/netsmith-cli/tests/orbit_parity.rs`) runs `netsmith board fab
---locked --route-timeout 20` with no KiCad, accepts a complete or an INCOMPLETE board (only a
+--locked` with no KiCad (the board routes in 41 million units of the router's work, a fiftieth of its default budget), accepts a complete or an INCOMPLETE board (only a
 failure that says `INCOMPLETE:`), fails when a must-match item is not `ok`, and fails when
 `reference/parity-overlay.svg` is not the overlay of the board it got. It shares its code with
 the RP2350A Minimal's test (`crates/netsmith-tools/tests/common/mod.rs`).
@@ -687,8 +687,8 @@ at a time, on an otherwise idle machine; `NETSMITH_TIMINGS=1`):
 | Requirements | 40 of 40 satisfied |
 | `fab` in all | 8.9 s (9.9 s in the two later runs) |
 
-What stops a run that does not finish: the router's own 300 s limit (`--route-timeout`), or its
-four tries; it then writes the board marked INCOMPLETE and the run fails (`INCOMPLETE:`, with the
+What stops a run that does not finish: the router's work budget (`--route-budget`, 2 billion
+units of its work by default, the same on every machine), or its four tries; it then writes the board marked INCOMPLETE and the run fails (`INCOMPLETE:`, with the
 unrouted connections in `routing-failure.txt`).
 
 **How seed 7 was found.** The first run (seed 0, no layout file; the ground pour was there)

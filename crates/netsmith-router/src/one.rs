@@ -19,7 +19,8 @@
 //! its 45 degree corners.
 //!
 //! **Bounded work.** The router's own bounds, all counts ([`RouteOptions::rip_rounds`] and the
-//! orders it tries, [`One::tries`]); there is no time limit.
+//! orders it tries, [`One::tries`]), and the default work budget
+//! ([`crate::DEFAULT_WORK_BUDGET`]) with the hang guard; there is no time limit.
 //!
 //! [`narrowest`] measures the room of a way found: the widest track of its net that each piece
 //! of its tracks has room for, with every space of the design rules check ([`crate::walk`]'s
@@ -103,6 +104,8 @@ pub fn route_nets_on(
             stitch: false,
             weights,
             on_layer,
+            work_budget: Some(crate::DEFAULT_WORK_BUDGET),
+            hang_guard: Some(crate::DEFAULT_HANG_GUARD),
             ..RouteOptions::default()
         },
     );

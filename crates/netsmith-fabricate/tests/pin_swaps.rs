@@ -13,10 +13,9 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use netsmith_fabricate::fab::{FabOptions, Fabricated, PinsMode, PinsUse, fab_with_options};
-use netsmith_fabricate::pin_swap::{Budget, Clock};
+use netsmith_fabricate::pin_swap::MAX_SCORES;
 
 use netsmith_pipeline::Libraries;
 use netsmith_check::Loader;
@@ -280,7 +279,7 @@ pub fn measure(libraries: &Libraries, join: &[usize], pins: &str) -> Measured {
     let routing = route_with(
         &mut board,
         RouteOptions {
-            time_limit: Some(Duration::from_secs(120)),
+            hang_guard: Some(Duration::from_secs(600)),
             ..RouteOptions::default()
         },
     );
@@ -366,7 +365,6 @@ fn fab(
         libs,
         None,
         &FabOptions {
-            route_timeout: Some(Duration::from_secs(120)),
             pins: mode.map(|mode| PinsUse::new(mode, pin_file.clone())),
             ..FabOptions::default()
         },
@@ -529,8 +527,7 @@ fn a_board_with_no_requests_is_made_exactly_as_before() {
             &libs,
             None,
             &FabOptions {
-                route_timeout: Some(Duration::from_secs(120)),
-                pins: mode.map(|mode| PinsUse::new(mode, pin_file.clone())),
+                    pins: mode.map(|mode| PinsUse::new(mode, pin_file.clone())),
                 ..FabOptions::default()
             },
         );
@@ -568,7 +565,6 @@ fn a_board_that_cannot_route_whatever_the_pins_stops_after_at_most_three_rounds(
         &libs,
         None,
         &FabOptions {
-            route_timeout: Some(Duration::from_secs(120)),
             pins: Some(PinsUse::new(PinsMode::Auto, dir2.join("swaps.pins.toml"))),
             ..FabOptions::default()
         },
@@ -586,14 +582,14 @@ fn a_board_that_cannot_route_whatever_the_pins_stops_after_at_most_three_rounds(
 
 /// The proposal of the search on the board as placed, for the pin file `pins`.
 fn proposal(libs: &Libraries, pins: &str) -> Option<netsmith_fabricate::pin_swap::Proposal> {
-    searched(libs, pins, &Budget::unlimited()).0
+    searched(libs, pins, MAX_SCORES).0
 }
 
-/// The search under `budget`: its proposal and how many candidates it scored.
+/// The search with a cap of `most_scores`: its proposal and how many candidates it scored.
 fn searched(
     libs: &Libraries,
     pins: &str,
-    budget: &Budget,
+    most_scores: usize,
 ) -> (Option<netsmith_fabricate::pin_swap::Proposal>, usize) {
     let outcome = build(libs, &mirror(), pins);
     let built = &outcome.boards[0];
@@ -609,7 +605,7 @@ fn searched(
         &outcome.pins.spaces["Swaps"],
         &built.design,
         &board,
-        budget,
+        most_scores,
         &mut scored,
     );
     (found, scored)
@@ -675,7 +671,7 @@ fn the_search_gives_requests_for_a_shared_function_pins_of_their_own() {
         &place_options(&built.design, None),
     )
     .unwrap_or_else(|e| panic!("{e}"));
-    let run = || netsmith_fabricate::pin_swap::improve(space, &built.design, &board, &Budget::unlimited());
+    let run = || netsmith_fabricate::pin_swap::improve(space, &built.design, &board);
     let found = run().expect("a swap among the analog pins lowers the score");
     assert!(found.after < found.before, "{found:?}");
     // Every pick is an analog pin, and no two requests end on one pin.
@@ -692,13 +688,6 @@ fn the_search_gives_requests_for_a_shared_function_pins_of_their_own() {
     ends.dedup();
     assert_eq!(ends.len(), 4, "{found:?}");
     assert_eq!(run(), Some(found));
-}
-
-/// A clock that moves by `tick` each time it is read, so that a run's time is the number of times
-/// it asked, whatever the machine.
-fn ticking(tick: Duration) -> Clock {
-    let reads = AtomicU32::new(0);
-    Clock::from_fn(move || tick * reads.fetch_add(1, Ordering::SeqCst))
 }
 
 #[test]
@@ -754,87 +743,25 @@ fn the_search_leaves_a_locked_entry_and_what_it_cannot_improve_alone() {
 }
 
 #[test]
-fn the_search_asks_the_budget_before_every_candidate_it_scores() {
+fn the_search_asks_its_cap_before_every_candidate_it_scores() {
     let dir = TempDir::new("pin-swaps-libs-budget");
     let libs = libraries(dir.path());
-    let (full, all) = searched(&libs, "", &Budget::unlimited());
+    let (full, all) = searched(&libs, "", MAX_SCORES);
     let full = full.expect("a swap lowers the score");
     // A round scores every move and swap of every request: far more than a handful.
     assert!(all > 20, "{all}");
-    // The clock moves one second for each time it is read and the budget is 5 seconds: the start
-    // reads it once, then the search reads it before each candidate, so it scores four candidates
-    // and stops, though the round has many more. (With the deadline read once for the round the
-    // whole round would be scored.)
-    let budget = Budget::start(
-        Some(Duration::from_secs(5)),
-        &ticking(Duration::from_secs(1)),
-    );
-    let (cut, scored) = searched(&libs, "", &budget);
+    // A cap of four: the search scores four candidates and stops, though the round has many
+    // more. (With the cap asked once for the round the whole round would be scored.) A count, so
+    // the same on every machine.
+    let (cut, scored) = searched(&libs, "", 4);
     assert_eq!(scored, 4);
     // What the four found is kept, and is no better than the full search found.
     let cut = cut.expect("one of the first four candidates lowers the score");
     assert!(cut.after < cut.before, "{cut:?}");
     assert!(cut.after >= full.after, "{cut:?} {full:?}");
     assert!(cut.moves.len() < full.moves.len(), "{cut:?}");
-    // A budget that is spent before the search scores nothing and proposes nothing.
-    let spent = Budget::start(Some(Duration::ZERO), &Clock::real());
-    assert_eq!(searched(&libs, "", &spent), (None, 0));
-}
-
-/// The progress lines of a `fab` run, in order.
-fn progress_of(lines: &std::sync::Mutex<Vec<String>>) -> Vec<String> {
-    lines.lock().unwrap().clone()
-}
-
-static PROGRESS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-
-#[test]
-fn the_search_time_is_taken_from_the_budget_before_a_round_routes() {
-    let dir = TempDir::new("pin-swaps-libs-order");
-    let libs = libraries(dir.path());
-    let out = TempDir::unused("pin-swaps-order");
-    let pin_file = out.join("swaps.pins.toml");
-    PROGRESS.lock().unwrap().clear();
-    // The budget is the route timeout, 120 s, and the clock moves 30 s each time it is read: the
-    // start, the check before the round and two candidates use it up. The search finds a swap in
-    // the candidates it had time for, and then there is no time left to route with it, so no
-    // second pass is made. (A budget read before the search would hand the router the time the
-    // search has already used, and a second pass would run.)
-    let result = fab_with_options(
-        "swaps.nsm",
-        &circuit(&mirror()),
-        &loader(None),
-        &out.join("fab"),
-        &Catalogs::jlcpcb(),
-        &libs,
-        None,
-        &FabOptions {
-            route_timeout: Some(Duration::from_secs(120)),
-            progress: Some(|line| PROGRESS.lock().unwrap().push(line.to_string())),
-            pins: Some(PinsUse {
-                clock: ticking(Duration::from_secs(30)),
-                ..PinsUse::new(PinsMode::Auto, pin_file.clone())
-            }),
-            ..FabOptions::default()
-        },
-    );
-    let e = result.expect_err("the first pass does not route and no round was made");
-    assert!(e.contains("9 connections could not be routed"), "{e}");
-    let lines = progress_of(&PROGRESS);
-    let passes = lines
-        .iter()
-        .filter(|l| l.contains(": placed on a "))
-        .count();
-    assert_eq!(passes, 1, "no second pass: {lines:#?}");
-    assert!(
-        lines
-            .iter()
-            .any(|l| l.contains("the time budget of the route timeout is spent, no further round")),
-        "{lines:#?}"
-    );
-    // Nothing was tried, so nothing is claimed and the pin file is as the run began.
-    assert!(!e.contains("pins: tried"), "{e}");
-    assert!(!pin_file.exists());
+    // A cap of nothing scores nothing and proposes nothing.
+    assert_eq!(searched(&libs, "", 0), (None, 0));
 }
 
 #[test]

@@ -164,6 +164,12 @@ pub struct Manifest {
     /// wins over it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rip_rounds: Option<usize>,
+    /// The router's work budget for a board, in its units of work (the states its searches take
+    /// from their queues: a count, the same on every machine): `route_budget = 8_000_000_000`.
+    /// The default is `netsmith_router::DEFAULT_WORK_BUDGET`; `--route-budget` wins over it.
+    /// `fab`, `order`, `dev route`, `view pcb --route` and the editor's routing read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_budget: Option<u64>,
     /// What a millimetre of a signal net's track costs the router, as a share of its own
     /// (`length_weight = 1`, from 0.1 to 10), the weight of its quality objective (issue 1517).
     /// Any of the three weights turns on the router's polish pass; `--length-weight` wins over
@@ -762,6 +768,7 @@ impl Manifest {
             pdf: None,
             track_margin: None,
             rip_rounds: None,
+            route_budget: None,
             length_weight: None,
             via_weight: None,
             layer_change_weight: None,
@@ -2658,6 +2665,19 @@ mod tests {
         assert_eq!(parse("[project]\nname = \"a\"\n").unwrap().rip_rounds, None);
         assert!(parse("[project]\nname = \"a\"\nrip_rounds = -1\n").is_err());
         assert!(parse("[project]\nname = \"a\"\nrip_rounds = \"many\"\n").is_err());
+    }
+
+    #[test]
+    fn route_budget_is_a_count_of_work() {
+        let m = parse("[project]\nname = \"a\"\nroute_budget = 8_000_000_000\n").unwrap();
+        assert_eq!(m.route_budget, Some(8_000_000_000));
+        assert_eq!(parse(&m.render()), Ok(m));
+        assert_eq!(
+            parse("[project]\nname = \"a\"\n").unwrap().route_budget,
+            None
+        );
+        assert!(parse("[project]\nname = \"a\"\nroute_budget = -1\n").is_err());
+        assert!(parse("[project]\nname = \"a\"\nroute_budget = \"300s\"\n").is_err());
     }
 
     #[test]

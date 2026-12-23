@@ -21,7 +21,7 @@ impl<'a> Router<'a> {
 
     /// [`Self::try_line`], where the lines in `locked` keep their copper hard even in a soft
     /// search: they are not to be ripped up. A line that a search for copper (not a soft one)
-    /// fails to route is marked as failed in the stage the router is in, or out of time.
+    /// fails to route is marked as failed in the stage the router is in, or out of budget.
     pub(super) fn try_line_locked(
         &self,
         line: usize,
@@ -33,8 +33,8 @@ impl<'a> Router<'a> {
     ) -> Option<(Routed, Vec<Spot>)> {
         let found = self.search_line(line, state, ignore, room, soft, locked);
         if found.is_none() && !soft {
-            let stage = if self.stopped.get() {
-                Stage::OutOfTime
+            let stage = if self.out_of_time() {
+                Stage::OutOfBudget
             } else {
                 self.stage.get()
             };
@@ -206,11 +206,11 @@ impl<'a> Router<'a> {
                         // is reached only round a corner. A flood says so for much less than
                         // a search that runs out of states.
                         let flood = (!extras.right_angles && !extras.coarse)
-                            .then(|| reachable(masks, from, goal, extras, &stop));
+                            .then(|| reachable(masks, from, goal, extras, &stop, &self.meter));
                         let searched = match flood {
                             Some(Err(miss)) => Err(miss),
                             Some(Ok(false)) => Err(Miss::Blocked),
-                            _ => search(masks, from, goal, extras, &stop),
+                            _ => search(masks, from, goal, extras, &stop, &self.meter),
                         };
                         let found = match searched {
                             Ok(path) => {

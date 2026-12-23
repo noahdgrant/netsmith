@@ -1,15 +1,15 @@
-use netsmith_fabricate::fab::FabOptions;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
 
 use clap::Args as ClapArgs;
+
+use super::common;
 
 #[derive(Debug, PartialEq, ClapArgs)]
 #[command(args_override_self = true)]
 #[command(
-    after_long_help = "`route` routes the board that `board fab --save-placed` saved again, alone, the way `fab` does (signals at the track margin first where there is room, then at the process's least track), with no checking, solving or placing, so an experiment on the router (a change to its code, a time limit, a track margin) takes the time of the routing and nothing else. It writes `<board>.kicad_pcb`, `.kicad_pro`, `.svg` and, when connections are left, `routing-failure.txt` and `routing-report.json` into `--out`, as `fab` does; it prints the connections left, the tracks, the vias and the time, as text or, with `--format json`, as one JSON document on stdout (the fields are under `--format`); the progress is on stderr either way. It is a router tool and not a fab package: it runs no design rules check and writes no Gerbers.\n\nThe exit code is 0 when every connection is routed, 1 when connections are left, and 2 when the file cannot be read: the file's layout changes with netsmith, so a file saved by another version is refused and is saved again with `board fab --save-placed`."
+    after_long_help = "`route` routes the board that `board fab --save-placed` saved again, alone, the way `fab` does (signals at the track margin first where there is room, then at the process's least track), with no checking, solving or placing, so an experiment on the router (a change to its code, a work budget, a track margin) takes the time of the routing and nothing else. It writes `<board>.kicad_pcb`, `.kicad_pro`, `.svg` and, when connections are left, `routing-failure.txt` and `routing-report.json` into `--out`, as `fab` does; it prints the connections left, the tracks, the vias and the time, as text or, with `--format json`, as one JSON document on stdout (the fields are under `--format`); the progress is on stderr either way. It is a router tool and not a fab package: it runs no design rules check and writes no Gerbers.\n\nThe exit code is 0 when every connection is routed, 1 when connections are left, and 2 when the file cannot be read: the file's layout changes with netsmith, so a file saved by another version is refused and is saved again with `board fab --save-placed`."
 )]
 pub struct Args {
     /// The placed board that `board fab --save-placed` wrote.
@@ -18,9 +18,9 @@ pub struct Args {
     /// The folder to write the board files into (default `out/`).
     #[arg(long, value_name = "DIR")]
     pub out: Option<PathBuf>,
-    /// Seconds the router may take; 0 is no limit.
-    #[arg(long, value_name = "SECS")]
-    pub route_timeout: Option<u64>,
+    /// The router's work budget, as for `board fab` (default 2G).
+    #[arg(long, value_name = "UNITS", value_parser = common::parse_route_budget)]
+    pub route_budget: Option<common::RouteBudget>,
     /// Rounds of rip-up and re-route for connections left open; 0 is none.
     ///
     /// As `board fab --rip-rounds`: when a try ends with connections open, each round routes every one
@@ -42,7 +42,7 @@ pub struct Args {
     pub turn: Option<i64>,
     /// Try at most this many orders of the lines, at least 1; each try routes the whole board.
     ///
-    /// With `--route-timeout 0` and `--tries 1` a run is one try to its end, which is what the
+    /// With `--route-budget none` and `--tries 1` a run is one try to its end, which is what the
     /// scorecard's robustness line measures.
     #[arg(long, value_name = "N", value_parser = parse_tries)]
     pub tries: Option<usize>,
@@ -87,8 +87,10 @@ pub struct Args {
     /// `json` prints one JSON document on stdout and nothing else there: `command` (`route`),
     /// `ok` (every connection is routed, as the exit code 0 says), the `board`, the `left`
     /// connections as the text lists them after `not routed:`, `connections_left` (their count), the
-    /// `tracks` and `vias` of the result, the `seconds` it took, the `tries` it made, `stopped`
-    /// (the router ran out of its route timeout) and the `written` files. A file that cannot be
+    /// `tracks` and `vias` of the result, the `seconds` it took, the `tries` it made, `work` (the
+    /// router's units of work, the same on every machine), `stopped` (the router spent its work
+    /// budget), `hung` (it was still working at its hang guard, a fault of the router) and the
+    /// `written` files. A file that cannot be
     /// read or written is an error on stderr with exit code 2 and nothing on stdout.
     #[arg(long, value_enum, default_value = "text")]
     pub format: super::common::Format,
@@ -105,11 +107,13 @@ pub fn run(args: Args) -> ExitCode {
         }
     };
     let request = netsmith_fabricate::placed::RouteRequest {
-        route_timeout: match args.route_timeout {
-            Some(0) => None,
-            Some(secs) => Some(Duration::from_secs(secs)),
-            None => FabOptions::default().route_timeout,
-        },
+        route_budget: common::RouteBudget::of(
+            netsmith_fabricate::project::Target::resolve(None)
+                .ok()
+                .and_then(|t| t.project)
+                .as_ref(),
+            args.route_budget,
+        ),
         margin: args.margin,
         progress: Some(|message| eprintln!("{message}")),
         turn: args.turn,
@@ -163,7 +167,9 @@ fn run_route(
             "vias": routed.board.vias.len(),
             "seconds": routed.elapsed.as_secs_f64(),
             "tries": routed.tries,
+            "work": routed.work,
             "stopped": routed.stopped,
+            "hung": routed.hung,
             "written": routed.written.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
         }));
     } else {
@@ -174,17 +180,18 @@ fn run_route(
             println!("not routed: {line}");
         }
         println!(
-            "{}: {} connections left, {} tracks, {} vias, routed in {:.1} s ({} tries{})",
+            "{}: {} connections left, {} tracks, {} vias, routed in {:.1} s ({} tries, {} units of work{})",
             routed.board.name,
             routed.left.len(),
             routed.board.tracks.len(),
             routed.board.vias.len(),
             routed.elapsed.as_secs_f64(),
             routed.tries,
-            if routed.stopped {
-                ", stopped at the route timeout"
-            } else {
-                ""
+            routed.work,
+            match (routed.stopped, routed.hung) {
+                (_, true) => ", the router hung: it was still working at its hang guard",
+                (true, false) => ", stopped when the work budget was spent",
+                _ => "",
             }
         );
     }
@@ -269,15 +276,15 @@ mod tests {
                 "b.placed.json",
                 "--out",
                 "o",
-                "--route-timeout",
-                "0",
+                "--route-budget",
+                "none",
                 "--margin",
                 "2.5"
             ]),
             Ok(Leaf::Route(route::Args {
                 file: "b.placed.json".into(),
                 out: Some("o".into()),
-                route_timeout: Some(0),
+                route_budget: Some(crate::commands::common::RouteBudget(None)),
                 rip_rounds: None,
                 margin: Some(2.5),
                 turn: None,
@@ -339,13 +346,13 @@ mod tests {
                 "--tries",
                 "1",
                 "--stages",
-                "--route-timeout",
-                "0",
+                "--route-budget",
+                "none",
             ]),
             Ok(Leaf::Route(route::Args {
                 file: "b.placed.json".into(),
                 out: None,
-                route_timeout: Some(0),
+                route_budget: Some(crate::commands::common::RouteBudget(None)),
                 rip_rounds: None,
                 margin: None,
                 turn: Some(27),

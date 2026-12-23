@@ -68,6 +68,15 @@ const FLAGS: &[(&[&str], &str, &[&str])] = &[
     (&["view", "editor-3d"], "--json", &["--format", "json"]),
 ];
 
+/// The flags that were retired for one that takes another kind of value, on any command: the
+/// old flag and its value, and what is written now. The line is written without the old flag
+/// and its value, and so with the new flag's default (ADR 0134; `docs/MIGRATING.md`).
+const RETIRED: &[(&str, &str, &str)] = &[(
+    "--route-timeout",
+    "--route-timeout SECS",
+    "--route-budget UNITS, a count of the router's work and not seconds; without it the default budget applies",
+)];
+
 /// `args` (without the program's name) in today's spelling, when a command or a flag of it
 /// moved; `None` when nothing did, and clap reads the line as it is.
 pub fn moved(args: &[String]) -> Option<Moved> {
@@ -157,11 +166,19 @@ fn rewrite(args: &[String], changes: &mut Vec<(String, String)>) -> Vec<String> 
         words.push(tail.remove(0));
     }
     let mut out = Vec::new();
-    for arg in tail {
+    let mut tail = tail.into_iter();
+    while let Some(arg) = tail.next() {
         let (flag, value) = match arg.split_once('=') {
             Some((flag, value)) if flag.starts_with("--") => (flag.to_string(), Some(value)),
             _ => (arg.clone(), None),
         };
+        if let Some((_, old, new)) = RETIRED.iter().find(|(f, _, _)| *f == flag) {
+            changes.push((old.to_string(), new.to_string()));
+            if value.is_none() {
+                tail.next();
+            }
+            continue;
+        }
         let renamed = FLAGS.iter().find(|(command, old, _)| {
             *old == flag
                 && words
@@ -304,6 +321,34 @@ mod tests {
             message.contains("`fab` is now `board fab`")
                 && message.contains("write: netsmith board fab a.nsm")
                 && message.contains("docs/MIGRATING.md"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_retired_flag_is_dropped_with_its_value_and_named_with_what_replaced_it() {
+        for (old, new) in [
+            (
+                "board fab a.nsm --route-timeout 30 --out o",
+                "board fab a.nsm --out o",
+            ),
+            ("dev route b.json --route-timeout=0", "dev route b.json"),
+            ("fab --route-timeout 9", "board fab"),
+        ] {
+            assert_eq!(now(old), new, "{old}");
+        }
+        let message = super::moved(&[
+            "board".into(),
+            "fab".into(),
+            "--route-timeout".into(),
+            "5".into(),
+        ])
+        .unwrap()
+        .message();
+        assert!(
+            message.contains("`--route-timeout SECS` is now `--route-budget UNITS")
+                && message.contains("not seconds")
+                && message.contains("write: netsmith board fab\n"),
             "{message}"
         );
     }

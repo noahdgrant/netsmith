@@ -80,7 +80,7 @@ fn built(design: &Design) -> Board {
     let routing = route_with(
         &mut board,
         RouteOptions {
-            time_limit: Some(guard::GUARD),
+            hang_guard: Some(guard::GUARD),
             ..RouteOptions::default()
         },
     );

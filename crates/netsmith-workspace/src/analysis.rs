@@ -93,6 +93,8 @@ pub struct BoardData {
     /// The rounds of rip-up the router gives a try that leaves connections (`rip_rounds` in
     /// `netsmith.toml`, issue #1088).
     pub rip_rounds: usize,
+    /// The router's work budget (`route_budget` in `netsmith.toml`, or the default).
+    pub route_budget: Option<u64>,
     /// The weights of the router's quality objective (`length_weight`, `via_weight` and
     /// `layer_change_weight` in `netsmith.toml`, issue 1536), if the project states any.
     pub weights: Option<netsmith_router::Weights>,
@@ -762,6 +764,10 @@ impl Workspace {
                                 ),
                                 rip_rounds: netsmith_fabricate::fab::rip_rounds(
                                     target.project.as_ref(),
+                                ),
+                                route_budget: netsmith_fabricate::fab::route_budget(
+                                    target.project.as_ref(),
+                                    None,
                                 ),
                                 weights: netsmith_fabricate::fab::project_weights(
                                     target.project.as_ref(),

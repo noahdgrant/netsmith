@@ -86,8 +86,12 @@ _Avoid_: Mode, direction, master/slave (they are the variants of `SpiRole`, not 
 A bend of a track drawn as an arc tangent to the two straight tracks it joins, in place of the 45 degree corner (issue #431). The router draws one once a board is routed, of the largest radius up to four track widths that keeps every space, and leaves the corner where none fits; the board file writes it as KiCad's `(arc (start) (mid) (end))`.
 _Avoid_: Curved track, fillet (a teardrop's old name), mitre (a corner cut straight)
 
+**Route budget**:
+How much work the router may do on a board before it stops and leaves the connections it has not reached (ADR 0151): a count of the states its searches take from their queues, 2 billion by default, `--route-budget` for a run and `route_budget` in `netsmith.toml` for a project. A count, never a time, so a board and a budget give the same copper on every machine; `fab` prints what each board spent. The router's wall clock is only a hang guard.
+_Avoid_: Route timeout, time limit (the router has none), work limit
+
 **Route robustness**:
-Whether a board routes for more than one lucky set of the router's costs: its placed board routed again in one try with no time limit at the turn costs 24, 25 (the router's own), 26 and 27, and the connections each leaves (`netsmith dev route --tries 1 --route-timeout 0 --turn T`). `scripts/route-scorecard` prints it for each ported board beside the route scorecard, and a change to the router is judged by all four, since one unit of a cost re-rolls where the tracks go (issue #431, S3b).
+Whether a board routes for more than one lucky set of the router's costs: its placed board routed again in one try with no work budget at the turn costs 24, 25 (the router's own), 26 and 27, and the connections each leaves (`netsmith dev route --tries 1 --route-budget none --turn T`). `scripts/route-scorecard` prints it for each ported board beside the route scorecard, and a change to the router is judged by all four, since one unit of a cost re-rolls where the tracks go (issue #431, S3b).
 _Avoid_: Stability (the placer's), determinism (the same input always gives the same copper; that is a separate property), variance
 
 **Route scorecard**:

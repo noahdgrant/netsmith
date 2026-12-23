@@ -42,7 +42,7 @@ fn measured() {
                     retry_orders: false,
                     rip_up: false,
                     negotiate: false,
-                    time_limit: Some(guard::GUARD),
+                    hang_guard: Some(guard::GUARD),
                     ..RouteOptions::default()
                 },
             );

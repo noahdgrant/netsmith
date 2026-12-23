@@ -97,8 +97,8 @@ pub fn save_or_remove(
 /// How `route` routes a placed board.
 #[derive(Debug, Clone, Default)]
 pub struct RouteRequest {
-    /// The router's time limit; `None` is no limit.
-    pub route_timeout: Option<Duration>,
+    /// The router's work budget (`RouteOptions::work_budget`); `None` is no limit.
+    pub route_budget: Option<u64>,
     /// The track margin over the file's.
     pub margin: Option<f64>,
     /// Told how far the router has got.
@@ -132,8 +132,12 @@ pub struct Routed {
     /// The connections left, as `fab` lists them.
     pub left: Vec<String>,
     pub tries: usize,
-    /// The router stopped at its time limit.
+    /// The router stopped when its work budget was spent (or it hung: [`Routed::hung`]).
     pub stopped: bool,
+    /// The router hung: it was still working at its hang guard.
+    pub hung: bool,
+    /// The work the router did, in its unit (`RouteOptions::work_budget`).
+    pub work: u64,
     pub elapsed: Duration,
     /// The files written, in the order written.
     pub written: Vec<PathBuf>,
@@ -176,7 +180,7 @@ pub fn route(
         weights: request.weights,
         ..RouteOptions::default()
     };
-    let routing = route_with_margin(&mut board, request.route_timeout, base, margin, say);
+    let routing = route_with_margin(&mut board, request.route_budget, base, margin, say);
     let elapsed = started.elapsed();
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let name = &board.name;
@@ -236,6 +240,8 @@ pub fn route(
         left: routing.left.lines.iter().map(ToString::to_string).collect(),
         tries: routing.tries,
         stopped: routing.stopped,
+        hung: routing.hung,
+        work: routing.work,
         elapsed,
         written,
         board,
