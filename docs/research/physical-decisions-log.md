@@ -135,3 +135,25 @@ Written with the draft in `docs/spec/physical/` (2026-12-22). Each paragraph is 
 **The net's whole current still caps it (#1584)**, as before: a measured current at or above a net current known in full holds the copper to the net's.
 
 **`board resistance` keeps its own network.** It models what the connectivity network does not: each via's barrel between layers with its resistance, a point per layer for each via, and each leg into a pad measured to the pad's centre (`leg_length`). Moving it onto `Connectivity::network` needs those in the network first (a via as a conductor per layer pair, legs), which is larger than this issue; its nodal solver and this one stay separate until then. The track drop's tree (`pcb/track_drop.rs`) is also left as it is.
+
+## Staged board design
+
+Taken while writing `docs/research/staged-board-design.md` (2026-12-23), the plan for step 3 of the owner's order of work. Its open questions (section 6) are not here.
+
+**A stage contains the one before, reached by accessors, not `Deref`.** `Routed` holds a `Placed`, which holds a `Designed`, and code reaches them with `routed.placed()` and `placed.designed()`. A signature then states the least stage it reads, which is the point of the types. `Deref` would let a `&Routed` pass silently where a `&Placed` is asked for, and a reader would not see which stage a function needs.
+
+**A `Routed` may hold no copper.** The router starts from `Routed::seed`, which holds the routes file's copper only, as `FixedCopper` works today. The DRC of a placed board, in the editor and in `board drc`, takes `Routed::unrouted`. P7 2 calls a `Routed` valid when it lists the connections it leaves, so an empty one is valid.
+
+**The design is shared, not copied.** `Designed` holds an `Arc<Design>` and reads net intent through it, which removes the 13 clones of `Features` (`unplaced.rs:111-124`) and keeps a board's clone for a trial cheap. `Rules` are derived from the process and cached, never stored or serialized. The two things that changed a board's rules or intent for one run, fab's trial track width (`fab.rs:4075`) and `routes route --corner`, become `RouteOptions` fields.
+
+**`LayerId` is today's `CopperLayer`, renamed and moved to `netsmith-geom`.** The variants are `Top`, `Inner(u8)` and `Bottom`, with no layer count in the id, so `Bottom` is still `Bottom` after a stackup change and a routes file stays valid. It lives in geom because geom depends on no netsmith crate and both the board model and `Artwork` need it. KiCad names and the words of the files are made only at the edges.
+
+**Poses are `i64` nanometres and `i64` millionths of a degree. Copper stays `f64` mm in this rework.** `i32` would also fit (±2.1 m, as KiCad), but `i64` needs no overflow care in sums. Only the placer makes places off a whole nanometre, so this is the one step that may move output, by at most 0.5 nm, and it is planned as its own reviewed step (g). Copper is left for P5's routes file version 2 (open question 1).
+
+**`Artwork` from the model keeps KiCad's 0.1 µm for now.** The builder rounds what it emits as `fmt_num` does, so it equals the tree's `Artwork` field for field. The switch then moves no DRC join and no Gerber byte. A footprint's land pattern is still read from its KiCad source (`Footprint::source`), parsed once in its own frame, since a stated footprint is KiCad format by decision.
+
+**`netsmith_fab::package` takes an `Artwork`, not a path.** fab then still depends on no board crate, stops reading its own output back from disk, and loses its second `.kicad_pcb` reader (`fab/src/board.rs`). The BOM and placement rows come from `Artwork::footprints`.
+
+**One self-contained `Placed` JSON, versioned, for `dev route` and the test fixtures.** `<board>.placed.json` goes to format 2, and the four `*.board.json` fixtures become files of the same format, written by the same `pcb_fixtures` test. The placed-board cache holds poses only, because the build gives the design.
+
+**The migration's witness is a script that compares two binaries.** No committed file holds a placed or routed output, so `scripts/fab-witness OLD NEW` fabs every example that `check-no-kicad.sh` fabs and compares every file byte for byte. It is not a committed check yet (open question 3).
