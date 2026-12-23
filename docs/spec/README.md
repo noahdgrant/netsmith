@@ -35,3 +35,19 @@ A page is tested by writing real std definitions in it (`Rail`, `Capacitor`, `I2
 | [13](13-imports-and-files.md) | Imports and files | accepted 2026-12-21 |
 | [14](14-cases-and-time.md) | Cases and time: scenarios, power-up order, corners | accepted 2026-12-21 |
 | [proof](proof/README.md) | The std proof: `Rail`, `Capacitor`, `Buck`, `I2cPullups` and the environment in the spec's language, and the gaps it found | gaps decided 2026-12-21 |
+
+## The physical side
+
+What lies between a solved design and a fab package: the physical file, the facts the circuit states for placing and routing, the layout and routes files, a module's layout, the stages' contracts and the KiCad edge. It starts at [physical/01-overview.md](physical/01-overview.md).
+
+| Page | What | Status |
+|---|---|---|
+| [P1](physical/01-overview.md) | Who writes which file, the board's frame, the staged board | draft 2026-12-22 |
+| [P2](physical/02-the-physical-file.md) | The physical file | draft 2026-12-22 |
+| [P3](physical/03-part-and-net-facts.md) | Part facts and net intent | draft 2026-12-22 |
+| [P4](physical/04-the-layout-file.md) | The layout file | draft 2026-12-22 |
+| [P5](physical/05-the-routes-file.md) | The routes file and the caches | draft 2026-12-22 |
+| [P6](physical/06-module-layout.md) | A module's layout (specified now, built later) | draft 2026-12-22 |
+| [P7](physical/07-stage-contracts.md) | The stages: place, route, fab | draft 2026-12-22 |
+| [P8](physical/08-kicad.md) | KiCad import and export | draft 2026-12-22 |
+| [questions](physical/questions.md) | The open points, with options and a recommendation each | for the owner |
