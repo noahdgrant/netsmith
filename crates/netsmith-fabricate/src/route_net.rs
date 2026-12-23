@@ -106,6 +106,10 @@ pub struct Ask {
     /// The inner signal layer the net is routed on (`--layer`, issue #1656, [`layer`]'s
     /// header): a via at each end, the rest of the net on that layer alone.
     pub layer: Option<netsmith_pcb::LayerId>,
+    /// How the bends of the copper laid turn for this run, over the design's `.corner`
+    /// (`--corner`, issue #1508, `netsmith_router::RouteOptions::corner`); `None` is the
+    /// design's.
+    pub corner: Option<netsmith_core::TrackCorner>,
 }
 
 impl Ask {
@@ -154,6 +158,7 @@ impl Ask {
             reroute: false,
             through: Vec::new(),
             layer: None,
+            corner: None,
         })
     }
 }
@@ -868,10 +873,12 @@ impl Runs<'_> {
         if cut {
             self.cut(&mut b, net);
         }
-        Ok(one::route_nets_weighed(
+        Ok(one::route_nets_on(
             &b,
             &BTreeSet::from([net.to_string()]),
             self.ask.weights,
+            None,
+            self.ask.corner,
         ))
     }
 

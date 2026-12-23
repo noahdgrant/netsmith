@@ -20,7 +20,7 @@
 //!   carries the voltage across it over its resistance, from the DC analysis, and an input
 //!   none). A pin whose current is not known (a connector's, a regulator's output, a
 //!   capacitor's) may draw the net's whole current, its worst-case current
-//!   (`Board::net_currents`), and may be the source: which pin is the source is not known here,
+//!   (`intent().net_currents`), and may be the source: which pin is the source is not known here,
 //!   so each pin of no known current is tried as one (every pin, when all the pins' currents are
 //!   known), its pads joined by the part. From a source the network gives each pin's current its
 //!   way through the copper, shared between parallel ways as their resistances share it. The
@@ -627,6 +627,7 @@ impl crate::stage::Routed {
             plating: self.process.hole_plating,
         };
         let measured: Vec<_> = self
+            .intent()
             .net_currents
             .iter()
             .filter(|c| {
@@ -674,7 +675,7 @@ impl crate::stage::Routed {
     /// their current, and the resistance of an area is not measured.
     pub fn track_drops_unmeasured(&self) -> Vec<DropUnmeasured> {
         let mut out = Vec::new();
-        for c in &self.net_currents {
+        for c in &self.intent().net_currents {
             if c.current <= 0.0 || !self.tracks.iter().any(|t| t.net == c.net) {
                 continue;
             }
@@ -718,7 +719,8 @@ impl crate::stage::Designed {
                 current: b.current,
             });
         }
-        self.pin_currents
+        self.intent()
+            .pin_currents
             .iter()
             .find(|l| {
                 l.net == net
@@ -743,7 +745,7 @@ mod tests {
         // track drop off for the net, with no word of it.
         let mut board = crate::board::tests::led_board();
         let net = "VCC";
-        board.net_currents = vec![netsmith_core::NetCurrent {
+        board.intent_mut().net_currents = vec![netsmith_core::NetCurrent {
             net: net.into(),
             current: 2.0,
             ..Default::default()

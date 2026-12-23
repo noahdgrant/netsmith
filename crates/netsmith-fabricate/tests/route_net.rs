@@ -412,8 +412,24 @@ fn the_copper_laid_takes_the_boards_corner_style() {
     };
     assert!(arcs(&rounded) > 0, "a rounded board's bends are arcs");
     let mut mitered = rounded.clone();
-    mitered.corner = netsmith_core::TrackCorner::Mitered;
+    mitered.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
     assert_eq!(arcs(&mitered), 0, "a mitered board's bends keep their corners");
+    // `--corner mitered` mitres this run's copper, and `--corner rounded` rounds it on a
+    // mitered board: the ask's corner is the run's, over the design's.
+    let run = |board: &Board, corner: netsmith_core::TrackCorner| -> usize {
+        let ask = Ask {
+            corner: Some(corner),
+            ..ask(board, &target, &[])
+        };
+        let said = route_net(board, &routes, &ask).unwrap();
+        said.routes.unwrap().boards[&board.name].nets[&target]
+            .tracks
+            .iter()
+            .filter(|t| t.mid.is_some())
+            .count()
+    };
+    assert_eq!(run(&rounded, netsmith_core::TrackCorner::Mitered), 0);
+    assert!(run(&mitered, netsmith_core::TrackCorner::Rounded) > 0);
 }
 
 /// `--reroute` (issue #1538): a net that went round a wall of another net's copper, with a gap

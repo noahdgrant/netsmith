@@ -352,7 +352,7 @@ impl<'a> Builder<'a> {
             back: part.side.copper() == LayerId::Bottom,
             not_fitted: attr.is_some_and(|a| {
                 a.items().iter().any(|i| i.text() == Some("dnp"))
-                    || designed.not_fitted.contains(&part.refdes)
+                    || designed.not_fitted(&part.refdes)
             }),
         });
         // What the footprint's source holds, as KiCad's flip leaves it for a part on the back.

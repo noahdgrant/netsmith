@@ -360,6 +360,7 @@ pub fn stitching_vias(board: &Board) -> Vec<Via> {
 /// were placed.
 pub fn fence(board: &mut Routed) -> usize {
     let paths: Vec<(Vec<String>, f64)> = board
+        .intent()
         .track_paths
         .iter()
         .filter_map(|p| Some((p.nets.clone(), p.fence?)))
@@ -493,17 +494,20 @@ mod tests {
             Pt::new(c.x + 4.0, c.y),
             0.3,
         ));
-        board.track_paths.push(netsmith_core::TrackPath {
-            path: "rf".into(),
-            nets: vec!["VCC".into()],
-            parts: Vec::new(),
-            ohms: 50.0,
-            budget_length: None,
-            budget_loss: None,
-            frequency: None,
-            corner: netsmith_core::TrackCorner::Rounded,
-            fence: pitch,
-        });
+        board
+            .intent_mut()
+            .track_paths
+            .push(netsmith_core::TrackPath {
+                path: "rf".into(),
+                nets: vec!["VCC".into()],
+                parts: Vec::new(),
+                ohms: 50.0,
+                budget_length: None,
+                budget_loss: None,
+                frequency: None,
+                corner: netsmith_core::TrackCorner::Rounded,
+                fence: pitch,
+            });
         Routed::seed(board)
     }
 

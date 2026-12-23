@@ -143,6 +143,7 @@ pub fn routing_counts(board: &Placed) -> RoutingCounts {
     }
 
     let currents: Vec<(String, f64)> = board
+        .intent()
         .net_currents
         .iter()
         .map(|c| (c.net.clone(), c.current))

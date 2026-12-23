@@ -99,13 +99,6 @@ impl<S: Clone, T: AsStage<S> + ?Sized> AsStage<S> for &mut T {
     }
 }
 
-/// A board a caller holds as maybe a copy of its own (`routes route --corner` styles one).
-impl<S: Clone, T: AsStage<S> + Clone> AsStage<S> for Cow<'_, T> {
-    fn as_stage(&self) -> Cow<'_, S> {
-        (**self).as_stage()
-    }
-}
-
 /// `board`, owned, as routed with the copper it holds: for the boards this crate builds whole.
 pub(crate) fn routed(board: Board) -> Routed {
     Routed::unrouted(Placed::from_board(board))

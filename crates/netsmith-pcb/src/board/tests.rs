@@ -1589,7 +1589,7 @@ fn lossy(layer: LayerId, tan_d: Option<f64>, budget: Option<f64>) -> Board {
         0.35,
     ));
     board.process.stackup.inner.as_mut().unwrap().loss_tangent = tan_d;
-    board.track_paths = vec![netsmith_core::TrackPath {
+    board.intent_mut().track_paths = vec![netsmith_core::TrackPath {
         path: "rf".into(),
         nets: vec![net],
         parts: Vec::new(),
@@ -1610,7 +1610,7 @@ fn a_track_paths_loss_is_its_tracks_length_times_their_loss_per_mm_against_its_b
         .unwrap()
         .total();
     let got = board
-        .track_path_loss(&board.track_paths[0])
+        .track_path_loss(&board.intent().track_paths[0])
         .unwrap()
         .unwrap();
     assert!((got - 10.0 * per_mm).abs() < 1e-12, "{got} {per_mm}");
@@ -1636,8 +1636,8 @@ fn a_track_path_with_no_loss_tangent_or_no_frequency_says_why_its_loss_is_not_ju
         "{line}"
     );
     let mut board = lossy(LayerId::Top, Some(0.02), Some(0.5));
-    board.track_paths[0].frequency = None;
-    assert_eq!(board.track_path_loss(&board.track_paths[0]), None);
+    board.intent_mut().track_paths[0].frequency = None;
+    assert_eq!(board.track_path_loss(&board.intent().track_paths[0]), None);
     let line = &board.track_path_lines()[0];
     assert!(
         line.contains("is not judged: the path states no `.frequency`"),

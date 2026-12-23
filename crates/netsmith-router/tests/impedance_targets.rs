@@ -25,7 +25,7 @@ fn target(nets: &[&str], ohms: f64, spacing: Option<f64>) -> ImpedanceTarget {
 
 /// `route any_layer` of `net` (issue #1274): an RF net that may change layers.
 pub(crate) fn any_layer(board: &mut Routed, net: &str) {
-    board.net_routes.push(netsmith_core::NetRoute {
+    board.intent_mut().net_routes.push(netsmith_core::NetRoute {
         net: net.into(),
         pin: "r1.b".into(),
         one_layer: false,

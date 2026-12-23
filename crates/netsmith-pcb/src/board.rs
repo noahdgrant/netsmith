@@ -168,7 +168,14 @@ pub struct BoardNet {
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(remote = "Self")]
 pub struct Board {
+    /// The design the board was made from, shared and never copied (step d of
+    /// `docs/research/staged-board-design.md`): its net intent is read through
+    /// [`Board::intent`]. It is not written with the board: `dev route`'s file holds it beside
+    /// the board, and a board read alone (`netsmith-pcb`'s fixtures) has an empty one.
+    #[serde(skip)]
+    pub design: BoardDesign,
     pub name: String,
     /// The board edge, in mm: a rectangle, with corners rounded by `corner_radius`. On a
     /// board with a `polygon` outline, the box that holds the polygon.
@@ -187,7 +194,11 @@ pub struct Board {
     pub keepouts: Vec<BoardKeepout>,
     pub parts: Vec<Placed>,
     pub nets: Vec<BoardNet>,
-    /// What the board is to be made to, read from its process.
+    /// What the board is to be made to, derived from its process ([`Rules::for_process`]) when
+    /// the board is made or read, and not written. On a routed board the signal track width is
+    /// the one the router routed at (`netsmith_router::RouteOptions::track_width`), which may
+    /// be wider than the process's.
+    #[serde(skip)]
     pub rules: Rules,
     /// The process it is made with, which the writers take the stackup from.
     pub process: Process,
@@ -201,73 +212,11 @@ pub struct Board {
     /// after it when they are switched off.
     #[serde(default)]
     pub teardrops: Vec<Teardrop>,
-    /// The narrowest track of the nets whose rails ask for one (ADR 0020), by net name.
-    /// Every other net is routed at the rules' track width.
-    pub net_widths: Vec<(String, f64)>,
-    /// The least space between copper of the nets whose rails ask for one and copper of any
-    /// other net (issue #758), by net name. Every other net keeps the rules' clearance.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub net_clearances: Vec<(String, f64)>,
-    /// The nets a rail of the design has a pin on (issue #1006), by net name: with the nets of a
-    /// part's `power` pins they are the board's supplies and grounds to the test point rules.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub rail_nets: Vec<String>,
-    /// The impedance the design states for the tracks of some nets (issue #1007), which
-    /// `fab-notes.txt` gives the width for on each layer. Set with
-    /// [`Board::set_impedance_targets`], which solves `impedance_widths` with it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub impedance_targets: Vec<netsmith_core::ImpedanceTarget>,
-    /// The pairs of nets the design states are diff pairs with no impedance (issue #1193): a
-    /// `DiffPair`, or the lines of a std bus such as `Can`. [`Board::diff_pairs`] has every pair
-    /// of the board.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub pairs: Vec<netsmith_core::NetPair>,
-    /// The groups of nets the design matches in length (issue #1234): the router lengthens the
-    /// shorter nets of each towards its longest ([`Board::length_groups`] has the routed ones).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub length_groups: Vec<netsmith_core::LengthGroup>,
-    /// The lines of one impedance through parts in series (issue #1275): their nets are in
-    /// `impedance_targets` too; the router reads a path's corner and its fence, and the net
-    /// table its budget.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub track_paths: Vec<netsmith_core::TrackPath>,
-    /// How the tracks of every net turn (the board's `.corner`, issue #1508): the router rounds
-    /// no bend of a board that is `Mitered`, and `view pcb` draws its arcs as the chamfer
-    /// ([`Board::mitered`]). `routes route --corner` changes it for one run.
-    #[serde(
-        default,
-        skip_serializing_if = "netsmith_core::TrackCorner::is_rounded"
-    )]
-    pub corner: netsmith_core::TrackCorner,
-    /// How the physical file says nets are routed (issue #1274): with the RF nets of
-    /// `impedance_targets`, what [`Board::one_layer_nets`] routes on one layer with no via.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub net_routes: Vec<netsmith_core::NetRoute>,
-    /// The width that gives each net of `impedance_targets` its impedance on each layer a track
-    /// may be on (issue #1025), solved once from the build-up: what [`Board::track_width_on`]
-    /// draws the net at.
+    /// The width that gives each net of the design's impedance targets its impedance on each
+    /// layer a track may be on (issue #1025), solved once from the build-up: what
+    /// [`Board::track_width_on`] draws the net at.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub impedance_widths: Vec<crate::impedance::TargetWidth>,
-    /// The current each net carries where it is known, and the least width that carries it
-    /// (issue #431): no track of the net is narrower, away from its pads.
-    pub net_currents: Vec<netsmith_core::NetCurrent>,
-    /// The branches of nets whose pins state their current (issue #1113): the line to such a
-    /// pad is drawn, and its vias counted, for the branch's current ([`Board::branch_of`]).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub branch_currents: Vec<netsmith_core::BranchCurrent>,
-    /// The pins whose current the model knows, below their net's (issue #1333): the design
-    /// rules check sizes the copper that only feeds them for what they draw. The router does
-    /// not read them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub pin_currents: Vec<netsmith_core::PinCurrent>,
-    /// The pins that state how a pour joins their pads (issue #1276): the board file writes it
-    /// on each of their pads ([`Board::pad_pour`]), and the fill reads it there.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub pad_pours: Vec<netsmith_core::PadPour>,
-    /// The parts that are not fitted (`.fitted &= false`, issue #1273), by reference
-    /// designator: their footprints are on the board and marked `dnp` in the KiCad board.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
-    pub not_fitted: std::collections::BTreeSet<String>,
     /// The parts the person said may hang over the board edge, by reference designator
     /// (ADR 0045, "Built: overhang"). [`Board::check_placement`] does not report the
     /// courtyard of such a part past an edge it may hang over.
@@ -300,12 +249,128 @@ pub struct Board {
     /// board whose labels the placer did not place.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<crate::LabelPlace>,
+}
+
+impl serde::Serialize for Board {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        Board::serialize(self, s)
+    }
+}
+
+/// A board read back has the rules of its process, which are not written ([`Board::rules`]),
+/// and an empty design ([`Board::design`]).
+impl<'de> serde::Deserialize<'de> for Board {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Board, D::Error> {
+        let mut board = Board::deserialize(d)?;
+        board.rules = Rules::for_process(&board.process).map_err(serde::de::Error::custom)?;
+        Ok(board)
+    }
+}
+
+/// The design a board was made from ([`Board::design`]), shared between the copies of a board,
+/// with what the board derives from it once: its switching regulators.
+///
+/// Two are equal when they hold the same design, or when what a board reads of them is equal:
+/// the net intent of [`Board::intent`], the parts not fitted and the regulators. So a board made
+/// again from a design whose schematic alone changed (a doc comment, a note) is the same board,
+/// as it was when the board copied those fields.
+#[derive(Clone, Default)]
+pub struct BoardDesign {
+    design: std::sync::Arc<Design>,
+    regulators: std::sync::Arc<Vec<netsmith_core::SwitchingRegulator>>,
+}
+
+impl BoardDesign {
+    pub fn new(design: std::sync::Arc<Design>) -> BoardDesign {
+        let regulators = std::sync::Arc::new(netsmith_core::switching_regulators(&design));
+        BoardDesign { design, regulators }
+    }
+
+    pub fn design(&self) -> &Design {
+        &self.design
+    }
+
+    /// The design's net intent to change, for a test or a run that states other intent: the
+    /// design is copied first if another board shares it. The regulators stay those of the
+    /// design as it was made.
+    pub fn intent_mut(&mut self) -> &mut netsmith_core::Features {
+        &mut std::sync::Arc::make_mut(&mut self.design).features
+    }
+
+    pub fn regulators(&self) -> &[netsmith_core::SwitchingRegulator] {
+        &self.regulators
+    }
+
+    /// The regulators to change, for a test that takes a part for one.
+    pub fn regulators_mut(&mut self) -> &mut Vec<netsmith_core::SwitchingRegulator> {
+        std::sync::Arc::make_mut(&mut self.regulators)
+    }
+
+    /// What a board reads of its design, for [`PartialEq`].
+    fn read(&self) -> impl PartialEq + '_ {
+        let f = &self.design.features;
+        (
+            (
+                &f.net_widths,
+                &f.net_clearances,
+                &f.rail_nets,
+                &f.impedance_targets,
+                &f.pairs,
+                &f.length_groups,
+                &f.track_paths,
+            ),
+            (
+                f.corner,
+                &f.net_routes,
+                &f.net_currents,
+                &f.branch_currents,
+                &f.pin_currents,
+                &f.pad_pours,
+                &f.not_fitted,
+            ),
+            &*self.regulators,
+        )
+    }
+}
+
+impl PartialEq for BoardDesign {
+    fn eq(&self, other: &BoardDesign) -> bool {
+        std::sync::Arc::ptr_eq(&self.design, &other.design) || self.read() == other.read()
+    }
+}
+
+impl std::fmt::Debug for BoardDesign {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "BoardDesign({:?})", self.design.name)
+    }
+}
+
+impl crate::stage::Designed {
+    /// The design the board was made from.
+    pub fn design(&self) -> &Design {
+        self.design.design()
+    }
+
+    /// The net intent of the design (`netsmith_core::Features`): the widths, clearances,
+    /// currents, pairs, paths, routes and corner the design states for its nets, which the
+    /// board reads and does not copy.
+    pub fn intent(&self) -> &netsmith_core::Features {
+        &self.design.design().features
+    }
+
+    /// Whether the part `refdes` is not fitted (`.fitted &= false`, issue #1273): its footprint
+    /// is on the board and marked `dnp` in the KiCad board.
+    pub fn not_fitted(&self, refdes: &str) -> bool {
+        self.intent().not_fitted.iter().any(|n| n.refdes == refdes)
+    }
+
     /// The design's switching regulators with their pins by role and the capacitors round them
-    /// (issue #1585, [`netsmith_core::switching_regulators`]): the power-stage report and the
-    /// `switch_node_copper` note read them, since the board file does not say which part is a
-    /// regulator.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub switching_regulators: Vec<netsmith_core::SwitchingRegulator>,
+    /// (issue #1585, [`netsmith_core::switching_regulators`]), found once when the board was
+    /// made: the power-stage report and the `switch_node_copper` note read them, since the board
+    /// file does not say which part is a regulator.
+    pub fn regulators(&self) -> &[netsmith_core::SwitchingRegulator] {
+        self.design.regulators()
+    }
 }
 
 impl crate::stage::Placed {

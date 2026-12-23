@@ -54,6 +54,7 @@ pub fn of_board(board: &dyn AsStage<Designed>) -> Vec<NetCurrentRow> {
     let board: &Designed = &board;
     let least = board.rules.min_track_width;
     let mut rows: Vec<NetCurrentRow> = board
+        .intent()
         .net_currents
         .iter()
         .map(|c| NetCurrentRow {

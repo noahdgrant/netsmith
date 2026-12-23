@@ -36,8 +36,8 @@ fn with_a_branch(seed: u64) -> Option<(Routed, String, PinRef)> {
         .find(|n| n.name.starts_with('S') && n.pads.len() >= 3)?
         .clone();
     let least = SIZING.least_width(2.0);
-    board.net_widths.push((net.name.clone(), (least * 100.0).ceil() / 100.0));
-    board.net_currents.push(NetCurrent {
+    board.intent_mut().net_widths.push((net.name.clone(), (least * 100.0).ceil() / 100.0));
+    board.intent_mut().net_currents.push(NetCurrent {
         net: net.name.clone(),
         current: 2.0,
         least_width: least,
@@ -64,7 +64,7 @@ fn with_a_branch(seed: u64) -> Option<(Routed, String, PinRef)> {
         pin: far.number.clone(),
     };
     let width = board.rules.track_width;
-    board.branch_currents.push(BranchCurrent {
+    board.intent_mut().branch_currents.push(BranchCurrent {
         net: net.name.clone(),
         path: "probe.p1".into(),
         pins: vec![pin.clone()],
@@ -84,7 +84,7 @@ fn extras(board: &Routed) -> DrcExtras {
         via_counts: board.via_counts(),
         neck_reach: netsmith_router::route::NECK_REACH,
         branches: board
-            .branch_currents
+            .intent().branch_currents
             .iter()
             .map(|b| DrcBranch {
                 net: b.net.clone(),

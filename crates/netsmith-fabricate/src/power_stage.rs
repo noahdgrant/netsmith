@@ -1,6 +1,7 @@
 //! The power stage of each switching regulator of a board as netsmith has it (issue #1585):
 //! [`netsmith_fab::power_stage`] of the board file `fab` writes, with the board's regulators
-//! (`Board::switching_regulators`, from [`netsmith_core::switching_regulators`]) and the keepout of the board's process.
+//! ([`netsmith_pcb::Board::regulators`], from [`netsmith_core::switching_regulators`]) and the
+//! keepout of the board's process.
 //! `board nets --power-stage` prints it; `board drc` and `fab` note its foreign copper
 //! through `netsmith_fab::check`.
 
@@ -23,7 +24,7 @@ pub fn keepout(process: &Process) -> f64 {
 pub fn of_board(board: &dyn AsStage<Routed>) -> Result<Vec<PowerStage>, String> {
     let board = board.as_stage();
     let board: &Routed = &board;
-    let regulators = &board.switching_regulators;
+    let regulators = &board.regulators();
     if regulators.is_empty() {
         return Ok(Vec::new());
     }

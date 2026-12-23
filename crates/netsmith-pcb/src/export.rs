@@ -349,7 +349,7 @@ fn footprint(board: &crate::stage::Designed, part: &Placed, nets: &NetNumbers) -
             ) => with_uuid(child, &child_key),
             // A part that is not fitted (issue #1273) is `dnp` in KiCad, which leaves it off
             // KiCad's placement file and marks it on the fabrication drawing.
-            Some("attr") if board.not_fitted.contains(&part.refdes) => {
+            Some("attr") if board.not_fitted(&part.refdes) => {
                 let mut attr = child.clone();
                 if let Sexp::List(items) = &mut attr
                     && !items.iter().any(|i| i.text() == Some("dnp"))

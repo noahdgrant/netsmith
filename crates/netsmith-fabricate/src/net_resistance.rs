@@ -41,6 +41,7 @@ pub fn of_board(
     // The net's one current (issue #1584), its peak for the drop and its rms for the heat
     // (issue #1690); a current given is both.
     let known = board
+        .intent()
         .net_currents
         .iter()
         .find(|c| c.net == net && c.current > 0.0);

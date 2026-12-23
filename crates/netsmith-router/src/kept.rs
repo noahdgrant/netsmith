@@ -124,10 +124,10 @@ pub fn routes_hash(board: &Board) -> String {
 /// own widths, clearances and currents.
 pub fn rules_hash(board: &Board) -> String {
     // The branches only where a board has some, so the hash of every other board is as it was.
-    let branches = if board.branch_currents.is_empty() {
+    let branches = if board.intent().branch_currents.is_empty() {
         String::new()
     } else {
-        format!("\n{:?}", board.branch_currents)
+        format!("\n{:?}", board.intent().branch_currents)
     };
     hash(&format!(
         "{}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}{branches}",
@@ -141,10 +141,10 @@ pub fn rules_hash(board: &Board) -> String {
         board.keepouts,
         board.rules,
         board.process,
-        board.net_widths,
-        board.net_clearances,
-        board.impedance_targets,
-        board.net_currents,
+        board.intent().net_widths,
+        board.intent().net_clearances,
+        board.intent().impedance_targets,
+        board.intent().net_currents,
     ))
 }
 

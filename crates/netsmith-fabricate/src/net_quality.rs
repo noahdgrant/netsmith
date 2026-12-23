@@ -499,7 +499,7 @@ impl Compared {
     }
 }
 
-/// A power net's copper (issue #1532): a net with a known current (`Board::net_currents`) that
+/// A power net's copper (issue #1532): a net with a known current (`intent().net_currents`) that
 /// needs more than one via side by side where it changes layer, with track, and that no zone,
 /// pour or plane fills. The router keeps such a net to one layer where it can, and changes its
 /// layer through a group of vias sized for its current; this says how well it did.
@@ -533,6 +533,7 @@ impl PowerNet {
         };
         let gap = board.rules.group_gap();
         let mut out: Vec<PowerNet> = board
+            .intent()
             .net_currents
             .iter()
             .filter(|c| c.vias > 1 && !poured(&c.net))
@@ -751,6 +752,7 @@ impl Quality {
         let gap = board.rules.group_gap();
         for (net, list) in &vias {
             let needs = board
+                .intent()
                 .net_currents
                 .iter()
                 .find(|c| c.net == *net)

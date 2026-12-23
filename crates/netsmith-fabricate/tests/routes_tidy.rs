@@ -353,7 +353,7 @@ fn narrow() -> (Board, Routes) {
         name: "q".to_string(),
         pads: Vec::new(),
     });
-    board.net_widths = vec![("p".to_string(), 0.5)];
+    board.intent_mut().net_widths = vec![("p".to_string(), 0.5)];
     let mut p = straight(LayerId::Top, &[[2.51, 2.0], [7.0, 2.0]]);
     let mut second = straight(LayerId::Top, &[[7.0, 2.0], [11.49, 2.0]]);
     second[0].width = 0.12;
@@ -583,8 +583,8 @@ fn the_overlap_pass_compares_a_track_with_its_neighbours_and_not_with_its_net() 
 /// of the steps.
 fn over_budget(neighbour: bool) -> (Board, Routes) {
     let (mut board, _) = narrow();
-    board.net_widths.clear();
-    board.net_currents = vec![netsmith_core::NetCurrent {
+    board.intent_mut().net_widths.clear();
+    board.intent_mut().net_currents = vec![netsmith_core::NetCurrent {
         net: "p".to_string(),
         current: 1.0,
         least_width: 0.1,

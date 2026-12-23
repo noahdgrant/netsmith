@@ -28,7 +28,7 @@ fn board() -> netsmith_pcb::Board {
     )
     .unwrap();
     board.outline.max = board.outline.min + netsmith_pcb::Pt::new(10.0, 10.0);
-    board.net_currents = vec![NetCurrent {
+    board.intent_mut().net_currents = vec![NetCurrent {
         net: "GND".into(),
         current: 1.2,
         least_width: 0.5,

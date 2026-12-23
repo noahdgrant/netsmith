@@ -314,6 +314,7 @@ impl Runs<'_> {
             &BTreeSet::from([net.to_string()]),
             self.ask.weights,
             Some(layer),
+            self.ask.corner,
         );
         if !way.complete() {
             let said = |text: &str| {

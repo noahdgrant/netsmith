@@ -17,11 +17,13 @@ impl crate::stage::Designed {
     pub fn pair_skew(&self, p: &str, n: &str) -> f64 {
         let same = |a: &str, b: &str| (a == p && b == n) || (a == n && b == p);
         let impedance = self
+            .intent()
             .impedance_targets
             .iter()
             .filter(|t| t.nets.len() == 2 && same(&t.nets[0], &t.nets[1]))
             .filter_map(|t| t.skew);
         let stated = self
+            .intent()
             .pairs
             .iter()
             .filter(|q| same(&q.p, &q.n))
@@ -64,7 +66,11 @@ impl crate::stage::Designed {
     /// that has only one of them; a stated pair that the names already make keeps the names'
     /// place and order.
     pub fn diff_pairs(&self) -> Vec<(String, String)> {
-        diff_pairs_of(&self.nets, &self.impedance_targets, &self.pairs)
+        diff_pairs_of(
+            &self.nets,
+            &self.intent().impedance_targets,
+            &self.intent().pairs,
+        )
     }
 
     /// For each net of the board, by its index in [`Board::nets`], the index of the other net of

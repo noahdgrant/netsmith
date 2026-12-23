@@ -655,9 +655,9 @@ fn a_mitered_board_draws_an_arc_as_its_chamfer() {
     ));
     let svg = |b: &Board| draw(b, &request(Format::Svg), None).unwrap().bytes;
     assert_ne!(svg(&board), svg(&chord), "a rounded board draws its arc");
-    board.corner = netsmith_core::TrackCorner::Mitered;
+    board.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
     let mut chord = chord;
-    chord.corner = netsmith_core::TrackCorner::Mitered;
+    chord.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
     assert_eq!(svg(&board), svg(&chord), "a mitered board draws the chamfer");
 }
 

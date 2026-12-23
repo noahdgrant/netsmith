@@ -3,7 +3,7 @@
 use crate::{Features, InterfaceInstance, InterfaceMember, Net, Note, Part, Process};
 use std::collections::HashSet;
 
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Design {
     pub name: String,
     pub parts: Vec<Part>,

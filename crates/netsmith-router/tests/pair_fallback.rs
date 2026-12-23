@@ -24,7 +24,7 @@ const COUPLED_SHARE: f64 = 0.55;
 /// `A` and `B` of [`pair_board`] 1.2 mm apart, stated a pair with no spacing (a `DiffPair`).
 fn stated() -> Routed {
     let mut board = pair_board(1.2, 0.0);
-    board.pairs = vec![NetPair {
+    board.intent_mut().pairs = vec![NetPair {
         path: "pair".into(),
         p: "A".into(),
         n: "B".into(),

@@ -80,7 +80,7 @@ fn nets_kept_further_route_completely_keep_their_clearance_and_pass_the_check() 
         })
         .expect("a seed whose blind routing breaks the space: the clearance changes something");
     for net in &kept {
-        board.net_clearances.push((net.clone(), 0.4));
+        board.intent_mut().net_clearances.push((net.clone(), 0.4));
     }
     assert!(board.rules.clearance < 0.4);
     let pro = board.designed().kicad_pro();

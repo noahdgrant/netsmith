@@ -76,7 +76,7 @@ fn dear_vias_route_every_board_with_no_more_vias() {
 #[test]
 fn a_mitered_board_with_weights_has_45_degree_corners_only() {
     for (name, mut board) in boards().into_iter().skip(5).take(1) {
-        board.corner = netsmith_core::TrackCorner::Mitered;
+        board.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
         let (_, routed, _) = routed(&name, board, Some(DEAR_VIAS));
         assert!(routed.tracks.iter().all(|t| t.mid.is_none()), "{name}");
         let checked = netsmith_fabricate::drc::of_board(&routed, None, false).expect("checked");

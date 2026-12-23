@@ -2486,7 +2486,7 @@ fn fab_board_tallied(
             // `pair_skew` finding, as `board drc` has it (issue #1597).
             pairs: board.diff_pairs_with_skew(),
             // Foreign copper at a switch node is a `switch_node_copper` note (issue #1585).
-            regulators: board.switching_regulators.clone(),
+            regulators: board.regulators().to_vec(),
             switch_node_keepout: board.process.switch_node_keepout,
             // A pour a zone of the routes file replaced is a `pour_replaced` note (issue #1612).
             replaced_pours: crate::drc::replaced_pours(&board),
@@ -4063,7 +4063,10 @@ fn with_margin<T>(
 ) -> T {
     // The trial at the margin is one try with no rounds of rip-up (issue #1088): a board it
     // leaves goes to the least track as before, where the rounds run.
-    let route = |board: &mut Routed, budget: Option<u64>, full: bool| {
+    // The trial routes its signals at its width (`RouteOptions::track_width`), and a board it
+    // routes keeps that width in its rules.
+    let route = |board: &mut Routed, budget: Option<u64>, trial: Option<f64>| {
+        let full = trial.is_none();
         run(
             board,
             RouteOptions {
@@ -4071,6 +4074,7 @@ fn with_margin<T>(
                 work_budget: budget,
                 hang_guard: Some(DEFAULT_HANG_GUARD),
                 rip_rounds: if full { base.rip_rounds } else { 0 },
+                track_width: trial.or(base.track_width),
                 ..base
             },
         )
@@ -4078,11 +4082,10 @@ fn with_margin<T>(
     let least = board.rules.min_track_width;
     let wide = (least * track_margin * 100.0).round() / 100.0;
     if wide <= board.rules.track_width + 1e-9 {
-        return route(board, route_budget, true);
+        return route(board, route_budget, None);
     }
     let mut trial = board.clone();
-    trial.rules.track_width = wide;
-    let mut tried = route(&mut trial, route_budget.map(|b| b / 4), false);
+    let mut tried = route(&mut trial, route_budget.map(|b| b / 4), Some(wide));
     let trial_work = routing(&mut tried).work;
     // A trial that hung is the router's fault, and is reported as it is.
     if routing(&mut tried).left.is_empty() || routing(&mut tried).hung {
@@ -4096,7 +4099,7 @@ fn with_margin<T>(
     ));
     let left = route_budget.map(|b| b.saturating_sub(trial_work));
     // The work of the two runs, which the budget bounds together.
-    let mut done = route(board, left, true);
+    let mut done = route(board, left, None);
     routing(&mut done).work += trial_work;
     done
 }
@@ -4173,18 +4176,21 @@ pub fn drc_extras(board: &dyn AsStage<Routed>) -> netsmith_geom::DrcExtras {
         }),
         vias: Some(via_rules(board.designed())),
         branches: board
+            .intent()
             .branch_currents
             .iter()
             .flat_map(|b| drc_branches(&b.net, &b.path, &b.pins, b.heating()))
             .collect(),
         // The pins whose current the model knows (issue #1333).
         pin_currents: board
+            .intent()
             .pin_currents
             .iter()
             .flat_map(|l| drc_branches(&l.net, &l.path, &l.pins, l.heating()))
             .collect(),
         sizing: netsmith_design::guidelines::sizing_of(&board.process),
         net_currents: board
+            .intent()
             .net_currents
             .iter()
             // The copper is checked for heat: at the net's rms current where it has one (issue
@@ -4285,7 +4291,7 @@ pub fn marks_of(board: &dyn AsStage<Placed>) -> netsmith_geom::DrcMarks {
         .nets
         .iter()
         .filter(|net| {
-            board.rail_nets.contains(&net.name)
+            board.intent().rail_nets.contains(&net.name)
                 || net.pads.iter().any(|pad| {
                     board
                         .parts

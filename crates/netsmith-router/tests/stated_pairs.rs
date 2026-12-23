@@ -31,7 +31,7 @@ fn skewed() -> Routed {
 #[test]
 fn two_plainly_named_nets_stated_a_pair_are_routed_with_their_lengths_matched() {
     let mut board = skewed();
-    board.pairs = vec![NetPair {
+    board.intent_mut().pairs = vec![NetPair {
         path: "pair".into(),
         p: "A".into(),
         n: "B".into(),
@@ -65,7 +65,7 @@ fn the_same_nets_stated_no_pair_keep_their_skew() {
 /// `A` and `B` of [`skewed`] stated a pair whose skew may be `skew` mm.
 fn pair_with_skew(skew: f64) -> Routed {
     let mut board = skewed();
-    board.pairs = vec![NetPair {
+    board.intent_mut().pairs = vec![NetPair {
         path: "pair".into(),
         p: "A".into(),
         n: "B".into(),
@@ -105,7 +105,7 @@ fn a_pair_whose_skew_is_within_its_own_limit_gets_no_meander() {
 #[test]
 fn the_shorter_nets_of_a_length_group_are_lengthened_to_the_longest() {
     let mut board = skewed();
-    board.length_groups = vec![LengthGroup {
+    board.intent_mut().length_groups = vec![LengthGroup {
         path: "lanes".into(),
         nets: vec!["A".into(), "B".into()],
         tolerance: 0.2,
@@ -123,7 +123,7 @@ fn the_shorter_nets_of_a_length_group_are_lengthened_to_the_longest() {
     assert!((a - b).abs() <= 0.2, "A {a} mm, B {b} mm");
     // `board nets` measures the group as the router does.
     let art = netsmith_geom::Artwork::parse(&board.kicad_pcb()).unwrap();
-    let table = netsmith_fab::NetTable::of(&art, &[], &board.length_groups);
+    let table = netsmith_fab::NetTable::of(&art, &[], &board.intent().length_groups);
     println!("{}", table.text());
     let row = &table.groups[0];
     assert!(!row.over && (row.spread - group.after).abs() < 1e-3, "{row:?}");

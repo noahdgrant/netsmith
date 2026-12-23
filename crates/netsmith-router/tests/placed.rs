@@ -7,11 +7,14 @@ use netsmith_router::route;
 use crate::seeded::Seeded;
 use crate::common;
 
+/// `board` written and read back. The board's JSON holds no design (`dev route`'s file holds
+/// it beside the board), so the design is given back as that file gives it.
 fn round_trip(board: &Routed) -> Routed {
     let text = serde_json::to_string(board.board()).unwrap();
-    serde_json::from_str::<netsmith_pcb::Board>(&text)
-        .unwrap_or_else(|e| panic!("{}: {e}", board.name))
-        .seeded()
+    let mut read = serde_json::from_str::<netsmith_pcb::Board>(&text)
+        .unwrap_or_else(|e| panic!("{}: {e}", board.name));
+    read.design = board.design.clone();
+    read.seeded()
 }
 
 #[test]

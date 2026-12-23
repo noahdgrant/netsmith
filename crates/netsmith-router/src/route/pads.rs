@@ -536,6 +536,7 @@ pub(super) fn classes(board: &Board, lines: &[Ratline], depth: &[f64], pairs: bo
         .collect();
     let power = |net: &str| {
         board
+            .intent()
             .net_currents
             .iter()
             .any(|c| c.net == net && c.current >= POWER_CURRENT)

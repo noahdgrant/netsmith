@@ -112,6 +112,7 @@ fn ask(rect: [f64; 4]) -> RegionAsk {
     RegionAsk {
         rect,
         weights: None,
+        corner: None,
     }
 }
 

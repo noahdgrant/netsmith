@@ -109,7 +109,7 @@ fn wide_regulator() -> Board {
 fn a_rail_that_asks_for_a_wide_track_has_its_nets_routed_wide_and_passes_kicads_check() {
     let mut b = wide_regulator();
     assert_eq!(
-        b.net_widths,
+        b.intent().net_widths,
         [("GND".to_string(), 0.6), ("VIN".to_string(), 0.6)]
     );
     assert!(route(&mut b).is_empty());

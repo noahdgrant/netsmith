@@ -95,13 +95,13 @@ mod validate;
 mod walled;
 
 pub use board::{
-    Board, BoardCutout, BoardError, BoardKeepout, BoardNet, BoardPour, BoardZone, DEFAULT_SKEW,
-    DesignatorPlace, FixedCopper, Hang, HeightUnchecked, HeightUnknown, HoleNeighbour, KeepoutArea,
-    LayerId, Loaded as LoadedBoard, PadRef, PairCoupling, Placed, PlacementProblem, Plane,
-    ReferenceSide, Side, Silk, StandardPass, TEXT_EDGE_PAD, Teardrop, Track, Trim, UnknownUnder,
-    Unplaced, Via, ViaOffer, ViaSpan, ViasInPads, ZoneIslands, ZonePads, diff_pairs_of,
-    heights_unknown_warning, member as board_member, outline_box, rect_distance, span_depth,
-    via_offers,
+    Board, BoardCutout, BoardDesign, BoardError, BoardKeepout, BoardNet, BoardPour, BoardZone,
+    DEFAULT_SKEW, DesignatorPlace, FixedCopper, Hang, HeightUnchecked, HeightUnknown,
+    HoleNeighbour, KeepoutArea, LayerId, Loaded as LoadedBoard, PadRef, PairCoupling, Placed,
+    PlacementProblem, Plane, ReferenceSide, Side, Silk, StandardPass, TEXT_EDGE_PAD, Teardrop,
+    Track, Trim, UnknownUnder, Unplaced, Via, ViaOffer, ViaSpan, ViasInPads, ZoneIslands, ZonePads,
+    diff_pairs_of, heights_unknown_warning, member as board_member, outline_box, rect_distance,
+    span_depth, via_offers,
 };
 pub use body3d::{
     Axis as BodyAxis, Material as BodyMaterial, Primitive as BodyPrimitive, Solid as BodySolid,

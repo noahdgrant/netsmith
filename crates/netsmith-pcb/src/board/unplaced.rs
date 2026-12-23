@@ -81,6 +81,8 @@ impl Unplaced {
             })
             .collect();
         crate::stage::Placed::from_board(Board {
+            // The board reads the design's net intent and does not copy it (step d).
+            design: BoardDesign::new(std::sync::Arc::new(design.clone())),
             name: design.name.clone(),
             outline,
             corner_radius,
@@ -120,26 +122,7 @@ impl Unplaced {
             tracks: Vec::new(),
             vias: Vec::new(),
             teardrops: Vec::new(),
-            net_widths: design.features.net_widths.clone(),
-            net_clearances: design.features.net_clearances.clone(),
-            rail_nets: design.features.rail_nets.clone(),
             impedance_widths,
-            impedance_targets: design.features.impedance_targets.clone(),
-            pairs: design.features.pairs.clone(),
-            length_groups: design.features.length_groups.clone(),
-            track_paths: design.features.track_paths.clone(),
-            corner: design.features.corner,
-            net_routes: design.features.net_routes.clone(),
-            net_currents: design.features.net_currents.clone(),
-            branch_currents: design.features.branch_currents.clone(),
-            pin_currents: design.features.pin_currents.clone(),
-            pad_pours: design.features.pad_pours.clone(),
-            not_fitted: design
-                .features
-                .not_fitted
-                .iter()
-                .map(|n| n.refdes.clone())
-                .collect(),
             overhang,
             pinned,
             imported: Default::default(),
@@ -147,7 +130,6 @@ impl Unplaced {
             zones: Vec::new(),
             drc_waivers: Vec::new(),
             labels: Vec::new(),
-            switching_regulators: netsmith_core::switching_regulators(design),
         })
     }
 }

@@ -1062,14 +1062,14 @@ fn route(args: &RouteArgs) -> ExitCode {
                 weights,
                 reroute: args.reroute,
                 through: args.via.clone(),
+                // `--corner` is the style of this run's copper (issue #1508).
+                corner: args.corner.map(|c| c.track_corner()),
                 ..ask
             },
             Err(lib::Refusal::Refused(e)) => return Ok(Err(e)),
             Err(lib::Refusal::Failed(e)) => return Err(e),
         };
-        // `--corner` is the style of this run's copper (issue #1508).
-        let board = styled(board, args.corner);
-        let routed = route_net::route_net(&board, &routes, &ask)?;
+        let routed = route_net::route_net(board, &routes, &ask)?;
         let written = match (&routed.routes, args.dry_run) {
             (Some(r), false) => {
                 lib::save(&file, r)?;
@@ -1126,18 +1126,6 @@ fn route(args: &RouteArgs) -> ExitCode {
     }
 }
 
-/// The board with `--corner`'s style for this run (issue #1508), or the board as it is.
-fn styled(board: &PlacedBoard, corner: Option<Corner>) -> std::borrow::Cow<'_, PlacedBoard> {
-    match corner {
-        Some(c) => {
-            let mut b = board.clone();
-            b.corner = c.track_corner();
-            std::borrow::Cow::Owned(b)
-        }
-        None => std::borrow::Cow::Borrowed(board),
-    }
-}
-
 /// `routes route --region` (issue #1641, `netsmith_fabricate::route_region`): exit 0 when the
 /// region is routed again (or would be, with `--dry-run`), has nothing to route, or costs more
 /// (nothing written, both totals said), 1 when it cannot be closed, 2 when it could not be tried.
@@ -1155,9 +1143,13 @@ fn region(args: &RouteArgs, rect: [f64; 4], weights: Option<netsmith_router::Wei
     let done = with_board(&args.target, |layout, board| {
         let file = routes_file(layout);
         let routes = lib::load(&file)?;
-        let board = styled(board, args.corner);
-        let ask = route_region::RegionAsk { rect, weights };
-        let routed = route_region::route_region(&board, &routes, &ask)?;
+        let ask = route_region::RegionAsk {
+            rect,
+            weights,
+            // `--corner` is the style of this run's copper (issue #1508).
+            corner: args.corner.map(|c| c.track_corner()),
+        };
+        let routed = route_region::route_region(board, &routes, &ask)?;
         let written = match (&routed.routes, args.dry_run) {
             (Some(r), false) => {
                 lib::save(&file, r)?;

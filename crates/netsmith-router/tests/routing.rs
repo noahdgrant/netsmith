@@ -35,6 +35,8 @@ const FIRST_ONLY: RouteOptions = RouteOptions {
     power_groups: true,
     negotiation: netsmith_router::Negotiation::DEFAULT,
     on_layer: None,
+    track_width: None,
+    corner: None,
 };
 const RETRY_ONLY: RouteOptions = RouteOptions {
     retry_orders: true,
@@ -62,6 +64,8 @@ const RETRY_ONLY: RouteOptions = RouteOptions {
     power_groups: true,
     negotiation: netsmith_router::Negotiation::DEFAULT,
     on_layer: None,
+    track_width: None,
+    corner: None,
 };
 const RIP_UP_ONLY: RouteOptions = RouteOptions {
     retry_orders: false,
@@ -89,6 +93,8 @@ const RIP_UP_ONLY: RouteOptions = RouteOptions {
     power_groups: true,
     negotiation: netsmith_router::Negotiation::DEFAULT,
     on_layer: None,
+    track_width: None,
+    corner: None,
 };
 
 const NEGOTIATE_ONLY: RouteOptions = RouteOptions {
@@ -117,6 +123,8 @@ const NEGOTIATE_ONLY: RouteOptions = RouteOptions {
     power_groups: true,
     negotiation: netsmith_router::Negotiation::DEFAULT,
     on_layer: None,
+    track_width: None,
+    corner: None,
 };
 
 fn left(board: &Routed, options: RouteOptions) -> usize {

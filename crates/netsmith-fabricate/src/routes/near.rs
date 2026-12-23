@@ -35,7 +35,7 @@ const CELL: f64 = 2.0;
 /// neighbourhood's margin (the module's header).
 pub fn reach(board: &Routed) -> f64 {
     let r = &board.rules;
-    let nets = board.net_clearances.iter().map(|(_, c)| *c);
+    let nets = board.intent().net_clearances.iter().map(|(_, c)| *c);
     let zones = board.zones.iter().map(|z| z.clearance);
     [
         r.clearance,
