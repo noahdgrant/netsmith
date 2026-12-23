@@ -47,10 +47,32 @@ impl crate::stage::Routed {
     pub fn artwork(&self) -> Result<Artwork, CopperError> {
         Builder::new(self).build().map_err(CopperError)
     }
+
+    /// netsmith's design rules check of the board's [`artwork`](Self::artwork) to `rules` (the
+    /// whole board's [`check_rules`](crate::stage::Designed::check_rules), for a board cut to
+    /// a neighbourhood) and `extras`: what [`netsmith_geom::drc_check`] gives of its
+    /// [`kicad_pcb`](Self::kicad_pcb) and the `.kicad_pro` of `rules`, with no text in between.
+    /// The mask web is the one the board file's setup states (`solder_mask_min_width`, the
+    /// process's least mask bridge), which comes before the one of `extras`, and the setup lets
+    /// no mask bridge run inside a footprint.
+    pub fn drc(
+        &self,
+        rules: &netsmith_geom::DrcRules,
+        extras: &netsmith_geom::DrcExtras,
+    ) -> Result<netsmith_geom::DrcReport, CopperError> {
+        let art = self.artwork()?;
+        let rules = netsmith_geom::DrcRules {
+            mask_web: r(self.rules.mask_bridge),
+            ..rules.clone()
+        };
+        Ok(netsmith_geom::drc_check_artwork(
+            &art, &rules, extras, false,
+        ))
+    }
 }
 
 /// A number as the board file writes it and its reader reads it back: to 0.1 µm.
-fn r(v: f64) -> f64 {
+pub(crate) fn r(v: f64) -> f64 {
     netsmith_kicad::fmt_num(v)
         .parse()
         .expect("fmt_num writes a number")

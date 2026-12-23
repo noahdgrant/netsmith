@@ -127,8 +127,8 @@ pub use explain::{
     Fault, Precheck, RequirementReport, before_placing, explain as explain_requirements,
 };
 pub use export::{
-    FilledPcb, PATH_PROPERTY, kicad_dru, kicad_pcb, kicad_pcb_filled, kicad_pro, process_zone_uuid,
-    process_zones,
+    FilledPcb, PATH_PROPERTY, check_rules, kicad_dru, kicad_pcb, kicad_pcb_filled, kicad_pro,
+    process_zone_uuid, process_zones,
 };
 pub use fill_islands::{
     FillRegion, FillRegions, IslandsReport, RegionBound, RegionBoundKind, RegionPad, RegionVia,

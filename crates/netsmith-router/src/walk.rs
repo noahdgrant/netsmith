@@ -112,8 +112,7 @@ impl Ground {
     pub fn of(board: &Board) -> Result<Ground, String> {
         BUILT.with(|b| b.set(b.get() + 1));
         let art = netsmith_pcb::copper_artwork(board).map_err(|e| e.to_string())?;
-        let rules = DrcRules::from_project(&netsmith_pcb::kicad_pro(board))
-            .map_err(|e| format!("the design rules: {e}"))?;
+        let rules = netsmith_pcb::check_rules(board);
         Ok(Ground {
             art,
             rules,

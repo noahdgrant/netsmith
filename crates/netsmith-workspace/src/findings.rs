@@ -12,9 +12,7 @@ use netsmith_editor::{
     api::{FindingSource, KicadState, Location, PcbBox, PcbFinding, Severity},
 };
 use netsmith_fab::{KicadCli, KicadCliExe};
-use netsmith_geom::{
-    Constraints, DrcFinding, DrcRule, DrcSeverity, constraint_outcome_findings, drc_check,
-};
+use netsmith_geom::{Constraints, DrcFinding, DrcRule, DrcSeverity, constraint_outcome_findings};
 use netsmith_pcb::stage::{Designed, Placed, Routed};
 use netsmith_pcb::{PlacementProblem, Pt, Rect, RoutesNote};
 
@@ -445,11 +443,7 @@ pub fn drc_findings(board: &Routed) -> Vec<PcbFinding> {
     if let Some(marks) = extras.marks.as_mut() {
         marks.min_fiducials = 0;
     }
-    let report = match drc_check(
-        &board.kicad_pcb(),
-        Some(&board.designed().kicad_pro()),
-        &extras,
-    ) {
+    let report = match board.drc(&board.designed().check_rules(), &extras) {
         Ok(report) => report,
         // The board file is netsmith's own, so this is a mistake in netsmith; say so.
         Err(e) => {
@@ -458,7 +452,7 @@ pub fn drc_findings(board: &Routed) -> Vec<PcbFinding> {
                 FindingSource::Drc,
                 Severity::Error,
                 "drc_failed",
-                format!("netsmith's design rules check could not read the board it wrote: {e}"),
+                format!("netsmith's design rules check could not draw the board: {e}"),
                 board.outline,
                 Vec::new(),
             )];

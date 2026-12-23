@@ -372,7 +372,7 @@ pub fn sites(
             *checks += 1;
             crate::routes::drc_findings_with(
                 b,
-                &board.designed().kicad_pro(),
+                &board.designed().check_rules(),
                 &crate::fab::drc_extras(&unrouted),
                 false,
             )

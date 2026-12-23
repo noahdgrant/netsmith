@@ -452,7 +452,7 @@ impl crate::stage::Routed {
     /// a net of its board file.
     pub fn fill_report(&self) -> Result<FillReport, CopperError> {
         let art = self.artwork()?;
-        let rules = netsmith_geom::plot_rules_of(Some(&self.designed().kicad_pro()));
+        let rules = self.designed().plot_rules();
         let edge = netsmith_geom::edge_outline(&art).map_err(CopperError)?;
         let pt = |p: netsmith_geom::Pt| Pt::new(p.x, p.y);
         let island = |(at, area): (netsmith_geom::Pt, f64)| FillIsland {

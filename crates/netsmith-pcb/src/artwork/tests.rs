@@ -238,6 +238,11 @@ fn what_the_model_says_of_a_part_has_the_artwork_of_its_tree() {
 
 #[test]
 fn copper_of_every_kind_has_the_artwork_of_its_tree() {
+    assert_same(&routed(every_copper_board()));
+}
+
+/// The HDI board with copper of every kind, rule areas, a cutout and round corners.
+fn every_copper_board() -> Board {
     let mut board = hdi_board();
     let net = |i: usize| board.nets[i].name.clone();
     let (a, b) = (net(0), net(1));
@@ -373,5 +378,47 @@ fn copper_of_every_kind_has_the_artwork_of_its_tree() {
         radius: 0.3,
     });
     board.corner_radius = 1.5;
-    assert_same(&routed(board));
+    board
+}
+
+/// The design rules check of the model's artwork, to the rules built from the model, is the check
+/// of the board's text to the text of its project file: the same findings in the same order.
+#[test]
+fn the_check_of_the_model_is_the_check_of_the_board_file() {
+    let mut wide = led_board();
+    let net = wide.nets[0].name.clone();
+    let kept = wide.rules.clearance + 0.111_11;
+    wide.intent_mut()
+        .net_widths
+        .push((net.clone(), 0.433_333_3));
+    wide.intent_mut().net_clearances.push((net, kept));
+    for board in [
+        led_board(),
+        four_layer_board(),
+        six_layer_board(),
+        ten_layer_board(),
+        every_construct_board(),
+        every_copper_board(),
+        wide,
+    ] {
+        let board = routed(board);
+        let rules = board.designed().check_rules();
+        for extras in [
+            netsmith_geom::DrcExtras::default(),
+            netsmith_geom::DrcExtras {
+                // The board's setup states the mask web, which comes before the caller's.
+                mask_web: Some(0.5),
+                ..board.rules.process_rules()
+            },
+        ] {
+            let model = board.drc(&rules, &extras).expect("the model's check");
+            let text = netsmith_geom::drc_check(
+                &board.kicad_pcb(),
+                Some(&board.designed().kicad_pro()),
+                &extras,
+            )
+            .expect("the text's check");
+            assert_eq!(model, text, "{}", board.name);
+        }
+    }
 }

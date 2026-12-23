@@ -141,7 +141,7 @@ impl IslandsReport {
     /// The report of `board` as it is, with whatever copper is on it.
     pub fn of(board: &Board) -> Result<IslandsReport, CopperError> {
         let art = artwork(board)?;
-        let rules = netsmith_geom::plot_rules_of(Some(&crate::export::kicad_pro(board)));
+        let rules = crate::stage::Designed::of_board(board).plot_rules();
         let edge = netsmith_geom::edge_outline(&art).map_err(CopperError)?;
         let joins = netsmith_geom::pad_joins(&art, &edge, &rules).map_err(CopperError)?;
         let regions = netsmith_geom::fill_regions(&art, &rules, &joins);

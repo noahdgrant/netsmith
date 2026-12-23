@@ -157,7 +157,7 @@ pub fn drc_errors(board: &dyn AsStage<Routed>) -> Result<Vec<String>, String> {
 fn drc_findings(board: &Routed) -> Result<Vec<netsmith_geom::DrcFinding>, String> {
     drc_findings_with(
         board,
-        &board.designed().kicad_pro(),
+        &board.designed().check_rules(),
         &crate::fab::drc_extras(board),
         false,
     )
@@ -168,11 +168,12 @@ fn drc_findings(board: &Routed) -> Result<Vec<netsmith_geom::DrcFinding>, String
 /// check of an edit refuses a track that cuts a pad's piece of a fill off from the rest of it.
 pub(crate) fn drc_findings_with(
     board: &Routed,
-    project: &str,
+    rules: &netsmith_geom::DrcRules,
     extras: &netsmith_geom::DrcExtras,
     cuts: bool,
 ) -> Result<Vec<netsmith_geom::DrcFinding>, String> {
-    let report = netsmith_geom::drc_check(&board.kicad_pcb(), Some(project), extras)
+    let report = board
+        .drc(rules, extras)
         .map_err(|e| format!("the design rules check: {e}"))?;
     Ok(report
         .findings
@@ -834,7 +835,7 @@ fn new_errors_near(
         counts.count(&local);
         let mut found: Vec<(String, netsmith_geom::DrcFinding)> = drc_findings_with(
             &local,
-            &whole.designed().kicad_pro(),
+            &whole.designed().check_rules(),
             &crate::fab::drc_extras(whole),
             false,
         )?
@@ -860,7 +861,7 @@ fn new_errors_near(
                 ..crate::fab::drc_extras(whole)
             };
             found.extend(
-                drc_findings_with(&local, &whole.designed().kicad_pro(), &extras, true)?
+                drc_findings_with(&local, &whole.designed().check_rules(), &extras, true)?
                     .into_iter()
                     // The finding's place is what cut the piece, which can be copper the edit
                     // did not change (a pad that the new track closes the gap to, issue #1524);
