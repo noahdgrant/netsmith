@@ -469,8 +469,9 @@ fn line_width(line: &str, sx: f64) -> f64 {
 
 /// `text` with its lines broken at the spaces so that none is wider than `width` (the text's
 /// character width is `size_x`), as a text box wraps. A line that has no space to break at
-/// stays whole, and the lines the text already has are kept.
-pub(crate) fn wrap(text: &str, size_x: f64, width: f64) -> String {
+/// stays whole, and the lines the text already has are kept. Public for the board model's builder
+/// of the artwork, which breaks a footprint's text box so.
+pub fn wrap(text: &str, size_x: f64, width: f64) -> String {
     let sx = size_x / CAP;
     let mut out: Vec<String> = Vec::new();
     for line in text.split('\n') {
