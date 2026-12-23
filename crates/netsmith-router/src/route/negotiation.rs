@@ -36,7 +36,7 @@
 //!
 //! It stops when no line is left, after [`Negotiation::rounds`] rounds, when its searches reach
 //! [`Negotiation::searches`] (each search, soft or for copper, of every step counts one, so the
-//! count is the same on every machine; the time limit stops it only as a hang guard), or after a
+//! count is the same on every machine; the router's work budget stops it too), or after a
 //! round that spreads the lines left ([`spreads`]). The best state it sees is kept: the fewest
 //! lines left, and of the states that leave as many the one cheaper by the weights
 //! ([`Router::state_cost`]: length and vias), at the end of each round; the state it began with

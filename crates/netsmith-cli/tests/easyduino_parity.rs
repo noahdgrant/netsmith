@@ -12,9 +12,9 @@ fn project() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/easyduino_esp32s3")
 }
 
-/// How long the router may run before `fab` writes the board marked INCOMPLETE (this board
-/// routes completely in about 2 s).
-const ROUTE_SECONDS: &str = "20";
+/// The router's default budget: this board routes completely in 20 million units of its work,
+/// a hundredth of it.
+const ROUTE_BUDGET: Option<&str> = None;
 
 /// Builds the example with `netsmith board fab --locked` and no KiCad (the project needs none, ADR
 /// 0097) and gates on the checker: the outline, the receptacles' four pegs, J1, J2, SW1, SW2 and
@@ -27,7 +27,7 @@ fn easyduino_pcb_matches_the_original_where_it_must() {
         tag: "easyduino-parity-fab",
         parts: 35,
         min_ok: 202,
-        route_seconds: ROUTE_SECONDS,
+        route_budget: ROUTE_BUDGET,
         regenerate: "from examples/easyduino_esp32s3 run `netsmith board fab --locked`, then\n  netsmith \
                      dev parity fab/EasyduinoEsp32s3/EasyduinoEsp32s3.kicad_pcb \
                      --table reference/placements.toml --svg \

@@ -48,9 +48,9 @@ pub struct Args {
     /// --reuse-routes` does.
     #[arg(long)]
     pub route: bool,
-    /// Seconds the router may take with `--route`; 0 is no limit (default 300).
-    #[arg(long, value_name = "SECS", requires = "route")]
-    pub route_timeout: Option<u64>,
+    /// The router's work budget with `--route`, as for `board fab` (default 2G).
+    #[arg(long, value_name = "UNITS", value_parser = common::parse_route_budget, requires = "route")]
+    pub route_budget: Option<common::RouteBudget>,
     #[command(flatten)]
     pub placing: common::Placing,
     /// Text for a person, or one JSON document on stdout.
@@ -61,7 +61,7 @@ pub struct Args {
 }
 
 pub fn run(args: Args) -> ExitCode {
-    let route = super::pcb::route_of(args.route, args.route_timeout);
+    let route = super::pcb::route_of(args.route, args.route_budget);
     let made = common::with_stage_events(|| {
         common::with_placed_board(
             args.target.file.as_deref(),

@@ -138,7 +138,7 @@ fn route(board: &mut Board) {
     let routing = route_with(
         board,
         RouteOptions {
-            time_limit: Some(guard::GUARD),
+            hang_guard: Some(guard::GUARD),
             ..RouteOptions::default()
         },
     );

@@ -4,8 +4,8 @@ use super::*;
 
 impl<'a> Router<'a> {
     /// Route the lines in this order, then rip up for any that failed. `attempt` and
-    /// `attempts` say which try of the board this is, for the progress messages. If the time
-    /// runs out, the lines not yet tried count as failed.
+    /// `attempts` say which try of the board this is, for the progress messages. If the work
+    /// budget is spent, the lines not yet tried count as failed.
     pub(super) fn run(
         &self,
         order: &[usize],
@@ -249,7 +249,7 @@ impl<'a> Router<'a> {
                 state.failed.extend_from_slice(&order[k..]);
                 let mut failed_in = self.failed_in.borrow_mut();
                 for &line in &order[k..] {
-                    failed_in[line] = Stage::OutOfTime;
+                    failed_in[line] = Stage::OutOfBudget;
                 }
                 return state;
             }

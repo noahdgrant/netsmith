@@ -20,8 +20,11 @@ pub struct ParityGate<'a> {
     /// board's README states, so that a lost item is noticed (a gate may be raised, never lowered
     /// without the README saying why).
     pub min_ok: usize,
-    /// The seconds `fab` may route (`--route-timeout`).
-    pub route_seconds: &'a str,
+    /// The work budget `fab` routes with (`--route-budget`), or `None` for the default: the
+    /// checker reads the places of the parts, which the placer fixes before the router starts, so
+    /// a small budget keeps the test of a board that takes long to route short, and a count keeps
+    /// it the same on every machine.
+    pub route_budget: Option<&'a str>,
     /// How the committed overlay is made again, for the message of a stale one.
     pub regenerate: &'a str,
     /// The must-match items (by their `id`, as the report prints it) that the board is known not
@@ -37,7 +40,7 @@ pub struct ParityGate<'a> {
 /// Builds the project with `netsmith board fab --locked`, with no KiCad, and gates on the parity
 /// checker (`reference/placements.toml`, the original's parts paired with the fab board's by
 /// `reference/parts.toml` and each footprint's `netsmith_path`): every must-match item
-/// must be `ok` on the board `fab` writes, complete or INCOMPLETE (a run that the route timeout
+/// must be `ok` on the board `fab` writes, complete or INCOMPLETE (a run that the route budget
 /// stopped fails with `INCOMPLETE:`, which is allowed; any other failure of `fab` fails). The
 /// committed `reference/parity-overlay.svg` must be the picture of that board: the placer is
 /// deterministic, and the router has no say in where the parts are.
@@ -49,13 +52,13 @@ pub fn fab_matches_the_reference(gate: &ParityGate) {
     // `--locked` ends the run when the pick lock is not current and never writes it, so the test
     // leaves the project's folder as it was; it also means `--pins locked`.
     let output = Command::new(env!("CARGO_BIN_EXE_netsmith"))
-        .args([
-            "board",
-            "fab",
-            "--locked",
-            "--route-timeout",
-            gate.route_seconds,
-        ])
+        .args(["board", "fab", "--locked"])
+        .args(
+            gate.route_budget
+                .map(|b| ["--route-budget", b])
+                .into_iter()
+                .flatten(),
+        )
         .args(gate.waive_drc.map(|_| "--allow-drc-violations"))
         .arg("--out")
         .arg(&*out)
@@ -69,7 +72,7 @@ pub fn fab_matches_the_reference(gate: &ParityGate) {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    // A run that routed everything succeeds; one that the timeout stopped writes the board and
+    // A run that routed everything succeeds; one that the budget stopped writes the board and
     // fails with `INCOMPLETE`, which is allowed: nothing else.
     assert!(
         output.status.success() || text.contains("INCOMPLETE:"),

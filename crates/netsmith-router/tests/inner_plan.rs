@@ -4,7 +4,7 @@
 //! outer layers are crowded and the inner ones carry tracks. A measurement only: `plan.rs`'s
 //! header holds the numbers.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use netsmith_pcb::{Board, CopperLayer};
 use netsmith_router::route::CoarsePlan;
@@ -70,7 +70,8 @@ fn measured() {
             let routing = route_with(
                 &mut board,
                 RouteOptions {
-                    time_limit: Some(Duration::from_secs(300)),
+                    work_budget: Some(netsmith_router::DEFAULT_WORK_BUDGET),
+                    hang_guard: Some(crate::guard::GUARD),
                     plan: mode,
                     ..RouteOptions::default()
                 },

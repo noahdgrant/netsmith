@@ -7,10 +7,10 @@
 #
 # Robustness: one lucky run says little, since moving any cost of the search re-rolls where the
 # tracks go. The first fab run of each ported board saves its placed board (`--save-placed`),
-# and `netsmith dev route <placed> --tries 1 --route-timeout 0 --turn T` routes it again for each
+# and `netsmith dev route <placed> --tries 1 --route-budget none --turn T` routes it again for each
 # turn cost T in NETSMITH_TURNS (default "24 25 26 27": the router's own, 25, and one unit
 # either way and two up), side by side (each is single-threaded and CPU-bound): one try of the
-# whole board to its end, no time limit. The scorecard prints, for each board, the connections
+# whole board to its end, no work budget. The scorecard prints, for each board, the connections
 # each T left and the time it took, and `scorecard.json` has them under `robustness`. A change
 # that routes the board at 25 only is luck; one that routes it at all four is robust. Set
 # NETSMITH_SKIP_ROBUSTNESS=1 to leave it out, and NETSMITH_EXAMPLES (default "rp2350_minimal orbit
@@ -87,11 +87,11 @@ if [ -z "${NETSMITH_SKIP_ROBUSTNESS:-}" ]; then
             dir="$out/robustness/$example-$turn"
             rm -rf "$dir"
             mkdir -p "$dir"
-            ("$bin" dev route "$placed" --out "$dir" --tries 1 --route-timeout 0 --turn "$turn" \
+            ("$bin" dev route "$placed" --out "$dir" --tries 1 --route-budget none --turn "$turn" \
                 > "$dir.log" 2>&1 || true) &
         done
         wait
-        line="robustness $example (one try, no time limit), connections left by turn cost:"
+        line="robustness $example (one try, no work budget), connections left by turn cost:"
         entries=""
         for turn in "${turns[@]}"; do
             log="$out/robustness/$example-$turn.log"

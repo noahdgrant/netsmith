@@ -1064,7 +1064,7 @@ notice: string, };
 
 export type PcbReport = { board: string, routed: boolean, unrouted: Array<string>, placementProblems: Array<string>, tracks: number, vias: number, 
 /**
- * The router stopped before it was done: it ran out of time, or it was cancelled.
+ * The router stopped before it was done: it spent its work budget, was cancelled, or hung.
  */
 stopped: boolean, 
 /**

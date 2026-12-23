@@ -196,7 +196,7 @@ fn a_usb_pair_gets_the_same_copper_whatever_order_the_parts_come_in() {
         let routing = route_with(
             &mut b,
             RouteOptions {
-                time_limit: Some(guard::GUARD),
+                hang_guard: Some(guard::GUARD),
                 ..RouteOptions::default()
             },
         );

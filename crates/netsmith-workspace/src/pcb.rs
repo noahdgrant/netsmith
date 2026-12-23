@@ -102,7 +102,7 @@ use super::{
     findings::{self, KicadResult},
     progress::{Reporting, forward},
 };
-use netsmith_fabricate::fab::DEFAULT_ROUTE_TIMEOUT;
+use netsmith_fabricate::fab::DEFAULT_HANG_GUARD;
 
 /// Set to stop the route that is running; cleared when the next starts.
 static CANCEL: AtomicBool = AtomicBool::new(false);
@@ -145,6 +145,8 @@ pub struct Entry {
     /// The rounds of rip-up the router gives a try that leaves connections (`rip_rounds` in
     /// `netsmith.toml`, issue #1088).
     rip_rounds: usize,
+    /// The router's work budget (`route_budget` in `netsmith.toml`, or the default).
+    route_budget: Option<u64>,
     /// The weights of the router's quality objective (the project's keys, issue 1536).
     weights: Option<netsmith_router::Weights>,
     /// Where the placer refused the layout file and the board is shown where it ended (issue
@@ -566,6 +568,7 @@ impl Entry {
         Ok(Entry {
             case_findings,
             rip_rounds: data.rip_rounds,
+            route_budget: data.route_budget,
             weights: data.weights,
             refusal: Vec::new(),
             place_options: netsmith_pcb::PlaceOptions::default(),
@@ -649,8 +652,8 @@ impl Entry {
 }
 
 impl Entry {
-    /// Route the board, telling `say` the stages and how far the router has got, for as long as
-    /// the router's time limit lasts or until [`cancel`]. With `before`, the same board routed
+    /// Route the board, telling `say` the stages and how far the router has got, until its work
+    /// budget is spent (`route_budget`), its hang guard passes or [`cancel`]. With `before`, the same board routed
     /// before a change of its placement (kept in memory, or on disk:
     /// `netsmith_fabricate::kept_routes`) and the nets to route again whatever it says, the
     /// copper of every net the change left alone is kept and only the rest is routed
@@ -685,7 +688,8 @@ impl Entry {
         ));
         let start = self.board.clone();
         let options = RouteOptions {
-            time_limit: Some(DEFAULT_ROUTE_TIMEOUT),
+            work_budget: self.route_budget,
+            hang_guard: Some(DEFAULT_HANG_GUARD),
             progress: Some(forward),
             cancel: Some(&CANCEL),
             rip_rounds: self.rip_rounds,
@@ -720,9 +724,15 @@ impl Entry {
         self.unrouted = routing.left.lines.iter().map(ToString::to_string).collect();
         self.elapsed = started.elapsed();
         say(&format!(
-            "{name}: routed in {:.1} s, {} not routed",
+            "{name}: routed in {:.1} s, {} units of work, {} not routed{}",
             self.elapsed.as_secs_f64(),
-            self.unrouted.len()
+            routing.work,
+            self.unrouted.len(),
+            match (routing.stopped, routing.hung) {
+                (_, true) => "; the router hung (it was still working at its hang guard)",
+                (true, false) if !self.unrouted.is_empty() => "; the router stopped early",
+                _ => "",
+            }
         ));
         RoutedBoard {
             start,

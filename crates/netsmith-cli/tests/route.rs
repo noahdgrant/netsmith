@@ -242,15 +242,15 @@ fn route_with_one_try_makes_one_and_takes_a_turn_cost() {
             out.to_str().unwrap(),
             "--tries",
             "1",
-            "--route-timeout",
-            "0",
+            "--route-budget",
+            "none",
             "--turn",
             "26",
         ],
     );
     ok(&run);
     let said = String::from_utf8_lossy(&run.stdout);
-    assert!(said.contains("(1 tries)"), "{said}");
+    assert!(said.contains("(1 tries, "), "{said}");
 }
 
 #[test]

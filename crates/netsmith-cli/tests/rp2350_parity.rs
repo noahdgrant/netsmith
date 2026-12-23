@@ -14,15 +14,16 @@ fn project() -> PathBuf {
 
 // ---- review of the checker (#372): each way a board that is not interchangeable passed -------
 
-/// The longest `fab` may route in the test, in seconds. The router needs 35 s to 100 s on an idle
-/// machine to finish this board (README, "The result"), and the tests of a slice share the CPU, so
-/// the test does not wait for it: the board file is written either way, marked INCOMPLETE when
-/// the router is stopped, and the checker reads the places of the parts, which the placer fixes
-/// before the router starts. Placement takes about 3 s.
-const ROUTE_SECONDS: &str = "20";
+/// The router's work budget in the test. The router needs 124 million units of its work to
+/// finish this board (about 30 s of a debug build), and the tests of a slice share the CPU, so the
+/// test does not wait for it: the board file is written either way, marked INCOMPLETE when the
+/// budget is spent, and the checker reads the places of the parts, which the placer fixes before
+/// the router starts. A count, so the board the test gets is the same on every machine.
+/// Placement takes about 3 s.
+const ROUTE_BUDGET: Option<&str> = Some("20M");
 
 /// Builds the example with `netsmith board fab`, with no KiCad (the project needs none, ADR 0097) and
-/// the router stopped after [`ROUTE_SECONDS`], and gates on the checker: every must-match item
+/// the router stopped after [`ROUTE_BUDGET`], and gates on the checker: every must-match item
 /// must be `ok` on the board it writes, complete or INCOMPLETE. Any other failure of `fab` (no
 /// board written, a requirement not met, a design that does not build) fails the test.
 #[test]
@@ -32,7 +33,7 @@ fn rp2350_minimal_pcb_matches_raspberry_pi() {
         tag: "rp2350-parity-fab",
         parts: 43,
         min_ok: 225,
-        route_seconds: ROUTE_SECONDS,
+        route_budget: ROUTE_BUDGET,
         regenerate: "from examples/rp2350_minimal run `netsmith board fab --locked`, then\n  netsmith \
                      dev parity fab/Rp2350Minimal/Rp2350Minimal.kicad_pcb \
                      --svg reference/parity-overlay.svg",

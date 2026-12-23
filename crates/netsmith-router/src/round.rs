@@ -96,6 +96,8 @@ pub fn reroute_round(
             share_vias: false,
             pour_pads: false,
             rip_rounds: 0,
+            work_budget: Some(crate::DEFAULT_WORK_BUDGET),
+            hang_guard: Some(crate::DEFAULT_HANG_GUARD),
             ..RouteOptions::default()
         },
     );

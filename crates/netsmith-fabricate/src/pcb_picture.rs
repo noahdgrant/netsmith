@@ -48,7 +48,6 @@
 //! are the same drawing, and the same board gives the same bytes.
 
 use std::path::Path;
-use std::time::Duration;
 
 use netsmith_geom::Constraints;
 use netsmith_pcb::{
@@ -73,8 +72,8 @@ pub enum Format {
 /// The router run before the picture (`--route`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Route {
-    /// `None` is no limit.
-    pub timeout: Option<Duration>,
+    /// The router's work budget (`RouteOptions::work_budget`); `None` is no limit.
+    pub budget: Option<u64>,
     pub rip_rounds: usize,
     pub track_margin: f64,
     /// The weights of the router's quality objective (the project's keys), if any.
@@ -209,7 +208,7 @@ pub fn put_copper_from(
                 board,
                 &from.before,
                 &from.rip,
-                route.timeout,
+                route.budget,
                 options,
                 route.track_margin,
                 say,
@@ -217,13 +216,16 @@ pub fn put_copper_from(
             .routing
         }
         None => {
-            crate::fab::route_with_margin(board, route.timeout, options, route.track_margin, say)
+            crate::fab::route_with_margin(board, route.budget, options, route.track_margin, say)
         }
     };
     say(match (routing.left.len(), routing.stopped) {
         (0, _) => "routed every connection".to_string(),
+        (left, true) if routing.hung => format!(
+            "the router hung (it was still working at its hang guard) with {left} connection(s) open; this is a fault of the router, please report it"
+        ),
         (left, true) => format!(
-            "the router stopped at the route timeout with {left} connection(s) open; raise it with --route-timeout"
+            "the router spent its work budget with {left} connection(s) open; raise it with --route-budget"
         ),
         (left, false) => format!("the router left {left} connection(s) open"),
     });

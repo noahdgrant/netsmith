@@ -162,7 +162,7 @@ fn the_lines_of_a_can_bus_are_routed_as_a_pair_and_its_termination_is_by_the_con
     let routing = route_with(
         &mut board,
         RouteOptions {
-            time_limit: Some(Duration::from_secs(120)),
+            hang_guard: Some(Duration::from_secs(600)),
             ..RouteOptions::default()
         },
     );
@@ -225,7 +225,7 @@ fn a_can_pair_60_mm_long_is_routed_as_one_coupled_with_its_lengths_matched() {
     let routing = route_with(
         &mut board,
         RouteOptions {
-            time_limit: Some(Duration::from_secs(120)),
+            hang_guard: Some(Duration::from_secs(600)),
             ..RouteOptions::default()
         },
     );

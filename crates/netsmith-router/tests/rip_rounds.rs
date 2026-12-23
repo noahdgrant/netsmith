@@ -117,11 +117,11 @@ fn a_line_walled_in_by_pads_and_the_edge_names_them() {
 }
 
 #[test]
-fn past_the_time_limit_the_report_still_names_what_walls_a_line_in() {
+fn past_the_work_budget_the_report_still_names_what_walls_a_line_in() {
     let routing = route_with(
         &mut stranded_board(),
         RouteOptions {
-            time_limit: Some(std::time::Duration::ZERO),
+            work_budget: Some(0),
             ..RouteOptions::default()
         },
     );
@@ -131,6 +131,6 @@ fn past_the_time_limit_the_report_still_names_what_walls_a_line_in() {
         .iter()
         .find(|w| w.line.net == "A")
         .expect("line A is left");
-    assert_eq!(walled.stage, Stage::OutOfTime);
+    assert_eq!(walled.stage, Stage::OutOfBudget);
     assert!(walled.edge && !walled.pads.is_empty(), "{walled:?}");
 }

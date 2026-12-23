@@ -19,7 +19,7 @@ fn routed(board: &Board, negotiation: Negotiation) -> (Routing, Board) {
             retry_orders: false,
             rip_rounds: 0,
             negotiation,
-            time_limit: Some(guard::GUARD),
+            hang_guard: Some(guard::GUARD),
             ..RouteOptions::default()
         },
     );
@@ -150,7 +150,7 @@ fn measured() {
                 RouteOptions {
                     negotiation,
                     most_tries: tries,
-                    time_limit: Some(guard::GUARD),
+                    hang_guard: Some(guard::GUARD),
                     ..RouteOptions::default()
                 },
             );

@@ -11,7 +11,8 @@ const FIRST_ONLY: RouteOptions = RouteOptions {
     retry_orders: false,
     rip_up: false,
     negotiate: false,
-    time_limit: None,
+    work_budget: None,
+    hang_guard: None,
     progress: None,
     cancel: None,
     costs: Costs::DEFAULT,
@@ -37,7 +38,8 @@ const RETRY_ONLY: RouteOptions = RouteOptions {
     retry_orders: true,
     rip_up: false,
     negotiate: false,
-    time_limit: None,
+    work_budget: None,
+    hang_guard: None,
     progress: None,
     cancel: None,
     costs: Costs::DEFAULT,
@@ -63,7 +65,8 @@ const RIP_UP_ONLY: RouteOptions = RouteOptions {
     retry_orders: false,
     rip_up: true,
     negotiate: false,
-    time_limit: None,
+    work_budget: None,
+    hang_guard: None,
     progress: None,
     cancel: None,
     costs: Costs::DEFAULT,
@@ -90,7 +93,8 @@ const NEGOTIATE_ONLY: RouteOptions = RouteOptions {
     retry_orders: false,
     rip_up: true,
     negotiate: true,
-    time_limit: None,
+    work_budget: None,
+    hang_guard: None,
     progress: None,
     cancel: None,
     costs: Costs::DEFAULT,
@@ -269,16 +273,16 @@ fn each_line_left_says_the_stage_it_failed_in_and_the_nets_in_its_way() {
         "{:?}",
         first.why
     );
-    // Out of time from the start: every line is out of time, and nothing is searched for.
+    // A budget spent from the start: every line is out of budget, and nothing is searched for.
     let none = route_with(
         &mut stranded_board(),
         RouteOptions {
-            time_limit: Some(std::time::Duration::ZERO),
+            work_budget: Some(0),
             ..RouteOptions::default()
         },
     );
     assert!(!none.why.is_empty());
-    assert!(none.why.iter().all(|w| w.stage == Stage::OutOfTime));
+    assert!(none.why.iter().all(|w| w.stage == Stage::OutOfBudget));
     // A board that routes completely leaves nothing to explain.
     let mut done = hard_boards(1).remove(0);
     assert!(
@@ -363,7 +367,7 @@ fn the_default_costs_are_the_routers_own_and_another_turn_cost_is_used() {
 }
 
 #[test]
-fn a_cancel_flag_stops_the_router_like_the_time_limit() {
+fn a_cancel_flag_stops_the_router_like_the_work_budget() {
     use std::sync::atomic::{AtomicBool, Ordering};
     static CANCEL: AtomicBool = AtomicBool::new(false);
     let board = hard_boards(1).remove(0);

@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
 
 use clap::{Args as ClapArgs, ValueEnum};
 use netsmith_core::timings;
@@ -25,17 +24,20 @@ pub struct Args {
     /// The folder to write into.
     #[arg(long, value_name = "DIR")]
     pub out: Option<PathBuf>,
-    /// Seconds the router may take for a board; 0 is no limit (default 300).
+    /// The router's work budget for a board: a count such as 400M or 4G, or none (default 2G).
     ///
-    /// When the time is spent, `fab` stops and lists the connections left. The default is 300.
-    #[arg(long, value_name = "SECS")]
-    pub route_timeout: Option<u64>,
+    /// The unit is one state the router's searches take from their queues: a count, not a time,
+    /// so a board and a budget give the same copper on every machine. When the budget is spent,
+    /// `fab` stops and lists the connections left. `fab` prints the work a board took.
+    /// `route_budget` in netsmith.toml sets it for a project, and this wins.
+    #[arg(long, value_name = "UNITS", value_parser = common::parse_route_budget)]
+    pub route_budget: Option<common::RouteBudget>,
     /// Rounds of rip-up and re-route for connections left open; 0 is none.
     ///
     /// When a try of the router ends with connections open, each round routes every one of them
     /// through the copper of the nets in its way, removes those nets and routes them again after
     /// it; one net is ripped up at most 3 times a try. The default is 6; `rip_rounds` in
-    /// netsmith.toml sets it for a project, and this wins. It runs inside `--route-timeout`.
+    /// netsmith.toml sets it for a project, and this wins. It runs inside `--route-budget`.
     #[arg(long, value_name = "N")]
     pub rip_rounds: Option<usize>,
     #[command(flatten)]
@@ -232,7 +234,7 @@ fn run_chosen(args: &Args, format: Format) -> ExitCode {
         run_fab(
             args.file.as_deref(),
             args.out.as_deref(),
-            args.route_timeout,
+            args.route_budget,
             (args.rip_rounds, &args.weighing),
             args.allow_drc_violations,
             (args.for_review, !args.no_pictures),
@@ -361,7 +363,7 @@ fn pins_mode(
 fn run_fab(
     file: Option<&str>,
     out: Option<&Path>,
-    route_timeout: Option<u64>,
+    route_budget: Option<common::RouteBudget>,
     (rip_rounds, weighing): (Option<usize>, &common::Weighing),
     allow_drc_violations: bool,
     (for_review, review_pictures): (bool, bool),
@@ -429,11 +431,7 @@ fn run_fab(
         }
     };
     let options = FabOptions {
-        route_timeout: match route_timeout {
-            Some(0) => None,
-            Some(secs) => Some(Duration::from_secs(secs)),
-            None => FabOptions::default().route_timeout,
-        },
+        route_budget: common::RouteBudget::of(target.project.as_ref(), route_budget),
         progress: Some(match (json, output.quiet) {
             (true, _) => keep_and_tell,
             (false, true) => quiet_and_post,
@@ -870,7 +868,7 @@ fn print_order(mut document: serde_json::Value) {
 pub(super) fn run_order(
     request: &OrderRequest,
     out: Option<&Path>,
-    route_timeout: Option<u64>,
+    route_budget: Option<common::RouteBudget>,
     rip_rounds: Option<usize>,
     allow_drc_violations: bool,
     cross_check: bool,
@@ -950,11 +948,7 @@ pub(super) fn run_order(
             }
         };
     let options = FabOptions {
-        route_timeout: match route_timeout {
-            Some(0) => None,
-            Some(secs) => Some(Duration::from_secs(secs)),
-            None => FabOptions::default().route_timeout,
-        },
+        route_budget: common::RouteBudget::of(target.project.as_ref(), route_budget),
         progress: Some(crate::progress::tell),
         layout: None,
         only: None,
@@ -1145,7 +1139,7 @@ mod tests {
             fab::Args {
                 file: Some("a.nsm".into()),
                 out: Some("x".into()),
-                route_timeout: None,
+                route_budget: None,
                 rip_rounds: None,
                 weighing: crate::commands::common::Weighing {
                     length_weight: None,
@@ -1247,12 +1241,35 @@ mod tests {
     }
 
     #[test]
-    fn fab_takes_a_route_timeout_in_whole_seconds() {
-        assert_eq!(fab(&["--route-timeout", "30"]).route_timeout, Some(30));
-        let e = parse(&["board", "fab", "--route-timeout", "soon"]).unwrap_err();
-        assert!(e.contains("--route-timeout") && e.contains("soon"), "{e}");
-        assert!(parse(&["board", "fab", "--route-timeout"]).is_err());
-        assert!(parse(&["board", "build", "--route-timeout", "3"]).is_err());
+    fn fab_takes_a_route_budget_in_work_units() {
+        let budget = |b| Some(crate::commands::common::RouteBudget(b));
+        assert_eq!(
+            fab(&["--route-budget", "30"]).route_budget,
+            budget(Some(30))
+        );
+        assert_eq!(
+            fab(&["--route-budget", "5k"]).route_budget,
+            budget(Some(5_000))
+        );
+        assert_eq!(
+            fab(&["--route-budget", "400M"]).route_budget,
+            budget(Some(400_000_000))
+        );
+        assert_eq!(
+            fab(&["--route-budget", "4G"]).route_budget,
+            budget(Some(4_000_000_000))
+        );
+        assert_eq!(fab(&["--route-budget", "none"]).route_budget, budget(None));
+        for bad in ["soon", "4.5G", "4T", "G", "99999999999G"] {
+            let e = parse(&["board", "fab", "--route-budget", bad]).unwrap_err();
+            assert!(e.contains("--route-budget") && e.contains(bad), "{e}");
+        }
+        assert!(parse(&["board", "fab", "--route-budget"]).is_err());
+        assert!(parse(&["board", "build", "--route-budget", "3"]).is_err());
+        assert_eq!(
+            crate::commands::common::RouteBudget::of(None, None),
+            Some(netsmith_fabricate::fab::DEFAULT_ROUTE_BUDGET)
+        );
     }
 
     #[test]

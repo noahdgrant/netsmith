@@ -305,9 +305,9 @@ must-match item is not `ok`. The checking is `netsmith_tools::parity`;
 `crates/netsmith-tools/tests/rp2350_parity.rs` tests it, also on Raspberry Pi's own board against
 itself.
 
-**The test does not wait for the router.** It runs `netsmith board fab --locked --route-timeout 20`
+**The test does not wait for the router.** It runs `netsmith board fab --locked --route-budget 20M`
 with no KiCad (`NETSMITH_NO_KICAD=1`), and takes the board file that `fab` writes complete or
-marked INCOMPLETE (a run that the timeout stopped exits 1 and says `INCOMPLETE:`; any other
+marked INCOMPLETE (a run that the budget stopped exits 1 and says `INCOMPLETE:`; any other
 failure fails the test). The placer fixes every part before the router starts, so the checker
 sees the same board whether the router finished or not, and the test takes about 25 s. It also
 holds that `reference/parity-overlay.svg` is the overlay of that board.
@@ -476,7 +476,8 @@ The last run (`board fab --locked`, seed 3) on the machine that wrote this (a de
 | `fab` in all | 37 s |
 | Left to look at | 2 vias stand in pads (C16.1, U1.61): order them as epoxy filled and capped, or `fab-notes.txt` says what else |
 
-What stops a run that does not finish: the router's own limit of 300 s (`--route-timeout`), or
+What stops a run that does not finish: the router's work budget (`--route-budget`, 2 billion
+units of its work by default, of which this board needs 124 million, the same on every machine), or
 its four tries; it then writes the board marked INCOMPLETE and the run fails (`INCOMPLETE:`, with
 the unrouted connections in `routing-failure.txt`). The board is not ready to order then.
 

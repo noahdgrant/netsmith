@@ -13,7 +13,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use netsmith_check::{Loader, PartSpace, PinFile};
 use netsmith_core::{PanelSpec, timings};
@@ -141,8 +140,9 @@ pub fn fab(
     fab_with(name, text, &Loader::std(), out, catalogs, libraries, kicad)
 }
 
-/// How long the router may work on a board unless told otherwise.
-pub const DEFAULT_ROUTE_TIMEOUT: Duration = Duration::from_secs(300);
+/// How much work the router may do on a board unless told otherwise, in its unit of work
+/// (`netsmith_router::RouteOptions::work_budget`), and the hang guard of each run.
+pub use netsmith_router::{DEFAULT_HANG_GUARD, DEFAULT_WORK_BUDGET as DEFAULT_ROUTE_BUDGET};
 
 /// Whether constraints were asked to be strict: `--constraints error` for this run
 /// (`flag == Some(false)`, `Some(true)` being `warn`), else `constraints = "error"` in the
@@ -158,9 +158,10 @@ pub fn constraints_strict(manifest: Option<&str>, flag: Option<bool>) -> bool {
 /// How `fab` goes about it.
 #[derive(Debug, Clone)]
 pub struct FabOptions {
-    /// After this long routing a board, stop and report the connections left. `None` is no
-    /// limit.
-    pub route_timeout: Option<Duration>,
+    /// After this much of the router's work on a board (its unit, the states its searches take
+    /// from their queues: the same on every machine), stop and report the connections left.
+    /// `None` is no limit.
+    pub route_budget: Option<u64>,
     /// Told which stage `fab` is in and how far the router has got, so that a long run is
     /// not silent. The command line prints these to stderr.
     pub progress: Option<fn(&str)>,
@@ -346,9 +347,6 @@ pub struct PinsUse {
     pub mode: PinsMode,
     /// The pin file beside the source (`<stem>.pins.toml`), which `auto` rewrites.
     pub file: PathBuf,
-    /// The clock the pin optimizer's time budget runs on: the system's, unless a test moves its
-    /// own.
-    pub clock: pin_swap::Clock,
     /// What made the mode `locked`, for the messages: they name what the person gave and never
     /// advise dropping a flag they did not pass. [`LockedBy::PinsFlag`] unless told.
     pub locked_by: LockedBy,
@@ -389,12 +387,11 @@ impl LockedBy {
 }
 
 impl PinsUse {
-    /// The mode and the file, on the system clock.
+    /// The mode and the file.
     pub fn new(mode: PinsMode, file: PathBuf) -> PinsUse {
         PinsUse {
             mode,
             file,
-            clock: pin_swap::Clock::real(),
             locked_by: LockedBy::default(),
         }
     }
@@ -424,7 +421,7 @@ impl PinsMode {
 impl Default for FabOptions {
     fn default() -> Self {
         Self {
-            route_timeout: Some(DEFAULT_ROUTE_TIMEOUT),
+            route_budget: Some(DEFAULT_ROUTE_BUDGET),
             progress: None,
             layout: None,
             allow_drc_violations: false,
@@ -462,6 +459,21 @@ impl Default for FabOptions {
 /// The line of `fab-notes.txt` of a run with `--offline`: the stock and price of the parts were
 /// not checked (the bill of materials of the package names neither).
 pub const OFFLINE_NOTE: &str = "offline: stock and price of the parts were not checked (no supplier was asked); look each part up at the supplier before you order";
+
+/// The router's work budget for a board: the flag's for one run (`--route-budget`; `Some(None)`
+/// is no limit), else the project's `route_budget`, else [`DEFAULT_ROUTE_BUDGET`].
+pub fn route_budget(
+    project: Option<&crate::project::Project>,
+    flag: Option<Option<u64>>,
+) -> Option<u64> {
+    flag.unwrap_or_else(|| {
+        Some(
+            project
+                .and_then(|p| p.manifest.route_budget)
+                .unwrap_or(DEFAULT_ROUTE_BUDGET),
+        )
+    })
+}
 
 /// The rounds of rip-up the router gives a try that leaves connections, as the project says
 /// (`rip_rounds` in `netsmith.toml`), or the router's own (issue #1088).
@@ -556,7 +568,7 @@ pub fn fab_with(
     )
 }
 
-/// [`fab_with`], with a choice of the router's time limit and a way to follow progress.
+/// [`fab_with`], with a choice of the router's work budget and a way to follow progress.
 #[allow(clippy::too_many_arguments)]
 pub fn fab_with_options(
     name: &str,
@@ -1975,7 +1987,7 @@ fn fab_board_tallied(
                         &mut board,
                         &from.before,
                         &from.rip,
-                        options.route_timeout,
+                        options.route_budget,
                         RouteOptions {
                             rip_rounds: options.rip_rounds,
                             weights: options.weights,
@@ -1999,7 +2011,7 @@ fn fab_board_tallied(
                 }
                 None => route_with_margin(
                     &mut board,
-                    options.route_timeout,
+                    options.route_budget,
                     RouteOptions {
                         rip_rounds: options.rip_rounds,
                         weights: options.weights,
@@ -2010,6 +2022,17 @@ fn fab_board_tallied(
                 ),
             })
         });
+        // The work the router did, against its budget: the same count on every machine, so a
+        // person sees how near a board is to the budget (and what `--route-budget` to give).
+        say(format!(
+            "{}: the router did {} units of work{}",
+            built.label(),
+            routing.work,
+            match options.route_budget {
+                Some(budget) => format!(" of its budget of {budget}"),
+                None => ", with no budget".to_string(),
+            }
+        ));
         // Kept for the next run when it ran to its end: a route stopped short is no board to
         // start from.
         if let (Some(kept), Some(start), false) = (&kept, &start, routing.stopped) {
@@ -2072,10 +2095,15 @@ fn fab_board_tallied(
         // error (see `write_incomplete`).
         let incomplete = (!unrouted.is_empty()).then(|| {
             let mut msg = format!("{} connections could not be routed", unrouted.len());
-            match (routing.stopped, options.route_timeout) {
-                (true, Some(limit)) => msg.push_str(&format!(
-                    " (stopped after the route timeout of {} s, on try {} of the router; raise it with --route-timeout)",
-                    limit.as_secs(),
+            match (routing.stopped, routing.hung, options.route_budget) {
+                (true, true, _) => msg.push_str(&format!(
+                    " (the router hung: it was still working after its hang guard of {} min, with {} of its work units spent, on try {}; this is a fault of the router, please report it)",
+                    DEFAULT_HANG_GUARD.as_secs() / 60,
+                    routing.work,
+                    routing.tries
+                )),
+                (true, false, Some(budget)) => msg.push_str(&format!(
+                    " (stopped when the router's work budget of {budget} units was spent, on try {} of the router; raise it with --route-budget)",
                     routing.tries
                 )),
                 _ => msg.push_str(&format!(
@@ -3042,8 +3070,9 @@ fn pin_changes(old: &PinFile, new: &PinFile) -> Vec<String> {
 /// source with it and places and routes again, at most `pin_swap::MAX_ROUNDS` times. A round's
 /// map is kept when it routes, or when it leaves no more connections and no more crossings than
 /// the map before it; otherwise the map before stands, and the board is made again with it so
-/// that the files are its own. The pin file is written with the map that stands. The rounds
-/// share one time budget, the route timeout, counted from the first failure.
+/// that the files are its own. The pin file is written with the map that stands. Each route of
+/// a round has the whole of the router's work budget (`FabOptions::route_budget`), and the
+/// rounds are bounded by their count, so what a run does is the same on every machine.
 ///
 /// With `--pins locked` nothing is changed: the search runs once on the placed board, its
 /// proposal is written to `pins.proposed.toml` in `out`, and the run fails as before.
@@ -3090,12 +3119,10 @@ fn fab_board_pinned(
         Some(s) if built.system.is_none() => s.clone(),
         _ => return first,
     };
-    // One budget for the search and every route after it, counted from the first failure.
-    let budget = pin_swap::Budget::start(options.route_timeout, &pins.clock);
     let design = &built.design;
 
     if pins.mode == PinsMode::Locked {
-        let proposal = pin_swap::improve(&spaces, design, &first_stuck.placed, &budget);
+        let proposal = pin_swap::improve(&spaces, design, &first_stuck.placed);
         let mut message = message.text.clone();
         match proposal {
             None => message.push_str(&format!(
@@ -3155,31 +3182,14 @@ fn fab_board_pinned(
     let mut best_is_last = true;
     let mut rounds = 0;
     for round in 1..=pin_swap::MAX_ROUNDS {
-        let time_is_spent = || {
-            say(format!(
-                "{label}: pins: the time budget of the route timeout is spent, no further round"
-            ));
-        };
-        if budget.spent() {
-            time_is_spent();
-            break;
-        }
         let current = best_built.as_ref().unwrap_or(built);
-        let Some(proposal) =
-            pin_swap::improve(&best_spaces, &current.design, &best_stuck.placed, &budget)
+        let Some(proposal) = pin_swap::improve(&best_spaces, &current.design, &best_stuck.placed)
         else {
             say(format!(
                 "{label}: pins: round {round}: no change of the unlocked pins lowers the crossings or the ratsnest, stopping"
             ));
             break;
         };
-        // The search used time of the budget: what is left is read now, after it, and the route
-        // below gets that and no more. A round that has no time to route is not made, and the
-        // files on disk stay the last pass's, which are the best so far.
-        if budget.spent() {
-            time_is_spent();
-            break;
-        }
         say(format!(
             "{label}: pins: round {round}: {} moves; {} to {}; placing and routing again",
             proposal.moves.len(),
@@ -3207,18 +3217,6 @@ fn fab_board_pinned(
             break;
         };
         let notes = pin_notes(&state.original, &map);
-        // The elaboration took time too: the route gets what is left now.
-        let route_timeout = match budget.left() {
-            Some(left) if left.is_zero() => {
-                time_is_spent();
-                break;
-            }
-            left => left,
-        };
-        let attempt_options = FabOptions {
-            route_timeout,
-            ..options.clone()
-        };
         rounds = round;
         let mut stuck = None;
         match fab_board(
@@ -3227,7 +3225,7 @@ fn fab_board_pinned(
             layout,
             libraries,
             kicad,
-            &attempt_options,
+            options,
             catalogs,
             say,
             &mut stuck,
@@ -3276,10 +3274,6 @@ fn fab_board_pinned(
         let current = best_built.as_ref().unwrap_or(built);
         let notes = pin_notes(&state.original, &best_map);
         let mut again = None;
-        let remake_options = FabOptions {
-            route_timeout: remake_timeout(&budget, options.route_timeout),
-            ..options.clone()
-        };
         let dir = current.dir(out);
         let aside = set_aside(&dir);
         let remade = fab_board(
@@ -3288,7 +3282,7 @@ fn fab_board_pinned(
             layout,
             libraries,
             kicad,
-            &remake_options,
+            options,
             catalogs,
             say,
             &mut again,
@@ -3342,27 +3336,6 @@ fn fab_board_pinned(
         ));
     }
     Err(result.into())
-}
-
-/// The shortest route the board is made again with when the budget is spent ([`remake_timeout`]).
-pub(crate) const REMAKE_FLOOR: Duration = Duration::from_secs(10);
-
-/// The route timeout of the pass that makes the board again with the pin map that stands, after a
-/// round that was no better (the files on disk are that round's). It gets what is left of the
-/// budget, so that the run as a whole keeps to the route timeout. When less than [`REMAKE_FLOOR`]
-/// is left (nothing, or a second: a router cut off after a second leaves most of the copper
-/// out) it gets the floor instead (never more than the route timeout itself): the files must be
-/// the ones of the pin file that is written, and the board is marked incomplete either way, so
-/// the run is longer than the route timeout by at most the floor. A remake that still routes worse
-/// than the files already written does not replace them ([`keep_earlier_files`]).
-pub(crate) fn remake_timeout(
-    budget: &pin_swap::Budget,
-    route_timeout: Option<Duration>,
-) -> Option<Duration> {
-    match (budget.left(), route_timeout) {
-        (Some(left), Some(total)) if left < REMAKE_FLOOR => Some(REMAKE_FLOOR.min(total)),
-        (left, _) => left,
-    }
 }
 
 /// Whether the files of the pass before the remake stay, because the remake did not do better
@@ -3973,28 +3946,30 @@ fn designator_key(designator: &str) -> (String, u32) {
 }
 
 /// Route `board` with signals at the project's track margin where there is room (issue #431):
-/// the router tries the margin first, in one order of the lines and a quarter of the route
-/// time, and a board it leaves unfinished is routed again from the same placement at the
-/// process's least track, in what is left. The short trial keeps a board that has no room for
-/// the margin from spending most of its time on it first.
+/// the router tries the margin first, in one order of the lines and a quarter of the work
+/// budget, and a board it leaves unfinished is routed again from the same placement at the
+/// process's least track, with what is left of the budget. The short trial keeps a board that
+/// has no room for the margin from spending most of its budget on it first. The budget is a
+/// count of the router's work (`RouteOptions::work_budget`), so the split, and the copper, are
+/// the same on every machine; each run has the router's hang guard ([`DEFAULT_HANG_GUARD`]).
 /// `netsmith dev route` routes a saved placed board with it too, so the two route alike. `base`
 /// gives the router's other options (`fab` gives the defaults, `route` may set the costs, the
-/// tries and the snapshots); its time limit and retries are set here.
+/// tries and the snapshots); its budget, hang guard and retries are set here.
 pub fn route_with_margin(
     board: &mut Board,
-    route_timeout: Option<Duration>,
+    route_budget: Option<u64>,
     base: RouteOptions,
     track_margin: f64,
     say: &dyn Fn(String),
 ) -> netsmith_router::Routing {
     let routing = with_margin(
         board,
-        route_timeout,
+        route_budget,
         base,
         track_margin,
         say,
         route_with,
-        |routing| routing.left.len(),
+        |routing: &mut netsmith_router::Routing| -> &mut netsmith_router::Routing { routing },
     );
     say_rerouted(&board.name, &routing, say);
     routing
@@ -4021,19 +3996,21 @@ pub fn reroute_with_margin(
     board: &mut Board,
     before: &Board,
     rip: &std::collections::BTreeSet<String>,
-    route_timeout: Option<Duration>,
+    route_budget: Option<u64>,
     base: RouteOptions,
     track_margin: f64,
     say: &dyn Fn(String),
 ) -> netsmith_router::carry::Rerouted {
     let done = with_margin(
         board,
-        route_timeout,
+        route_budget,
         base,
         track_margin,
         say,
         |board, options| netsmith_router::carry::reroute(before, board, rip, options),
-        |done| done.routing.left.len(),
+        |done: &mut netsmith_router::carry::Rerouted| -> &mut netsmith_router::Routing {
+            &mut done.routing
+        },
     );
     say_rerouted(&board.name, &done.routing, say);
     done
@@ -4041,21 +4018,22 @@ pub fn reroute_with_margin(
 
 fn with_margin<T>(
     board: &mut Board,
-    route_timeout: Option<Duration>,
+    route_budget: Option<u64>,
     base: RouteOptions,
     track_margin: f64,
     say: &dyn Fn(String),
     run: impl Fn(&mut Board, RouteOptions) -> T,
-    left: impl Fn(&T) -> usize,
+    routing: impl Fn(&mut T) -> &mut netsmith_router::Routing,
 ) -> T {
     // The trial at the margin is one try with no rounds of rip-up (issue #1088): a board it
     // leaves goes to the least track as before, where the rounds run.
-    let route = |board: &mut Board, time: Option<Duration>, full: bool| {
+    let route = |board: &mut Board, budget: Option<u64>, full: bool| {
         run(
             board,
             RouteOptions {
                 retry_orders: full,
-                time_limit: time,
+                work_budget: budget,
+                hang_guard: Some(DEFAULT_HANG_GUARD),
                 rip_rounds: if full { base.rip_rounds } else { 0 },
                 ..base
             },
@@ -4064,23 +4042,27 @@ fn with_margin<T>(
     let least = board.rules.min_track_width;
     let wide = (least * track_margin * 100.0).round() / 100.0;
     if wide <= board.rules.track_width + 1e-9 {
-        return route(board, route_timeout, true);
+        return route(board, route_budget, true);
     }
-    let started = std::time::Instant::now();
     let mut trial = board.clone();
     trial.rules.track_width = wide;
-    let routing = route(&mut trial, route_timeout.map(|t| t / 4), false);
-    if left(&routing) == 0 {
+    let mut tried = route(&mut trial, route_budget.map(|b| b / 4), false);
+    let trial_work = routing(&mut tried).work;
+    // A trial that hung is the router's fault, and is reported as it is.
+    if routing(&mut tried).left.is_empty() || routing(&mut tried).hung {
         *board = trial;
-        return routing;
+        return tried;
     }
     say(format!(
-        "{}: {} connection(s) left with signals at {wide} mm; routing again at the least track, {least} mm",
+        "{}: {} connection(s) left with signals at {wide} mm, after {trial_work} units of work; routing again at the least track, {least} mm",
         board.name,
-        left(&routing)
+        routing(&mut tried).left.len()
     ));
-    let left = route_timeout.map(|t| t.saturating_sub(started.elapsed()));
-    route(board, left, true)
+    let left = route_budget.map(|b| b.saturating_sub(trial_work));
+    // The work of the two runs, which the budget bounds together.
+    let mut done = route(board, left, true);
+    routing(&mut done).work += trial_work;
+    done
 }
 
 /// The name of the guideline that an impedance target a board cannot give breaks (issue
@@ -4469,65 +4451,6 @@ mod tests {
     }
 
     #[test]
-    fn the_remake_gets_what_is_left_of_the_budget_or_a_stated_floor() {
-        use crate::pin_swap::{Budget, Clock};
-        use std::sync::atomic::{AtomicU64, Ordering};
-        let secs = Duration::from_secs;
-        // A clock that has moved `elapsed` seconds since the budget started.
-        let at = |total: Option<Duration>, elapsed: u64| {
-            let now = std::sync::Arc::new(AtomicU64::new(0));
-            let clock = {
-                let now = now.clone();
-                Clock::from_fn(move || Duration::from_secs(now.load(Ordering::SeqCst)))
-            };
-            let budget = Budget::start(total, &clock);
-            now.store(elapsed, Ordering::SeqCst);
-            budget
-        };
-        // Time left: the remake gets that, not the whole timeout again.
-        assert_eq!(
-            remake_timeout(&at(Some(secs(120)), 100), Some(secs(120))),
-            Some(secs(20))
-        );
-        // Spent: the floor, but never more than the timeout itself.
-        assert_eq!(
-            remake_timeout(&at(Some(secs(120)), 130), Some(secs(120))),
-            Some(REMAKE_FLOOR)
-        );
-        assert_eq!(
-            remake_timeout(&at(Some(secs(3)), 9), Some(secs(3))),
-            Some(secs(3))
-        );
-        // Nearly spent: a second of 300 s left is no time to route in, and the router cut off
-        // after it leaves the board worse than the pass before. The floor applies below it too.
-        assert_eq!(
-            remake_timeout(&at(Some(secs(300)), 299), Some(secs(300))),
-            Some(REMAKE_FLOOR)
-        );
-        assert_eq!(
-            remake_timeout(&at(Some(secs(300)), 291), Some(secs(300))),
-            Some(REMAKE_FLOOR),
-            "9 s left is below the floor"
-        );
-        assert_eq!(
-            remake_timeout(&at(Some(secs(300)), 290), Some(secs(300))),
-            Some(secs(10)),
-            "exactly the floor is what is left"
-        );
-        assert_eq!(
-            remake_timeout(&at(Some(secs(300)), 280), Some(secs(300))),
-            Some(secs(20))
-        );
-        assert_eq!(
-            remake_timeout(&at(Some(secs(3)), 2), Some(secs(3))),
-            Some(secs(3)),
-            "never more than the timeout itself"
-        );
-        // No limit stays none.
-        assert_eq!(remake_timeout(&at(None, 500), None), None);
-    }
-
-    #[test]
     fn a_remake_that_leaves_more_connections_does_not_replace_the_files_before_it() {
         // Fewer or as many connections left: the remake is as good, and the pin file's map
         // matches the files.
@@ -4795,7 +4718,7 @@ mod tests {
             },
             netsmith_router::LineReport {
                 line: left.lines[1].clone(),
-                stage: netsmith_router::Stage::OutOfTime,
+                stage: netsmith_router::Stage::OutOfBudget,
                 blockers: vec![],
                 pads: vec![],
                 vias: vec![],
@@ -4837,7 +4760,7 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("  net SIG_B: U1.C1 to J1.2: not finished, the time ran out; in its way: no net's copper"),
+            text.contains("  net SIG_B: U1.C1 to J1.2: not finished, the work budget was spent; in its way: no net's copper"),
             "{text}"
         );
         // A line walled in (issue #1088): the pads, the vias, in the outline's coordinates, and

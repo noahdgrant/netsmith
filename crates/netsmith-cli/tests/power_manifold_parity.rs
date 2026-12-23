@@ -14,9 +14,10 @@ fn project() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/power_manifold_charger")
 }
 
-/// How long the router may run before `fab` writes the board marked INCOMPLETE (the board is
-/// dense and does not route completely in this time; the parts' places do not depend on it).
-const ROUTE_SECONDS: &str = "20";
+/// The router's work budget, after which `fab` writes the board marked INCOMPLETE (the board is
+/// dense and does not route completely in it, nor in the default budget; the parts' places do not
+/// depend on it). A count, so the board is the same on every machine.
+const ROUTE_BUDGET: Option<&str> = Some("20M");
 
 /// Builds the example with `netsmith board fab --locked` and no KiCad (the project needs none, ADR
 /// 0097) and gates on the checker: the holes, J2, J3 and J4 must be `ok` on the board it writes,
@@ -29,7 +30,7 @@ fn power_manifold_pcb_matches_the_original_where_it_can() {
         tag: "power-manifold-parity-fab",
         parts: 89,
         min_ok: 144,
-        route_seconds: ROUTE_SECONDS,
+        route_budget: ROUTE_BUDGET,
         regenerate: "from examples/power_manifold_charger run `netsmith board fab --locked`, then\n  netsmith \
                      dev parity fab/PowerManifoldCharger/PowerManifoldCharger.kicad_pcb \
                      --table reference/placements.toml --svg \
