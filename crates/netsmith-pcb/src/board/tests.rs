@@ -607,7 +607,7 @@ fn every_placement_check_message_names_the_member_by_path_with_the_designator() 
         text(PlacementProblem::InKeepout {
             refdes: r(),
             path: path(),
-            keepout: "screw head of mount.h1".into()
+            keepout: "mount.h1.head_diameter".into()
         }),
         "`stage.r3` (R3) overlaps the screw head of `mount.h1`, which forbids parts"
     );
@@ -615,7 +615,7 @@ fn every_placement_check_message_names_the_member_by_path_with_the_designator() 
         text(PlacementProblem::PadInKeepout {
             refdes: r(),
             path: path(),
-            keepout: "screw head of mount.h1".into()
+            keepout: "mount.h1.head_diameter".into()
         }),
         "a pad of `stage.r3` (R3) is inside the screw head of `mount.h1`, which forbids tracks, so none can reach it"
     );

@@ -853,7 +853,7 @@ pub(crate) fn hole_package(
 
 /// The room each mounting hole that states a `.head_diameter` keeps for its screw head
 /// (ADR 0045, C3): a keepout the hole carries, centred on the hole, that forbids tracks, vias,
-/// copper and parts on every copper layer (`netsmith_core::HEAD_ZONE` names it). It is the
+/// copper and parts on every copper layer, named by the member (`hole.head_diameter`). It is the
 /// square that holds the head's circle: the geometry of every check is rectangular, and a
 /// square is never smaller than the circle. A head that is not one positive value is an error.
 fn heads(model: &Model, copper_layers: u32, errors: &mut Vec<String>) -> Vec<Keepout> {
@@ -876,7 +876,7 @@ fn heads(model: &Model, copper_layers: u32, errors: &mut Vec<String>) -> Vec<Kee
             continue;
         }
         found.push(Keepout {
-            name: format!("{}{path}", netsmith_core::HEAD_ZONE),
+            name: format!("{path}.{}", netsmith_core::HEAD_DIAMETER),
             part: Some(path),
             at: Some((-head / 2.0, -head / 2.0)),
             size: (head, head),
