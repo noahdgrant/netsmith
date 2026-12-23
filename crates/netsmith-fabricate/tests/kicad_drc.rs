@@ -796,6 +796,15 @@ fn ours_not_allowed(b: &Board) -> Vec<String> {
 fn both_checks_excuse_a_mounting_hole_in_its_own_screw_head_and_flag_another_part() {
     // Issue #1745: the head is a rule area of the hole's footprint, which KiCad's check and
     // netsmith's both excuse the footprint from, and which still keeps every other part out.
+    // The hole's footprint is KiCad's own: with no stock libraries (the `test` job) this skips,
+    // and `screw_head` checks netsmith's half with a generated footprint.
+    if !netsmith_pipeline::Libraries::standard()
+        .footprints
+        .root()
+        .is_dir()
+    {
+        return;
+    }
     let mut b = regulator_with(
         "    .outline: Outline {\n        .width &= 60mm\n        .height &= 40mm\n    }\n    .h1: MountingHole { .package &= \"M3\"; .head_diameter &= 8mm }\n",
     );
