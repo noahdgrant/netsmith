@@ -2,9 +2,11 @@
 //! edge, the rules reach the router and the project file, and the planes of the layered examples
 //! are written. (The placer's `examples` hold the boards before they are routed.)
 
-use netsmith_pcb::{render_svg, Board, LayerId, Pt, Ratsnest, Rect, Track, kicad_pcb};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{render_svg, LayerId, Pt, Rect, Track};
 use netsmith_router::route;
 
+use crate::seeded::Seeded;
 use crate::common;
 
 use common::{edge_gap, example_board as board, fixtures};
@@ -41,7 +43,7 @@ fn distance_to_track(p: Pt, t: &Track) -> f64 {
 #[test]
 fn placement_leaves_the_copper_to_edge_distance_round_every_pad_and_track() {
     for example in EXAMPLES {
-        let mut board = board(example, &fixtures());
+        let mut board = board(example, &fixtures()).seeded();
         let wanted = board.rules.copper_to_edge;
         let placed = edge_gap(&board);
         assert!(
@@ -60,11 +62,11 @@ fn placement_leaves_the_copper_to_edge_distance_round_every_pad_and_track() {
 #[test]
 fn each_example_routes_completely_and_cleanly() {
     for example in EXAMPLES {
-        let mut board = board(example, &fixtures());
+        let mut board = board(example, &fixtures()).seeded();
         let left = route(&mut board);
         assert!(left.is_empty(), "{example}: {} lines unrouted", left.len());
         assert!(!board.tracks.is_empty(), "{example}");
-        assert_eq!(Ratsnest::of(&board).len(), 0, "{example}");
+        assert_eq!(board.ratsnest().len(), 0, "{example}");
 
         for t in &board.tracks {
             let layer_has_copper = |pad_front: bool, pad_back: bool| match t.layer {
@@ -125,15 +127,15 @@ fn each_example_routes_completely_and_cleanly() {
 #[test]
 fn routing_is_the_same_every_time_and_reaches_the_file() {
     let routed = |example| {
-        let mut b = board(example, &fixtures());
+        let mut b = board(example, &fixtures()).seeded();
         route(&mut b);
         b
     };
     for example in EXAMPLES {
         let (a, b) = (routed(example), routed(example));
         assert_eq!(a, b, "{example}");
-        let text = kicad_pcb(&a);
-        assert_eq!(text, kicad_pcb(&b), "{example}");
+        let text = a.kicad_pcb();
+        assert_eq!(text, b.kicad_pcb(), "{example}");
         // A straight track is a segment, a rounded bend an arc.
         let arcs = a.tracks.iter().filter(|t| t.mid.is_some()).count();
         assert_eq!(
@@ -149,7 +151,7 @@ fn routing_is_the_same_every_time_and_reaches_the_file() {
 
 /// The LED example with `lines` added to its `.process` block: its design, with the process the
 /// design stage resolves for `TwoLayer` at 1.6 mm and those narrowings (`common::process_with`).
-fn led_board_narrowed(lines: &[&str]) -> Board {
+fn led_board_narrowed(lines: &[&str]) -> Routed {
     let mut design = common::example_design("led");
     design.process = Some(common::process_with(lines));
     netsmith_placer::board_from_design(
@@ -158,7 +160,7 @@ fn led_board_narrowed(lines: &[&str]) -> Board {
         &fixtures(),
     )
     .unwrap()
-    .into_board()
+    .seeded()
 }
 
 #[test]
@@ -174,7 +176,7 @@ fn the_rules_come_from_the_source_and_reach_the_router_and_the_project_file() {
             .iter()
             .all(|v| v.drill == 0.2 && v.diameter == 0.45)
     );
-    let pro = netsmith_pcb::kicad_pro(&board);
+    let pro = board.designed().kicad_pro();
     assert!(pro.contains(r#""min_track_width": 0.1"#), "{pro}");
     assert!(pro.contains(r#""min_clearance": 0.1"#), "{pro}");
 }
@@ -197,7 +199,7 @@ fn narrowing_a_rule_in_the_source_changes_the_tracks_and_the_project_file() {
             .iter()
             .all(|v| v.drill == 0.4 && v.diameter == 0.8)
     );
-    let pro = netsmith_pcb::kicad_pro(&board);
+    let pro = board.designed().kicad_pro();
     for line in [
         r#""min_track_width": 0.3"#,
         r#""min_clearance": 0.25"#,
@@ -210,7 +212,7 @@ fn narrowing_a_rule_in_the_source_changes_the_tracks_and_the_project_file() {
 #[test]
 fn the_board_file_takes_its_thickness_from_the_process() {
     let board = led_board_narrowed(&[]);
-    let pcb = kicad_pcb(&board);
+    let pcb = board.kicad_pcb();
     assert!(pcb.contains("(thickness 1.6)"), "{pcb}");
     assert!(
         pcb.contains("(thickness 1.51)"),
@@ -233,17 +235,17 @@ fn a_board_with_no_process_cannot_become_a_pcb() {
 
 #[test]
 fn the_four_layer_example_has_planes_and_routes_completely_on_the_outer_layers() {
-    let mut board = board("four_layer", &fixtures());
+    let mut board = board("four_layer", &fixtures()).seeded();
     assert_eq!(board.planes.len(), 2);
     assert_eq!(board.check_placement(), vec![]);
-    let before = Ratsnest::of(&board);
+    let before = board.ratsnest();
     // The plane nets' surface-mount pads each want a via; the through-hole pads do not.
     assert!(before.lines.iter().any(|l| l.to_plane));
     let left = route(&mut board);
     assert!(left.is_empty(), "{} lines unrouted", left.len());
-    assert_eq!(Ratsnest::of(&board).len(), 0);
+    assert_eq!(board.ratsnest().len(), 0);
     assert!(edge_gap(&board) >= board.rules.copper_to_edge);
-    let text = kicad_pcb(&board);
+    let text = board.kicad_pcb();
     // The two planes; the teardrops (zones KiCad 9 names `$teardrop_padvia$`) are not counted.
     assert_eq!(
         text.matches("(zone").count() - text.matches("$teardrop_padvia$").count(),
@@ -257,14 +259,14 @@ fn the_four_layer_example_has_planes_and_routes_completely_on_the_outer_layers()
 
 #[test]
 fn the_ten_layer_example_has_four_planes_four_empty_signal_layers_and_routes_on_the_outer_layers() {
-    let mut board = board("ten_layer", &fixtures());
+    let mut board = board("ten_layer", &fixtures()).seeded();
     assert_eq!(board.planes.len(), 4);
     assert_eq!(board.inner_layers().len(), 8);
     assert_eq!(board.check_placement(), vec![]);
     let left = route(&mut board);
     assert!(left.is_empty(), "{} lines unrouted", left.len());
-    assert_eq!(Ratsnest::of(&board).len(), 0);
-    let text = kicad_pcb(&board);
+    assert_eq!(board.ratsnest().len(), 0);
+    let text = board.kicad_pcb();
     assert_eq!(
         text.matches("(zone").count() - text.matches("$teardrop_padvia$").count(),
         4
@@ -280,14 +282,14 @@ fn the_ten_layer_example_has_four_planes_four_empty_signal_layers_and_routes_on_
 
 #[test]
 fn the_six_layer_example_has_two_planes_two_empty_signal_layers_and_routes_on_the_outer_layers() {
-    let mut board = board("six_layer", &fixtures());
+    let mut board = board("six_layer", &fixtures()).seeded();
     assert_eq!(board.planes.len(), 2);
     assert_eq!(board.inner_layers().len(), 4);
     assert_eq!(board.check_placement(), vec![]);
     let left = route(&mut board);
     assert!(left.is_empty(), "{} lines unrouted", left.len());
-    assert_eq!(Ratsnest::of(&board).len(), 0);
-    let text = kicad_pcb(&board);
+    assert_eq!(board.ratsnest().len(), 0);
+    let text = board.kicad_pcb();
     // The two planes; the teardrops (zones KiCad 9 names `$teardrop_padvia$`) are not counted.
     assert_eq!(
         text.matches("(zone").count() - text.matches("$teardrop_padvia$").count(),
@@ -306,10 +308,10 @@ fn the_six_layer_example_has_two_planes_two_empty_signal_layers_and_routes_on_th
 
 /// What netsmith's own design rules check (ADR 0037) finds on a routed board the placer made:
 /// nothing, with no KiCad needed. `kicad_drc.rs` compares the two checks where KiCad is here.
-fn own_findings(board: &Board) -> Vec<String> {
+fn own_findings(board: &Routed) -> Vec<String> {
     let report = netsmith_geom::drc_check(
-        &kicad_pcb(board),
-        Some(&netsmith_pcb::kicad_pro(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &Default::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -319,7 +321,7 @@ fn own_findings(board: &Board) -> Vec<String> {
 #[test]
 fn each_routed_example_the_placer_makes_passes_netsmiths_own_design_rules_check() {
     for example in EXAMPLES {
-        let mut b = board(example, &fixtures());
+        let mut b = board(example, &fixtures()).seeded();
         assert!(route(&mut b).is_empty(), "{example}");
         assert_eq!(own_findings(&b), Vec::<String>::new(), "{example}");
     }

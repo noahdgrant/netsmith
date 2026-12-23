@@ -3,15 +3,16 @@
 //! routed again, bounded by counts of rounds and searches. The tests count; `measured` prints the
 //! objective of #1517 and the lines left with the negotiation and without it.
 
-use netsmith_pcb::Board;
+use netsmith_pcb::stage::Routed;
 use netsmith_router::{Negotiation, RouteOptions, Routing, route_with};
 
+use crate::seeded::Seeded;
 use crate::common;
 use crate::guard;
 
 /// `board` routed in the first order alone (one try, so what the negotiation did is that try's),
 /// with `negotiation`.
-fn routed(board: &Board, negotiation: Negotiation) -> (Routing, Board) {
+fn routed(board: &Routed, negotiation: Negotiation) -> (Routing, Routed) {
     let mut board = board.clone();
     let routing = route_with(
         &mut board,
@@ -29,7 +30,7 @@ fn routed(board: &Board, negotiation: Negotiation) -> (Routing, Board) {
 
 /// Mixed seed 7 (`mixed::lines_ripped_up_for_lines_ripped_up_finish_a_board...`), which the
 /// rip-ups leave 5 lines of.
-fn seed_7() -> Board {
+fn seed_7() -> Routed {
     crate::mixed::mixed_board(7, crate::mixed::AREA, crate::mixed::Mix::DEFAULT)
         .unwrap_or_else(|e| panic!("{e}"))
 }
@@ -80,8 +81,8 @@ fn the_negotiation_stops_at_its_counts() {
 /// The objective of #1517 of a routed board, over the nets no zone pours that have copper
 /// (`netsmith_fab::NetTable`, what `board nets` reads): length over straight length, vias, layer
 /// changes and the nets over twice their straight length.
-fn objective(board: &Board) -> (f64, usize, usize, usize) {
-    let art = netsmith_geom::Artwork::parse(&netsmith_pcb::kicad_pcb(board)).unwrap();
+fn objective(board: &Routed) -> (f64, usize, usize, usize) {
+    let art = netsmith_geom::Artwork::parse(&board.kicad_pcb()).unwrap();
     let table = netsmith_fab::NetTable::of(&art, &[], &[]);
     let (mut length, mut straight, mut vias, mut changes, mut over) = (0.0, 0.0, 0, 0, 0);
     for row in &table.nets {
@@ -97,8 +98,8 @@ fn objective(board: &Board) -> (f64, usize, usize, usize) {
 
 /// The boards `measured` routes: the examples the router's tests read, and the invented tight
 /// and mixed boards, seeds `NETSMITH_SEEDS` (`0..4` by default).
-fn measured_boards() -> Vec<(String, Board)> {
-    let mut boards: Vec<(String, Board)> = [
+fn measured_boards() -> Vec<(String, Routed)> {
+    let mut boards: Vec<(String, Routed)> = [
         "led",
         "status_indicator",
         "linear_regulator",
@@ -107,7 +108,7 @@ fn measured_boards() -> Vec<(String, Board)> {
         "ten_layer",
     ]
     .into_iter()
-    .map(|e| (e.to_string(), common::example_board(e, &common::fixtures())))
+    .map(|e| (e.to_string(), common::example_board(e, &common::fixtures()).seeded()))
     .collect();
     let range = std::env::var("NETSMITH_SEEDS").unwrap_or_else(|_| "0..4".into());
     let (a, b) = range.split_once("..").expect("a..b");
@@ -115,7 +116,7 @@ fn measured_boards() -> Vec<(String, Board)> {
     for seed in a..b {
         boards.push((
             format!("tight {seed}"),
-            common::tight_board(seed, (27.0, 25.0)),
+            common::tight_board(seed, (27.0, 25.0)).seeded(),
         ));
         if let Ok(board) =
             crate::mixed::mixed_board(seed, crate::mixed::AREA, crate::mixed::Mix::DEFAULT)

@@ -710,6 +710,7 @@ use std::collections::{BinaryHeap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use netsmith_pcb::stage;
 use netsmith_pcb::{Board, LayerId, Pt, Ratline, Ratsnest, Rect, Track, Via};
 
 mod clean;
@@ -1236,7 +1237,7 @@ struct State {
 }
 
 struct Router<'a> {
-    board: &'a Board,
+    board: &'a stage::Routed,
     grid: Grid,
     fixed: Obstacles,
     /// The obstacles of `fixed` that each net's pads make, as indices into its list.
@@ -1923,18 +1924,18 @@ pub fn route(board: &mut Board) -> Ratsnest {
     route_with(board, RouteOptions::default()).left
 }
 
-/// [`route_with`] where the placed stage hands on to the routed one: route `seed`, a placed board
-/// with the routes file's copper on it ([`Routed::seed`]), adding the copper it leaves. The
-/// router's own passes and tests call [`route_with`] on the board itself until they are moved to
-/// the stages.
-///
-/// [`Routed::seed`]: netsmith_pcb::stage::Routed::seed
-pub fn route_seed(seed: &mut netsmith_pcb::stage::Routed, options: RouteOptions) -> Routing {
-    route_with(seed.board_mut(), options)
+/// [`route`], with a choice of how hard to try, on the board itself: [`route_seed`] for the
+/// callers that hold a `&mut Board` until they take the stage (step c3 of
+/// `docs/research/staged-board-design.md`).
+pub fn route_with(board: &mut Board, options: RouteOptions) -> Routing {
+    crate::on_routed(board, |seed| route_seed(seed, options))
 }
 
-/// [`route`], with a choice of how hard to try.
-pub fn route_with(board: &mut Board, options: RouteOptions) -> Routing {
+/// [`route`], with a choice of how hard to try, where the placed stage hands on to the routed
+/// one: route `board`, a placed board with the routes file's copper on it
+/// ([`stage::Routed::seed`]),
+/// adding the copper it leaves.
+pub fn route_seed(board: &mut stage::Routed, options: RouteOptions) -> Routing {
     // A sense pin's tap is cut in two while the board is routed, so its track keeps apart from
     // the rest of its net (`crate::kelvin`, issue #1148); the board is put back at the end.
     let split = crate::kelvin::split(board);
@@ -2133,7 +2134,7 @@ pub fn route_with(board: &mut Board, options: RouteOptions) -> Routing {
     crate::pour_pads::drop_vias(board, &drops, &on_spare);
     // Teardrops round the copper the search settled (issue #431, S11).
     if options.teardrops {
-        crate::teardrop::add(board);
+        crate::teardrop::add_routed(board);
     }
     // The bends become arcs where they keep the rules' space, clear of the teardrops.
     crate::arcs::round_bends(board, options.arcs);
@@ -2170,7 +2171,7 @@ pub fn route_with(board: &mut Board, options: RouteOptions) -> Routing {
         last.tracks.clone_from(&board.tracks);
     }
     Routing {
-        left: Ratsnest::of(board),
+        left: board.ratsnest(),
         stopped,
         hung,
         work,

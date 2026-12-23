@@ -3,7 +3,7 @@
 use super::*;
 
 impl<'a> Router<'a> {
-    pub(super) fn new(board: &'a Board, options: &RouteOptions) -> Self {
+    pub(super) fn new(board: &'a stage::Routed, options: &RouteOptions) -> Self {
         let grid = Grid::over(&board.outline);
         let stack = Stack::of(board);
         let outer_only: Vec<bool> = board
@@ -28,15 +28,15 @@ impl<'a> Router<'a> {
         }
         // A net a routes file locks gets no copper (`netsmith_pcb::Routes`).
         let open = |l: &Ratline| !board.fixed.is_locked(&l.net);
-        // The router starts from what `routes show` lists (`Ratsnest::router_start`): the pads a
+        // The router starts from what `routes show` lists (`stage::Routed::router_ratsnest`): the pads a
         // pour's fill already joins get no line (issue #1770), and every pad of a plane net gets
         // its own way to the plane first, whatever a pour of its net might join, as the other
         // copper is not routed yet.
-        let start = Ratsnest::router_start(board).lines;
+        let start = board.router_ratsnest().lines;
         // The lines of each net whose pour's fill joins pads that would otherwise need them:
         // held back, and routed only where the routed copper cuts the fill
         // ([`Router::mend_pours`]).
-        let full = Ratsnest::without_pour_fills(board).lines;
+        let full = board.ratsnest_without_pour_fills().lines;
         let count = |lines: &[Ratline], net: &str| lines.iter().filter(|l| l.net == net).count();
         let held: Vec<Ratline> = full
             .iter()

@@ -3,24 +3,26 @@
 //! copper of other nets added in a free place of it. Nothing here is timed: the work is counted
 //! in the states the search took (`Walked::tried`).
 
+use netsmith_pcb::stage::Routed;
 use netsmith_geom::{DrcExtras, DrcRule, drc_check};
-use netsmith_pcb::{Board, LayerId, Pt, Track, Via, kicad_pcb, kicad_pro};
+use netsmith_pcb::{LayerId, Pt, Track, Via};
 use netsmith_router::walk::{Blocked, Ground, MOST_TRIED, Walk, Walked, grounds_built};
 
+use crate::seeded::Seeded;
 use crate::common;
 
 const WIDTH: f64 = 0.2;
 
 /// The LED board on an outline with room to spare, so that a part of it is empty.
-fn led() -> Board {
-    let mut board = common::example_board("led", &common::fixtures());
+fn led() -> Routed {
+    let mut board = common::example_board("led", &common::fixtures()).seeded();
     board.outline.max = Pt::new(board.outline.max.x + 20.0, board.outline.max.y + 14.0);
     board
 }
 
 /// The first spot on a half millimetre lattice of the board where a track 6 mm wide fits on
 /// both layers: a place with no copper within 3 mm.
-fn empty_place(board: &Board) -> Pt {
+fn empty_place(board: &Routed) -> Pt {
     let ground = Ground::of(board).unwrap();
     let walker = ground.walker();
     let o = board.outline;
@@ -47,7 +49,7 @@ fn at(c: Pt, x: f64, y: f64) -> Pt {
 }
 
 /// A bar of another net across the way, in the empty place.
-fn with_bar(c: Pt, net: &str) -> Board {
+fn with_bar(c: Pt, net: &str) -> Routed {
     let mut board = led();
     board.tracks.push(Track::straight(
         net,
@@ -70,7 +72,7 @@ fn walk(net: &str, layer: LayerId, from: Pt, to: Pt, heading: Option<Pt>) -> Wal
     }
 }
 
-fn path(board: &Board, w: &Walk<'_>) -> Result<Walked, Blocked> {
+fn path(board: &Routed, w: &Walk<'_>) -> Result<Walked, Blocked> {
     Ground::of(board).unwrap().walker().path(w)
 }
 
@@ -84,7 +86,7 @@ fn turn(u: Pt, v: Pt) -> f64 {
 
 /// Whether every segment of the path is free, every bend is 45 degrees at most, and so is the
 /// first turn from the heading.
-fn assert_sound(board: &Board, w: &Walk<'_>, walked: &Walked) {
+fn assert_sound(board: &Routed, w: &Walk<'_>, walked: &Walked) {
     let ground = Ground::of(board).unwrap();
     let walker = ground.walker();
     let p = &walked.points;
@@ -229,7 +231,7 @@ fn an_end_on_copper_is_refused_with_no_search_and_names_the_copper() {
 #[test]
 fn an_end_on_a_pad_or_at_the_board_edge_names_it() {
     let board = led();
-    let art = netsmith_pcb::copper_artwork(&board).unwrap();
+    let art = board.artwork().unwrap();
     // A pad of a net, on the front: the end on it is too near that pad.
     let pad = art
         .pads
@@ -308,7 +310,7 @@ fn the_first_segment_turns_from_the_heading_by_45_degrees_at_most() {
 #[ignore = "a measurement, not a check"]
 fn measured() {
     use std::time::Instant;
-    let mut board = common::tight_board(0, (50.0, 42.0));
+    let mut board = common::tight_board(0, (50.0, 42.0)).seeded();
     netsmith_router::route(&mut board);
     let net = board.nets[0].name.clone();
     let started = Instant::now();
@@ -349,7 +351,7 @@ fn measured() {
 
 /// The check on `board`, less the errors of copper not yet drawn (what `routes::edit_all` leaves
 /// out too).
-fn errors(board: &Board) -> Vec<String> {
+fn errors(board: &Routed) -> Vec<String> {
     let extras = DrcExtras {
         margin: 0.0,
         mask_web: Some(board.rules.mask_bridge),
@@ -388,7 +390,7 @@ fn errors(board: &Board) -> Vec<String> {
         mask_web_summary: false,
         open: Vec::new(),
     };
-    drc_check(&kicad_pcb(board), Some(&kicad_pro(board)), &extras)
+    drc_check(&board.kicad_pcb(), Some(&board.designed().kicad_pro()), &extras)
         .unwrap()
         .errors()
         .filter(|f| {

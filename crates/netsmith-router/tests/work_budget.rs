@@ -5,20 +5,21 @@
 
 use std::time::Duration;
 
+use crate::seeded::Seeded;
 use crate::common;
 use crate::guard;
 
-use netsmith_pcb::{Board, Ratsnest};
+use netsmith_pcb::stage::Routed;
 use netsmith_router::{RouteOptions, Routing, Stage, route_with};
 
 use common::hard_boards;
 
-/// Board 44 of the hard boards needs a rip-up, so its run is more than one pass of searches.
-fn board() -> Board {
-    hard_boards(45).remove(44)
+/// Routed 44 of the hard boards needs a rip-up, so its run is more than one pass of searches.
+fn board() -> Routed {
+    hard_boards(45).remove(44).seeded()
 }
 
-fn routed(budget: Option<u64>, progress: Option<fn(&str)>) -> (Board, Routing) {
+fn routed(budget: Option<u64>, progress: Option<fn(&str)>) -> (Routed, Routing) {
     let mut board = board();
     let routing = route_with(
         &mut board,
@@ -69,7 +70,7 @@ fn the_budget_stops_the_router_at_its_count_and_the_copper_is_the_same_each_time
     // And the same copper, byte for byte, with the lines it did not reach left.
     assert_eq!(a, b);
     assert_eq!(first.left, second.left);
-    assert_eq!(Ratsnest::of(&a).len(), first.left.len());
+    assert_eq!(a.ratsnest().len(), first.left.len());
 }
 
 #[test]

@@ -20,9 +20,10 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 
+use netsmith_pcb::stage::{Placed, Routed};
 use netsmith_pcb::{Board, Track, Via};
 
-use crate::route::{CoarsePlan, LineClasses, RouteOptions, route_with};
+use crate::route::{CoarsePlan, LineClasses, RouteOptions, route_seed};
 
 /// The crossed nets routed round the new copper ([`reroute_round`]).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -80,7 +81,8 @@ pub fn reroute_round(
         }
     }
     let (fixed_tracks, fixed_vias) = (b.fixed.tracks, b.fixed.vias);
-    let routing = route_with(
+    let mut b = Routed::seed(Placed::from_board(b));
+    let routing = route_seed(
         &mut b,
         RouteOptions {
             retry_orders: false,

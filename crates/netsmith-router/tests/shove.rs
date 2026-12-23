@@ -3,24 +3,26 @@
 //! get out of the way. Boards are the LED example with copper in a free place of it. Nothing
 //! here is timed: the work is counted in the questions asked of the room (`Shoved::checked`).
 
+use netsmith_pcb::stage::Routed;
 use netsmith_geom::{DrcExtras, DrcRule, drc_check};
-use netsmith_pcb::{Board, LayerId, Pt, Track, Via, kicad_pcb, kicad_pro};
+use netsmith_pcb::{LayerId, Pt, Track, Via};
 use netsmith_router::shove::{Drawn, MOST_CHECKED, Moved, Piece, Shoved, Stuck, What};
 use netsmith_router::walk::Ground;
 
+use crate::seeded::Seeded;
 use crate::common;
 
 const WIDTH: f64 = 0.2;
 const BAR: f64 = 0.4;
 
-fn led() -> Board {
-    let mut board = common::example_board("led", &common::fixtures());
+fn led() -> Routed {
+    let mut board = common::example_board("led", &common::fixtures()).seeded();
     board.outline.max = Pt::new(board.outline.max.x + 20.0, board.outline.max.y + 14.0);
     board
 }
 
 /// The first spot on a half millimetre lattice where a track 6 mm wide fits on both layers.
-fn empty_place(board: &Board) -> Pt {
+fn empty_place(board: &Routed) -> Pt {
     let ground = Ground::of(board).unwrap();
     let walker = ground.walker();
     let o = board.outline;
@@ -70,13 +72,13 @@ fn drawn<'a>(net: &'a str, corners: &'a [Pt]) -> Drawn<'a> {
     }
 }
 
-fn shove(board: &Board, d: &Drawn<'_>, pieces: &[Piece]) -> Result<Shoved, Stuck> {
+fn shove(board: &Routed, d: &Drawn<'_>, pieces: &[Piece]) -> Result<Shoved, Stuck> {
     Ground::of(board).unwrap().shove(d, pieces)
 }
 
 /// The check on `board`, less the errors of copper not yet drawn (what `routes::edit_all` leaves
 /// out too).
-fn errors(board: &Board) -> Vec<String> {
+fn errors(board: &Routed) -> Vec<String> {
     let extras = DrcExtras {
         margin: 0.0,
         mask_web: Some(board.rules.mask_bridge),
@@ -115,7 +117,7 @@ fn errors(board: &Board) -> Vec<String> {
         mask_web_summary: false,
         open: Vec::new(),
     };
-    drc_check(&kicad_pcb(board), Some(&kicad_pro(board)), &extras)
+    drc_check(&board.kicad_pcb(), Some(&board.designed().kicad_pro()), &extras)
         .unwrap()
         .errors()
         .filter(|f| {
@@ -129,7 +131,7 @@ fn errors(board: &Board) -> Vec<String> {
 }
 
 /// The board with the pieces where the shove put them and the drawn track on it.
-fn after(base: &Board, pieces: &[Piece], d: &Drawn<'_>, shoved: &Shoved) -> Board {
+fn after(base: &Routed, pieces: &[Piece], d: &Drawn<'_>, shoved: &Shoved) -> Routed {
     let mut board = base.clone();
     for p in pieces {
         let moved = shoved.moved.iter().find(|m| m.id() == p.id);

@@ -3,17 +3,19 @@
 //! inner layer under it, which keeps clear of copper on its own layers only; the board file has
 //! it as a micro via between those layers, and netsmith's own design rules check passes it.
 
-use netsmith_pcb::{LayerId, Ratsnest, ViaSpan, kicad_pcb};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{LayerId, ViaSpan};
 use netsmith_router::{RouteOptions, route_with};
 
+use crate::seeded::Seeded;
 use crate::common;
 use crate::inner_layers::walled;
 
 /// The errors of netsmith's own design rules check (ADR 0037), with no KiCad.
-fn own_findings(board: &netsmith_pcb::Board) -> Vec<String> {
+fn own_findings(board: &Routed) -> Vec<String> {
     let report = netsmith_geom::drc_check(
-        &kicad_pcb(board),
-        Some(&netsmith_pcb::kicad_pro(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &Default::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -29,7 +31,7 @@ fn a_line_walled_off_outside_crosses_under_the_wall_through_blind_vias() {
     );
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-    assert_eq!(Ratsnest::of(&board).len(), 0);
+    assert_eq!(board.ratsnest().len(), 0);
     // S crosses on the signal layer under the top, `inner1`, and changes layer through the
     // blind via from `top` to it: a 0.1 mm laser hole in 0.25 mm of copper.
     assert!(
@@ -53,7 +55,7 @@ fn a_line_walled_off_outside_crosses_under_the_wall_through_blind_vias() {
         "{s_vias:?}"
     );
     // The board file has each as KiCad's micro via between the two layers.
-    let pcb = kicad_pcb(&board);
+    let pcb = board.kicad_pcb();
     assert!(
         pcb.contains("(via micro") && pcb.contains("(layers \"F.Cu\" \"In1.Cu\")"),
         "{pcb}"
@@ -68,7 +70,7 @@ fn a_process_with_no_blind_vias_crosses_through_vias() {
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     assert!(board.vias.iter().all(|v| v.span.is_none()));
-    assert!(!kicad_pcb(&board).contains("(via micro"));
+    assert!(!board.kicad_pcb().contains("(via micro"));
 }
 
 #[test]
@@ -76,12 +78,13 @@ fn a_walled_in_pad_is_reached_by_a_blind_via_in_the_pad_where_no_drilled_via_may
     // Issue #1071: the HDI process fills and planarizes its blind vias by plating, so one stands
     // in a pad though the board takes no drilled via in a pad (`.via_in_pad &= 0mm`).
     let process = common::hdi_six_layer_process(&[".via_in_pad &= 0mm"]);
-    let (mut board, walled) = common::land_grid_board_on(7, 12, 0.9, process);
+    let (board, walled) = common::land_grid_board_on(7, 12, 0.9, process);
+    let mut board = board.seeded();
     assert!(!board.rules.via_in_pad);
     assert!(!walled.is_empty());
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-    assert_eq!(Ratsnest::of(&board).len(), 0);
+    assert_eq!(board.ratsnest().len(), 0);
     // Every via in a pad is the laser's blind via from the pad's face to the layer under it,
     // and every pad that was walled in has one of its own net.
     let blind = ViaSpan {

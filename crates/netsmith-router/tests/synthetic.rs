@@ -4,14 +4,15 @@
 //! clocks below are hang guards (`guard::GUARD`), and `the_placement_of_the_big_boards_is_measured`
 //! prints the times.
 
+use crate::seeded::Seeded;
 use crate::common;
 use crate::guard;
 
+use netsmith_pcb::stage::Routed;
 use netsmith_testkit::TempDir;
 use std::time::Instant;
 
-use netsmith_pcb::{PlaceOptions, Ratsnest};
-use netsmith_placer::Quality;
+use netsmith_pcb::PlaceOptions;
 use netsmith_router::{RouteOptions, route_with};
 
 use common::{land_grid_board, land_grid_board_with, synthetic_board, synthetic_board_structured};
@@ -19,7 +20,7 @@ use common::{land_grid_board, land_grid_board_with, synthetic_board, synthetic_b
 #[test]
 fn a_board_of_seventy_parts_and_a_package_of_eighty_pads_is_placed_and_routed_completely() {
     let started = Instant::now();
-    let mut board = synthetic_board(7, 52, 17, 20, 72, 36);
+    let mut board = synthetic_board(7, 52, 17, 20, 72, 36).seeded();
     let placed = started.elapsed();
     assert_eq!(board.parts.len(), 70);
     assert_eq!(board.parts[0].footprint.pads.len(), 80);
@@ -55,7 +56,7 @@ fn a_board_of_seventy_parts_and_a_package_of_eighty_pads_is_placed_and_routed_co
 
 #[test]
 fn a_small_board_is_placed_and_routed_completely() {
-    let mut board = synthetic_board(3, 10, 3, 8, 10, 4);
+    let mut board = synthetic_board(3, 10, 3, 8, 10, 4).seeded();
     assert_eq!(board.check_placement(), vec![]);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(
@@ -64,12 +65,12 @@ fn a_small_board_is_placed_and_routed_completely() {
         routing.left.lines
     );
     assert!(!routing.stopped);
-    assert!(Ratsnest::of(&board).is_empty());
+    assert!(board.ratsnest().is_empty());
 }
 
 #[test]
 fn a_work_budget_stops_the_router_and_leaves_the_lines_it_did_not_reach() {
-    let mut board = synthetic_board(7, 52, 17, 20, 72, 36);
+    let mut board = synthetic_board(7, 52, 17, 20, 72, 36).seeded();
     // A budget spent before the router begins: it stops at its first unit of work, whatever
     // the speed of the machine.
     let routing = route_with(
@@ -84,26 +85,27 @@ fn a_work_budget_stops_the_router_and_leaves_the_lines_it_did_not_reach() {
     // Every line left is named.
     assert!(routing.left.lines.iter().all(|l| !l.net.is_empty()));
     // What was routed before the stop is kept, and joins what the ratsnest says it does.
-    assert_eq!(Ratsnest::of(&board).len(), routing.left.len());
+    assert_eq!(board.ratsnest().len(), routing.left.len());
 }
 
 #[test]
 fn the_same_seed_makes_the_same_board_and_the_same_routing() {
     let (mut a, mut b) = (
-        synthetic_board(5, 12, 4, 8, 12, 4),
-        synthetic_board(5, 12, 4, 8, 12, 4),
+        synthetic_board(5, 12, 4, 8, 12, 4).seeded(),
+        synthetic_board(5, 12, 4, 8, 12, 4).seeded(),
     );
     assert_eq!(a, b);
     route_with(&mut a, RouteOptions::default());
     route_with(&mut b, RouteOptions::default());
     assert_eq!(a, b);
-    assert_ne!(a, synthetic_board(6, 12, 4, 8, 12, 4));
+    assert_ne!(a, synthetic_board(6, 12, 4, 8, 12, 4).seeded());
 }
 
 #[test]
 fn pads_walled_in_by_their_neighbours_are_left_unrouted_and_named() {
     // The board refuses vias in pads, which would reach them.
-    let (mut board, walled) = land_grid_board_with(7, 12, &[".via_in_pad &= 0mm"]);
+    let (board, walled) = land_grid_board_with(7, 12, &[".via_in_pad &= 0mm"]);
+    let mut board = board.seeded();
     assert_eq!(board.check_placement(), vec![]);
     assert!(!walled.is_empty());
     let routing = route_with(&mut board, RouteOptions::default());
@@ -144,7 +146,8 @@ fn pads_walled_in_by_their_neighbours_are_left_unrouted_and_named() {
 
 #[test]
 fn pads_walled_in_by_their_neighbours_are_reached_by_a_via_in_the_pad_when_the_process_has_them() {
-    let (mut board, walled) = land_grid_board(7, 12);
+    let (board, walled) = land_grid_board(7, 12);
+    let mut board = board.seeded();
     assert!(board.rules.via_in_pad);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(
@@ -174,7 +177,7 @@ fn pads_walled_in_by_their_neighbours_are_reached_by_a_via_in_the_pad_when_the_p
             "pad {pad} has no via of its own: {in_pad:?}"
         );
     }
-    assert!(Ratsnest::of(&board).is_empty());
+    assert!(board.ratsnest().is_empty());
 
     // The fabrication notes say so, with the count and the pads.
     let in_pads = board.vias_in_pads();
@@ -199,13 +202,13 @@ fn pads_walled_in_by_their_neighbours_are_reached_by_a_via_in_the_pad_when_the_p
     assert_eq!((filled.count, filled.parts), (in_pads.len(), vec!["U1".to_string()]));
     // The board allows them, so the router tried them and nothing was forbidden.
     assert!(
-        netsmith_router::via_in_pad::cost_line(&board, &netsmith_pcb::Ratsnest::of(&board)).is_none()
+        netsmith_router::via_in_pad::cost_line(&board, &board.ratsnest()).is_none()
     );
 }
 
 #[test]
 fn a_board_with_no_via_in_a_pad_asks_nothing_extra_of_the_fabricator() {
-    let mut board = synthetic_board(3, 10, 3, 8, 10, 4);
+    let mut board = synthetic_board(3, 10, 3, 8, 10, 4).seeded();
     route_with(&mut board, RouteOptions::default());
     assert!(board.vias_in_pads().is_empty());
     // Its only extras are its track impedance (issue #759): nothing about vias.
@@ -221,7 +224,7 @@ fn a_board_with_no_via_in_a_pad_asks_nothing_extra_of_the_fabricator() {
 fn a_walled_in_pad_on_a_plane_net_gets_a_via_in_the_pad() {
     use netsmith_pcb::PadRef;
     // Pad 11 is inside the ring (row 1, column 3), and joins the ground plane.
-    let join = |board: &mut netsmith_pcb::Board| {
+    let join = |board: &mut Routed| {
         board
             .nets
             .iter_mut()
@@ -233,7 +236,8 @@ fn a_walled_in_pad_on_a_plane_net_gets_a_via_in_the_pad() {
                 number: "11".into(),
             });
     };
-    let (mut with, _) = land_grid_board(7, 12);
+    let (with, _) = land_grid_board(7, 12);
+    let mut with = with.seeded();
     join(&mut with);
     let left = netsmith_router::route(&mut with);
     assert!(left.is_empty(), "{:?}", left.lines);
@@ -249,7 +253,8 @@ fn a_walled_in_pad_on_a_plane_net_gets_a_via_in_the_pad() {
     );
 
     // Without vias in pads, the pad has no way to the plane and is named.
-    let (mut without, _) = land_grid_board_with(7, 12, &[".via_in_pad &= 0mm"]);
+    let (without, _) = land_grid_board_with(7, 12, &[".via_in_pad &= 0mm"]);
+    let mut without = without.seeded();
     join(&mut without);
     let left = netsmith_router::route(&mut without);
     assert!(
@@ -272,12 +277,12 @@ fn the_placement_of_the_big_boards_is_measured() {
     for (name, structured) in [("plain", false), ("structured", true)] {
         let started = Instant::now();
         let mut board = if structured {
-            synthetic_board_structured(7, 52, 17, 20, 72, 36, &PlaceOptions::default())
+            synthetic_board_structured(7, 52, 17, 20, 72, 36, &PlaceOptions::default()).seeded()
         } else {
-            synthetic_board(7, 52, 17, 20, 72, 36)
+            synthetic_board(7, 52, 17, 20, 72, 36).seeded()
         };
         let placed = started.elapsed();
-        let q = Quality::of(&board);
+        let q = board.quality();
         eprintln!(
             "{name}: {} parts placed in {placed:?} on {} x {} mm; hpwl {:.1}, ratsnest {:.1}, crossings {}, decoupling {} caps mean {:.2} max {:.2}; problems {:?}",
             board.parts.len(),
@@ -306,12 +311,12 @@ fn the_placement_of_the_big_boards_is_measured() {
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(
                 dir.join(format!("{name}.kicad_pcb")),
-                netsmith_pcb::kicad_pcb(&board),
+                board.kicad_pcb(),
             )
             .unwrap();
             std::fs::write(
                 dir.join(format!("{name}.kicad_pro")),
-                netsmith_pcb::kicad_pro(&board),
+                board.designed().kicad_pro(),
             )
             .unwrap();
         }
@@ -320,15 +325,15 @@ fn the_placement_of_the_big_boards_is_measured() {
 
 /// Writes the board, plots it with netsmith's own writers and with KiCad, and compares the
 /// two (ADR 0034). `None` where KiCad is not installed.
-fn crosscheck(name: &str, board: &netsmith_pcb::Board) -> Option<netsmith_fab::CrossCheckReport> {
+fn crosscheck(name: &str, board: &Routed) -> Option<netsmith_fab::CrossCheckReport> {
     use netsmith_fab::{CrossCheckLimits, cross_check};
     let cli = netsmith_fab::KicadCliExe::locate_runnable()?;
     let dir = TempDir::new(&format!("pcb-cross-{name}"));
     let pcb = dir.join(format!("{name}.kicad_pcb"));
-    std::fs::write(&pcb, netsmith_pcb::kicad_pcb(board)).ok()?;
+    std::fs::write(&pcb, board.kicad_pcb()).ok()?;
     std::fs::write(
         dir.join(format!("{name}.kicad_pro")),
-        netsmith_pcb::kicad_pro(board),
+        board.designed().kicad_pro(),
     )
     .ok()?;
     let report = cross_check(&pcb, &cli, &CrossCheckLimits::default()).unwrap_or_else(|e| panic!("{e}"));
@@ -337,7 +342,7 @@ fn crosscheck(name: &str, board: &netsmith_pcb::Board) -> Option<netsmith_fab::C
 
 #[test]
 fn a_small_routed_board_agrees_with_kicads_plot() {
-    let mut board = synthetic_board(3, 10, 3, 8, 10, 4);
+    let mut board = synthetic_board(3, 10, 3, 8, 10, 4).seeded();
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty());
     let Some(report) = crosscheck("small", &board) else {
@@ -350,7 +355,7 @@ fn a_small_routed_board_agrees_with_kicads_plot() {
 
 #[test]
 fn the_board_of_seventy_parts_agrees_with_kicads_plot() {
-    let mut board = synthetic_board(7, 52, 17, 20, 72, 36);
+    let mut board = synthetic_board(7, 52, 17, 20, 72, 36).seeded();
     let routing = route_with(
         &mut board,
         RouteOptions {
@@ -369,7 +374,8 @@ fn the_board_of_seventy_parts_agrees_with_kicads_plot() {
 
 #[test]
 fn a_land_grid_with_vias_in_its_pads_agrees_with_kicads_plot() {
-    let (mut board, _) = land_grid_board(7, 12);
+    let (board, _) = land_grid_board(7, 12);
+    let mut board = board.seeded();
     assert!(
         route_with(&mut board, RouteOptions::default())
             .left
@@ -386,15 +392,15 @@ fn a_land_grid_with_vias_in_its_pads_agrees_with_kicads_plot() {
 fn the_boards_of_seventy_parts_the_placer_makes_pass_netsmiths_own_design_rules_check() {
     for (name, structured) in [("plain", false), ("structured", true)] {
         let mut board = if structured {
-            synthetic_board_structured(7, 52, 17, 20, 72, 36, &PlaceOptions::default())
+            synthetic_board_structured(7, 52, 17, 20, 72, 36, &PlaceOptions::default()).seeded()
         } else {
-            synthetic_board(7, 52, 17, 20, 72, 36)
+            synthetic_board(7, 52, 17, 20, 72, 36).seeded()
         };
         let routing = route_with(&mut board, RouteOptions::default());
         assert!(routing.left.is_empty(), "{name}: {:?}", routing.left.lines);
         let report = netsmith_geom::drc_check(
-            &netsmith_pcb::kicad_pcb(&board),
-            Some(&netsmith_pcb::kicad_pro(&board)),
+            &board.kicad_pcb(),
+            Some(&board.designed().kicad_pro()),
             &Default::default(),
         )
         .unwrap_or_else(|e| panic!("{e}"));

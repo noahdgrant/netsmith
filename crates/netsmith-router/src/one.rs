@@ -5,7 +5,7 @@
 //! it (its fixed copper, none of the router's) and every other net locked
 //! ([`netsmith_pcb::FixedCopper::locked`]), so the router adds copper to those nets alone and
 //! goes round everything else: pads, holes, keepouts, the edge, and the copper of every other
-//! net. It is the whole-board router ([`route_with`]) with its orders, rip-up, negotiation and
+//! net. It is the whole-board router ([`route_seed`]) with its orders, rip-up, negotiation and
 //! rounds of rip-up among the lines of `nets` (the other nets have none of the router's copper to
 //! rip), and none of what is drawn on a finished board: no teardrops, meanders, shared vias,
 //! pour pads or stitching, which the routes file does not keep and `fab` draws again. The vias a
@@ -28,9 +28,10 @@
 
 use std::collections::BTreeSet;
 
+use netsmith_pcb::stage::{Placed, Routed};
 use netsmith_pcb::{Board, LayerId, Pt, Ratline, Track, Via};
 
-use crate::route::{CoarsePlan, LineClasses, LineReport, RouteOptions, route_with};
+use crate::route::{CoarsePlan, LineClasses, LineReport, RouteOptions, route_seed};
 use crate::walk::Ground;
 
 /// The nets routed round the copper there ([`route_nets`]).
@@ -91,7 +92,8 @@ pub fn route_nets_on(
         }
     }
     let (fixed_tracks, fixed_vias) = (b.fixed.tracks, b.fixed.vias);
-    let routing = route_with(
+    let mut b = Routed::seed(Placed::from_board(b));
+    let routing = route_seed(
         &mut b,
         RouteOptions {
             plan: CoarsePlan::Off,

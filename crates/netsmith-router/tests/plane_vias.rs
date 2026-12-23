@@ -3,16 +3,18 @@
 //! routes completely with fewer vias than with the pass off, and passes netsmith's own design
 //! rules check; `kicad_drc.rs` has KiCad's unconnected check on the same boards.
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{Design, Net, Part, PinRef};
-use netsmith_pcb::{Board, Pt, Ratsnest, Rect, kicad_pcb};
+use netsmith_pcb::{Pt, Rect};
 use netsmith_router::{RouteOptions, route_with};
 
+use crate::seeded::Seeded;
 use crate::common;
 
 /// A four-layer board (GND and 3V3 planes, and the top poured on GND if `poured`) of four 0402
 /// resistors in two columns: the left pads of the left two are on GND and the right pads of the
 /// right two on 3V3, each pair 1.2 mm apart, and two signals run across between them.
-pub(crate) fn board(poured: bool) -> Board {
+pub(crate) fn board(poured: bool) -> Routed {
     let part = |refdes: &str| Part {
         provides: Vec::new(),
         declared_kind: netsmith_testkit::std_kind("Resistor")
@@ -80,17 +82,17 @@ pub(crate) fn board(poured: bool) -> Board {
             pads: None,
         });
     }
-    board.into_board()
+    board.seeded()
 }
 
 /// The board routed with the options, and its vias of the plane nets.
-pub(crate) fn routed(poured: bool, options: RouteOptions) -> (Board, usize) {
+pub(crate) fn routed(poured: bool, options: RouteOptions) -> (Routed, usize) {
     let mut b = board(poured);
     assert_eq!(b.planes.len(), 2);
     assert_eq!(b.pours.len(), usize::from(poured));
     let routing = route_with(&mut b, options);
     assert!(routing.left.is_empty(), "{:?}", routing.left);
-    assert_eq!(Ratsnest::of(&b).len(), 0);
+    assert_eq!(b.ratsnest().len(), 0);
     let vias = b
         .vias
         .iter()
@@ -109,10 +111,10 @@ pub(crate) fn off() -> RouteOptions {
 }
 
 /// The errors of netsmith's own design rules check (ADR 0037), with no KiCad.
-fn own_findings(board: &Board) -> Vec<String> {
+fn own_findings(board: &Routed) -> Vec<String> {
     let report = netsmith_geom::drc_check(
-        &kicad_pcb(board),
-        Some(&netsmith_pcb::kicad_pro(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &Default::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -137,7 +139,7 @@ fn a_pad_in_a_pour_of_its_net_gives_up_its_via() {
     };
     let (before_board, before) = routed(true, off());
     let (board, after) = routed(true, only_pours);
-    let gnd = |b: &Board| b.vias.iter().filter(|v| v.net == "GND").count();
+    let gnd = |b: &Routed| b.vias.iter().filter(|v| v.net == "GND").count();
     println!(
         "{before} vias of the plane nets ({} GND), {after} with the pour ({} GND)",
         gnd(&before_board),
@@ -179,18 +181,18 @@ fn the_ratsnest_counts_a_pad_joined_to_its_plane_by_the_pour_and_a_via_it_covers
         .retain(|t| t.net != "GND" || !pad_vias.iter().any(|&at| touches(t, at)));
     board.vias.retain(|v| !pad_vias.contains(&v.at));
     board.teardrops.retain(|t| t.net != "GND");
-    assert_eq!(Ratsnest::without_pour_fills(&board).len(), 2);
-    assert_eq!(Ratsnest::of(&board).len(), 0);
+    assert_eq!(board.ratsnest_without_pour_fills().len(), 2);
+    assert_eq!(board.ratsnest().len(), 0);
     // With the stitching gone too, nothing joins the pour to the plane.
     board.vias.retain(|v| v.net != "GND");
-    assert_eq!(Ratsnest::of(&board).len(), 2);
+    assert_eq!(board.ratsnest().len(), 2);
 }
 
 /// The poured board with R1 in its top left corner (issue #1115), routed with the pour pass
 /// alone, and the same board with R1's GND pad's own track and via taken off. The
 /// board's edge takes the ends of that pad's spokes to the left and up, and its S1 pad's
 /// clearance the one to the right, so the pour joins the pad by the spoke down alone.
-pub(crate) fn corner() -> (Board, Board) {
+pub(crate) fn corner() -> (Routed, Routed) {
     let mut b = board(true);
     b.parts[0].at = Pt::new(4.3, 3.8);
     let options = RouteOptions {
@@ -199,7 +201,7 @@ pub(crate) fn corner() -> (Board, Board) {
     };
     let routing = route_with(&mut b, options);
     assert!(routing.left.is_empty(), "{:?}", routing.left);
-    assert_eq!(Ratsnest::of(&b).len(), 0);
+    assert_eq!(b.ratsnest().len(), 0);
     let r1 = gnd_pad(&b, "R1");
     let mut bare = b.clone();
     let touches = |t: &netsmith_pcb::Track| t.from.distance(r1) < 0.01 || t.to.distance(r1) < 0.01;
@@ -216,8 +218,8 @@ pub(crate) fn corner() -> (Board, Board) {
 }
 
 /// The centre of the GND pad of a resistor of [`board`].
-fn gnd_pad(b: &Board, refdes: &str) -> Pt {
-    let art = netsmith_pcb::copper_artwork(b).unwrap();
+fn gnd_pad(b: &Routed, refdes: &str) -> Pt {
+    let art = b.artwork().unwrap();
     let p = art
         .pads
         .iter()
@@ -241,8 +243,8 @@ fn a_pad_the_pour_joins_with_one_spoke_keeps_its_via() {
     };
     assert!(own_via(gnd_pad(&b, "R1")), "R1 keeps its via: {:?}", b.vias);
     assert!(!own_via(gnd_pad(&b, "R2")), "R2 gives its via up: {:?}", b.vias);
-    let starved = |b: &Board| -> Vec<String> {
-        netsmith_pcb::starved_pour_pads(b)
+    let starved = |b: &Routed| -> Vec<String> {
+        b.starved_pour_pads()
             .unwrap()
             .into_iter()
             .map(|(r, n, _)| format!("{r}.{n}"))
@@ -256,7 +258,7 @@ fn a_pad_the_pour_joins_with_one_spoke_keeps_its_via() {
 
 /// The poured board with R1 moved into a ring of track of a net of its own (issue 1484): the
 /// ring cuts an island of the pour round R1, and the island holds a point of the stitching grid.
-fn island() -> Board {
+fn island() -> Routed {
     let mut b = board(true);
     b.parts[0].at = Pt::new(5.6, 8.8);
     b.parts[1].at = Pt::new(9.0, 7.2);
@@ -291,7 +293,7 @@ fn a_pad_on_an_island_of_the_pour_is_left_to_the_stitching_via_there() {
     };
     let routing = route_with(&mut b, options);
     assert!(routing.left.is_empty(), "{:?}", routing.left);
-    assert_eq!(Ratsnest::of(&b).len(), 0);
+    assert_eq!(b.ratsnest().len(), 0);
     let r1 = gnd_pad(&b, "R1");
     // The island's stitching via, and no other via of the net in the ring.
     let inside: Vec<Pt> = b

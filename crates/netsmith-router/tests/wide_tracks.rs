@@ -6,20 +6,22 @@
 //!
 //! The boards are the seeded ones of `synthetic.rs`, with widths given to some of their nets.
 
+use crate::seeded::Seeded;
 use crate::common;
 
+use netsmith_pcb::stage::Routed;
 use netsmith_geom::{DrcExtras, DrcRule, drc_check};
 
-use netsmith_pcb::{Board, BoardKeepout, Pt};
+use netsmith_pcb::{BoardKeepout, Pt};
 use netsmith_router::{RouteOptions, route_with};
 
 use common::{hard_boards, synthetic_board};
 
 /// The errors netsmith's check finds on `board`, as `fab` runs it.
-fn errors(board: &Board) -> Vec<String> {
+fn errors(board: &Routed) -> Vec<String> {
     let report = drc_check(
-        &netsmith_pcb::kicad_pcb(board),
-        Some(&netsmith_pcb::kicad_pro(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &Default::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -30,7 +32,7 @@ fn errors(board: &Board) -> Vec<String> {
 /// The least length of copper, in mm, a board's rails of each width are drawn at it.
 const WIDE_MM: f64 = 5.0;
 
-fn with_rails(mut board: Board) -> Board {
+fn with_rails(mut board: Routed) -> Routed {
     let signal: Vec<String> = board
         .nets
         .iter()
@@ -56,7 +58,7 @@ fn boards_with_rails_of_0_6_and_0_9_mm_route_completely_and_pass_the_check() {
         (7, (52, 17, 20, 72, 36)),
     ] {
         let (chips, regs, per_side, ic, parts) = shape;
-        let mut board = with_rails(synthetic_board(seed, chips, regs, per_side, ic, parts));
+        let mut board = with_rails(synthetic_board(seed, chips, regs, per_side, ic, parts).seeded());
         let routing = route_with(&mut board, RouteOptions::default());
         let name = format!("seed {seed}, {} parts", board.parts.len());
         assert!(routing.left.is_empty(), "{name}: {:?}", routing.left.lines);
@@ -84,7 +86,7 @@ fn boards_with_rails_of_0_6_and_0_9_mm_route_completely_and_pass_the_check() {
 
 #[test]
 fn a_wide_rail_on_the_planes_nets_passes_the_check_too() {
-    let mut board = synthetic_board(1, 40, 8, 8, 20, 20);
+    let mut board = synthetic_board(1, 40, 8, 8, 20, 20).seeded();
     board.net_widths.push(("3V3".into(), 0.63));
     board.net_widths.push(("GND".into(), 0.86));
     let routing = route_with(&mut board, RouteOptions::default());
@@ -96,7 +98,7 @@ fn a_wide_rail_on_the_planes_nets_passes_the_check_too() {
 fn a_board_that_cannot_be_routed_says_so_and_what_it_drew_passes_the_check() {
     // Eight parts, and a wall of keepout between the left and the right half that no track
     // may cross on either face: the nets that join the halves cannot be routed.
-    let mut board = hard_boards(1).remove(0);
+    let mut board = hard_boards(1).remove(0).seeded();
     board.keepouts.push(BoardKeepout {
         name: "wall".into(),
         part: None,
@@ -135,7 +137,7 @@ fn a_board_that_cannot_be_routed_says_so_and_what_it_drew_passes_the_check() {
 }
 
 /// The same rails, sized by their current: the width is the least their current needs.
-fn with_currents(mut board: Board) -> Board {
+fn with_currents(mut board: Routed) -> Routed {
     board = with_rails(board);
     board.net_currents = board
         .net_widths
@@ -157,7 +159,7 @@ fn with_currents(mut board: Board) -> Board {
 fn a_rail_sized_by_its_current_is_necked_down_only_near_its_own_pads() {
     for (seed, shape) in [(4, (40, 8, 8, 20, 20)), (5, (52, 17, 20, 72, 36))] {
         let (chips, regs, per_side, ic, parts) = shape;
-        let mut board = with_currents(synthetic_board(seed, chips, regs, per_side, ic, parts));
+        let mut board = with_currents(synthetic_board(seed, chips, regs, per_side, ic, parts).seeded());
         let routing = route_with(&mut board, RouteOptions::default());
         let name = format!("seed {seed}, {} parts", board.parts.len());
         assert!(routing.left.is_empty(), "{name}: {:?}", routing.left.lines);
@@ -197,8 +199,8 @@ fn a_rail_sized_by_its_current_is_necked_down_only_near_its_own_pads() {
             ..DrcExtras::default()
         };
         let report = drc_check(
-            &netsmith_pcb::kicad_pcb(&board),
-            Some(&netsmith_pcb::kicad_pro(&board)),
+            &board.kicad_pcb(),
+            Some(&board.designed().kicad_pro()),
             &extras,
         )
         .unwrap();
@@ -208,7 +210,7 @@ fn a_rail_sized_by_its_current_is_necked_down_only_near_its_own_pads() {
 
 #[test]
 fn a_rail_whose_current_one_via_does_not_carry_changes_layer_through_vias_side_by_side() {
-    let mut board = with_currents(synthetic_board(4, 40, 8, 8, 20, 20));
+    let mut board = with_currents(synthetic_board(4, 40, 8, 8, 20, 20).seeded());
     for c in &mut board.net_currents {
         c.vias = 3;
     }
@@ -227,8 +229,8 @@ fn a_rail_whose_current_one_via_does_not_carry_changes_layer_through_vias_side_b
         ..DrcExtras::default()
     };
     let report = drc_check(
-        &netsmith_pcb::kicad_pcb(&board),
-        Some(&netsmith_pcb::kicad_pro(&board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &extras,
     )
     .unwrap();
@@ -244,8 +246,8 @@ fn a_rail_whose_current_one_via_does_not_carry_changes_layer_through_vias_side_b
         ..DrcExtras::default()
     };
     let report = drc_check(
-        &netsmith_pcb::kicad_pcb(&board),
-        Some(&netsmith_pcb::kicad_pro(&board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &more,
     )
     .unwrap();
@@ -257,7 +259,7 @@ fn a_rail_whose_current_one_via_does_not_carry_takes_no_via_in_a_pad() {
     // The others of a cluster never stand in a pad, so a via in a pad of such a rail would stand
     // alone: on seeds 3 and 6 the paths that began in a passive's pad left clusters of one.
     for seed in [3, 6] {
-        let mut board = with_currents(synthetic_board(seed, 40, 8, 8, 20, 20));
+        let mut board = with_currents(synthetic_board(seed, 40, 8, 8, 20, 20).seeded());
         for c in &mut board.net_currents {
             c.vias = 3;
         }

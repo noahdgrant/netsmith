@@ -2,12 +2,14 @@
 //! routed example boards, each copper layer drawn from the data and the layer fab writes are
 //! rasterised and compared, and so are the pours alone against the filler's own output.
 
+use netsmith_pcb::stage::Routed;
 use netsmith_fab::{compare_tolerant, gerber_extent, render_gerber};
 use netsmith_geom::{Contour, Gerber, Pt as FabPt};
 use netsmith_fab::{RasterImage, RasterView};
-use netsmith_pcb::{copper_of, Area, Copper, Board, kicad_pcb, kicad_pro};
+use netsmith_pcb::{copper_of, Area, Copper};
 use netsmith_router::route;
 
+use crate::seeded::Seeded;
 use crate::common;
 
 /// Pixels per millimetre: 25 µm pixels.
@@ -16,7 +18,7 @@ const SCALE: f64 = 40.0;
 /// An example as a routed board: its design file, with `pours` as the lines added inside the
 /// four-layer example's `.process: FourLayer` (the outer pours, as `kicad_drc.rs` adds them),
 /// resolved by the design stage as `common::four_layer_process_with` does.
-fn routed(example: &str, pours: &[&str]) -> Board {
+fn routed(example: &str, pours: &[&str]) -> Routed {
     let mut design = common::example_design(example);
     if !pours.is_empty() {
         assert_eq!(example, "four_layer");
@@ -29,7 +31,7 @@ fn routed(example: &str, pours: &[&str]) -> Board {
     )
     .unwrap();
     assert!(route(&mut board).is_empty(), "{example} routes");
-    board.into_board()
+    board.seeded()
 }
 
 fn fab_pt(p: netsmith_pcb::Pt) -> FabPt {
@@ -102,8 +104,8 @@ fn suffix(layer: &str) -> String {
 fn compare(example: &str, pours: &[&str]) {
     let board = routed(example, pours);
     let c = copper_of(&board).unwrap();
-    let art = netsmith_geom::Artwork::parse(&kicad_pcb(&board)).unwrap();
-    let rules = netsmith_geom::plot_rules_of(Some(&kicad_pro(&board)));
+    let art = netsmith_geom::Artwork::parse(&board.kicad_pcb()).unwrap();
+    let rules = netsmith_geom::plot_rules_of(Some(&board.designed().kicad_pro()));
     let plot = netsmith_geom::plot_layer(&art, "b", &rules).unwrap();
     let edge = netsmith_geom::edge_outline(&art).unwrap();
     let mut pours = 0;

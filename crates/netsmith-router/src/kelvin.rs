@@ -29,7 +29,8 @@
 //! or is locked, when the sensed pad has a hole or a custom shape, when a half would be narrower
 //! than the process's least track, or when another sense pin senses the same pad.
 
-use netsmith_pcb::{Board, BoardNet, Footprint, LayerId, PadRef, PadShape, Pt};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{BoardNet, Footprint, LayerId, PadRef, PadShape, Pt};
 
 /// The router's own margin round a track's end, in mm: its margin and half a cell of the grid,
 /// with room over.
@@ -54,7 +55,7 @@ impl Split {
 
 /// Cut the sensed pad of each sense pin the board has in two and make the sense pin and its half a
 /// net of their own (see the module header). [`join`] puts the board back.
-pub(crate) fn split(board: &mut Board) -> Split {
+pub(crate) fn split(board: &mut Routed) -> Split {
     let senses = netsmith_pcb::kelvin_senses(&board.parts, &board.nets);
     let mut out = Split::default();
     if senses.is_empty() {
@@ -175,7 +176,7 @@ pub(crate) fn split(board: &mut Board) -> Split {
 }
 
 /// Put back what [`split`] changed: the whole pads, the nets, and the sense copper on its net.
-pub(crate) fn join(board: &mut Board, split: Split) {
+pub(crate) fn join(board: &mut Routed, split: Split) {
     if split.is_empty() {
         return;
     }

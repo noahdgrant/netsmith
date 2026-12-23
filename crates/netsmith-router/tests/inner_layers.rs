@@ -3,17 +3,19 @@
 //! passes netsmith's own design rules check; with the same layer a plane, the wall cannot be
 //! crossed. A board with no signal layer routes on its outer layers only, as before.
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{Design, Net, Part, PinRef};
-use netsmith_pcb::{Board, BoardKeepout, LayerId, Pt, Ratsnest, Rect, kicad_pcb};
+use netsmith_pcb::{BoardKeepout, LayerId, Pt, Rect};
 use netsmith_router::{RouteOptions, route_with};
 
+use crate::seeded::Seeded;
 use crate::common;
 
 /// Two 0402 resistors 10 mm apart, joined by `S` (their other pads on GND, which the plane on
 /// the first inner layer joins, and on 3V3), and a wall of keepout between them, from x = 10.6
 /// to 11.2 mm on the sheet, that no track may cross on either outer layer, though a via may stand
 /// anywhere.
-pub(crate) fn walled(process: netsmith_core::Process) -> Board {
+pub(crate) fn walled(process: netsmith_core::Process) -> Routed {
     let part = |refdes: &str| Part {
         provides: Vec::new(),
         declared_kind: netsmith_testkit::std_kind("Resistor")
@@ -76,14 +78,14 @@ pub(crate) fn walled(process: netsmith_core::Process) -> Board {
         on_carrier_face: false,
         polygon: None,
     });
-    board.into_board()
+    board.seeded()
 }
 
 /// The errors of netsmith's own design rules check (ADR 0037), with no KiCad.
-fn own_findings(board: &Board) -> Vec<String> {
+fn own_findings(board: &Routed) -> Vec<String> {
     let report = netsmith_geom::drc_check(
-        &kicad_pcb(board),
-        Some(&netsmith_pcb::kicad_pro(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &Default::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -96,7 +98,7 @@ fn a_line_walled_off_on_the_outer_layers_crosses_on_the_inner_signal_layer() {
     assert_eq!(board.signal_layers(), vec![LayerId::Inner(2)]);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-    assert_eq!(Ratsnest::of(&board).len(), 0);
+    assert_eq!(board.ratsnest().len(), 0);
     let inner: Vec<_> = board
         .tracks
         .iter()
@@ -128,7 +130,7 @@ fn a_line_walled_off_on_the_outer_layers_crosses_on_the_inner_signal_layer() {
         hi <= 10.6 || lo >= 11.2
     }));
     // The board file has the inner track on `In2.Cu`, and netsmith's check passes it.
-    assert!(kicad_pcb(&board).contains("(layer \"In2.Cu\")"));
+    assert!(board.kicad_pcb().contains("(layer \"In2.Cu\")"));
     assert_eq!(own_findings(&board), Vec::<String>::new());
 }
 
@@ -146,7 +148,7 @@ fn with_the_same_layer_a_plane_the_wall_cannot_be_crossed() {
 }
 
 /// A current on `S` whose least widths are 0.3 mm outside and `inner` inside.
-fn with_current(board: &mut Board, inner: Option<f64>) {
+fn with_current(board: &mut Routed, inner: Option<f64>) {
     board.net_widths.push(("S".into(), 0.3));
     board.net_currents.push(netsmith_core::NetCurrent {
         net: "S".into(),
@@ -201,8 +203,8 @@ fn a_net_with_a_known_current_crosses_inside_at_the_width_its_current_needs_ther
         ..Default::default()
     };
     let report = netsmith_geom::drc_check(
-        &kicad_pcb(&board),
-        Some(&netsmith_pcb::kicad_pro(&board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &extras,
     )
     .unwrap_or_else(|e| panic!("{e}"));

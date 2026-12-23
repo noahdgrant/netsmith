@@ -19,6 +19,7 @@
 //! line that carries the current of a branch whose pin states it (issue #1113) gets the count of
 //! that current instead ([`netsmith_core::BranchCurrent::vias`]).
 
+use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{Board, Pt, Rect, Via};
 
 /// Space kept beyond the rules, for rounding.
@@ -141,7 +142,7 @@ fn cluster(board: &Board, index: usize) -> Vec<usize> {
 /// Add vias beside each via of a net whose current one via does not carry. `via_needs` says, by
 /// the index of a via in the board's, how many a via of a line the router drew needs (the line's
 /// count: its branch's or its net's); a via it does not name needs its net's.
-pub fn parallel_vias(board: &mut Board, via_needs: &[Option<usize>]) {
+pub fn parallel_vias(board: &mut Routed, via_needs: &[Option<usize>]) {
     let r = board.rules.clone();
     // Near enough that the copper overlaps, as far as the holes' space allows.
     let step = (r.via_hole_to_hole + r.via_drill + MARGIN).max(0.0);

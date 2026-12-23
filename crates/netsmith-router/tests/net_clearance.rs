@@ -4,19 +4,20 @@
 //!
 //! The board is a seeded one of `synthetic.rs`, with a clearance given to some of its nets.
 
+use crate::seeded::Seeded;
 use crate::common;
 
+use netsmith_pcb::stage::Routed;
 use netsmith_geom::{DrcRules, drc_check};
-use netsmith_pcb::Board;
 use netsmith_router::{RouteOptions, route_with};
 
 use common::synthetic_board;
 
 /// The errors netsmith's check finds on `board`, as `fab` runs it.
-fn errors(board: &Board) -> Vec<String> {
+fn errors(board: &Routed) -> Vec<String> {
     let report = drc_check(
-        &netsmith_pcb::kicad_pcb(board),
-        Some(&netsmith_pcb::kicad_pro(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &Default::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -25,7 +26,7 @@ fn errors(board: &Board) -> Vec<String> {
 
 /// The least distance between copper of `net`'s tracks and the tracks of other nets on the
 /// same layer, in mm.
-fn least_gap(board: &Board, net: &str) -> f64 {
+fn least_gap(board: &Routed, net: &str) -> f64 {
     let mut least = f64::INFINITY;
     for a in board.tracks.iter().filter(|t| t.net == net) {
         for b in board
@@ -57,7 +58,7 @@ fn nets_kept_further_route_completely_keep_their_clearance_and_pass_the_check() 
     let (mut board, kept) = [3, 1, 2, 4, 5, 6]
         .into_iter()
         .find_map(|seed| {
-            let board = synthetic_board(seed, 40, 8, 8, 20, 20);
+            let board = synthetic_board(seed, 40, 8, 8, 20, 20).seeded();
             let mut blind = board.clone();
             route_with(&mut blind, RouteOptions::default());
             let off_package = |n: &&netsmith_pcb::BoardNet| {
@@ -82,7 +83,7 @@ fn nets_kept_further_route_completely_keep_their_clearance_and_pass_the_check() 
         board.net_clearances.push((net.clone(), 0.4));
     }
     assert!(board.rules.clearance < 0.4);
-    let pro = netsmith_pcb::kicad_pro(&board);
+    let pro = board.designed().kicad_pro();
     assert!(pro.contains(r#""name": "Clearance_0.4mm""#), "{pro}");
     let rules = DrcRules::from_project(&pro).unwrap();
     assert_eq!(rules.net_clearance(Some(&kept[0])), 0.4);
