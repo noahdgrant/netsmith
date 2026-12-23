@@ -1,6 +1,6 @@
 # The physical side: what is needed, and where it belongs
 
-Status: a proposal for the owner, written 2026-12-22. It comes before the questions of `physical-model-audit.md` section 6. That audit asked where each existing piece should go. This document asks first whether each piece is needed at all. Its verdicts are recommendations, and the decisions in section 7 are the owner's.
+Status: written 2026-12-22. The owner decided section 7 the same day; the answers are in section 7.1, and where they differ from the text above, they win. The other verdicts remain recommendations. It comes before the questions of `physical-model-audit.md` section 6. That audit asked where each existing piece should go; this document asks first whether each piece is needed at all.
 
 ## 1. The goal and the test
 
@@ -21,7 +21,7 @@ The owner confirmed nine bets:
 | I | **Agent tooling.** Skills, MCP, and machine-readable answers with causes |
 | K | Import from KiCad and export to it |
 
-**The test.** A piece stays if it serves a bet. A piece that only re-does what KiCad does well needs a reason.
+**The test.** A piece stays if it serves a bet. netsmith must work fully without KiCad (decision 1), so doing what KiCad also does is no reason to cut a piece that working without KiCad needs.
 
 **The principle for files.** A person states only what the tool cannot know: the circuit, the product's mechanical facts, and the decisions that override the tool. Everything else is output or cache.
 
@@ -243,6 +243,24 @@ The rule this table follows:
    *Recommended as listed.*
 
 After these, the audit's 19 questions shrink. Questions 1–4 (exact places, frames, waivers, net routing) are already answered and fit this proposal. Questions 9, 12, 15, 17 and 18 are answered by sections 3–6. Questions 5–8, 10, 11, 13, 14, 16 and 19 remain, and most of them become spec questions.
+
+### 7.1 Decided by the owner, 2026-12-22
+
+1. **Hand routing stays.** netsmith must work fully without KiCad: it is an independent tool, not a front end to one. Hand routing in the editor (walkaround, shove, via drags) and the hand-copper commands are kept, and they are reworked onto the shared connectivity model with the rest of the router. Doing what KiCad also does is a reason to keep a piece when the piece is needed to work without KiCad. The test of section 1 is amended to say so.
+2. **The Altium and Eagle footprint readers are frozen.** They will be needed later, but not for a while. The code stays, compiles and keeps its tests; it gets no new work until it is needed, and then it is reworked onto the new import design.
+3. **The router's work budget comes first**, before any other rework. A wall clock remains only as a hang guard.
+4. **A module's layout (F) is specified now and built later**, after regeneration (D) works. Its shape decides how the layout file keys parts.
+5. **3D is kept and reworked with the model. The panel is frozen** until an order needs it.
+6. **The commands merge to about 30** after the board model's rework, with `moved.rs` entries and a migration note.
+7. **The order of work is as listed:**
+   1. the work budget;
+   2. connectivity on today's model;
+   3. the staged board types;
+   4. the physical spec;
+   5. the cuts and merges;
+   6. the commands.
+
+So section 5's cut list loses three rows: hand routing (`walk`, `shove`, `round`), the hand-copper helpers (`fanout`, `via_sites`, `via_check`, `move_via`), and the Altium and Eagle import, which is frozen instead. The panel is frozen, not reworked.
 
 ## 8. Source notes
 
