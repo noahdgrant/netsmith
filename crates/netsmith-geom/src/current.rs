@@ -14,9 +14,9 @@
 //! on what enters it at each of its places, and that is what the copper beyond each place draws,
 //! however the copper beyond is drawn. A block of one conductor carries all that the places past
 //! it draw, whatever its resistance. A loop is solved by its node voltages, directly (Gaussian
-//! elimination, one solve for each place it feeds), each conductor's conductance its width times
-//! its copper's thickness over its length: the resistivity is one number for all the copper and
-//! drops out.
+//! elimination, one solve for each place it feeds) up to [`MAX_DENSE_PLACES`] places, and by
+//! conjugate gradients past that, each conductor's conductance as the caller gives it (the
+//! inverse of [`crate::Conductor::ohms`]). The work is counted ([`Currents::work`]).
 //!
 //! **What is not measured, and said.**
 //! - A conductor of a loop that holds two places of supply ([`Unknown::BetweenSupplies`]): how
@@ -25,19 +25,22 @@
 //!   resistance (an area's resistance is not modelled), so the share of the loop's current that
 //!   passes through the conductor is not known. What is known is that it carries no more than all
 //!   that the loop feeds: the flow of a resistive network runs from its supplies to its draws and
-//!   never round a loop, so no conductor carries more than what enters.
-//! - A conductor whose two ends are one place ([`Unknown::Shorted`]: a pad, or a fill, covers it).
+//!   never round a loop, so no conductor carries more than what enters. A loop passes through a
+//!   fill only where two of its conductors end at a fill's place on two joints ([`Network`]'s
+//!   header): two tracks that end at one via in a fill share the via's joint, and the fill parts
+//!   nothing of their current.
+//! - A conductor whose two ends are one place ([`Unknown::Shorted`]: a pad, a via, or a fill,
+//!   covers it).
 //! - A piece of the net with no place of supply ([`Unknown::NoSupply`]).
 //! - Copper that leads to no pad, away from the supply ([`Unknown::LeadsNowhere`]): unfinished
 //!   copper, which carries nothing yet and is held as it will be when it is joined.
-//! - A loop of more than [`MAX_LOOP_PLACES`] places ([`Unknown::TooLarge`]), which keeps the work
-//!   bounded.
 
-use crate::connectivity::{Conductor, Network};
+use crate::connectivity::Network;
 
-/// The most places a loop may have to be solved; a larger one is not measured. A dense solve of
-/// this many places is some tens of millions of operations.
-pub const MAX_LOOP_PLACES: usize = 400;
+/// The most places of a loop solved directly (Gaussian elimination, some tens of millions of
+/// operations at most); a larger loop is solved by conjugate gradients, each solve at most
+/// `20 n + 100` iterations for `n` places.
+pub const MAX_DENSE_PLACES: usize = 400;
 
 /// A pin that draws a current from its net: the places of its pads (joined inside the part) and
 /// the most it takes, in amperes.
@@ -54,10 +57,9 @@ pub enum Unknown {
     BetweenSupplies,
     /// Its piece of the net has no place of supply: what feeds the draws is not known.
     NoSupply,
-    /// Both its ends are one place: the fills listed (their nodes) or a pad join them.
+    /// Both its ends are one place: the fills listed (their nodes) join them, or with none, a
+    /// pad's or a via's copper.
     Shorted { fills: Vec<usize> },
-    /// It lies in a loop of this many places, more than [`MAX_LOOP_PLACES`].
-    TooLarge(usize),
     /// Past it, away from the supply, is no pad: the copper is unfinished, and what it will
     /// carry is not known.
     LeadsNowhere,
@@ -83,6 +85,12 @@ pub enum Flow {
 pub struct Currents {
     pub flows: Vec<Flow>,
     pub draws: Vec<f64>,
+    /// The vertex of each place: the places of the pads of one pin (a draw's, a supply's) are
+    /// one vertex, and so the conductors' `from` and `to` are read through it.
+    pub vertex_of: Vec<usize>,
+    /// The work of the solves, a count: the places of the loops solved directly and the
+    /// iterations of those solved by conjugate gradients.
+    pub work: usize,
 }
 
 /// The least share of a draw's current counted as flowing in a conductor.
@@ -139,14 +147,15 @@ impl Sets {
 impl Network {
     /// The current in each conductor when the `draws` take their currents and the `supplies`
     /// (each the places of the pads of one pin whose current is not known) give it, the
-    /// conductance of each conductor by `conductance` (any unit: only the ratios count), as the
-    /// module's header says.
+    /// conductance of each conductor by its index in `conductance` (any unit: only the ratios
+    /// count), as the module's header says.
     pub fn currents(
         &self,
         draws: &[Draw],
         supplies: &[Vec<usize>],
-        conductance: impl Fn(&Conductor) -> f64,
+        conductance: &[f64],
     ) -> Currents {
+        let mut work = 0;
         // The places, with the pads of each pin joined.
         let mut sets = Sets((0..self.places).collect());
         for group in draws
@@ -192,8 +201,10 @@ impl Network {
             .collect();
         for (e, &(u, v)) in ends.iter().enumerate() {
             if u == v {
+                // A fill shorts it only where its two ends are on two joints.
+                let [a, b] = self.conductors[e].joints;
                 flows[e] = Some(Flow::Unknown(Unknown::Shorted {
-                    fills: fills[u].clone(),
+                    fills: if a == b { Vec::new() } else { fills[u].clone() },
                 }));
             } else {
                 adj[u].push((v, e));
@@ -286,7 +297,28 @@ impl Network {
                 flows[e] = Some(Flow::Measured(c));
                 continue;
             }
-            let through: Vec<usize> = places.iter().flat_map(|&v| fills[v].clone()).collect();
+            // The fills the loop passes through: at a fill's place, its ends on two joints.
+            let through: Vec<usize> = places
+                .iter()
+                .filter(|&&v| {
+                    if fills[v].is_empty() {
+                        return false;
+                    }
+                    let mut joints: Vec<usize> = block
+                        .iter()
+                        .flat_map(|&e| {
+                            let c = &self.conductors[e];
+                            [(ends[e].0, c.joints[0]), (ends[e].1, c.joints[1])]
+                        })
+                        .filter(|&(p, _)| p == v)
+                        .map(|(_, j)| j)
+                        .collect();
+                    joints.sort_unstable();
+                    joints.dedup();
+                    joints.len() > 1
+                })
+                .flat_map(|&v| fills[v].clone())
+                .collect();
             if !through.is_empty() {
                 let mut fed_draws: Vec<usize> = (0..places.len())
                     .filter(|&k| k != t)
@@ -301,33 +333,33 @@ impl Network {
                 }
                 continue;
             }
-            if places.len() > MAX_LOOP_PLACES {
-                for &e in block {
-                    flows[e] = Some(Flow::Unknown(Unknown::TooLarge(places.len())));
-                }
-                continue;
-            }
             // Node voltages with the supply's place at none: one solve for each place that feeds
             // draws, a unit current drawn there.
             let n = places.len();
-            let mut g = vec![vec![0.0; n]; n];
             let conduct: Vec<f64> = block
                 .iter()
-                .map(|&e| conductance(&self.conductors[e]).clamp(1e-12, 1e12))
+                .map(|&e| conductance[e].clamp(1e-12, 1e12))
                 .collect();
+            let keep: Vec<usize> = (0..n).filter(|&k| k != t).collect();
+            let row = |k: usize| keep.binary_search(&k).ok();
+            // The reduced Laplacian, by its rows' entries that are not zero.
+            let mut rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); keep.len()];
+            let mut add = |r: Option<usize>, c: Option<usize>, y: f64| {
+                if let (Some(r), Some(c)) = (r, c) {
+                    match rows[r].iter_mut().find(|(j, _)| *j == c) {
+                        Some((_, v)) => *v += y,
+                        None => rows[r].push((c, y)),
+                    }
+                }
+            };
             for (&e, &y) in block.iter().zip(&conduct) {
-                let (a, b) = (index(ends[e].0), index(ends[e].1));
-                g[a][a] += y;
-                g[b][b] += y;
-                g[a][b] -= y;
-                g[b][a] -= y;
+                let (a, b) = (row(index(ends[e].0)), row(index(ends[e].1)));
+                add(a, a, y);
+                add(b, b, y);
+                add(a, b, -y);
+                add(b, a, -y);
             }
             let drawn_at: Vec<usize> = (0..n).filter(|&k| k != t && !feeds[k].is_empty()).collect();
-            let keep: Vec<usize> = (0..n).filter(|&k| k != t).collect();
-            let a: Vec<Vec<f64>> = keep
-                .iter()
-                .map(|&r| keep.iter().map(|&c| g[r][c]).collect())
-                .collect();
             let rhs: Vec<Vec<f64>> = keep
                 .iter()
                 .map(|&r| {
@@ -337,7 +369,20 @@ impl Network {
                         .collect()
                 })
                 .collect();
-            let volts = solve(a, rhs);
+            let volts = if keep.len() <= MAX_DENSE_PLACES {
+                work += keep.len();
+                let mut a = vec![vec![0.0; keep.len()]; keep.len()];
+                for (r, entries) in rows.iter().enumerate() {
+                    for &(c, v) in entries {
+                        a[r][c] = v;
+                    }
+                }
+                solve(a, rhs)
+            } else {
+                let (x, iterations) = solve_iterative(&rows, &rhs);
+                work += iterations;
+                x
+            };
             let at = |k: usize, j: usize| -> f64 {
                 if k == t {
                     0.0
@@ -363,6 +408,8 @@ impl Network {
                 .map(|f| f.unwrap_or(Flow::Unknown(Unknown::NoSupply)))
                 .collect(),
             draws: draws.iter().map(|d| d.current).collect(),
+            vertex_of: vertex,
+            work,
         }
     }
 }
@@ -469,18 +516,96 @@ fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
     x
 }
 
+/// `a x = b` for each column of `b` by conjugate gradients, Jacobi preconditioned, each column
+/// to a residual of `1e-12` of its own or at most `20 n + 100` iterations (the best found then
+/// stands); and the iterations taken. `a` is a reduced Laplacian of a joined block, symmetric
+/// and positive definite, given by its rows' entries that are not zero.
+fn solve_iterative(rows: &[Vec<(usize, f64)>], b: &[Vec<f64>]) -> (Vec<Vec<f64>>, usize) {
+    let n = rows.len();
+    let diagonal: Vec<f64> = (0..n)
+        .map(|k| {
+            rows[k]
+                .iter()
+                .find(|(j, _)| *j == k)
+                .map_or(0.0, |&(_, v)| v)
+        })
+        .collect();
+    let m = b.first().map_or(0, Vec::len);
+    let mut x = vec![vec![0.0; m]; n];
+    let mut iterations = 0;
+    let dot = |p: &[f64], q: &[f64]| p.iter().zip(q).map(|(u, v)| u * v).sum::<f64>();
+    let pre = |r: &[f64]| -> Vec<f64> {
+        (0..n)
+            .map(|k| {
+                if diagonal[k] > 0.0 {
+                    r[k] / diagonal[k]
+                } else {
+                    0.0
+                }
+            })
+            .collect()
+    };
+    for col in 0..m {
+        let mut r: Vec<f64> = (0..n).map(|k| b[k][col]).collect();
+        let tolerance = 1e-12 * dot(&r, &r).sqrt().max(f64::MIN_POSITIVE);
+        let mut z = pre(&r);
+        let mut p = z.clone();
+        let mut rz = dot(&r, &z);
+        let mut sol = vec![0.0; n];
+        let most = 20 * n + 100;
+        let mut k = 0;
+        while dot(&r, &r).sqrt() > tolerance && k < most {
+            k += 1;
+            let q: Vec<f64> = rows
+                .iter()
+                .map(|row| row.iter().map(|&(j, v)| v * p[j]).sum())
+                .collect();
+            let pq = dot(&p, &q);
+            if pq <= 0.0 {
+                break;
+            }
+            let alpha = rz / pq;
+            for i in 0..n {
+                sol[i] += alpha * p[i];
+                r[i] -= alpha * q[i];
+            }
+            z = pre(&r);
+            let next = dot(&r, &z);
+            let beta = next / rz;
+            rz = next;
+            for i in 0..n {
+                p[i] = z[i] + beta * p[i];
+            }
+        }
+        iterations += k;
+        for (i, v) in sol.into_iter().enumerate() {
+            x[i][col] = v;
+        }
+    }
+    (x, iterations)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    use crate::connectivity::{Conductor, ConductorKind};
+    use crate::geom::Pt;
+
+    /// A track of `width` and length 1 from `from` to `to`, each end on a joint of its own, as a
+    /// track's ends are that run into a fill.
     fn conductor(from: usize, to: usize, width: f64) -> Conductor {
         Conductor {
             node: 0,
             from,
             to,
-            length: 1.0,
-            width,
-            layer: 0,
+            joints: [1000 + 2 * from, 1001 + 2 * to],
+            kind: ConductorKind::Track {
+                length: 1.0,
+                width,
+                layer: 0,
+                ends: [Pt::default(); 2],
+            },
         }
     }
 
@@ -489,13 +614,22 @@ mod tests {
             places,
             conductors,
             place_of: Vec::new(),
+            via_places: Vec::new(),
             unmeasured: Vec::new(),
             fill_places: fills,
+            joint_of: Vec::new(),
         }
     }
 
-    fn width(c: &Conductor) -> f64 {
-        c.width / c.length
+    /// Each conductor's width over its length: its conductance in copper of one thickness.
+    fn width(net: &Network) -> Vec<f64> {
+        net.conductors
+            .iter()
+            .map(|c| match c.kind {
+                ConductorKind::Track { length, width, .. } => width / length,
+                ConductorKind::Barrel { .. } => 1.0,
+            })
+            .collect()
     }
 
     #[test]
@@ -516,7 +650,7 @@ mod tests {
             places: vec![1],
             current: 1.0,
         }];
-        let c = net.currents(&draws, &[vec![2]], width);
+        let c = net.currents(&draws, &[vec![2]], &width(&net));
         assert!((c.worst(0).unwrap() - 0.25).abs() < 1e-12, "{c:?}");
         assert!((c.worst(1).unwrap() - 0.75).abs() < 1e-12, "{c:?}");
         assert!((c.worst(2).unwrap() - 1.0).abs() < 1e-12, "{c:?}");
@@ -550,7 +684,7 @@ mod tests {
                 current: 0.5,
             },
         ];
-        let c = net.currents(&draws, &[vec![0]], width);
+        let c = net.currents(&draws, &[vec![0]], &width(&net));
         for k in 0..4 {
             assert!((c.worst(k).unwrap() - 1.25).abs() < 1e-12, "{k}: {c:?}");
         }
@@ -575,7 +709,7 @@ mod tests {
             places: vec![3],
             current: 0.001,
         }];
-        let c = net.currents(&draws, &[vec![0], vec![2]], width);
+        let c = net.currents(&draws, &[vec![0], vec![2]], &width(&net));
         assert_eq!(c.flows[0], Flow::Unknown(Unknown::BetweenSupplies));
         assert_eq!(c.flows[1], Flow::Unknown(Unknown::BetweenSupplies));
         assert_eq!(c.worst(2), Some(0.001));
@@ -590,10 +724,10 @@ mod tests {
             ],
             Vec::new(),
         );
-        let c = net.currents(&draws, &[vec![0], vec![2]], width);
+        let c = net.currents(&draws, &[vec![0], vec![2]], &width(&net));
         assert_eq!(c.flows[3], Flow::Unknown(Unknown::LeadsNowhere));
         // With no supply nothing is known.
-        let c = net.currents(&draws, &[], width);
+        let c = net.currents(&draws, &[], &width(&net));
         assert!(
             c.flows
                 .iter()
@@ -618,7 +752,7 @@ mod tests {
             places: vec![2],
             current: 0.3,
         }];
-        let c = net.currents(&draws, &[vec![0]], width);
+        let c = net.currents(&draws, &[vec![0]], &width(&net));
         for k in 0..3 {
             assert_eq!(
                 c.flows[k],
@@ -635,7 +769,7 @@ mod tests {
             vec![conductor(0, 1, 1.0), conductor(1, 2, 0.1)],
             vec![(7, 1)],
         );
-        let c = net.currents(&draws, &[vec![0]], width);
+        let c = net.currents(&draws, &[vec![0]], &width(&net));
         assert_eq!(c.flows[1], Flow::Measured(vec![1.0]));
         // A track both of whose ends the fill holds is shorted by it.
         let net = network(
@@ -647,10 +781,64 @@ mod tests {
             ],
             vec![(7, 1)],
         );
-        let c = net.currents(&draws, &[vec![0]], width);
+        let c = net.currents(&draws, &[vec![0]], &width(&net));
         assert_eq!(
             c.flows[1],
             Flow::Unknown(Unknown::Shorted { fills: vec![7] })
         );
+    }
+
+    #[test]
+    fn two_tracks_that_end_at_one_via_in_a_fill_are_a_loop_the_fill_does_not_part() {
+        // The loop 0-1-2 of the test above, its two tracks at place 1 (a fill, node 7) both
+        // ending at one via in it, one joint: the fill is no part of the loop, which is solved
+        // by the copper (#1794 took it as a loop through the fill).
+        let mut net = network(
+            3,
+            vec![
+                conductor(0, 1, 1.0),
+                conductor(1, 2, 1.0),
+                conductor(0, 2, 2.0),
+            ],
+            vec![(7, 1)],
+        );
+        net.conductors[0].joints[1] = 50;
+        net.conductors[1].joints[0] = 50;
+        let draws = [Draw {
+            places: vec![2],
+            current: 0.3,
+        }];
+        let c = net.currents(&draws, &[vec![0]], &width(&net));
+        // The way through the via (two conductances of 1 in series, 0.5) against 2: a fifth.
+        assert!((c.worst(0).unwrap() - 0.3 / 5.0).abs() < 1e-12, "{c:?}");
+        assert!(
+            (c.worst(2).unwrap() - 0.3 * 4.0 / 5.0).abs() < 1e-12,
+            "{c:?}"
+        );
+    }
+
+    #[test]
+    fn a_loop_past_the_direct_solve_is_solved_by_conjugate_gradients_to_the_same_shares() {
+        // A ring of 600 equal conductors, fed at place 0 and drawn at place 200: a third of the
+        // ring one way, two thirds the other, so 2/3 and 1/3 of the current.
+        let n = 600;
+        let net = network(
+            n,
+            (0..n).map(|k| conductor(k, (k + 1) % n, 1.0)).collect(),
+            Vec::new(),
+        );
+        let draws = [Draw {
+            places: vec![200],
+            current: 1.0,
+        }];
+        let c = net.currents(&draws, &[vec![0]], &width(&net));
+        assert!(
+            (c.worst(0).unwrap() - 2.0 / 3.0).abs() < 1e-9,
+            "{:?}",
+            c.worst(0)
+        );
+        assert!((c.worst(n - 1).unwrap() - 1.0 / 3.0).abs() < 1e-9);
+        // The work is counted: the iterations of the solve, more than none and within its cap.
+        assert!(c.work > 0 && c.work <= 20 * n + 100, "{}", c.work);
     }
 }

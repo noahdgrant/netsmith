@@ -25,8 +25,9 @@
 //!
 //! The rules read the net's currents on its network first (issue #1767,
 //! [`crate::current`]): the pins above are its draws, its other pads its supplies, and each
-//! track is held to what flows in it, a loop's share by the copper's resistance, each via group
-//! to what changes layer through it ([`track_held`], [`vias_held`]). The pieces rule above
+//! track is held to what flows in it, a loop's share by the copper's resistance (the barrels of
+//! its vias among it), each via group to what flows through its barrels ([`track_held`],
+//! [`vias_held`]). The pieces rule above
 //! ([`current_through`]) stands in where the network does not measure the copper, and the
 //! finding says why.
 
@@ -199,10 +200,8 @@ pub(crate) struct NetFlows {
     currents: crate::current::Currents,
     /// The pin of each draw, by its path in the design.
     paths: Vec<String>,
-    /// The conductor of each track node.
-    conductor_of: std::collections::HashMap<usize, usize>,
-    /// The place of each pad, via, teardrop and fill node.
-    place_of: std::collections::HashMap<usize, usize>,
+    /// The conductors of each track and via node: a track's pieces, a via's barrels.
+    conductor_of: std::collections::HashMap<usize, Vec<usize>>,
 }
 
 /// The net's copper as a network, its currents solved with each pin whose current is known as a
@@ -256,30 +255,35 @@ pub(crate) fn net_flows(m: &Model<'_>, net: &str) -> Option<NetFlows> {
         .filter_map(|(d, b)| d.map(|d| (b.path.clone(), d)))
         .unzip();
     let supplies: Vec<Vec<usize>> = supplies.into_values().collect();
-    let sizing = m.extras.sizing.as_ref();
-    let thickness = |layer: usize| -> f64 {
-        let inner = m.layers.get(layer).is_some_and(|l| l.starts_with("In"));
-        match sizing {
-            Some(s) if inner => s.inner_copper.unwrap_or(s.copper),
-            Some(s) => s.copper,
-            None => 1.0,
-        }
+    // The copper the conductors are measured in: the sizing's, else one ounce and the via
+    // sizing's usual plating (only the ratios count).
+    let copper = match m.extras.sizing.as_ref() {
+        Some(s) => crate::connectivity::CopperThickness {
+            outer: s.copper,
+            inner: s.inner_copper.unwrap_or(s.copper),
+            plating: s.via_plating,
+        },
+        None => crate::connectivity::CopperThickness {
+            outer: 0.035,
+            inner: 0.035,
+            plating: 0.018,
+        },
     };
-    let currents = network.currents(&draws, &supplies, |c| {
-        c.width * thickness(c.layer) / c.length.max(1e-6)
-    });
-    let conductor_of = network
-        .conductors
-        .iter()
-        .enumerate()
-        .map(|(k, c)| (c.node, k))
+    let conductance: Vec<f64> = network
+        .resistances(m.art, &copper)
+        .into_iter()
+        .map(|r| if r > 0.0 { 1.0 / r } else { f64::INFINITY })
         .collect();
+    let currents = network.currents(&draws, &supplies, &conductance);
+    let mut conductor_of: std::collections::HashMap<usize, Vec<usize>> = Default::default();
+    for (k, c) in network.conductors.iter().enumerate() {
+        conductor_of.entry(c.node).or_default().push(k);
+    }
     Some(NetFlows {
         network,
         currents,
         paths,
         conductor_of,
-        place_of,
     })
 }
 
@@ -316,10 +320,6 @@ fn unknown_words(m: &Model<'_>, u: &crate::current::Unknown) -> String {
         ),
         Unknown::Shorted { .. } => "not measured: both its ends are joined to one place".to_string(),
         Unknown::LeadsNowhere => "not measured: it leads to no pad".to_string(),
-        Unknown::TooLarge(n) => format!(
-            "not measured: it lies in a loop of {n} places, more than the {} the net's current model solves",
-            crate::current::MAX_LOOP_PLACES
-        ),
     }
 }
 
@@ -361,19 +361,31 @@ fn own(
     }
 }
 
-/// What the track `item` of `net` is held to (issue #1767): the current the network finds in it,
-/// else today's rule, saying why.
+/// What the track `item` of `net` is held to (issue #1767): the most the network finds in any
+/// piece of it (a track that a branch leaves part way is pieces), else today's rule, saying why.
 pub(crate) fn track_held(m: &Model<'_>, flows: Option<&NetFlows>, net: &str, item: usize) -> Held {
     let Some(flows) = flows else {
         return fallback_quiet(m, net, &[item]);
     };
-    let Some(&k) = flows.conductor_of.get(&item) else {
+    let Some(pieces) = flows.conductor_of.get(&item) else {
         return fallback_quiet(m, net, &[item]);
     };
     use crate::current::Flow;
+    // A piece the network does not measure leaves the track to today's rule.
+    if let Some(u) = pieces.iter().find_map(|&k| match &flows.currents.flows[k] {
+        Flow::Unknown(u) => Some(u),
+        _ => None,
+    }) {
+        return fallback(m, net, &[item], unknown_words(m, u));
+    }
+    let worst = |k: usize| flows.currents.worst(k).unwrap_or(0.0);
+    let k = pieces
+        .iter()
+        .copied()
+        .max_by(|&x, &y| worst(x).total_cmp(&worst(y)))
+        .expect("a track has a piece");
     match &flows.currents.flows[k] {
         Flow::Measured(c) => {
-            let current = flows.currents.worst(k).unwrap_or(0.0);
             let draws = flows.currents.draws_through(k);
             let feeds = c
                 .iter()
@@ -382,13 +394,12 @@ pub(crate) fn track_held(m: &Model<'_>, flows: Option<&NetFlows>, net: &str, ite
                 m,
                 net,
                 flows,
-                current,
+                worst(k),
                 draws,
                 if feeds { How::Feeds } else { How::Share },
             )
         }
         Flow::NotMeasured { fills, draws } => {
-            let current = flows.currents.worst(k).unwrap_or(0.0);
             let words = format!(
                 "not measured: zone: its loop meets {}, whose resistance is not modelled",
                 fill_words(m, fills)
@@ -397,7 +408,7 @@ pub(crate) fn track_held(m: &Model<'_>, flows: Option<&NetFlows>, net: &str, ite
                 m,
                 net,
                 flows,
-                current,
+                worst(k),
                 draws.clone(),
                 How::NotMeasured(words),
             )
@@ -419,9 +430,9 @@ fn fallback_quiet(m: &Model<'_>, net: &str, removed: &[usize]) -> Held {
 }
 
 /// What the cluster of vias `items` (model items, side by side) of `net` is held to (issue
-/// #1767): what flows through their barrels from one layer to another, by the currents of the
-/// tracks that meet them, else today's rule, saying why. A via in a pad or a fill, where the
-/// current changes layer through more than the via, is not measured.
+/// #1767): what flows through their barrels, each barrel a conductor of the network, the worst
+/// cut between two layers counting, else today's rule, saying why. A via whose barrel a pad
+/// shorts (it stands in a pad on two layers) is not measured.
 pub(crate) fn vias_held(
     m: &Model<'_>,
     flows: Option<&NetFlows>,
@@ -431,126 +442,101 @@ pub(crate) fn vias_held(
     let Some(flows) = flows else {
         return fallback_quiet(m, net, items);
     };
-    let conn = m.connectivity();
-    let mut places: Vec<usize> = items
+    use crate::connectivity::ConductorKind;
+    use crate::current::{Flow, Unknown};
+    let barrels: Vec<usize> = items
         .iter()
-        .filter_map(|i| flows.place_of.get(i).copied())
+        .flat_map(|i| flows.conductor_of.get(i).into_iter().flatten().copied())
         .collect();
-    places.sort_unstable();
-    places.dedup();
-    if places.is_empty() || !items.iter().all(|i| flows.place_of.contains_key(i)) {
+    if barrels.is_empty() {
         return fallback_quiet(m, net, items);
     }
-    use crate::connectivity::NodeKind;
-    use crate::current::Flow;
+    let flow = |k: usize| &flows.currents.flows[k];
+    // A barrel past which no copper of the net leads carries nothing; when every barrel is so,
+    // the via is met on fewer than two layers.
+    let carrying: Vec<usize> = barrels
+        .iter()
+        .copied()
+        .filter(|&k| !matches!(flow(k), Flow::Unknown(Unknown::LeadsNowhere)))
+        .collect();
+    if carrying.is_empty() {
+        return fallback(
+            m,
+            net,
+            items,
+            "not measured: copper of its net meets it on fewer than two layers".to_string(),
+        );
+    }
+    for &k in &carrying {
+        match flow(k) {
+            Flow::Unknown(Unknown::Shorted { fills }) if fills.is_empty() => {
+                return fallback(
+                    m,
+                    net,
+                    items,
+                    "not measured: it stands in a pad, which also carries current between layers"
+                        .to_string(),
+                );
+            }
+            Flow::Unknown(u) => return fallback(m, net, items, unknown_words(m, u)),
+            Flow::NotMeasured { fills, .. } => {
+                let worst = carrying
+                    .iter()
+                    .map(|&k| flows.currents.worst(k).unwrap_or(0.0))
+                    .fold(0.0, f64::max);
+                let mut draws: Vec<usize> = carrying
+                    .iter()
+                    .flat_map(|&k| flows.currents.draws_through(k))
+                    .collect();
+                draws.sort_unstable();
+                draws.dedup();
+                let words = format!(
+                    "not measured: zone: its loop meets {}, whose resistance is not modelled",
+                    fill_words(m, fills)
+                );
+                return own(m, net, flows, worst, draws, How::NotMeasured(words));
+            }
+            Flow::Measured(_) => {}
+        }
+    }
+    // Each cut between two copper layers carries what the group's barrels across it carry, a
+    // draw's shares added with their signs (from the upper layer down); the worst cut counts.
     let ndraws = flows.currents.draws.len();
-    let mut total = 0.0;
+    let span = |k: usize| match flows.network.conductors[k].kind {
+        ConductorKind::Barrel { top, bottom, .. } => (top, bottom),
+        ConductorKind::Track { layer, .. } => (layer, layer),
+    };
+    let mut cuts: Vec<usize> = carrying.iter().map(|&k| span(k).0).collect();
+    cuts.sort_unstable();
+    cuts.dedup();
+    let mut worst = 0.0f64;
     let mut through: Vec<usize> = Vec::new();
     let mut feeds = true;
-    for &p in &places {
-        // What else is at the place: a fill or a pad passes current between layers too.
-        let at: Vec<usize> = (flows.place_of.iter())
-            .filter(|&(_, &q)| q == p)
-            .map(|(&node, _)| node)
-            .collect();
-        let fills: Vec<usize> = (at.iter().copied())
-            .filter(|&n| matches!(conn.nodes()[n].kind, NodeKind::Fill { .. }))
-            .collect();
-        if !fills.is_empty() {
-            return fallback(
-                m,
-                net,
-                items,
-                format!(
-                    "not measured: zone: {} joins it, and a fill's resistance is not modelled",
-                    fill_words(m, &fills)
-                ),
-            );
+    for &cut in &cuts {
+        let mut per = vec![0.0; ndraws];
+        for &k in &carrying {
+            let (top, bottom) = span(k);
+            if top <= cut
+                && cut < bottom
+                && let Flow::Measured(s) = flow(k)
+            {
+                for (d, x) in s.iter().enumerate() {
+                    per[d] += x;
+                }
+            }
         }
-        if at
+        let current: f64 = per
             .iter()
-            .any(|&n| matches!(conn.nodes()[n].kind, NodeKind::Pad(_)))
-        {
-            return fallback(
-                m,
-                net,
-                items,
-                "not measured: it stands in a pad, which also carries current between layers"
-                    .to_string(),
-            );
-        }
-        let mut layers: Vec<usize> = (at.iter())
-            .filter(|&&n| matches!(conn.nodes()[n].kind, NodeKind::Via(_)))
-            .flat_map(|&n| conn.nodes()[n].layers.iter().copied())
-            .collect();
-        layers.sort_unstable();
-        layers.dedup();
-        // The tracks that meet the place, each with its current into it, per draw.
-        let mut meeting: Vec<(usize, Vec<f64>)> = Vec::new();
-        for (k, c) in flows.network.conductors.iter().enumerate() {
-            if c.from != p && c.to != p {
-                continue;
-            }
-            match &flows.currents.flows[k] {
-                Flow::Measured(s) if c.from != c.to => {
-                    let sign = if c.to == p { 1.0 } else { -1.0 };
-                    meeting.push((c.layer, s.iter().map(|x| sign * x).collect()));
-                }
-                Flow::Measured(_) => {}
-                Flow::NotMeasured { fills, .. } => {
-                    return fallback(
-                        m,
-                        net,
-                        items,
-                        format!(
-                            "not measured: zone: a track that meets it lies in a loop that meets {}, whose resistance is not modelled",
-                            fill_words(m, fills)
-                        ),
-                    );
-                }
-                Flow::Unknown(u) => return fallback(m, net, items, unknown_words(m, u)),
+            .zip(&flows.currents.draws)
+            .map(|(x, i)| x.abs() * i.abs())
+            .sum();
+        worst = worst.max(current);
+        for (d, x) in per.iter().enumerate() {
+            if x.abs() > crate::current::SHARE_EPS {
+                through.push(d);
+                feeds &= (x.abs() - 1.0).abs() <= 1e-9;
             }
         }
-        // A via that copper meets on fewer than two layers is unfinished.
-        let mut met: Vec<usize> = meeting.iter().map(|(l, _)| *l).collect();
-        met.sort_unstable();
-        met.dedup();
-        if met.len() < 2 {
-            return fallback(
-                m,
-                net,
-                items,
-                "not measured: copper of its net meets it on fewer than two layers".to_string(),
-            );
-        }
-        // Each cut of the barrel between two of its layers carries what the tracks above it
-        // bring in; the worst cut counts.
-        let mut worst = 0.0f64;
-        for w in layers.windows(2) {
-            let mut per = vec![0.0; ndraws];
-            for (layer, s) in &meeting {
-                if *layer <= w[0] {
-                    for (d, x) in s.iter().enumerate() {
-                        per[d] += x;
-                    }
-                }
-            }
-            let cut: f64 = per
-                .iter()
-                .zip(&flows.currents.draws)
-                .map(|(x, i)| x.abs() * i.abs())
-                .sum();
-            if cut > worst {
-                worst = cut;
-            }
-            for (d, x) in per.iter().enumerate() {
-                if x.abs() > crate::current::SHARE_EPS {
-                    through.push(d);
-                    feeds &= (x.abs() - 1.0).abs() <= 1e-9;
-                }
-            }
-        }
-        total += worst;
     }
     through.sort_unstable();
     through.dedup();
@@ -558,7 +544,7 @@ pub(crate) fn vias_held(
         m,
         net,
         flows,
-        total,
+        worst,
         through,
         if feeds { How::Feeds } else { How::Share },
     )

@@ -30,6 +30,7 @@ use crate::drc::model::{Copper, Kind, Model};
 use crate::drc::shape::{ARC_TOUCH, JOIN, Shape, gap, joined, near_pairs};
 use crate::fill::Judged;
 use crate::geom::{ARC_ERROR, Arc, Bounds, Pt};
+use crate::leg::{LegPad, leg_length};
 use crate::polygons::Area;
 
 /// The fills of one copper layer, by its name, as [`crate::fill::judge_board`] judges them, or
@@ -127,36 +128,154 @@ struct Link {
     at: [bool; 2],
 }
 
-/// The copper of one net as a nodal network (issue #1767): each track is a conductor between
-/// the two places its ends are joined at, and a pad, a via and a piece of fill is one place.
-/// Where a track's middle is joined (an end of another track on it), the join is taken at the
-/// track's nearer end. A fill is one place, of no resistance: an area's resistance is not
-/// measured, and [`Network::unmeasured`] says so of each.
+/// The copper of one net as a nodal network (issue #1767), the one model of a net's current
+/// that the design rules check (`track_current`, `via_current`), `board resistance` and the
+/// track drop read.
+///
+/// **Places.** A pad, a teardrop and a piece of fill is one place, of no resistance; a via is a
+/// place on each copper layer it has; a track has a place at each end and at each point of its
+/// middle where other copper joins it (an end of another track on it, a via or a pad it passes
+/// through, a track that crosses it), so a branch leaves a trunk where it is drawn. Copper that
+/// joins is one place.
+///
+/// **Conductors.** Each piece of a track between two of its places, its length measured to the
+/// centres of the pads its ends are in (issue #1670, [`crate::leg_length`]), and each via's
+/// barrel between two of its layers next to each other ([`ConductorKind`]).
+///
+/// **Joints.** A fill is one place of no resistance, though its resistance is not none: an
+/// area's resistance is not measured, and [`Network::unmeasured`] says so of each. So that a
+/// loop is known to pass through a fill only where it does, each end of a conductor also has its
+/// joint: the copper it is joined to with the fills taken out. Two conductors that end at one
+/// via in a fill share a joint; two that end at two vias in it do not, and the fill joins them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Network {
     /// How many places the network has.
     pub places: usize,
     pub conductors: Vec<Conductor>,
-    /// The place of each pad, via and fill node of the net, by its node index.
+    /// The place of each pad, teardrop and fill node of the net, by its node index.
     pub place_of: Vec<(usize, usize)>,
+    /// The place of each via node of the net on each of its layers: the node, the layer (an
+    /// index into the artwork's copper layers) and the place.
+    pub via_places: Vec<(usize, usize, usize)>,
     /// What is taken as no resistance though it has some: each fill, as `not measured: zone`.
     pub unmeasured: Vec<String>,
     /// The place of each fill node of the net, by its node index: where a loop's share of the
     /// current is not measured ([`crate::current`]).
     pub fill_places: Vec<(usize, usize)>,
+    /// The joint of each pad, teardrop and fill node, by its node index, as [`Conductor::joints`]
+    /// numbers them.
+    pub joint_of: Vec<(usize, usize)>,
 }
 
-/// A track of a [`Network`]: between two places, with its length and width.
+/// A conductor of a [`Network`]: between two places, with what it is.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Conductor {
-    /// The track's node.
+    /// The track's or the via's node.
     pub node: usize,
     pub from: usize,
     pub to: usize,
-    pub length: f64,
-    pub width: f64,
-    /// The track's layer, an index into the artwork's copper layers.
-    pub layer: usize,
+    /// The joint of each end, `from` then `to`: the copper it is joined to, the fills apart
+    /// ([`Network`]'s header).
+    pub joints: [usize; 2],
+    pub kind: ConductorKind,
+}
+
+/// What a [`Conductor`] is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ConductorKind {
+    /// A track, or the piece of one between two of its places: its length (to the centres of
+    /// the pads its ends are in) and its drawn width, in mm, its layer (an index into the
+    /// artwork's copper layers) and its ends, `from` then `to`.
+    Track {
+        length: f64,
+        width: f64,
+        layer: usize,
+        ends: [Pt; 2],
+    },
+    /// The barrel of a via (an index into the artwork's vias) between two of its copper layers
+    /// next to each other, `top` above `bottom`: `from` is its place on `top`.
+    Barrel {
+        via: usize,
+        top: usize,
+        bottom: usize,
+    },
+}
+
+/// The resistivity of annealed copper at 20 °C, in ohm millimetres (1.72e-8 ohm metres: the
+/// International Annealed Copper Standard, 100 % IACS): what [`Network::resistances`] measures
+/// copper at, and the track drop and `board resistance` with it.
+pub const COPPER_RESISTIVITY: f64 = 1.72e-5;
+
+/// The thickness of a board's copper, in mm, as [`Network::resistances`] reads it: of its outer
+/// layers, of its inner layers, and of the plating of its holes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CopperThickness {
+    pub outer: f64,
+    pub inner: f64,
+    pub plating: f64,
+}
+
+/// The area of copper of a via's barrel with a finished hole of `drill` mm plated `plating` mm
+/// thick, in mm².
+pub fn barrel_area(drill: f64, plating: f64) -> f64 {
+    let r = drill / 2.0;
+    std::f64::consts::PI * ((r + plating).powi(2) - r * r)
+}
+
+impl Conductor {
+    /// The conductor's resistance in ohms, its copper `copper` thick: a track's
+    /// `rho * length / (width * thickness)`, in the outer copper on an outer layer and the inner
+    /// on an inner one; a barrel's `rho * height / (pi * ((r + t)^2 - r^2))` for its finished
+    /// hole of radius `r` plated `t` thick, the height between its two layers by `heights`
+    /// ([`Artwork::copper_heights`]). Copper of no size is of no resistance.
+    pub fn ohms(&self, art: &Artwork, heights: &[f64], copper: &CopperThickness) -> f64 {
+        let ratio = |num: f64, den: f64| {
+            if den > 0.0 && num.is_finite() {
+                COPPER_RESISTIVITY * num / den
+            } else {
+                0.0
+            }
+        };
+        match self.kind {
+            ConductorKind::Track {
+                length,
+                width,
+                layer,
+                ..
+            } => {
+                let outer = layer == 0 || layer + 1 >= art.copper.len();
+                let t = if outer { copper.outer } else { copper.inner };
+                ratio(length, width * t)
+            }
+            ConductorKind::Barrel { via, top, bottom } => {
+                let z = |l: usize| heights.get(l).copied().unwrap_or(0.0);
+                let drill = art.vias.get(via).map_or(0.0, |v| v.drill);
+                ratio(
+                    (z(bottom) - z(top)).abs(),
+                    barrel_area(drill, copper.plating),
+                )
+            }
+        }
+    }
+}
+
+impl Network {
+    /// The resistance of each conductor, by its index ([`Conductor::ohms`]).
+    pub fn resistances(&self, art: &Artwork, copper: &CopperThickness) -> Vec<f64> {
+        let heights = art.copper_heights();
+        self.conductors
+            .iter()
+            .map(|c| c.ohms(art, &heights, copper))
+            .collect()
+    }
+
+    /// The place of the node `node` (a pad, teardrop or fill), if it is of the net.
+    pub fn place(&self, node: usize) -> Option<usize> {
+        self.place_of
+            .iter()
+            .find(|(n, _)| *n == node)
+            .map(|&(_, p)| p)
+    }
 }
 
 /// A fill piece, ready to be measured against: its area, the polygon of its outer ring, and
@@ -230,6 +349,11 @@ pub struct Connectivity {
     unmeasured: Vec<Unmeasured>,
     /// Of each fill node, whether its zone's fill is not measured.
     outline_only: Vec<bool>,
+    /// Of each track node, its centre line from its start to its end (an arc by its chords);
+    /// empty for any other node.
+    lines: Vec<Vec<Pt>>,
+    /// Of each pad node, its copper; empty for any other node.
+    pad_copper: Vec<Vec<Shape>>,
 }
 
 /// Sets that merge.
@@ -541,6 +665,27 @@ impl Connectivity {
             }
         }
         let piece = (0..nodes.len()).map(|i| sets.find(i)).collect();
+        let mut lines: Vec<Vec<Pt>> = m
+            .items
+            .iter()
+            .map(|c| match c.kind {
+                Kind::Track(t) => match &m.art.tracks[t].shape {
+                    TrackShape::Line(a, b) => vec![*a, *b],
+                    TrackShape::Arc(arc) => arc.points(),
+                },
+                _ => Vec::new(),
+            })
+            .collect();
+        lines.resize(nodes.len(), Vec::new());
+        let mut pad_copper: Vec<Vec<Shape>> = m
+            .items
+            .iter()
+            .map(|c| match c.kind {
+                Kind::Pad(_) => c.shapes.clone(),
+                _ => Vec::new(),
+            })
+            .collect();
+        pad_copper.resize(nodes.len(), Vec::new());
         Connectivity {
             nodes,
             items: n,
@@ -548,6 +693,8 @@ impl Connectivity {
             piece,
             unmeasured,
             outline_only,
+            lines,
+            pad_copper,
         }
     }
 
@@ -708,83 +855,142 @@ impl Connectivity {
         let mine: Vec<usize> = (0..self.nodes.len())
             .filter(|&i| self.nodes[i].net.as_deref() == Some(net))
             .collect();
-        // A place for each pad, via, teardrop and fill, and for each end of each track.
-        let mut place: std::collections::HashMap<(usize, usize), usize> = Default::default();
-        let mut count = 0;
+        let mut b = Terminals::default();
         for &i in &mine {
-            let ends = if matches!(self.nodes[i].kind, NodeKind::Track(_)) {
-                2
-            } else {
-                1
+            let n = &self.nodes[i];
+            b.first.insert(i, b.count);
+            b.count += match n.kind {
+                NodeKind::Track(_) => 2,
+                NodeKind::Via(_) => n.layers.len().max(1),
+                _ => 1,
             };
-            for e in 0..ends {
-                place.insert((i, e), count);
-                count += 1;
-            }
         }
-        let mut sets = Sets::new(count);
-        let nearer = |track: usize, other: usize| -> usize {
-            let a = &self.nodes[track].anchors;
-            let d = |p: Pt| {
-                self.nodes[other]
-                    .anchors
-                    .iter()
-                    .map(|q| q.dist(p))
-                    .fold(f64::MAX, f64::min)
-            };
-            usize::from(d(a[1]) < d(a[0]))
-        };
+        // Each link joins a terminal of one node to a terminal of the other; a link to a fill
+        // is no join of the joints.
+        let mut joins: Vec<(usize, usize, bool)> = Vec::new();
         for &i in &mine {
             for l in &self.links[i] {
-                let track = |n: usize| matches!(self.nodes[n].kind, NodeKind::Track(_));
-                let at = |n: usize, at: [bool; 2], other: usize| -> Vec<usize> {
-                    if !track(n) {
-                        return vec![place[&(n, 0)]];
-                    }
-                    let held: Vec<usize> = (0..2).filter(|&k| at[k]).collect();
-                    let ends = if held.is_empty() {
-                        vec![nearer(n, other)]
-                    } else {
-                        held
-                    };
-                    ends.into_iter().map(|e| place[&(n, e)]).collect()
-                };
-                let back = self.links[l.to]
+                let j = l.to;
+                if j <= i || !b.first.contains_key(&j) {
+                    continue;
+                }
+                let back = self.links[j]
                     .iter()
-                    .find(|b| b.to == i)
-                    .map_or([false; 2], |b| b.at);
-                for a in at(i, l.at, l.to) {
-                    for b in at(l.to, back, i) {
-                        sets.join(a, b);
+                    .find(|k| k.to == i)
+                    .map_or([false; 2], |k| k.at);
+                let ours = self.terminals(&mut b, i, j, l.at, back);
+                let theirs = self.terminals(&mut b, j, i, back, l.at);
+                let solid = !self.is_fill(i) && !self.is_fill(j);
+                for &x in &ours {
+                    for &y in &theirs {
+                        joins.push((x, y, solid));
                     }
                 }
             }
         }
-        let mut roots: Vec<usize> = (0..count).map(|p| sets.find(p)).collect();
-        let mut ids: Vec<usize> = roots.clone();
-        ids.sort_unstable();
-        ids.dedup();
-        for r in &mut roots {
-            *r = ids.binary_search(r).expect("a root of the places");
+        let mut sets = Sets::new(b.count);
+        let mut solid = Sets::new(b.count);
+        for &(x, y, s) in &joins {
+            sets.join(x, y);
+            if s {
+                solid.join(x, y);
+            }
         }
+        let compact = |sets: &mut Sets| -> (Vec<usize>, usize) {
+            let mut roots: Vec<usize> = (0..b.count).map(|p| sets.find(p)).collect();
+            let mut ids = roots.clone();
+            ids.sort_unstable();
+            ids.dedup();
+            for r in &mut roots {
+                *r = ids.binary_search(r).expect("a root of the terminals");
+            }
+            (roots, ids.len())
+        };
+        let (place, places) = compact(&mut sets);
+        let (joint, _) = compact(&mut solid);
+        // The pads of each joint, for the legs into them.
+        let mut pads_at: std::collections::HashMap<usize, Vec<usize>> = Default::default();
+        for &i in &mine {
+            if matches!(self.nodes[i].kind, NodeKind::Pad(_)) {
+                pads_at.entry(joint[b.first[&i]]).or_default().push(i);
+            }
+        }
+        let leg_pad = |t: usize, p: Pt| -> Option<LegPad<'_>> {
+            let here = pads_at.get(&joint[t])?;
+            let leg = |d: usize| LegPad {
+                copper: &self.pad_copper[d],
+                centre: self.nodes[d].anchors[0],
+            };
+            here.iter()
+                .copied()
+                .find(|&d| leg(d).holds(p))
+                .or_else(|| {
+                    here.iter().copied().min_by(|&x, &y| {
+                        let d = |n: usize| self.nodes[n].anchors[0].dist(p);
+                        d(x).total_cmp(&d(y))
+                    })
+                })
+                .map(leg)
+        };
         let mut conductors = Vec::new();
         let mut place_of = Vec::new();
+        let mut via_places = Vec::new();
+        let mut joint_of = Vec::new();
         let mut unmeasured = Vec::new();
         let mut fill_places = Vec::new();
         for &i in &mine {
             let n = &self.nodes[i];
+            let first = b.first[&i];
             match n.kind {
-                NodeKind::Track(_) => conductors.push(Conductor {
-                    node: i,
-                    from: roots[place[&(i, 0)]],
-                    to: roots[place[&(i, 1)]],
-                    length: n.length,
-                    width: n.width,
-                    layer: n.layers[0],
-                }),
+                NodeKind::Track(_) => {
+                    let line = &self.lines[i];
+                    let total = line_length(line);
+                    let scale = if total > 0.0 { n.length / total } else { 1.0 };
+                    let mut stops: Vec<(f64, usize)> = vec![(0.0, first), (total, first + 1)];
+                    stops.extend(b.stops.get(&i).into_iter().flatten().copied());
+                    stops.sort_by(|x, y| x.0.total_cmp(&y.0));
+                    for w in stops.windows(2) {
+                        let ((s0, t0), (s1, t1)) = (w[0], w[1]);
+                        let piece = sub_line(line, s0, s1);
+                        let (p0, p1) = (piece[0], piece[piece.len() - 1]);
+                        let length = leg_length(&piece, leg_pad(t0, p0), leg_pad(t1, p1)) * scale;
+                        conductors.push(Conductor {
+                            node: i,
+                            from: place[t0],
+                            to: place[t1],
+                            joints: [joint[t0], joint[t1]],
+                            kind: ConductorKind::Track {
+                                length,
+                                width: n.width,
+                                layer: n.layers[0],
+                                ends: [p0, p1],
+                            },
+                        });
+                    }
+                }
+                NodeKind::Via(v) => {
+                    for (k, &layer) in n.layers.iter().enumerate() {
+                        via_places.push((i, layer, place[first + k]));
+                    }
+                    for k in 1..n.layers.len() {
+                        let (t0, t1) = (first + k - 1, first + k);
+                        conductors.push(Conductor {
+                            node: i,
+                            from: place[t0],
+                            to: place[t1],
+                            joints: [joint[t0], joint[t1]],
+                            kind: ConductorKind::Barrel {
+                                via: v,
+                                top: n.layers[k - 1],
+                                bottom: n.layers[k],
+                            },
+                        });
+                    }
+                }
                 NodeKind::Fill { zone, layer } => {
-                    place_of.push((i, roots[place[&(i, 0)]]));
-                    fill_places.push((i, roots[place[&(i, 0)]]));
+                    place_of.push((i, place[first]));
+                    joint_of.push((i, joint[first]));
+                    fill_places.push((i, place[first]));
                     let what = zone.map_or_else(|| "a fill".to_string(), |z| format!("zone {z}"));
                     let text =
                         format!("not measured: {what} on layer {layer}, taken as no resistance");
@@ -792,17 +998,229 @@ impl Connectivity {
                         unmeasured.push(text);
                     }
                 }
-                _ => place_of.push((i, roots[place[&(i, 0)]])),
+                _ => {
+                    place_of.push((i, place[first]));
+                    joint_of.push((i, joint[first]));
+                }
             }
         }
         Network {
-            places: ids.len(),
+            places,
             conductors,
             place_of,
+            via_places,
             unmeasured,
             fill_places,
+            joint_of,
         }
     }
+
+    /// The terminals of the node `n` that its link to the node `o` joins: `at_n` the ends of `n`
+    /// that `o` holds, `at_o` the ends of `o` that `n` holds ([`Network`]'s header). A track
+    /// joined on its middle gets a terminal there; one that a fill joins on its middle only is
+    /// taken at its nearer end, as is one a teardrop or a drawing joins there.
+    fn terminals(
+        &self,
+        b: &mut Terminals,
+        n: usize,
+        o: usize,
+        at_n: [bool; 2],
+        at_o: [bool; 2],
+    ) -> Vec<usize> {
+        let first = b.first[&n];
+        let (node, other) = (&self.nodes[n], &self.nodes[o]);
+        match node.kind {
+            NodeKind::Track(_) => {
+                let held: Vec<usize> = (0..2).filter(|&k| at_n[k]).map(|k| first + k).collect();
+                if !held.is_empty() {
+                    return held;
+                }
+                let line = &self.lines[n];
+                let along: Vec<f64> = match other.kind {
+                    NodeKind::Track(_) => {
+                        let ends: Vec<f64> = (0..2)
+                            .filter(|&k| at_o[k])
+                            .map(|k| project(line, other.anchors[k]).0)
+                            .collect();
+                        if ends.is_empty() {
+                            vec![nearest_along(line, &self.lines[o])]
+                        } else {
+                            ends
+                        }
+                    }
+                    NodeKind::Via(_) | NodeKind::Pad(_) => {
+                        vec![project(line, other.anchors[0]).0]
+                    }
+                    _ => {
+                        let near = self.nearer(n, o);
+                        return vec![first + near];
+                    }
+                };
+                along.into_iter().map(|s| b.stop(n, line, s)).collect()
+            }
+            NodeKind::Via(_) => {
+                let shared: Vec<usize> = (0..node.layers.len())
+                    .filter(|&k| other.layers.contains(&node.layers[k]))
+                    .map(|k| first + k)
+                    .collect();
+                if shared.is_empty() {
+                    (0..node.layers.len().max(1)).map(|k| first + k).collect()
+                } else {
+                    shared
+                }
+            }
+            _ => vec![first],
+        }
+    }
+
+    /// Which end of the track `track` is nearer the node `other`: 0 or 1.
+    fn nearer(&self, track: usize, other: usize) -> usize {
+        let a = &self.nodes[track].anchors;
+        let d = |p: Pt| {
+            self.nodes[other]
+                .anchors
+                .iter()
+                .map(|q| q.dist(p))
+                .fold(f64::MAX, f64::min)
+        };
+        usize::from(d(a[1]) < d(a[0]))
+    }
+}
+
+/// Points along a track nearer each other than this are one place, in mm.
+const SAME_STOP: f64 = 1e-3;
+
+/// The terminals of a [`Network`] as it is built: the first of each node (a track's two ends,
+/// a via's one on each layer, else one), and the terminals on the middles of tracks.
+#[derive(Default)]
+struct Terminals {
+    count: usize,
+    first: std::collections::HashMap<usize, usize>,
+    /// Of each track node, its terminals on its middle, by their distance along it.
+    stops: std::collections::HashMap<usize, Vec<(f64, usize)>>,
+}
+
+impl Terminals {
+    /// The terminal of the track `n` (its centre line `line`) at `s` mm along it: an end within
+    /// [`SAME_STOP`] of it, else a terminal of its middle there, made once.
+    fn stop(&mut self, n: usize, line: &[Pt], s: f64) -> usize {
+        let first = self.first[&n];
+        if s <= SAME_STOP {
+            return first;
+        }
+        if s >= line_length(line) - SAME_STOP {
+            return first + 1;
+        }
+        let list = self.stops.entry(n).or_default();
+        if let Some(&(_, t)) = list.iter().find(|(x, _)| (x - s).abs() <= SAME_STOP) {
+            return t;
+        }
+        let t = self.count;
+        self.count += 1;
+        list.push((s, t));
+        t
+    }
+}
+
+/// The length of a line of points.
+fn line_length(line: &[Pt]) -> f64 {
+    line.windows(2).map(|w| w[0].dist(w[1])).sum()
+}
+
+/// The point of `line` nearest `p`: its distance along the line, and the point.
+fn project(line: &[Pt], p: Pt) -> (f64, Pt) {
+    let mut best = (f64::MAX, 0.0, line.first().copied().unwrap_or(p));
+    let mut s = 0.0;
+    for w in line.windows(2) {
+        let (a, q) = (w[0], w[1]);
+        let (dx, dy) = (q.x - a.x, q.y - a.y);
+        let len2 = dx * dx + dy * dy;
+        let t = if len2 > 0.0 {
+            (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let at = Pt::new(a.x + dx * t, a.y + dy * t);
+        let d = at.dist(p);
+        let len = len2.sqrt();
+        if d < best.0 {
+            best = (d, s + t * len, at);
+        }
+        s += len;
+    }
+    (best.1, best.2)
+}
+
+/// The distance along `line` of its point nearest the line `other`: where two lines cross, the
+/// crossing.
+fn nearest_along(line: &[Pt], other: &[Pt]) -> f64 {
+    let mut best = (f64::MAX, 0.0);
+    let mut s = 0.0;
+    for w in line.windows(2) {
+        let (a, q) = (w[0], w[1]);
+        let len = a.dist(q);
+        for v in other.windows(2) {
+            let (c, d) = (v[0], v[1]);
+            // Where the two pieces cross, if they do.
+            let (rx, ry, sx, sy) = (q.x - a.x, q.y - a.y, d.x - c.x, d.y - c.y);
+            let den = rx * sy - ry * sx;
+            if den.abs() > f64::EPSILON {
+                let t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den;
+                let u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / den;
+                if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
+                    return s + t * len;
+                }
+            }
+            for p in [c, d] {
+                let (t, at) = project(&[a, q], p);
+                let gap = at.dist(p);
+                if gap < best.0 {
+                    best = (gap, s + t);
+                }
+            }
+        }
+        for p in [a, q] {
+            let (_, at) = project(other, p);
+            let gap = at.dist(p);
+            if gap < best.0 {
+                best = (gap, s + if p == a { 0.0 } else { len });
+            }
+        }
+        s += len;
+    }
+    best.1
+}
+
+/// The point at `s` mm along `line`.
+fn point_along(line: &[Pt], s: f64) -> Pt {
+    let mut left = s;
+    for w in line.windows(2) {
+        let len = w[0].dist(w[1]);
+        if left <= len {
+            let t = if len > 0.0 { left / len } else { 0.0 };
+            return Pt::new(
+                w[0].x + (w[1].x - w[0].x) * t,
+                w[0].y + (w[1].y - w[0].y) * t,
+            );
+        }
+        left -= len;
+    }
+    line.last().copied().unwrap_or_default()
+}
+
+/// The part of `line` from `s0` to `s1` mm along it, as points: its ends and the corners
+/// between.
+fn sub_line(line: &[Pt], s0: f64, s1: f64) -> Vec<Pt> {
+    let mut out = vec![point_along(line, s0)];
+    let mut at = 0.0;
+    for w in line.windows(2) {
+        at += w[0].dist(w[1]);
+        if at > s0 + SAME_STOP && at < s1 - SAME_STOP {
+            out.push(w[1]);
+        }
+    }
+    out.push(point_along(line, s1));
+    out
 }
 
 /// The fills of every layer of `layers` as [`crate::fill::judge_board`] judges them, owned; `None`
@@ -935,7 +1353,8 @@ mod tests {
         );
         let c = Connectivity::of(&art, &crate::plot::Rules::default());
         let net = c.network("GND");
-        assert_eq!(net.conductors.len(), 2, "{net:?}");
+        // The corner via's barrel, and the two tracks.
+        assert_eq!(net.conductors.len(), 3, "{net:?}");
         let place = |node: usize| {
             net.place_of
                 .iter()
@@ -947,8 +1366,11 @@ mod tests {
             c.pad_node(pad(&art, "R1")).unwrap(),
             c.pad_node(pad(&art, "R2")).unwrap(),
         );
-        let (trunk, branch) = (net.conductors[0], net.conductors[1]);
-        assert!((trunk.length - 7.0).abs() < 1e-9 && (trunk.width - 1.0).abs() < 1e-9);
+        let (trunk, branch) = (net.conductors[1], net.conductors[2]);
+        let ConductorKind::Track { length, width, .. } = trunk.kind else {
+            panic!("{trunk:?}")
+        };
+        assert!((length - 7.0).abs() < 1e-9 && (width - 1.0).abs() < 1e-9);
         assert!(trunk.from == place(r1) || trunk.to == place(r1), "{net:?}");
         assert!(
             branch.from == place(r2) || branch.to == place(r2),
@@ -966,5 +1388,81 @@ mod tests {
             net.unmeasured
         );
         assert!(!net.unmeasured.is_empty());
+    }
+
+    #[test]
+    fn a_via_is_a_place_on_each_layer_joined_by_its_barrel() {
+        // R1 on F.Cu, a 0.3 mm track to a via at (10, 15), and on B.Cu a track on to a back pad
+        // at (15, 15): the via's barrel is a conductor of 1.6 mm through the board's 0.3 mm
+        // hole, between its place on each layer.
+        let art = Artwork::parse(
+            r#"(kicad_pcb (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (net 0 "") (net 1 "P")
+            (footprint "L:R" (layer "F.Cu") (at 10 10)
+              (property "Reference" "R1")
+              (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "P")))
+            (footprint "L:R" (layer "B.Cu") (at 15 15)
+              (property "Reference" "R2")
+              (pad "1" smd rect (at 0 0) (size 1 1) (layers "B.Cu") (net 1 "P")))
+            (segment (start 10 10) (end 10 15) (width 0.3) (layer "F.Cu") (net 1))
+            (via (at 10 15) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+            (segment (start 10 15) (end 15 15) (width 0.3) (layer "B.Cu") (net 1)))"#,
+        )
+        .unwrap();
+        let c = Connectivity::with_fills(&art, &[]);
+        let net = c.network("P");
+        assert_eq!(net.conductors.len(), 3, "{net:?}");
+        let barrel = net
+            .conductors
+            .iter()
+            .find(|k| matches!(k.kind, ConductorKind::Barrel { .. }))
+            .expect("a barrel");
+        assert_ne!(barrel.from, barrel.to);
+        let copper = CopperThickness {
+            outer: 0.035,
+            inner: 0.035,
+            plating: 0.018,
+        };
+        let heights = art.copper_heights();
+        let by_hand = COPPER_RESISTIVITY * 1.6 / barrel_area(0.3, 0.018);
+        assert!((barrel.ohms(&art, &heights, &copper) - by_hand).abs() < 1e-12);
+        // The tracks meet the via on their own layers, one at each end of the barrel.
+        let via = net
+            .via_places
+            .iter()
+            .map(|&(_, _, p)| p)
+            .collect::<Vec<_>>();
+        assert_eq!(via.len(), 2);
+        for k in net.conductors.iter().filter(|k| k.node != barrel.node) {
+            assert!(via.contains(&k.from) || via.contains(&k.to), "{k:?}");
+        }
+        let (front, back) = (net.conductors[1], net.conductors[2]);
+        assert_eq!((front.to, back.from), (barrel.from, barrel.to), "{net:?}");
+    }
+
+    #[test]
+    fn a_branch_that_leaves_a_track_part_way_splits_it_there() {
+        // A 10 mm trunk from R1 and a branch from its middle at (10, 14) to R2: the trunk is two
+        // conductors of 4 mm and 6 mm, and the branch meets them where they meet.
+        let art = board(
+            false,
+            r#"(segment (start 10 10) (end 10 20) (width 0.5) (layer "B.Cu") (net 1))
+               (segment (start 10 14) (end 14 14) (width 0.2) (layer "B.Cu") (net 1))"#,
+        );
+        let c = Connectivity::with_fills(&art, &[]);
+        let net = c.network("GND");
+        let tracks: Vec<(Conductor, f64)> = net
+            .conductors
+            .iter()
+            .filter_map(|k| match k.kind {
+                ConductorKind::Track { length, .. } => Some((*k, length)),
+                ConductorKind::Barrel { .. } => None,
+            })
+            .collect();
+        assert_eq!(tracks.len(), 3, "{net:?}");
+        assert!((tracks[0].1 - 4.0).abs() < 1e-9 && (tracks[1].1 - 6.0).abs() < 1e-9);
+        let (a, b, branch) = (tracks[0].0, tracks[1].0, tracks[2].0);
+        assert_eq!(a.to, b.from);
+        assert_eq!(branch.from, a.to);
     }
 }

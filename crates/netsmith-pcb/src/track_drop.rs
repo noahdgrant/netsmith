@@ -2,34 +2,37 @@
 //!
 //! A track is sized for heat before the board is routed (ADR 0036; `netsmith_design::guidelines`
 //! says why a drop budget is not part of that sizing), and the voltage it drops depends on the
-//! length the router then draws. This measures it on the routed board: each track of the net is
-//! a resistance `rho * length / (width * thickness)`, a via or a pad joins what ends in it with
-//! none, and the drop of the net is the most any of its pads sees from a source pad, each run of
-//! the path at the current the pins past it draw (issue #1541). `fab` compares it with a budget,
-//! [`DEFAULT_DROP_BUDGET`] of the rail's voltage, and reports a net over it as a guideline (the
-//! `track drop` rule); `board nets` and `board drc` print it too (issue #1540).
+//! length the router then draws. This measures it on the routed board, on the net's copper as
+//! the one network of current (`netsmith_geom::Network`, which `track_current`, `via_current`
+//! and `board resistance` read): each piece of track is a resistance
+//! `rho * length / (width * thickness)`, each via's barrel one between the layers it joins, a pad
+//! joins what ends in it with none, and the network is solved by Kirchhoff's laws
+//! (`netsmith_geom::Network::currents`). The drop of the net is the most any of its pins sees
+//! from a source pin (issue #1541). `fab` compares it with a budget, [`DEFAULT_DROP_BUDGET`] of
+//! the rail's voltage, and reports a net over it as a guideline (the `track drop` rule); `board
+//! nets` and `board drc` print it too (issue #1540).
 //!
 //! # Decisions (decided by the agent under the owner's delegation, issues #652 and #1541)
 //!
-//! - **Each run at what the pins past it draw.** A pin whose current is known draws that: one
-//!   that states the current of its branch (issue #1113), or one whose current the model knows
-//!   below its net's (the design's `pin_currents`, issue #1333: a divider's resistor carries the
-//!   voltage across it over its resistance, from the DC analysis, and an input none). A pin
-//!   whose current is not known (a connector's, a regulator's output, a capacitor's) may draw
-//!   the net's whole current, its worst-case current (`Board::net_currents`), and may be the
-//!   source: which pad is the source is not known here, so each pad of such a pin is tried as
-//!   one (every pad, when all the pins' currents are known). From a source the current takes
-//!   the paths of least resistance to every place, a tree, and each run of that tree carries
-//!   the sum of what the pins beyond it draw, each pin once however many pads it has, and never
-//!   more than the net's current. The drop to a pad is the sum along its path of each run's
-//!   resistance times its current, and the net's drop is the largest over every source and
-//!   pad. A net of pins of no known current drops its whole current through the largest
-//!   resistance between two of its pads, as before issue #1541: an upper bound on the drop from
-//!   the source to any load, pessimistic in the same way as the worst-case current of ADR 0036
-//!   (amendment 2), and exact for a net with one source and one load. The router's nets are
-//!   trees, where the tree of least resistance is the copper; where copper closes a loop, all
-//!   the current is taken along the one path, more than the parallel paths share, so the
-//!   figure stays an upper bound.
+//! - **Each pin at what it draws, the net's current in all.** A pin whose current is known draws
+//!   that: one that states the current of its branch (issue #1113), or one whose current the
+//!   model knows below its net's (the design's `pin_currents`, issue #1333: a divider's resistor
+//!   carries the voltage across it over its resistance, from the DC analysis, and an input
+//!   none). A pin whose current is not known (a connector's, a regulator's output, a
+//!   capacitor's) may draw the net's whole current, its worst-case current
+//!   (`Board::net_currents`), and may be the source: which pin is the source is not known here,
+//!   so each pin of no known current is tried as one (every pin, when all the pins' currents are
+//!   known), its pads joined by the part. From a source the network gives each pin's current its
+//!   way through the copper, shared between parallel ways as their resistances share it. The
+//!   drop at a pin is the sum, over the other pins, of what each takes times the resistance the
+//!   two share; the pins that drop most at it take their currents first, up to the net's
+//!   current in all, the most it can be. The net's drop is the largest over every source and
+//!   pin. A net of pins of no known current so drops its whole current through the resistance
+//!   between two of its pins, the largest: an upper bound on the drop from the source to any
+//!   load, pessimistic in the same way as the worst-case current of ADR 0036 (amendment 2), and
+//!   exact for a net with one source and one load. The path listed ([`TrackDrop::runs`]) is the
+//!   way of least resistance from the source to the load, each run at its share of the
+//!   currents; any way through the solved copper sums to the same drop.
 //! - **The drawn width, copper at 20 °C.** The copper is the process's outer copper
 //!   (`stackup.copper_weight`), at the resistivity of annealed copper at 20 °C,
 //!   [`COPPER_RESISTIVITY`]. A track warm from its current, or finished narrower than drawn
@@ -37,14 +40,13 @@
 //!   a limit, so neither is added. A track on an inner signal layer is in the inner copper
 //!   (`stackup.inner_copper`, issue #833): it counts as the outer track of the same resistance,
 //!   its width times the inner copper over the outer, so the narrowest and the widths of a
-//!   path are of outer copper.
-//! - **Not measured.** A via's barrel (a few milliohms), a pad's copper and a teardrop are
-//!   taken as no resistance. A net that is a plane, an outer pour or has a zone of the routes
-//!   file is not measured: its copper is an area. It is not left out in silence (issue #1765):
-//!   [`Board::track_drops_unmeasured`] names each such net with tracks and a current, and why,
-//!   and `fab` notes it. Two pads that only a zone joins are not a
-//!   pair. Layers are not told apart: tracks of the net that end at one place are joined there,
-//!   which the router draws only through a via.
+//!   path are of outer copper. A via's barrel is its plated hole (the process's hole plating)
+//!   over the height between its layers.
+//! - **Not measured.** A pad's copper and a teardrop are taken as no resistance. A net that is a
+//!   plane, an outer pour or has a zone of the routes file is not measured: its copper is an
+//!   area. It is not left out in silence (issue #1765): [`Board::track_drops_unmeasured`] names
+//!   each such net with tracks and a current, and why, and `fab` notes it. Two pins that only a
+//!   zone or each other's copper joins are not a pair.
 //! - **A branch draws its own current** (issues #1113 and #1541). The pad of a pin that states
 //!   the current of its branch, or whose current the model knows, draws that current and is
 //!   never a source while a pin of no known current is on the net: the net's whole current
@@ -53,32 +55,31 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use crate::{Board, LayerId, PadRef, Pt, Track};
+use netsmith_geom::{Artwork, CurrentDraw as Draw, CurrentFlow as Flow};
+
+use crate::{Board, LayerId, PadRef, Pt};
 
 /// The resistivity of annealed copper at 20 °C, in ohm millimetres (1.72e-8 ohm metres: the
-/// International Annealed Copper Standard, 100 % IACS).
-pub const COPPER_RESISTIVITY: f64 = 1.72e-5;
+/// International Annealed Copper Standard, 100 % IACS): the network's.
+pub use netsmith_geom::COPPER_RESISTIVITY;
 
 /// The part of a rail's voltage that its tracks may drop before `fab` says so: 1 %. A choice of
 /// this tool's (issue #652), and no published figure.
 pub const DEFAULT_DROP_BUDGET: f64 = 0.01;
 
-/// How near two ends of copper must be to be one place, in mm.
-const JOIN: f64 = 1e-3;
-
 /// How near its budget a net's drop must be for its path to be listed piece by piece: half of
 /// it (issue #1610). A choice of this tool's: a net far within its budget needs no widening.
 pub const NEAR_DROP_BUDGET: f64 = 0.5;
 
-/// One run of a [`TrackDrop`]'s path: a length of track at one width, and the current it
-/// carries.
+/// One run of a [`TrackDrop`]'s path: a length of track at one width, or a via's barrel
+/// between two layers, and the current it carries.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DropRun {
     /// In mm.
     pub length: f64,
     /// In mm, of outer copper.
     pub width: f64,
-    /// In amperes: what the pins past it draw, at most the net's current.
+    /// In amperes: its share of what the pins past it draw, the net's current in all.
     pub current: f64,
     /// Where the run starts and ends, from the source towards the load (issue #1610).
     pub from: Pt,
@@ -89,14 +90,22 @@ pub struct DropRun {
     pub track: Option<usize>,
     pub layer: Option<LayerId>,
     pub drawn: f64,
-    /// The via the path changes layer in before this run, if it does: its place.
-    pub via_before: Option<Pt>,
+    /// For a via's barrel between two layers next to each other (at `from`, of no length and no
+    /// width), its resistance in ohms; `None` for a track.
+    pub via: Option<f64>,
 }
 
 impl DropRun {
-    /// The run's resistance at `width` in copper `thickness` mm thick, in ohms.
+    /// The run's resistance at `width` in copper `thickness` mm thick, in ohms: a barrel's its
+    /// own, at any width.
     fn ohms(&self, width: f64, thickness: f64) -> f64 {
-        COPPER_RESISTIVITY * self.length / (width * thickness)
+        match self.via {
+            Some(r) => r,
+            None if width > 0.0 && thickness > 0.0 => {
+                COPPER_RESISTIVITY * self.length / (width * thickness)
+            }
+            None => 0.0,
+        }
     }
 }
 
@@ -143,7 +152,7 @@ impl TrackDrop {
             .all(|r| r.current >= self.current * (1.0 - 1e-9))
     }
 
-    /// The drop with every run narrower than `width` widened to it.
+    /// The drop with every track run narrower than `width` widened to it.
     fn drop_at(&self, width: f64) -> f64 {
         if self.thickness <= 0.0 {
             return 0.0;
@@ -170,8 +179,8 @@ impl TrackDrop {
     /// other on the path taken together) and each via, from the source to the load, with what
     /// each drops and, when the path drops more than `volts`, the drawn width each track needs
     /// so that it drops no more: [`TrackDrop::width_for`], the one width every narrower run is
-    /// widened to, in the drawn copper of the track's layer. A via drops nothing here (the
-    /// header of this module says why). [`DropPiece::worst_first`] orders them by their drop.
+    /// widened to, in the drawn copper of the track's layer. A via drops what its barrels do,
+    /// and needs no width. [`DropPiece::worst_first`] orders them by their drop.
     pub fn pieces(&self, volts: f64) -> Vec<DropPiece> {
         let floor = if self.drop() > volts * (1.0 + 1e-9) {
             self.width_for(volts)
@@ -180,27 +189,36 @@ impl TrackDrop {
         };
         let mut pieces: Vec<DropPiece> = Vec::new();
         for r in &self.runs {
-            if let Some(at) = r.via_before {
-                pieces.push(DropPiece {
-                    step: pieces.len(),
-                    via: Some(at),
-                    track: None,
-                    layer: None,
-                    from: at,
-                    to: at,
-                    length: 0.0,
-                    width: 0.0,
-                    current: r.current,
-                    drop: 0.0,
-                    needs: None,
-                    unreachable: false,
-                });
-            }
             let drop = if self.thickness > 0.0 {
                 r.current * r.ohms(r.width, self.thickness)
             } else {
                 0.0
             };
+            if r.via.is_some() {
+                // The barrels of one via, one after another, are one piece.
+                if let Some(last) = pieces.last_mut()
+                    && last.via == Some(r.from)
+                {
+                    last.current = last.current.max(r.current);
+                    last.drop += drop;
+                    continue;
+                }
+                pieces.push(DropPiece {
+                    step: pieces.len(),
+                    via: Some(r.from),
+                    track: None,
+                    layer: None,
+                    from: r.from,
+                    to: r.from,
+                    length: 0.0,
+                    width: 0.0,
+                    current: r.current,
+                    drop,
+                    needs: None,
+                    unreachable: false,
+                });
+                continue;
+            }
             let scale = if r.width > 0.0 {
                 r.drawn / r.width
             } else {
@@ -297,24 +315,8 @@ impl DropPiece {
     }
 }
 
-/// The tracks as [`net_drop`] measures them in outer copper `outer` mm thick: a track on an
-/// inner layer, in copper `inner` mm thick, is the outer track of the same resistance, its width
-/// times `inner / outer` (issue #833).
-pub fn in_outer_copper(tracks: &[&Track], outer: f64, inner: f64) -> Vec<Track> {
-    tracks
-        .iter()
-        .map(|&t| {
-            let mut t = t.clone();
-            if !t.layer.is_outer() && outer > 0.0 {
-                t.width *= inner / outer;
-            }
-            t
-        })
-        .collect()
-}
-
-/// What a pin of a [`NetPad`] draws, when it is known (issue #1541): a pin that states the
-/// current of its branch, or one whose current the model knows (a divider's resistor, an input).
+/// What a pin of a net draws, when it is known (issue #1541): a pin that states the current of
+/// its branch, or one whose current the model knows (a divider's resistor, an input).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PinDraw {
     /// The pin's path in the design: its pads, however many, draw this once.
@@ -323,158 +325,120 @@ pub struct PinDraw {
     pub current: f64,
 }
 
-/// One pad of a net, for [`net_drop`]: what names it, the box its copper spans, and what its
-/// pin draws, when it is known.
-#[derive(Debug, Clone)]
-pub struct NetPad {
-    pub pad: PadRef,
-    pub min: Pt,
-    pub max: Pt,
-    pub draws: Option<PinDraw>,
+/// The copper [`drop_of`] measures in, in mm: the outer layers' (what [`TrackDrop::thickness`]
+/// and a run's `width` are of), the inner layers', and the plating of the holes.
+pub type DropCopper = netsmith_geom::CopperThickness;
+
+/// One pin of a net, as [`drop_of`] reads it: its pads' places in the network, and what it
+/// draws when that is known.
+struct Pin {
+    pads: Vec<(PadRef, usize)>,
+    draws: Option<f64>,
 }
 
-impl NetPad {
-    /// The pin the pad is of: its path when its current is known, else the pad's own name.
-    fn pin(&self) -> String {
-        match &self.draws {
-            Some(d) => d.pin.clone(),
-            None => format!("{}.{}", self.pad.refdes, self.pad.number),
-        }
-    }
-}
-
-/// The largest drop from a source pad to another pad along the tracks and vias given, which
-/// are of one net whose worst-case current is `current`, as the header of this module says:
-/// `None` when no two pads of different pins are joined by a track. `thickness` is the
-/// copper's, in mm.
-pub fn net_drop(
+/// The largest drop from a source pin to another pin of `net` on the copper of `art`, the net's
+/// worst-case current `current`, as the header of this module says. `pads` are the net's pads
+/// (each meaning every pad of its part with that number) with what each one's pin draws when it
+/// is known. `None` when no two pins are joined by a track.
+pub fn drop_of(
+    art: &Artwork,
     net: &str,
     current: f64,
-    tracks: &[&Track],
-    vias: &[Pt],
-    pads: &[NetPad],
-    thickness: f64,
+    pads: &[(PadRef, Option<PinDraw>)],
+    copper: &DropCopper,
 ) -> Option<TrackDrop> {
-    if thickness <= 0.0 {
+    if copper.outer <= 0.0 {
         return None;
     }
-    // The places copper ends: the ends of the tracks, each place once.
-    let mut places: Vec<Pt> = Vec::new();
-    let mut place = |p: Pt| -> usize {
-        match places.iter().position(|q| q.distance(p) <= JOIN) {
-            Some(i) => i,
-            None => {
-                places.push(p);
-                places.len() - 1
-            }
-        }
-    };
-    let ends: Vec<(usize, usize)> = tracks
-        .iter()
-        .map(|t| (place(t.from), place(t.to)))
-        .collect();
-    // An edge: two places, its length and width (a run of track), or a join with none; and
-    // what it is, a run of the track of that index, a via at that place or a pad's copper.
-    let mut edges: Vec<(usize, usize, f64, f64)> = Vec::new();
-    let mut kinds: Vec<Edge> = Vec::new();
-    for (n, (t, &(a, b))) in tracks.iter().zip(&ends).enumerate() {
-        // A straight track that another track ends on part way along is split there, so that a
-        // branch joins it where it leaves it.
-        let mut stops: Vec<(f64, usize)> = vec![(0.0, a), (t.length(), b)];
-        if t.mid.is_none() {
-            for (i, p) in places.iter().enumerate() {
-                if i == a || i == b || t.distance_to(*p) > JOIN {
-                    continue;
-                }
-                stops.push((t.from.distance(*p), i));
-            }
-        }
-        stops.sort_by(|x, y| x.0.total_cmp(&y.0));
-        for w in stops.windows(2) {
-            edges.push((w[0].1, w[1].1, w[1].0 - w[0].0, t.width));
-            kinds.push(Edge::Track(n));
-        }
-    }
-    // A via joins the ends of copper in it; each pad is a place of its own, joined to the ends
-    // in its copper.
-    let tracked = places.len();
-    for v in vias {
-        let ins: Vec<usize> = (0..tracked)
-            .filter(|&i| places[i].distance(*v) <= JOIN)
+    let conn = netsmith_geom::Connectivity::with_fills(art, &[]);
+    let network = conn.network(net);
+    // The pins, each once, with the places of their pads.
+    let mut pins: Vec<(String, Pin)> = Vec::new();
+    for (r, draws) in pads {
+        let name = draws
+            .as_ref()
+            .map_or_else(|| r.to_string(), |d| d.pin.clone());
+        let places: Vec<usize> = (0..art.pads.len())
+            .filter(|&i| {
+                let p = &art.pads[i];
+                p.part == r.refdes && p.number == r.number && p.net.as_deref() == Some(net)
+            })
+            .filter_map(|i| conn.pad_node(i))
+            .filter_map(|node| network.place(node))
             .collect();
-        for w in ins.windows(2) {
-            edges.push((w[0], w[1], 0.0, 0.0));
-            kinds.push(Edge::Via);
+        if places.is_empty() {
+            continue;
         }
-    }
-    let mut pad_places = Vec::new();
-    for p in pads {
-        let at = places.len();
-        places.push(Pt::new(
-            (p.min.x + p.max.x) / 2.0,
-            (p.min.y + p.max.y) / 2.0,
-        ));
-        for (i, q) in places.iter().enumerate().take(tracked) {
-            if p.min.x - JOIN <= q.x
-                && q.x <= p.max.x + JOIN
-                && p.min.y - JOIN <= q.y
-                && q.y <= p.max.y + JOIN
-            {
-                edges.push((at, i, 0.0, 0.0));
-                kinds.push(Edge::Pad);
+        let at = match pins.iter().position(|(n, _)| *n == name) {
+            Some(k) => k,
+            None => {
+                pins.push((
+                    name,
+                    Pin {
+                        pads: Vec::new(),
+                        draws: draws.as_ref().map(|d| d.current),
+                    },
+                ));
+                pins.len() - 1
             }
-        }
-        pad_places.push(at);
+        };
+        pins[at]
+            .1
+            .pads
+            .extend(places.into_iter().map(|p| (r.clone(), p)));
     }
-    // The pins, each once, and what each draws: a pin of no known current may draw the net's.
-    let mut pins: Vec<(String, f64)> = Vec::new();
-    let pin_of: Vec<usize> = pads
-        .iter()
-        .map(|p| {
-            let name = p.pin();
-            match pins.iter().position(|(n, _)| *n == name) {
-                Some(i) => i,
-                None => {
-                    pins.push((name, p.draws.as_ref().map_or(current, |d| d.current)));
-                    pins.len() - 1
-                }
-            }
-        })
-        .collect();
-    // The sources: the pads of a pin of no known current, or every pad when all are known.
-    let sources: Vec<usize> = match (0..pads.len())
-        .filter(|&n| pads[n].draws.is_none())
+    let pins: Vec<Pin> = pins.into_iter().map(|(_, p)| p).collect();
+    // The sources: the pins of no known current, or every pin when all are known.
+    let sources: Vec<usize> = match (0..pins.len())
+        .filter(|&k| pins[k].draws.is_none())
         .collect::<Vec<_>>()
     {
-        none if none.is_empty() => (0..pads.len()).collect(),
+        none if none.is_empty() => (0..pins.len()).collect(),
         some => some,
     };
-    let ohms = |(l, w): (f64, f64)| {
-        if w <= 0.0 {
-            0.0
-        } else {
-            COPPER_RESISTIVITY * l / (w * thickness)
+    let ohms = network.resistances(art, copper);
+    // The artwork's track of each conductor that is a piece of one.
+    let track_of: Vec<Option<usize>> = network
+        .conductors
+        .iter()
+        .map(|c| match conn.nodes()[c.node].kind {
+            netsmith_geom::CopperNodeKind::Track(t) => Some(t),
+            _ => None,
+        })
+        .collect();
+    let conductance: Vec<f64> = ohms
+        .iter()
+        .map(|&r| if r > 0.0 { 1.0 / r } else { f64::INFINITY })
+        .collect();
+    let mut worst: Option<(f64, PadRef, PadRef, Vec<DropRun>)> = None;
+    for &s in &sources {
+        // Every other pin draws: its own current, or the net's.
+        let loads: Vec<usize> = (0..pins.len()).filter(|&k| k != s).collect();
+        let draws: Vec<Draw> = loads
+            .iter()
+            .map(|&k| Draw {
+                places: pins[k].pads.iter().map(|&(_, p)| p).collect(),
+                current: pins[k].draws.unwrap_or(current),
+            })
+            .collect();
+        let supply: Vec<usize> = pins[s].pads.iter().map(|&(_, p)| p).collect();
+        let solved = network.currents(&draws, std::slice::from_ref(&supply), &conductance);
+        let vertex = |p: usize| solved.vertex_of[p];
+        // The way of least resistance from the source to each vertex, and the conductor it came
+        // by: the path each drop is summed along (any way gives the same sum in the solved
+        // network).
+        let count = solved.vertex_of.iter().max().map_or(0, |m| m + 1);
+        let mut next: Vec<Vec<(usize, usize)>> = vec![Vec::new(); count];
+        for (k, c) in network.conductors.iter().enumerate() {
+            let (u, v) = (vertex(c.from), vertex(c.to));
+            if u != v && matches!(solved.flows[k], Flow::Measured(_)) {
+                next[u].push((v, k));
+                next[v].push((u, k));
+            }
         }
-    };
-    let mut next: Vec<Vec<(usize, usize)>> = vec![Vec::new(); places.len()];
-    for (k, &(a, b, _, _)) in edges.iter().enumerate() {
-        next[a].push((b, k));
-        next[b].push((a, k));
-    }
-    let other = |k: usize, at: usize| {
-        if edges[k].0 == at {
-            edges[k].1
-        } else {
-            edges[k].0
-        }
-    };
-    let mut worst: Option<(f64, usize, usize, Vec<DropRun>)> = None;
-    for &n in &sources {
-        let start = pad_places[n];
-        // The least resistance from this pad to every place, and the edge it came by: the
-        // tree the current from this source takes.
-        let mut best = vec![f64::INFINITY; places.len()];
-        let mut came: Vec<Option<usize>> = vec![None; places.len()];
+        let start = vertex(supply[0]);
+        let mut best = vec![f64::INFINITY; count];
+        let mut came: Vec<Option<usize>> = vec![None; count];
         best[start] = 0.0;
         // A resistance is never negative, so its bits order as its value does.
         let mut queue = BinaryHeap::from([Reverse((0u64, start))]);
@@ -483,7 +447,7 @@ pub fn net_drop(
                 continue;
             }
             for &(v, k) in &next[u] {
-                let r = best[u] + ohms((edges[k].2, edges[k].3));
+                let r = best[u] + ohms[k];
                 if r < best[v] - 1e-15 {
                     best[v] = r;
                     came[v] = Some(k);
@@ -491,98 +455,159 @@ pub fn net_drop(
                 }
             }
         }
-        // What each place passes on: the sum of what the pins past it draw, each pin once and
-        // the source's own not at all, at most the net's current.
-        let mut load = vec![0.0; places.len()];
-        let mut marked: Vec<Vec<usize>> = vec![Vec::new(); places.len()];
-        for (m, &end) in pad_places.iter().enumerate() {
-            let pin = pin_of[m];
-            if pin == pin_of[n] || !best[end].is_finite() {
+        for &t in &loads {
+            let end = vertex(pins[t].pads[0].1);
+            if !best[end].is_finite() {
                 continue;
             }
-            let mut at = end;
-            loop {
-                if marked[at].contains(&pin) {
-                    break;
-                }
-                marked[at].push(pin);
-                load[at] += pins[pin].1;
-                match came[at] {
-                    Some(k) => at = other(k, at),
-                    None => break,
-                }
-            }
-        }
-        for (m, &end) in pad_places.iter().enumerate() {
-            if pin_of[m] == pin_of[n] || !best[end].is_finite() {
-                continue;
-            }
-            // The path back to the source, each run at what the place past it passes on.
-            let mut runs: Vec<DropRun> = Vec::new();
-            let mut volts = 0.0;
+            // The path back to the source: each conductor, and whether it is walked from its
+            // `from` to its `to`.
+            let mut path: Vec<(usize, bool)> = Vec::new();
             let mut at = end;
             while let Some(k) = came[at] {
-                let (length, width) = (edges[k].2, edges[k].3);
-                let back = other(k, at);
-                match kinds[k] {
-                    Edge::Track(t) if width > 0.0 => {
-                        let amps = load[at].min(current);
-                        volts += amps * ohms((length, width));
-                        runs.push(DropRun {
-                            length,
-                            width,
-                            current: amps,
-                            from: places[back],
-                            to: places[at],
-                            track: Some(t),
-                            layer: Some(tracks[t].layer),
-                            drawn: width,
-                            via_before: None,
-                        });
-                    }
-                    _ => {}
-                }
-                at = back;
+                let c = &network.conductors[k];
+                let forward = vertex(c.to) == at;
+                path.push((k, forward));
+                at = if forward {
+                    vertex(c.from)
+                } else {
+                    vertex(c.to)
+                };
             }
-            // Two pads joined through a track, not only through each other's copper.
-            if runs.is_empty() {
+            path.reverse();
+            if !path.iter().any(|&(k, _)| {
+                matches!(
+                    network.conductors[k].kind,
+                    netsmith_geom::ConductorKind::Track { .. }
+                )
+            }) {
                 continue;
             }
-            runs.reverse();
-            // A via the path changes layer in, between two runs on two layers.
-            for i in 1..runs.len() {
-                if runs[i - 1].layer != runs[i].layer {
-                    runs[i].via_before = vias
-                        .iter()
-                        .copied()
-                        .find(|v| v.distance(runs[i].from) <= JOIN);
+            let share = |k: usize, forward: bool, d: usize| -> f64 {
+                let Flow::Measured(c) = &solved.flows[k] else {
+                    return 0.0;
+                };
+                if forward { c[d] } else { -c[d] }
+            };
+            // The volts at the load for each ampere each draw takes; the draws that drop most
+            // there take their currents first, the net's current in all.
+            let per: Vec<f64> = (0..draws.len())
+                .map(|d| path.iter().map(|&(k, f)| share(k, f, d) * ohms[k]).sum())
+                .collect();
+            let mut order: Vec<usize> = (0..draws.len()).collect();
+            order.sort_by(|&x, &y| per[y].total_cmp(&per[x]));
+            let mut left = current;
+            let mut taken = vec![0.0; draws.len()];
+            for d in order {
+                if per[d] <= 0.0 || left <= 0.0 {
+                    break;
                 }
+                taken[d] = draws[d].current.min(left);
+                left -= taken[d];
             }
-            if worst.as_ref().is_none_or(|w| volts > w.0 + 1e-15) {
-                worst = Some((volts, n, m, runs));
+            let volts: f64 = (0..draws.len()).map(|d| per[d] * taken[d]).sum();
+            if worst.as_ref().is_some_and(|w| volts <= w.0 + 1e-15) {
+                continue;
             }
+            let runs = runs_of(art, &network, &path, &ohms, &track_of, copper, |k, f| {
+                (0..draws.len()).map(|d| share(k, f, d) * taken[d]).sum()
+            });
+            // The pads at the path's two ends: of the source's, and of the load's, the one the
+            // path leaves or reaches.
+            let pad_at = |pin: &Pin, place: usize| {
+                pin.pads
+                    .iter()
+                    .find(|&&(_, p)| p == place)
+                    .unwrap_or(&pin.pads[0])
+                    .0
+                    .clone()
+            };
+            let ends = |&(k, f): &(usize, bool)| {
+                let c = &network.conductors[k];
+                if f { (c.from, c.to) } else { (c.to, c.from) }
+            };
+            let (first, last) = (ends(&path[0]).0, ends(&path[path.len() - 1]).1);
+            worst = Some((volts, pad_at(&pins[s], first), pad_at(&pins[t], last), runs));
         }
     }
-    let (_, a, b, runs) = worst?;
+    let (_, from, to, runs) = worst?;
+    let tracks = || runs.iter().filter(|r| r.via.is_none());
     Some(TrackDrop {
         net: net.to_string(),
         current: runs.iter().map(|r| r.current).fold(0.0, f64::max),
-        resistance: runs.iter().map(|r| r.ohms(r.width, thickness)).sum(),
-        from: pads[a].pad.clone(),
-        to: pads[b].pad.clone(),
-        length: runs.iter().map(|r| r.length).sum(),
-        narrowest: runs.iter().map(|r| r.width).fold(f64::INFINITY, f64::min),
+        resistance: runs.iter().map(|r| r.ohms(r.width, copper.outer)).sum(),
+        from,
+        to,
+        length: tracks().map(|r| r.length).sum(),
+        narrowest: tracks().map(|r| r.width).fold(f64::INFINITY, f64::min),
         runs,
-        thickness,
+        thickness: copper.outer,
     })
 }
 
-/// What an edge of [`net_drop`]'s graph is.
-#[derive(Clone, Copy)]
-enum Edge {
-    Track(usize),
-    Via,
-    Pad,
+/// The runs of a path of conductors (each with whether it is walked from its `from`), each at
+/// the current `amps` gives it: a track's in outer copper, a barrel's at its own resistance.
+fn runs_of(
+    art: &Artwork,
+    network: &netsmith_geom::Network,
+    path: &[(usize, bool)],
+    ohms: &[f64],
+    track_of: &[Option<usize>],
+    copper: &DropCopper,
+    amps: impl Fn(usize, bool) -> f64,
+) -> Vec<DropRun> {
+    let pt = |p: netsmith_geom::Pt| Pt::new(p.x, p.y);
+    path.iter()
+        .map(|&(k, forward)| {
+            let c = &network.conductors[k];
+            let current = amps(k, forward);
+            match c.kind {
+                netsmith_geom::ConductorKind::Track {
+                    length,
+                    width,
+                    layer,
+                    ends,
+                } => {
+                    let inner = layer != 0 && layer + 1 < art.copper.len();
+                    let outer_width = if inner && copper.outer > 0.0 {
+                        width * copper.inner / copper.outer
+                    } else {
+                        width
+                    };
+                    let (from, to) = if forward {
+                        (ends[0], ends[1])
+                    } else {
+                        (ends[1], ends[0])
+                    };
+                    DropRun {
+                        length,
+                        width: outer_width,
+                        current,
+                        from: pt(from),
+                        to: pt(to),
+                        track: track_of[k],
+                        layer: art.copper.get(layer).and_then(|l| LayerId::of_name(l)),
+                        drawn: width,
+                        via: None,
+                    }
+                }
+                netsmith_geom::ConductorKind::Barrel { via, .. } => {
+                    let at = pt(art.vias[via].at);
+                    DropRun {
+                        length: 0.0,
+                        width: 0.0,
+                        current,
+                        from: at,
+                        to: at,
+                        track: None,
+                        layer: None,
+                        drawn: 0.0,
+                        via: Some(ohms[k]),
+                    }
+                }
+            }
+        })
+        .collect()
 }
 
 impl Board {
@@ -590,63 +615,51 @@ impl Board {
     /// as the header of this module says. A net that is a plane, an outer pour or has a zone
     /// is left out, and so is one with no two pads joined by a track.
     pub fn track_drops(&self) -> Vec<TrackDrop> {
-        let thickness = self.process.stackup.copper_weight * netsmith_core::OUNCE_OF_COPPER;
-        let mut drops = Vec::new();
-        for c in &self.net_currents {
-            if c.current <= 0.0
-                || self.planes.iter().any(|p| p.net == c.net)
-                || self.pours.iter().any(|p| p.net == c.net)
-                || self.zones.iter().any(|z| z.net == c.net)
-            {
-                continue;
-            }
-            let Some(net) = self.nets.iter().find(|n| n.name == c.net) else {
-                continue;
-            };
-            let inner = self
+        let outer = self.process.stackup.copper_weight * netsmith_core::OUNCE_OF_COPPER;
+        let copper = DropCopper {
+            outer,
+            inner: self
                 .process
                 .stackup
                 .inner
                 .as_ref()
-                .map_or(thickness, |i| i.copper);
-            let index: Vec<usize> = (0..self.tracks.len())
-                .filter(|&i| self.tracks[i].net == c.net)
-                .collect();
-            let mine: Vec<&Track> = index.iter().map(|&i| &self.tracks[i]).collect();
-            let owned = in_outer_copper(&mine, thickness, inner);
-            let tracks: Vec<&Track> = owned.iter().collect();
-            if tracks.is_empty() {
+                .map_or(outer, |i| i.copper),
+            plating: self.process.hole_plating,
+        };
+        let measured: Vec<_> = self
+            .net_currents
+            .iter()
+            .filter(|c| {
+                c.current > 0.0
+                    && self.tracks.iter().any(|t| t.net == c.net)
+                    && !self.planes.iter().any(|p| p.net == c.net)
+                    && !self.pours.iter().any(|p| p.net == c.net)
+                    && !self.zones.iter().any(|z| z.net == c.net)
+            })
+            .collect();
+        if measured.is_empty() {
+            return Vec::new();
+        }
+        let Ok(art) = crate::copper::artwork(self) else {
+            return Vec::new();
+        };
+        // The artwork holds the board's tracks in its order, so a run names the board's track.
+        let same = art.tracks.len() == self.tracks.len();
+        let mut drops = Vec::new();
+        for c in measured {
+            let Some(net) = self.nets.iter().find(|n| n.name == c.net) else {
                 continue;
-            }
-            let vias: Vec<Pt> = self
-                .vias
+            };
+            let pads: Vec<(PadRef, Option<PinDraw>)> = net
+                .pads
                 .iter()
-                .filter(|v| v.net == c.net)
-                .map(|v| v.at)
+                .map(|r| (r.clone(), self.draw_of(&c.net, r)))
                 .collect();
-            let mut pads = Vec::new();
-            for r in &net.pads {
-                let Some(part) = self.part(&r.refdes) else {
-                    continue;
-                };
-                let draws = self.draw_of(&c.net, r);
-                for p in part.footprint.pads_numbered(&r.number) {
-                    let b = part.pad_bounds(p);
-                    pads.push(NetPad {
-                        pad: r.clone(),
-                        min: b.min,
-                        max: b.max,
-                        draws: draws.clone(),
-                    });
-                }
-            }
             drops.extend(
-                net_drop(&c.net, c.current, &tracks, &vias, &pads, thickness).map(|mut d| {
-                    // The runs name the board's tracks, at their drawn widths.
+                drop_of(&art, &c.net, c.current, &pads, &copper).map(|mut d| {
                     for r in &mut d.runs {
-                        if let Some(t) = r.track {
-                            r.track = Some(index[t]);
-                            r.drawn = self.tracks[index[t]].width;
+                        if !same {
+                            r.track = None;
                         }
                     }
                     d
