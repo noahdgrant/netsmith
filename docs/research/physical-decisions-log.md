@@ -98,6 +98,16 @@ Written with the draft in `docs/spec/physical/` (2026-12-22). Each paragraph is 
 
 **The solver's searches spend a unit for each trial**, where they counted a try: `job::spend_try` is gone. No caller limits the solver, so nothing changes there.
 
+## Keepout owner (#1745)
+
+**A part's keepout is a rule area of its footprint.** The export writes every keepout a part carries (`BoardKeepout.part`) inside that part's footprint in the `.kicad_pcb`, not as a board-level rule area; the board's own keepouts stay at board level. The owner is then data in the one file both checks read: netsmith's DRC already excuses a zone's owner footprint, and KiCad 9's check does the same (measured with kicad-cli 9 on the issue's board: board-level, KiCad flags `Footprint H1` and `NPTH pad of H1`; in the footprint with pads allowed, nothing). It survives KiCad's own load and save (checked with `pcbnew.LoadBoard`/`SaveBoard`), and `routes import` reads only board-level zones, so the head no longer shows up there as "a rule area left out". Carrying the owner in the artwork model alone was the other option; it would leave KiCad's check flagging the hole, so the two checks would disagree.
+
+**An owned rule area allows pads.** KiCad flags a footprint's own pads inside its own rule area (the hole's NPTH pad, measured), so `pads` is `allowed` for a keepout a part carries; `footprints` still keeps every other part, pads and all, out. A board keepout still forbids pads when it forbids parts. Cost: KiCad reports `lib_footprint_mismatch` on the hole, since its footprint now differs from the library's; netsmith already ignores that rule (`netsmith-fab/src/kicad_drc.rs`), as every footprint it writes differs from KiCad's stock library.
+
+**The head is named by its member, not a prefix.** `HEAD_ZONE = "screw head of "` is gone; the keepout is `hole.head_diameter`, the same `<part>.<member>` path every keepout a part carries has. The finding still says "the screw head of `hole`": `netsmith_core::head_of` reads the member, as `underside_of` reads `.underside_keepout`. Ownership never depends on the name. Adding a kind field to `Keepout` was the alternative, but it touches more than 100 constructors to change one message's wording.
+
+**Pictures match a keepout by name and owner.** `rule_areas_to_draw` used to draw every footprint rule area. Now it leaves out one whose name and owner footprint match a part's keepout, so the head is drawn once, as a keepout, and not again as a footprint's rule area.
+
 ## Router start on the shared model (#1770)
 
 **Pours join by their fill from the start, on the ratsnest and on the router's start alike.** `Ratsnest::of` (`routes show`, fab's list of unrouted connections, the editor) now joins an outer pour of a net that no routes file locks and that has no plane by the pour's fill, computed as the Gerbers fill it round the copper the board has, joined by `netsmith_geom::Connectivity`. The router starts from `Ratsnest::router_start`, which is the same list. On a board with no plane the two are equal, so `routes show` and the router agree. This is the owner's rule (audit questions 10 and 11) and the audit's question 3 recommendation for a two-layer board with full pours ("fill first"). The router's start also joins its kept copper by the model now, not by boxes and centre lines.

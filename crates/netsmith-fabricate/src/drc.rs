@@ -121,20 +121,31 @@ pub fn rules_of_board(board: &Board) -> Result<DrcBoardRules, String> {
 /// The rule areas of `board` that a picture of it draws (issue #1543, `netsmith view pcb` and
 /// the editor's Rule areas layer): the `rule_areas` of [`rules_of_board`], the footprints' (a
 /// library's keep-out, an RF module's antenna area) and the board's, less the keepouts of the
-/// physical file, which the picture and the 2D view already draw as keepouts. A board rule area
-/// is such a keepout when it has the name of one of [`Board::keepout_areas`] that forbids
-/// something.
+/// physical file and of the parts, which the picture and the 2D view already draw as keepouts.
+/// A rule area is such a keepout when it has the name of one of [`Board::keepout_areas`] that
+/// forbids something, and the same owner: none for the board's, the footprint of the part that
+/// carries it for a part's (the board file has it in that footprint, issue #1745).
 pub fn rule_areas_to_draw(board: &Board) -> Result<Vec<DrcRuleArea>, String> {
-    let keepouts: Vec<String> = board
+    let refdes = |path: &str| {
+        board
+            .parts
+            .iter()
+            .find(|p| p.path == path)
+            .map(|p| p.refdes.clone())
+    };
+    let keepouts: Vec<(String, Option<String>)> = board
         .keepout_areas()
         .into_iter()
         .filter(|k| k.forbids_anything())
-        .map(|k| k.name)
+        .map(|k| {
+            let owner = k.carrier.as_deref().and_then(refdes);
+            (k.name, owner)
+        })
         .collect();
     Ok(rules_of_board(board)?
         .rule_areas
         .into_iter()
-        .filter(|a| a.part.is_some() || !keepouts.contains(&a.name))
+        .filter(|a| !keepouts.contains(&(a.name.clone(), a.part.clone())))
         .collect())
 }
 
