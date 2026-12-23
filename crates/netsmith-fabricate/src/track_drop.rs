@@ -486,7 +486,7 @@ mod tests {
                 track: Some(0),
                 layer: Some(netsmith_pcb::LayerId::Top),
                 drawn: width,
-                via_before: None,
+                via: None,
             }],
             thickness,
         }
@@ -513,31 +513,48 @@ mod tests {
 
     #[test]
     fn a_net_over_its_budget_lists_its_pieces_worst_first_in_text_and_json() {
-        use netsmith_pcb::{LayerId, NetPad, Pt, Track, track_drop_of};
+        use netsmith_pcb::{DropCopper, track_drop_of};
         // 30 mm at 0.4 mm, 10 mm at 0.09 mm, 30 mm at 0.4 mm, at 0.3 A on a 3 V rail: about
         // 38 mV against 30 mV (issue #1610).
-        let tracks = [(0.0, 30.0, 0.4), (30.0, 40.0, 0.09), (40.0, 70.0, 0.4)].map(|(a, b, w)| {
-            Track::straight("P", LayerId::Top, Pt::new(a, 0.0), Pt::new(b, 0.0), w)
-        });
-        let refs: Vec<&Track> = tracks.iter().collect();
-        let pad = |r: &str, x: f64| NetPad {
-            pad: PadRef {
-                refdes: r.into(),
-                number: "1".into(),
-            },
-            min: Pt::new(x - 0.5, -0.5),
-            max: Pt::new(x + 0.5, 0.5),
-            draws: None,
+        let pad = |r: &str, x: f64| {
+            format!(
+                "(footprint \"L:X\" (layer \"F.Cu\") (at {x} 0) (property \"Reference\" \"{r}\") (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"P\")))"
+            )
         };
-        let d = track_drop_of(
-            "P",
-            0.3,
-            &refs,
-            &[],
-            &[pad("J1", 0.0), pad("J2", 70.0)],
-            0.035,
-        )
+        let tracks: String = [(0.0, 30.0, 0.4), (30.0, 40.0, 0.09), (40.0, 70.0, 0.4)]
+            .iter()
+            .map(|(a, b, w)| {
+                format!("(segment (start {a} 0) (end {b} 0) (width {w}) (layer \"F.Cu\") (net 1))")
+            })
+            .collect();
+        let art = netsmith_geom::Artwork::parse(&format!(
+            "(kicad_pcb (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal)) (net 0 \"\") (net 1 \"P\") {} {} {tracks})",
+            pad("J1", 0.0),
+            pad("J2", 70.0)
+        ))
         .unwrap();
+        let pads = [
+            (
+                PadRef {
+                    refdes: "J1".into(),
+                    number: "1".into(),
+                },
+                None,
+            ),
+            (
+                PadRef {
+                    refdes: "J2".into(),
+                    number: "1".into(),
+                },
+                None,
+            ),
+        ];
+        let copper = DropCopper {
+            outer: 0.035,
+            inner: 0.035,
+            plating: 0.018,
+        };
+        let d = track_drop_of(&art, "P", 0.3, &pads, &copper).unwrap();
         let n = net_drop(d, 3.0, 0.01).unwrap();
         assert!(n.over);
         let lines = n.path_lines((0.0, 0.0));
@@ -555,15 +572,7 @@ mod tests {
         assert_eq!(path[0]["needs"], 0.19);
         assert!(path[1].get("needs").is_none());
         // Far within its budget, a net lists no path.
-        let d = track_drop_of(
-            "P",
-            0.01,
-            &refs,
-            &[],
-            &[pad("J1", 0.0), pad("J2", 70.0)],
-            0.035,
-        )
-        .unwrap();
+        let d = track_drop_of(&art, "P", 0.01, &pads, &copper).unwrap();
         assert!(net_drop(d, 3.0, 0.01).unwrap().path.is_empty());
     }
 

@@ -54,11 +54,12 @@ pub use artwork::{
     Zone as ArtworkZone, is_terminal_pad, outline_points,
 };
 pub use connectivity::{
-    Conductor, Connectivity, Dangle, Network, Node as CopperNode, NodeKind as CopperNodeKind,
-    PourReach, Unmeasured as UnmeasuredFill,
+    COPPER_RESISTIVITY, Conductor, ConductorKind, Connectivity, CopperThickness, Dangle, Network,
+    Node as CopperNode, NodeKind as CopperNodeKind, PourReach, Unmeasured as UnmeasuredFill,
+    barrel_area,
 };
 pub use current::{
-    Currents, Draw as CurrentDraw, Flow as CurrentFlow, MAX_LOOP_PLACES, Unknown as UnknownCurrent,
+    Currents, Draw as CurrentDraw, Flow as CurrentFlow, MAX_DENSE_PLACES, Unknown as UnknownCurrent,
 };
 pub use drc::constraints::{
     BARE_COURTYARD_MARGIN, Constraint, Constraints, Measure as ConstraintMeasure, OneLayerRule,

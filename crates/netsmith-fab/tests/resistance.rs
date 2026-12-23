@@ -117,12 +117,10 @@ fn two_parallel_ways_share_the_current_by_their_conductance() {
 fn a_via_adds_its_barrel_and_is_counted() {
     let mut b = Pcb::new(2);
     b.stub("P", 10.0, 10.0);
-    b.stub("P", 30.0, 10.0);
+    b.back_stub("P", 30.0, 10.0);
     b.track("P", "F.Cu", (10.0, 10.0), (20.0, 10.0), 0.3);
     b.via("P", (20.0, 10.0), 0.6, 0.3);
     b.track("P", "B.Cu", (20.0, 10.0), (30.0, 10.0), 0.3);
-    // A back stub of the far pad's own: the B.Cu track ends in the stub pad's copper anyway, as
-    // a pad joins copper on any layer.
     let r = measure(&mut b, "S1", "S2", Some(1.0)).unwrap();
     let barrel = std::f64::consts::PI * (0.168f64.powi(2) - 0.15f64.powi(2));
     let by_hand = 2.0 * RHO * 10.0 / (0.3 * COPPER) + RHO * 1.6 / barrel;

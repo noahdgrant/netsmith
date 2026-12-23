@@ -846,12 +846,44 @@ fn a_pull_up_whose_branch_closes_a_loop_is_held_to_its_own_current_and_not_its_n
 }
 
 #[test]
-fn a_branch_in_a_loop_through_a_fill_is_said_not_measured() {
-    // A pour of P on B.Cu under the via and J1 closes the loop of the branch through its fill,
-    // whose resistance is not modelled: the loop's tracks are held to all that J1 draws, and
-    // the findings say the share is not measured, never a number of their own.
+fn a_loop_that_meets_a_fill_only_at_a_via_is_measured_by_its_copper() {
+    // A pour of P on B.Cu under the via and J1: the loop of the branch is on F.Cu and meets the
+    // via there, so the fill is no part of it (#1794 took it as a loop through the fill and
+    // held each track to all that J1 draws). Each track has its share, the via's barrel all.
     let mut b = looped_branch_board();
     b.zone("P", "B.Cu", (17.0, 14.0, 23.0, 25.0));
+    let extras = DrcExtras {
+        pin_currents: vec![pin_current("J1", 2.0)],
+        ..branch_extras(None)
+    };
+    let r = check(&mut b, &extras);
+    let straight = r
+        .findings
+        .iter()
+        .filter(|f| f.rule == DrcRule::TrackCurrent)
+        .find(|f| f.message.contains("length 6.0000"))
+        .unwrap_or_else(|| panic!("{:#?}", r.findings));
+    assert!(!straight.message.contains("not measured"), "{}", straight.message);
+    let loop_len = 2.0 * 8f64.sqrt() + 2.0;
+    let share = 2.0 * loop_len / (loop_len + 6.0);
+    let current = straight.carrying.as_ref().unwrap().current.unwrap();
+    assert!((current - share).abs() < 1e-6, "{current} {share}");
+    let via = r.findings.iter().find(|f| f.rule == DrcRule::ViaCurrent).unwrap();
+    assert!(!via.message.contains("not measured"), "{}", via.message);
+    assert_eq!(via.carrying.as_ref().unwrap().current, Some(2.0));
+}
+
+#[test]
+fn a_branch_in_a_loop_through_a_fill_is_said_not_measured() {
+    // The branch's second way ends at a second via, at (22, 16), and the pour of P on B.Cu
+    // under both vias and J1 closes the loop through its fill, whose resistance is not
+    // modelled: the loop's tracks are held to all that J1 draws, and the findings say the share
+    // is not measured, never a number of their own.
+    let mut b = branch_board(0.2, false);
+    b.track("P", "F.Cu", (20.0, 10.0), (22.0, 12.0), 0.2);
+    b.track("P", "F.Cu", (22.0, 12.0), (22.0, 16.0), 0.2);
+    b.via("P", (22.0, 16.0), 0.6, 0.3);
+    b.zone("P", "B.Cu", (17.0, 14.0, 23.5, 25.0));
     let extras = DrcExtras {
         pin_currents: vec![pin_current("J1", 2.0)],
         ..branch_extras(None)

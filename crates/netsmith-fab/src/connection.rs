@@ -179,16 +179,6 @@ pub(crate) struct Graph {
     pub(crate) node: Vec<usize>,
 }
 
-/// Whether [`graph`] joins a via's copper on every layer into one point, as a net's length does,
-/// or keeps a point of it on each copper layer, `node[2 * pieces + vias + pads + v * layers + l]`
-/// for via `v` on layer `l`, which the resistance of a net joins through the via's barrel (issue
-/// #1703).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Vias {
-    Joined,
-    ByLayer,
-}
-
 /// The copper of a via, as the design rules check has it.
 pub(crate) fn via_copper(v: &ArtworkVia) -> [DrcShape; 1] {
     [DrcShape::disc(v.at, v.diameter / 2.0)]
@@ -247,7 +237,6 @@ pub(crate) fn graph(
     pads: &[&ArtworkPad],
     copper: &[Vec<DrcShape>],
     reaches: &[Reach],
-    by: Vias,
 ) -> Graph {
     let layer_index = |layer: &str| art.copper.iter().position(|c| c == layer);
     let end_of = |r: &Reach| {
@@ -312,16 +301,13 @@ pub(crate) fn graph(
     // design rules check makes.
     let ends = 2 * pieces.len();
     let (via0, pad0) = (ends, ends + vias.len());
-    // A via's point on each copper layer, after the pads: joined into the via's own point unless
-    // the vias are kept by layer.
+    // A via's point on each copper layer, after the pads, joined into the via's own point.
     let layers = art.copper.len();
     let lay0 = pad0 + pads.len();
     let mut union = Union::new(lay0 + vias.len() * layers);
-    if by == Vias::Joined {
-        for v in 0..vias.len() {
-            for l in 0..layers {
-                union.join(via0 + v, lay0 + v * layers + l);
-            }
+    for v in 0..vias.len() {
+        for l in 0..layers {
+            union.join(via0 + v, lay0 + v * layers + l);
         }
     }
     // The via's point on `layer` (a name), or its own point for a layer the board does not list.
@@ -498,10 +484,10 @@ fn connect(art: &Artwork, net: &str, segs: &[&Seg], pads: &[&ArtworkPad]) -> Con
         .filter(|v| v.net.as_deref() == Some(net))
         .collect();
     let copper: Vec<Vec<DrcShape>> = pads.iter().map(|p| pad_copper(p)).collect();
-    let mut g = graph(art, segs, &vias, pads, &copper, &[], Vias::Joined);
+    let mut g = graph(art, segs, &vias, pads, &copper, &[]);
     let needed = reaches(art, segs, &vias, &copper, &g);
     if !needed.is_empty() {
-        g = graph(art, segs, &vias, pads, &copper, &needed, Vias::Joined);
+        g = graph(art, segs, &vias, pads, &copper, &needed);
     }
     let pad0 = 2 * g.pieces.len() + vias.len();
     let lengths: Vec<f64> = (0..g.pieces.len())
@@ -718,10 +704,10 @@ pub(crate) fn way(
         .filter(|v| v.net.as_deref() == Some(net))
         .collect();
     let copper: Vec<Vec<DrcShape>> = pads.iter().map(|p| pad_copper(p)).collect();
-    let mut g = graph(art, &segs, &vias, &pads, &copper, &[], Vias::Joined);
+    let mut g = graph(art, &segs, &vias, &pads, &copper, &[]);
     let needed = reaches(art, &segs, &vias, &copper, &g);
     if !needed.is_empty() {
-        g = graph(art, &segs, &vias, &pads, &copper, &needed, Vias::Joined);
+        g = graph(art, &segs, &vias, &pads, &copper, &needed);
     }
     let ends = 2 * g.pieces.len();
     let pad0 = ends + vias.len();
