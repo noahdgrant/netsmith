@@ -205,7 +205,11 @@ fn what_the_model_says_of_a_part_has_the_artwork_of_its_tree() {
     for side in [Side::Front, Side::Back] {
         let mut board = led_board();
         // The library's `attr` gets `dnp` for a part not fitted.
-        board.not_fitted.insert(board.parts[0].refdes.clone());
+        let refdes = board.parts[0].refdes.clone();
+        board
+            .intent_mut()
+            .not_fitted
+            .push(netsmith_core::NotFitted { refdes, tune: None });
         board.parts[1].silk = Silk::Text("PWR".into());
         board.parts[2].silk = Silk::Nothing;
         for part in &mut board.parts {
@@ -217,10 +221,11 @@ fn what_the_model_says_of_a_part_has_the_artwork_of_its_tree() {
             });
         }
         // A pin's own joint to a pour, written on its pad over the library's.
-        board.pad_pours.push(netsmith_core::PadPour {
+        let refdes = board.parts[0].refdes.clone();
+        board.intent_mut().pad_pours.push(netsmith_core::PadPour {
             path: "led.d1.k".into(),
             pins: vec![netsmith_core::PinRef {
-                refdes: board.parts[0].refdes.clone(),
+                refdes,
                 pin: "1".into(),
             }],
             connection: Some(ZonePads::Solid),
