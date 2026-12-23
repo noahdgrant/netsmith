@@ -10,7 +10,8 @@ use netsmith_testkit::TempDir;
 use std::collections::BTreeMap;
 
 use netsmith_core::{Design, Features, Net, Outline, Part, PinRef};
-use netsmith_pcb::{PlacementProblem, Board, FootprintLibrary, PlaceOptions, Pt, Side};
+use netsmith_pcb::stage::{Placed, Routed};
+use netsmith_pcb::{PlacementProblem, FootprintLibrary, PlaceOptions, Pt, Side};
 
 use common::process;
 
@@ -46,7 +47,7 @@ fn board(
     header: &str,
     size: (f64, f64),
     options: &PlaceOptions,
-) -> Result<Board, netsmith_pcb::BoardError> {
+) -> Result<Placed, netsmith_pcb::BoardError> {
     let folder = TempDir::new("hole-faces");
     std::fs::write(folder.join("ANGLE.kicad_mod"), header).unwrap();
     std::fs::write(folder.join("BIG.kicad_mod"), BIG).unwrap();
@@ -96,11 +97,10 @@ fn board(
     let library = FootprintLibrary::at(netsmith_testkit::sample_footprints())
         .with_library("t", folder.path());
     netsmith_placer::board_from_design_placed(&design, &mapping, &library, options)
-        .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 /// The overlaps the placement check finds.
-fn overlaps(board: &Board) -> Vec<String> {
+fn overlaps(board: &Placed) -> Vec<String> {
     board
         .check_placement()
         .into_iter()
@@ -111,7 +111,7 @@ fn overlaps(board: &Board) -> Vec<String> {
 
 /// The board with the header at the top left of a 30 mm square, and the big part on the back
 /// with its centre `down` mm below the header's pads.
-fn stacked(header: &str, down: f64) -> Board {
+fn stacked(header: &str, down: f64) -> Placed {
     let mut b = board(header, (30.0, 30.0), &PlaceOptions::default()).unwrap();
     let origin = b.outline.min;
     for p in &mut b.parts {
@@ -134,9 +134,10 @@ fn a_big_part_on_the_other_face_may_stand_over_the_body_of_a_header_that_draws_o
     let b = stacked(&angle(&["F.CrtYd"]), 15.0);
     assert_eq!(overlaps(&b), Vec::<String>::new());
     // Netsmith's design rules check agrees: the courtyards are on different layers.
+    let pro = b.designed().kicad_pro();
     let report = netsmith_geom::drc_check(
-        &netsmith_pcb::kicad_pcb(&b),
-        Some(&netsmith_pcb::kicad_pro(&b)),
+        &Routed::unrouted(b).kicad_pcb(),
+        Some(&pro),
         &Default::default(),
     )
     .unwrap();
@@ -197,9 +198,10 @@ fn the_placer_puts_the_big_part_under_the_body_where_the_old_rule_had_no_room() 
         j.courtyard(),
         u.courtyard()
     );
+    let pro = b.designed().kicad_pro();
     let report = netsmith_geom::drc_check(
-        &netsmith_pcb::kicad_pcb(&b),
-        Some(&netsmith_pcb::kicad_pro(&b)),
+        &Routed::unrouted(b).kicad_pcb(),
+        Some(&pro),
         &Default::default(),
     )
     .unwrap();
@@ -235,13 +237,13 @@ fn a_footprint_that_draws_both_courtyards_does_not_fit_there() {
 /// hole inside another footprint's courtyard, on either face). KiCad ignores the second by
 /// default, so the project file is given an error severity for it. `None` where KiCad is not
 /// installed (the test then skips).
-fn kicad_courtyard_findings(b: &Board) -> Option<(bool, bool)> {
+fn kicad_courtyard_findings(b: &Placed) -> Option<(bool, bool)> {
     use netsmith_fab::{parse_kicad_drc, KicadCli, KicadCliExe};
     let cli = KicadCliExe::locate_runnable()?;
     let dir = TempDir::new("hole-faces-kicad");
     let path = dir.join("faces.kicad_pcb");
-    std::fs::write(&path, netsmith_pcb::kicad_pcb(b)).unwrap();
-    let pro = netsmith_pcb::kicad_pro(b);
+    std::fs::write(&path, Routed::unrouted(b.clone()).kicad_pcb()).unwrap();
+    let pro = b.designed().kicad_pro();
     let on = pro.replacen(
         "\"rule_severities\": {",
         "\"rule_severities\": {\"pth_inside_courtyard\": \"error\",",
@@ -260,7 +262,7 @@ fn kicad_courtyard_findings(b: &Board) -> Option<(bool, bool)> {
 /// A board with the header `J1` (courtyard on `layers`, pads at the top) and the big part
 /// `U1` on `side`, its centre `down` mm below the header's pads, so its courtyard edge is
 /// `down - 4` mm below the pads' centres.
-fn two_parts(layers: &[&str], side: Side, down: f64) -> Board {
+fn two_parts(layers: &[&str], side: Side, down: f64) -> Placed {
     let mut b = stacked(&angle(layers), down);
     b.parts[1].side = side;
     b

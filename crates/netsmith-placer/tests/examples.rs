@@ -4,7 +4,8 @@
 //! use the installed KiCad libraries and are skipped when there are none. (The router's
 //! `examples` take these boards on to routed copper.)
 
-use netsmith_pcb::{render_svg, Board, FootprintLibrary, Ratsnest, kicad_pcb};
+use netsmith_pcb::stage::{Placed, Routed};
+use netsmith_pcb::{render_svg, FootprintLibrary};
 
 use crate::common;
 
@@ -14,14 +15,13 @@ use common::fixtures;
 /// made with the real catalogs, whose regulator is a SOT-23 part; these tests count the pads and
 /// lines of the SOT-223 that the sample catalogs pick (`Catalogs::sample()`, as KiCad's DRC was
 /// checked with), so that part's package is the sample's.
-fn board(example: &str, library: &FootprintLibrary) -> Board {
+fn board(example: &str, library: &FootprintLibrary) -> Placed {
     let mut design = common::example_design(example);
     for part in design.parts.iter_mut().filter(|p| p.kind == "LinearRegulator") {
         part.package = Some("SOT-223".into());
     }
     netsmith_placer::board_from_design(&design, &netsmith_kicad::Mapping::standard(), library)
         .unwrap()
-        .into_board()
 }
 
 /// Example, how many parts it has, and how many lines KiCad's DRC reports as unconnected
@@ -44,8 +44,7 @@ fn each_example_is_placed_without_overlaps_or_parts_off_the_board() {
 #[test]
 fn each_examples_ratsnest_has_the_lines_kicad_counts() {
     for (example, _, lines) in EXAMPLES {
-        let board = board(example, &fixtures());
-        let rats = Ratsnest::of(&board);
+        let rats = Routed::unrouted(board(example, &fixtures())).ratsnest();
         assert_eq!(rats.len(), lines, "{example}");
         assert!(rats.total_length() > 0.0, "{example}");
     }
@@ -54,16 +53,16 @@ fn each_examples_ratsnest_has_the_lines_kicad_counts() {
 #[test]
 fn each_example_writes_the_same_files_every_time() {
     for (example, _, _) in EXAMPLES {
-        let a = board(example, &fixtures());
-        let b = board(example, &fixtures());
-        assert_eq!(kicad_pcb(&a), kicad_pcb(&b), "{example}");
+        let a = Routed::unrouted(board(example, &fixtures()));
+        let b = Routed::unrouted(board(example, &fixtures()));
+        assert_eq!(a.kicad_pcb(), b.kicad_pcb(), "{example}");
         assert_eq!(render_svg(&a), render_svg(&b), "{example}");
     }
 }
 
 #[test]
 fn the_regulators_tab_and_pin_carry_the_output_net() {
-    let text = kicad_pcb(&board("linear_regulator", &fixtures()));
+    let text = Routed::unrouted(board("linear_regulator", &fixtures())).kicad_pcb();
     let u1 = text
         .split("(footprint ")
         .find(|f| f.contains("\"U1\""))
@@ -88,10 +87,10 @@ fn installed() -> Option<FootprintLibrary> {
 fn with_the_installed_libraries_each_example_is_valid_and_has_the_same_ratsnest() {
     let Some(library) = installed() else { return };
     for (example, parts, lines) in EXAMPLES {
-        let board = board(example, &library);
+        let board = Routed::unrouted(board(example, &library));
         assert_eq!(board.parts.len(), parts, "{example}");
         assert_eq!(board.check_placement(), vec![], "{example}");
-        assert_eq!(Ratsnest::of(&board).len(), lines, "{example}");
+        assert_eq!(board.ratsnest().len(), lines, "{example}");
     }
 }
 

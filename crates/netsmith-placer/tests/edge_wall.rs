@@ -5,7 +5,8 @@
 use crate::common;
 
 use netsmith_core::{Design, Features, Net, Outline, Part, PinRef};
-use netsmith_pcb::{Board, FootprintLibrary, PlaceOptions, PlacementProblem, Rect};
+use netsmith_pcb::stage::Placed;
+use netsmith_pcb::{FootprintLibrary, PlaceOptions, PlacementProblem, Rect};
 use netsmith_testkit::TempDir;
 
 use common::process;
@@ -19,7 +20,7 @@ const PADS_OUT: &str = "(footprint \"PADSOUT\" (version 20241229) (generator \"n
     (pad \"2\" smd rect (at 1.3 0) (size 0.8 1) (layers \"F.Cu\" \"F.Mask\" \"F.Paste\")) \
     (fp_rect (start -1.1 -0.5) (end 1.1 0.5) (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\")))\n";
 
-fn board(count: usize, size: (f64, f64)) -> Result<Board, netsmith_pcb::BoardError> {
+fn board(count: usize, size: (f64, f64)) -> Result<Placed, netsmith_pcb::BoardError> {
     let folder = TempDir::new("edge-wall");
     std::fs::write(folder.join("PADSOUT.kicad_mod"), PADS_OUT).unwrap();
     let parts: Vec<Part> = (1..=count)
@@ -76,7 +77,6 @@ fn board(count: usize, size: (f64, f64)) -> Result<Board, netsmith_pcb::BoardErr
     let library = FootprintLibrary::at(netsmith_testkit::sample_footprints())
         .with_library("t", folder.path());
     netsmith_placer::board_from_design_placed(&design, &mapping, &library, &PlaceOptions::default())
-        .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 #[test]
