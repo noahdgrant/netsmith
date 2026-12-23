@@ -826,13 +826,33 @@ pub fn kicad_pro(board: &Board) -> String {
 }
 
 impl crate::stage::Designed {
+    /// The rules of the board's [`kicad_pro`](crate::stage::Designed::kicad_pro), built from the
+    /// model: what [`netsmith_geom::DrcRules::from_project`] reads from that text, to the last
+    /// bit ([`crate::Rules::check_rules`]).
+    pub fn check_rules(&self) -> netsmith_geom::DrcRules {
+        self.rules.check_rules(&self.net_classes())
+    }
+
+    /// The rules the plot and netsmith's fill need of the board, built from the model: what
+    /// [`netsmith_geom::plot_rules_of`] reads from its
+    /// [`kicad_pro`](crate::stage::Designed::kicad_pro), to the last bit.
+    pub fn plot_rules(&self) -> netsmith_geom::PlotRules {
+        self.rules.plot_rules(&self.net_classes())
+    }
+}
+
+/// [`Designed::check_rules`](crate::stage::Designed::check_rules), of a whole board.
+pub fn check_rules(board: &Board) -> netsmith_geom::DrcRules {
+    crate::stage::Designed::of_board(board).check_rules()
+}
+
+impl crate::stage::Designed {
     /// The text of the `.kicad_dru` that goes beside the board's `.kicad_pro`: the process's rules
     /// that the project file cannot hold, as KiCad custom rules (issue #1185), and the reach of
     /// `near_rule_area` in a comment (issue #1591), and how near a pad a via's hole and ring come
     /// before the check notes them (issue #1579).
     pub fn kicad_dru(&self) -> String {
         self.rules.kicad_dru_noting(
-            &self.name,
             &self.net_classes(),
             &netsmith_geom::DrcExtras {
                 rule_area_reach: Some(self.process.rule_area_reach),
@@ -1460,7 +1480,8 @@ fn write_fills(
     tree: &mut Sexp,
 ) -> Result<Vec<String>, crate::CopperError> {
     let err = |e: String| crate::CopperError(e);
-    let art = netsmith_geom::Artwork::from_sexp(tree).map_err(|e| err(e.to_string()))?;
+    // The board's artwork is the one of its tree (`crate::artwork`), zone for zone.
+    let art = board.artwork()?;
     if !art
         .zones
         .iter()
@@ -1468,7 +1489,7 @@ fn write_fills(
     {
         return Ok(Vec::new());
     }
-    let rules = netsmith_geom::plot_rules_of(Some(&kicad_pro(board)));
+    let rules = board.designed().plot_rules();
     let outline = netsmith_geom::edge_outline(&art).map_err(err)?;
     let mut fills: Vec<Vec<Sexp>> = vec![Vec::new(); art.zones.len()];
     for layer in &art.copper {

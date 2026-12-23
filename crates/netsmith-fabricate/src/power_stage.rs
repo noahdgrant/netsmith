@@ -7,7 +7,6 @@
 
 use netsmith_core::Process;
 use netsmith_fab::power_stage::{DEFAULT_SWITCH_NODE_KEEPOUT, PowerStage};
-use netsmith_geom::Artwork;
 use netsmith_pcb::stage::Routed;
 
 use crate::staged::AsStage;
@@ -28,7 +27,7 @@ pub fn of_board(board: &dyn AsStage<Routed>) -> Result<Vec<PowerStage>, String> 
     if regulators.is_empty() {
         return Ok(Vec::new());
     }
-    let art = Artwork::parse(&board.kicad_pcb()).map_err(|e| e.to_string())?;
+    let art = board.artwork().map_err(|e| e.to_string())?;
     Ok(netsmith_fab::power_stage::of(
         &art,
         regulators,

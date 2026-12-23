@@ -13,7 +13,6 @@
 //! return pad ([`netsmith_fab::decoupling_loop`]).
 
 use netsmith_fab::decoupling_loop::{Decoupled, DecouplingLoop, Side};
-use netsmith_geom::Artwork;
 use netsmith_pcb::decoupling_pairs;
 use netsmith_pcb::stage::{Designed, Placed, Routed};
 
@@ -84,6 +83,6 @@ pub fn of_board(board: &dyn AsStage<Routed>) -> Result<Vec<DecouplingLoop>, Stri
     if caps.is_empty() {
         return Ok(Vec::new());
     }
-    let art = Artwork::parse(&board.kicad_pcb()).map_err(|e| e.to_string())?;
+    let art = board.artwork().map_err(|e| e.to_string())?;
     Ok(netsmith_fab::decoupling_loop::of(&art, &caps))
 }

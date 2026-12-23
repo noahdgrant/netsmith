@@ -241,15 +241,6 @@ pub struct SilkInk {
     pub areas: Vec<Area>,
 }
 
-impl crate::stage::Routed {
-    /// The board in netsmith-geom's plotting model, as fab reads it from the board file: built
-    /// from the same tree in memory.
-    pub fn artwork(&self) -> Result<Artwork, CopperError> {
-        let tree = crate::export::board_tree(self);
-        Artwork::from_sexp(&tree).map_err(|e| CopperError(e.to_string()))
-    }
-}
-
 /// [`Routed::artwork`](crate::stage::Routed::artwork), of a whole board.
 pub fn artwork(board: &Board) -> Result<Artwork, CopperError> {
     crate::stage::Routed::of_board(board).artwork()
@@ -286,7 +277,7 @@ impl crate::stage::Routed {
     /// The board's copper.
     pub fn copper(&self) -> Result<Copper, CopperError> {
         let art = self.artwork()?;
-        let rules = netsmith_geom::plot_rules_of(Some(&self.designed().kicad_pro()));
+        let rules = self.designed().plot_rules();
         let outline = edge_outline(&art).map_err(CopperError)?;
         let paths: HashMap<&str, &str> = self
             .parts
@@ -486,7 +477,7 @@ impl crate::stage::Routed {
     /// A layer with no pour is in it with an empty list.
     pub fn pours(&self) -> Result<Vec<LayerPours>, CopperError> {
         let art = self.artwork()?;
-        let rules = netsmith_geom::plot_rules_of(Some(&self.designed().kicad_pro()));
+        let rules = self.designed().plot_rules();
         let outline = edge_outline(&art).map_err(CopperError)?;
         art.copper
             .iter()
@@ -581,7 +572,7 @@ impl crate::stage::Routed {
             return Ok(Vec::new());
         }
         let art = self.artwork()?;
-        let rules = netsmith_geom::plot_rules_of(Some(&self.designed().kicad_pro()));
+        let rules = self.designed().plot_rules();
         let outline = edge_outline(&art).map_err(CopperError)?;
         let mut out = Vec::new();
         for layer in art.copper.iter().filter(|l| layers.contains(&l.as_str())) {
@@ -624,7 +615,7 @@ pub(crate) fn net_pour_fills(
     let mut fills = fills_of(board, |l| layers.contains(&l))?;
     fills.retain(|f| nets.contains(&f.net.as_str()));
     let art = board.artwork()?;
-    let rules = netsmith_geom::plot_rules_of(Some(&board.designed().kicad_pro()));
+    let rules = board.designed().plot_rules();
     let outline = edge_outline(&art).map_err(CopperError)?;
     let net_of = |part: &str, number: &str| {
         board
@@ -662,7 +653,7 @@ fn fills_of(
     wanted: impl Fn(&str) -> bool,
 ) -> Result<Vec<ZoneFill>, CopperError> {
     let art = board.artwork()?;
-    let rules = netsmith_geom::plot_rules_of(Some(&board.designed().kicad_pro()));
+    let rules = board.designed().plot_rules();
     let outline = edge_outline(&art).map_err(CopperError)?;
     let mut fills = Vec::new();
     for layer in art.copper.iter().filter(|l| wanted(l)) {

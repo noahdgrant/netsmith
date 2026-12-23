@@ -939,8 +939,9 @@ struct Work<'a> {
     /// The zones of the board, its planes and pours as the routes file would hold them too:
     /// what the check of a neighbourhood cuts to it ([`near::clipped`]).
     zones: Vec<netsmith_pcb::BoardZone>,
-    /// What the check is given beside the board file: the same for every check of the pass.
-    project: String,
+    /// The rules the check holds the board to, the whole board's (built from the model): the
+    /// same for every check of the pass.
+    rules: netsmith_geom::DrcRules,
     extras: netsmith_geom::DrcExtras,
     /// The board's items, by where they are ([`near::Grid`]), and the margin of a neighbourhood.
     grid: near::Grid,
@@ -1033,7 +1034,7 @@ impl<'a> Work<'a> {
             parts: Vec::new(),
             part_boxes: Vec::new(),
             zones: Vec::new(),
-            project: String::new(),
+            rules: netsmith_geom::DrcRules::default(),
             extras: netsmith_geom::DrcExtras::default(),
             grid: near::Grid::new(board.outline, 1.0),
             reach: 0.0,
@@ -1155,7 +1156,7 @@ impl<'a> Work<'a> {
             routes,
             copper,
             rebuilt,
-            project: whole.designed().kicad_pro(),
+            rules: whole.designed().check_rules(),
             extras: crate::fab::drc_extras(&whole),
             shell,
             parts,
@@ -1352,7 +1353,8 @@ impl<'a> Work<'a> {
                 .iter()
                 .map(|p| p.footprint.pads.len())
                 .sum::<usize>();
-        netsmith_geom::drc_check(&board.kicad_pcb(), Some(&self.project), &self.extras)
+        board
+            .drc(&self.rules, &self.extras)
             .map_err(|e| format!("the design rules check: {e}"))
     }
 
@@ -1690,8 +1692,7 @@ impl<'a> Work<'a> {
             let Ok(art) = board.artwork() else {
                 return out;
             };
-            let rules = netsmith_geom::DrcRules::from_project(&self.project).unwrap_or_default();
-            let room = netsmith_geom::Room::new(&art, &rules, &self.extras);
+            let room = netsmith_geom::Room::new(&art, &self.rules, &self.extras);
             for i in 0..self.copper.wires.len() {
                 push(self.fit_widening(i, &room, &art, &attempt), &mut out);
             }
@@ -1902,8 +1903,7 @@ impl<'a> Work<'a> {
         let Ok(art) = board.artwork() else {
             return Vec::new();
         };
-        let rules = netsmith_geom::DrcRules::from_project(&self.project).unwrap_or_default();
-        let room = netsmith_geom::Room::new(&art, &rules, &self.extras);
+        let room = netsmith_geom::Room::new(&art, &self.rules, &self.extras);
         let mut out = Vec::new();
         for i in wire_order(&self.copper, |i| self.editable(i)) {
             let t = &self.copper.wires[i].drawn;

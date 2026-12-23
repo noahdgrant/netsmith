@@ -13,7 +13,7 @@
 //! The router adds them when it is done (`netsmith_router::route::route_with`, unless its
 //! options switch them off), so every board netsmith routes has them.
 
-use netsmith_geom::{DrcExtras, DrcRules, teardrops};
+use netsmith_geom::{DrcExtras, teardrops};
 
 use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{Board, LayerId, Pt, Teardrop};
@@ -46,7 +46,7 @@ pub fn add_routed(board: &mut Routed) {
     let Ok(art) = board.artwork() else {
         return;
     };
-    let rules = DrcRules::from_project(&board.designed().kicad_pro()).unwrap_or_default();
+    let rules = board.designed().check_rules();
     board.teardrops = teardrops(&art, &rules, &extras(board))
         .into_iter()
         // A net a routes file locks gets no copper (`netsmith_pcb::Routes`).

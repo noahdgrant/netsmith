@@ -49,7 +49,7 @@
 //! curve and draws meanders on straight tracks only, so it can top a pair up after the arcs. The
 //! same board gives the same meanders: pairs, runs and places are taken in a fixed order.
 
-use netsmith_geom::{DrcRules, DrcShape, LegPad, Pt as FPt, Room, leg_length, shape_gap};
+use netsmith_geom::{DrcShape, LegPad, Pt as FPt, Room, leg_length, shape_gap};
 
 use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{Board, Pt, Track};
@@ -294,7 +294,7 @@ fn lengthen(board: &mut Routed, net: &str, partner: Option<&str>, want: f64, lim
     let Ok(art) = board.artwork() else {
         return;
     };
-    let rules = DrcRules::from_project(&board.designed().kicad_pro()).unwrap_or_default();
+    let rules = board.designed().check_rules();
     let extras = crate::teardrop::extras(board);
     let room = Room::new(&art, &rules, &extras);
     // The copper a routes file fixed (the first tracks) is never changed.
@@ -629,7 +629,7 @@ mod tests {
     /// touch nothing (these tracks join no pads).
     fn findings(board: &Routed) -> Vec<String> {
         let art = board.artwork().unwrap();
-        let rules = DrcRules::from_project(&board.designed().kicad_pro()).unwrap();
+        let rules = board.designed().check_rules();
         let mut extras = crate::teardrop::extras(board);
         extras.track_angle = true;
         drc_check_artwork(&art, &rules, &extras, false)

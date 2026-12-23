@@ -24,6 +24,36 @@ pub struct NetClass {
     pub nets: Vec<String>,
 }
 
+/// How the project file has KiCad's check and netsmith's report each rule it names
+/// (`rule_severities`); a rule it does not name keeps KiCad's default.
+const SEVERITIES: &[(&str, &str)] = &[
+    ("annular_width", "error"),
+    ("clearance", "error"),
+    ("copper_edge_clearance", "error"),
+    ("courtyards_overlap", "error"),
+    ("drill_out_of_range", "error"),
+    ("hole_clearance", "error"),
+    ("hole_to_hole", "error"),
+    ("shorting_items", "error"),
+    // The fabricator clips silkscreen over a mask opening and keeps a web only
+    // where it can: neither makes the board unmakeable, so they are warnings.
+    ("silk_edge_clearance", "warning"),
+    ("silk_over_copper", "warning"),
+    ("silk_overlap", "warning"),
+    ("solder_mask_bridge", "warning"),
+    ("text_height", "error"),
+    ("text_thickness", "error"),
+    ("track_dangling", "error"),
+    ("track_width", "error"),
+    ("unconnected_items", "error"),
+    // KiCad's own default. `fab` puts vias of one net side by side where one does not
+    // carry its current (issue #431), and KiCad counts a via on its top layer alone, so it
+    // calls each extra via dangling although their copper runs together on every layer
+    // (issue #1207). netsmith's check judges the group, so a via it calls dangling is
+    // one; a warning keeps KiCad's own check from failing a board `fab` made.
+    ("via_dangling", "warning"),
+];
+
 /// What a fabricator can make, and the sizes the router draws with. All in mm. The default is
 /// all zeros, a placeholder for a board being read before its rules are derived.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -239,8 +269,8 @@ impl Rules {
     /// file (issue #1185), so that KiCad's check judges the board to the process as netsmith's
     /// does: JLCPCB's 0.15 mm between surface-mount pads, where the project's least clearance is
     /// 0.1 mm, among them.
-    pub fn kicad_dru(&self, name: &str, classes: &[NetClass]) -> String {
-        self.kicad_dru_noting(name, classes, &netsmith_geom::DrcExtras::default())
+    pub fn kicad_dru(&self, classes: &[NetClass]) -> String {
+        self.kicad_dru_noting(classes, &netsmith_geom::DrcExtras::default())
     }
 
     /// [`Rules::kicad_dru`] with the distances of the notes the file holds in comments for
@@ -250,12 +280,10 @@ impl Rules {
     /// `notes` of those names; its other fields are not read.
     pub fn kicad_dru_noting(
         &self,
-        name: &str,
         classes: &[NetClass],
         notes: &netsmith_geom::DrcExtras,
     ) -> String {
-        let project = netsmith_geom::DrcRules::from_project(&self.kicad_pro(name, classes))
-            .expect("the project file netsmith writes is JSON");
+        let project = self.check_rules(classes);
         let extras = netsmith_geom::DrcExtras {
             rule_area_reach: notes.rule_area_reach,
             via_hole_pad_reach: notes.via_hole_pad_reach,
@@ -281,36 +309,10 @@ impl Rules {
                     .collect(),
             )
         };
-        let severities: Vec<(&str, Json)> = [
-            ("annular_width", "error"),
-            ("clearance", "error"),
-            ("copper_edge_clearance", "error"),
-            ("courtyards_overlap", "error"),
-            ("drill_out_of_range", "error"),
-            ("hole_clearance", "error"),
-            ("hole_to_hole", "error"),
-            ("shorting_items", "error"),
-            // The fabricator clips silkscreen over a mask opening and keeps a web only
-            // where it can: neither makes the board unmakeable, so they are warnings.
-            ("silk_edge_clearance", "warning"),
-            ("silk_over_copper", "warning"),
-            ("silk_overlap", "warning"),
-            ("solder_mask_bridge", "warning"),
-            ("text_height", "error"),
-            ("text_thickness", "error"),
-            ("track_dangling", "error"),
-            ("track_width", "error"),
-            ("unconnected_items", "error"),
-            // KiCad's own default. `fab` puts vias of one net side by side where one does not
-            // carry its current (issue #431), and KiCad counts a via on its top layer alone, so it
-            // calls each extra via dangling although their copper runs together on every layer
-            // (issue #1207). netsmith's check judges the group, so a via it calls dangling is
-            // one; a warning keeps KiCad's own check from failing a board `fab` made.
-            ("via_dangling", "warning"),
-        ]
-        .iter()
-        .map(|(k, v)| (*k, Text((*v).to_string())))
-        .collect();
+        let severities: Vec<(&str, Json)> = SEVERITIES
+            .iter()
+            .map(|(k, v)| (*k, Text((*v).to_string())))
+            .collect();
         let default = o(vec![
             ("clearance", N(self.clearance)),
             ("name", Text("Default".to_string())),
@@ -439,6 +441,91 @@ impl Rules {
         file.write(&mut out, 0);
         out.push('\n');
         out
+    }
+
+    /// The rules of the project file of a board with these rules and `classes`, built from them
+    /// with no text in between (step e3 of `docs/research/staged-board-design.md`): what
+    /// [`netsmith_geom::DrcRules::from_project`] reads from [`Rules::kicad_pro`]'s text, to the
+    /// last bit, since every number is rounded as the file writes it, to 0.1 µm. As there, the
+    /// mask web is 0: the check takes it from the board's setup
+    /// ([`Routed::drc`](crate::stage::Routed::drc)).
+    pub fn check_rules(&self, classes: &[NetClass]) -> netsmith_geom::DrcRules {
+        let r = crate::artwork::r;
+        let mut out = netsmith_geom::DrcRules {
+            clearance: r(self.clearance),
+            track_width: r(self.min_track_width),
+            via_diameter: r(self.min_via_diameter),
+            annular_width: r(self.via_ring),
+            through_hole: r(self.min_through_hole),
+            hole_to_hole: r(self.via_hole_to_hole),
+            hole_clearance: r(self.clearance),
+            copper_edge: r(self.copper_to_edge),
+            silk_clearance: r(self.silk_to_silk),
+            text_height: r(self.min_text_height),
+            text_thickness: r(self.min_text_thickness),
+            default_clearance: r(self.clearance),
+            default_sizes: netsmith_geom::DrcClassSizes {
+                track_width: Some(r(self.track_width)),
+                via_diameter: Some(r(self.via_diameter)),
+                via_drill: Some(r(self.via_drill)),
+                diff_pair_gap: None,
+                diff_pair_width: None,
+            },
+            severities: SEVERITIES
+                .iter()
+                .map(|(rule, level)| {
+                    let level = netsmith_geom::DrcSeverity::parse(level)
+                        .expect("the project file names a severity the check knows");
+                    (rule.to_string(), level)
+                })
+                .collect(),
+            ..netsmith_geom::DrcRules::default()
+        };
+        // The project file states the micro via's least hole and copper together or not at all.
+        if let Some((drill, diameter)) = self.microvia_drill.zip(self.microvia_diameter) {
+            out.microvia_drill = Some(r(drill));
+            out.microvia_diameter = Some(r(diameter));
+        }
+        for (priority, c) in classes.iter().enumerate() {
+            out.classes.push(netsmith_geom::DrcClass {
+                name: self.class_name(c),
+                clearance: (c.clearance > self.clearance).then(|| r(c.clearance)),
+                priority: priority as i64,
+                patterns: Vec::new(),
+                sizes: netsmith_geom::DrcClassSizes {
+                    track_width: Some(r(c.width)),
+                    via_diameter: Some(r(self.via_diameter)),
+                    via_drill: Some(r(self.via_drill)),
+                    diff_pair_gap: c.pair_gap.map(r),
+                    diff_pair_width: c.pair_gap.map(|_| r(c.width)),
+                },
+            });
+        }
+        // A net goes to the first class of its class's name, as the reader of the project
+        // file's patterns gives it.
+        for c in classes {
+            let name = self.class_name(c);
+            if let Some(class) = out.classes.iter_mut().find(|k| k.name == name) {
+                class.patterns.extend(c.nets.iter().cloned());
+            }
+        }
+        out
+    }
+
+    /// The rules the plot and netsmith's fill need of a board with these rules and `classes`,
+    /// built from them: what [`netsmith_geom::plot_rules_of`] reads from [`Rules::kicad_pro`]'s
+    /// text, to the last bit.
+    pub fn plot_rules(&self, classes: &[NetClass]) -> netsmith_geom::PlotRules {
+        let check = self.check_rules(classes);
+        netsmith_geom::PlotRules {
+            edge_clearance: check.copper_edge,
+            hole_clearance: Some(check.hole_clearance),
+            classes: check
+                .classes
+                .into_iter()
+                .filter(|c| c.clearance.is_some())
+                .collect(),
+        }
     }
 }
 
@@ -865,7 +952,7 @@ mod tests {
         let r = rules();
         let pro = r.kicad_pro("T", &[]);
         assert!(pro.contains("\"min_clearance\": 0.1,"), "{pro}");
-        let dru = r.kicad_dru("T", &[]);
+        let dru = r.kicad_dru(&[]);
         for (rule, least) in [
             ("pad_to_pad", "physical_clearance (min 0.15mm)"),
             ("hole_to_track", "physical_hole_clearance (min 0.2mm)"),
@@ -1083,5 +1170,63 @@ mod tests {
         assert_eq!(drc.net_clearance(Some("HV")), 0.5);
         assert_eq!(drc.net_clearance(Some("VIN")), 0.5);
         assert_eq!(drc.net_clearance(Some("SIG")), r.clearance);
+    }
+
+    /// Net classes with numbers off the files' 0.1 µm, a pair, a class that keeps only the
+    /// board's clearance, and two classes whose names the files cannot tell apart.
+    fn odd_classes(r: &Rules) -> Vec<NetClass> {
+        vec![
+            NetClass {
+                width: r.track_width,
+                clearance: r.clearance + 0.123_456_789,
+                pair_gap: None,
+                nets: vec!["HV".to_string(), "HV2".to_string()],
+            },
+            NetClass {
+                width: 0.333_333_33,
+                clearance: r.clearance,
+                pair_gap: Some(0.177_77),
+                nets: vec!["USB_P".to_string(), "USB_N".to_string()],
+            },
+            NetClass {
+                width: 0.800_01,
+                clearance: r.clearance,
+                pair_gap: None,
+                nets: vec!["VIN".to_string()],
+            },
+            NetClass {
+                width: 0.800_02,
+                clearance: r.clearance,
+                pair_gap: None,
+                nets: vec!["VBAT \"main\"".to_string()],
+            },
+        ]
+    }
+
+    #[test]
+    fn the_rules_built_from_the_model_are_the_ones_read_from_the_project_file() {
+        for process in [
+            test_process(),
+            process_from(&[".min_clearance &= 0.127mm", ".min_track &= 0.1273mm"]),
+            four_layer_process(&[]),
+            six_layer_process(),
+            acme_process(10),
+            hdi_process(&[]),
+        ] {
+            let mut r = Rules::for_process(&process).unwrap();
+            // A routed board's track width is the run's, which need not be on the grid.
+            r.track_width += 0.000_012_3;
+            for classes in [Vec::new(), odd_classes(&r)] {
+                let text = r.kicad_pro("Board", &classes);
+                let read = netsmith_geom::DrcRules::from_project(&text).unwrap();
+                assert_eq!(r.check_rules(&classes), read, "{}", process.name);
+                assert_eq!(
+                    r.plot_rules(&classes),
+                    netsmith_geom::plot_rules_of(Some(&text)),
+                    "{}",
+                    process.name
+                );
+            }
+        }
     }
 }

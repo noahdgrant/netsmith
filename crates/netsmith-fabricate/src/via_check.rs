@@ -221,13 +221,14 @@ pub fn check_via(
             pads: Vec::new(),
         });
     }
-    let project = board.designed().kicad_pro();
+    let rules = board.designed().check_rules();
     let extras = netsmith_geom::DrcExtras {
         margin,
         ..crate::fab::drc_extras(&unrouted)
     };
     let findings = |b: &Routed| -> Result<Vec<DrcFinding>, String> {
-        let report = netsmith_geom::drc_check(&b.kicad_pcb(), Some(&project), &extras)
+        let report = b
+            .drc(&rules, &extras)
             .map_err(|e| format!("the design rules check: {e}"))?;
         Ok(report
             .findings

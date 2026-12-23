@@ -12,9 +12,7 @@ use netsmith_editor::{
     api::{FindingSource, KicadState, Location, PcbBox, PcbFinding, Severity},
 };
 use netsmith_fab::{KicadCli, KicadCliExe};
-use netsmith_geom::{
-    Artwork, Constraints, DrcFinding, DrcRule, DrcSeverity, constraint_outcome_findings, drc_check,
-};
+use netsmith_geom::{Constraints, DrcFinding, DrcRule, DrcSeverity, constraint_outcome_findings};
 use netsmith_pcb::stage::{Designed, Placed, Routed};
 use netsmith_pcb::{PlacementProblem, Pt, Rect, RoutesNote};
 
@@ -445,11 +443,7 @@ pub fn drc_findings(board: &Routed) -> Vec<PcbFinding> {
     if let Some(marks) = extras.marks.as_mut() {
         marks.min_fiducials = 0;
     }
-    let report = match drc_check(
-        &board.kicad_pcb(),
-        Some(&board.designed().kicad_pro()),
-        &extras,
-    ) {
+    let report = match board.drc(&board.designed().check_rules(), &extras) {
         Ok(report) => report,
         // The board file is netsmith's own, so this is a mistake in netsmith; say so.
         Err(e) => {
@@ -458,7 +452,7 @@ pub fn drc_findings(board: &Routed) -> Vec<PcbFinding> {
                 FindingSource::Drc,
                 Severity::Error,
                 "drc_failed",
-                format!("netsmith's design rules check could not read the board it wrote: {e}"),
+                format!("netsmith's design rules check could not draw the board: {e}"),
                 board.outline,
                 Vec::new(),
             )];
@@ -622,7 +616,7 @@ pub fn refusal_findings(
 /// the numbers. They are listed with the placement's, since they need no copper. A board the
 /// design puts no requirement on has none.
 pub fn constraint_findings(board: &Routed, constraints: &Constraints) -> Vec<PcbFinding> {
-    let art = match Artwork::parse(&board.kicad_pcb()) {
+    let art = match board.artwork() {
         Ok(art) => art,
         Err(e) => {
             return vec![make(
@@ -631,7 +625,7 @@ pub fn constraint_findings(board: &Routed, constraints: &Constraints) -> Vec<Pcb
                 Severity::Error,
                 "constraint",
                 format!(
-                    "netsmith could not read the board it wrote to measure the requirements on where parts go: {e}"
+                    "netsmith could not draw the board to measure the requirements on where parts go: {e}"
                 ),
                 board.outline,
                 Vec::new(),
