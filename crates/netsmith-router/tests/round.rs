@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_pcb::{Board, Pt, Track};
+use netsmith_pcb::{Pt, Track};
 use netsmith_router::round::reroute_round;
 use netsmith_router::walk::Ground;
 use netsmith_router::{RouteOptions, route_with};
@@ -15,7 +15,7 @@ const WIDTH: f64 = 0.2;
 
 #[test]
 fn the_crossed_nets_alone_are_routed_again_round_the_new_track_in_one_try() {
-    let placed: Board = common::example_board("led", &common::fixtures());
+    let placed: netsmith_pcb::stage::Routed = common::example_board("led", &common::fixtures());
     let mut routed = placed.clone();
     route_with(&mut routed, RouteOptions::default());
     let router = routed.tracks[routed.fixed.tracks..].to_vec();
@@ -29,7 +29,7 @@ fn the_crossed_nets_alone_are_routed_again_round_the_new_track_in_one_try() {
         .iter()
         .filter(|t| t.mid.is_none() && t.from.distance(t.to) > 1.5)
         .find_map(|t| {
-            let other = placed.nets.iter().find(|n| n.name != t.net)?.name.clone();
+            let other = placed.placed.designed.nets.iter().find(|n| n.name != t.net)?.name.clone();
             let m = Pt::new((t.from.x + t.to.x) / 2.0, (t.from.y + t.to.y) / 2.0);
             let len = t.from.distance(t.to);
             let (ux, uy) = ((t.to.x - t.from.x) / len, (t.to.y - t.from.y) / len);

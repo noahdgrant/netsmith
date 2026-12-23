@@ -6,7 +6,7 @@
 //! row and number here is invented: a 40 by 30 mm board with a lid of 3 mm over its top 18 mm.
 
 use netsmith_check::Loader;
-use netsmith_pcb::{Board, PlacementProblem, Pt};
+use netsmith_pcb::{PlacementProblem, Pt};
 use netsmith_pipeline::{Built, Libraries, build_with};
 use netsmith_solve::Catalogs;
 
@@ -94,24 +94,24 @@ fn built(physical_extra: &str) -> Built {
     build("", physical_extra).unwrap_or_else(|e| panic!("{e}"))
 }
 
-fn placed(b: &Built) -> Board {
+fn placed(b: &Built) -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
-    netsmith_placer::board_from_design_placed(
+    netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &b.design,
         &libraries.mapping,
         &libraries.footprints,
         &netsmith_pcb::place_options(&b.design, None),
     )
-    .unwrap_or_else(|e| panic!("{e}"))
-    .into_board()
+    .unwrap_or_else(|e| panic!("{e}")))
+    
 }
 
 /// The board of `b` with R1 put under the lid, as a person who moved it by hand would.
-fn r1_under_the_lid(b: &Built) -> Board {
+fn r1_under_the_lid(b: &Built) -> netsmith_pcb::stage::Routed {
     let mut board = placed(b);
-    let top = board.outline.min;
+    let top = board.placed.designed.outline.min;
     board
-        .parts
+        .placed.designed.parts
         .iter_mut()
         .find(|p| p.refdes == "R1")
         .unwrap()
@@ -119,9 +119,9 @@ fn r1_under_the_lid(b: &Built) -> Board {
     board
 }
 
-fn too_tall(board: &Board) -> Vec<PlacementProblem> {
+fn too_tall(board: &netsmith_pcb::stage::Routed) -> Vec<PlacementProblem> {
     board
-        .check_placement()
+        .placed().check_placement()
         .into_iter()
         .filter(|p| matches!(p, PlacementProblem::TooTall { .. }))
         .collect()
@@ -139,11 +139,11 @@ fn a_part_states_its_growth_and_the_board_has_it() {
         .collect();
     assert_eq!(growths, [("r1", 0.8)]);
     let board = placed(&b);
-    let r1 = board.part("R1").expect("R1");
+    let r1 = board.designed().part("R1").expect("R1");
     assert_eq!(r1.height, Some(2.5), "the catalog row's height, not grown");
     assert_eq!(r1.height_growth, 0.8);
     assert!((r1.grown_height().unwrap() - 3.3).abs() < 1e-9);
-    assert_eq!(board.part("R2").expect("R2").height_growth, 0.0);
+    assert_eq!(board.designed().part("R2").expect("R2").height_growth, 0.0);
 }
 
 #[test]
@@ -192,13 +192,13 @@ fn the_growth_is_added_to_a_height_the_physical_file_states_over_the_row() {
 fn the_placer_keeps_a_part_out_from_under_a_limit_its_grown_height_is_over() {
     let b = built("    .r1.height_growth &= 0.8mm\n");
     let board = placed(&b);
-    assert_eq!(board.check_placement(), vec![], "a clean placement");
-    let r1 = board.part("R1").expect("R1");
-    let lid_bottom = board.outline.min.y + 18.0;
+    assert_eq!(board.placed().check_placement(), vec![], "a clean placement");
+    let r1 = board.designed().part("R1").expect("R1");
+    let lid_bottom = board.placed.designed.outline.min.y + 18.0;
     assert!(
         r1.body().min.y >= lid_bottom - 1e-6,
         "R1's body is at y = {:.2} mm from the top, under the lid",
-        r1.body().min.y - board.outline.min.y
+        r1.body().min.y - board.placed.designed.outline.min.y
     );
 }
 
@@ -208,16 +208,16 @@ fn a_growth_on_a_part_of_no_height_leaves_it_unchecked() {
     // still does not know how tall it is, and it is unchecked under the lid, not a pass.
     let mut board = placed(&built("    .r2.height_growth &= 0.5mm
 "));
-    let top = board.outline.min;
-    let r2 = board.parts.iter_mut().find(|p| p.refdes == "R2").unwrap();
+    let top = board.placed.designed.outline.min;
+    let r2 = board.placed.designed.parts.iter_mut().find(|p| p.refdes == "R2").unwrap();
     r2.height = None;
     r2.at = Pt::new(top.x + 20.0, top.y + 6.0);
-    assert_eq!(board.part("R2").unwrap().grown_height(), None);
+    assert_eq!(board.designed().part("R2").unwrap().grown_height(), None);
     assert_eq!(too_tall(&board), vec![]);
     assert!(
-        board.heights_unchecked().iter().any(|u| u.refdes == "R2"),
+        board.placed().heights_unchecked().iter().any(|u| u.refdes == "R2"),
         "{:?}",
-        board.heights_unchecked()
+        board.placed().heights_unchecked()
     );
 }
 

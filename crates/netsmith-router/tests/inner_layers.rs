@@ -58,13 +58,13 @@ pub(crate) fn walled(process: netsmith_core::Process) -> Routed {
         &common::fixtures(),
     )
     .unwrap();
-    for (placed, (_, x, y)) in board.parts.iter_mut().zip(places) {
+    for (placed, (_, x, y)) in board.designed.parts.iter_mut().zip(places) {
         placed.at = Pt::new(x, y);
         placed.rotation = 0.0;
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
-    board.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(19.0, 11.0));
-    board.keepouts.push(BoardKeepout {
+    board.designed.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(19.0, 11.0));
+    board.designed.keepouts.push(BoardKeepout {
         name: "wall".into(),
         part: None,
         at: Some(Pt::new(7.6, 0.0)),
@@ -95,7 +95,7 @@ fn own_findings(board: &Routed) -> Vec<String> {
 #[test]
 fn a_line_walled_off_on_the_outer_layers_crosses_on_the_inner_signal_layer() {
     let mut board = walled(common::four_layer_signal_process());
-    assert_eq!(board.signal_layers(), vec![LayerId::Inner(2)]);
+    assert_eq!(board.designed().signal_layers(), vec![LayerId::Inner(2)]);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     assert_eq!(board.ratsnest().len(), 0);
@@ -137,7 +137,7 @@ fn a_line_walled_off_on_the_outer_layers_crosses_on_the_inner_signal_layer() {
 #[test]
 fn with_the_same_layer_a_plane_the_wall_cannot_be_crossed() {
     let mut board = walled(common::four_layer_process());
-    assert!(board.signal_layers().is_empty());
+    assert!(board.designed().signal_layers().is_empty());
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(
         routing.left.lines.iter().any(|l| l.net == "S"),
@@ -149,8 +149,8 @@ fn with_the_same_layer_a_plane_the_wall_cannot_be_crossed() {
 
 /// A current on `S` whose least widths are 0.3 mm outside and `inner` inside.
 fn with_current(board: &mut Routed, inner: Option<f64>) {
-    board.intent_mut().net_widths.push(("S".into(), 0.3));
-    board.intent_mut().net_currents.push(netsmith_core::NetCurrent {
+    board.placed.designed.intent_mut().net_widths.push(("S".into(), 0.3));
+    board.placed.designed.intent_mut().net_currents.push(netsmith_core::NetCurrent {
         net: "S".into(),
         current: 1.0,
         least_width: 0.3,
@@ -168,8 +168,8 @@ fn a_net_with_a_known_current_crosses_inside_at_the_width_its_current_needs_ther
     // the 0.01 mm a width is written in, and the check holds it to that width.
     let mut board = walled(common::four_layer_signal_process());
     with_current(&mut board, Some(0.444));
-    assert!((board.track_width_on("S", LayerId::Inner(2)) - 0.45).abs() < 1e-9);
-    assert!((board.track_width_on("S", LayerId::Top) - 0.3).abs() < 1e-9);
+    assert!((board.designed().track_width_on("S", LayerId::Inner(2)) - 0.45).abs() < 1e-9);
+    assert!((board.designed().track_width_on("S", LayerId::Top) - 0.3).abs() < 1e-9);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     let inner: Vec<_> = board
@@ -197,8 +197,8 @@ fn a_net_with_a_known_current_crosses_inside_at_the_width_its_current_needs_ther
         board.tracks
     );
     let extras = netsmith_geom::DrcExtras {
-        least_widths: board.least_widths(),
-        inner_least_widths: board.inner_least_widths(),
+        least_widths: board.designed().least_widths(),
+        inner_least_widths: board.designed().inner_least_widths(),
         neck_reach: netsmith_router::route::NECK_REACH,
         ..Default::default()
     };

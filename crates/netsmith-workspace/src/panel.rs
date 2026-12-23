@@ -52,7 +52,10 @@ impl Workspace {
             Some(board) => board,
             None => pcb::place(&board_data, &spec.cell)?.board,
         };
-        let (width, height) = (board.outline.width(), board.outline.height());
+        let (width, height) = (
+            board.placed.designed.outline.width(),
+            board.placed.designed.outline.height(),
+        );
         let assembled: Vec<_> = board_data
             .built
             .sourcing
@@ -69,8 +72,8 @@ impl Workspace {
         let g = panel_geometry(&panel_spec, (0.0, 0.0, width, height));
         let facts = PanelCellFacts {
             board: spec.cell.clone(),
-            thickness: board.process.stackup.chosen_thickness(),
-            edge_clearance: board.process.min_edge_clearance,
+            thickness: board.placed.designed.process.stackup.chosen_thickness(),
+            edge_clearance: board.placed.designed.process.min_edge_clearance,
             assembled: !assembled.is_empty(),
             bottom_assembled: false,
         };
@@ -81,14 +84,14 @@ impl Workspace {
                 message: f.message,
             })
             .collect();
-        if board.corner_radius > 0.0 {
+        if board.placed.designed.corner_radius > 0.0 {
             findings.push(PanelFinding {
                 error: true,
                 message: format!(
                     "panel {}: {} has corners rounded by {} mm and a V-cut runs straight across the whole panel, so every board in it is a rectangle with square corners",
                     spec.name,
                     spec.cell,
-                    panel_mm(board.corner_radius)
+                    panel_mm(board.placed.designed.corner_radius)
                 ),
             });
         }

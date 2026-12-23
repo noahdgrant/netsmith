@@ -43,7 +43,7 @@ fn a_line_whose_only_way_crosses_another_nets_track_is_routed_and_that_net_is_ro
     assert_eq!(ripped.rounds, 1);
     assert_eq!(
         ripped.ripped.into_iter().collect::<Vec<_>>(),
-        [(board.nets[router.nets[a]].name.clone(), 1)]
+        [(board.placed.designed.nets[router.nets[a]].name.clone(), 1)]
     );
     assert_eq!((ripped.left_before, ripped.left_after), (1, 0));
     // One soft search, then the line and the ripped line at the usual room.
@@ -78,8 +78,8 @@ fn copper_of_the_routes_file_is_never_ripped_and_a_locked_net_gets_none() {
         let state = across(&router, a, b);
         (
             state.routed[0].tracks.clone(),
-            board.nets[router.nets[a]].name.clone(),
-            board.nets[router.nets[b]].name.clone(),
+            board.placed.designed.nets[router.nets[a]].name.clone(),
+            board.placed.designed.nets[router.nets[b]].name.clone(),
         )
     };
     board.tracks.splice(0..0, fixed.clone());

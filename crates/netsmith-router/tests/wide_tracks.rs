@@ -34,14 +34,14 @@ const WIDE_MM: f64 = 5.0;
 
 fn with_rails(mut board: Routed) -> Routed {
     let signal: Vec<String> = board
-        .nets
+        .placed.designed.nets
         .iter()
         .filter(|n| n.name.starts_with('S'))
         .map(|n| n.name.clone())
         .collect();
     for (k, width) in [0.6, 0.9, 0.36].into_iter().enumerate() {
         for name in signal.iter().skip(k * 3).step_by(9).take(4) {
-            board.intent_mut().net_widths.push((name.clone(), width));
+            board.placed.designed.intent_mut().net_widths.push((name.clone(), width));
         }
     }
     board
@@ -60,7 +60,7 @@ fn boards_with_rails_of_0_6_and_0_9_mm_route_completely_and_pass_the_check() {
         let (chips, regs, per_side, ic, parts) = shape;
         let mut board = with_rails(synthetic_board(seed, chips, regs, per_side, ic, parts).seeded());
         let routing = route_with(&mut board, RouteOptions::default());
-        let name = format!("seed {seed}, {} parts", board.parts.len());
+        let name = format!("seed {seed}, {} parts", board.placed.designed.parts.len());
         assert!(routing.left.is_empty(), "{name}: {:?}", routing.left.lines);
         assert_eq!(errors(&board), Vec::<String>::new(), "{name}");
         // The rails really were drawn wide, not all necked down: the length of their copper at
@@ -87,8 +87,8 @@ fn boards_with_rails_of_0_6_and_0_9_mm_route_completely_and_pass_the_check() {
 #[test]
 fn a_wide_rail_on_the_planes_nets_passes_the_check_too() {
     let mut board = synthetic_board(1, 40, 8, 8, 20, 20).seeded();
-    board.intent_mut().net_widths.push(("3V3".into(), 0.63));
-    board.intent_mut().net_widths.push(("GND".into(), 0.86));
+    board.placed.designed.intent_mut().net_widths.push(("3V3".into(), 0.63));
+    board.placed.designed.intent_mut().net_widths.push(("GND".into(), 0.86));
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     assert_eq!(errors(&board), Vec::<String>::new());
@@ -99,7 +99,7 @@ fn a_board_that_cannot_be_routed_says_so_and_what_it_drew_passes_the_check() {
     // Eight parts, and a wall of keepout between the left and the right half that no track
     // may cross on either face: the nets that join the halves cannot be routed.
     let mut board = hard_boards(1).remove(0).seeded();
-    board.keepouts.push(BoardKeepout {
+    board.placed.designed.keepouts.push(BoardKeepout {
         name: "wall".into(),
         part: None,
         at: Some(Pt::new(8.2, 0.0)),
@@ -114,12 +114,12 @@ fn a_board_that_cannot_be_routed_says_so_and_what_it_drew_passes_the_check() {
         polygon: None,
     });
     for net in board
-        .nets
+        .placed.designed.nets
         .iter()
         .map(|n| n.name.clone())
         .collect::<Vec<_>>()
     {
-        board.intent_mut().net_widths.push((net, 0.6));
+        board.placed.designed.intent_mut().net_widths.push((net, 0.6));
     }
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(!routing.left.is_empty(), "the wall cannot be crossed");
@@ -139,8 +139,8 @@ fn a_board_that_cannot_be_routed_says_so_and_what_it_drew_passes_the_check() {
 /// The same rails, sized by their current: the width is the least their current needs.
 fn with_currents(mut board: Routed) -> Routed {
     board = with_rails(board);
-    board.intent_mut().net_currents = board
-        .intent().net_widths
+    board.placed.designed.intent_mut().net_currents = board
+        .designed().intent().net_widths
         .iter()
         .map(|(net, width)| netsmith_core::NetCurrent {
             net: net.clone(),
@@ -161,22 +161,22 @@ fn a_rail_sized_by_its_current_is_necked_down_only_near_its_own_pads() {
         let (chips, regs, per_side, ic, parts) = shape;
         let mut board = with_currents(synthetic_board(seed, chips, regs, per_side, ic, parts).seeded());
         let routing = route_with(&mut board, RouteOptions::default());
-        let name = format!("seed {seed}, {} parts", board.parts.len());
+        let name = format!("seed {seed}, {} parts", board.placed.designed.parts.len());
         assert!(routing.left.is_empty(), "{name}: {:?}", routing.left.lines);
         let reach = netsmith_router::route::NECK_REACH;
         for t in &board.tracks {
-            let least = board.least_width(&t.net);
+            let least = board.designed().least_width(&t.net);
             if t.width >= least - 1e-9 {
                 continue;
             }
             // Near the pads of a part on the net: the box round their centres, grown by the
             // reach.
             let boxes: Vec<netsmith_pcb::Rect> = board
-                .nets
+                .placed.designed.nets
                 .iter()
                 .filter(|n| n.name == t.net)
                 .flat_map(|n| n.pads.iter())
-                .filter_map(|p| board.neck_box(&p.refdes))
+                .filter_map(|p| board.placed().neck_box(&p.refdes))
                 .map(|b| b.expanded(reach + 1e-6))
                 .collect();
             let near = |p: Pt| {
@@ -193,8 +193,8 @@ fn a_rail_sized_by_its_current_is_necked_down_only_near_its_own_pads() {
         }
         // The design rules check, told the least widths, agrees.
         let extras = DrcExtras {
-            least_widths: board.least_widths(),
-            inner_least_widths: board.inner_least_widths(),
+            least_widths: board.designed().least_widths(),
+            inner_least_widths: board.designed().inner_least_widths(),
             neck_reach: reach,
             ..DrcExtras::default()
         };
@@ -211,12 +211,12 @@ fn a_rail_sized_by_its_current_is_necked_down_only_near_its_own_pads() {
 #[test]
 fn a_rail_whose_current_one_via_does_not_carry_changes_layer_through_vias_side_by_side() {
     let mut board = with_currents(synthetic_board(4, 40, 8, 8, 20, 20).seeded());
-    for c in &mut board.intent_mut().net_currents {
+    for c in &mut board.placed.designed.intent_mut().net_currents {
         c.vias = 3;
     }
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-    let rails: Vec<String> = board.intent().net_currents.iter().map(|c| c.net.clone()).collect();
+    let rails: Vec<String> = board.designed().intent().net_currents.iter().map(|c| c.net.clone()).collect();
     let on_rails = board.vias.iter().filter(|v| rails.contains(&v.net)).count();
     assert!(on_rails >= 3, "the rails change layer: {on_rails} vias");
     assert_eq!(
@@ -225,7 +225,7 @@ fn a_rail_whose_current_one_via_does_not_carry_changes_layer_through_vias_side_b
         "every via of a rail stands with two more"
     );
     let extras = DrcExtras {
-        via_counts: board.via_counts(),
+        via_counts: board.designed().via_counts(),
         ..DrcExtras::default()
     };
     let report = drc_check(
@@ -239,7 +239,7 @@ fn a_rail_whose_current_one_via_does_not_carry_changes_layer_through_vias_side_b
     // And the check counts: with four needed, the clusters of three are short.
     let more = DrcExtras {
         via_counts: board
-            .via_counts()
+            .designed().via_counts()
             .into_iter()
             .map(|(n, _)| (n, 4))
             .collect(),
@@ -260,7 +260,7 @@ fn a_rail_whose_current_one_via_does_not_carry_takes_no_via_in_a_pad() {
     // alone: on seeds 3 and 6 the paths that began in a passive's pad left clusters of one.
     for seed in [3, 6] {
         let mut board = with_currents(synthetic_board(seed, 40, 8, 8, 20, 20).seeded());
-        for c in &mut board.intent_mut().net_currents {
+        for c in &mut board.placed.designed.intent_mut().net_currents {
             c.vias = 3;
         }
         let routing = route_with(&mut board, RouteOptions::default());

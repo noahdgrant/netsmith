@@ -6,26 +6,25 @@
 //! numbers.
 
 use netsmith_fabricate::net_quality::{Counts, PowerNet, Quality};
-use netsmith_pcb::Board;
 use netsmith_router::{RouteOptions, Routing, route_with};
 
 use crate::router_quality::placer_common;
 
 /// A generated board whose [`POWERED`] nets of the most pads (its supply and ground are planes)
 /// carry 2 A: three vias side by side each.
-fn powered(seed: u64) -> Board {
+fn powered(seed: u64) -> netsmith_pcb::stage::Routed {
     let mut board = placer_common::synthetic_board(seed, 10, 3, 8, 10, 4);
     let mut by_pads: Vec<(usize, String)> = board
-        .nets
+        .placed.designed.nets
         .iter()
         .filter(|n| n.name.starts_with('S'))
         .map(|n| (n.pads.len(), n.name.clone()))
         .collect();
     by_pads.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    let least_width = board.rules.track_width;
+    let least_width = board.placed.designed.rules.track_width;
     for (_, net) in by_pads.into_iter().take(POWERED) {
-        board.intent_mut().net_currents.retain(|c| c.net != net);
-        board.intent_mut().net_currents.push(netsmith_core::NetCurrent {
+        board.placed.designed.intent_mut().net_currents.retain(|c| c.net != net);
+        board.placed.designed.intent_mut().net_currents.push(netsmith_core::NetCurrent {
             net,
             current: 2.0,
             least_width,
@@ -42,8 +41,8 @@ fn powered(seed: u64) -> Board {
 const POWERED: usize = 10;
 
 /// The boards: the routed examples and three generated boards with power nets.
-fn boards() -> Vec<(String, Board)> {
-    let mut boards: Vec<(String, Board)> = [
+fn boards() -> Vec<(String, netsmith_pcb::stage::Routed)> {
+    let mut boards: Vec<(String, netsmith_pcb::stage::Routed)> = [
         "led",
         "status_indicator",
         "linear_regulator",
@@ -60,7 +59,7 @@ fn boards() -> Vec<(String, Board)> {
     boards
 }
 
-fn routed(name: &str, mut board: Board, options: RouteOptions) -> (Routing, Board) {
+fn routed(name: &str, mut board: netsmith_pcb::stage::Routed, options: RouteOptions) -> (Routing, netsmith_pcb::stage::Routed) {
     let routing = route_with(&mut board, options);
     assert!(routing.left.is_empty(), "{name}");
     (routing, board)

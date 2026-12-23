@@ -31,9 +31,9 @@ fn drc_errors(board: &Routed) -> Vec<String> {
 #[test]
 fn the_tight_board_has_a_module_of_eighty_fine_pitch_pads_and_parts_on_both_faces() {
     let board = tight_board(0, AREA_TIGHT).seeded();
-    assert_eq!(board.parts.len(), 99);
-    assert_eq!(board.check_placement(), vec![]);
-    let u1 = board.part("U1").unwrap();
+    assert_eq!(board.placed.designed.parts.len(), 99);
+    assert_eq!(board.placed().check_placement(), vec![]);
+    let u1 = board.designed().part("U1").unwrap();
     assert_eq!(u1.footprint.pads.len(), 80);
     let pads = &u1.footprint.pads;
     assert!(pads.iter().all(|p| (p.width, p.height) == (0.6, 0.6)));
@@ -47,12 +47,12 @@ fn the_tight_board_has_a_module_of_eighty_fine_pitch_pads_and_parts_on_both_face
         assert!((near - 1.1).abs() < 1e-3, "pad {}: {near}", p.number);
     }
     let back = board
-        .parts
+        .placed.designed.parts
         .iter()
         .filter(|p| p.side == netsmith_pcb::Side::Back)
         .count();
     assert!((40..=60).contains(&back), "{back} parts on the back");
-    let (w, h) = (board.outline.width(), board.outline.height());
+    let (w, h) = (board.placed.designed.outline.width(), board.placed.designed.outline.height());
     assert!(w * h <= AREA_TIGHT.0 * AREA_TIGHT.1 + 1.0, "{w} x {h} mm");
 }
 
@@ -155,7 +155,7 @@ fn measured() {
             eprintln!("seed {seed}: does not place in {area:?}");
             continue;
         };
-        let problems = board.check_placement();
+        let problems = board.placed().check_placement();
         let started = Instant::now();
         let routing = route_with(
             &mut board,
@@ -176,7 +176,7 @@ fn measured() {
             .count();
         eprintln!(
             "seed {seed}: {} parts, placement problems {}, left {} ({on_u1} on U1), tries {}, vias {}, {took:.1?}",
-            board.parts.len(),
+            board.placed.designed.parts.len(),
             problems.len(),
             routing.left.len(),
             routing.tries,
@@ -215,7 +215,7 @@ pub fn picture_step(
     step: f64,
 ) {
     use netsmith_pcb::{LayerId, Pt, Rect};
-    let u1 = board.part(refdes).unwrap();
+    let u1 = board.designed().part(refdes).unwrap();
     let mut area = Rect::new(u1.at, u1.at);
     for p in &u1.footprint.pads {
         let b = u1.pad_bounds(p);
@@ -233,7 +233,7 @@ pub fn picture_step(
         (area.height() / step) as usize + 1,
     );
     let letter = |net: &str| {
-        let k = board.nets.iter().position(|n| n.name == net).unwrap_or(0);
+        let k = board.placed.designed.nets.iter().position(|n| n.name == net).unwrap_or(0);
         (b'a' + (k % 26) as u8) as char
     };
     for (face, layer) in [("front", LayerId::Top), ("back", LayerId::Bottom)] {
@@ -247,7 +247,7 @@ pub fn picture_step(
                 grid[y as usize][x as usize] = c;
             }
         };
-        for part in &board.parts {
+        for part in &board.placed.designed.parts {
             for pad in &part.footprint.pads {
                 let (f, b) = part.pad_layers(pad);
                 if !(if layer == LayerId::Top { f } else { b }) {

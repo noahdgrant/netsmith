@@ -135,8 +135,8 @@ use std::collections::VecDeque;
 
 use crate::anneal::{self, Outcome, Problem};
 use netsmith_pcb::{
-    Board, BoardNet, DoesNotFit, Edges, Ended, ORIGIN, Overhang, PartState, PlaceOptions, Placed,
-    Pt, Rect, ReferenceSide, Rules, Side, Want, check_oversize, fit_inside, overhang_needs,
+    BoardNet, DoesNotFit, Edges, Ended, ORIGIN, Overhang, PartState, PlaceOptions, Placed, Pt,
+    Rect, ReferenceSide, Rules, Side, Want, check_oversize, fit_inside, overhang_needs,
 };
 
 /// Space kept between courtyards side by side.
@@ -1671,17 +1671,16 @@ pub fn place_subset(
     region: Rect,
     seed: u64,
 ) -> Result<(), PlaceError> {
-    // The board itself, so the annealer can move its parts while it reads its nets: a borrow
-    // through the stage's dereference would take the whole board.
-    let board: &mut Board = placed.board_mut();
+    let board = placed;
     for r in parts {
-        if board.part(r).is_none() {
+        if board.designed().part(r).is_none() {
             return Err(PlaceError::NoPart {
                 refdes: (*r).to_string(),
             });
         }
     }
     let fixed: Vec<bool> = board
+        .designed
         .parts
         .iter()
         .map(|p| !parts.contains(&p.refdes.as_str()))
@@ -1695,13 +1694,15 @@ pub fn place_subset(
         .map(|k| k.rect)
         .collect();
     let cutouts: Vec<Rect> = board
+        .designed()
         .cutout_shapes()
         .into_iter()
         .map(|(_, s)| s.rect)
-        .chain(board.outside_boxes())
+        .chain(board.designed().outside_boxes())
         .collect();
     keepouts.extend(cutouts.iter().copied());
     let outside: Vec<(Rect, Edges)> = board
+        .designed
         .polygon
         .as_ref()
         .map(|p| {
@@ -1711,16 +1712,23 @@ pub fn place_subset(
                 .collect()
         })
         .unwrap_or_default();
-    let planes: Vec<String> = board.planes.iter().map(|p| p.net.clone()).collect();
+    let planes: Vec<String> = board
+        .designed
+        .planes
+        .iter()
+        .map(|p| p.net.clone())
+        .collect();
     let zones = board.height_zones();
-    let carried = board.carried_zones();
+    let carried = board.designed().carried_zones();
     let faces = board.face_keepouts();
-    let pairs = board.diff_pairs();
+    let pairs = board.designed().diff_pairs();
     let overhangs: Vec<Edges> = board
+        .designed
         .parts
         .iter()
         .map(|p| {
             board
+                .designed
                 .overhang
                 .get(&p.refdes)
                 .map(Overhang::edges)
@@ -1730,31 +1738,31 @@ pub fn place_subset(
     // The region the parts may be in is the outline's part of the region.
     let region = Rect::new(
         Pt::new(
-            region.min.x.max(board.outline.min.x),
-            region.min.y.max(board.outline.min.y),
+            region.min.x.max(board.designed.outline.min.x),
+            region.min.y.max(board.designed.outline.min.y),
         ),
         Pt::new(
-            region.max.x.min(board.outline.max.x),
-            region.max.y.min(board.outline.max.y),
+            region.max.x.min(board.designed.outline.max.x),
+            region.max.y.min(board.designed.outline.max.y),
         ),
     );
     let problem = Problem {
-        nets: &board.nets,
-        rules: &board.rules,
+        nets: &board.designed.nets,
+        rules: &board.designed.rules,
         planes: &planes,
-        signal_layers: 2 + board.signal_layers().len(),
-        region: board.outline,
-        corner_radius: board.corner_radius,
+        signal_layers: 2 + board.designed().signal_layers().len(),
+        region: board.designed.outline,
+        corner_radius: board.designed.corner_radius,
         fixed: &fixed,
         keepouts: &keepouts,
         cutouts: &cutouts,
         open_outside: &outside,
-        pours: !board.pours.is_empty(),
+        pours: !board.designed.pours.is_empty(),
         seed: seed ^ scope_of(parts),
         wants: &[],
         offsets: &[],
         overhangs: &overhangs,
-        outline: board.outline,
+        outline: board.designed.outline,
         zones: &zones,
         carried: &carried,
         face_keepouts: &faces,
@@ -1768,7 +1776,7 @@ pub fn place_subset(
     };
     // The parts are kept in the region by a keepout round it.
     let mut walls = keepouts.clone();
-    let o = board.outline;
+    let o = board.designed.outline;
     let big = 1.0e4;
     walls.extend([
         Rect::new(
@@ -1792,11 +1800,12 @@ pub fn place_subset(
         keepouts: &walls,
         ..problem
     };
-    let before = snapshot(&board.parts);
-    let outcome = anneal::anneal(&mut board.parts, &problem, 1.0);
+    let before = snapshot(&board.designed.parts);
+    let outcome = anneal::anneal(&mut board.designed.parts, &problem, 1.0);
     if !outcome.feasible {
-        restore(&mut board.parts, before);
+        restore(&mut board.designed.parts, before);
         let moved: Vec<&Placed> = board
+            .designed
             .parts
             .iter()
             .filter(|p| parts.contains(&p.refdes.as_str()))
@@ -1810,6 +1819,7 @@ pub fn place_subset(
                 * (a.max.y.min(b.max.y) - a.min.y.max(b.min.y)).max(0.0)
         };
         let used: f64 = board
+            .designed
             .parts
             .iter()
             .filter(|p| !parts.contains(&p.refdes.as_str()))
@@ -1817,6 +1827,7 @@ pub fn place_subset(
             .sum();
         let path_of = |r: &str| {
             board
+                .designed
                 .parts
                 .iter()
                 .find(|p| p.refdes == r)
@@ -2022,10 +2033,13 @@ mod tests {
             &fixtures(),
         )
         .unwrap();
-        for p in &mut board.parts {
+        for p in &mut board.designed.parts {
             p.path = format!("m.{}", p.refdes.to_lowercase());
         }
-        let (a, b) = (board.parts[0].refdes.clone(), board.parts[1].refdes.clone());
+        let (a, b) = (
+            board.designed.parts[0].refdes.clone(),
+            board.designed.parts[1].refdes.clone(),
+        );
         let ended = Ended {
             overlapping: vec![netsmith_pcb::OverlapAt {
                 a: a.clone(),
@@ -2037,13 +2051,18 @@ mod tests {
                 margin: 0.0,
             }],
             paths: board
+                .designed
                 .parts
                 .iter()
                 .map(|p| (p.refdes.clone(), p.path.clone()))
                 .collect(),
             ..Ended::default()
         };
-        let states = part_states(&board.parts, &vec![false; board.parts.len()], &ended);
+        let states = part_states(
+            &board.designed.parts,
+            &vec![false; board.designed.parts.len()],
+            &ended,
+        );
         assert_eq!(states[0].path, format!("m.{}", a.to_lowercase()));
         assert_eq!(
             states[0].state,
@@ -2107,8 +2126,8 @@ mod tests {
 
     /// The distance from a part's courtyard to the nearest side of the outline.
     fn edge_gap(board: &stage::Placed, refdes: &str) -> f64 {
-        let c = board.part(refdes).unwrap().courtyard();
-        let o = board.outline;
+        let c = board.designed().part(refdes).unwrap().courtyard();
+        let o = board.designed.outline;
         (c.min.x - o.min.x)
             .min(o.max.x - c.max.x)
             .min(c.min.y - o.min.y)
@@ -2124,7 +2143,7 @@ mod tests {
         )
         .unwrap();
         let gap = edge_gap(&board, "J1");
-        let wall = board.rules.edge_wall();
+        let wall = board.designed.rules.edge_wall();
         assert!((wall - 1e-9..wall + 3.0).contains(&gap), "{gap} mm");
         assert_eq!(board.check_placement(), vec![]);
     }
@@ -2138,13 +2157,13 @@ mod tests {
             part("J1", "Header1x2", None),
             part("R1", "Resistor", Some("0402")),
         ]);
-        assert!(is_connector(&board.parts[0]));
-        board.parts[0].kind = "MolexPicoBlade".into();
-        assert!(is_connector(&board.parts[0]));
-        board.parts[0].declared_kind = None;
-        assert!(!is_connector(&board.parts[0]));
-        board.parts[0].kind = "HeaderBuffer".into();
-        assert!(!is_connector(&board.parts[0]));
+        assert!(is_connector(&board.designed.parts[0]));
+        board.designed.parts[0].kind = "MolexPicoBlade".into();
+        assert!(is_connector(&board.designed.parts[0]));
+        board.designed.parts[0].declared_kind = None;
+        assert!(!is_connector(&board.designed.parts[0]));
+        board.designed.parts[0].kind = "HeaderBuffer".into();
+        assert!(!is_connector(&board.designed.parts[0]));
     }
 
     #[test]
@@ -2158,7 +2177,7 @@ mod tests {
         for j in ["J1", "J2", "J3"] {
             let gap = edge_gap(&board, j);
             assert!(
-                gap < board.rules.edge_wall() + 3.0,
+                gap < board.designed.rules.edge_wall() + 3.0,
                 "{j} is {gap} mm from the edge"
             );
         }
@@ -2173,9 +2192,9 @@ mod tests {
             &fixtures(),
         )
         .unwrap();
-        assert_eq!(board.outline.min, ORIGIN);
-        assert_eq!(board.outline.width().fract(), 0.0);
-        assert_eq!(board.outline.height().fract(), 0.0);
+        assert_eq!(board.designed.outline.min, ORIGIN);
+        assert_eq!(board.designed.outline.width().fract(), 0.0);
+        assert_eq!(board.designed.outline.height().fract(), 0.0);
     }
 
     #[test]
@@ -2185,9 +2204,12 @@ mod tests {
             .map(|i| part(&format!("R{i}"), "Resistor", Some("0805")))
             .collect();
         let board = board_of(parts);
-        let (w, h) = (board.outline.width(), board.outline.height());
+        let (w, h) = (
+            board.designed.outline.width(),
+            board.designed.outline.height(),
+        );
         assert!(
-            w > ROW_WIDTH + 2.0 * board.rules.edge_wall(),
+            w > ROW_WIDTH + 2.0 * board.designed.rules.edge_wall(),
             "{w} by {h} mm"
         );
         assert!(h < 2.0 * w, "{w} by {h} mm");
@@ -2239,9 +2261,9 @@ mod tests {
     fn parts_the_placement_puts_on_the_back_are_there_and_the_two_faces_each_have_no_overlap() {
         let board = placed_with(resistors(40, "0603"), &back(&["R1", "R2", "R3", "R4"])).unwrap();
         for r in ["R1", "R2", "R3", "R4"] {
-            assert_eq!(board.part(r).unwrap().side, Side::Back, "{r}");
+            assert_eq!(board.designed().part(r).unwrap().side, Side::Back, "{r}");
         }
-        assert_eq!(board.part("R5").unwrap().side, Side::Front);
+        assert_eq!(board.designed().part("R5").unwrap().side, Side::Front);
         assert_eq!(board.check_placement(), vec![]);
     }
 
@@ -2254,11 +2276,11 @@ mod tests {
         let refs: Vec<&str> = names.iter().map(String::as_str).collect();
         let split = placed_with(resistors(60, "0603"), &back(&refs)).unwrap();
         assert!(
-            split.outline.width() * split.outline.height()
-                < 0.75 * all.outline.width() * all.outline.height(),
+            split.designed.outline.width() * split.designed.outline.height()
+                < 0.75 * all.designed.outline.width() * all.designed.outline.height(),
             "{:?} against {:?}",
-            split.outline,
-            all.outline
+            split.designed.outline,
+            all.designed.outline
         );
         assert_eq!(split.check_placement(), vec![]);
     }
@@ -2275,13 +2297,20 @@ mod tests {
         let refs: Vec<&str> = names.iter().map(String::as_str).collect();
         let board = placed_with(parts, &back(&refs)).unwrap();
         for j in ["J1", "J2"] {
-            let header = board.part(j).unwrap();
+            let header = board.designed().part(j).unwrap();
             assert_eq!(header.footprint.courtyard_faces, (true, false));
             for r in &refs {
                 for pad in &header.footprint.pads {
-                    let near = header.pad_bounds(pad).expanded(board.rules.clearance);
+                    let near = header
+                        .pad_bounds(pad)
+                        .expanded(board.designed.rules.clearance);
                     assert!(
-                        !board.part(r).unwrap().courtyard().overlaps(&near),
+                        !board
+                            .designed()
+                            .part(r)
+                            .unwrap()
+                            .courtyard()
+                            .overlaps(&near),
                         "{r} over a pad of {j}"
                     );
                 }
@@ -2295,7 +2324,7 @@ mod tests {
     /// others on the other face.
     fn big_hole_part_with_others(face: Side, faces: (bool, bool), others: usize) -> Vec<Placed> {
         let board = board_of(resistors(1 + others, "0603"));
-        let mut parts = board.parts.clone();
+        let mut parts = board.designed.parts.clone();
         let court = Rect::new(Pt::new(-10.0, -10.0), Pt::new(10.0, 10.0));
         let hole = &mut parts[0];
         hole.side = face;
@@ -2409,6 +2438,7 @@ mod tests {
     /// The places of the parts of a board, to compare two placings.
     fn poses(board: &stage::Placed) -> Vec<(String, Pt, f64, Side)> {
         board
+            .designed
             .parts
             .iter()
             .map(|p| (p.refdes.clone(), p.at, p.rotation, p.side))
@@ -2450,7 +2480,7 @@ mod tests {
             )
         };
         // The glimpses only read: the board is the same.
-        for (a, b) in quiet.parts.iter().zip(&watched.parts) {
+        for (a, b) in quiet.designed.parts.iter().zip(&watched.designed.parts) {
             assert_eq!(
                 (&a.refdes, a.at, a.rotation, a.side),
                 (&b.refdes, b.at, b.rotation, b.side)
@@ -2681,8 +2711,8 @@ mod tests {
     fn shortest(board: &stage::Placed) -> (usize, f64) {
         let mut short = 0;
         let mut nearest = f64::INFINITY;
-        for (i, a) in board.parts.iter().enumerate() {
-            for b in &board.parts[i + 1..] {
+        for (i, a) in board.designed.parts.iter().enumerate() {
+            for b in &board.designed.parts[i + 1..] {
                 short += usize::from(a.margin_short(b).is_some());
                 let (ca, cb) = (a.courtyard(), b.courtyard());
                 let dx = (ca.min.x - cb.max.x).max(cb.min.x - ca.max.x);
@@ -2703,7 +2733,7 @@ mod tests {
         // With 1 mm round each, every two keep 2 mm, and the check finds nothing.
         let board = spaced(1.0);
         assert_eq!(board.check_placement(), vec![]);
-        assert!(board.parts.iter().all(|p| p.routing_margin == 1.0));
+        assert!(board.designed.parts.iter().all(|p| p.routing_margin == 1.0));
         let (short, nearest) = shortest(&board);
         assert_eq!(short, 0, "the nearest two are {nearest} mm apart");
         assert!(nearest >= 2.0 - 1e-6, "{nearest}");
@@ -2717,10 +2747,13 @@ mod tests {
         };
         let board = placed_with(resistors(20, "0603"), &options).unwrap();
         assert_eq!(
-            (board.outline.width(), board.outline.height()),
+            (
+                board.designed.outline.width(),
+                board.designed.outline.height()
+            ),
             (50.0, 40.0)
         );
-        assert_eq!(board.outline.min, ORIGIN);
+        assert_eq!(board.designed.outline.min, ORIGIN);
         assert_eq!(board.check_placement(), vec![]);
     }
 
@@ -2739,12 +2772,17 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(alone.parts.iter().all(|p| p.side == Side::Front));
+        assert!(alone.designed.parts.iter().all(|p| p.side == Side::Front));
         let board = placed_with(resistors(100, "0603"), &options).unwrap();
-        let on_back = board.parts.iter().filter(|p| p.side == Side::Back).count();
+        let on_back = board
+            .designed
+            .parts
+            .iter()
+            .filter(|p| p.side == Side::Back)
+            .count();
         assert!(on_back > 20 && on_back < 60, "{on_back} on the back");
         assert_eq!(board.check_placement(), vec![]);
-        assert_eq!(board.outline.height(), 20.0);
+        assert_eq!(board.designed.outline.height(), 20.0);
 
         // Too many even for two faces: the message names the numbers.
         options.fit = Some((15.0, 10.0));
@@ -2780,6 +2818,7 @@ mod tests {
         let board = placed_with(resistors(4, "0603"), &options).unwrap();
         assert!(
             board
+                .designed
                 .parts
                 .iter()
                 .all(|p| p.rotation.rem_euclid(180.0) == 90.0)
@@ -2803,8 +2842,12 @@ mod tests {
     fn a_part_too_long_for_the_outline_starts_turned_and_one_that_may_not_turn_does_not() {
         let board = placed_with(resistors(3, "0603"), &PlaceOptions::default()).unwrap();
         let mut board = board;
-        board.parts.iter_mut().for_each(|p| p.rotation = 0.0);
-        let mut parts = board.parts.clone();
+        board
+            .designed
+            .parts
+            .iter_mut()
+            .for_each(|p| p.rotation = 0.0);
+        let mut parts = board.designed.parts.clone();
         // R1 is 40 mm long, R2 as well but locked, R3 small.
         for p in &mut parts[..2] {
             p.footprint
@@ -2824,7 +2867,7 @@ mod tests {
         turn_to_fit(&mut parts, &fixed, &options);
         assert_eq!(parts[0].rotation, 90.0);
         options.fit = Some((60.0, 20.0));
-        let mut again = board.parts.clone();
+        let mut again = board.designed.parts.clone();
         again[0]
             .footprint
             .set_courtyard(Rect::new(Pt::new(-20.0, -2.0), Pt::new(20.0, 2.0)));
@@ -2849,10 +2892,10 @@ mod tests {
             ..PlaceOptions::default()
         };
         let board = placed_with(resistors(44, "0603"), &options).unwrap_or_else(|e| panic!("{e}"));
-        assert!(board.parts.iter().all(|p| p.side == Side::Front));
+        assert!(board.designed.parts.iter().all(|p| p.side == Side::Front));
         assert_eq!(board.check_placement(), vec![]);
         // The rows alone are too big for it.
-        let mut parts = board.parts.clone();
+        let mut parts = board.designed.parts.clone();
         let rows = arrange_free(&mut parts, &[false; 44], &options);
         assert!(rows.needs.1 > 20.0, "the rows need {:?} mm", rows.needs);
     }
@@ -2864,6 +2907,7 @@ mod tests {
             part("R1", "Resistor", Some("0402")),
         ]);
         let mut parts: Vec<Placed> = board
+            .designed
             .parts
             .iter()
             .filter(|p| p.refdes == "J1")
@@ -2928,7 +2972,7 @@ mod tests {
             part("J1", "Header1x2", None),
             part("R1", "Resistor", Some("0402")),
         ]);
-        let mut j1 = board.parts[0].clone();
+        let mut j1 = board.designed.parts[0].clone();
         let c = j1.courtyard();
         let at = j1.at;
         // The courtyard's bottom is 3 mm past the bottom edge of a 35 x 60 mm outline.
@@ -2968,7 +3012,7 @@ mod tests {
             ..PlaceOptions::default()
         };
         let board = placed_with(resistors(40, "0603"), &options).unwrap();
-        assert_eq!(board.part("R1").unwrap().side, Side::Front);
+        assert_eq!(board.designed().part("R1").unwrap().side, Side::Front);
     }
 
     #[test]
@@ -3041,7 +3085,7 @@ mod tests {
             ..PlaceOptions::default()
         };
         let board = placed_with(resistors(30, "0805"), &options).unwrap();
-        for p in &board.parts {
+        for p in &board.designed.parts {
             assert!(
                 !p.courtyard().overlaps(&keepout),
                 "{} is over the hole",
@@ -3065,8 +3109,8 @@ mod tests {
         // examples' files as they were.
         let plain = board_of(resistors(30, "0603"));
         let with = placed_with(resistors(30, "0603"), &PlaceOptions::default()).unwrap();
-        assert_eq!(plain.parts, with.parts);
-        assert_eq!(plain.outline, with.outline);
+        assert_eq!(plain.designed.parts, with.designed.parts);
+        assert_eq!(plain.designed.outline, with.designed.outline);
     }
 
     #[test]
@@ -3168,8 +3212,8 @@ mod tests {
         assert_eq!(board(5), board(5));
         let (a, b) = (board(0), board(5));
         assert_ne!(
-            a.parts.iter().map(|p| p.at).collect::<Vec<_>>(),
-            b.parts.iter().map(|p| p.at).collect::<Vec<_>>()
+            a.designed.parts.iter().map(|p| p.at).collect::<Vec<_>>(),
+            b.designed.parts.iter().map(|p| p.at).collect::<Vec<_>>()
         );
         assert_eq!(a.check_placement(), vec![]);
         assert_eq!(b.check_placement(), vec![]);
@@ -3190,7 +3234,7 @@ mod tests {
     fn parts_turn_in_right_angles_only() {
         let (parts, nets) = chain("R", "m", 20);
         let board = board_from(parts, nets, &PlaceOptions::default());
-        for p in &board.parts {
+        for p in &board.designed.parts {
             assert_eq!(p.rotation % 90.0, 0.0, "{} at {}", p.refdes, p.rotation);
         }
     }
@@ -3207,6 +3251,7 @@ mod tests {
         let board = board_from(parts, nets, &PlaceOptions::default());
         let hull = |prefix: &str| {
             board
+                .designed
                 .parts
                 .iter()
                 .filter(|p| p.refdes.starts_with(prefix))
@@ -3215,7 +3260,7 @@ mod tests {
                 .unwrap()
         };
         let (a, b) = (hull("A"), hull("B"));
-        let board_area = board.outline.width() * board.outline.height();
+        let board_area = board.designed.outline.width() * board.designed.outline.height();
         assert!(
             a.width() * a.height() < 0.6 * board_area && b.width() * b.height() < 0.6 * board_area,
             "{a:?} and {b:?} on a board of {board_area} mm2"
@@ -3246,7 +3291,7 @@ mod tests {
         assert_eq!(q.decoupling[0].cap, "C1");
         assert_eq!(q.decoupling[0].part, "U1");
         assert!(q.decoupling[0].distance < 3.0, "{:?}", q.decoupling);
-        assert_eq!(board.check_placement(), vec![]);
+        assert_eq!(board.placed().check_placement(), vec![]);
     }
 
     /// A regulator with a feedback pin, `fb` on pad 2, at `ldo.u`.
@@ -3347,7 +3392,7 @@ mod tests {
             ),
         ];
         let board = board_with_layout(parts, nets, layout);
-        let u1 = &board.parts[0];
+        let u1 = &board.designed.parts[0];
         assert_eq!(u1.layout.len(), 2);
         assert_eq!(
             u1.layout[0].pads,
@@ -3362,12 +3407,12 @@ mod tests {
             ]
         );
         let found: Vec<(&str, &str, Vec<String>)> =
-            netsmith_pcb::near_pairs(&board.parts, &board.nets)
+            netsmith_pcb::near_pairs(&board.designed.parts, &board.designed.nets)
                 .iter()
                 .map(|p| {
                     (
-                        p.rule(&board.parts).name.as_str(),
-                        board.parts[p.other].refdes.as_str(),
+                        p.rule(&board.designed.parts).name.as_str(),
+                        board.designed.parts[p.other].refdes.as_str(),
                         p.other_pads.clone(),
                     )
                 })
@@ -3403,9 +3448,9 @@ mod tests {
             "fb",
         )];
         let board = board_with_layout(parts, nets, layout);
-        let pairs = netsmith_pcb::near_pairs(&board.parts, &board.nets);
+        let pairs = netsmith_pcb::near_pairs(&board.designed.parts, &board.designed.nets);
         assert_eq!(pairs.len(), 1);
-        let d = pairs[0].distance(&board.parts).unwrap();
+        let d = pairs[0].distance(&board.designed.parts).unwrap();
         // Without the guideline the placer puts it 3.3 mm away.
         assert!(d < 2.5, "the resistor is {d:.2} mm from the pin");
         assert_eq!(board.check_placement(), vec![]);
@@ -3467,14 +3512,14 @@ mod tests {
             .unwrap();
         assert_eq!(near.pads, ["1"]);
         assert_eq!(near.to_pads, ["3"]);
-        let d = near.distance(&board.parts).unwrap();
+        let d = near.distance(&board.designed.parts).unwrap();
         assert!(d <= 2.0 + 1e-6, "the resistor is {d:.2} mm from the pin");
         assert_eq!(board.check_placement(), vec![]);
         // Without the requirement, as measured.
         let (_, free) = board_with_features(parts, nets, Default::default());
         println!(
             "{d:.2} mm with the requirement, {:.2} mm without",
-            near.distance(&free.parts).unwrap()
+            near.distance(&free.designed.parts).unwrap()
         );
     }
 
@@ -3507,7 +3552,7 @@ mod tests {
         };
         let length = |board: &stage::Placed| {
             let at = |r: &str| {
-                let p = board.parts.iter().find(|p| p.refdes == r).unwrap();
+                let p = board.designed.parts.iter().find(|p| p.refdes == r).unwrap();
                 let pad = p.footprint.pads_numbered("1").next().unwrap();
                 p.pad_centre(pad)
             };
@@ -3543,17 +3588,22 @@ mod tests {
         let layout = vec![rule];
         let mut board = board_with_layout(parts, nets, layout);
         assert_eq!(
-            netsmith_pcb::near_findings(&board.parts, &board.nets),
+            netsmith_pcb::near_findings(&board.designed.parts, &board.designed.nets),
             Vec::<String>::new()
         );
         // Moved 20 mm along x, away from the pin.
-        let rf = board.parts.iter().position(|p| p.refdes == "RF").unwrap();
-        let away = board.parts[rf].at.x + 20.0;
-        board.parts[rf].at.x = away;
-        let d = netsmith_pcb::near_pairs(&board.parts, &board.nets)[0]
-            .distance(&board.parts)
+        let rf = board
+            .designed
+            .parts
+            .iter()
+            .position(|p| p.refdes == "RF")
             .unwrap();
-        let found = netsmith_pcb::near_findings(&board.parts, &board.nets);
+        let away = board.designed.parts[rf].at.x + 20.0;
+        board.designed.parts[rf].at.x = away;
+        let d = netsmith_pcb::near_pairs(&board.designed.parts, &board.designed.nets)[0]
+            .distance(&board.designed.parts)
+            .unwrap();
+        let found = netsmith_pcb::near_findings(&board.designed.parts, &board.designed.nets);
         let [line] = found.as_slice() else {
             panic!("{found:?}")
         };
@@ -3568,11 +3618,18 @@ mod tests {
     /// The measure of the guideline `name` on the board, for the part found `other` (none for
     /// `edge`, `vias` and `route`).
     fn measured(board: &stage::Placed, name: &str, other: Option<&str>) -> f64 {
-        netsmith_pcb::measures(board)
+        netsmith_pcb::measures(&netsmith_pcb::stage::Routed::unrouted((*board).clone()))
             .into_iter()
             .find(|m| m.guideline.name == name && m.other.as_deref() == other)
             .and_then(|m| m.measured)
-            .unwrap_or_else(|| panic!("no measure of {name}: {:?}", netsmith_pcb::measures(board)))
+            .unwrap_or_else(|| {
+                panic!(
+                    "no measure of {name}: {:?}",
+                    netsmith_pcb::measures(&netsmith_pcb::stage::Routed::unrouted(
+                        (*board).clone()
+                    ))
+                )
+            })
     }
 
     /// A regulator with a feedback pin, a capacitor whose one net is the regulator's input,
@@ -3605,7 +3662,8 @@ mod tests {
             )
         };
         let mut plain = coil_board(Vec::new());
-        plain.parts[0].layout = PartGuideline::of_part(&regulator_with_fb("U1"), &[away()]);
+        plain.designed.parts[0].layout =
+            PartGuideline::of_part(&regulator_with_fb("U1"), &[away()]);
         let before = measured(&plain, "coil", Some("L1"));
         let board = coil_board(vec![away()]);
         let after = measured(&board, "coil", Some("L1"));
@@ -3621,8 +3679,12 @@ mod tests {
             "the capacitor is {after:.2} mm from FB"
         );
         assert_eq!(board.check_placement(), vec![]);
-        assert!(netsmith_pcb::layout_findings(&board).is_empty());
-        let found = netsmith_pcb::layout_findings(&plain);
+        assert!(
+            netsmith_pcb::layout_findings(&netsmith_pcb::stage::Routed::unrouted(board.clone()))
+                .is_empty()
+        );
+        let found =
+            netsmith_pcb::layout_findings(&netsmith_pcb::stage::Routed::unrouted(plain.clone()));
         let [f] = found.as_slice() else {
             panic!("{found:?}")
         };
@@ -3662,7 +3724,8 @@ mod tests {
             )
         };
         let mut plain = loop_board(Vec::new());
-        plain.parts[0].layout = PartGuideline::of_part(&regulator_with_fb("U1"), &[rule(None)]);
+        plain.designed.parts[0].layout =
+            PartGuideline::of_part(&regulator_with_fb("U1"), &[rule(None)]);
         let before = measured(&plain, "hot", Some("RL"));
         let board = loop_board(vec![rule(None)]);
         let after = measured(&board, "hot", Some("RL"));
@@ -3675,9 +3738,10 @@ mod tests {
         );
         assert_eq!(board.check_placement(), vec![]);
         // A number the loop is longer than is a finding.
-        plain.parts[0].layout =
+        plain.designed.parts[0].layout =
             PartGuideline::of_part(&regulator_with_fb("U1"), &[rule(Some(1.0))]);
-        let found = netsmith_pcb::layout_findings(&plain);
+        let found =
+            netsmith_pcb::layout_findings(&netsmith_pcb::stage::Routed::unrouted(plain.clone()));
         let [f] = found.as_slice() else {
             panic!("{found:?}")
         };
@@ -3733,7 +3797,8 @@ mod tests {
             .unwrap_or_else(|e| panic!("{e}"))
         };
         let mut plain = board_of(Vec::new());
-        plain.parts[0].layout = PartGuideline::of_part(&regulator_with_fb("U1"), &[rule()]);
+        plain.designed.parts[0].layout =
+            PartGuideline::of_part(&regulator_with_fb("U1"), &[rule()]);
         let before = measured(&plain, "feed", None);
         let board = board_of(vec![rule()]);
         let after = measured(&board, "feed", None);
@@ -3755,13 +3820,13 @@ mod tests {
             wire("GND", &[("U1", "1"), ("U2", "1"), ("C1", "2"), ("C2", "2")]),
         ];
         let board = board_from(parts, nets, &PlaceOptions::default());
-        let pairs = netsmith_pcb::decoupling_pairs(&board.parts, &board.nets);
+        let pairs = netsmith_pcb::decoupling_pairs(&board.designed.parts, &board.designed.nets);
         let named: Vec<(&str, &str)> = pairs
             .iter()
             .map(|p| {
                 (
-                    board.parts[p.cap].refdes.as_str(),
-                    board.parts[p.nets[0].pins[0].0].refdes.as_str(),
+                    board.designed.parts[p.cap].refdes.as_str(),
+                    board.designed.parts[p.nets[0].pins[0].0].refdes.as_str(),
                 )
             })
             .collect();
@@ -3778,7 +3843,9 @@ mod tests {
             wire("B", &[("C1", "2"), ("U1", "2")]),
         ];
         let board = board_from(parts, nets, &PlaceOptions::default());
-        assert!(netsmith_pcb::decoupling_pairs(&board.parts, &board.nets).is_empty());
+        assert!(
+            netsmith_pcb::decoupling_pairs(&board.designed.parts, &board.designed.nets).is_empty()
+        );
     }
 
     /// A regulator whose pin table does not call its supply and return pins `power`.
@@ -3809,13 +3876,13 @@ mod tests {
             wire("GND", &[("J1", "2"), ("U1", "1"), ("C1", "2")]),
         ];
         let board = board_from(parts, nets, &PlaceOptions::default());
-        let pairs = netsmith_pcb::decoupling_pairs(&board.parts, &board.nets);
+        let pairs = netsmith_pcb::decoupling_pairs(&board.designed.parts, &board.designed.nets);
         assert_eq!(pairs.len(), 1);
         let named = |side: usize| -> Vec<(&str, &str)> {
             pairs[0].nets[side]
                 .pins
                 .iter()
-                .map(|(i, pad)| (board.parts[*i].refdes.as_str(), pad.as_str()))
+                .map(|(i, pad)| (board.designed.parts[*i].refdes.as_str(), pad.as_str()))
                 .collect()
         };
         assert_eq!(named(0), [("U1", "3")]);
@@ -3834,12 +3901,16 @@ mod tests {
             wire("GND", &[("J1", "2"), ("U1", "1"), ("C1", "2")]),
         ];
         let board = board_from(parts, nets, &PlaceOptions::default());
-        let pairs = netsmith_pcb::decoupling_pairs(&board.parts, &board.nets);
+        let pairs = netsmith_pcb::decoupling_pairs(&board.designed.parts, &board.designed.nets);
         assert_eq!(pairs.len(), 1);
         let mut parts_of: Vec<&str> = pairs[0]
             .nets
             .iter()
-            .flat_map(|n| n.pins.iter().map(|(i, _)| board.parts[*i].refdes.as_str()))
+            .flat_map(|n| {
+                n.pins
+                    .iter()
+                    .map(|(i, _)| board.designed.parts[*i].refdes.as_str())
+            })
             .collect();
         parts_of.sort_unstable();
         parts_of.dedup();
@@ -3860,12 +3931,16 @@ mod tests {
             wire("GND", &[("J1", "2"), ("C1", "2")]),
         ];
         let board = board_from(parts, nets, &PlaceOptions::default());
-        let pairs = netsmith_pcb::decoupling_pairs(&board.parts, &board.nets);
+        let pairs = netsmith_pcb::decoupling_pairs(&board.designed.parts, &board.designed.nets);
         assert_eq!(pairs.len(), 1);
         let refs: Vec<&str> = pairs[0]
             .nets
             .iter()
-            .flat_map(|n| n.pins.iter().map(|(i, _)| board.parts[*i].refdes.as_str()))
+            .flat_map(|n| {
+                n.pins
+                    .iter()
+                    .map(|(i, _)| board.designed.parts[*i].refdes.as_str())
+            })
             .collect();
         assert_eq!(refs, ["J1", "J1"]);
     }
@@ -3881,7 +3956,9 @@ mod tests {
             wire("B", &[("U2", "3"), ("C1", "2")]),
         ];
         let board = board_from(parts, nets, &PlaceOptions::default());
-        assert!(netsmith_pcb::decoupling_pairs(&board.parts, &board.nets).is_empty());
+        assert!(
+            netsmith_pcb::decoupling_pairs(&board.designed.parts, &board.designed.nets).is_empty()
+        );
     }
 
     #[test]
@@ -3930,10 +4007,13 @@ mod tests {
             },
         );
         let board = board_from(parts, nets, &options);
-        let r3 = board.part("R3").unwrap();
+        let r3 = board.designed().part("R3").unwrap();
         assert_eq!((r3.at, r3.rotation), (ORIGIN + Pt::new(20.0, 15.0), 90.0));
-        assert_eq!(board.part("R4").unwrap().at, ORIGIN + Pt::new(23.0, 15.0));
-        assert!(board.outline.contains(&r3.courtyard()));
+        assert_eq!(
+            board.designed().part("R4").unwrap().at,
+            ORIGIN + Pt::new(23.0, 15.0)
+        );
+        assert!(board.designed.outline.contains(&r3.courtyard()));
         assert_eq!(board.check_placement(), vec![]);
     }
 
@@ -3950,14 +4030,14 @@ mod tests {
             .collect();
         let hull = names
             .iter()
-            .map(|r| board.part(r).unwrap().courtyard())
+            .map(|r| board.designed().part(r).unwrap().courtyard())
             .reduce(|a, b| a.union(&b))
             .unwrap();
         let region = hull.expanded(6.0);
         let mut again = board.clone();
         place_subset(&mut again, &names, region, 1).unwrap();
-        for p in &board.parts {
-            let q = again.part(&p.refdes).unwrap();
+        for p in &board.designed.parts {
+            let q = again.designed().part(&p.refdes).unwrap();
             if p.refdes.starts_with('A') {
                 assert_eq!((p.at, p.rotation), (q.at, q.rotation), "{}", p.refdes);
             } else {
@@ -3984,7 +4064,7 @@ mod tests {
         let (parts, nets) = chain("R", "m", 12);
         let board = board_from(parts, nets, &PlaceOptions::default());
         let names = ["R1", "R2", "R3", "R4", "R5", "R6"];
-        let c = board.part("R1").unwrap().courtyard();
+        let c = board.designed().part("R1").unwrap().courtyard();
         let region = Rect::new(c.min, Pt::new(c.max.x + 0.5, c.max.y + 0.5));
         let mut tried = board.clone();
         let message = place_subset(&mut tried, &names, region, 0)
@@ -4005,10 +4085,10 @@ mod tests {
     fn reference_text_is_kept_off_the_pads_and_the_text_of_other_parts() {
         let (parts, nets) = chain("R", "m", 30);
         let board = board_from(parts, nets, &PlaceOptions::default());
-        let least = board.rules.silk_to_pad;
-        for a in &board.parts {
-            let text = anneal::text_box(a, &board.rules).unwrap();
-            for b in board.parts.iter().filter(|b| b.refdes != a.refdes) {
+        let least = board.designed.rules.silk_to_pad;
+        for a in &board.designed.parts {
+            let text = anneal::text_box(a, &board.designed.rules).unwrap();
+            for b in board.designed.parts.iter().filter(|b| b.refdes != a.refdes) {
                 for pad in &b.footprint.pads {
                     assert!(
                         !text.overlaps(&b.pad_bounds(pad).expanded(least)),
@@ -4017,7 +4097,7 @@ mod tests {
                         b.refdes
                     );
                 }
-                let other = anneal::text_box(b, &board.rules).unwrap();
+                let other = anneal::text_box(b, &board.designed.rules).unwrap();
                 assert!(
                     !text.overlaps(&other),
                     "the text of {} is over the text of {}",
@@ -4066,12 +4146,12 @@ mod tests {
             &PlaceOptions::default(),
         )
         .unwrap_or_else(|e| panic!("{e}"));
-        let least = board.rules.silk_to_pad;
-        for a in &board.parts {
-            let text = anneal::text_box(a, &board.rules);
+        let least = board.designed.rules.silk_to_pad;
+        for a in &board.designed.parts {
+            let text = anneal::text_box(a, &board.designed.rules);
             assert_eq!(text.is_none(), a.silk == netsmith_pcb::Silk::Nothing);
             let Some(text) = text else { continue };
-            for b in board.parts.iter().filter(|b| b.refdes != a.refdes) {
+            for b in board.designed.parts.iter().filter(|b| b.refdes != a.refdes) {
                 for pad in &b.footprint.pads {
                     assert!(
                         !text.overlaps(&b.pad_bounds(pad).expanded(least)),
@@ -4080,7 +4160,7 @@ mod tests {
                         b.refdes
                     );
                 }
-                if let Some(other) = anneal::text_box(b, &board.rules) {
+                if let Some(other) = anneal::text_box(b, &board.designed.rules) {
                     assert!(
                         !text.overlaps(&other),
                         "the text of {} is over the text of {}",
@@ -4100,6 +4180,7 @@ mod tests {
         let (parts, nets) = chain("R", "m", 6);
         let board = board_from(parts, nets, &PlaceOptions::default());
         let got: Vec<(f64, f64, f64)> = board
+            .designed
             .parts
             .iter()
             .map(|p| (p.at.x, p.at.y, p.rotation))
@@ -4116,7 +4197,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            board.outline,
+            board.designed.outline,
             Rect::new(Pt::new(20.0, 20.0), Pt::new(50.0, 24.0))
         );
     }
@@ -4165,7 +4246,10 @@ mod tests {
 
     /// The least distance from a pad of `a` to a pad of `b`, centre to centre, in mm.
     fn pad_distance(board: &stage::Placed, a: &str, b: &str) -> f64 {
-        let (a, b) = (board.part(a).unwrap(), board.part(b).unwrap());
+        let (a, b) = (
+            board.designed().part(a).unwrap(),
+            board.designed().part(b).unwrap(),
+        );
         let mut least = f64::MAX;
         for p in &a.footprint.pads {
             for q in &b.footprint.pads {
@@ -4178,24 +4262,29 @@ mod tests {
     #[test]
     fn a_termination_across_a_pair_is_pulled_to_the_connector_on_it() {
         let board = terminated(true);
-        let pairs = board.diff_pairs();
+        let pairs = board.designed().diff_pairs();
         assert_eq!(pairs, [("H".to_string(), "L".to_string())]);
-        let found = netsmith_pcb::termination_pairs(&board.parts, &board.nets, &pairs);
+        let found =
+            netsmith_pcb::termination_pairs(&board.designed.parts, &board.designed.nets, &pairs);
         assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(board.parts[found[0].cap].refdes, "R1");
+        assert_eq!(board.designed.parts[found[0].cap].refdes, "R1");
         for side in &found[0].nets {
             assert!(!side.pins.is_empty());
             assert!(
                 side.pins
                     .iter()
-                    .all(|(i, _)| board.parts[*i].refdes == "J1")
+                    .all(|(i, _)| board.designed.parts[*i].refdes == "J1")
             );
         }
         assert_eq!(board.check_placement(), vec![]);
         let plain = terminated(false);
         assert!(
-            netsmith_pcb::termination_pairs(&plain.parts, &plain.nets, &plain.diff_pairs())
-                .is_empty()
+            netsmith_pcb::termination_pairs(
+                &plain.designed.parts,
+                &plain.designed.nets,
+                &plain.designed().diff_pairs()
+            )
+            .is_empty()
         );
         let (with, without) = (
             pad_distance(&board, "R1", "J1"),

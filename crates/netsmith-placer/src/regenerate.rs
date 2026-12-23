@@ -96,7 +96,7 @@ pub fn in_module(path: &str, module: &str) -> bool {
 /// The module paths of the board's parts: every prefix of a part's path that ends before a `.`
 /// or a `[`, sorted, each once.
 pub fn module_paths(board: &Placed) -> Vec<String> {
-    netsmith_pcb::module_paths_of(board.parts.iter().map(|p| p.path.as_str()))
+    netsmith_pcb::module_paths_of(board.designed.parts.iter().map(|p| p.path.as_str()))
 }
 
 /// Place the parts of the module `module` again, inside the box round them grown by `margin`
@@ -110,6 +110,7 @@ pub fn regenerate(
     margin: f64,
 ) -> Result<Regenerated, RegenerateError> {
     let members: Vec<&netsmith_pcb::Placed> = board
+        .designed
         .parts
         .iter()
         .filter(|p| in_module(&p.path, module))
@@ -124,7 +125,7 @@ pub fn regenerate(
     }
     let (kept, moved): (Vec<_>, Vec<_>) = members
         .into_iter()
-        .partition(|p| held.contains(&p.refdes) || board.pinned.contains(&p.refdes));
+        .partition(|p| held.contains(&p.refdes) || board.designed.pinned.contains(&p.refdes));
     let held: Vec<String> = kept.iter().map(|p| p.refdes.clone()).collect();
     if moved.is_empty() {
         return Err(RegenerateError::AllHeld {
@@ -138,7 +139,7 @@ pub fn regenerate(
         .reduce(|a, b| a.union(&b))
         .expect("at least one part");
     let grown = hull.expanded(margin.max(0.0));
-    let o = board.outline;
+    let o = board.designed.outline;
     let region = Rect::new(
         Pt::new(grown.min.x.max(o.min.x), grown.min.y.max(o.min.y)),
         Pt::new(grown.max.x.min(o.max.x), grown.max.y.min(o.max.y)),
@@ -146,6 +147,7 @@ pub fn regenerate(
     let parts: Vec<String> = moved.iter().map(|p| p.refdes.clone()).collect();
     let names: Vec<&str> = parts.iter().map(String::as_str).collect();
     let nets: BTreeSet<String> = board
+        .designed
         .nets
         .iter()
         .filter(|n| {

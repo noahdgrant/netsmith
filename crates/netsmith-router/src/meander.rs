@@ -52,11 +52,11 @@
 use netsmith_geom::{DrcShape, LegPad, Pt as FPt, Room, leg_length, shape_gap};
 
 use netsmith_pcb::stage::Routed;
-use netsmith_pcb::{Board, Pt, Track};
+use netsmith_pcb::{Pt, Track};
 
 /// The skew a diff pair is matched to when its design states none, in mm: a pair whose nets'
 /// track lengths differ by more gets a meander on its shorter net. A pair's own `.skew`
-/// replaces it (issue #1234, `netsmith_pcb::Board::pair_skew`).
+/// replaces it (issue #1234, `netsmith_pcb::stage::Routed::pair_skew`).
 pub const SKEW_TARGET: f64 = netsmith_pcb::DEFAULT_SKEW;
 pub const SPACING_WIDTHS: f64 = 3.0;
 /// The highest a meander's bump stands off its track, centre to centre, in mm.
@@ -77,7 +77,7 @@ pub struct Matched {
     /// The two nets, the positive first (`dp` then `dm`, a `DiffPair`'s `.p` then `.n`).
     pub p: String,
     pub n: String,
-    /// The skew the pair is matched to, in mm (`netsmith_pcb::Board::pair_skew`).
+    /// The skew the pair is matched to, in mm (`netsmith_pcb::stage::Routed::pair_skew`).
     pub limit: f64,
     /// The difference of the two nets' track lengths before, in mm.
     pub before: f64,
@@ -114,13 +114,14 @@ impl Lengths {
     }
 }
 
-/// The diff pairs of the board's routed nets ([`Board::diff_pairs`]): two nets whose names
+/// The diff pairs of the board's routed nets ([`Designed::diff_pairs`](netsmith_pcb::stage::Designed::diff_pairs)): two nets whose names
 /// differ only in a suffix pair of `netsmith_geom::PAIR_SUFFIXES`, in the order of their first
 /// net's name, then the pairs the design states (a `PairImpedance`, a `DiffPair` or the lines of a
 /// std bus such as `Can`, issue #1193), each with the skew it is matched to.
-fn pairs(board: &Board) -> Vec<(String, String, f64)> {
+fn pairs(board: &netsmith_pcb::stage::Routed) -> Vec<(String, String, f64)> {
     let routed = |net: &str| board.tracks.iter().any(|t| t.net == net);
     board
+        .designed()
         .diff_pairs_with_skew()
         .into_iter()
         .filter(|(p, n, _)| routed(p) && routed(n))
@@ -129,9 +130,10 @@ fn pairs(board: &Board) -> Vec<(String, String, f64)> {
 
 /// The groups of nets matched in length (issue #1234), each with its routed nets, in the order
 /// the design states them; a group with fewer than two routed nets has nothing to match.
-fn groups(board: &Board) -> Vec<(String, Vec<String>, f64)> {
+fn groups(board: &netsmith_pcb::stage::Routed) -> Vec<(String, Vec<String>, f64)> {
     let routed = |net: &str| board.tracks.iter().any(|t| t.net == net);
     board
+        .designed()
         .intent()
         .length_groups
         .iter()
@@ -179,7 +181,7 @@ impl Pads {
 /// centre, as `board nets` measures it (issue #1670, `netsmith_geom::leg_length`): a track's
 /// copper inside the pad its end is in does not count, and the straight distance from where it
 /// enters the pad to the pad's centre does.
-fn length(board: &Board, pads: &Pads, net: &str) -> f64 {
+fn length(board: &netsmith_pcb::stage::Routed, pads: &Pads, net: &str) -> f64 {
     board
         .tracks
         .iter()
@@ -199,7 +201,7 @@ fn track_length(t: &Track, pads: &Pads) -> f64 {
 }
 
 /// The longest less the shortest of the track lengths of `nets`, in mm.
-fn spread(board: &Board, pads: &Pads, nets: &[String]) -> f64 {
+fn spread(board: &netsmith_pcb::stage::Routed, pads: &Pads, nets: &[String]) -> f64 {
     let lengths: Vec<f64> = nets.iter().map(|n| length(board, pads, n)).collect();
     let most = lengths.iter().copied().fold(f64::MIN, f64::max);
     let least = lengths.iter().copied().fold(f64::MAX, f64::min);
@@ -243,7 +245,7 @@ pub fn add(board: &mut Routed) -> Lengths {
                 let want = longest - length(board, &pads, net);
                 // A net a routes file locks gets no copper (`netsmith_pcb::Routes`).
                 if want > tolerance && !board.fixed.is_locked(net) {
-                    let partner = board.diff_partner(net);
+                    let partner = board.designed().diff_partner(net);
                     lengthen(board, net, partner.as_deref(), want, tolerance);
                 }
             }
@@ -312,7 +314,7 @@ fn lengthen(board: &mut Routed, net: &str, partner: Option<&str>, want: f64, lim
         .cloned()
         .collect();
     // The spacing of a pair with an impedance target (issue #1025), which its coupled run keeps.
-    let spacing = board.pair_spacing(net).map(|(_, s)| s);
+    let spacing = board.designed().pair_spacing(net).map(|(_, s)| s);
     // The meanders drawn so far on this net, which later ones keep their gap from.
     let mut drawn: Vec<(usize, DrcShape)> = Vec::new();
     let mut left = want;
@@ -587,24 +589,29 @@ mod tests {
 
     /// The LED board grown to the right, with the nets `usb.dp` and `usb.dm` and no tracks.
     fn board() -> Routed {
-        let mut board = crate::board_from_design(
-            &crate::testlib::led_design(),
-            &netsmith_kicad::Mapping::standard(),
-            &crate::testlib::fixtures(),
-        )
-        .unwrap();
-        board.outline = Rect {
-            min: board.outline.min,
-            max: Pt::new(board.outline.max.x + 40.0, board.outline.max.y + 20.0),
+        let mut board = netsmith_pcb::stage::Routed::unrouted(
+            crate::board_from_design(
+                &crate::testlib::led_design(),
+                &netsmith_kicad::Mapping::standard(),
+                &crate::testlib::fixtures(),
+            )
+            .unwrap(),
+        );
+        board.placed.designed.outline = Rect {
+            min: board.placed.designed.outline.min,
+            max: Pt::new(
+                board.placed.designed.outline.max.x + 40.0,
+                board.placed.designed.outline.max.y + 20.0,
+            ),
         };
         for name in ["usb.dp", "usb.dm"] {
-            board.nets.push(BoardNet {
+            board.placed.designed.nets.push(BoardNet {
                 name: name.into(),
                 pads: Vec::new(),
             });
         }
         board.tracks.clear();
-        Routed::seed(board)
+        board
     }
 
     fn track(net: &str, from: (f64, f64), to: (f64, f64), width: f64) -> Track {
@@ -618,8 +625,8 @@ mod tests {
     }
 
     /// A path of tracks of `net` through `points`.
-    fn path(board: &mut Board, net: &str, points: &[(f64, f64)]) {
-        let w = board.rules.track_width;
+    fn path(board: &mut netsmith_pcb::stage::Routed, net: &str, points: &[(f64, f64)]) {
+        let w = board.placed.designed.rules.track_width;
         for p in points.windows(2) {
             board.tracks.push(track(net, p[0], p[1], w));
         }
@@ -647,9 +654,13 @@ mod tests {
 
     /// `usb.dp` straight; `usb.dm` beside it, then out `jog` mm and back on 45 degree jogs,
     /// which makes it 0.83 `jog` longer.
-    fn skewed_pair(board: &mut Board, jog: f64) {
-        let (x, y) = (board.outline.max.x - 30.0, board.outline.max.y - 10.0);
-        let gap = board.rules.track_width + board.rules.clearance + 0.05;
+    fn skewed_pair(board: &mut netsmith_pcb::stage::Routed, jog: f64) {
+        let (x, y) = (
+            board.placed.designed.outline.max.x - 30.0,
+            board.placed.designed.outline.max.y - 10.0,
+        );
+        let gap =
+            board.placed.designed.rules.track_width + board.placed.designed.rules.clearance + 0.05;
         path(board, "usb.dp", &[(x, y), (x + 20.0, y)]);
         path(
             board,
@@ -704,7 +715,7 @@ mod tests {
         let mut board = board();
         let art = board.artwork().unwrap();
         let pads = Pads::of(&board);
-        let w = board.rules.track_width;
+        let w = board.placed.designed.rules.track_width;
         let pad = art
             .pads
             .iter()
@@ -746,10 +757,14 @@ mod tests {
     #[test]
     fn a_pair_whose_shorter_net_has_no_room_is_left_as_it_was() {
         let mut board = board();
-        let (x, y) = (board.outline.max.x - 30.0, board.outline.max.y - 10.0);
+        let (x, y) = (
+            board.placed.designed.outline.max.x - 30.0,
+            board.placed.designed.outline.max.y - 10.0,
+        );
         // `usb.dp` straight between two tracks of another net, as near as the rules allow;
         // `usb.dm` 2 mm longer, far off.
-        let gap = board.rules.track_width + board.rules.clearance + 0.01;
+        let gap =
+            board.placed.designed.rules.track_width + board.placed.designed.rules.clearance + 0.01;
         path(&mut board, "usb.dp", &[(x, y), (x + 20.0, y)]);
         path(
             &mut board,

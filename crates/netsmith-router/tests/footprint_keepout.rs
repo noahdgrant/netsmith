@@ -122,7 +122,7 @@ fn board_of(footprint: &str, rotation: f64, side: Side) -> Routed {
         ],
     };
     let mut board = netsmith_placer::board_from_design(&design, &mapping, &library).unwrap();
-    for placed in &mut board.parts {
+    for placed in &mut board.designed.parts {
         let (at, turn) = match placed.refdes.as_str() {
             "K1" => (AT, rotation),
             "R1" => (Pt::new(6.0, 5.0), 0.0),
@@ -134,8 +134,8 @@ fn board_of(footprint: &str, rotation: f64, side: Side) -> Routed {
         // The text sides the placer chose are for the outline it made, not this one.
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, 20.0));
-    board.pours.push(BoardPour {
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, 20.0));
+    board.designed.pours.push(BoardPour {
         layer: if side == Side::Back {
             LayerId::Bottom
         } else {
@@ -156,7 +156,7 @@ fn board_of(footprint: &str, rotation: f64, side: Side) -> Routed {
 /// puts them on the board (`Placed::to_board`, which its pads follow). At a right angle it is
 /// still a box with sides along the axes.
 fn keepout_box(board: &Routed) -> Rect {
-    let k1 = board.parts.iter().find(|p| p.refdes == "K1").unwrap();
+    let k1 = board.placed.designed.parts.iter().find(|p| p.refdes == "K1").unwrap();
     let a = k1.to_board(Pt::new(LIBRARY[0].0, LIBRARY[0].1));
     let b = k1.to_board(Pt::new(LIBRARY[1].0, LIBRARY[1].1));
     Rect::new(
@@ -222,7 +222,7 @@ fn the_pour_keeps_out_of_a_footprints_keepout_where_the_footprint_is_in_netsmith
             let at = keepout_box(&board);
             // The board's own reading of the keepout, which the router and the stitching keep
             // out of (issue #1291): the same box, on the part's face, forbidding vias and pours.
-            let read = board.footprint_keepouts();
+            let read = board.placed().footprint_keepouts();
             assert_eq!(read.len(), 1, "{who}: {read:?}");
             let near = |a: Pt, b: Pt| a.distance(b) < 1e-9;
             assert!(
@@ -233,7 +233,7 @@ fn the_pour_keeps_out_of_a_footprints_keepout_where_the_footprint_is_in_netsmith
             assert_eq!(read[0].layers, [side.copper()], "{who}");
             assert!(read[0].vias && read[0].copper && !read[0].tracks, "{who}");
             // The keepout is over the pads: where the board puts each of K1's pads.
-            let k1 = board.parts.iter().find(|p| p.refdes == "K1").unwrap();
+            let k1 = board.placed.designed.parts.iter().find(|p| p.refdes == "K1").unwrap();
             for pad in [Pt::new(0.0, 0.0), Pt::new(1.5, 0.5)] {
                 let p = k1.to_board(pad);
                 assert!(
@@ -310,10 +310,10 @@ fn the_pour_keeps_out_of_a_footprints_round_keepout_drawn_as_an_arc_in_netsmiths
         for rotation in [0.0, 90.0] {
             let who = format!("{rotation} degrees on the {side:?}");
             let board = board_of(&round_keep(), rotation, side);
-            let k1 = board.parts.iter().find(|p| p.refdes == "K1").unwrap();
+            let k1 = board.placed.designed.parts.iter().find(|p| p.refdes == "K1").unwrap();
             let centre = k1.to_board(Pt::new(0.75, 0.25));
             // The board's own reading: the box round the circle.
-            let read = board.footprint_keepouts();
+            let read = board.placed().footprint_keepouts();
             assert_eq!(read.len(), 1, "{who}: {read:?}");
             // The box of the points no further than `ARC_ERROR` (2 µm) inside the circle.
             let near = |a: Pt, b: Pt| a.distance(b) < 1e-3;
@@ -413,7 +413,7 @@ fn walled_board(forbids: &str) -> Routed {
         ],
     };
     let mut board = netsmith_placer::board_from_design(&design, &mapping, &library).unwrap();
-    for placed in &mut board.parts {
+    for placed in &mut board.designed.parts {
         placed.at = match placed.refdes.as_str() {
             "W1" => Pt::new(15.0, 10.0),
             "R1" => Pt::new(6.0, 10.0),
@@ -423,9 +423,9 @@ fn walled_board(forbids: &str) -> Routed {
         placed.side = Side::Front;
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, 20.0));
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, 20.0));
     for layer in [LayerId::Top, LayerId::Bottom] {
-        board.pours.push(BoardPour {
+        board.designed.pours.push(BoardPour {
             layer,
             net: "GND".into(),
             stitch_pitch: Some(2.0),
@@ -466,7 +466,7 @@ fn in_wall(board: &Routed) -> Vec<String> {
 fn the_router_and_the_stitching_keep_out_of_a_footprints_keepout_and_both_checks_find_nothing_in_it()
 {
     let mut board = walled_board("not_allowed");
-    let keepouts = board.footprint_keepouts();
+    let keepouts = board.placed().footprint_keepouts();
     assert_eq!(keepouts.len(), 1, "{keepouts:?}");
     assert_eq!(keepouts[0].rect, WALL);
     assert_eq!(keepouts[0].layers, [netsmith_pcb::LayerId::Top, netsmith_pcb::LayerId::Bottom]);
@@ -507,7 +507,7 @@ fn a_footprints_keepout_that_allows_copper_takes_the_stitching_and_one_that_forb
     // The same wall, allowing everything: the stitching puts vias in it, so the wall above is what
     // keeps them out.
     let mut open = walled_board("allowed");
-    assert!(open.footprint_keepouts().is_empty(), "a zone that forbids nothing is no keepout");
+    assert!(open.placed().footprint_keepouts().is_empty(), "a zone that forbids nothing is no keepout");
     netsmith_router::route(&mut open);
     let found = in_wall(&open);
     assert!(

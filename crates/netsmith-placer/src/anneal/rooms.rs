@@ -215,7 +215,7 @@ impl<'a> Engine<'a> {
     }
 
     /// What part `i` takes against a height-limited zone: its body, the same box the check
-    /// measures (`Board::check_placement`), grown by [`HEIGHT_ZONE_MARGIN`], so that a clear
+    /// measures (`netsmith_pcb::stage::Placed::check_placement`), grown by [`HEIGHT_ZONE_MARGIN`], so that a clear
     /// result passes the check. A footprint that draws no fabrication outline has only its
     /// courtyard, which stays as it is (ADR 0045 section 11).
     pub(super) fn zone_box(&self, i: usize) -> Rect {
@@ -251,7 +251,7 @@ impl<'a> Engine<'a> {
 
     /// The rooms part `i` takes against other courtyards: its courtyard's shapes, each
     /// clipped to the outline if the design says it may hang over an edge (as
-    /// `Board::check_placement` counts them, so that two parts that hang over the same edge
+    /// `netsmith_pcb::stage::Placed::check_placement` counts them, so that two parts that hang over the same edge
     /// may overlap beyond it).
     /// [`Engine::rooms`] grown by the part's routing margin on every side (issue #1313): what
     /// another part's courtyard, grown by its own, must not overlap.

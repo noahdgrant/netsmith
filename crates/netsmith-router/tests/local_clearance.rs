@@ -119,29 +119,29 @@ fn board(pad: &str, whole: &str) -> (Routed, f64) {
         .with_library("t", folder.path());
     let mut board = netsmith_placer::board_from_design(&design, &mapping, &library).unwrap();
     let at = [(4.0, 6.0), (10.0, 6.0), (16.0, 6.0), (10.0, 10.0)];
-    for (p, (x, y)) in board.parts.iter_mut().zip(at) {
+    for (p, (x, y)) in board.designed.parts.iter_mut().zip(at) {
         p.at = Pt::new(x, y);
         p.rotation = 0.0;
     }
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
-    let clearance = board.rules.clearance;
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
+    let clearance = board.designed.rules.clearance;
     (board.seeded(), clearance)
 }
 
 /// The least gap between a track of net `A` and the pads of `R2`.
 fn least_gap(board: &Routed) -> f64 {
-    let middle = board.parts.iter().find(|p| p.refdes == "R2").unwrap();
+    let middle = board.placed.designed.parts.iter().find(|p| p.refdes == "R2").unwrap();
     let pads: Vec<Rect> = middle
         .footprint
         .pads
         .iter()
         .map(|p| middle.pad_bounds(p))
         .collect();
-    let a = board.nets.iter().position(|n| n.name == "A").unwrap();
+    let a = board.placed.designed.nets.iter().position(|n| n.name == "A").unwrap();
     board
         .tracks
         .iter()
-        .filter(|t| t.net == board.nets[a].name)
+        .filter(|t| t.net == board.placed.designed.nets[a].name)
         .flat_map(|t| {
             let pads = &pads;
             (0..=200).map(move |i| {
@@ -165,25 +165,25 @@ fn least_gap(board: &Routed) -> f64 {
 fn check(board: &Routed) -> DrcReport {
     let extras = DrcExtras {
         margin: 0.0,
-        mask_web: Some(board.rules.mask_bridge),
-        via_in_pad: Some(board.process.via_in_pad),
-        excused_courtyards: board.excused_courtyards(),
-        hole_to_track: Some(board.rules.hole_clearance),
-        plated_hole_clearance: Some(board.rules.plated_hole_clearance),
-        pad_to_pad: Some(board.rules.pad_to_pad),
-        pad_hole_to_hole: Some(board.rules.hole_to_hole),
-        mask_to_track: Some(board.rules.mask_to_track),
-        plated_slot: Some(board.rules.plated_slot),
-        npth_slot: Some(board.rules.npth_slot),
-        npth_drill: Some(board.rules.npth_drill),
-        pad_ring: Some(board.rules.min_annular_ring),
-        text_to_mask: Some(board.rules.silk_to_pad),
-        least_widths: board.least_widths(),
-        inner_least_widths: board.inner_least_widths(),
-        target_widths: board.target_track_widths(),
+        mask_web: Some(board.placed.designed.rules.mask_bridge),
+        via_in_pad: Some(board.placed.designed.process.via_in_pad),
+        excused_courtyards: board.placed().excused_courtyards(),
+        hole_to_track: Some(board.placed.designed.rules.hole_clearance),
+        plated_hole_clearance: Some(board.placed.designed.rules.plated_hole_clearance),
+        pad_to_pad: Some(board.placed.designed.rules.pad_to_pad),
+        pad_hole_to_hole: Some(board.placed.designed.rules.hole_to_hole),
+        mask_to_track: Some(board.placed.designed.rules.mask_to_track),
+        plated_slot: Some(board.placed.designed.rules.plated_slot),
+        npth_slot: Some(board.placed.designed.rules.npth_slot),
+        npth_drill: Some(board.placed.designed.rules.npth_drill),
+        pad_ring: Some(board.placed.designed.rules.min_annular_ring),
+        text_to_mask: Some(board.placed.designed.rules.silk_to_pad),
+        least_widths: board.designed().least_widths(),
+        inner_least_widths: board.designed().inner_least_widths(),
+        target_widths: board.designed().target_track_widths(),
         neck_reach: netsmith_router::route::NECK_REACH,
-        via_counts: board.via_counts(),
-        via_group_gap: board.rules.group_gap(),
+        via_counts: board.designed().via_counts(),
+        via_group_gap: board.placed.designed.rules.group_gap(),
         rule_area_reach: None,
         via_hole_pad_reach: None,
         via_ring_pad_reach: None,
@@ -229,7 +229,7 @@ fn a_pad_with_a_mask_margin_of_its_own_keeps_the_mask_space_from_its_opening() {
         ("", "(solder_mask_margin 0.3)"),
     ] {
         let (mut board, base) = board(pad, whole);
-        let keep = 0.3 + board.rules.mask_to_track;
+        let keep = 0.3 + board.placed.designed.rules.mask_to_track;
         assert!(base < keep, "the board's clearance is {base}");
         let left = route(&mut board);
         assert!(left.is_empty(), "{left:?}");
@@ -243,11 +243,11 @@ fn a_pad_with_a_mask_margin_of_its_own_keeps_the_mask_space_from_its_opening() {
 
 /// The least gap between a track of net `A` and `rect`.
 fn least_gap_to(board: &Routed, rect: Rect) -> f64 {
-    let a = board.nets.iter().position(|n| n.name == "A").unwrap();
+    let a = board.placed.designed.nets.iter().position(|n| n.name == "A").unwrap();
     board
         .tracks
         .iter()
-        .filter(|t| t.net == board.nets[a].name)
+        .filter(|t| t.net == board.placed.designed.nets[a].name)
         .flat_map(|t| {
             (0..=200).map(move |i| {
                 let f = f64::from(i) / 200.0;
@@ -268,8 +268,8 @@ fn an_opening_the_footprint_draws_in_the_mask_keeps_a_track_the_mask_to_track_sp
     // An opening drawn in the mask above the middle part, across the way net `A` takes round it
     // (nothing of the opening is a pad): the route keeps the process's space from it.
     let (mut board, _) = board("", "");
-    let keep = board.rules.mask_to_track;
-    let middle = board.parts.iter_mut().find(|p| p.refdes == "R2").unwrap();
+    let keep = board.placed.designed.rules.mask_to_track;
+    let middle = board.placed.designed.parts.iter_mut().find(|p| p.refdes == "R2").unwrap();
     let local = Rect::new(Pt::new(-3.0, -1.6), Pt::new(3.0, -0.6));
     middle.footprint.mask_openings.push(local);
     let opening = middle.mask_openings()[0];

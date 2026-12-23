@@ -15,18 +15,19 @@
 //! in its pad, and one it does not name was left for another reason. [`cost_line`] is the line
 //! `fab` writes with the connections it left.
 
-use netsmith_pcb::{Board, PadRef, Pt, Ratline, Ratsnest};
+use netsmith_pcb::{PadRef, Pt, Ratline, Ratsnest};
 
 /// The lines of `left` with an end at a pad where a via could stand, were vias in pads allowed;
 /// empty when the board allows them (the router then tried them).
-pub fn closed_by_via_in_pad(board: &Board, left: &Ratsnest) -> Vec<Ratline> {
-    if board.rules.via_in_pad {
+pub fn closed_by_via_in_pad(board: &netsmith_pcb::stage::Routed, left: &Ratsnest) -> Vec<Ratline> {
+    if board.placed.designed.rules.via_in_pad {
         return Vec::new();
     }
     left.lines
         .iter()
         .filter(|l| {
             let one_via = board
+                .designed()
                 .intent()
                 .net_currents
                 .iter()
@@ -41,8 +42,8 @@ pub fn closed_by_via_in_pad(board: &Board, left: &Ratsnest) -> Vec<Ratline> {
 }
 
 /// Whether a via of the router's could stand in this pad, were vias in pads allowed.
-fn takes_via(board: &Board, pad: &PadRef, at: Pt) -> bool {
-    let Some(part) = board.part(&pad.refdes) else {
+fn takes_via(board: &netsmith_pcb::stage::Routed, pad: &PadRef, at: Pt) -> bool {
+    let Some(part) = board.designed().part(&pad.refdes) else {
         return false;
     };
     let numbered: Vec<_> = part.footprint.pads_numbered(&pad.number).collect();
@@ -57,14 +58,14 @@ fn takes_via(board: &Board, pad: &PadRef, at: Pt) -> bool {
     front != back
         && found.extent.is_none()
         && found.drill.is_none()
-        && found.width.min(found.height) >= board.rules.via_diameter
+        && found.width.min(found.height) >= board.placed.designed.rules.via_diameter
 }
 
 /// The line `fab` writes for a board that refuses vias in pads and was left with connections:
 /// how many of them end at a pad a via could stand in, and which. `None` when the board allows
 /// vias in pads or nothing was left.
-pub fn cost_line(board: &Board, left: &Ratsnest) -> Option<String> {
-    if board.rules.via_in_pad || left.is_empty() {
+pub fn cost_line(board: &netsmith_pcb::stage::Routed, left: &Ratsnest) -> Option<String> {
+    if board.placed.designed.rules.via_in_pad || left.is_empty() {
         return None;
     }
     let closed = closed_by_via_in_pad(board, left);

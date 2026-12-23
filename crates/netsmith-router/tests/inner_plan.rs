@@ -58,7 +58,7 @@ fn measured() {
             eprintln!("seed {seed}: does not place in {area:?}");
             continue;
         };
-        assert!(placed.signal_layers().contains(&LayerId::Inner(2)));
+        assert!(placed.designed().signal_layers().contains(&LayerId::Inner(2)));
         for plan in plans.split(',') {
             let mode = match plan {
                 "off" => CoarsePlan::Off,

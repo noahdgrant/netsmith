@@ -134,7 +134,7 @@ pub fn run(args: Args) -> ExitCode {
                     let label = built.label();
                     let layout = placed.layout_of(built).file.clone();
                     let placed_board = board;
-                    let mut board = common::routed_stage(board);
+                    let mut board = board.clone();
                     let say = |line: String| eprintln!("{label}: {line}");
                     pcb_picture::put_copper(&mut board, &layout, route.as_ref(), &say)
                         .map_err(|e| format!("error: {label}: {e}\n"))?;
@@ -187,7 +187,7 @@ pub fn run(args: Args) -> ExitCode {
                         let before = match &args.compare {
                             None => None,
                             Some(file) => Some(loops_before(file, &|routes| {
-                                let mut earlier = common::routed_stage(placed_board);
+                                let mut earlier = placed_board.clone();
                                 let say = |line: String| eprintln!("{label}: {file}: {line}");
                                 pcb_picture::put_copper_from(
                                     &mut earlier,
@@ -216,7 +216,7 @@ pub fn run(args: Args) -> ExitCode {
                     let before = match &args.compare {
                         None => None,
                         Some(file) => Some(before_of(file, &|routes| {
-                            let mut earlier = common::routed_stage(placed_board);
+                            let mut earlier = placed_board.clone();
                             let say = |line: String| eprintln!("{label}: {file}: {line}");
                             pcb_picture::put_copper_from(&mut earlier, &layout, routes, None, &say)
                                 .map_err(|e| format!("error: {label}: {e}\n"))?;
@@ -228,11 +228,12 @@ pub fn run(args: Args) -> ExitCode {
                         table.by_length();
                     }
                     table.board = label.clone();
-                    let currents = netsmith_fabricate::net_currents::of_board(&board);
+                    let currents =
+                        netsmith_fabricate::net_currents::of_board(&board.placed.designed);
                     // The drops at the currents asked for (issue #1694): a net that has none
                     // is the command's fault to say, not the board's.
                     let at = netsmith_fabricate::track_drop::drops_at(
-                        &board,
+                        &board.placed.designed,
                         &drops,
                         &args.at.at_current,
                     )

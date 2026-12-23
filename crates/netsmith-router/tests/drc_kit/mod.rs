@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use netsmith_fab::KicadCliExe;
-use netsmith_pcb::{Board, kicad_dru, kicad_pcb, kicad_pro};
 use netsmith_testkit::TempDir;
 
 /// What a DRC run found: the type of each violation, how many connections are missing, and
@@ -99,27 +98,43 @@ pub fn drc(name: &str, pcb: &str, pro: &str, rules: &str) -> Option<Report> {
 
 /// With `NETSMITH_KEEP_BOARDS` set to a folder, the board checked is kept there, to look at
 /// the findings with `crates/netsmith-pcb/scripts/check-kicad.sh`.
-pub fn keep(name: &str, b: &Board) {
+pub fn keep(name: &str, b: &netsmith_pcb::stage::Routed) {
     if let Some(dir) = std::env::var_os("NETSMITH_KEEP_BOARDS") {
         let dir = PathBuf::from(dir);
         let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join(format!("{name}.kicad_pcb")), kicad_pcb(b));
-        let _ = std::fs::write(dir.join(format!("{name}.kicad_pro")), kicad_pro(b));
-        let _ = std::fs::write(dir.join(format!("{name}.kicad_dru")), kicad_dru(b));
+        let _ = std::fs::write(dir.join(format!("{name}.kicad_pcb")), b.kicad_pcb());
+        let _ = std::fs::write(
+            dir.join(format!("{name}.kicad_pro")),
+            b.designed().kicad_pro(),
+        );
+        let _ = std::fs::write(
+            dir.join(format!("{name}.kicad_dru")),
+            b.designed().kicad_dru(),
+        );
     }
 }
 
-pub fn check(name: &str, b: &Board) -> Option<Report> {
+pub fn check(name: &str, b: &netsmith_pcb::stage::Routed) -> Option<Report> {
     keep(name, b);
-    drc(name, &kicad_pcb(b), &kicad_pro(b), &kicad_dru(b))
+    drc(
+        name,
+        &b.kicad_pcb(),
+        &b.designed().kicad_pro(),
+        &b.designed().kicad_dru(),
+    )
 }
 
 /// KiCad's check of a four-layer board, with its planes filled by KiCad (a board netsmith
 /// writes holds no fill, and KiCad's check needs one), and netsmith's own compared with it.
 /// `None` if KiCad is not here.
-pub fn plane_drc(name: &str, b: &Board) -> Option<netsmith_geom::DrcCounts> {
+pub fn plane_drc(name: &str, b: &netsmith_pcb::stage::Routed) -> Option<netsmith_geom::DrcCounts> {
     keep(name, b);
-    let r = drc(name, &kicad_pcb(b), &kicad_pro(b), &kicad_dru(b))?;
+    let r = drc(
+        name,
+        &b.kicad_pcb(),
+        &b.designed().kicad_pro(),
+        &b.designed().kicad_dru(),
+    )?;
     Some(netsmith_geom::DrcCounts {
         violations: r.violations.len() as u32,
         unconnected: r.unconnected as u32,

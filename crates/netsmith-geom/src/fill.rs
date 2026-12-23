@@ -47,7 +47,7 @@
 //! the same as the one the designer sees (`crates/netsmith-fab/tests/known_differences.rs`). A via
 //! of the pour's net is joined solid, as KiCad joins it. Fills the file already holds
 //! (`filled_polygon`) are used as they are; the fill netsmith writes into the zones of the KiCad
-//! board it exports ([`zone_fills`], issue #1184) is not one of them when netsmith reads that
+//! board it exports ([`Routed::zone_fills`](netsmith_pcb::stage::Routed::zone_fills), issue #1184) is not one of them when netsmith reads that
 //! file again (`crate::artwork::Zone::filled`), so it is made again here, the same.
 //!
 //! **Spokes (issue #1115).** netsmith makes the spokes KiCad 9's filler makes

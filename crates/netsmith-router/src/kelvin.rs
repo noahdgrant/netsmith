@@ -56,7 +56,8 @@ impl Split {
 /// Cut the sensed pad of each sense pin the board has in two and make the sense pin and its half a
 /// net of their own (see the module header). [`join`] puts the board back.
 pub(crate) fn split(board: &mut Routed) -> Split {
-    let senses = netsmith_pcb::kelvin_senses(&board.parts, &board.nets);
+    let senses =
+        netsmith_pcb::kelvin_senses(&board.placed.designed.parts, &board.placed.designed.nets);
     let mut out = Split::default();
     if senses.is_empty() {
         return out;
@@ -68,13 +69,13 @@ pub(crate) fn split(board: &mut Routed) -> Split {
         let (Some(n), Some(t)) = (kelvin.net, kelvin.sensed) else {
             continue;
         };
-        let net = board.nets[n].name.clone();
+        let net = board.placed.designed.nets[n].name.clone();
         let has_copper =
             board.tracks.iter().any(|x| x.net == net) || board.vias.iter().any(|x| x.net == net);
         if has_copper || board.fixed.is_locked(&net) || cut.contains(&(t.part, t.pad)) {
             continue;
         }
-        let sensing = &board.parts[kelvin.part];
+        let sensing = &board.placed.designed.parts[kelvin.part];
         let sense_at: Vec<Pt> = kelvin
             .sense
             .iter()
@@ -83,11 +84,12 @@ pub(crate) fn split(board: &mut Routed) -> Split {
             .collect();
         let sense_refdes = sensing.refdes.clone();
         let wide = board
+            .designed()
             .track_width_on(&net, LayerId::Top)
-            .max(board.rules.track_width);
-        let clearance = board.clearance(&net);
-        let least = board.rules.min_track_width;
-        let part = &mut board.parts[t.part];
+            .max(board.placed.designed.rules.track_width);
+        let clearance = board.designed().clearance(&net);
+        let least = board.placed.designed.rules.min_track_width;
+        let part = &mut board.placed.designed.parts[t.part];
         let pad = part.footprint.pads[t.pad].clone();
         if pad.drill.is_some() || pad.extent.is_some() {
             continue;
@@ -167,11 +169,13 @@ pub(crate) fn split(board: &mut Routed) -> Split {
     if out.names.is_empty() {
         return out;
     }
-    out.nets = board.nets.clone();
+    out.nets = board.placed.designed.nets.clone();
     for (n, pads) in leave {
-        board.nets[n].pads.retain(|p| !pads.contains(p));
+        board.placed.designed.nets[n]
+            .pads
+            .retain(|p| !pads.contains(p));
     }
-    board.nets.extend(new_nets);
+    board.placed.designed.nets.extend(new_nets);
     out
 }
 
@@ -181,9 +185,9 @@ pub(crate) fn join(board: &mut Routed, split: Split) {
         return;
     }
     for (i, footprint) in split.footprints {
-        board.parts[i].footprint = footprint;
+        board.placed.designed.parts[i].footprint = footprint;
     }
-    board.nets = split.nets;
+    board.placed.designed.nets = split.nets;
     let rename = |net: &mut String| {
         if let Some((_, of)) = split.names.iter().find(|(sense, _)| sense == net) {
             *net = of.clone();

@@ -195,7 +195,7 @@ fn a_board_that_routes_on_its_first_try_has_the_same_copper_with_or_without_clas
             );
             assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
             assert_eq!(routing.tries, 1);
-            let board = board.into_board();
+            let board = board;
             (board.tracks, board.vias)
         };
         assert_eq!(
@@ -263,8 +263,8 @@ fn a_line_of_the_pours_net_or_of_a_diff_pair_has_no_corridor() {
     steered.dedup();
     assert!(steered.len() >= 3, "{steered:?}");
     let (poured, paired) = (steered[0], steered[1]);
-    let net = board.nets[poured].name.clone();
-    board.pours.push(netsmith_pcb::BoardPour {
+    let net = board.placed.designed.nets[poured].name.clone();
+    board.placed.designed.pours.push(netsmith_pcb::BoardPour {
         layer: netsmith_pcb::LayerId::Bottom,
         net,
         stitch_pitch: None,
@@ -307,7 +307,7 @@ fn a_board_routed_with_the_coarse_plan_is_complete_and_the_same_every_time() {
             },
         );
         assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-        let board = board.into_board();
+        let board = board;
         (board.tracks, board.vias)
     };
     assert_eq!(route_once(), route_once());
@@ -324,7 +324,7 @@ fn off_the_pours_of_the_led_board(names: [&str; 2]) -> (stage::Routed, Vec<Route
         crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures())
             .map(stage::Routed::seed)
             .unwrap();
-    board.pours.push(netsmith_pcb::BoardPour {
+    board.placed.designed.pours.push(netsmith_pcb::BoardPour {
         layer: LayerId::Bottom,
         net: "GND".into(),
         stitch_pitch: None,
@@ -344,7 +344,7 @@ fn off_the_pours_of_the_led_board(names: [&str; 2]) -> (stage::Routed, Vec<Route
             continue;
         }
         let width = r.tracks[0].width;
-        let rules = &board.rules;
+        let rules = &board.placed.designed.rules;
         r.tracks = vec![Track {
             net: line.net.clone(),
             layer: LayerId::Bottom,
@@ -421,8 +421,8 @@ fn a_line_that_changed_layer_to_get_round_copper_no_longer_there_loses_its_vias(
     let via = |at| Via {
         net: "net-led.anode".into(),
         at,
-        diameter: board.rules.via_diameter,
-        drill: board.rules.via_drill,
+        diameter: board.placed.designed.rules.via_diameter,
+        drill: board.placed.designed.rules.via_drill,
         span: None,
     };
     let track = |layer, a, b| Track {
@@ -468,7 +468,7 @@ fn a_line_that_changed_layer_to_get_round_copper_no_longer_there_loses_its_vias(
 fn under_a_wall(wall: &str, poured: bool) -> (stage::Routed, State, Routed, Routed) {
     let mut board = led_board();
     if poured {
-        board.pours.push(netsmith_pcb::BoardPour {
+        board.placed.designed.pours.push(netsmith_pcb::BoardPour {
             layer: LayerId::Bottom,
             net: wall.into(),
             stitch_pitch: None,
@@ -563,7 +563,7 @@ fn the_four_layer_board_is_routed_with_a_via_to_the_plane_beside_each_surface_mo
     assert!(left.is_empty(), "{:?}", left.lines);
     // Tracks are on the two outer layers only: both inner layers are planes.
     for (refdes, pad, net) in [("D1", "1", "GND"), ("R1", "1", "3V3")] {
-        let part = board.part(refdes).unwrap();
+        let part = board.designed().part(refdes).unwrap();
         let at = part.pad_centre(part.footprint.pads_numbered(pad).next().unwrap());
         let via = board
             .vias

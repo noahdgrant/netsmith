@@ -19,7 +19,6 @@ netsmith-kicad = { path = "../netsmith-kicad" }
 netsmith-geom = { path = "../netsmith-geom" }
 # A `&Board` read as the stage that holds its methods (`stage`), without unsafe code of our own,
 # until the stages own their fields (step f of `docs/research/staged-board-design.md`).
-ref-cast = "1.0.27"
 serde = { version = "1.0.229", features = ["derive"] }
 # The hash of a footprint's geometry, which the pick lock records (`Footprint::geometry_hash`).
 sha2 = "0.11.1"

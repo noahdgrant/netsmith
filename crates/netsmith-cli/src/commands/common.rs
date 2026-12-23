@@ -502,19 +502,6 @@ pub(super) fn no_boards(target: &Target) -> bool {
     empty
 }
 
-/// The placed board a closure of [`with_placed_board`] lends, copied once as its stage (step c6
-/// of `docs/research/staged-board-design.md`): the readers of `netsmith_fabricate` it is given
-/// to then lend it, where a whole [`netsmith_pcb::Board`] would be copied by each of them.
-pub(super) fn placed_stage(board: &netsmith_pcb::Board) -> netsmith_pcb::stage::Placed {
-    netsmith_pcb::stage::Placed::from_board(board.clone())
-}
-
-/// [`placed_stage`] read as routed, for a command that puts the routes file's copper on it and
-/// reads that copper.
-pub(super) fn routed_stage(board: &netsmith_pcb::Board) -> netsmith_pcb::stage::Routed {
-    netsmith_pcb::stage::Routed::unrouted(placed_stage(board))
-}
-
 /// What `dev board3d` and `view 3d` do first: the one board `file` and `--board` pick, built and
 /// placed as `fab` places it (the pick lock and the layout file beside its source are read,
 /// nothing is written), and `then` of it. A project of several top-level files takes the first

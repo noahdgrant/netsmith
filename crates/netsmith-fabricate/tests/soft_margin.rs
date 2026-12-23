@@ -9,7 +9,6 @@ use std::cell::RefCell;
 use netsmith_check::Loader;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
 use netsmith_fabricate::layout_edit::{Severity, check};
-use netsmith_pcb::Board;
 use netsmith_pipeline::{Built, Libraries, build_with};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
@@ -71,16 +70,16 @@ fn built(extra: &str) -> Built {
     build(extra).unwrap_or_else(|e| panic!("{e}"))
 }
 
-fn placed(b: &Built) -> Board {
+fn placed(b: &Built) -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
-    netsmith_placer::board_from_design_placed(
+    netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &b.design,
         &libraries.mapping,
         &libraries.footprints,
         &netsmith_pcb::place_options(&b.design, None),
     )
-    .unwrap_or_else(|e| panic!("{e}"))
-    .into_board()
+    .unwrap_or_else(|e| panic!("{e}")))
+    
 }
 
 #[test]
@@ -88,8 +87,8 @@ fn a_board_with_no_soft_margin_lists_none() {
     let b = built("");
     assert_eq!(b.design.features.soft_margins, []);
     let board = placed(&b);
-    assert!(board.parts.iter().all(|p| p.soft_margin == 0.0));
-    assert_eq!(board.soft_margins_broken(), []);
+    assert!(board.placed.designed.parts.iter().all(|p| p.soft_margin == 0.0));
+    assert_eq!(board.placed().soft_margins_broken(), []);
 }
 
 #[test]
@@ -100,7 +99,7 @@ fn the_statement_gives_the_part_its_distance_and_its_line() {
     assert_eq!((margins[0].path.as_str(), margins[0].margin), ("r1", 3.0));
     assert_eq!(margins[0].source, "widget.physical.nsm:10");
     let board = placed(&b);
-    let margin = |r: &str| board.parts.iter().find(|p| p.path == r).unwrap().soft_margin;
+    let margin = |r: &str| board.placed.designed.parts.iter().find(|p| p.path == r).unwrap().soft_margin;
     assert_eq!((margin("r1"), margin("r2"), margin("r3")), (3.0, 0.0, 0.0));
 }
 
@@ -109,15 +108,15 @@ fn the_placer_keeps_other_parts_out_of_the_margin_where_it_can() {
     // Without the statement the placer puts a neighbour of r1 nearer than 3 mm, so that the
     // statement is what keeps it away.
     let mut plain = placed(&built(""));
-    for p in &mut plain.parts {
+    for p in &mut plain.placed.designed.parts {
         p.soft_margin = if p.path == "r1" { 3.0 } else { 0.0 };
     }
-    assert!(!plain.soft_margins_broken().is_empty());
+    assert!(!plain.placed().soft_margins_broken().is_empty());
     let board = placed(&built("    soft margin 3mm round .r1\n"));
-    assert_eq!(board.soft_margins_broken(), []);
-    assert_eq!(board.check_placement(), vec![]);
-    let r1 = board.parts.iter().find(|p| p.path == "r1").unwrap();
-    for other in board.parts.iter().filter(|p| p.path != "r1") {
+    assert_eq!(board.placed().soft_margins_broken(), []);
+    assert_eq!(board.placed().check_placement(), vec![]);
+    let r1 = board.placed.designed.parts.iter().find(|p| p.path == "r1").unwrap();
+    for other in board.placed.designed.parts.iter().filter(|p| p.path != "r1") {
         assert_eq!(r1.soft_short(other), None, "{}", other.refdes);
     }
 }
@@ -126,8 +125,8 @@ fn the_placer_keeps_other_parts_out_of_the_margin_where_it_can() {
 fn a_margin_the_board_cannot_keep_is_listed_with_both_parts_the_numbers_and_the_line() {
     // 40 mm round a part on a 30 by 20 mm board: no other part can be that far.
     let board = placed(&built("    soft margin 40mm round .r1\n"));
-    let broken = board.soft_margins_broken();
-    assert!(!broken.is_empty(), "{:?}", board.parts);
+    let broken = board.placed().soft_margins_broken();
+    assert!(!broken.is_empty(), "{:?}", board.placed.designed.parts);
     let first = &broken[0];
     assert_eq!((first.path.as_str(), first.margin), ("r1", 40.0));
     assert!(first.gap < 40.0 && first.gap >= 0.0, "{first:?}");
@@ -139,7 +138,7 @@ fn a_margin_the_board_cannot_keep_is_listed_with_both_parts_the_numbers_and_the_
         assert!(text.contains(want), "{want:?} is not in {text}");
     }
     // The board is still a valid placement: the margin is soft.
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
 }
 
 #[test]

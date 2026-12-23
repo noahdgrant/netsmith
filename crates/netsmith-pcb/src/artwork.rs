@@ -75,7 +75,7 @@ impl crate::stage::Routed {
     /// The setup lets no mask bridge run inside a footprint.
     pub fn drc_rules(&self, rules: &netsmith_geom::DrcRules) -> netsmith_geom::DrcRules {
         netsmith_geom::DrcRules {
-            mask_web: r(self.rules.mask_bridge),
+            mask_web: r(self.placed.designed.rules.mask_bridge),
             ..rules.clone()
         }
     }
@@ -153,11 +153,11 @@ impl<'a> Builder<'a> {
             .collect();
         let mut nets = BTreeMap::new();
         nets.insert(0, String::new());
-        for (i, net) in board.nets.iter().enumerate() {
+        for (i, net) in board.placed.designed.nets.iter().enumerate() {
             nets.insert(i as i64 + 1, net.name.clone());
         }
         let mut by_pad = HashMap::new();
-        for net in &board.nets {
+        for net in &board.placed.designed.nets {
             for pad in &net.pads {
                 by_pad.insert(
                     (pad.refdes.as_str(), pad.number.as_str()),
@@ -184,6 +184,8 @@ impl<'a> Builder<'a> {
             texts: Vec::new(),
             footprints: Vec::new(),
             thickness: Some(r(board
+                .placed
+                .designed
                 .process
                 .stackup
                 .chosen_thickness()
@@ -202,7 +204,7 @@ impl<'a> Builder<'a> {
 
     fn build(mut self) -> Built<Artwork> {
         let board = self.board;
-        for part in &board.parts {
+        for part in &board.placed.designed.parts {
             self.footprint(part)?;
         }
         for track in &board.tracks {
@@ -230,6 +232,8 @@ impl<'a> Builder<'a> {
         }
         let designed = board.designed();
         for plane in board
+            .placed
+            .designed
             .planes
             .iter()
             .filter(|p| !board.replaced(p.layer, &p.net))
@@ -238,6 +242,8 @@ impl<'a> Builder<'a> {
             zones.push(self.process_zone(plane.layer, &plane.net, &fill));
         }
         for pour in board
+            .placed
+            .designed
             .pours
             .iter()
             .filter(|p| !board.replaced(p.layer, &p.net))
@@ -250,13 +256,14 @@ impl<'a> Builder<'a> {
             zones.push(self.fixed_zone(z, lift));
         }
         for area in board
+            .placed()
             .keepout_areas()
             .iter()
             .filter(|a| a.carrier.is_none() && a.forbids_anything())
         {
             zones.push(rule_area(area, String::new()));
         }
-        zones.extend(sense_rule_areas(board.placed()));
+        zones.extend(sense_rule_areas(board));
         // No two zones of one net that meet on a layer share a priority (the board file's
         // `distinct_priorities`).
         if zones.len() >= 2 {
@@ -267,8 +274,8 @@ impl<'a> Builder<'a> {
             }
         }
         self.out.zones.extend(zones);
-        edge_cuts(&mut self.out, &board.edge());
-        for (_, shape) in board.cutout_shapes() {
+        edge_cuts(&mut self.out, &board.designed().edge());
+        for (_, shape) in board.designed().cutout_shapes() {
             edge_cuts(&mut self.out, &BoardEdge::Round(shape));
         }
         Ok(self.out)
@@ -283,7 +290,7 @@ impl<'a> Builder<'a> {
         let (from, to, kind) = match via.span {
             None => ("F.Cu", "B.Cu", None),
             Some(span) => {
-                let (a, b) = span.positions(self.board.copper_count());
+                let (a, b) = span.positions(self.board.designed().copper_count());
                 let kind = if b == a + 1 { "micro" } else { "blind" };
                 (span.from.name(), span.to.name(), Some(kind))
             }
@@ -337,8 +344,10 @@ impl<'a> Builder<'a> {
     fn process_zone(&self, layer: LayerId, net: &str, fill: &crate::export::Fill) -> Zone {
         let inset = self
             .board
+            .placed
+            .designed
             .outline
-            .expanded(-self.board.rules.copper_to_edge);
+            .expanded(-self.board.placed.designed.rules.copper_to_edge);
         Zone {
             net: self.net(net),
             layers: expand_zone_layers(vec![layer.name().to_string()], &self.copper),
@@ -456,7 +465,9 @@ impl<'a> Builder<'a> {
             }
         }
         // The keepouts the part carries are rule areas of its footprint, before its 3D models.
-        let mut carried: Vec<Zone> = designed
+        let mut carried: Vec<Zone> = self
+            .board
+            .placed()
             .keepout_areas()
             .iter()
             .filter(|a| a.carrier.as_deref() == Some(part.path.as_str()) && a.forbids_anything())
@@ -495,7 +506,7 @@ impl<'a> Builder<'a> {
     /// it, at least as large as the process prints, and hidden when the silkscreen prints
     /// something else; with a text in its place, that text follows it.
     fn property(&mut self, node: &Sexp, faced: &Sexp, part: &Placed, frame: &Frame) -> Built<()> {
-        let rules = &self.board.rules;
+        let rules = &self.board.placed.designed.rules;
         let mirrored = part.mirrored();
         let side = |v: f64| if mirrored { r(-v) } else { v };
         match node.args().first().and_then(Sexp::text) {
@@ -1209,7 +1220,7 @@ fn rule_area_of(
 }
 
 /// The rule areas that keep the pours of a sense pin's net off its sense copper.
-fn sense_rule_areas(board: &crate::stage::Placed) -> Vec<Zone> {
+fn sense_rule_areas(board: &crate::stage::Routed) -> Vec<Zone> {
     let mut out = Vec::new();
     for carve in crate::kelvin::sense_carves(board) {
         let name = format!("kelvin {}", carve.pin);

@@ -5,7 +5,7 @@
 //! in a pad of the part and miss it now, and those still on it.
 //!
 //! Nothing is placed. The board is made twice as the layout file has it
-//! ([`Board::laid_out_entries`], as `layout check` makes it), once with the entry where it is and
+//! ([`Placed::laid_out_entries`](netsmith_pcb::stage::Placed::laid_out_entries), as `layout check` makes it), once with the entry where it is and
 //! once moved, and a fault of the second board about the part that the first does not have
 //! refuses the move (a fault the part had already does not: a move out of an overlap in two
 //! steps is allowed). A height limit is the check's (a keepout's `.max_height`, the case's, a
@@ -23,7 +23,7 @@ use std::path::Path;
 
 use netsmith_core::Design;
 use netsmith_pcb::stage::Placed;
-use netsmith_pcb::{Board, Layout, PlacementFault, Pt, Routes};
+use netsmith_pcb::{Layout, PlacementFault, Pt, Routes};
 use serde::Serialize;
 
 use crate::layout_edit::{Finding, Severity, no_such_part, number, part_paths, read, turn_error};
@@ -244,14 +244,13 @@ pub fn propose(
     // Each board has the options of its own layout: a locked entry is a fixed part of them.
     let board_of = |layout: &Layout| {
         let options = netsmith_pcb::place_options(design, Some(layout));
-        Board::laid_out_entries(
+        netsmith_pcb::stage::Placed::laid_out_entries(
             design,
             &libraries.mapping,
             &libraries.footprints,
             &options,
             Some(&(layout.clone(), name.clone())),
         )
-        .map(Placed::from_board)
     };
     let before = board_of(&layout)?;
     let after = board_of(&next)?;
@@ -339,16 +338,17 @@ fn pad_ends(
     refdes: &str,
 ) -> (Vec<PadEnd>, Vec<PadEnd>) {
     let (mut missed, mut still_on) = (Vec::new(), Vec::new());
-    let Some(table) = routes.boards.get(&before.name) else {
+    let Some(table) = routes.boards.get(&before.designed.name) else {
         return (missed, still_on);
     };
     let pads = |board: &Placed, net: &str| -> Vec<netsmith_pcb::RatNode> {
         board
+            .designed
             .nets
             .iter()
             .find(|n| n.name == net)
             .map(|n| {
-                netsmith_pcb::ratsnest_nodes_of(&board.parts, n)
+                netsmith_pcb::ratsnest_nodes_of(&board.designed.parts, n)
                     .into_iter()
                     .filter(|node| node.pad.refdes == refdes)
                     .collect()
@@ -360,7 +360,7 @@ fn pad_ends(
         if was.is_empty() {
             continue;
         }
-        let corner = before.outline.min;
+        let corner = before.designed.outline.min;
         let mut ends: Vec<(String, [f64; 2], f64, Option<netsmith_pcb::LayerId>)> = Vec::new();
         for (k, t) in record.tracks.iter().enumerate() {
             for end in [t.from, t.to] {
@@ -389,7 +389,7 @@ fn pad_ends(
                 at,
                 pad: was[i].pad.to_string(),
             };
-            let point = after.outline.min + Pt::new(at[0], at[1]);
+            let point = after.designed.outline.min + Pt::new(at[0], at[1]);
             let on = now
                 .iter()
                 .filter(|n| n.pad == was[i].pad)

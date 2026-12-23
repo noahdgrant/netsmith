@@ -20,12 +20,12 @@
 //! each end) and the markers of the design rules check when given (a ring with its number).
 //!
 //! **The copper is the Gerbers'.** Pads, tracks, pours, planes, fills and vias come from
-//! [`crate::copper_of`], the geometry `fab` plots: a pour is its fill with the clearances and
+//! [`Routed::copper`](crate::stage::Routed::copper), the geometry `fab` plots: a pour is its fill with the clearances and
 //! the thermal reliefs, not its outline. A ring of a pour is simplified within 2 µm
 //! ([`crate::simplify_ring`]), as the editor's pours are.
 //! One exception: an arc of a net whose corners are mitered (the board's `.corner`, or a
 //! `TrackPath`'s, issue #1508) is drawn as its chamfer, straight from its start to its end
-//! ([`Board::chamfered`]), so a board whose style is mitered reads as mitered at every scale.
+//! ([`Routed::chamfered`](crate::stage::Routed::chamfered)), so a board whose style is mitered reads as mitered at every scale.
 //!
 //! **Colours** are the editor's dark theme (`themes.css`): the top layer copper-orange, the
 //! bottom teal, each inner layer one of four tones, by its number. A colour is a layer's, never
@@ -53,8 +53,8 @@ use std::fmt::Write as _;
 
 use netsmith_kicad::fmt_num;
 
-use crate::board::{Board, LayerId, Placed};
-use crate::copper::{Area, copper as copper_of};
+use crate::board::{LayerId, Placed};
+use crate::copper::Area;
 use crate::footprint::{Graphic, Layer, Shape};
 use crate::geometry::{Pt, Rect};
 use crate::ratsnest::Ratline;
@@ -188,7 +188,7 @@ impl Lit {
     /// What `ids` name on `board`: a part by its designator or its path, a net as `net:<name>`,
     /// a module as `module:<path>` (its path in the design, as `layout summary` names it).
     /// The error names every id the board has nothing of, and lists the ids it has.
-    pub fn of(board: &Board, ids: &[String]) -> Result<Lit, String> {
+    pub fn of(board: &crate::stage::Designed, ids: &[String]) -> Result<Lit, String> {
         let mut lit = Lit::default();
         let unknown: Vec<&String> = ids.iter().filter(|id| !lit.add(board, id)).collect();
         if unknown.is_empty() {
@@ -234,7 +234,7 @@ impl Lit {
 
     /// Light what `id` names; false when the board has nothing of that name. Each kind of id is
     /// one arm, its prefix first, so a new kind (`module:<path>`, issue #1129) is one more.
-    fn add(&mut self, board: &Board, id: &str) -> bool {
+    fn add(&mut self, board: &crate::stage::Designed, id: &str) -> bool {
         if let Some(net) = id.strip_prefix("net:") {
             let found = board.nets.iter().any(|n| n.name == net);
             if found {
@@ -302,7 +302,7 @@ pub struct Island {
 }
 
 /// The region a picture of `board` shows when it is given none.
-pub fn whole(board: &Board) -> Rect {
+pub fn whole(board: &crate::stage::Designed) -> Rect {
     board.outline.expanded(MARGIN)
 }
 
@@ -311,7 +311,7 @@ pub fn whole(board: &Board) -> Rect {
 /// fill took out and the `markers` on a layer drawn. The error says why the copper cannot be
 /// drawn (the board's file would not plot either) or names a layer the board does not have.
 pub fn picture(
-    board: &Board,
+    board: &crate::stage::Routed,
     open: &[Ratline],
     islands: &[Island],
     markers: &[Marker],
@@ -319,7 +319,7 @@ pub fn picture(
 ) -> Result<String, String> {
     let chamfered = board.chamfered();
     let board = chamfered.as_ref().unwrap_or(board);
-    let copper = copper_of(board).map_err(|e| e.to_string())?;
+    let copper = board.copper().map_err(|e| e.to_string())?;
     let names: Vec<&str> = copper.layers.iter().map(|l| l.layer.as_str()).collect();
     let shown: Vec<usize> = match options.layers {
         Layers::All => (0..names.len()).collect(),
@@ -344,8 +344,8 @@ pub fn picture(
     if !options.from_below {
         order.reverse();
     }
-    let region = options.region.unwrap_or_else(|| whole(board));
-    let o = board.outline;
+    let region = options.region.unwrap_or_else(|| whole(board.designed()));
+    let o = board.placed.designed.outline;
     let f = Frame {
         flip: options.from_below.then_some(o.min.x + o.max.x),
         scale: options.scale,
@@ -370,7 +370,7 @@ pub fn picture(
     let _ = writeln!(
         out,
         "<title>{} copper, {what}, seen from {}</title>",
-        escape(&board.name),
+        escape(&board.placed.designed.name),
         if options.from_below { "below" } else { "above" }
     );
     let _ = writeln!(
@@ -410,7 +410,7 @@ pub fn picture(
         .filter_map(|&i| LayerId::of_name(names[i]))
         .collect();
     let _ = writeln!(out, r#"<g class="keepouts">"#);
-    for k in board.keepout_areas() {
+    for k in board.placed().keepout_areas() {
         if !k.forbids_anything() || !k.layers.iter().any(|l| drawn.contains(l)) {
             continue;
         }
@@ -570,7 +570,7 @@ pub fn picture(
     };
     if options.courtyards {
         let _ = writeln!(out, r#"<g class="courtyards">"#);
-        for p in board.parts.iter().filter(|p| face(p)) {
+        for p in board.placed.designed.parts.iter().filter(|p| face(p)) {
             courtyard(&mut out, &f, p);
         }
         let _ = writeln!(out, "</g>");
@@ -615,11 +615,11 @@ pub fn picture(
     if options.designators {
         let size = f.px(11.0).max(0.5);
         let _ = writeln!(out, r#"<g class="designators">"#);
-        for p in board.parts.iter().filter(|p| face(p)) {
+        for p in board.placed.designed.parts.iter().filter(|p| face(p)) {
             let Some(text) = p.silk_text() else {
                 continue;
             };
-            let at = f.p(p.to_board(p.reference_at(&board.rules)));
+            let at = f.p(p.to_board(p.reference_at(&board.placed.designed.rules)));
             let _ = writeln!(
                 out,
                 r#"<text x="{}" y="{}" font-size="{}" font-family="sans-serif" text-anchor="middle" fill="{DESIGNATOR}" stroke="{BOARD}" stroke-width="{}" paint-order="stroke"{}{}>{}</text>"#,
@@ -900,11 +900,19 @@ fn hatch_lines(rings: &[Vec<Pt>], pitch: f64) -> Vec<(Pt, Pt)> {
 
 /// The modules lit, each in its colour: each part's courtyard box filled faintly and outlined,
 /// and a dashed box round all of its parts (those of the face seen).
-fn modules(out: &mut String, f: &Frame, board: &Board, lit: &Lit, face: &dyn Fn(&Placed) -> bool) {
+fn modules(
+    out: &mut String,
+    f: &Frame,
+    board: &crate::stage::Routed,
+    lit: &Lit,
+    face: &dyn Fn(&Placed) -> bool,
+) {
     let _ = writeln!(out, r#"<g class="modules">"#);
     for (k, (module, paths)) in lit.modules.iter().enumerate() {
         let colour = crate::module_colour(k, true);
         let boxes: Vec<Rect> = board
+            .placed
+            .designed
             .parts
             .iter()
             .filter(|p| paths.contains(&p.path) && face(p))

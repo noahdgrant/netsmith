@@ -294,11 +294,9 @@ const MOST_PIXELS: f64 = 8192.0;
 /// a board that would be more than 8192 pixels a side. The error says why a layer could not be
 /// drawn or read (a Gerber file the reader does not support).
 pub fn check_board(
-    board: &dyn crate::staged::AsStage<netsmith_pcb::stage::Routed>,
+    board: &netsmith_pcb::stage::Routed,
     gerber_zip: &[u8],
 ) -> Result<BoardCheck, String> {
-    let board = board.as_stage();
-    let board: &netsmith_pcb::stage::Routed = &board;
     let package = netsmith_fab::viewer::read_bytes("gerbers.zip", gerber_zip.to_vec())
         .map_err(|e| e.to_string())?;
     if let Some((file, why)) = package.unread().next() {
@@ -307,10 +305,10 @@ pub fn check_board(
             file.name
         ));
     }
-    let whole = netsmith_pcb::picture_whole(board);
+    let whole = netsmith_pcb::picture_whole(board.designed());
     let region = [
-        whole.min.x - board.outline.min.x,
-        whole.min.y - board.outline.min.y,
+        whole.min.x - board.placed.designed.outline.min.x,
+        whole.min.y - board.placed.designed.outline.min.y,
         whole.width(),
         whole.height(),
     ];
@@ -321,7 +319,7 @@ pub fn check_board(
         ..Limits::default()
     };
     let mut layers = Vec::new();
-    for word in netsmith_pcb::copper_layers(board) {
+    for word in netsmith_pcb::copper_layers(board.designed()) {
         let layer = match word.as_str() {
             "top" => netsmith_pcb::LayerId::Top,
             "bottom" => netsmith_pcb::LayerId::Bottom,

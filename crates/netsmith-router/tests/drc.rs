@@ -22,25 +22,25 @@ use common::{hard_boards, synthetic_board};
 fn ours(board: &Routed) -> DrcReport {
     let extras = DrcExtras {
         margin: 0.0,
-        mask_web: Some(board.rules.mask_bridge),
-        via_in_pad: Some(board.process.via_in_pad),
-        excused_courtyards: board.excused_courtyards(),
-        hole_to_track: Some(board.rules.hole_clearance),
-        plated_hole_clearance: Some(board.rules.plated_hole_clearance),
-        pad_to_pad: Some(board.rules.pad_to_pad),
-        pad_hole_to_hole: Some(board.rules.hole_to_hole),
-        mask_to_track: Some(board.rules.mask_to_track),
-        plated_slot: Some(board.rules.plated_slot),
-        npth_slot: Some(board.rules.npth_slot),
-        npth_drill: Some(board.rules.npth_drill),
-        pad_ring: Some(board.rules.min_annular_ring),
-        text_to_mask: Some(board.rules.silk_to_pad),
-        least_widths: board.least_widths(),
-        inner_least_widths: board.inner_least_widths(),
-        target_widths: board.target_track_widths(),
+        mask_web: Some(board.placed.designed.rules.mask_bridge),
+        via_in_pad: Some(board.placed.designed.process.via_in_pad),
+        excused_courtyards: board.placed().excused_courtyards(),
+        hole_to_track: Some(board.placed.designed.rules.hole_clearance),
+        plated_hole_clearance: Some(board.placed.designed.rules.plated_hole_clearance),
+        pad_to_pad: Some(board.placed.designed.rules.pad_to_pad),
+        pad_hole_to_hole: Some(board.placed.designed.rules.hole_to_hole),
+        mask_to_track: Some(board.placed.designed.rules.mask_to_track),
+        plated_slot: Some(board.placed.designed.rules.plated_slot),
+        npth_slot: Some(board.placed.designed.rules.npth_slot),
+        npth_drill: Some(board.placed.designed.rules.npth_drill),
+        pad_ring: Some(board.placed.designed.rules.min_annular_ring),
+        text_to_mask: Some(board.placed.designed.rules.silk_to_pad),
+        least_widths: board.designed().least_widths(),
+        inner_least_widths: board.designed().inner_least_widths(),
+        target_widths: board.designed().target_track_widths(),
         neck_reach: netsmith_router::route::NECK_REACH,
-        via_counts: board.via_counts(),
-        via_group_gap: board.rules.group_gap(),
+        via_counts: board.designed().via_counts(),
+        via_group_gap: board.placed.designed.rules.group_gap(),
         rule_area_reach: None,
         via_hole_pad_reach: None,
         via_ring_pad_reach: None,
@@ -59,7 +59,7 @@ fn ours(board: &Routed) -> DrcReport {
         open: Vec::new(),
     };
     drc_check(&board.kicad_pcb(), Some(&board.designed().kicad_pro()), &extras)
-        .unwrap_or_else(|e| panic!("{}: {e}", board.name))
+        .unwrap_or_else(|e| panic!("{}: {e}", board.placed.designed.name))
 }
 
 /// KiCad's check of the same files compared with ours, or `None` if KiCad is not here.
@@ -180,7 +180,7 @@ fn boards_from_the_synthetic_generator_route_clean_and_agree_with_kicad() {
 /// The routed board of seventy parts (`synthetic_board(7, ...)`), and the files `fab` writes for it.
 fn seventy_parts() -> (Routed, String, String) {
     let mut board = synthetic_board(7, 52, 17, 20, 72, 36).seeded();
-    assert_eq!(board.parts.len(), 70);
+    assert_eq!(board.placed.designed.parts.len(), 70);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty());
     let (text, pro) = (board.kicad_pcb(), board.designed().kicad_pro());

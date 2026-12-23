@@ -37,7 +37,7 @@ use std::collections::HashMap;
 
 use netsmith_geom::ARC_ERROR;
 use netsmith_pcb::stage::Routed;
-use netsmith_pcb::{Board, LayerId, Pt, Rect, Track};
+use netsmith_pcb::{LayerId, Pt, Rect, Track};
 
 use crate::route::{
     EXACT_SLACK, Form, MARGIN, Obstacle, SHORT, Stack, initial_obstacles, shortest,
@@ -65,19 +65,21 @@ pub fn round_bends(
     widths: f64,
     corner: Option<netsmith_core::TrackCorner>,
 ) -> usize {
-    // The fields, each borrowed on its own: a stage dereferences to its board as a whole.
-    let board: &mut Board = board;
     if widths <= 0.0 || board.tracks.is_empty() {
         return 0;
     }
     // The space of copper of each net: its clearance (issue #758), with the margin.
-    let base = board.rules.clearance + MARGIN;
+    let base = board.placed.designed.rules.clearance + MARGIN;
     let clearances: HashMap<String, f64> = board
+        .placed
+        .designed
         .nets
         .iter()
-        .map(|n| (n.name.clone(), board.clearance(&n.name) + MARGIN))
+        .map(|n| (n.name.clone(), board.designed().clearance(&n.name) + MARGIN))
         .collect();
     let net_of: HashMap<&str, usize> = board
+        .placed
+        .designed
         .nets
         .iter()
         .enumerate()
@@ -192,7 +194,9 @@ pub fn round_bends(
             a < board.fixed.tracks || b < board.fixed.tracks || board.fixed.is_locked(&ta.net);
         // A `TrackPath` whose corners are mitered keeps them (issue #1275).
         if fixed_copper
-            || board.mitered_with(&ta.net, corner.unwrap_or(board.intent().corner))
+            || board
+                .designed()
+                .mitered_with(&ta.net, corner.unwrap_or(board.designed().intent().corner))
             || ta.mid.is_some()
             || tb.mid.is_some()
             || (ta.width - tb.width).abs() > 1e-9
@@ -399,12 +403,12 @@ mod tests {
             &crate::testlib::fixtures(),
         )
         .unwrap();
-        board.parts.clear();
+        board.designed.parts.clear();
         Routed::seed(board)
     }
 
     /// A track of `net` on the front from `a` through `b` to `c`, as two straight tracks.
-    fn bent(board: &mut Board, net: &str, [a, b, c]: [Pt; 3], width: f64) {
+    fn bent(board: &mut netsmith_pcb::stage::Routed, net: &str, [a, b, c]: [Pt; 3], width: f64) {
         for (from, to) in [(a, b), (b, c)] {
             board
                 .tracks
@@ -414,8 +418,8 @@ mod tests {
 
     /// Its middle, and the three points of a 45 degree bend there: in from 3 mm to the left,
     /// out 3 mm down and to the right.
-    fn bend_at(board: &Board) -> [Pt; 3] {
-        let c = board.outline.centre();
+    fn bend_at(board: &netsmith_pcb::stage::Routed) -> [Pt; 3] {
+        let c = board.placed.designed.outline.centre();
         let d = 3.0 * std::f64::consts::FRAC_1_SQRT_2;
         [Pt::new(c.x - 3.0, c.y), c, Pt::new(c.x + d, c.y + d)]
     }
@@ -459,7 +463,7 @@ mod tests {
     /// wide, rounded: how many arcs, and the diagonal's straight length left.
     fn cut_corner_rounded(width: f64) -> (usize, f64) {
         let mut board = open_board();
-        let c = board.outline.centre();
+        let c = board.placed.designed.outline.centre();
         let d = 0.3 * std::f64::consts::FRAC_1_SQRT_2;
         for (a, b) in [
             (Pt::new(c.x - 3.0, c.y), c),
@@ -497,7 +501,7 @@ mod tests {
         bent(&mut board, "GND", points, width);
         // A track of VCC along the outside of the bend's first track, at the rules' space and a
         // micrometre, on past the corner: the arc leaves the first track where VCC is.
-        let space = board.rules.clearance + width + 0.001;
+        let space = board.placed.designed.rules.clearance + width + 0.001;
         let [a, corner, _] = points;
         board.tracks.push(Track::straight(
             "VCC",
@@ -589,6 +593,8 @@ mod tests {
         let points = bend_at(&board);
         bent(&mut board, "VCC", points, 0.2);
         board
+            .placed
+            .designed
             .intent_mut()
             .track_paths
             .push(netsmith_core::TrackPath {
@@ -604,7 +610,8 @@ mod tests {
             });
         assert_eq!(round_bends(&mut board, ARC_WIDTHS, None), 0);
         // Rounded, the default, takes its arc as any net's bend does.
-        board.intent_mut().track_paths[0].corner = netsmith_core::TrackCorner::Rounded;
+        board.placed.designed.intent_mut().track_paths[0].corner =
+            netsmith_core::TrackCorner::Rounded;
         assert_eq!(round_bends(&mut board, ARC_WIDTHS, None), 1);
     }
 
@@ -614,14 +621,14 @@ mod tests {
         let mut board = open_board();
         let points = bend_at(&board);
         bent(&mut board, "VCC", points, 0.2);
-        board.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
-        assert!(board.mitered("VCC"));
+        board.placed.designed.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
+        assert!(board.designed().mitered("VCC"));
         assert_eq!(round_bends(&mut board, ARC_WIDTHS, None), 0);
         assert!(
             board.chamfered().is_none(),
             "no arc, nothing to draw otherwise"
         );
-        board.intent_mut().corner = netsmith_core::TrackCorner::Rounded;
+        board.placed.designed.intent_mut().corner = netsmith_core::TrackCorner::Rounded;
         assert_eq!(round_bends(&mut board, ARC_WIDTHS, None), 1);
         assert!(
             board.chamfered().is_none(),
@@ -629,7 +636,7 @@ mod tests {
         );
         // An arc a mitered board has (an import, a hand-drawn one) is drawn as its chamfer, a
         // straight track from its start to its end, and nothing else of it changes.
-        board.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
+        board.placed.designed.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
         let drawn = board.chamfered().expect("an arc of a mitered net");
         assert_eq!(drawn.tracks.len(), board.tracks.len());
         for (a, b) in board.tracks.iter().zip(&drawn.tracks) {

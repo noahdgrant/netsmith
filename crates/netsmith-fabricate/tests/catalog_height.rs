@@ -7,7 +7,7 @@
 use netsmith_pipeline::heights::{CatalogHeight, Coverage, notes};
 use netsmith_pipeline::{Libraries, build_with};
 use netsmith_check::Loader;
-use netsmith_pcb::{Board, place_options};
+use netsmith_pcb::place_options;
 use netsmith_solve::Catalogs;
 
 /// Three resistors, each of a value only the project's file has.
@@ -130,25 +130,25 @@ fn a_part_has_the_height_of_its_row_and_one_with_no_cell_has_none() {
 }
 
 /// The board of `b`, placed.
-fn placed(b: &netsmith_pipeline::Built) -> Board {
+fn placed(b: &netsmith_pipeline::Built) -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
-    netsmith_placer::board_from_design_placed(
+    netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &b.design,
         &libraries.mapping,
         &libraries.footprints,
         &place_options(&b.design, None),
     )
-    .unwrap_or_else(|e| panic!("{e}"))
-    .into_board()
+    .unwrap_or_else(|e| panic!("{e}")))
+    
 }
 
 #[test]
 fn the_placed_board_knows_the_height_of_a_part_from_a_row_and_not_of_the_other() {
     let b = built("");
     let board = placed(&b);
-    assert_eq!(board.part("R1").unwrap().height, Some(0.55));
-    assert_eq!(board.part("R2").unwrap().height, None);
-    assert_eq!(board.part("R3").unwrap().height, Some(2.0));
+    assert_eq!(board.designed().part("R1").unwrap().height, Some(0.55));
+    assert_eq!(board.designed().part("R2").unwrap().height, None);
+    assert_eq!(board.designed().part("R3").unwrap().height, Some(2.0));
 }
 
 #[test]
@@ -165,7 +165,7 @@ fn a_height_the_design_states_wins_over_the_row_and_is_not_a_catalog_height() {
 fn a_board_with_a_limit_says_how_many_parts_have_a_height_and_from_where() {
     let b = built("    .r3.height &= 4mm\n");
     let coverage =
-        Coverage::of(&b.design, &b.catalog_heights, &placed(&b)).expect("the lid is a limit");
+        Coverage::of(&b.design, &b.catalog_heights, &placed(&b).placed.designed).expect("the lid is a limit");
     assert_eq!(
         coverage,
         Coverage {
@@ -210,7 +210,7 @@ physical for Widget {
     // The heights are known all the same; nothing limits them, so nothing is said.
     assert_eq!(b.catalog_heights.len(), 2);
     assert_eq!(
-        Coverage::of(&b.design, &b.catalog_heights, &placed(&b)),
+        Coverage::of(&b.design, &b.catalog_heights, &placed(&b).placed.designed),
         None
     );
 }
@@ -218,7 +218,7 @@ physical for Widget {
 #[test]
 fn the_notes_of_fab_name_each_row_a_height_was_read_from() {
     let b = built("");
-    let lines = notes(&b.design, &b.catalog_heights, &placed(&b));
+    let lines = notes(&b.design, &b.catalog_heights, &placed(&b).placed);
     assert_eq!(lines.len(), 3, "{lines:#?}");
     assert!(lines[0].starts_with("note: 2 of 3 parts have a known height (0 stated"));
     assert_eq!(
@@ -230,9 +230,9 @@ fn the_notes_of_fab_name_each_row_a_height_was_read_from() {
 
 /// `r2`, which has no height of its own, as if its footprint were a SOIC-8 (JEDEC MS-012, at most
 /// 1.75 mm, ADR 0106); `r1` (catalog) and `r3` (stated) on the same footprint keep their own.
-fn on_soic(b: &netsmith_pipeline::Built) -> Board {
+fn on_soic(b: &netsmith_pipeline::Built) -> netsmith_pcb::stage::Routed {
     let mut board = placed(b);
-    for p in &mut board.parts {
+    for p in &mut board.placed.designed.parts {
         p.library_id = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm".into();
     }
     board
@@ -242,13 +242,13 @@ fn on_soic(b: &netsmith_pipeline::Built) -> Board {
 fn a_standard_height_is_counted_as_known_and_apart_and_named_in_the_notes() {
     let b = built("    .r3.height &= 4mm\n");
     let board = on_soic(&b);
-    assert_eq!(board.part("R1").unwrap().standard_height(), None);
-    assert_eq!(board.part("R3").unwrap().standard_height(), None);
+    assert_eq!(board.designed().part("R1").unwrap().standard_height(), None);
+    assert_eq!(board.designed().part("R3").unwrap().standard_height(), None);
     assert_eq!(
-        board.part("R2").unwrap().standard_height().map(|s| s.max),
+        board.designed().part("R2").unwrap().standard_height().map(|s| s.max),
         Some(1.75)
     );
-    let coverage = Coverage::of(&b.design, &b.catalog_heights, &board).unwrap();
+    let coverage = Coverage::of(&b.design, &b.catalog_heights, &board.placed.designed).unwrap();
     assert_eq!(
         coverage,
         Coverage {
@@ -265,27 +265,27 @@ fn a_standard_height_is_counted_as_known_and_apart_and_named_in_the_notes() {
         "{}",
         coverage.line()
     );
-    let lines = notes(&b.design, &b.catalog_heights, &board);
+    let lines = notes(&b.design, &b.catalog_heights, &board.placed);
     assert!(
         lines.contains(&"note: height of R2 (`r2`) is 1.75 mm, the greatest its package standard allows (JEDEC MS-012, drawing TI D0008A), not a figure of the part: the design states none and its catalog row has none".to_string()),
         "{lines:#?}"
     );
     // Under the 3 mm lid, 1.75 mm fits: a pass said to be the standard's.
     let mut board = board;
-    let origin = board.outline.min;
+    let origin = board.placed.designed.outline.min;
     board
-        .parts
+        .placed.designed.parts
         .iter_mut()
         .find(|p| p.refdes == "R2")
         .unwrap()
         .at = origin + netsmith_pcb::Pt::new(20.0, 5.0);
-    let passes = board.standard_passes();
+    let passes = board.placed().standard_passes();
     assert_eq!(passes.len(), 1, "{passes:?}");
     assert!(passes[0]
         .to_string()
         .starts_with("`r2` (R2) fits the 3.00 mm the keepout `lid` allows on the top face by its package standard (JEDEC MS-012"));
-    assert!(board.heights_unchecked().is_empty());
-    let lines = notes(&b.design, &b.catalog_heights, &board);
+    assert!(board.placed().heights_unchecked().is_empty());
+    let lines = notes(&b.design, &b.catalog_heights, &board.placed);
     assert!(
         lines.contains(&format!("note: {}", passes[0])),
         "{lines:#?}"
@@ -298,29 +298,29 @@ fn a_standard_height_is_counted_as_known_and_apart_and_named_in_the_notes() {
 fn an_sc70_takes_its_standards_maximum_and_a_chip_takes_none() {
     let b = built("    .r3.height &= 4mm\n");
     let mut board = placed(&b);
-    for p in &mut board.parts {
+    for p in &mut board.placed.designed.parts {
         p.library_id = "Package_TO_SOT_SMD:SOT-353_SC-70-5".into();
     }
-    let r2 = board.part("R2").unwrap().standard_height().unwrap();
+    let r2 = board.designed().part("R2").unwrap().standard_height().unwrap();
     assert_eq!((r2.standard, r2.max), ("JEDEC MO-203", 1.1));
-    let lines = notes(&b.design, &b.catalog_heights, &board);
+    let lines = notes(&b.design, &b.catalog_heights, &board.placed);
     assert!(
         lines.contains(&"note: height of R2 (`r2`) is 1.10 mm, the greatest its package standard allows (JEDEC MO-203, drawing TI DCK0005A), not a figure of the part: the design states none and its catalog row has none".to_string()),
         "{lines:#?}"
     );
-    for p in &mut board.parts {
+    for p in &mut board.placed.designed.parts {
         p.library_id = "Resistor_SMD:R_0603_1608Metric".into();
     }
-    assert_eq!(board.part("R2").unwrap().standard_height(), None);
+    assert_eq!(board.designed().part("R2").unwrap().standard_height(), None);
 }
 
 #[test]
 fn the_board3d_report_and_the_glb_label_a_standard_height_and_count_it_apart() {
     let b = built("    .r3.height &= 4mm\n");
     let mut board = on_soic(&b);
-    let origin = board.outline.min;
+    let origin = board.placed.designed.outline.min;
     board
-        .parts
+        .placed.designed.parts
         .iter_mut()
         .find(|p| p.refdes == "R2")
         .unwrap()

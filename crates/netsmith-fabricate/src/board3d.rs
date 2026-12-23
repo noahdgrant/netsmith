@@ -15,8 +15,9 @@ use std::collections::BTreeMap;
 use netsmith_3d::{
     HeightProvenance, HoleOwner, Scene, SceneBody, ScenePins, ScenePlan, ScenePlanBox,
 };
+use netsmith_pcb::Side;
 use netsmith_pcb::stage::Placed as PlacedBoard;
-use netsmith_pcb::{Board, Side};
+use netsmith_pcb::stage::Routed as RoutedBoard;
 use serde::Serialize;
 
 use netsmith_pipeline::Built;
@@ -33,7 +34,7 @@ pub const FRAME: &str = "millimetres, right-handed, z up; the origin is the outl
 /// each part whose STEP model was found on disk ([`crate::models::locate`]) drawn from it (ADR
 /// 0108). A model that cannot be read is a warning in `scene.warnings`, and its part keeps its
 /// generated shape. The board's case models are read, drawn and checked (ADR 0109).
-pub fn scene(built: &Built, board: &Board) -> Scene {
+pub fn scene(built: &Built, board: &RoutedBoard) -> Scene {
     // The case models, read and checked where the design has them: drawn see-through, and
     // their findings are the scene's.
     crate::case_fit::with_case(&built.design, scene_without_case(built, board))
@@ -41,7 +42,7 @@ pub fn scene(built: &Built, board: &Board) -> Scene {
 
 /// [`scene`] with no case model: a board as a member of a system's scene (ADR 0110), where a
 /// case round one board is neither drawn nor checked (a case round a system is not modelled).
-pub fn scene_without_case(built: &Built, board: &Board) -> Scene {
+pub fn scene_without_case(built: &Built, board: &RoutedBoard) -> Scene {
     let mut scene = Scene::of(
         board,
         &netsmith_pipeline::heights::provenance(&built.design, &built.catalog_heights),
@@ -54,13 +55,13 @@ pub fn scene_without_case(built: &Built, board: &Board) -> Scene {
 
 /// The scene of a placed board as a `.glb` file (`netsmith_3d::glb`), labelled as the report
 /// labels it: what `dev board3d --glb` writes and the editor's `GET /api/pcb/3d` serves.
-pub fn glb(built: &Built, board: &Board) -> Vec<u8> {
+pub fn glb(built: &Built, board: &RoutedBoard) -> Vec<u8> {
     netsmith_3d::glb(&scene(built, board), &built.label())
 }
 
 /// A placed board as a STEP file (`netsmith_pcb::step`), labelled as the report
 /// labels it: what `dev board3d --step` writes.
-pub fn step(built: &Built, board: &Board) -> Vec<u8> {
+pub fn step(built: &Built, board: &RoutedBoard) -> Vec<u8> {
     netsmith_3d::scene_step(&scene(built, board), &built.label()).into_bytes()
 }
 
@@ -1314,7 +1315,7 @@ pub fn scene_and_label(
 }
 
 /// [`scene`] with the warnings of finding its models ([`crate::models::locate`]) first.
-fn scene_with(built: &Built, board: &Board, found: Vec<String>) -> Scene {
+fn scene_with(built: &Built, board: &RoutedBoard, found: Vec<String>) -> Scene {
     let mut scene = scene(built, board);
     scene.warnings.splice(0..0, found);
     scene
@@ -1369,7 +1370,7 @@ impl Placed<'_> {
     }
 
     /// `then` of the board picked, built and placed (the layout file read, the routes file not).
-    pub fn with_board<T>(&self, then: impl FnOnce(&Built, &Board) -> T) -> Result<T, String> {
+    pub fn with_board<T>(&self, then: impl FnOnce(&Built, &RoutedBoard) -> T) -> Result<T, String> {
         self.with_board_laid_out(&self.layout, then)
     }
 
@@ -1379,7 +1380,7 @@ impl Placed<'_> {
     /// `layout import` measures a KiCad board's moves against it (issue #781).
     pub fn with_board_shown<T>(
         &self,
-        then: impl FnOnce(&Built, &Board, Placing) -> T,
+        then: impl FnOnce(&Built, &RoutedBoard, Placing) -> T,
     ) -> Result<T, String> {
         picked(
             self.name,
@@ -1394,7 +1395,7 @@ impl Placed<'_> {
             true,
             self.seeds,
             None,
-            |built, board, _, placing| then(built, board.board(), placing),
+            |built, board, _, placing| then(built, board, placing),
             |_, _, _| unreachable!("systems are not asked for"),
         )
     }
@@ -1404,7 +1405,7 @@ impl Placed<'_> {
     pub fn with_board_laid_out<T>(
         &self,
         layout: &std::path::Path,
-        then: impl FnOnce(&Built, &Board) -> T,
+        then: impl FnOnce(&Built, &RoutedBoard) -> T,
     ) -> Result<T, String> {
         placed(
             self.name,
@@ -1417,21 +1418,21 @@ impl Placed<'_> {
             self.board,
             self.seeds,
             None,
-            |built, board, _| then(built, board.board()),
+            |built, board, _| then(built, board),
         )
     }
 
     /// `then` of the board picked and built, made exactly as the layout file has it with
-    /// nothing placed ([`Board::as_laid_out`], issue #1002): milliseconds where placing takes
+    /// nothing placed ([`Placed::as_laid_out`](netsmith_pcb::stage::Placed::as_laid_out), issue #1002): milliseconds where placing takes
     /// seconds. Refused, with the reason, where the board is not known without placing it: a
     /// part with no place in the layout file, an outline whose size is not stated exactly.
     pub fn with_board_as_laid_out<T>(
         &self,
-        then: impl FnOnce(&Built, &Board) -> T,
+        then: impl FnOnce(&Built, &RoutedBoard) -> T,
     ) -> Result<T, String> {
         self.laid_out(
             |design, mapping, library, options, layout| {
-                Board::as_laid_out(design, mapping, library, options, layout)
+                netsmith_pcb::stage::Placed::as_laid_out(design, mapping, library, options, layout)
                     .map(|board| (board, Vec::new()))
             },
             |built, board, _| then(built, board),
@@ -1444,9 +1445,9 @@ impl Placed<'_> {
     /// is not stated exactly is still refused.
     pub fn with_board_as_laid_out_partial<T>(
         &self,
-        then: impl FnOnce(&Built, &Board, &[(String, String)]) -> T,
+        then: impl FnOnce(&Built, &RoutedBoard, &[(String, String)]) -> T,
     ) -> Result<T, String> {
-        self.laid_out(Board::as_laid_out_partial, then)
+        self.laid_out(netsmith_pcb::stage::Placed::as_laid_out_partial, then)
     }
 
     fn laid_out<T>(
@@ -1457,8 +1458,8 @@ impl Placed<'_> {
             &netsmith_pcb::FootprintLibrary,
             &netsmith_pcb::PlaceOptions,
             Option<&(netsmith_pcb::Layout, String)>,
-        ) -> Result<(Board, Vec<(String, String)>), String>,
-        then: impl FnOnce(&Built, &Board, &[(String, String)]) -> T,
+        ) -> Result<(PlacedBoard, Vec<(String, String)>), String>,
+        then: impl FnOnce(&Built, &RoutedBoard, &[(String, String)]) -> T,
     ) -> Result<T, String> {
         let mut outcome = netsmith_pipeline::outcome_with(
             self.name,
@@ -1496,7 +1497,7 @@ impl Placed<'_> {
             layout.as_ref(),
         )
         .map_err(fail)?;
-        Ok(then(built, &board, &absent))
+        Ok(then(built, &RoutedBoard::unrouted(board), &absent))
     }
 
     /// `then` of the board picked, checked, solved and designed but not placed: what a command
@@ -1614,7 +1615,9 @@ impl Placed<'_> {
                     netsmith_pipeline::resolve::resolve_generics(&built.sourcing, catalogs);
                 let scene = scene_with(built, board, found);
                 report(built, &scene, &sourcing)
-                    .map(|r| Made::Board(Box::new((r.with_placement(board, placing), scene))))
+                    .map(|r| {
+                        Made::Board(Box::new((r.with_placement(board.placed(), placing), scene)))
+                    })
                     .map_err(|e| format!("error: {}: {e}\n", built.label()))
             },
             |solved, members, found| {
@@ -1665,7 +1668,7 @@ impl Placed<'_> {
 /// first among its scene's.
 fn system_with(
     solved: &netsmith_pipeline::SolvedSystem,
-    members: &[(&Built, &Board)],
+    members: &[(&Built, &RoutedBoard)],
     found: &BTreeMap<String, Vec<String>>,
 ) -> netsmith_3d::SystemScene {
     let mut system = crate::system3d::scene(solved, members);
@@ -1698,7 +1701,7 @@ fn placed<T>(
     board: Option<&str>,
     seeds: crate::layout::Seeding,
     models: Option<&crate::models::Places>,
-    then: impl FnOnce(&Built, &PlacedBoard, Vec<String>) -> T,
+    then: impl FnOnce(&Built, &RoutedBoard, Vec<String>) -> T,
 ) -> Result<T, String> {
     let then = std::cell::Cell::new(Some(then));
     picked(
@@ -1742,10 +1745,10 @@ fn picked<T>(
     show_refused: bool,
     seeds: crate::layout::Seeding,
     models: Option<&crate::models::Places>,
-    board: impl FnOnce(&Built, &PlacedBoard, Vec<String>, Placing) -> T,
+    board: impl FnOnce(&Built, &RoutedBoard, Vec<String>, Placing) -> T,
     system: impl FnOnce(
         &netsmith_pipeline::SolvedSystem,
-        &[(&Built, &Board)],
+        &[(&Built, &RoutedBoard)],
         &BTreeMap<String, Vec<String>>,
     ) -> T,
 ) -> Result<T, String> {
@@ -1828,7 +1831,7 @@ fn picked<T>(
                 .map(|r| r.proofs)
                 .unwrap_or_default();
             (
-                placed.board,
+                RoutedBoard::unrouted(placed.board),
                 Placing {
                     conflicts,
                     refused: None,
@@ -1851,7 +1854,7 @@ fn picked<T>(
                 Some(ended) => {
                     let conflicts = ended.explain(&built.design).proofs;
                     Ok((
-                        PlacedBoard::from_board(ended.board),
+                        RoutedBoard::unrouted(ended.board),
                         Placing {
                             conflicts,
                             refused: Some(e.message()),
@@ -1876,11 +1879,8 @@ fn picked<T>(
             warnings.insert(built.label(), said);
             placed.push(place(built, layout.as_ref())?.0);
         }
-        let pairs: Vec<(&Built, &Board)> = members
-            .iter()
-            .copied()
-            .zip(placed.iter().map(PlacedBoard::board))
-            .collect();
+        let pairs: Vec<(&Built, &RoutedBoard)> =
+            members.iter().copied().zip(placed.iter()).collect();
         return Ok(system(solved, &pairs, &warnings));
     }
     let built = pick_board(&outcome.boards, name, want, &labels)?;

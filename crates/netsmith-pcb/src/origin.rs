@@ -87,9 +87,10 @@ impl PartOrigin {
 impl crate::stage::Placed {
     /// Every part's [`PartOrigin`], in the order of the parts.
     pub fn origins(&self) -> Vec<PartOrigin> {
-        self.parts
+        self.designed
+            .parts
             .iter()
-            .map(|p| PartOrigin::of(p, self.outline.min))
+            .map(|p| PartOrigin::of(p, self.designed.outline.min))
             .collect()
     }
 }
@@ -137,8 +138,14 @@ mod tests {
         // degrees the body is x -2.4 to 2.4 and y -1.6 to 0.6 from the origin: its centre is
         // 0.5 mm above it.
         let mut board = crate::board::tests::led_board();
-        let o = board.outline.min;
-        let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+        let o = board.placed.designed.outline.min;
+        let r1 = board
+            .placed
+            .designed
+            .parts
+            .iter_mut()
+            .find(|p| p.refdes == "R1")
+            .unwrap();
         r1.footprint = crate::footprint::Footprint::parse(
             "T:Fingers",
             r#"(footprint "Fingers"
@@ -150,7 +157,7 @@ mod tests {
         r1.rotation = 90.0;
         r1.at = o + Pt::new(3.45, 19.65);
         r1.path = "slot".into();
-        let found = board.origins();
+        let found = board.placed().origins();
         let r1 = found.iter().find(|p| p.refdes == "R1").unwrap();
         assert_eq!(
             r1,

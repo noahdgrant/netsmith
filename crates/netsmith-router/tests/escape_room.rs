@@ -48,8 +48,8 @@ fn measured() {
                 },
             );
             guard::not_hung(&routing);
-            let c = board.part("U1").unwrap().courtyard();
-            let o = board.outline;
+            let c = board.designed().part("U1").unwrap().courtyard();
+            let o = board.placed.designed.outline;
             let on_u1 = routing
                 .left
                 .lines

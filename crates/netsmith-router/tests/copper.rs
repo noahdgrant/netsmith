@@ -6,7 +6,7 @@ use netsmith_pcb::stage::Routed;
 use netsmith_fab::{compare_tolerant, gerber_extent, render_gerber};
 use netsmith_geom::{Contour, Gerber, Pt as FabPt};
 use netsmith_fab::{RasterImage, RasterView};
-use netsmith_pcb::{copper_of, Area, Copper};
+use netsmith_pcb::{Area, Copper};
 use netsmith_router::route;
 
 use crate::seeded::Seeded;
@@ -24,12 +24,12 @@ fn routed(example: &str, pours: &[&str]) -> Routed {
         assert_eq!(example, "four_layer");
         design.process = Some(common::four_layer_process_with(pours));
     }
-    let mut board = netsmith_placer::board_from_design(
+    let mut board = netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(
         &design,
         &netsmith_kicad::Mapping::standard(),
         &common::fixtures(),
     )
-    .unwrap();
+    .unwrap());
     assert!(route(&mut board).is_empty(), "{example} routes");
     board.seeded()
 }
@@ -103,7 +103,7 @@ fn suffix(layer: &str) -> String {
 /// Compares every copper layer of the board, whole and pours alone.
 fn compare(example: &str, pours: &[&str]) {
     let board = routed(example, pours);
-    let c = copper_of(&board).unwrap();
+    let c = board.copper().unwrap();
     let art = netsmith_geom::Artwork::parse(&board.kicad_pcb()).unwrap();
     let rules = netsmith_geom::plot_rules_of(Some(&board.designed().kicad_pro()));
     let plot = netsmith_geom::plot_layer(&art, "b", &rules).unwrap();
@@ -140,7 +140,7 @@ fn compare(example: &str, pours: &[&str]) {
         pours += l.pours.len();
     }
     // The pours the board has, and no other.
-    let zones = board.planes.len() + board.pours.len();
+    let zones = board.placed.designed.planes.len() + board.placed.designed.pours.len();
     assert_eq!(
         pours > 0,
         zones > 0,

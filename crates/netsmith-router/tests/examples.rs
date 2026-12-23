@@ -44,7 +44,7 @@ fn distance_to_track(p: Pt, t: &Track) -> f64 {
 fn placement_leaves_the_copper_to_edge_distance_round_every_pad_and_track() {
     for example in EXAMPLES {
         let mut board = board(example, &fixtures()).seeded();
-        let wanted = board.rules.copper_to_edge;
+        let wanted = board.placed.designed.rules.copper_to_edge;
         let placed = edge_gap(&board);
         assert!(
             placed >= wanted,
@@ -76,16 +76,16 @@ fn each_example_routes_completely_and_cleanly() {
             };
             for p in samples(t) {
                 assert!(
-                    board.outline.contains(&Rect::new(p, p)),
+                    board.placed.designed.outline.contains(&Rect::new(p, p)),
                     "{example}: track leaves the board"
                 );
             }
             // Clear of every pad of another net on the same layer.
-            for part in &board.parts {
+            for part in &board.placed.designed.parts {
                 for pad in &part.footprint.pads {
                     let (front, back) = part.pad_layers(pad);
                     let own = board
-                        .net_of(&part.refdes, &pad.number)
+                        .designed().net_of(&part.refdes, &pad.number)
                         .is_some_and(|n| n.name == t.net);
                     if own || !layer_has_copper(front, back) {
                         continue;
@@ -94,7 +94,7 @@ fn each_example_routes_completely_and_cleanly() {
                     for p in samples(t) {
                         let d = distance_to_rect(p, &bounds) - t.width / 2.0;
                         assert!(
-                            d >= board.rules.clearance - 1e-9,
+                            d >= board.placed.designed.rules.clearance - 1e-9,
                             "{example}: track of {} is {d:.3} mm from pad {}.{}",
                             t.net,
                             part.refdes,
@@ -116,7 +116,7 @@ fn each_example_routes_completely_and_cleanly() {
                     .fold(f64::MAX, f64::min)
                     - (a.width + b.width) / 2.0;
                 assert!(
-                    d >= board.rules.clearance - 1e-9,
+                    d >= board.placed.designed.rules.clearance - 1e-9,
                     "{example}: tracks {d:.3} mm apart"
                 );
             }
@@ -166,7 +166,7 @@ fn led_board_narrowed(lines: &[&str]) -> Routed {
 #[test]
 fn the_rules_come_from_the_source_and_reach_the_router_and_the_project_file() {
     let mut board = led_board_narrowed(&[]);
-    assert_eq!(board.rules.min_track_width, 0.1);
+    assert_eq!(board.placed.designed.rules.min_track_width, 0.1);
     assert!(route(&mut board).is_empty());
     assert!(!board.tracks.is_empty());
     assert!(board.tracks.iter().all(|t| t.width == 0.1));
@@ -236,15 +236,15 @@ fn a_board_with_no_process_cannot_become_a_pcb() {
 #[test]
 fn the_four_layer_example_has_planes_and_routes_completely_on_the_outer_layers() {
     let mut board = board("four_layer", &fixtures()).seeded();
-    assert_eq!(board.planes.len(), 2);
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed.designed.planes.len(), 2);
+    assert_eq!(board.placed().check_placement(), vec![]);
     let before = board.ratsnest();
     // The plane nets' surface-mount pads each want a via; the through-hole pads do not.
     assert!(before.lines.iter().any(|l| l.to_plane));
     let left = route(&mut board);
     assert!(left.is_empty(), "{} lines unrouted", left.len());
     assert_eq!(board.ratsnest().len(), 0);
-    assert!(edge_gap(&board) >= board.rules.copper_to_edge);
+    assert!(edge_gap(&board) >= board.placed.designed.rules.copper_to_edge);
     let text = board.kicad_pcb();
     // The two planes; the teardrops (zones KiCad 9 names `$teardrop_padvia$`) are not counted.
     assert_eq!(
@@ -260,9 +260,9 @@ fn the_four_layer_example_has_planes_and_routes_completely_on_the_outer_layers()
 #[test]
 fn the_ten_layer_example_has_four_planes_four_empty_signal_layers_and_routes_on_the_outer_layers() {
     let mut board = board("ten_layer", &fixtures()).seeded();
-    assert_eq!(board.planes.len(), 4);
-    assert_eq!(board.inner_layers().len(), 8);
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed.designed.planes.len(), 4);
+    assert_eq!(board.designed().inner_layers().len(), 8);
+    assert_eq!(board.placed().check_placement(), vec![]);
     let left = route(&mut board);
     assert!(left.is_empty(), "{} lines unrouted", left.len());
     assert_eq!(board.ratsnest().len(), 0);
@@ -283,9 +283,9 @@ fn the_ten_layer_example_has_four_planes_four_empty_signal_layers_and_routes_on_
 #[test]
 fn the_six_layer_example_has_two_planes_two_empty_signal_layers_and_routes_on_the_outer_layers() {
     let mut board = board("six_layer", &fixtures()).seeded();
-    assert_eq!(board.planes.len(), 2);
-    assert_eq!(board.inner_layers().len(), 4);
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed.designed.planes.len(), 2);
+    assert_eq!(board.designed().inner_layers().len(), 4);
+    assert_eq!(board.placed().check_placement(), vec![]);
     let left = route(&mut board);
     assert!(left.is_empty(), "{} lines unrouted", left.len());
     assert_eq!(board.ratsnest().len(), 0);

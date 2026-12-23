@@ -190,7 +190,7 @@ pub struct Options {
     /// hold: each is measured on the board and is a finding of the check if it is not met.
     pub constraints: Option<Constraints>,
     /// The board's diff pairs, the positive net first, with the skew each may have in mm, which
-    /// the board file does not hold (`netsmith_pcb::Board::diff_pairs_with_skew`): [`check`]
+    /// the board file does not hold (`netsmith_pcb::stage::Designed::diff_pairs_with_skew`): [`check`]
     /// notes each pair whose skew is over its limit (issue #1223, #1234).
     pub pairs: Vec<PairLimit>,
     /// The board's groups of nets matched in length (issue #1234): [`check`] notes each group
@@ -200,7 +200,7 @@ pub struct Options {
     /// notes each path whose tracks are longer than its length budget.
     pub track_paths: Vec<netsmith_core::TrackPath>,
     /// The loss of each of [`Options::track_paths`], in the same order, as the board works it
-    /// out (`netsmith_pcb::Board::track_path_loss`, issue #1405): [`check`] notes each path
+    /// out (`netsmith_pcb::stage::Routed::track_path_loss`, issue #1405): [`check`] notes each path
     /// whose loss is over its loss budget.
     pub track_path_losses: Vec<Option<Result<f64, String>>>,
     /// The design's switching regulators (issue #1585, `netsmith_pcb::Board`'s
@@ -218,7 +218,7 @@ pub struct Options {
     /// of the BOM and placement file and listed in the notes as unassembled.
     pub allow_missing_lcsc: bool,
     /// The manufacturing process the board was routed and checked to, as one line for
-    /// the notes (see `netsmith_pcb::Board::process_note`). The board file does not carry
+    /// the notes (see `netsmith_pcb::stage::Routed::process_note`). The board file does not carry
     /// it, so the caller that made the board says it.
     pub process: Option<String>,
     /// The project's revision (issue #1134): the first line of the notes says it, `fab-notes

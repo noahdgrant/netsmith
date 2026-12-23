@@ -11,7 +11,7 @@ use netsmith_fabricate::project::Target;
 use netsmith_pcb::apply_layout;
 use netsmith_pcb::stage::Routed;
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_router::{RouteOptions, route_seed};
+use netsmith_router::{RouteOptions, route_with};
 
 fn main() -> ExitCode {
     let mut file: Option<String> = None;
@@ -73,17 +73,17 @@ fn main() -> ExitCode {
                 .unwrap_or_else(|e| panic!("{e}")),
             );
             if let Some((layout, name)) = &layout {
-                apply_layout(&mut board, layout, name).unwrap_or_else(|e| panic!("{e}"));
+                apply_layout(&mut board.placed, layout, name).unwrap_or_else(|e| panic!("{e}"));
             }
             let placed = started.elapsed();
             let quality = board.quality();
-            let problems = board.check_placement();
+            let problems = board.placed().check_placement();
             println!(
                 "{}: {} parts placed in {placed:?} on {} x {} mm ({} placement problems)",
                 built.design.name,
-                board.parts.len(),
-                board.outline.width(),
-                board.outline.height(),
+                board.placed.designed.parts.len(),
+                board.placed.designed.outline.width(),
+                board.placed.designed.outline.height(),
                 problems.len()
             );
             for p in &problems {
@@ -99,7 +99,7 @@ fn main() -> ExitCode {
                 quality.decoupling_max()
             );
             let routed = Instant::now();
-            let routing = route_seed(&mut board, RouteOptions::default());
+            let routing = route_with(&mut board, RouteOptions::default());
             println!(
                 "  routed in {:?}: {} connections left, {} tries, {} tracks, {} vias",
                 routed.elapsed(),

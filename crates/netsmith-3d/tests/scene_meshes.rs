@@ -406,7 +406,7 @@ fn a_blind_via_is_a_barrel_and_rings_on_its_own_layers_and_no_hole_through_the_b
     // Issue #1071: on JLCPCB's six-layer HDI process, a blind via of SIG from the top to the
     // first inner layer, and a through via of SIG beside it to compare.
     let mut board = crate::scene3d::board_with(common::hdi_six_layer_process(&[]));
-    let at = board.outline.min + netsmith_pcb::Pt::new(14.0, 12.0);
+    let at = board.placed.designed.outline.min + netsmith_pcb::Pt::new(14.0, 12.0);
     let blind = netsmith_pcb::ViaSpan {
         from: netsmith_pcb::LayerId::Top,
         to: netsmith_pcb::LayerId::Inner(1),
@@ -445,7 +445,7 @@ fn a_blind_via_is_a_barrel_and_rings_on_its_own_layers_and_no_hole_through_the_b
     assert!(!has("In4.Cu") && !has("B.Cu"));
     // The board's solid is not drilled for it (the process fills a blind via), as a through via's
     // hole is: the STEP file of the board is the one with no via.
-    let step = |b: &netsmith_pcb::Board| netsmith_3d::scene_step(&scene(b), "Scene");
+    let step = |b: &netsmith_pcb::stage::Routed| netsmith_3d::scene_step(&scene(b), "Scene");
     assert_eq!(step(&board), step(&bare));
     let mut through = bare.clone();
     through.vias.push(via(None, at));

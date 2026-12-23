@@ -5,12 +5,12 @@ use std::cmp::Ordering;
 use super::*;
 use crate::ratsnest::Ratline;
 
-/// Vias of a board that stand in pads: each via's place in [`Board::vias`] and the pad.
+/// Vias of a board that stand in pads: each via's place in [`Routed::vias`](crate::stage::Routed::vias) and the pad.
 type ViasAt = Vec<(usize, PadRef)>;
 
 impl crate::stage::Designed {
     /// The width the router draws a net's tracks at on the outer layers: the front's
-    /// [`Board::track_width_on`]. For a net with no impedance target it is the widest its rails
+    /// [`Designed::track_width_on`](crate::stage::Designed::track_width_on). For a net with no impedance target it is the widest its rails
     /// ask for, and never less than the rules' track width.
     pub fn track_width(&self, net: &str) -> f64 {
         self.track_width_on(net, LayerId::Top)
@@ -30,8 +30,8 @@ impl crate::stage::Designed {
     /// The width the router draws a net's tracks at on `layer`.
     ///
     /// A net with an impedance target (issue #1025) is drawn on each layer at the width that
-    /// gives it there ([`Board::target_width`]), and never narrower than the least its current
-    /// needs or the process makes ([`Board::least_width_on`]; the board's
+    /// gives it there ([`Designed::target_width`](crate::stage::Designed::target_width)), and never narrower than the least its current
+    /// needs or the process makes ([`Designed::least_width_on`](crate::stage::Designed::least_width_on); the board's
     /// `impedance_findings` say where that floor moves it off the target). Its rails' widths and
     /// the rules' track width do not size it.
     ///
@@ -98,8 +98,8 @@ impl crate::stage::Designed {
     }
 
     /// The width the router draws a line's tracks at on `layer`: its branch's, when it carries
-    /// one's current ([`Board::line_branch`]), and otherwise its net's
-    /// ([`Board::track_width_on`]). A branch is drawn at its own width on an outer layer, and
+    /// one's current ([`Designed::line_branch`](crate::stage::Designed::line_branch)), and otherwise its net's
+    /// ([`Designed::track_width_on`](crate::stage::Designed::track_width_on)). A branch is drawn at its own width on an outer layer, and
     /// on an inner signal layer at least as wide as its current needs in the inner copper.
     pub fn line_width_on(&self, line: &Ratline, layer: LayerId) -> f64 {
         let Some(b) = self.line_branch(line) else {
@@ -114,7 +114,7 @@ impl crate::stage::Designed {
 
     /// The narrowest a line's track may be on `layer` away from its pads: its branch's least
     /// width when it carries one's current, and otherwise its net's
-    /// ([`Board::least_width_on`]).
+    /// ([`Designed::least_width_on`](crate::stage::Designed::least_width_on)).
     pub fn line_least_width_on(&self, line: &Ratline, layer: LayerId) -> f64 {
         let Some(b) = self.line_branch(line) else {
             return self.least_width_on(&line.net, layer);
@@ -159,12 +159,12 @@ impl crate::stage::Designed {
 
     /// Whether a net's corners are mitered: the board's `.corner` is `Mitered` (issue #1508), or
     /// the net is on a `TrackPath` whose corners are (issue #1275). The router draws no arc at
-    /// its bends, and `view pcb` draws an arc of it as the chamfer ([`Board::chamfered`]).
+    /// its bends, and `view pcb` draws an arc of it as the chamfer ([`Routed::chamfered`](crate::stage::Routed::chamfered)).
     pub fn mitered(&self, net: &str) -> bool {
         self.mitered_with(net, self.intent().corner)
     }
 
-    /// [`Board::mitered`] with `corner` for the board's corner in place of the design's: what the
+    /// [`Designed::mitered`](crate::stage::Designed::mitered) with `corner` for the board's corner in place of the design's: what the
     /// router reads when a run states its own (`RouteOptions::corner`, `routes route --corner`).
     pub fn mitered_with(&self, net: &str, corner: netsmith_core::TrackCorner) -> bool {
         corner == netsmith_core::TrackCorner::Mitered
@@ -175,21 +175,21 @@ impl crate::stage::Designed {
 }
 
 impl crate::stage::Routed {
-    /// The board with each arc of a mitered net ([`Board::mitered`]) drawn as its chamfer, a
+    /// The board with each arc of a mitered net ([`Designed::mitered`](crate::stage::Designed::mitered)) drawn as its chamfer, a
     /// straight track from its start to its end (issue #1508): what `view pcb` draws, so a board
     /// whose style is mitered reads as mitered even where its copper (an import, a hand-drawn
     /// arc) has arcs. `None` when it has no such arc.
-    pub fn chamfered(&self) -> Option<Board> {
+    pub fn chamfered(&self) -> Option<crate::stage::Routed> {
         if !self
             .tracks
             .iter()
-            .any(|t| t.mid.is_some() && self.mitered(&t.net))
+            .any(|t| t.mid.is_some() && self.designed().mitered(&t.net))
         {
             return None;
         }
-        let mut board = self.board().clone();
+        let mut board = self.clone();
         for i in 0..board.tracks.len() {
-            if board.tracks[i].mid.is_some() && self.mitered(&board.tracks[i].net) {
+            if board.tracks[i].mid.is_some() && self.designed().mitered(&board.tracks[i].net) {
                 board.tracks[i].mid = None;
             }
         }
@@ -308,7 +308,7 @@ impl crate::stage::Placed {
     /// The box round the centres of a part's pads, which a track of a net that carries current
     /// may be necked down near (issue #431).
     pub fn neck_box(&self, refdes: &str) -> Option<Rect> {
-        let part = self.part(refdes)?;
+        let part = self.designed().part(refdes)?;
         let mut pts = part.footprint.pads.iter().map(|p| part.pad_centre(p));
         let first = pts.next()?;
         Some(pts.fold(Rect::new(first, first), |r, p| {
@@ -407,20 +407,26 @@ impl crate::stage::Routed {
     /// notes: who makes it, where its numbers are published, and the rules and stackup the
     /// board ended up with (the library's, after the board narrowed them).
     pub fn process_note(&self) -> String {
-        let (p, r) = (&self.process, &self.rules);
+        let (p, r) = (&self.placed.designed.process, &self.placed.designed.rules);
         let thickness = p
             .stackup
             .chosen_thickness()
             .map_or_else(|| "unchosen".to_string(), |t| t.to_string());
         let signals: Vec<LayerId> = self
+            .designed()
             .inner_layers()
             .into_iter()
-            .filter(|l| !self.planes.iter().any(|pl| pl.layer == *l))
+            .filter(|l| !self.placed.designed.planes.iter().any(|pl| pl.layer == *l))
             .collect();
-        let planes = if self.planes.is_empty() && self.pours.is_empty() && signals.is_empty() {
+        let planes = if self.placed.designed.planes.is_empty()
+            && self.placed.designed.pours.is_empty()
+            && signals.is_empty()
+        {
             String::new()
         } else {
             let mut inner: Vec<(LayerId, String)> = self
+                .placed
+                .designed
                 .planes
                 .iter()
                 .map(|pl| {
@@ -461,7 +467,7 @@ impl crate::stage::Routed {
             let list: Vec<String> = inner
                 .into_iter()
                 .map(|(_, text)| text)
-                .chain(self.pours.iter().map(|po| {
+                .chain(self.placed.designed.pours.iter().map(|po| {
                     let (id, layer) = (po.layer, po.layer.name());
                     if self.replaced(id, &po.net) {
                         format!(
@@ -516,7 +522,7 @@ impl crate::stage::Routed {
 
 impl crate::stage::Designed {
     /// KiCad's names of the inner copper layers, from the top: `In1.Cu`, `In2.Cu`... Each is a
-    /// plane (in [`Board::planes`]) or a signal layer (ADR 0111).
+    /// plane (in [`Designed::planes`](crate::stage::Designed::planes)) or a signal layer (ADR 0111).
     pub fn inner_layers(&self) -> Vec<LayerId> {
         (1..=self.process.stackup.layers.saturating_sub(2))
             .map(|n| LayerId::Inner(n as u8))
@@ -559,7 +565,7 @@ impl crate::stage::Designed {
 impl crate::stage::Routed {
     /// Each via that stands in a surface-mount pad: its centre is on the pad's copper (its
     /// shape, not its box: [`Placed::pad_copper_distance`], issue #1578), the edge included,
-    /// and the via is on the pad's face. The via's place in [`Board::vias`] and the pad. A via in
+    /// and the via is on the pad's face. The via's place in [`Routed::vias`](crate::stage::Routed::vias) and the pad. A via in
     /// a pad has to be filled and capped by the fabricator, or the solder runs down the hole.
     pub fn vias_in_pads(&self) -> Vec<(usize, PadRef)> {
         self.vias_by_pads(|_, distance| distance <= IN_PAD_TOLERANCE)
@@ -567,9 +573,9 @@ impl crate::stage::Routed {
 
     /// Each via whose hole reaches into a surface-mount pad on its face while its centre is on
     /// no such pad (issue #1578): the drill's circle crosses the pad's edge, so part of the hole
-    /// opens in the pad. It is not a via in a pad ([`Board::vias_in_pads`]) and is not filled;
+    /// opens in the pad. It is not a via in a pad ([`Routed::vias_in_pads`](crate::stage::Routed::vias_in_pads)) and is not filled;
     /// `fab-notes.txt` lists them so that a person can decide. A hole that only meets the edge
-    /// at a point is not one. The via's place in [`Board::vias`] and each pad it reaches.
+    /// at a point is not one. The via's place in [`Routed::vias`](crate::stage::Routed::vias) and each pad it reaches.
     pub fn vias_touching_pads(&self) -> Vec<(usize, PadRef)> {
         let inside: std::collections::HashSet<usize> =
             self.vias_in_pads().into_iter().map(|(k, _)| k).collect();
@@ -582,15 +588,15 @@ impl crate::stage::Routed {
     }
 
     /// Each via whose hole comes within `reach` mm of a pad's copper, edge to edge, its centre
-    /// on no pad's copper, that is not a via in a pad ([`Board::vias_in_pads`], issue #1579): a
+    /// on no pad's copper, that is not a via in a pad ([`Routed::vias_in_pads`](crate::stage::Routed::vias_in_pads), issue #1579): a
     /// pad of any net, on any copper layer the via is on (a plated hole's pad is on every layer).
-    /// A hole that crosses a pad's edge ([`Board::vias_touching_pads`]) is one with any reach;
-    /// `reach` 0 takes those alone. The via's place in [`Board::vias`] and each pad it comes near.
+    /// A hole that crosses a pad's edge ([`Routed::vias_touching_pads`](crate::stage::Routed::vias_touching_pads)) is one with any reach;
+    /// `reach` 0 takes those alone. The via's place in [`Routed::vias`](crate::stage::Routed::vias) and each pad it comes near.
     /// What `board drc` notes as `via_hole_near_pad`, from the board file.
     pub fn vias_near_pads(&self, reach: f64) -> Vec<(usize, PadRef)> {
         let inside: std::collections::HashSet<usize> =
             self.vias_in_pads().into_iter().map(|(k, _)| k).collect();
-        let n = self.copper_count();
+        let n = self.designed().copper_count();
         let mut found = Vec::new();
         for (k, via) in self.vias.iter().enumerate() {
             if inside.contains(&k) {
@@ -598,7 +604,7 @@ impl crate::stage::Routed {
             }
             let mut near: Vec<PadRef> = Vec::new();
             let mut on_pad = false;
-            for part in &self.parts {
+            for part in &self.placed.designed.parts {
                 for pad in &part.footprint.pads {
                     let (front, back) = part.pad_layers(pad);
                     let met = (front && via.on(LayerId::Top, n))
@@ -633,10 +639,10 @@ impl crate::stage::Routed {
     /// Each via and surface-mount pad on its face, the via's centre `distance` mm from the
     /// pad's copper, that `takes` says yes to.
     fn vias_by_pads(&self, takes: impl Fn(&Via, f64) -> bool) -> Vec<(usize, PadRef)> {
-        let n = self.copper_count();
+        let n = self.designed().copper_count();
         let mut found = Vec::new();
         for (k, via) in self.vias.iter().enumerate() {
-            for part in &self.parts {
+            for part in &self.placed.designed.parts {
                 for pad in &part.footprint.pads {
                     let (front, back) = part.pad_layers(pad);
                     let surface = pad.drill.is_none() && (front || back);
@@ -674,11 +680,11 @@ impl crate::stage::Routed {
         span.is_some() && offers.iter().any(|o| o.laser && o.span == span)
     }
 
-    /// [`Board::vias_in_pads`] split in two: the laser-drilled blind vias of an HDI process, which
+    /// [`Routed::vias_in_pads`](crate::stage::Routed::vias_in_pads) split in two: the laser-drilled blind vias of an HDI process, which
     /// the process fills and planarizes by plating as it makes every one (issue #1071), and the
     /// drilled vias, which the board house fills with epoxy and caps at extra cost.
     fn vias_in_pads_split(&self) -> (ViasAt, ViasAt) {
-        let offers = self.via_offers();
+        let offers = self.designed().via_offers();
         self.vias_in_pads()
             .into_iter()
             .partition(|(k, _)| self.laser_via(&offers, *k))
@@ -694,11 +700,11 @@ impl crate::stage::Routed {
 
     /// The drilled vias whose hole touches a pad's edge or comes within the process's
     /// `.via_hole_pad_reach` of a pad's copper, their centre outside every pad
-    /// ([`Board::vias_near_pads`], issues #1578 and #1579): how many vias, and the parts and
+    /// ([`Routed::vias_near_pads`](crate::stage::Routed::vias_near_pads), issues #1578 and #1579): how many vias, and the parts and
     /// pads. A laser-drilled blind via of an HDI process, filled by plating, is not one of them.
     pub fn drilled_vias_touching_pads(&self) -> ViasInPads {
-        let offers = self.via_offers();
-        let reach = self.process.hole_pad_reach();
+        let offers = self.designed().via_offers();
+        let reach = self.placed.designed.process.hole_pad_reach();
         let touching: ViasAt = self
             .vias_near_pads(reach)
             .into_iter()
@@ -719,19 +725,22 @@ impl crate::stage::Routed {
     /// which a board that is to be ordered with impedance control is checked against.
     pub fn process_extras(&self) -> Vec<String> {
         let mut extras = Vec::new();
-        if self.process.is_fictional() {
+        if self.placed.designed.process.is_fictional() {
             extras.push(format!(
                 "fictional fabricator: {} does not exist; its numbers were chosen, not sourced, and stand for no real fabricator's capability, so this package cannot be ordered (`project order` refuses it, ADR 0112)",
-                self.process.fabricator
+                self.placed.designed.process.fabricator
             ));
         }
         let in_pad = self.filled_vias_in_pads();
         if in_pad.count > 0 {
-            extras.push(in_pad.line(&self.process.fabricator, self.process.via_in_pad));
+            extras.push(in_pad.line(
+                &self.placed.designed.process.fabricator,
+                self.placed.designed.process.via_in_pad,
+            ));
         }
         let touching = self.drilled_vias_touching_pads();
         if touching.count > 0 {
-            extras.push(touching.touching_line(&self.process.fabricator));
+            extras.push(touching.touching_line(&self.placed.designed.process.fabricator));
         }
         let blind_in_pad = self.vias_in_pads_split().0;
         if !blind_in_pad.is_empty() {
@@ -741,12 +750,12 @@ impl crate::stage::Routed {
                 "blind vias in pads: {} blind via(s) stand in pads ({}); {}'s HDI service fills and planarizes its blind vias by plating, so they are ordered with the HDI board and need no epoxy fill",
                 blind_in_pad.len(),
                 pads.join(", "),
-                self.process.fabricator
+                self.placed.designed.process.fabricator
             ));
         }
         // An HDI board is ordered from the fabricator's HDI service, with its own build-up
         // (issue #1015).
-        if let Some(hdi) = &self.process.hdi {
+        if let Some(hdi) = &self.placed.designed.process.hdi {
             let (mut blind, mut buried) = (0, 0);
             for v in &self.vias {
                 match v.span {
@@ -756,6 +765,7 @@ impl crate::stage::Routed {
                 }
             }
             let spans: Vec<String> = self
+                .designed()
                 .via_offers()
                 .iter()
                 .filter_map(|o| o.span)
@@ -763,32 +773,32 @@ impl crate::stage::Routed {
                 .collect();
             extras.push(format!(
                 "HDI: order it from {}'s HDI service as a {}-layer board of order {} with the build-up `{}` the board states, which {} confirms before it makes the board; {blind} blind via(s), laser drilled and filled and planarized by plating, and {buried} buried via(s), resin plugged and capped, of the spans {}; each span has its own drill file",
-                self.process.fabricator,
-                self.process.stackup.layers,
+                self.placed.designed.process.fabricator,
+                self.placed.designed.process.stackup.layers,
                 hdi.order,
-                self.process.stackup.inner.as_ref().map_or("", |i| i.build.as_str()),
-                self.process.fabricator,
+                self.placed.designed.process.stackup.inner.as_ref().map_or("", |i| i.build.as_str()),
+                self.placed.designed.process.fabricator,
                 spans.join(", ")
             ));
         }
         // What a track's impedance is on each layer, from the recorded build-up (issue #759).
         extras.extend(crate::impedance::impedance_notes(
-            &self.process.stackup,
+            &self.placed.designed.process.stackup,
             &|layer| {
                 LayerId::of_name(layer)
                     .map(|l| self.track_widths_on(l))
                     .unwrap_or_default()
             },
-            self.rules.track_width,
+            self.placed.designed.rules.track_width,
             IMPEDANCE_TARGET,
         ));
         // What the design states for some nets (issue #1007), at the widths the router draws.
         extras.extend(crate::impedance::target_notes(
-            &self.process.stackup,
-            &self.intent().impedance_targets,
+            &self.placed.designed.process.stackup,
+            &self.designed().intent().impedance_targets,
             &|net, layer| match LayerId::of_name(layer) {
-                Some(l) => self.track_width_on(net, l),
-                None => self.track_width(net),
+                Some(l) => self.designed().track_width_on(net, l),
+                None => self.designed().track_width(net),
             },
         ));
         // How much of each routed pair keeps a gap that gives its impedance (issue #1025).
@@ -831,7 +841,12 @@ impl crate::stage::Routed {
         let f = path.frequency?;
         let mut total = 0.0;
         for t in self.tracks.iter().filter(|t| path.nets.contains(&t.net)) {
-            match crate::loss_per_mm(&self.process.stackup, t.layer.name(), t.width, f) {
+            match crate::loss_per_mm(
+                &self.placed.designed.process.stackup,
+                t.layer.name(),
+                t.width,
+                f,
+            ) {
                 Ok(l) => total += l.total() * t.length(),
                 Err(e) => return Some(Err(e.to_string())),
             }
@@ -843,7 +858,7 @@ impl crate::stage::Routed {
     /// its routed length against its budget, its loss at its frequency against its loss budget
     /// (issue #1405), its corners and its fence.
     pub fn track_path_lines(&self) -> Vec<String> {
-        self.intent().track_paths
+        self.designed().intent().track_paths
             .iter()
             .map(|p| {
                 let mut chain = p.nets[0].clone();
@@ -899,7 +914,7 @@ impl crate::stage::Routed {
                             .collect();
                         let grounds: Vec<String> = layers
                             .iter()
-                            .filter_map(|&l| self.fence_ground(l))
+                            .filter_map(|&l| self.designed().fence_ground(l))
                             .collect::<std::collections::BTreeSet<_>>()
                             .into_iter()
                             .collect();
@@ -953,7 +968,7 @@ const IN_PAD_TOLERANCE: f64 = 1e-6;
 /// #1007) gets its own lines.
 const IMPEDANCE_TARGET: f64 = 50.0;
 
-/// The drilled vias of a board that stand in pads ([`Board::filled_vias_in_pads`]): the board
+/// The drilled vias of a board that stand in pads ([`Routed::filled_vias_in_pads`](crate::stage::Routed::filled_vias_in_pads)): the board
 /// house fills them with epoxy and caps them with plating, an option of its order form that costs
 /// extra (issue #1118). `fab-notes.txt` says so in a line of its own, an order's summary says it
 /// for each board, and `project order` stops until the cost is accepted.
@@ -965,7 +980,7 @@ pub struct ViasInPads {
     pub parts: Vec<String>,
     /// The pads, `U1.5`, each once, in the order of the board's vias.
     pub pads: Vec<String>,
-    /// Of the vias whose hole touches or comes near a pad ([`Board::drilled_vias_touching_pads`],
+    /// Of the vias whose hole touches or comes near a pad ([`Routed::drilled_vias_touching_pads`](crate::stage::Routed::drilled_vias_touching_pads),
     /// issue #1579): how near, in mm, the process's `.via_hole_pad_reach`. 0 for the vias in
     /// pads, and for an order's JSON written before it (the vias whose hole crosses a pad's edge).
     #[serde(default, skip_serializing_if = "is_zero")]

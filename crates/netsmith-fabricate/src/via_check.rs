@@ -22,7 +22,6 @@ use netsmith_pcb::stage::{Placed, Routed};
 use netsmith_pcb::{LayerId, Pt, Rect, Routes, Via};
 
 use crate::routes::{Refusal, near, via_offer, with_routes};
-use crate::staged::AsStage;
 
 /// The net of the probe via when no `--net` is asked for: a name no design gives a net.
 const PROBE: &str = "(via check)";
@@ -179,7 +178,7 @@ impl ViaCheck {
 /// as the [module](self) says. Refused when the board has no such net or the process makes no
 /// such via.
 pub fn check_via(
-    board: &dyn AsStage<Placed>,
+    board: &Placed,
     routes: &Routes,
     at: [f64; 2],
     net: Option<&str>,
@@ -187,20 +186,18 @@ pub fn check_via(
     drill: Option<f64>,
     layers: Option<&[LayerId; 2]>,
 ) -> Result<ViaCheck, Refusal> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
     if let Some(n) = net
-        && !board.nets.iter().any(|b| b.name == n)
+        && !board.designed.nets.iter().any(|b| b.name == n)
     {
         return Err(Refusal::Refused(format!(
             "the board {} has no net `{n}`",
-            board.name
+            board.designed.name
         )));
     }
-    let offer = via_offer(board, layers)?;
+    let offer = via_offer(board.designed(), layers)?;
     let probe = Via {
         net: net.unwrap_or(PROBE).to_string(),
-        at: Pt::new(at[0], at[1]) + board.outline.min,
+        at: Pt::new(at[0], at[1]) + board.designed.outline.min,
         diameter: diameter.unwrap_or(offer.diameter),
         drill: drill.unwrap_or(offer.drill),
         span: offer.span,
@@ -216,7 +213,7 @@ pub fn check_via(
     let mut cut = near::local(&routed, &[], &[hood]);
     cut.zones.clear();
     if net.is_none() {
-        cut.nets.push(netsmith_pcb::BoardNet {
+        cut.placed.designed.nets.push(netsmith_pcb::BoardNet {
             name: PROBE.to_string(),
             pads: Vec::new(),
         });
@@ -290,7 +287,7 @@ pub fn check_via(
     breaks.sort_by(by_short);
     margins.sort_by(by_short);
     Ok(ViaCheck {
-        board: board.name.clone(),
+        board: board.designed.name.clone(),
         at,
         net: net.map(str::to_string),
         via: Probe {

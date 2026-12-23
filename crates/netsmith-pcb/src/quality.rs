@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use crate::board::{Board, BoardNet, Placed};
+use crate::board::{BoardNet, Placed};
 use crate::geometry::Pt;
 use crate::ratsnest::Ratline;
 
@@ -181,7 +181,7 @@ pub fn decoupling_pairs(parts: &[Placed], nets: &[BoardNet]) -> Vec<DecouplingPa
 
 /// The terminations of a board's diff pairs (issue #1193), each as a [`DecouplingPair`] whose
 /// `cap` is the termination: every part with two pads, that is no connector, one pad on each net
-/// of a pair (`pairs`, [`Board::diff_pairs`]), with the pads of the connectors on those nets as
+/// of a pair (`pairs`, [`Designed::diff_pairs`](crate::stage::Designed::diff_pairs)), with the pads of the connectors on those nets as
 /// the pins it belongs next to. A termination matches the line's impedance at its end, where the
 /// line leaves the board, so the placer pulls it to the connector as it pulls a decoupling
 /// capacitor to its part (a `std::bus::CanTermination`'s resistor to the bus's connector). A
@@ -291,8 +291,8 @@ pub struct Quality {
 impl crate::stage::Routed {
     pub fn quality(&self) -> Quality {
         let mut hpwl = 0.0;
-        for net in &self.nets {
-            let points: Vec<Pt> = crate::ratsnest::nodes_of(&self.parts, net)
+        for net in &self.placed.designed.nets {
+            let points: Vec<Pt> = crate::ratsnest::nodes_of(&self.placed.designed.parts, net)
                 .iter()
                 .map(|n| n.centre)
                 .collect();
@@ -301,10 +301,10 @@ impl crate::stage::Routed {
             }
         }
         let ratsnest = self.ratsnest();
-        let decoupling = decoupling_pairs(&self.parts, &self.nets)
+        let decoupling = decoupling_pairs(&self.placed.designed.parts, &self.placed.designed.nets)
             .iter()
             .map(|pair| {
-                let cap = &self.parts[pair.cap];
+                let cap = &self.placed.designed.parts[pair.cap];
                 let mut total = 0.0;
                 let mut sides = 0.0;
                 let mut part = String::new();
@@ -314,7 +314,7 @@ impl crate::stage::Routed {
                     for pad in cap.footprint.pads_numbered(&side.cap_pad) {
                         let at = cap.pad_centre(pad);
                         for (i, number) in &side.pins {
-                            let other = &self.parts[*i];
+                            let other = &self.placed.designed.parts[*i];
                             for q in other.footprint.pads_numbered(number) {
                                 let d = at.distance(other.pad_centre(q));
                                 nearest = nearest.min(d);
@@ -348,11 +348,6 @@ impl crate::stage::Routed {
 }
 
 impl Quality {
-    /// [`Routed::quality`](crate::stage::Routed::quality), of a whole board.
-    pub fn of(board: &Board) -> Quality {
-        crate::stage::Routed::of_board(board).quality()
-    }
-
     /// The mean distance of the decoupling capacitors, 0 when there are none.
     pub fn decoupling_mean(&self) -> f64 {
         if self.decoupling.is_empty() {

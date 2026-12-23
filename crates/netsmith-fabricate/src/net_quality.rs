@@ -53,7 +53,6 @@ use netsmith_pcb::{Pt, Track};
 use serde::Serialize;
 
 use crate::routes_tidy::{Kind, TINY, shape_defects};
-use crate::staged::AsStage;
 
 /// How many defects of each kind, of a net or of the board.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -174,16 +173,10 @@ pub struct StitchingCluster {
 
 impl StitchingClusters {
     /// The stitching clusters of `board` as it stands, by `radius` (mm) and `min_vias`.
-    pub fn of_board(
-        board: &dyn AsStage<Routed>,
-        radius: f64,
-        min_vias: usize,
-    ) -> StitchingClusters {
-        let board = board.as_stage();
-        let board: &Routed = &board;
+    pub fn of_board(board: &Routed, radius: f64, min_vias: usize) -> StitchingClusters {
         let poured = poured_nets(board);
         let in_pad = |at: Pt| {
-            board.parts.iter().any(|part| {
+            board.placed.designed.parts.iter().any(|part| {
                 part.footprint.pads.iter().any(|pad| {
                     part.pad_bounds(pad)
                         .contains(&netsmith_pcb::Rect::new(at, at))
@@ -275,9 +268,7 @@ pub struct Routing {
 impl Routing {
     /// The counts of `board` as it stands, with `drops_over` and `findings` measured by the
     /// caller (the track drop and the check need the design).
-    pub fn of_board(board: &dyn AsStage<Routed>, drops_over: usize, findings: usize) -> Routing {
-        let board = board.as_stage();
-        let board: &Routed = &board;
+    pub fn of_board(board: &Routed, drops_over: usize, findings: usize) -> Routing {
         let poured = poured_nets(board);
         Routing {
             tracks: board
@@ -306,8 +297,8 @@ fn poured_nets(board: &Routed) -> BTreeSet<&str> {
         .zones
         .iter()
         .map(|z| z.net.as_str())
-        .chain(board.pours.iter().map(|p| p.net.as_str()))
-        .chain(board.planes.iter().map(|p| p.net.as_str()))
+        .chain(board.placed.designed.pours.iter().map(|p| p.net.as_str()))
+        .chain(board.placed.designed.planes.iter().map(|p| p.net.as_str()))
         .collect()
 }
 
@@ -523,16 +514,15 @@ pub struct PowerNet {
 
 impl PowerNet {
     /// The power nets of `board`, by name.
-    pub fn of_board(board: &dyn AsStage<Routed>) -> Vec<PowerNet> {
-        let board = board.as_stage();
-        let board: &Routed = &board;
+    pub fn of_board(board: &Routed) -> Vec<PowerNet> {
         let poured = |net: &str| {
             board.zones.iter().any(|z| z.net == net)
-                || board.pours.iter().any(|p| p.net == net)
-                || board.planes.iter().any(|p| p.net == net)
+                || board.placed.designed.pours.iter().any(|p| p.net == net)
+                || board.placed.designed.planes.iter().any(|p| p.net == net)
         };
-        let gap = board.rules.group_gap();
+        let gap = board.placed.designed.rules.group_gap();
         let mut out: Vec<PowerNet> = board
+            .designed()
             .intent()
             .net_currents
             .iter()
@@ -697,9 +687,7 @@ pub struct Over {
 
 impl Quality {
     /// The quality of `board`'s copper as it stands.
-    pub fn of_board(board: &dyn AsStage<Routed>) -> Quality {
-        let board = board.as_stage();
-        let board: &Routed = &board;
+    pub fn of_board(board: &Routed) -> Quality {
         let poured = poured_nets(board);
         let mut by: BTreeMap<String, Counts> = BTreeMap::new();
         // Each track and via is counted once: as unneeded copper first, then in a duplicate
@@ -749,9 +737,10 @@ impl Quality {
                 vias.entry(&v.net).or_default().push((v.at, v.diameter));
             }
         }
-        let gap = board.rules.group_gap();
+        let gap = board.placed.designed.rules.group_gap();
         for (net, list) in &vias {
             let needs = board
+                .designed()
                 .intent()
                 .net_currents
                 .iter()
@@ -789,12 +778,7 @@ impl Quality {
 
     /// The quality with the stitching clusters of `board` by `radius` (mm) and `min_vias`
     /// (issue #1738).
-    pub fn with_stitching(
-        self,
-        board: &dyn AsStage<Routed>,
-        radius: f64,
-        min_vias: usize,
-    ) -> Quality {
+    pub fn with_stitching(self, board: &Routed, radius: f64, min_vias: usize) -> Quality {
         Quality {
             stitching_clusters: Some(StitchingClusters::of_board(board, radius, min_vias)),
             ..self

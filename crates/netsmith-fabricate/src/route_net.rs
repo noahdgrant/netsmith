@@ -63,7 +63,6 @@ use netsmith_router::walk::Ground;
 use netsmith_router::{RIP_MOST, RIP_ROUNDS};
 
 use crate::routes::{Edit, Refusal, edit_all, with_routes};
-use crate::staged::AsStage;
 
 pub(crate) mod layer;
 pub(crate) mod through;
@@ -116,12 +115,14 @@ impl Ask {
     /// The ask for `target` (`NET`, or `NET:REF.PAD-REF.PAD`) and `rip` on `board`, with the
     /// default depth and tries; refused when the board has no such net or pads, or `rip` names
     /// the net itself.
-    pub fn of(board: &dyn AsStage<Designed>, target: &str, rip: &[String]) -> Result<Ask, Refusal> {
-        let board = board.as_stage();
-        let board: &Designed = &board;
-        let has = |n: &str| board.nets.iter().any(|x| x.name == n);
-        let no_net =
-            |n: &str| Refusal::Refused(format!("the board {} has no net `{n}`", board.name));
+    pub fn of(board: &RoutedBoard, target: &str, rip: &[String]) -> Result<Ask, Refusal> {
+        let has = |n: &str| board.placed.designed.nets.iter().any(|x| x.name == n);
+        let no_net = |n: &str| {
+            Refusal::Refused(format!(
+                "the board {} has no net `{n}`",
+                board.placed.designed.name
+            ))
+        };
         let (net, connection) = if has(target) {
             (target.to_string(), None)
         } else {
@@ -129,7 +130,10 @@ impl Ask {
             if !has(net) {
                 return Err(no_net(net));
             }
-            (net.to_string(), Some(connection_of(board, net, pads)?))
+            (
+                net.to_string(),
+                Some(connection_of(board.designed(), net, pads)?),
+            )
         };
         let mut set = BTreeSet::new();
         for r in rip {
@@ -346,13 +350,7 @@ pub struct Wall {
 /// Route `ask` on `board` (placed, with no routes on it) round the copper of `routes`: the
 /// module's header. The routes are not changed; [`Routed::routes`] is the file with the change
 /// when it is made. An error is a board or file that could not be read.
-pub fn route_net(
-    board: &dyn AsStage<Placed>,
-    routes: &Routes,
-    ask: &Ask,
-) -> Result<Routed, String> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
+pub fn route_net(board: &RoutedBoard, routes: &Routes, ask: &Ask) -> Result<Routed, String> {
     let mut run = Runs {
         board,
         ask,
@@ -360,7 +358,7 @@ pub fn route_net(
         limit: MOST_RUNS,
     };
     let mut out = Routed {
-        board: board.name.clone(),
+        board: board.placed.designed.name.clone(),
         net: ask.net.clone(),
         connection: ask.connection.as_ref().map(|[a, b]| format!("{a} to {b}")),
         joined: false,
@@ -384,7 +382,7 @@ pub fn route_net(
     match refused {
         Err(why) => out.refused = Some(why),
         Ok(None) => {}
-        Ok(Some(state)) => finish(board, routes, &state, &mut out)?,
+        Ok(Some(state)) => finish(board.placed(), routes, &state, &mut out)?,
     }
     Ok(out)
 }
@@ -393,7 +391,7 @@ pub fn route_net(
 fn finish(board: &Placed, routes: &Routes, state: &Routes, out: &mut Routed) -> Result<(), String> {
     let record = |r: &Routes, net: &str| {
         r.boards
-            .get(&board.name)
+            .get(&board.designed.name)
             .and_then(|t| t.nets.get(net))
             .cloned()
     };
@@ -450,10 +448,10 @@ fn finish(board: &Placed, routes: &Routes, state: &Routes, out: &mut Routed) -> 
     let new: Vec<netsmith_pcb::Track> = out.nets[0]
         .tracks
         .iter()
-        .map(|t| t.on(board, &out.net))
+        .map(|t| t.on(board.designed(), &out.net))
         .collect();
     out.narrowest = one::narrowest(&real, &out.net, &new).map(|c| {
-        let at = c.at - board.outline.min;
+        let at = c.at - board.designed.outline.min;
         Narrowest {
             layer: c.layer.word().to_string(),
             at: [um(at.x), um(at.y)],
@@ -488,7 +486,7 @@ enum Found {
 
 /// The runs of the router for one ask, counted.
 struct Runs<'a> {
-    board: &'a Placed,
+    board: &'a RoutedBoard,
     ask: &'a Ask,
     runs: usize,
     /// The count of runs at which the try under way stops ([`MOST_RUNS`] a try).
@@ -505,20 +503,20 @@ impl Runs<'_> {
         out: &mut Routed,
     ) -> Result<Result<Option<Routes>, String>, Refusal> {
         let net = self.ask.net.as_str();
-        let table = routes.boards.get(&self.board.name);
+        let table = routes.boards.get(&self.board.placed.designed.name);
         if let Some(record) = table.and_then(|t| t.nets.get(net)) {
             if record.lock {
                 return Ok(Err(format!(
                     "net {net} is locked in the routes file: the router adds no copper to it (`netsmith routes unlock --net {net}` first)"
                 )));
             }
-            if Some(&record.pads) != netsmith_pcb::pad_hash(self.board, net).as_ref() {
+            if Some(&record.pads) != netsmith_pcb::pad_hash(self.board.placed(), net).as_ref() {
                 return Ok(Err(format!(
                     "net {net}'s record was written for pads that have moved since: `netsmith routes lock --net {net}` writes it again, or `netsmith routes delete --net {net}` removes it"
                 )));
             }
         }
-        let (real, _) = with_routes(self.board, routes)?;
+        let (real, _) = with_routes(self.board.placed(), routes)?;
         if self.ask.layer.is_some() {
             return self.layered(&real, routes, out);
         }
@@ -535,7 +533,7 @@ impl Runs<'_> {
         let first = self.route(routes, net, true)?;
         let mut state = routes.clone();
         if first.complete() {
-            add(self.board, &mut state, net, &first);
+            add(self.board.placed(), &mut state, net, &first);
             return Ok(Ok(Some(state)));
         }
         let every = |exclude: &BTreeSet<String>| candidates(self.board, routes, exclude, None);
@@ -585,12 +583,12 @@ impl Runs<'_> {
         };
         out.in_the_way = set.iter().cloned().collect();
         state = strip(self.board.designed(), &state, &set);
-        add(self.board, &mut state, net, &way);
+        add(self.board.placed(), &mut state, net, &way);
         let state = match self.in_orders(&real, &state, &set, out)? {
             Ok(state) => state,
             Err(why) => return Ok(Err(why)),
         };
-        let (after, _) = with_routes(self.board, &state)?;
+        let (after, _) = with_routes(self.board.placed(), &state)?;
         if !self.open(&after, net, true).is_empty() {
             return Ok(Err(no_way(net)));
         }
@@ -697,7 +695,7 @@ impl Runs<'_> {
                 nets_said(&set)
             )));
         }
-        add(self.board, &mut state, net, &first);
+        add(self.board.placed(), &mut state, net, &first);
         out.in_the_way = set.iter().cloned().collect();
         let state = if set.is_empty() {
             state
@@ -708,7 +706,7 @@ impl Runs<'_> {
             }
         };
         out.ripped = set.iter().cloned().collect();
-        let (after_board, _) = with_routes(self.board, &state)?;
+        let (after_board, _) = with_routes(self.board.placed(), &state)?;
         let open = |b: &RoutedBoard| {
             b.ratsnest()
                 .lines
@@ -780,7 +778,7 @@ impl Runs<'_> {
                 }
                 let again = self.route(&state, &m, false)?;
                 if again.complete() {
-                    add(self.board, &mut state, &m, &again);
+                    add(self.board.placed(), &mut state, &m, &again);
                     continue;
                 }
                 // It may rip in turn: the nets named, not the net asked for, not itself, and
@@ -798,13 +796,13 @@ impl Runs<'_> {
                     if !cands.is_empty() && !report.depth_stopped.contains(&m) {
                         report.depth_stopped.push(m.clone());
                     }
-                    add(self.board, &mut state, &m, &again);
+                    add(self.board.placed(), &mut state, &m, &again);
                     continue;
                 }
                 match self.in_the_way(&state, &m, false, &cands)? {
                     Found::Way(more, way) => {
                         state = strip(self.board.designed(), &state, &more);
-                        add(self.board, &mut state, &m, &way);
+                        add(self.board.placed(), &mut state, &m, &way);
                         for n in more {
                             let e = rips.entry(n.clone()).or_insert((0, depth + 1));
                             e.0 += 1;
@@ -818,14 +816,14 @@ impl Runs<'_> {
                             next.insert(n);
                         }
                     }
-                    Found::NoWay(_) => add(self.board, &mut state, &m, &again),
+                    Found::NoWay(_) => add(self.board.placed(), &mut state, &m, &again),
                 }
             }
             queue = next.into_iter().collect();
             queue.sort_by_key(rank);
         }
         // A ripped net is left no more open than it was.
-        let (after, _) = with_routes(self.board, &state)?;
+        let (after, _) = with_routes(self.board.placed(), &state)?;
         let (was, now) = (real.ratsnest(), after.ratsnest());
         let count = |r: &Ratsnest, n: &str| r.lines.iter().filter(|l| l.net == n).count();
         for r in &report.ripped {
@@ -859,7 +857,12 @@ impl Runs<'_> {
     fn cut(&self, board: &mut RoutedBoard, net: &str) {
         if let Some(pads) = &self.ask.connection
             && net == self.ask.net
-            && let Some(n) = board.nets.iter_mut().find(|n| n.name == net)
+            && let Some(n) = board
+                .placed
+                .designed
+                .nets
+                .iter_mut()
+                .find(|n| n.name == net)
         {
             n.pads.retain(|p| pads.contains(p));
         }
@@ -869,7 +872,7 @@ impl Runs<'_> {
     /// when `cut`).
     fn route(&mut self, routes: &Routes, net: &str, cut: bool) -> Result<One, Refusal> {
         self.runs += 1;
-        let (mut b, _) = with_routes(self.board, routes)?;
+        let (mut b, _) = with_routes(self.board.placed(), routes)?;
         if cut {
             self.cut(&mut b, net);
         }
@@ -927,14 +930,24 @@ impl Runs<'_> {
         way: &One,
     ) -> Result<BTreeSet<String>, Refusal> {
         let board = self.board;
-        let (bare, _) = with_routes(board, &strip(board.designed(), routes, taken))?;
+        let (bare, _) = with_routes(board.placed(), &strip(board.designed(), routes, taken))?;
         let ground = Ground::of(&bare)?;
         let (mut tracks, mut vias) = (Vec::new(), Vec::new());
-        if let Some(table) = routes.boards.get(&board.name) {
+        if let Some(table) = routes.boards.get(&board.placed.designed.name) {
             for n in taken {
                 if let Some(r) = table.nets.get(n) {
-                    tracks.extend(r.tracks.iter().filter(|t| !t.lock).map(|t| t.on(board, n)));
-                    vias.extend(r.vias.iter().filter(|v| !v.lock).map(|v| v.on(board, n)));
+                    tracks.extend(
+                        r.tracks
+                            .iter()
+                            .filter(|t| !t.lock)
+                            .map(|t| t.on(board.designed(), n)),
+                    );
+                    vias.extend(
+                        r.vias
+                            .iter()
+                            .filter(|v| !v.lock)
+                            .map(|v| v.on(board.designed(), n)),
+                    );
                 }
             }
         }
@@ -947,7 +960,7 @@ impl Runs<'_> {
             note(ground.crossed(net, t.layer, t.width, &t.centre_line(), &tracks, &vias));
         }
         for v in &way.vias {
-            for layer in bare.via_layers(v) {
+            for layer in bare.designed().via_layers(v) {
                 note(ground.crossed(net, layer, v.diameter, &[v.at], &tracks, &vias));
             }
         }
@@ -960,12 +973,12 @@ impl Runs<'_> {
 /// #1315): its fill is no track or via to remove, so a way that needs its stitching vias gone
 /// is no way ripping gives, and each run of the router that took them away was wasted.
 fn candidates(
-    board: &Placed,
+    board: &RoutedBoard,
     routes: &Routes,
     exclude: &BTreeSet<String>,
     only: Option<&BTreeSet<String>>,
 ) -> BTreeSet<String> {
-    let Some(table) = routes.boards.get(&board.name) else {
+    let Some(table) = routes.boards.get(&board.placed.designed.name) else {
         return BTreeSet::new();
     };
     table
@@ -976,7 +989,7 @@ fn candidates(
             !r.lock
                 && r.zones.is_empty()
                 && !netsmith_pcb::net_is_poured(board, n)
-                && Some(&r.pads) == netsmith_pcb::pad_hash(board, n).as_ref()
+                && Some(&r.pads) == netsmith_pcb::pad_hash(board.placed(), n).as_ref()
                 && (r.tracks.iter().any(|t| !t.lock) || r.vias.iter().any(|v| !v.lock))
         })
         .map(|(n, _)| n.clone())
@@ -1037,7 +1050,7 @@ pub(crate) fn add(board: &Placed, routes: &mut Routes, net: &str, way: &One) {
     }
     let record = routes
         .boards
-        .entry(board.name.clone())
+        .entry(board.designed.name.clone())
         .or_default()
         .nets
         .entry(net.to_string())
@@ -1047,12 +1060,12 @@ pub(crate) fn add(board: &Placed, routes: &mut Routes, net: &str, way: &One) {
         });
     let p = |[x, y]: [f64; 2]| [um(x), um(y)];
     for t in way.tracks.iter().filter(|t| t.net == net) {
-        let mut r = RouteTrack::of(board, t);
+        let mut r = RouteTrack::of(board.designed(), t);
         (r.from, r.to, r.mid) = (p(r.from), p(r.to), r.mid.map(p));
         record.tracks.push(r);
     }
     for v in way.vias.iter().filter(|v| v.net == net) {
-        let mut r = RouteVia::of(board, v);
+        let mut r = RouteVia::of(board.designed(), v);
         r.at = p(r.at);
         record.vias.push(r);
     }

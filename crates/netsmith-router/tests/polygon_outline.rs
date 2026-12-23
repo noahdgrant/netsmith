@@ -103,25 +103,25 @@ fn board(count: usize, polygon: Vec<OutlineVertex>, size: (f64, f64)) -> Result<
 
 /// The notch of the L on the sheet.
 fn notch(b: &Routed) -> Rect {
-    let o = b.outline.min;
+    let o = b.placed.designed.outline.min;
     Rect::new(Pt::new(o.x + 16.0, o.y), Pt::new(o.x + 30.0, o.y + 12.0))
 }
 
 #[test]
 fn the_parts_of_an_l_board_are_placed_inside_the_l_and_none_in_its_notch() {
     let b = board(12, ell(), (30.0, 20.0)).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!((b.outline.width(), b.outline.height()), (30.0, 20.0));
-    assert!(b.polygon.is_some());
-    assert_eq!(b.check_placement(), vec![]);
+    assert_eq!((b.placed.designed.outline.width(), b.placed.designed.outline.height()), (30.0, 20.0));
+    assert!(b.placed.designed.polygon.is_some());
+    assert_eq!(b.placed().check_placement(), vec![]);
     let notch = notch(&b);
-    for p in &b.parts {
+    for p in &b.placed.designed.parts {
         let c = p.courtyard();
         assert!(!c.overlaps(&notch), "{} is in the notch: {c:?}", p.refdes);
-        assert!(b.edge_distance(&c) >= 0.0, "{} is outside the L", p.refdes);
+        assert!(b.designed().edge_distance(&c) >= 0.0, "{} is outside the L", p.refdes);
         for pad in &p.footprint.pads {
-            let d = b.edge_distance(&p.pad_bounds(pad));
+            let d = b.designed().edge_distance(&p.pad_bounds(pad));
             assert!(
-                d >= b.rules.copper_to_edge - 1e-9,
+                d >= b.placed.designed.rules.copper_to_edge - 1e-9,
                 "{} pad {}: {d}",
                 p.refdes,
                 pad.number
@@ -134,10 +134,10 @@ fn the_parts_of_an_l_board_are_placed_inside_the_l_and_none_in_its_notch() {
 fn a_part_moved_into_the_notch_is_outside_the_outline_by_how_far() {
     let mut b = board(1, ell(), (30.0, 20.0)).unwrap_or_else(|e| panic!("{e}"));
     // The courtyard's centre 1 mm above the notch's floor, well inside the box.
-    let o = b.outline.min;
-    b.parts[0].at = Pt::new(o.x + 20.0, o.y + 11.0);
-    b.parts[0].rotation = 0.0;
-    let problems = b.check_placement();
+    let o = b.placed.designed.outline.min;
+    b.placed.designed.parts[0].at = Pt::new(o.x + 20.0, o.y + 11.0);
+    b.placed.designed.parts[0].rotation = 0.0;
+    let problems = b.placed().check_placement();
     let found = problems
         .iter()
         .find_map(|p| match p {
@@ -172,7 +172,7 @@ fn the_l_is_six_lines_on_edge_cuts_and_a_path_on_the_sheet() {
     let lines = pcb.matches("(gr_line").count();
     assert_eq!(lines, 6, "{edge_lines:?}");
     assert!(!pcb.contains("(gr_rect"), "no box round it");
-    let o = b.outline.min;
+    let o = b.placed.designed.outline.min;
     // The inner corner of the L is a corner of the edge.
     let inner = format!("{} {}", o.x + 16.0, o.y + 12.0);
     assert!(pcb.contains(&inner), "{inner}");
@@ -195,13 +195,13 @@ fn unequal_corners_are_one_arc_on_edge_cuts() {
         corner(0.0, 20.0),
     ];
     let b = board(2, polygon, (30.0, 20.0)).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(b.check_placement(), vec![]);
+    assert_eq!(b.placed().check_placement(), vec![]);
     let pcb = b.kicad_pcb();
     assert_eq!(pcb.matches("(gr_arc").count(), 1);
     assert_eq!(pcb.matches("(gr_line").count(), 4);
     // The cut corner is outside, the square ones are not.
-    let o = b.outline.min;
-    let edge = b.edge();
+    let o = b.placed.designed.outline.min;
+    let edge = b.designed().edge();
     assert!(!edge.contains(Pt::new(o.x + 29.5, o.y + 19.5)));
     assert!(edge.contains(Pt::new(o.x + 29.9, o.y + 0.1)));
 }
@@ -226,12 +226,12 @@ fn an_outline_that_crosses_itself_is_refused_with_where() {
 /// Moves the two parts of a two-part board to `left` and `right` (from the outline's corner),
 /// unturned, so their one line runs from R1's pad 2 to R2's pad 1 across the board.
 fn place_two(b: &mut Routed, left: (f64, f64), right: (f64, f64)) {
-    let o = b.outline.min;
-    for (part, at) in b.parts.iter_mut().zip([left, right]) {
+    let o = b.placed.designed.outline.min;
+    for (part, at) in b.placed.designed.parts.iter_mut().zip([left, right]) {
         part.at = Pt::new(o.x + at.0, o.y + at.1);
         part.rotation = 0.0;
     }
-    assert_eq!(b.check_placement(), vec![]);
+    assert_eq!(b.placed().check_placement(), vec![]);
     b.tracks.clear();
     b.vias.clear();
 }
@@ -239,7 +239,7 @@ fn place_two(b: &mut Routed, left: (f64, f64), right: (f64, f64)) {
 /// The least depth inside the board edge of any track's copper, its half width taken off,
 /// over points every 0.01 mm along it (an arc through its middle point as two chords).
 fn least_track_depth(b: &Routed) -> f64 {
-    let edge = b.edge();
+    let edge = b.designed().edge();
     let mut least = f64::MAX;
     for t in &b.tracks {
         let legs = match t.mid {
@@ -280,7 +280,7 @@ fn a_line_across_a_notch_routes_round_it_and_keeps_the_edge_space() {
     let unrouted = netsmith_router::route(&mut b);
     assert!(unrouted.is_empty(), "{unrouted:?}");
     assert!(!b.tracks.is_empty());
-    let o = b.outline.min;
+    let o = b.placed.designed.outline.min;
     let floor = o.y + 14.0;
     assert!(
         b.tracks.iter().any(|t| t.from.y.min(t.to.y) > floor),
@@ -289,9 +289,9 @@ fn a_line_across_a_notch_routes_round_it_and_keeps_the_edge_space() {
     );
     let depth = least_track_depth(&b);
     assert!(
-        depth >= b.rules.copper_to_edge - 1e-6,
+        depth >= b.placed.designed.rules.copper_to_edge - 1e-6,
         "copper {depth} mm inside the edge, the space is {}",
-        b.rules.copper_to_edge
+        b.placed.designed.rules.copper_to_edge
     );
 }
 
@@ -316,8 +316,8 @@ fn a_line_under_a_curved_edge_keeps_the_edge_space_along_the_arc() {
     assert!(!b.tracks.is_empty());
     let depth = least_track_depth(&b);
     assert!(
-        depth >= b.rules.copper_to_edge - 1e-6,
+        depth >= b.placed.designed.rules.copper_to_edge - 1e-6,
         "copper {depth} mm inside the edge, the space is {}",
-        b.rules.copper_to_edge
+        b.placed.designed.rules.copper_to_edge
     );
 }

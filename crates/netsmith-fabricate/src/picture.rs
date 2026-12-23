@@ -90,8 +90,8 @@ impl Painter {
         let mut pads_only = board.clone();
         pads_only.tracks.clear();
         pads_only.vias.clear();
-        pads_only.pours.clear();
-        pads_only.planes.clear();
+        pads_only.placed.designed.pours.clear();
+        pads_only.placed.designed.planes.clear();
         let copper = pads_only.copper()?;
         let mut pads = Vec::new();
         let outer = [copper.layers.first(), copper.layers.last()];
@@ -115,8 +115,10 @@ impl Painter {
                 None => raster_disc(pt(h.at), h.diameter / 2.0),
             })
             .collect();
-        let outline = board.outline;
+        let outline = board.placed.designed.outline;
         let cutouts = board
+            .placed
+            .designed
             .cutouts
             .iter()
             .filter_map(|c| {
@@ -139,7 +141,7 @@ impl Painter {
         );
         let origin = (outline.min.x - margin, outline.min.y - margin - band);
         Ok(Painter {
-            name: board.name.clone(),
+            name: board.placed.designed.name.clone(),
             outline,
             cutouts,
             pads,

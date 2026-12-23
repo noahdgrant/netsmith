@@ -207,7 +207,7 @@ fn a_flat_part_stands_over_protruding_pins_when_the_stack_fits_the_zone() {
     let board = board(&Case::default()).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(findings(&board), Vec::<String>::new(), "a clean placement");
     // It really lies over the pins: the cell's courtyard is over the socket's pads.
-    let (row, cell) = (board.part("J1").unwrap(), board.part("U1").unwrap());
+    let (row, cell) = (board.designed().part("J1").unwrap(), board.designed().part("U1").unwrap());
     assert!(
         cell.courtyard()
             .overlaps(&row.pad_bounds(&row.footprint.pads[4]))

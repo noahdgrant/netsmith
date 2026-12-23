@@ -13,7 +13,7 @@
 use netsmith_fabricate::fab::{FabOptions, Fabricated, fab_with_options};
 use netsmith_pipeline::{Libraries, build_with};
 use netsmith_check::Loader;
-use netsmith_pcb::{Board, BoardError, PlacementProblem, Pt, RequirementReport, place_options};
+use netsmith_pcb::{BoardError, PlacementProblem, Pt, RequirementReport, place_options};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
@@ -75,7 +75,7 @@ fn place(
     headers: &str,
     size: (u32, u32),
     extra: &str,
-) -> (netsmith_core::Design, Result<Board, BoardError>) {
+) -> (netsmith_core::Design, Result<netsmith_pcb::stage::Routed, BoardError>) {
     let libraries = Libraries::sample();
     let built = build_with(
         "widget.nsm",
@@ -94,14 +94,14 @@ fn place(
         &libraries.footprints,
         &options,
     );
-    (design, board.map(netsmith_pcb::stage::Placed::into_board))
+    (design, board.map(netsmith_pcb::stage::Routed::unrouted))
 }
 
 fn report(parts: usize, size: (u32, u32), extra: &str) -> RequirementReport {
     let (design, board) = place(parts, "", size, extra);
     let board = board.unwrap_or_else(|e| panic!("{e}"));
     board
-        .explain_requirements(&design, &place_options(&design, None))
+        .placed().explain_requirements(&design, &place_options(&design, None))
         .expect("a report")
 }
 
@@ -204,7 +204,7 @@ fn a_part_the_lines_pin_inside_a_keepout_is_named_with_the_keepout() {
     let (design, board) = place(2, "", (40, 30), extra);
     let board = board.unwrap_or_else(|e| panic!("{e}"));
     let report = board
-        .explain_requirements(&design, &place_options(&design, None))
+        .placed().explain_requirements(&design, &place_options(&design, None))
         .expect("a report");
     assert_eq!(report.conflicts.len(), 1, "{report}");
     let conflict = &report.conflicts[0];
@@ -221,7 +221,7 @@ fn a_part_the_lines_pin_inside_a_keepout_is_named_with_the_keepout() {
     assert_eq!(report.unmet, Vec::<String>::new());
     assert!(
         board
-            .check_placement()
+            .placed().check_placement()
             .iter()
             .any(|p| matches!(p, PlacementProblem::InKeepout { refdes, .. } if refdes == "R1"))
     );
@@ -277,7 +277,7 @@ fn a_face_and_a_height_limit_on_that_face_are_a_finding_and_no_conflict() {
     let (design, board) = place(2, "", (40, 30), extra);
     let board = board.unwrap_or_else(|e| panic!("{e}"));
     let tall: Vec<String> = board
-        .check_placement()
+        .placed().check_placement()
         .iter()
         .filter(|p| matches!(p, PlacementProblem::TooTall { .. }))
         .map(ToString::to_string)
@@ -289,7 +289,7 @@ fn a_face_and_a_height_limit_on_that_face_are_a_finding_and_no_conflict() {
     ] {
         assert!(tall[0].contains(want), "{want:?} is not in {:?}", tall[0]);
     }
-    let report = board.explain_requirements(&design, &place_options(&design, None));
+    let report = board.placed().explain_requirements(&design, &place_options(&design, None));
     assert!(
         report.as_ref().is_none_or(|r| r.conflicts.is_empty()),
         "{report:?}"
@@ -311,9 +311,9 @@ fn a_height_limit_on_the_other_face_is_not_a_conflict() {
 ";
     let (design, board) = place(2, "", (40, 30), extra);
     let board = board.unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
     assert_eq!(
-        board.explain_requirements(&design, &place_options(&design, None)),
+        board.placed().explain_requirements(&design, &place_options(&design, None)),
         None
     );
 }
@@ -327,16 +327,16 @@ fn an_unmet_line_is_listed_without_a_cause_when_no_conflict_is_proved() {
     let (design, board) = place(2, "", (40, 30), extra);
     let mut board = board.unwrap_or_else(|e| panic!("{e}"));
     let options = place_options(&design, None);
-    assert_eq!(board.explain_requirements(&design, &options), None);
-    let origin = board.outline.min;
+    assert_eq!(board.placed().explain_requirements(&design, &options), None);
+    let origin = board.placed.designed.outline.min;
     board
-        .parts
+        .placed.designed.parts
         .iter_mut()
         .find(|p| p.refdes == "R1")
         .unwrap()
         .at = Pt::new(origin.x + 5.0, origin.y + 5.0);
     let report = board
-        .explain_requirements(&design, &options)
+        .placed().explain_requirements(&design, &options)
         .expect("a report");
     assert_eq!(report.conflicts, Vec::<String>::new());
     assert_eq!(report.unmet.len(), 1, "{report}");
@@ -355,7 +355,7 @@ fn a_design_without_requirements_has_nothing_to_explain() {
     let (design, board) = place(2, "", (40, 30), "");
     let board = board.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
-        board.explain_requirements(&design, &place_options(&design, None)),
+        board.placed().explain_requirements(&design, &place_options(&design, None)),
         None
     );
 }
@@ -427,7 +427,7 @@ fn a_line_that_puts_a_part_off_the_board_is_named_with_the_outline() {
         "    .h1.place.x &= 7mm +/- 0.1mm\n    .h1.place.y &= 4mm +/- 0.1mm\n",
     );
     let report = match board {
-        Ok(board) => board.explain_requirements(&design, &place_options(&design, None)),
+        Ok(board) => board.placed().explain_requirements(&design, &place_options(&design, None)),
         Err(BoardError::DoesNotFit(error)) => error.requirements.map(|r| *r),
         Err(e) => panic!("{e}"),
     }
@@ -448,10 +448,10 @@ fn each_pair_of_holes_and_each_pair_of_courtyards_is_reported_once() {
     // Two headers a millimetre apart: their holes overlap, in both directions.
     let (design, board) = place(0, HEADERS, (40, 30), "");
     let mut board = board.unwrap_or_else(|e| panic!("{e}"));
-    let origin = board.outline.min;
+    let origin = board.placed.designed.outline.min;
     for (refdes, at) in [("J1", (10.0, 10.0)), ("J2", (11.0, 10.5))] {
         board
-            .parts
+            .placed.designed.parts
             .iter_mut()
             .find(|p| p.refdes == refdes)
             .unwrap()
@@ -459,7 +459,7 @@ fn each_pair_of_holes_and_each_pair_of_courtyards_is_reported_once() {
     }
     let _ = design;
     let lines: Vec<String> = board
-        .check_placement()
+        .placed().check_placement()
         .iter()
         .map(ToString::to_string)
         .collect();
@@ -624,23 +624,23 @@ fn json(miss: &netsmith_pcb::RequirementMiss) -> serde_json::Value {
 }
 
 /// The board of two resistors with `extra` in its physical file, placed, and then `moved`.
-fn moved(extra: &str, moved: impl FnOnce(&mut Board)) -> RequirementReport {
+fn moved(extra: &str, moved: impl FnOnce(&mut netsmith_pcb::stage::Routed)) -> RequirementReport {
     let (design, board) = place(2, "", (40, 30), extra);
     let mut board = board.unwrap_or_else(|e| panic!("{e}"));
     let options = place_options(&design, None);
-    assert_eq!(board.explain_requirements(&design, &options), None);
+    assert_eq!(board.placed().explain_requirements(&design, &options), None);
     moved(&mut board);
     board
-        .explain_requirements(&design, &options)
+        .placed().explain_requirements(&design, &options)
         .expect("a report")
 }
 
 #[test]
 fn a_field_of_a_part_not_met_carries_the_measure_the_window_and_the_miss() {
     let report = moved("    .r1.place.x >= 20mm\n    .r1.place.x <= 30mm\n", |board| {
-        let origin = board.outline.min;
+        let origin = board.placed.designed.outline.min;
         board
-            .parts
+            .placed.designed.parts
             .iter_mut()
             .find(|p| p.refdes == "R1")
             .unwrap()
@@ -670,9 +670,9 @@ fn a_field_of_a_part_not_met_carries_the_measure_the_window_and_the_miss() {
 #[test]
 fn an_open_end_of_a_window_is_left_out() {
     let report = moved("    .r1.place.right <= 30mm\n", |board| {
-        let origin = board.outline.min;
+        let origin = board.placed.designed.outline.min;
         board
-            .parts
+            .placed.designed.parts
             .iter_mut()
             .find(|p| p.refdes == "R1")
             .unwrap()
@@ -689,7 +689,7 @@ fn an_open_end_of_a_window_is_left_out() {
 fn a_turn_not_met_is_in_degrees() {
     let report = moved("    .r1.place.rotation &= 90\n", |board| {
         board
-            .parts
+            .placed.designed.parts
             .iter_mut()
             .find(|p| p.refdes == "R1")
             .unwrap()
@@ -715,7 +715,7 @@ fn a_turn_not_met_is_in_degrees() {
 fn a_face_not_met_says_both_faces() {
     let report = moved("    .r1.place.side &= \"bottom\"\n", |board| {
         board
-            .parts
+            .placed.designed.parts
             .iter_mut()
             .find(|p| p.refdes == "R1")
             .unwrap()
@@ -876,7 +876,7 @@ fn locks_of_the_layout_file_that_overlap_are_a_conflict_with_the_locks_and_the_b
     );
     // Placed or refused, the locks are proved not to hold, with the boxes and the overlap.
     let (board, options) = match placed {
-        Ok(p) => (p.board.into_board(), p.options),
+        Ok(p) => (p.board, p.options),
         Err(failure) => {
             let ended = netsmith_fabricate::layout::where_ended(
                 design,
@@ -912,8 +912,8 @@ fn locks_of_the_layout_file_that_overlap_are_a_conflict_with_the_locks_and_the_b
     let size = overlap.overlap.as_ref().expect("the overlap");
     assert!(size.width > 0.0 && size.height > 0.0, "{size:?}");
     // The board has the layout file's places and the overlap the placement check finds.
-    let j1 = board.part("J1").unwrap();
-    assert_eq!(j1.at - board.outline.min, Pt::new(7.0, 4.0));
+    let j1 = board.designed().part("J1").unwrap();
+    assert_eq!(j1.at - board.designed.outline.min, Pt::new(7.0, 4.0));
     let faults = board.placement_faults();
     let pair = faults
         .iter()
@@ -961,7 +961,7 @@ fn locks_that_break_a_requirement_give_the_board_with_the_locks_and_the_misses()
         netsmith_fabricate::layout::where_ended(design, Some(&layout), &libraries, true, &failure)
             .expect("the board with the layout file's places");
     let at = |r: &str| {
-        let at = ended.board.part(r).unwrap().at - ended.board.outline.min;
+        let at = ended.board.designed().part(r).unwrap().at - ended.board.designed.outline.min;
         ((at.x * 1e6).round() / 1e6, (at.y * 1e6).round() / 1e6)
     };
     assert_eq!((at("J1"), at("J2")), ((7.0, 4.0), (7.0, 4.3)));

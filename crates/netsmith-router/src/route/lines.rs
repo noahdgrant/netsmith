@@ -265,7 +265,7 @@ impl<'a> Router<'a> {
             && !self.out_of_time()
             && let Some(pad) = in_from
         {
-            let rules = &self.board.rules;
+            let rules = &self.board.placed.designed.rules;
             let via = Via {
                 net: self.lines[line].net.clone(),
                 at: pad.at,
@@ -297,7 +297,7 @@ impl<'a> Router<'a> {
         (soft_list, soft_keepouts): (&[&Obstacle], &[(Form, f64)]),
     ) -> Masks {
         let net = self.nets[line];
-        let rules = &self.board.rules;
+        let rules = &self.board.placed.designed.rules;
         // The width this line's net is drawn at.
         let track_width = self.width_of(line);
         let mut masks = self.masks(
@@ -378,6 +378,7 @@ impl<'a> Router<'a> {
                 let current_inner = l >= 2
                     && self
                         .board
+                        .designed()
                         .intent()
                         .net_currents
                         .iter()

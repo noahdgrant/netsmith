@@ -8,7 +8,7 @@
 //! with the rest held, `netsmith_fabricate::regenerate`. `layout capture` (issue #828) writes the
 //! placement as the layout file, an entry for every part and the seed, `netsmith_fabricate::layout_capture`.
 //! `layout fit` (issue #780) says where one part fits with the rest where they are,
-//! `netsmith_pcb::Board::fit_part`. `layout parts` (issue #778) gives each part's frame, courtyard
+//! `netsmith_pcb::stage::Routed::fit_part`. `layout parts` (issue #778) gives each part's frame, courtyard
 //! shapes and pads as data, `netsmith_pcb::PartGeometries`. `layout export` and `layout import` (issue #781) write the
 //! placed board as a KiCad board, also with findings, and bring the parts moved in KiCad back,
 //! `netsmith_fabricate::layout_kicad`.
@@ -495,7 +495,7 @@ fn import(args: &ImportArgs) -> ExitCode {
                     let file = placed.layout_of(built).file;
                     let layout = lib::read_layout(&file)?;
                     lib::import(
-                        board,
+                        board.placed(),
                         &pcb,
                         &name,
                         layout,
@@ -577,8 +577,9 @@ fn fit(args: &FitArgs) -> ExitCode {
             args.target.board.as_deref(),
             Some(&args.placing),
             |placed| {
-                let query = |built: &netsmith_pipeline::Built, board: &netsmith_pcb::Board| {
-                    board.fit_part_ranked(
+                let query = |built: &netsmith_pipeline::Built,
+                             board: &netsmith_pcb::stage::Routed| {
+                    board.placed().fit_part_ranked(
                         &built.design,
                         &args.part,
                         &near,
@@ -660,8 +661,9 @@ fn parts(args: &PartsArgs) -> ExitCode {
         args.target.board.as_deref(),
         Some(&args.placing),
         |placed| {
-            let geometry =
-                |board: &netsmith_pcb::Board| netsmith_pcb::PartGeometries::of(board, &args.parts);
+            let geometry = |board: &netsmith_pcb::stage::Routed| {
+                netsmith_pcb::PartGeometries::of(board, &args.parts)
+            };
             if args.as_laid_out {
                 placed.with_board_as_laid_out_partial(|_, board, absent| {
                     netsmith_pcb::PartGeometries::of_partial(board, &args.parts, absent)
@@ -900,8 +902,9 @@ fn compare(args: &CompareArgs) -> ExitCode {
         args.target.board.as_deref(),
         Some(&args.placing),
         |placed| {
-            let before =
-                placed.with_board_laid_out(&args.before, |_, board| common::placed_stage(board))?;
+            let before = netsmith_pcb::stage::Routed::unrouted(
+                placed.with_board_laid_out(&args.before, |_, board| board.placed().clone())?,
+            );
             let after = args.after.as_deref().unwrap_or(&placed.layout);
             placed.with_board_laid_out(after, |_, board| {
                 netsmith_pcb::PlacementComparison::between(&before, board)

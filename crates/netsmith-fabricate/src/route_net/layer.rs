@@ -52,9 +52,7 @@ pub const END_TURNS: usize = 12;
 
 /// The inner signal layer `word` names on `board` (`inner2`, or KiCad's `In2.Cu`): refused, with
 /// the board's layers listed, for an outer layer, a plane or a layer it does not have.
-pub fn signal_layer(board: &dyn AsStage<Designed>, word: &str) -> Result<LayerId, Refusal> {
-    let board = board.as_stage();
-    let board: &Designed = &board;
+pub fn signal_layer(board: &Designed, word: &str) -> Result<LayerId, Refusal> {
     let layers = layers_said(board);
     let fix = "an inner layer is a signal layer when the process says so, `.process.inner2.use &= \"signal\"`, and a plane when it names a net";
     let Some(layer) = LayerId::of_word(word).or_else(|| LayerId::of_name(word)) else {
@@ -113,7 +111,7 @@ fn layers_said(board: &Designed) -> String {
 
 /// Whether pad `pad` has copper on `layer`: a plated hole's pad is on every layer.
 pub(crate) fn pad_on(board: &Placed, pad: &PadRef, layer: LayerId) -> bool {
-    let Some(part) = board.part(&pad.refdes) else {
+    let Some(part) = board.designed().part(&pad.refdes) else {
         return false;
     };
     part.footprint.pads_numbered(&pad.number).any(|p| {
@@ -138,7 +136,7 @@ impl Runs<'_> {
                     .to_string(),
             ));
         }
-        if self.board.keeps_outside(net) {
+        if self.board.designed().keeps_outside(net) {
             return Ok(Err(format!(
                 "net {net} keeps to the outer layers: its current sets its width for the outer copper alone, so it is not routed on {}",
                 layer.word()
@@ -172,9 +170,9 @@ impl Runs<'_> {
         let pads = self.pads();
         let mut trial = routes.clone();
         let mut asked: Vec<ViaAsked> = Vec::new();
-        let corner = board.outline.min;
+        let corner = board.placed.designed.outline.min;
         for (pad, at) in &pads {
-            if pad_on(board, pad, layer) {
+            if pad_on(board.placed(), pad, layer) {
                 continue;
             }
             // Towards the middle of the net's other pads.
@@ -194,6 +192,7 @@ impl Runs<'_> {
                 (mid.y - at.y).atan2(mid.x - at.x)
             };
             let half = board
+                .designed()
                 .part(&pad.refdes)
                 .and_then(|part| {
                     let p = part.footprint.pads_numbered(&pad.number).next()?;
@@ -201,7 +200,9 @@ impl Runs<'_> {
                     Some((b.max.x - b.min.x).hypot(b.max.y - b.min.y) / 2.0)
                 })
                 .unwrap_or(0.0);
-            let first = half + board.rules.via_diameter / 2.0 + board.clearance(net);
+            let first = half
+                + board.placed.designed.rules.via_diameter / 2.0
+                + board.designed().clearance(net);
             let mut found = None;
             let mut checked = 0;
             'rings: for ring in 0..END_RINGS {
@@ -215,7 +216,7 @@ impl Runs<'_> {
                     checked += 1;
                     out.end_checks += 1;
                     let judged = crate::via_check::check_via(
-                        board,
+                        board.placed(),
                         &trial,
                         place,
                         Some(net),
@@ -233,19 +234,19 @@ impl Runs<'_> {
                 return Ok(Err(format!(
                     "pad {pad} of net {net} has no place for a via to {} within {:.2} mm of its edge ({checked} place(s) checked, `routes check-via` says why one is refused): `--via X,Y` names one",
                     layer.word(),
-                    board.rules.via_diameter / 2.0
-                        + board.clearance(net)
+                    board.placed.designed.rules.via_diameter / 2.0
+                        + board.designed().clearance(net)
                         + (END_RINGS - 1) as f64 * END_STEP
                 )));
             };
             trial
                 .boards
-                .entry(board.name.clone())
+                .entry(board.placed.designed.name.clone())
                 .or_default()
                 .nets
                 .entry(net.to_string())
                 .or_insert_with(|| NetRoutes {
-                    pads: netsmith_pcb::pad_hash(board, net).unwrap_or_default(),
+                    pads: netsmith_pcb::pad_hash(board.placed(), net).unwrap_or_default(),
                     ..NetRoutes::default()
                 })
                 .vias
@@ -275,16 +276,18 @@ impl Runs<'_> {
     ) -> Result<Result<(), String>, Refusal> {
         let board = self.board;
         let net = self.ask.net.as_str();
-        let (mut b, _) = with_routes(board, state)?;
+        let (mut b, _) = with_routes(board.placed(), state)?;
         self.cut(&mut b, net);
         let mut ends: Vec<PadRef> = b
+            .placed
+            .designed
             .nets
             .iter()
             .find(|n| n.name == net)
             .map(|n| n.pads.clone())
             .unwrap_or_default()
             .into_iter()
-            .filter(|p| pad_on(board, p, layer))
+            .filter(|p| pad_on(board.placed(), p, layer))
             .collect();
         let mut stands: Vec<(String, [f64; 2])> = Vec::new();
         for (k, via) in vias.iter().enumerate() {
@@ -294,15 +297,15 @@ impl Runs<'_> {
                 ..via.clone()
             };
             let part = through::stand_in(b.designed(), &through, k);
-            let at = via.at - board.outline.min;
+            let at = via.at - board.placed.designed.outline.min;
             stands.push((format!("{}.1", part.refdes), [um(at.x), um(at.y)]));
             ends.push(PadRef {
                 refdes: part.refdes.clone(),
                 number: "1".to_string(),
             });
-            b.parts.push(part);
+            b.placed.designed.parts.push(part);
         }
-        if let Some(n) = b.nets.iter_mut().find(|n| n.name == net) {
+        if let Some(n) = b.placed.designed.nets.iter_mut().find(|n| n.name == net) {
             n.pads = ends;
         }
         if !b.ratsnest().lines.iter().any(|l| l.net == net) {
@@ -338,7 +341,7 @@ impl Runs<'_> {
                 layer.word()
             )));
         }
-        add(board, state, net, &way);
+        add(board.placed(), state, net, &way);
         Ok(Ok(()))
     }
 }

@@ -2,7 +2,7 @@
 //! kept in step with the placer and the board model by this test.
 //!
 //! `netsmith-pcb` cannot depend on the placer, even in its tests, so its tests read a committed
-//! `Board` (JSON) in place of placing a design (issue #608). Each fixture is the board the
+//! board (JSON) in place of placing a design (issue #608). Each fixture is the board the
 //! placer makes of one of this crate's test designs with the standard mapping and the sample
 //! footprints. When the placer, the board model or a design here changes and the fixtures no
 //! longer match, this test fails and says how to write them again:
@@ -21,8 +21,7 @@
 use std::path::PathBuf;
 
 use netsmith_core::Design;
-use netsmith_pcb::Board;
-use netsmith_pcb::stage::{Placed, Routed};
+use netsmith_pcb::stage::Routed;
 
 use crate::board_from_design;
 use crate::testlib::{fixtures, four_layer_design, led_design, six_layer_design, ten_layer_design};
@@ -33,16 +32,16 @@ fn folder() -> PathBuf {
 
 /// The fixture of `design`, as the placer makes it.
 fn placed(design: &Design) -> String {
-    let board: Board = board_from_design(design, &netsmith_kicad::Mapping::standard(), &fixtures())
-        .unwrap_or_else(|e| panic!("{e}"))
-        .into_board();
+    let board = Routed::unrouted(
+        board_from_design(design, &netsmith_kicad::Mapping::standard(), &fixtures())
+            .unwrap_or_else(|e| panic!("{e}")),
+    );
     let mut text = serde_json::to_string(&board).unwrap();
     text.push('\n');
     // Read back alone, with an empty design, the board writes the same files: the design states
     // nothing the fixture leaves out.
-    let read: Board = serde_json::from_str(&text).unwrap();
-    let files = |b: Board| {
-        let b = Routed::unrouted(Placed::from_board(b));
+    let read: Routed = serde_json::from_str(&text).unwrap();
+    let files = |b: Routed| {
         (
             b.kicad_pcb(),
             b.designed().kicad_pro(),

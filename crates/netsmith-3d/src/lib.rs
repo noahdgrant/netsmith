@@ -1,10 +1,10 @@
 //! The _Scene_ of a board and what is made of it (ADR 0105, ADR 0107): the scene built from a
-//! placed or routed [`Board`](netsmith_pcb::Board), its meshes, the glTF binary the editor's 3D
+//! placed or routed board ([`netsmith_pcb::stage::Routed`]), its meshes, the glTF binary the editor's 3D
 //! view displays, the STEP file for CAD, and netsmith's own rasterizer that draws PNG renders of
 //! it.
 //!
 //! ```text
-//! Board (netsmith_pcb) --Scene::of--> Scene --meshes_of_scene--> meshes
+//! Routed (netsmith_pcb) --Scene::of--> Scene --meshes_of_scene--> meshes
 //!                                          |--glb          (.glb)
 //!                                          |--scene_step   (.step)
 //!                                          |--render_view  (.png)

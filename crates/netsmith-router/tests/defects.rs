@@ -64,10 +64,10 @@ pub struct Defects {
 
 fn anchors(board: &Routed, net: &str) -> Vec<Anchor> {
     let mut out = Vec::new();
-    for part in &board.parts {
+    for part in &board.placed.designed.parts {
         for pad in &part.footprint.pads {
             if board
-                .net_of(&part.refdes, &pad.number)
+                .designed().net_of(&part.refdes, &pad.number)
                 .is_none_or(|n| n.name != net)
             {
                 continue;

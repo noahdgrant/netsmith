@@ -8,7 +8,7 @@
 //! intruders the placer's cohesion term (the half perimeter of the box round its parts'
 //! courtyard centres, and the parts of other modules whose courtyard centre is inside that
 //! box), the room a part takes on a face [`Placed::room_on`], the space kept from the edge
-//! [`Rules::edge_wall`], and the findings [`Board::check_placement`]'s.
+//! [`Rules::edge_wall`](crate::Rules::edge_wall), and the findings [`Placed::check_placement`](crate::stage::Placed::check_placement)'s.
 //!
 //! Every place is in the layout file's frame: mm from the outline's top left corner, x to the
 //! right and y down.
@@ -17,10 +17,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use crate::board::{Board, Placed, Side};
+use crate::board::{Placed, Side};
 use crate::geometry::{Pt, Rect};
-use crate::quality::{Quality, crossings, decoupling_pairs};
-use crate::ratsnest::Ratsnest;
+use crate::quality::{crossings, decoupling_pairs};
 
 /// How many of the largest free rectangles of each face are listed.
 pub(crate) const FREE_RECTANGLES: usize = 5;
@@ -47,7 +46,7 @@ pub struct Summary {
     pub width: f64,
     pub height: f64,
     /// The space the placer keeps between a courtyard and the edge, in mm
-    /// ([`Rules::edge_wall`]).
+    /// ([`Rules::edge_wall`](crate::Rules::edge_wall)).
     pub edge_wall: f64,
     pub parts: usize,
     pub totals: Totals,
@@ -143,7 +142,7 @@ pub struct DecouplingSummary {
     /// The part with the nearest pin pads.
     pub part: String,
     /// The mean over the capacitor's two pads of the distance from the pad's centre to the
-    /// nearest pin pad of the part on its net, in mm ([`Quality`]).
+    /// nearest pin pad of the part on its net, in mm ([`Quality`](crate::Quality)).
     pub distance: f64,
 }
 
@@ -255,34 +254,37 @@ fn face_word(side: Side) -> &'static str {
 
 impl Summary {
     /// The summary of a placed board.
-    pub fn of(board: &Board) -> Summary {
-        let origin = board.outline.min;
+    pub fn of(board: &crate::stage::Routed) -> Summary {
+        let origin = board.placed.designed.outline.min;
         let frame = |r: &Rect| SummaryBox {
             min: [round(r.min.x - origin.x), round(r.min.y - origin.y)],
             max: [round(r.max.x - origin.x), round(r.max.y - origin.y)],
         };
-        let quality = Quality::of(board);
-        let ratsnest = Ratsnest::of(board);
+        let quality = board.quality();
+        let ratsnest = board.ratsnest();
         let faces = [Side::Front, Side::Back]
             .into_iter()
             .map(|side| face(board, side, &frame))
             .collect();
-        let decoupling = decoupling_pairs(&board.parts, &board.nets)
-            .iter()
-            .zip(&quality.decoupling)
-            .map(|(pair, d)| DecouplingSummary {
-                cap: d.cap.clone(),
-                cap_path: board.parts[pair.cap].path.clone(),
-                part: d.part.clone(),
-                distance: round(d.distance),
-            })
-            .collect();
+        let decoupling =
+            decoupling_pairs(&board.placed.designed.parts, &board.placed.designed.nets)
+                .iter()
+                .zip(&quality.decoupling)
+                .map(|(pair, d)| DecouplingSummary {
+                    cap: d.cap.clone(),
+                    cap_path: board.placed.designed.parts[pair.cap].path.clone(),
+                    part: d.part.clone(),
+                    distance: round(d.distance),
+                })
+                .collect();
         let real: Vec<_> = ratsnest.lines.iter().filter(|l| !l.to_plane).collect();
         let mut nets: Vec<NetSummary> = board
+            .placed
+            .designed
             .nets
             .iter()
             .filter_map(|net| {
-                let nodes = crate::ratsnest::nodes_of(&board.parts, net);
+                let nodes = crate::ratsnest::nodes_of(&board.placed.designed.parts, net);
                 if nodes.len() < 2 {
                     return None;
                 }
@@ -340,11 +342,11 @@ impl Summary {
             })
             .collect();
         Summary {
-            board: board.name.clone(),
-            width: round(board.outline.width()),
-            height: round(board.outline.height()),
-            edge_wall: round(board.rules.edge_wall()),
-            parts: board.parts.len(),
+            board: board.placed.designed.name.clone(),
+            width: round(board.placed.designed.outline.width()),
+            height: round(board.placed.designed.outline.height()),
+            edge_wall: round(board.placed.designed.rules.edge_wall()),
+            parts: board.placed.designed.parts.len(),
             totals: Totals {
                 hpwl: round(quality.hpwl),
                 ratsnest: round(quality.ratsnest),
@@ -360,6 +362,7 @@ impl Summary {
             neighbours: Vec::new(),
             pads: Vec::new(),
             findings: board
+                .placed()
                 .check_placement()
                 .iter()
                 .map(ToString::to_string)
@@ -372,19 +375,23 @@ impl Summary {
     /// board has no part by is the error, with the nearest names.
     pub fn neighbours(
         mut self,
-        board: &Board,
+        board: &crate::stage::Routed,
         parts: &[String],
         within: f64,
     ) -> Result<Summary, String> {
         for name in parts {
             let Some(part) = board
+                .placed
+                .designed
                 .parts
                 .iter()
                 .find(|p| &p.path == name || &p.refdes == name)
             else {
-                return Err(no_part(board, name));
+                return Err(no_part(board.designed(), name));
             };
             let mut near: Vec<Neighbour> = board
+                .placed
+                .designed
                 .parts
                 .iter()
                 .filter(|q| q.refdes != part.refdes)
@@ -417,12 +424,12 @@ impl Summary {
     /// has none of, is the error, with the nearest names or the part's pad numbers.
     pub fn pad_distances(
         mut self,
-        board: &Board,
+        board: &crate::stage::Routed,
         pairs: &[(String, String)],
     ) -> Result<Summary, String> {
         for (a, b) in pairs {
-            let (ra, na, pa) = find_pads(board, a)?;
-            let (rb, nb, pb) = find_pads(board, b)?;
+            let (ra, na, pa) = find_pads(board.placed(), a)?;
+            let (rb, nb, pb) = find_pads(board.placed(), b)?;
             let mut best: Option<(f64, Pt, Pt, f64)> = None;
             for (ca, ba) in &pa {
                 for (cb, bb) in &pb {
@@ -435,6 +442,8 @@ impl Summary {
             let (distance, ca, cb, gap) = best.expect("find_pads gives at least one pad");
             let net_of = |refdes: &str, number: &str| {
                 board
+                    .placed
+                    .designed
                     .nets
                     .iter()
                     .find(|n| {
@@ -581,18 +590,19 @@ pub(crate) type FoundPads = (String, String, Vec<(Pt, Rect)>);
 
 /// The part and the pads a `PART.PAD` names: the part's designator, the pad's number, and the
 /// centre and box of every pad of the footprint with the number.
-pub(crate) fn find_pads(board: &Board, name: &str) -> Result<FoundPads, String> {
+pub(crate) fn find_pads(board: &crate::stage::Placed, name: &str) -> Result<FoundPads, String> {
     let Some((part, number)) = name.rsplit_once('.') else {
         return Err(format!(
             "`{name}` is not a pad: name it `PART.PAD`, the part's path or designator, a dot and the pad's number (`R1.2`)"
         ));
     };
     let Some(placed) = board
+        .designed
         .parts
         .iter()
         .find(|p| p.path == part || p.refdes == part)
     else {
-        return Err(no_part(board, part));
+        return Err(no_part(board.designed(), part));
     };
     let pads: Vec<(Pt, Rect)> = placed
         .footprint
@@ -610,7 +620,7 @@ pub(crate) fn find_pads(board: &Board, name: &str) -> Result<FoundPads, String> 
 }
 
 /// The error for a name the board has no part by, with the nearest names.
-pub(crate) fn no_part(board: &Board, name: &str) -> String {
+pub(crate) fn no_part(board: &crate::stage::Designed, name: &str) -> String {
     let mut names: Vec<&str> = board
         .parts
         .iter()
@@ -676,11 +686,12 @@ fn courts(p: &Placed) -> Vec<Rect> {
 }
 
 /// The room every part takes on a face.
-pub(crate) fn rooms(board: &Board, side: Side) -> Vec<Rect> {
+pub(crate) fn rooms(board: &crate::stage::Placed, side: Side) -> Vec<Rect> {
     board
+        .designed
         .parts
         .iter()
-        .flat_map(|p| p.room_on(side, board.rules.clearance, &courts(p)))
+        .flat_map(|p| p.room_on(side, board.designed.rules.clearance, &courts(p)))
         .filter(|r| r.width() > 0.0 && r.height() > 0.0)
         .collect()
 }
@@ -696,7 +707,7 @@ pub(crate) struct Grid {
 
 impl Grid {
     /// The cells of `outline` that are at least `wall` inside `edge`, all free.
-    pub(crate) fn inside(board: &Board, wall: f64) -> Grid {
+    pub(crate) fn inside(board: &crate::stage::Designed, wall: f64) -> Grid {
         let outline = board.outline;
         let longest = outline.width().max(outline.height()).max(CELL);
         let cell = CELL.max(longest / MOST_CELLS as f64);
@@ -823,18 +834,22 @@ impl Grid {
     }
 }
 
-fn face(board: &Board, side: Side, frame: &dyn Fn(&Rect) -> SummaryBox) -> FaceSummary {
-    let mut grid = Grid::inside(board, board.rules.edge_wall());
-    for (_, shape) in board.cutout_shapes() {
+fn face(
+    board: &crate::stage::Routed,
+    side: Side,
+    frame: &dyn Fn(&Rect) -> SummaryBox,
+) -> FaceSummary {
+    let mut grid = Grid::inside(board.designed(), board.placed.designed.rules.edge_wall());
+    for (_, shape) in board.designed().cutout_shapes() {
         grid.take(&shape.rect);
     }
-    for k in board.keepout_areas() {
+    for k in board.placed().keepout_areas() {
         if k.forbids_parts_on(side) {
             grid.take(&k.rect);
         }
     }
     let usable = grid.area();
-    let rooms = rooms(board, side);
+    let rooms = rooms(board.placed(), side);
     for r in &rooms {
         grid.take(r);
     }
@@ -851,7 +866,13 @@ fn face(board: &Board, side: Side, frame: &dyn Fn(&Rect) -> SummaryBox) -> FaceS
     let courtyards = Rect::union_area(&rooms);
     FaceSummary {
         face: face_word(side),
-        parts: board.parts.iter().filter(|p| p.side == side).count(),
+        parts: board
+            .placed
+            .designed
+            .parts
+            .iter()
+            .filter(|p| p.side == side)
+            .count(),
         usable: round(usable),
         courtyards: round(courtyards),
         fill: if usable > 0.0 {
@@ -867,9 +888,12 @@ fn face(board: &Board, side: Side, frame: &dyn Fn(&Rect) -> SummaryBox) -> FaceS
 
 /// The module instances with two parts or more: every leading part of a part's path but its
 /// own name.
-fn modules(board: &Board, frame: &dyn Fn(&Rect) -> SummaryBox) -> Vec<ModuleSummary> {
+fn modules(
+    board: &crate::stage::Routed,
+    frame: &dyn Fn(&Rect) -> SummaryBox,
+) -> Vec<ModuleSummary> {
     let mut members: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for (i, p) in board.parts.iter().enumerate() {
+    for (i, p) in board.placed.designed.parts.iter().enumerate() {
         let segments: Vec<&str> = p.path.split('.').collect();
         for n in 1..segments.len() {
             members.entry(segments[..n].join(".")).or_default().push(i);
@@ -880,11 +904,19 @@ fn modules(board: &Board, frame: &dyn Fn(&Rect) -> SummaryBox) -> Vec<ModuleSumm
         .filter(|(_, m)| m.len() >= 2)
         .map(|(path, m)| {
             let inside: BTreeSet<usize> = m.iter().copied().collect();
-            let shapes: Vec<Rect> = m.iter().flat_map(|&i| courts(&board.parts[i])).collect();
+            let shapes: Vec<Rect> = m
+                .iter()
+                .flat_map(|&i| courts(&board.placed.designed.parts[i]))
+                .collect();
             let bounds = shapes.iter().skip(1).fold(shapes[0], |b, r| b.union(r));
-            let centres = Rect::around(m.iter().map(|&i| board.parts[i].courtyard().centre()))
-                .expect("a module has parts");
+            let centres = Rect::around(
+                m.iter()
+                    .map(|&i| board.placed.designed.parts[i].courtyard().centre()),
+            )
+            .expect("a module has parts");
             let intruders = board
+                .placed
+                .designed
                 .parts
                 .iter()
                 .enumerate()
@@ -899,7 +931,10 @@ fn modules(board: &Board, frame: &dyn Fn(&Rect) -> SummaryBox) -> Vec<ModuleSumm
                 .map(|(_, q)| q.refdes.clone())
                 .collect();
             ModuleSummary {
-                parts: m.iter().map(|&i| board.parts[i].refdes.clone()).collect(),
+                parts: m
+                    .iter()
+                    .map(|&i| board.placed.designed.parts[i].refdes.clone())
+                    .collect(),
                 bounds: frame(&bounds),
                 box_area: round(bounds.width() * bounds.height()),
                 courtyards: round(Rect::union_area(&shapes)),
@@ -952,10 +987,13 @@ pub struct PlacementComparison {
 
 impl PlacementComparison {
     /// What changed from `before` to `after`. A move of less than a micrometre is no move.
-    pub fn between(before: &Board, after: &Board) -> PlacementComparison {
-        let place = |b: &Board, p: &Placed| Place {
-            x: round(p.at.x - b.outline.min.x),
-            y: round(p.at.y - b.outline.min.y),
+    pub fn between(
+        before: &crate::stage::Routed,
+        after: &crate::stage::Routed,
+    ) -> PlacementComparison {
+        let place = |b: &crate::stage::Routed, p: &Placed| Place {
+            x: round(p.at.x - b.placed.designed.outline.min.x),
+            y: round(p.at.y - b.placed.designed.outline.min.y),
             turn: p.rotation,
             side: face_word(p.side),
         };
@@ -969,10 +1007,19 @@ impl PlacementComparison {
         };
         let mut moved = Vec::new();
         let mut only_before = Vec::new();
-        for p in &before.parts {
-            match after.parts.iter().find(|q| key(q) == key(p)) {
+        for p in &before.placed.designed.parts {
+            match after
+                .placed
+                .designed
+                .parts
+                .iter()
+                .find(|q| key(q) == key(p))
+            {
                 Some(q) => {
-                    let (from, to) = (p.at - before.outline.min, q.at - after.outline.min);
+                    let (from, to) = (
+                        p.at - before.placed.designed.outline.min,
+                        q.at - after.placed.designed.outline.min,
+                    );
                     let distance = from.distance(to);
                     if distance >= 1e-3 || p.rotation != q.rotation || p.side != q.side {
                         moved.push(Moved {
@@ -990,21 +1037,31 @@ impl PlacementComparison {
         moved.sort_by(|a, b| a.path.cmp(&b.path));
         only_before.sort();
         let mut only_after: Vec<String> = after
+            .placed
+            .designed
             .parts
             .iter()
-            .filter(|q| !before.parts.iter().any(|p| key(p) == key(q)))
+            .filter(|q| {
+                !before
+                    .placed
+                    .designed
+                    .parts
+                    .iter()
+                    .any(|p| key(p) == key(q))
+            })
             .map(key)
             .collect();
         only_after.sort();
-        let findings = |b: &Board| -> Vec<String> {
-            b.check_placement()
+        let findings = |b: &crate::stage::Routed| -> Vec<String> {
+            b.placed()
+                .check_placement()
                 .iter()
                 .map(ToString::to_string)
                 .collect()
         };
         let (old, new) = (findings(before), findings(after));
         PlacementComparison {
-            board: after.name.clone(),
+            board: after.placed.designed.name.clone(),
             moved,
             only_before,
             only_after,
@@ -1076,13 +1133,13 @@ mod tests {
     #[test]
     fn a_grid_finds_the_largest_free_rectangle() {
         let mut board = led_board();
-        board.parts.clear();
-        board.cutouts.clear();
-        board.keepouts.clear();
-        board.polygon = None;
-        board.corner_radius = 0.0;
-        board.outline = Rect::new(Pt::new(10.0, 10.0), Pt::new(20.0, 16.0));
-        let mut grid = Grid::inside(&board, 0.0);
+        board.placed.designed.parts.clear();
+        board.placed.designed.cutouts.clear();
+        board.placed.designed.keepouts.clear();
+        board.placed.designed.polygon = None;
+        board.placed.designed.corner_radius = 0.0;
+        board.placed.designed.outline = Rect::new(Pt::new(10.0, 10.0), Pt::new(20.0, 16.0));
+        let mut grid = Grid::inside(&board.placed.designed, 0.0);
         assert_eq!(grid.area(), 60.0);
         // A wall across the middle leaves the wider of the two sides largest.
         grid.take(&Rect::new(Pt::new(13.0, 10.0), Pt::new(14.0, 16.0)));
@@ -1111,25 +1168,22 @@ mod tests {
     #[test]
     fn the_totals_are_the_quality_of_the_board_and_the_faces_add_up() {
         let board = led_board();
-        let quality = Quality::of(&board);
+        let quality = board.quality();
         let summary = Summary::of(&board);
         assert_eq!(summary.totals.hpwl, round(quality.hpwl));
-        assert_eq!(
-            summary.totals.crossings,
-            crossings(&Ratsnest::of(&board).lines)
-        );
-        assert_eq!(summary.parts, board.parts.len());
+        assert_eq!(summary.totals.crossings, crossings(&board.ratsnest().lines));
+        assert_eq!(summary.parts, board.placed.designed.parts.len());
         let top = &summary.faces[0];
         assert_eq!(top.face, "top");
         assert!(top.free <= top.usable && top.courtyards > 0.0, "{top:?}");
         // No free rectangle overlaps a courtyard on its face.
         for free in &top.largest_free {
             let r = Rect::new(
-                Pt::new(free.min[0], free.min[1]) + board.outline.min,
-                Pt::new(free.max[0], free.max[1]) + board.outline.min,
+                Pt::new(free.min[0], free.min[1]) + board.placed.designed.outline.min,
+                Pt::new(free.max[0], free.max[1]) + board.placed.designed.outline.min,
             )
             .expanded(-1e-6);
-            for room in rooms(&board, Side::Front) {
+            for room in rooms(&board.placed, Side::Front) {
                 assert!(!r.overlaps(&room), "{r:?} over {room:?}");
             }
         }
@@ -1141,10 +1195,10 @@ mod tests {
     fn a_difference_lists_the_parts_that_moved_and_how_far() {
         let before = led_board();
         let mut after = before.clone();
-        after.parts[0].at = after.parts[0].at + Pt::new(3.0, 4.0);
+        after.placed.designed.parts[0].at = after.placed.designed.parts[0].at + Pt::new(3.0, 4.0);
         let d = PlacementComparison::between(&before, &after);
         assert_eq!(d.moved.len(), 1);
-        assert_eq!(d.moved[0].refdes, before.parts[0].refdes);
+        assert_eq!(d.moved[0].refdes, before.placed.designed.parts[0].refdes);
         assert_eq!(d.moved[0].distance, 5.0);
         assert!(
             PlacementComparison::between(&before, &before)
@@ -1157,7 +1211,13 @@ mod tests {
     fn two_pads_are_measured_centre_to_centre_and_copper_to_copper() {
         let board = led_board();
         let (a, b) = {
-            let net = board.nets.iter().find(|n| n.pads.len() == 2).unwrap();
+            let net = board
+                .placed
+                .designed
+                .nets
+                .iter()
+                .find(|n| n.pads.len() == 2)
+                .unwrap();
             let p = |i: usize| format!("{}.{}", net.pads[i].refdes, net.pads[i].number);
             (p(0), p(1))
         };
@@ -1186,7 +1246,7 @@ mod tests {
     #[test]
     fn a_pad_is_named_by_path_or_designator_and_a_wrong_name_is_refused() {
         let board = led_board();
-        let part = &board.parts[0];
+        let part = &board.placed.designed.parts[0];
         let number = part.footprint.pad_numbers()[0].to_string();
         let by_path = format!("{}.{number}", part.path);
         let by_refdes = format!("{}.{number}", part.refdes);
@@ -1208,12 +1268,12 @@ mod tests {
     #[test]
     fn neighbours_are_nearest_first_and_a_wrong_name_is_refused() {
         let board = led_board();
-        let first = board.parts[0].refdes.clone();
+        let first = board.placed.designed.parts[0].refdes.clone();
         let summary = Summary::of(&board)
             .neighbours(&board, std::slice::from_ref(&first), 100.0)
             .unwrap();
         let near = &summary.neighbours[0].near;
-        assert_eq!(near.len(), board.parts.len() - 1);
+        assert_eq!(near.len(), board.placed.designed.parts.len() - 1);
         assert!(near.windows(2).all(|w| w[0].gap <= w[1].gap));
         let e = Summary::of(&board)
             .neighbours(&board, &["nothing".to_string()], 1.0)

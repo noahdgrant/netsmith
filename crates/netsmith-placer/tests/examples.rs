@@ -36,7 +36,7 @@ const EXAMPLES: [(&str, usize, usize); 3] = [
 fn each_example_is_placed_without_overlaps_or_parts_off_the_board() {
     for (example, parts, _) in EXAMPLES {
         let board = board(example, &fixtures());
-        assert_eq!(board.parts.len(), parts, "{example}");
+        assert_eq!(board.designed.parts.len(), parts, "{example}");
         assert_eq!(board.check_placement(), vec![], "{example}");
     }
 }
@@ -88,8 +88,8 @@ fn with_the_installed_libraries_each_example_is_valid_and_has_the_same_ratsnest(
     let Some(library) = installed() else { return };
     for (example, parts, lines) in EXAMPLES {
         let board = Routed::unrouted(board(example, &library));
-        assert_eq!(board.parts.len(), parts, "{example}");
-        assert_eq!(board.check_placement(), vec![], "{example}");
+        assert_eq!(board.placed.designed.parts.len(), parts, "{example}");
+        assert_eq!(board.placed().check_placement(), vec![], "{example}");
         assert_eq!(board.ratsnest().len(), lines, "{example}");
     }
 }

@@ -219,7 +219,7 @@
 //! wire before, none after; the scorecard's mean decoupling distance moved from 15.8 to
 //! 17.7 mm on Orbit and 27.4 to 28.8 mm on the Easyduino (seed to seed it varies by twice that),
 //! and the USB pair runs more coupled on 6 of Orbit's 8 seeds. The ring is the
-//! placer's and not the placement check's (`Board::check_placement` measures none): two parts
+//! placer's and not the placement check's (`netsmith_pcb::stage::Placed::check_placement` measures none): two parts
 //! that both stay where they are, as a layout file puts them, are not measured against it. Beside a busy part the escape space already asks for
 //! about as much at a soft weight; the ring makes it a wall where a pull of nets or a small
 //! board would win against the soft weight, and holds for a fine-pitch part of more than 66
@@ -433,7 +433,7 @@ pub(crate) struct Problem<'a> {
     pub cutouts: &'a [Rect],
     /// The boxes of `keepouts` that are the outside of a polygon outline, with the sides of
     /// the outline's box each touches: a part that may hang over such a side, and whose
-    /// courtyard reaches it, is not kept out of the box (`Board::check_placement`).
+    /// courtyard reaches it, is not kept out of the box (`netsmith_pcb::stage::Placed::check_placement`).
     pub open_outside: &'a [(Rect, Edges)],
     /// Whether the board has a pour on an outer layer.
     pub pours: bool,
@@ -447,7 +447,7 @@ pub(crate) struct Problem<'a> {
     pub offsets: &'a [PlanOffset],
     /// For each part, the edges of `outline` its requirements say it may hang over (ADR 0045,
     /// section 10); empty is none. Such a part takes only the room its courtyard has inside
-    /// the outline against other courtyards, as `Board::check_placement` counts it.
+    /// the outline against other courtyards, as `netsmith_pcb::stage::Placed::check_placement` counts it.
     pub overhangs: &'a [Edges],
     /// The board's outline, which the courtyards of overhanging parts are clipped to.
     pub outline: Rect,

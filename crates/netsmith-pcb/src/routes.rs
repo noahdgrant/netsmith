@@ -52,10 +52,10 @@
 //! `thermal`, the default, `none` or `thru_hole_only`), `thermal_gap` and `spoke_width` of a
 //! thermal relief, and `islands` (`remove`, the default, `keep`, or `remove_below` with
 //! `island_min_area` in mm²). A zone of the net of the design's pour or plane on its layer
-//! restates it, which is not drawn ([`Board::replaced`]), unless it says `patch = true` (issue
+//! restates it, which is not drawn ([`Routed::replaced`](crate::stage::Routed::replaced)), unless it says `patch = true` (issue
 //! #1608): then the pour is drawn and the zone, raised above it, holds its own settings inside
 //! its outline alone (a pad joined solid in a thermal pour); a zone of another net is above it and
-//! the pour is drawn round it (issue #1314, [`Board::zone_lift`]); the other layers
+//! the pour is drawn round it (issue #1314, [`Routed::zone_lift`](crate::stage::Routed::zone_lift)); the other layers
 //! keep theirs. The board file holds each zone as KiCad's, unfilled, so that KiCad's fill
 //! makes the copper KiCad's own board has; netsmith's own fill, for the Gerbers, the check and
 //! the ratsnest, is `netsmith_geom::fill`'s, which trims it to `min_width` and removes its
@@ -81,7 +81,7 @@
 //! reference designator does not change), number, centre to 1 µm and copper layers. When a
 //! pad of the net moved, or one joined or left it, the record's copper is kept, every shape of
 //! it, and the tracks and vias that ran to a pad no longer there are said to be open at that
-//! pad ([`crate::open_ends`]: an end that runs into nothing of its net, named by the pad of the
+//! pad ([`Routed::open_ends`](crate::stage::Routed::open_ends): an end that runs into nothing of its net, named by the pad of the
 //! net nearest it); the net's own lock does not hold for that run, so the router routes the
 //! connections the kept copper leaves, as the design rules check counts them (issue #1328).
 //! The kept copper may now cross a pad that moved onto it: the design rules check finds that as
@@ -95,7 +95,7 @@ use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 
-use crate::board::{Board, BoardZone, LayerId, Track, Via, ZoneIslands, ZonePads};
+use crate::board::{BoardZone, LayerId, Track, Via, ZoneIslands, ZonePads};
 use crate::geometry::Pt;
 
 /// The version of the file format this reads and writes.
@@ -488,15 +488,15 @@ fn point(p: [f64; 2]) -> String {
 /// the design, its number, its centre in mm from the outline's top left corner to 1 µm, and
 /// whether it has copper on the top and on the bottom; sorted, and hashed with 64-bit FNV-1a
 /// (16 hex digits). `None` for a net the board does not have.
-pub fn pad_hash(board: &Board, net: &str) -> Option<String> {
-    let net = board.nets.iter().find(|n| n.name == net)?;
+pub fn pad_hash(board: &crate::stage::Placed, net: &str) -> Option<String> {
+    let net = board.designed.nets.iter().find(|n| n.name == net)?;
     let mut lines: Vec<String> = Vec::new();
     for pad in &net.pads {
-        let Some(part) = board.parts.iter().find(|p| p.refdes == pad.refdes) else {
+        let Some(part) = board.designed.parts.iter().find(|p| p.refdes == pad.refdes) else {
             continue;
         };
         for p in part.footprint.pads_numbered(&pad.number) {
-            let c = part.pad_centre(p) - board.outline.min;
+            let c = part.pad_centre(p) - board.designed.outline.min;
             let (front, back) = part.pad_layers(p);
             lines.push(format!(
                 "{}:{}@{:.3},{:.3}:{}{}",
@@ -540,7 +540,7 @@ mod layer_word {
 
 impl RouteTrack {
     /// The track on `board`, of `net`.
-    pub fn on(&self, board: &Board, net: &str) -> Track {
+    pub fn on(&self, board: &crate::stage::Designed, net: &str) -> Track {
         let at = |p: [f64; 2]| board.outline.min + Pt::new(p[0], p[1]);
         Track {
             net: net.to_string(),
@@ -553,7 +553,7 @@ impl RouteTrack {
     }
 
     /// The record's form of a track of `board`.
-    pub fn of(board: &Board, track: &Track) -> RouteTrack {
+    pub fn of(board: &crate::stage::Designed, track: &Track) -> RouteTrack {
         let at = |p: Pt| {
             let q = p - board.outline.min;
             [q.x, q.y]
@@ -568,7 +568,7 @@ impl RouteTrack {
         }
     }
 
-    fn check(&self, board: &Board) -> Result<(), String> {
+    fn check(&self, board: &crate::stage::Designed) -> Result<(), String> {
         if !self.layer.is_outer() && !board.signal_layers().contains(&self.layer) {
             return Err(format!(
                 "a track on `{}`, which is not a signal layer of the board's process (a track is on `top`, `bottom` or an inner layer whose `.use` is \"signal\")",
@@ -588,7 +588,7 @@ impl RouteTrack {
 
 impl RouteVia {
     /// The via on `board`, of `net`.
-    pub fn on(&self, board: &Board, net: &str) -> Via {
+    pub fn on(&self, board: &crate::stage::Designed, net: &str) -> Via {
         Via {
             net: net.to_string(),
             at: board.outline.min + Pt::new(self.at[0], self.at[1]),
@@ -600,7 +600,7 @@ impl RouteVia {
 
     /// The span of a blind or a buried via; `None` for a through via. The layers must have been
     /// checked ([`RouteVia::check`]).
-    fn span(&self, board: &Board) -> Option<crate::ViaSpan> {
+    fn span(&self, board: &crate::stage::Designed) -> Option<crate::ViaSpan> {
         let [a, b] = self.layers.as_slice() else {
             return None;
         };
@@ -609,7 +609,7 @@ impl RouteVia {
     }
 
     /// The record's form of a via of `board`.
-    pub fn of(board: &Board, via: &Via) -> RouteVia {
+    pub fn of(board: &crate::stage::Designed, via: &Via) -> RouteVia {
         let q = via.at - board.outline.min;
         RouteVia {
             at: [q.x, q.y],
@@ -623,7 +623,7 @@ impl RouteVia {
         }
     }
 
-    fn check(&self, board: &Board) -> Result<(), String> {
+    fn check(&self, board: &crate::stage::Designed) -> Result<(), String> {
         if !self.layers.is_empty() {
             let n = board.copper_count();
             let layer = |w: &str| {
@@ -664,7 +664,7 @@ impl RouteZone {
     /// settings, holes and outline, each place to a micrometre, the outline and each hole as a
     /// ring that starts at any corner and runs either way round. `lock` is not compared. The
     /// import tells a zone of a KiCad board that is the process's own plane or pour
-    /// ([`crate::process_zones`]) from a hand zone so.
+    /// ([`Designed::process_zones`](crate::stage::Designed::process_zones)) from a hand zone so.
     pub fn same_copper(&self, other: &RouteZone) -> bool {
         const TOL: f64 = 1e-3;
         let near = |a: f64, b: f64| (a - b).abs() <= TOL;
@@ -694,7 +694,7 @@ impl RouteZone {
     }
 
     /// The zone on `board`, of `net`. The layers must have been checked ([`RouteZone::check`]).
-    pub fn on(&self, board: &Board, net: &str) -> BoardZone {
+    pub fn on(&self, board: &crate::stage::Designed, net: &str) -> BoardZone {
         let at = |p: &[f64; 2]| board.outline.min + Pt::new(p[0], p[1]);
         BoardZone {
             net: net.to_string(),
@@ -722,7 +722,7 @@ impl RouteZone {
     }
 
     /// The record's form of a zone of `board`.
-    pub fn of(board: &Board, zone: &BoardZone) -> RouteZone {
+    pub fn of(board: &crate::stage::Designed, zone: &BoardZone) -> RouteZone {
         let at = |p: &Pt| {
             let q = *p - board.outline.min;
             [q.x, q.y]
@@ -752,7 +752,11 @@ impl RouteZone {
     /// `bottom`, `inner1`...) with `outline` (the file's places): the clearance the process's
     /// planes keep, the minimum width and the thermal relief of KiCad's defaults, priority 0, a
     /// thermal relief at each pad, islands removed, no holes, not locked.
-    pub fn new(board: &Board, layers: Vec<String>, outline: Vec<[f64; 2]>) -> RouteZone {
+    pub fn new(
+        board: &crate::stage::Designed,
+        layers: Vec<String>,
+        outline: Vec<[f64; 2]>,
+    ) -> RouteZone {
         RouteZone {
             layers,
             priority: 0,
@@ -771,7 +775,7 @@ impl RouteZone {
     }
 
     /// An error for a zone that is wrong in itself, or on a layer `board` does not have.
-    pub fn check(&self, board: &Board) -> Result<(), String> {
+    pub fn check(&self, board: &crate::stage::Designed) -> Result<(), String> {
         let have = board.copper_layers();
         if self.layers.is_empty() {
             return Err("a zone on no layer".into());
@@ -826,16 +830,16 @@ impl NetRoutes {
 }
 
 /// Put the copper of `board`'s table in `routes` on the board, before it is routed (the
-/// module's header): the shapes go first in [`Board::tracks`] and [`Board::vias`], counted in
-/// [`Board::fixed`], the zones into [`Board::zones`], and the locked nets are named there. Returns what was not used as the file
+/// module's header): the shapes go first in [`Routed::tracks`](crate::stage::Routed::tracks) and [`Routed::vias`](crate::stage::Routed::vias), counted in
+/// [`Routed::fixed`](crate::stage::Routed::fixed), the zones into [`Routed::zones`](crate::stage::Routed::zones), and the locked nets are named there. Returns what was not used as the file
 /// says. A shape that is wrong in itself is an error naming its net.
 pub fn apply_routes(
-    board: &mut Board,
+    board: &mut crate::stage::Routed,
     routes: &Routes,
     file: &str,
 ) -> Result<Vec<RoutesNote>, RoutesError> {
     let mut notes = Vec::new();
-    let Some(table) = routes.boards.get(&board.name) else {
+    let Some(table) = routes.boards.get(&board.placed.designed.name) else {
         return Ok(notes);
     };
     let mut tracks = Vec::new();
@@ -845,27 +849,30 @@ pub fn apply_routes(
     let mut moved = Vec::new();
     for (net, record) in &table.nets {
         for t in &record.tracks {
-            t.check(board).map_err(|why| RoutesError::BadShape {
-                file: file.to_string(),
-                net: net.clone(),
-                why,
-            })?;
+            t.check(board.designed())
+                .map_err(|why| RoutesError::BadShape {
+                    file: file.to_string(),
+                    net: net.clone(),
+                    why,
+                })?;
         }
         for v in &record.vias {
-            v.check(board).map_err(|why| RoutesError::BadShape {
-                file: file.to_string(),
-                net: net.clone(),
-                why,
-            })?;
+            v.check(board.designed())
+                .map_err(|why| RoutesError::BadShape {
+                    file: file.to_string(),
+                    net: net.clone(),
+                    why,
+                })?;
         }
         for z in &record.zones {
-            z.check(board).map_err(|why| RoutesError::BadShape {
-                file: file.to_string(),
-                net: net.clone(),
-                why,
-            })?;
+            z.check(board.designed())
+                .map_err(|why| RoutesError::BadShape {
+                    file: file.to_string(),
+                    net: net.clone(),
+                    why,
+                })?;
         }
-        let Some(hash) = pad_hash(board, net) else {
+        let Some(hash) = pad_hash(board.placed(), net) else {
             notes.push(RoutesNote::NotANet {
                 net: net.clone(),
                 shapes: record.shapes(),
@@ -876,9 +883,9 @@ pub fn apply_routes(
         if !current {
             moved.push((net.clone(), record.shapes(), tracks.len(), vias.len()));
         }
-        tracks.extend(record.tracks.iter().map(|t| t.on(board, net)));
-        vias.extend(record.vias.iter().map(|v| v.on(board, net)));
-        zones.extend(record.zones.iter().map(|z| z.on(board, net)));
+        tracks.extend(record.tracks.iter().map(|t| t.on(board.designed(), net)));
+        vias.extend(record.vias.iter().map(|v| v.on(board.designed(), net)));
+        zones.extend(record.zones.iter().map(|z| z.on(board.designed(), net)));
         if current && record.lock {
             board.fixed.locked.insert(net.clone());
         }
@@ -888,13 +895,14 @@ pub fn apply_routes(
     board.tracks.splice(0..0, tracks);
     board.vias.splice(0..0, vias);
     board.zones.extend(zones);
-    let origin = board.outline.min;
+    let origin = board.placed.designed.outline.min;
     let place = |p: Pt| [p.x - origin.x, p.y - origin.y];
     for (net, shapes, first_track, first_via) in moved {
         let record = &table.nets[&net];
         let track_at: Vec<usize> = (first_track..first_track + record.tracks.len()).collect();
         let via_at: Vec<usize> = (first_via..first_via + record.vias.len()).collect();
-        let open = crate::open_ends(board, &net, &track_at, &via_at)
+        let open = board
+            .open_ends(&net, &track_at, &via_at)
             .into_iter()
             .map(|o| OpenShape {
                 shape: match o.copper {
@@ -913,27 +921,27 @@ pub fn apply_routes(
 /// The record of `net` as `board` has it now: every track, via and zone of the net on the board,
 /// none of them locked, with the net's pads as they are; `None` for a net the board does not
 /// have.
-pub fn record_of(board: &Board, net: &str, lock: bool) -> Option<NetRoutes> {
+pub fn record_of(board: &crate::stage::Routed, net: &str, lock: bool) -> Option<NetRoutes> {
     Some(NetRoutes {
-        pads: pad_hash(board, net)?,
+        pads: pad_hash(board.placed(), net)?,
         lock,
         tracks: board
             .tracks
             .iter()
             .filter(|t| t.net == net)
-            .map(|t| RouteTrack::of(board, t))
+            .map(|t| RouteTrack::of(board.designed(), t))
             .collect(),
         vias: board
             .vias
             .iter()
             .filter(|v| v.net == net)
-            .map(|v| RouteVia::of(board, v))
+            .map(|v| RouteVia::of(board.designed(), v))
             .collect(),
         zones: board
             .zones
             .iter()
             .filter(|z| z.net == net)
-            .map(|z| RouteZone::of(board, z))
+            .map(|z| RouteZone::of(board.designed(), z))
             .collect(),
     })
 }
@@ -1081,9 +1089,9 @@ mod tests {
         let mut z = zone();
         z.patch = true;
         let board = crate::board::tests::led_board();
-        let on = z.on(&board, "GND");
+        let on = z.on(&board.placed.designed, "GND");
         assert!(on.patch);
-        assert_eq!(RouteZone::of(&board, &on), z);
+        assert_eq!(RouteZone::of(&board.placed.designed, &on), z);
         let mut unmarked = z.clone();
         unmarked.patch = false;
         assert!(
@@ -1121,18 +1129,18 @@ mod tests {
     #[test]
     fn a_zone_is_on_the_board_on_kicads_layers_and_reads_back_from_it() {
         let mut board = led_board();
-        let net = board.nets[0].name.clone();
+        let net = board.placed.designed.nets[0].name.clone();
         let mut z = zone();
         z.layers = vec!["top".into()];
         let record = NetRoutes {
-            pads: pad_hash(&board, &net).unwrap(),
+            pads: pad_hash(&board.placed, &net).unwrap(),
             zones: vec![z.clone()],
             ..NetRoutes::default()
         };
         let mut routes = Routes::default();
         routes
             .boards
-            .entry(board.name.clone())
+            .entry(board.placed.designed.name.clone())
             .or_default()
             .nets
             .insert(net.clone(), record);
@@ -1141,7 +1149,7 @@ mod tests {
         assert_eq!(board.zones[0].layers, [LayerId::Top]);
         assert_eq!(
             board.zones[0].outline[0],
-            board.outline.min + Pt::new(0.5, 0.5)
+            board.placed.designed.outline.min + Pt::new(0.5, 0.5)
         );
         assert!(board.zoned(LayerId::Top) && !board.zoned(LayerId::Bottom));
         assert_eq!(record_of(&board, &net, false).unwrap().zones, [z]);
@@ -1159,19 +1167,19 @@ mod tests {
         ];
         for (spoil, said) in cases {
             let mut board = led_board();
-            let net = board.nets[0].name.clone();
+            let net = board.placed.designed.nets[0].name.clone();
             let mut z = zone();
             spoil(&mut z);
             let mut routes = Routes::default();
             routes
                 .boards
-                .entry(board.name.clone())
+                .entry(board.placed.designed.name.clone())
                 .or_default()
                 .nets
                 .insert(
                     net.clone(),
                     NetRoutes {
-                        pads: pad_hash(&board, &net).unwrap(),
+                        pads: pad_hash(&board.placed, &net).unwrap(),
                         zones: vec![z],
                         ..NetRoutes::default()
                     },
@@ -1205,9 +1213,9 @@ mod tests {
     #[test]
     fn copper_of_a_record_is_fixed_and_a_moved_one_is_kept_open_at_its_moved_pads() {
         let mut board = led_board();
-        let net = board.nets[0].name.clone();
+        let net = board.placed.designed.nets[0].name.clone();
         let record = NetRoutes {
-            pads: pad_hash(&board, &net).unwrap(),
+            pads: pad_hash(&board.placed, &net).unwrap(),
             lock: true,
             tracks: vec![RouteTrack {
                 layer: LayerId::Top,
@@ -1229,7 +1237,7 @@ mod tests {
         let mut routes = Routes::default();
         routes
             .boards
-            .entry(board.name.clone())
+            .entry(board.placed.designed.name.clone())
             .or_default()
             .nets
             .insert(net.clone(), record.clone());
@@ -1237,15 +1245,20 @@ mod tests {
         assert!(notes.is_empty(), "{notes:?}");
         assert_eq!((board.fixed.tracks, board.fixed.vias), (1, 1));
         assert!(board.fixed.is_locked(&net));
-        assert_eq!(board.tracks[0].from, board.outline.min + Pt::new(1.0, 1.0));
+        assert_eq!(
+            board.tracks[0].from,
+            board.placed.designed.outline.min + Pt::new(1.0, 1.0)
+        );
         assert_eq!(record_of(&board, &net, true).unwrap().tracks, record.tracks);
 
         // A pad moved (issue #1328): every shape is kept, the end of the track that runs into
         // nothing is open at the pad nearest it, and the net is not locked, so that the router
         // routes what the kept copper leaves.
         let mut board = led_board();
-        let refdes = board.nets[0].pads[0].refdes.clone();
+        let refdes = board.placed.designed.nets[0].pads[0].refdes.clone();
         board
+            .placed
+            .designed
             .parts
             .iter_mut()
             .find(|p| p.refdes == refdes)
@@ -1283,7 +1296,7 @@ mod tests {
         let mut routes = Routes::default();
         routes
             .boards
-            .entry(board.name.clone())
+            .entry(board.placed.designed.name.clone())
             .or_default()
             .nets
             .insert("gone".into(), record);
@@ -1303,7 +1316,7 @@ mod tests {
     fn a_track_on_an_inner_signal_layer_reads_back_and_one_on_a_plane_is_an_error() {
         let board = crate::board::tests::six_layer_board();
         assert_eq!(
-            board.signal_layers(),
+            board.designed().signal_layers(),
             [LayerId::Inner(2), LayerId::Inner(3)]
         );
         let net = "net-led.anode".to_string();
@@ -1319,13 +1332,13 @@ mod tests {
             let mut routes = Routes::default();
             routes
                 .boards
-                .entry(board.name.clone())
+                .entry(board.placed.designed.name.clone())
                 .or_default()
                 .nets
                 .insert(
                     net.clone(),
                     NetRoutes {
-                        pads: pad_hash(&board, &net).unwrap(),
+                        pads: pad_hash(&board.placed, &net).unwrap(),
                         tracks: vec![track(layer)],
                         ..NetRoutes::default()
                     },
@@ -1362,7 +1375,9 @@ mod tests {
         let mut routes = sample();
         let mut table = routes.boards.remove("Led").unwrap();
         table.nets.get_mut("mcu.usb.dp").unwrap().vias[0].drill = 0.7;
-        routes.boards.insert(board.name.clone(), table);
+        routes
+            .boards
+            .insert(board.placed.designed.name.clone(), table);
         let e = apply_routes(&mut board, &routes, "f")
             .unwrap_err()
             .to_string();

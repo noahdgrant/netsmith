@@ -138,9 +138,7 @@ fn the_width_for_an_impedance_gives_that_impedance() {
 // Issue #1007: a solder mask over a microstrip, and two tracks side by side.
 
 use netsmith_core::SolderMask;
-use netsmith_pcb::{
-    coated_coupled_microstrip, coated_microstrip, coupled_microstrip, coupled_stripline,
-};
+use netsmith_pcb::{coated_coupled_microstrip, coated_microstrip, coupled_microstrip, coupled_stripline};
 
 /// JLCPCB's calculator parameters for its multilayer boards: the mask above the dielectric is 1.2
 /// mil and its relative permittivity 3.8 ("Calculation Parameters Used" of its user guide).

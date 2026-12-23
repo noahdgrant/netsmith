@@ -5,18 +5,18 @@
 
 use netsmith_fab::{BomEntry, Options, package_file};
 use netsmith_fabricate::gerber_compare::{Only, check_board};
-use netsmith_pcb::{Pt, kicad_pcb};
+use netsmith_pcb::Pt;
 use netsmith_testkit::TempDir;
 
 /// The Gerbers of the hand-routed board, and the board.
-fn made() -> (TempDir, netsmith_pcb::Board, Vec<u8>) {
+fn made() -> (TempDir, netsmith_pcb::stage::Routed, Vec<u8>) {
     let board = crate::pcb_picture::board();
     let dir = TempDir::new("gerber-compare-check");
     let pcb = dir.join("Picture.kicad_pcb");
-    std::fs::write(&pcb, kicad_pcb(&board)).unwrap();
+    std::fs::write(&pcb, board.kicad_pcb()).unwrap();
     // GND is left open on purpose, so the check finds an unconnected pad: package it anyway.
     let entries: Vec<BomEntry> = board
-        .parts
+        .placed.designed.parts
         .iter()
         .filter(|p| p.refdes.starts_with(['R', 'D']))
         .map(|p| BomEntry {
@@ -58,7 +58,7 @@ fn the_gerbers_of_the_board_agree_with_it_on_every_layer() {
 fn a_pad_moved_after_the_gerbers_were_written_is_named_with_its_place() {
     let (_dir, mut board, zip) = made();
     let resistor = board
-        .parts
+        .placed.designed.parts
         .iter_mut()
         .find(|p| p.refdes.starts_with('R'))
         .unwrap();
@@ -76,7 +76,7 @@ fn a_pad_moved_after_the_gerbers_were_written_is_named_with_its_place() {
     assert!(top.places.iter().any(|p| p.only == Only::Files), "{text}");
     assert!(text.contains("--region"), "{text}");
     // The place is near the resistor (a box in mm from the outline's top left corner).
-    let near = was - board.outline.min;
+    let near = was - board.placed.designed.outline.min;
     for p in &top.places {
         let [x, y, w, h] = p.region;
         assert!(

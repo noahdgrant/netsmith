@@ -105,7 +105,7 @@ impl Ids {
 pub fn case_findings(board: &Placed, case: &netsmith_3d::CaseScene) -> Vec<PcbFinding> {
     use netsmith_3d::{CaseSubject, CaseWeight};
     let mut ids = Ids(Vec::new());
-    let height = board.outline.height();
+    let height = board.designed.outline.height();
     case.findings
         .iter()
         .map(|f| {
@@ -118,12 +118,12 @@ pub fn case_findings(board: &Placed, case: &netsmith_3d::CaseScene) -> Vec<PcbFi
             // The scene's frame is y up from the outline's bottom-left corner; the sheet's is
             // y down from its top-left.
             let at = Pt::new(
-                board.outline.min.x + f.at[0],
-                board.outline.min.y + height - f.at[1],
+                board.designed.outline.min.x + f.at[0],
+                board.designed.outline.min.y + height - f.at[1],
             );
             let area = refdes
                 .as_deref()
-                .and_then(|r| board.part(r))
+                .and_then(|r| board.designed().part(r))
                 .map(|p| p.courtyard())
                 .unwrap_or_else(|| Rect::new(at, at));
             let subject = refdes
@@ -169,16 +169,17 @@ pub fn case_findings(board: &Placed, case: &netsmith_3d::CaseScene) -> Vec<PcbFi
 /// measure), or the box round the two where no shapes of theirs meet.
 fn shared_area(board: &Placed, a: &str, b: &str) -> Option<Rect> {
     board.shared_courtyard(a, b).or_else(|| {
-        let (pa, pb) = (board.part(a)?, board.part(b)?);
+        let (pa, pb) = (board.designed().part(a)?, board.designed().part(b)?);
         Some(pa.courtyard().union(&pb.courtyard()))
     })
 }
 
 /// The problems with where the parts are, each with the box it is about.
 pub fn placement_findings(board: &Placed) -> Vec<PcbFinding> {
-    let courtyard = |refdes: &str| board.part(refdes).map(|p| p.courtyard());
+    let courtyard = |refdes: &str| board.designed().part(refdes).map(|p| p.courtyard());
     let cutout = |name: &str| {
         board
+            .designed()
             .cutout_shapes()
             .into_iter()
             .find(|(c, _)| c.name == name)
@@ -201,7 +202,7 @@ pub fn placement_findings(board: &Placed) -> Vec<PcbFinding> {
             let area = courtyard(&u.refdes)
                 .zip(keepout(&u.keepout))
                 .map(|(a, b)| a.union(&b))
-                .unwrap_or(board.outline);
+                .unwrap_or(board.designed.outline);
             let id = ids.id(format!("placement:height_unchecked:{}", u.refdes));
             let mut finding = make(
                 id,
@@ -280,7 +281,10 @@ pub fn placement_findings(board: &Placed) -> Vec<PcbFinding> {
                 PlacementProblem::NoPosition { .. } => (
                     "no_position",
                     vec![],
-                    Some(Rect::new(board.outline.min, board.outline.min)),
+                    Some(Rect::new(
+                        board.designed.outline.min,
+                        board.designed.outline.min,
+                    )),
                 ),
                 PlacementProblem::HoleTooNear { refdes, other, .. } => (
                     "hole_too_near",
@@ -290,7 +294,7 @@ pub fn placement_findings(board: &Placed) -> Vec<PcbFinding> {
                         .map(|(a, b)| a.union(&b)),
                 ),
             };
-            let area = area.unwrap_or(board.outline);
+            let area = area.unwrap_or(board.designed.outline);
             let parts: Vec<String> = subjects.iter().map(ToString::to_string).collect();
             let id = ids.id(format!("placement:{rule}:{}", parts.join("+")));
             // The lines of the physical file that the problem quotes: where the pins' protrusion
@@ -330,7 +334,7 @@ pub fn placement_findings(board: &Placed) -> Vec<PcbFinding> {
 /// to. A guideline that the layout file (`waivers`, the board's table of it) waives is not
 /// listed.
 pub fn layout_findings(
-    board: &Placed,
+    board: &netsmith_pcb::stage::Routed,
     waivers: Option<&netsmith_pcb::BoardLayout>,
 ) -> Vec<PcbFinding> {
     let mut ids = Ids(Vec::new());
@@ -341,9 +345,9 @@ pub fn layout_findings(
             let area = f
                 .refdes
                 .iter()
-                .filter_map(|r| board.part(r).map(|p| p.courtyard()))
+                .filter_map(|r| board.designed().part(r).map(|p| p.courtyard()))
                 .reduce(|a, b| a.union(&b))
-                .unwrap_or(board.outline);
+                .unwrap_or(board.placed.designed.outline);
             make(
                 ids.id(format!("placement:layout:{}.{}", f.part, f.name)),
                 FindingSource::Placement,
@@ -401,12 +405,17 @@ pub fn routes_findings(board: &Placed, file: &str, notes: &[RoutesNote]) -> Vec<
                 RoutesNote::NotANet { net, .. } => (net, "routes_no_net"),
             };
             let pads: Vec<(String, Pt)> = board
+                .designed
                 .nets
                 .iter()
                 .filter(|n| &n.name == net)
                 .flat_map(|n| &n.pads)
                 .filter_map(|pad| {
-                    let part = board.parts.iter().find(|p| p.refdes == pad.refdes)?;
+                    let part = board
+                        .designed
+                        .parts
+                        .iter()
+                        .find(|p| p.refdes == pad.refdes)?;
                     let at = part
                         .footprint
                         .pads_numbered(&pad.number)
@@ -415,7 +424,8 @@ pub fn routes_findings(board: &Placed, file: &str, notes: &[RoutesNote]) -> Vec<
                     Some((part.refdes.clone(), at))
                 })
                 .collect();
-            let area = Rect::around(pads.iter().map(|(_, at)| *at)).unwrap_or(board.outline);
+            let area =
+                Rect::around(pads.iter().map(|(_, at)| *at)).unwrap_or(board.designed.outline);
             let mut parts: Vec<String> = pads.into_iter().map(|(r, _)| r).collect();
             parts.dedup();
             make(
@@ -453,7 +463,7 @@ pub fn drc_findings(board: &Routed) -> Vec<PcbFinding> {
                 Severity::Error,
                 "drc_failed",
                 format!("netsmith's design rules check could not draw the board: {e}"),
-                board.outline,
+                board.placed.designed.outline,
                 Vec::new(),
             )];
         }
@@ -584,7 +594,7 @@ pub fn refusal_findings(
             "the board is shown with the layout file's places, which the placer refuses (as `fab` does): {}",
             why.trim_end()
         ),
-        board.outline,
+        board.designed.outline,
         Vec::new(),
     );
     refused.at = stated_at(why);
@@ -593,9 +603,9 @@ pub fn refusal_findings(
         let parts = conflict_parts(c);
         let area = parts
             .iter()
-            .filter_map(|r| board.part(r).map(|p| p.courtyard()))
+            .filter_map(|r| board.designed().part(r).map(|p| p.courtyard()))
             .reduce(|a, b| a.union(&b))
-            .unwrap_or(board.outline);
+            .unwrap_or(board.designed.outline);
         let mut finding = make(
             ids.id(format!("constraint:refusal:conflict:{n}")),
             FindingSource::Placement,
@@ -627,7 +637,7 @@ pub fn constraint_findings(board: &Routed, constraints: &Constraints) -> Vec<Pcb
                 format!(
                     "netsmith could not draw the board to measure the requirements on where parts go: {e}"
                 ),
-                board.outline,
+                board.placed.designed.outline,
                 Vec::new(),
             )];
         }
@@ -757,7 +767,7 @@ pub fn run_kicad(board: &Routed, routed: bool, say: &Say) -> KicadResult {
         std::process::id(),
         RUNS.fetch_add(1, Ordering::Relaxed)
     ));
-    let pcb = dir.join(format!("{}.kicad_pcb", board.name));
+    let pcb = dir.join(format!("{}.kicad_pcb", board.placed.designed.name));
     let written = std::fs::create_dir_all(&dir)
         .and_then(|()| std::fs::write(&pcb, board.kicad_pcb()))
         .and_then(|()| {
@@ -778,7 +788,7 @@ pub fn run_kicad(board: &Routed, routed: bool, say: &Say) -> KicadResult {
     }
     say(&format!(
         "{}: running KiCad's design rules check",
-        board.name
+        board.placed.designed.name
     ));
     let ran = cli.drc_json(&pcb);
     let _ = std::fs::remove_dir_all(&dir);
@@ -832,7 +842,7 @@ mod tests {
     {
         use netsmith_geom::{Constraint, ConstraintMeasure as Measure};
         let board = Routed::unrouted(placed("led"));
-        let part = board.parts[0].refdes.clone();
+        let part = board.placed.designed.parts[0].refdes.clone();
         let constraints = |severity| Constraints {
             list: vec![Constraint {
                 id: "supply.place.left".into(),
@@ -893,8 +903,8 @@ mod tests {
         };
         let board = Routed::unrouted(placed("led"));
         let end = |i: usize| RelationEnd {
-            part: board.parts[i].refdes.clone(),
-            path: board.parts[i].path.clone(),
+            part: board.placed.designed.parts[i].refdes.clone(),
+            path: board.placed.designed.parts[i].path.clone(),
             measure: Measure::X,
         };
         let constraints = Constraints {
@@ -926,7 +936,10 @@ mod tests {
         );
         assert_eq!(
             f.parts,
-            [board.parts[1].refdes.clone(), board.parts[0].refdes.clone()]
+            [
+                board.placed.designed.parts[1].refdes.clone(),
+                board.placed.designed.parts[0].refdes.clone()
+            ]
         );
         assert!(
             f.message
@@ -975,11 +988,18 @@ mod tests {
     fn a_clean_placement_has_no_finding_and_an_overlap_is_found_where_the_courtyards_meet() {
         let mut board = placed("led");
         assert_eq!(placement_findings(&board), []);
-        let (a, b) = (board.parts[0].refdes.clone(), board.parts[1].refdes.clone());
-        let named =
-            |i: usize| netsmith_pcb::board_member(&board.parts[i].path, &board.parts[i].refdes);
+        let (a, b) = (
+            board.designed.parts[0].refdes.clone(),
+            board.designed.parts[1].refdes.clone(),
+        );
+        let named = |i: usize| {
+            netsmith_pcb::board_member(
+                &board.designed.parts[i].path,
+                &board.designed.parts[i].refdes,
+            )
+        };
         let (name_a, name_b) = (named(0), named(1));
-        board.parts[1].at = board.parts[0].at;
+        board.designed.parts[1].at = board.designed.parts[0].at;
         let found = placement_findings(&board);
         let overlap = found
             .iter()
@@ -995,7 +1015,7 @@ mod tests {
             overlap.message
         );
         for refdes in [&a, &b] {
-            let c = board.part(refdes).unwrap().courtyard();
+            let c = board.designed().part(refdes).unwrap().courtyard();
             assert!(c.min.x <= overlap.x && overlap.x <= c.max.x);
             assert!(c.min.y <= overlap.y && overlap.y <= c.max.y);
         }
@@ -1004,15 +1024,15 @@ mod tests {
     #[test]
     fn a_part_off_the_board_is_found_at_the_part_and_each_finding_has_its_own_id() {
         let mut board = placed("led");
-        board.parts[0].at.x += 500.0;
-        board.parts[1].at.x += 500.0;
+        board.designed.parts[0].at.x += 500.0;
+        board.designed.parts[1].at.x += 500.0;
         let found = placement_findings(&board);
         let outside: Vec<_> = found
             .iter()
             .filter(|f| f.rule == "outside_outline")
             .collect();
         assert_eq!(outside.len(), 2);
-        assert_eq!(outside[0].parts, [board.parts[0].refdes.clone()]);
+        assert_eq!(outside[0].parts, [board.designed.parts[0].refdes.clone()]);
         assert!(outside[0].x > 400.0, "{}", outside[0].x);
         let mut ids: Vec<_> = found.iter().map(|f| f.id.clone()).collect();
         ids.sort();
@@ -1091,7 +1111,10 @@ mod tests {
     #[test]
     fn kicads_report_becomes_findings_with_places_and_the_parts_they_name() {
         let board = placed("led");
-        let (a, b) = (board.parts[0].refdes.clone(), board.parts[1].refdes.clone());
+        let (a, b) = (
+            board.designed.parts[0].refdes.clone(),
+            board.designed.parts[1].refdes.clone(),
+        );
         let json = report(&a, &b);
         let found = parse_kicad(&json, board.designed(), false).unwrap();
         // The ignored one is not a finding, and nothing is unconnected on a board not routed.
@@ -1129,10 +1152,10 @@ mod tests {
     #[test]
     fn our_design_rules_check_of_a_routed_board_has_places_parts_and_numbers() {
         use netsmith_pcb::{LayerId, Track};
-        use netsmith_router::{RouteOptions, route_seed};
+        use netsmith_router::{RouteOptions, route_with};
         let mut board = Routed::seed(placed("led"));
         assert!(
-            route_seed(&mut board, RouteOptions::default())
+            route_with(&mut board, RouteOptions::default())
                 .left
                 .is_empty()
         );
@@ -1146,10 +1169,12 @@ mod tests {
             "{clean:?}"
         );
         // A track of another net laid 0.05 mm from a pad: a clearance finding at the pad.
-        let part = board.parts[0].clone();
+        let part = board.placed.designed.parts[0].clone();
         let pad = &part.footprint.pads[0];
         let at = part.pad_bounds(pad);
         let net = board
+            .placed
+            .designed
             .nets
             .iter()
             .find(|n| n.pads.iter().all(|p| p.refdes != part.refdes))

@@ -191,7 +191,7 @@ impl<'a> Router<'a> {
                 match better {
                     Some(trial) => {
                         let after = self.total(&w, &trial, &order).0;
-                        let name = |n: usize| self.board.nets[n].name.clone();
+                        let name = |n: usize| self.board.placed.designed.nets[n].name.clone();
                         // The trial is a clone of the state, its counts with it.
                         *state = trial;
                         state.rerouted.push(Rerouted {

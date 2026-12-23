@@ -164,7 +164,7 @@ pub struct Placed {
     pub soft_margin_source: String,
     /// The other parts it keeps a distance from, courtyard to courtyard, as the `keep`
     /// statements of the physical file ask (issue 1277): a requirement the placer keeps as hard
-    /// as an overlap, and [`Board::kept_apart_broken`] says where it is not met.
+    /// as an overlap, and [`Placed::kept_apart_broken`](crate::stage::Placed::kept_apart_broken) says where it is not met.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub apart: Vec<crate::PartApart>,
     /// How far its pins protrude out of the opposite face
@@ -739,8 +739,8 @@ mod tests {
         // An arc of a circle of radius 2 from -20 to 20 degrees, through -10: its three points
         // reach x = 1.88 at the most, and the curve 2.0, at 0 degrees.
         let mut board = crate::board::tests::led_board();
-        let rules = board.rules.clone();
-        let part = &mut board.parts[0];
+        let rules = board.placed.designed.rules.clone();
+        let part = &mut board.placed.designed.parts[0];
         part.at = Pt::default();
         part.rotation = 0.0;
         part.side = Side::Front;

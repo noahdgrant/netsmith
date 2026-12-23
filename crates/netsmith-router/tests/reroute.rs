@@ -4,7 +4,7 @@
 //! `measured` test prints the totals.
 
 use netsmith_core::{Design, Net, NetRoute, Part, PinRef};
-use netsmith_pcb::{Board, Pt, Rect};
+use netsmith_pcb::{Pt, Rect};
 use netsmith_router::{Reroute, RouteOptions, Routing, Weights, route_with};
 
 use crate::common;
@@ -14,7 +14,7 @@ use crate::common;
 /// R3 and R4, about 10 mm from (15, 5) to (15, 15), across `A`'s straight way 2 mm from its
 /// left end. The router lays the shorter `B` first, straight, and `A` must go round its end;
 /// laid after `A`, `B` goes round `A`'s near end at little cost.
-fn crossing() -> Board {
+fn crossing() -> netsmith_pcb::stage::Routed {
     let part = |refdes: &str| Part {
         provides: Vec::new(),
         declared_kind: netsmith_testkit::std_kind("Resistor")
@@ -62,13 +62,13 @@ fn crossing() -> Board {
         &common::fixtures(),
     )
     .unwrap();
-    for (placed, (_, x, y, rotation)) in board.parts.iter_mut().zip(places) {
+    for (placed, (_, x, y, rotation)) in board.designed.parts.iter_mut().zip(places) {
         placed.at = Pt::new(x, y);
         placed.rotation = rotation;
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
-    board.outline = Rect::new(Pt::new(5.0, 0.0), Pt::new(34.0, 20.0));
-    board.intent_mut().net_routes = ["A", "B"]
+    board.designed.outline = Rect::new(Pt::new(5.0, 0.0), Pt::new(34.0, 20.0));
+    board.designed.intent_mut().net_routes = ["A", "B"]
         .into_iter()
         .map(|n| NetRoute {
             net: n.into(),
@@ -77,11 +77,11 @@ fn crossing() -> Board {
             source: "t.physical.nsm:1".into(),
         })
         .collect();
-    board.into_board()
+    netsmith_pcb::stage::Routed::unrouted(board)
 }
 
 /// The length of the tracks of `net`.
-fn length(board: &Board, net: &str) -> f64 {
+fn length(board: &netsmith_pcb::stage::Routed, net: &str) -> f64 {
     board
         .tracks
         .iter()
@@ -91,7 +91,7 @@ fn length(board: &Board, net: &str) -> f64 {
 }
 
 /// `board` routed with the router's own weights stated and `reroute`.
-fn routed(mut board: Board, reroute: Reroute) -> (Routing, Board) {
+fn routed(mut board: netsmith_pcb::stage::Routed, reroute: Reroute) -> (Routing, netsmith_pcb::stage::Routed) {
     let routing = route_with(
         &mut board,
         RouteOptions {
@@ -113,7 +113,7 @@ fn a_net_that_went_round_its_neighbour_is_laid_again_first() {
     assert!(none.rerouted.is_empty());
     assert_eq!(none.reroute_tried, 0);
     let (routing, board) = routed(crossing(), Reroute::DEFAULT);
-    let total = |b: &Board| length(b, "A") + length(b, "B");
+    let total = |b: &netsmith_pcb::stage::Routed| length(b, "A") + length(b, "B");
     println!(
         "without: A {:.1} B {:.1}; with: A {:.1} B {:.1}; {:?}",
         length(&plain, "A"),
@@ -164,7 +164,7 @@ fn measured() {
         "{:<14} {:>10} {:>10} {:>6} {:>5}",
         "board", "without", "with", "tried", "kept"
     );
-    let mut boards: Vec<(String, Board)> = vec![("crossing".into(), crossing())];
+    let mut boards: Vec<(String, netsmith_pcb::stage::Routed)> = vec![("crossing".into(), crossing())];
     boards.extend((1..=3).map(|seed| {
         (
             format!("generated {seed}"),
@@ -172,7 +172,7 @@ fn measured() {
         )
     }));
     for (name, board) in boards {
-        let all = |b: &Board| b.tracks.iter().map(|t| t.from.distance(t.to)).sum::<f64>();
+        let all = |b: &netsmith_pcb::stage::Routed| b.tracks.iter().map(|t| t.from.distance(t.to)).sum::<f64>();
         let (_, plain) = routed(board.clone(), Reroute::NONE);
         let (routing, with) = routed(board, Reroute::DEFAULT);
         println!(

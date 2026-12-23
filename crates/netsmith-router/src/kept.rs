@@ -3,7 +3,7 @@
 //! and in `board fab --reuse-routes`.
 //!
 //! A [`Kept`] is one routed board's router copper (the tracks and vias after the routes file's,
-//! [`netsmith_pcb::Board::fixed`]), net by net with each net's [`pad_hash`], the place, turn and
+//! [`netsmith_pcb::stage::Routed::fixed`]), net by net with each net's [`pad_hash`], the place, turn and
 //! face of every part it was routed round, and three keys: the router's version
 //! ([`router_version`]), a hash of the copper the routes file put on the board ([`routes_hash`])
 //! and a hash of the board's design rules ([`rules_hash`]). netsmith-fabricate writes it to
@@ -18,7 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use netsmith_pcb::{Board, Side, Track, Via, pad_hash};
+use netsmith_pcb::{Side, Track, Via, pad_hash};
 use serde::{Deserialize, Serialize};
 
 /// The version of the kept file's format.
@@ -110,7 +110,7 @@ fn hash(text: &str) -> String {
 /// A hash of the copper the routes file put on `board`: its fixed tracks and vias, the nets it
 /// locks and its zones. The router's copper was drawn round it, so other copper there drops the
 /// keep.
-pub fn routes_hash(board: &Board) -> String {
+pub fn routes_hash(board: &netsmith_pcb::stage::Routed) -> String {
     let tracks = &board.tracks[..board.fixed.tracks.min(board.tracks.len())];
     let vias = &board.vias[..board.fixed.vias.min(board.vias.len())];
     hash(&format!(
@@ -122,36 +122,40 @@ pub fn routes_hash(board: &Board) -> String {
 /// A hash of what the router is held to on `board` apart from its parts and nets: the name, the
 /// outline and its cutouts, pours, planes and keepouts, the rules, the process and the nets'
 /// own widths, clearances and currents.
-pub fn rules_hash(board: &Board) -> String {
+pub fn rules_hash(board: &netsmith_pcb::stage::Routed) -> String {
     // The branches only where a board has some, so the hash of every other board is as it was.
-    let branches = if board.intent().branch_currents.is_empty() {
+    let branches = if board.designed().intent().branch_currents.is_empty() {
         String::new()
     } else {
-        format!("\n{:?}", board.intent().branch_currents)
+        format!("\n{:?}", board.designed().intent().branch_currents)
     };
     hash(&format!(
         "{}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}{branches}",
-        board.name,
-        board.outline,
-        board.corner_radius,
-        board.polygon,
-        board.cutouts,
-        board.pours,
-        board.planes,
-        board.keepouts,
-        board.rules,
-        board.process,
-        board.intent().net_widths,
-        board.intent().net_clearances,
-        board.intent().impedance_targets,
-        board.intent().net_currents,
+        board.placed.designed.name,
+        board.placed.designed.outline,
+        board.placed.designed.corner_radius,
+        board.placed.designed.polygon,
+        board.placed.designed.cutouts,
+        board.placed.designed.pours,
+        board.placed.designed.planes,
+        board.placed.designed.keepouts,
+        board.placed.designed.rules,
+        board.placed.designed.process,
+        board.designed().intent().net_widths,
+        board.designed().intent().net_clearances,
+        board.designed().intent().impedance_targets,
+        board.designed().intent().net_currents,
     ))
 }
 
 impl Kept {
     /// The router's copper of `routed`, routed from `start` (the board as placed, with the routes
     /// file's copper and no other: its fixed copper is what of `routed` is not the router's).
-    pub fn of(start: &Board, routed: &Board, source: &str) -> Kept {
+    pub fn of(
+        start: &netsmith_pcb::stage::Routed,
+        routed: &netsmith_pcb::stage::Routed,
+        source: &str,
+    ) -> Kept {
         let from_tracks = start.fixed.tracks.min(routed.tracks.len());
         let from_vias = start.fixed.vias.min(routed.vias.len());
         let mut nets: BTreeMap<String, KeptNet> = BTreeMap::new();
@@ -164,7 +168,7 @@ impl Kept {
         for v in &routed.vias[from_vias..] {
             nets.entry(v.net.clone()).or_default().vias.push(v.clone());
         }
-        nets.retain(|net, record| match pad_hash(routed, net) {
+        nets.retain(|net, record| match pad_hash(routed.placed(), net) {
             Some(pads) => {
                 record.pads = pads;
                 true
@@ -174,11 +178,13 @@ impl Kept {
         Kept {
             format: FORMAT,
             router: router_version(),
-            board: start.name.clone(),
+            board: start.placed.designed.name.clone(),
             source: source.to_string(),
             routes: routes_hash(start),
             rules: rules_hash(start),
             parts: routed
+                .placed
+                .designed
                 .parts
                 .iter()
                 .map(|p| {
@@ -210,13 +216,17 @@ impl Kept {
     /// ([`crate::carry::carry_copper`]), and the nets whose pads are not where the record says,
     /// to rip up with the rest. A part this does not have is left out of the board, so that it
     /// counts as moved.
-    pub fn before(&self, placed: &Board, source: &str) -> Result<(Board, BTreeSet<String>), Stale> {
+    pub fn before(
+        &self,
+        placed: &netsmith_pcb::stage::Routed,
+        source: &str,
+    ) -> Result<(netsmith_pcb::stage::Routed, BTreeSet<String>), Stale> {
         if self.format != FORMAT || self.router != router_version() {
             return Err(Stale::Router {
                 was: self.router.clone(),
             });
         }
-        if self.board != placed.name {
+        if self.board != placed.placed.designed.name {
             return Err(Stale::Board {
                 was: self.board.clone(),
             });
@@ -235,18 +245,22 @@ impl Kept {
         let mut before = placed.clone();
         before.tracks.truncate(placed.fixed.tracks);
         before.vias.truncate(placed.fixed.vias);
-        before.parts.retain_mut(|p| match self.parts.get(&p.path) {
-            Some(place) => {
-                p.at = netsmith_pcb::Pt::new(place.at[0], place.at[1]);
-                p.rotation = place.turn;
-                p.side = place.side;
-                true
-            }
-            None => false,
-        });
+        before
+            .placed
+            .designed
+            .parts
+            .retain_mut(|p| match self.parts.get(&p.path) {
+                Some(place) => {
+                    p.at = netsmith_pcb::Pt::new(place.at[0], place.at[1]);
+                    p.rotation = place.turn;
+                    p.side = place.side;
+                    true
+                }
+                None => false,
+            });
         let mut stale = BTreeSet::new();
         for (net, record) in &self.nets {
-            if pad_hash(&before, net).as_deref() != Some(record.pads.as_str()) {
+            if pad_hash(&before.placed, net).as_deref() != Some(record.pads.as_str()) {
                 stale.insert(net.clone());
             }
             before.tracks.extend(record.tracks.iter().cloned());

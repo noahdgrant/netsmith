@@ -19,10 +19,9 @@ use std::fmt::Write as _;
 
 use netsmith_kicad::fmt_num;
 
-use crate::board::{Board, LayerId, Placed};
+use crate::board::{LayerId, Placed};
 use crate::footprint::{Graphic, Layer, Pad, PadShape, Shape};
 use crate::geometry::Pt;
-use crate::ratsnest::Ratsnest;
 
 /// Pixels per millimetre in the size the file asks for.
 const SCALE: f64 = 30.0;
@@ -75,7 +74,7 @@ fn escape(text: &str) -> String {
 }
 
 /// Where a net is in the board's list, which is what picks its colour.
-fn net_index(board: &Board, name: &str) -> usize {
+fn net_index(board: &crate::stage::Designed, name: &str) -> usize {
     board
         .nets
         .iter()
@@ -338,42 +337,44 @@ fn layer_class(layer: Layer) -> &'static str {
 
 /// The board as the text of an SVG file, ratsnest included, with a title above it and a key of
 /// the nets underneath.
-pub fn render(board: &Board) -> String {
+pub fn render(board: &crate::stage::Routed) -> String {
     draw(board, true)
 }
 
 /// The board alone, for a page that has its own list of nets: no title and no key. Every pad,
 /// track, via and ratsnest line carries `data-net` with its net's name, and every part
 /// `data-ref`, so the page can pick them out.
-pub fn render_view(board: &Board) -> String {
+pub fn render_view(board: &crate::stage::Routed) -> String {
     draw(board, false)
 }
 
-fn draw(board: &Board, with_key: bool) -> String {
-    let ratsnest = Ratsnest::of(board);
+fn draw(board: &crate::stage::Routed, with_key: bool) -> String {
+    let ratsnest = board.ratsnest();
     let colours = |refdes: &str, number: &str| -> (String, Option<String>) {
-        let net = board.nets.iter().position(|net| {
+        let net = board.placed.designed.nets.iter().position(|net| {
             net.pads
                 .iter()
                 .any(|p| p.refdes == refdes && p.number == number)
         });
         (
             net.map_or(UNCONNECTED, net_colour).to_string(),
-            net.map(|i| board.nets[i].name.clone()),
+            net.map(|i| board.placed.designed.nets[i].name.clone()),
         )
     };
 
     let title = format!(
         "{}  {} x {} mm  {} parts  ratsnest {} lines {:.2} mm",
-        board.name,
-        n(board.outline.width()),
-        n(board.outline.height()),
-        board.parts.len(),
+        board.placed.designed.name,
+        n(board.placed.designed.outline.width()),
+        n(board.placed.designed.outline.height()),
+        board.placed.designed.parts.len(),
         ratsnest.len(),
         ratsnest.total_length()
     );
     let text_width = |chars: usize| chars as f64 * KEY_TEXT * CHARACTER;
     let key_width = board
+        .placed
+        .designed
         .nets
         .iter()
         .map(|net| {
@@ -385,7 +386,7 @@ fn draw(board: &Board, with_key: bool) -> String {
             text_width(net.name.chars().count() + 2 + pads) + 2.0
         })
         .fold(text_width(title.chars().count()), f64::max);
-    let o = board.outline;
+    let o = board.placed.designed.outline;
     let key_top = o.max.y + MARGIN;
     let left = o.min.x - MARGIN;
     let title_height = if with_key { TITLE_HEIGHT } else { 0.0 };
@@ -396,7 +397,7 @@ fn draw(board: &Board, with_key: bool) -> String {
         o.width() + 2.0 * MARGIN
     };
     let key_lines = if with_key {
-        board.nets.len() + board.planes.len()
+        board.placed.designed.nets.len() + board.placed.designed.planes.len()
     } else {
         0
     };
@@ -442,7 +443,7 @@ fn draw(board: &Board, with_key: bool) -> String {
             String::new()
         }
     };
-    match &board.polygon {
+    match &board.placed.designed.polygon {
         // A polygon outline (issue #57) is drawn as the run of short pieces that follows it.
         Some(polygon) => {
             let mut d = String::new();
@@ -469,11 +470,11 @@ fn draw(board: &Board, with_key: bool) -> String {
                 n(o.min.y),
                 n(o.width()),
                 n(o.height()),
-                corners(board.corner_radius)
+                corners(board.placed.designed.corner_radius)
             );
         }
     }
-    for k in board.keepout_areas() {
+    for k in board.placed().keepout_areas() {
         let what: Vec<&str> = [
             ("tracks", k.tracks),
             ("vias", k.vias),
@@ -538,7 +539,7 @@ fn draw(board: &Board, with_key: bool) -> String {
             );
         }
     }
-    for (cutout, shape) in board.cutout_shapes() {
+    for (cutout, shape) in board.designed().cutout_shapes() {
         let _ = writeln!(
             out,
             r#"<rect data-cutout="{}" x="{}" y="{}" width="{}" height="{}"{} fill="{BACKGROUND}" stroke="{OUTLINE}" stroke-width="0.1"><title>{}</title></rect>"#,
@@ -553,9 +554,9 @@ fn draw(board: &Board, with_key: bool) -> String {
     }
     let _ = writeln!(out, "</g>");
     let _ = writeln!(out, r#"<g class="l-planes">"#);
-    for (i, plane) in board.planes.iter().enumerate() {
+    for (i, plane) in board.placed.designed.planes.iter().enumerate() {
         // Each plane's border sits a little further in than the one above it.
-        let inset = board.rules.copper_to_edge + PLANE_STEP * (i as f64 + 1.0);
+        let inset = board.placed.designed.rules.copper_to_edge + PLANE_STEP * (i as f64 + 1.0);
         let r = o.expanded(-inset);
         let _ = writeln!(
             out,
@@ -568,11 +569,11 @@ fn draw(board: &Board, with_key: bool) -> String {
             // is no SVG).
             n(r.width().max(0.0)),
             n(r.height().max(0.0)),
-            net_colour(net_index(board, &plane.net))
+            net_colour(net_index(board.designed(), &plane.net))
         );
     }
     let _ = writeln!(out, "</g>");
-    for placed in &board.parts {
+    for placed in &board.placed.designed.parts {
         part(&mut out, placed, &colours);
     }
     // The back, the inner signal layers from the bottom up (only those with tracks, so a board
@@ -678,12 +679,12 @@ fn draw(board: &Board, with_key: bool) -> String {
     }
     let _ = writeln!(out, "</g>");
     let _ = writeln!(out, r#"<g class="l-refs">"#);
-    for placed in &board.parts {
+    for placed in &board.placed.designed.parts {
         // The silkscreen's text: the designator, or what the design prints in its place.
         let Some(text) = placed.silk_text() else {
             continue;
         };
-        let at = placed.to_board(placed.reference_at(&board.rules));
+        let at = placed.to_board(placed.reference_at(&board.placed.designed.rules));
         let _ = writeln!(
             out,
             r#"<text x="{}" y="{}" font-size="1" fill="{SILK}" text-anchor="middle" dominant-baseline="central" font-family="monospace"{}>{}</text>"#,
@@ -696,7 +697,7 @@ fn draw(board: &Board, with_key: bool) -> String {
     let _ = writeln!(out, "</g>");
     if with_key {
         let _ = writeln!(out, r#"<g class="l-key">"#);
-        for (i, net) in board.nets.iter().enumerate() {
+        for (i, net) in board.placed.designed.nets.iter().enumerate() {
             let y = key_top + KEY_LINE * i as f64;
             let pads: Vec<String> = net.pads.iter().map(ToString::to_string).collect();
             let _ = writeln!(
@@ -715,14 +716,14 @@ fn draw(board: &Board, with_key: bool) -> String {
                 escape(&format!("{}: {}", net.name, pads.join(" ")))
             );
         }
-        for (i, plane) in board.planes.iter().enumerate() {
-            let y = key_top + KEY_LINE * (board.nets.len() + i) as f64;
+        for (i, plane) in board.placed.designed.planes.iter().enumerate() {
+            let y = key_top + KEY_LINE * (board.placed.designed.nets.len() + i) as f64;
             let _ = writeln!(
                 out,
                 r#"<rect x="{}" y="{}" width="1.2" height="1.2" fill="none" stroke="{}" stroke-width="0.15" stroke-dasharray="0.4 0.25"/>"#,
                 n(o.min.x),
                 n(y - 0.6),
-                net_colour(net_index(board, &plane.net))
+                net_colour(net_index(board.designed(), &plane.net))
             );
             let _ = writeln!(
                 out,
@@ -758,7 +759,7 @@ mod tests {
 
     use super::*;
 
-    fn led() -> Board {
+    fn led() -> crate::stage::Routed {
         crate::board::tests::led_board()
     }
 
@@ -786,7 +787,7 @@ mod tests {
     fn a_surface_pad_with_an_offset_is_drawn_at_its_copper() {
         // Issue 1322: the file's place for the pad is (2, 1); its copper is 0.5 mm right of it.
         let mut board = led();
-        board.parts[0].footprint = crate::footprint::Footprint::parse(
+        board.placed.designed.parts[0].footprint = crate::footprint::Footprint::parse(
             "L:X",
             r#"(footprint "X"
                 (pad "1" smd rect (at 2 1) (size 1 1) (drill (offset 0.5 0)) (layers "F.Cu")))"#,
@@ -817,6 +818,8 @@ mod tests {
     fn a_part_on_the_back_is_drawn_mirrored_and_one_on_the_front_is_not() {
         let mut board = led();
         board
+            .placed
+            .designed
             .parts
             .iter_mut()
             .find(|p| p.refdes == "R1")
@@ -892,8 +895,8 @@ mod tests {
             nums[3]
         };
         assert!(height(&view) < height(&render(&board)));
-        assert!((height(&view) - (board.outline.height() + 6.0)).abs() < 1e-9);
-        for net in &board.nets {
+        assert!((height(&view) - (board.placed.designed.outline.height() + 6.0)).abs() < 1e-9);
+        for net in &board.placed.designed.nets {
             let want = format!("data-net=\"{}\"", net.name);
             assert_eq!(view.matches("<g transform=\"translate").count(), 6);
             assert!(view.contains(&want), "{want}");
@@ -917,7 +920,7 @@ mod tests {
     fn a_page_can_pick_parts_pads_and_ratsnest_lines_out() {
         let board = led();
         let view = render_view(&board);
-        for part in &board.parts {
+        for part in &board.placed.designed.parts {
             assert!(
                 view.contains(&format!(
                     r#"data-ref="{}" data-path="{}""#,
@@ -938,27 +941,31 @@ mod tests {
             line[at..].split('"').next().unwrap().to_string()
         };
         let (from, to) = (attr("data-from=\""), attr("data-to=\""));
-        assert!(board.part(&from).is_some() && board.part(&to).is_some());
+        assert!(board.designed().part(&from).is_some() && board.designed().part(&to).is_some());
         assert_ne!(from, to);
     }
 
     #[test]
     fn a_height_limit_is_drawn_in_amber_with_its_number_and_is_no_rule_area() {
         let mut board = led();
-        board.keepouts.push(crate::board::BoardKeepout {
-            name: "lid_ribs".into(),
-            part: None,
-            at: Some(Pt::new(1.0, 1.0)),
-            size: (4.0, 2.0),
-            layers: vec![LayerId::Top],
-            tracks: false,
-            vias: false,
-            copper: false,
-            parts: false,
-            max_height: Some(3.0),
-            on_carrier_face: false,
-            polygon: None,
-        });
+        board
+            .placed
+            .designed
+            .keepouts
+            .push(crate::board::BoardKeepout {
+                name: "lid_ribs".into(),
+                part: None,
+                at: Some(Pt::new(1.0, 1.0)),
+                size: (4.0, 2.0),
+                layers: vec![LayerId::Top],
+                tracks: false,
+                vias: false,
+                copper: false,
+                parts: false,
+                max_height: Some(3.0),
+                on_carrier_face: false,
+                polygon: None,
+            });
         let view = render_view(&board);
         assert!(
             view.contains(r#"<rect data-keepout="lid_ribs" "#)
@@ -970,40 +977,48 @@ mod tests {
             "{view}"
         );
         // KiCad has no height to enforce: a zone that forbids nothing is not a rule area.
-        assert!(!crate::export::kicad_pcb(&board).contains("lid_ribs"));
+        assert!(!board.kicad_pcb().contains("lid_ribs"));
         // One that forbids something as well is both.
-        board.keepouts[0].tracks = true;
+        board.placed.designed.keepouts[0].tracks = true;
         let view = render_view(&board);
         assert!(
             view.contains("lid_ribs: no tracks on top; parts at most 3 mm tall on top"),
             "{view}"
         );
-        assert!(crate::export::kicad_pcb(&board).contains("lid_ribs"));
+        assert!(board.kicad_pcb().contains("lid_ribs"));
     }
 
     #[test]
     fn a_keepout_and_a_cutout_name_themselves() {
         let mut board = led();
-        board.keepouts.push(crate::board::BoardKeepout {
-            name: "antenna".into(),
-            part: None,
-            at: Some(Pt::new(1.0, 1.0)),
-            size: (4.0, 2.0),
-            layers: vec![LayerId::Top],
-            tracks: true,
-            vias: false,
-            copper: false,
-            parts: false,
-            max_height: None,
-            on_carrier_face: false,
-            polygon: None,
-        });
-        board.cutouts.push(crate::board::BoardCutout {
-            name: "slot".into(),
-            at: Some(Pt::new(2.0, 2.0)),
-            size: (1.0, 3.0),
-            radius: 0.0,
-        });
+        board
+            .placed
+            .designed
+            .keepouts
+            .push(crate::board::BoardKeepout {
+                name: "antenna".into(),
+                part: None,
+                at: Some(Pt::new(1.0, 1.0)),
+                size: (4.0, 2.0),
+                layers: vec![LayerId::Top],
+                tracks: true,
+                vias: false,
+                copper: false,
+                parts: false,
+                max_height: None,
+                on_carrier_face: false,
+                polygon: None,
+            });
+        board
+            .placed
+            .designed
+            .cutouts
+            .push(crate::board::BoardCutout {
+                name: "slot".into(),
+                at: Some(Pt::new(2.0, 2.0)),
+                size: (1.0, 3.0),
+                radius: 0.0,
+            });
         let view = render_view(&board);
         assert!(view.contains(r#"<rect data-keepout="antenna" "#), "{view}");
         assert!(view.contains(r#"<rect data-cutout="slot" "#), "{view}");
@@ -1012,7 +1027,7 @@ mod tests {
     #[test]
     fn a_track_and_a_via_name_their_net() {
         let mut board = led();
-        let net = board.nets[0].name.clone();
+        let net = board.placed.designed.nets[0].name.clone();
         board.tracks.push(crate::board::Track {
             net: net.clone(),
             layer: LayerId::Top,
@@ -1041,7 +1056,7 @@ mod tests {
     #[test]
     fn names_are_escaped() {
         let mut board = led();
-        board.nets[0].name = "A&B<C>".into();
+        board.placed.designed.nets[0].name = "A&B<C>".into();
         let svg = render(&board);
         assert!(svg.contains("A&amp;B&lt;C&gt;"));
         assert!(!svg.contains("A&B"));

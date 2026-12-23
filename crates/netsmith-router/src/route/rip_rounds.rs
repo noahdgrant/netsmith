@@ -51,7 +51,7 @@ impl<'a> Router<'a> {
     pub(super) fn rip_rounds(&self, state: &mut State, attempt: usize, attempts: usize) {
         let cells = self.grid.nx * self.grid.ny;
         *self.history.borrow_mut() = vec![vec![0; cells]; self.stack.len()];
-        let mut ripped = vec![0usize; self.board.nets.len()];
+        let mut ripped = vec![0usize; self.board.placed.designed.nets.len()];
         let mut searches = 0usize;
         let mut rounds = 0usize;
         let left_before = state.failed.len();
@@ -134,7 +134,7 @@ impl<'a> Router<'a> {
                 .iter()
                 .enumerate()
                 .filter(|&(_, &n)| n > 0)
-                .map(|(net, &n)| (self.board.nets[net].name.clone(), n))
+                .map(|(net, &n)| (self.board.placed.designed.nets[net].name.clone(), n))
                 .collect(),
             left_before,
             left_after,

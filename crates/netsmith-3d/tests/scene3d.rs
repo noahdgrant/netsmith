@@ -8,7 +8,7 @@ use crate::common;
 
 use netsmith_3d::{SceneCopperLayer as CopperLayer3, SceneCopperPad, HeightProvenance, ScenePins, ScenePlan, ScenePlanArea, Scene, SceneCopper};
 use netsmith_core::{Design, Features, Net, Outline, OutlineVertex, Part, PinRef};
-use netsmith_pcb::{Protrusion, Board, BoardKeepout, BoardPour, LayerId, FootprintLibrary, PlaceOptions, Pt, Side, Track, Via};
+use netsmith_pcb::{Protrusion, BoardKeepout, BoardPour, LayerId, FootprintLibrary, PlaceOptions, Pt, Side, Track, Via};
 use netsmith_testkit::TempDir;
 
 /// A box 4 mm along x and 2 mm along y, its origin at its centre, a pad at each end.
@@ -47,18 +47,18 @@ fn part(refdes: &str, kind: &str, path: &str) -> Part {
 /// The board, placed by the placer and then moved by hand: `a` on the top at (10, 5) from the
 /// outline's top-left corner, `b` on the top at (22, 5), `under` on the bottom at (10, 15) and
 /// the row on the top at (25, 12), all unturned.
-pub(crate) fn board() -> Board {
+pub(crate) fn board() -> netsmith_pcb::stage::Routed {
     board_with(common::process())
 }
 
 /// [`board`] made with `process`.
-pub(crate) fn board_with(process: netsmith_core::Process) -> Board {
+pub(crate) fn board_with(process: netsmith_core::Process) -> netsmith_pcb::stage::Routed {
     board_outlined(process, None)
 }
 
 /// [`board`] made with `process` and, when given, a `polygon` outline in place of the 30 x 20 mm
 /// rectangle.
-fn board_outlined(process: netsmith_core::Process, polygon: Option<Vec<OutlineVertex>>) -> Board {
+fn board_outlined(process: netsmith_core::Process, polygon: Option<Vec<OutlineVertex>>) -> netsmith_pcb::stage::Routed {
     let folder = TempDir::new("scene3d");
     std::fs::write(folder.join("Box.kicad_mod"), BOX).unwrap();
     std::fs::write(folder.join("Row2.kicad_mod"), ROW).unwrap();
@@ -116,27 +116,27 @@ fn board_outlined(process: netsmith_core::Process, polygon: Option<Vec<OutlineVe
         &PlaceOptions::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
-    let origin = board.outline.min;
+    let origin = board.designed.outline.min;
     for (path, x, y, side, height) in [
         ("a", 10.0, 5.0, Side::Front, Some(2.0)),
         ("b", 22.0, 5.0, Side::Front, Some(3.0)),
         ("under", 10.0, 15.0, Side::Back, Some(1.2)),
         ("row", 25.0, 12.0, Side::Front, None),
     ] {
-        let p = board.parts.iter_mut().find(|p| p.path == path).unwrap();
+        let p = board.designed.parts.iter_mut().find(|p| p.path == path).unwrap();
         p.at = origin + Pt::new(x, y);
         p.rotation = 0.0;
         p.side = side;
         p.height = height;
     }
-    board.into_board()
+    netsmith_pcb::stage::Routed::unrouted(board)
 }
 
 /// [`board_with`] a via on each of the nets `GND` and `3V3`: a plane keeps only the copper that
 /// touches its net (the fill takes out islands), and the board's SMD pads reach no plane.
-pub(crate) fn board_with_plane_vias(process: netsmith_core::Process) -> Board {
+pub(crate) fn board_with_plane_vias(process: netsmith_core::Process) -> netsmith_pcb::stage::Routed {
     let mut board = board_with(process);
-    let origin = board.outline.min;
+    let origin = board.placed.designed.outline.min;
     for (net, x) in [("GND", 6.0), ("3V3", 8.0)] {
         board.vias.push(Via {
             net: net.into(),
@@ -167,7 +167,7 @@ fn limit(name: &str, at: (f64, f64), size: (f64, f64), layers: &[&str], max: f64
     }
 }
 
-pub(crate) fn scene(board: &Board) -> Scene {
+pub(crate) fn scene(board: &netsmith_pcb::stage::Routed) -> Scene {
     let provenance = BTreeMap::from([("b".to_string(), HeightProvenance::Catalog)]);
     Scene::of(board, &provenance)
 }
@@ -309,7 +309,7 @@ fn a_body_stands_up_from_the_top_face_and_hangs_down_from_the_bottom() {
 fn a_turned_part_has_its_turned_corners() {
     let mut board = board();
     board
-        .parts
+        .placed.designed.parts
         .iter_mut()
         .find(|p| p.path == "a")
         .unwrap()
@@ -330,7 +330,7 @@ fn the_pins_below_the_board_are_known_only_where_the_design_states_them() {
     ));
     assert_eq!(scene(&board).body("a").unwrap().pins, ScenePins::None);
     board
-        .parts
+        .placed.designed.parts
         .iter_mut()
         .find(|p| p.path == "row")
         .unwrap()
@@ -354,7 +354,7 @@ fn a_header_read_from_a_file_has_its_posts_and_its_tails_through_the_board() {
     // The row's footprint named as KiCad names a one-row header of two pins: two round plated
     // holes 2.54 mm apart, inside its body. It stands 8.5 mm and its pins 1.5 mm out.
     let mut board = board();
-    let row = board.parts.iter_mut().find(|p| p.path == "row").unwrap();
+    let row = board.placed.designed.parts.iter_mut().find(|p| p.path == "row").unwrap();
     row.height = Some(8.5);
     row.protrusion = Some(Protrusion {
         length: 1.5,
@@ -371,7 +371,7 @@ fn a_header_read_from_a_file_has_its_posts_and_its_tails_through_the_board() {
     assert!(before.shape.is_none());
     assert!(matches!(&before.pins, ScenePins::Known { tails, .. } if tails.is_empty()));
 
-    let row = board.parts.iter_mut().find(|p| p.path == "row").unwrap();
+    let row = board.placed.designed.parts.iter_mut().find(|p| p.path == "row").unwrap();
     row.footprint.name = "PinHeader_1x02_P2.54mm".into();
     let s = scene(&board);
     let b = s.body("row").unwrap();
@@ -401,14 +401,14 @@ fn a_header_read_from_a_file_has_its_posts_and_its_tails_through_the_board() {
     };
     assert_eq!(at, at0);
     assert_eq!(tails.len(), 2);
-    let frame_y = |y: f64| board.outline.max.y - y;
+    let frame_y = |y: f64| board.placed.designed.outline.max.y - y;
     for (t, pad) in tails.iter().zip(&pads) {
         let c = t.bounds();
         let lo = b.place.point(c.min);
         let hi = b.place.point(c.max);
         let mid = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0);
         assert!(
-            (mid.0 - (pad.x - board.outline.min.x)).abs() < 1e-9,
+            (mid.0 - (pad.x - board.placed.designed.outline.min.x)).abs() < 1e-9,
             "{mid:?} {pad:?}"
         );
         assert!((mid.1 - frame_y(pad.y)).abs() < 1e-9, "{mid:?} {pad:?}");
@@ -431,7 +431,7 @@ fn a_header_read_from_a_file_has_its_posts_and_its_tails_through_the_board() {
 fn a_limit_names_the_tallest_part_under_it_its_margin_and_the_unknown_ones() {
     let mut board = board();
     // Over `a` and the row on the top, and over `under` on the bottom.
-    board.keepouts = vec![
+    board.placed.designed.keepouts = vec![
         limit("lid", (0.0, 0.0), (30.0, 20.0), &["top"], 2.5),
         limit("floor", (5.0, 12.0), (10.0, 6.0), &["bottom"], 1.0),
     ];
@@ -473,8 +473,8 @@ fn two_bodies_on_one_face_that_share_space_are_an_overlap_and_faces_apart_are_no
     let mut board = board();
     assert!(scene(&board).findings.overlaps.is_empty());
     // `b` half over `a`, on the same face; `under` is right below `a` on the other face.
-    let origin = board.outline.min;
-    board.parts.iter_mut().find(|p| p.path == "b").unwrap().at = origin + Pt::new(12.0, 5.0);
+    let origin = board.placed.designed.outline.min;
+    board.placed.designed.parts.iter_mut().find(|p| p.path == "b").unwrap().at = origin + Pt::new(12.0, 5.0);
     let s = scene(&board);
     assert_eq!(s.findings.overlaps.len(), 1, "{:?}", s.findings.overlaps);
     let o = &s.findings.overlaps[0];
@@ -485,7 +485,7 @@ fn two_bodies_on_one_face_that_share_space_are_an_overlap_and_faces_apart_are_no
     assert_eq!((o.z_bottom, o.z_top), (0.0, 2.0));
     // A body of unknown height overlaps nothing that can be told.
     board
-        .parts
+        .placed.designed.parts
         .iter_mut()
         .find(|p| p.path == "b")
         .unwrap()
@@ -568,9 +568,9 @@ fn near(a: f64, b: f64) -> bool {
 
 /// The board with a track, a via and a pour on the front, all by hand, in layout-file
 /// coordinates (from the outline's top-left corner, y down).
-pub(crate) fn routed() -> Board {
+pub(crate) fn routed() -> netsmith_pcb::stage::Routed {
     let mut board = board();
-    let origin = board.outline.min;
+    let origin = board.placed.designed.outline.min;
     board.tracks.push(Track {
         net: "SIG".into(),
         layer: LayerId::Top,
@@ -586,7 +586,7 @@ pub(crate) fn routed() -> Board {
         drill: 0.3,
         span: None,
     });
-    board.pours.push(BoardPour {
+    board.placed.designed.pours.push(BoardPour {
         layer: LayerId::Top,
         net: "GND".into(),
         stitch_pitch: None,
@@ -832,10 +832,10 @@ fn volume(m: &netsmith_3d::Mesh) -> f64 {
 
 /// The board with `a` (on the top) and `under` (on the bottom) given the generated footprint
 /// `id`, turned a quarter, `height` mm tall.
-fn shaped(id: &str, height: Option<f64>) -> Board {
+fn shaped(id: &str, height: Option<f64>) -> netsmith_pcb::stage::Routed {
     let mut board = board();
     for path in ["a", "under"] {
-        let p = board.parts.iter_mut().find(|p| p.path == path).unwrap();
+        let p = board.placed.designed.parts.iter_mut().find(|p| p.path == path).unwrap();
         p.footprint = netsmith_pcb::generated_footprint(id).unwrap();
         p.rotation = 90.0;
         p.height = height;
@@ -853,7 +853,7 @@ fn a_shaped_part_lands_where_its_box_was_on_either_face_and_turned() {
         let board = shaped(id, Some(h));
         let s = scene(&board);
         let meshes = meshes_of_scene(&s);
-        let (left, bottom) = (board.outline.min.x, board.outline.max.y);
+        let (left, bottom) = (board.placed.designed.outline.min.x, board.placed.designed.outline.max.y);
         for path in ["a", "under"] {
             let body = s.body(path).unwrap();
             assert!(body.shape.is_some(), "{id} {path}");
@@ -871,7 +871,7 @@ fn a_shaped_part_lands_where_its_box_was_on_either_face_and_turned() {
             )
             .unwrap();
             // In plan: inside the body box and the pads, as the scene puts them.
-            let placed = board.parts.iter().find(|p| p.path == path).unwrap();
+            let placed = board.placed.designed.parts.iter().find(|p| p.path == path).unwrap();
             let mut env = body.bounds;
             for pad in &placed.footprint.pads {
                 let r = placed.pad_bounds(pad);
@@ -967,7 +967,7 @@ fn a_shaped_footprint_of_unknown_height_is_still_its_flat_outline() {
 /// The board of [`board`] with `row` (no height of its own) on a SOT-23, whose package standard
 /// allows 1.12 mm (JEDEC TO-236, ADR 0106), and `a` (stated) and `b` (catalog) on a SOIC-8, whose
 /// standard they do not take.
-fn board_with_standard_heights() -> Board {
+fn board_with_standard_heights() -> netsmith_pcb::stage::Routed {
     let mut board = board();
     for (path, id) in [
         ("a", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"),
@@ -975,7 +975,7 @@ fn board_with_standard_heights() -> Board {
         ("row", "Package_TO_SOT_SMD:SOT-23"),
     ] {
         board
-            .parts
+            .placed.designed.parts
             .iter_mut()
             .find(|p| p.path == path)
             .unwrap()
@@ -983,7 +983,7 @@ fn board_with_standard_heights() -> Board {
     }
     // `under` keeps its box footprint and loses its height: it is unknown.
     board
-        .parts
+        .placed.designed.parts
         .iter_mut()
         .find(|p| p.path == "under")
         .unwrap()
@@ -1034,9 +1034,9 @@ fn stated_beats_catalog_beats_standard_beats_unknown() {
 #[test]
 fn a_standard_height_that_fits_a_limit_is_a_pass_said_to_be_the_standards() {
     let mut board = board_with_standard_heights();
-    board.keepouts = vec![limit("lid", (20.0, 8.0), (10.0, 10.0), &["top"], 1.5)];
-    assert_eq!(board.heights_unchecked(), []);
-    let passes = board.standard_passes();
+    board.placed.designed.keepouts = vec![limit("lid", (20.0, 8.0), (10.0, 10.0), &["top"], 1.5)];
+    assert_eq!(board.placed().heights_unchecked(), []);
+    let passes = board.placed().standard_passes();
     assert_eq!(passes.len(), 1, "{passes:?}");
     assert_eq!(
         passes[0].to_string(),
@@ -1044,7 +1044,7 @@ fn a_standard_height_that_fits_a_limit_is_a_pass_said_to_be_the_standards() {
     );
     assert!(
         !board
-            .check_placement()
+            .placed().check_placement()
             .iter()
             .any(|p| matches!(p, netsmith_pcb::PlacementProblem::TooTall { .. }))
     );
@@ -1053,9 +1053,9 @@ fn a_standard_height_that_fits_a_limit_is_a_pass_said_to_be_the_standards() {
 #[test]
 fn a_standard_height_over_a_limit_leaves_the_part_unchecked_and_never_too_tall() {
     let mut board = board_with_standard_heights();
-    board.keepouts = vec![limit("lid", (20.0, 8.0), (10.0, 10.0), &["top"], 1.0)];
-    assert_eq!(board.standard_passes(), []);
-    let unchecked = board.heights_unchecked();
+    board.placed.designed.keepouts = vec![limit("lid", (20.0, 8.0), (10.0, 10.0), &["top"], 1.0)];
+    assert_eq!(board.placed().standard_passes(), []);
+    let unchecked = board.placed().heights_unchecked();
     assert_eq!(unchecked.len(), 1, "{unchecked:?}");
     assert_eq!(
         unchecked[0].to_string(),
@@ -1063,7 +1063,7 @@ fn a_standard_height_over_a_limit_leaves_the_part_unchecked_and_never_too_tall()
     );
     assert!(
         !board
-            .check_placement()
+            .placed().check_placement()
             .iter()
             .any(|p| matches!(p, netsmith_pcb::PlacementProblem::TooTall { .. }))
     );

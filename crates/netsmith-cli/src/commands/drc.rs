@@ -257,7 +257,7 @@ fn of_design(args: &Args) -> Result<Made, ExitCode> {
             |placed| {
                 placed.with_board(|built, board| {
                     let fail = |e: String| format!("error: {}: {e}\n", built.label());
-                    let mut board = common::routed_stage(board);
+                    let mut board = board.clone();
                     let notes =
                         routes::apply_beside(&mut board, Some(&placed.layout_of(built).file))
                             .map_err(&fail)?;
@@ -278,7 +278,7 @@ fn of_design(args: &Args) -> Result<Made, ExitCode> {
                         .map(|t| netsmith_fabricate::track_drop::drops_of(&board, &t.model))
                         .unwrap_or_default();
                     let at = netsmith_fabricate::track_drop::drops_at(
-                        &board,
+                        &board.placed.designed,
                         &drops,
                         &args.at.at_current,
                     );
@@ -287,15 +287,15 @@ fn of_design(args: &Args) -> Result<Made, ExitCode> {
                         board: built.label(),
                         checked,
                         outline_at: Some(Place {
-                            x: board.outline.min.x,
-                            y: board.outline.min.y,
+                            x: board.placed.designed.outline.min.x,
+                            y: board.placed.designed.outline.min.y,
                             layer: None,
                         }),
                         notes,
                         quality: Some(quality),
                         drops,
                         at,
-                        placement: board.placement_faults(),
+                        placement: board.placed().placement_faults(),
                     })
                 })?
             },

@@ -3,7 +3,7 @@
 
 use crate::common;
 
-use netsmith_pcb::{Board, Pt, Rect};
+use netsmith_pcb::{Pt, Rect};
 use netsmith_router::{RIP_MOST, RouteOptions, Stage, route_with};
 
 use common::hard_boards;
@@ -63,15 +63,15 @@ fn the_rounds_are_off_with_zero_rounds_and_count_their_work() {
 
 /// Three resistors in a row on an outline too thin to pass between them and the edge, and too
 /// thin for a via; the first and last are on net A, and R2's pads are in its way.
-fn stranded_board() -> Board {
+fn stranded_board() -> netsmith_pcb::stage::Routed {
     let mut board = hard_boards(1).remove(0);
-    board.parts.truncate(3);
-    board.nets.clear();
+    board.placed.designed.parts.truncate(3);
+    board.placed.designed.nets.clear();
     for (name, pads) in [
         ("A", [("R1", "2"), ("R3", "1")]),
         ("B", [("R2", "1"), ("R2", "2")]),
     ] {
-        board.nets.push(netsmith_pcb::BoardNet {
+        board.placed.designed.nets.push(netsmith_pcb::BoardNet {
             name: name.into(),
             pads: pads
                 .iter()
@@ -82,11 +82,11 @@ fn stranded_board() -> Board {
                 .collect(),
         });
     }
-    for (k, p) in board.parts.iter_mut().enumerate() {
+    for (k, p) in board.placed.designed.parts.iter_mut().enumerate() {
         p.at = Pt::new(5.0 + k as f64 * 2.4, 5.0);
         p.rotation = 0.0;
     }
-    board.outline = Rect::new(Pt::new(2.0, 4.2), Pt::new(13.0, 5.8));
+    board.placed.designed.outline = Rect::new(Pt::new(2.0, 4.2), Pt::new(13.0, 5.8));
     board
 }
 

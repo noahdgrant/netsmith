@@ -458,10 +458,8 @@ impl Workspace {
                 state.pcb.entry(label).or_insert(entry);
             }
         }
-        let pairs: Vec<(&netsmith_pipeline::Built, &netsmith_pcb::Board)> = members
-            .iter()
-            .map(|(d, b, _)| (&d.built, b.board()))
-            .collect();
+        let pairs: Vec<(&netsmith_pipeline::Built, &netsmith_pcb::stage::Routed)> =
+            members.iter().map(|(d, b, _)| (&d.built, b)).collect();
         let scene = netsmith_fabricate::system3d::scene(&system.solved, &pairs);
         Ok(netsmith_editor::Pcb3d {
             glb: netsmith_3d::system_glb(&scene),
@@ -1432,9 +1430,7 @@ impl Backend for Workspace {
                         start.file.display()
                     ));
                     rip = start.rip;
-                    Some(netsmith_pcb::stage::Routed::unrouted(
-                        netsmith_pcb::stage::Placed::from_board(start.before),
-                    ))
+                    Some(start.before)
                 }
                 Ok(None) => None,
                 Err(why) => {

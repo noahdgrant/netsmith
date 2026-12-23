@@ -113,9 +113,9 @@ fn placed_with(design: &Design, amp: &str) -> Routed {
     let mut board =
         netsmith_placer::board_from_design(design, &mapping, &crate::common::fixtures())
             .unwrap_or_else(|e| panic!("{e}"));
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 20.0));
-    board.corner_radius = 0.0;
-    board.polygon = None;
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 20.0));
+    board.designed.corner_radius = 0.0;
+    board.designed.polygon = None;
     for (path, at, rotation) in [
         ("amp", (10.0, 10.0), 0.0),
         ("shunt", (10.0, 15.0), 0.0),
@@ -123,7 +123,7 @@ fn placed_with(design: &Design, amp: &str) -> Routed {
         ("feed", (14.0, 10.0), 0.0),
     ] {
         let part = board
-            .parts
+            .designed.parts
             .iter_mut()
             .find(|p| p.path == path)
             .unwrap_or_else(|| panic!("no part `{path}`"));
@@ -147,7 +147,7 @@ fn route(board: &mut Routed) {
 
 /// The pads each sense pin's copper joins besides the pad it senses, and whether it reaches it.
 fn sense(board: &Routed) -> Vec<(Vec<String>, usize, bool)> {
-    kelvin_senses(&board.parts, &board.nets)
+    kelvin_senses(&board.placed.designed.parts, &board.placed.designed.nets)
         .iter()
         .map(|t| {
             let c = sense_copper(board, t).expect("the sensed pad is found");
@@ -160,9 +160,9 @@ fn sense(board: &Routed) -> Vec<(Vec<String>, usize, bool)> {
 #[test]
 fn each_sense_pin_is_routed_from_the_shunt_pad_and_touches_no_other_copper_of_its_net() {
     let mut board = placed(&design(""));
-    let senses = kelvin_senses(&board.parts, &board.nets);
+    let senses = kelvin_senses(&board.placed.designed.parts, &board.placed.designed.nets);
     assert_eq!(senses.len(), 2, "{senses:?}");
-    let shunt = board.parts.iter().position(|p| p.path == "shunt").unwrap();
+    let shunt = board.placed.designed.parts.iter().position(|p| p.path == "shunt").unwrap();
     assert!(
         senses.iter().all(|t| t.found == vec![shunt]),
         "each statement finds the shunt: {senses:?}"
@@ -179,7 +179,7 @@ fn each_sense_pin_is_routed_from_the_shunt_pad_and_touches_no_other_copper_of_it
         kelvin_findings(&board)
     );
     // The board is put back as it was: the shunt's pads whole, the nets the design's.
-    let shunt_pads: Vec<&str> = board.parts[shunt]
+    let shunt_pads: Vec<&str> = board.placed.designed.parts[shunt]
         .footprint
         .pads
         .iter()
@@ -195,12 +195,12 @@ fn each_sense_pin_is_routed_from_the_shunt_pad_and_touches_no_other_copper_of_it
 #[test]
 fn without_the_statement_the_sense_pin_is_joined_to_the_load_and_the_finding_says_so() {
     let mut board = placed(&design(""));
-    let amp = board.parts.iter().position(|p| p.path == "amp").unwrap();
-    let layout = std::mem::take(&mut board.parts[amp].layout);
+    let amp = board.placed.designed.parts.iter().position(|p| p.path == "amp").unwrap();
+    let layout = std::mem::take(&mut board.placed.designed.parts[amp].layout);
     route(&mut board);
-    board.parts[amp].layout = layout;
+    board.placed.designed.parts[amp].layout = layout;
     let joined: Vec<Vec<String>> = sense(&board).into_iter().map(|s| s.0).collect();
-    let load = &board.parts.iter().find(|p| p.path == "load").unwrap().refdes;
+    let load = &board.placed.designed.parts.iter().find(|p| p.path == "load").unwrap().refdes;
     assert!(
         joined.iter().flatten().any(|p| p.starts_with(&format!("{load}."))),
         "the shortest tree runs the load's current through IN+: {joined:?}"
@@ -219,9 +219,9 @@ fn a_statement_that_finds_two_parts_senses_no_pad_and_says_which() {
     let mut board = placed(&design(
         ".spare: Chip\n    .spare.a ~ .amp.in_p\n    .spare.b ~ .amp.in_n",
     ));
-    let spare = board.parts.iter().position(|p| p.path == "spare").unwrap();
-    board.parts[spare].at = Pt::new(10.0, 4.0);
-    let senses = kelvin_senses(&board.parts, &board.nets);
+    let spare = board.placed.designed.parts.iter().position(|p| p.path == "spare").unwrap();
+    board.placed.designed.parts[spare].at = Pt::new(10.0, 4.0);
+    let senses = kelvin_senses(&board.placed.designed.parts, &board.placed.designed.nets);
     assert!(senses.iter().all(|t| t.found.len() == 2 && t.sensed.is_none()));
     let findings = kelvin_findings(&board);
     assert_eq!(findings.len(), 2, "{findings:?}");
@@ -237,13 +237,13 @@ const GROUND: &str = ".shunt.b.net &= \"GND\"";
 
 /// The statement for the sense pin of the ground side, `sense_n`, and the copper of its pin.
 fn ground_sense(board: &Routed) -> SenseCopper {
-    let senses = kelvin_senses(&board.parts, &board.nets);
-    let amp = board.parts.iter().position(|p| p.path == "amp").unwrap();
+    let senses = kelvin_senses(&board.placed.designed.parts, &board.placed.designed.nets);
+    let amp = board.placed.designed.parts.iter().position(|p| p.path == "amp").unwrap();
     let kelvin = senses
         .iter()
-        .find(|t| t.part == amp && t.rule(&board.parts).name == "sense_n")
+        .find(|t| t.part == amp && t.rule(&board.placed.designed.parts).name == "sense_n")
         .expect("the statement `sense_n`");
-    assert_eq!(board.nets[kelvin.net.unwrap()].name, "GND");
+    assert_eq!(board.placed.designed.nets[kelvin.net.unwrap()].name, "GND");
     sense_copper(board, kelvin).expect("the sensed pad is found")
 }
 
@@ -260,7 +260,7 @@ fn drawn(board: &Routed, copper: &SenseCopper, layer: LayerId, grow: f64) -> Pol
     }
     for &i in &copper.vias {
         let v = &board.vias[i];
-        if v.on(layer, board.copper_count()) {
+        if v.on(layer, board.designed().copper_count()) {
             pen.region(Contour::circle(g(v.at), v.diameter / 2.0 + grow), None, &[]);
         }
     }
@@ -281,7 +281,7 @@ fn drawn(board: &Routed, copper: &SenseCopper, layer: LayerId, grow: f64) -> Pol
         }
     }
     for p in &copper.pads {
-        let part = board.part(&p.refdes).unwrap();
+        let part = board.designed().part(&p.refdes).unwrap();
         for pad in part.footprint.pads_numbered(&p.number) {
             let (front, back) = part.pad_layers(pad);
             let on = match layer {
@@ -310,7 +310,7 @@ fn drawn(board: &Routed, copper: &SenseCopper, layer: LayerId, grow: f64) -> Pol
 /// `netsmith_pcb::pours_of`) shares with the sense copper on it grown by `grow`.
 fn poured_over(board: &Routed, copper: &SenseCopper, layer: LayerId, grow: f64) -> f64 {
     let g = |p: Pt| G { x: p.x, y: p.y };
-    let pours = netsmith_pcb::pours_of(board).unwrap_or_else(|e| panic!("{e:?}"));
+    let pours = board.pours().unwrap_or_else(|e| panic!("{e:?}"));
     let fill: Vec<_> = pours
         .iter()
         .filter(|l| l.layer == layer.name())
@@ -435,10 +435,10 @@ fn sense_copper_is_alone_under_the_pour(board: &mut Routed, layer: LayerId, spac
     let errors = drc_errors(board);
     assert!(errors.is_empty(), "{errors:#?}");
 
-    let amp = board.parts.iter().position(|p| p.path == "amp").unwrap();
-    let layout = std::mem::take(&mut board.parts[amp].layout);
+    let amp = board.placed.designed.parts.iter().position(|p| p.path == "amp").unwrap();
+    let layout = std::mem::take(&mut board.placed.designed.parts[amp].layout);
     let over = poured_over(board, &copper, layer, 0.0);
-    board.parts[amp].layout = layout;
+    board.placed.designed.parts[amp].layout = layout;
     assert!(
         over > 0.01,
         "with no statement the pour covers the sense copper: {over} mm²"
@@ -453,10 +453,10 @@ fn on_a_net_with_an_outer_pour_the_pour_is_carved_round_the_sense_track() {
     assert!(netsmith_pcb::net_is_poured(&board, "GND"));
     route(&mut board);
     let space = board
-        .pours
+        .placed.designed.pours
         .iter()
-        .map(|p| p.clearance.unwrap_or(board.rules.plane_clearance))
-        .fold(board.clearance("GND"), f64::max);
+        .map(|p| p.clearance.unwrap_or(board.placed.designed.rules.plane_clearance))
+        .fold(board.designed().clearance("GND"), f64::max);
     sense_copper_is_alone_under_the_pour(&mut board, LayerId::Top, space);
 }
 
@@ -471,35 +471,35 @@ fn on_a_net_with_a_plane_the_plane_is_carved_round_the_sense_pins_through_hole_p
     let mut board = placed_with(&design, "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical");
     // The header's pads are 2.54 mm apart, from `IN+` at the amplifier's place to the right:
     // the feed moves right by as much.
-    let amp = board.parts.iter().position(|p| p.path == "amp").unwrap();
-    board.parts[amp].rotation = 90.0;
-    let pads: Vec<Pt> = board.parts[amp]
+    let amp = board.placed.designed.parts.iter().position(|p| p.path == "amp").unwrap();
+    board.placed.designed.parts[amp].rotation = 90.0;
+    let pads: Vec<Pt> = board.placed.designed.parts[amp]
         .footprint
         .pads
         .iter()
-        .map(|p| board.parts[amp].pad_centre(p))
+        .map(|p| board.placed.designed.parts[amp].pad_centre(p))
         .collect();
     assert!(
         (pads[1].x - pads[0].x - 2.54).abs() < 1e-6 && (pads[1].y - pads[0].y).abs() < 1e-6,
         "{pads:?}"
     );
-    let feed = board.parts.iter().position(|p| p.path == "feed").unwrap();
-    board.parts[feed].at = Pt::new(17.0, 10.0);
-    assert_eq!(board.planes.len(), 1, "{:?}", board.planes);
+    let feed = board.placed.designed.parts.iter().position(|p| p.path == "feed").unwrap();
+    board.placed.designed.parts[feed].at = Pt::new(17.0, 10.0);
+    assert_eq!(board.placed.designed.planes.len(), 1, "{:?}", board.placed.designed.planes);
     route(&mut board);
     let inner = LayerId::of_name("In1.Cu").unwrap();
     assert!(
         board.tracks.iter().all(|t| t.layer != inner),
         "a plane holds no track"
     );
-    let space = board.rules.plane_clearance.max(board.clearance("GND"));
+    let space = board.placed.designed.rules.plane_clearance.max(board.designed().clearance("GND"));
     sense_copper_is_alone_under_the_pour(&mut board, inner, space);
 }
 
 #[test]
 fn on_a_net_with_a_zone_of_the_routes_file_the_zone_is_carved_round_the_sense_track() {
     let mut board = placed(&design(GROUND));
-    let o = board.outline;
+    let o = board.placed.designed.outline;
     let clearance = 0.3;
     board.zones.push(BoardZone {
         net: "GND".into(),
@@ -522,6 +522,6 @@ fn on_a_net_with_a_zone_of_the_routes_file_the_zone_is_carved_round_the_sense_tr
         patch: false,
     });
     route(&mut board);
-    let space = clearance.max(board.clearance("GND"));
+    let space = clearance.max(board.designed().clearance("GND"));
     sense_copper_is_alone_under_the_pour(&mut board, LayerId::Top, space);
 }

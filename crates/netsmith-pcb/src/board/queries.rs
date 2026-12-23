@@ -11,7 +11,7 @@ impl crate::stage::Routed {
     /// Whether a zone of the routes file of `net` is on `layer`: then the routes file restates
     /// the design's pour or plane of `net` there, which is not drawn, nor counted as joining
     /// its net. A zone of another net does not replace it: it has the area it covers, and the
-    /// pour fills round it (issue #1314; [`Board::zone_lift`]). Nor does a patch of `net`
+    /// pour fills round it (issue #1314; [`Routed::zone_lift`](crate::stage::Routed::zone_lift)). Nor does a patch of `net`
     /// (`BoardZone::patch`, issue #1608): the pour is drawn, and the zone, above it, has the
     /// area it covers.
     pub fn replaced(&self, layer: LayerId, net: &str) -> bool {
@@ -37,16 +37,24 @@ impl crate::stage::Routed {
 
     /// How far the zones of the routes file are raised above their own priorities in the board
     /// file: 1 when a pour or a plane of the process is drawn on a layer that has one (of
-    /// another net, or a patch of its own, [`Board::replaced`]), so that each has the area it covers and the pour,
+    /// another net, or a patch of its own, [`Routed::replaced`](crate::stage::Routed::replaced)), so that each has the area it covers and the pour,
     /// written at priority 0, fills round it as KiCad's fill does (issue #1314); 0 otherwise.
     /// Every zone is raised alike, so their order among themselves is the routes file's.
     /// `routes import` takes the 1 off again.
     pub fn zone_lift(&self) -> u32 {
         let under = self
+            .placed
+            .designed
             .pours
             .iter()
             .map(|p| (p.layer, p.net.as_str()))
-            .chain(self.planes.iter().map(|p| (p.layer, p.net.as_str())))
+            .chain(
+                self.placed
+                    .designed
+                    .planes
+                    .iter()
+                    .map(|p| (p.layer, p.net.as_str())),
+            )
             .any(|(layer, net)| self.zoned(layer) && !self.replaced(layer, net));
         u32::from(under)
     }
@@ -59,7 +67,7 @@ impl crate::stage::Designed {
 
     /// The outline's box with its rounded corners: the board edge, unless the board has a
     /// polygon outline, whose bounding box it then is. What measures the edge uses
-    /// [`Board::edge`].
+    /// [`Designed::edge`](crate::stage::Designed::edge).
     pub fn outline_shape(&self) -> RoundRect {
         RoundRect::new(self.outline, self.corner_radius)
     }
@@ -103,7 +111,8 @@ impl crate::stage::Placed {
     /// The keepouts that have a place, on the sheet. One a part carries moves and turns with
     /// the part (a turn that is not a right angle gives the box that holds it).
     pub fn keepout_areas(&self) -> Vec<KeepoutArea> {
-        self.keepouts
+        self.designed
+            .keepouts
             .iter()
             .filter_map(|k| {
                 let at = k.at?;
@@ -115,11 +124,15 @@ impl crate::stage::Placed {
                     .map(|c| c.iter().map(|&(x, y)| Pt::new(x, y)).collect::<Vec<_>>());
                 let (rect, shape) = match &k.part {
                     None => (
-                        local.translated(self.outline.min),
-                        corners.map(|c| c.into_iter().map(|p| p + self.outline.min).collect()),
+                        local.translated(self.designed.outline.min),
+                        corners.map(|c| {
+                            c.into_iter()
+                                .map(|p| p + self.designed.outline.min)
+                                .collect()
+                        }),
                     ),
                     Some(path) => {
-                        let part = self.parts.iter().find(|p| &p.path == path)?;
+                        let part = self.designed.parts.iter().find(|p| &p.path == path)?;
                         // One whose faces turn over with its carrier (issue 1331) is on the
                         // other face for a carrier on the back.
                         if k.on_carrier_face && part.side == Side::Back {
@@ -155,13 +168,13 @@ impl crate::stage::Placed {
     /// the zone. Its layers are the layout file's words (`top`, `inner1`, `bottom`); `copper`
     /// is the zone's `copperpour` and `parts` its `footprints`. The carrier is the part.
     ///
-    /// They are not keepouts of the design and are not among [`Board::keepout_areas`] (the
+    /// They are not keepouts of the design and are not among [`Placed::keepout_areas`](crate::stage::Placed::keepout_areas) (the
     /// board file has them in the footprint already, and the placer does not read them): what
-    /// adds copper reads [`Board::copper_keepouts`] (issue #1291).
+    /// adds copper reads [`Placed::copper_keepouts`](crate::stage::Placed::copper_keepouts) (issue #1291).
     pub fn footprint_keepouts(&self) -> Vec<KeepoutArea> {
-        let all = self.copper_layers();
+        let all = self.designed().copper_layers();
         let mut out = Vec::new();
-        for part in &self.parts {
+        for part in &self.designed.parts {
             for (n, k) in part.footprint.keepouts().into_iter().enumerate() {
                 let Some(rect) = Rect::around(k.polygon.iter().map(|p| part.to_board(*p))) else {
                     continue;
@@ -210,8 +223,8 @@ impl crate::stage::Placed {
     }
 
     /// The keepouts that copper added to the board keeps out of: the design's
-    /// ([`Board::keepout_areas`]) and those of the parts' footprints
-    /// ([`Board::footprint_keepouts`]). The router, the stitching of a pour and the vias in pads
+    /// ([`Placed::keepout_areas`](crate::stage::Placed::keepout_areas)) and those of the parts' footprints
+    /// ([`Placed::footprint_keepouts`](crate::stage::Placed::footprint_keepouts)). The router, the stitching of a pour and the vias in pads
     /// read these (issue #1291).
     pub fn copper_keepouts(&self) -> Vec<KeepoutArea> {
         let mut areas = self.keepout_areas();
@@ -221,10 +234,11 @@ impl crate::stage::Placed {
 
     /// The areas under the bodies that stand off the board (`.standoff`, issue #775), each
     /// limiting the parts on the same face to the standoff, on the sheet. They are not keepouts of
-    /// the board and are not among [`Board::keepout_areas`]; the checks that compare a part's
+    /// the board and are not among [`Placed::keepout_areas`](crate::stage::Placed::keepout_areas); the checks that compare a part's
     /// height with a limit read both.
     pub fn standoff_areas(&self) -> Vec<KeepoutArea> {
-        self.parts
+        self.designed
+            .parts
             .iter()
             .filter_map(|p| {
                 let zone = p.standoff_zone()?;

@@ -35,55 +35,56 @@ fn net(name: &str, pins: &[(&str, &str)]) -> Net {
     }
 }
 
-/// The board `json` holds, a placed `Board` from `tests/fixtures`, which the placer
+/// The board `json` holds, a placed board from `tests/fixtures`, which the placer
 /// wrote (`netsmith-placer`'s `pcb_fixtures` test keeps them in step with it, and says how
 /// to write them again). The tests of this crate start from a placed board without
 /// depending on the placer (issue #608).
-fn fixture(json: &str) -> Board {
-    serde_json::from_str(json).expect("a fixture is the JSON of a Board")
+fn fixture(json: &str) -> crate::stage::Routed {
+    serde_json::from_str(json).expect("a fixture is the JSON of a board")
 }
 
 /// `led_design` placed: the board most tests of this crate check.
-pub fn led_board() -> Board {
+pub fn led_board() -> crate::stage::Routed {
     fixture(include_str!("../../tests/fixtures/led.board.json"))
 }
 
 /// `four_layer_design` placed.
-pub fn four_layer_board() -> Board {
+pub fn four_layer_board() -> crate::stage::Routed {
     fixture(include_str!("../../tests/fixtures/four_layer.board.json"))
 }
 
 /// The LED board placed on six layers.
-pub fn six_layer_board() -> Board {
+pub fn six_layer_board() -> crate::stage::Routed {
     fixture(include_str!("../../tests/fixtures/six_layer.board.json"))
 }
 
 /// The LED board placed on six layers, made with `HdiSixLayer` with buried vias (issue #1015):
 /// GND on its first inner layer, 3V3 on its last, as [`six_layer_board`].
-pub fn hdi_board() -> Board {
+pub fn hdi_board() -> crate::stage::Routed {
     let mut board = six_layer_board();
-    board.process = crate::rules::hdi_process(&[".buried_vias &= \"core\""]);
-    board.rules = crate::Rules::for_process(&board.process).unwrap();
+    board.placed.designed.process = crate::rules::hdi_process(&[".buried_vias &= \"core\""]);
+    board.placed.designed.rules =
+        crate::Rules::for_process(&board.placed.designed.process).unwrap();
     board
 }
 
 /// The LED board placed on ACME's ten layers.
-pub fn ten_layer_board() -> Board {
+pub fn ten_layer_board() -> crate::stage::Routed {
     fixture(include_str!("../../tests/fixtures/ten_layer.board.json"))
 }
 
-/// The board of `design` with its parts where [`Board::unplaced`] leaves them, in an outline
+/// The board of `design` with its parts where [`ToPlace::of`](crate::stage::ToPlace::of) leaves them, in an outline
 /// of 60 by 40 mm: for the tests that put the parts where they want them.
-pub fn unplaced_board(design: &Design) -> Board {
-    Board::unplaced(
+pub fn unplaced_board(design: &Design) -> crate::stage::Routed {
+    let placed = crate::stage::ToPlace::of(
         design,
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
         &PlaceOptions::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
-    .into_board(design, Rect::new(ORIGIN, ORIGIN + Pt::new(60.0, 40.0)), 0.0)
-    .into_board()
+    .into_placed(Rect::new(ORIGIN, ORIGIN + Pt::new(60.0, 40.0)), 0.0);
+    crate::stage::Routed::unrouted(placed)
 }
 
 /// The same circuit as `examples/led.nsm`.
@@ -119,7 +120,7 @@ pub fn four_layer_design() -> Design {
 #[test]
 fn a_board_of_a_fictional_fabricator_says_it_is_not_for_ordering() {
     let board = ten_layer_board();
-    assert_eq!(board.inner_layers().len(), 8);
+    assert_eq!(board.designed().inner_layers().len(), 8);
     let note = board.process_note();
     assert!(
         note.starts_with("ACME TenLayer (numbers from std/mfg/acme.nsm: chosen, not sourced; ACME is a fictional fabricator)")
@@ -146,13 +147,15 @@ fn a_board_of_a_fictional_fabricator_says_it_is_not_for_ordering() {
 fn a_six_layer_board_has_planes_on_the_named_layers_and_says_what_each_inner_layer_is() {
     let board = six_layer_board();
     let planes: Vec<(&str, &str)> = board
+        .placed
+        .designed
         .planes
         .iter()
         .map(|p| (p.layer.name(), p.net.as_str()))
         .collect();
     assert_eq!(planes, [("In1.Cu", "GND"), ("In4.Cu", "3V3")]);
     assert_eq!(
-        board.inner_layers(),
+        board.designed().inner_layers(),
         (1..=4).map(LayerId::Inner).collect::<Vec<_>>()
     );
     let note = board.process_note();
@@ -208,7 +211,7 @@ fn the_impedance_notes_quote_each_track_width_in_use_on_a_layer() {
     // Issue #1589: every track here is 0.09 mm (and one is 0.2 mm), and the board's own
     // track width is 0.14 mm: the notes quote 0.09 mm and 0.2 mm, not the board's width.
     let mut board = six_layer_board();
-    board.rules.track_width = 0.14;
+    board.placed.designed.rules.track_width = 0.14;
     let at = |x: f64| Pt::new(x, 0.0);
     for (layer, width, n) in [
         (LayerId::Inner(2), 0.09, 2),
@@ -263,14 +266,16 @@ fn the_impedance_notes_quote_each_track_width_in_use_on_a_layer() {
 fn the_inner_layers_of_a_four_layer_board_are_planes_on_the_nets_the_board_named() {
     let board = four_layer_board();
     let planes: Vec<(&str, &str)> = board
+        .placed
+        .designed
         .planes
         .iter()
         .map(|p| (p.layer.name(), p.net.as_str()))
         .collect();
     assert_eq!(planes, [("In1.Cu", "GND"), ("In2.Cu", "3V3")]);
-    assert!(board.rules.plane_clearance >= board.rules.clearance);
+    assert!(board.placed.designed.rules.plane_clearance >= board.placed.designed.rules.clearance);
     let two = led_board();
-    assert_eq!(two.planes, vec![]);
+    assert_eq!(two.placed.designed.planes, vec![]);
 }
 
 #[test]
@@ -278,7 +283,7 @@ fn a_plane_on_a_net_the_design_does_not_have_names_the_layer_and_the_net() {
     // The design's supply net is called VCC, not 3V3.
     let mut design = four_layer_design();
     design.nets[1].name = "VCC".into();
-    let text = Board::unplaced(
+    let text = crate::stage::ToPlace::of(
         &design,
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
@@ -312,7 +317,7 @@ fn the_process_note_says_which_net_each_plane_is() {
 fn a_design_with_no_process_is_refused_with_what_to_add() {
     let mut design = led_design();
     design.process = None;
-    let text = Board::unplaced(
+    let text = crate::stage::ToPlace::of(
         &design,
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
@@ -332,7 +337,7 @@ fn a_design_with_no_process_is_refused_with_what_to_add() {
 fn a_board_that_has_not_chosen_a_thickness_says_the_range() {
     let mut design = led_design();
     design.process.as_mut().unwrap().stackup.thickness = (0.4, 2.0);
-    let text = Board::unplaced(
+    let text = crate::stage::ToPlace::of(
         &design,
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
@@ -350,31 +355,46 @@ fn a_board_that_has_not_chosen_a_thickness_says_the_range() {
 #[test]
 fn builds_a_board_from_a_design() {
     let board = led_board();
-    assert_eq!(board.name, "LedExample");
-    let refs: Vec<&str> = board.parts.iter().map(|p| p.refdes.as_str()).collect();
+    assert_eq!(board.placed.designed.name, "LedExample");
+    let refs: Vec<&str> = board
+        .placed
+        .designed
+        .parts
+        .iter()
+        .map(|p| p.refdes.as_str())
+        .collect();
     assert_eq!(refs, ["D1", "J1", "R1"]);
     assert_eq!(
-        board.part("D1").unwrap().library_id,
+        board.designed().part("D1").unwrap().library_id,
         "LED_SMD:LED_0603_1608Metric"
     );
-    assert_eq!(board.part("R1").unwrap().value, "300");
-    assert_eq!(board.nets.len(), 3);
-    assert_eq!(board.net_of("R1", "2").unwrap().name, "net-led.anode");
-    assert!(board.net_of("R1", "9").is_none());
+    assert_eq!(board.designed().part("R1").unwrap().value, "300");
+    assert_eq!(board.placed.designed.nets.len(), 3);
+    assert_eq!(
+        board.designed().net_of("R1", "2").unwrap().name,
+        "net-led.anode"
+    );
+    assert!(board.designed().net_of("R1", "9").is_none());
 }
 
 #[test]
 fn the_placed_led_board_is_a_valid_placement() {
-    assert_eq!(led_board().check_placement(), vec![]);
+    assert_eq!(led_board().placed().check_placement(), vec![]);
 }
 
 #[test]
 fn a_part_on_the_back_is_the_footprint_in_a_mirror_with_its_pads_on_the_back_layer() {
     let mut board = led_board();
-    let mut front = board.part("R1").unwrap().clone();
+    let mut front = board.designed().part("R1").unwrap().clone();
     front.rotation = 0.0;
     let pad2 = front.footprint.pads_numbered("2").next().unwrap().clone();
-    let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let r1 = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     r1.at = Pt::new(10.0, 10.0);
     r1.rotation = 0.0;
     let before = r1.pad_centre(&pad2);
@@ -400,30 +420,44 @@ fn a_part_on_the_back_is_the_footprint_in_a_mirror_with_its_pads_on_the_back_lay
 #[test]
 fn courtyards_of_opposite_faces_may_overlap_unless_one_part_has_a_hole() {
     let mut board = led_board();
-    let d1 = board.part("D1").unwrap().at;
+    let d1 = board.designed().part("D1").unwrap().at;
     {
-        let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+        let r1 = board
+            .placed
+            .designed
+            .parts
+            .iter_mut()
+            .find(|p| p.refdes == "R1")
+            .unwrap();
         r1.at = d1;
         r1.side = Side::Back;
     }
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
     // The same place on the same face is an overlap.
     board
+        .placed
+        .designed
         .parts
         .iter_mut()
         .find(|p| p.refdes == "R1")
         .unwrap()
         .side = Side::Front;
-    assert!(board.check_placement().iter().any(|p| matches!(
+    assert!(board.placed().check_placement().iter().any(|p| matches!(
         p,
         PlacementProblem::Overlap { a, b, pins: None, .. } if a == "D1" && b == "R1"
     )));
     // A header has holes through the board, so a part on the other face under it clashes.
-    let j1 = board.part("J1").unwrap().at;
-    let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let j1 = board.designed().part("J1").unwrap().at;
+    let r1 = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     r1.at = j1;
     r1.side = Side::Back;
-    assert!(board.check_placement().iter().any(|p| matches!(
+    assert!(board.placed().check_placement().iter().any(|p| matches!(
         p, PlacementProblem::Overlap { a, b, .. } if (a == "J1" && b == "R1") || (a == "R1" && b == "J1")
     )));
 }
@@ -461,10 +495,10 @@ fn test_point() -> crate::footprint::Footprint {
 }
 
 /// The LED board with D1 the module and R1 the test point at `at`, in a 60 x 40 mm outline.
-fn module_and_test_point(module: crate::footprint::Footprint, at: Pt) -> Board {
+fn module_and_test_point(module: crate::footprint::Footprint, at: Pt) -> crate::stage::Routed {
     let mut board = led_board();
-    board.outline = Rect::new(Pt::new(20.0, 20.0), Pt::new(80.0, 60.0));
-    for p in &mut board.parts {
+    board.placed.designed.outline = Rect::new(Pt::new(20.0, 20.0), Pt::new(80.0, 60.0));
+    for p in &mut board.placed.designed.parts {
         match p.refdes.as_str() {
             "D1" => {
                 p.footprint = module.clone();
@@ -480,8 +514,9 @@ fn module_and_test_point(module: crate::footprint::Footprint, at: Pt) -> Board {
     board
 }
 
-fn overlaps_d1_r1(board: &Board) -> Vec<f64> {
+fn overlaps_d1_r1(board: &crate::stage::Routed) -> Vec<f64> {
     board
+        .placed()
         .check_placement()
         .iter()
         .filter_map(|p| match p {
@@ -495,9 +530,9 @@ fn overlaps_d1_r1(board: &Board) -> Vec<f64> {
 fn a_part_stands_between_two_courtyard_rectangles_of_another() {
     // The test point is 2.5 mm wide in the 17.6 mm between the module's two rectangles.
     let mut board = module_and_test_point(two_row_module(""), Pt::new(41.0, 40.0));
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
     // The box round both rectangles (what the check counted before) is a 6.25 mm2 overlap.
-    for p in &mut board.parts {
+    for p in &mut board.placed.designed.parts {
         p.footprint.courtyard_shapes = vec![p.footprint.courtyard];
     }
     assert_eq!(overlaps_d1_r1(&board), vec![6.25]);
@@ -526,50 +561,62 @@ fn a_pad_outside_every_courtyard_shape_is_kept_clear_as_copper() {
     let on_it = module_and_test_point(two_row_module(pad), Pt::new(41.0, 40.0));
     assert_eq!(overlaps_d1_r1(&on_it).len(), 1);
     let beside = module_and_test_point(two_row_module(pad), Pt::new(41.0, 46.0));
-    assert_eq!(beside.check_placement(), vec![]);
+    assert_eq!(beside.placed().check_placement(), vec![]);
 }
 
 #[test]
 fn two_parts_placed_by_an_import_may_share_courtyard_area_and_are_said_apart() {
     let mut board = led_board();
-    let d1 = board.part("D1").unwrap().at;
+    let d1 = board.designed().part("D1").unwrap().at;
     let shifted = Pt::new(d1.x + 0.3, d1.y);
     board
+        .placed
+        .designed
         .parts
         .iter_mut()
         .find(|p| p.refdes == "R1")
         .unwrap()
         .at = shifted;
     let overlap = |p: &PlacementProblem| matches!(p, PlacementProblem::Overlap { a, b, .. } if a == "D1" && b == "R1");
-    assert!(board.check_placement().iter().any(overlap));
+    assert!(board.placed().check_placement().iter().any(overlap));
     // One of them where an imported board has it is not enough.
-    board.imported.insert("R1".into());
-    assert!(board.check_placement().iter().any(overlap));
-    assert!(board.imported_overlaps().is_empty());
+    board.placed.imported.insert("R1".into());
+    assert!(board.placed().check_placement().iter().any(overlap));
+    assert!(board.placed().imported_overlaps().is_empty());
     // Both: the check leaves it out, and it is said apart.
-    board.imported.insert("D1".into());
-    assert!(!board.check_placement().iter().any(overlap));
-    assert!(board.imported_overlaps().iter().any(overlap));
+    board.placed.imported.insert("D1".into());
+    assert!(!board.placed().check_placement().iter().any(overlap));
+    assert!(board.placed().imported_overlaps().iter().any(overlap));
 }
 
 #[test]
 fn an_overlap_names_both_members_by_path_with_the_designator_and_by_how_much() {
     let mut board = led_board();
-    for p in &mut board.parts {
+    for p in &mut board.placed.designed.parts {
         p.path = match p.refdes.as_str() {
             "D1" => "status.led".into(),
             "R1" => "status.limit".into(),
             _ => String::new(),
         };
     }
-    let r1 = board.part("R1").unwrap().at;
-    let d1 = board.parts.iter_mut().find(|p| p.refdes == "D1").unwrap();
+    let r1 = board.designed().part("R1").unwrap().at;
+    let d1 = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "D1")
+        .unwrap();
     d1.at = r1;
-    let (a, b) = (board.part("D1").unwrap(), board.part("R1").unwrap());
+    let (a, b) = (
+        board.designed().part("D1").unwrap(),
+        board.designed().part("R1").unwrap(),
+    );
     let (ca, cb) = (a.courtyard(), b.courtyard());
     let shared = (ca.max.x.min(cb.max.x) - ca.min.x.max(cb.min.x))
         * (ca.max.y.min(cb.max.y) - ca.min.y.max(cb.min.y));
     let text: Vec<String> = board
+        .placed()
         .check_placement()
         .iter()
         .filter(|p| matches!(p, PlacementProblem::Overlap { .. }))
@@ -786,12 +833,24 @@ fn every_placement_check_message_names_the_member_by_path_with_the_designator() 
 #[test]
 fn the_check_finds_overlaps_and_parts_off_the_board() {
     let mut board = led_board();
-    let r1 = board.part("R1").unwrap().at;
-    let d1 = board.parts.iter_mut().find(|p| p.refdes == "D1").unwrap();
+    let r1 = board.designed().part("R1").unwrap().at;
+    let d1 = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "D1")
+        .unwrap();
     d1.at = r1 + Pt::new(0.5, 0.0);
-    let j1 = board.parts.iter_mut().find(|p| p.refdes == "J1").unwrap();
+    let j1 = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "J1")
+        .unwrap();
     j1.at = Pt::new(1000.0, 0.0);
-    let problems = board.check_placement();
+    let problems = board.placed().check_placement();
     assert!(problems.iter().any(|p| matches!(
         p,
         PlacementProblem::Overlap { a, b, pins: None, .. } if a == "D1" && b == "R1"
@@ -809,17 +868,24 @@ fn the_check_finds_overlaps_and_parts_off_the_board() {
 
 /// The led board with `refdes` moved so that its courtyard's right side is `past` mm past
 /// the right edge (negative: inside it), and what `check_placement` says of that part.
-fn moved_past_the_right_edge(refdes: &str, past: f64) -> Board {
+fn moved_past_the_right_edge(refdes: &str, past: f64) -> crate::stage::Routed {
     let mut board = led_board();
-    let edge = board.outline.max.x;
-    let part = board.parts.iter_mut().find(|p| p.refdes == refdes).unwrap();
+    let edge = board.placed.designed.outline.max.x;
+    let part = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == refdes)
+        .unwrap();
     let right = part.courtyard().max.x;
     part.at.x += edge + past - right;
     board
 }
 
-fn about(board: &Board, refdes: &str) -> Vec<PlacementProblem> {
+fn about(board: &crate::stage::Routed, refdes: &str) -> Vec<PlacementProblem> {
     board
+        .placed()
         .check_placement()
         .into_iter()
         .filter(|p| match p {
@@ -845,7 +911,7 @@ fn a_courtyard_past_an_edge_nobody_stated_is_outside_and_says_how_far() {
     let found = about(&board, "J1");
     assert_eq!(found.len(), 1, "{found:?}");
     let text = found[0].to_string();
-    let path = &board.part("J1").unwrap().path;
+    let path = &board.designed().part("J1").unwrap().path;
     assert_eq!(
         text,
         format!(
@@ -857,16 +923,24 @@ fn a_courtyard_past_an_edge_nobody_stated_is_outside_and_says_how_far() {
 #[test]
 fn a_courtyard_past_the_edge_the_design_states_is_not_reported_and_one_past_another_is() {
     let mut board = moved_past_the_right_edge("J1", 0.5);
-    board.overhang.insert("J1".into(), stated(Edge::Right));
+    board
+        .placed
+        .designed
+        .overhang
+        .insert("J1".into(), stated(Edge::Right));
     assert_eq!(
         about(&board, "J1"),
         vec![],
         "a stated overhang is not a finding"
     );
-    assert_eq!(board.hangs().len(), 1);
-    assert!((board.hangs()[0].by - 0.5).abs() < 1e-6);
+    assert_eq!(board.placed().hangs().len(), 1);
+    assert!((board.placed().hangs()[0].by - 0.5).abs() < 1e-6);
     // Stating another edge does not help.
-    board.overhang.insert("J1".into(), stated(Edge::Bottom));
+    board
+        .placed
+        .designed
+        .overhang
+        .insert("J1".into(), stated(Edge::Bottom));
     let found = about(&board, "J1");
     assert_eq!(found.len(), 1, "{found:?}");
     let text = found[0].to_string();
@@ -881,7 +955,11 @@ fn a_courtyard_past_the_edge_the_design_states_is_not_reported_and_one_past_anot
 fn a_pad_outside_is_a_finding_even_where_the_overhang_is_stated() {
     // The header's pads are 0.95 mm inside its courtyard's right side.
     let mut board = moved_past_the_right_edge("J1", 2.0);
-    board.overhang.insert("J1".into(), stated(Edge::Right));
+    board
+        .placed
+        .designed
+        .overhang
+        .insert("J1".into(), stated(Edge::Right));
     let found = about(&board, "J1");
     assert_eq!(found.len(), 1, "{found:?}");
     let text = found[0].to_string();
@@ -890,49 +968,78 @@ fn a_pad_outside_is_a_finding_even_where_the_overhang_is_stated() {
         "{text}"
     );
     // Just far enough in that the copper keeps the process's space from the edge.
-    let mut board = moved_past_the_right_edge("J1", 0.95 - board.rules.copper_to_edge);
-    board.overhang.insert("J1".into(), stated(Edge::Right));
+    let mut board =
+        moved_past_the_right_edge("J1", 0.95 - board.placed.designed.rules.copper_to_edge);
+    board
+        .placed
+        .designed
+        .overhang
+        .insert("J1".into(), stated(Edge::Right));
     assert_eq!(about(&board, "J1"), vec![]);
 }
 
 #[test]
 fn a_stated_overhang_overlaps_other_parts_only_inside_the_outline() {
     let mut board = moved_past_the_right_edge("R1", 1.0);
-    board.overhang.insert("R1".into(), stated(Edge::Right));
-    board.overhang.insert("D1".into(), stated(Edge::Right));
-    let overlaps = |board: &Board| {
+    board
+        .placed
+        .designed
+        .overhang
+        .insert("R1".into(), stated(Edge::Right));
+    board
+        .placed
+        .designed
+        .overhang
+        .insert("D1".into(), stated(Edge::Right));
+    let overlaps = |board: &crate::stage::Routed| {
         board
+            .placed()
             .check_placement()
             .into_iter()
             .filter(|p| matches!(p, PlacementProblem::Overlap { .. }))
             .count()
     };
     // D1 is put on R1, so that their courtyards share the area beyond the edge only.
-    let edge = board.outline.max.x;
-    let r1 = board.part("R1").unwrap().courtyard();
-    let d1 = board.parts.iter_mut().find(|p| p.refdes == "D1").unwrap();
+    let edge = board.placed.designed.outline.max.x;
+    let r1 = board.designed().part("R1").unwrap().courtyard();
+    let d1 = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "D1")
+        .unwrap();
     let c = d1.courtyard();
     d1.at = Pt::new(d1.at.x + edge - c.min.x, d1.at.y + r1.min.y - c.min.y);
     assert_eq!(overlaps(&board), 0, "the shared area is beyond the edge");
     // One that reaches into the board overlaps there.
-    let d1 = board.parts.iter_mut().find(|p| p.refdes == "D1").unwrap();
+    let d1 = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "D1")
+        .unwrap();
     d1.at.x -= 0.4;
     assert_eq!(overlaps(&board), 1);
 }
 
 #[test]
 fn a_pad_too_near_the_edge_is_found() {
-    let near_edge = |board: &Board| -> Vec<PlacementProblem> {
+    let near_edge = |board: &crate::stage::Routed| -> Vec<PlacementProblem> {
         board
+            .placed()
             .check_placement()
             .into_iter()
             .filter(|p| matches!(p, PlacementProblem::PadNearEdge { .. }))
             .collect()
     };
     let mut board = led_board();
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
     // The leftmost pad of the board, wherever the placer put it.
     let (leftmost, left) = board
+        .placed
+        .designed
         .parts
         .iter()
         .flat_map(|p| {
@@ -943,7 +1050,7 @@ fn a_pad_too_near_the_edge_is_found() {
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .unwrap();
-    board.outline.min.x = left - 0.1;
+    board.placed.designed.outline.min.x = left - 0.1;
     // Every part whose leftmost pad is as far left as that one is too near the edge.
     let problems = near_edge(&board);
     assert!(!problems.is_empty());
@@ -963,7 +1070,7 @@ fn a_pad_too_near_the_edge_is_found() {
         }
     }
     assert!(found, "{leftmost} is not named: {problems:?}");
-    board.outline.min.x = left - board.rules.copper_to_edge;
+    board.placed.designed.outline.min.x = left - board.placed.designed.rules.copper_to_edge;
     assert_eq!(near_edge(&board), vec![], "exactly the rule is allowed");
 }
 
@@ -972,12 +1079,12 @@ fn a_pad_too_near_the_edge_is_found() {
 #[test]
 fn a_round_pad_near_a_rounded_corner_is_measured_as_a_circle() {
     let mut board = led_board();
-    board.outline = Rect {
+    board.placed.designed.outline = Rect {
         min: Pt::new(0.0, 0.0),
         max: Pt::new(50.0, 50.0),
     };
-    board.corner_radius = 5.0;
-    let mut part = board.parts[0].clone();
+    board.placed.designed.corner_radius = 5.0;
+    let mut part = board.placed.designed.parts[0].clone();
     let mut pad = part.footprint.pads[0].clone();
     pad.shape = crate::footprint::PadShape::Circle;
     pad.width = 5.0;
@@ -986,17 +1093,14 @@ fn a_round_pad_near_a_rounded_corner_is_measured_as_a_circle() {
     pad.extent = None;
     part.at = Pt::new(4.0, 4.0);
     part.rotation = 0.0;
-    let circle = crate::stage::Designed::of_board(&board).pad_edge_distance(&part, &pad);
-    let by_box = board.edge_distance(&part.pad_bounds(&pad));
+    let circle = board.designed().pad_edge_distance(&part, &pad);
+    let by_box = board.designed().edge_distance(&part.pad_bounds(&pad));
     let expected = 5.0 - 2f64.sqrt() - 2.5;
     assert!((circle - expected).abs() < 1e-9, "{circle}");
     assert!(by_box < 0.06, "{by_box}");
     // A pad that is not round is still measured by its box.
     pad.shape = crate::footprint::PadShape::Rect;
-    assert!(
-        (crate::stage::Designed::of_board(&board).pad_edge_distance(&part, &pad) - by_box).abs()
-            < 1e-9
-    );
+    assert!((board.designed().pad_edge_distance(&part, &pad) - by_box).abs() < 1e-9);
 }
 
 fn close(a: Pt, b: Pt) -> bool {
@@ -1006,7 +1110,7 @@ fn close(a: Pt, b: Pt) -> bool {
 #[test]
 fn a_rotated_part_moves_its_pads_and_courtyard() {
     let board = led_board();
-    let mut r1 = board.part("R1").unwrap().clone();
+    let mut r1 = board.designed().part("R1").unwrap().clone();
     r1.at = Pt::new(10.0, 10.0);
     r1.rotation = 0.0;
     let pad2 = r1.footprint.pads[1].clone();
@@ -1036,13 +1140,19 @@ fn the_placer_and_the_fab_check_measure_one_body_for_a_footprint_with_no_courtya
     .unwrap();
     assert!(bare.body_is_courtyard);
     for rotation in [90.0, 30.0] {
-        let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+        let r1 = board
+            .placed
+            .designed
+            .parts
+            .iter_mut()
+            .find(|p| p.refdes == "R1")
+            .unwrap();
         r1.footprint = bare.clone();
         r1.side = Side::Back;
         r1.at = Pt::new(15.0, 12.0);
         r1.rotation = rotation;
         let placer = r1.body();
-        let o = board.outline.min;
+        let o = board.placed.designed.outline.min;
         let want = |measure| Constraint {
             id: "r1".into(),
             source: "t.nsm:1".into(),
@@ -1064,7 +1174,7 @@ fn the_placer_and_the_fab_check_measure_one_body_for_a_footprint_with_no_courtya
             one_layer: Vec::new(),
             severity: netsmith_geom::DrcSeverity::Error,
         };
-        let art = netsmith_geom::Artwork::parse(&crate::export::kicad_pcb(&board)).unwrap();
+        let art = netsmith_geom::Artwork::parse(&board.kicad_pcb()).unwrap();
         let checked: Vec<f64> = constraints
             .measure(&art)
             .iter()
@@ -1089,7 +1199,7 @@ fn the_placer_and_the_fab_check_measure_one_body_for_a_footprint_with_no_courtya
 fn a_net_that_names_a_missing_pad_says_which() {
     let mut design = led_design();
     design.nets[0].pins[0].pin = "7".into();
-    let err = Board::unplaced(
+    let err = crate::stage::ToPlace::of(
         &design,
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
@@ -1106,7 +1216,7 @@ fn a_net_that_names_a_missing_pad_says_which() {
 fn a_part_with_no_footprint_is_named() {
     let mut design = led_design();
     design.parts[2].kind = "Gizmo".into();
-    let err = Board::unplaced(
+    let err = crate::stage::ToPlace::of(
         &design,
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
@@ -1122,7 +1232,7 @@ fn a_part_with_no_footprint_is_named() {
 #[test]
 fn a_missing_library_file_names_the_footprint_and_path() {
     let empty = FootprintLibrary::at("/nonexistent/footprints");
-    let text = Board::unplaced(
+    let text = crate::stage::ToPlace::of(
         &led_design(),
         &netsmith_kicad::Mapping::standard(),
         &empty,
@@ -1152,12 +1262,12 @@ fn what_the_design_prints_on_the_silkscreen_is_what_a_part_shows() {
         part.path = part.refdes.to_lowercase();
     }
     let board = unplaced_board(&design);
-    let rules = &board.rules;
-    let r1 = board.part("R1").unwrap();
+    let rules = &board.placed.designed.rules;
+    let r1 = board.designed().part("R1").unwrap();
     assert_eq!((r1.silk_text(), &r1.silk), (None, &Silk::Nothing));
-    let j1 = board.part("J1").unwrap();
+    let j1 = board.designed().part("J1").unwrap();
     assert_eq!(j1.silk_text(), Some("PWR 5V"));
-    let d1 = board.part("D1").unwrap();
+    let d1 = board.designed().part("D1").unwrap();
     assert_eq!((d1.silk_text(), &d1.silk), (Some("D1"), &Silk::Designator));
     // The text is as wide as its letters, not as the designator's.
     let expected = 6.0 * j1.text_height(rules) * 0.95 + rules.min_text_thickness;
@@ -1175,7 +1285,7 @@ const OFFSET_SLOT: &str = r#"(footprint "Slot"
 #[test]
 fn a_slot_lies_at_its_pads_and_parts_turn_and_its_hole_is_off_the_copper_by_the_offset() {
     let footprint = crate::footprint::Footprint::parse("L:Slot", OFFSET_SLOT).unwrap();
-    let mut part = led_board().parts[0].clone();
+    let mut part = led_board().placed.designed.parts[0].clone();
     part.footprint = footprint;
     part.at = Pt::new(10.0, 10.0);
     part.rotation = 45.0;
@@ -1401,10 +1511,10 @@ fn parts_turned_off_the_right_angles_are_measured_by_their_turned_courtyards() {
     // strips reach past a turned courtyard by up to half their width): the boxes that hold
     // their courtyards overlap, the turned courtyards do not (issue #996).
     let mut board = led_board();
-    let mut r1 = board.part("R1").unwrap().clone();
+    let mut r1 = board.designed().part("R1").unwrap().clone();
     r1.rotation = 45.0;
     r1.side = Side::Front;
-    r1.at = board.outline.centre();
+    r1.at = board.placed.designed.outline.centre();
     let court = r1.footprint.courtyard;
     let across = |by: f64| {
         let mut r9 = r1.clone();
@@ -1413,23 +1523,23 @@ fn parts_turned_off_the_right_angles_are_measured_by_their_turned_courtyards() {
         r9.at = r9.at - r1.to_board(court.centre()) + r1.at;
         r9
     };
-    let clash = |board: &Board| {
-        board.check_placement().into_iter().any(|p| {
+    let clash = |board: &crate::stage::Routed| {
+        board.placed().check_placement().into_iter().any(|p| {
             matches!(&p, PlacementProblem::Overlap { a, b, .. }
                 if (a == "R1" && b == "R9") || (a == "R9" && b == "R1"))
         })
     };
-    board.parts.retain(|p| p.refdes != "R1");
-    board.parts.push(r1.clone());
-    board.parts.push(across(0.3));
-    let r9 = board.part("R9").unwrap();
+    board.placed.designed.parts.retain(|p| p.refdes != "R1");
+    board.placed.designed.parts.push(r1.clone());
+    board.placed.designed.parts.push(across(0.3));
+    let r9 = board.designed().part("R9").unwrap();
     assert!(r1.courtyard().overlaps(&r9.courtyard()));
     assert!(r1.courtyards().len() > 1);
-    assert!(!clash(&board), "{:?}", board.check_placement());
+    assert!(!clash(&board), "{:?}", board.placed().check_placement());
     // Nearer than the courtyard's width, they overlap.
-    board.parts.pop();
-    board.parts.push(across(-0.3));
-    assert!(clash(&board), "{:?}", board.check_placement());
+    board.placed.designed.parts.pop();
+    board.placed.designed.parts.push(across(-0.3));
+    assert!(clash(&board), "{:?}", board.placed().check_placement());
 }
 
 fn impedance_target(
@@ -1450,57 +1560,70 @@ fn impedance_target(
 fn a_net_with_an_impedance_target_is_drawn_at_the_width_that_gives_it() {
     let mut board = four_layer_board();
     let net = "net-led.anode";
-    board.set_impedance_targets(vec![impedance_target(&[net], 50.0, None)]);
-    let front = board.target_width(net, LayerId::Top).unwrap();
+    board
+        .placed
+        .designed
+        .set_impedance_targets(vec![impedance_target(&[net], 50.0, None)]);
+    let front = board.designed().target_width(net, LayerId::Top).unwrap();
     // To the 0.01 mm a width is written in, and 50 ohm within JLCPCB's tolerance.
     assert!(((front * 100.0).round() / 100.0 - front).abs() < 1e-12);
-    let z = crate::impedance_at(&board.process.stackup, "F.Cu", front, None).unwrap();
+    let z =
+        crate::impedance_at(&board.placed.designed.process.stackup, "F.Cu", front, None).unwrap();
     assert!(
         (z - 50.0).abs() < 50.0 * crate::TEST_TOLERANCE,
         "{front} mm is {z} ohm"
     );
-    assert_eq!(board.track_width(net), front);
-    assert_eq!(board.track_width_on(net, LayerId::Bottom), front);
+    assert_eq!(board.designed().track_width(net), front);
+    assert_eq!(board.designed().track_width_on(net, LayerId::Bottom), front);
     // The planes of the board are no layer a track is on.
-    assert_eq!(board.target_width(net, LayerId::Inner(1)), None);
-    assert_eq!(board.impedance_findings(), Vec::<String>::new());
+    assert_eq!(board.designed().target_width(net, LayerId::Inner(1)), None);
+    assert_eq!(board.designed().impedance_findings(), Vec::<String>::new());
     // Its net class has that width, and the design rules check holds its tracks to it.
-    let classes = board.net_classes();
+    let classes = board.designed().net_classes();
     assert!(
         classes
             .iter()
             .any(|c| c.width == front && c.nets == [net.to_string()]),
         "{classes:?}"
     );
-    let held = board.target_track_widths();
+    let held = board.designed().target_track_widths();
     assert!(
         held.contains(&(net.to_string(), "F.Cu".to_string(), front)),
         "{held:?}"
     );
     // A net with no target is drawn as before.
-    assert_eq!(board.track_width("3V3"), board.rules.track_width);
+    assert_eq!(
+        board.designed().track_width("3V3"),
+        board.placed.designed.rules.track_width
+    );
 }
 
 #[test]
 fn a_pair_with_an_impedance_target_keeps_its_spacing_and_is_a_class_with_its_gap() {
     let mut board = four_layer_board();
     let (p, n) = ("3V3", "net-led.anode");
-    board.set_impedance_targets(vec![impedance_target(&[p, n], 90.0, Some(0.15))]);
-    assert_eq!(board.pair_spacing(p), Some((n, 0.15)));
-    assert_eq!(board.pair_spacing(n), Some((p, 0.15)));
-    assert_eq!(board.clearance(p), 0.15);
-    assert_eq!(board.clearance("GND"), board.rules.clearance);
-    assert_eq!(board.widest_clearance(), 0.15);
-    let width = board.track_width(p);
-    assert_eq!(board.track_width(n), width);
-    let classes = board.net_classes();
+    board
+        .placed
+        .designed
+        .set_impedance_targets(vec![impedance_target(&[p, n], 90.0, Some(0.15))]);
+    assert_eq!(board.designed().pair_spacing(p), Some((n, 0.15)));
+    assert_eq!(board.designed().pair_spacing(n), Some((p, 0.15)));
+    assert_eq!(board.designed().clearance(p), 0.15);
+    assert_eq!(
+        board.designed().clearance("GND"),
+        board.placed.designed.rules.clearance
+    );
+    assert_eq!(board.designed().widest_clearance(), 0.15);
+    let width = board.designed().track_width(p);
+    assert_eq!(board.designed().track_width(n), width);
+    let classes = board.designed().net_classes();
     let class = classes
         .iter()
         .find(|c| c.nets.contains(&p.to_string()))
         .unwrap();
     assert_eq!(class.pair_gap, Some(0.15));
     assert!(class.nets.contains(&n.to_string()), "{classes:?}");
-    assert_eq!(board.impedance_findings(), Vec::<String>::new());
+    assert_eq!(board.designed().impedance_findings(), Vec::<String>::new());
     // Two tracks at the pair's width and spacing run coupled; one far off does not.
     let track = |net: &str, y: f64| {
         Track::straight(net, LayerId::Top, Pt::new(2.0, y), Pt::new(12.0, y), width)
@@ -1529,21 +1652,29 @@ fn a_pair_with_an_impedance_target_keeps_its_spacing_and_is_a_class_with_its_gap
 fn a_target_the_board_cannot_give_is_a_finding() {
     // A two-layer board records no build-up.
     let mut two = led_board();
-    let net = two.nets[0].name.clone();
-    two.set_impedance_targets(vec![impedance_target(&[&net], 50.0, None)]);
-    assert!(two.impedance_widths.is_empty());
-    let found = two.impedance_findings();
+    let net = two.placed.designed.nets[0].name.clone();
+    two.placed
+        .designed
+        .set_impedance_targets(vec![impedance_target(&[&net], 50.0, None)]);
+    assert!(two.placed.designed.impedance_widths.is_empty());
+    let found = two.designed().impedance_findings();
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("records no build-up"), "{found:?}");
-    assert_eq!(two.track_width(&net), two.rules.track_width);
+    assert_eq!(
+        two.designed().track_width(&net),
+        two.placed.designed.rules.track_width
+    );
     // A pair whose spacing is under the process's clearance.
     let mut board = four_layer_board();
-    board.set_impedance_targets(vec![impedance_target(
-        &["3V3", "net-led.anode"],
-        90.0,
-        Some(0.05),
-    )]);
-    let found = board.impedance_findings();
+    board
+        .placed
+        .designed
+        .set_impedance_targets(vec![impedance_target(
+            &["3V3", "net-led.anode"],
+            90.0,
+            Some(0.05),
+        )]);
+    let found = board.designed().impedance_findings();
     assert!(
         found
             .iter()
@@ -1552,8 +1683,11 @@ fn a_target_the_board_cannot_give_is_a_finding() {
     );
     // A target so high that its width is under the narrowest track the process makes, or that
     // no width gives at all: the tracks are drawn at least that wide, and the finding says so.
-    board.set_impedance_targets(vec![impedance_target(&["net-led.anode"], 140.0, None)]);
-    let found = board.impedance_findings();
+    board
+        .placed
+        .designed
+        .set_impedance_targets(vec![impedance_target(&["net-led.anode"], 140.0, None)]);
+    let found = board.designed().impedance_findings();
     assert!(
         found.iter().any(
             |f| f.contains("narrower than the narrowest track the process makes")
@@ -1561,13 +1695,16 @@ fn a_target_the_board_cannot_give_is_a_finding() {
         ),
         "{found:?}"
     );
-    assert!(board.track_width("net-led.anode") >= board.rules.min_track_width);
+    assert!(
+        board.designed().track_width("net-led.anode")
+            >= board.placed.designed.rules.min_track_width
+    );
     // A net two targets name is sized by the first.
-    board.set_impedance_targets(vec![
+    board.placed.designed.set_impedance_targets(vec![
         impedance_target(&["net-led.anode"], 50.0, None),
         impedance_target(&["net-led.anode"], 60.0, None),
     ]);
-    let found = board.impedance_findings();
+    let found = board.designed().impedance_findings();
     assert!(
         found.iter().any(|f| f.contains("has a target in `z` too")),
         "{found:?}"
@@ -1577,10 +1714,10 @@ fn a_target_the_board_cannot_give_is_a_finding() {
 /// The four-layer board with its tracks taken away and one straight 10 mm track of `net` on
 /// `layer`, 0.35 mm wide, on a `TrackPath` at 2.4 GHz with a loss budget of `budget` dB, and the
 /// build-up's loss tangent `tan_d` (issue #1405).
-fn lossy(layer: LayerId, tan_d: Option<f64>, budget: Option<f64>) -> Board {
+fn lossy(layer: LayerId, tan_d: Option<f64>, budget: Option<f64>) -> crate::stage::Routed {
     let mut board = four_layer_board();
     board.tracks.clear();
-    let net = board.nets[0].name.clone();
+    let net = board.placed.designed.nets[0].name.clone();
     board.tracks.push(Track::straight(
         &net,
         layer,
@@ -1588,8 +1725,16 @@ fn lossy(layer: LayerId, tan_d: Option<f64>, budget: Option<f64>) -> Board {
         Pt::new(10.0, 0.0),
         0.35,
     ));
-    board.process.stackup.inner.as_mut().unwrap().loss_tangent = tan_d;
-    board.intent_mut().track_paths = vec![netsmith_core::TrackPath {
+    board
+        .placed
+        .designed
+        .process
+        .stackup
+        .inner
+        .as_mut()
+        .unwrap()
+        .loss_tangent = tan_d;
+    board.placed.designed.intent_mut().track_paths = vec![netsmith_core::TrackPath {
         path: "rf".into(),
         nets: vec![net],
         parts: Vec::new(),
@@ -1606,11 +1751,11 @@ fn lossy(layer: LayerId, tan_d: Option<f64>, budget: Option<f64>) -> Board {
 #[test]
 fn a_track_paths_loss_is_its_tracks_length_times_their_loss_per_mm_against_its_budget() {
     let board = lossy(LayerId::Top, Some(0.02), Some(0.5));
-    let per_mm = crate::loss_per_mm(&board.process.stackup, "F.Cu", 0.35, 2.4e9)
+    let per_mm = crate::loss_per_mm(&board.placed.designed.process.stackup, "F.Cu", 0.35, 2.4e9)
         .unwrap()
         .total();
     let got = board
-        .track_path_loss(&board.intent().track_paths[0])
+        .track_path_loss(&board.designed().intent().track_paths[0])
         .unwrap()
         .unwrap();
     assert!((got - 10.0 * per_mm).abs() < 1e-12, "{got} {per_mm}");
@@ -1636,8 +1781,11 @@ fn a_track_path_with_no_loss_tangent_or_no_frequency_says_why_its_loss_is_not_ju
         "{line}"
     );
     let mut board = lossy(LayerId::Top, Some(0.02), Some(0.5));
-    board.intent_mut().track_paths[0].frequency = None;
-    assert_eq!(board.track_path_loss(&board.intent().track_paths[0]), None);
+    board.placed.designed.intent_mut().track_paths[0].frequency = None;
+    assert_eq!(
+        board.track_path_loss(&board.designed().intent().track_paths[0]),
+        None
+    );
     let line = &board.track_path_lines()[0];
     assert!(
         line.contains("is not judged: the path states no `.frequency`"),
@@ -1648,13 +1796,19 @@ fn a_track_path_with_no_loss_tangent_or_no_frequency_says_why_its_loss_is_not_ju
 /// The LED board with R1 alone at (30, 20) on the front, unturned, its footprint two pads: `1` a
 /// 1.0 by 0.6 mm rectangle at (-1, 0) and `2` a 0.8 mm circle at (1, 0), and the other parts
 /// far off.
-fn two_pad_board() -> Board {
+fn two_pad_board() -> crate::stage::Routed {
     let mut board = led_board();
     board.vias.clear();
-    for part in &mut board.parts {
+    for part in &mut board.placed.designed.parts {
         part.at = Pt::new(-100.0, -100.0);
     }
-    let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let r1 = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     r1.at = Pt::new(30.0, 20.0);
     r1.rotation = 0.0;
     r1.side = Side::Front;
@@ -1677,9 +1831,9 @@ fn two_pad_board() -> Board {
     board
 }
 
-fn via_at(board: &Board, x: f64, y: f64) -> Via {
+fn via_at(board: &crate::stage::Routed, x: f64, y: f64) -> Via {
     Via {
-        net: board.nets[0].name.clone(),
+        net: board.placed.designed.nets[0].name.clone(),
         at: Pt::new(30.0 + x, 20.0 + y),
         diameter: 0.4,
         drill: 0.2,
@@ -1712,7 +1866,13 @@ fn a_via_is_in_a_pad_when_its_centre_is_on_the_copper_and_touches_it_when_its_ho
     );
     assert_eq!(board.vias_touching_pads(), vec![(2, r1("1")), (5, r1("2"))]);
     // The box of the round pad holds via 5's centre: its copper does not.
-    let part = board.parts.iter().find(|p| p.refdes == "R1").unwrap();
+    let part = board
+        .placed
+        .designed
+        .parts
+        .iter()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     let round = &part.footprint.pads[1];
     assert!(
         part.pad_bounds(round)
@@ -1742,7 +1902,13 @@ fn a_via_is_in_a_pad_when_its_centre_is_on_the_copper_and_touches_it_when_its_ho
 
     // Turned by 45 degrees with its part, pad 1's box grows past its copper: a via in the
     // box's corner is on neither.
-    let r1_part = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let r1_part = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     r1_part.rotation = 45.0;
     let pad1 = r1_part.footprint.pads[0].clone();
     let corner = r1_part.pad_bounds(&pad1).max;
@@ -1756,6 +1922,8 @@ fn a_via_is_in_a_pad_when_its_centre_is_on_the_copper_and_touches_it_when_its_ho
     assert!(board.vias_touching_pads().is_empty());
     // The pad's centre, turned, is still on it.
     let centre = board
+        .placed
+        .designed
         .parts
         .iter()
         .find(|p| p.refdes == "R1")
@@ -1767,7 +1935,13 @@ fn a_via_is_in_a_pad_when_its_centre_is_on_the_copper_and_touches_it_when_its_ho
     }];
     assert_eq!(board.vias_in_pads(), vec![(0, r1("1"))]);
     // On the back, mirrored, the same.
-    let r1_part = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let r1_part = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     r1_part.side = Side::Back;
     let centre = r1_part.pad_centre(&pad1);
     board.vias = vec![Via {
@@ -1853,13 +2027,19 @@ fn a_via_whose_hole_comes_near_a_pad_of_any_net_and_face_is_counted_once() {
     let near = board.drilled_vias_touching_pads();
     assert_eq!((near.count, near.pads), (1, vec!["R1.1".to_string()]));
     // On the back, the through vias come as near: any face.
-    let part = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let part = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     part.side = Side::Back;
     let mirrored: Vec<Via> = vias.iter().map(|&(x, y)| via_at(&board, -x, y)).collect();
     board.vias = mirrored;
     assert_eq!(board.vias_near_pads(0.1), vec![(0, r1("1"))]);
     assert_eq!(board.drilled_vias_touching_pads().count, 1);
     // A board that states its reach is counted with it.
-    board.process.via_hole_pad_reach = Some(0.35);
+    board.placed.designed.process.via_hole_pad_reach = Some(0.35);
     assert_eq!(board.drilled_vias_touching_pads().count, 2);
 }

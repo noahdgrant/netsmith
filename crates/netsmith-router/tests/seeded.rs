@@ -3,18 +3,11 @@
 //! the boards placed here, so that a test calls the stage's own methods (`kicad_pcb`,
 //! `ratsnest`) on what it routed.
 
-use netsmith_pcb::Board;
 use netsmith_pcb::stage::{Placed, Routed};
 
 /// A board, placed, as the router starts from it ([`Routed::seed`]).
 pub trait Seeded {
     fn seeded(self) -> Routed;
-}
-
-impl Seeded for Board {
-    fn seeded(self) -> Routed {
-        Routed::seed(Placed::from_board(self))
-    }
 }
 
 impl Seeded for Placed {

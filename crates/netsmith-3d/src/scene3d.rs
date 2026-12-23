@@ -1,7 +1,7 @@
 //! The board's _Scene_ (ADR 0105): one three-dimensional description of a placed board, built
 //! from netsmith's own data, that `netsmith dev board3d` reports as numbers and that the editor's 3D
 //! view, the `.glb` writer and the rasterizer will draw. [`Scene::of`] is a pure function of the
-//! [`Board`] and the parts' _Height provenance_; it reads no file and needs no KiCad.
+//! [`Routed`](netsmith_pcb::stage::Routed) and the parts' _Height provenance_; it reads no file and needs no KiCad.
 //!
 //! # The frame
 //!
@@ -58,8 +58,8 @@
 //!   the tracks (each a straight piece with round ends, an arc as such pieces), the planes and the pours as polygons
 //!   with holes; the vias as barrels from the top copper to the bottom copper; and the
 //!   openings of the solder mask and the silkscreen of each face. It is the output of
-//!   [`netsmith_pcb::copper_of`], the copper of the Gerbers, moved into this frame, not computed again. Its ids are the net
-//!   names of [`Board::nets`], and a pad also has its part's path and number. A board whose
+//!   [`Routed::copper`](netsmith_pcb::stage::Routed::copper), the copper of the Gerbers, moved into this frame, not computed again. Its ids are the net
+//!   names of [`Designed::nets`](netsmith_pcb::stage::Designed::nets), and a pad also has its part's path and number. A board whose
 //!   copper cannot be drawn (its board file would not plot either) has the reason in place of
 //!   the copper, and the rest of the scene is as it is.
 //!
@@ -70,7 +70,7 @@
 //! Everything is in a fixed order: bodies by part path, holes by part path then pad order then
 //! vias in the board's order, limits by name, findings by path; copper layers from the top
 //! face down, a layer's pads by part path then the footprint's pad order, and its tracks,
-//! pours and the vias in the order of [`netsmith_pcb::copper_of`] (the board's).
+//! pours and the vias in the order of [`Routed::copper`](netsmith_pcb::stage::Routed::copper) (the board's).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -81,8 +81,8 @@ use crate::step::read::model::Affine;
 use crate::step::read::{CHORD_TOLERANCE, ReadModel};
 use netsmith_core::PartKind;
 use netsmith_pcb::{
-    Area, Board, BodySolid, Copper, CopperError, Drill, LayerKind, PadKind, PlacementProblem, Pt,
-    Rect, ShapeEdge, Side, StackLayer, copper_of,
+    Area, BodySolid, Copper, CopperError, Drill, LayerKind, PadKind, PlacementProblem, Pt, Rect,
+    ShapeEdge, Side, StackLayer,
 };
 
 /// Where a part's height came from (the glossary's _Height provenance_), strongest first.
@@ -826,17 +826,29 @@ impl Scene {
     /// The scene of `board`. `provenance` says where each part's height came from, by path
     /// (`netsmith_pipeline::heights::provenance`); a part it does not name is `stated` if it has a height
     /// and `unknown` if not. A part with no height is `unknown` whatever it says.
-    pub fn of(board: &Board, provenance: &BTreeMap<String, HeightProvenance>) -> Scene {
-        let frame = Frame::of(board);
+    pub fn of(
+        board: &netsmith_pcb::stage::Routed,
+        provenance: &BTreeMap<String, HeightProvenance>,
+    ) -> Scene {
+        let frame = Frame::of(board.designed());
         let thickness = board
+            .placed
+            .designed
             .process
             .stackup
             .chosen_thickness()
             .expect("a board is only made once its thickness is chosen");
         let solid = solid(board, &frame, thickness);
-        let copper = copper_of(board).and_then(|c| scene_copper(&c, &solid.layers, &frame));
-        let mut parts: Vec<&netsmith_pcb::Placed> =
-            board.parts.iter().filter(|p| !p.is_artwork()).collect();
+        let copper = board
+            .copper()
+            .and_then(|c| scene_copper(&c, &solid.layers, &frame));
+        let mut parts: Vec<&netsmith_pcb::Placed> = board
+            .placed
+            .designed
+            .parts
+            .iter()
+            .filter(|p| !p.is_artwork())
+            .collect();
         parts.sort_by(|a, b| a.path.cmp(&b.path));
         let bodies: Vec<Body> = parts
             .iter()
@@ -963,9 +975,10 @@ impl Scene {
 /// states it elsewhere (`.contact_offset`, issue #1321: the feet of a surface-mount header
 /// alternate either side of the pins, and its contacts are on the pins' axis). Empty when the
 /// board has no part at `path`.
-pub(crate) fn pad_contacts(board: &Board, path: &str) -> Vec<(String, Plan)> {
-    let frame = Frame::of(board);
+pub(crate) fn pad_contacts(board: &netsmith_pcb::stage::Placed, path: &str) -> Vec<(String, Plan)> {
+    let frame = Frame::of(board.designed());
     board
+        .designed
         .parts
         .iter()
         .find(|p| p.path == path)
@@ -1003,7 +1016,7 @@ struct Frame {
 }
 
 impl Frame {
-    fn of(board: &Board) -> Frame {
+    fn of(board: &netsmith_pcb::stage::Designed) -> Frame {
         Frame {
             left: board.outline.min.x,
             top: board.outline.min.y,
@@ -1057,8 +1070,8 @@ fn clean(v: f64) -> f64 {
     if r == 0.0 { 0.0 } else { r }
 }
 
-fn solid(board: &Board, frame: &Frame, thickness: f64) -> BoardSolid {
-    let stack: Vec<StackLayer> = netsmith_pcb::stackup_layers(board);
+fn solid(board: &netsmith_pcb::stage::Routed, frame: &Frame, thickness: f64) -> BoardSolid {
+    let stack: Vec<StackLayer> = netsmith_pcb::stackup_layers(board.designed());
     let mut z = 0.0;
     let layers: Vec<SceneLayer> = stack
         .into_iter()
@@ -1075,6 +1088,7 @@ fn solid(board: &Board, frame: &Frame, thickness: f64) -> BoardSolid {
         })
         .collect();
     let cutouts = board
+        .designed()
         .cutout_shapes()
         .into_iter()
         .map(|(c, shape)| SceneCutout {
@@ -1083,7 +1097,7 @@ fn solid(board: &Board, frame: &Frame, thickness: f64) -> BoardSolid {
             radius: c.radius,
         })
         .collect::<Vec<_>>();
-    let mut parts: Vec<&netsmith_pcb::Placed> = board.parts.iter().collect();
+    let mut parts: Vec<&netsmith_pcb::Placed> = board.placed.designed.parts.iter().collect();
     parts.sort_by(|a, b| a.path.cmp(&b.path));
     let mut holes = Vec::new();
     for p in parts {
@@ -1126,17 +1140,21 @@ fn solid(board: &Board, frame: &Frame, thickness: f64) -> BoardSolid {
         }
     }));
     BoardSolid {
-        name: board.name.clone(),
-        width: clean(board.outline.width()),
-        height: clean(board.outline.height()),
-        corner_radius: board.corner_radius,
+        name: board.placed.designed.name.clone(),
+        width: clean(board.placed.designed.outline.width()),
+        height: clean(board.placed.designed.outline.height()),
+        corner_radius: board.placed.designed.corner_radius,
         // Clockwise on screen with y down is counterclockwise from above with y up.
         outline: board
+            .placed
+            .designed
             .polygon
             .as_ref()
             .map(|p| p.segments().iter().map(|s| frame.point(s.0)).collect())
             .unwrap_or_default(),
         outline_edges: board
+            .placed
+            .designed
             .polygon
             .as_ref()
             .map(|p| {
@@ -1161,7 +1179,7 @@ fn solid(board: &Board, frame: &Frame, thickness: f64) -> BoardSolid {
         layers,
         cutouts,
         holes,
-        mask_colour: board.process.stackup.mask_colour.clone(),
+        mask_colour: board.placed.designed.process.stackup.mask_colour.clone(),
     }
 }
 
@@ -1563,10 +1581,21 @@ fn placement(p: &netsmith_pcb::Placed, frame: &Frame, z_face: f64, out: f64) -> 
     }
 }
 
-fn limits(board: &Board, frame: &Frame, thickness: f64, bodies: &[Body]) -> Vec<HeightLimit> {
-    let parts: BTreeMap<&str, &netsmith_pcb::Placed> =
-        board.parts.iter().map(|p| (p.path.as_str(), p)).collect();
+fn limits(
+    board: &netsmith_pcb::stage::Routed,
+    frame: &Frame,
+    thickness: f64,
+    bodies: &[Body],
+) -> Vec<HeightLimit> {
+    let parts: BTreeMap<&str, &netsmith_pcb::Placed> = board
+        .placed
+        .designed
+        .parts
+        .iter()
+        .map(|p| (p.path.as_str(), p))
+        .collect();
     let mut limits: Vec<HeightLimit> = board
+        .placed()
         .height_areas()
         .into_iter()
         .filter_map(|k| {
@@ -1614,8 +1643,9 @@ fn limits(board: &Board, frame: &Frame, thickness: f64, bodies: &[Body]) -> Vec<
     limits
 }
 
-fn findings(board: &Board, bodies: &[Body]) -> Findings {
+fn findings(board: &netsmith_pcb::stage::Routed, bodies: &[Body]) -> Findings {
     let mut too_tall: Vec<TooTall> = board
+        .placed()
         .check_placement()
         .into_iter()
         .filter_map(|p| match p {
@@ -1640,6 +1670,7 @@ fn findings(board: &Board, bodies: &[Body]) -> Findings {
         .collect();
     too_tall.sort_by(|a, b| (&a.path, &a.keepout).cmp(&(&b.path, &b.keepout)));
     let mut unchecked: Vec<Unchecked> = board
+        .placed()
         .heights_unchecked()
         .into_iter()
         .map(|u| Unchecked {
@@ -1655,7 +1686,7 @@ fn findings(board: &Board, bodies: &[Body]) -> Findings {
         too_tall,
         unchecked,
         overlaps: overlaps(bodies),
-        unknown: board.heights_unknown(),
+        unknown: board.placed().heights_unknown(),
     }
 }
 

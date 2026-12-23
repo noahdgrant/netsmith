@@ -1,42 +1,25 @@
-//! A board whose parts are not placed yet.
+//! The board of a design before its parts are placed.
 
 use super::*;
+use crate::stage::Designed;
 
-/// A board whose parts are not placed yet: what [`Board::unplaced`] makes of a design, and what
-/// the placer places.
-#[derive(Debug, Clone)]
-pub struct Unplaced {
+/// What a board holds before any part is placed, for [`ToPlace::of`](crate::stage::ToPlace::of).
+pub(super) struct Before {
     pub process: Process,
     pub rules: Rules,
-    /// What the layout file and the caller said, before the requirements were turned into
-    /// places.
-    pub base: PlaceOptions,
-    /// `base` with the requirements' fixed parts, wants, offsets, faces and overhangs: what the
-    /// placer keeps to.
-    pub placement: PlaceOptions,
-    /// The footprints, on the faces they were given, where the placer is to place them.
     pub parts: Vec<Placed>,
     pub nets: Vec<BoardNet>,
     pub planes: Vec<Plane>,
-    /// The parts that may hang over an edge, as [`Board::overhang`].
     pub overhang: BTreeMap<String, Overhang>,
-    /// The parts the requirements pin, as [`Board::pinned`].
     pub pinned: std::collections::BTreeSet<String>,
-    /// The design's polygon outline on the sheet, as [`Board::polygon`]: the placer keeps
-    /// the parts inside it.
     pub polygon: Option<crate::polygon::Polygon>,
 }
 
-impl Unplaced {
-    /// The board, with the parts where the placer left them in an outline of `outline`: the
-    /// placed stage, which the placer hands on.
-    pub fn into_board(
-        self,
-        design: &Design,
-        outline: Rect,
-        corner_radius: f64,
-    ) -> crate::stage::Placed {
-        let Unplaced {
+impl Before {
+    /// The board of `design` with these parts, in an outline of no size: the placer gives it
+    /// its outline.
+    pub(super) fn designed(self, design: &Design) -> Designed {
+        let Before {
             process,
             rules,
             parts,
@@ -45,7 +28,6 @@ impl Unplaced {
             overhang,
             pinned,
             polygon,
-            ..
         } = self;
         // The widths the design's impedance targets give, solved once (issue #1025).
         let impedance_widths =
@@ -80,12 +62,16 @@ impl Unplaced {
                 pads: p.pads,
             })
             .collect();
-        crate::stage::Placed::from_board(Board {
+        Designed {
             // The board reads the design's net intent and does not copy it (step d).
             design: BoardDesign::new(std::sync::Arc::new(design.clone())),
             name: design.name.clone(),
-            outline,
-            corner_radius,
+            outline: Rect::new(ORIGIN, ORIGIN),
+            corner_radius: design
+                .features
+                .outline
+                .as_ref()
+                .map_or(0.0, |o| o.corner_radius),
             polygon,
             cutouts,
             pours,
@@ -119,17 +105,9 @@ impl Unplaced {
             rules,
             process,
             planes,
-            tracks: Vec::new(),
-            vias: Vec::new(),
-            teardrops: Vec::new(),
             impedance_widths,
             overhang,
             pinned,
-            imported: Default::default(),
-            fixed: FixedCopper::default(),
-            zones: Vec::new(),
-            drc_waivers: Vec::new(),
-            labels: Vec::new(),
-        })
+        }
     }
 }

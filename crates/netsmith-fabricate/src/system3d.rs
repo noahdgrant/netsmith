@@ -5,7 +5,6 @@
 //! fields are described in `docs/BOARD3D.md`; [`SCHEMA`] counts the versions of the shape.
 
 use netsmith_3d::{MateInput, MemberInput, SystemFinding, SystemPlace, SystemScene};
-use netsmith_pcb::Board;
 use serde::Serialize;
 
 use crate::board3d::Report;
@@ -20,12 +19,15 @@ pub const FRAME: &str = "the frame of the base, the first member the system decl
 
 /// The system scene of `system`, from each member's board as placed (or routed), in the order
 /// the system declares them.
-pub fn scene(system: &SolvedSystem, members: &[(&Built, &Board)]) -> SystemScene {
+pub fn scene(
+    system: &SolvedSystem,
+    members: &[(&Built, &netsmith_pcb::stage::Routed)],
+) -> SystemScene {
     let inputs = members
         .iter()
         .map(|(built, board)| MemberInput {
             name: built.board.clone(),
-            board,
+            board: board.placed(),
             // A member's case model belongs to its own board's scene, not the system's.
             scene: crate::board3d::scene_without_case(built, board),
         })

@@ -7,7 +7,7 @@
 //! `.kicad_pro` it writes, and the process's spaces a project file cannot say), so a teardrop is
 //! kept only where the check passes with it. The sizes, the rules each one keeps and why netsmith
 //! draws them rather than leaving them to KiCad are in that module's header. They go into the
-//! board file as KiCad 9's teardrop zones ([`netsmith_pcb::kicad_pcb`]), which netsmith's Gerbers draw and
+//! board file as KiCad 9's teardrop zones ([`Routed::kicad_pcb`](netsmith_pcb::stage::Routed::kicad_pcb)), which netsmith's Gerbers draw and
 //! its check sees.
 //!
 //! The router adds them when it is done (`netsmith_router::route::route_with`, unless its
@@ -16,12 +16,12 @@
 use netsmith_geom::{DrcExtras, teardrops};
 
 use netsmith_pcb::stage::Routed;
-use netsmith_pcb::{Board, LayerId, Pt, Teardrop};
+use netsmith_pcb::{LayerId, Pt, Teardrop};
 
 /// The process's spaces from a track that the check holds a teardrop to, which no project file
 /// says: from holes, between surface-mount pads, from solder mask openings.
-pub(crate) fn extras(board: &Board) -> DrcExtras {
-    let r = &board.rules;
+pub(crate) fn extras(board: &netsmith_pcb::stage::Routed) -> DrcExtras {
+    let r = &board.placed.designed.rules;
     DrcExtras {
         hole_to_track: Some(r.hole_clearance),
         plated_hole_clearance: Some(r.plated_hole_clearance),
@@ -31,14 +31,8 @@ pub(crate) fn extras(board: &Board) -> DrcExtras {
     }
 }
 
-/// [`add_routed`] on the board itself, for the callers in other crates that hold a `&mut Board`
-/// until they take the stage (step c3 of `docs/research/staged-board-design.md`).
-pub fn add(board: &mut Board) {
-    crate::on_routed(board, add_routed);
-}
-
 /// The teardrops the board's copper has room for, in place of any it had.
-pub fn add_routed(board: &mut Routed) {
+pub fn add(board: &mut Routed) {
     board.teardrops.clear();
     if board.tracks.is_empty() {
         return;

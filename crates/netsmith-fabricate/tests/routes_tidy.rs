@@ -8,16 +8,14 @@
 //! product. `measured` prints the time of a board of about 2300 tracks.
 
 use netsmith_fabricate::routes_tidy::{self, Tidied};
-use netsmith_pcb::{
-    Board, BoardNet, LayerId, NetRoutes, PadRef, Pt, Rect, RouteTrack, RouteVia, Routes,
-};
+use netsmith_pcb::{BoardNet, LayerId, NetRoutes, PadRef, Pt, Rect, RouteTrack, RouteVia, Routes};
 
 /// The LED example placed, a fixture of `netsmith-pcb`: its resistor is the part of each cell.
-fn led() -> Board {
+fn led() -> netsmith_pcb::stage::Routed {
     serde_json::from_str(include_str!(
         "../../netsmith-pcb/tests/fixtures/led.board.json"
     ))
-    .expect("a fixture is the JSON of a Board")
+    .expect("a fixture is the JSON of a routed board")
 }
 
 const W: f64 = 0.15;
@@ -56,26 +54,26 @@ fn via(at: [f64; 2]) -> RouteVia {
 
 /// A board of `columns` by `rows` cells and its routes file (places in the routes file's frame,
 /// mm from the outline's top left corner).
-fn grid(columns: usize, rows: usize) -> (Board, Routes) {
+fn grid(columns: usize, rows: usize) -> (netsmith_pcb::stage::Routed, Routes) {
     grid_on(led(), columns, rows)
 }
 
 /// [`grid`] on `led`, the LED board or one like it (its process, rules and planes are the
 /// grid's; its resistor `R1` is the part of each cell, its parts and nets are dropped): what
 /// `routes_edit` builds its four-layer board on.
-pub fn grid_on(led: Board, columns: usize, rows: usize) -> (Board, Routes) {
+pub fn grid_on(led: netsmith_pcb::stage::Routed, columns: usize, rows: usize) -> (netsmith_pcb::stage::Routed, Routes) {
     let resistor = led
-        .parts
+        .placed.designed.parts
         .iter()
         .find(|p| p.refdes == "R1")
         .expect("the LED board's resistor")
         .clone();
     let mut board = led.clone();
-    board.name = "grid".to_string();
-    board.parts.clear();
-    board.nets.clear();
-    let min = led.outline.min;
-    board.outline = Rect::new(
+    board.placed.designed.name = "grid".to_string();
+    board.placed.designed.parts.clear();
+    board.placed.designed.nets.clear();
+    let min = led.placed.designed.outline.min;
+    board.placed.designed.outline = Rect::new(
         min,
         min + Pt::new(
             CELL[0] * columns as f64 + 1.0,
@@ -95,7 +93,7 @@ pub fn grid_on(led: Board, columns: usize, rows: usize) -> (Board, Routes) {
             part.refdes = refdes.clone();
             part.path = refdes.to_lowercase();
             part.at = min + Pt::new(at[0], at[1]);
-            board.parts.push(part);
+            board.placed.designed.parts.push(part);
         }
         let pad = |refdes: &str, number: &str| PadRef {
             refdes: refdes.to_string(),
@@ -117,7 +115,7 @@ pub fn grid_on(led: Board, columns: usize, rows: usize) -> (Board, Routes) {
             LayerId::Top,
             &[[x + 5.0, y + 1.0], [x + 5.0, y + 0.4]],
         ));
-        board.nets.push(BoardNet {
+        board.placed.designed.nets.push(BoardNet {
             name: format!("s{n}"),
             pads: vec![pad(&a, "2"), pad(&b, "1")],
         });
@@ -125,7 +123,7 @@ pub fn grid_on(led: Board, columns: usize, rows: usize) -> (Board, Routes) {
         if n % SHORTED == 0 {
             // A track of a locked net of no pads across the inside of the corner at (x + 6.5,
             // y + 1): every chamfer of it crosses the track.
-            board.nets.push(BoardNet {
+            board.placed.designed.nets.push(BoardNet {
                 name: format!("k{n}"),
                 pads: Vec::new(),
             });
@@ -153,19 +151,19 @@ pub fn grid_on(led: Board, columns: usize, rows: usize) -> (Board, Routes) {
         let mut zig = straight(LayerId::Top, &[[x + 0.49, y + 1.0], start]);
         zig.extend(straight(LayerId::Bottom, &points));
         zig.extend(straight(LayerId::Top, &[end, [x + 10.51, y + 3.0]]));
-        board.nets.push(BoardNet {
+        board.placed.designed.nets.push(BoardNet {
             name: format!("z{n}"),
             pads: vec![pad(&a, "1"), pad(&b, "2")],
         });
         records.push((format!("z{n}"), zig, vec![via(start), via(end)], false));
     }
     let mut routes = Routes::default();
-    let table = routes.boards.entry(board.name.clone()).or_default();
+    let table = routes.boards.entry(board.placed.designed.name.clone()).or_default();
     for (net, tracks, vias, lock) in records {
         table.nets.insert(
             net.clone(),
             NetRoutes {
-                pads: netsmith_pcb::pad_hash(&board, &net).expect("a net of the board"),
+                pads: netsmith_pcb::pad_hash(&board.placed, &net).expect("a net of the board"),
                 lock,
                 tracks,
                 vias,
@@ -189,7 +187,7 @@ fn tracks(routes: &Routes) -> usize {
 /// every change of every cell but the shorted corners, and refuses those.
 fn tidied(columns: usize, rows: usize, checking: routes_tidy::Checking) -> (Tidied, usize) {
     let (board, routes) = grid(columns, rows);
-    let tidied = routes_tidy::tidy_with(&board, &routes, None, checking).unwrap();
+    let tidied = routes_tidy::tidy_with(&board.placed, &routes, None, checking).unwrap();
     let cells = columns * rows;
     let shorted = cells.div_ceil(SHORTED);
     let c = &tidied.counts;
@@ -259,12 +257,12 @@ fn measured() {
     let (board, routes) = grid(11, 7);
     let mut zoned = routes.clone();
     let [w, h] = [
-        board.outline.width() - 0.5,
-        board.outline.height() - 0.5,
+        board.placed.designed.outline.width() - 0.5,
+        board.placed.designed.outline.height() - 0.5,
     ];
     zoned
         .boards
-        .get_mut(&board.name)
+        .get_mut(&board.placed.designed.name)
         .and_then(|t| t.nets.get_mut("k0"))
         .expect("cell 0 is shorted")
         .zones
@@ -290,7 +288,7 @@ fn measured() {
     for (what, routes) in [("no zone", &routes), ("a zone", &zoned)] {
         for &checking in &ways {
             let began = std::time::Instant::now();
-            let tidied = routes_tidy::tidy_with(&board, routes, None, checking).unwrap();
+            let tidied = routes_tidy::tidy_with(&board.placed, routes, None, checking).unwrap();
             let time = began.elapsed();
             eprintln!(
                 "{what}, {checking:?}: {} tracks: {} change(s), {} refused, {} checks, {} items checked, {} pairs compared by the overlap pass, in {time:.1?}",
@@ -306,7 +304,7 @@ fn measured() {
     // One net of thousands of tracks: the overlap pass's pairs (issue 1492).
     let (board, routes) = long(3000);
     let began = std::time::Instant::now();
-    let tidied = routes_tidy::tidy(&board, &routes, None).unwrap();
+    let tidied = routes_tidy::tidy(&board.placed, &routes, None).unwrap();
     eprintln!(
         "one net of {} tracks: {} pairs compared by the overlap pass, in {:.1?}",
         tracks(&routes),
@@ -320,52 +318,52 @@ fn measured() {
 /// so that they are no collinear pair), and a track of a locked net of no pads 0.35 mm beside
 /// the middle of the second. The first has room for the whole width; the second, 0.1 mm of
 /// clearance from the locked track, has room for 0.33 mm.
-fn narrow() -> (Board, Routes) {
+fn narrow() -> (netsmith_pcb::stage::Routed, Routes) {
     let led = led();
     let resistor = led
-        .parts
+        .placed.designed.parts
         .iter()
         .find(|p| p.refdes == "R1")
         .expect("the LED board's resistor")
         .clone();
     let mut board = led.clone();
-    board.name = "narrow".to_string();
-    board.parts.clear();
-    board.nets.clear();
-    let min = led.outline.min;
-    board.outline = Rect::new(min, min + Pt::new(15.0, 5.0));
+    board.placed.designed.name = "narrow".to_string();
+    board.placed.designed.parts.clear();
+    board.placed.designed.nets.clear();
+    let min = led.placed.designed.outline.min;
+    board.placed.designed.outline = Rect::new(min, min + Pt::new(15.0, 5.0));
     for (refdes, x) in [("RA", 2.0), ("RB", 12.0)] {
         let mut part = resistor.clone();
         part.refdes = refdes.to_string();
         part.path = refdes.to_lowercase();
         part.at = min + Pt::new(x, 2.0);
-        board.parts.push(part);
+        board.placed.designed.parts.push(part);
     }
     let pad = |refdes: &str, number: &str| PadRef {
         refdes: refdes.to_string(),
         number: number.to_string(),
     };
-    board.nets.push(BoardNet {
+    board.placed.designed.nets.push(BoardNet {
         name: "p".to_string(),
         pads: vec![pad("RA", "2"), pad("RB", "1")],
     });
-    board.nets.push(BoardNet {
+    board.placed.designed.nets.push(BoardNet {
         name: "q".to_string(),
         pads: Vec::new(),
     });
-    board.intent_mut().net_widths = vec![("p".to_string(), 0.5)];
+    board.placed.designed.intent_mut().net_widths = vec![("p".to_string(), 0.5)];
     let mut p = straight(LayerId::Top, &[[2.51, 2.0], [7.0, 2.0]]);
     let mut second = straight(LayerId::Top, &[[7.0, 2.0], [11.49, 2.0]]);
     second[0].width = 0.12;
     p.extend(second);
     let q = straight(LayerId::Top, &[[8.0, 2.35], [10.0, 2.35]]);
     let mut routes = Routes::default();
-    let table = routes.boards.entry(board.name.clone()).or_default();
+    let table = routes.boards.entry(board.placed.designed.name.clone()).or_default();
     for (net, tracks, lock) in [("p", p, false), ("q", q, true)] {
         table.nets.insert(
             net.to_string(),
             NetRoutes {
-                pads: netsmith_pcb::pad_hash(&board, net).expect("a net of the board"),
+                pads: netsmith_pcb::pad_hash(&board.placed, net).expect("a net of the board"),
                 lock,
                 tracks,
                 vias: Vec::new(),
@@ -388,12 +386,12 @@ fn widen_makes_each_narrow_track_as_wide_as_its_net_wants_or_its_neighbours_allo
     };
     // Without `--widen` nothing is widened.
     let plain =
-        routes_tidy::tidy_passes(&board, &routes, None, routes_tidy::Checking::Near, routes_tidy::Widen::Off)
+        routes_tidy::tidy_passes(&board.placed, &routes, None, routes_tidy::Checking::Near, routes_tidy::Widen::Off)
             .unwrap();
     assert_eq!(plain.counts.widened, 0, "{}", plain.text());
     assert_eq!(widths(&plain), vec![0.15, 0.12]);
     for checking in [routes_tidy::Checking::Near, routes_tidy::Checking::Whole] {
-        let tidied = routes_tidy::tidy_passes(&board, &routes, None, checking, routes_tidy::Widen::ToNet).unwrap();
+        let tidied = routes_tidy::tidy_passes(&board.placed, &routes, None, checking, routes_tidy::Widen::ToNet).unwrap();
         let said = tidied.text();
         assert_eq!(tidied.counts.widened, 2, "{said}");
         assert!(tidied.refused.is_empty(), "{said}");
@@ -411,12 +409,12 @@ fn widen_makes_each_narrow_track_as_wide_as_its_net_wants_or_its_neighbours_allo
         assert_eq!(tidied.findings_after, tidied.findings_before, "{said}");
     }
     assert_eq!(
-        routes_tidy::wanted_width(&board, "p", LayerId::Top),
+        routes_tidy::wanted_width(&board.placed.designed, "p", LayerId::Top),
         0.5
     );
     assert_eq!(
-        routes_tidy::wanted_width(&board, "q", LayerId::Top),
-        board.rules.track_width
+        routes_tidy::wanted_width(&board.placed.designed, "q", LayerId::Top),
+        board.placed.designed.rules.track_width
     );
 }
 
@@ -436,7 +434,7 @@ fn widen_to_fit_widens_each_track_to_the_widest_that_fits_and_names_what_holds_i
     };
     let fit = |nets: &[&str]| {
         routes_tidy::tidy_passes(
-            &board,
+            &board.placed,
             &routes,
             None,
             routes_tidy::Checking::Near,
@@ -488,33 +486,33 @@ fn widen_to_fit_widens_each_track_to_the_widest_that_fits_and_names_what_holds_i
 /// One net of `n` straight tracks of 1 mm along one line (the widths alternate, so that no two
 /// make a collinear pair) from a resistor to another, with a track of 0.5 mm inside the middle
 /// one, which the overlap pass removes (issue 1492).
-fn long(n: usize) -> (Board, Routes) {
+fn long(n: usize) -> (netsmith_pcb::stage::Routed, Routes) {
     let led = led();
     let resistor = led
-        .parts
+        .placed.designed.parts
         .iter()
         .find(|p| p.refdes == "R1")
         .expect("the LED board's resistor")
         .clone();
     let mut board = led.clone();
-    board.name = "long".to_string();
-    board.parts.clear();
-    board.nets.clear();
-    let min = led.outline.min;
+    board.placed.designed.name = "long".to_string();
+    board.placed.designed.parts.clear();
+    board.placed.designed.nets.clear();
+    let min = led.placed.designed.outline.min;
     let end = n as f64 + 3.02;
-    board.outline = Rect::new(min, min + Pt::new(end + 3.0, 5.0));
+    board.placed.designed.outline = Rect::new(min, min + Pt::new(end + 3.0, 5.0));
     for (refdes, x) in [("RA", 2.0), ("RB", end)] {
         let mut part = resistor.clone();
         part.refdes = refdes.to_string();
         part.path = refdes.to_lowercase();
         part.at = min + Pt::new(x, 2.0);
-        board.parts.push(part);
+        board.placed.designed.parts.push(part);
     }
     let pad = |refdes: &str, number: &str| PadRef {
         refdes: refdes.to_string(),
         number: number.to_string(),
     };
-    board.nets.push(BoardNet {
+    board.placed.designed.nets.push(BoardNet {
         name: "p".to_string(),
         pads: vec![pad("RA", "2"), pad("RB", "1")],
     });
@@ -537,10 +535,10 @@ fn long(n: usize) -> (Board, Routes) {
         &[[middle + 0.2, 2.0], [middle + 0.7, 2.0]],
     ));
     let mut routes = Routes::default();
-    routes.boards.entry(board.name.clone()).or_default().nets.insert(
+    routes.boards.entry(board.placed.designed.name.clone()).or_default().nets.insert(
         "p".to_string(),
         NetRoutes {
-            pads: netsmith_pcb::pad_hash(&board, "p").expect("a net of the board"),
+            pads: netsmith_pcb::pad_hash(&board.placed, "p").expect("a net of the board"),
             lock: false,
             tracks,
             vias: Vec::new(),
@@ -556,7 +554,7 @@ fn the_overlap_pass_compares_a_track_with_its_neighbours_and_not_with_its_net() 
     // the tracks near each track are as many on either board.
     let run = |n: usize| {
         let (board, routes) = long(n);
-        let tidied = routes_tidy::tidy(&board, &routes, None).unwrap();
+        let tidied = routes_tidy::tidy(&board.placed, &routes, None).unwrap();
         let said = tidied.text();
         assert_eq!(tidied.counts.overlaps, 1, "{said}");
         assert_eq!(tidied.counts.merges, 0, "{said}");
@@ -581,10 +579,10 @@ fn the_overlap_pass_compares_a_track_with_its_neighbours_and_not_with_its_net() 
 /// track; the net wants 0.1 mm (the rules' track width). With `neighbour`, a track of a
 /// locked net of no pads runs beside the thin one with 0.1025 mm of clearance, room for none
 /// of the steps.
-fn over_budget(neighbour: bool) -> (Board, Routes) {
+fn over_budget(neighbour: bool) -> (netsmith_pcb::stage::Routed, Routes) {
     let (mut board, _) = narrow();
-    board.intent_mut().net_widths.clear();
-    board.intent_mut().net_currents = vec![netsmith_core::NetCurrent {
+    board.placed.designed.intent_mut().net_widths.clear();
+    board.placed.designed.intent_mut().net_currents = vec![netsmith_core::NetCurrent {
         net: "p".to_string(),
         current: 1.0,
         least_width: 0.1,
@@ -600,7 +598,7 @@ fn over_budget(neighbour: bool) -> (Board, Routes) {
     let mut q = straight(LayerId::Top, &[[6.3, 2.1975], [7.7, 2.1975]]);
     q[0].width = 0.1;
     let mut routes = Routes::default();
-    let table = routes.boards.entry(board.name.clone()).or_default();
+    let table = routes.boards.entry(board.placed.designed.name.clone()).or_default();
     let mut nets = vec![("p", p, false)];
     if neighbour {
         nets.push(("q", q, true));
@@ -609,7 +607,7 @@ fn over_budget(neighbour: bool) -> (Board, Routes) {
         table.nets.insert(
             net.to_string(),
             NetRoutes {
-                pads: netsmith_pcb::pad_hash(&board, net).expect("a net of the board"),
+                pads: netsmith_pcb::pad_hash(&board.placed, net).expect("a net of the board"),
                 lock,
                 tracks,
                 vias: Vec::new(),
@@ -637,7 +635,7 @@ fn widen_to_guideline_widens_the_thin_track_of_a_net_over_its_drop_budget_where_
     let (board, routes) = over_budget(false);
     // `--widen` alone widens the thin track to the width its net wants, as before.
     let plain = routes_tidy::tidy_passes(
-        &board,
+        &board.placed,
         &routes,
         None,
         routes_tidy::Checking::Near,
@@ -648,7 +646,7 @@ fn widen_to_guideline_widens_the_thin_track_of_a_net_over_its_drop_budget_where_
     assert!(plain.drops.is_empty() && !plain.widen_to_guideline);
     for checking in [routes_tidy::Checking::Near, routes_tidy::Checking::Whole] {
         let tidied =
-            routes_tidy::tidy_passes(&board, &routes, None, checking, to_guideline(1.2)).unwrap();
+            routes_tidy::tidy_passes(&board.placed, &routes, None, checking, to_guideline(1.2)).unwrap();
         let said = tidied.text();
         assert_eq!(widths_of(&tidied), vec![0.4, 0.23, 0.4], "{said}");
         assert_eq!(tidied.counts.widened, 1, "{said}");
@@ -677,7 +675,7 @@ fn widen_to_guideline_widens_the_thin_track_of_a_net_over_its_drop_budget_where_
 fn widen_to_guideline_leaves_a_thin_track_with_no_room_and_says_why() {
     let (board, routes) = over_budget(true);
     let tidied = routes_tidy::tidy_passes(
-        &board,
+        &board.placed,
         &routes,
         None,
         routes_tidy::Checking::Near,
@@ -705,7 +703,7 @@ fn widen_to_guideline_leaves_a_net_within_its_budget_as_widen_does() {
     let (board, routes) = over_budget(false);
     // On a 3 V rail the budget is 30 mV: the net is within it.
     let tidied = routes_tidy::tidy_passes(
-        &board,
+        &board.placed,
         &routes,
         None,
         routes_tidy::Checking::Near,

@@ -10,7 +10,7 @@ use netsmith_core::ImpedanceTarget;
 const PAIR_SAMPLE: f64 = 0.05;
 
 /// How much of a pair's routed track runs beside its partner at a gap that gives its
-/// differential impedance (issue #1025), from [`Board::pair_couplings`].
+/// differential impedance (issue #1025), from [`Routed::pair_couplings`](crate::stage::Routed::pair_couplings).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PairCoupling {
     /// The path of the target in the design.
@@ -163,7 +163,7 @@ impl crate::stage::Routed {
     /// no track.
     pub fn pair_couplings(&self) -> Vec<PairCoupling> {
         let mut out = Vec::new();
-        for t in &self.intent().impedance_targets {
+        for t in &self.designed().intent().impedance_targets {
             let (Some(_), [p, n]) = (t.spacing, t.nets.as_slice()) else {
                 continue;
             };
@@ -199,7 +199,7 @@ impl crate::stage::Routed {
                         let width = track.width.min(other.width);
                         let ok = gap > 0.0
                             && impedance_at(
-                                &self.process.stackup,
+                                &self.placed.designed.process.stackup,
                                 track.layer.name(),
                                 width,
                                 Some(gap),

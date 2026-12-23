@@ -44,7 +44,7 @@
 //!   over the height between its layers.
 //! - **Not measured.** A pad's copper and a teardrop are taken as no resistance. A net that is a
 //!   plane, an outer pour or has a zone of the routes file is not measured: its copper is an
-//!   area. It is not left out in silence (issue #1765): [`Board::track_drops_unmeasured`] names
+//!   area. It is not left out in silence (issue #1765): [`Routed::track_drops_unmeasured`](crate::stage::Routed::track_drops_unmeasured) names
 //!   each such net with tracks and a current, and why, and `fab` notes it. Two pins that only a
 //!   zone or each other's copper joins are not a pair.
 //! - **A branch draws its own current** (issues #1113 and #1541). The pad of a pin that states
@@ -85,7 +85,7 @@ pub struct DropRun {
     pub from: Pt,
     pub to: Pt,
     /// The run's track and its layer: an index into the tracks the path was measured from (for
-    /// [`Board::track_drops`], into [`Board::tracks`]), and its drawn width in mm, which differs
+    /// [`Routed::track_drops`](crate::stage::Routed::track_drops), into [`Routed::tracks`](crate::stage::Routed::tracks)), and its drawn width in mm, which differs
     /// from `width` on an inner layer.
     pub track: Option<usize>,
     pub layer: Option<LayerId>,
@@ -109,7 +109,7 @@ impl DropRun {
     }
 }
 
-/// A net whose track drop is not measured ([`Board::track_drops_unmeasured`], issue #1765).
+/// A net whose track drop is not measured ([`Routed::track_drops_unmeasured`](crate::stage::Routed::track_drops_unmeasured), issue #1765).
 #[derive(Debug, Clone, PartialEq)]
 pub struct DropUnmeasured {
     pub net: String,
@@ -275,7 +275,7 @@ pub struct DropPiece {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub via: Option<Pt>,
     /// The track: its index in the tracks the path was measured from (for
-    /// [`Board::track_drops`], into [`Board::tracks`]).
+    /// [`Routed::track_drops`](crate::stage::Routed::track_drops), into [`Routed::tracks`](crate::stage::Routed::tracks)).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub track: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "layer_name")]
@@ -615,46 +615,50 @@ impl crate::stage::Routed {
     /// as the header of this module says. A net that is a plane, an outer pour or has a zone
     /// is left out, and so is one with no two pads joined by a track.
     pub fn track_drops(&self) -> Vec<TrackDrop> {
-        let outer = self.process.stackup.copper_weight * netsmith_core::OUNCE_OF_COPPER;
+        let outer =
+            self.placed.designed.process.stackup.copper_weight * netsmith_core::OUNCE_OF_COPPER;
         let copper = DropCopper {
             outer,
             inner: self
+                .placed
+                .designed
                 .process
                 .stackup
                 .inner
                 .as_ref()
                 .map_or(outer, |i| i.copper),
-            plating: self.process.hole_plating,
+            plating: self.placed.designed.process.hole_plating,
         };
         let measured: Vec<_> = self
+            .designed()
             .intent()
             .net_currents
             .iter()
             .filter(|c| {
                 c.current > 0.0
                     && self.tracks.iter().any(|t| t.net == c.net)
-                    && !self.planes.iter().any(|p| p.net == c.net)
-                    && !self.pours.iter().any(|p| p.net == c.net)
+                    && !self.placed.designed.planes.iter().any(|p| p.net == c.net)
+                    && !self.placed.designed.pours.iter().any(|p| p.net == c.net)
                     && !self.zones.iter().any(|z| z.net == c.net)
             })
             .collect();
         if measured.is_empty() {
             return Vec::new();
         }
-        let Ok(art) = crate::copper::artwork(self) else {
+        let Ok(art) = self.artwork() else {
             return Vec::new();
         };
         // The artwork holds the board's tracks in its order, so a run names the board's track.
         let same = art.tracks.len() == self.tracks.len();
         let mut drops = Vec::new();
         for c in measured {
-            let Some(net) = self.nets.iter().find(|n| n.name == c.net) else {
+            let Some(net) = self.placed.designed.nets.iter().find(|n| n.name == c.net) else {
                 continue;
             };
             let pads: Vec<(PadRef, Option<PinDraw>)> = net
                 .pads
                 .iter()
-                .map(|r| (r.clone(), self.draw_of(&c.net, r)))
+                .map(|r| (r.clone(), self.designed().draw_of(&c.net, r)))
                 .collect();
             drops.extend(
                 drop_of(&art, &c.net, c.current, &pads, &copper).map(|mut d| {
@@ -670,22 +674,27 @@ impl crate::stage::Routed {
         drops
     }
 
-    /// The nets with a known current and routed tracks whose drop [`Board::track_drops`] does
+    /// The nets with a known current and routed tracks whose drop [`Routed::track_drops`](crate::stage::Routed::track_drops) does
     /// not measure, and why (issue #1765): a plane, an outer pour or a zone carries some of
     /// their current, and the resistance of an area is not measured.
     pub fn track_drops_unmeasured(&self) -> Vec<DropUnmeasured> {
         let mut out = Vec::new();
-        for c in &self.intent().net_currents {
+        for c in &self.designed().intent().net_currents {
             if c.current <= 0.0 || !self.tracks.iter().any(|t| t.net == c.net) {
                 continue;
             }
             let mut areas: Vec<String> = Vec::new();
             areas.extend(
-                (self.planes.iter().filter(|p| p.net == c.net))
-                    .map(|p| format!("a plane on {}", p.layer.name())),
+                (self
+                    .placed
+                    .designed
+                    .planes
+                    .iter()
+                    .filter(|p| p.net == c.net))
+                .map(|p| format!("a plane on {}", p.layer.name())),
             );
             areas.extend(
-                (self.pours.iter().filter(|p| p.net == c.net))
+                (self.placed.designed.pours.iter().filter(|p| p.net == c.net))
                     .map(|p| format!("a pour on {}", p.layer.name())),
             );
             areas.extend((self.zones.iter().filter(|z| z.net == c.net)).map(|z| {
@@ -745,17 +754,20 @@ mod tests {
         // track drop off for the net, with no word of it.
         let mut board = crate::board::tests::led_board();
         let net = "VCC";
-        board.intent_mut().net_currents = vec![netsmith_core::NetCurrent {
+        board.placed.designed.intent_mut().net_currents = vec![netsmith_core::NetCurrent {
             net: net.into(),
             current: 2.0,
             ..Default::default()
         }];
-        let (a, b) = (board.outline.min, board.outline.max);
+        let (a, b) = (
+            board.placed.designed.outline.min,
+            board.placed.designed.outline.max,
+        );
         board
             .tracks
             .push(Track::straight(net, LayerId::Top, a, b, 0.5));
         assert_eq!(board.track_drops_unmeasured(), Vec::new());
-        let r = board.outline.expanded(-0.3);
+        let r = board.placed.designed.outline.expanded(-0.3);
         board.zones.push(crate::board::BoardZone {
             patch: false,
             net: net.into(),

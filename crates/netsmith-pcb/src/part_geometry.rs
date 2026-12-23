@@ -15,9 +15,9 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-use crate::board::{Board, Placed};
+use crate::board::Placed;
 use crate::conflict::{Conflict, PlacementFault};
-use crate::copper::{areas, artwork};
+use crate::copper::areas;
 use crate::footprint::{Pad, PadKind, PadShape};
 use crate::geometry::{Pt, Rect};
 use crate::summary::{SummaryBox, no_part};
@@ -164,7 +164,7 @@ impl PartGeometries {
     /// The geometry of the parts of `board` that `which` names: a part's path, its designator
     /// or a module's path (every part inside it); with none named, every part. A name that is
     /// none of those is the error, with the nearest names.
-    pub fn of(board: &Board, which: &[String]) -> Result<PartGeometries, String> {
+    pub fn of(board: &crate::stage::Routed, which: &[String]) -> Result<PartGeometries, String> {
         Self::of_partial(board, which, &[])
     }
 
@@ -173,7 +173,7 @@ impl PartGeometries {
     /// or a module with one inside, is no error: they are given as `no_entry`, those `which`
     /// names, or all of them when it names none.
     pub fn of_partial(
-        board: &Board,
+        board: &crate::stage::Routed,
         which: &[String],
         absent: &[(String, String)],
     ) -> Result<PartGeometries, String> {
@@ -183,25 +183,29 @@ impl PartGeometries {
                 .any(|(refdes, path)| path_names(path, refdes, name))
         };
         let wanted: Vec<&Placed> = if which.is_empty() {
-            board.parts.iter().collect()
+            board.placed.designed.parts.iter().collect()
         } else {
             for name in which {
-                if !board.parts.iter().any(|p| names(p, name)) && !absent_by(name) {
-                    return Err(no_part(board, name));
+                if !board.placed.designed.parts.iter().any(|p| names(p, name)) && !absent_by(name) {
+                    return Err(no_part(board.designed(), name));
                 }
             }
             board
+                .placed
+                .designed
                 .parts
                 .iter()
                 .filter(|p| which.iter().any(|name| names(p, name)))
                 .collect()
         };
-        let origin = board.outline.min;
+        let origin = board.placed.designed.outline.min;
         let frame = |r: Rect, by: Pt| SummaryBox {
             min: [round(r.min.x - by.x), round(r.min.y - by.y)],
             max: [round(r.max.x - by.x), round(r.max.y - by.y)],
         };
         let net_of: HashMap<(&str, &str), &str> = board
+            .placed
+            .designed
             .nets
             .iter()
             .flat_map(|n| {
@@ -216,7 +220,9 @@ impl PartGeometries {
             .iter()
             .any(|p| p.footprint.pads.iter().any(is_custom))
         {
-            let art = artwork(board).map_err(|e| format!("the pads' copper: {e}"))?;
+            let art = board
+                .artwork()
+                .map_err(|e| format!("the pads' copper: {e}"))?;
             let mut by_pad: HashMap<(String, String), Vec<Vec<PadPolygon>>> = HashMap::new();
             for pad in &art.pads {
                 let mut pen = Polygons::new();
@@ -296,11 +302,11 @@ impl PartGeometries {
             })
             .collect();
         Ok(PartGeometries {
-            board: board.name.clone(),
-            width: round(board.outline.max.x - origin.x),
-            height: round(board.outline.max.y - origin.y),
+            board: board.placed.designed.name.clone(),
+            width: round(board.placed.designed.outline.max.x - origin.x),
+            height: round(board.placed.designed.outline.max.y - origin.y),
             parts,
-            placement: board.placement_faults(),
+            placement: board.placed().placement_faults(),
             conflicts: Vec::new(),
             placement_refused: None,
             no_entry: absent
@@ -496,7 +502,7 @@ mod tests {
     use super::*;
     use crate::board::Side;
 
-    fn board() -> Board {
+    fn board() -> crate::stage::Routed {
         crate::board::tests::led_board()
     }
 
@@ -504,9 +510,9 @@ mod tests {
     fn every_part_is_listed_with_its_frame_courtyard_and_pads() {
         let board = board();
         let all = PartGeometries::of(&board, &[]).unwrap();
-        assert_eq!(all.parts.len(), board.parts.len());
+        assert_eq!(all.parts.len(), board.placed.designed.parts.len());
         let part = &all.parts[0];
-        let placed = &board.parts[0];
+        let placed = &board.placed.designed.parts[0];
         assert_eq!(part.refdes, placed.refdes);
         assert_eq!(part.pads.len(), placed.footprint.pads.len());
         assert_eq!(
@@ -517,7 +523,7 @@ mod tests {
         // A pad's place is the footprint's point taken to the board by the part's frame.
         let pad = &placed.footprint.pads[0];
         let at = placed.to_board(pad.at);
-        let origin = board.outline.min;
+        let origin = board.placed.designed.outline.min;
         assert_eq!(
             part.pads[0].at,
             [round(at.x - origin.x), round(at.y - origin.y)]
@@ -527,7 +533,7 @@ mod tests {
     #[test]
     fn a_name_picks_a_part_by_path_designator_or_module_and_a_wrong_one_is_refused() {
         let board = board();
-        let first = &board.parts[0];
+        let first = &board.placed.designed.parts[0];
         for name in [&first.path, &first.refdes] {
             let one = PartGeometries::of(&board, std::slice::from_ref(name)).unwrap();
             assert!(one.parts.iter().any(|p| p.refdes == first.refdes));
@@ -539,20 +545,24 @@ mod tests {
     #[test]
     fn a_part_on_the_bottom_face_is_mirrored_and_its_pads_follow_the_rule_in_the_docs() {
         let mut board = board();
-        board.parts[0].side = Side::Back;
-        board.parts[0].rotation = 90.0;
+        board.placed.designed.parts[0].side = Side::Back;
+        board.placed.designed.parts[0].rotation = 90.0;
         let part = &PartGeometries::of(&board, &[]).unwrap().parts[0];
-        assert!(part.frame.mirrored && board.parts[0].mirrored());
+        assert!(part.frame.mirrored && board.placed.designed.parts[0].mirrored());
         assert_eq!(part.frame.side, "bottom");
         // The rule of the module's text: mirror x, turn counterclockwise on screen (y down),
         // then move by the origin.
-        let (t, origin) = (90.0_f64.to_radians(), board.outline.min);
-        for (pad, own) in part.pads.iter().zip(&board.parts[0].footprint.pads) {
+        let (t, origin) = (90.0_f64.to_radians(), board.placed.designed.outline.min);
+        for (pad, own) in part
+            .pads
+            .iter()
+            .zip(&board.placed.designed.parts[0].footprint.pads)
+        {
             let (x, y) = (-own.at.x, own.at.y);
             let (rx, ry) = (x * t.cos() + y * t.sin(), -x * t.sin() + y * t.cos());
             let want = [
-                round(board.parts[0].at.x + rx - origin.x),
-                round(board.parts[0].at.y + ry - origin.y),
+                round(board.placed.designed.parts[0].at.x + rx - origin.x),
+                round(board.placed.designed.parts[0].at.y + ry - origin.y),
             ];
             assert_eq!(pad.at, want, "pad {}", pad.number);
             assert_eq!(pad.local, [round(own.at.x), round(own.at.y)]);
@@ -583,12 +593,12 @@ mod custom_pad_tests {
         .unwrap()
     }
 
-    fn board_with_corner_pad(turn: f64, side: crate::board::Side) -> Board {
+    fn board_with_corner_pad(turn: f64, side: crate::board::Side) -> crate::stage::Routed {
         let mut board = crate::board::tests::led_board();
-        board.parts[0].footprint = corner_footprint();
-        board.parts[0].at = Pt::new(20.0, 20.0);
-        board.parts[0].rotation = turn;
-        board.parts[0].side = side;
+        board.placed.designed.parts[0].footprint = corner_footprint();
+        board.placed.designed.parts[0].at = Pt::new(20.0, 20.0);
+        board.placed.designed.parts[0].rotation = turn;
+        board.placed.designed.parts[0].side = side;
         board
     }
 
@@ -602,10 +612,13 @@ mod custom_pad_tests {
     #[test]
     fn a_custom_pad_gives_its_shape_and_its_copper_as_a_polygon_on_the_board() {
         let board = board_with_corner_pad(0.0, crate::board::Side::Front);
-        let origin = board.outline.min;
-        let part = &PartGeometries::of(&board, std::slice::from_ref(&board.parts[0].refdes))
-            .unwrap()
-            .parts[0];
+        let origin = board.placed.designed.outline.min;
+        let part = &PartGeometries::of(
+            &board,
+            std::slice::from_ref(&board.placed.designed.parts[0].refdes),
+        )
+        .unwrap()
+        .parts[0];
         let custom = &part.pads[0];
         assert_eq!(custom.shape, "custom");
         let polygons = custom.polygons.as_ref().expect("a custom pad has polygons");
@@ -644,14 +657,17 @@ mod custom_pad_tests {
             (90.0, crate::board::Side::Back),
         ] {
             let board = board_with_corner_pad(turn, side);
-            let origin = board.outline.min;
-            let part = &PartGeometries::of(&board, std::slice::from_ref(&board.parts[0].refdes))
-                .unwrap()
-                .parts[0];
+            let origin = board.placed.designed.outline.min;
+            let part = &PartGeometries::of(
+                &board,
+                std::slice::from_ref(&board.placed.designed.parts[0].refdes),
+            )
+            .unwrap()
+            .parts[0];
             let polygon = &part.pads[0].polygons.as_ref().unwrap()[0];
             // Each corner is the footprint's point taken to the board by the part's frame
             // (the rule in the module's text), and the box of the corners is the pad's bounds.
-            let placed = &board.parts[0];
+            let placed = &board.placed.designed.parts[0];
             let mut want: Vec<[f64; 2]> = [
                 (-0.2, -0.2),
                 (1.5, -0.2),
@@ -719,7 +735,7 @@ mod custom_pad_tests {
     #[test]
     fn a_round_rect_pad_gives_its_corner_radius_and_the_ratio_it_came_from() {
         let mut board = crate::board::tests::led_board();
-        board.parts[0].footprint = rounded_footprint();
+        board.placed.designed.parts[0].footprint = rounded_footprint();
         let json = serde_json::to_value(PartGeometries::of(&board, &[]).unwrap()).unwrap();
         let pads = json["parts"][0]["pads"].as_array().unwrap();
         // The footprint states 0.1 of the shorter side, 0.6 mm: 0.06 mm.

@@ -78,7 +78,7 @@
 //! findings by code in the order above and then as they are found, member by member, body by
 //! body. Lengths are rounded to a nanometre.
 
-use netsmith_pcb::{Board, Pad, PadKind, PadShape, Side};
+use netsmith_pcb::{Pad, PadKind, PadShape, Side};
 
 use crate::scene3d::{Body, HeightProvenance, Pins, Plan, Scene, pad_contacts};
 
@@ -179,7 +179,7 @@ pub struct MemberInput<'a> {
     /// The member's name in the system (`led`).
     pub name: String,
     /// The placed board, for the pad centres of its connectors.
-    pub board: &'a Board,
+    pub board: &'a netsmith_pcb::stage::Placed,
     /// The board's scene, in its own frame.
     pub scene: Scene,
 }
@@ -618,9 +618,9 @@ pub(crate) fn meshes(system: &SystemScene) -> Vec<crate::mesh::Mesh> {
 /// contacts. With a window (a `.mating.contacts` subset), pad `first_a + i` of a meets pad
 /// `first_b + i` of b, and a's pads outside it meet nothing.
 fn pairs(
-    a: &Board,
+    a: &netsmith_pcb::stage::Placed,
     a_part: &str,
-    b: &Board,
+    b: &netsmith_pcb::stage::Placed,
     b_part: &str,
     window: Option<(usize, usize, usize)>,
 ) -> Vec<(String, Plan, Plan)> {
@@ -658,13 +658,13 @@ fn pairs(
 /// pads all land on pads, and pad 1 lands on another pad of its shape, size and hole. `None`
 /// when pin 1 shows, when the pads key the connector, or when it has no pad 1.
 fn pin1_unmarked(
-    board: &Board,
+    board: &netsmith_pcb::stage::Placed,
     part: &str,
     path: &str,
     other: &str,
     member: &str,
 ) -> Option<Finding> {
-    let found = board.parts.iter().find(|p| p.path == part)?;
+    let found = board.designed.parts.iter().find(|p| p.path == part)?;
     let pads: Vec<&Pad> = found
         .footprint
         .pads

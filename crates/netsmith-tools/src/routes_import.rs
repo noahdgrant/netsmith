@@ -514,10 +514,11 @@ pub fn import_with(
 ) -> Result<Import, String> {
     let lock = options.lock;
     let kicad = crate::reference_table::read_board(pcb, "the KiCad board")?;
-    let signal = board.signal_layers();
-    let copper_layers = board.copper_count();
+    let signal = board.designed().signal_layers();
+    let copper_layers = board.designed().copper_count();
     // The design's reference of each KiCad reference.
     let ours_of: BTreeMap<String, String> = board
+        .designed
         .parts
         .iter()
         .filter_map(|p| {
@@ -545,7 +546,7 @@ pub fn import_with(
     for part in &kicad.parts {
         let Some(ours) = ours_of
             .get(&part.reference)
-            .and_then(|r| board.parts.iter().find(|p| &p.refdes == r))
+            .and_then(|r| board.designed.parts.iter().find(|p| &p.refdes == r))
         else {
             out.skipped.push(format!(
                 "part {} of the KiCad board is none of the design's: not placed",
@@ -655,9 +656,9 @@ pub fn import_with(
     let mut kept = 0;
     // The pads stand where the KiCad board has them, for the check that a via is in none.
     let mut placed = board.clone();
-    for part in &mut placed.parts {
+    for part in &mut placed.designed.parts {
         if let Some(place) = out.places.get(&part.path) {
-            part.at = board.outline.min + netsmith_pcb::Pt::new(place.at[0], place.at[1]);
+            part.at = board.designed.outline.min + netsmith_pcb::Pt::new(place.at[0], place.at[1]);
             part.rotation = place.rotation;
             part.side = match place.side {
                 Face::Bottom => netsmith_pcb::Side::Back,
@@ -671,7 +672,7 @@ pub fn import_with(
         record.vias.retain(|v| {
             let via = netsmith_pcb::Via {
                 net: net.clone(),
-                at: board.outline.min + netsmith_pcb::Pt::new(v.at[0], v.at[1]),
+                at: board.designed.outline.min + netsmith_pcb::Pt::new(v.at[0], v.at[1]),
                 diameter: v.diameter,
                 drill: v.drill,
                 span: None,
@@ -913,7 +914,7 @@ fn patches(nets: &mut BTreeMap<String, NetRoutes>, drawn: &[(String, String)]) {
 }
 
 /// Takes the 1 off each zone's priority that `fab` adds where the process's pour or plane is
-/// drawn under the zones of the routes file (`Board::zone_lift`, issue #1314), so that `fab` and
+/// drawn under the zones of the routes file (`netsmith_pcb::stage::Routed::zone_lift`, issue #1314), so that `fab` and
 /// then `routes import` of its board gives the priorities back as they were: done when the
 /// KiCad board has the process's own zone on a layer (`found`, routes file words) that a zone
 /// taken is on, and every zone taken is of priority 1 or more (the lift leaves none at 0). The

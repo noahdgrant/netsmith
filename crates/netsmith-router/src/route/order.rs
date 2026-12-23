@@ -8,7 +8,7 @@ impl<'a> Router<'a> {
     /// room the first pass keeps, and each line's corridor.
     pub(super) fn make_plan(&self, order: &[usize]) -> Planned {
         let tile_cells = crate::plan::TILE_CELLS;
-        let rules = &self.board.rules;
+        let rules = &self.board.placed.designed.rules;
         let width = (0..self.routed_lines)
             .filter(|&l| !self.lines[l].to_plane)
             .map(|l| self.width_of(l))
@@ -119,7 +119,14 @@ impl<'a> Router<'a> {
         // so a net its current widens has no corridor. Nor has a net of a pour, whose copper
         // the pour joins anyway, or a net of a diff pair, which runs beside its partner (S9)
         // and which any cost moves off it.
-        let poured = |l: usize| self.board.pours.iter().any(|p| p.net == self.lines[l].net);
+        let poured = |l: usize| {
+            self.board
+                .placed
+                .designed
+                .pours
+                .iter()
+                .any(|p| p.net == self.lines[l].net)
+        };
         let corridors: Vec<Option<Vec<Vec<bool>>>> = plan
             .paths
             .iter()

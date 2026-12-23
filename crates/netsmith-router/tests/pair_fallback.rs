@@ -24,7 +24,7 @@ const COUPLED_SHARE: f64 = 0.55;
 /// `A` and `B` of [`pair_board`] 1.2 mm apart, stated a pair with no spacing (a `DiffPair`).
 fn stated() -> Routed {
     let mut board = pair_board(1.2, 0.0);
-    board.intent_mut().pairs = vec![NetPair {
+    board.placed.designed.intent_mut().pairs = vec![NetPair {
         path: "pair".into(),
         p: "A".into(),
         n: "B".into(),
@@ -121,7 +121,7 @@ fn the_second_line_of_a_pair_routed_beside_the_first_runs_at_the_pairs_pitch() {
     let pair = measure(&board);
     assert!(pair.share >= COUPLED_SHARE, "{:.0} % coupled", pair.share * 100.0);
     // At the pair's pitch: never nearer than the clearance, and within the router's grid of it.
-    let clearance = board.clearance("B");
+    let clearance = board.designed().clearance("B");
     let (least, _) = pair.gaps.unwrap();
     assert!(
         least >= clearance - 1e-6 && least <= clearance + 0.12 + 1e-6,

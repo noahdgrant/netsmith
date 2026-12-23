@@ -2,8 +2,8 @@
 
 use super::*;
 
-pub(crate) fn initial_obstacles(board: &Board, stack: &Stack) -> Obstacles {
-    let rules = &board.rules;
+pub(crate) fn initial_obstacles(board: &netsmith_pcb::stage::Routed, stack: &Stack) -> Obstacles {
+    let rules = &board.placed.designed.rules;
     // An inner signal layer keeps the process's space between inner copper and a hole
     // (`Rules::plane_clearance`, the larger of the copper space and the inner layers' space to
     // a hole) from every hole, plated or not (issue #833); a board with none keeps the outer
@@ -21,6 +21,8 @@ pub(crate) fn initial_obstacles(board: &Board, stack: &Stack) -> Obstacles {
         }
     };
     let net_of: HashMap<(&str, &str), usize> = board
+        .placed
+        .designed
         .nets
         .iter()
         .enumerate()
@@ -32,7 +34,7 @@ pub(crate) fn initial_obstacles(board: &Board, stack: &Stack) -> Obstacles {
         .collect();
     let mut list = Vec::new();
     let mut via_keepouts = Vec::new();
-    for part in &board.parts {
+    for part in &board.placed.designed.parts {
         for pad in &part.footprint.pads {
             let (front, back) = part.pad_layers(pad);
             if !front && !back {
@@ -115,7 +117,11 @@ pub(crate) fn initial_obstacles(board: &Board, stack: &Stack) -> Obstacles {
                 // own, as the design rules check applies it, and of the space from its mask
                 // opening.
                 clearance: pad_net
-                    .map_or(rules.clearance, |n| board.clearance(&board.nets[n].name))
+                    .map_or(rules.clearance, |n| {
+                        board
+                            .designed()
+                            .clearance(&board.placed.designed.nets[n].name)
+                    })
                     .max(pad.clearance.unwrap_or(0.0))
                     .max(mask_keep)
                     + MARGIN,
@@ -143,7 +149,7 @@ pub(crate) fn initial_obstacles(board: &Board, stack: &Stack) -> Obstacles {
     // (whose own hole the mask may not cover) keeps the mask's least web from it, and a
     // track keeps the process's mask to track space from it, as from a pad's opening. The
     // footprint does not say which face the opening is on, so it keeps both faces clear.
-    for part in &board.parts {
+    for part in &board.placed.designed.parts {
         for opening in part.mask_openings() {
             // A drawn opening over the part's own pads (to widen theirs) is no space for
             // another net's copper but is the pads' own: a track of their net reaches them.
@@ -183,7 +189,7 @@ pub(crate) fn initial_obstacles(board: &Board, stack: &Stack) -> Obstacles {
     // Keepouts: tracks keep out of the areas that forbid them on a layer (and, because a
     // track's cells also bound vias here, vias keep out of them too), and vias of the
     // areas that forbid them: the design's and those of the parts' footprints (issue #1291).
-    for k in board.copper_keepouts() {
+    for k in board.placed().copper_keepouts() {
         let mut layers = Layers::outer(k.on(LayerId::Top), k.on(LayerId::Bottom));
         for (n, &inner) in stack.copper.iter().enumerate().skip(2) {
             if k.on(inner) {
@@ -205,8 +211,9 @@ pub(crate) fn initial_obstacles(board: &Board, stack: &Stack) -> Obstacles {
     }
     // The board edge: the outline (its rounded rectangle, or its polygon's lines and arcs as
     // short straight pieces) and the edge of each cutout.
-    let edges = board.edge().segments().into_iter().chain(
+    let edges = board.designed().edge().segments().into_iter().chain(
         board
+            .designed()
             .cutout_shapes()
             .into_iter()
             .flat_map(|(_, shape)| shape.segments()),
@@ -228,13 +235,13 @@ pub(crate) fn initial_obstacles(board: &Board, stack: &Stack) -> Obstacles {
 /// ([`Router::copper_of`]), that no rip-up removes. An arc is its chords, kept
 /// [`netsmith_geom::ARC_ERROR`] wider.
 pub(crate) fn fixed_copper(
-    board: &Board,
+    board: &netsmith_pcb::stage::Routed,
     stack: &Stack,
     net_index: &HashMap<&str, usize>,
     fixed: &mut Obstacles,
 ) {
     // The space of copper of a net: its clearance (issue #758), with the margin.
-    let clearance = |net: &str| board.clearance(net) + MARGIN;
+    let clearance = |net: &str| board.designed().clearance(net) + MARGIN;
     for t in &board.tracks {
         let net = net_index.get(t.net.as_str()).copied();
         let half = t.width / 2.0
@@ -264,7 +271,10 @@ pub(crate) fn fixed_copper(
         // Another via's hole keeps its distance, whatever the net.
         fixed.via_keepouts.push((
             Form::Circle(v.at, 0.0),
-            board.rules.via_hole_to_hole + v.drill / 2.0 + board.rules.via_drill / 2.0 + MARGIN,
+            board.placed.designed.rules.via_hole_to_hole
+                + v.drill / 2.0
+                + board.placed.designed.rules.via_drill / 2.0
+                + MARGIN,
         ));
     }
 }

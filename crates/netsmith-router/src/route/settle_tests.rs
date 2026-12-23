@@ -16,10 +16,16 @@ fn settle_beside_a_foreign_pad(gap: f64, width: f64) -> (Option<Track>, f64) {
     .map(stage::Routed::seed)
     .unwrap();
     let router = Router::new(&board, &RouteOptions::default());
-    let part = board.part("D1").unwrap();
+    let part = board.designed().part("D1").unwrap();
     let pad = part.footprint.pads_numbered("1").next().unwrap();
     let bounds = part.pad_bounds(pad);
-    let net = board.nets.iter().position(|n| n.name == "3V3").unwrap();
+    let net = board
+        .placed
+        .designed
+        .nets
+        .iter()
+        .position(|n| n.name == "3V3")
+        .unwrap();
     let pad_only: Vec<&Obstacle> = router
         .fixed
         .list
@@ -44,7 +50,7 @@ fn settle_beside_a_foreign_pad(gap: f64, width: f64) -> (Option<Track>, f64) {
     let settled = router.settled(routed, net, &pad_only, true);
     (
         settled.ok().map(|r| r.tracks[0].clone()),
-        board.rules.min_track_width,
+        board.placed.designed.rules.min_track_width,
     )
 }
 
@@ -160,7 +166,7 @@ fn joins(mine: &[(Pt, Pt)], theirs: &[(Pt, Pt)]) -> bool {
     .map(stage::Routed::seed)
     .unwrap();
     let router = Router::new(&board, &RouteOptions::default());
-    let net = board.nets[router.nets[0]].name.clone();
+    let net = board.placed.designed.nets[router.nets[0]].name.clone();
     let routed = |tracks: &[(Pt, Pt)]| Routed {
         line: 0,
         tracks: tracks
@@ -258,12 +264,13 @@ fn a_via_to_a_plane_keeps_the_rules_clear_of_other_copper() {
     .map(stage::Routed::seed)
     .unwrap();
     route(&mut board);
-    let rules = board.rules.clone();
+    let rules = board.placed.designed.rules.clone();
     for via in &board.vias {
         // Off every pad of another net by the clearance.
-        for part in &board.parts {
+        for part in &board.placed.designed.parts {
             for pad in &part.footprint.pads {
                 let own = board
+                    .designed()
                     .net_of(&part.refdes, &pad.number)
                     .is_some_and(|n| n.name == via.net);
                 if own {
@@ -296,21 +303,29 @@ fn a_via_keeps_the_masks_least_web_from_an_opening_the_footprint_draws_in_the_ma
     .unwrap();
     // An opening in the mask the library draws beside R1, where its plane via would go.
     board
+        .placed
+        .designed
         .parts
         .iter_mut()
         .find(|p| p.refdes == "R1")
         .unwrap()
         .rotation = 0.0;
-    let r1 = board.part("R1").unwrap().courtyard();
+    let r1 = board.designed().part("R1").unwrap().courtyard();
     let opening = Rect::new(
         Pt::new(r1.max.x + 0.2, r1.min.y - 1.0),
         Pt::new(r1.max.x + 2.2, r1.max.y + 1.0),
     );
-    let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let r1 = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     let local = opening.translated(Pt::new(-r1.at.x, -r1.at.y));
     r1.footprint.mask_openings.push(local);
     route(&mut board);
-    let rules = board.rules.clone();
+    let rules = board.placed.designed.rules.clone();
     let reach = rules.via_diameter / 2.0 + rules.mask_bridge;
     for via in &board.vias {
         let form = Form::Rect(opening);
@@ -327,8 +342,8 @@ fn a_via_keeps_the_masks_least_web_from_an_opening_the_footprint_draws_in_the_ma
 
 /// The obstacles a router makes of `board` that are exactly `opening` with a track's space
 /// from the mask: the ones an opening drawn in the mask makes.
-fn opening_obstacles(board: &Board, opening: Rect) -> Vec<Obstacle> {
-    let board = stage::Routed::seed(netsmith_pcb::stage::Placed::from_board(board.clone()));
+fn opening_obstacles(board: &netsmith_pcb::stage::Routed, opening: Rect) -> Vec<Obstacle> {
+    let board = board.clone();
     let router = Router::new(&board, &RouteOptions::default());
     router
         .fixed
@@ -336,7 +351,7 @@ fn opening_obstacles(board: &Board, opening: Rect) -> Vec<Obstacle> {
         .into_iter()
         .filter(|o| {
             matches!(o.form, Form::Rect(r) if r == opening)
-                && (o.clearance - board.rules.mask_to_track - MARGIN).abs() < 1e-9
+                && (o.clearance - board.placed.designed.rules.mask_to_track - MARGIN).abs() < 1e-9
         })
         .collect()
 }
@@ -349,14 +364,22 @@ fn an_opening_drawn_in_the_mask_is_an_obstacle_to_a_track_of_any_net_on_both_fac
         &fixtures(),
     )
     .unwrap();
-    let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let r1 = board
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     r1.rotation = 0.0;
     // Well off the part's pads.
     r1.footprint
         .mask_openings
         .push(Rect::new(Pt::new(-1.0, 5.0), Pt::new(1.0, 7.0)));
     let opening = r1.mask_openings()[0];
-    let found = opening_obstacles(&board, opening);
+    let found = opening_obstacles(
+        &netsmith_pcb::stage::Routed::unrouted(board.clone()),
+        opening,
+    );
     assert_eq!(found.len(), 1);
     assert_eq!(
         (found[0].net, found[0].layers),
@@ -372,9 +395,13 @@ fn an_opening_drawn_over_pads_of_one_net_is_an_obstacle_to_other_nets_only_and_o
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
-    .unwrap()
-    .into_board();
-    let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    .unwrap();
+    let r1 = board
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     r1.rotation = 0.0;
     let pads: Vec<Rect> = r1.footprint.pads.iter().map(|p| r1.pad_bounds(p)).collect();
     assert!(pads.len() >= 2);
@@ -383,7 +410,7 @@ fn an_opening_drawn_over_pads_of_one_net_is_an_obstacle_to_other_nets_only_and_o
         .pads
         .iter()
         .map(|pad| {
-            board.nets.iter().position(|n| {
+            board.designed.nets.iter().position(|n| {
                 n.pads
                     .iter()
                     .any(|p| p.refdes == "R1" && p.number == pad.number)
@@ -396,17 +423,36 @@ fn an_opening_drawn_over_pads_of_one_net_is_an_obstacle_to_other_nets_only_and_o
     let local = |r: Rect| r.translated(Pt::new(-at.x, -at.y)).expanded(-0.01);
     let first = local(pads[0]);
     let both = local(pads[0].union(&pads[1]));
-    let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let r1 = board
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     r1.footprint.mask_openings.push(first);
     let opening = r1.mask_openings()[0];
-    let found = opening_obstacles(&board, opening);
+    let found = opening_obstacles(
+        &netsmith_pcb::stage::Routed::unrouted(board.clone()),
+        opening,
+    );
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].net, nets[0]);
     // Over both: the pads' own clearances rule, so no obstacle of the opening.
-    let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let r1 = board
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     r1.footprint.mask_openings = vec![both];
     let opening = r1.mask_openings()[0];
-    assert!(opening_obstacles(&board, opening).is_empty());
+    assert!(
+        opening_obstacles(
+            &netsmith_pcb::stage::Routed::unrouted(board.clone()),
+            opening
+        )
+        .is_empty()
+    );
 }
 
 /// Copper of another net across the whole grid on both layers: a wall two cells thick at
@@ -474,13 +520,13 @@ fn masks_made_from_the_cached_fixed_copper_leave_a_nets_own_pads_open() {
     let window = Window::full(&router.grid);
     let reach = Reach {
         room: ROOM_LOOSE,
-        width: board.rules.track_width,
-        clearance: board.rules.clearance + MARGIN,
+        width: board.placed.designed.rules.track_width,
+        clearance: board.placed.designed.rules.clearance + MARGIN,
     };
     // For every net, a cell on its own pad is open to it, and shut to every other net.
-    for (n, net) in board.nets.iter().enumerate() {
+    for (n, net) in board.placed.designed.nets.iter().enumerate() {
         let own = net.pads.first().expect("a net has pads");
-        let part = board.part(&own.refdes).unwrap();
+        let part = board.designed().part(&own.refdes).unwrap();
         let pad = part.footprint.pads_numbered(&own.number).next().unwrap();
         let (i, j) = router.grid.cell(part.pad_centre(pad));
         let (front, _) = part.pad_layers(pad);
@@ -491,7 +537,7 @@ fn masks_made_from_the_cached_fixed_copper_leave_a_nets_own_pads_open() {
             "{}: its own pad {own:?} is shut to it",
             net.name
         );
-        let other = (n + 1) % board.nets.len();
+        let other = (n + 1) % board.placed.designed.nets.len();
         {
             let theirs = router.masks(window, other, (&[], &[]), (&[], &[]), reach);
             assert!(
@@ -499,7 +545,7 @@ fn masks_made_from_the_cached_fixed_copper_leave_a_nets_own_pads_open() {
                 "{}: the pad of {} is open to {}",
                 net.name,
                 net.name,
-                board.nets[other].name
+                board.placed.designed.nets[other].name
             );
         }
     }
@@ -518,17 +564,25 @@ fn a_mask_opening_over_a_pad_is_not_a_pad_of_its_net_on_the_far_face() {
     .map(stage::Routed::seed)
     .unwrap();
     let net = board
+        .placed
+        .designed
         .nets
         .iter()
         .position(|n| n.pads.iter().any(|p| p.refdes == "R1"))
         .unwrap();
-    let pad = board.nets[net]
+    let pad = board.placed.designed.nets[net]
         .pads
         .iter()
         .find(|p| p.refdes == "R1")
         .unwrap()
         .clone();
-    let part = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let part = board
+        .placed
+        .designed
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes == "R1")
+        .unwrap();
     let pad_bounds = {
         let pad = part.footprint.pads_numbered(&pad.number).next().unwrap();
         part.pad_bounds(pad)
@@ -540,7 +594,7 @@ fn a_mask_opening_over_a_pad_is_not_a_pad_of_its_net_on_the_far_face() {
     let router = Router::new(&board, &RouteOptions::default());
     let squares = router.own_pad_squares(net);
     assert!(!squares.is_empty());
-    let part = board.part("R1").unwrap();
+    let part = board.designed().part("R1").unwrap();
     let (front, back) = part
         .footprint
         .pads_numbered(&pad.number)
@@ -581,9 +635,9 @@ fn a_via_in_a_pad_leads_to_the_inner_signal_layers_the_line_may_use() {
     .map(stage::Routed::seed)
     .unwrap();
     // The 3V3 plane's layer, In2.Cu, becomes a signal layer.
-    board.planes.retain(|p| p.net != "3V3");
-    assert_eq!(board.signal_layers(), vec![LayerId::Inner(2)]);
-    board.rules.via_in_pad = true;
+    board.placed.designed.planes.retain(|p| p.net != "3V3");
+    assert_eq!(board.designed().signal_layers(), vec![LayerId::Inner(2)]);
+    board.placed.designed.rules.via_in_pad = true;
     let spots_of = |board: &stage::Routed| {
         let router = Router::new(board, &RouteOptions::default());
         let line = router
@@ -611,6 +665,8 @@ fn a_via_in_a_pad_leads_to_the_inner_signal_layers_the_line_may_use() {
     assert_eq!(free.len(), 2, "{free:?}");
     assert!(far(&free) < 2 && free[1] == 2, "{free:?}");
     board
+        .placed
+        .designed
         .intent_mut()
         .net_currents
         .push(netsmith_core::NetCurrent {

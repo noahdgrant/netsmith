@@ -5,11 +5,11 @@
 //! spokes but fewer than two, with the tracks of the pad's net onto the fill), the pads it joins
 //! by nothing and why (`unjoinable_thermal`, issue #1222), and the copper islands it keeps
 //! and the ones it took out, with their places and areas. `netsmith board fill` prints it and
-//! the editor's PCB summary tab shows it, both from [`FillReport::of`], so the two cannot
+//! the editor's PCB summary tab shows it, both from [`Routed::fill_report`](crate::stage::Routed::fill_report), so the two cannot
 //! differ.
 //!
 //! The fill is the one the Gerbers hold and the design rules check judges
-//! (`netsmith_geom::pad_joins`, from the board file in memory as [`crate::copper_of`] fills it),
+//! (`netsmith_geom::pad_joins`, from the board file in memory as [`Routed::copper`](crate::stage::Routed::copper) fills it),
 //! so the starved pads here are the `starved_thermal` findings of `board drc` on the same board,
 //! and no KiCad refill is needed to learn which pads hang on one spoke. The places are in the
 //! frame of the board file, y down, as the design rules check's are; [`FillReport::outline_at`]
@@ -24,7 +24,6 @@
 use serde::{Deserialize, Serialize};
 
 use crate::LayerId;
-use crate::board::Board;
 use crate::copper::CopperError;
 use crate::geometry::Pt;
 
@@ -502,7 +501,7 @@ impl crate::stage::Routed {
                     .pads
                     .into_iter()
                     .map(|(p, join)| {
-                        let own = self.pad_pour(&p.part, &p.number);
+                        let own = self.designed().pad_pour(&p.part, &p.number);
                         let mut pad = fill_pad(p.part, p.number, pt(p.at), join);
                         pad.stated_by = own.map(|o| o.path.clone());
                         pad.spoke_width = own.and_then(|o| o.spoke_width);
@@ -569,8 +568,8 @@ impl crate::stage::Routed {
         }
         let regulator_grounds = regulator_grounds(self.designed(), &fills);
         Ok(FillReport {
-            board: self.name.clone(),
-            outline_at: self.outline.min,
+            board: self.placed.designed.name.clone(),
+            outline_at: self.placed.designed.outline.min,
             fills,
             counts,
             starved,
@@ -581,11 +580,6 @@ impl crate::stage::Routed {
 }
 
 impl FillReport {
-    /// [`Routed::fill_report`](crate::stage::Routed::fill_report), of a whole board.
-    pub fn of(board: &Board) -> Result<FillReport, CopperError> {
-        crate::stage::Routed::of_board(board).fill_report()
-    }
-
     /// The report as text for a person: each fill with its counts, its pads, the pads it clears
     /// and its islands, then the counts of the board and the starved reliefs.
     pub fn text(&self) -> String {
@@ -753,7 +747,7 @@ impl FillReport {
 /// What the fill of a zone of the board file on `layer` of `net`, of the priority `priority`, is.
 /// A zone of the routes file restates a pour or a plane of its net; one of another net leaves the
 /// pour drawn round it (issue #1314), and so does a patch of its own net (issue #1608), which the
-/// board file raises above the pour, written at priority 0 ([`Board::zone_lift`]): a fill above 0
+/// board file raises above the pour, written at priority 0 ([`Routed::zone_lift`](crate::stage::Routed::zone_lift)): a fill above 0
 /// is the patch's.
 pub(crate) fn fill_source(
     board: &crate::stage::Routed,
@@ -765,10 +759,14 @@ pub(crate) fn fill_source(
     if copper.is_some_and(|l| board.replaced(l, net))
         || priority > 0
         || !board
+            .placed
+            .designed
             .pours
             .iter()
             .any(|p| Some(p.layer) == copper && p.net == net)
             && !board
+                .placed
+                .designed
                 .planes
                 .iter()
                 .any(|p| Some(p.layer) == copper && p.net == net)
@@ -961,9 +959,9 @@ mod tests {
 
     /// The four-layer board (planes inside) with a GND pour on the top whose 1.5 mm clearance
     /// round D1's anode pad cuts the spokes of the GND pad beside it.
-    fn starving() -> Board {
+    fn starving() -> crate::stage::Routed {
         let mut board = crate::board::tests::four_layer_board();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -979,10 +977,10 @@ mod tests {
     #[test]
     fn the_starved_pads_are_the_checks_and_the_fill_is_the_gerbers() {
         let board = starving();
-        let report = FillReport::of(&board).unwrap();
+        let report = board.fill_report().unwrap();
         let checked = netsmith_geom::drc_check(
-            &crate::kicad_pcb(&board),
-            Some(&crate::kicad_pro(&board)),
+            &board.kicad_pcb(),
+            Some(&board.designed().kicad_pro()),
             &Default::default(),
         )
         .unwrap();
@@ -1015,7 +1013,7 @@ mod tests {
         assert_eq!(report.counts.starved, 1);
 
         // Each layer's fill has the area of the Gerbers' fill of it.
-        let copper = crate::copper_of(&board).unwrap();
+        let copper = board.copper().unwrap();
         for l in &copper.layers {
             let gerber: f64 = l.pours.iter().map(|p| p.area.size()).sum();
             let reported: f64 = report
@@ -1064,13 +1062,15 @@ mod tests {
     }
 
     /// `starving` with D1 taken for a switching regulator whose ground is its pad 1 on GND.
-    fn regulator_on(board: &mut Board) {
+    fn regulator_on(board: &mut crate::stage::Routed) {
         let pin = |net: &str, pad: &str| netsmith_core::RegulatorPin {
             net: net.into(),
             pads: vec![pad.into()],
             pins: vec!["vin.neg".into()],
         };
         board
+            .placed
+            .designed
             .regulators_mut()
             .push(netsmith_core::SwitchingRegulator {
                 refdes: "D1".into(),
@@ -1088,7 +1088,7 @@ mod tests {
     #[test]
     fn a_regulators_ground_pad_on_a_relief_is_a_warning_and_one_joined_solid_is_not() {
         let mut board = starving();
-        let before = FillReport::of(&board).unwrap();
+        let before = board.fill_report().unwrap();
         assert!(before.regulator_grounds.is_empty(), "{}", before.text());
         assert!(
             !before.text().contains("switching regulators' ground pads"),
@@ -1097,7 +1097,7 @@ mod tests {
         );
 
         regulator_on(&mut board);
-        let report = FillReport::of(&board).unwrap();
+        let report = board.fill_report().unwrap();
         let top: Vec<&RegulatorGround> = report
             .regulator_grounds
             .iter()
@@ -1135,16 +1135,21 @@ mod tests {
         assert_eq!(json["regulator_grounds"][0]["fills"][0]["source"], "pour");
 
         // The pin that states its pads solid takes the warning away: the pad is joined solid.
-        board.intent_mut().pad_pours.push(netsmith_core::PadPour {
-            path: "reg.ic.vin.neg".into(),
-            pins: vec![netsmith_core::PinRef {
-                refdes: "D1".into(),
-                pin: "1".into(),
-            }],
-            connection: Some(netsmith_core::PadConnection::Solid),
-            spoke_width: None,
-        });
-        let solid = FillReport::of(&board).unwrap();
+        board
+            .placed
+            .designed
+            .intent_mut()
+            .pad_pours
+            .push(netsmith_core::PadPour {
+                path: "reg.ic.vin.neg".into(),
+                pins: vec![netsmith_core::PinRef {
+                    refdes: "D1".into(),
+                    pin: "1".into(),
+                }],
+                connection: Some(netsmith_core::PadConnection::Solid),
+                spoke_width: None,
+            });
+        let solid = board.fill_report().unwrap();
         assert!(solid.regulator_grounds.is_empty(), "{}", solid.text());
         let pad = solid
             .fills
@@ -1156,8 +1161,9 @@ mod tests {
         assert_eq!((pad.join, pad.joined), (JoinKind::Solid, true));
 
         // A pin that states a relief keeps the warning, and it names that pin.
-        board.intent_mut().pad_pours[0].connection = Some(netsmith_core::PadConnection::Thermal);
-        let thermal = FillReport::of(&board).unwrap();
+        board.placed.designed.intent_mut().pad_pours[0].connection =
+            Some(netsmith_core::PadConnection::Thermal);
+        let thermal = board.fill_report().unwrap();
         let g = thermal
             .regulator_grounds
             .iter()
@@ -1191,10 +1197,10 @@ mod tests {
         }
     }
 
-    fn unjoinable_findings(board: &Board) -> usize {
+    fn unjoinable_findings(board: &crate::stage::Routed) -> usize {
         netsmith_geom::drc_check(
-            &crate::kicad_pcb(board),
-            Some(&crate::kicad_pro(board)),
+            &board.kicad_pcb(),
+            Some(&board.designed().kicad_pro()),
             &Default::default(),
         )
         .unwrap()
@@ -1205,9 +1211,9 @@ mod tests {
     }
 
     /// The LED board with a GND pour on the top, thermal reliefs at its pads.
-    fn poured_top() -> Board {
+    fn poured_top() -> crate::stage::Routed {
         let mut board = crate::board::tests::led_board();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -1241,7 +1247,7 @@ mod tests {
         // zone without the mark replaces the pour on the layer (issue #1314).
         use crate::board::ZonePads;
         let mut board = poured_top();
-        let before = FillReport::of(&board).unwrap();
+        let before = board.fill_report().unwrap();
         let pad = before
             .fills
             .iter()
@@ -1259,7 +1265,7 @@ mod tests {
         board.zones.push(patch.clone());
         assert!(!board.replaced(LayerId::Top, "GND"));
         assert_eq!(board.zone_lift(), 1, "the patch is written above the pour");
-        let report = FillReport::of(&board).unwrap();
+        let report = board.fill_report().unwrap();
         let joins: Vec<(FillSource, JoinKind, bool)> = report
             .fills
             .iter()
@@ -1287,7 +1293,7 @@ mod tests {
         patch.patch = false;
         board.zones = vec![patch];
         assert!(board.replaced(LayerId::Top, "GND"));
-        let replaced = FillReport::of(&board).unwrap();
+        let replaced = board.fill_report().unwrap();
         assert!(
             !replaced
                 .fills
@@ -1300,7 +1306,7 @@ mod tests {
 
     /// `board` with each of `parts` taken for a switching regulator, its ground pad `pad` on GND
     /// on the IC's pin `pin`: `(refdes, pad, pin)`.
-    fn regulators(board: &mut Board, parts: &[(&str, &str, &str)]) {
+    fn regulators(board: &mut crate::stage::Routed, parts: &[(&str, &str, &str)]) {
         let pin = |net: &str, pad: &str, name: &str| netsmith_core::RegulatorPin {
             net: net.into(),
             pads: vec![pad.into()],
@@ -1308,6 +1314,8 @@ mod tests {
         };
         for (i, (refdes, pad, name)) in parts.iter().enumerate() {
             board
+                .placed
+                .designed
                 .regulators_mut()
                 .push(netsmith_core::SwitchingRegulator {
                     refdes: refdes.to_string(),
@@ -1330,7 +1338,7 @@ mod tests {
         use crate::board::ZonePads;
         let mut board = poured_top();
         regulators(&mut board, &[("D1", "1", "vin.neg")]);
-        let before = FillReport::of(&board).unwrap();
+        let before = board.fill_report().unwrap();
         let [g] = before.regulator_grounds.as_slice() else {
             panic!("D1.1 on the pour's relief: {}", before.text());
         };
@@ -1347,7 +1355,7 @@ mod tests {
         let mut patch = zone("GND", around, ZonePads::Solid, 0);
         patch.patch = true;
         board.zones.push(patch.clone());
-        let report = FillReport::of(&board).unwrap();
+        let report = board.fill_report().unwrap();
         // The pour under the patch still holds the pad on its own relief: the warning is not the
         // pour's alone.
         assert!(
@@ -1376,7 +1384,7 @@ mod tests {
         // warning names both.
         patch.pads = ZonePads::Thermal;
         board.zones = vec![patch];
-        let relieved = FillReport::of(&board).unwrap();
+        let relieved = board.fill_report().unwrap();
         let [g] = relieved.regulator_grounds.as_slice() else {
             panic!("D1.1 relieved by both: {}", relieved.text());
         };
@@ -1401,7 +1409,7 @@ mod tests {
         // pin's `Solid`, as the design stage gives it (the pads of the pin), clears the warning.
         let mut board = poured_top();
         regulators(&mut board, &[("D1", "1", "vin.neg"), ("J1", "2", "gnd2")]);
-        let report = FillReport::of(&board).unwrap();
+        let report = board.fill_report().unwrap();
         let warned: Vec<(String, String, String)> = report
             .regulator_grounds
             .iter()
@@ -1425,6 +1433,8 @@ mod tests {
             );
             let mut followed = board.clone();
             followed
+                .placed
+                .designed
                 .intent_mut()
                 .pad_pours
                 .push(netsmith_core::PadPour {
@@ -1440,7 +1450,7 @@ mod tests {
                     connection: Some(netsmith_core::PadConnection::Solid),
                     spoke_width: None,
                 });
-            let after = FillReport::of(&followed).unwrap();
+            let after = followed.fill_report().unwrap();
             assert!(
                 !after
                     .regulator_grounds
@@ -1462,11 +1472,11 @@ mod tests {
         let mut board = crate::board::tests::led_board();
         board.zones.push(zone(
             "GND",
-            board.outline.expanded(-0.3),
+            board.placed.designed.outline.expanded(-0.3),
             ZonePads::Thermal,
             0,
         ));
-        let before = FillReport::of(&board).unwrap();
+        let before = board.fill_report().unwrap();
         let pad = before.fills[0]
             .pads
             .iter()
@@ -1478,7 +1488,7 @@ mod tests {
             Pt::new(pad.at.x + 1.5, pad.at.y + 1.5),
         );
         board.zones.push(zone("GND", around, ZonePads::Solid, 1));
-        let report = FillReport::of(&board).unwrap();
+        let report = board.fill_report().unwrap();
         let fills_of_the_pad: Vec<(&FillArea, &FillPad)> = report
             .fills
             .iter()

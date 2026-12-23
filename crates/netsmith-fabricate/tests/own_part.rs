@@ -11,7 +11,7 @@ use std::path::Path;
 use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::fab;
 use netsmith_kicad::{Search, Sexp};
-use netsmith_pcb::{generated_footprint};
+use netsmith_pcb::generated_footprint;
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 

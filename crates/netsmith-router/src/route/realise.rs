@@ -36,7 +36,11 @@ impl<'a> Router<'a> {
         obstacles: &[&Obstacle],
         keepouts: &[(Form, f64)],
     ) -> Option<InPad> {
-        let own = self.board.clearance(&self.board.nets[net].name) + MARGIN;
+        let own = self
+            .board
+            .designed()
+            .clearance(&self.board.placed.designed.nets[net].name)
+            + MARGIN;
         let holes = keepouts.iter().all(|(form, reach)| match form {
             // The pad's own keep-out is what the via is allowed to stand in.
             Form::Rect(b) if *b == pad.bounds => true,
@@ -69,7 +73,7 @@ impl<'a> Router<'a> {
         in_to: Option<InPad>,
         masks: &Masks,
     ) -> Routed {
-        let rules = &self.board.rules;
+        let rules = &self.board.placed.designed.rules;
         // A track through a cell that is too tight for the full width is necked down: to the
         // width its current needs, or near its pads to the narrowest.
         let width_of = |neck: u8, layer: usize| match neck {

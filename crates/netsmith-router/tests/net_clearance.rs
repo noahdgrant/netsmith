@@ -65,7 +65,7 @@ fn nets_kept_further_route_completely_keep_their_clearance_and_pass_the_check() 
                 n.name.starts_with('S') && !n.pads.iter().any(|p| p.refdes.starts_with('U'))
             };
             let mut gaps: Vec<(f64, String)> = board
-                .nets
+                .placed.designed.nets
                 .iter()
                 .filter(off_package)
                 .map(|n| (least_gap(&blind, &n.name), n.name.clone()))
@@ -80,9 +80,9 @@ fn nets_kept_further_route_completely_keep_their_clearance_and_pass_the_check() 
         })
         .expect("a seed whose blind routing breaks the space: the clearance changes something");
     for net in &kept {
-        board.intent_mut().net_clearances.push((net.clone(), 0.4));
+        board.placed.designed.intent_mut().net_clearances.push((net.clone(), 0.4));
     }
-    assert!(board.rules.clearance < 0.4);
+    assert!(board.placed.designed.rules.clearance < 0.4);
     let pro = board.designed().kicad_pro();
     assert!(pro.contains(r#""name": "Clearance_0.4mm""#), "{pro}");
     let rules = DrcRules::from_project(&pro).unwrap();

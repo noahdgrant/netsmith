@@ -115,17 +115,17 @@ pub fn poured_board() -> netsmith_pcb::stage::Routed {
     let mut board =
         crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures())
             .unwrap();
-    for (placed, x) in board.parts.iter_mut().zip([8.0, 15.0]) {
+    for (placed, x) in board.designed.parts.iter_mut().zip([8.0, 15.0]) {
         placed.at = netsmith_pcb::Pt::new(x, 8.0);
         placed.rotation = 0.0;
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
-    board.outline = netsmith_pcb::Rect::new(
+    board.designed.outline = netsmith_pcb::Rect::new(
         netsmith_pcb::Pt::new(3.0, 3.0),
         netsmith_pcb::Pt::new(20.0, 13.0),
     );
     for layer in [netsmith_pcb::LayerId::Top, netsmith_pcb::LayerId::Bottom] {
-        board.pours.push(netsmith_pcb::BoardPour {
+        board.designed.pours.push(netsmith_pcb::BoardPour {
             layer,
             net: "GND".into(),
             stitch_pitch: None,

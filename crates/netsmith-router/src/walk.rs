@@ -68,7 +68,7 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
 use netsmith_geom::{Artwork, DrcExtras, DrcRules, DrcShape, Pt as FPt, Room};
-use netsmith_pcb::{Board, LayerId, Pt, Track, Via};
+use netsmith_pcb::{LayerId, Pt, Track, Via};
 
 /// The distance between the lattice's nodes, in mm: the router's cell.
 pub const LATTICE: f64 = 0.1;
@@ -109,15 +109,15 @@ pub fn grounds_built() -> usize {
 
 impl Ground {
     /// The ground of `board`, or why its copper cannot be read.
-    pub fn of(board: &Board) -> Result<Ground, String> {
+    pub fn of(board: &netsmith_pcb::stage::Routed) -> Result<Ground, String> {
         BUILT.with(|b| b.set(b.get() + 1));
-        let art = netsmith_pcb::copper_artwork(board).map_err(|e| e.to_string())?;
-        let rules = netsmith_pcb::check_rules(board);
+        let art = board.artwork().map_err(|e| e.to_string())?;
+        let rules = board.designed().check_rules();
         Ok(Ground {
             art,
             rules,
             extras: crate::teardrop::extras(board),
-            edge: board.edge(),
+            edge: board.designed().edge(),
         })
     }
 

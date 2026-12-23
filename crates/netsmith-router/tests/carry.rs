@@ -27,16 +27,16 @@ fn routed_and_regenerated() -> (Routed, Routed, Vec<String>) {
     let mut routed = placed.clone();
     let left = route(&mut routed).len();
     println!("the board routed with {left} connections left");
-    let module = netsmith_placer::module_paths(&placed)
+    let module = netsmith_placer::module_paths(&placed.placed)
         .into_iter()
         .find(|m| m.starts_with('m'))
         .expect("a module");
     let (again, nets) = (1..20)
         .find_map(|seed| {
             let mut again = placed.clone();
-            let done = netsmith_placer::regenerate(&mut again, &module, &BTreeSet::new(), seed, 3.0)
+            let done = netsmith_placer::regenerate(&mut again.placed, &module, &BTreeSet::new(), seed, 3.0)
                 .unwrap();
-            (again.parts != placed.parts).then_some((again, done.nets))
+            (again.placed.designed.parts != placed.placed.designed.parts).then_some((again, done.nets))
         })
         .expect("a seed moves a part");
     (routed, again, nets)
@@ -115,11 +115,11 @@ fn copper_that_a_moved_part_now_covers_is_ripped_up() {
     assert_eq!(route(&mut routed).len(), 0);
     // Move one part so that the middle of a track of a net it is not on is under its first pad.
     let (part, track) = routed
-        .parts
+        .placed.designed.parts
         .iter()
         .find_map(|p| {
             let on: Vec<&str> = routed
-                .nets
+                .placed.designed.nets
                 .iter()
                 .filter(|n| n.pads.iter().any(|pad| pad.refdes == p.refdes))
                 .map(|n| n.name.as_str())
@@ -132,7 +132,7 @@ fn copper_that_a_moved_part_now_covers_is_ripped_up() {
         })
         .expect("a track of another net");
     let mut after = placed.clone();
-    let p = after.parts.iter_mut().find(|p| p.refdes == part).unwrap();
+    let p = after.placed.designed.parts.iter_mut().find(|p| p.refdes == part).unwrap();
     let pad = p.footprint.pads[0].clone();
     let centre = p.pad_centre(&pad);
     let middle = Pt::new(

@@ -10,7 +10,7 @@
 //! part moved when its place, turn or face differs. When the routes file's copper is not the same
 //! on the two boards, nothing is carried: the router's copper was drawn round the old.
 //!
-//! Carried copper is fixed copper ([`netsmith_pcb::Board::fixed`]): it goes after the routes
+//! Carried copper is fixed copper ([`netsmith_pcb::stage::Routed::fixed`]): it goes after the routes
 //! file's, the router keeps it as an obstacle of its net and never moves or removes it, and
 //! routes only the connections it leaves. Teardrops are not carried; the teardrop pass draws
 //! them on the finished board.
@@ -27,7 +27,7 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_pcb::{Board, LayerId, Placed, Pt, Rect, Track, Via, pad_hash};
+use netsmith_pcb::{LayerId, Placed, Pt, Rect, Track, Via, pad_hash};
 
 use crate::route::{RouteOptions, Routing, route_with};
 
@@ -61,12 +61,17 @@ pub struct Rerouted {
 
 /// The parts of `after` whose place, turn or face differs from `before`'s, by reference
 /// designator.
-pub fn moved_parts<'a>(before: &Board, after: &'a Board) -> Vec<&'a Placed> {
+pub fn moved_parts<'a>(
+    before: &netsmith_pcb::stage::Routed,
+    after: &'a netsmith_pcb::stage::Routed,
+) -> Vec<&'a Placed> {
     after
+        .placed
+        .designed
         .parts
         .iter()
         .filter(|p| {
-            before.part(&p.refdes).is_none_or(|q| {
+            before.designed().part(&p.refdes).is_none_or(|q| {
                 (q.at.x - p.at.x).abs() > 1e-6
                     || (q.at.y - p.at.y).abs() > 1e-6
                     || (q.rotation - p.rotation).abs() > 1e-6
@@ -78,7 +83,11 @@ pub fn moved_parts<'a>(before: &Board, after: &'a Board) -> Vec<&'a Placed> {
 
 /// Put the router's copper of `before` on `after` for every net the change left alone, and
 /// none for the nets in `rip` (the module's header).
-pub fn carry_copper(before: &Board, after: &mut Board, rip: &BTreeSet<String>) -> Carried {
+pub fn carry_copper(
+    before: &netsmith_pcb::stage::Routed,
+    after: &mut netsmith_pcb::stage::Routed,
+    rip: &BTreeSet<String>,
+) -> Carried {
     let tracks = &before.tracks[before.fixed.tracks.min(before.tracks.len())..];
     let vias = &before.vias[before.fixed.vias.min(before.vias.len())..];
     let nets: BTreeSet<&str> = tracks
@@ -95,7 +104,7 @@ pub fn carry_copper(before: &Board, after: &mut Board, rip: &BTreeSet<String>) -
         && before.fixed.locked == after.fixed.locked
         && before.zones == after.zones;
     let pads = moved_pads(after, &moved_parts(before, after));
-    let clearance = after.rules.clearance;
+    let clearance = after.placed.designed.rules.clearance;
     let mut carried = Carried::default();
     let mut new_tracks: Vec<Track> = Vec::new();
     let mut new_vias: Vec<Via> = Vec::new();
@@ -105,8 +114,8 @@ pub fn carry_copper(before: &Board, after: &mut Board, rip: &BTreeSet<String>) -
         let keep = same_fixed
             && !rip.contains(net)
             && !after.fixed.is_locked(net)
-            && pad_hash(before, net).is_some()
-            && pad_hash(before, net) == pad_hash(after, net)
+            && pad_hash(before.placed(), net).is_some()
+            && pad_hash(before.placed(), net) == pad_hash(after.placed(), net)
             && !own_tracks
                 .iter()
                 .any(|t| track_clashes(t, &pads, clearance))
@@ -136,8 +145,8 @@ pub fn carry_copper(before: &Board, after: &mut Board, rip: &BTreeSet<String>) -
 /// fixed copper it was given: the carried copper is the router's again, so that the board is one
 /// to carry from in turn.
 pub fn reroute(
-    before: &Board,
-    after: &mut Board,
+    before: &netsmith_pcb::stage::Routed,
+    after: &mut netsmith_pcb::stage::Routed,
     rip: &BTreeSet<String>,
     options: RouteOptions,
 ) -> Rerouted {
@@ -149,8 +158,8 @@ pub fn reroute(
 }
 
 fn reroute_held(
-    before: &Board,
-    after: &mut Board,
+    before: &netsmith_pcb::stage::Routed,
+    after: &mut netsmith_pcb::stage::Routed,
     rip: &BTreeSet<String>,
     options: RouteOptions,
 ) -> Rerouted {
@@ -176,7 +185,7 @@ fn reroute_held(
         .chain(
             moved
                 .iter()
-                .filter_map(|p| before.part(&p.refdes).map(Placed::courtyard)),
+                .filter_map(|p| before.designed().part(&p.refdes).map(Placed::courtyard)),
         )
         .reduce(|a, b| a.union(&b))
         .map(|r| r.expanded(CROSSING_MARGIN))
@@ -245,7 +254,7 @@ struct MovedPad {
 }
 
 /// The pads of `moved`, with their nets as `board` has them.
-fn moved_pads(board: &Board, moved: &[&Placed]) -> Vec<MovedPad> {
+fn moved_pads(board: &netsmith_pcb::stage::Routed, moved: &[&Placed]) -> Vec<MovedPad> {
     let mut pads = Vec::new();
     for part in moved {
         // A paste aperture is no pad of the part's copper, and in nothing's way.
@@ -258,6 +267,8 @@ fn moved_pads(board: &Board, moved: &[&Placed]) -> Vec<MovedPad> {
                 (front, back)
             };
             let net = board
+                .placed
+                .designed
                 .nets
                 .iter()
                 .find(|n| {

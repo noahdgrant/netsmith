@@ -4,17 +4,17 @@
 
 use netsmith_fabricate::routes::{self, Edit};
 use netsmith_fabricate::via_sites;
-use netsmith_pcb::{Board, BoardNet, LayerId, PadRef, Pt, Rect, Routes};
+use netsmith_pcb::{BoardNet, LayerId, PadRef, Pt, Rect, Routes};
 
 /// The LED board, grown, with a 7 by 7 BGA of 0.8 mm pitch (`U1`) whose every ball is on a net
 /// of its own, `N_<ball>`.
-fn bga_board() -> Board {
-    let mut board: Board = serde_json::from_str(include_str!(
+fn bga_board() -> netsmith_pcb::stage::Routed {
+    let mut board: netsmith_pcb::stage::Routed = serde_json::from_str(include_str!(
         "../../netsmith-pcb/tests/fixtures/led.board.json"
     ))
-    .expect("a fixture is the JSON of a Board");
-    board.outline = Rect::new(Pt::new(20.0, 20.0), Pt::new(52.0, 40.0));
-    let mut part = board.parts[0].clone();
+    .expect("a fixture is the JSON of a routed board");
+    board.placed.designed.outline = Rect::new(Pt::new(20.0, 20.0), Pt::new(52.0, 40.0));
+    let mut part = board.placed.designed.parts[0].clone();
     part.refdes = "U1".to_string();
     part.path = "u1".to_string();
     part.footprint =
@@ -23,7 +23,7 @@ fn bga_board() -> Board {
     part.at = Pt::new(44.0, 31.0);
     part.rotation = 0.0;
     for pad in &part.footprint.pads {
-        board.nets.push(BoardNet {
+        board.placed.designed.nets.push(BoardNet {
             name: format!("N_{}", pad.number),
             pads: vec![PadRef {
                 refdes: "U1".to_string(),
@@ -31,21 +31,21 @@ fn bga_board() -> Board {
             }],
         });
     }
-    board.parts.push(part);
+    board.placed.designed.parts.push(part);
     board
 }
 
 /// The place of ball `number` of U1, in the routes file's frame.
-fn ball(board: &Board, number: &str) -> Pt {
-    let part = board.part("U1").unwrap();
+fn ball(board: &netsmith_pcb::stage::Routed, number: &str) -> Pt {
+    let part = board.designed().part("U1").unwrap();
     let pad = part.footprint.pads_numbered(number).next().unwrap();
-    part.pad_centre(pad) - board.outline.min
+    part.pad_centre(pad) - board.placed.designed.outline.min
 }
 
 #[test]
 fn a_bga_lists_the_sites_between_its_balls_with_the_net_of_each_neighbour() {
     let board = bga_board();
-    let sites = via_sites::sites(&board, &Routes::default(), "U1", None).expect("sites");
+    let sites = via_sites::sites(&board.placed, &Routes::default(), "U1", None).expect("sites");
     eprintln!("{}", sites.text());
     // A via fits at the centre of each square of four balls, not between two of a row.
     assert_eq!(sites.between.len(), 36, "{}", sites.text());
@@ -97,7 +97,7 @@ fn a_site_a_track_of_another_net_crosses_is_held_by_that_net() {
     let y = (a1.y + b1.y) / 2.0;
     let mut routes = Routes::default();
     routes::edit(
-        &board,
+        &board.placed,
         &mut routes,
         &Edit::AddTrack {
             net: "N_A1".to_string(),
@@ -110,7 +110,7 @@ fn a_site_a_track_of_another_net_crosses_is_held_by_that_net() {
         },
     )
     .expect("the track keeps the rules' space");
-    let sites = via_sites::sites(&board, &routes, "U1", None).expect("sites");
+    let sites = via_sites::sites(&board.placed, &routes, "U1", None).expect("sites");
     let centre = [(a1.x + a2.x) / 2.0, y];
     let site = sites
         .between
@@ -152,7 +152,7 @@ fn a_site_a_track_of_another_net_crosses_is_held_by_that_net() {
         h.shortfall.unwrap(),
     );
     let checked = netsmith_fabricate::via_check::check_via(
-        &board, &routes, centre, None, None, None, None,
+        &board.placed, &routes, centre, None, None, None, None,
     )
     .expect("checked");
     for h in &site.held_by {
@@ -186,7 +186,7 @@ fn a_site_a_track_of_another_net_crosses_is_held_by_that_net() {
         assert!(!held["held_by"][0][key].is_null(), "{key}: {held}");
     }
     // For a via of the track's own net it is free: its own copper is no other net's.
-    let own = via_sites::sites(&board, &routes, "U1", Some("N_A1")).expect("sites");
+    let own = via_sites::sites(&board.placed, &routes, "U1", Some("N_A1")).expect("sites");
     let site = own
         .between
         .iter()
@@ -201,7 +201,7 @@ fn a_site_a_track_of_another_net_crosses_is_held_by_that_net() {
 
 /// Square centre `(row, column)` of U1's grid of balls, from 0: the site between balls
 /// `(row, column)` and `(row + 1, column + 1)`.
-fn square(board: &Board, row: usize, column: usize) -> [f64; 2] {
+fn square(board: &netsmith_pcb::stage::Routed, row: usize, column: usize) -> [f64; 2] {
     let name = |r: usize, c: usize| format!("{}{}", (b'A' + r as u8) as char, c + 1);
     let (a, b) = (ball(board, &name(row, column)), ball(board, &name(row + 1, column + 1)));
     [(a.x + b.x) / 2.0, (a.y + b.y) / 2.0]
@@ -210,7 +210,7 @@ fn square(board: &Board, row: usize, column: usize) -> [f64; 2] {
 /// The BGA board with a GND zone on the bottom under U1, a GND via at square (2, 2) and a ring
 /// of N_D4 vias round it at the 16 squares two away, but for the one at (4, 2): a via at (4, 2)
 /// would seal the pocket of the zone round the GND via (issue #1668).
-fn pocket_board() -> (Board, Routes) {
+fn pocket_board() -> (netsmith_pcb::stage::Routed, Routes) {
     let board = bga_board();
     let (a1, g7) = (ball(&board, "A1"), ball(&board, "G7"));
     let (min, max) = (
@@ -253,7 +253,7 @@ fn pocket_board() -> (Board, Routes) {
         }
     }
     let mut routes = Routes::default();
-    routes::edit_all(&board, &mut routes, &changes).expect("the zone and the vias keep the rules");
+    routes::edit_all(&board.placed, &mut routes, &changes).expect("the zone and the vias keep the rules");
     (board, routes)
 }
 
@@ -266,7 +266,7 @@ fn site_at(sites: &[via_sites::Site], at: [f64; 2]) -> Option<&via_sites::Site> 
 #[test]
 fn a_site_that_would_seal_a_pocket_round_another_via_is_marked_and_left_out_by_zone_safe() {
     let (board, routes) = pocket_board();
-    let sites = via_sites::sites(&board, &routes, "U1", None).expect("sites");
+    let sites = via_sites::sites(&board.placed, &routes, "U1", None).expect("sites");
     eprintln!("{}", sites.text());
     let gap = square(&board, 4, 2);
     let inside = square(&board, 2, 2);
@@ -301,18 +301,18 @@ fn a_site_that_would_seal_a_pocket_round_another_via_is_marked_and_left_out_by_z
     assert!(safe.text().contains("set apart by `--zone-safe`"), "{}", safe.text());
 
     // `routes check-via` says the same of the place, and nothing of the far one.
-    let checked = netsmith_fabricate::via_check::check_via(&board, &routes, gap, None, None, None, None)
+    let checked = netsmith_fabricate::via_check::check_via(&board.placed, &routes, gap, None, None, None, None)
         .expect("checked");
     assert_eq!(checked.pockets, site.pockets);
     assert!(checked.text().contains("note: the via cuts the bottom zone of GND"), "{}", checked.text());
-    let far = netsmith_fabricate::via_check::check_via(&board, &routes, square(&board, 0, 5), None, None, None, None)
+    let far = netsmith_fabricate::via_check::check_via(&board.placed, &routes, square(&board, 0, 5), None, None, None, None)
         .expect("checked");
     assert!(far.pockets.is_empty(), "{:?}", far.pockets);
 
     // `routes move-via` notes it of a via moved into the gap.
     let mut routes = routes;
     routes::edit(
-        &board,
+        &board.placed,
         &mut routes,
         &Edit::AddVia {
             net: "N_D4".to_string(),
@@ -324,8 +324,8 @@ fn a_site_that_would_seal_a_pocket_round_another_via_is_marked_and_left_out_by_z
         },
     )
     .expect("a via in the corner keeps the rules");
-    let n = routes.boards[&board.name].nets["N_D4"].vias.len();
-    let moved = netsmith_fabricate::move_via::move_via(&board, &routes, "N_D4", n, gap).expect("moved");
+    let n = routes.boards[&board.placed.designed.name].nets["N_D4"].vias.len();
+    let moved = netsmith_fabricate::move_via::move_via(&board.placed, &routes, "N_D4", n, gap).expect("moved");
     assert!(moved.refused.is_none(), "{moved:?}");
     assert_eq!(moved.pockets.len(), 1, "{moved:?}");
     assert!(moved.text().contains("note: the via cuts the bottom zone of GND"));

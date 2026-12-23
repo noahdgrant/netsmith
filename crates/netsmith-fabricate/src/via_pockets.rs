@@ -146,8 +146,8 @@ impl Pockets {
             let mut b = near::local(whole, &[], &[area.expanded(reach)]);
             b.zones = near::clipped(&near::zones_of(whole), &[area]);
             for v in &whole.vias {
-                if !b.nets.iter().any(|n| n.name == v.net) {
-                    b.nets.push(BoardNet {
+                if !b.placed.designed.nets.iter().any(|n| n.name == v.net) {
+                    b.placed.designed.nets.push(BoardNet {
                         name: v.net.clone(),
                         pads: Vec::new(),
                     });
@@ -203,7 +203,7 @@ fn new_islands(
     now: &IslandsReport,
     area: Rect,
 ) -> Vec<Pocket> {
-    let corner = whole.outline.min;
+    let corner = whole.placed.designed.outline.min;
     let mut out = Vec::new();
     for f in &now.fills {
         let before: Vec<BTreeSet<String>> = was
@@ -294,9 +294,21 @@ fn source_word(whole: &Routed, layer: &str, net: &str) -> &'static str {
             .any(|z| z.net == net && z.layers.iter().any(|&l| on(l)))
     {
         "zone"
-    } else if whole.planes.iter().any(|p| on(p.layer) && p.net == net) {
+    } else if whole
+        .placed
+        .designed
+        .planes
+        .iter()
+        .any(|p| on(p.layer) && p.net == net)
+    {
         "plane"
-    } else if whole.pours.iter().any(|p| on(p.layer) && p.net == net) {
+    } else if whole
+        .placed
+        .designed
+        .pours
+        .iter()
+        .any(|p| on(p.layer) && p.net == net)
+    {
         "pour"
     } else {
         "zone"

@@ -344,7 +344,7 @@ fn a_tall_part_that_states_no_face_stays_off_a_face_whose_height_limit_forbids_i
             .unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         assert_eq!(b.check_placement(), vec![], "seed {seed}");
         assert_eq!(
-            b.part("U1").unwrap().side,
+            b.designed().part("U1").unwrap().side,
             netsmith_pcb::Side::Front,
             "seed {seed}"
         );
@@ -388,7 +388,7 @@ fn brings_the_large_part_inside(seed: u64) {
         .as_ref()
         .unwrap_or_else(|e| panic!("seed {seed}: {e}"));
     assert_eq!(b.check_placement(), vec![], "seed {seed}");
-    let u = b.part("U1").unwrap();
+    let u = b.designed().part("U1").unwrap();
     assert_eq!(u.side, netsmith_pcb::Side::Back, "seed {seed}");
     assert_eq!(u.rotation, 0.0, "seed {seed}");
 }
@@ -461,7 +461,7 @@ fn the_same_input_gives_the_same_board_after_a_retry() {
         (a, again.join().unwrap().unwrap())
     });
     let at = |b: &Placed| -> Vec<_> {
-        b.parts
+        b.designed.parts
             .iter()
             .map(|p| (p.at.x.to_bits(), p.at.y.to_bits(), p.rotation.to_bits()))
             .collect()
@@ -592,7 +592,7 @@ fn measured() {
                 result
                     .as_ref()
                     .ok()
-                    .and_then(|b| b.part("U1"))
+                    .and_then(|b| b.designed().part("U1"))
                     .map_or(String::new(), |u| format!(" [U1 on {:?}]", u.side))
             );
         };

@@ -5,7 +5,7 @@
 //! it (its fixed copper, none of the router's) and every other net locked
 //! ([`netsmith_pcb::FixedCopper::locked`]), so the router adds copper to those nets alone and
 //! goes round everything else: pads, holes, keepouts, the edge, and the copper of every other
-//! net. It is the whole-board router ([`route_seed`]) with its orders, rip-up, negotiation and
+//! net. It is the whole-board router ([`route_with`]) with its orders, rip-up, negotiation and
 //! rounds of rip-up among the lines of `nets` (the other nets have none of the router's copper to
 //! rip), and none of what is drawn on a finished board: no teardrops, meanders, shared vias,
 //! pour pads or stitching, which the routes file does not keep and `fab` draws again. The vias a
@@ -14,7 +14,7 @@
 //!
 //! **Corners** (issue #1508). The bends of the copper laid are rounded with arcs as `fab` rounds
 //! the router's ([`crate::arcs::round_bends`], each where it keeps the rules' space), because
-//! `fab` never rounds the copper of a routes file: a net that is mitered ([`Board::mitered`]: the
+//! `fab` never rounds the copper of a routes file: a net that is mitered ([`Designed::mitered`](netsmith_pcb::stage::Designed::mitered): the
 //! board's `.corner`, which `routes route --corner` sets for one run, or a `TrackPath`'s) keeps
 //! its 45 degree corners.
 //!
@@ -28,10 +28,9 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_pcb::stage::{Placed, Routed};
-use netsmith_pcb::{Board, LayerId, Pt, Ratline, Track, Via};
+use netsmith_pcb::{LayerId, Pt, Ratline, Track, Via};
 
-use crate::route::{CoarsePlan, LineClasses, LineReport, RouteOptions, route_seed};
+use crate::route::{CoarsePlan, LineClasses, LineReport, RouteOptions, route_with};
 use crate::walk::Ground;
 
 /// The nets routed round the copper there ([`route_nets`]).
@@ -57,14 +56,14 @@ impl One {
 
 /// Route `nets` on `board` (placed, with the routes file's copper as its fixed copper and none of
 /// the router's) with every other net locked: the module's header.
-pub fn route_nets(board: &Board, nets: &BTreeSet<String>) -> One {
+pub fn route_nets(board: &netsmith_pcb::stage::Routed, nets: &BTreeSet<String>) -> One {
     route_nets_weighed(board, nets, None)
 }
 
 /// [`route_nets`], with the weights of the quality objective ([`RouteOptions::weights`],
 /// issue #1517); `None` routes at the router's own costs.
 pub fn route_nets_weighed(
-    board: &Board,
+    board: &netsmith_pcb::stage::Routed,
     nets: &BTreeSet<String>,
     weights: Option<crate::route::Weights>,
 ) -> One {
@@ -77,7 +76,7 @@ pub fn route_nets_weighed(
 /// ([`RouteOptions::corner`], `netsmith routes route --corner`, issue #1508); `None` is the
 /// design's.
 pub fn route_nets_on(
-    board: &Board,
+    board: &netsmith_pcb::stage::Routed,
     nets: &BTreeSet<String>,
     weights: Option<crate::route::Weights>,
     on_layer: Option<LayerId>,
@@ -89,14 +88,13 @@ pub fn route_nets_on(
     let mut b = board.clone();
     b.tracks.truncate(b.fixed.tracks.min(b.tracks.len()));
     b.vias.truncate(b.fixed.vias.min(b.vias.len()));
-    for net in &board.nets {
+    for net in &board.placed.designed.nets {
         if !nets.contains(&net.name) {
             b.fixed.locked.insert(net.name.clone());
         }
     }
     let (fixed_tracks, fixed_vias) = (b.fixed.tracks, b.fixed.vias);
-    let mut b = Routed::seed(Placed::from_board(b));
-    let routing = route_seed(
+    let routing = route_with(
         &mut b,
         RouteOptions {
             plan: CoarsePlan::Off,
@@ -168,7 +166,11 @@ pub struct Narrowest {
 /// track is cut into pieces of at most [`PIECE`] mm, and the piece that has room for the
 /// narrowest track is named. The work is bounded by the pieces and [`HALVINGS`], never timed.
 /// `None` for no track, or a board whose copper cannot be read.
-pub fn narrowest(board: &Board, net: &str, tracks: &[Track]) -> Option<Narrowest> {
+pub fn narrowest(
+    board: &netsmith_pcb::stage::Routed,
+    net: &str,
+    tracks: &[Track],
+) -> Option<Narrowest> {
     let ground = Ground::of(board).ok()?;
     let walker = ground.walker();
     let mut best: Option<Narrowest> = None;

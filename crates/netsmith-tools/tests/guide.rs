@@ -256,7 +256,7 @@ fn placement_findings(design: &netsmith_core::Design, libraries: &Libraries) -> 
                 .collect();
             // The requirements on where parts go, measured on the board as `fab` does.
             if let Some(constraints) = netsmith_pipeline::constraints::of_design(design, false) {
-                match netsmith_geom::Artwork::parse(&netsmith_pcb::kicad_pcb(&board)) {
+                match netsmith_geom::Artwork::parse(&netsmith_pcb::stage::Routed::unrouted(board.clone()).kicad_pcb()) {
                     Ok(art) => found.extend(
                         constraints
                             .findings(&art)

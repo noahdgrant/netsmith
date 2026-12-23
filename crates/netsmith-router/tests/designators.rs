@@ -7,7 +7,6 @@
 use crate::guard;
 
 use netsmith_core::Design;
-use netsmith_pcb::Board;
 use netsmith_router::{RouteOptions, route_with};
 
 const SOURCE: &str = r#"
@@ -66,7 +65,7 @@ fn design(letters: &str) -> Design {
 }
 
 /// The board placed and routed.
-fn built(design: &Design) -> Board {
+fn built(design: &Design) -> netsmith_pcb::stage::Routed {
     let mapping = netsmith_kicad::Mapping::parse(
         "[[part]]\nkind = \"Chip\"\npackage = \"0603\"\ndefault = true\nsymbol = \"Device:R\"\nfootprint = \"Resistor_SMD:R_0603_1608Metric\"\n",
         "designators",
@@ -75,8 +74,8 @@ fn built(design: &Design) -> Board {
     .unwrap_or_else(|e| panic!("{e}"));
     let mapping = netsmith_kicad::Mapping::standard().merged(mapping).unwrap();
     let mut board =
-        netsmith_placer::board_from_design(design, &mapping, &crate::common::fixtures())
-            .unwrap_or_else(|e| panic!("{e}"));
+        netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(design, &mapping, &crate::common::fixtures())
+            .unwrap_or_else(|e| panic!("{e}")));
     let routing = route_with(
         &mut board,
         RouteOptions {
@@ -86,7 +85,7 @@ fn built(design: &Design) -> Board {
     );
     guard::not_hung(&routing);
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-    board.into_board()
+    board
 }
 
 /// Each net's pins as the paths of their parts and the pads, in the design's order.
@@ -115,9 +114,9 @@ fn nets_by_path(design: &Design) -> Vec<(String, Vec<(String, String)>)> {
 }
 
 /// Where each part is, by path, and the copper, in an order of their own.
-fn placement_and_copper(board: &Board) -> (Vec<String>, Vec<String>) {
+fn placement_and_copper(board: &netsmith_pcb::stage::Routed) -> (Vec<String>, Vec<String>) {
     let mut places: Vec<String> = board
-        .parts
+        .placed.designed.parts
         .iter()
         .map(|p| format!("{} {:?} {} {:?}", p.path, p.at, p.rotation, p.side))
         .collect();

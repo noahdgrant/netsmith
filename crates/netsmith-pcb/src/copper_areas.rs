@@ -38,7 +38,7 @@
 use netsmith_core::{Design, InnerUse};
 use serde::{Deserialize, Serialize};
 
-use crate::{Board, RouteZone, Routes, ZoneIslands, ZonePads};
+use crate::{RouteZone, Routes, ZoneIslands, ZonePads};
 
 /// What a copper layer is used for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -242,7 +242,7 @@ impl CopperAreas {
 
     /// The same, with the teardrop fills of `routed` counted: the board after the router has
     /// drawn its teardrops.
-    pub fn with_teardrops(mut self, routed: &Board) -> CopperAreas {
+    pub fn with_teardrops(mut self, routed: &crate::stage::Routed) -> CopperAreas {
         let mut layers: Vec<AreaTeardropLayer> = Vec::new();
         for drop in &routed.teardrops {
             let word = drop.layer.word();

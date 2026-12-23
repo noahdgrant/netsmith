@@ -1367,7 +1367,7 @@ impl<'a> Context<'a> {
             for b in &wins[i + 1..] {
                 let key = format!("pair:{}:{}", a.part.refdes, b.part.refdes);
                 // Two parts that stand where an imported board has them may share courtyard
-                // area (`Board::imported`).
+                // area (`Placed::imported`).
                 let imported = [a, b]
                     .iter()
                     .all(|w| self.options.imported.contains(&w.part.refdes));

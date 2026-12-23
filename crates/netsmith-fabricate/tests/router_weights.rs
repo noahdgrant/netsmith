@@ -5,15 +5,14 @@
 //! numbers before and after.
 
 use netsmith_fabricate::net_quality::{Counts, Objective, Quality};
-use netsmith_pcb::Board;
 use netsmith_router::{RouteOptions, Routing, Weights, route_with};
 
 // The placer's synthetic boards and the examples' design files, as `router_quality` has them.
 use crate::router_quality::placer_common;
 
 /// The boards: the routed examples and three generated boards.
-fn boards() -> Vec<(String, Board)> {
-    let mut boards: Vec<(String, Board)> =
+fn boards() -> Vec<(String, netsmith_pcb::stage::Routed)> {
+    let mut boards: Vec<(String, netsmith_pcb::stage::Routed)> =
         ["led", "status_indicator", "linear_regulator", "four_layer", "six_layer"]
             .into_iter()
             .map(|name| {
@@ -31,7 +30,7 @@ fn boards() -> Vec<(String, Board)> {
 }
 
 /// `board` routed with `weights`: the routing, the board and its objective.
-fn routed(name: &str, mut board: Board, weights: Option<Weights>) -> (Routing, Board, Objective) {
+fn routed(name: &str, mut board: netsmith_pcb::stage::Routed, weights: Option<Weights>) -> (Routing, netsmith_pcb::stage::Routed, Objective) {
     let routing = route_with(
         &mut board,
         RouteOptions {
@@ -76,7 +75,7 @@ fn dear_vias_route_every_board_with_no_more_vias() {
 #[test]
 fn a_mitered_board_with_weights_has_45_degree_corners_only() {
     for (name, mut board) in boards().into_iter().skip(5).take(1) {
-        board.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
+        board.placed.designed.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
         let (_, routed, _) = routed(&name, board, Some(DEAR_VIAS));
         assert!(routed.tracks.iter().all(|t| t.mid.is_none()), "{name}");
         let checked = netsmith_fabricate::drc::of_board(&routed, None, false).expect("checked");

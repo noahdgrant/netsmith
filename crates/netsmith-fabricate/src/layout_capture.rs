@@ -91,7 +91,7 @@ pub fn capture(
         .map_err(|_| format!("{name}: seed {} is too big", placing.seeds.used))?;
     let board = &placing.board;
     let layout = layout.map(|(l, _)| l).unwrap_or_default();
-    let table = layout.boards.get(&board.name);
+    let table = layout.boards.get(&board.designed.name);
 
     let mut captured = Layout::capture(board, table);
     captured.seed = Some(seed);
@@ -115,7 +115,7 @@ pub fn capture(
     let had = |path: &String| table.is_some_and(|t| t.parts.contains_key(path));
     let added: Vec<String> = captured.parts.keys().filter(|p| !had(p)).cloned().collect();
     let report = Captured {
-        board: board.name.clone(),
+        board: board.designed.name.clone(),
         seed,
         seed_was: table.and_then(|t| t.seed),
         parts: captured.parts.len(),
@@ -125,7 +125,7 @@ pub fn capture(
         seed_note: placing.seeds.note(&name),
     };
     let mut next = layout;
-    next.boards.insert(board.name.clone(), captured);
+    next.boards.insert(board.designed.name.clone(), captured);
     Ok((report, next))
 }
 

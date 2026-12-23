@@ -16,13 +16,13 @@
 //!
 //! None of these places the board: [`check`] measures a locked entry against the requirements
 //! of the physical file with the footprints loaded, and the parts the file places with the
-//! placement check `fab` runs ([`Board::placement_faults`] on [`Board::laid_out_entries`], issue
+//! placement check `fab` runs ([`Placed::placement_faults`](netsmith_pcb::stage::Placed::placement_faults) on [`Placed::laid_out_entries`](netsmith_pcb::stage::Placed::laid_out_entries), issue
 //! #1224), and nothing more.
 
 use std::path::Path;
 
 use netsmith_core::Design;
-use netsmith_pcb::{Board, DesignatorEntry, Layout, LayoutFace, PartPlace, PlacementFault};
+use netsmith_pcb::{DesignatorEntry, Layout, LayoutFace, PartPlace, PlacementFault};
 use serde::Serialize;
 
 /// Why `turn` is not a turn a part may take, if it is not: a turn is any angle from 0 up to
@@ -505,8 +505,9 @@ fn locked_breaks(
     if options.fixed.is_empty() || design.features.constraints.is_empty() {
         return Ok(Vec::new());
     }
-    let loaded = Board::load(design, &libraries.mapping, &libraries.footprints, &options)
-        .map_err(|e| e.to_string())?;
+    let loaded =
+        netsmith_pcb::LoadedBoard::of(design, &libraries.mapping, &libraries.footprints, &options)
+            .map_err(|e| e.to_string())?;
     Ok(netsmith_pcb::constraint_locked_breaks(
         design,
         &loaded.parts,
@@ -514,8 +515,8 @@ fn locked_breaks(
     ))
 }
 
-/// The faults the placement check `fab` runs ([`Board::placement_faults`]) finds on the board of
-/// the parts `layout` places, each where it says ([`Board::laid_out_entries`]): `fab` puts them
+/// The faults the placement check `fab` runs ([`Placed::placement_faults`](netsmith_pcb::stage::Placed::placement_faults)) finds on the board of
+/// the parts `layout` places, each where it says ([`Placed::laid_out_entries`](netsmith_pcb::stage::Placed::laid_out_entries)): `fab` puts them
 /// there whatever the seed, so a fault among them stops it. Nothing is placed. `layout.1` is the
 /// layout file's name for the messages. `layout check` gives these as its `placement` findings,
 /// and `fab` runs the same function before the placer starts (issue 1309), so that a group of
@@ -559,7 +560,7 @@ pub fn entry_judgement(
     libraries: &netsmith_pipeline::Libraries,
 ) -> Result<EntryJudgement, String> {
     let options = netsmith_pcb::place_options(design, Some(&layout.0));
-    let board = Board::laid_out_entries(
+    let board = netsmith_pcb::stage::Placed::laid_out_entries(
         design,
         &libraries.mapping,
         &libraries.footprints,
@@ -575,12 +576,17 @@ pub fn entry_judgement(
             .map(|r| r.proofs)
             .unwrap_or_default()
     };
-    let parts = Board::unplaced(design, &libraries.mapping, &libraries.footprints, &options)
-        .map_or(board.parts.len(), |u| u.parts.len());
+    let parts = netsmith_pcb::stage::ToPlace::of(
+        design,
+        &libraries.mapping,
+        &libraries.footprints,
+        &options,
+    )
+    .map_or(board.designed.parts.len(), |u| u.designed.parts.len());
     Ok(EntryJudgement {
         faults,
         conflicts,
-        judged: board.parts.len(),
+        judged: board.designed.parts.len(),
         parts,
     })
 }
@@ -592,10 +598,10 @@ fn placement_faults(
     libraries: &netsmith_pipeline::Libraries,
 ) -> Result<PlacementChecks, String> {
     // The board `entry_faults` measures, measured once for both: its faults are the same, and
-    // with them the pads that other parts it places wall in (`Board::walled_pads`, issue #1313).
+    // with them the pads that other parts it places wall in (`netsmith_pcb::stage::Placed::walled_pads`, issue #1313).
     let options = netsmith_pcb::place_options(design, Some(layout));
     let laid = (layout.clone(), file.display().to_string());
-    let board = Board::laid_out_entries(
+    let board = netsmith_pcb::stage::Placed::laid_out_entries(
         design,
         &libraries.mapping,
         &libraries.footprints,

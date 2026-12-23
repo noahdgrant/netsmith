@@ -6,8 +6,8 @@ use super::*;
 
 /// The faces whose copper a pad has, front first, found by its pad and its centre: `None` for
 /// a pad the board does not have.
-fn faces(board: &Board, pad: &PadRef, at: Pt) -> Option<(bool, bool)> {
-    let part = board.part(&pad.refdes)?;
+fn faces(board: &netsmith_pcb::stage::Routed, pad: &PadRef, at: Pt) -> Option<(bool, bool)> {
+    let part = board.designed().part(&pad.refdes)?;
     part.footprint
         .pads_numbered(&pad.number)
         .find(|p| part.pad_centre(p).distance(at) < 1e-6)
@@ -20,7 +20,7 @@ fn faces(board: &Board, pad: &PadRef, at: Pt) -> Option<(bool, bool)> {
 /// textbook way, `crate::decouple`); the nearest pairs first, then by line. Only the first
 /// `routed` lines (the ratsnest's) are taken.
 pub(super) fn share_lines(
-    board: &Board,
+    board: &netsmith_pcb::stage::Routed,
     lines: &[Ratline],
     routed: usize,
 ) -> Vec<((usize, usize), Ratline)> {
@@ -145,7 +145,7 @@ impl<'a> Router<'a> {
                 let (front, back) = faces(self.board, &line.from, line.from_at)?;
                 // A pour that joins no pad of its net (`.pads &= PadConnection::None`) does not
                 // take a pad's via's place.
-                let poured = self.board.pours.iter().any(|p| {
+                let poured = self.board.placed.designed.pours.iter().any(|p| {
                     p.net == line.net
                         && p.pads != Some(netsmith_pcb::ZonePads::None)
                         && match p.layer {

@@ -6,21 +6,18 @@
 use netsmith_fab::NetTable;
 use netsmith_pcb::stage::Routed;
 
-use crate::staged::AsStage;
-
 /// The table of `board`'s copper as it stands.
-pub fn of_board(board: &dyn AsStage<Routed>) -> Result<NetTable, String> {
-    let board = board.as_stage();
-    let board: &Routed = &board;
+pub fn of_board(board: &Routed) -> Result<NetTable, String> {
     let art = board.artwork().map_err(|e| e.to_string())?;
     Ok(NetTable::of(
         &art,
-        &board.diff_pairs_with_skew(),
-        &board.intent().length_groups,
+        &board.designed().diff_pairs_with_skew(),
+        &board.designed().intent().length_groups,
     )
     .with_paths(
-        &board.intent().track_paths,
+        &board.designed().intent().track_paths,
         &board
+            .designed()
             .intent()
             .track_paths
             .iter()

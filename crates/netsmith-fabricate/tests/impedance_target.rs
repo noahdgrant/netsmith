@@ -51,13 +51,13 @@ fn a_stated_target_is_in_the_design_and_in_the_fab_notes_with_the_routers_width(
         ]
     );
     let libraries = Libraries::sample();
-    let board = netsmith_placer::board_from_design_placed(
+    let board = netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &built.design,
         &libraries.mapping,
         &libraries.footprints,
         &place_options(&built.design, None),
     )
-    .unwrap_or_else(|e| panic!("{e}"));
+    .unwrap_or_else(|e| panic!("{e}")));
     let notes = board.process_extras().join("\n");
     assert!(
         notes.contains("track impedance target: nets `VIN` and `3V3` (pz), 90 ohm differential, the tracks 0.15 mm apart (edge to edge)"),
@@ -82,7 +82,7 @@ fn a_stated_target_is_in_the_design_and_in_the_fab_notes_with_the_routers_width(
                 && line.contains("mm wide tracks give 50 ohm")
                 && line.contains(&format!(
                     "the {} mm tracks the router draws give ",
-                    board.track_width_on("3V3", netsmith_pcb::LayerId::of_name(layer).unwrap())
+                    board.designed().track_width_on("3V3", netsmith_pcb::LayerId::of_name(layer).unwrap())
                 )),
             "{line}"
         );
@@ -104,20 +104,20 @@ fn the_router_draws_a_target_at_the_width_that_gives_it_and_the_first_target_of_
     .unwrap_or_else(|e| panic!("{e}"))
     .remove(0);
     let libraries = Libraries::sample();
-    let board = netsmith_placer::board_from_design_placed(
+    let board = netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &built.design,
         &libraries.mapping,
         &libraries.footprints,
         &place_options(&built.design, None),
     )
-    .unwrap_or_else(|e| panic!("{e}"));
-    let found = board.impedance_findings();
+    .unwrap_or_else(|e| panic!("{e}")));
+    let found = board.designed().impedance_findings();
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
         found[0].starts_with("net `3V3` (z): net `3V3` has a target in `pz` too, which sizes it"),
         "{found:?}"
     );
-    assert_eq!(board.track_width("VIN"), board.track_width("3V3"));
+    assert_eq!(board.designed().track_width("VIN"), board.designed().track_width("3V3"));
     // Every layer's line of the pair says the drawn width is within the tolerance.
     let notes = board.process_extras().join("\n");
     let pair: Vec<&str> = notes

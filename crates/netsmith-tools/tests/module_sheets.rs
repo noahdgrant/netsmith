@@ -158,9 +158,9 @@ fn each_footprint_names_its_symbol_and_the_sheet_it_is_on() {
     let b = built();
     let libraries = Libraries::sample();
     let board =
-        netsmith_placer::board_from_design(&b.design, &libraries.mapping, &libraries.footprints)
-            .unwrap_or_else(|e| panic!("{e}"));
-    let pcb = Sexp::parse(&netsmith_pcb::kicad_pcb(&board)).unwrap();
+        netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(&b.design, &libraries.mapping, &libraries.footprints)
+            .unwrap_or_else(|e| panic!("{e}")));
+    let pcb = Sexp::parse(&board.kicad_pcb()).unwrap();
     let root = Sexp::parse(&b.schematic).unwrap();
     let root_uuid = uuid(&root);
     let symbols = sheet_symbols(&root);

@@ -22,7 +22,7 @@ use netsmith_check::Loader;
 use netsmith_editor::Backend;
 use netsmith_kicad::{Search};
 use netsmith_netlist::{Identity, Netlist, Options, Outcome, compare};
-use netsmith_pcb::{Pt, Rect, Board, PlaceOptions, kicad_pcb};
+use netsmith_pcb::{Pt, Rect, PlaceOptions};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
@@ -140,8 +140,8 @@ fn libraries(empty: &TempDir) -> Libraries {
 }
 
 /// The board of `built` with its parts in rows by their courtyards, and no placer.
-fn board_in_rows(built: &Built, libraries: &Libraries) -> Board {
-    let mut u = Board::unplaced(
+fn board_in_rows(built: &Built, libraries: &Libraries) -> netsmith_pcb::stage::Routed {
+    let mut u = netsmith_pcb::stage::ToPlace::of(
         &built.design,
         &libraries.mapping,
         &libraries.footprints,
@@ -150,7 +150,7 @@ fn board_in_rows(built: &Built, libraries: &Libraries) -> Board {
     .unwrap_or_else(|e| panic!("{e}"));
     let gap = 1.0;
     let area: f64 = u
-        .parts
+        .designed.parts
         .iter()
         .map(|p| {
             let c = p.footprint.courtyard;
@@ -160,7 +160,7 @@ fn board_in_rows(built: &Built, libraries: &Libraries) -> Board {
     let width = area.sqrt() * 1.2;
     let (mut x, mut y, mut row) = (gap, gap, 0.0_f64);
     let mut right = 0.0_f64;
-    for p in &mut u.parts {
+    for p in &mut u.designed.parts {
         let c = p.footprint.courtyard;
         let (w, h) = (c.max.x - c.min.x, c.max.y - c.min.y);
         if x + w > width {
@@ -175,7 +175,7 @@ fn board_in_rows(built: &Built, libraries: &Libraries) -> Board {
         row = row.max(h);
     }
     let outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(right, y + row + gap));
-    u.into_board(&built.design, outline, 0.0).into_board()
+    netsmith_pcb::stage::Routed::unrouted(u.into_placed(outline, 0.0))
 }
 
 /// How long each stage took, in order, and what it made.
@@ -256,13 +256,13 @@ pub fn run(channels: usize, editor: bool) -> Times {
         "board in rows (no placer)",
         || board_in_rows(built, &libraries),
         |b| {
-            let pads: usize = b.parts.iter().map(|p| p.footprint.pads.len()).sum();
-            format!("{} footprints, {pads} pads", b.parts.len())
+            let pads: usize = b.placed.designed.parts.iter().map(|p| p.footprint.pads.len()).sum();
+            format!("{} footprints, {pads} pads", b.placed.designed.parts.len())
         },
     );
     let pcb = t.time(
         "kicad_pcb export",
-        || kicad_pcb(&board),
+        || board.kicad_pcb(),
         |s| format!("{} kB", s.len() / 1000),
     );
 

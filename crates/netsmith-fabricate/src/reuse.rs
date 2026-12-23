@@ -43,7 +43,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use netsmith_pcb::{Board, Layout, place_options};
+use netsmith_pcb::{Layout, place_options};
 use netsmith_pipeline::{Built, Libraries};
 use netsmith_solve::Catalogs;
 use serde::{Deserialize, Serialize};
@@ -161,7 +161,7 @@ pub fn key(inputs: &Inputs) -> Option<String> {
     put(&mut hash, "project", built.project.as_bytes());
     // The footprints the parts load with, from the mapping and the libraries they are read from.
     let placement = place_options(&built.design, *layout);
-    let loaded = Board::load(
+    let loaded = netsmith_pcb::LoadedBoard::of(
         &built.design,
         &libraries.mapping,
         &libraries.footprints,

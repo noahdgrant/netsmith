@@ -16,18 +16,14 @@ use netsmith_fab::{Checked, Options};
 use netsmith_geom::{Constraints, DrcBoardRules, DrcRuleArea};
 use netsmith_pcb::stage::Routed;
 
-use crate::staged::AsStage;
-
 /// The check of `board` as it is, with the design's `constraints` (`None` when it states none).
 /// With `strict_guidelines` (`guidelines = "error"` in netsmith.toml), a guideline of the check
 /// that `fab --strict` makes an error is one here too (`pad_island_cut`, issue #1509).
 pub fn of_board(
-    board: &dyn AsStage<Routed>,
+    board: &Routed,
     constraints: Option<Constraints>,
     strict_guidelines: bool,
 ) -> Result<Checked, String> {
-    let board = board.as_stage();
-    let board: &Routed = &board;
     let mut options = options_of(board, constraints);
     options.drc.strict_guidelines = strict_guidelines;
     let art = board.artwork().map_err(|e| e.to_string())?;
@@ -40,24 +36,25 @@ fn options_of(board: &Routed, constraints: Option<Constraints>) -> Options {
     Options {
         drc: crate::fab::drc_extras(board),
         constraints,
-        pairs: board.diff_pairs_with_skew(),
-        length_groups: board.intent().length_groups.clone(),
-        track_paths: board.intent().track_paths.clone(),
+        pairs: board.designed().diff_pairs_with_skew(),
+        length_groups: board.designed().intent().length_groups.clone(),
+        track_paths: board.designed().intent().track_paths.clone(),
         track_path_losses: board
+            .designed()
             .intent()
             .track_paths
             .iter()
             .map(|p| board.track_path_loss(p))
             .collect(),
-        regulators: board.regulators().to_vec(),
-        switch_node_keepout: board.process.switch_node_keepout,
+        regulators: board.designed().regulators().to_vec(),
+        switch_node_keepout: board.placed.designed.process.switch_node_keepout,
         replaced_pours: replaced_pours(board),
         ..Options::default()
     }
 }
 
 /// The pours and planes of `board`'s process that a zone of the routes file replaces on their
-/// layer (issue #1612, [`netsmith_pcb::Board::replaced`]), each with the zones that do (a patch of the pour,
+/// layer (issue #1612, [`netsmith_pcb::stage::Routed::replaced`]), each with the zones that do (a patch of the pour,
 /// issue #1608, does not): what `board drc` and
 /// `fab` note as `pour_replaced`. The board file holds the zone and no pour, so the check is
 /// told.
@@ -67,8 +64,15 @@ pub fn replaced_pours(board: &Routed) -> Vec<netsmith_fab::replaced_pour::Replac
         let text = format!("{v:.2}");
         text.trim_end_matches('0').trim_end_matches('.').to_string()
     };
-    let pours = board.pours.iter().map(|p| (p.layer, p.net.clone(), "pour"));
+    let pours = board
+        .placed
+        .designed
+        .pours
+        .iter()
+        .map(|p| (p.layer, p.net.clone(), "pour"));
     let planes = board
+        .placed
+        .designed
         .planes
         .iter()
         .map(|p| (p.layer, p.net.clone(), "plane"));
@@ -87,7 +91,10 @@ pub fn replaced_pours(board: &Routed) -> Vec<netsmith_fab::replaced_pour::Replac
                     (lo.x, lo.y) = (lo.x.min(p.x), lo.y.min(p.y));
                     (hi.x, hi.y) = (hi.x.max(p.x), hi.y.max(p.y));
                 }
-                let (x, y) = (lo.x - board.outline.min.x, lo.y - board.outline.min.y);
+                let (x, y) = (
+                    lo.x - board.placed.designed.outline.min.x,
+                    lo.y - board.placed.designed.outline.min.y,
+                );
                 format!(
                     "{},{},{},{}",
                     number(x),
@@ -101,7 +108,7 @@ pub fn replaced_pours(board: &Routed) -> Vec<netsmith_fab::replaced_pour::Replac
                     let p = zones
                         .first()
                         .and_then(|z| z.outline.first().copied())
-                        .unwrap_or(board.outline.min);
+                        .unwrap_or(board.placed.designed.outline.min);
                     netsmith_geom::Pt::new(p.x, p.y)
                 },
                 zones: zones.iter().map(|z| describe(z)).collect(),
@@ -116,9 +123,7 @@ pub fn replaced_pours(board: &Routed) -> Vec<netsmith_fab::replaced_pour::Replac
 /// The rules [`of_board`] holds `board` to, as data (`netsmith board rules`, issue #1513): of the
 /// same artwork, rules and extras, by the function the check reads them with
 /// ([`DrcBoardRules::of`]).
-pub fn rules_of_board(board: &dyn AsStage<Routed>) -> Result<DrcBoardRules, String> {
-    let board = board.as_stage();
-    let board: &Routed = &board;
+pub fn rules_of_board(board: &Routed) -> Result<DrcBoardRules, String> {
     let options = options_of(board, None);
     let art = board.artwork().map_err(|e| e.to_string())?;
     let rules = board.drc_rules(&board.designed().check_rules());
@@ -129,20 +134,21 @@ pub fn rules_of_board(board: &dyn AsStage<Routed>) -> Result<DrcBoardRules, Stri
 /// the editor's Rule areas layer): the `rule_areas` of [`rules_of_board`], the footprints' (a
 /// library's keep-out, an RF module's antenna area) and the board's, less the keepouts of the
 /// physical file and of the parts, which the picture and the 2D view already draw as keepouts.
-/// A rule area is such a keepout when it has the name of one of [`netsmith_pcb::Board::keepout_areas`] that
+/// A rule area is such a keepout when it has the name of one of [`netsmith_pcb::stage::Routed::keepout_areas`] that
 /// forbids something, and the same owner: none for the board's, the footprint of the part that
 /// carries it for a part's (the board file has it in that footprint, issue #1745).
-pub fn rule_areas_to_draw(board: &dyn AsStage<Routed>) -> Result<Vec<DrcRuleArea>, String> {
-    let board = board.as_stage();
-    let board: &Routed = &board;
+pub fn rule_areas_to_draw(board: &Routed) -> Result<Vec<DrcRuleArea>, String> {
     let refdes = |path: &str| {
         board
+            .placed
+            .designed
             .parts
             .iter()
             .find(|p| p.path == path)
             .map(|p| p.refdes.clone())
     };
     let keepouts: Vec<(String, Option<String>)> = board
+        .placed()
         .keepout_areas()
         .into_iter()
         .filter(|k| k.forbids_anything())
