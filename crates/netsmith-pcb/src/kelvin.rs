@@ -269,20 +269,17 @@ fn poured_layers(board: &Board, net: &str) -> Vec<(LayerId, f64)> {
         None => out.push((layer, space)),
     };
     for p in &board.pours {
-        if p.net == net && !board.replaced(p.layer.name(), net) {
+        if p.net == net && !board.replaced(p.layer, net) {
             add(p.layer, p.clearance.unwrap_or(board.rules.plane_clearance));
         }
     }
     for p in &board.planes {
-        if p.net == net
-            && !board.replaced(&p.layer, net)
-            && let Some(layer) = LayerId::of_name(&p.layer)
-        {
-            add(layer, board.rules.plane_clearance);
+        if p.net == net && !board.replaced(p.layer, net) {
+            add(p.layer, board.rules.plane_clearance);
         }
     }
     for z in board.zones.iter().filter(|z| z.net == net) {
-        for layer in z.layers.iter().filter_map(|l| LayerId::of_name(l)) {
+        for &layer in &z.layers {
             add(layer, z.clearance);
         }
     }

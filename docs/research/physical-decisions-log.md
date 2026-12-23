@@ -173,3 +173,15 @@ Taken while doing steps a1 and a2 of `docs/research/staged-board-design.md` (202
 **`CopperLayer` is gone, with no deprecated alias.** Every use was renamed in the same change. The rename is checked by the compiler, since the old variant names no longer exist. `netsmith-pcb` re-exports `LayerId`, so other crates keep importing it from pcb until they are touched.
 
 **`position` and `at_position` keep their names.** The design's `index(count)` is today's `position`. Renaming it would add churn to a mechanical step and help no reader.
+
+**The serialized forms stay strings, written through `serde(with)`.** A plane's and a zone's layers are written as KiCad names, a keepout's as the files' words, by adapters next to the types (`board/features.rs`), so the fixtures do not change. Reading a name or a word that names no layer is an error.
+
+**What stays a string, each converted once at its edge.** These stay strings: the layers of a footprint's pads and keepouts, because a stated footprint is KiCad text by decision. `Artwork`'s layer names and the code that reads them (`copper.rs`, `fill_report.rs`, the picture's colours) wait for step e, which builds the `Artwork` from the model. The stackup's names in the board file and the impedance notes stay, and so do `RouteZone::layers` (the routes file's form, checked by `RouteZone::check`) and `core`'s `Keepout::layers` and `Pour::layer` (the design's output, read in `unplaced.rs`). The design's word list (`copper_layer_names`) is kept as a wrapper over `LayerId::all`, since it checks source text.
+
+**A layer past `inner30` or `In30.Cu` names no layer.** The removed `routes::kicad_layer` and `routes::layer_word` took any number above 0. `of_word` and `of_name` take 1 to 30, KiCad's limit. The only visible change is the error for a routes file zone on `inner31`: it now says what a layer is, not that the board lacks it. No process has 32 copper layers.
+
+**`LayerId::all(count)` is the one list of a board's layers, top first.** `Board::copper_layers` gives it, and `layout::copper_layers` (words, for the files and the editor) and the design's word list are made from it.
+
+**`Board::zoned`, `replaced`, `cut_by` and `track_widths_on` take a `LayerId`, and `inner_layers` gives them.** A caller that holds a KiCad name read from the `Artwork` converts it once: `fill_source`, `via_pockets::source_word` and the impedance notes' closure.
+
+**`process_zone_uuid` keeps taking a KiCad name.** Its key is hashed into the uuid of the zone, which KiCad keeps, so the key must stay `<board>/zone/In1.Cu` byte for byte. The importer calls it with the name it read.

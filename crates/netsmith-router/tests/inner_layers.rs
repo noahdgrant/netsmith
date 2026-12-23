@@ -67,7 +67,7 @@ pub(crate) fn walled(process: netsmith_core::Process) -> Board {
         part: None,
         at: Some(Pt::new(7.6, 0.0)),
         size: (0.6, 8.0),
-        layers: vec!["top".into(), "bottom".into()],
+        layers: vec![netsmith_pcb::LayerId::Top, netsmith_pcb::LayerId::Bottom],
         tracks: true,
         vias: false,
         copper: false,

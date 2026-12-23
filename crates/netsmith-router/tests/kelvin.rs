@@ -504,7 +504,7 @@ fn on_a_net_with_a_zone_of_the_routes_file_the_zone_is_carved_round_the_sense_tr
     let clearance = 0.3;
     board.zones.push(BoardZone {
         net: "GND".into(),
-        layers: vec!["F.Cu".into()],
+        layers: vec![netsmith_pcb::LayerId::Top],
         outline: vec![
             Pt::new(o.min.x + 0.5, o.min.y + 0.5),
             Pt::new(o.max.x - 0.5, o.min.y + 0.5),

@@ -750,16 +750,16 @@ impl FillReport {
 /// is the patch's.
 pub(crate) fn fill_source(board: &Board, layer: &str, net: &str, priority: u32) -> FillSource {
     let copper = LayerId::of_name(layer);
-    if board.replaced(layer, net)
+    if copper.is_some_and(|l| board.replaced(l, net))
         || priority > 0
         || !board
             .pours
             .iter()
-            .any(|p| p.layer.name() == layer && p.net == net)
+            .any(|p| Some(p.layer) == copper && p.net == net)
             && !board
                 .planes
                 .iter()
-                .any(|p| p.layer == *layer && p.net == net)
+                .any(|p| Some(p.layer) == copper && p.net == net)
     {
         FillSource::Zone
     } else if matches!(copper, Some(LayerId::Inner(_))) {
@@ -1165,7 +1165,7 @@ mod tests {
         crate::board::BoardZone {
             patch: false,
             net: net.into(),
-            layers: vec!["F.Cu".into()],
+            layers: vec![LayerId::Top],
             outline: area.corners().to_vec(),
             holes: Vec::new(),
             priority,
@@ -1245,7 +1245,7 @@ mod tests {
         let mut patch = zone("GND", around, ZonePads::Solid, 0);
         patch.patch = true;
         board.zones.push(patch.clone());
-        assert!(!board.replaced("F.Cu", "GND"));
+        assert!(!board.replaced(LayerId::Top, "GND"));
         assert_eq!(board.zone_lift(), 1, "the patch is written above the pour");
         let report = FillReport::of(&board).unwrap();
         let joins: Vec<(FillSource, JoinKind, bool)> = report
@@ -1274,7 +1274,7 @@ mod tests {
         // Without the mark the zone replaces the pour: no fill of the pour is left on the top.
         patch.patch = false;
         board.zones = vec![patch];
-        assert!(board.replaced("F.Cu", "GND"));
+        assert!(board.replaced(LayerId::Top, "GND"));
         let replaced = FillReport::of(&board).unwrap();
         assert!(
             !replaced

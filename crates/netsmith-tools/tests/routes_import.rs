@@ -292,7 +292,7 @@ fn a_board_fab_wrote_imports_and_writes_again_with_the_same_zones() {
     board.zones = vec![netsmith_pcb::BoardZone {
         patch: false,
         net: other.clone(),
-        layers: vec!["F.Cu".into()],
+        layers: vec![netsmith_pcb::LayerId::Top],
         outline: vec![p(1.0, 1.0), p(4.0, 1.0), p(4.0, 3.0), p(1.0, 3.0)],
         holes: Vec::new(),
         priority: 1,
@@ -355,7 +355,7 @@ fn a_hand_zone_over_the_processs_pour_comes_back_with_its_own_priority() {
     let zone = |priority: u32| netsmith_pcb::BoardZone {
         patch: false,
         net: other.clone(),
-        layers: vec!["F.Cu".into()],
+        layers: vec![netsmith_pcb::LayerId::Top],
         outline: vec![p(1.0, 1.0), p(4.0, 1.0), p(4.0, 3.0), p(1.0, 3.0)],
         holes: Vec::new(),
         priority,

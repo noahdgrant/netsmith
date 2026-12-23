@@ -90,7 +90,13 @@ impl Unplaced {
                     part: k.part.clone(),
                     at: k.at.map(|(x, y)| Pt::new(x, y)),
                     size: k.size,
-                    layers: k.layers.clone(),
+                    // The design names only the board's layers (`netsmith-design`'s
+                    // `layers_of`).
+                    layers: k
+                        .layers
+                        .iter()
+                        .filter_map(|w| LayerId::of_word(w))
+                        .collect(),
                     tracks: k.tracks,
                     vias: k.vias,
                     copper: k.copper,

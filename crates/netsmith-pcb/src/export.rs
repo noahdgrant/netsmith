@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use netsmith_kicad::Sexp;
 use uuid::Uuid;
 
-use crate::board::{Board, KeepoutArea, Placed, Plane, Silk};
+use crate::board::{Board, KeepoutArea, LayerId, Placed, Plane, Silk};
 use crate::geometry::{Pt, Rect};
 use crate::placement::ORIGIN;
 use crate::polygon::BoardEdge;
@@ -196,16 +196,16 @@ fn copper_number(layer: &str) -> u32 {
 
 fn layer_table(board: &Board) -> Sexp {
     // A plane is KiCad's `power` layer, any other copper layer a `signal` one (ADR 0111).
-    let inner = board.inner_layers();
-    let copper: Vec<(u32, &str, &str, Option<&str>)> = std::iter::once("F.Cu")
-        .chain(inner.iter().map(String::as_str))
-        .chain(["B.Cu"])
-        .map(|name| {
-            let kind = if board.planes.iter().any(|p| p.layer == name) {
+    let copper: Vec<(u32, &str, &str, Option<&str>)> = board
+        .copper_layers()
+        .into_iter()
+        .map(|layer| {
+            let kind = if board.planes.iter().any(|p| p.layer == layer) {
                 "power"
             } else {
                 "signal"
             };
+            let name = layer.name();
             (copper_number(name), name, kind, None)
         })
         .collect();
@@ -878,9 +878,9 @@ pub fn process_zones(board: &Board) -> Vec<(String, crate::RouteZone)> {
             [q.x, q.y]
         })
         .collect();
-    let zone = |layer: &str, net: &str, fill: Fill| {
-        let word = crate::routes::layer_word(layer)?;
-        let mut zone = crate::RouteZone::new(board, vec![word], outline.clone());
+    let zone = |layer: LayerId, net: &str, fill: Fill| {
+        let mut zone =
+            crate::RouteZone::new(board, vec![layer.word().to_string()], outline.clone());
         zone.clearance = fill.clearance;
         zone.min_width = fill.min_width;
         zone.pads = fill.pads;
@@ -891,11 +891,11 @@ pub fn process_zones(board: &Board) -> Vec<(String, crate::RouteZone)> {
     let planes = board
         .planes
         .iter()
-        .filter_map(|p| zone(&p.layer, &p.net, Fill::of(board, None)));
+        .filter_map(|p| zone(p.layer, &p.net, Fill::of(board, None)));
     let pours = board
         .pours
         .iter()
-        .filter_map(|p| zone(p.layer.name(), &p.net, Fill::of(board, Some(p))));
+        .filter_map(|p| zone(p.layer, &p.net, Fill::of(board, Some(p))));
     planes.chain(pours).collect()
 }
 
@@ -921,13 +921,13 @@ fn zone_with(board: &Board, plane: &Plane, net: Sexp, fill: &Fill) -> Sexp {
         .iter()
         .map(|c| Sexp::node("xy", vec![Sexp::num(c.x), Sexp::num(c.y)]))
         .collect();
-    let key = process_zone_key(board, &plane.layer);
+    let key = process_zone_key(board, plane.layer.name());
     Sexp::node(
         "zone",
         vec![
             net,
             Sexp::node("net_name", vec![Sexp::string(plane.net.clone())]),
-            Sexp::node("layer", vec![Sexp::string(plane.layer.clone())]),
+            Sexp::node("layer", vec![Sexp::string(plane.layer.name())]),
             uuid_for(&key),
             Sexp::node("hatch", vec![Sexp::atom("edge"), Sexp::num(0.5)]),
             connect_pads(fill.pads, fill.clearance),
@@ -977,10 +977,10 @@ fn fixed_zone(board: &Board, i: usize, z: &crate::board::BoardZone, net: Sexp) -
         )
     };
     let layers = match z.layers.as_slice() {
-        [one] => Sexp::node("layer", vec![Sexp::string(one.clone())]),
+        [one] => Sexp::node("layer", vec![Sexp::string(one.name())]),
         many => Sexp::node(
             "layers",
-            many.iter().map(|l| Sexp::string(l.clone())).collect(),
+            many.iter().map(|l| Sexp::string(l.name())).collect(),
         ),
     };
     let mut fields = vec![
@@ -1149,15 +1149,6 @@ fn edge_cuts(shape: &BoardEdge, key: &str) -> Vec<Sexp> {
         .collect()
 }
 
-/// KiCad's name for a copper layer given as a keepout's `top`, `bottom`, `inner1`...
-fn copper_name(layer: &str) -> String {
-    match layer {
-        "top" => "F.Cu".to_string(),
-        "bottom" => "B.Cu".to_string(),
-        inner => format!("In{}.Cu", inner.trim_start_matches("inner")),
-    }
-}
-
 /// A keepout as a KiCad rule area: a zone with no net that says what it does not allow, in board
 /// coordinates (also inside a footprint, as KiCad's board file has a footprint's zones). A
 /// keepout of the board that forbids parts forbids their pads as well. One a part carries is
@@ -1165,7 +1156,7 @@ fn copper_name(layer: &str) -> String {
 /// own rule area (measured with KiCad 9.0.0, issue #1745: a mounting hole's pad in its screw
 /// head), and `footprints` already keeps every other part, pads and all, out.
 fn rule_area(board: &Board, k: &KeepoutArea) -> Sexp {
-    let layers: Vec<String> = k.layers.iter().map(|l| copper_name(l)).collect();
+    let layers: Vec<String> = k.layers.iter().map(|l| l.name().to_string()).collect();
     let corners = k.rect.corners().to_vec();
     rule_area_of(
         &format!("{}/keepout/{}", board.name, k.name),
@@ -1595,7 +1586,7 @@ pub(crate) fn board_tree(board: &Board) -> Sexp {
     for plane in board
         .planes
         .iter()
-        .filter(|p| !board.replaced(&p.layer, &p.net))
+        .filter(|p| !board.replaced(p.layer, &p.net))
     {
         items.push(zone(board, plane, net_number(&plane.net)));
     }
@@ -1603,10 +1594,10 @@ pub(crate) fn board_tree(board: &Board) -> Sexp {
     for pour in board
         .pours
         .iter()
-        .filter(|p| !board.replaced(p.layer.name(), &p.net))
+        .filter(|p| !board.replaced(p.layer, &p.net))
     {
         let layer = Plane {
-            layer: pour.layer.name().to_string(),
+            layer: pour.layer,
             net: pour.net.clone(),
         };
         let fill = Fill::of(board, Some(pour));
@@ -3021,7 +3012,7 @@ mod tests {
         board.zones.push(BoardZone {
             patch: false,
             net: "3V3".into(),
-            layers: vec!["F.Cu".into(), "In1.Cu".into()],
+            layers: vec![LayerId::Top, LayerId::Inner(1)],
             outline: vec![p(1.0, 1.0), p(6.0, 1.0), p(6.0, 5.0)],
             holes: vec![vec![p(4.0, 2.0), p(5.0, 2.0), p(5.0, 3.0)]],
             priority: 3,
@@ -3084,7 +3075,7 @@ mod tests {
         board.zones.push(BoardZone {
             patch: false,
             net: "GND".into(),
-            layers: vec!["In1.Cu".into()],
+            layers: vec![LayerId::Inner(1)],
             outline: vec![p(1.0, 1.0), p(6.0, 1.0), p(6.0, 5.0)],
             holes: Vec::new(),
             priority: 0,
@@ -3096,7 +3087,9 @@ mod tests {
             islands: ZoneIslands::Remove,
             island_min_area: None,
         });
-        assert!(board.replaced("In1.Cu", "GND") && !board.replaced("In1.Cu", "3V3"));
+        assert!(
+            board.replaced(LayerId::Inner(1), "GND") && !board.replaced(LayerId::Inner(1), "3V3")
+        );
         // The plane of GND on In1.Cu is the zone now; no pour is under a zone, so nothing is
         // raised.
         assert_eq!(board.zone_lift(), 0);
@@ -3121,7 +3114,7 @@ mod tests {
         board.zones.push(BoardZone {
             patch: true,
             net: "GND".into(),
-            layers: vec!["In1.Cu".into()],
+            layers: vec![LayerId::Inner(1)],
             outline: vec![p(1.0, 1.0), p(6.0, 1.0), p(6.0, 5.0)],
             holes: Vec::new(),
             priority: 0,
@@ -3133,7 +3126,7 @@ mod tests {
             islands: ZoneIslands::Remove,
             island_min_area: None,
         });
-        assert!(!board.replaced("In1.Cu", "GND"));
+        assert!(!board.replaced(LayerId::Inner(1), "GND"));
         assert_eq!(board.zone_lift(), 1);
         let pcb = parsed(&board);
         let zones: Vec<&Sexp> = pcb.find_all("zone").collect();

@@ -310,15 +310,21 @@ fn part(out: &mut String, placed: &Placed, colours: &dyn Fn(&str, &str) -> PadNe
 
 /// The faces of the board a keepout's layers name, for the label of a height limit: `top`, `bottom` or `both faces`
 /// (a limit that names an inner layer only says its layers).
-fn faces(layers: &[String]) -> String {
-    let top = layers.iter().any(|l| l == "top");
-    let bottom = layers.iter().any(|l| l == "bottom");
+fn faces(layers: &[LayerId]) -> String {
+    let top = layers.contains(&LayerId::Top);
+    let bottom = layers.contains(&LayerId::Bottom);
     match (top, bottom) {
         (true, true) => "both faces".into(),
         (true, false) => "top".into(),
         (false, true) => "bottom".into(),
-        (false, false) => layers.join(", "),
+        (false, false) => words(layers, ", "),
     }
+}
+
+/// The files' words of `layers` (`top`, `inner1`), joined with `sep`.
+fn words(layers: &[LayerId], sep: &str) -> String {
+    let words: Vec<&str> = layers.iter().map(|l| l.word()).collect();
+    words.join(sep)
 }
 
 /// The group a footprint's drawings of one layer are in.
@@ -488,7 +494,7 @@ fn draw(board: &Board, with_key: bool) -> String {
         let mut title = if what.is_empty() {
             String::new()
         } else {
-            format!("no {} on {}", what.join(", "), k.layers.join(", "))
+            format!("no {} on {}", what.join(", "), words(&k.layers, ", "))
         };
         if let Some(limit) = k.max_height {
             if !title.is_empty() {
@@ -497,12 +503,12 @@ fn draw(board: &Board, with_key: bool) -> String {
             title.push_str(&format!(
                 "parts at most {} mm tall on {}",
                 n(limit),
-                k.layers.join(", ")
+                words(&k.layers, ", ")
             ));
         }
         // The layers it applies to and whether it only limits height are data for the page, which shows the keepouts and
         // the height limits apart and only those of the face it looks at.
-        let layers = escape(&k.layers.join(" "));
+        let layers = escape(&words(&k.layers, " "));
         let limit_only = if k.forbids_anything() {
             ""
         } else {
@@ -555,7 +561,7 @@ fn draw(board: &Board, with_key: bool) -> String {
             out,
             r#"<rect data-net="{}" data-layer="{}" x="{}" y="{}" width="{}" height="{}" fill="none" stroke="{}" stroke-width="0.15" stroke-dasharray="1 0.6" stroke-opacity="0.8"/>"#,
             escape(&plane.net),
-            escape(&plane.layer),
+            escape(plane.layer.name()),
             n(r.min.x),
             n(r.min.y),
             // A board too small for the border draws it as a line or a point (a negative size
@@ -724,7 +730,7 @@ fn draw(board: &Board, with_key: bool) -> String {
                 n(o.min.x + 2.0),
                 n(y),
                 n(KEY_TEXT),
-                escape(&format!("{}: plane {}", plane.layer, plane.net))
+                escape(&format!("{}: plane {}", plane.layer.name(), plane.net))
             );
         }
         let _ = writeln!(out, "</g>");
@@ -944,7 +950,7 @@ mod tests {
             part: None,
             at: Some(Pt::new(1.0, 1.0)),
             size: (4.0, 2.0),
-            layers: vec!["top".into()],
+            layers: vec![LayerId::Top],
             tracks: false,
             vias: false,
             copper: false,
@@ -983,7 +989,7 @@ mod tests {
             part: None,
             at: Some(Pt::new(1.0, 1.0)),
             size: (4.0, 2.0),
-            layers: vec!["top".into()],
+            layers: vec![LayerId::Top],
             tracks: true,
             vias: false,
             copper: false,

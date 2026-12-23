@@ -124,7 +124,7 @@ fn a_pair_walled_off_on_the_top_changes_layer_through_vias_side_by_side() {
         part: None,
         at: Some(netsmith_pcb::Pt::new(10.7, 0.0)),
         size: (0.6, 8.0),
-        layers: vec!["top".into()],
+        layers: vec![netsmith_pcb::LayerId::Top],
         tracks: true,
         vias: false,
         copper: false,

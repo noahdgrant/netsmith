@@ -363,7 +363,7 @@ impl Board {
             .iter()
             .flat_map(|inner| {
                 inner.planes().map(|(n, net)| Plane {
-                    layer: format!("In{n}.Cu"),
+                    layer: LayerId::Inner(n as u8),
                     net: net.to_string(),
                 })
             })
@@ -374,7 +374,9 @@ impl Board {
         {
             return Err(BoardError::Process(format!(
                 "the inner layer {} is a plane on the net `{}`, but `{}` has no net of that name",
-                plane.layer, plane.net, design.name
+                plane.layer.name(),
+                plane.net,
+                design.name
             )));
         }
 

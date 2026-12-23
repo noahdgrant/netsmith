@@ -158,7 +158,7 @@ fn net_pours(board: &Board, first: &Ratsnest) -> crate::copper::PourFills {
                 && board
                     .pours
                     .iter()
-                    .any(|p| p.net == net && !board.zoned(p.layer.name()))
+                    .any(|p| p.net == net && !board.zoned(p.layer))
         })
         .collect();
     nets.sort_unstable();
@@ -348,7 +348,7 @@ impl Ratsnest {
                 && board.vias.iter().any(|v| v.net == l.net)
                 && board.pours.iter().any(|p| {
                     p.net == l.net
-                        && !board.zoned(p.layer.name())
+                        && !board.zoned(p.layer)
                         && board.part(&l.from.refdes).is_some_and(|part| {
                             part.footprint.pads_numbered(&l.from.number).any(|pad| {
                                 match (p.layer, part.pad_layers(pad)) {
@@ -415,10 +415,10 @@ impl Ratsnest {
         } else {
             None
         };
-        let zoned: Vec<&str> = board
+        let zoned: Vec<LayerId> = board
             .zones
             .iter()
-            .flat_map(|z| z.layers.iter().map(String::as_str))
+            .flat_map(|z| z.layers.iter().copied())
             .collect();
         // The sense copper the board file carves the pours round (issue #1174) joins no pour
         // or plane.
@@ -447,7 +447,7 @@ impl Ratsnest {
         tracks: &[Track],
         vias: &[Via],
         fixed: &FixedCopper,
-        (zoned, fills): (&[&str], &[ZoneFill]),
+        (zoned, fills): (&[LayerId], &[ZoneFill]),
         branches: &[netsmith_core::BranchCurrent],
         carved: &[crate::kelvin::SenseCarve],
         exact: Option<&Exact>,
@@ -496,8 +496,8 @@ impl Ratsnest {
             // via but a blind or a buried one that ends short of them (issue #1015).
             let plane_layers: Vec<LayerId> = planes
                 .iter()
-                .filter(|p| p.net == net.name && !zoned.contains(&p.layer.as_str()))
-                .filter_map(|p| LayerId::of_name(&p.layer))
+                .filter(|p| p.net == net.name && !zoned.contains(&p.layer))
+                .map(|p| p.layer)
                 .collect();
             let plane = !plane_layers.is_empty();
             // A locked net's pours join it (the module's header), and its pads unless the pour
@@ -505,7 +505,7 @@ impl Ratsnest {
             let poured: Vec<(LayerId, bool)> = if fixed.is_locked(&net.name) {
                 pours
                     .iter()
-                    .filter(|p| p.net == net.name && !zoned.contains(&p.layer.name()))
+                    .filter(|p| p.net == net.name && !zoned.contains(&p.layer))
                     .map(|p| (p.layer, p.pads != Some(crate::board::ZonePads::None)))
                     .collect()
             } else {
@@ -730,11 +730,7 @@ impl<'a> Piece<'a> {
             bounds.max.y = bounds.max.y.max(p.y);
         }
         Some(Piece {
-            layer: match layer {
-                "F.Cu" => Some(LayerId::Top),
-                "B.Cu" => Some(LayerId::Bottom),
-                _ => None,
-            },
+            layer: LayerId::of_name(layer).filter(|l| l.is_outer()),
             copper: LayerId::of_name(layer),
             area,
             bounds: bounds.expanded(TOUCH),
@@ -1129,10 +1125,11 @@ pub fn open_ends(board: &Board, net: &str, tracks: &[usize], vias: &[usize]) -> 
             || board
                 .planes
                 .iter()
-                .any(|p| p.net == net && LayerId::of_name(&p.layer) == Some(layer))
-            || board.zones.iter().any(|z| {
-                z.net == net && z.layers.iter().any(|l| l == layer.name()) && inside(&z.outline, at)
-            })
+                .any(|p| p.net == net && p.layer == layer)
+            || board
+                .zones
+                .iter()
+                .any(|z| z.net == net && z.layers.contains(&layer) && inside(&z.outline, at))
     };
     let nearest = |at: Pt| {
         nodes
@@ -1949,12 +1946,12 @@ mod tests {
         assert_eq!(gnd(&pours), ["net GND: D1.1 to J1.2"]);
     }
 
-    fn whole_board_zone(board: &Board, net: &str, layer: &str) -> crate::board::BoardZone {
+    fn whole_board_zone(board: &Board, net: &str, layer: LayerId) -> crate::board::BoardZone {
         let r = board.outline.expanded(-0.3);
         crate::board::BoardZone {
             patch: false,
             net: net.into(),
-            layers: vec![layer.into()],
+            layers: vec![layer],
             outline: r.corners().to_vec(),
             holes: Vec::new(),
             priority: 0,
@@ -1972,15 +1969,17 @@ mod tests {
     fn a_zone_joins_the_pads_its_fill_reaches_on_its_layer_locked_or_not() {
         let mut board = crate::board::tests::led_board();
         assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
-        board.zones.push(whole_board_zone(&board, "GND", "F.Cu"));
+        board
+            .zones
+            .push(whole_board_zone(&board, "GND", LayerId::Top));
         let lines = Ratsnest::of(&board).lines;
         assert!(lines.iter().all(|l| l.net != "GND"), "{lines:?}");
         assert!(lines.iter().any(|l| l.net == "VCC"));
         // On the back it reaches the connector's through-hole pad, not the LED's surface pad.
-        board.zones[0].layers = vec!["B.Cu".into()];
+        board.zones[0].layers = vec![LayerId::Bottom];
         assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
         // A zone that does not join pads keeps its clearance from them.
-        board.zones[0].layers = vec!["F.Cu".into()];
+        board.zones[0].layers = vec![LayerId::Top];
         board.zones[0].pads = crate::board::ZonePads::None;
         assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
     }
@@ -2002,7 +2001,9 @@ mod tests {
         assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "GND"));
         // A VCC zone of the whole front has all of it: the GND pour, drawn under it, has no
         // copper, and GND is left.
-        board.zones.push(whole_board_zone(&board, "VCC", "F.Cu"));
+        board
+            .zones
+            .push(whole_board_zone(&board, "VCC", LayerId::Top));
         let lines = Ratsnest::of(&board).lines;
         assert!(lines.iter().any(|l| l.net == "GND"), "{lines:?}");
         assert!(lines.iter().all(|l| l.net != "VCC"), "{lines:?}");
@@ -2025,7 +2026,7 @@ mod tests {
         });
         let o = board.outline;
         let corner = |x: f64, y: f64| o.min + Pt::new(x, y);
-        let mut zone = whole_board_zone(&board, "VCC", "F.Cu");
+        let mut zone = whole_board_zone(&board, "VCC", LayerId::Top);
         zone.outline = vec![
             corner(0.5, 0.5),
             corner(2.0, 0.5),
@@ -2048,7 +2049,7 @@ mod tests {
         assert!(lines.iter().all(|l| l.net != "GND"), "{lines:?}");
         // A GND zone there instead restates the pour: only the corner is GND's, and GND is left.
         board.zones[0].net = "GND".into();
-        assert!(board.replaced("F.Cu", "GND"));
+        assert!(board.replaced(LayerId::Top, "GND"));
         let lines = Ratsnest::of(&board).lines;
         assert!(lines.iter().any(|l| l.net == "GND"), "{lines:?}");
     }
@@ -2114,7 +2115,7 @@ mod tests {
         let at = |p: Pt, a: f64, b: f64| p + Pt::new(u.x * a + n.x * b, u.y * a + n.y * b);
         let w = smd.bounds.width().max(smd.bounds.height()) / 2.0 + 0.3;
         let w = w.max(th.bounds.width().max(th.bounds.height()) / 2.0 + 0.5);
-        let mut zone = whole_board_zone(&board, "GND", "F.Cu");
+        let mut zone = whole_board_zone(&board, "GND", LayerId::Top);
         zone.pads = crate::board::ZonePads::Solid;
         zone.outline = vec![
             at(th.centre, -2.0, -w),

@@ -3,13 +3,89 @@
 use super::*;
 
 pub use netsmith_geom::LayerId;
-pub(super) use netsmith_geom::inner_layer_number as inner_number;
+
+/// The forms of a [`LayerId`] in the board's JSON (format 1): a plane's and a zone's layers as
+/// KiCad names them, a keepout's as the files' words.
+mod layer_serde {
+    use super::LayerId;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    fn of<'de, D: Deserializer<'de>>(
+        text: &str,
+        read: fn(&str) -> Option<LayerId>,
+    ) -> Result<LayerId, D::Error> {
+        read(text)
+            .ok_or_else(|| serde::de::Error::custom(format!("`{text}` names no copper layer")))
+    }
+
+    pub(super) mod name {
+        use super::*;
+
+        pub(in super::super) fn serialize<S: Serializer>(
+            layer: &LayerId,
+            s: S,
+        ) -> Result<S::Ok, S::Error> {
+            s.serialize_str(layer.name())
+        }
+
+        pub(in super::super) fn deserialize<'de, D: Deserializer<'de>>(
+            d: D,
+        ) -> Result<LayerId, D::Error> {
+            of::<D>(&String::deserialize(d)?, LayerId::of_name)
+        }
+    }
+
+    fn many<'de, D: Deserializer<'de>>(
+        d: D,
+        read: fn(&str) -> Option<LayerId>,
+    ) -> Result<Vec<LayerId>, D::Error> {
+        Vec::<String>::deserialize(d)?
+            .iter()
+            .map(|t| of::<D>(t, read))
+            .collect()
+    }
+
+    pub(super) mod names {
+        use super::*;
+
+        pub(in super::super) fn serialize<S: Serializer>(
+            layers: &[LayerId],
+            s: S,
+        ) -> Result<S::Ok, S::Error> {
+            s.collect_seq(layers.iter().map(|l| l.name()))
+        }
+
+        pub(in super::super) fn deserialize<'de, D: Deserializer<'de>>(
+            d: D,
+        ) -> Result<Vec<LayerId>, D::Error> {
+            many(d, LayerId::of_name)
+        }
+    }
+
+    pub(super) mod words {
+        use super::*;
+
+        pub(in super::super) fn serialize<S: Serializer>(
+            layers: &[LayerId],
+            s: S,
+        ) -> Result<S::Ok, S::Error> {
+            s.collect_seq(layers.iter().map(|l| l.word()))
+        }
+
+        pub(in super::super) fn deserialize<'de, D: Deserializer<'de>>(
+            d: D,
+        ) -> Result<Vec<LayerId>, D::Error> {
+            many(d, LayerId::of_word)
+        }
+    }
+}
 
 /// An inner copper layer poured as one sheet on a net.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Plane {
-    /// KiCad's name for the layer: `In1.Cu`.
-    pub layer: String,
+    /// An inner layer. The JSON holds KiCad's name, `In1.Cu`.
+    #[serde(with = "layer_serde::name")]
+    pub layer: LayerId,
     pub net: String,
 }
 
@@ -63,8 +139,9 @@ pub enum ZoneIslands {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct BoardZone {
     pub net: String,
-    /// KiCad's names of its copper layers: `F.Cu`, `In1.Cu`, `B.Cu`.
-    pub layers: Vec<String>,
+    /// Its copper layers. The JSON holds KiCad's names: `F.Cu`, `In1.Cu`, `B.Cu`.
+    #[serde(with = "layer_serde::names")]
+    pub layers: Vec<LayerId>,
     /// On the sheet, as the board's other copper.
     pub outline: Vec<Pt>,
     pub holes: Vec<Vec<Pt>>,
@@ -100,8 +177,10 @@ pub struct BoardKeepout {
     /// `None` while neither the design nor the layout file says where it is.
     pub at: Option<Pt>,
     pub size: (f64, f64),
-    /// The copper layers it applies to: `top`, `bottom`, `inner1`, `inner2`.
-    pub layers: Vec<String>,
+    /// The copper layers it applies to. The JSON holds the files' words: `top`, `bottom`,
+    /// `inner1`, `inner2`.
+    #[serde(with = "layer_serde::words")]
+    pub layers: Vec<LayerId>,
     pub tracks: bool,
     pub vias: bool,
     pub copper: bool,
@@ -129,7 +208,7 @@ pub struct KeepoutArea {
     /// The path of the part that carries it, if one does.
     pub carrier: Option<String>,
     pub rect: Rect,
-    pub layers: Vec<String>,
+    pub layers: Vec<LayerId>,
     pub tracks: bool,
     pub vias: bool,
     pub copper: bool,
@@ -172,10 +251,9 @@ impl KeepoutArea {
         self.parts && self.on(side.copper())
     }
 
-    /// Whether it applies to a copper layer, `top`, `inner2` or `bottom`.
+    /// Whether it applies to a copper layer.
     pub fn on(&self, layer: LayerId) -> bool {
-        let name = layer.word();
-        self.layers.iter().any(|l| l == name)
+        self.layers.contains(&layer)
     }
 }
 

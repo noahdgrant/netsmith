@@ -147,12 +147,12 @@ fn a_six_layer_board_has_planes_on_the_named_layers_and_says_what_each_inner_lay
     let planes: Vec<(&str, &str)> = board
         .planes
         .iter()
-        .map(|p| (p.layer.as_str(), p.net.as_str()))
+        .map(|p| (p.layer.name(), p.net.as_str()))
         .collect();
     assert_eq!(planes, [("In1.Cu", "GND"), ("In4.Cu", "3V3")]);
     assert_eq!(
         board.inner_layers(),
-        ["In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu"]
+        (1..=4).map(LayerId::Inner).collect::<Vec<_>>()
     );
     let note = board.process_note();
     assert!(
@@ -221,7 +221,10 @@ fn the_impedance_notes_quote_each_track_width_in_use_on_a_layer() {
                 .push(Track::straight("GND", layer, at(x), at(x + 1.0), width));
         }
     }
-    assert_eq!(board.track_widths_on("In2.Cu"), [(0.09, 2), (0.2, 1)]);
+    assert_eq!(
+        board.track_widths_on(LayerId::Inner(2)),
+        [(0.09, 2), (0.2, 1)]
+    );
     let extras = board.process_extras();
     let line = |layer: &str| {
         extras
@@ -261,7 +264,7 @@ fn the_inner_layers_of_a_four_layer_board_are_planes_on_the_nets_the_board_named
     let planes: Vec<(&str, &str)> = board
         .planes
         .iter()
-        .map(|p| (p.layer.as_str(), p.net.as_str()))
+        .map(|p| (p.layer.name(), p.net.as_str()))
         .collect();
     assert_eq!(planes, [("In1.Cu", "GND"), ("In2.Cu", "3V3")]);
     assert!(board.rules.plane_clearance >= board.rules.clearance);

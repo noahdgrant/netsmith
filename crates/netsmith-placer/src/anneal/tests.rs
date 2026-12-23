@@ -531,7 +531,7 @@ fn carrier_with_a_zone(parts: bool, limit: Option<f64>) -> (Board, netsmith_pcb:
         part: Some("a".into()),
         at: Some(zone.local.min),
         size: (12.0, 10.0),
-        layers: vec!["top".into(), "bottom".into()],
+        layers: vec![netsmith_pcb::LayerId::Top, netsmith_pcb::LayerId::Bottom],
         tracks: false,
         vias: false,
         copper: false,
