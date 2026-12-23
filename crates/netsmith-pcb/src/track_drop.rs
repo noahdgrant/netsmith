@@ -40,7 +40,9 @@
 //!   path are of outer copper.
 //! - **Not measured.** A via's barrel (a few milliohms), a pad's copper and a teardrop are
 //!   taken as no resistance. A net that is a plane, an outer pour or has a zone of the routes
-//!   file is not measured: its copper is an area. Two pads that only a zone joins are not a
+//!   file is not measured: its copper is an area. It is not left out in silence (issue #1765):
+//!   [`Board::track_drops_unmeasured`] names each such net with tracks and a current, and why,
+//!   and `fab` notes it. Two pads that only a zone joins are not a
 //!   pair. Layers are not told apart: tracks of the net that end at one place are joined there,
 //!   which the router draws only through a via.
 //! - **A branch draws its own current** (issues #1113 and #1541). The pad of a pin that states
@@ -96,6 +98,14 @@ impl DropRun {
     fn ohms(&self, width: f64, thickness: f64) -> f64 {
         COPPER_RESISTIVITY * self.length / (width * thickness)
     }
+}
+
+/// A net whose track drop is not measured ([`Board::track_drops_unmeasured`], issue #1765).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DropUnmeasured {
+    pub net: String,
+    /// Why, starting `not measured: zone:`.
+    pub why: String,
 }
 
 /// The drop of one net's tracks at its current.
@@ -646,6 +656,42 @@ impl Board {
         drops
     }
 
+    /// The nets with a known current and routed tracks whose drop [`Board::track_drops`] does
+    /// not measure, and why (issue #1765): a plane, an outer pour or a zone carries some of
+    /// their current, and the resistance of an area is not measured.
+    pub fn track_drops_unmeasured(&self) -> Vec<DropUnmeasured> {
+        let mut out = Vec::new();
+        for c in &self.net_currents {
+            if c.current <= 0.0 || !self.tracks.iter().any(|t| t.net == c.net) {
+                continue;
+            }
+            let mut areas: Vec<String> = Vec::new();
+            areas.extend(
+                (self.planes.iter().filter(|p| p.net == c.net))
+                    .map(|p| format!("a plane on {}", p.layer)),
+            );
+            areas.extend(
+                (self.pours.iter().filter(|p| p.net == c.net))
+                    .map(|p| format!("a pour on {}", p.layer.name())),
+            );
+            areas.extend(
+                (self.zones.iter().filter(|z| z.net == c.net))
+                    .map(|z| format!("a zone on {}", z.layers.join(", "))),
+            );
+            areas.dedup();
+            if !areas.is_empty() {
+                out.push(DropUnmeasured {
+                    net: c.net.clone(),
+                    why: format!(
+                        "not measured: zone: {} carries some of its current, and the drop of an area is not measured",
+                        areas.join("; ")
+                    ),
+                });
+            }
+        }
+        out
+    }
+
     /// What the pin with `pad` on `net` draws, when it is known (issue #1541): the current its
     /// branch states (issue #1113), or the one the model knows for it (`pin_currents`, issue
     /// #1333: a divider's resistor carries the voltage across it over its resistance, an input
@@ -669,5 +715,55 @@ impl Board {
                 pin: l.path.clone(),
                 current: l.current,
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{CopperLayer, Track};
+
+    #[test]
+    fn a_net_with_a_zone_says_its_drop_is_not_measured() {
+        // Issue #1765: a zone of the routes file on a net with a current and tracks turned the
+        // track drop off for the net, with no word of it.
+        let mut board = crate::board::tests::led_board();
+        let net = "VCC";
+        board.net_currents = vec![netsmith_core::NetCurrent {
+            net: net.into(),
+            current: 2.0,
+            ..Default::default()
+        }];
+        let (a, b) = (board.outline.min, board.outline.max);
+        board
+            .tracks
+            .push(Track::straight(net, CopperLayer::Front, a, b, 0.5));
+        assert_eq!(board.track_drops_unmeasured(), Vec::new());
+        let r = board.outline.expanded(-0.3);
+        board.zones.push(crate::board::BoardZone {
+            patch: false,
+            net: net.into(),
+            layers: vec!["F.Cu".into()],
+            outline: r.corners().to_vec(),
+            holes: Vec::new(),
+            priority: 0,
+            clearance: 0.2,
+            min_width: 0.2,
+            pads: crate::board::ZonePads::Thermal,
+            thermal_gap: 0.3,
+            spoke_width: 0.3,
+            islands: crate::board::ZoneIslands::Remove,
+            island_min_area: None,
+        });
+        assert!(board.track_drops().iter().all(|d| d.net != net));
+        let unmeasured = board.track_drops_unmeasured();
+        assert_eq!(unmeasured.len(), 1, "{unmeasured:?}");
+        assert_eq!(unmeasured[0].net, net);
+        assert!(
+            unmeasured[0]
+                .why
+                .starts_with("not measured: zone: a zone on F.Cu carries some of its current"),
+            "{}",
+            unmeasured[0].why
+        );
     }
 }

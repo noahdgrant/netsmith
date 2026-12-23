@@ -25,6 +25,7 @@
 #![cfg_attr(not(test), warn(unreachable_pub))]
 
 mod artwork;
+mod connectivity;
 mod drc;
 mod drill;
 mod edge;
@@ -47,6 +48,10 @@ pub use artwork::{
     Primitive as ArtworkPrimitive, Shape as ArtworkShape, StackupLayer as ArtworkStackupLayer,
     Text as ArtworkText, Track as ArtworkTrack, TrackShape, VAlign, Via as ArtworkVia,
     Zone as ArtworkZone, is_terminal_pad, outline_points,
+};
+pub use connectivity::{
+    Conductor, Connectivity, Dangle, Network, Node as CopperNode, NodeKind as CopperNodeKind,
+    PourReach, Unmeasured as UnmeasuredFill,
 };
 pub use drc::constraints::{
     BARE_COURTYARD_MARGIN, Constraint, Constraints, Measure as ConstraintMeasure, OneLayerRule,

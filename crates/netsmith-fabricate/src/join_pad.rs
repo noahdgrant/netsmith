@@ -431,7 +431,11 @@ fn reaches(
         .retain(|p| pads.is_some_and(|pads| pads.iter().any(|r| r.refdes == p.refdes)));
     counts.count(&own);
     let art = netsmith_pcb::copper_artwork(&own).map_err(|e| Refusal::Failed(e.to_string()))?;
-    Ok(netsmith_geom::drc_pad_reaches_pour(&art, part, pad).unwrap_or(false))
+    // A zone whose fill cannot be worked out joins by its outline, as the check takes it.
+    Ok(matches!(
+        netsmith_geom::drc_pad_reaches_pour(&art, part, pad),
+        Some(netsmith_geom::PourReach::Joined | netsmith_geom::PourReach::NotMeasured(_))
+    ))
 }
 
 /// How the fill has the pad.
