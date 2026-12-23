@@ -22,12 +22,14 @@
 //! every copper, as KiCad's single number invites: it refuses land patterns the page does not,
 //! or, at 0.28 mm, makes every via wider in effect.
 
+use super::branches::{Held, How};
 use super::checks::{EPS, Out, margin, pad_copper, ring_width, same_net};
 use super::model::{Kind, Model};
 use super::shape::{Shape, gap, near_pairs};
 use super::{Carrying, Item, Rule};
 use crate::artwork::{Pad, PadKind};
 use crate::geom::Bounds;
+use std::collections::HashMap;
 
 pub(crate) fn run(out: &mut Out<'_>) {
     hole_to_track(out);
@@ -156,6 +158,7 @@ fn via_current(out: &mut Out<'_>) {
         return;
     }
     let vias = &m.art.vias;
+    let mut flows: HashMap<String, Option<super::branches::NetFlows>> = HashMap::new();
     let mut seen = vec![false; vias.len()];
     for start in 0..vias.len() {
         if seen[start] {
@@ -184,14 +187,22 @@ fn via_current(out: &mut Out<'_>) {
             }
             k += 1;
         }
-        // A cluster that only feeds branches needs what they draw (issue #1113).
+        // A cluster is held to what flows through it (issues #1113, #1767).
         let items: Vec<usize> = cluster.iter().map(|&v| m.via_item[v]).collect();
-        let through = m.extras.sizing.as_ref().and_then(|sizing| {
-            super::branches::current_through(m, net, &items).map(|t| (sizing, t))
+        let held = m.extras.sizing.as_ref().map(|sizing| {
+            let flows = flows
+                .entry(net.to_string())
+                .or_insert_with(|| super::branches::net_flows(m, net));
+            (
+                sizing,
+                super::branches::vias_held(m, flows.as_ref(), net, &items),
+            )
         });
-        let (current, from, needed) = match &through {
-            Some((sizing, t)) => (t.current, branch_source(t), sizing.vias(t.current)),
-            None => (
+        let (current, from, needed) = match &held {
+            Some((sizing, Held::Branch { through: t, .. })) => {
+                (t.current, branch_source(t), sizing.vias(t.current))
+            }
+            _ => (
                 net_current(m, net).map_or(0.0, |c| c.current),
                 net_source(m, net),
                 needs,
@@ -200,12 +211,13 @@ fn via_current(out: &mut Out<'_>) {
         if cluster.len() >= needed {
             continue;
         }
+        let held_how = held.as_ref().map(|(_, h)| h);
         let item = m.items[m.via_item[start]].item.clone();
         let sizing = m.extras.sizing.as_ref();
         let held = match (current > 0.0, sizing) {
             (true, Some(s)) => format!(
                 "{}, and a via of the process (a {:.2} mm hole plated {:.0} \u{3bc}m) carries {} at a {} K rise (IPC-2221, the inner-layer constant), so {needed} side by side are needed",
-                carries(through.is_some(), net, current, &from),
+                carries(held_how, net, current, &from),
                 s.via_drill,
                 s.via_plating * 1000.0,
                 amps(crate::ipc2221::via_current(
@@ -220,9 +232,10 @@ fn via_current(out: &mut Out<'_>) {
         out.push_carrying(
             Rule::ViaCurrent,
             format!(
-                "{} stands with {} via(s) of its net side by side; {held}",
+                "{} stands with {} via(s) of its net side by side; {held}{}",
                 item.what,
-                cluster.len()
+                cluster.len(),
+                note_words(held_how)
             ),
             vias[start].at,
             None,
@@ -291,6 +304,7 @@ fn track_current(out: &mut Out<'_>) {
     // The solder mask openings, which say how wide a track may be drawn (issue #1691), made
     // once and only for a board with a finding.
     let mut openings = None;
+    let mut flows: HashMap<String, Option<super::branches::NetFlows>> = HashMap::new();
     for (k, c) in m.items.iter().enumerate() {
         let Kind::Track(i) = c.kind else { continue };
         let t = &m.art.tracks[i];
@@ -307,18 +321,24 @@ fn track_current(out: &mut Out<'_>) {
         if near_pads(m, c, net) {
             continue;
         }
-        // A track that only feeds branches needs what they draw (issue #1113).
-        let through = x
-            .sizing
-            .as_ref()
-            .and_then(|sizing| super::branches::current_through(m, net, &[k]).map(|t| (sizing, t)));
-        let (current, from, needed) = match &through {
-            Some((sizing, t)) => (
+        // A track is held to what flows in it (issues #1113, #1767).
+        let held = x.sizing.as_ref().map(|sizing| {
+            let flows = flows
+                .entry(net.to_string())
+                .or_insert_with(|| super::branches::net_flows(m, net));
+            (
+                sizing,
+                super::branches::track_held(m, flows.as_ref(), net, k),
+            )
+        });
+        let held_how = held.as_ref().map(|(_, h)| h);
+        let (current, from, needed) = match &held {
+            Some((sizing, Held::Branch { through: t, .. })) => (
                 Some(t.current),
                 branch_source(t),
                 sizing.least_width_on(t.current, inner),
             ),
-            None => (
+            _ => (
                 net_current(m, net).map(|c| c.current),
                 net_source(m, net),
                 least,
@@ -347,7 +367,7 @@ fn track_current(out: &mut Out<'_>) {
             _ => "IPC-2221 at the fabricator's width tolerance".to_string(),
         };
         let held = match current {
-            Some(i) => format!("{}, which needs", carries(through.is_some(), net, i, &from)),
+            Some(i) => format!("{}, which needs", carries(held_how, net, i, &from)),
             None => "its net's current needs".to_string(),
         };
         // What stops it widening to that where it lies (issue #1691).
@@ -357,8 +377,8 @@ fn track_current(out: &mut Out<'_>) {
         out.push_carrying(
             Rule::TrackCurrent,
             format!(
-                "{} is {:.4} mm wide; {held} {needed:.4} mm ({basis}), and only within {:.2} mm of the box round the pad centres of a part on the net (measured from the centres of its pads, not from their edges) may a track be narrower: widen it to {needed:.2} mm or more, or lower the current{room}",
-                c.item.what, t.width, x.neck_reach
+                "{} is {:.4} mm wide; {held} {needed:.4} mm ({basis}), and only within {:.2} mm of the box round the pad centres of a part on the net (measured from the centres of its pads, not from their edges) may a track be narrower: widen it to {needed:.2} mm or more, or lower the current{room}{}",
+                c.item.what, t.width, x.neck_reach, note_words(held_how)
             ),
             c.item.at,
             Some(&t.layer),
@@ -392,8 +412,11 @@ fn net_source(m: &Model<'_>, net: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Where the current of copper that only feeds branches comes from: the pins that state it.
+/// Where the current of copper held to its branches comes from: the pins that draw it.
 fn branch_source(t: &super::branches::Through) -> String {
+    if t.pins.is_empty() {
+        return "no pin past it draws a current".to_string();
+    }
     let pins: Vec<String> = t.pins.iter().map(|p| format!("`{p}`")).collect();
     format!(
         "the most the pins {} carry, by their `.current` or what the model finds through them",
@@ -402,20 +425,41 @@ fn branch_source(t: &super::branches::Through) -> String {
 }
 
 /// The start of the sentence that says what current the copper is held to: its net's, or, for
-/// copper that only feeds the branches of the net, theirs.
-fn carries(branch: bool, net: &str, current: f64, from: &str) -> String {
+/// copper held to the branches of the net, theirs: all of it, a share by the copper's
+/// resistance, or all that its loop feeds where the share is not measured (issue #1767).
+fn carries(held: Option<&Held>, net: &str, current: f64, from: &str) -> String {
     let because = if from.is_empty() {
         String::new()
     } else {
         format!(" ({from})")
     };
-    if branch {
-        format!(
-            "it only feeds branches of net `{net}` and carries at most {}{because}",
-            amps(current)
-        )
-    } else {
-        format!("its net `{net}` carries {}{because}", amps(current))
+    match held {
+        Some(Held::Branch { how, .. }) => match how {
+            How::Feeds => format!(
+                "it only feeds branches of net `{net}` and carries at most {}{because}",
+                amps(current)
+            ),
+            How::Share => format!(
+                "it carries at most {} of net `{net}`, its share by the copper's resistance of what the branches past it draw{because}",
+                amps(current)
+            ),
+            How::NotMeasured(why) => format!(
+                "it carries at most {} of net `{net}`, all that the branches past its loop draw{because}, as its share is {why}",
+                amps(current)
+            ),
+        },
+        _ => format!("its net `{net}` carries {}{because}", amps(current)),
+    }
+}
+
+/// Why the copper is held to the old rule where the net's current model does not measure it
+/// (issue #1767), as the end of a finding; empty where it does.
+fn note_words(held: Option<&Held>) -> String {
+    match held {
+        Some(Held::Branch { note: Some(n), .. } | Held::Net { note: Some(n) }) => {
+            format!("; {n}, so it is held by the pieces of its net that taking it out leaves")
+        }
+        _ => String::new(),
     }
 }
 
