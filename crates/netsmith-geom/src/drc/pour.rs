@@ -19,11 +19,12 @@
 //! the spoke's axis, as KiCad's check (`drc_test_provider_zone_connections.cpp`) counts the
 //! places where the fill crosses the pad grown by half the gap. A track of the pad's net on the
 //! layer that runs from the pad onto the fill counts as a spoke, as KiCad counts it, since it
-//! carries the pad's current and heat to the pour as one does. A pad is judged when the zone
-//! joins it with thermal spokes and its centre is in the zone's outline. A pad that other copper
-//! of its net already joins to a fill of the net (a track to the pour, a patch of the net over
-//! it, a via to a plane: [`crate::connectivity::Connectivity::pad_joined_besides`], issue #1771)
-//! is not starved, since its spokes are not its only way to the pour.
+//! carries the pad's current and heat to the pour as one does. So does a via of the net in the
+//! pad whose centre is on the fill, as KiCad's check takes a via for a track whose two ends are
+//! its centre. Nothing else counts, as KiCad counts nothing else: a pad that a teardrop, a patch
+//! of its net, or a track to a via of a plane off the fill joins to its net is starved all the
+//! same (issue #1771: KiCad 9's check of such boards still reports the pad). A pad is judged when
+//! the zone joins it with thermal spokes and its centre is in the zone's outline.
 //!
 //! **A pad no spoke joins (issue #1222).** A relief with no spoke on the fill and no track is not
 //! starved, as KiCad's check skips it too (and reports the pad as unconnected instead, as the
@@ -87,7 +88,6 @@ pub(crate) fn run(out: &mut Out<'_>) {
         return;
     };
     let rules = m.fill_rules();
-    let conn = m.connectivity();
     // Every layer at once, so that a pad another fill of its net joins is not unjoinable
     // (`fill::judge_board`, issue #1292).
     for (layer, judged) in all {
@@ -99,7 +99,6 @@ pub(crate) fn run(out: &mut Out<'_>) {
         if cut {
             cut_pieces(out, layer, judged, &rules);
         }
-        let layer_index = m.layers.iter().position(|l| l == layer);
         for j in judged {
             let zone = &m.art.zones[j.zone];
             let net = zone.net.clone().unwrap_or_default();
@@ -116,13 +115,8 @@ pub(crate) fn run(out: &mut Out<'_>) {
             };
             for r in &j.reliefs {
                 let unjoined = r.unjoined();
-                // A pad that other copper of its net joins to a fill (its own track to the
-                // pour, a patch of the net over it, a via to a plane) is not starved: the
-                // spokes are not its only way (issue #1771).
-                let starved_here = starved
-                    && fill::starved(r.reach, r.lone, r.tracks)
-                    && !layer_index.is_some_and(|l| conn.pad_joined_besides(r.pad, j.zone, l));
-                if !(starved_here || unjoinable && unjoined) {
+                if !(starved && fill::starved(r.reach, r.lone, r.tracks) || unjoinable && unjoined)
+                {
                     continue;
                 }
                 let Some(item) = m
@@ -504,9 +498,9 @@ mod tests {
     }
 
     #[test]
-    fn a_pad_its_own_copper_joins_to_a_fill_of_its_net_is_not_starved() {
-        // Issue #1771: a pad joined solidly to its net by other copper is not starved by a
-        // relief with one spoke on the fill: here its own via, to a GND pour on the back.
+    fn a_via_in_the_pad_on_the_fill_counts_as_a_spoke_as_kicad_counts_it() {
+        // KiCad's check counts the pad's vias with its tracks: a via in the pad whose centre is
+        // on the fill is a track with both ends there, and joins the relief as a spoke does.
         let one = format!("{PAD} {} {} {}", cut("right"), cut("left"), cut("down"));
         let back = r#"(zone (net 1) (net_name "GND") (layer "B.Cu") (connect_pads (clearance 0.3)) (min_thickness 0.25)
             (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))

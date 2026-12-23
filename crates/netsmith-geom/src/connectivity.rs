@@ -227,8 +227,6 @@ pub struct Connectivity {
     unmeasured: Vec<Unmeasured>,
     /// Of each fill node, whether its zone's fill is not measured.
     outline_only: Vec<bool>,
-    /// The artwork's copper layers by name, in the order the nodes' layer indices count them.
-    layer_names: Vec<String>,
 }
 
 /// Sets that merge.
@@ -547,7 +545,6 @@ impl Connectivity {
             piece,
             unmeasured,
             outline_only,
-            layer_names: m.layers.clone(),
         }
     }
 
@@ -644,26 +641,6 @@ impl Connectivity {
             ),
             None => PourReach::Apart,
         }
-    }
-
-    /// Whether the pad `pad` reaches a fill of its net other than through its own join to the
-    /// pieces of zone `zone` on `layer` (a thermal relief's spokes): by a track, a via, another
-    /// pad or another fill it is joined to (issue #1771).
-    pub fn pad_joined_besides(&self, pad: usize, zone: usize, layer: usize) -> bool {
-        let Some(start) = self.pad_node(pad) else {
-            return false;
-        };
-        let relief = |j: usize| matches!(self.nodes[j].kind, NodeKind::Fill { zone: Some(z), layer: l } if z == zone && l == layer);
-        self.reach_from(&[start], |from, to| !(from == start && relief(to))) == PourReach::Joined
-    }
-
-    /// [`Connectivity::pad_joined_besides`] with the layer by its name (`F.Cu`): false for a
-    /// layer the artwork has no copper on.
-    pub fn pad_joined_besides_on(&self, pad: usize, zone: usize, layer: &str) -> bool {
-        self.layer_names
-            .iter()
-            .position(|l| l == layer)
-            .is_some_and(|l| self.pad_joined_besides(pad, zone, l))
     }
 
     /// The tracks with an end that runs into nothing of their net, and the vias joined to

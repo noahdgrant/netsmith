@@ -485,14 +485,6 @@ impl FillReport {
                     .collect(),
             })
         };
-        // The one connectivity the design rules check reads, so that a relief other copper of
-        // its net joins to a fill is not starved here either (issue #1771).
-        let conn = netsmith_geom::Connectivity::of(&art, &rules);
-        let pad_index = |part: &str, number: &str| {
-            art.pads
-                .iter()
-                .position(|q| q.part == part && q.number == number)
-        };
         let mut fills = Vec::new();
         // Every layer at once, as the design rules check judges them (issue #1292).
         for (layer, joins) in netsmith_geom::pad_joins(&art, &edge, &rules).map_err(CopperError)? {
@@ -511,12 +503,7 @@ impl FillReport {
                     .into_iter()
                     .map(|(p, join)| {
                         let own = board.pad_pour(&p.part, &p.number);
-                        let besides = pad_index(&p.part, &p.number)
-                            .is_some_and(|i| conn.pad_joined_besides_on(i, z.zone, layer));
                         let mut pad = fill_pad(p.part, p.number, pt(p.at), join);
-                        if besides && pad.starved {
-                            pad.starved = false;
-                        }
                         pad.stated_by = own.map(|o| o.path.clone());
                         pad.spoke_width = own.and_then(|o| o.spoke_width);
                         counts.add(&pad);

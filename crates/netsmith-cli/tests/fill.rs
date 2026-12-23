@@ -323,7 +323,16 @@ fn join_pad_joins_each_starved_and_unjoinable_pad_with_a_short_track_and_says_a_
         assert!(said.contains("wrote main.routes.toml"), "{said}");
     }
     assert_eq!(unjoined(&dir), Vec::<String>::new());
-    assert_eq!(drc(&dir), errors, "a join adds no error of the design rules check");
+    // A join adds no error of the design rules check. It may take one away: a pad no spoke
+    // joins is `unconnected_items` where nothing else joins it, since a pour joins through its
+    // fill (#1789), and its join track ends that.
+    let mut before = errors.clone();
+    let after = drc(&dir);
+    for e in &after {
+        let at = before.iter().position(|b| b == e);
+        assert!(at.is_some(), "a join adds no error of the design rules check: {after:?} against {errors:?}");
+        before.remove(at.unwrap());
+    }
     let file = fs::read_to_string(dir.join("main.routes.toml")).unwrap();
     assert_eq!(file.matches("layer = \"top\"").count(), pads.len(), "{file}");
 

@@ -1705,6 +1705,9 @@ fn around_copper(
 /// 9's check counts them (`drc_test_provider_zone_connections.cpp`, issue #1222): a track that
 /// touches the pad (`shape`), one end of which is in the pad grown by half the thermal gap and the other
 /// on the fill (the end, not any point along it: a track that leaves the fill again counts not).
+/// KiCad's list of the pad's tracks holds its vias too, a via being a track whose two ends are its
+/// centre: a via of the net on the layer whose centre is in the grown pad, on the pad and on the
+/// fill counts as one, as KiCad counts it.
 fn tracks_onto(
     art: &Artwork,
     layer: &str,
@@ -1739,6 +1742,16 @@ fn tracks_onto(
             }
         })
         .count()
+        + art
+            .vias
+            .iter()
+            .filter(|v| v.net == z.net && art.via_on(v, layer))
+            .filter(|v| {
+                let touches =
+                    geom::contains(&poly, v.at) || ring_distance(&poly, v.at) <= v.diameter / 2.0;
+                geom::contains(&near, v.at) && touches && on_fill(&v.at)
+            })
+            .count()
 }
 
 /// Whether a piece of the fill of `z` joins nothing but the pad `own` (by its index in the board's
