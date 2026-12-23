@@ -79,6 +79,7 @@ fn board() -> Board {
         &place_options(&built.design, None),
     )
     .unwrap_or_else(|e| panic!("{e}"))
+    .into_board()
 }
 
 /// The net of the first pad of `refdes`.

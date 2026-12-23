@@ -122,7 +122,7 @@ pub(crate) fn board() -> Board {
         drill: 0.3,
         span: None,
     }];
-    board
+    board.into_board()
 }
 
 /// The designator of the one part whose designator starts with `letter`.

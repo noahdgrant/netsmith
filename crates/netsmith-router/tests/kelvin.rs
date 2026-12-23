@@ -131,7 +131,7 @@ fn placed_with(design: &Design, amp: &str) -> Board {
         part.at = Pt::new(at.0, at.1);
         part.rotation = rotation;
     }
-    board
+    board.into_board()
 }
 
 fn route(board: &mut Board) {

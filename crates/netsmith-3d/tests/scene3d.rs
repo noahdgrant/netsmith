@@ -129,7 +129,7 @@ fn board_outlined(process: netsmith_core::Process, polygon: Option<Vec<OutlineVe
         p.side = side;
         p.height = height;
     }
-    board
+    board.into_board()
 }
 
 /// [`board_with`] a via on each of the nets `GND` and `3V3`: a plane keeps only the copper that

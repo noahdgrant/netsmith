@@ -21,6 +21,7 @@ fn board(example: &str, library: &FootprintLibrary) -> Board {
     }
     netsmith_placer::board_from_design(&design, &netsmith_kicad::Mapping::standard(), library)
         .unwrap()
+        .into_board()
 }
 
 /// Example, how many parts it has, and how many lines KiCad's DRC reports as unconnected

@@ -21,7 +21,7 @@ pub fn board_from_design(
     design: &Design,
     mapping: &Mapping,
     library: &FootprintLibrary,
-) -> Result<Board, BoardError> {
+) -> Result<netsmith_pcb::stage::Placed, BoardError> {
     board_from_design_placed(design, mapping, library, &PlaceOptions::default())
 }
 
@@ -67,7 +67,7 @@ pub fn board_from_design_placed(
     mapping: &Mapping,
     library: &FootprintLibrary,
     placement: &PlaceOptions,
-) -> Result<Board, BoardError> {
+) -> Result<netsmith_pcb::stage::Placed, BoardError> {
     let mut u = Board::unplaced(design, mapping, library, placement)?;
     // A board that states no outline is as big as its parts need, as ever.
     let plane_nets: Vec<String> = u.planes.iter().map(|p| p.net.clone()).collect();
@@ -152,7 +152,7 @@ pub fn board_where_ended(
     library: &FootprintLibrary,
     placement: &PlaceOptions,
     error: &DoesNotFit,
-) -> Result<Board, BoardError> {
+) -> Result<netsmith_pcb::stage::Placed, BoardError> {
     let mut u = Board::unplaced(design, mapping, library, placement)?;
     for p in &mut u.parts {
         if let Some(state) = error.parts.iter().find(|s| s.part == p.refdes) {
@@ -213,7 +213,7 @@ mod tests {
     use super::*;
     use crate::testlib::{fixtures, led_design};
 
-    fn placed(design: &Design) -> Board {
+    fn placed(design: &Design) -> netsmith_pcb::stage::Placed {
         board_from_design(design, &Mapping::standard(), &fixtures()).unwrap()
     }
 

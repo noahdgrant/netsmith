@@ -202,10 +202,14 @@ pub fn put_copper_from(
         weights: route.weights,
         ..RouteOptions::default()
     };
+    // The board with the routes file's copper is the router's seed; the routed board is put
+    // back in `board`.
+    let mut seed =
+        netsmith_pcb::stage::Routed::seed(netsmith_pcb::stage::Placed::from_board(board.clone()));
     let routing = match &from {
         Some(from) => {
             crate::fab::reroute_with_margin(
-                board,
+                &mut seed,
                 &from.before,
                 &from.rip,
                 route.budget,
@@ -216,9 +220,10 @@ pub fn put_copper_from(
             .routing
         }
         None => {
-            crate::fab::route_with_margin(board, route.budget, options, route.track_margin, say)
+            crate::fab::route_with_margin(&mut seed, route.budget, options, route.track_margin, say)
         }
     };
+    *board = seed.into_board();
     say(match (routing.left.len(), routing.stopped) {
         (0, _) => "routed every connection".to_string(),
         (left, true) if routing.hung => format!(

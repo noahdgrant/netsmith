@@ -155,7 +155,9 @@ pub fn route(
     request: &RouteRequest,
     say: &dyn Fn(String),
 ) -> Result<Routed, String> {
-    let mut board = file.board;
+    // The saved board is placed, and the router's seed: it holds the routes file's copper.
+    let mut board =
+        netsmith_pcb::stage::Routed::seed(netsmith_pcb::stage::Placed::from_board(file.board));
     let margin = request.margin.unwrap_or(file.track_margin);
     let started = Instant::now();
     // The pads are drawn from the board as placed, before any copper.
@@ -244,7 +246,7 @@ pub fn route(
         work: routing.work,
         elapsed,
         written,
-        board,
+        board: board.into_board(),
     })
 }
 

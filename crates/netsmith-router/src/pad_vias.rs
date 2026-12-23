@@ -221,7 +221,7 @@ mod tests {
                 pads: None,
             });
         }
-        board
+        board.into_board()
     }
 
     /// The vias of GND whose centre is on the tab.

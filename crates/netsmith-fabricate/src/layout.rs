@@ -509,7 +509,7 @@ impl PlaceFailure {
 /// A board placed by [`place`]: the board, the options the placer was given (for what
 /// measures the requirements afterwards) and the seeds it took.
 pub struct Placing {
-    pub board: netsmith_pcb::Board,
+    pub board: netsmith_pcb::stage::Placed,
     pub options: netsmith_pcb::PlaceOptions,
     pub seeds: Seeds,
 }
@@ -934,7 +934,7 @@ pub fn where_ended(
         let board =
             netsmith_placer::board_where_ended(design, mapping, footprints, &options, error)
                 .ok()?;
-        laid_out(board, options)
+        laid_out(board.into_board(), options)
     };
     match failure {
         PlaceFailure::Board(netsmith_pcb::BoardError::DoesNotFit(e)) => ended(e, options),
@@ -951,7 +951,7 @@ pub fn where_ended(
                 }
             }
             match netsmith_placer::board_from_design_placed(design, mapping, footprints, &options) {
-                Ok(board) => laid_out(board, options),
+                Ok(board) => laid_out(board.into_board(), options),
                 Err(netsmith_pcb::BoardError::DoesNotFit(e)) => ended(&e, options),
                 Err(_) => None,
             }

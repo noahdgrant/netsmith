@@ -190,6 +190,7 @@ fn board(case: &Case) -> Result<Board, BoardError> {
         &library,
         &PlaceOptions::default(),
     )
+    .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 /// The lines the placement check finds, as the person reads them.
@@ -442,6 +443,7 @@ fn small(case: &Case) -> Result<Board, BoardError> {
     let library = FootprintLibrary::at(netsmith_testkit::sample_footprints())
         .with_library("t", folder.path());
     netsmith_placer::board_from_design_placed(&d, &mapping, &library, &PlaceOptions::default())
+        .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 #[test]

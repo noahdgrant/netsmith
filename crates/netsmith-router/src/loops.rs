@@ -609,7 +609,7 @@ mod tests {
         )
         .unwrap();
         assert!(crate::route(&mut board).is_empty());
-        board
+        board.into_board()
     }
 
     #[test]

@@ -89,6 +89,7 @@ fn board_with(path: &str, text: &str, physical: Option<&str>) -> Board {
         },
     )
     .unwrap()
+    .into_board()
 }
 
 /// The regulator example with its input rail asking for a wide track.
@@ -949,7 +950,7 @@ fn laid(members: &str, layout_text: &str) -> Board {
     )
     .unwrap_or_else(|e| panic!("{e}"));
     apply_layout(&mut b, &layout, "demo.pcb.toml").unwrap_or_else(|e| panic!("{e}"));
-    b
+    b.into_board()
 }
 
 fn apply(b: &mut Board, text: &str) -> Result<(), String> {

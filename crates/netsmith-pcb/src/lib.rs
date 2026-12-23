@@ -5,10 +5,13 @@
 //! glTF, STEP and PNG writers in `netsmith-3d`; all three depend on this crate.
 //!
 //! ```text
-//! Design --Board::unplaced--> Unplaced --(the placer)--> Board --(the router)--> Board (with tracks and vias)
-//!                                  |--kicad_pcb / kicad_pro / svg::render
-//!                                  |--Ratsnest::of
+//! Design --Board::unplaced--> Unplaced --(the placer)--> stage::Placed
+//!   --Routed::seed--> stage::Routed --(the router)--> stage::Routed (with tracks and vias)
+//!
+//! Any of them, as a Board: kicad_pcb / kicad_pro / svg::render, Ratsnest::of
 //! ```
+//!
+//! Each stage of [`stage`] wraps one [`Board`] for now and dereferences to it.
 //!
 //! # What a fabrication step reads
 //!
@@ -81,6 +84,7 @@ mod shape;
 mod simplify;
 mod soft_margin;
 mod stackup;
+pub mod stage;
 mod standard_height;
 mod stitching;
 mod summary;

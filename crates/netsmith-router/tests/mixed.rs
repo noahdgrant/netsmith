@@ -460,6 +460,7 @@ pub fn mixed_board_on(
         ..PlaceOptions::default()
     };
     netsmith_placer::board_from_design_placed(&design, &mapping, &library, &options)
+        .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 /// The design rules check's errors on a routed board.

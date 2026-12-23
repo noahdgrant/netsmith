@@ -29,6 +29,7 @@ fn board() -> Board {
         &libraries.footprints,
     )
     .unwrap()
+    .into_board()
 }
 
 fn pads_of(board: &Board, net: &str) -> Vec<Pt> {

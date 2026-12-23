@@ -114,6 +114,7 @@ fn place(parts: usize, extra: &str, sides: &[(&str, Side)]) -> Board {
         &options,
     )
     .unwrap_or_else(|e| panic!("{e}"))
+    .into_board()
 }
 
 /// The tall part and the others: `r1` is 9 mm tall and `r2` to `r5` 1 mm.

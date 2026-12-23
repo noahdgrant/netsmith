@@ -166,7 +166,7 @@ pub(crate) fn pair_board(apart: f64, out: f64) -> Board {
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
     board.outline = Rect::new(Pt::new(1.0, 3.0), Pt::new(23.0, 11.0));
-    board
+    board.into_board()
 }
 
 #[test]

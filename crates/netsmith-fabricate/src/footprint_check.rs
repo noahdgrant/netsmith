@@ -140,11 +140,13 @@ pub fn board_of(
     let options = netsmith_pcb::place_options(design, None);
     let unplaced = Board::unplaced(design, &libraries.mapping, &libraries.footprints, &options)
         .map_err(|e| e.to_string())?;
-    Ok(unplaced.into_board(
-        design,
-        Rect::new(Pt::new(0.0, 0.0), Pt::new(100.0, 100.0)),
-        0.0,
-    ))
+    Ok(unplaced
+        .into_board(
+            design,
+            Rect::new(Pt::new(0.0, 0.0), Pt::new(100.0, 100.0)),
+            0.0,
+        )
+        .into_board())
 }
 
 /// The part `reference` (a designator or a path of the design) of `board` (the design's board,

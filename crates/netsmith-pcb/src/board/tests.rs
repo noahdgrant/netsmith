@@ -83,6 +83,7 @@ pub fn unplaced_board(design: &Design) -> Board {
     )
     .unwrap_or_else(|e| panic!("{e}"))
     .into_board(design, Rect::new(ORIGIN, ORIGIN + Pt::new(60.0, 40.0)), 0.0)
+    .into_board()
 }
 
 /// The same circuit as `examples/led.nsm`.

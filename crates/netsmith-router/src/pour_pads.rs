@@ -228,7 +228,7 @@ mod tests {
             number: "1".into(),
         };
         (
-            board,
+            board.into_board(),
             PadVia {
                 pad,
                 at: want,

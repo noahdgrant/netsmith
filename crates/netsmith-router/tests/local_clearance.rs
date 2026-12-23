@@ -123,7 +123,7 @@ fn board(pad: &str, whole: &str) -> (Board, f64) {
     }
     board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
     let clearance = board.rules.clearance;
-    (board, clearance)
+    (board.into_board(), clearance)
 }
 
 /// The least gap between a track of net `A` and the pads of `R2`.

@@ -74,7 +74,7 @@ impl Board {
             .outline
             .as_ref()
             .map_or(0.0, |o| o.corner_radius);
-        let mut board = u.into_board(design, rect, corner_radius);
+        let mut board = u.into_board(design, rect, corner_radius).into_board();
         if let Some((layout, file)) = layout {
             apply_layout(&mut board, layout, file).map_err(|e| e.to_string())?;
         }
@@ -111,7 +111,7 @@ impl Board {
             .outline
             .as_ref()
             .map_or(0.0, |o| o.corner_radius);
-        let mut board = u.into_board(design, rect, corner_radius);
+        let mut board = u.into_board(design, rect, corner_radius).into_board();
         if let Some((layout, file)) = layout {
             apply_layout(&mut board, layout, file).map_err(|e| e.to_string())?;
         }
@@ -166,7 +166,7 @@ impl Board {
             .outline
             .as_ref()
             .map_or(0.0, |o| o.corner_radius);
-        let mut board = u.into_board(design, rect, corner_radius);
+        let mut board = u.into_board(design, rect, corner_radius).into_board();
         if let Some((layout, file)) = layout {
             apply_layout(&mut board, layout, file).map_err(|e| e.to_string())?;
         }

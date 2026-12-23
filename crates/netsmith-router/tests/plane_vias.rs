@@ -80,7 +80,7 @@ pub(crate) fn board(poured: bool) -> Board {
             pads: None,
         });
     }
-    board
+    board.into_board()
 }
 
 /// The board routed with the options, and its vias of the plane nets.

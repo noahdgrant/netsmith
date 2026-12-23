@@ -96,6 +96,7 @@ fn board(count: usize, polygon: Vec<OutlineVertex>, size: (f64, f64)) -> Result<
     let library = FootprintLibrary::at(netsmith_testkit::sample_footprints())
         .with_library("t", folder.path());
     netsmith_placer::board_from_design_placed(&design, &mapping, &library, &PlaceOptions::default())
+        .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 /// The notch of the L on the sheet.

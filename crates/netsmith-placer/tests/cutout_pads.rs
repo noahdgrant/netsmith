@@ -80,6 +80,7 @@ fn tight_board(count: usize, size: (f64, f64), cutout: Cutout) -> Board {
         .with_library("t", folder.path());
     netsmith_placer::board_from_design_placed(&design, &mapping, &library, &PlaceOptions::default())
         .unwrap_or_else(|e| panic!("{e}"))
+        .into_board()
 }
 
 /// The gap between two boxes, zero if they touch.

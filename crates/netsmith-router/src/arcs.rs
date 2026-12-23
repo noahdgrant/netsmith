@@ -391,7 +391,7 @@ mod tests {
         )
         .unwrap();
         board.parts.clear();
-        board
+        board.into_board()
     }
 
     /// A track of `net` on the front from `a` through `b` to `c`, as two straight tracks.

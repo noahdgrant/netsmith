@@ -11,6 +11,7 @@ pub(super) fn led_board() -> Board {
         &fixtures(),
     )
     .unwrap()
+    .into_board()
 }
 
 #[test]
@@ -183,7 +184,8 @@ fn a_board_that_routes_on_its_first_try_has_the_same_copper_with_or_without_clas
                 &netsmith_kicad::Mapping::standard(),
                 &fixtures(),
             )
-            .unwrap();
+            .unwrap()
+            .into_board();
             let routing = route_with(
                 &mut board,
                 RouteOptions {
@@ -243,7 +245,8 @@ fn a_line_of_the_pours_net_or_of_a_diff_pair_has_no_corridor() {
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
-    .unwrap();
+    .unwrap()
+    .into_board();
     let options = RouteOptions {
         plan: CoarsePlan::EveryTry,
         ..RouteOptions::default()
@@ -291,7 +294,8 @@ fn a_board_routed_with_the_coarse_plan_is_complete_and_the_same_every_time() {
             &netsmith_kicad::Mapping::standard(),
             &fixtures(),
         )
-        .unwrap();
+        .unwrap()
+        .into_board();
         let routing = route_with(
             &mut board,
             RouteOptions {
@@ -357,7 +361,7 @@ fn off_the_pours_of_the_led_board(names: [&str; 2]) -> (Board, Vec<Routed>) {
     router.off_the_pours(&mut state, 1, 1);
     let routed = state.routed.clone();
     drop(router);
-    (board, routed)
+    (board.into_board(), routed)
 }
 
 #[test]

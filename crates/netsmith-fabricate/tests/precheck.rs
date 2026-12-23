@@ -112,6 +112,7 @@ fn place(parts: usize, headers: &str, size: (u32, u32), extra: &str) -> Result<B
         &libraries.footprints,
         &place_options(design, None),
     )
+    .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 thread_local! {

@@ -365,7 +365,8 @@ fn an_opening_drawn_over_pads_of_one_net_is_an_obstacle_to_other_nets_only_and_o
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
-    .unwrap();
+    .unwrap()
+    .into_board();
     let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
     r1.rotation = 0.0;
     let pads: Vec<Rect> = r1.footprint.pads.iter().map(|p| r1.pad_bounds(p)).collect();

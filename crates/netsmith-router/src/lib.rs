@@ -60,6 +60,7 @@ use netsmith_placer::board_from_design;
 pub use route::{
     CoarsePlan, Costs, Crowding, DEFAULT_HANG_GUARD, DEFAULT_WORK_BUDGET, LineClasses, LineReport,
     Negotiated, Negotiation, RIP_MOST, RIP_ROUNDS, Reroute, Rerouted, RipRounds, RouteOptions,
-    Routing, Separate, Snapshot, SnapshotStage, Stage, WallVia, Weights, route, route_with,
+    Routing, Separate, Snapshot, SnapshotStage, Stage, WallVia, Weights, route, route_seed,
+    route_with,
 };
 pub use stitch::{OnSpare, fence, stitch, stitching_vias};

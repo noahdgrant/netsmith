@@ -28,8 +28,14 @@ pub struct Unplaced {
 }
 
 impl Unplaced {
-    /// The board, with the parts where the placer left them in an outline of `outline`.
-    pub fn into_board(self, design: &Design, outline: Rect, corner_radius: f64) -> Board {
+    /// The board, with the parts where the placer left them in an outline of `outline`: the
+    /// placed stage, which the placer hands on.
+    pub fn into_board(
+        self,
+        design: &Design,
+        outline: Rect,
+        corner_radius: f64,
+    ) -> crate::stage::Placed {
         let Unplaced {
             process,
             rules,
@@ -74,7 +80,7 @@ impl Unplaced {
                 pads: p.pads,
             })
             .collect();
-        Board {
+        crate::stage::Placed::from_board(Board {
             name: design.name.clone(),
             outline,
             corner_radius,
@@ -142,6 +148,6 @@ impl Unplaced {
             drc_waivers: Vec::new(),
             labels: Vec::new(),
             switching_regulators: netsmith_core::switching_regulators(design),
-        }
+        })
     }
 }

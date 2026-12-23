@@ -92,6 +92,7 @@ fn placed(b: &Built) -> Board {
         &netsmith_pcb::place_options(&b.design, None),
     )
     .unwrap_or_else(|e| panic!("{e}"))
+    .into_board()
 }
 
 fn part<'a>(board: &'a Board, path: &str) -> &'a netsmith_pcb::Placed {

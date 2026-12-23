@@ -93,7 +93,7 @@ fn board() -> Board {
             pads: None,
         });
     }
-    board
+    board.into_board()
 }
 
 fn pours(board: &Board) -> Vec<(LayerId, String)> {
