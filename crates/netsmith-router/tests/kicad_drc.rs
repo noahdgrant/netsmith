@@ -12,7 +12,7 @@ use netsmith_core::{Design, Net, Part, PinRef};
 use netsmith_fab::KicadCliExe;
 use netsmith_kicad::Mapping;
 use netsmith_pcb::{
-    Board, BoardKeepout, CopperLayer, FootprintLibrary, PlaceOptions, Pt, Ratsnest, Rect, Track,
+    Board, BoardKeepout, LayerId, FootprintLibrary, PlaceOptions, Pt, Ratsnest, Rect, Track,
     Via, kicad_pcb, kicad_pro,
 };
 use netsmith_router::{RouteOptions, route};
@@ -104,7 +104,7 @@ fn a_board_that_breaks_the_rules_is_caught() {
     // A track 0.05 mm wide, under the process's 0.1 mm, in clear board.
     b.tracks.push(Track {
         net: "VCC".into(),
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         from: Pt::new(b.outline.max.x - 4.0, b.outline.max.y - 1.5),
         to: Pt::new(b.outline.max.x - 2.0, b.outline.max.y - 1.5),
         width: 0.05,
@@ -150,7 +150,7 @@ fn tracks_and_vias_that_are_too_close_are_caught() {
     for (net, dy) in [("VCC", 0.0), ("GND", 0.3)] {
         b.tracks.push(Track {
             net: net.into(),
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             from: Pt::new(x, y + dy),
             to: Pt::new(x + 3.0, y + dy),
             width: 0.25,
@@ -361,7 +361,7 @@ fn a_line_routed_on_an_inner_signal_layer_passes_kicads_check() {
     let mut b = crate::inner_layers::walled(crate::common::four_layer_signal_process());
     let routing = netsmith_router::route_with(&mut b, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-    assert!(b.tracks.iter().any(|t| t.layer == CopperLayer::Inner(2)));
+    assert!(b.tracks.iter().any(|t| t.layer == LayerId::Inner(2)));
     let Some(report) = check("inner", &b) else {
         eprintln!("skipped: no KiCad");
         return;
@@ -755,7 +755,7 @@ fn a_board_with_parts_on_both_faces_routes_and_passes_kicads_check() {
     let left = route(&mut b);
     assert!(left.is_empty(), "unrouted: {:?}", left.lines);
     // Copper of the back side's parts is joined on the back layer.
-    assert!(b.tracks.iter().any(|t| t.layer == CopperLayer::Back));
+    assert!(b.tracks.iter().any(|t| t.layer == LayerId::Bottom));
     let Some(counts) = plane_drc("twosided", &b) else {
         eprintln!("skipped: no KiCad");
         return;
@@ -793,7 +793,7 @@ fn tracks_between_the_pads_of_a_land_grid_route_it_and_pass_kicads_check() {
         let pad = u1.footprint.pads_numbered(number).next().unwrap();
         let at = u1.pad_centre(pad);
         assert!(
-            b.tracks.iter().any(|t| t.layer == CopperLayer::Front
+            b.tracks.iter().any(|t| t.layer == LayerId::Top
                 && (t.from.distance(at) < 1e-6 || t.to.distance(at) < 1e-6)),
             "pad {number} has no track on the front"
         );

@@ -149,9 +149,9 @@ impl<'a> Router<'a> {
                     p.net == line.net
                         && p.pads != Some(netsmith_pcb::ZonePads::None)
                         && match p.layer {
-                            CopperLayer::Front => front,
-                            CopperLayer::Back => back,
-                            CopperLayer::Inner(_) => false,
+                            LayerId::Top => front,
+                            LayerId::Bottom => back,
+                            LayerId::Inner(_) => false,
                         }
                 });
                 poured.then(|| crate::pour_pads::PadVia {

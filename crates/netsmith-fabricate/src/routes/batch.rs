@@ -18,7 +18,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use netsmith_pcb::{Board, CopperLayer, Routes, ZonePads};
+use netsmith_pcb::{Board, LayerId, Routes, ZonePads};
 
 use super::{Checking, Edit, EditCounts, Refusal};
 
@@ -182,8 +182,8 @@ impl Document {
     }
 }
 
-fn layer(word: &str) -> Result<CopperLayer, String> {
-    CopperLayer::of_word(word).ok_or_else(|| {
+fn layer(word: &str) -> Result<LayerId, String> {
+    LayerId::of_word(word).ok_or_else(|| {
         format!("`{word}` is not a copper layer: `top`, `bottom` or `inner1`, `inner2`, ...")
     })
 }

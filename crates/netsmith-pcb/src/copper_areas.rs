@@ -399,7 +399,7 @@ fn round(v: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::board::tests::{four_layer_design, led_board, led_design};
-    use crate::{BoardRoutes, CopperLayer, NetRoutes, Pt, Teardrop};
+    use crate::{BoardRoutes, LayerId, NetRoutes, Pt, Teardrop};
 
     fn square(side: f64) -> Vec<[f64; 2]> {
         vec![[0.0, 0.0], [side, 0.0], [side, side], [0.0, side]]
@@ -601,9 +601,9 @@ mod tests {
             points: vec![Pt::new(0.0, 0.0), Pt::new(1.0, 0.0), Pt::new(0.0, 1.0)],
         };
         board.teardrops = vec![
-            drop(CopperLayer::Back),
-            drop(CopperLayer::Front),
-            drop(CopperLayer::Back),
+            drop(LayerId::Bottom),
+            drop(LayerId::Top),
+            drop(LayerId::Bottom),
         ];
         let areas = CopperAreas::of(&led_design(), None)
             .unwrap()

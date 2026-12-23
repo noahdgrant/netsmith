@@ -28,7 +28,7 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_pcb::{Board, CopperLayer, Pt, Ratline, Track, Via};
+use netsmith_pcb::{Board, LayerId, Pt, Ratline, Track, Via};
 
 use crate::route::{CoarsePlan, LineClasses, LineReport, RouteOptions, route_with};
 use crate::walk::Ground;
@@ -77,7 +77,7 @@ pub fn route_nets_on(
     board: &Board,
     nets: &BTreeSet<String>,
     weights: Option<crate::route::Weights>,
-    on_layer: Option<CopperLayer>,
+    on_layer: Option<LayerId>,
 ) -> One {
     if nets.is_empty() {
         return One::default();
@@ -147,7 +147,7 @@ pub const HALVINGS: usize = 8;
 /// The narrowest place of a way ([`narrowest`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Narrowest {
-    pub layer: CopperLayer,
+    pub layer: LayerId,
     /// The middle of the piece of track where the way is narrowest, in the board's places.
     pub at: Pt,
     /// The width of that track.

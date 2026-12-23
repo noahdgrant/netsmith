@@ -67,7 +67,7 @@
 
 use crate::board::rect_distance;
 use crate::board::{
-    Board, BoardNet, BoardPour, CopperLayer, FixedCopper, PadRef, Placed, Plane, Track, Via,
+    Board, BoardNet, BoardPour, FixedCopper, LayerId, PadRef, Placed, Plane, Track, Via,
 };
 use crate::copper::{Area, ZoneFill};
 use crate::geometry::{Pt, Rect};
@@ -260,18 +260,18 @@ fn crosses(a: Pt, b: Pt, c: Pt, d: Pt) -> bool {
 }
 
 /// Whether the pad has copper on the layer: an inner layer holds only a through-hole pad.
-fn has_layer(node: &Node, layer: CopperLayer) -> bool {
+fn has_layer(node: &Node, layer: LayerId) -> bool {
     match layer {
-        CopperLayer::Front => node.front,
-        CopperLayer::Back => node.back,
-        CopperLayer::Inner(_) => node.front && node.back,
+        LayerId::Top => node.front,
+        LayerId::Bottom => node.back,
+        LayerId::Inner(_) => node.front && node.back,
     }
 }
 
 /// Whether copper round `at`, reaching `reach` from it (half a track's width, a via's radius),
 /// runs into the pad's box on the layer (`None`: on either face), as the ratsnest joins copper to
 /// a pad. `netsmith layout move` asks it of the ends of the routes file (issue #1627).
-pub fn on_pad(node: &Node, at: Pt, reach: f64, layer: Option<CopperLayer>) -> bool {
+pub fn on_pad(node: &Node, at: Pt, reach: f64, layer: Option<LayerId>) -> bool {
     let on_layer = match layer {
         Some(layer) => has_layer(node, layer),
         None => node.front || node.back,
@@ -352,9 +352,9 @@ impl Ratsnest {
                         && board.part(&l.from.refdes).is_some_and(|part| {
                             part.footprint.pads_numbered(&l.from.number).any(|pad| {
                                 match (p.layer, part.pad_layers(pad)) {
-                                    (CopperLayer::Front, (front, _)) => front,
-                                    (CopperLayer::Back, (_, back)) => back,
-                                    (CopperLayer::Inner(_), (front, back)) => front && back,
+                                    (LayerId::Top, (front, _)) => front,
+                                    (LayerId::Bottom, (_, back)) => back,
+                                    (LayerId::Inner(_), (front, back)) => front && back,
                                 }
                             })
                         })
@@ -494,15 +494,15 @@ impl Ratsnest {
             }
             // The layers of the net's planes, which a via reaches if it has copper on one: every
             // via but a blind or a buried one that ends short of them (issue #1015).
-            let plane_layers: Vec<CopperLayer> = planes
+            let plane_layers: Vec<LayerId> = planes
                 .iter()
                 .filter(|p| p.net == net.name && !zoned.contains(&p.layer.as_str()))
-                .filter_map(|p| CopperLayer::of_name(&p.layer))
+                .filter_map(|p| LayerId::of_name(&p.layer))
                 .collect();
             let plane = !plane_layers.is_empty();
             // A locked net's pours join it (the module's header), and its pads unless the pour
             // joins none (`.pads &= PadConnection::None`, as the design rules check takes it).
-            let poured: Vec<(CopperLayer, bool)> = if fixed.is_locked(&net.name) {
+            let poured: Vec<(LayerId, bool)> = if fixed.is_locked(&net.name) {
                 pours
                     .iter()
                     .filter(|p| p.net == net.name && !zoned.contains(&p.layer.name()))
@@ -712,9 +712,9 @@ impl Exact {
 struct Piece<'a> {
     /// `Some` on an outer layer; `None` on an inner one, which only through-hole pads and vias
     /// reach.
-    layer: Option<CopperLayer>,
+    layer: Option<LayerId>,
     /// The layer, inner ones too, if it is a copper layer's name.
-    copper: Option<CopperLayer>,
+    copper: Option<LayerId>,
     area: &'a Area,
     bounds: Rect,
 }
@@ -731,11 +731,11 @@ impl<'a> Piece<'a> {
         }
         Some(Piece {
             layer: match layer {
-                "F.Cu" => Some(CopperLayer::Front),
-                "B.Cu" => Some(CopperLayer::Back),
+                "F.Cu" => Some(LayerId::Top),
+                "B.Cu" => Some(LayerId::Bottom),
                 _ => None,
             },
-            copper: CopperLayer::of_name(layer),
+            copper: LayerId::of_name(layer),
             area,
             bounds: bounds.expanded(TOUCH),
         })
@@ -883,8 +883,8 @@ fn copper_joins(
     }
     for (vi, via) in vias.iter().enumerate() {
         for (ni, node) in nodes.iter().enumerate() {
-            let shares = (node.front && via.on(CopperLayer::Front, layers))
-                || (node.back && via.on(CopperLayer::Back, layers))
+            let shares = (node.front && via.on(LayerId::Top, layers))
+                || (node.back && via.on(LayerId::Bottom, layers))
                 || (node.front && node.back);
             if shares && on_pad(node, via.at, via.diameter / 2.0, None) {
                 out.push((ni, n + t + vi));
@@ -978,7 +978,7 @@ fn spanning_tree(
     nodes: &[Node],
     (tracks, vias): (&[&Track], &[&Via]),
     (plane, reaches_plane): (bool, &[bool]),
-    poured: &[(CopperLayer, bool)],
+    poured: &[(LayerId, bool)],
     (joined, by_copper): (&[(usize, usize)], bool),
     branch: &[bool],
     alone: &[bool],
@@ -987,7 +987,7 @@ fn spanning_tree(
     // Items 0..n are pads, then tracks, then vias, then the net's plane, then its pours on the
     // front and the back.
     let plane_item = n + t + vias.len();
-    let pour_item = |layer: CopperLayer| plane_item + 1 + usize::from(layer == CopperLayer::Back);
+    let pour_item = |layer: LayerId| plane_item + 1 + usize::from(layer == LayerId::Bottom);
     let mut sets = Sets::new(plane_item + 3);
     for &(a, b) in joined {
         sets.join(a, b);
@@ -1124,12 +1124,12 @@ pub fn open_ends(board: &Board, net: &str, tracks: &[usize], vias: &[usize]) -> 
         .enumerate()
         .filter(|(_, v)| v.net == net)
         .collect();
-    let poured = |layer: CopperLayer, at: Pt| {
+    let poured = |layer: LayerId, at: Pt| {
         board.pours.iter().any(|p| p.net == net && p.layer == layer)
             || board
                 .planes
                 .iter()
-                .any(|p| p.net == net && CopperLayer::of_name(&p.layer) == Some(layer))
+                .any(|p| p.net == net && LayerId::of_name(&p.layer) == Some(layer))
             || board.zones.iter().any(|z| {
                 z.net == net && z.layers.iter().any(|l| l == layer.name()) && inside(&z.outline, at)
             })
@@ -1173,10 +1173,10 @@ pub fn open_ends(board: &Board, net: &str, tracks: &[usize], vias: &[usize]) -> 
     for (k, &i) in vias.iter().enumerate() {
         let via = &board.vias[i];
         let reach = via.diameter / 2.0;
-        let on_layers = |l: CopperLayer| via.on(l, layers);
+        let on_layers = |l: LayerId| via.on(l, layers);
         let joined = nodes.iter().any(|n| {
-            let shares = (n.front && on_layers(CopperLayer::Front))
-                || (n.back && on_layers(CopperLayer::Back))
+            let shares = (n.front && on_layers(LayerId::Top))
+                || (n.back && on_layers(LayerId::Bottom))
                 || (n.front && n.back);
             shares && on_pad(n, via.at, reach, None)
         }) || all_tracks.iter().any(|&(_, t)| {
@@ -1186,9 +1186,9 @@ pub fn open_ends(board: &Board, net: &str, tracks: &[usize], vias: &[usize]) -> 
                     || runs_into(t.distance_to(via.at), reach + t.width / 2.0))
         }) || all_vias.iter().any(|&(j, other)| {
             j != i && runs_into(other.at.distance(via.at), reach + other.diameter / 2.0)
-        }) || [CopperLayer::Front, CopperLayer::Back]
+        }) || [LayerId::Top, LayerId::Bottom]
             .into_iter()
-            .chain((1..layers.saturating_sub(1)).map(|n| CopperLayer::Inner(n as u8)))
+            .chain((1..layers.saturating_sub(1)).map(|n| LayerId::Inner(n as u8)))
             .any(|l| on_layers(l) && poured(l, via.at));
         if !joined {
             out.push(OpenEnd {
@@ -1267,7 +1267,7 @@ pub fn open_ends(board: &Board, net: &str, tracks: &[usize], vias: &[usize]) -> 
 mod tests {
     use netsmith_core::{Design, Net, Part, PinRef};
 
-    use crate::board::{CopperLayer, Track, Via};
+    use crate::board::{LayerId, Track, Via};
     use crate::geometry::Pt;
 
     use super::*;
@@ -1310,7 +1310,7 @@ mod tests {
         board.vias.clear();
         board
             .tracks
-            .push(Track::straight(&net.name, CopperLayer::Front, a, b, 0.25));
+            .push(Track::straight(&net.name, LayerId::Top, a, b, 0.25));
         assert_eq!(open_ends(&board, &net.name, &[0], &[]), []);
 
         let moved = net.pads[1].clone();
@@ -1500,7 +1500,7 @@ mod tests {
         // R1.1 to J1.1, on the front: the VCC net is done, the others are not.
         board.tracks.push(Track {
             net: "VCC".into(),
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             from: ends(&board, "R1", "1"),
             to: ends(&board, "J1", "1"),
             width: 0.2,
@@ -1510,7 +1510,7 @@ mod tests {
         assert_eq!(rats.len(), 2);
         assert!(rats.lines.iter().all(|l| l.net != "VCC"));
         // The same copper on the back misses the surface mount pad.
-        board.tracks[0].layer = CopperLayer::Back;
+        board.tracks[0].layer = LayerId::Bottom;
         assert_eq!(Ratsnest::of(&board).len(), 3);
     }
 
@@ -1532,8 +1532,8 @@ mod tests {
         };
         // Back copper from the header's through-hole pad to a via, then front copper on to
         // the resistor.
-        board.tracks.push(track(CopperLayer::Back, j1_1, via_at));
-        board.tracks.push(track(CopperLayer::Front, via_at, r1_1));
+        board.tracks.push(track(LayerId::Bottom, j1_1, via_at));
+        board.tracks.push(track(LayerId::Top, via_at, r1_1));
         assert_eq!(Ratsnest::of(&board).len(), 3, "no via yet, so no join");
         board.vias.push(Via {
             net: "VCC".into(),
@@ -1592,7 +1592,7 @@ mod tests {
         assert_eq!(Ratsnest::of(&board).len(), 3);
         board.tracks.push(Track {
             net: "GND".into(),
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             from: d1,
             to: via_at,
             width: 0.09,
@@ -1742,14 +1742,14 @@ mod tests {
         let off = Pt::new(b.x, b.y + 3.0);
         board
             .tracks
-            .push(Track::straight("VCC", CopperLayer::Front, a, off, 0.2));
+            .push(Track::straight("VCC", LayerId::Top, a, off, 0.2));
         let middle = Pt::new((a.x + off.x) / 2.0, (a.y + off.y) / 2.0);
         board
             .tracks
-            .push(Track::straight("VCC", CopperLayer::Front, b, middle, 0.2));
+            .push(Track::straight("VCC", LayerId::Top, b, middle, 0.2));
         assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "VCC"));
         // On the other layer it does not.
-        board.tracks[1].layer = CopperLayer::Back;
+        board.tracks[1].layer = LayerId::Bottom;
         assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "VCC"));
     }
 
@@ -1774,11 +1774,11 @@ mod tests {
             let end = Pt::new(at.x + towards.x * d, at.y + towards.y * d);
             board
                 .tracks
-                .push(Track::straight("VCC", CopperLayer::Front, b, end, end_w));
+                .push(Track::straight("VCC", LayerId::Top, b, end, end_w));
             Ratsnest::of(&board).lines.iter().any(|l| l.net == "VCC")
         };
         for (run_w, end_w) in [(0.5, 0.2), (0.2, 0.5)] {
-            let run = Track::straight("VCC", CopperLayer::Front, a, off, run_w);
+            let run = Track::straight("VCC", LayerId::Top, a, off, run_w);
             let reach: f64 = (run_w + end_w) / 2.0;
             for d in [0.0, run_w / 2.0, reach - 0.0005] {
                 assert!(
@@ -1800,7 +1800,7 @@ mod tests {
             let bow = Pt::new(middle.x - n.x * 0.5, middle.y - n.y * 0.5);
             let arc = Track {
                 mid: Some(bow),
-                ..Track::straight("VCC", CopperLayer::Front, a, off, run_w)
+                ..Track::straight("VCC", LayerId::Top, a, off, run_w)
             };
             let geom = arc.arc().unwrap();
             let centre = Pt::new(geom.centre.x, geom.centre.y);
@@ -1845,13 +1845,9 @@ mod tests {
         let width = 0.2;
         let open = |beyond: f64| {
             let mut board = board.clone();
-            board.tracks.push(Track::straight(
-                "VCC",
-                CopperLayer::Front,
-                a,
-                end(beyond),
-                width,
-            ));
+            board
+                .tracks
+                .push(Track::straight("VCC", LayerId::Top, a, end(beyond), width));
             Ratsnest::of(&board).lines.iter().any(|l| l.net == "VCC")
         };
         assert!(!open(-0.3), "an end inside the pad");
@@ -1874,10 +1870,10 @@ mod tests {
         let before = Pt::new(a.x - (b.x - a.x), a.y - (b.y - a.y));
         board
             .tracks
-            .push(Track::straight("VCC", CopperLayer::Front, before, b, 0.2));
+            .push(Track::straight("VCC", LayerId::Top, before, b, 0.2));
         assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "VCC"));
         // On the other layer it does not.
-        board.tracks[0].layer = CopperLayer::Back;
+        board.tracks[0].layer = LayerId::Bottom;
         assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "VCC"));
     }
 
@@ -1885,7 +1881,7 @@ mod tests {
     fn a_pour_joins_the_pads_its_fill_reaches_and_a_locked_nets_pour_its_pads_on_its_layer() {
         let mut board = crate::board::tests::led_board();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -1906,13 +1902,13 @@ mod tests {
         );
         // On the back its fill reaches the connector's through-hole pad, not the LED's surface
         // pad.
-        board.pours[0].layer = CopperLayer::Back;
+        board.pours[0].layer = LayerId::Bottom;
         assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
-        board.pours[0].layer = CopperLayer::Front;
+        board.pours[0].layer = LayerId::Top;
         board.fixed.locked.insert("GND".into());
         assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "GND"));
         // A pour on the back does not reach the pads on the front.
-        board.pours[0].layer = CopperLayer::Back;
+        board.pours[0].layer = LayerId::Bottom;
         assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
     }
 
@@ -1920,7 +1916,7 @@ mod tests {
     fn a_pad_the_pours_fill_starves_keeps_its_line() {
         let mut board = crate::board::tests::led_board();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -1993,7 +1989,7 @@ mod tests {
     fn a_zoned_layer_takes_no_join_from_the_designs_pour() {
         let mut board = crate::board::tests::led_board();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -2018,7 +2014,7 @@ mod tests {
         // the GND pour round it, and its fill joins GND's pads as it did with no zone.
         let mut board = crate::board::tests::led_board();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -2086,20 +2082,16 @@ mod tests {
         let (a, z) = (Pt::new(x0, y), Pt::new(x1, y));
         board
             .tracks
-            .push(Track::straight("GND", CopperLayer::Front, a, z, 2.0 * half));
+            .push(Track::straight("GND", LayerId::Top, a, z, 2.0 * half));
         // On to the connector's pad from the end nearer to it, clear of the LED's pad.
         let near = if a.distance(th.centre) < z.distance(th.centre) {
             a
         } else {
             z
         };
-        board.tracks.push(Track::straight(
-            "GND",
-            CopperLayer::Front,
-            near,
-            th.centre,
-            0.25,
-        ));
+        board
+            .tracks
+            .push(Track::straight("GND", LayerId::Top, near, th.centre, 0.25));
         let lines = Ratsnest::of(&board).lines;
         assert!(lines.iter().all(|l| l.net != "GND"), "{lines:?}");
     }

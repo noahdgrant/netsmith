@@ -56,7 +56,7 @@
 use std::collections::HashMap;
 
 use netsmith_geom::{Bounds, DrcShape, Room, TrackShape, shape_gap};
-use netsmith_pcb::{CopperLayer, Pt, Track, Via};
+use netsmith_pcb::{LayerId, Pt, Track, Via};
 
 use crate::walk::{Ground, angle_between, fpt, segment};
 
@@ -104,7 +104,7 @@ pub enum What {
 #[derive(Debug, Clone, Copy)]
 pub struct Drawn<'a> {
     pub net: &'a str,
-    pub layer: CopperLayer,
+    pub layer: LayerId,
     pub width: f64,
     pub corners: &'a [Pt],
     pub others: &'a [What],
@@ -175,7 +175,7 @@ impl Stuck {
 struct Item {
     id: usize,
     net: String,
-    layer: CopperLayer,
+    layer: LayerId,
     layer_ix: usize,
     width: f64,
     is_via: bool,
@@ -810,7 +810,7 @@ struct Undo {
 }
 
 /// Where item `a` and `b` of a segment are: the part of the track's own shape.
-fn item_of(p: &Piece, layers: &dyn Fn(CopperLayer) -> Option<usize>) -> Option<Item> {
+fn item_of(p: &Piece, layers: &dyn Fn(LayerId) -> Option<usize>) -> Option<Item> {
     match &p.what {
         What::Track(t) => {
             let layer_ix = layers(t.layer)?;
@@ -836,7 +836,7 @@ fn item_of(p: &Piece, layers: &dyn Fn(CopperLayer) -> Option<usize>) -> Option<I
             let mut it = Item {
                 id: p.id,
                 net: v.net.clone(),
-                layer: CopperLayer::Front,
+                layer: LayerId::Top,
                 layer_ix: 0,
                 width: v.diameter,
                 is_via: true,
@@ -868,7 +868,7 @@ impl Ground {
             });
         };
         let layers = room.layers();
-        let index = |l: CopperLayer| room.layer(l.name());
+        let index = |l: LayerId| room.layer(l.name());
         let mut items: Vec<Item> = pieces.iter().filter_map(|p| item_of(p, &index)).collect();
         let start = drawn.corners.first().copied().unwrap_or_default();
         let mut shapes: Vec<(usize, DrcShape, Pt)> = match drawn.corners {

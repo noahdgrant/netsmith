@@ -4,7 +4,7 @@
 //! crossed. A board with no signal layer routes on its outer layers only, as before.
 
 use netsmith_core::{Design, Net, Part, PinRef};
-use netsmith_pcb::{Board, BoardKeepout, CopperLayer, Pt, Ratsnest, Rect, kicad_pcb};
+use netsmith_pcb::{Board, BoardKeepout, LayerId, Pt, Ratsnest, Rect, kicad_pcb};
 use netsmith_router::{RouteOptions, route_with};
 
 use crate::common;
@@ -93,14 +93,14 @@ fn own_findings(board: &Board) -> Vec<String> {
 #[test]
 fn a_line_walled_off_on_the_outer_layers_crosses_on_the_inner_signal_layer() {
     let mut board = walled(common::four_layer_signal_process());
-    assert_eq!(board.signal_layers(), vec![CopperLayer::Inner(2)]);
+    assert_eq!(board.signal_layers(), vec![LayerId::Inner(2)]);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     assert_eq!(Ratsnest::of(&board).len(), 0);
     let inner: Vec<_> = board
         .tracks
         .iter()
-        .filter(|t| t.layer == CopperLayer::Inner(2))
+        .filter(|t| t.layer == LayerId::Inner(2))
         .collect();
     assert!(
         !inner.is_empty() && inner.iter().all(|t| t.net == "S"),
@@ -122,7 +122,7 @@ fn a_line_walled_off_on_the_outer_layers_crosses_on_the_inner_signal_layer() {
         .collect();
     assert!(s_vias.iter().any(|v| v.x < 10.6) && s_vias.iter().any(|v| v.x > 11.2));
     // No inner track is on the plane's layer, and none on an outer layer crosses the wall.
-    assert!(board.tracks.iter().all(|t| t.layer != CopperLayer::Inner(1)));
+    assert!(board.tracks.iter().all(|t| t.layer != LayerId::Inner(1)));
     assert!(board.tracks.iter().filter(|t| t.layer.is_outer()).all(|t| {
         let (lo, hi) = (t.from.x.min(t.to.x), t.from.x.max(t.to.x));
         hi <= 10.6 || lo >= 11.2
@@ -166,14 +166,14 @@ fn a_net_with_a_known_current_crosses_inside_at_the_width_its_current_needs_ther
     // the 0.01 mm a width is written in, and the check holds it to that width.
     let mut board = walled(common::four_layer_signal_process());
     with_current(&mut board, Some(0.444));
-    assert!((board.track_width_on("S", CopperLayer::Inner(2)) - 0.45).abs() < 1e-9);
-    assert!((board.track_width_on("S", CopperLayer::Front) - 0.3).abs() < 1e-9);
+    assert!((board.track_width_on("S", LayerId::Inner(2)) - 0.45).abs() < 1e-9);
+    assert!((board.track_width_on("S", LayerId::Top) - 0.3).abs() < 1e-9);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     let inner: Vec<_> = board
         .tracks
         .iter()
-        .filter(|t| t.layer == CopperLayer::Inner(2))
+        .filter(|t| t.layer == LayerId::Inner(2))
         .collect();
     assert!(
         inner
@@ -242,7 +242,7 @@ fn the_coarse_plan_crosses_the_wall_on_the_inner_signal_layer() {
         board
             .tracks
             .iter()
-            .any(|t| t.net == "S" && t.layer == CopperLayer::Inner(2)),
+            .any(|t| t.net == "S" && t.layer == LayerId::Inner(2)),
         "{:?}",
         board.tracks
     );

@@ -24,7 +24,7 @@
 
 use netsmith_core::{LayoutGuideline, LayoutRule};
 
-use crate::board::{Board, BoardNet, CopperLayer, PadRef, Placed};
+use crate::board::{Board, BoardNet, LayerId, PadRef, Placed};
 use crate::copper::Area;
 use crate::geometry::{Pt, Rect};
 use crate::part_layout::{LayoutFinding, Nets, selects};
@@ -203,7 +203,7 @@ pub struct SenseCarve {
     pub copper: SenseCopper,
     /// Each layer the net is poured on that the sense copper has copper on, with the area the
     /// pour may not fill there: the sense copper grown by the pour's clearance.
-    pub layers: Vec<(CopperLayer, Vec<Area>)>,
+    pub layers: Vec<(LayerId, Vec<Area>)>,
 }
 
 /// The carve round each sense pin's copper on a net with a pour, a plane or a zone, so that the
@@ -262,9 +262,9 @@ pub fn sense_carves(board: &Board) -> Vec<SenseCarve> {
 /// The layers a net is poured on (its outer pours and inner planes on layers with no zone of a
 /// routes file of the net, and the layers of its zones), each with the space the pour keeps from copper of
 /// other nets there, never less than the net's own clearance.
-fn poured_layers(board: &Board, net: &str) -> Vec<(CopperLayer, f64)> {
-    let mut out: Vec<(CopperLayer, f64)> = Vec::new();
-    let mut add = |layer: CopperLayer, space: f64| match out.iter_mut().find(|(l, _)| *l == layer) {
+fn poured_layers(board: &Board, net: &str) -> Vec<(LayerId, f64)> {
+    let mut out: Vec<(LayerId, f64)> = Vec::new();
+    let mut add = |layer: LayerId, space: f64| match out.iter_mut().find(|(l, _)| *l == layer) {
         Some(e) => e.1 = e.1.max(space),
         None => out.push((layer, space)),
     };
@@ -276,13 +276,13 @@ fn poured_layers(board: &Board, net: &str) -> Vec<(CopperLayer, f64)> {
     for p in &board.planes {
         if p.net == net
             && !board.replaced(&p.layer, net)
-            && let Some(layer) = CopperLayer::of_name(&p.layer)
+            && let Some(layer) = LayerId::of_name(&p.layer)
         {
             add(layer, board.rules.plane_clearance);
         }
     }
     for z in board.zones.iter().filter(|z| z.net == net) {
-        for layer in z.layers.iter().filter_map(|l| CopperLayer::of_name(l)) {
+        for layer in z.layers.iter().filter_map(|l| LayerId::of_name(l)) {
             add(layer, z.clearance);
         }
     }
@@ -300,7 +300,7 @@ fn carve_on(
     board: &Board,
     net: &str,
     copper: &SenseCopper,
-    layer: CopperLayer,
+    layer: LayerId,
     space: f64,
 ) -> Vec<Area> {
     use netsmith_geom::{Arc, Contour, Pen, Polygons, Pt as G};
@@ -363,9 +363,9 @@ fn carve_on(
         for pad in part.footprint.pads_numbered(&pad_ref.number) {
             let (front, back) = part.pad_layers(pad);
             let on = match layer {
-                CopperLayer::Front => front,
-                CopperLayer::Back => back,
-                CopperLayer::Inner(_) => front && back,
+                LayerId::Top => front,
+                LayerId::Bottom => back,
+                LayerId::Inner(_) => front && back,
             };
             if !on {
                 continue;

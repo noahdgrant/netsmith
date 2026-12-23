@@ -350,7 +350,7 @@ pub enum Edit {
     /// is the net's own width on that layer.
     AddTrack {
         net: String,
-        layer: netsmith_pcb::CopperLayer,
+        layer: netsmith_pcb::LayerId,
         width: Option<f64>,
         from: [f64; 2],
         mid: Option<[f64; 2]>,
@@ -366,7 +366,7 @@ pub enum Edit {
         at: [f64; 2],
         diameter: Option<f64>,
         drill: Option<f64>,
-        layers: Option<[netsmith_pcb::CopperLayer; 2]>,
+        layers: Option<[netsmith_pcb::LayerId; 2]>,
         lock: bool,
     },
     /// A zone of `net` on `layers` (`top`, `bottom`, `inner1`, ...) inside the polygon
@@ -1046,7 +1046,7 @@ pub fn via_row(at: [f64; 2], count: usize, pitch: f64) -> Result<Vec<[f64; 2]>, 
 /// none.
 pub fn via_offer(
     board: &Board,
-    layers: Option<&[netsmith_pcb::CopperLayer; 2]>,
+    layers: Option<&[netsmith_pcb::LayerId; 2]>,
 ) -> Result<netsmith_pcb::ViaOffer, Refusal> {
     let offers = board.via_offers();
     let through = *offers.last().expect("every process makes a through via");
@@ -1768,7 +1768,7 @@ mod tests {
         let mut routes = Routes::default();
         let track = |from: [f64; 2], mid: Option<[f64; 2]>, to: [f64; 2]| Edit::AddTrack {
             net: "GND".into(),
-            layer: netsmith_pcb::CopperLayer::Back,
+            layer: netsmith_pcb::LayerId::Bottom,
             width: Some(0.2),
             from,
             mid,
@@ -1875,11 +1875,7 @@ mod tests {
             let c = part.pad_centre(part.footprint.pads_numbered(&r.number).next().unwrap());
             [c.x - o.x, c.y - o.y]
         };
-        let (vcc, other, layer) = (
-            pad("VCC", 0),
-            pad("VCC", 1),
-            netsmith_pcb::CopperLayer::Front,
-        );
+        let (vcc, other, layer) = (pad("VCC", 0), pad("VCC", 1), netsmith_pcb::LayerId::Top);
         let track = |from: [f64; 2], to: [f64; 2]| netsmith_pcb::RouteTrack {
             layer,
             width: 0.2,
@@ -1950,7 +1946,7 @@ mod tests {
         };
         let (j1, d1) = (pad("GND", 1), pad("GND", 0));
         let track = |from: [f64; 2], to: [f64; 2]| netsmith_pcb::RouteTrack {
-            layer: netsmith_pcb::CopperLayer::Front,
+            layer: netsmith_pcb::LayerId::Top,
             width: 0.2,
             from,
             mid: None,
@@ -2132,7 +2128,7 @@ mod tests {
     fn a_zone_that_takes_the_place_of_a_pour_says_so() {
         let mut board = led();
         board.pours.push(netsmith_pcb::BoardPour {
-            layer: netsmith_pcb::CopperLayer::Front,
+            layer: netsmith_pcb::LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -2187,7 +2183,7 @@ mod tests {
         .unwrap();
         let track = |to: f64| Edit::AddTrack {
             net: "VCC".into(),
-            layer: netsmith_pcb::CopperLayer::Front,
+            layer: netsmith_pcb::LayerId::Top,
             width: Some(0.2),
             from: [10.0, 3.0],
             mid: None,
@@ -2216,7 +2212,7 @@ mod tests {
         let mut routes = Routes::default();
         let track = Edit::AddTrack {
             net: "VCC".into(),
-            layer: netsmith_pcb::CopperLayer::Front,
+            layer: netsmith_pcb::LayerId::Top,
             width: Some(0.2),
             from: [10.0, 3.0],
             mid: None,
@@ -2259,7 +2255,7 @@ mod tests {
     fn a_zone_of_another_net_on_a_pour_cuts_it_and_says_so() {
         let mut board = led();
         board.pours.push(netsmith_pcb::BoardPour {
-            layer: netsmith_pcb::CopperLayer::Front,
+            layer: netsmith_pcb::LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,

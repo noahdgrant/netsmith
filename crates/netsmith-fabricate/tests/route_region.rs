@@ -7,7 +7,7 @@
 use netsmith_fabricate::route_net::{Ask, route_net};
 use netsmith_fabricate::route_region::{RegionAsk, route_region};
 use netsmith_fabricate::routes::{drc_errors, with_routes};
-use netsmith_pcb::{Board, CopperLayer, NetRoutes, Pt, Ratsnest, RouteTrack, Routes, pad_hash};
+use netsmith_pcb::{Board, LayerId, NetRoutes, Pt, Ratsnest, RouteTrack, Routes, pad_hash};
 use netsmith_pipeline::Libraries;
 use netsmith_solve::Catalogs;
 
@@ -70,7 +70,7 @@ fn wall(board: &Board, net: &str, x: f64, lock: bool) -> Vec<RouteTrack> {
     let edge = board.rules.copper_to_edge + 0.2;
     let h = board.outline.height();
     let width = board.track_width(net);
-    [CopperLayer::Front, CopperLayer::Back]
+    [LayerId::Top, LayerId::Bottom]
         .into_iter()
         .map(|layer| RouteTrack {
             layer,
@@ -137,7 +137,7 @@ fn a_knot_that_blocks_a_connection_is_ripped_and_the_connection_routed_through_i
     let rect = band(&board, x, 0.15);
     let edge = board.rules.copper_to_edge + 0.2;
     let h = board.outline.height();
-    for layer in [CopperLayer::Front, CopperLayer::Back] {
+    for layer in [LayerId::Top, LayerId::Bottom] {
         for (from, to) in [(edge, rect[1]), (rect[1] + rect[3], h - edge)] {
             assert!(
                 kept.iter().any(|t| t.layer == layer

@@ -9,7 +9,7 @@
 
 use netsmith_fabricate::routes_tidy::{self, Tidied};
 use netsmith_pcb::{
-    Board, BoardNet, CopperLayer, NetRoutes, PadRef, Pt, Rect, RouteTrack, RouteVia, Routes,
+    Board, BoardNet, LayerId, NetRoutes, PadRef, Pt, Rect, RouteTrack, RouteVia, Routes,
 };
 
 /// The LED example placed, a fixture of `netsmith-pcb`: its resistor is the part of each cell.
@@ -30,7 +30,7 @@ const STUBS: usize = 1;
 /// Every `SHORTED`th cell has its first corner shorted, and refused.
 const SHORTED: usize = 3;
 
-fn straight(layer: CopperLayer, points: &[[f64; 2]]) -> Vec<RouteTrack> {
+fn straight(layer: LayerId, points: &[[f64; 2]]) -> Vec<RouteTrack> {
     points
         .windows(2)
         .map(|p| RouteTrack {
@@ -104,7 +104,7 @@ pub fn grid_on(led: Board, columns: usize, rows: usize) -> (Board, Routes) {
         // The top net: two right angles, a pair joined at (x + 4, y + 1) and a stub up from the
         // middle of the second.
         let mut top = straight(
-            CopperLayer::Front,
+            LayerId::Top,
             &[
                 [x + 1.51, y + 1.0],
                 [x + 4.0, y + 1.0],
@@ -114,7 +114,7 @@ pub fn grid_on(led: Board, columns: usize, rows: usize) -> (Board, Routes) {
             ],
         );
         top.extend(straight(
-            CopperLayer::Front,
+            LayerId::Top,
             &[[x + 5.0, y + 1.0], [x + 5.0, y + 0.4]],
         ));
         board.nets.push(BoardNet {
@@ -130,7 +130,7 @@ pub fn grid_on(led: Board, columns: usize, rows: usize) -> (Board, Routes) {
                 pads: Vec::new(),
             });
             let short = straight(
-                CopperLayer::Front,
+                LayerId::Top,
                 &[[x + 6.25, y + 1.25], [x + 6.45, y + 1.05]],
             );
             records.push((format!("k{n}"), short, Vec::new(), true));
@@ -150,9 +150,9 @@ pub fn grid_on(led: Board, columns: usize, rows: usize) -> (Board, Routes) {
             at += 1.4;
         }
         points.extend([[x + 9.71, y + 3.0], end]);
-        let mut zig = straight(CopperLayer::Front, &[[x + 0.49, y + 1.0], start]);
-        zig.extend(straight(CopperLayer::Back, &points));
-        zig.extend(straight(CopperLayer::Front, &[end, [x + 10.51, y + 3.0]]));
+        let mut zig = straight(LayerId::Top, &[[x + 0.49, y + 1.0], start]);
+        zig.extend(straight(LayerId::Bottom, &points));
+        zig.extend(straight(LayerId::Top, &[end, [x + 10.51, y + 3.0]]));
         board.nets.push(BoardNet {
             name: format!("z{n}"),
             pads: vec![pad(&a, "1"), pad(&b, "2")],
@@ -354,11 +354,11 @@ fn narrow() -> (Board, Routes) {
         pads: Vec::new(),
     });
     board.net_widths = vec![("p".to_string(), 0.5)];
-    let mut p = straight(CopperLayer::Front, &[[2.51, 2.0], [7.0, 2.0]]);
-    let mut second = straight(CopperLayer::Front, &[[7.0, 2.0], [11.49, 2.0]]);
+    let mut p = straight(LayerId::Top, &[[2.51, 2.0], [7.0, 2.0]]);
+    let mut second = straight(LayerId::Top, &[[7.0, 2.0], [11.49, 2.0]]);
     second[0].width = 0.12;
     p.extend(second);
-    let q = straight(CopperLayer::Front, &[[8.0, 2.35], [10.0, 2.35]]);
+    let q = straight(LayerId::Top, &[[8.0, 2.35], [10.0, 2.35]]);
     let mut routes = Routes::default();
     let table = routes.boards.entry(board.name.clone()).or_default();
     for (net, tracks, lock) in [("p", p, false), ("q", q, true)] {
@@ -411,11 +411,11 @@ fn widen_makes_each_narrow_track_as_wide_as_its_net_wants_or_its_neighbours_allo
         assert_eq!(tidied.findings_after, tidied.findings_before, "{said}");
     }
     assert_eq!(
-        routes_tidy::wanted_width(&board, "p", CopperLayer::Front),
+        routes_tidy::wanted_width(&board, "p", LayerId::Top),
         0.5
     );
     assert_eq!(
-        routes_tidy::wanted_width(&board, "q", CopperLayer::Front),
+        routes_tidy::wanted_width(&board, "q", LayerId::Top),
         board.rules.track_width
     );
 }
@@ -522,7 +522,7 @@ fn long(n: usize) -> (Board, Routes) {
         .map(|i| {
             let x = 2.51 + i as f64;
             RouteTrack {
-                layer: CopperLayer::Front,
+                layer: LayerId::Top,
                 width: if i % 2 == 0 { 0.15 } else { 0.16 },
                 from: [x, 2.0],
                 mid: None,
@@ -533,7 +533,7 @@ fn long(n: usize) -> (Board, Routes) {
         .collect();
     let middle = 2.51 + (n / 2) as f64;
     tracks.extend(straight(
-        CopperLayer::Front,
+        LayerId::Top,
         &[[middle + 0.2, 2.0], [middle + 0.7, 2.0]],
     ));
     let mut routes = Routes::default();
@@ -593,11 +593,11 @@ fn over_budget(neighbour: bool) -> (Board, Routes) {
     }];
     let mut p = Vec::new();
     for (from, to, width) in [(2.51, 6.5, 0.4), (6.5, 7.5, 0.09), (7.5, 11.49, 0.4)] {
-        let mut t = straight(CopperLayer::Front, &[[from, 2.0], [to, 2.0]]);
+        let mut t = straight(LayerId::Top, &[[from, 2.0], [to, 2.0]]);
         t[0].width = width;
         p.extend(t);
     }
-    let mut q = straight(CopperLayer::Front, &[[6.3, 2.1975], [7.7, 2.1975]]);
+    let mut q = straight(LayerId::Top, &[[6.3, 2.1975], [7.7, 2.1975]]);
     q[0].width = 0.1;
     let mut routes = Routes::default();
     let table = routes.boards.entry(board.name.clone()).or_default();

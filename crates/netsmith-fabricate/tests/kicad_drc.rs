@@ -9,7 +9,7 @@ use std::process::Command;
 
 use netsmith_fab::KicadCliExe;
 use netsmith_pcb::{
-    Board, CopperLayer, Layout, PlaceOptions, Pt, Rect, Track, Via, apply_layout, kicad_pcb,
+    Board, LayerId, Layout, PlaceOptions, Pt, Rect, Track, Via, apply_layout, kicad_pcb,
     kicad_pro,
 };
 use netsmith_router::route;
@@ -693,7 +693,7 @@ fn kicad_reads_a_keepout_as_a_rule_area_and_flags_what_it_forbids() {
         match intruder {
             "track" => b.tracks.push(Track {
                 net: "VIN".into(),
-                layer: CopperLayer::Front,
+                layer: LayerId::Top,
                 from: Pt::new(c.x - 2.0, c.y),
                 to: Pt::new(c.x + 2.0, c.y),
                 width: 0.25,
@@ -1326,7 +1326,7 @@ fn a_board_with_a_drawn_keepout_routes_around_it_and_passes_kicads_check() {
     let mut b = with_drawn();
     let area = b.keepout_areas()[0].rect;
     assert!(route(&mut b).is_empty());
-    for t in b.tracks.iter().filter(|t| t.layer == CopperLayer::Front) {
+    for t in b.tracks.iter().filter(|t| t.layer == LayerId::Top) {
         let seg = Rect::around([t.from, t.to])
             .unwrap()
             .expanded(t.width / 2.0);

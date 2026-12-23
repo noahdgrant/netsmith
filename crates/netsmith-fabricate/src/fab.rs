@@ -2813,11 +2813,11 @@ fn fab_system(
 /// layer, as `<name>-top-REVIEW.png`, `<name>-inner<n>-REVIEW.png` and `<name>-bottom-REVIEW.png`.
 /// The names end `-REVIEW`, as the review package's Gerber zip does, so that nobody orders from
 /// them; the pixels carry no mark.
-pub fn review_pictures(board: &Board, name: &str) -> Vec<(String, netsmith_pcb::CopperLayer)> {
-    use netsmith_pcb::CopperLayer;
-    std::iter::once(CopperLayer::Front)
+pub fn review_pictures(board: &Board, name: &str) -> Vec<(String, netsmith_pcb::LayerId)> {
+    use netsmith_pcb::LayerId;
+    std::iter::once(LayerId::Top)
         .chain(board.signal_layers())
-        .chain(std::iter::once(CopperLayer::Back))
+        .chain(std::iter::once(LayerId::Bottom))
         .map(|layer| {
             let word = netsmith_pcb::routes_layer_word(layer.name()).unwrap_or_default();
             (format!("{name}-{word}-REVIEW.png"), layer)
@@ -2828,7 +2828,7 @@ pub fn review_pictures(board: &Board, name: &str) -> Vec<(String, netsmith_pcb::
 /// What `view pcb --layer <layer> --drc --islands` asks for, with its other flags left as they
 /// are: the request of a picture of a package made for review (issue #1213), so that its bytes
 /// are the bytes `view pcb` writes of the same board.
-pub fn review_picture_request(layer: netsmith_pcb::CopperLayer) -> crate::pcb_picture::Request {
+pub fn review_picture_request(layer: netsmith_pcb::LayerId) -> crate::pcb_picture::Request {
     crate::pcb_picture::Request {
         layers: netsmith_pcb::PictureLayers::One(layer),
         from_below: None,
@@ -2856,7 +2856,7 @@ fn write_review_pictures(
     name: &str,
     board: &Board,
     constraints: Option<&netsmith_geom::Constraints>,
-    pictures: &[(String, netsmith_pcb::CopperLayer)],
+    pictures: &[(String, netsmith_pcb::LayerId)],
 ) -> Result<(Vec<PathBuf>, Vec<String>), String> {
     let prefix = format!("{name}-");
     if let Ok(entries) = fs::read_dir(dir) {

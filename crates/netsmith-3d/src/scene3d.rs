@@ -1107,7 +1107,7 @@ fn solid(board: &Board, frame: &Frame, thickness: f64) -> BoardSolid {
     }
     // A blind or a buried via's hole from the top of its first copper layer to the bottom of
     // its last (issue #1071).
-    let copper_z = |l: netsmith_pcb::CopperLayer| {
+    let copper_z = |l: netsmith_pcb::LayerId| {
         layers
             .iter()
             .find(|s: &&SceneLayer| s.name == l.name())

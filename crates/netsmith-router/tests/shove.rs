@@ -4,7 +4,7 @@
 //! here is timed: the work is counted in the questions asked of the room (`Shoved::checked`).
 
 use netsmith_geom::{DrcExtras, DrcRule, drc_check};
-use netsmith_pcb::{Board, CopperLayer, Pt, Track, Via, kicad_pcb, kicad_pro};
+use netsmith_pcb::{Board, LayerId, Pt, Track, Via, kicad_pcb, kicad_pro};
 use netsmith_router::shove::{Drawn, MOST_CHECKED, Moved, Piece, Shoved, Stuck, What};
 use netsmith_router::walk::Ground;
 
@@ -29,7 +29,7 @@ fn empty_place(board: &Board) -> Pt {
         let mut x = o.min.x;
         while x <= o.max.x {
             let c = Pt::new(x, y);
-            let free = [CopperLayer::Front, CopperLayer::Back]
+            let free = [LayerId::Top, LayerId::Bottom]
                 .iter()
                 .all(|&l| walker.free("TEST", l, 6.0, c, c) == Some(true));
             if free {
@@ -49,7 +49,7 @@ fn at(c: Pt, x: f64, y: f64) -> Pt {
 fn bar(id: usize, net: &str, a: Pt, b: Pt) -> Piece {
     Piece {
         id,
-        what: What::Track(Track::straight(net, CopperLayer::Front, a, b, BAR)),
+        what: What::Track(Track::straight(net, LayerId::Top, a, b, BAR)),
     }
 }
 
@@ -63,7 +63,7 @@ fn track_of(p: &Piece) -> &Track {
 fn drawn<'a>(net: &'a str, corners: &'a [Pt]) -> Drawn<'a> {
     Drawn {
         net,
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         width: WIDTH,
         corners,
         others: &[],
@@ -195,7 +195,7 @@ fn a_track_across_an_unlocked_track_pushes_it_clear_and_the_check_is_quiet() {
     crossed.tracks.push(track_of(&pieces[0]).clone());
     crossed
         .tracks
-        .push(Track::straight("VCC", CopperLayer::Front, corners[0], corners[1], WIDTH));
+        .push(Track::straight("VCC", LayerId::Top, corners[0], corners[1], WIDTH));
     assert_ne!(errors(&crossed), errors(&base));
 }
 
@@ -247,7 +247,7 @@ fn a_track_that_is_pinched_between_the_drawn_track_and_copper_that_stays_is_stuc
     // A wall of another net that stays (it is in the ground): too near for the bar to go between.
     base.tracks.push(Track::straight(
         "VCC",
-        CopperLayer::Front,
+        LayerId::Top,
         at(c, 0.8, -2.5),
         at(c, 0.8, 2.5),
         BAR,
@@ -267,7 +267,7 @@ fn a_track_with_both_ends_held_is_stuck_and_a_track_with_one_end_held_turns_abou
     for y in [-1.5, 1.5] {
         base.tracks.push(Track::straight(
             "GND",
-            CopperLayer::Front,
+            LayerId::Top,
             at(c, 0.0, y),
             at(c, 0.0, y * 1.6),
             BAR,
@@ -282,7 +282,7 @@ fn a_track_with_both_ends_held_is_stuck_and_a_track_with_one_end_held_turns_abou
     let mut one = led();
     one.tracks.push(Track::straight(
         "GND",
-        CopperLayer::Front,
+        LayerId::Top,
         at(c, 0.0, -1.5),
         at(c, 0.0, -2.4),
         BAR,
@@ -390,7 +390,7 @@ fn an_arc_in_the_way_moves_whole_and_the_check_is_quiet() {
     let mid = at(c, -1.0, 0.0);
     let arc = Track {
         mid: Some(mid),
-        ..Track::straight("GND", CopperLayer::Front, a, b, BAR)
+        ..Track::straight("GND", LayerId::Top, a, b, BAR)
     };
     assert!(arc.arc().is_some(), "{arc:?}");
     let pieces = [Piece {
@@ -429,14 +429,14 @@ fn an_arc_with_a_held_end_is_stuck() {
     // Copper of the arc's net that stays, at its end.
     base.tracks.push(Track::straight(
         "GND",
-        CopperLayer::Front,
+        LayerId::Top,
         b,
         at(c, 0.5, 2.5),
         BAR,
     ));
     let arc = Track {
         mid: Some(at(c, -1.0, 0.0)),
-        ..Track::straight("GND", CopperLayer::Front, a, b, BAR)
+        ..Track::straight("GND", LayerId::Top, a, b, BAR)
     };
     let pieces = [Piece {
         id: 4,
@@ -503,14 +503,14 @@ fn more_new_copper_than_the_track_pushes_too_a_via_on_its_own_and_a_track_on_the
     assert_eq!(errors(&after(&base, &pieces, &d, &shoved)), errors(&base));
 
     // A track on the back in the new copper pushes a bar on the back, not one on the front.
-    let back = Track::straight("GND", CopperLayer::Back, at(c, 0.0, -1.5), at(c, 0.0, 1.5), BAR);
+    let back = Track::straight("GND", LayerId::Bottom, at(c, 0.0, -1.5), at(c, 0.0, 1.5), BAR);
     let pieces = [Piece {
         id: 2,
         what: What::Track(back),
     }];
     let others = [What::Track(Track::straight(
         "VCC",
-        CopperLayer::Back,
+        LayerId::Bottom,
         at(c, -2.0, 0.0),
         at(c, 0.3, 0.0),
         WIDTH,

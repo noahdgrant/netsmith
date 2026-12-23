@@ -484,7 +484,7 @@ mod tests {
                 from: netsmith_pcb::Pt::new(0.0, 0.0),
                 to: netsmith_pcb::Pt::new(length, 0.0),
                 track: Some(0),
-                layer: Some(netsmith_pcb::CopperLayer::Front),
+                layer: Some(netsmith_pcb::LayerId::Top),
                 drawn: width,
                 via_before: None,
             }],
@@ -513,11 +513,11 @@ mod tests {
 
     #[test]
     fn a_net_over_its_budget_lists_its_pieces_worst_first_in_text_and_json() {
-        use netsmith_pcb::{CopperLayer, NetPad, Pt, Track, track_drop_of};
+        use netsmith_pcb::{LayerId, NetPad, Pt, Track, track_drop_of};
         // 30 mm at 0.4 mm, 10 mm at 0.09 mm, 30 mm at 0.4 mm, at 0.3 A on a 3 V rail: about
         // 38 mV against 30 mV (issue #1610).
         let tracks = [(0.0, 30.0, 0.4), (30.0, 40.0, 0.09), (40.0, 70.0, 0.4)].map(|(a, b, w)| {
-            Track::straight("P", CopperLayer::Front, Pt::new(a, 0.0), Pt::new(b, 0.0), w)
+            Track::straight("P", LayerId::Top, Pt::new(a, 0.0), Pt::new(b, 0.0), w)
         });
         let refs: Vec<&Track> = tracks.iter().collect();
         let pad = |r: &str, x: f64| NetPad {

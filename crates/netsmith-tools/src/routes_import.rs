@@ -587,10 +587,10 @@ pub fn import_with(
             // A through via joins F.Cu and B.Cu; a blind or a buried via (KiCad's `blind` or
             // `micro`) is kept with the two layers it ends on, the upper first (issue #1015),
             // and the design rules check says whether the board's process makes it.
-            let ends: Vec<netsmith_pcb::CopperLayer> = shape
+            let ends: Vec<netsmith_pcb::LayerId> = shape
                 .layer
                 .split('-')
-                .filter_map(netsmith_pcb::CopperLayer::of_name)
+                .filter_map(netsmith_pcb::LayerId::of_name)
                 .collect();
             let layers = match ends.as_slice() {
                 [a, b] if a.is_outer() && b.is_outer() && a != b => Vec::new(),
@@ -622,7 +622,7 @@ pub fn import_with(
         };
         // A track is on an outer layer or on one of the board's inner signal layers (issue
         // #833); an inner plane holds none.
-        let layer = match netsmith_pcb::CopperLayer::of_name(&shape.layer) {
+        let layer = match netsmith_pcb::LayerId::of_name(&shape.layer) {
             Some(l) if l.is_outer() || signal.contains(&l) => l,
             _ => {
                 let other = shape.layer.as_str();

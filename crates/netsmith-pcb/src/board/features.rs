@@ -2,109 +2,8 @@
 
 use super::*;
 
-/// A copper layer a track can be on: an outer layer, or an inner signal layer (ADR 0111, issue
-/// #833). An inner plane holds no track; the router draws on the inner layers the process
-/// declares signal layers only.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub enum CopperLayer {
-    Front,
-    Back,
-    /// The inner layer `In{n}.Cu`, counted from the top from 1.
-    Inner(u8),
-}
-
-/// KiCad's names of the inner layers, `In1.Cu` to `In30.Cu`: KiCad has at most 30.
-const INNER_NAMES: [&str; 30] = [
-    "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu",
-    "In10.Cu", "In11.Cu", "In12.Cu", "In13.Cu", "In14.Cu", "In15.Cu", "In16.Cu", "In17.Cu",
-    "In18.Cu", "In19.Cu", "In20.Cu", "In21.Cu", "In22.Cu", "In23.Cu", "In24.Cu", "In25.Cu",
-    "In26.Cu", "In27.Cu", "In28.Cu", "In29.Cu", "In30.Cu",
-];
-
-/// The layout file's names of the inner layers, `inner1` to `inner30`.
-const INNER_WORDS: [&str; 30] = [
-    "inner1", "inner2", "inner3", "inner4", "inner5", "inner6", "inner7", "inner8", "inner9",
-    "inner10", "inner11", "inner12", "inner13", "inner14", "inner15", "inner16", "inner17",
-    "inner18", "inner19", "inner20", "inner21", "inner22", "inner23", "inner24", "inner25",
-    "inner26", "inner27", "inner28", "inner29", "inner30",
-];
-
-impl CopperLayer {
-    /// KiCad's name for the layer.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Front => "F.Cu",
-            Self::Back => "B.Cu",
-            Self::Inner(n) => INNER_NAMES[usize::from(n.clamp(1, 30)) - 1],
-        }
-    }
-
-    /// The layer's name in the layout, routes and physical files: `top`, `inner2`, `bottom`.
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Front => "top",
-            Self::Back => "bottom",
-            Self::Inner(n) => INNER_WORDS[usize::from(n.clamp(1, 30)) - 1],
-        }
-    }
-
-    /// The layer a [`CopperLayer::word`] names, if it names one.
-    pub fn of_word(word: &str) -> Option<CopperLayer> {
-        match word {
-            "top" => Some(Self::Front),
-            "bottom" => Some(Self::Back),
-            _ => {
-                let n: u8 = word.strip_prefix("inner")?.parse().ok()?;
-                (1..=30).contains(&n).then_some(Self::Inner(n))
-            }
-        }
-    }
-
-    /// The layer KiCad names `name` (`F.Cu`, `In2.Cu`, `B.Cu`), if it is a copper layer.
-    pub fn of_name(name: &str) -> Option<CopperLayer> {
-        match name {
-            "F.Cu" => Some(Self::Front),
-            "B.Cu" => Some(Self::Back),
-            _ => {
-                let n = inner_number(name);
-                (1..=30).contains(&n).then_some(Self::Inner(n as u8))
-            }
-        }
-    }
-
-    /// Its place from the top on a board of `layers` copper layers: 0 for the top, `layers - 1`
-    /// for the bottom, `n` for `In{n}.Cu`.
-    pub fn position(self, layers: u32) -> usize {
-        match self {
-            Self::Front => 0,
-            Self::Back => layers.max(2) as usize - 1,
-            Self::Inner(n) => usize::from(n),
-        }
-    }
-
-    /// The layer at a place from the top, on a board of `layers` copper layers.
-    pub fn at_position(position: usize, layers: u32) -> CopperLayer {
-        match position {
-            0 => Self::Front,
-            p if p + 1 >= layers as usize => Self::Back,
-            p => Self::Inner(p as u8),
-        }
-    }
-
-    /// Whether it is an outer layer, where parts stand.
-    pub fn is_outer(self) -> bool {
-        !matches!(self, Self::Inner(_))
-    }
-}
-
-/// The number of an inner layer's KiCad name, `In3.Cu` -> 3, and 0 for any other.
-pub(super) fn inner_number(layer: &str) -> u32 {
-    layer
-        .strip_prefix("In")
-        .and_then(|n| n.strip_suffix(".Cu"))
-        .and_then(|n| n.parse().ok())
-        .unwrap_or(0)
-}
+pub use netsmith_geom::LayerId;
+pub(super) use netsmith_geom::inner_layer_number as inner_number;
 
 /// An inner copper layer poured as one sheet on a net.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -117,7 +16,7 @@ pub struct Plane {
 /// An outer copper layer poured on a net (ADR 0020).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct BoardPour {
-    pub layer: CopperLayer,
+    pub layer: LayerId,
     pub net: String,
     /// The most space between the vias that stitch it to the other layers of its net.
     pub stitch_pitch: Option<f64>,
@@ -274,7 +173,7 @@ impl KeepoutArea {
     }
 
     /// Whether it applies to a copper layer, `top`, `inner2` or `bottom`.
-    pub fn on(&self, layer: CopperLayer) -> bool {
+    pub fn on(&self, layer: LayerId) -> bool {
         let name = layer.word();
         self.layers.iter().any(|l| l == name)
     }
@@ -295,7 +194,7 @@ pub struct BoardCutout {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Track {
     pub net: String,
-    pub layer: CopperLayer,
+    pub layer: LayerId,
     pub from: Pt,
     pub to: Pt,
     pub width: f64,
@@ -308,7 +207,7 @@ pub struct Track {
 
 impl Track {
     /// A straight track.
-    pub fn straight(net: &str, layer: CopperLayer, from: Pt, to: Pt, width: f64) -> Track {
+    pub fn straight(net: &str, layer: LayerId, from: Pt, to: Pt, width: f64) -> Track {
         Track {
             net: net.to_string(),
             layer,
@@ -373,7 +272,7 @@ impl Track {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Teardrop {
     pub net: String,
-    pub layer: CopperLayer,
+    pub layer: LayerId,
     pub points: Vec<Pt>,
 }
 
@@ -394,13 +293,13 @@ pub struct Via {
 /// on the layers between, and its hole goes no further (issue #1015).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct ViaSpan {
-    pub from: CopperLayer,
-    pub to: CopperLayer,
+    pub from: LayerId,
+    pub to: LayerId,
 }
 
 impl ViaSpan {
     /// The span from `a` to `b`, the upper first, on a board of `layers` copper layers.
-    pub fn between(a: CopperLayer, b: CopperLayer, layers: u32) -> ViaSpan {
+    pub fn between(a: LayerId, b: LayerId, layers: u32) -> ViaSpan {
         if a.position(layers) <= b.position(layers) {
             ViaSpan { from: a, to: b }
         } else {
@@ -409,7 +308,7 @@ impl ViaSpan {
     }
 
     /// Whether it joins `layer`, or passes through it, on a board of `layers` copper layers.
-    pub fn holds(&self, layer: CopperLayer, layers: u32) -> bool {
+    pub fn holds(&self, layer: LayerId, layers: u32) -> bool {
         let at = layer.position(layers);
         self.from.position(layers) <= at && at <= self.to.position(layers)
     }
@@ -428,7 +327,7 @@ impl ViaSpan {
 impl Via {
     /// Whether its copper is on `layer` of a board of `layers` copper layers: every layer for a
     /// through via, else the layers of its span.
-    pub fn on(&self, layer: CopperLayer, layers: u32) -> bool {
+    pub fn on(&self, layer: LayerId, layers: u32) -> bool {
         self.span.is_none_or(|s| s.holds(layer, layers))
     }
 

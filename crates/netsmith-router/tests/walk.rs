@@ -4,7 +4,7 @@
 //! in the states the search took (`Walked::tried`).
 
 use netsmith_geom::{DrcExtras, DrcRule, drc_check};
-use netsmith_pcb::{Board, CopperLayer, Pt, Track, Via, kicad_pcb, kicad_pro};
+use netsmith_pcb::{Board, LayerId, Pt, Track, Via, kicad_pcb, kicad_pro};
 use netsmith_router::walk::{Blocked, Ground, MOST_TRIED, Walk, Walked, grounds_built};
 
 use crate::common;
@@ -29,7 +29,7 @@ fn empty_place(board: &Board) -> Pt {
         let mut x = o.min.x;
         while x <= o.max.x {
             let c = Pt::new(x, y);
-            let free = [CopperLayer::Front, CopperLayer::Back]
+            let free = [LayerId::Top, LayerId::Bottom]
                 .iter()
                 .all(|&l| walker.free("TEST", l, 6.0, c, c) == Some(true));
             if free {
@@ -51,7 +51,7 @@ fn with_bar(c: Pt, net: &str) -> Board {
     let mut board = led();
     board.tracks.push(Track::straight(
         net,
-        CopperLayer::Front,
+        LayerId::Top,
         at(c, 0.0, -1.5),
         at(c, 0.0, 1.5),
         0.4,
@@ -59,7 +59,7 @@ fn with_bar(c: Pt, net: &str) -> Board {
     board
 }
 
-fn walk(net: &str, layer: CopperLayer, from: Pt, to: Pt, heading: Option<Pt>) -> Walk<'_> {
+fn walk(net: &str, layer: LayerId, from: Pt, to: Pt, heading: Option<Pt>) -> Walk<'_> {
     Walk {
         net,
         layer,
@@ -117,7 +117,7 @@ fn a_free_segment_is_the_path_and_takes_no_search() {
     let c = empty_place(&board);
     let w = walk(
         "TEST",
-        CopperLayer::Front,
+        LayerId::Top,
         at(c, -2.0, 0.3),
         at(c, 2.0, -0.7),
         None,
@@ -133,7 +133,7 @@ fn a_track_goes_round_copper_of_another_net_with_bends_of_45_degrees_at_most() {
     let board = with_bar(c, "GND");
     let w = walk(
         "TEST",
-        CopperLayer::Front,
+        LayerId::Top,
         at(c, -2.0, 0.0),
         at(c, 2.0, 0.0),
         None,
@@ -166,7 +166,7 @@ fn a_wider_track_needs_a_longer_way_round() {
     let board = with_bar(c, "GND");
     let narrow = walk(
         "TEST",
-        CopperLayer::Front,
+        LayerId::Top,
         at(c, -2.0, 0.0),
         at(c, 2.0, 0.0),
         None,
@@ -192,8 +192,8 @@ fn copper_of_the_walked_net_and_of_the_other_layer_is_no_obstacle() {
     let board = with_bar(c, "GND");
     let level = |net, layer| walk(net, layer, at(c, -2.0, 0.0), at(c, 2.0, 0.0), None);
     for w in [
-        level("GND", CopperLayer::Front),
-        level("TEST", CopperLayer::Back),
+        level("GND", LayerId::Top),
+        level("TEST", LayerId::Bottom),
     ] {
         let walked = path(&board, &w).unwrap();
         assert_eq!(walked.points, vec![w.from, w.to]);
@@ -207,7 +207,7 @@ fn an_end_on_copper_is_refused_with_no_search_and_names_the_copper() {
     let board = with_bar(c, "GND");
     let w = walk(
         "TEST",
-        CopperLayer::Front,
+        LayerId::Top,
         at(c, -2.0, 0.0),
         at(c, 0.1, 0.0),
         None,
@@ -218,7 +218,7 @@ fn an_end_on_copper_is_refused_with_no_search_and_names_the_copper() {
     assert!(end.to_string().contains("too near a track of net GND"), "{end}");
     let w = walk(
         "TEST",
-        CopperLayer::Front,
+        LayerId::Top,
         at(c, 0.1, 0.0),
         at(c, 2.0, 0.0),
         None,
@@ -238,7 +238,7 @@ fn an_end_on_a_pad_or_at_the_board_edge_names_it() {
         .expect("the LED board has a pad of a net on the front");
     let c = empty_place(&board);
     let to = Pt::new(pad.at.x, pad.at.y);
-    let w = walk("TEST", CopperLayer::Front, c, to, None);
+    let w = walk("TEST", LayerId::Top, c, to, None);
     let want = format!(
         "pad {} of {} (net {})",
         pad.number,
@@ -249,7 +249,7 @@ fn an_end_on_a_pad_or_at_the_board_edge_names_it() {
     // Just inside the board edge, in the empty part of the outline.
     let o = board.outline;
     let edge = Pt::new(o.max.x - 0.05, o.max.y - 2.0);
-    let w = walk("TEST", CopperLayer::Front, c, edge, None);
+    let w = walk("TEST", LayerId::Top, c, edge, None);
     let blocked = path(&board, &w).unwrap_err();
     assert_eq!(blocked.by(), Some("the board edge"), "{blocked:?}");
     assert!(blocked.to_string().contains("too near the board edge"), "{blocked}");
@@ -264,13 +264,13 @@ fn a_pocket_closed_by_copper_has_no_way_out_and_says_so_after_a_bounded_search()
     for pair in corners.windows(2) {
         board.tracks.push(Track::straight(
             "GND",
-            CopperLayer::Front,
+            LayerId::Top,
             at(c, pair[0].0, pair[0].1),
             at(c, pair[1].0, pair[1].1),
             0.4,
         ));
     }
-    let w = walk("TEST", CopperLayer::Front, c, at(c, 2.9, 0.0), None);
+    let w = walk("TEST", LayerId::Top, c, at(c, 2.9, 0.0), None);
     match path(&board, &w) {
         Err(Blocked::WalledIn { tried, by }) => {
             assert!(tried > 0 && tried < MOST_TRIED, "{tried}");
@@ -296,7 +296,7 @@ fn the_first_segment_turns_from_the_heading_by_45_degrees_at_most() {
     // The segment arriving at `from` runs north (y grows downward): a straight run east
     // would be a right angle, so the track bends first.
     let heading = Some(Pt::new(0.0, -1.0));
-    let w = walk("TEST", CopperLayer::Front, c, at(c, 2.0, 0.5), heading);
+    let w = walk("TEST", LayerId::Top, c, at(c, 2.0, 0.5), heading);
     let walked = path(&board, &w).unwrap();
     assert!(walked.points.len() >= 3);
     assert_sound(&board, &w, &walked);
@@ -324,7 +324,7 @@ fn measured() {
         let to = Pt::new(from.x + 3.0 + (k % 5) as f64, from.y + 2.0 - (k % 3) as f64);
         let w = Walk {
             net: &net,
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             width: WIDTH,
             from,
             to,
@@ -408,7 +408,7 @@ fn the_design_rules_check_finds_nothing_in_a_walked_track() {
     let before = errors(&board);
     let w = walk(
         "VCC",
-        CopperLayer::Front,
+        LayerId::Top,
         at(c, -2.0, 0.0),
         at(c, 2.0, 0.0),
         None,
@@ -417,7 +417,7 @@ fn the_design_rules_check_finds_nothing_in_a_walked_track() {
     for pair in walked.points.windows(2) {
         board.tracks.push(Track::straight(
             "VCC",
-            CopperLayer::Front,
+            LayerId::Top,
             pair[0],
             pair[1],
             WIDTH,
@@ -428,7 +428,7 @@ fn the_design_rules_check_finds_nothing_in_a_walked_track() {
     let mut through = with_bar(c, "GND");
     through
         .tracks
-        .push(Track::straight("VCC", CopperLayer::Front, w.from, w.to, WIDTH));
+        .push(Track::straight("VCC", LayerId::Top, w.from, w.to, WIDTH));
     assert_ne!(errors(&through), before);
 }
 
@@ -440,14 +440,14 @@ fn the_routers_copper_is_no_obstacle_and_is_named_when_the_track_crosses_it() {
     let c = empty_place(&led());
     let bar = Track::straight(
         "GND",
-        CopperLayer::Front,
+        LayerId::Top,
         at(c, 0.0, -1.5),
         at(c, 0.0, 1.5),
         0.4,
     );
     let w = walk(
         "TEST",
-        CopperLayer::Front,
+        LayerId::Top,
         at(c, -2.0, 0.0),
         at(c, 2.0, 0.0),
         None,
@@ -478,15 +478,15 @@ fn only_the_routers_copper_the_track_is_in_the_way_of_is_crossed() {
     let c = empty_place(&led());
     let board = led();
     let ground = Ground::of(&board).unwrap();
-    let on = |net: &str, layer: CopperLayer, x: f64| {
+    let on = |net: &str, layer: LayerId, x: f64| {
         Track::straight(net, layer, at(c, x, -1.5), at(c, x, 1.5), 0.4)
     };
     let tracks = [
-        on("GND", CopperLayer::Front, 0.0),  // 0: across the track
-        on("GND", CopperLayer::Back, 0.0),   // 1: the other layer
-        on("TEST", CopperLayer::Front, 0.0), // 2: the track's own net
-        on("GND", CopperLayer::Front, 1.5),  // 3: a bar the track stops short of
-        on("GND", CopperLayer::Front, 1.0),  // 4: too near the track's end
+        on("GND", LayerId::Top, 0.0),  // 0: across the track
+        on("GND", LayerId::Bottom, 0.0),   // 1: the other layer
+        on("TEST", LayerId::Top, 0.0), // 2: the track's own net
+        on("GND", LayerId::Top, 1.5),  // 3: a bar the track stops short of
+        on("GND", LayerId::Top, 1.0),  // 4: too near the track's end
     ];
     let via = |net: &str, x: f64| Via {
         net: net.into(),
@@ -497,17 +497,17 @@ fn only_the_routers_copper_the_track_is_in_the_way_of_is_crossed() {
     };
     let vias = [via("GND", -0.5), via("TEST", -0.6), via("GND", 2.0)];
     let corners = [at(c, -2.0, 0.0), at(c, 0.85, 0.0)];
-    let got = ground.crossed("TEST", CopperLayer::Front, WIDTH, &corners, &tracks, &vias);
+    let got = ground.crossed("TEST", LayerId::Top, WIDTH, &corners, &tracks, &vias);
     assert_eq!(got.tracks, vec![0, 4], "{got:?}");
     // Through vias are copper on both layers.
     assert_eq!(got.vias, vec![0], "{got:?}");
-    let back = ground.crossed("TEST", CopperLayer::Back, WIDTH, &corners, &tracks, &vias);
+    let back = ground.crossed("TEST", LayerId::Bottom, WIDTH, &corners, &tracks, &vias);
     assert_eq!(back.tracks, vec![1], "{back:?}");
     assert_eq!(back.vias, vec![0], "{back:?}");
     // A track of one corner is a disc, and no corner is no copper.
-    let dot = ground.crossed("TEST", CopperLayer::Front, WIDTH, &[at(c, 0.0, 0.0)], &tracks, &vias);
+    let dot = ground.crossed("TEST", LayerId::Top, WIDTH, &[at(c, 0.0, 0.0)], &tracks, &vias);
     assert_eq!(dot.tracks, vec![0]);
-    let nothing = ground.crossed("TEST", CopperLayer::Front, WIDTH, &[], &tracks, &vias);
+    let nothing = ground.crossed("TEST", LayerId::Top, WIDTH, &[], &tracks, &vias);
     assert_eq!(nothing, Default::default());
 }
 
@@ -522,10 +522,10 @@ fn each_ground_built_is_counted_on_its_thread() {
     // Asking a ground builds none.
     let _ = ground
         .walker()
-        .free("TEST", CopperLayer::Front, WIDTH, c, at(c, 1.0, 0.0));
+        .free("TEST", LayerId::Top, WIDTH, c, at(c, 1.0, 0.0));
     let _ = ground.walker().path(&walk(
         "TEST",
-        CopperLayer::Front,
+        LayerId::Top,
         c,
         at(c, 1.0, 1.0),
         None,

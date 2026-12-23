@@ -13,6 +13,8 @@
 //! - [`COUPLED`] and [`PAIR_SUFFIXES`]: the nets that make a diff pair, and [`leg_length`]: a
 //!   leg of a net measured to its pads' centres, which `board nets` and the router's meanders
 //!   share (issue #1670).
+//! - [`LayerId`]: a copper layer, counted from the top, which the board model and its copper
+//!   name layers by; KiCad's names and the files' words are made from it at the edges.
 //! - [`ipc2221`]: the current a track or a via carries, which the design stage sizes nets with
 //!   and the design rules check holds a branch's copper to (ADR 0036, issue #1113).
 //!
@@ -36,6 +38,7 @@ mod gbr;
 mod geom;
 mod gerber;
 pub mod ipc2221;
+mod layer;
 mod leg;
 mod pads;
 mod pairs;
@@ -99,6 +102,7 @@ pub use geom::{
 pub use gerber::{
     GerberError, file_suffix as gerber_file_suffix, plot_layers as gerber_plot_layers,
 };
+pub use layer::{LayerId, inner_number as inner_layer_number};
 pub use leg::{LegPad, leg_length};
 pub use pads::{Outline as PadOutline, Prim as PadPrim, outline as pad_outline};
 pub use pairs::{COUPLED, PAIR_SUFFIXES};

@@ -53,7 +53,7 @@ use std::fmt::Write as _;
 
 use netsmith_kicad::fmt_num;
 
-use crate::board::{Board, CopperLayer, Placed};
+use crate::board::{Board, LayerId, Placed};
 use crate::copper::{Area, copper as copper_of};
 use crate::footprint::{Graphic, Layer, Shape};
 use crate::geometry::{Pt, Rect};
@@ -66,7 +66,7 @@ use crate::svg::arc_path;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Layers {
     All,
-    One(CopperLayer),
+    One(LayerId),
 }
 
 /// What a picture shows and how.
@@ -558,8 +558,8 @@ pub fn picture(
 
     // The parts of the face seen: on one outer layer, those on its face; otherwise every part.
     let face = |p: &Placed| match options.layers {
-        Layers::One(CopperLayer::Front) => !p.mirrored(),
-        Layers::One(CopperLayer::Back) => p.mirrored(),
+        Layers::One(LayerId::Top) => !p.mirrored(),
+        Layers::One(LayerId::Bottom) => p.mirrored(),
         _ => true,
     };
     if options.courtyards {

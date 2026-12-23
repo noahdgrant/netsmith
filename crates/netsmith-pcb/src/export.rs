@@ -1769,7 +1769,7 @@ mod tests {
     use std::collections::HashSet;
 
     use crate::board::tests::led_design;
-    use crate::board::{CopperLayer, Track};
+    use crate::board::{LayerId, Track};
     use crate::geometry::Pt;
 
     use super::*;
@@ -2155,7 +2155,7 @@ mod tests {
         let mid = Pt::new(11.0, 10.4);
         board.tracks.push(Track::straight(
             "GND",
-            CopperLayer::Front,
+            LayerId::Top,
             Pt::new(10.0, 10.0),
             Pt::new(10.5, 10.0),
             0.2,
@@ -2164,7 +2164,7 @@ mod tests {
             mid: Some(mid),
             ..Track::straight(
                 "GND",
-                CopperLayer::Front,
+                LayerId::Top,
                 Pt::new(10.5, 10.0),
                 Pt::new(11.3, 10.8),
                 0.2,

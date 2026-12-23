@@ -2,7 +2,7 @@
 //! the tracks, measured by hand.
 
 use netsmith_pcb::{
-    COPPER_RESISTIVITY, CopperLayer, NetPad, PadRef, PinDraw, Pt, Track, in_outer_copper,
+    COPPER_RESISTIVITY, LayerId, NetPad, PadRef, PinDraw, Pt, Track, in_outer_copper,
     track_drop_of,
 };
 
@@ -31,7 +31,7 @@ fn drawing(refdes: &str, number: &str, at: Pt, current: f64) -> NetPad {
     }
 }
 
-fn track(layer: CopperLayer, from: Pt, to: Pt, width: f64) -> Track {
+fn track(layer: LayerId, from: Pt, to: Pt, width: f64) -> Track {
     Track::straight("P", layer, from, to, width)
 }
 
@@ -43,13 +43,13 @@ fn ohms(length: f64, width: f64) -> f64 {
 fn a_track_between_two_pads_drops_its_resistance_times_the_current() {
     // 50 mm at 0.98 mm then 10 mm at 0.5 mm, with a bend between.
     let a = track(
-        CopperLayer::Front,
+        LayerId::Top,
         Pt::new(0.0, 0.0),
         Pt::new(50.0, 0.0),
         0.98,
     );
     let b = track(
-        CopperLayer::Front,
+        LayerId::Top,
         Pt::new(50.0, 0.0),
         Pt::new(50.0, 10.0),
         0.5,
@@ -74,13 +74,13 @@ fn a_branch_that_leaves_a_track_part_way_joins_it_there() {
     // A trunk from J1 to J2 and a branch to J3 from its middle: the worst pair is J1 to J2
     // only when the trunk is longer than the branch's way round.
     let trunk = track(
-        CopperLayer::Front,
+        LayerId::Top,
         Pt::new(0.0, 0.0),
         Pt::new(40.0, 0.0),
         1.0,
     );
     let branch = track(
-        CopperLayer::Front,
+        LayerId::Top,
         Pt::new(20.0, 0.0),
         Pt::new(20.0, 30.0),
         0.25,
@@ -101,13 +101,13 @@ fn a_branch_that_leaves_a_track_part_way_joins_it_there() {
 #[test]
 fn a_via_joins_the_layers_and_pads_no_track_joins_are_no_pair() {
     let front = track(
-        CopperLayer::Front,
+        LayerId::Top,
         Pt::new(0.0, 0.0),
         Pt::new(10.0, 0.0),
         0.3,
     );
     let back = track(
-        CopperLayer::Back,
+        LayerId::Bottom,
         Pt::new(10.0, 0.0),
         Pt::new(10.0, 10.0),
         0.3,
@@ -141,15 +141,15 @@ fn a_via_joins_the_layers_and_pads_no_track_joins_are_no_pair() {
 #[test]
 fn of_two_ways_between_two_pads_the_one_of_least_resistance_counts() {
     let short = track(
-        CopperLayer::Front,
+        LayerId::Top,
         Pt::new(0.0, 0.0),
         Pt::new(10.0, 0.0),
         0.2,
     );
     let round = [
-        track(CopperLayer::Back, Pt::new(0.0, 0.0), Pt::new(0.0, 5.0), 2.0),
-        track(CopperLayer::Back, Pt::new(0.0, 5.0), Pt::new(10.0, 5.0), 2.0),
-        track(CopperLayer::Back, Pt::new(10.0, 5.0), Pt::new(10.0, 0.0), 2.0),
+        track(LayerId::Bottom, Pt::new(0.0, 0.0), Pt::new(0.0, 5.0), 2.0),
+        track(LayerId::Bottom, Pt::new(0.0, 5.0), Pt::new(10.0, 5.0), 2.0),
+        track(LayerId::Bottom, Pt::new(10.0, 5.0), Pt::new(10.0, 0.0), 2.0),
     ];
     let pads = [
         pad("J1", "1", Pt::new(0.0, 0.0)),
@@ -166,9 +166,9 @@ fn a_track_on_an_inner_layer_drops_by_its_own_thinner_copper() {
     // 20 mm at 1 mm on the front, then 20 mm at 1 mm on In2.Cu in 0.0152 mm copper (issue
     // #833): the inner run is the outer track of the same resistance, 0.0152 / 0.035 as wide.
     const INNER: f64 = 0.0152;
-    let a = track(CopperLayer::Front, Pt::new(0.0, 0.0), Pt::new(20.0, 0.0), 1.0);
+    let a = track(LayerId::Top, Pt::new(0.0, 0.0), Pt::new(20.0, 0.0), 1.0);
     let b = track(
-        CopperLayer::Inner(2),
+        LayerId::Inner(2),
         Pt::new(20.0, 0.0),
         Pt::new(40.0, 0.0),
         1.0,
@@ -190,13 +190,13 @@ fn a_track_on_an_inner_layer_drops_by_its_own_thinner_copper() {
 fn trunk_and_divider() -> (Track, Track) {
     (
         track(
-            CopperLayer::Front,
+            LayerId::Top,
             Pt::new(0.0, 0.0),
             Pt::new(40.0, 0.0),
             1.0,
         ),
         track(
-            CopperLayer::Front,
+            LayerId::Top,
             Pt::new(20.0, 0.0),
             Pt::new(20.0, 30.0),
             0.2,
@@ -284,19 +284,19 @@ fn the_path_lists_a_narrow_piece_first_with_its_share_and_the_width_it_needs() {
     // 0.4 mm on the front, at 0.3 A (issue #1610).
     let tracks = [
         track(
-            CopperLayer::Front,
+            LayerId::Top,
             Pt::new(0.0, 0.0),
             Pt::new(30.0, 0.0),
             0.4,
         ),
         track(
-            CopperLayer::Back,
+            LayerId::Bottom,
             Pt::new(30.0, 0.0),
             Pt::new(40.0, 0.0),
             0.09,
         ),
         track(
-            CopperLayer::Front,
+            LayerId::Top,
             Pt::new(40.0, 0.0),
             Pt::new(70.0, 0.0),
             0.4,
@@ -320,7 +320,7 @@ fn the_path_lists_a_narrow_piece_first_with_its_share_and_the_width_it_needs() {
     let order: Vec<Option<usize>> = pieces.iter().map(|p| p.track).collect();
     assert_eq!(order, [Some(0), None, Some(1), None, Some(2)]);
     assert_eq!(pieces[1].via, Some(Pt::new(30.0, 0.0)));
-    assert_eq!(pieces[2].layer, Some(CopperLayer::Back));
+    assert_eq!(pieces[2].layer, Some(LayerId::Bottom));
     let worst = netsmith_pcb::DropPiece::worst_first(pieces);
     assert_eq!(worst[0].track, Some(1));
     assert_eq!(worst[0].width, 0.09);

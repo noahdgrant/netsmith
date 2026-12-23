@@ -70,7 +70,7 @@ pub(crate) fn board(poured: bool) -> Board {
     board.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(19.0, 11.0));
     if poured {
         board.pours.push(netsmith_pcb::BoardPour {
-            layer: netsmith_pcb::CopperLayer::Front,
+            layer: netsmith_pcb::LayerId::Top,
             net: "GND".into(),
             stitch_pitch: Some(4.0),
             thermal_gap: None,
@@ -273,7 +273,7 @@ fn island() -> Board {
     for k in 0..4 {
         b.tracks.push(netsmith_pcb::Track::straight(
             "RING",
-            netsmith_pcb::CopperLayer::Front,
+            netsmith_pcb::LayerId::Top,
             corners[k],
             corners[(k + 1) % 4],
             0.25,

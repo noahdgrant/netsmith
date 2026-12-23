@@ -408,8 +408,8 @@ fn a_blind_via_is_a_barrel_and_rings_on_its_own_layers_and_no_hole_through_the_b
     let mut board = crate::scene3d::board_with(common::hdi_six_layer_process(&[]));
     let at = board.outline.min + netsmith_pcb::Pt::new(14.0, 12.0);
     let blind = netsmith_pcb::ViaSpan {
-        from: netsmith_pcb::CopperLayer::Front,
-        to: netsmith_pcb::CopperLayer::Inner(1),
+        from: netsmith_pcb::LayerId::Top,
+        to: netsmith_pcb::LayerId::Inner(1),
     };
     let via = |span, at| netsmith_pcb::Via {
         net: "SIG".into(),

@@ -14,7 +14,7 @@
 use netsmith_fab::{Canvas, RasterPoint, raster_disc};
 use netsmith_geom::{ArtworkText, HAlign, VAlign};
 
-use netsmith_pcb::{Board, CopperError, CopperLayer, Pt, Rect, copper_of};
+use netsmith_pcb::{Board, CopperError, LayerId, Pt, Rect, copper_of};
 use netsmith_router::{Crowding, Snapshot, SnapshotStage};
 
 /// The pixels along the long side of a picture.
@@ -216,10 +216,7 @@ impl Painter {
     /// The PNG of a stage: its copper, the pads, and the lines it left drawn bright on top.
     pub fn stage(&self, stage: &Snapshot) -> Vec<u8> {
         let mut c = self.board();
-        for (layer, colour) in [
-            (CopperLayer::Back, BACK_COPPER),
-            (CopperLayer::Front, FRONT_COPPER),
-        ] {
+        for (layer, colour) in [(LayerId::Bottom, BACK_COPPER), (LayerId::Top, FRONT_COPPER)] {
             // One fill for each width, so that a layer's copper blends once where it overlaps.
             let mut by_width: Vec<(f64, Vec<Vec<RasterPoint>>)> = Vec::new();
             for t in stage.tracks.iter().filter(|t| t.layer == layer) {

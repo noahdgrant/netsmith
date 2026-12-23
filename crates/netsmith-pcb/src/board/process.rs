@@ -13,7 +13,7 @@ impl Board {
     /// [`Board::track_width_on`]. For a net with no impedance target it is the widest its rails
     /// ask for, and never less than the rules' track width.
     pub fn track_width(&self, net: &str) -> f64 {
-        self.track_width_on(net, CopperLayer::Front)
+        self.track_width_on(net, LayerId::Top)
     }
 
     /// The widest a net's rails ask for, and never less than the rules' track width.
@@ -39,7 +39,7 @@ impl Board {
     /// least as wide as that current needs in the inner copper (IPC-2221's inner constant,
     /// `NetCurrent::inner_least_width`), rounded up to the 0.01 mm a width is written in (issue
     /// #833).
-    pub fn track_width_on(&self, net: &str, layer: CopperLayer) -> f64 {
+    pub fn track_width_on(&self, net: &str, layer: LayerId) -> f64 {
         if let Some(w) = self.target_width(net, layer) {
             return w.max(self.least_width_on(net, layer));
         }
@@ -100,7 +100,7 @@ impl Board {
     /// one's current ([`Board::line_branch`]), and otherwise its net's
     /// ([`Board::track_width_on`]). A branch is drawn at its own width on an outer layer, and
     /// on an inner signal layer at least as wide as its current needs in the inner copper.
-    pub fn line_width_on(&self, line: &Ratline, layer: CopperLayer) -> f64 {
+    pub fn line_width_on(&self, line: &Ratline, layer: LayerId) -> f64 {
         let Some(b) = self.line_branch(line) else {
             return self.track_width_on(&line.net, layer);
         };
@@ -114,7 +114,7 @@ impl Board {
     /// The narrowest a line's track may be on `layer` away from its pads: its branch's least
     /// width when it carries one's current, and otherwise its net's
     /// ([`Board::least_width_on`]).
-    pub fn line_least_width_on(&self, line: &Ratline, layer: CopperLayer) -> f64 {
+    pub fn line_least_width_on(&self, line: &Ratline, layer: LayerId) -> f64 {
         let Some(b) = self.line_branch(line) else {
             return self.least_width_on(&line.net, layer);
         };
@@ -140,7 +140,7 @@ impl Board {
 
     /// The width that gives a net its impedance target on `layer` (issue #1025), to the nearest
     /// 0.01 mm; `None` when the net has no target, or no width gives it there.
-    pub fn target_width(&self, net: &str, layer: CopperLayer) -> Option<f64> {
+    pub fn target_width(&self, net: &str, layer: LayerId) -> Option<f64> {
         let name = layer.name();
         self.impedance_widths
             .iter()
@@ -202,7 +202,7 @@ impl Board {
     /// The narrowest a track of `net` on `layer` may be away from its pads: on an inner layer,
     /// the least width its current needs in the inner copper (issue #833), and never less than
     /// the process's least track.
-    pub fn least_width_on(&self, net: &str, layer: CopperLayer) -> f64 {
+    pub fn least_width_on(&self, net: &str, layer: LayerId) -> f64 {
         match (layer.is_outer(), self.inner_least_width(net)) {
             (false, Some(least)) => least.max(self.rules.min_track_width),
             _ => self.least_width(net),
@@ -505,11 +505,11 @@ impl Board {
 
     /// The inner layers that are signal layers (ADR 0111), from the top: each inner layer that
     /// is not a plane. The router draws tracks on them as on the outer layers (issue #833).
-    pub fn signal_layers(&self) -> Vec<CopperLayer> {
+    pub fn signal_layers(&self) -> Vec<LayerId> {
         self.inner_layers()
             .iter()
             .filter(|l| !self.planes.iter().any(|pl| pl.layer == **l))
-            .filter_map(|l| CopperLayer::of_name(l))
+            .filter_map(|l| LayerId::of_name(l))
             .collect()
     }
 
@@ -557,8 +557,8 @@ impl Board {
             for part in &self.parts {
                 for pad in &part.footprint.pads {
                     let (front, back) = part.pad_layers(pad);
-                    let met = (front && via.on(CopperLayer::Front, n))
-                        || (back && via.on(CopperLayer::Back, n))
+                    let met = (front && via.on(LayerId::Top, n))
+                        || (back && via.on(LayerId::Bottom, n))
                         || (pad.drill.is_some() && (front || back));
                     if !met
                         || !part
@@ -596,8 +596,8 @@ impl Board {
                 for pad in &part.footprint.pads {
                     let (front, back) = part.pad_layers(pad);
                     let surface = pad.drill.is_none() && (front || back);
-                    let met = (front && via.on(CopperLayer::Front, n))
-                        || (back && via.on(CopperLayer::Back, n));
+                    let met =
+                        (front && via.on(LayerId::Top, n)) || (back && via.on(LayerId::Bottom, n));
                     // The box first: a via far from the pad is not measured.
                     if !surface
                         || !met
@@ -738,7 +738,7 @@ impl Board {
         extras.extend(crate::impedance::target_notes(
             &self.process.stackup,
             &self.impedance_targets,
-            &|net, layer| match CopperLayer::of_name(layer) {
+            &|net, layer| match LayerId::of_name(layer) {
                 Some(l) => self.track_width_on(net, l),
                 None => self.track_width(net),
             },
@@ -843,7 +843,7 @@ impl Board {
                 let fence = match p.fence {
                     None => String::new(),
                     Some(f) => {
-                        let layers: Vec<CopperLayer> = self
+                        let layers: Vec<LayerId> = self
                             .tracks
                             .iter()
                             .filter(|t| p.nets.contains(&t.net))
@@ -879,7 +879,7 @@ impl Board {
 
     /// The ground a fence of a `TrackPath`'s tracks on `layer` is joined to (issue #1275): the
     /// net of the pour on that layer, else the first rail net, by name, that has an inner plane.
-    pub fn fence_ground(&self, layer: CopperLayer) -> Option<String> {
+    pub fn fence_ground(&self, layer: LayerId) -> Option<String> {
         if let Some(p) = self.pours.iter().find(|p| p.layer == layer) {
             return Some(p.net.clone());
         }

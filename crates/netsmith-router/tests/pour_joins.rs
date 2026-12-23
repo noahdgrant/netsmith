@@ -3,7 +3,7 @@
 //! starts from the connections `routes show` lists (`Ratsnest::of`).
 
 use netsmith_core::{Design, Net, Part, PinRef};
-use netsmith_pcb::{Board, BoardPour, CopperLayer, Pt, Ratsnest, Rect, kicad_pcb};
+use netsmith_pcb::{Board, BoardPour, LayerId, Pt, Ratsnest, Rect, kicad_pcb};
 use netsmith_router::{RouteOptions, route_with};
 
 use crate::common;
@@ -81,7 +81,7 @@ fn board() -> Board {
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
     board.outline = Rect::new(Pt::new(2.0, 3.0), Pt::new(22.0, 18.0));
-    for layer in [CopperLayer::Front, CopperLayer::Back] {
+    for layer in [LayerId::Top, LayerId::Bottom] {
         board.pours.push(BoardPour {
             layer,
             net: "GND".into(),
@@ -96,7 +96,7 @@ fn board() -> Board {
     board
 }
 
-fn pours(board: &Board) -> Vec<(CopperLayer, String)> {
+fn pours(board: &Board) -> Vec<(LayerId, String)> {
     board
         .pours
         .iter()
@@ -110,8 +110,8 @@ fn the_router_starts_from_what_routes_show_lists_and_routes_no_track_the_fills_j
     assert_eq!(
         pours(&board),
         [
-            (CopperLayer::Front, "GND".to_string()),
-            (CopperLayer::Back, "GND".to_string())
+            (LayerId::Top, "GND".to_string()),
+            (LayerId::Bottom, "GND".to_string())
         ]
     );
     // Without the fills, ground needs four lines between its five pads.

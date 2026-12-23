@@ -646,7 +646,7 @@ fn net_of(art: &Artwork, tag: Option<&str>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{BoardPour, CopperLayer, Placed, Side, Track, Via};
+    use crate::board::{BoardPour, LayerId, Placed, Side, Track, Via};
 
     fn four() -> Board {
         crate::board::tests::four_layer_board()
@@ -850,7 +850,7 @@ mod tests {
     fn a_track_is_a_line_on_its_layer_and_an_outer_pour_keeps_clear_of_it() {
         let mut board = four();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -863,7 +863,7 @@ mod tests {
         let (from, to) = (Pt::new(at.x - 1.0, at.y), Pt::new(at.x + 1.0, at.y));
         board.tracks.push(Track {
             net: "3V3".into(),
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             from,
             to,
             width: 0.25,
@@ -888,7 +888,7 @@ mod tests {
     fn a_pour_is_cut_round_other_nets_pads_and_joined_to_its_own_by_spokes() {
         let mut board = four();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -938,7 +938,7 @@ mod tests {
         let area = |gap: Option<f64>, spoke: Option<f64>| {
             let mut board = four();
             board.pours.push(BoardPour {
-                layer: CopperLayer::Front,
+                layer: LayerId::Top,
                 net: "GND".into(),
                 stitch_pitch: None,
                 thermal_gap: gap,
@@ -969,7 +969,7 @@ mod tests {
     fn poured_with(pour: impl Fn(&mut BoardPour)) -> (f64, Vec<&'static str>) {
         let mut board = four();
         let mut p = BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -1061,7 +1061,7 @@ mod tests {
     fn the_pours_alone_are_the_pours_of_the_whole_copper_layer_by_layer() {
         let mut board = four();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -1087,7 +1087,7 @@ mod tests {
     fn the_artwork_is_the_one_fab_reads_from_the_board_file() {
         let mut board = four();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Back,
+            layer: LayerId::Bottom,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,

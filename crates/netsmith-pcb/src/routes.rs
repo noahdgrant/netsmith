@@ -95,7 +95,7 @@ use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 
-use crate::board::{Board, BoardZone, CopperLayer, Track, Via, ZoneIslands, ZonePads};
+use crate::board::{Board, BoardZone, LayerId, Track, Via, ZoneIslands, ZonePads};
 use crate::geometry::Pt;
 
 /// The version of the file format this reads and writes.
@@ -112,7 +112,7 @@ pub fn routes_path(source: &std::path::Path) -> std::path::PathBuf {
 pub struct RouteTrack {
     /// `top`, `bottom`, or an inner signal layer, `inner2` (issue #833).
     #[serde(with = "layer_word")]
-    pub layer: CopperLayer,
+    pub layer: LayerId,
     pub width: f64,
     pub from: [f64; 2],
     /// For an arc, a point on it halfway from `from` to `to`.
@@ -519,18 +519,18 @@ pub fn pad_hash(board: &Board, net: &str) -> Option<String> {
 }
 
 /// A track's layer in the file: its word, `top`, `bottom` or `inner2`
-/// ([`CopperLayer::word`]).
+/// ([`LayerId::word`]).
 mod layer_word {
-    use super::CopperLayer;
+    use super::LayerId;
     use serde::{Deserialize, Deserializer, Serializer};
 
-    pub(super) fn serialize<S: Serializer>(layer: &CopperLayer, s: S) -> Result<S::Ok, S::Error> {
+    pub(super) fn serialize<S: Serializer>(layer: &LayerId, s: S) -> Result<S::Ok, S::Error> {
         s.serialize_str(layer.word())
     }
 
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<CopperLayer, D::Error> {
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<LayerId, D::Error> {
         let word = String::deserialize(d)?;
-        CopperLayer::of_word(&word).ok_or_else(|| {
+        LayerId::of_word(&word).ok_or_else(|| {
             serde::de::Error::custom(format!(
                 "a track's layer is `top`, `bottom` or an inner layer (`inner2`), not `{word}`"
             ))
@@ -604,7 +604,7 @@ impl RouteVia {
         let [a, b] = self.layers.as_slice() else {
             return None;
         };
-        let (a, b) = (CopperLayer::of_word(a)?, CopperLayer::of_word(b)?);
+        let (a, b) = (LayerId::of_word(a)?, LayerId::of_word(b)?);
         Some(crate::ViaSpan::between(a, b, board.copper_count()))
     }
 
@@ -627,7 +627,7 @@ impl RouteVia {
         if !self.layers.is_empty() {
             let n = board.copper_count();
             let layer = |w: &str| {
-                CopperLayer::of_word(w).filter(|l| {
+                LayerId::of_word(w).filter(|l| {
                     l.position(n) < n as usize && (l.is_outer() || l.position(n) + 1 < n as usize)
                 })
             };
@@ -993,7 +993,7 @@ mod tests {
                 lock: true,
                 tracks: vec![
                     RouteTrack {
-                        layer: CopperLayer::Front,
+                        layer: LayerId::Top,
                         width: 0.2,
                         from: [1.0, 2.5],
                         mid: None,
@@ -1001,7 +1001,7 @@ mod tests {
                         lock: false,
                     },
                     RouteTrack {
-                        layer: CopperLayer::Back,
+                        layer: LayerId::Bottom,
                         width: 0.15,
                         from: [3.125, 2.5],
                         mid: Some([3.5, 2.6]),
@@ -1246,7 +1246,7 @@ mod tests {
             pads: pad_hash(&board, &net).unwrap(),
             lock: true,
             tracks: vec![RouteTrack {
-                layer: CopperLayer::Front,
+                layer: LayerId::Top,
                 width: 0.25,
                 from: [1.0, 1.0],
                 mid: None,
@@ -1340,7 +1340,7 @@ mod tests {
         let board = crate::board::tests::six_layer_board();
         assert_eq!(
             board.signal_layers(),
-            [CopperLayer::Inner(2), CopperLayer::Inner(3)]
+            [LayerId::Inner(2), LayerId::Inner(3)]
         );
         let net = "net-led.anode".to_string();
         let track = |layer| RouteTrack {
@@ -1368,19 +1368,19 @@ mod tests {
                 );
             routes
         };
-        let routes = routes_with(CopperLayer::Inner(3));
+        let routes = routes_with(LayerId::Inner(3));
         let text = routes.to_text();
         assert!(text.contains("{ layer = \"inner3\", width = 0.2"), "{text}");
         assert_eq!(Routes::parse(&text, "f").unwrap(), routes);
         let mut on = board.clone();
         apply_routes(&mut on, &routes, "f").unwrap();
-        assert_eq!(on.tracks[0].layer, CopperLayer::Inner(3));
+        assert_eq!(on.tracks[0].layer, LayerId::Inner(3));
         assert_eq!(
             record_of(&on, &net, false).unwrap().tracks,
-            [track(CopperLayer::Inner(3))]
+            [track(LayerId::Inner(3))]
         );
         // A plane holds no track, and a layer word that names no layer is not read.
-        let e = apply_routes(&mut board.clone(), &routes_with(CopperLayer::Inner(1)), "f")
+        let e = apply_routes(&mut board.clone(), &routes_with(LayerId::Inner(1)), "f")
             .unwrap_err()
             .to_string();
         assert!(

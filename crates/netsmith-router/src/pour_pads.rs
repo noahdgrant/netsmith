@@ -113,7 +113,7 @@ pub(crate) fn drop_vias(board: &mut Board, drops: &[PadVia], on_spare: &[OnSpare
 #[cfg(test)]
 mod tests {
     use super::*;
-    use netsmith_pcb::{BoardNet, BoardPour, CopperLayer, Rect, ZonePads};
+    use netsmith_pcb::{BoardNet, BoardPour, LayerId, Rect, ZonePads};
 
     /// What a via of the stitching keeps from a pad, as `crate::stitch` keeps it.
     fn from_pads(board: &Board) -> f64 {
@@ -137,7 +137,7 @@ mod tests {
         board.tracks.clear();
         board.vias.clear();
         board.pours = vec![BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: Some(4.0),
             thermal_gap: None,
@@ -207,7 +207,7 @@ mod tests {
         for k in 0..ring.len() {
             board.tracks.push(Track::straight(
                 "RING",
-                CopperLayer::Front,
+                LayerId::Top,
                 ring[k],
                 ring[(k + 1) % ring.len()],
                 width,
@@ -220,7 +220,7 @@ mod tests {
             drill: board.rules.via_drill,
             span: None,
         };
-        let track = Track::straight("GND", CopperLayer::Front, want, g, 0.2);
+        let track = Track::straight("GND", LayerId::Top, want, g, 0.2);
         board.tracks.push(track.clone());
         board.vias.push(via.clone());
         let pad = PadRef {

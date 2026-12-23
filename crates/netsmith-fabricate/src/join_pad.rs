@@ -36,7 +36,7 @@
 //! fills the whole board, so a join costs what the pad's neighbourhood and net hold, not the
 //! board ([`Joined::counts`]).
 
-use netsmith_pcb::{Board, CopperLayer, FillPad, FillReport, PadRef, Pt, Routes};
+use netsmith_pcb::{Board, FillPad, FillReport, LayerId, PadRef, Pt, Routes};
 
 use netsmith_pcb::{BoardZone, Rect, ZoneIslands};
 
@@ -211,12 +211,12 @@ pub fn join_pad(board: &Board, routes: &Routes, name: &str) -> Result<Joined, Re
     let centre = part.pad_centre(pad);
     let bounds = part.pad_bounds(pad);
     let (front, back) = part.pad_layers(pad);
-    let mut layers: Vec<CopperLayer> = Vec::new();
+    let mut layers: Vec<LayerId> = Vec::new();
     if front {
-        layers.push(CopperLayer::Front);
+        layers.push(LayerId::Top);
     }
     if back {
-        layers.push(CopperLayer::Back);
+        layers.push(LayerId::Bottom);
     }
     if front && back {
         layers.extend(board.signal_layers().into_iter().filter(|l| !l.is_outer()));
@@ -237,7 +237,7 @@ pub fn join_pad(board: &Board, routes: &Routes, name: &str) -> Result<Joined, Re
         .collect();
     let steps = (MOST_REACH / STEP).round() as usize;
     // (length, layer, direction, unit, via's fill layer).
-    let mut tracks: Vec<(f64, CopperLayer, f64, Pt, Option<String>)> = Vec::new();
+    let mut tracks: Vec<(f64, LayerId, f64, Pt, Option<String>)> = Vec::new();
     for &layer in &layers {
         let width = board.track_width_on(&net, layer);
         for &(a, u) in &ways {
@@ -251,7 +251,7 @@ pub fn join_pad(board: &Board, routes: &Routes, name: &str) -> Result<Joined, Re
     }
     tracks.sort_by(|a, b| a.0.total_cmp(&b.0));
     let via = via_offer(board, None)?;
-    let mut vias: Vec<(f64, CopperLayer, f64, Pt, Option<String>)> = Vec::new();
+    let mut vias: Vec<(f64, LayerId, f64, Pt, Option<String>)> = Vec::new();
     let others: Vec<&str> = {
         let mut o: Vec<&str> = fills
             .iter()

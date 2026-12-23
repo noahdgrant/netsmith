@@ -18,7 +18,7 @@
 //! keeps are reported too: the smallest margins, the room to spare against each neighbour.
 
 use netsmith_geom::{DrcFinding, DrcRule, DrcSeverity};
-use netsmith_pcb::{Board, CopperLayer, Pt, Rect, Routes, Via};
+use netsmith_pcb::{Board, LayerId, Pt, Rect, Routes, Via};
 
 use crate::routes::{Refusal, near, via_offer, with_routes};
 
@@ -183,7 +183,7 @@ pub fn check_via(
     net: Option<&str>,
     diameter: Option<f64>,
     drill: Option<f64>,
-    layers: Option<&[CopperLayer; 2]>,
+    layers: Option<&[LayerId; 2]>,
 ) -> Result<ViaCheck, Refusal> {
     if let Some(n) = net
         && !board.nets.iter().any(|b| b.name == n)

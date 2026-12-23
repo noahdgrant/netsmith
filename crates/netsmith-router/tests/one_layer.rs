@@ -4,7 +4,7 @@
 //! first; `route any_layer` lets an RF net change layers as any net does.
 
 use netsmith_core::{ImpedanceTarget, NetRoute};
-use netsmith_pcb::{Board, CopperLayer};
+use netsmith_pcb::{Board, LayerId};
 use netsmith_router::{RouteOptions, route_with};
 
 use crate::common;
@@ -29,8 +29,8 @@ fn gapped() -> Board {
 }
 
 /// The layers of the tracks of `S`, and its vias.
-fn copper_of_s(board: &Board) -> (Vec<CopperLayer>, usize) {
-    let mut layers: Vec<CopperLayer> = board
+fn copper_of_s(board: &Board) -> (Vec<LayerId>, usize) {
+    let mut layers: Vec<LayerId> = board
         .tracks
         .iter()
         .filter(|t| t.net == "S")
@@ -49,7 +49,7 @@ fn an_rf_net_is_routed_on_one_layer_with_no_via() {
     assert_eq!(board.one_layer_nets(), ["S"]);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-    assert_eq!(copper_of_s(&board), (vec![CopperLayer::Front], 0));
+    assert_eq!(copper_of_s(&board), (vec![LayerId::Top], 0));
     // It goes round the wall, through the gap under it.
     assert!(
         board
@@ -79,7 +79,7 @@ fn a_net_with_no_way_on_one_layer_is_left_and_given_no_via() {
             .tracks
             .iter()
             .filter(|t| t.net == "S")
-            .all(|t| t.layer == CopperLayer::Front),
+            .all(|t| t.layer == LayerId::Top),
         "{:?}",
         board.tracks
     );
@@ -99,7 +99,7 @@ fn route_any_layer_lets_an_rf_net_change_layers() {
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     let (layers, vias) = copper_of_s(&board);
-    assert!(layers.contains(&CopperLayer::Inner(2)), "{layers:?}");
+    assert!(layers.contains(&LayerId::Inner(2)), "{layers:?}");
     assert!(vias >= 2, "{vias} vias");
 }
 

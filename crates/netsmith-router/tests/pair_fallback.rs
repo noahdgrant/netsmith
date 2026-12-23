@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use netsmith_core::NetPair;
 use netsmith_fab::{NetTable, PairRow};
 use netsmith_geom::Artwork;
-use netsmith_pcb::{Board, CopperLayer, Pt, Track, kicad_pcb};
+use netsmith_pcb::{Board, LayerId, Pt, Track, kicad_pcb};
 use netsmith_router::meander::SKEW_TARGET;
 use netsmith_router::{RouteOptions, route_with};
 
@@ -45,10 +45,10 @@ fn measure(board: &Board) -> PairRow {
 /// routes file's).
 fn routed_line(board: &mut Board, y: f64) {
     for layer in [
-        CopperLayer::Front,
-        CopperLayer::Inner(1),
-        CopperLayer::Inner(2),
-        CopperLayer::Back,
+        LayerId::Top,
+        LayerId::Inner(1),
+        LayerId::Inner(2),
+        LayerId::Bottom,
     ] {
         board.tracks.push(Track {
             net: "N".into(),
@@ -142,10 +142,10 @@ fn walled_in(board: &mut Board) {
         Pt::new(x0, y1),
     ];
     for layer in [
-        CopperLayer::Front,
-        CopperLayer::Inner(1),
-        CopperLayer::Inner(2),
-        CopperLayer::Back,
+        LayerId::Top,
+        LayerId::Inner(1),
+        LayerId::Inner(2),
+        LayerId::Bottom,
     ] {
         for k in 0..4 {
             board.tracks.push(Track {

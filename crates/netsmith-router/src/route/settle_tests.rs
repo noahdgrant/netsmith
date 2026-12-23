@@ -29,7 +29,7 @@ fn settle_beside_a_foreign_pad(gap: f64, width: f64) -> (Option<Track>, f64) {
     let y = bounds.min.y - gap - width / 2.0;
     let track = Track {
         net: "3V3".into(),
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         from: Pt::new(bounds.min.x, y),
         to: Pt::new(bounds.max.x, y),
         width,
@@ -50,7 +50,7 @@ fn settle_beside_a_foreign_pad(gap: f64, width: f64) -> (Option<Track>, f64) {
 fn a_track(net: &str, from: Pt, to: Pt) -> Track {
     Track {
         net: net.into(),
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         from,
         to,
         width: 0.2,
@@ -163,7 +163,7 @@ fn joins(mine: &[(Pt, Pt)], theirs: &[(Pt, Pt)]) -> bool {
             .iter()
             .map(|&(from, to)| Track {
                 net: net.clone(),
-                layer: CopperLayer::Front,
+                layer: LayerId::Top,
                 from,
                 to,
                 width: 0.1,
@@ -571,7 +571,7 @@ fn a_via_in_a_pad_leads_to_the_inner_signal_layers_the_line_may_use() {
     .unwrap();
     // The 3V3 plane's layer, In2.Cu, becomes a signal layer.
     board.planes.retain(|p| p.net != "3V3");
-    assert_eq!(board.signal_layers(), vec![CopperLayer::Inner(2)]);
+    assert_eq!(board.signal_layers(), vec![LayerId::Inner(2)]);
     board.rules.via_in_pad = true;
     let spots_of = |board: &Board| {
         let router = Router::new(board, &RouteOptions::default());

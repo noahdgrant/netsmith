@@ -169,9 +169,9 @@ fn the_process_note_counts_the_tracks_of_each_signal_layer() {
     let mut board = six_layer_board();
     let at = |x: f64| Pt::new(x, 0.0);
     for (layer, width, n) in [
-        (CopperLayer::Inner(2), 0.09, 3),
-        (CopperLayer::Front, 0.09, 2),
-        (CopperLayer::Inner(3), 0.2, 0),
+        (LayerId::Inner(2), 0.09, 3),
+        (LayerId::Top, 0.09, 2),
+        (LayerId::Inner(3), 0.2, 0),
     ] {
         for i in 0..n {
             let x = f64::from(i);
@@ -185,10 +185,10 @@ fn the_process_note_counts_the_tracks_of_each_signal_layer() {
         note.contains("In2.Cu is a signal layer, with 3 tracks, In3.Cu is a signal layer, with no tracks, In4.Cu is a plane on 3V3"),
         "{note}"
     );
-    board.tracks.retain(|t| t.layer != CopperLayer::Inner(2));
+    board.tracks.retain(|t| t.layer != LayerId::Inner(2));
     board.tracks.push(Track::straight(
         "GND",
-        CopperLayer::Inner(2),
+        LayerId::Inner(2),
         at(0.0),
         at(1.0),
         0.09,
@@ -210,9 +210,9 @@ fn the_impedance_notes_quote_each_track_width_in_use_on_a_layer() {
     board.rules.track_width = 0.14;
     let at = |x: f64| Pt::new(x, 0.0);
     for (layer, width, n) in [
-        (CopperLayer::Inner(2), 0.09, 2),
-        (CopperLayer::Inner(2), 0.2, 1),
-        (CopperLayer::Front, 0.09, 1),
+        (LayerId::Inner(2), 0.09, 2),
+        (LayerId::Inner(2), 0.2, 1),
+        (LayerId::Top, 0.09, 1),
     ] {
         for i in 0..n {
             let x = f64::from(i);
@@ -1444,7 +1444,7 @@ fn a_net_with_an_impedance_target_is_drawn_at_the_width_that_gives_it() {
     let mut board = four_layer_board();
     let net = "net-led.anode";
     board.set_impedance_targets(vec![impedance_target(&[net], 50.0, None)]);
-    let front = board.target_width(net, CopperLayer::Front).unwrap();
+    let front = board.target_width(net, LayerId::Top).unwrap();
     // To the 0.01 mm a width is written in, and 50 ohm within JLCPCB's tolerance.
     assert!(((front * 100.0).round() / 100.0 - front).abs() < 1e-12);
     let z = crate::impedance_at(&board.process.stackup, "F.Cu", front, None).unwrap();
@@ -1453,9 +1453,9 @@ fn a_net_with_an_impedance_target_is_drawn_at_the_width_that_gives_it() {
         "{front} mm is {z} ohm"
     );
     assert_eq!(board.track_width(net), front);
-    assert_eq!(board.track_width_on(net, CopperLayer::Back), front);
+    assert_eq!(board.track_width_on(net, LayerId::Bottom), front);
     // The planes of the board are no layer a track is on.
-    assert_eq!(board.target_width(net, CopperLayer::Inner(1)), None);
+    assert_eq!(board.target_width(net, LayerId::Inner(1)), None);
     assert_eq!(board.impedance_findings(), Vec::<String>::new());
     // Its net class has that width, and the design rules check holds its tracks to it.
     let classes = board.net_classes();
@@ -1496,13 +1496,7 @@ fn a_pair_with_an_impedance_target_keeps_its_spacing_and_is_a_class_with_its_gap
     assert_eq!(board.impedance_findings(), Vec::<String>::new());
     // Two tracks at the pair's width and spacing run coupled; one far off does not.
     let track = |net: &str, y: f64| {
-        Track::straight(
-            net,
-            CopperLayer::Front,
-            Pt::new(2.0, y),
-            Pt::new(12.0, y),
-            width,
-        )
+        Track::straight(net, LayerId::Top, Pt::new(2.0, y), Pt::new(12.0, y), width)
     };
     board.tracks = vec![track(p, 5.0), track(n, 5.0 + width + 0.15)];
     let c = &board.pair_couplings()[0];
@@ -1576,7 +1570,7 @@ fn a_target_the_board_cannot_give_is_a_finding() {
 /// The four-layer board with its tracks taken away and one straight 10 mm track of `net` on
 /// `layer`, 0.35 mm wide, on a `TrackPath` at 2.4 GHz with a loss budget of `budget` dB, and the
 /// build-up's loss tangent `tan_d` (issue #1405).
-fn lossy(layer: CopperLayer, tan_d: Option<f64>, budget: Option<f64>) -> Board {
+fn lossy(layer: LayerId, tan_d: Option<f64>, budget: Option<f64>) -> Board {
     let mut board = four_layer_board();
     board.tracks.clear();
     let net = board.nets[0].name.clone();
@@ -1604,7 +1598,7 @@ fn lossy(layer: CopperLayer, tan_d: Option<f64>, budget: Option<f64>) -> Board {
 
 #[test]
 fn a_track_paths_loss_is_its_tracks_length_times_their_loss_per_mm_against_its_budget() {
-    let board = lossy(CopperLayer::Front, Some(0.02), Some(0.5));
+    let board = lossy(LayerId::Top, Some(0.02), Some(0.5));
     let per_mm = crate::loss_per_mm(&board.process.stackup, "F.Cu", 0.35, 2.4e9)
         .unwrap()
         .total();
@@ -1620,21 +1614,21 @@ fn a_track_paths_loss_is_its_tracks_length_times_their_loss_per_mm_against_its_b
         )),
         "{line}"
     );
-    let board = lossy(CopperLayer::Front, Some(0.02), Some(0.05));
+    let board = lossy(LayerId::Top, Some(0.02), Some(0.05));
     let line = &board.track_path_lines()[0];
     assert!(line.contains("OVER its loss budget of 0.05 dB"), "{line}");
 }
 
 #[test]
 fn a_track_path_with_no_loss_tangent_or_no_frequency_says_why_its_loss_is_not_judged() {
-    let board = lossy(CopperLayer::Front, None, Some(0.5));
+    let board = lossy(LayerId::Top, None, Some(0.5));
     let line = &board.track_path_lines()[0];
     assert!(
         line.contains("its loss budget of 0.5 dB is not judged: no loss at 2.4 GHz: build-up")
             && line.contains("records no loss tangent"),
         "{line}"
     );
-    let mut board = lossy(CopperLayer::Front, Some(0.02), Some(0.5));
+    let mut board = lossy(LayerId::Top, Some(0.02), Some(0.5));
     board.track_paths[0].frequency = None;
     assert_eq!(board.track_path_loss(&board.track_paths[0]), None);
     let line = &board.track_path_lines()[0];

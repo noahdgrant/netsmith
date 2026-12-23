@@ -103,7 +103,7 @@ fn far(t: &Track, near: Pt) -> Pt {
 }
 
 /// The tracks of `tracks` on `layer` with an end at `at`, but those in `but`.
-fn touching(tracks: &[Track], layer: CopperLayer, at: Pt, but: &[usize]) -> Vec<usize> {
+fn touching(tracks: &[Track], layer: LayerId, at: Pt, but: &[usize]) -> Vec<usize> {
     (0..tracks.len())
         .filter(|k| {
             !but.contains(k)

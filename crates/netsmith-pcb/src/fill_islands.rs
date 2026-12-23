@@ -16,7 +16,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::CopperLayer;
+use crate::LayerId;
 use crate::board::Board;
 use crate::copper::{CopperError, artwork};
 use crate::fill_report::{FillPolygon, FillSource, fill_source, pad_name};
@@ -148,7 +148,7 @@ impl IslandsReport {
         let pt = |p: netsmith_geom::Pt| Pt::new(p.x, p.y);
         let mut fills = Vec::new();
         for (layer, zones) in regions {
-            let word = match CopperLayer::of_name(&layer) {
+            let word = match LayerId::of_name(&layer) {
                 Some(c) => c.word().to_string(),
                 None => layer.clone(),
             };
@@ -408,13 +408,13 @@ fn bound(art: &netsmith_geom::Artwork, b: &netsmith_geom::RegionBound) -> Region
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{BoardPour, CopperLayer, Track};
+    use crate::board::{BoardPour, LayerId, Track};
 
     /// The LED board with a GND pour on the top, which joins both GND pads (D1.1 and J1.2).
     fn poured_top() -> Board {
         let mut board = crate::board::tests::led_board();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -475,7 +475,7 @@ mod tests {
         for k in 0..4 {
             board.tracks.push(Track::straight(
                 "VCC",
-                CopperLayer::Front,
+                LayerId::Top,
                 corners[k],
                 corners[(k + 1) % 4],
                 0.2,

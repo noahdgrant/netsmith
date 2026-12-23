@@ -16,7 +16,7 @@ fn led_board() -> Board {
 fn piece(from: (f64, f64), to: (f64, f64)) -> Track {
     Track {
         net: "VCC".into(),
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         from: Pt::new(from.0, from.1),
         to: Pt::new(to.0, to.1),
         width: 0.2,
@@ -132,7 +132,7 @@ fn a_stub_in_a_pad_is_folded_into_its_run_with_the_bend_moved_to_meet_it() {
         .tracks
         .first()
         .map(|t| t.layer)
-        .unwrap_or(CopperLayer::Front);
+        .unwrap_or(LayerId::Top);
     let at = |dx: f64, dy: f64| Pt::new(p.x + dx, p.y + dy);
     // The stub to a cell 0.03 and 0.04 mm off the centre, a run along x, a bend, a run along y.
     let mut routed = Routed {
@@ -180,7 +180,7 @@ fn the_steps_of_the_grid_inside_a_via_are_folded_into_one_piece_from_its_centre(
     let v = at(3.0, 1.0);
     let piece = |from: Pt, to: Pt| Track {
         net: line.net.clone(),
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         from,
         to,
         width: 0.2,

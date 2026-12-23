@@ -82,7 +82,7 @@ fn a_stated_target_is_in_the_design_and_in_the_fab_notes_with_the_routers_width(
                 && line.contains("mm wide tracks give 50 ohm")
                 && line.contains(&format!(
                     "the {} mm tracks the router draws give ",
-                    board.track_width_on("3V3", netsmith_pcb::CopperLayer::of_name(layer).unwrap())
+                    board.track_width_on("3V3", netsmith_pcb::LayerId::of_name(layer).unwrap())
                 )),
             "{line}"
         );

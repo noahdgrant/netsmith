@@ -184,7 +184,7 @@ pub(crate) fn initial_obstacles(board: &Board, stack: &Stack) -> Obstacles {
     // track's cells also bound vias here, vias keep out of them too), and vias of the
     // areas that forbid them: the design's and those of the parts' footprints (issue #1291).
     for k in board.copper_keepouts() {
-        let mut layers = Layers::outer(k.on(CopperLayer::Front), k.on(CopperLayer::Back));
+        let mut layers = Layers::outer(k.on(LayerId::Top), k.on(LayerId::Bottom));
         for (n, &inner) in stack.copper.iter().enumerate().skip(2) {
             if k.on(inner) {
                 layers = layers.with(n);

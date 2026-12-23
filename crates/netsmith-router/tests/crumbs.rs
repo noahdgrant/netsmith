@@ -81,9 +81,9 @@ pub fn count(board: &Board, places: &mut Vec<String>) -> Crumbs {
         if t.mid.is_none() {
             for (net, centre, bounds, (front, back), name) in &pads {
                 let on = match t.layer {
-                    netsmith_pcb::CopperLayer::Front => *front,
-                    netsmith_pcb::CopperLayer::Back => *back,
-                    netsmith_pcb::CopperLayer::Inner(_) => *front && *back,
+                    netsmith_pcb::LayerId::Top => *front,
+                    netsmith_pcb::LayerId::Bottom => *back,
+                    netsmith_pcb::LayerId::Inner(_) => *front && *back,
                 };
                 if !on || *net != t.net {
                     continue;

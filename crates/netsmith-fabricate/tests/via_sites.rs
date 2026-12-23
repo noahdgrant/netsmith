@@ -4,7 +4,7 @@
 
 use netsmith_fabricate::routes::{self, Edit};
 use netsmith_fabricate::via_sites;
-use netsmith_pcb::{Board, BoardNet, CopperLayer, PadRef, Pt, Rect, Routes};
+use netsmith_pcb::{Board, BoardNet, LayerId, PadRef, Pt, Rect, Routes};
 
 /// The LED board, grown, with a 7 by 7 BGA of 0.8 mm pitch (`U1`) whose every ball is on a net
 /// of its own, `N_<ball>`.
@@ -101,7 +101,7 @@ fn a_site_a_track_of_another_net_crosses_is_held_by_that_net() {
         &mut routes,
         &Edit::AddTrack {
             net: "N_A1".to_string(),
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             width: Some(0.1),
             from: [a1.x, y],
             mid: None,

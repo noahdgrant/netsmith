@@ -53,7 +53,7 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use crate::{Board, CopperLayer, PadRef, Pt, Track};
+use crate::{Board, LayerId, PadRef, Pt, Track};
 
 /// The resistivity of annealed copper at 20 °C, in ohm millimetres (1.72e-8 ohm metres: the
 /// International Annealed Copper Standard, 100 % IACS).
@@ -87,7 +87,7 @@ pub struct DropRun {
     /// [`Board::track_drops`], into [`Board::tracks`]), and its drawn width in mm, which differs
     /// from `width` on an inner layer.
     pub track: Option<usize>,
-    pub layer: Option<CopperLayer>,
+    pub layer: Option<LayerId>,
     pub drawn: f64,
     /// The via the path changes layer in before this run, if it does: its place.
     pub via_before: Option<Pt>,
@@ -261,7 +261,7 @@ pub struct DropPiece {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub track: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "layer_name")]
-    pub layer: Option<CopperLayer>,
+    pub layer: Option<LayerId>,
     /// Where it starts and ends, from the source towards the load, in the board's frame.
     pub from: Pt,
     pub to: Pt,
@@ -281,7 +281,7 @@ pub struct DropPiece {
     pub unreachable: bool,
 }
 
-fn layer_name<S: serde::Serializer>(l: &Option<CopperLayer>, s: S) -> Result<S::Ok, S::Error> {
+fn layer_name<S: serde::Serializer>(l: &Option<LayerId>, s: S) -> Result<S::Ok, S::Error> {
     match l {
         Some(l) => s.serialize_str(l.name()),
         None => s.serialize_none(),
@@ -720,7 +720,7 @@ impl Board {
 
 #[cfg(test)]
 mod tests {
-    use crate::{CopperLayer, Track};
+    use crate::{LayerId, Track};
 
     #[test]
     fn a_net_with_a_zone_says_its_drop_is_not_measured() {
@@ -736,7 +736,7 @@ mod tests {
         let (a, b) = (board.outline.min, board.outline.max);
         board
             .tracks
-            .push(Track::straight(net, CopperLayer::Front, a, b, 0.5));
+            .push(Track::straight(net, LayerId::Top, a, b, 0.5));
         assert_eq!(board.track_drops_unmeasured(), Vec::new());
         let r = board.outline.expanded(-0.3);
         board.zones.push(crate::board::BoardZone {

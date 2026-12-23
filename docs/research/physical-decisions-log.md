@@ -161,3 +161,15 @@ Taken while writing `docs/research/staged-board-design.md` (2026-12-23), the pla
 **One self-contained `Placed` JSON, versioned, for `dev route` and the test fixtures.** `<board>.placed.json` goes to format 2, and the four `*.board.json` fixtures become files of the same format, written by the same `pcb_fixtures` test. The placed-board cache holds poses only, because the build gives the design.
 
 **The migration's witness is a script that compares two binaries.** No committed file holds a placed or routed output, so `scripts/fab-witness OLD NEW` fabs every example that `check-no-kicad.sh` fabs and compares every file byte for byte. It is not a committed check yet (open question 3).
+
+## Layer id (steps a1, a2)
+
+Taken while doing steps a1 and a2 of `docs/research/staged-board-design.md` (2026-12-23). Both are refactors: `scripts/fab-witness` finds every fab output of every example the same before and after.
+
+**The variants are declared in today's order: `Top`, `Bottom`, `Inner(n)`.** The design lists them as `{Top, Inner(u8), Bottom}`. Keeping the old order keeps the derived `Hash` and the discriminants, so nothing that hashes a layer can move output. No `Ord` is derived, so the order is not observable otherwise.
+
+**The JSON keeps `Front` and `Back` by `serde(rename)`, with no alias for `Top` and `Bottom`.** Format 1 holds only the old spellings, and an alias would be a second spelling that nothing writes. Format 2 (step d) chooses the spelling.
+
+**`CopperLayer` is gone, with no deprecated alias.** Every use was renamed in the same change. The rename is checked by the compiler, since the old variant names no longer exist. `netsmith-pcb` re-exports `LayerId`, so other crates keep importing it from pcb until they are touched.
+
+**`position` and `at_position` keep their names.** The design's `index(count)` is today's `position`. Renaming it would add churn to a mechanical step and help no reader.

@@ -5,7 +5,7 @@
 //! another of its net within [`NEAR_VIA`] of a via of the net but not in it). The router must
 //! make none of them on the examples and on a generated board.
 
-use netsmith_pcb::{Board, CopperLayer, Pt, Rect, Track};
+use netsmith_pcb::{Board, LayerId, Pt, Rect, Track};
 use netsmith_router::route;
 
 use crate::common;
@@ -29,13 +29,13 @@ enum Anchor {
 }
 
 impl Anchor {
-    fn holds(&self, p: Pt, layer: CopperLayer) -> bool {
+    fn holds(&self, p: Pt, layer: LayerId) -> bool {
         match self {
             Anchor::Pad(r, front, back) => {
                 let on = match layer {
-                    CopperLayer::Front => *front,
-                    CopperLayer::Back => *back,
-                    CopperLayer::Inner(_) => *front && *back,
+                    LayerId::Top => *front,
+                    LayerId::Bottom => *back,
+                    LayerId::Inner(_) => *front && *back,
                 };
                 on && p.x >= r.min.x - EPS
                     && p.x <= r.max.x + EPS
@@ -111,10 +111,10 @@ pub fn count(board: &Board) -> Defects {
     for net in nets {
         let anchors = anchors(board, net);
         let tracks: Vec<&Track> = board.tracks.iter().filter(|t| t.net == net).collect();
-        let anchor_of = |p: Pt, layer: CopperLayer| anchors.iter().position(|a| a.holds(p, layer));
+        let anchor_of = |p: Pt, layer: LayerId| anchors.iter().position(|a| a.holds(p, layer));
         // The nodes: the anchors, then the free ends of each layer.
-        let mut free: Vec<(CopperLayer, Pt)> = Vec::new();
-        let node = |p: Pt, layer: CopperLayer, free: &mut Vec<(CopperLayer, Pt)>| -> usize {
+        let mut free: Vec<(LayerId, Pt)> = Vec::new();
+        let node = |p: Pt, layer: LayerId, free: &mut Vec<(LayerId, Pt)>| -> usize {
             if let Some(a) = anchor_of(p, layer) {
                 return a;
             }

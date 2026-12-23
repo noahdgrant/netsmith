@@ -29,7 +29,7 @@
 //! or is locked, when the sensed pad has a hole or a custom shape, when a half would be narrower
 //! than the process's least track, or when another sense pin senses the same pad.
 
-use netsmith_pcb::{Board, BoardNet, CopperLayer, Footprint, PadRef, PadShape, Pt};
+use netsmith_pcb::{Board, BoardNet, Footprint, LayerId, PadRef, PadShape, Pt};
 
 /// The router's own margin round a track's end, in mm: its margin and half a cell of the grid,
 /// with room over.
@@ -82,7 +82,7 @@ pub(crate) fn split(board: &mut Board) -> Split {
             .collect();
         let sense_refdes = sensing.refdes.clone();
         let wide = board
-            .track_width_on(&net, CopperLayer::Front)
+            .track_width_on(&net, LayerId::Top)
             .max(board.rules.track_width);
         let clearance = board.clearance(&net);
         let least = board.rules.min_track_width;

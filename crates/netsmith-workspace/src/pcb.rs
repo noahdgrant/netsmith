@@ -90,7 +90,7 @@ use netsmith_editor::{
     },
 };
 use netsmith_pcb::{
-    Board, BoardLayout, CopperLayer, KeepoutPlace, Layout, LayoutFace, PartPlace, Rect, Routes,
+    Board, BoardLayout, KeepoutPlace, LayerId, Layout, LayoutFace, PartPlace, Rect, Routes,
     RoutesNote, Side, copper_layers, render_svg_view,
 };
 use netsmith_router::{RouteOptions, route_with};
@@ -1400,9 +1400,9 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
         layout_file,
         layout_stamp: entry.layout_stamp.clone(),
         layers: entry.layers(),
-        track_layers: std::iter::once(CopperLayer::Front)
+        track_layers: std::iter::once(LayerId::Top)
             .chain(board.signal_layers())
-            .chain([CopperLayer::Back])
+            .chain([LayerId::Bottom])
             .map(|l| l.word().to_string())
             .collect(),
         routed: entry.routed,
@@ -1775,15 +1775,12 @@ fn process_via(
 }
 
 /// The two layers a via of the view names (`["top", "inner1"]`), `None` for none.
-fn via_layers(
-    board: &Board,
-    words: Option<&[String]>,
-) -> Result<Option<[CopperLayer; 2]>, ApiError> {
+fn via_layers(board: &Board, words: Option<&[String]>) -> Result<Option<[LayerId; 2]>, ApiError> {
     let Some(words) = words else {
         return Ok(None);
     };
     match words {
-        [a, b] => match (CopperLayer::of_word(a), CopperLayer::of_word(b)) {
+        [a, b] => match (LayerId::of_word(a), LayerId::of_word(b)) {
             (Some(a), Some(b)) if a != b => Ok(Some([a, b])),
             _ => Err(ApiError::bad_request(format!(
                 "a via of {} ends on two layers, `top`, `bottom` or `inner1`, ..., not `{a}` and `{b}`",
@@ -1805,7 +1802,7 @@ fn crossed_by(
     router: &RouterCopper,
     walk: &PcbWalk,
     corners: &[netsmith_pcb::Pt],
-    layer: CopperLayer,
+    layer: LayerId,
     width: f64,
 ) -> Result<netsmith_router::walk::Crossed, ApiError> {
     let point = |p: &PcbPoint| netsmith_pcb::Pt::new(p.x, p.y);
@@ -1989,7 +1986,7 @@ pub fn shove_answer(
         }
         let drawn = netsmith_router::shove::Drawn {
             net: &ask.net,
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             width: 0.0,
             corners: &[],
             others: &copper,
@@ -2585,8 +2582,8 @@ pub fn digest(entry: &Entry, data: &BoardData) -> PcbDigest {
 
 /// The copper layer a track tool names by its word: `top`, `bottom` or one of the board's inner
 /// signal layers (`inner2`, issue 833).
-fn track_layer(board: &Board, word: &str) -> Result<CopperLayer, ApiError> {
-    CopperLayer::of_word(word)
+fn track_layer(board: &Board, word: &str) -> Result<LayerId, ApiError> {
+    LayerId::of_word(word)
         .filter(|l| l.is_outer() || board.signal_layers().contains(l))
         .ok_or_else(|| {
             ApiError::bad_request(format!(

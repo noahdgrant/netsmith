@@ -359,7 +359,7 @@ fn pad_ends(
             continue;
         }
         let corner = before.outline.min;
-        let mut ends: Vec<(String, [f64; 2], f64, Option<netsmith_pcb::CopperLayer>)> = Vec::new();
+        let mut ends: Vec<(String, [f64; 2], f64, Option<netsmith_pcb::LayerId>)> = Vec::new();
         for (k, t) in record.tracks.iter().enumerate() {
             for end in [t.from, t.to] {
                 ends.push((

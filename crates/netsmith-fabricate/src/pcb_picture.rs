@@ -365,7 +365,7 @@ pub fn draw(
         layers: request.layers,
         from_below: request
             .from_below
-            .unwrap_or(request.layers == PictureLayers::One(netsmith_pcb::CopperLayer::Back)),
+            .unwrap_or(request.layers == PictureLayers::One(netsmith_pcb::LayerId::Bottom)),
         region: Some(region),
         scale: request.scale,
         courtyards: request.courtyards,

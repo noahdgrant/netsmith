@@ -61,9 +61,9 @@ impl Unplaced {
             .iter()
             .map(|p| BoardPour {
                 layer: if p.layer == "top" {
-                    CopperLayer::Front
+                    LayerId::Top
                 } else {
-                    CopperLayer::Back
+                    LayerId::Bottom
                 },
                 net: p.net.clone(),
                 stitch_pitch: p.stitch_pitch,

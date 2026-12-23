@@ -25,7 +25,7 @@ use netsmith_core::{Design, Net, Part, PinRef};
 use netsmith_fab::KicadCliExe;
 use netsmith_kicad::{Mapping, Sexp};
 use netsmith_pcb::{
-    Board, BoardPour, CopperLayer, FootprintLibrary, Pt, Rect, Side, kicad_pcb, kicad_pcb_filled,
+    Board, BoardPour, LayerId, FootprintLibrary, Pt, Rect, Side, kicad_pcb, kicad_pcb_filled,
     kicad_pro,
 };
 use netsmith_testkit::TempDir;
@@ -138,9 +138,9 @@ fn board_of(footprint: &str, rotation: f64, side: Side) -> Board {
     board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, 20.0));
     board.pours.push(BoardPour {
         layer: if side == Side::Back {
-            CopperLayer::Back
+            LayerId::Bottom
         } else {
-            CopperLayer::Front
+            LayerId::Top
         },
         net: "GND".into(),
         stitch_pitch: None,
@@ -426,7 +426,7 @@ fn walled_board(forbids: &str) -> Board {
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
     board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, 20.0));
-    for layer in [CopperLayer::Front, CopperLayer::Back] {
+    for layer in [LayerId::Top, LayerId::Bottom] {
         board.pours.push(BoardPour {
             layer,
             net: "GND".into(),

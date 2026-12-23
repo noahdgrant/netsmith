@@ -9,13 +9,13 @@ impl<'a> Router<'a> {
     /// one). An inner signal layer has no pour and costs nothing (issue #833).
     pub(super) fn pour_costs(&self, net: usize) -> Vec<i64> {
         let name = &self.board.nets[net].name;
-        let poured = |layer: CopperLayer| {
+        let poured = |layer: LayerId| {
             self.board
                 .pours
                 .iter()
                 .any(|p| p.layer == layer && &p.net != name)
         };
-        let (front, back) = (poured(CopperLayer::Front), poured(CopperLayer::Back));
+        let (front, back) = (poured(LayerId::Top), poured(LayerId::Bottom));
         let mut costs = vec![0; self.stack.len()];
         costs[FRONT] = if front && !back { POUR } else { 0 };
         costs[BACK] = if back && !front { POUR } else { 0 };

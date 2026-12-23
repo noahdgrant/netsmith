@@ -15,7 +15,7 @@ use crate::guard;
 use netsmith_core::Design;
 use netsmith_geom::{Contour, DrcExtras, Pen, Polygons, Pt as G};
 use netsmith_pcb::{
-    Board, BoardZone, CopperLayer, Pt, Rect, SenseCopper, ZoneIslands, ZonePads, kelvin_findings,
+    Board, BoardZone, LayerId, Pt, Rect, SenseCopper, ZoneIslands, ZonePads, kelvin_findings,
     kelvin_senses, kicad_pcb, kicad_pro, sense_carves, sense_copper,
 };
 use netsmith_router::{RouteOptions, route_with};
@@ -249,7 +249,7 @@ fn ground_sense(board: &Board) -> SenseCopper {
 }
 
 /// The sense copper on `layer` (its tracks, vias and pin pads), grown by `grow`, as polygons.
-fn drawn(board: &Board, copper: &SenseCopper, layer: CopperLayer, grow: f64) -> Polygons {
+fn drawn(board: &Board, copper: &SenseCopper, layer: LayerId, grow: f64) -> Polygons {
     let g = |p: Pt| G { x: p.x, y: p.y };
     let mut pen = Polygons::new();
     pen.polarity(true);
@@ -286,9 +286,9 @@ fn drawn(board: &Board, copper: &SenseCopper, layer: CopperLayer, grow: f64) -> 
         for pad in part.footprint.pads_numbered(&p.number) {
             let (front, back) = part.pad_layers(pad);
             let on = match layer {
-                CopperLayer::Front => front,
-                CopperLayer::Back => back,
-                CopperLayer::Inner(_) => front && back,
+                LayerId::Top => front,
+                LayerId::Bottom => back,
+                LayerId::Inner(_) => front && back,
             };
             if !on {
                 continue;
@@ -309,7 +309,7 @@ fn drawn(board: &Board, copper: &SenseCopper, layer: CopperLayer, grow: f64) -> 
 
 /// The area in mm² that the fill of net `GND` on `layer` (the Gerbers' fill:
 /// `netsmith_pcb::pours_of`) shares with the sense copper on it grown by `grow`.
-fn poured_over(board: &Board, copper: &SenseCopper, layer: CopperLayer, grow: f64) -> f64 {
+fn poured_over(board: &Board, copper: &SenseCopper, layer: LayerId, grow: f64) -> f64 {
     let g = |p: Pt| G { x: p.x, y: p.y };
     let pours = netsmith_pcb::pours_of(board).unwrap_or_else(|e| panic!("{e:?}"));
     let fill: Vec<_> = pours
@@ -336,7 +336,7 @@ fn poured_over(board: &Board, copper: &SenseCopper, layer: CopperLayer, grow: f6
 
 /// The area in mm² that the fill of net `GND` on `layer` as the KiCad board `fab` writes holds
 /// it (its `filled_polygon`s, issue #1184) shares with the sense copper on it grown by `grow`.
-fn held_over(board: &Board, copper: &SenseCopper, layer: CopperLayer, grow: f64) -> f64 {
+fn held_over(board: &Board, copper: &SenseCopper, layer: LayerId, grow: f64) -> f64 {
     let text = netsmith_pcb::kicad_pcb_filled(board)
         .unwrap_or_else(|e| panic!("{e:?}"))
         .text;
@@ -408,7 +408,7 @@ fn drc_errors(board: &Board) -> Vec<String> {
 /// the finding is gone, nothing is left unrouted and the design rules check finds no error. And
 /// with the statement taken away (the copper left as it is) the carve goes and the pour covers
 /// the sense copper: the carve is what keeps it off.
-fn sense_copper_is_alone_under_the_pour(board: &mut Board, layer: CopperLayer, space: f64) {
+fn sense_copper_is_alone_under_the_pour(board: &mut Board, layer: LayerId, space: f64) {
     let copper = ground_sense(board);
     assert!(copper.joins.is_empty(), "the sense copper joins {:?}", copper.joins);
     assert!(!copper.tracks.is_empty(), "the sense pin has a track");
@@ -458,7 +458,7 @@ fn on_a_net_with_an_outer_pour_the_pour_is_carved_round_the_sense_track() {
         .iter()
         .map(|p| p.clearance.unwrap_or(board.rules.plane_clearance))
         .fold(board.clearance("GND"), f64::max);
-    sense_copper_is_alone_under_the_pour(&mut board, CopperLayer::Front, space);
+    sense_copper_is_alone_under_the_pour(&mut board, LayerId::Top, space);
 }
 
 #[test]
@@ -488,7 +488,7 @@ fn on_a_net_with_a_plane_the_plane_is_carved_round_the_sense_pins_through_hole_p
     board.parts[feed].at = Pt::new(17.0, 10.0);
     assert_eq!(board.planes.len(), 1, "{:?}", board.planes);
     route(&mut board);
-    let inner = CopperLayer::of_name("In1.Cu").unwrap();
+    let inner = LayerId::of_name("In1.Cu").unwrap();
     assert!(
         board.tracks.iter().all(|t| t.layer != inner),
         "a plane holds no track"
@@ -524,5 +524,5 @@ fn on_a_net_with_a_zone_of_the_routes_file_the_zone_is_carved_round_the_sense_tr
     });
     route(&mut board);
     let space = clearance.max(board.clearance("GND"));
-    sense_copper_is_alone_under_the_pour(&mut board, CopperLayer::Front, space);
+    sense_copper_is_alone_under_the_pour(&mut board, LayerId::Top, space);
 }

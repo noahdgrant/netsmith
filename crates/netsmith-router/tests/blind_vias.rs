@@ -3,7 +3,7 @@
 //! inner layer under it, which keeps clear of copper on its own layers only; the board file has
 //! it as a micro via between those layers, and netsmith's own design rules check passes it.
 
-use netsmith_pcb::{CopperLayer, Ratsnest, ViaSpan, kicad_pcb};
+use netsmith_pcb::{LayerId, Ratsnest, ViaSpan, kicad_pcb};
 use netsmith_router::{RouteOptions, route_with};
 
 use crate::common;
@@ -25,7 +25,7 @@ fn a_line_walled_off_outside_crosses_under_the_wall_through_blind_vias() {
     let mut board = walled(common::hdi_six_layer_process(&[]));
     assert_eq!(
         board.signal_layers(),
-        vec![CopperLayer::Inner(1), CopperLayer::Inner(4)]
+        vec![LayerId::Inner(1), LayerId::Inner(4)]
     );
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
@@ -36,13 +36,13 @@ fn a_line_walled_off_outside_crosses_under_the_wall_through_blind_vias() {
         board
             .tracks
             .iter()
-            .any(|t| t.net == "S" && t.layer == CopperLayer::Inner(1)),
+            .any(|t| t.net == "S" && t.layer == LayerId::Inner(1)),
         "{:?}",
         board.tracks
     );
     let blind = ViaSpan {
-        from: CopperLayer::Front,
-        to: CopperLayer::Inner(1),
+        from: LayerId::Top,
+        to: LayerId::Inner(1),
     };
     let s_vias: Vec<_> = board.vias.iter().filter(|v| v.net == "S").collect();
     assert!(s_vias.len() >= 2, "{s_vias:?}");
@@ -85,8 +85,8 @@ fn a_walled_in_pad_is_reached_by_a_blind_via_in_the_pad_where_no_drilled_via_may
     // Every via in a pad is the laser's blind via from the pad's face to the layer under it,
     // and every pad that was walled in has one of its own net.
     let blind = ViaSpan {
-        from: CopperLayer::Front,
-        to: CopperLayer::Inner(1),
+        from: LayerId::Top,
+        to: LayerId::Inner(1),
     };
     let in_pads = board.vias_in_pads();
     for (k, pad) in &in_pads {

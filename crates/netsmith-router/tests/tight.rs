@@ -212,7 +212,7 @@ pub fn picture_step(
     round: Option<netsmith_pcb::Pt>,
     step: f64,
 ) {
-    use netsmith_pcb::{CopperLayer, Pt, Rect};
+    use netsmith_pcb::{LayerId, Pt, Rect};
     let u1 = board.part(refdes).unwrap();
     let mut area = Rect::new(u1.at, u1.at);
     for p in &u1.footprint.pads {
@@ -234,7 +234,7 @@ pub fn picture_step(
         let k = board.nets.iter().position(|n| n.name == net).unwrap_or(0);
         (b'a' + (k % 26) as u8) as char
     };
-    for (face, layer) in [("front", CopperLayer::Front), ("back", CopperLayer::Back)] {
+    for (face, layer) in [("front", LayerId::Top), ("back", LayerId::Bottom)] {
         let mut grid = vec![vec!['.'; w]; h];
         let mut put = |p: Pt, c: char| {
             let (x, y) = (
@@ -248,7 +248,7 @@ pub fn picture_step(
         for part in &board.parts {
             for pad in &part.footprint.pads {
                 let (f, b) = part.pad_layers(pad);
-                if !(if layer == CopperLayer::Front { f } else { b }) {
+                if !(if layer == LayerId::Top { f } else { b }) {
                     continue;
                 }
                 let b = part.pad_bounds(pad);

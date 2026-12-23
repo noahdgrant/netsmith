@@ -94,7 +94,7 @@ pub(super) fn across(router: &Router, a: usize, b: usize) -> State {
     State {
         routed: vec![Routed {
             line: a,
-            tracks: vec![track(CopperLayer::Front), track(CopperLayer::Back)],
+            tracks: vec![track(LayerId::Top), track(LayerId::Bottom)],
             vias: Vec::new(),
         }],
         ..State::default()
@@ -259,7 +259,7 @@ fn a_line_of_the_pours_net_or_of_a_diff_pair_has_no_corridor() {
     assert!(steered.len() >= 3, "{steered:?}");
     let (poured, paired) = (steered[0], steered[1]);
     board.pours.push(netsmith_pcb::BoardPour {
-        layer: netsmith_pcb::CopperLayer::Back,
+        layer: netsmith_pcb::LayerId::Bottom,
         net: board.nets[poured].name.clone(),
         stitch_pitch: None,
         thermal_gap: None,
@@ -316,7 +316,7 @@ fn off_the_pours_of_the_led_board(names: [&str; 2]) -> (Board, Vec<Routed>) {
         crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures())
             .unwrap();
     board.pours.push(netsmith_pcb::BoardPour {
-        layer: CopperLayer::Back,
+        layer: LayerId::Bottom,
         net: "GND".into(),
         stitch_pitch: None,
         thermal_gap: None,
@@ -338,7 +338,7 @@ fn off_the_pours_of_the_led_board(names: [&str; 2]) -> (Board, Vec<Routed>) {
         let rules = &board.rules;
         r.tracks = vec![Track {
             net: line.net.clone(),
-            layer: CopperLayer::Back,
+            layer: LayerId::Bottom,
             from: line.from_at,
             to: line.to_at,
             width,
@@ -365,7 +365,7 @@ fn a_line_on_another_nets_pour_is_moved_off_it_after_a_complete_try() {
     let (_, routed) = off_the_pours_of_the_led_board(["VCC", "net-led.anode"]);
     for r in routed.iter().filter(|r| r.tracks[0].net != "GND") {
         assert!(
-            r.tracks.iter().all(|t| t.layer == CopperLayer::Front) && r.vias.is_empty(),
+            r.tracks.iter().all(|t| t.layer == LayerId::Top) && r.vias.is_empty(),
             "{} is still on the pour: {:?} {:?}",
             r.tracks[0].net,
             r.tracks,
@@ -379,7 +379,7 @@ fn the_nets_of_a_diff_pair_are_not_moved_off_the_pour() {
     let (_, routed) = off_the_pours_of_the_led_board(["USB_P", "USB_N"]);
     for r in routed.iter().filter(|r| r.tracks[0].net != "GND") {
         assert!(
-            r.tracks.iter().all(|t| t.layer == CopperLayer::Back) && r.vias.len() == 2,
+            r.tracks.iter().all(|t| t.layer == LayerId::Bottom) && r.vias.len() == 2,
             "{} moved: {:?}",
             r.tracks[0].net,
             r.tracks
@@ -426,10 +426,10 @@ fn a_line_that_changed_layer_to_get_round_copper_no_longer_there_loses_its_vias(
     };
     let (a, b) = (Pt::new(from.x, from.y + 3.0), Pt::new(to.x, to.y + 3.0));
     r.tracks = vec![
-        track(CopperLayer::Front, from, a),
-        track(CopperLayer::Back, a, mid),
-        track(CopperLayer::Back, mid, b),
-        track(CopperLayer::Front, b, to),
+        track(LayerId::Top, from, a),
+        track(LayerId::Bottom, a, mid),
+        track(LayerId::Bottom, mid, b),
+        track(LayerId::Top, b, to),
     ];
     r.vias = vec![via(a), via(b)];
     let others: Vec<Routed> = state
@@ -442,7 +442,7 @@ fn a_line_that_changed_layer_to_get_round_copper_no_longer_there_loses_its_vias(
     let after = anode(&router, &state);
     assert!(after.vias.is_empty(), "{:?}", after.vias);
     assert!(
-        after.tracks.iter().all(|t| t.layer == CopperLayer::Front),
+        after.tracks.iter().all(|t| t.layer == LayerId::Top),
         "{:?}",
         after.tracks
     );
@@ -460,7 +460,7 @@ fn under_a_wall(wall: &str, poured: bool) -> (Board, State, Routed, Routed) {
     let mut board = led_board();
     if poured {
         board.pours.push(netsmith_pcb::BoardPour {
-            layer: CopperLayer::Back,
+            layer: LayerId::Bottom,
             net: wall.into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -474,9 +474,7 @@ fn under_a_wall(wall: &str, poured: bool) -> (Board, State, Routed, Routed) {
     let line = |net: &str| (0..router.lines.len()).find(|&l| router.lines[l].net == net);
     let (a, b) = (line(wall).unwrap(), line("net-led.anode").unwrap());
     let mut state = across(&router, a, b);
-    state.routed[0]
-        .tracks
-        .retain(|t| t.layer == CopperLayer::Front);
+    state.routed[0].tracks.retain(|t| t.layer == LayerId::Top);
     router.fine.set(true);
     let (routed, _) = router.try_line(b, &state, &[], ROOM_LOOSE, false).unwrap();
     router.fine.set(false);
@@ -566,7 +564,7 @@ fn the_four_layer_board_is_routed_with_a_via_to_the_plane_beside_each_surface_mo
         let touches = |p: Pt| {
             board.tracks.iter().any(|t| {
                 t.net == net
-                    && t.layer == CopperLayer::Front
+                    && t.layer == LayerId::Top
                     && (t.from.distance(p) < 1e-6 || t.to.distance(p) < 1e-6)
             })
         };
@@ -607,7 +605,7 @@ fn a_pad_the_fill_joins_gets_no_line_and_is_routed_only_where_the_routed_copper_
     let ring = (0..4)
         .map(|k| Track {
             net: "S".into(),
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             from: corners[k],
             to: corners[(k + 1) % 4],
             width: 0.2,

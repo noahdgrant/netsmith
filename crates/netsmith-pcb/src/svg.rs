@@ -19,7 +19,7 @@ use std::fmt::Write as _;
 
 use netsmith_kicad::fmt_num;
 
-use crate::board::{Board, CopperLayer, Placed};
+use crate::board::{Board, LayerId, Placed};
 use crate::footprint::{Graphic, Layer, Pad, PadShape, Shape};
 use crate::geometry::Pt;
 use crate::ratsnest::Ratsnest;
@@ -571,25 +571,25 @@ fn draw(board: &Board, with_key: bool) -> String {
     }
     // The back, the inner signal layers from the bottom up (only those with tracks, so a board
     // with none draws as before), and the front.
-    let mut layers = vec![CopperLayer::Back];
-    let mut inner: Vec<CopperLayer> = board
+    let mut layers = vec![LayerId::Bottom];
+    let mut inner: Vec<LayerId> = board
         .tracks
         .iter()
         .map(|t| t.layer)
         .filter(|l| !l.is_outer())
         .collect();
     inner.sort_by_key(|l| match l {
-        CopperLayer::Inner(n) => std::cmp::Reverse(*n),
+        LayerId::Inner(n) => std::cmp::Reverse(*n),
         _ => std::cmp::Reverse(0),
     });
     inner.dedup();
     layers.extend(inner);
-    layers.push(CopperLayer::Front);
+    layers.push(LayerId::Top);
     for layer in layers {
         let (colour, class) = match layer {
-            CopperLayer::Front => (FRONT_COPPER, "l-front-copper"),
-            CopperLayer::Back => (BACK_COPPER, "l-back-copper"),
-            CopperLayer::Inner(_) => (INNER_COPPER, "l-inner-copper"),
+            LayerId::Top => (FRONT_COPPER, "l-front-copper"),
+            LayerId::Bottom => (BACK_COPPER, "l-back-copper"),
+            LayerId::Inner(_) => (INNER_COPPER, "l-inner-copper"),
         };
         if layer.is_outer() {
             let _ = writeln!(out, r#"<g class="{class}">"#);
@@ -1009,7 +1009,7 @@ mod tests {
         let net = board.nets[0].name.clone();
         board.tracks.push(crate::board::Track {
             net: net.clone(),
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             from: Pt::new(0.0, 0.0),
             to: Pt::new(1.0, 0.0),
             width: 0.25,
