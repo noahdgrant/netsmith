@@ -277,6 +277,7 @@
         "provides": [
           "BuckIc"
         ],
+        "declared_kind": "buck_ic",
         "value": "BenchBuck",
         "package": "SOIC-8",
         "path": "buck_3v3.stage.ic",
@@ -846,6 +847,7 @@
         "provides": [
           "BuckIc"
         ],
+        "declared_kind": "buck_ic",
         "value": "BenchBuck",
         "package": "SOIC-8",
         "path": "buck_5v.stage.ic",

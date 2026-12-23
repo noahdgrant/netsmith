@@ -134,7 +134,7 @@ fn every_builtin_of_the_tps54202_buck_settles() {
     assert_eq!(
         parts,
         [
-            r#"reg.ic: "U" "TPS54202DDCR" "Texas Instruments" "SOT-23-6" AssemblyMode::Fab true PartKind::Ic "TPS54202DDCR""#,
+            r#"reg.ic: "U" "TPS54202DDCR" "Texas Instruments" "SOT-23-6" AssemblyMode::Fab true PartKind::BuckIc "TPS54202DDCR""#,
             r#"reg.ic.boost: "C" "CL05B104KO5NNNC" "Samsung Electro-Mechanics" "0402" AssemblyMode::Fab true PartKind::Capacitor "100nF 16V""#,
             r#"reg.divider.rtop: "R" "0603WAF6802T5E" "UNI-ROYAL" "0603" AssemblyMode::Fab true PartKind::Resistor "68kohm""#,
             r#"reg.divider.rbottom: "R" "0402WGF1502TCE" "UNI-ROYAL" "0402" AssemblyMode::Fab true PartKind::Resistor "15kohm""#,

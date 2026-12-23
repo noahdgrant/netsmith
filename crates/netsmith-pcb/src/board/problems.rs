@@ -379,7 +379,7 @@ impl HeightUnknown {
         match self.kind {
             Some(K::Connector) => 5,
             Some(K::Inductor | K::Crystal) => 4,
-            Some(K::Ic | K::Capacitor) => 3,
+            Some(K::Ic | K::BuckIc | K::Capacitor) => 3,
             Some(K::Led | K::Diode | K::Transistor | K::Fuse) => 2,
             Some(K::FerriteBead | K::Resistor) => 1,
             _ => 0,

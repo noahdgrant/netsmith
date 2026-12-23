@@ -174,7 +174,7 @@ pub(crate) fn pieces(part: &Placed, rules: &Rules) -> Vec<Piece> {
         })
         .collect();
     // A label's own text is the part: its courtyard takes the room.
-    if part.kind != "Label" {
+    if part.declared_kind != Some(netsmith_core::PartKind::Label) {
         for t in &part.footprint.silk_texts {
             let width = t.text.chars().count() as f64 * t.height * 0.95
                 + t.thickness.max(rules.min_text_thickness);

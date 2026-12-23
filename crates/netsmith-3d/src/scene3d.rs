@@ -160,7 +160,7 @@ impl PartCategory {
             PartKind::Transistor => Some(PartCategory::Transistor),
             PartKind::Crystal => Some(PartCategory::Crystal),
             PartKind::Fuse => Some(PartCategory::Fuse),
-            PartKind::Ic => Some(PartCategory::Ic),
+            PartKind::Ic | PartKind::BuckIc => Some(PartCategory::Ic),
             PartKind::MountingHole
             | PartKind::PlatedHole
             | PartKind::Fiducial
@@ -835,11 +835,8 @@ impl Scene {
             .expect("a board is only made once its thickness is chosen");
         let solid = solid(board, &frame, thickness);
         let copper = copper_of(board).and_then(|c| scene_copper(&c, &solid.layers, &frame));
-        let mut parts: Vec<&netsmith_pcb::Placed> = board
-            .parts
-            .iter()
-            .filter(|p| !netsmith_core::is_artwork(&p.kind))
-            .collect();
+        let mut parts: Vec<&netsmith_pcb::Placed> =
+            board.parts.iter().filter(|p| !p.is_artwork()).collect();
         parts.sort_by(|a, b| a.path.cmp(&b.path));
         let bodies: Vec<Body> = parts
             .iter()

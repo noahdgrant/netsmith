@@ -494,7 +494,7 @@ fn track_shapes(t: &netsmith_geom::ArtworkTrack) -> Vec<DrcShape> {
 /// board has none.
 pub fn text(stages: &[PowerStage]) -> String {
     if stages.is_empty() {
-        return "power stage: no switching regulator (a part that provides `BuckIc`)\n".to_string();
+        return "power stage: no switching regulator (a part of the kind `buck_ic`, as std's `BuckIc` states)\n".to_string();
     }
     let mm = |x: Option<f64>| x.map_or("-".to_string(), number);
     let leg = |l: &Leg| match (l.routed, l.vias) {

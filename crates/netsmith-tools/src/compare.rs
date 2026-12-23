@@ -239,11 +239,7 @@ fn design_of(path: &str, board: Option<&str>) -> Result<(Design, Mapping), Strin
 pub fn netlist_of_design(design: &Design, mapping: &Mapping) -> Result<Netlist, String> {
     let mut components = Vec::new();
     // Silkscreen text is not in the circuit.
-    for p in design
-        .parts
-        .iter()
-        .filter(|p| !netsmith_core::is_artwork(&p.kind))
-    {
+    for p in design.parts.iter().filter(|p| !p.is_artwork()) {
         let mapped = mapping
             .map_part(&p.path, &p.kind, p.package.as_deref())
             .map_err(|e| format!("{}: {e}", p.refdes))?;

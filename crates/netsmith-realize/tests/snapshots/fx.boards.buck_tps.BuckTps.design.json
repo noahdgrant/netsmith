@@ -101,7 +101,7 @@
         "provides": [
           "BuckIc"
         ],
-        "declared_kind": "ic",
+        "declared_kind": "buck_ic",
         "value": "TPS54202DDCR",
         "package": "SOT-23-6",
         "path": "reg.ic",

@@ -78,12 +78,7 @@ fn board_of_kind(
     .unwrap();
     std::fs::write(folder.join("SMALL.kicad_mod"), footprint("SMALL", 4.0, 2.5)).unwrap();
     let part = |refdes: &str, kind: &str, package: &str| Part {
-        // What the design stage records for a standard connector (ADR 0068).
-        provides: if netsmith_testkit::std_kind(kind) == Some("connector") {
-            vec!["Connector".to_string()]
-        } else {
-            Vec::new()
-        },
+        provides: Vec::new(),
         declared_kind: netsmith_testkit::std_kind(kind).and_then(netsmith_core::PartKind::from_word),
         refdes: refdes.into(),
         kind: kind.into(),

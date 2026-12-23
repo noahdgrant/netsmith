@@ -136,6 +136,7 @@
         "provides": [
           "BuckIc"
         ],
+        "declared_kind": "buck_ic",
         "value": "LMR16006Y",
         "package": "SOT-23-6",
         "path": "reg.ic",

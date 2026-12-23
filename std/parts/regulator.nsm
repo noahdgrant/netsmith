@@ -219,9 +219,9 @@ module FeedbackDivider {
 /// external MOSFETs that most buck-boost ICs have inside, its inductor sits between two switch
 /// nodes and not in a `~>` chain to the output, and every check of a module would have to hold
 /// in both the buck and the boost mode over ranges of input and output that overlap.
+#[kind(buck_ic)]
 generic BuckIc {
     .designator &= "U"
-
     /// The IC's supply.
     .vin: Rail
     /// The switching node as a supply: its `pos` is the IC's switch pin and its `voltage` the

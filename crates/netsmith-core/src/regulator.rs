@@ -2,13 +2,13 @@
 //! power-stage report of `board nets --power-stage` and the `switch_node_copper` note of `board
 //! drc`.
 //!
-//! **How a switching regulator is recognised.** A part that provides the standard library's
-//! `BuckIc` (`std::parts::regulator`): every standard buck IC, and a project's own buck IC
-//! that `Buck<Ic>` takes. Its roles are the pins the generic declares, which every provider
-//! has by name: `vin.pos` is VIN, `vin.neg` its ground, `sw.pos` the switch node and `fb` the
-//! feedback pin. A part that states `dc switching_regulator` without providing `BuckIc` (a
-//! buck-boost IC that states the power balance on its own output rail) has no pin the model
-//! calls its switch node, and is not recognised.
+//! **How a switching regulator is recognised.** By its kind, `buck_ic` ([`PartKind::BuckIc`]),
+//! which the standard library's `BuckIc` (`std::parts::regulator`) states: every standard buck
+//! IC, and a project's own buck IC that `Buck<Ic>` takes. Its roles are the pins the generic
+//! declares, which every provider has by name: `vin.pos` is VIN, `vin.neg` its ground, `sw.pos`
+//! the switch node and `fb` the feedback pin. A part that states `dc switching_regulator` and
+//! another kind (a buck-boost IC that states the power balance on its own output rail) has no
+//! pin the model calls its switch node, and is not recognised.
 //!
 //! The parts round it are found by the nets and by the kind (`#[kind(capacitor)]`, ADR 0125):
 //! an **input capacitor** has a pad on the VIN net and one on the ground net; a **support
@@ -18,9 +18,6 @@
 //! switch node or the feedback net is no support pin.
 
 use crate::{Design, PartKind};
-
-/// The standard generic a switching regulator provides.
-pub const BUCK_IC: &str = "BuckIc";
 
 /// A switching regulator of a design: the IC, its pins by role, and the capacitors round it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -115,7 +112,7 @@ pub fn switching_regulators(design: &Design) -> Vec<SwitchingRegulator> {
     for part in design
         .parts
         .iter()
-        .filter(|p| p.provides.iter().any(|g| g == BUCK_IC))
+        .filter(|p| p.declared_kind == Some(PartKind::BuckIc))
     {
         let role = |name: &str| -> Option<RegulatorPin> {
             let pin = part.pins.iter().find(|p| p.name == name)?;

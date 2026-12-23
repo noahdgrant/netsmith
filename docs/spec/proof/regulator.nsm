@@ -9,6 +9,7 @@ import proof::passive::{Capacitor, Inductor, Resistor}
 
 /// What a buck converter IC says about itself.
 generic BuckIc {
+    .kind ?= PartKind::BuckIc           // the power-stage report finds its vin, sw and fb
     .vin: Rail
     .sw: Rail                            // the switch node, which the IC supplies
     .fb: Pin input
