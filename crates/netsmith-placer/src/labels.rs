@@ -28,10 +28,10 @@
 //!
 //! The boxes and margins are the annealer's (`anneal::silk`, [`penetration`], [`text_box`]),
 //! so a text the anneal made room for is found clear here too. Each text put off its own side,
-//! or left on a pad, is recorded in [`Board::labels`] ([`LabelPlace`]) with what is in the way
-//! of each side tried before it.
+//! or left on a pad, is recorded in the board's `labels` ([`LabelPlace`]) with what is in the
+//! way of each side tried before it.
 
-use netsmith_pcb::{Board, LabelPlace, Placed, Pt, Rect, ReferenceSide, Side};
+use netsmith_pcb::{LabelPlace, Placed, Pt, Rect, ReferenceSide, Side, stage};
 
 use crate::anneal::silk::{self, Piece};
 use crate::anneal::{SILK_CLEAR, TEXT_EDGE, penetration, text_box};
@@ -159,11 +159,11 @@ impl Text {
 }
 
 /// Place again the text of every part `own` says the placer owns, from its own neighbourhood
-/// (the header), and record in [`Board::labels`] each one put off its own side or left on a
+/// (the header), and record in the board's `labels` each one put off its own side or left on a
 /// pad. A part that prints no text, artwork, and a part with a `designator` entry are left as
 /// they are. The same parts where they are always give the same texts, whatever side each text
 /// was on before.
-pub fn settle_labels(board: &mut Board, own: impl Fn(&Placed) -> bool) {
+pub fn settle_labels(board: &mut stage::Placed, own: impl Fn(&Placed) -> bool) {
     let rules = board.rules.clone();
     let edge = board.edge();
     let cutouts: Vec<Rect> = board
@@ -348,13 +348,11 @@ mod tests {
     use super::*;
     use crate::testlib::{fixtures, led_design};
 
-    fn placed() -> Board {
-        crate::board_from_design(&led_design(), &Mapping::standard(), &fixtures())
-            .unwrap()
-            .into_board()
+    fn placed() -> stage::Placed {
+        crate::board_from_design(&led_design(), &Mapping::standard(), &fixtures()).unwrap()
     }
 
-    fn sides(board: &Board) -> Vec<(String, ReferenceSide)> {
+    fn sides(board: &stage::Placed) -> Vec<(String, ReferenceSide)> {
         board
             .parts
             .iter()

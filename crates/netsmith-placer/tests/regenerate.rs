@@ -3,16 +3,17 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_pcb::Board;
-use netsmith_placer::{RegenerateError, regenerate};
+use netsmith_pcb::stage::Placed;
+use netsmith_placer::RegenerateError;
+use netsmith_placer::stage::regenerate;
 
 use crate::common;
 
-fn regulator() -> Board {
-    common::example_board("linear_regulator", &common::fixtures())
+fn regulator() -> Placed {
+    Placed::from_board(common::example_board("linear_regulator", &common::fixtures()))
 }
 
-fn place_of(board: &Board, refdes: &str) -> (f64, f64, f64) {
+fn place_of(board: &Placed, refdes: &str) -> (f64, f64, f64) {
     let p = board.part(refdes).unwrap();
     (p.at.x, p.at.y, p.rotation)
 }

@@ -6,7 +6,8 @@
 use crate::common;
 
 use netsmith_core::{Cutout, Design, Features, Net, Outline, Part, PinRef};
-use netsmith_pcb::{Board, FootprintLibrary, PlaceOptions, Rect};
+use netsmith_pcb::stage::Placed;
+use netsmith_pcb::{FootprintLibrary, PlaceOptions, Rect};
 use netsmith_testkit::TempDir;
 
 use common::process;
@@ -20,7 +21,7 @@ const TIGHT: &str = "(footprint \"TIGHT\" (version 20241229) (generator \"netsmi
     (fp_rect (start -1 -0.5) (end 1 0.5) (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\")))\n";
 
 /// `count` tight parts, in a chain of nets, on a board of `size` mm with a cutout.
-fn tight_board(count: usize, size: (f64, f64), cutout: Cutout) -> Board {
+fn tight_board(count: usize, size: (f64, f64), cutout: Cutout) -> Placed {
     let folder = TempDir::new("cutout-pads");
     std::fs::write(folder.join("TIGHT.kicad_mod"), TIGHT).unwrap();
     let parts: Vec<Part> = (1..=count)
@@ -80,7 +81,6 @@ fn tight_board(count: usize, size: (f64, f64), cutout: Cutout) -> Board {
         .with_library("t", folder.path());
     netsmith_placer::board_from_design_placed(&design, &mapping, &library, &PlaceOptions::default())
         .unwrap_or_else(|e| panic!("{e}"))
-        .into_board()
 }
 
 /// The gap between two boxes, zero if they touch.
