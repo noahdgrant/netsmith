@@ -8,7 +8,7 @@
 //! once from it: `x - dx` and `y - dy`. `fab` lists it for every part, and `netsmith dev parity`
 //! for every part that must match.
 
-use crate::board::{Board, Placed, Side};
+use crate::board::{Placed, Side};
 
 /// One part: its footprint's origin and its body's centre, in mm from the outline's top left
 /// corner (y down), the frame of the requirements.
@@ -84,7 +84,7 @@ impl PartOrigin {
     }
 }
 
-impl Board {
+impl crate::stage::Placed {
     /// Every part's [`PartOrigin`], in the order of the parts.
     pub fn origins(&self) -> Vec<PartOrigin> {
         self.parts

@@ -73,7 +73,7 @@ fn kicad_finish(finish: &str) -> &str {
     }
 }
 
-fn setup(board: &Board) -> Sexp {
+fn setup(board: &crate::stage::Designed) -> Sexp {
     let layer = |name: &str, kind: &str, rest: Vec<Sexp>| {
         let mut items = vec![
             Sexp::string(name),
@@ -194,7 +194,7 @@ fn copper_number(layer: &str) -> u32 {
     }
 }
 
-fn layer_table(board: &Board) -> Sexp {
+fn layer_table(board: &crate::stage::Designed) -> Sexp {
     // A plane is KiCad's `power` layer, any other copper layer a `signal` one (ADR 0111).
     let copper: Vec<(u32, &str, &str, Option<&str>)> = board
         .copper_layers()
@@ -293,7 +293,7 @@ const NEWER_THAN_9_0: [&str; 3] = [
     "jumper_pad_groups",
 ];
 
-fn footprint(board: &Board, part: &Placed, nets: &NetNumbers) -> Sexp {
+fn footprint(board: &crate::stage::Designed, part: &Placed, nets: &NetNumbers) -> Sexp {
     let key = format!("{}/{}", board.name, part.refdes);
     let mut at = vec![Sexp::num(part.at.x), Sexp::num(part.at.y)];
     let orientation = file_orientation(part);
@@ -742,7 +742,13 @@ fn text_no_smaller(node: &Sexp, rules: &Rules) -> Sexp {
 /// A pad with its net, and its angle on the board (KiCad writes the pad's turn including
 /// the footprint's). On the back the pad's own turn is negated, as KiCad's flip does, and the
 /// footprint's is the file's ([`file_orientation`]).
-fn pad(board: &Board, child: &Sexp, part: &Placed, nets: &NetNumbers, key: &str) -> Sexp {
+fn pad(
+    board: &crate::stage::Designed,
+    child: &Sexp,
+    part: &Placed,
+    nets: &NetNumbers,
+    key: &str,
+) -> Sexp {
     let number = child
         .args()
         .first()
@@ -806,27 +812,41 @@ fn pad_pour(items: &mut Vec<Sexp>, own: &netsmith_core::PadPour) {
     }
 }
 
-/// The text of the `.kicad_pro` that goes beside the board's `.kicad_pcb`, holding the
-/// board's design rules so KiCad's checks use them.
-pub fn kicad_pro(board: &Board) -> String {
-    board.rules.kicad_pro(&board.name, &board.net_classes())
+impl crate::stage::Designed {
+    /// The text of the `.kicad_pro` that goes beside the board's `.kicad_pcb`, holding the
+    /// board's design rules so KiCad's checks use them.
+    pub fn kicad_pro(&self) -> String {
+        self.rules.kicad_pro(&self.name, &self.net_classes())
+    }
 }
 
-/// The text of the `.kicad_dru` that goes beside the board's `.kicad_pro`: the process's rules
-/// that the project file cannot hold, as KiCad custom rules (issue #1185), and the reach of
-/// `near_rule_area` in a comment (issue #1591), and how near a pad a via's hole and ring come
-/// before the check notes them (issue #1579).
+/// [`Designed::kicad_pro`](crate::stage::Designed::kicad_pro), of a whole board.
+pub fn kicad_pro(board: &Board) -> String {
+    crate::stage::Designed::of_board(board).kicad_pro()
+}
+
+impl crate::stage::Designed {
+    /// The text of the `.kicad_dru` that goes beside the board's `.kicad_pro`: the process's rules
+    /// that the project file cannot hold, as KiCad custom rules (issue #1185), and the reach of
+    /// `near_rule_area` in a comment (issue #1591), and how near a pad a via's hole and ring come
+    /// before the check notes them (issue #1579).
+    pub fn kicad_dru(&self) -> String {
+        self.rules.kicad_dru_noting(
+            &self.name,
+            &self.net_classes(),
+            &netsmith_geom::DrcExtras {
+                rule_area_reach: Some(self.process.rule_area_reach),
+                via_hole_pad_reach: Some(self.process.hole_pad_reach()),
+                via_ring_pad_reach: Some(self.process.ring_pad_reach()),
+                ..netsmith_geom::DrcExtras::default()
+            },
+        )
+    }
+}
+
+/// [`Designed::kicad_dru`](crate::stage::Designed::kicad_dru), of a whole board.
 pub fn kicad_dru(board: &Board) -> String {
-    board.rules.kicad_dru_noting(
-        &board.name,
-        &board.net_classes(),
-        &netsmith_geom::DrcExtras {
-            rule_area_reach: Some(board.process.rule_area_reach),
-            via_hole_pad_reach: Some(board.process.hole_pad_reach()),
-            via_ring_pad_reach: Some(board.process.ring_pad_reach()),
-            ..netsmith_geom::DrcExtras::default()
-        },
-    )
+    crate::stage::Designed::of_board(board).kicad_dru()
 }
 
 /// The zone that pours a plane: the whole board inside the least space to the edge, kept
@@ -834,7 +854,7 @@ pub fn kicad_dru(board: &Board) -> String {
 /// KiCad's thermal reliefs (gap and spoke width 0.5 mm, its defaults).
 ///
 /// [`kicad_pcb`] writes no fill; [`kicad_pcb_filled`], the file `fab` writes, adds netsmith's.
-fn zone(board: &Board, plane: &Plane, net: Sexp) -> Sexp {
+fn zone(board: &crate::stage::Designed, plane: &Plane, net: Sexp) -> Sexp {
     zone_with(board, plane, net, &Fill::of(board, None))
 }
 
@@ -850,7 +870,7 @@ struct Fill {
 impl Fill {
     /// A pour's settings, each the board's default where the design states none; a plane's
     /// (`None`) are all the defaults.
-    fn of(board: &Board, pour: Option<&crate::board::BoardPour>) -> Fill {
+    fn of(board: &crate::stage::Designed, pour: Option<&crate::board::BoardPour>) -> Fill {
         Fill {
             clearance: pour
                 .and_then(|p| p.clearance)
@@ -863,40 +883,47 @@ impl Fill {
     }
 }
 
-/// The zones the board's process states, each as the routes file would hold it (issue #1116):
-/// one for each inner plane and each outer pour, on its layer and net, with the outline and the
-/// settings [`zone_with`] writes (in the file's places, from the outline's top left corner), so
-/// that a zone of a KiCad board `fab` wrote can be told from a hand zone
-/// ([`crate::RouteZone::same_copper`]). Each is paired with its net.
+impl crate::stage::Designed {
+    /// The zones the board's process states, each as the routes file would hold it (issue #1116):
+    /// one for each inner plane and each outer pour, on its layer and net, with the outline and the
+    /// settings [`zone_with`] writes (in the file's places, from the outline's top left corner), so
+    /// that a zone of a KiCad board `fab` wrote can be told from a hand zone
+    /// ([`crate::RouteZone::same_copper`]). Each is paired with its net.
+    pub fn process_zones(&self) -> Vec<(String, crate::RouteZone)> {
+        let inset = self.outline.expanded(-self.rules.copper_to_edge);
+        let outline: Vec<[f64; 2]> = inset
+            .corners()
+            .iter()
+            .map(|c| {
+                let q = *c - self.outline.min;
+                [q.x, q.y]
+            })
+            .collect();
+        let zone = |layer: LayerId, net: &str, fill: Fill| {
+            let mut zone =
+                crate::RouteZone::new(self, vec![layer.word().to_string()], outline.clone());
+            zone.clearance = fill.clearance;
+            zone.min_width = fill.min_width;
+            zone.pads = fill.pads;
+            zone.thermal_gap = fill.thermal_gap;
+            zone.spoke_width = fill.spoke_width;
+            Some((net.to_string(), zone))
+        };
+        let planes = self
+            .planes
+            .iter()
+            .filter_map(|p| zone(p.layer, &p.net, Fill::of(self, None)));
+        let pours = self
+            .pours
+            .iter()
+            .filter_map(|p| zone(p.layer, &p.net, Fill::of(self, Some(p))));
+        planes.chain(pours).collect()
+    }
+}
+
+/// [`Designed::process_zones`](crate::stage::Designed::process_zones), of a whole board.
 pub fn process_zones(board: &Board) -> Vec<(String, crate::RouteZone)> {
-    let inset = board.outline.expanded(-board.rules.copper_to_edge);
-    let outline: Vec<[f64; 2]> = inset
-        .corners()
-        .iter()
-        .map(|c| {
-            let q = *c - board.outline.min;
-            [q.x, q.y]
-        })
-        .collect();
-    let zone = |layer: LayerId, net: &str, fill: Fill| {
-        let mut zone =
-            crate::RouteZone::new(board, vec![layer.word().to_string()], outline.clone());
-        zone.clearance = fill.clearance;
-        zone.min_width = fill.min_width;
-        zone.pads = fill.pads;
-        zone.thermal_gap = fill.thermal_gap;
-        zone.spoke_width = fill.spoke_width;
-        Some((net.to_string(), zone))
-    };
-    let planes = board
-        .planes
-        .iter()
-        .filter_map(|p| zone(p.layer, &p.net, Fill::of(board, None)));
-    let pours = board
-        .pours
-        .iter()
-        .filter_map(|p| zone(p.layer, &p.net, Fill::of(board, Some(p))));
-    planes.chain(pours).collect()
+    crate::stage::Designed::of_board(board).process_zones()
 }
 
 /// KiCad's `(connect_pads` of a zone that joins its net's pads so, `clearance` from other nets.
@@ -914,7 +941,7 @@ fn connect_pads(pads: crate::board::ZonePads, clearance: f64) -> Sexp {
 }
 
 /// [`zone`] with the settings of a pour.
-fn zone_with(board: &Board, plane: &Plane, net: Sexp, fill: &Fill) -> Sexp {
+fn zone_with(board: &crate::stage::Designed, plane: &Plane, net: Sexp, fill: &Fill) -> Sexp {
     let inset = board.outline.expanded(-board.rules.copper_to_edge);
     let points: Vec<Sexp> = inset
         .corners()
@@ -947,23 +974,35 @@ fn zone_with(board: &Board, plane: &Plane, net: Sexp, fill: &Fill) -> Sexp {
 }
 
 /// The name the uuid of the process's own zone on `layer` (KiCad's name) is made from.
-fn process_zone_key(board: &Board, layer: &str) -> String {
+fn process_zone_key(board: &crate::stage::Designed, layer: &str) -> String {
     format!("{}/zone/{layer}", board.name)
 }
 
-/// The `(uuid` that [`kicad_pcb`] gives the zone of the process's plane or pour on `layer`
-/// (KiCad's name, `F.Cu`, `In1.Cu`, ...) of `board`, the same on every run: KiCad keeps it when it
-/// saves the board again, so `routes import` knows a zone `fab` wrote for the process by it, also
-/// after the zone was changed in KiCad or the process states other settings now (issue #1609).
+impl crate::stage::Designed {
+    /// The `(uuid` that [`kicad_pcb`] gives the zone of the process's plane or pour on `layer`
+    /// (KiCad's name, `F.Cu`, `In1.Cu`, ...) of `board`, the same on every run: KiCad keeps it when it
+    /// saves the board again, so `routes import` knows a zone `fab` wrote for the process by it, also
+    /// after the zone was changed in KiCad or the process states other settings now (issue #1609).
+    pub fn process_zone_uuid(&self, layer: &str) -> String {
+        Uuid::new_v5(&NAMESPACE, process_zone_key(self, layer).as_bytes()).to_string()
+    }
+}
+
+/// [`Designed::process_zone_uuid`](crate::stage::Designed::process_zone_uuid), of a whole board.
 pub fn process_zone_uuid(board: &Board, layer: &str) -> String {
-    Uuid::new_v5(&NAMESPACE, process_zone_key(board, layer).as_bytes()).to_string()
+    crate::stage::Designed::of_board(board).process_zone_uuid(layer)
 }
 
 /// A zone of the routes file as KiCad writes one, unfilled (the fill is [`kicad_pcb_filled`]'s): its outline and each hole a
 /// `(polygon`, and its settings, so that KiCad's fill makes the copper of the zone it was imported
 /// from (a priority of 0, and islands removed, are KiCad's defaults and not written). Its
 /// priority is raised by [`Board::zone_lift`] where a pour or a plane is drawn under it.
-fn fixed_zone(board: &Board, i: usize, z: &crate::board::BoardZone, net: Sexp) -> Sexp {
+fn fixed_zone(
+    board: &crate::stage::Routed,
+    i: usize,
+    z: &crate::board::BoardZone,
+    net: Sexp,
+) -> Sexp {
     use crate::board::ZoneIslands;
     let polygon = |ring: &[crate::geometry::Pt]| {
         Sexp::node(
@@ -1022,7 +1061,12 @@ fn fixed_zone(board: &Board, i: usize, z: &crate::board::BoardZone, net: Sexp) -
 /// A teardrop as KiCad 9 writes one: a zone of the track's net on its layer, marked as a
 /// teardrop, joined solid to its pad, with the polygon as its outline and as its fill, so that
 /// netsmith's Gerbers and check, and KiCad, take the copper as it is (see `crate::teardrop`).
-fn teardrop(board: &Board, i: usize, drop: &crate::board::Teardrop, net: Sexp) -> Sexp {
+fn teardrop(
+    board: &crate::stage::Designed,
+    i: usize,
+    drop: &crate::board::Teardrop,
+    net: Sexp,
+) -> Sexp {
     let pts = || {
         Sexp::node(
             "pts",
@@ -1155,7 +1199,7 @@ fn edge_cuts(shape: &BoardEdge, key: &str) -> Vec<Sexp> {
 /// written in that part's footprint and allows pads: KiCad flags a footprint's own pads in its
 /// own rule area (measured with KiCad 9.0.0, issue #1745: a mounting hole's pad in its screw
 /// head), and `footprints` already keeps every other part, pads and all, out.
-fn rule_area(board: &Board, k: &KeepoutArea) -> Sexp {
+fn rule_area(board: &crate::stage::Designed, k: &KeepoutArea) -> Sexp {
     let layers: Vec<String> = k.layers.iter().map(|l| l.name().to_string()).collect();
     let corners = k.rect.corners().to_vec();
     rule_area_of(
@@ -1247,7 +1291,7 @@ fn rule_area_of(
 /// The rule areas that keep the pours of a sense pin's net off its sense copper
 /// ([`crate::sense_carves`], issue #1174): one for each piece of the carve on each layer, named
 /// `kelvin U1.1`, that forbids pours alone.
-fn sense_rule_areas(board: &Board) -> Vec<Sexp> {
+fn sense_rule_areas(board: &crate::stage::Placed) -> Vec<Sexp> {
     let mut out = Vec::new();
     for carve in crate::kelvin::sense_carves(board) {
         let name = format!("kelvin {}", carve.pin);
@@ -1274,50 +1318,64 @@ fn sense_rule_areas(board: &Board) -> Vec<Sexp> {
     out
 }
 
-/// The text of a `.kicad_pcb` for the board, its pours and planes unfilled: what netsmith's own
-/// stages read the board from in memory (the check, the copper as data, the editor) and what
-/// `layout export` writes. [`kicad_pcb_filled`] is the file `fab` writes.
-pub fn kicad_pcb(board: &Board) -> String {
-    board_tree(board).to_kicad_string()
+impl crate::stage::Routed {
+    /// The text of a `.kicad_pcb` for the board, its pours and planes unfilled: what netsmith's own
+    /// stages read the board from in memory (the check, the copper as data, the editor) and what
+    /// `layout export` writes. [`kicad_pcb_filled`] is the file `fab` writes.
+    pub fn kicad_pcb(&self) -> String {
+        board_tree(self).to_kicad_string()
+    }
 }
 
-/// The text of the `.kicad_pcb` that `fab` writes (issue #1184): [`kicad_pcb`] with netsmith's
-/// own fill in each zone of the board that pours copper, the planes, the outer pours and the
-/// zones of the routes file. The fill is the one the Gerbers get ([`netsmith_geom::zone_fills`]:
-/// the clearances round other nets' copper, the thermal reliefs with the spokes KiCad's filler
-/// makes, the copper under the zone's minimum thickness and the copper islands taken out, the
-/// rule areas of a Kelvin sense pin kept clear), each piece of each layer one `filled_polygon`
-/// with its holes joined to its outline by bridges of no width, as KiCad keeps a fill
-/// ([`netsmith_geom::PolygonArea::fractured`]). The zones already say `(fill yes ...)`, so
-/// KiCad 9 reads them as filled: the board opens poured, and `kicad-cli pcb drc` checks this
-/// fill unless it is told to refill. KiCad refills a zone only when a person asks it to (`B`).
-///
-/// The points are written to 0.1 µm (four decimals of a millimetre, [`netsmith_kicad::Sexp::num`]),
-/// so a fill is that much off the Gerbers' at most. netsmith reads the fill of a file it wrote
-/// as none and makes it again ([`netsmith_geom::ArtworkZone::filled`]), so its checks of the
-/// file are those of the board. An error is the filler's, the one [`crate::copper`] and the
-/// Gerbers would give for the board: two zones of different nets on one layer with one
-/// priority whose outlines overlap.
-///
-/// A file KiCad cannot open is worse than one it opens unfilled (issue #1221), so a zone whose
-/// fill cannot be written as KiCad 9.0 reads it ([`fill_fault`]) is written unfilled, as
-/// [`kicad_pcb`] writes it, and [`FilledPcb::unfilled`] says which and why, for the notes.
-pub fn kicad_pcb_filled(board: &Board) -> Result<FilledPcb, crate::CopperError> {
-    let mut tree = board_tree(board);
-    let unfilled = write_fills(board, &mut tree)?;
-    let text = tree.to_kicad_string();
-    // Each fill is held to KiCad's limit as it is added; this is the file as a whole.
-    if netsmith_kicad::longest_line(&text) > netsmith_kicad::KICAD_LINE_MAX {
-        return Ok(FilledPcb {
-            text: kicad_pcb(board),
-            unfilled: vec![format!(
-                "the zones are written unfilled in the .kicad_pcb: with their fill it has a \
-                 line longer than KiCad reads ({} bytes); {UNFILLED_HINT}",
-                netsmith_kicad::KICAD_LINE_MAX
-            )],
-        });
+/// [`Routed::kicad_pcb`](crate::stage::Routed::kicad_pcb), of a whole board.
+pub fn kicad_pcb(board: &Board) -> String {
+    crate::stage::Routed::of_board(board).kicad_pcb()
+}
+
+impl crate::stage::Routed {
+    /// The text of the `.kicad_pcb` that `fab` writes (issue #1184): [`kicad_pcb`] with netsmith's
+    /// own fill in each zone of the board that pours copper, the planes, the outer pours and the
+    /// zones of the routes file. The fill is the one the Gerbers get ([`netsmith_geom::zone_fills`]:
+    /// the clearances round other nets' copper, the thermal reliefs with the spokes KiCad's filler
+    /// makes, the copper under the zone's minimum thickness and the copper islands taken out, the
+    /// rule areas of a Kelvin sense pin kept clear), each piece of each layer one `filled_polygon`
+    /// with its holes joined to its outline by bridges of no width, as KiCad keeps a fill
+    /// ([`netsmith_geom::PolygonArea::fractured`]). The zones already say `(fill yes ...)`, so
+    /// KiCad 9 reads them as filled: the board opens poured, and `kicad-cli pcb drc` checks this
+    /// fill unless it is told to refill. KiCad refills a zone only when a person asks it to (`B`).
+    ///
+    /// The points are written to 0.1 µm (four decimals of a millimetre, [`netsmith_kicad::Sexp::num`]),
+    /// so a fill is that much off the Gerbers' at most. netsmith reads the fill of a file it wrote
+    /// as none and makes it again ([`netsmith_geom::ArtworkZone::filled`]), so its checks of the
+    /// file are those of the board. An error is the filler's, the one [`crate::copper`] and the
+    /// Gerbers would give for the board: two zones of different nets on one layer with one
+    /// priority whose outlines overlap.
+    ///
+    /// A file KiCad cannot open is worse than one it opens unfilled (issue #1221), so a zone whose
+    /// fill cannot be written as KiCad 9.0 reads it ([`fill_fault`]) is written unfilled, as
+    /// [`kicad_pcb`] writes it, and [`FilledPcb::unfilled`] says which and why, for the notes.
+    pub fn kicad_pcb_filled(&self) -> Result<FilledPcb, crate::CopperError> {
+        let mut tree = board_tree(self);
+        let unfilled = write_fills(self, &mut tree)?;
+        let text = tree.to_kicad_string();
+        // Each fill is held to KiCad's limit as it is added; this is the file as a whole.
+        if netsmith_kicad::longest_line(&text) > netsmith_kicad::KICAD_LINE_MAX {
+            return Ok(FilledPcb {
+                text: kicad_pcb(self),
+                unfilled: vec![format!(
+                    "the zones are written unfilled in the .kicad_pcb: with their fill it has a \
+                     line longer than KiCad reads ({} bytes); {UNFILLED_HINT}",
+                    netsmith_kicad::KICAD_LINE_MAX
+                )],
+            });
+        }
+        Ok(FilledPcb { text, unfilled })
     }
-    Ok(FilledPcb { text, unfilled })
+}
+
+/// [`Routed::kicad_pcb_filled`](crate::stage::Routed::kicad_pcb_filled), of a whole board.
+pub fn kicad_pcb_filled(board: &Board) -> Result<FilledPcb, crate::CopperError> {
+    crate::stage::Routed::of_board(board).kicad_pcb_filled()
 }
 
 /// The `.kicad_pcb` that `fab` writes ([`kicad_pcb_filled`]).
@@ -1394,7 +1452,10 @@ fn zone_label(fields: &[Sexp]) -> String {
 
 /// Adds the fill of each zone of the board in `tree` to it ([`kicad_pcb_filled`]), and returns
 /// a note for each zone left unfilled ([`fill_fault`]).
-fn write_fills(board: &Board, tree: &mut Sexp) -> Result<Vec<String>, crate::CopperError> {
+fn write_fills(
+    board: &crate::stage::Routed,
+    tree: &mut Sexp,
+) -> Result<Vec<String>, crate::CopperError> {
     let err = |e: String| crate::CopperError(e);
     let art = netsmith_geom::Artwork::from_sexp(tree).map_err(|e| err(e.to_string()))?;
     if !art
@@ -1483,7 +1544,7 @@ fn filled_polygon(layer: &str, area: &netsmith_geom::PolygonArea) -> Option<Sexp
 
 /// The `.kicad_pcb` of the board as a tree, before it is written as text: what
 /// [`crate::copper`] reads the board's copper from, so that it is the copper of the file.
-pub(crate) fn board_tree(board: &Board) -> Sexp {
+pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
     let nets = NetNumbers::of(board);
 
     let mut items = vec![
@@ -1515,8 +1576,8 @@ pub(crate) fn board_tree(board: &Board) -> Sexp {
             "title_block",
             vec![Sexp::node("title", vec![Sexp::string(board.name.clone())])],
         ),
-        layer_table(board),
-        setup(board),
+        layer_table(board.designed()),
+        setup(board.designed()),
         Sexp::node("net", vec![Sexp::num(0.0), Sexp::string("")]),
     ];
     for (i, net) in board.nets.iter().enumerate() {
@@ -1526,7 +1587,7 @@ pub(crate) fn board_tree(board: &Board) -> Sexp {
         ));
     }
     for part in &board.parts {
-        items.push(footprint(board, part, &nets));
+        items.push(footprint(board.designed(), part, &nets));
     }
     let net_number = |name: &str| {
         let i = board
@@ -1579,7 +1640,7 @@ pub(crate) fn board_tree(board: &Board) -> Sexp {
         items.push(Sexp::node("via", fields));
     }
     for (i, drop) in board.teardrops.iter().enumerate() {
-        items.push(teardrop(board, i, drop, net_number(&drop.net)));
+        items.push(teardrop(board.designed(), i, drop, net_number(&drop.net)));
     }
     // A zone of the routes file of a plane's or a pour's own net on its layer restates it; a
     // zone of another net is written above it ([`Board::zone_lift`]) and has its area.
@@ -1588,7 +1649,7 @@ pub(crate) fn board_tree(board: &Board) -> Sexp {
         .iter()
         .filter(|p| !board.replaced(p.layer, &p.net))
     {
-        items.push(zone(board, plane, net_number(&plane.net)));
+        items.push(zone(board.designed(), plane, net_number(&plane.net)));
     }
     // An outer pour is the same zone on an outer layer; KiCad fills it round the tracks.
     for pour in board
@@ -1600,8 +1661,13 @@ pub(crate) fn board_tree(board: &Board) -> Sexp {
             layer: pour.layer,
             net: pour.net.clone(),
         };
-        let fill = Fill::of(board, Some(pour));
-        items.push(zone_with(board, &layer, net_number(&pour.net), &fill));
+        let fill = Fill::of(board.designed(), Some(pour));
+        items.push(zone_with(
+            board.designed(),
+            &layer,
+            net_number(&pour.net),
+            &fill,
+        ));
     }
     for (i, z) in board.zones.iter().enumerate() {
         items.push(fixed_zone(board, i, z, net_number(&z.net)));
@@ -1613,10 +1679,10 @@ pub(crate) fn board_tree(board: &Board) -> Sexp {
         .iter()
         .filter(|a| a.carrier.is_none() && a.forbids_anything())
     {
-        items.push(rule_area(board, area));
+        items.push(rule_area(board.designed(), area));
     }
     // The pours of a sense pin's net keep off its sense copper (issue #1174).
-    items.extend(sense_rule_areas(board));
+    items.extend(sense_rule_areas(board.placed()));
     items.extend(edge_cuts(&board.edge(), &format!("{}/outline", board.name)));
     for (cutout, shape) in board.cutout_shapes() {
         items.extend(edge_cuts(

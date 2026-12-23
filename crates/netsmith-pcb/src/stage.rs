@@ -10,11 +10,20 @@
 //! dereference to the stage before it: a function that asks for a `&Placed` is not given a
 //! `&Routed` without [`Routed::placed`].
 //!
+//! Each method of the board is on the least stage it reads (step c1): a design fact on
+//! [`Designed`], a pose on [`Placed`], copper on [`Routed`]. [`Board`] keeps every one of them,
+//! delegating to its stage (`board/delegates.rs`), so a caller that holds a [`Board`] compiles
+//! unchanged until it is moved (steps c2 to c6). The stage of a method is not yet checked: a
+//! stage dereferences to the whole board, so a [`Designed`] method could still read a pose. That
+//! holds once the stages own their fields (step f).
+//!
 //! The names are the plan's, in this module because the crate's root already has a
 //! [`Placed`](crate::Placed), a placed part, which becomes a part and its pose when the stages own their
 //! fields.
 
 use std::ops::{Deref, DerefMut};
+
+use ref_cast::{RefCastCustom, ref_cast_custom};
 
 use crate::board::Board;
 
@@ -23,13 +32,15 @@ use crate::board::Board;
 /// holds the poses the placer gave; a reader of a `Designed` reads no pose.
 ///
 /// [`Unplaced::into_board`]: crate::Unplaced::into_board
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, RefCastCustom)]
+#[repr(transparent)]
 pub struct Designed {
     board: Board,
 }
 
 /// A board whose parts are placed: what the placer gives, with no copper of the router's.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, RefCastCustom)]
+#[repr(transparent)]
 pub struct Placed {
     designed: Designed,
 }
@@ -37,12 +48,20 @@ pub struct Placed {
 /// A board as routed: a [`Placed`] with copper. It may hold no copper, or only the routes
 /// file's: the router starts from a [`Routed::seed`] and fills the rest, and the design rules
 /// check of a board that is only placed reads a [`Routed::unrouted`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, RefCastCustom)]
+#[repr(transparent)]
 pub struct Routed {
     placed: Placed,
 }
 
 impl Designed {
+    /// `board` read as the design it holds, for [`Board`]'s delegates.
+    #[ref_cast_custom]
+    pub(crate) fn of_board(board: &Board) -> &Designed;
+
+    #[ref_cast_custom]
+    pub(crate) fn of_board_mut(board: &mut Board) -> &mut Designed;
+
     /// The board this stage wraps.
     pub fn board(&self) -> &Board {
         &self.board
@@ -58,6 +77,14 @@ impl Designed {
 }
 
 impl Placed {
+    #[ref_cast_custom]
+    fn of_designed(designed: &Designed) -> &Placed;
+
+    /// `board` read as placed, for [`Board`]'s delegates.
+    pub(crate) fn of_board(board: &Board) -> &Placed {
+        Placed::of_designed(Designed::of_board(board))
+    }
+
     /// The board of `designed`, its parts where they are: what the placer gives.
     pub fn new(designed: Designed) -> Placed {
         Placed { designed }
@@ -89,6 +116,14 @@ impl Placed {
 }
 
 impl Routed {
+    #[ref_cast_custom]
+    fn of_placed(placed: &Placed) -> &Routed;
+
+    /// `board` read as routed, for [`Board`]'s delegates.
+    pub(crate) fn of_board(board: &Board) -> &Routed {
+        Routed::of_placed(Placed::of_board(board))
+    }
+
     /// What the router starts from: `placed`, on which the caller lays the routes file's copper
     /// (`apply_routes`) before the router fills the rest.
     pub fn seed(placed: Placed) -> Routed {
@@ -103,6 +138,10 @@ impl Routed {
 
     pub fn placed(&self) -> &Placed {
         &self.placed
+    }
+
+    pub fn designed(&self) -> &Designed {
+        self.placed.designed()
     }
 
     /// The board this stage wraps.

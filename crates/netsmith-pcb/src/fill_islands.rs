@@ -155,7 +155,12 @@ impl IslandsReport {
             for z in zones {
                 let zone = &art.zones[z.zone];
                 let net = zone.net.clone().unwrap_or_default();
-                let source = fill_source(board, &layer, &net, zone.priority);
+                let source = fill_source(
+                    crate::stage::Routed::of_board(board),
+                    &layer,
+                    &net,
+                    zone.priority,
+                );
                 let regions = z
                     .regions
                     .into_iter()

@@ -14,6 +14,7 @@ use crate::rules::{NetClass, Rules};
 use crate::shape::RoundRect;
 
 mod check;
+mod delegates;
 mod features;
 mod load;
 mod pairs;
@@ -307,7 +308,7 @@ pub struct Board {
     pub switching_regulators: Vec<netsmith_core::SwitchingRegulator>,
 }
 
-impl Board {
+impl crate::stage::Placed {
     /// The layout file's waivers of findings of a part's own footprint, for the design rules check
     /// (`netsmith_geom::DrcExtras::waivers`): each part by its designator, each place in the frame
     /// of the board file. A waiver of a part the board no longer has is left out

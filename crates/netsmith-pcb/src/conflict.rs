@@ -10,7 +10,7 @@
 
 use serde::Serialize;
 
-use crate::board::{Board, HoleNeighbour, PlacementProblem, Side};
+use crate::board::{HoleNeighbour, PlacementProblem, Side};
 use crate::fit_report::{PartRef, Size};
 use crate::geometry::{Pt, Rect};
 use crate::miss::finite;
@@ -260,7 +260,7 @@ impl PlacementProblem {
     }
 }
 
-impl Board {
+impl crate::stage::Placed {
     /// The box two parts' courtyards share, on the sheet: where the most of any two of their
     /// shapes (each a room of its own, [`Placed::courtyards`]) overlap, so that for a part of
     /// several shapes it is where the overlap is and not a piece of the box round a shape and

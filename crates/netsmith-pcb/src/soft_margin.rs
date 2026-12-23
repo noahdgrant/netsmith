@@ -9,7 +9,7 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::board::{Board, member};
+use crate::board::member;
 
 /// A part whose courtyard is nearer a part with a soft margin than the margin asks.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -49,7 +49,7 @@ impl fmt::Display for SoftMarginBroken {
     }
 }
 
-impl Board {
+impl crate::stage::Placed {
     /// The pairs of parts that break a soft margin where the parts are now: a part with a soft
     /// margin and each other part whose courtyard is nearer than it. In the order of the parts
     /// that state a margin, then of the parts inside it. Reads the placement only.

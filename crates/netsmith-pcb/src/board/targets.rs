@@ -50,7 +50,7 @@ fn named(t: &ImpedanceTarget) -> String {
     }
 }
 
-impl Board {
+impl crate::stage::Designed {
     /// What the board cannot give its impedance targets (issue #1025), one message each: a
     /// board with no build-up (a two-layer board, ADR 0111), where no width gives an impedance;
     /// a layer where no width gives the target (outside a formula's domain); a layer where the
@@ -152,7 +152,9 @@ impl Board {
             })
             .collect()
     }
+}
 
+impl crate::stage::Routed {
     /// How much of each pair with an impedance target runs at a gap that gives its impedance,
     /// once the board is routed (issue #1025): the positive net's track, sampled every 0.05 mm,
     /// against the nearest track of the partner on the same layer, whose gap, edge to edge, with
