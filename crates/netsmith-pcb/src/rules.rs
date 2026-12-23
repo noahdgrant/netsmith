@@ -24,8 +24,9 @@ pub struct NetClass {
     pub nets: Vec<String>,
 }
 
-/// What a fabricator can make, and the sizes the router draws with. All in mm.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+/// What a fabricator can make, and the sizes the router draws with. All in mm. The default is
+/// all zeros, a placeholder for a board being read before its rules are derived.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Rules {
     /// The least space between copper of different nets.
     pub clearance: f64,

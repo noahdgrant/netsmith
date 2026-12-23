@@ -252,7 +252,7 @@ pub struct DropFigure {
 
 /// Each net of `asked`, in that order, at the design's current and at the one asked for (issue
 /// #1694), from the `drops` measured on `board` (all of them, over budget or not). The design's
-/// current is the net's one current ([`netsmith_pcb::Board::net_currents`], issue #1584). At another current
+/// current is the net's one current (`intent().net_currents`, issue #1584). At another current
 /// every run of the copper carries its design current times that one over the net's, so the pins
 /// share it as in the design, the worst path is the same, and the drop is in proportion.
 ///
@@ -274,7 +274,7 @@ pub fn drops_at(
             return Err(format!("--at-current: the board has no net `{}`", a.net));
         }
         let measured = drops.iter().find(|d| d.net == a.net);
-        let design = board.net_currents.iter().find(|c| c.net == a.net);
+        let design = board.intent().net_currents.iter().find(|c| c.net == a.net);
         let (Some(d), Some(design)) = (measured, design) else {
             let others: Vec<String> = drops.iter().map(|d| format!("`{}`", d.net)).collect();
             let others = if others.is_empty() {

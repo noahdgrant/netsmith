@@ -43,14 +43,15 @@ fn options_of(board: &Routed, constraints: Option<Constraints>) -> Options {
         drc: crate::fab::drc_extras(board),
         constraints,
         pairs: board.diff_pairs_with_skew(),
-        length_groups: board.length_groups.clone(),
-        track_paths: board.track_paths.clone(),
+        length_groups: board.intent().length_groups.clone(),
+        track_paths: board.intent().track_paths.clone(),
         track_path_losses: board
+            .intent()
             .track_paths
             .iter()
             .map(|p| board.track_path_loss(p))
             .collect(),
-        regulators: board.switching_regulators.clone(),
+        regulators: board.regulators().to_vec(),
         switch_node_keepout: board.process.switch_node_keepout,
         replaced_pours: replaced_pours(board),
         ..Options::default()

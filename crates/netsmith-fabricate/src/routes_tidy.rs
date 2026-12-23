@@ -2428,6 +2428,7 @@ pub fn wanted_width(board: &dyn AsStage<Designed>, net: &str, layer: LayerId) ->
         return width;
     }
     board
+        .intent()
         .branch_currents
         .iter()
         .filter(|b| b.net == net)

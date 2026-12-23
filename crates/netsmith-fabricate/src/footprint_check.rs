@@ -274,10 +274,10 @@ fn check(
     board.teardrops.clear();
     board.zones.clear();
     board.drc_waivers.clear();
-    board.branch_currents.clear();
-    board.pin_currents.clear();
-    board.net_currents.clear();
-    board.pad_pours.clear();
+    board.intent_mut().branch_currents.clear();
+    board.intent_mut().pin_currents.clear();
+    board.intent_mut().net_currents.clear();
+    board.intent_mut().pad_pours.clear();
     board.overhang.clear();
     board.pinned.clear();
     board.nets = nets;

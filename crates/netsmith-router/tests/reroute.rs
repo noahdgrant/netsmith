@@ -68,7 +68,7 @@ fn crossing() -> Board {
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
     board.outline = Rect::new(Pt::new(5.0, 0.0), Pt::new(34.0, 20.0));
-    board.net_routes = ["A", "B"]
+    board.intent_mut().net_routes = ["A", "B"]
         .into_iter()
         .map(|n| NetRoute {
             net: n.into(),

@@ -8,7 +8,7 @@
 //! an end on every layer and an obstacle on every layer; a surface-mount pad, a mask opening and
 //! a keepout of the outer faces only on its own; every hole keeps the process's space between
 //! inner copper and a hole ([`netsmith_pcb::Rules::plane_clearance`]) from a track on a signal
-//! layer. A net with a known current (`Board::net_currents`) is drawn on an inner signal layer at
+//! layer. A net with a known current (`intent().net_currents`) is drawn on an inner signal layer at
 //! the width its current needs there (`Board::track_width_on`: IPC-2221's inner constant in the
 //! inner copper, ADR 0036), wider than on the outer layers, and is never necked there; one whose
 //! design gives no inner width (written before one was sized) keeps to the outer layers. The
@@ -1449,6 +1449,15 @@ pub struct RouteOptions {
     /// layer named, which must be one the router draws on (an outer layer or an inner signal
     /// layer); its lines start and end on that layer only. `None`, the default, pins none.
     pub on_layer: Option<LayerId>,
+    /// The width of the signal tracks for this run, over the process's (`fab`'s trial at its
+    /// track margin, issue #1088): the routed board's rules keep it, so the files written of
+    /// the board say the width it was routed at. `None`, the default, routes at the process's.
+    pub track_width: Option<f64>,
+    /// How the bends of every net turn for this run, over the design's `.corner` (`netsmith
+    /// routes route --corner`, issue #1508): `Mitered` draws no arc at any bend. A net of a
+    /// `TrackPath` whose corners are mitered is mitered whatever this says. `None`, the
+    /// default, is the design's.
+    pub corner: Option<netsmith_core::TrackCorner>,
 }
 
 /// The bounds of the negotiation ([`RouteOptions::negotiation`], issue #1533), counts both:
@@ -1679,6 +1688,8 @@ impl Default for RouteOptions {
             power_groups: true,
             negotiation: Negotiation::DEFAULT,
             on_layer: None,
+            track_width: None,
+            corner: None,
         }
     }
 }
@@ -1936,6 +1947,9 @@ pub fn route_with(board: &mut Board, options: RouteOptions) -> Routing {
 /// ([`stage::Routed::seed`]),
 /// adding the copper it leaves.
 pub fn route_seed(board: &mut stage::Routed, options: RouteOptions) -> Routing {
+    if let Some(width) = options.track_width {
+        board.rules.track_width = width;
+    }
     // A sense pin's tap is cut in two while the board is routed, so its track keeps apart from
     // the rest of its net (`crate::kelvin`, issue #1148); the board is put back at the end.
     let split = crate::kelvin::split(board);
@@ -2137,7 +2151,7 @@ pub fn route_seed(board: &mut stage::Routed, options: RouteOptions) -> Routing {
         crate::teardrop::add_routed(board);
     }
     // The bends become arcs where they keep the rules' space, clear of the teardrops.
-    crate::arcs::round_bends(board, options.arcs);
+    crate::arcs::round_bends(board, options.arcs, options.corner);
     // An arc shortens its bend, the meanders' too: a pair the arcs moved off its target is
     // topped up with another meander, whose bends are rounded in turn.
     if meanders && options.arcs > 0.0 {
@@ -2152,7 +2166,7 @@ pub fn route_seed(board: &mut stage::Routed, options: RouteOptions) -> Routing {
             if again.unchanged() {
                 break;
             }
-            crate::arcs::round_bends(board, options.arcs);
+            crate::arcs::round_bends(board, options.arcs, options.corner);
             let (skews, spreads) = crate::meander::skews(board);
             for (p, skew) in lengths.pairs.iter_mut().zip(skews) {
                 p.after = skew;

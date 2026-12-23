@@ -101,7 +101,7 @@ fn the_nets_of_a_rail_are_supply_and_ground_nets_though_only_passive_parts_are_o
     let marks = netsmith_fabricate::fab::marks_of(&board);
     // The test points are numbered by their paths: `tp_gnd`, `tp_mid`, `tp_vcc`.
     let (gnd, mid, vcc) = (net_of(&board, "TP1"), net_of(&board, "TP2"), net_of(&board, "TP3"));
-    assert_eq!(board.rail_nets, ["GND", "VCC"]);
+    assert_eq!(board.intent().rail_nets, ["GND", "VCC"]);
     assert_eq!(marks.power_nets.len(), 2, "{:?}", marks.power_nets);
     assert!(marks.power_nets.contains(&vcc), "{vcc} in {:?}", marks.power_nets);
     assert!(marks.power_nets.contains(&gnd), "{gnd} in {:?}", marks.power_nets);
@@ -116,7 +116,7 @@ fn a_net_with_a_power_pin_is_a_supply_or_ground_net_without_a_rail_too() {
     let mut board = board();
     // A board that is not given the design's rails (one read from a file): the resistors' pins
     // are passive and no net is known as a supply.
-    board.rail_nets.clear();
+    board.intent_mut().rail_nets.clear();
     assert_eq!(netsmith_fabricate::fab::marks_of(&board).power_nets, Vec::<String>::new());
     // As if `r3.a` (on the rail's pos) and `r2.b` (on its neg) were a chip's supply and ground
     // pins, which its pin table calls `power` (ADR 0016).

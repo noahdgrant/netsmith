@@ -217,8 +217,13 @@ impl Runs<'_> {
                 continue;
             }
             self.runs += 1;
-            let way =
-                one::route_nets_weighed(&b, &BTreeSet::from([net.to_string()]), self.ask.weights);
+            let way = one::route_nets_on(
+                &b,
+                &BTreeSet::from([net.to_string()]),
+                self.ask.weights,
+                None,
+                self.ask.corner,
+            );
             if !way.complete() {
                 let via_said = at_said(out.through[to].at);
                 let stand = stand_pad.to_string();

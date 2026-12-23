@@ -35,6 +35,10 @@ macro_rules! delegate {
 }
 
 delegate!(Designed {
+    fn design(&self) -> &Design;
+    fn intent(&self) -> &netsmith_core::Features;
+    fn not_fitted(&self, refdes: &str) -> bool;
+    fn regulators(&self) -> &[netsmith_core::SwitchingRegulator];
     fn pair_skew(&self, p: &str, n: &str) -> f64;
     fn diff_partner(&self, net: &str) -> Option<String>;
     fn diff_pairs_with_skew(&self) -> Vec<(String, String, f64)>;
@@ -50,6 +54,7 @@ delegate!(Designed {
     fn line_vias(&self, line: &Ratline) -> usize;
     fn target_width(&self, net: &str, layer: LayerId) -> Option<f64>;
     fn mitered(&self, net: &str) -> bool;
+    fn mitered_with(&self, net: &str, corner: netsmith_core::TrackCorner) -> bool;
     fn pair_spacing(&self, net: &str) -> Option<(&str, f64)>;
     fn least_width_on(&self, net: &str, layer: LayerId) -> f64;
     fn rf_nets(&self) -> Vec<String>;
@@ -139,6 +144,17 @@ delegate!(Routed {
     fn track_drops_unmeasured(&self) -> Vec<DropUnmeasured>;
 });
 impl Board {
+    /// The design's net intent to change ([`BoardDesign::intent_mut`]): what a test, or a run
+    /// that states other intent, writes in place of the design's.
+    pub fn intent_mut(&mut self) -> &mut netsmith_core::Features {
+        self.design.intent_mut()
+    }
+
+    /// The design's regulators to change ([`BoardDesign::regulators_mut`]), for a test.
+    pub fn regulators_mut(&mut self) -> &mut Vec<netsmith_core::SwitchingRegulator> {
+        self.design.regulators_mut()
+    }
+
     /// [`Designed::set_impedance_targets`], on this board.
     pub fn set_impedance_targets(&mut self, targets: Vec<netsmith_core::ImpedanceTarget>) {
         Designed::set_impedance_targets(Designed::of_board_mut(self), targets)

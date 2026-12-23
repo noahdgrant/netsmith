@@ -18,7 +18,8 @@ impl crate::stage::Designed {
 
     /// The widest a net's rails ask for, and never less than the rules' track width.
     fn rail_width(&self, net: &str) -> f64 {
-        self.net_widths
+        self.intent()
+            .net_widths
             .iter()
             .find(|(n, _)| n == net)
             .map_or(self.rules.track_width, |(_, w)| {
@@ -56,7 +57,7 @@ impl crate::stage::Designed {
     /// The branch whose pin has `pad`, on `net` (issue #1113): a pin of a part that states the
     /// current of its branch.
     pub fn branch_of(&self, net: &str, pad: &PadRef) -> Option<&netsmith_core::BranchCurrent> {
-        self.branch_currents.iter().find(|b| {
+        self.intent().branch_currents.iter().find(|b| {
             b.net == net
                 && b.pins
                     .iter()
@@ -67,7 +68,7 @@ impl crate::stage::Designed {
     /// How a pour joins the pad `number` of the part `refdes`, as its pin states it (issue
     /// #1276), if it does.
     pub fn pad_pour(&self, refdes: &str, number: &str) -> Option<&netsmith_core::PadPour> {
-        self.pad_pours.iter().find(|p| {
+        self.intent().pad_pours.iter().find(|p| {
             p.pins
                 .iter()
                 .any(|pin| pin.refdes == refdes && pin.pin == number)
@@ -81,7 +82,7 @@ impl crate::stage::Designed {
     /// between the pads of two branches carries what the net does, and so does any line of a
     /// net with an impedance target, which is drawn at the width that gives it.
     pub fn line_branch(&self, line: &Ratline) -> Option<&netsmith_core::BranchCurrent> {
-        if self.branch_currents.is_empty()
+        if self.intent().branch_currents.is_empty()
             || self.impedance_widths.iter().any(|w| w.net == line.net)
         {
             return None;
@@ -131,6 +132,7 @@ impl crate::stage::Designed {
         match self.line_branch(line) {
             Some(b) => b.vias,
             None => self
+                .intent()
                 .net_currents
                 .iter()
                 .find(|c| c.net == line.net)
@@ -152,15 +154,21 @@ impl crate::stage::Designed {
     /// them is drawn at on each layer (`impedance_widths`, issue #1025).
     pub fn set_impedance_targets(&mut self, targets: Vec<netsmith_core::ImpedanceTarget>) {
         self.impedance_widths = crate::impedance::target_widths(&self.process.stackup, &targets);
-        self.impedance_targets = targets;
+        self.design.intent_mut().impedance_targets = targets;
     }
 
     /// Whether a net's corners are mitered: the board's `.corner` is `Mitered` (issue #1508), or
     /// the net is on a `TrackPath` whose corners are (issue #1275). The router draws no arc at
     /// its bends, and `view pcb` draws an arc of it as the chamfer ([`Board::chamfered`]).
     pub fn mitered(&self, net: &str) -> bool {
-        self.corner == netsmith_core::TrackCorner::Mitered
-            || self.track_paths.iter().any(|p| {
+        self.mitered_with(net, self.intent().corner)
+    }
+
+    /// [`Board::mitered`] with `corner` for the board's corner in place of the design's: what the
+    /// router reads when a run states its own (`RouteOptions::corner`, `routes route --corner`).
+    pub fn mitered_with(&self, net: &str, corner: netsmith_core::TrackCorner) -> bool {
+        corner == netsmith_core::TrackCorner::Mitered
+            || self.intent().track_paths.iter().any(|p| {
                 p.corner == netsmith_core::TrackCorner::Mitered && p.nets.iter().any(|n| n == net)
             })
     }
@@ -195,6 +203,7 @@ impl crate::stage::Designed {
     /// that names the net, as for its width.
     pub fn pair_spacing(&self, net: &str) -> Option<(&str, f64)> {
         let t = self
+            .intent()
             .impedance_targets
             .iter()
             .find(|t| t.nets.iter().any(|n| n == net))?;
@@ -217,28 +226,30 @@ impl crate::stage::Designed {
     /// ([`netsmith_core::rf_nets`]). The placer and the router take them first and keep them
     /// short.
     pub fn rf_nets(&self) -> Vec<String> {
-        netsmith_core::rf_nets(&self.impedance_targets)
+        netsmith_core::rf_nets(&self.intent().impedance_targets)
     }
 
     /// The nets routed on one copper layer with no via (issue #1274): the RF nets, unless the
     /// physical file says `route any_layer`, and the nets it says `route one_layer` of
     /// ([`netsmith_core::one_layer_nets`]).
     pub fn one_layer_nets(&self) -> Vec<String> {
-        netsmith_core::one_layer_nets(&self.impedance_targets, &self.net_routes)
+        netsmith_core::one_layer_nets(&self.intent().impedance_targets, &self.intent().net_routes)
     }
 
     /// Whether a net keeps its tracks to the outer layers: its current is known and its width
     /// was sized for the outer copper only, because the board has no inner signal layer or its
     /// design was written before a width for one was sized (ADR 0133, issue #833).
     pub fn keeps_outside(&self, net: &str) -> bool {
-        self.net_currents
+        self.intent()
+            .net_currents
             .iter()
             .any(|c| c.net == net && c.inner_least_width.is_none())
     }
 
     /// The least width a net's current needs on an inner signal layer, if it is known.
     fn inner_least_width(&self, net: &str) -> Option<f64> {
-        self.net_currents
+        self.intent()
+            .net_currents
             .iter()
             .find(|c| c.net == net)
             .and_then(|c| c.inner_least_width)
@@ -252,7 +263,8 @@ impl crate::stage::Designed {
     /// partner would couple to the track more strongly than the partner does.
     pub fn clearance(&self, net: &str) -> f64 {
         let spacing = self.pair_spacing(net).map_or(0.0, |(_, s)| s);
-        self.net_clearances
+        self.intent()
+            .net_clearances
             .iter()
             .find(|(n, _)| n == net)
             .map_or(self.rules.clearance, |(_, c)| c.max(self.rules.clearance))
@@ -267,17 +279,24 @@ impl crate::stage::Designed {
 
     /// The largest clearance of any net: what keeps the farthest of any copper.
     pub fn widest_clearance(&self) -> f64 {
-        self.net_clearances
+        self.intent()
+            .net_clearances
             .iter()
             .map(|(_, c)| *c)
-            .chain(self.impedance_targets.iter().filter_map(|t| t.spacing))
+            .chain(
+                self.intent()
+                    .impedance_targets
+                    .iter()
+                    .filter_map(|t| t.spacing),
+            )
             .fold(self.rules.clearance, f64::max)
     }
 
     /// The narrowest a track of `net` may be away from its pads: the least width its current
     /// needs, and never less than the process's least track (issue #431).
     pub fn least_width(&self, net: &str) -> f64 {
-        self.net_currents
+        self.intent()
+            .net_currents
             .iter()
             .find(|c| c.net == net)
             .map_or(0.0, |c| c.least_width)
@@ -305,7 +324,8 @@ impl crate::stage::Designed {
     /// The nets that need more than one via side by side where they change layer, and how
     /// many (issue #431).
     pub fn via_counts(&self) -> Vec<(String, usize)> {
-        self.net_currents
+        self.intent()
+            .net_currents
             .iter()
             .filter(|c| c.vias > 1)
             .map(|c| (c.net.clone(), c.vias))
@@ -315,7 +335,8 @@ impl crate::stage::Designed {
     /// The nets whose current needs more than the process's least track, with the least width
     /// it needs: what the design rules check holds their routed copper to (issue #431).
     pub fn least_widths(&self) -> Vec<(String, f64)> {
-        self.net_currents
+        self.intent()
+            .net_currents
             .iter()
             .filter(|c| c.least_width > self.rules.min_track_width + 1e-9)
             .map(|c| (c.net.clone(), c.least_width))
@@ -326,7 +347,8 @@ impl crate::stage::Designed {
     /// layer, with the least width it needs there: what the design rules check holds their
     /// inner copper to (issue #833).
     pub fn inner_least_widths(&self) -> Vec<(String, f64)> {
-        self.net_currents
+        self.intent()
+            .net_currents
             .iter()
             .filter_map(|c| Some((c.net.clone(), c.inner_least_width?)))
             .filter(|(_, w)| *w > self.rules.min_track_width + 1e-9)
@@ -763,7 +785,7 @@ impl crate::stage::Routed {
         // What the design states for some nets (issue #1007), at the widths the router draws.
         extras.extend(crate::impedance::target_notes(
             &self.process.stackup,
-            &self.impedance_targets,
+            &self.intent().impedance_targets,
             &|net, layer| match LayerId::of_name(layer) {
                 Some(l) => self.track_width_on(net, l),
                 None => self.track_width(net),
@@ -821,7 +843,7 @@ impl crate::stage::Routed {
     /// its routed length against its budget, its loss at its frequency against its loss budget
     /// (issue #1405), its corners and its fence.
     pub fn track_path_lines(&self) -> Vec<String> {
-        self.track_paths
+        self.intent().track_paths
             .iter()
             .map(|p| {
                 let mut chain = p.nets[0].clone();
@@ -915,7 +937,7 @@ impl crate::stage::Designed {
             .planes
             .iter()
             .map(|p| p.net.as_str())
-            .filter(|n| self.rail_nets.iter().any(|r| r == n))
+            .filter(|n| self.intent().rail_nets.iter().any(|r| r == n))
             .collect();
         planes.sort();
         planes.first().map(|n| n.to_string())

@@ -68,17 +68,20 @@ pub fn route_nets_weighed(
     nets: &BTreeSet<String>,
     weights: Option<crate::route::Weights>,
 ) -> One {
-    route_nets_on(board, nets, weights, None)
+    route_nets_on(board, nets, weights, None, None)
 }
 
 /// [`route_nets_weighed`], with `nets` pinned to one layer of the router's, routed there alone
 /// with no via ([`RouteOptions::on_layer`], `netsmith routes route --layer`, issue #1656);
-/// `None` pins none.
+/// `None` pins none. `corner` is how the bends turn for this run over the design's
+/// ([`RouteOptions::corner`], `netsmith routes route --corner`, issue #1508); `None` is the
+/// design's.
 pub fn route_nets_on(
     board: &Board,
     nets: &BTreeSet<String>,
     weights: Option<crate::route::Weights>,
     on_layer: Option<LayerId>,
+    corner: Option<netsmith_core::TrackCorner>,
 ) -> One {
     if nets.is_empty() {
         return One::default();
@@ -106,6 +109,7 @@ pub fn route_nets_on(
             stitch: false,
             weights,
             on_layer,
+            corner,
             work_budget: Some(crate::DEFAULT_WORK_BUDGET),
             hang_guard: Some(crate::DEFAULT_HANG_GUARD),
             ..RouteOptions::default()

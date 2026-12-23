@@ -791,7 +791,7 @@ fn regulator_grounds(board: &crate::stage::Designed, fills: &[FillArea]) -> Vec<
     let mut solid: Vec<(usize, String, String)> = Vec::new();
     for f in fills {
         for (r, reg) in board
-            .switching_regulators
+            .regulators()
             .iter()
             .enumerate()
             .filter(|(_, r)| r.gnd.net == f.net)
@@ -869,7 +869,7 @@ fn regulator_grounds(board: &crate::stage::Designed, fills: &[FillArea]) -> Vec<
     }
     out.retain(|g| {
         !solid.iter().any(|(r, layer, pad)| {
-            board.switching_regulators[*r].path == g.path && *layer == g.layer && *pad == g.pad
+            board.regulators()[*r].path == g.path && *layer == g.layer && *pad == g.pad
         })
     });
     for g in &mut out {
@@ -1071,7 +1071,7 @@ mod tests {
             pins: vec!["vin.neg".into()],
         };
         board
-            .switching_regulators
+            .regulators_mut()
             .push(netsmith_core::SwitchingRegulator {
                 refdes: "D1".into(),
                 path: "reg.ic".into(),
@@ -1135,7 +1135,7 @@ mod tests {
         assert_eq!(json["regulator_grounds"][0]["fills"][0]["source"], "pour");
 
         // The pin that states its pads solid takes the warning away: the pad is joined solid.
-        board.pad_pours.push(netsmith_core::PadPour {
+        board.intent_mut().pad_pours.push(netsmith_core::PadPour {
             path: "reg.ic.vin.neg".into(),
             pins: vec![netsmith_core::PinRef {
                 refdes: "D1".into(),
@@ -1156,7 +1156,7 @@ mod tests {
         assert_eq!((pad.join, pad.joined), (JoinKind::Solid, true));
 
         // A pin that states a relief keeps the warning, and it names that pin.
-        board.pad_pours[0].connection = Some(netsmith_core::PadConnection::Thermal);
+        board.intent_mut().pad_pours[0].connection = Some(netsmith_core::PadConnection::Thermal);
         let thermal = FillReport::of(&board).unwrap();
         let g = thermal
             .regulator_grounds
@@ -1308,7 +1308,7 @@ mod tests {
         };
         for (i, (refdes, pad, name)) in parts.iter().enumerate() {
             board
-                .switching_regulators
+                .regulators_mut()
                 .push(netsmith_core::SwitchingRegulator {
                     refdes: refdes.to_string(),
                     path: format!("stage.reg{i}.ic"),
@@ -1424,19 +1424,22 @@ mod tests {
                 g.warning
             );
             let mut followed = board.clone();
-            followed.pad_pours.push(netsmith_core::PadPour {
-                path: g.pin.clone(),
-                pins: g
-                    .pin_pads
-                    .iter()
-                    .map(|pad| netsmith_core::PinRef {
-                        refdes: g.part.clone(),
-                        pin: pad.clone(),
-                    })
-                    .collect(),
-                connection: Some(netsmith_core::PadConnection::Solid),
-                spoke_width: None,
-            });
+            followed
+                .intent_mut()
+                .pad_pours
+                .push(netsmith_core::PadPour {
+                    path: g.pin.clone(),
+                    pins: g
+                        .pin_pads
+                        .iter()
+                        .map(|pad| netsmith_core::PinRef {
+                            refdes: g.part.clone(),
+                            pin: pad.clone(),
+                        })
+                        .collect(),
+                    connection: Some(netsmith_core::PadConnection::Solid),
+                    spoke_width: None,
+                });
             let after = FillReport::of(&followed).unwrap();
             assert!(
                 !after

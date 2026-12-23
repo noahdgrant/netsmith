@@ -456,7 +456,7 @@ impl Ratsnest {
             &board.vias,
             &board.fixed,
             (&zoned, &fills),
-            &board.branch_currents,
+            &board.intent().branch_currents,
             &carved,
             exact.as_ref(),
         )
@@ -1424,20 +1424,24 @@ mod tests {
 
         // Issue #1113: R2's pad states the current of its branch. It is a leaf, joined by one
         // line to the nearest of the others, and R1 and R3 are joined past it.
-        board.branch_currents.push(netsmith_core::BranchCurrent {
-            net: board.nets[0].name.clone(),
-            path: "r2.a".into(),
-            pins: vec![PinRef {
-                refdes: "R2".into(),
-                pin: "1".into(),
-            }],
-            current: 0.001,
-            width: 0.1,
-            least_width: 0.01,
-            inner_least_width: None,
-            vias: 1,
-            rms: None,
-        });
+        let net = board.nets[0].name.clone();
+        board
+            .intent_mut()
+            .branch_currents
+            .push(netsmith_core::BranchCurrent {
+                net,
+                path: "r2.a".into(),
+                pins: vec![PinRef {
+                    refdes: "R2".into(),
+                    pin: "1".into(),
+                }],
+                current: 0.001,
+                width: 0.1,
+                least_width: 0.01,
+                inner_least_width: None,
+                vias: 1,
+                rms: None,
+            });
         let rats = Ratsnest::of(&board);
         assert_eq!(rats.len(), 3);
         let at_r2 = |l: &&Ratline| l.from.refdes == "R2" || l.to.refdes == "R2";

@@ -21,17 +21,37 @@ use crate::fab::{
 use crate::picture;
 
 /// The version of the file's layout. A file of another version is refused, since the board's
-/// fields change with netsmith: save the board again with the `fab` of this build.
-pub const FORMAT: u32 = 1;
+/// fields change with netsmith: save the board again with the `fab` of this build. Format 2
+/// (step d of `docs/research/staged-board-design.md`) holds the design beside the board, and
+/// the board no longer copies the design's net intent or writes its rules.
+pub const FORMAT: u32 = 2;
 
-/// What `<board>.placed.json` holds.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// What `<board>.placed.json` holds: the board, with the design it was made from
+/// ([`Board::design`]), which the file holds beside it.
+#[derive(Debug, Clone, PartialEq)]
 pub struct PlacedFile {
     pub format: u32,
     /// The project's `track_margin` that `fab` routed with, which `route` uses unless told
     /// another.
     pub track_margin: f64,
     pub board: Board,
+}
+
+/// The file as written: the board's JSON holds no design, so the design is a field of its own.
+#[derive(Serialize)]
+struct Written<'a> {
+    format: u32,
+    track_margin: f64,
+    design: &'a netsmith_core::Design,
+    board: &'a Board,
+}
+
+#[derive(Deserialize)]
+struct Read {
+    format: u32,
+    track_margin: f64,
+    design: netsmith_core::Design,
+    board: Board,
 }
 
 /// The name of the file a board is saved to.
@@ -42,10 +62,11 @@ pub fn file_name(board: &Designed) -> String {
 /// The file's text for `board`, placed and not routed (the router's seed, with the routes
 /// file's copper), which `fab` routes with `track_margin`.
 pub fn to_json(board: &RoutedBoard, track_margin: f64) -> String {
-    let file = PlacedFile {
+    let file = Written {
         format: FORMAT,
         track_margin,
-        board: board.board().clone(),
+        design: board.design(),
+        board: board.board(),
     };
     serde_json::to_string(&file).expect("a board is plain data")
 }
@@ -66,7 +87,15 @@ pub fn from_json(text: &str) -> Result<PlacedFile, String> {
                 .map_or("(none)".to_string(), |f| f.to_string())
         ));
     }
-    serde_json::from_str(text).map_err(|e| format!("not a placed board of format {FORMAT}: {e}"))
+    let read: Read = serde_json::from_str(text)
+        .map_err(|e| format!("not a placed board of format {FORMAT}: {e}"))?;
+    let mut board = read.board;
+    board.design = netsmith_pcb::BoardDesign::new(std::sync::Arc::new(read.design));
+    Ok(PlacedFile {
+        format: read.format,
+        track_margin: read.track_margin,
+        board,
+    })
 }
 
 /// Write `board` into `dir` as [`file_name`], and return the file's path.
@@ -270,5 +299,28 @@ mod tests {
         assert!(e.contains("(none)"), "{e}");
         let e = from_json("not json").unwrap_err();
         assert!(e.starts_with("not a placed board"), "{e}");
+    }
+
+    /// Format 2 holds the design beside the board, so a board read back has its design's net
+    /// intent, and the rules of its process, which the board's JSON does not hold.
+    #[test]
+    fn a_board_read_back_has_its_design_and_its_rules() {
+        let mut board: Board = serde_json::from_str(include_str!(
+            "../../netsmith-pcb/tests/fixtures/led.board.json"
+        ))
+        .unwrap();
+        let mut design = netsmith_core::Design {
+            name: board.name.clone(),
+            ..Default::default()
+        };
+        design.features.net_widths = vec![("GND".into(), 0.5)];
+        board.design = netsmith_pcb::BoardDesign::new(std::sync::Arc::new(design));
+        let text = to_json(&RoutedBoard::seed(Placed::from_board(board.clone())), 1.5);
+        let read = from_json(&text).unwrap();
+        assert_eq!(read.track_margin, 1.5);
+        assert_eq!(read.board, board);
+        assert_eq!(read.board.design(), board.design());
+        assert_eq!(read.board.rules, board.rules);
+        assert_eq!(read.board.track_width("GND"), 0.5);
     }
 }

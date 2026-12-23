@@ -41,7 +41,7 @@ fn with_rails(mut board: Routed) -> Routed {
         .collect();
     for (k, width) in [0.6, 0.9, 0.36].into_iter().enumerate() {
         for name in signal.iter().skip(k * 3).step_by(9).take(4) {
-            board.net_widths.push((name.clone(), width));
+            board.intent_mut().net_widths.push((name.clone(), width));
         }
     }
     board
@@ -87,8 +87,8 @@ fn boards_with_rails_of_0_6_and_0_9_mm_route_completely_and_pass_the_check() {
 #[test]
 fn a_wide_rail_on_the_planes_nets_passes_the_check_too() {
     let mut board = synthetic_board(1, 40, 8, 8, 20, 20).seeded();
-    board.net_widths.push(("3V3".into(), 0.63));
-    board.net_widths.push(("GND".into(), 0.86));
+    board.intent_mut().net_widths.push(("3V3".into(), 0.63));
+    board.intent_mut().net_widths.push(("GND".into(), 0.86));
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     assert_eq!(errors(&board), Vec::<String>::new());
@@ -119,7 +119,7 @@ fn a_board_that_cannot_be_routed_says_so_and_what_it_drew_passes_the_check() {
         .map(|n| n.name.clone())
         .collect::<Vec<_>>()
     {
-        board.net_widths.push((net, 0.6));
+        board.intent_mut().net_widths.push((net, 0.6));
     }
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(!routing.left.is_empty(), "the wall cannot be crossed");
@@ -139,8 +139,8 @@ fn a_board_that_cannot_be_routed_says_so_and_what_it_drew_passes_the_check() {
 /// The same rails, sized by their current: the width is the least their current needs.
 fn with_currents(mut board: Routed) -> Routed {
     board = with_rails(board);
-    board.net_currents = board
-        .net_widths
+    board.intent_mut().net_currents = board
+        .intent().net_widths
         .iter()
         .map(|(net, width)| netsmith_core::NetCurrent {
             net: net.clone(),
@@ -211,12 +211,12 @@ fn a_rail_sized_by_its_current_is_necked_down_only_near_its_own_pads() {
 #[test]
 fn a_rail_whose_current_one_via_does_not_carry_changes_layer_through_vias_side_by_side() {
     let mut board = with_currents(synthetic_board(4, 40, 8, 8, 20, 20).seeded());
-    for c in &mut board.net_currents {
+    for c in &mut board.intent_mut().net_currents {
         c.vias = 3;
     }
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-    let rails: Vec<String> = board.net_currents.iter().map(|c| c.net.clone()).collect();
+    let rails: Vec<String> = board.intent().net_currents.iter().map(|c| c.net.clone()).collect();
     let on_rails = board.vias.iter().filter(|v| rails.contains(&v.net)).count();
     assert!(on_rails >= 3, "the rails change layer: {on_rails} vias");
     assert_eq!(
@@ -260,7 +260,7 @@ fn a_rail_whose_current_one_via_does_not_carry_takes_no_via_in_a_pad() {
     // alone: on seeds 3 and 6 the paths that began in a passive's pad left clusters of one.
     for seed in [3, 6] {
         let mut board = with_currents(synthetic_board(seed, 40, 8, 8, 20, 20).seeded());
-        for c in &mut board.net_currents {
+        for c in &mut board.intent_mut().net_currents {
             c.vias = 3;
         }
         let routing = route_with(&mut board, RouteOptions::default());

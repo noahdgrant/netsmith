@@ -66,6 +66,9 @@ pub struct RegionAsk {
     pub rect: [f64; 4],
     /// The weights of the router's quality objective; `None` is the router's own costs.
     pub weights: Option<netsmith_router::Weights>,
+    /// How the bends of the copper laid turn for this run, over the design's `.corner`
+    /// (`--corner`, issue #1508); `None` is the design's.
+    pub corner: Option<netsmith_core::TrackCorner>,
 }
 
 /// The box of a region, in the routes file's places.
@@ -249,7 +252,7 @@ pub fn route_region(
         let ends: Vec<&CutEnd> = ends.iter().filter(|e| cut_open.contains(&e.net)).collect();
         let (guided, given) = terminals(board, &cut_board, &ends);
         out.cut_ends = given;
-        let way = one::route_nets_weighed(&guided, &routed, ask.weights);
+        let way = one::route_nets_on(&guided, &routed, ask.weights, None, ask.corner);
         out.tries = way.tries;
         let had = state.clone();
         for net in &routed {

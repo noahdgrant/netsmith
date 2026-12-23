@@ -610,14 +610,17 @@ fn a_via_in_a_pad_leads_to_the_inner_signal_layers_the_line_may_use() {
     let free = spots_of(&board);
     assert_eq!(free.len(), 2, "{free:?}");
     assert!(far(&free) < 2 && free[1] == 2, "{free:?}");
-    board.net_currents.push(netsmith_core::NetCurrent {
-        net: "net-led.anode".into(),
-        current: 0.02,
-        least_width: 0.01,
-        inner_least_width: None,
-        vias: 1,
-        source: String::new(),
-        ..Default::default()
-    });
+    board
+        .intent_mut()
+        .net_currents
+        .push(netsmith_core::NetCurrent {
+            net: "net-led.anode".into(),
+            current: 0.02,
+            least_width: 0.01,
+            inner_least_width: None,
+            vias: 1,
+            source: String::new(),
+            ..Default::default()
+        });
     assert_eq!(spots_of(&board).len(), 1);
 }

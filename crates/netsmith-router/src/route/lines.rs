@@ -378,6 +378,7 @@ impl<'a> Router<'a> {
                 let current_inner = l >= 2
                     && self
                         .board
+                        .intent()
                         .net_currents
                         .iter()
                         .any(|c| c.net == self.lines[line].net);

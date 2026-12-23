@@ -154,6 +154,7 @@ pub fn parallel_vias(board: &mut Routed, via_needs: &[Option<usize>]) {
         let net = board.vias[index].net.clone();
         let needs = via_needs.get(index).copied().flatten().unwrap_or_else(|| {
             board
+                .intent()
                 .net_currents
                 .iter()
                 .find(|c| c.net == net)
@@ -197,6 +198,7 @@ pub fn short_clusters(board: &Board) -> Vec<(String, usize, usize, Pt)> {
     let mut out = Vec::new();
     for (i, v) in board.vias.iter().enumerate() {
         let needs = board
+            .intent()
             .net_currents
             .iter()
             .find(|c| c.net == v.net)

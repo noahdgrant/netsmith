@@ -237,7 +237,7 @@ fn moved_copper_errors(board: &Routed, net: &str) -> Result<Vec<String>, String>
         r.mask_to_track,
     ]
     .into_iter()
-    .chain(board.net_clearances.iter().map(|(_, c)| *c))
+    .chain(board.intent().net_clearances.iter().map(|(_, c)| *c))
     .filter(|v| v.is_finite())
     .fold(0.0, f64::max)
         + 0.01;

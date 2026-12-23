@@ -90,7 +90,7 @@ fn a_net_with_no_way_on_one_layer_is_left_and_given_no_via() {
 fn route_any_layer_lets_an_rf_net_change_layers() {
     let mut board = walled(common::four_layer_signal_process());
     rf(&mut board);
-    board.net_routes = vec![NetRoute {
+    board.intent_mut().net_routes = vec![NetRoute {
         net: "S".into(),
         pin: "r1.b".into(),
         one_layer: false,
@@ -107,7 +107,7 @@ fn route_any_layer_lets_an_rf_net_change_layers() {
 #[test]
 fn route_one_layer_holds_a_net_with_no_impedance_to_one_layer() {
     let mut board = walled(common::four_layer_signal_process());
-    board.net_routes = vec![NetRoute {
+    board.intent_mut().net_routes = vec![NetRoute {
         net: "S".into(),
         pin: "r1.b".into(),
         one_layer: true,

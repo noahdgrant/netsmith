@@ -22,12 +22,13 @@ fn powered(seed: u64) -> Board {
         .map(|n| (n.pads.len(), n.name.clone()))
         .collect();
     by_pads.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let least_width = board.rules.track_width;
     for (_, net) in by_pads.into_iter().take(POWERED) {
-        board.net_currents.retain(|c| c.net != net);
-        board.net_currents.push(netsmith_core::NetCurrent {
+        board.intent_mut().net_currents.retain(|c| c.net != net);
+        board.intent_mut().net_currents.push(netsmith_core::NetCurrent {
             net,
             current: 2.0,
-            least_width: board.rules.track_width,
+            least_width,
             inner_least_width: None,
             vias: 3,
             source: String::new(),

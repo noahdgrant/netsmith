@@ -149,8 +149,8 @@ fn with_the_same_layer_a_plane_the_wall_cannot_be_crossed() {
 
 /// A current on `S` whose least widths are 0.3 mm outside and `inner` inside.
 fn with_current(board: &mut Routed, inner: Option<f64>) {
-    board.net_widths.push(("S".into(), 0.3));
-    board.net_currents.push(netsmith_core::NetCurrent {
+    board.intent_mut().net_widths.push(("S".into(), 0.3));
+    board.intent_mut().net_currents.push(netsmith_core::NetCurrent {
         net: "S".into(),
         current: 1.0,
         least_width: 0.3,

@@ -132,6 +132,7 @@ fn pairs(board: &Board) -> Vec<(String, String, f64)> {
 fn groups(board: &Board) -> Vec<(String, Vec<String>, f64)> {
     let routed = |net: &str| board.tracks.iter().any(|t| t.net == net);
     board
+        .intent()
         .length_groups
         .iter()
         .map(|g| {

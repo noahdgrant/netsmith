@@ -59,7 +59,7 @@ impl crate::stage::Designed {
     /// clearance; and a net that two targets name, which the first sizes. Empty when every
     /// target is met.
     pub fn impedance_findings(&self) -> Vec<String> {
-        let targets = &self.impedance_targets;
+        let targets = &self.intent().impedance_targets;
         let Some(solved) = target_layers(&self.process.stackup, targets) else {
             return targets
                 .iter()
@@ -163,7 +163,7 @@ impl crate::stage::Routed {
     /// no track.
     pub fn pair_couplings(&self) -> Vec<PairCoupling> {
         let mut out = Vec::new();
-        for t in &self.impedance_targets {
+        for t in &self.intent().impedance_targets {
             let (Some(_), [p, n]) = (t.spacing, t.nets.as_slice()) else {
                 continue;
             };

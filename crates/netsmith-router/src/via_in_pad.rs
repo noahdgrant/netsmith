@@ -27,6 +27,7 @@ pub fn closed_by_via_in_pad(board: &Board, left: &Ratsnest) -> Vec<Ratline> {
         .iter()
         .filter(|l| {
             let one_via = board
+                .intent()
                 .net_currents
                 .iter()
                 .find(|c| c.net == l.net)

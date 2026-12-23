@@ -22,7 +22,7 @@ const COUPLED_SHARE: f64 = 0.55;
 /// `A` and `B` of [`pair_board`], stated a pair with no spacing (a `DiffPair`).
 fn stated(apart: f64, out: f64) -> Routed {
     let mut board = pair_board(apart, out);
-    board.pairs = vec![NetPair {
+    board.intent_mut().pairs = vec![NetPair {
         path: "pair".into(),
         p: "A".into(),
         n: "B".into(),
