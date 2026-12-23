@@ -71,7 +71,7 @@ pub fn run(args: Args) -> ExitCode {
                 placed.with_board(|built, board| {
                     let label = built.label();
                     let layout = placed.layout_of(built).file.clone();
-                    let mut board = board.clone();
+                    let mut board = common::routed_stage(board);
                     let say = |line: String| eprintln!("{label}: {line}");
                     pcb_picture::put_copper(&mut board, &layout, route.as_ref(), &say)
                         .map_err(|e| format!("error: {label}: {e}\n"))?;

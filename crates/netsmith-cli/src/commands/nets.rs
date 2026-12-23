@@ -134,14 +134,14 @@ pub fn run(args: Args) -> ExitCode {
                     let label = built.label();
                     let layout = placed.layout_of(built).file.clone();
                     let placed_board = board;
-                    let mut board = board.clone();
+                    let mut board = common::routed_stage(board);
                     let say = |line: String| eprintln!("{label}: {line}");
                     pcb_picture::put_copper(&mut board, &layout, route.as_ref(), &say)
                         .map_err(|e| format!("error: {label}: {e}\n"))?;
                     // The table, the quality section with its rows and the track drops of a
                     // board's copper (issue #1629: the rows' design rules check is `board
                     // drc`'s).
-                    let measure = |board: &netsmith_pcb::Board| {
+                    let measure = |board: &netsmith_pcb::stage::Routed| {
                         let fail = |e: String| format!("error: {label}: {e}\n");
                         let table = netsmith_fabricate::net_table::of_board(board).map_err(fail)?;
                         let drops = built
@@ -187,7 +187,7 @@ pub fn run(args: Args) -> ExitCode {
                         let before = match &args.compare {
                             None => None,
                             Some(file) => Some(loops_before(file, &|routes| {
-                                let mut earlier = placed_board.clone();
+                                let mut earlier = common::routed_stage(placed_board);
                                 let say = |line: String| eprintln!("{label}: {file}: {line}");
                                 pcb_picture::put_copper_from(
                                     &mut earlier,
@@ -216,7 +216,7 @@ pub fn run(args: Args) -> ExitCode {
                     let before = match &args.compare {
                         None => None,
                         Some(file) => Some(before_of(file, &|routes| {
-                            let mut earlier = placed_board.clone();
+                            let mut earlier = common::routed_stage(placed_board);
                             let say = |line: String| eprintln!("{label}: {file}: {line}");
                             pcb_picture::put_copper_from(&mut earlier, &layout, routes, None, &say)
                                 .map_err(|e| format!("error: {label}: {e}\n"))?;

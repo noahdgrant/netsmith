@@ -5,8 +5,9 @@
 use std::collections::BTreeMap;
 
 use crate::copper::{Kind, ZoneKind};
+use netsmith_pcb::stage::{Designed, Placed as PlacedBoard};
 use netsmith_pcb::{
-    Board, BoardRoutes, LayoutFace as Face, NetRoutes, PartPlace, RouteTrack, RouteVia, RouteZone,
+    BoardRoutes, LayoutFace as Face, NetRoutes, PartPlace, RouteTrack, RouteVia, RouteZone,
 };
 
 /// What [`import`] read from a KiCad board for one board of the design.
@@ -29,7 +30,7 @@ pub struct Import {
     pub skipped: Vec<String>,
     /// How many zones of the KiCad board are the process's own planes and pours: of the same
     /// net, layer, outline and settings (issue #1116), or with the uuid `fab` gives them
-    /// ([`netsmith_pcb::process_zone_uuid`], issue #1609). Each is left out and said in `skipped`
+    /// ([`Designed::process_zone_uuid`], issue #1609). Each is left out and said in `skipped`
     /// and [`Import::zones_left_out`], or with [`Options::process_zones`] taken as a hand zone.
     pub process_zones: usize,
     /// The vias of the KiCad board left out because each is a stitching via of a pour that `fab`
@@ -113,7 +114,7 @@ impl ZoneReason {
 impl Import {
     /// The table for the routes file, with each net's pad hash taken from `board`, which is the
     /// design's board placed with the imported places.
-    pub fn finish(&self, board: &Board) -> BoardRoutes {
+    pub fn finish(&self, board: &PlacedBoard) -> BoardRoutes {
         let mut nets = BTreeMap::new();
         for (net, record) in &self.nets {
             let Some(pads) = netsmith_pcb::pad_hash(board, net) else {
@@ -150,7 +151,7 @@ impl Import {
 /// numbered the other way round from the design's footprint ([`crossed_parts`]): its pad 1 is
 /// the design's pad 2.
 fn votes(
-    board: &Board,
+    board: &Designed,
     kicad: &crate::reference_table::Board,
     ours_of: &BTreeMap<String, String>,
     crossed: &BTreeMap<String, (String, String)>,
@@ -197,7 +198,7 @@ fn votes(
 /// mirrored through its origin, of one size), so that the import can place it so and the copper
 /// ends on the same places.
 fn crossed_parts(
-    board: &Board,
+    board: &Designed,
     kicad: &crate::reference_table::Board,
     ours_of: &BTreeMap<String, String>,
     votes: &BTreeMap<String, BTreeMap<String, usize>>,
@@ -275,7 +276,7 @@ fn crossed_parts(
 /// ([`votes`]). A KiCad net no pad maps keeps its name when the design has a net of that name
 /// (a leading `/` and the case aside). Returns the map and what was not mapped.
 fn map_nets(
-    board: &Board,
+    board: &Designed,
     kicad: &crate::reference_table::Board,
     votes: &BTreeMap<String, BTreeMap<String, usize>>,
 ) -> (BTreeMap<String, (String, usize)>, Vec<String>) {
@@ -368,7 +369,7 @@ impl Fitted {
 /// footprint whose pads differ in size or spacing from the KiCad one keeps the KiCad origin.
 /// `origin` is the KiCad board's outline corner. Places are from the outline's top left corner.
 fn fit(
-    board: &Board,
+    board: &Designed,
     ours: &netsmith_pcb::Placed,
     theirs: &crate::reference_table::Part,
     origin: (f64, f64),
@@ -473,11 +474,11 @@ fn fit(
 /// is left out and said. Each zone of copper is taken whole (its layers, outline, holes and
 /// settings, [`RouteZone`]); a rule area, a teardrop and a hatched zone are left out and said, and
 /// so is a zone that is the process's own plane or pour (same net, layer, outline and settings as
-/// the board's process states them, [`netsmith_pcb::process_zones`], issue #1116, or with the uuid
-/// `fab` gives that zone, [`netsmith_pcb::process_zone_uuid`], issue #1609): any other zone is a
+/// the board's process states them, [`Designed::process_zones`], issue #1116, or with the uuid
+/// `fab` gives that zone, [`Designed::process_zone_uuid`], issue #1609): any other zone is a
 /// hand zone. Each zone left out is in [`Import::zones_left_out`] with its reason.
 pub fn import(
-    board: &Board,
+    board: &PlacedBoard,
     pcb: &str,
     parts: Option<&crate::port::PortParts>,
     lock: bool,
@@ -506,7 +507,7 @@ pub struct Options {
 
 /// [`import`] with its [`Options`].
 pub fn import_with(
-    board: &Board,
+    board: &PlacedBoard,
     pcb: &str,
     parts: Option<&crate::port::PortParts>,
     options: Options,
@@ -528,9 +529,14 @@ pub fn import_with(
         })
         .collect();
     let mut out = Import::default();
-    let straight = votes(board, &kicad, &ours_of, &BTreeMap::new());
-    let crossed = crossed_parts(board, &kicad, &ours_of, &straight);
-    let (map, said) = map_nets(board, &kicad, &votes(board, &kicad, &ours_of, &crossed));
+    let designed = board.designed();
+    let straight = votes(designed, &kicad, &ours_of, &BTreeMap::new());
+    let crossed = crossed_parts(designed, &kicad, &ours_of, &straight);
+    let (map, said) = map_nets(
+        designed,
+        &kicad,
+        &votes(designed, &kicad, &ours_of, &crossed),
+    );
     out.skipped.extend(said);
     let origin = (kicad.outline.min_x, kicad.outline.min_y);
     // To 1 nm, so a place reads as the KiCad board wrote it (11.6, not 11.600000000000001).
@@ -547,7 +553,7 @@ pub fn import_with(
             ));
             continue;
         };
-        let fitted = fit(board, ours, part, origin, crossed.get(&part.reference));
+        let fitted = fit(designed, ours, part, origin, crossed.get(&part.reference));
         if let Some(why) = fitted.why(part.rotation) {
             out.refitted.push(format!("part {} {why}", ours.path));
         }
@@ -709,7 +715,7 @@ pub fn import_with(
             said: u.said,
         });
     }
-    let mut process = netsmith_pcb::process_zones(board);
+    let mut process = designed.process_zones();
     // The layers of the process's own zones the KiCad board has, for the lift below.
     let mut found: Vec<String> = Vec::new();
     // The process's own zones the KiCad board has and the import leaves to the process, by net
@@ -806,7 +812,7 @@ pub fn import_with(
         let written = zone.uuid.as_deref().is_some_and(|u| {
             zone.layers
                 .iter()
-                .any(|l| u == netsmith_pcb::process_zone_uuid(board, l))
+                .any(|l| u == designed.process_zone_uuid(l))
         });
         if same.is_some() || written {
             found.extend(taken.layers.iter().cloned());

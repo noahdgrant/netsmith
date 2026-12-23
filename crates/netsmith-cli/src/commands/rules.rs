@@ -118,7 +118,7 @@ fn of_design(args: &Args) -> Result<Made, ExitCode> {
             |placed| {
                 placed.with_board(|built, board| {
                     let fail = |e: String| format!("error: {}: {e}\n", built.label());
-                    let mut board = board.clone();
+                    let mut board = common::routed_stage(board);
                     netsmith_fabricate::routes::apply_beside(
                         &mut board,
                         Some(&placed.layout_of(built).file),

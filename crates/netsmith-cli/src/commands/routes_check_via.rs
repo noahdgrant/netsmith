@@ -50,8 +50,9 @@ pub fn run(args: &Args) -> ExitCode {
         args.target.board.as_deref(),
         None,
         |placed| {
-            let (board, layout) =
-                placed.with_board(|built, board| (board.clone(), placed.layout_of(built).file))?;
+            let (board, layout) = placed.with_board(|built, board| {
+                (common::placed_stage(board), placed.layout_of(built).file)
+            })?;
             let routes =
                 lib::load(&lib::beside_layout(&layout)).map_err(|e| format!("error: {e}\n"))?;
             match netsmith_fabricate::via_check::check_via(

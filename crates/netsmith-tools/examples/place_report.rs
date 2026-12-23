@@ -8,10 +8,10 @@
 use std::{env, fs, path::PathBuf, process::ExitCode, time::Instant};
 
 use netsmith_fabricate::project::Target;
-use netsmith_pcb::{apply_layout, kicad_pcb, kicad_pro};
+use netsmith_pcb::apply_layout;
+use netsmith_pcb::stage::Routed;
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_placer::Quality;
-use netsmith_router::{RouteOptions, route_with};
+use netsmith_router::{RouteOptions, route_seed};
 
 fn main() -> ExitCode {
     let mut file: Option<String> = None;
@@ -63,18 +63,20 @@ fn main() -> ExitCode {
             if seed != 0 {
                 options.seed = seed;
             }
-            let mut board = netsmith_placer::board_from_design_placed(
-                &built.design,
-                &libraries.mapping,
-                &libraries.footprints,
-                &options,
-            )
-            .unwrap_or_else(|e| panic!("{e}"));
+            let mut board = Routed::seed(
+                netsmith_placer::board_from_design_placed(
+                    &built.design,
+                    &libraries.mapping,
+                    &libraries.footprints,
+                    &options,
+                )
+                .unwrap_or_else(|e| panic!("{e}")),
+            );
             if let Some((layout, name)) = &layout {
                 apply_layout(&mut board, layout, name).unwrap_or_else(|e| panic!("{e}"));
             }
             let placed = started.elapsed();
-            let quality = Quality::of(&board);
+            let quality = board.quality();
             let problems = board.check_placement();
             println!(
                 "{}: {} parts placed in {placed:?} on {} x {} mm ({} placement problems)",
@@ -97,7 +99,7 @@ fn main() -> ExitCode {
                 quality.decoupling_max()
             );
             let routed = Instant::now();
-            let routing = route_with(&mut board, RouteOptions::default());
+            let routing = route_seed(&mut board, RouteOptions::default());
             println!(
                 "  routed in {:?}: {} connections left, {} tries, {} tracks, {} vias",
                 routed.elapsed(),
@@ -109,8 +111,12 @@ fn main() -> ExitCode {
             let dir = out.join(&built.design.name);
             fs::create_dir_all(&dir).expect("the output folder can be made");
             let name = &built.design.name;
-            fs::write(dir.join(format!("{name}.kicad_pcb")), kicad_pcb(&board)).unwrap();
-            fs::write(dir.join(format!("{name}.kicad_pro")), kicad_pro(&board)).unwrap();
+            fs::write(dir.join(format!("{name}.kicad_pcb")), board.kicad_pcb()).unwrap();
+            fs::write(
+                dir.join(format!("{name}.kicad_pro")),
+                board.designed().kicad_pro(),
+            )
+            .unwrap();
             libraries.write_tables(&dir, &built.design).unwrap();
         }
     }

@@ -12,7 +12,8 @@ use clap::{Args as ClapArgs, Subcommand};
 use netsmith_core::timings;
 use netsmith_fabricate::board3d::Placed;
 use netsmith_fabricate::routes as lib;
-use netsmith_pcb::{Board, LayerId, Layout, ZonePads};
+use netsmith_pcb::stage::{Designed, Placed as PlacedBoard};
+use netsmith_pcb::{LayerId, Layout, ZonePads};
 use netsmith_tools::routes_import::{self, Import};
 
 use super::common;
@@ -731,7 +732,7 @@ fn tidy(
             |placed| {
                 let (board, layout, voltages) = placed.with_board(|built, board| {
                     (
-                        board.clone(),
+                        common::placed_stage(board),
                         placed.layout_of(built).file,
                         built
                             .trace
@@ -824,7 +825,7 @@ fn pad_connection(pads: PadConnection) -> ZonePads {
 }
 
 /// The outline of `add-zone`: the corners, the rectangle or the board's own.
-fn zone_outline(args: &AddZoneArgs, board: &Board) -> Vec<[f64; 2]> {
+fn zone_outline(args: &AddZoneArgs, board: &PlacedBoard) -> Vec<[f64; 2]> {
     if let Some([x, y, w, h]) = args.rect {
         vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
     } else if args.board_outline {
@@ -841,15 +842,15 @@ fn routes_file(layout: &Path) -> PathBuf {
 
 /// The placed board (no routes on it) and its layout file ([`Placed::layout_of`]: a board of a
 /// system defined in another file has its own, issue #1327).
-fn board_and_layout(placed: &Placed) -> Result<(Board, PathBuf), String> {
-    placed.with_board(|built, board| (board.clone(), placed.layout_of(built).file))
+fn board_and_layout(placed: &Placed) -> Result<(PlacedBoard, PathBuf), String> {
+    placed.with_board(|built, board| (common::placed_stage(board), placed.layout_of(built).file))
 }
 
 /// `then` of the placed board (no routes on it) and its layout file, beside which is its routes
 /// file. The error is printed.
 fn with_board<T>(
     target: &Target,
-    then: impl Fn(&Path, &Board) -> Result<T, String>,
+    then: impl Fn(&Path, &PlacedBoard) -> Result<T, String>,
 ) -> Result<T, ExitCode> {
     common::with_placed_board(
         target.file.as_deref(),
@@ -899,13 +900,13 @@ fn show(args: &ShowArgs) -> ExitCode {
 /// Make `change` to the routes file of the target's board (`netsmith_fabricate::routes::edit`,
 /// which the editor's PCB view calls too): `change` is made from the placed board; exit 0 when
 /// it is written, 1 when it is refused, 2 when it could not be tried.
-fn edit(target: &Target, change: impl Fn(&Board) -> lib::Edit) -> ExitCode {
+fn edit(target: &Target, change: impl Fn(&PlacedBoard) -> lib::Edit) -> ExitCode {
     edit_all(target, |board| vec![change(board)])
 }
 
 /// [`edit`] of several changes at once, checked together (`netsmith_fabricate::routes::edit_all`):
 /// all are made or none.
-fn edit_all(target: &Target, changes: impl Fn(&Board) -> Vec<lib::Edit>) -> ExitCode {
+fn edit_all(target: &Target, changes: impl Fn(&PlacedBoard) -> Vec<lib::Edit>) -> ExitCode {
     let outcome = common::with_placed_board(
         target.file.as_deref(),
         target.board.as_deref(),
@@ -1126,7 +1127,7 @@ fn route(args: &RouteArgs) -> ExitCode {
 }
 
 /// The board with `--corner`'s style for this run (issue #1508), or the board as it is.
-fn styled(board: &Board, corner: Option<Corner>) -> std::borrow::Cow<'_, Board> {
+fn styled(board: &PlacedBoard, corner: Option<Corner>) -> std::borrow::Cow<'_, PlacedBoard> {
     match corner {
         Some(c) => {
             let mut b = board.clone();
@@ -1332,7 +1333,7 @@ fn import(args: &ImportArgs) -> ExitCode {
         };
         let import = routes_import::import_with(board, &pcb, parts.as_ref(), options)?;
         if !args.no_places {
-            write_places(layout, board, &import)?;
+            write_places(layout, board.designed(), &import)?;
         }
         Ok(import)
     });
@@ -1477,7 +1478,7 @@ fn import(args: &ImportArgs) -> ExitCode {
 }
 
 /// Write the imported places into the layout file, but not those of parts the physical file pins.
-fn write_places(file: &Path, board: &Board, import: &Import) -> Result<(), String> {
+fn write_places(file: &Path, board: &Designed, import: &Import) -> Result<(), String> {
     let name = file.display().to_string();
     let mut layout = match fs::read_to_string(file) {
         Ok(text) => Layout::parse(&text, &name).map_err(|e| e.to_string())?,
