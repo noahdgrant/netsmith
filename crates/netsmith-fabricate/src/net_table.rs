@@ -5,11 +5,15 @@
 
 use netsmith_fab::NetTable;
 use netsmith_geom::Artwork;
-use netsmith_pcb::{Board, kicad_pcb};
+use netsmith_pcb::stage::Routed;
+
+use crate::staged::AsStage;
 
 /// The table of `board`'s copper as it stands.
-pub fn of_board(board: &Board) -> Result<NetTable, String> {
-    let art = Artwork::parse(&kicad_pcb(board)).map_err(|e| e.to_string())?;
+pub fn of_board(board: &dyn AsStage<Routed>) -> Result<NetTable, String> {
+    let board = board.as_stage();
+    let board: &Routed = &board;
+    let art = Artwork::parse(&board.kicad_pcb()).map_err(|e| e.to_string())?;
     Ok(
         NetTable::of(&art, &board.diff_pairs_with_skew(), &board.length_groups).with_paths(
             &board.track_paths,

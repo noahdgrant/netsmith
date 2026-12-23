@@ -24,7 +24,8 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_pcb::{Board, BoardNet, IslandsReport, Pt, Rect, Via};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{BoardNet, IslandsReport, Pt, Rect, Via};
 
 use crate::routes::near;
 
@@ -98,7 +99,7 @@ impl Pockets {
 
     /// The new islands `via` would cut the fills of `whole` (placed, with the routes file's
     /// copper, without the via) into.
-    pub fn of_via(&mut self, whole: &Board, via: &Via) -> Result<Vec<Pocket>, String> {
+    pub fn of_via(&mut self, whole: &Routed, via: &Via) -> Result<Vec<Pocket>, String> {
         let area = near::via_box(via).expanded(POCKET_REACH);
         let mut after = whole.clone();
         after.vias.push(via.clone());
@@ -109,8 +110,8 @@ impl Pockets {
     /// (the places of the vias a change made), each [`POCKET_REACH`] beyond a via of `diameter`.
     pub fn of_change_at(
         &mut self,
-        before: &Board,
-        after: &Board,
+        before: &Routed,
+        after: &Routed,
         at: &[Pt],
         diameter: f64,
     ) -> Result<Vec<Pocket>, String> {
@@ -129,8 +130,8 @@ impl Pockets {
     /// The new islands of `after` against `before` (whole boards) in `area`.
     fn of_change(
         &mut self,
-        before: &Board,
-        after: &Board,
+        before: &Routed,
+        after: &Routed,
         area: Rect,
     ) -> Result<Vec<Pocket>, String> {
         let zones: Vec<_> = near::clipped(&near::zones_of(before), &[area])
@@ -141,7 +142,7 @@ impl Pockets {
             return Ok(Vec::new());
         }
         let reach = near::reach(before);
-        let cut = |whole: &Board| {
+        let cut = |whole: &Routed| {
             let mut b = near::local(whole, &[], &[area.expanded(reach)]);
             b.zones = near::clipped(&near::zones_of(whole), &[area]);
             for v in &whole.vias {
@@ -154,7 +155,7 @@ impl Pockets {
             }
             b
         };
-        let mut islands = |b: &Board| -> Result<IslandsReport, String> {
+        let mut islands = |b: &Routed| -> Result<IslandsReport, String> {
             self.fills += 1;
             IslandsReport::of(b).map_err(|e| format!("the fill near the via: {e}"))
         };
@@ -196,7 +197,12 @@ fn via_name(at: Pt) -> String {
 }
 
 /// The regions of `now` that parted from a region of `was` and hold pads or vias ([module](self)).
-fn new_islands(whole: &Board, was: &IslandsReport, now: &IslandsReport, area: Rect) -> Vec<Pocket> {
+fn new_islands(
+    whole: &Routed,
+    was: &IslandsReport,
+    now: &IslandsReport,
+    area: Rect,
+) -> Vec<Pocket> {
     let corner = whole.outline.min;
     let mut out = Vec::new();
     for f in &now.fills {
@@ -278,7 +284,7 @@ fn new_islands(whole: &Board, was: &IslandsReport, now: &IslandsReport, area: Re
 
 /// What the fill of `net` on `layer` (KiCad's name) is on the whole board: a zone of the routes
 /// file, else the plane or the pour the process states.
-fn source_word(whole: &Board, layer: &str, net: &str) -> &'static str {
+fn source_word(whole: &Routed, layer: &str, net: &str) -> &'static str {
     let layer = netsmith_pcb::LayerId::of_name(layer);
     let on = |l: netsmith_pcb::LayerId| Some(l) == layer;
     if layer.is_some_and(|l| whole.replaced(l, net))

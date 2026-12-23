@@ -25,14 +25,15 @@
 //! islands, the current a branch of a net carries) is the whole board's: `routes tidy` checks
 //! the whole board after each pass, and for an edit `board drc` and `fab` check it.
 
-use netsmith_pcb::{Board, Pt, Rect, Track, Via};
+use netsmith_pcb::stage::{Designed, Routed};
+use netsmith_pcb::{Pt, Rect, Track, Via};
 
 /// The side of a square of the grid, in mm, at the least.
 const CELL: f64 = 2.0;
 
 /// The largest space the design rules check holds a track or a via to, in mm: the
 /// neighbourhood's margin (the module's header).
-pub fn reach(board: &Board) -> f64 {
+pub fn reach(board: &Routed) -> f64 {
     let r = &board.rules;
     let nets = board.net_clearances.iter().map(|(_, c)| *c);
     let zones = board.zones.iter().map(|z| z.clearance);
@@ -61,14 +62,14 @@ pub fn reach(board: &Board) -> f64 {
 /// fills them ([`clipped`]): the routes file's zones raised above the pours drawn under them, as
 /// the board file has them (`Board::zone_lift`, issue #1314), and the planes and pours as the
 /// zones the routes file would hold for them, but those a zone of the file replaces.
-pub fn zones_of(board: &Board) -> Vec<netsmith_pcb::BoardZone> {
+pub fn zones_of(board: &Routed) -> Vec<netsmith_pcb::BoardZone> {
     let lift = board.zone_lift();
     let mut zones = board.zones.clone();
     for z in &mut zones {
         z.priority = z.priority.saturating_add(lift);
     }
     zones.extend(
-        netsmith_pcb::process_zones(board)
+        Designed::process_zones(board.designed())
             .into_iter()
             .map(|(net, z)| z.on(board, &net))
             .filter(|z| !z.layers.iter().any(|&l| board.replaced(l, &z.net))),
@@ -79,7 +80,7 @@ pub fn zones_of(board: &Board) -> Vec<netsmith_pcb::BoardZone> {
 /// `board` cut to `wides` (boxes that do not meet, [`clusters`]): the tracks, vias and parts
 /// whose boxes meet one, and `zones` ([`zones_of`] the board) cut to them, with no plane or pour
 /// of its own. What the check of a neighbourhood checks.
-pub fn local(board: &Board, zones: &[netsmith_pcb::BoardZone], wides: &[Rect]) -> Board {
+pub fn local(board: &Routed, zones: &[netsmith_pcb::BoardZone], wides: &[Rect]) -> Routed {
     let near = |r: &Rect| wides.iter().any(|w| meets(r, w));
     let mut out = board.clone();
     out.tracks.retain(|t| near(&track_box(t)));

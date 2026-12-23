@@ -25,7 +25,10 @@ use std::collections::BTreeMap;
 
 use netsmith_check::{EntrySource, PartSpace, PinFile};
 use netsmith_core::Design;
-use netsmith_pcb::{Board, BoardNet, PadRef, Ratsnest};
+use netsmith_pcb::stage::{Placed, Routed};
+use netsmith_pcb::{BoardNet, PadRef};
+
+use crate::staged::AsStage;
 use netsmith_placer::crossings;
 
 /// How many times `fab` goes round (search, place, route) before it stops (owner decision of
@@ -53,8 +56,8 @@ pub struct Score {
 
 impl Score {
     /// The score of a board as its nets are.
-    pub fn of(board: &Board) -> Score {
-        let ratsnest = Ratsnest::of(board);
+    pub fn of(board: &Routed) -> Score {
+        let ratsnest = board.ratsnest();
         Score {
             crossings: crossings(&ratsnest.lines),
             ratsnest_um: (ratsnest.total_length() * 1000.0).round() as u64,
@@ -125,7 +128,11 @@ struct Slot<'a> {
 /// that scores lower than the one the board has, trying changes on a copy of `placed`, the
 /// board as it was placed and before any copper. `None` when no change lowers the score.
 /// It scores at most [`MAX_SCORES`] candidates, and ends with what it has then.
-pub fn improve(spaces: &[PartSpace], design: &Design, placed: &Board) -> Option<Proposal> {
+pub fn improve(
+    spaces: &[PartSpace],
+    design: &Design,
+    placed: &dyn AsStage<Placed>,
+) -> Option<Proposal> {
     improve_counting(spaces, design, placed, MAX_SCORES, &mut 0)
 }
 
@@ -134,10 +141,12 @@ pub fn improve(spaces: &[PartSpace], design: &Design, placed: &Board) -> Option<
 pub fn improve_counting(
     spaces: &[PartSpace],
     design: &Design,
-    placed: &Board,
+    placed: &dyn AsStage<Placed>,
     most_scores: usize,
     scored: &mut usize,
 ) -> Option<Proposal> {
+    let placed = placed.as_stage();
+    let placed: &Placed = &placed;
     let mut slots: Vec<Slot> = Vec::new();
     for space in spaces {
         let Some(part) = design.parts.iter().find(|p| p.path == space.path) else {
@@ -193,7 +202,8 @@ pub fn improve_counting(
     }
     let original = current.clone();
 
-    let mut scratch = placed.clone();
+    // The placed board read with no copper but what it holds, as the score reads it.
+    let mut scratch = Routed::unrouted(placed.clone());
     let before = Score::of(&scratch);
     let mut now = before;
     let mut moves: Vec<String> = Vec::new();
@@ -303,7 +313,7 @@ fn allowed(slots: &[Slot], current: &[String], change: &[(usize, String)]) -> bo
 
 /// The score of the board with `change` made. The board is as it was left.
 fn try_change(
-    scratch: &mut Board,
+    scratch: &mut Routed,
     slots: &[Slot],
     current: &[String],
     change: &[(usize, String)],
@@ -328,7 +338,7 @@ fn try_change(
 }
 
 /// Make the change of one request on the board for good.
-fn set_net(board: &mut Board, slot: &Slot, from: &str, to: &str) {
+fn set_net(board: &mut Routed, slot: &Slot, from: &str, to: &str) {
     remove_pads(&mut board.nets[slot.net], slot, from);
     add_pads(&mut board.nets[slot.net], slot, to);
 }

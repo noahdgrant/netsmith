@@ -22,15 +22,14 @@ use netsmith_fab::{
     Side, package,
 };
 use netsmith_kicad::Mapping;
-use netsmith_pcb::stage::Routed;
-use netsmith_pcb::{
-    Board, Trim, kicad_dru, kicad_pcb, kicad_pcb_filled, kicad_pro, place_options, render_svg,
-};
+use netsmith_pcb::stage::{Designed, Placed, Routed};
+use netsmith_pcb::{Board, Trim, place_options, render_svg};
 use netsmith_router::{RouteOptions, route_seed};
 use netsmith_solve::Catalogs;
 
 use crate::order::{BoardFacts, PanelFacts};
 use crate::pin_swap::{self, Score};
+use crate::staged::AsStage;
 use netsmith_pipeline::resolve::resolve_generics;
 
 use netsmith_pipeline::{Built, Libraries, outcome_with, render_problems};
@@ -905,7 +904,7 @@ pub fn fab_detailed(
         return Err(collisions.into());
     }
     // Each board as made, routed, by label: a system's scene is made of its members'.
-    let mut routed: BTreeMap<String, Board> = BTreeMap::new();
+    let mut routed: BTreeMap<String, Routed> = BTreeMap::new();
     for built in &built_boards {
         if let Some(only) = &options.only
             && !only.contains(&built.label())
@@ -989,7 +988,7 @@ pub fn fab_detailed(
                 "{label}: warning: no record of the package was written: {e}"
             ));
         }
-        routed.insert(label, run.board.into_board());
+        routed.insert(label, run.board);
         made.push(run.fabricated);
     }
     // The system scene of each system whose boards were all made (ADR 0110): checked across
@@ -998,7 +997,7 @@ pub fn fab_detailed(
         let members = crate::system3d::members(system, &built_boards);
         let boards: Option<Vec<(&Built, &Board)>> = members
             .iter()
-            .map(|b| routed.get(&b.label()).map(|board| (*b, board)))
+            .map(|b| routed.get(&b.label()).map(|board| (*b, board.board())))
             .collect();
         let Some(boards) = boards else { continue };
         if let Err(e) = fab_system(
@@ -1270,7 +1269,7 @@ fn placement_failure(e: &netsmith_pcb::DoesNotFit, out: &Path) -> String {
 fn requirement_failure(
     report: &netsmith_pcb::RequirementReport,
     problems: &[String],
-    board: &Board,
+    board: &Placed,
     out: &Path,
 ) -> String {
     let mut text = format!("{report}\n");
@@ -1957,7 +1956,7 @@ fn fab_board_tallied(
             say(format!("{}: warning: {note}", built.label()));
         }
         // The board as placed, for the pin optimizer if the router leaves connections.
-        let placed = options.pins.is_some().then(|| board.board().clone());
+        let placed = options.pins.is_some().then(|| board.clone());
         // `--save-placed`: the board as placed, for `netsmith dev route`; without it, one an earlier
         // run left is removed, so the folder never holds a placed board of another layout.
         if let Some(file) = crate::placed::save_or_remove(
@@ -2183,7 +2182,7 @@ fn fab_board_tallied(
         // and #994), and the voltage the routed tracks of each power net drop (issue #652):
         // guidelines, so warnings, and an error that stops here when guidelines are strict.
         let layout_findings = crate::part_layout::findings(
-            &board,
+            board.placed(),
             layout.as_ref().and_then(|(l, _)| l.boards.get(&board.name)),
         );
         for w in &layout_findings.waived {
@@ -2260,9 +2259,9 @@ fn fab_board_tallied(
         // board, the file is written unfilled and the package says why, as its Gerbers fail. A
         // zone whose fill KiCad could not read is written unfilled, and the notes say which
         // (issue #1221): a board its owner cannot open is worse than one KiCad fills.
-        let (mut pcb, unfilled_notes) = match kicad_pcb_filled(&board) {
+        let (mut pcb, unfilled_notes) = match board.kicad_pcb_filled() {
             Ok(filled) => (filled.text, filled.unfilled),
-            Err(_) => (kicad_pcb(&board), Vec::new()),
+            Err(_) => (board.kicad_pcb(), Vec::new()),
         };
         for note in &unfilled_notes {
             say(format!("{}: warning: {note}", built.label()));
@@ -2280,8 +2279,14 @@ fn fab_board_tallied(
         }
         for (file, contents) in [
             (pcb_path.clone(), pcb),
-            (dir.join(format!("{name}.kicad_pro")), kicad_pro(&board)),
-            (dir.join(format!("{name}.kicad_dru")), kicad_dru(&board)),
+            (
+                dir.join(format!("{name}.kicad_pro")),
+                board.designed().kicad_pro(),
+            ),
+            (
+                dir.join(format!("{name}.kicad_dru")),
+                board.designed().kicad_dru(),
+            ),
             (dir.join(format!("{name}.svg")), render_svg(&board)),
         ] {
             fs::write(&file, contents).map_err(|e| fail(format!("{}: {e}", file.display())))?;
@@ -2440,7 +2445,7 @@ fn fab_board_tallied(
         let for_review = options.for_review
             && (incomplete.is_none() || !waived.is_empty() || options.all_refusals);
         let pictures = if for_review && options.review_pictures {
-            review_pictures(&board, name)
+            review_pictures(board.designed(), name)
         } else {
             Vec::new()
         };
@@ -2816,7 +2821,7 @@ fn fab_system(
 /// layer, as `<name>-top-REVIEW.png`, `<name>-inner<n>-REVIEW.png` and `<name>-bottom-REVIEW.png`.
 /// The names end `-REVIEW`, as the review package's Gerber zip does, so that nobody orders from
 /// them; the pixels carry no mark.
-pub fn review_pictures(board: &Board, name: &str) -> Vec<(String, netsmith_pcb::LayerId)> {
+pub fn review_pictures(board: &Designed, name: &str) -> Vec<(String, netsmith_pcb::LayerId)> {
     use netsmith_pcb::LayerId;
     std::iter::once(LayerId::Top)
         .chain(board.signal_layers())
@@ -2857,7 +2862,7 @@ pub fn review_picture_request(layer: netsmith_pcb::LayerId) -> crate::pcb_pictur
 fn write_review_pictures(
     dir: &Path,
     name: &str,
-    board: &Board,
+    board: &Routed,
     constraints: Option<&netsmith_geom::Constraints>,
     pictures: &[(String, netsmith_pcb::LayerId)],
 ) -> Result<(Vec<PathBuf>, Vec<String>), String> {
@@ -3015,7 +3020,8 @@ fn case_refusal(f: &netsmith_3d::FitFinding) -> String {
 /// A board the router left connections of: the board as it was placed, for the pin optimizer,
 /// and what it left.
 struct Stuck {
-    placed: Board,
+    /// The router's seed: the placed board with the routes file's copper.
+    placed: Routed,
     left: usize,
     crossings: usize,
 }
@@ -4132,7 +4138,9 @@ fn drc_branches(
 /// courtyards a protruding pin excuses (ADR 0045 section 15), the stackup the process makes
 /// (issue #993), and the layout file's waivers of findings of a part's own footprint (issue
 /// #1196).
-pub fn drc_extras(board: &Board) -> netsmith_geom::DrcExtras {
+pub fn drc_extras(board: &dyn AsStage<Routed>) -> netsmith_geom::DrcExtras {
+    let board = board.as_stage();
+    let board: &Routed = &board;
     netsmith_geom::DrcExtras {
         mask_web: Some(board.rules.mask_bridge),
         // One line for a part whose pads no mask web fits between (issue #1685).
@@ -4151,7 +4159,7 @@ pub fn drc_extras(board: &Board) -> netsmith_geom::DrcExtras {
         rule_area_reach: Some(board.process.rule_area_reach),
         via_hole_pad_reach: Some(board.process.hole_pad_reach()),
         via_ring_pad_reach: Some(board.process.ring_pad_reach()),
-        marks: Some(marks_of(board)),
+        marks: Some(marks_of(board.placed())),
         stackup: Some(netsmith_geom::DrcStackup {
             layers: board.process.stackup.layers as usize,
             thickness: board.process.stackup.thickness,
@@ -4163,7 +4171,7 @@ pub fn drc_extras(board: &Board) -> netsmith_geom::DrcExtras {
                     .unwrap_or(board.process.stackup.thickness.1),
             ),
         }),
-        vias: Some(via_rules(board)),
+        vias: Some(via_rules(board.designed())),
         branches: board
             .branch_currents
             .iter()
@@ -4204,7 +4212,7 @@ pub fn drc_extras(board: &Board) -> netsmith_geom::DrcExtras {
 /// The vias the board's process makes, for the `via_span` and `via_aspect_ratio` rules (issue
 /// #1015): the blind and buried spans of an HDI process, none of any other, and its aspect
 /// ratios against the board's build-up.
-fn via_rules(board: &Board) -> netsmith_geom::DrcViaRules {
+fn via_rules(board: &Designed) -> netsmith_geom::DrcViaRules {
     let n = board.copper_count();
     let spans = board
         .via_offers()
@@ -4243,7 +4251,9 @@ fn via_rules(board: &Board) -> netsmith_geom::DrcViaRules {
 /// parts on, and the process's rules for them (issue #761). A part is assembled when it is
 /// surface mount, is not left to be fitted by hand or not at all, and is no hole, fiducial,
 /// test point or label.
-pub fn marks_of(board: &Board) -> netsmith_geom::DrcMarks {
+pub fn marks_of(board: &dyn AsStage<Placed>) -> netsmith_geom::DrcMarks {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     use netsmith_core::PartKind;
     use netsmith_pcb::{Mount, Side};
     let p = &board.process;

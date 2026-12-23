@@ -52,12 +52,14 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use netsmith_pcb::{Board, LayerId, NetRoutes, PadRef, Pt, RouteVia, Routes, Via};
+use netsmith_pcb::stage::Placed;
+use netsmith_pcb::{LayerId, NetRoutes, PadRef, Pt, RouteVia, Routes, Via};
 use netsmith_router::one;
 
 use crate::route_net::through::stand_in;
 use crate::route_net::{Wall, add, um, walls};
 use crate::routes::{Edit, Refusal, edit_all_counted, via_offer, with_routes};
+use crate::staged::AsStage;
 use crate::{via_check, via_sites};
 
 /// The most rounds of matching and routing ([module](self)).
@@ -221,7 +223,13 @@ struct Site {
 /// `routes`: the [module](self)'s header. The routes are not changed; [`Fanout::routes`] is the
 /// file with the change. Refused when the board has no such part, net or pad, or a plan's site is
 /// illegal.
-pub fn fanout(board: &Board, routes: &Routes, ask: &FanoutAsk) -> Result<Fanout, Refusal> {
+pub fn fanout(
+    board: &dyn AsStage<Placed>,
+    routes: &Routes,
+    ask: &FanoutAsk,
+) -> Result<Fanout, Refusal> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     let refuse = |e: String| Refusal::Refused(e);
     let refdes = ask.part.as_str();
     let part = board
@@ -647,7 +655,7 @@ pub fn fanout(board: &Board, routes: &Routes, ask: &FanoutAsk) -> Result<Fanout,
                 drill: offer.drill,
                 span: None,
             };
-            let s = stand_in(&b, &via, n);
+            let s = stand_in(b.designed(), &via, n);
             stand.push((format!("{}.1", s.refdes), k, at));
             let refs = group.entry(p.net.clone()).or_default();
             refs.push(PadRef {
@@ -688,7 +696,7 @@ pub fn fanout(board: &Board, routes: &Routes, ask: &FanoutAsk) -> Result<Fanout,
                 .filter(|r| r.line.net == *net)
                 .cloned()
                 .collect();
-            let mut found = walls(board, &why);
+            let mut found = walls(board.designed(), &why);
             for w in &mut found {
                 for (name, _, at) in &stand {
                     if w.line.contains(name.as_str()) {
@@ -831,7 +839,7 @@ fn outer_ring(pads: &[Pad]) -> Vec<bool> {
 }
 
 /// The via of the process at `at` (the board's places) added to `net`'s record, unlocked.
-fn add_via(board: &Board, routes: &mut Routes, net: &str, at: Pt, offer: netsmith_pcb::ViaOffer) {
+fn add_via(board: &Placed, routes: &mut Routes, net: &str, at: Pt, offer: netsmith_pcb::ViaOffer) {
     let record = routes
         .boards
         .entry(board.name.clone())

@@ -45,13 +45,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use netsmith_pcb::stage::{Designed, Placed, Routed};
 use netsmith_pcb::{
-    Board, LayerId, NetRoutes, PadRef, Pt, Ratline, Ratsnest, Rect, RouteTrack, RouteVia, Routes,
+    LayerId, NetRoutes, PadRef, Pt, Ratline, Ratsnest, Rect, RouteTrack, RouteVia, Routes,
 };
 use netsmith_router::one;
 
 use crate::route_net::{Total, add, total, um};
 use crate::routes::{Edit, Refusal, edit_all, with_routes};
+use crate::staged::AsStage;
 
 /// A piece shorter than this, in mm, is no copper: a cut that falls this near a track's end
 /// leaves nothing outside.
@@ -157,10 +159,12 @@ struct CutEnd {
 /// Rip up `ask`'s box of `routes` on `board` and route what it carried again: the module's
 /// header. The error is a failure to read the board or the file.
 pub fn route_region(
-    board: &Board,
+    board: &dyn AsStage<Placed>,
     routes: &Routes,
     ask: &RegionAsk,
 ) -> Result<RegionRouted, String> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     let region = Region::of(ask.rect);
     let mut out = RegionRouted {
         board: board.name.clone(),
@@ -184,10 +188,10 @@ pub fn route_region(
         return Ok(out);
     }
     let (real, _) = with_routes(board, routes)?;
-    let before = Ratsnest::of(&real);
+    let before = real.ratsnest();
     let (cut, ends, counts) = cut(board, routes, &region);
     let (cut_board, _) = with_routes(board, &cut)?;
-    let after_cut = Ratsnest::of(&cut_board);
+    let after_cut = cut_board.ratsnest();
     let per_net = |r: &Ratsnest| {
         let mut m: BTreeMap<String, usize> = BTreeMap::new();
         for l in &r.lines {
@@ -269,10 +273,10 @@ pub fn route_region(
             );
         }
     }
-    smooth(&mut state, board, &cut_open, &ends, &laid);
+    smooth(&mut state, board.designed(), &cut_open, &ends, &laid);
     let pruned = prune(board, &mut state, &cut_open, &ends, &mut out.checks)?;
     let (after_board, _) = with_routes(board, &state)?;
-    let after = Ratsnest::of(&after_board);
+    let after = after_board.ratsnest();
     let open_after = per_net(&after);
     let worse: BTreeSet<&String> = open_after
         .iter()
@@ -310,8 +314,8 @@ pub fn route_region(
     }
     let w = ask.weights.unwrap_or_default();
     let (cost_before, cost_after) = (
-        total(board, routes, &changed, &w),
-        total(board, &state, &changed, &w),
+        total(board.designed(), routes, &changed, &w),
+        total(board.designed(), &state, &changed, &w),
     );
     let fewer = after.lines.len() < before.lines.len();
     let kept = fewer || cost_after <= cost_before + 1e-9;
@@ -355,7 +359,7 @@ pub fn route_region(
 /// removed.
 #[allow(clippy::type_complexity)]
 fn cut(
-    board: &Board,
+    board: &Placed,
     routes: &Routes,
     region: &Region,
 ) -> (Routes, Vec<CutEnd>, BTreeMap<String, (usize, usize, usize)>) {
@@ -609,7 +613,7 @@ fn arc_cuts(curve: &Curve, region: &Region) -> Vec<f64> {
 /// each of `ends` on an outer layer, added to its net (the module's header), and how many were
 /// added. A pad is a part of its own with one round surface-mount pad the track's width across,
 /// on the track's face, with no mask opening and no courtyard to speak of.
-fn terminals(board: &Board, cut: &Board, ends: &[&CutEnd]) -> (Board, usize) {
+fn terminals(board: &Placed, cut: &Routed, ends: &[&CutEnd]) -> (Routed, usize) {
     let mut guided = cut.clone();
     let Some(template) = board.parts.first() else {
         return (guided, 0);
@@ -695,7 +699,7 @@ fn terminals(board: &Board, cut: &Board, ends: &[&CutEnd]) -> (Board, usize) {
 /// header). A join with more than one track of either kind, or with a via, is left as it is.
 fn smooth(
     routes: &mut Routes,
-    board: &Board,
+    board: &Designed,
     nets: &BTreeSet<String>,
     ends: &[CutEnd],
     laid: &BTreeMap<String, (Vec<RouteTrack>, Vec<RouteVia>)>,
@@ -808,7 +812,7 @@ fn smooth(
 /// to where the copper joins something; a removal that opens a connection is put back. Each
 /// check of the board is counted in `checks`. The tracks and vias removed, by net.
 fn prune(
-    board: &Board,
+    board: &Placed,
     routes: &mut Routes,
     nets: &BTreeSet<String>,
     ends: &[CutEnd],
@@ -816,7 +820,7 @@ fn prune(
 ) -> Result<BTreeMap<String, (usize, usize)>, String> {
     let mut removed: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let open_count = |r: &Routes| -> Result<usize, String> {
-        Ok(Ratsnest::of(&with_routes(board, r)?.0).lines.len())
+        Ok(with_routes(board, r)?.0.ratsnest().lines.len())
     };
     let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6;
     for net in nets {
@@ -853,7 +857,7 @@ fn prune(
                     continue;
                 }
                 let Some(i) = track_index(t) else { continue };
-                let open = netsmith_pcb::open_ends(&real, net, &[i], &[]);
+                let open = real.open_ends(net, &[i], &[]);
                 if open.iter().any(|e| {
                     let q = e.at - board.outline.min;
                     near([q.x, q.y], at)
@@ -868,7 +872,7 @@ fn prune(
                         continue;
                     }
                     let Some(i) = via_index(v) else { continue };
-                    if !netsmith_pcb::open_ends(&real, net, &[], &[i]).is_empty() {
+                    if !real.open_ends(net, &[], &[i]).is_empty() {
                         dead = Some((false, k));
                         break;
                     }

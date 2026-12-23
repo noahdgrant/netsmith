@@ -7,7 +7,9 @@
 use netsmith_core::Process;
 use netsmith_fab::power_stage::{DEFAULT_SWITCH_NODE_KEEPOUT, PowerStage};
 use netsmith_geom::Artwork;
-use netsmith_pcb::{Board, kicad_pcb};
+use netsmith_pcb::stage::Routed;
+
+use crate::staged::AsStage;
 
 /// How near foreign copper may come to a switch node on a board of `process`, in mm: its
 /// `.switch_node_keepout`, or 1 mm when it states none.
@@ -18,12 +20,14 @@ pub fn keepout(process: &Process) -> f64 {
 }
 
 /// The power stages of `board`'s switching regulators on its copper as it stands.
-pub fn of_board(board: &Board) -> Result<Vec<PowerStage>, String> {
+pub fn of_board(board: &dyn AsStage<Routed>) -> Result<Vec<PowerStage>, String> {
+    let board = board.as_stage();
+    let board: &Routed = &board;
     let regulators = &board.switching_regulators;
     if regulators.is_empty() {
         return Ok(Vec::new());
     }
-    let art = Artwork::parse(&kicad_pcb(board)).map_err(|e| e.to_string())?;
+    let art = Artwork::parse(&board.kicad_pcb()).map_err(|e| e.to_string())?;
     Ok(netsmith_fab::power_stage::of(
         &art,
         regulators,

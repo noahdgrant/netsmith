@@ -6,22 +6,26 @@
 
 use netsmith_fab::resistance::{self, Ask, Copper, Resistance};
 use netsmith_geom::Artwork;
-use netsmith_pcb::{Board, kicad_pcb};
+use netsmith_pcb::stage::Routed;
+
+use crate::staged::AsStage;
 
 /// The resistance of `net` between `from` and `to` on `board` as it stands, at `amps`, or at the
 /// net's current when `amps` is `None` (no current when the net has none known), its heat at
 /// the net's rms current where it has one.
 pub fn of_board(
-    board: &Board,
+    board: &dyn AsStage<Routed>,
     net: &str,
     from: &[String],
     to: &[String],
     amps: Option<f64>,
 ) -> Result<Resistance, String> {
+    let board = board.as_stage();
+    let board: &Routed = &board;
     if !board.nets.iter().any(|n| n.name == net) {
         return Err(format!("the board has no net {net}"));
     }
-    let art = Artwork::parse(&kicad_pcb(board)).map_err(|e| e.to_string())?;
+    let art = Artwork::parse(&board.kicad_pcb()).map_err(|e| e.to_string())?;
     let process = &board.process;
     let outer = process.stackup.copper_weight * netsmith_core::OUNCE_OF_COPPER;
     let copper = Copper {

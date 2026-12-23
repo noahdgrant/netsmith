@@ -52,7 +52,9 @@ pub const END_TURNS: usize = 12;
 
 /// The inner signal layer `word` names on `board` (`inner2`, or KiCad's `In2.Cu`): refused, with
 /// the board's layers listed, for an outer layer, a plane or a layer it does not have.
-pub fn signal_layer(board: &Board, word: &str) -> Result<LayerId, Refusal> {
+pub fn signal_layer(board: &dyn AsStage<Designed>, word: &str) -> Result<LayerId, Refusal> {
+    let board = board.as_stage();
+    let board: &Designed = &board;
     let layers = layers_said(board);
     let fix = "an inner layer is a signal layer when the process says so, `.process.inner2.use &= \"signal\"`, and a plane when it names a net";
     let Some(layer) = LayerId::of_word(word).or_else(|| LayerId::of_name(word)) else {
@@ -86,7 +88,7 @@ pub fn signal_layer(board: &Board, word: &str) -> Result<LayerId, Refusal> {
 /// The board's copper layers from the top, what each is, and its signal layers:
 /// `4 layers (top: signal, inner1: plane on GND, inner2: plane on 3V3, bottom: signal) and no
 /// inner signal layer`.
-fn layers_said(board: &Board) -> String {
+fn layers_said(board: &Designed) -> String {
     let mut each = vec!["top: signal".to_string()];
     for name in board.inner_layers() {
         let what = match board.planes.iter().find(|p| p.layer == name) {
@@ -110,7 +112,7 @@ fn layers_said(board: &Board) -> String {
 }
 
 /// Whether pad `pad` has copper on `layer`: a plated hole's pad is on every layer.
-pub(crate) fn pad_on(board: &Board, pad: &PadRef, layer: LayerId) -> bool {
+pub(crate) fn pad_on(board: &Placed, pad: &PadRef, layer: LayerId) -> bool {
     let Some(part) = board.part(&pad.refdes) else {
         return false;
     };
@@ -124,7 +126,7 @@ impl Runs<'_> {
     #[allow(clippy::type_complexity)]
     pub(super) fn layered(
         &mut self,
-        real: &Board,
+        real: &RoutedBoard,
         routes: &Routes,
         out: &mut Routed,
     ) -> Result<Result<Option<Routes>, String>, Refusal> {
@@ -291,7 +293,7 @@ impl Runs<'_> {
                 span: None,
                 ..via.clone()
             };
-            let part = through::stand_in(&b, &through, k);
+            let part = through::stand_in(b.designed(), &through, k);
             let at = via.at - board.outline.min;
             stands.push((format!("{}.1", part.refdes), [um(at.x), um(at.y)]));
             ends.push(PadRef {
@@ -303,7 +305,7 @@ impl Runs<'_> {
         if let Some(n) = b.nets.iter_mut().find(|n| n.name == net) {
             n.pads = ends;
         }
-        if !Ratsnest::of(&b).lines.iter().any(|l| l.net == net) {
+        if !b.ratsnest().lines.iter().any(|l| l.net == net) {
             return Ok(Ok(()));
         }
         self.runs += 1;
@@ -322,7 +324,7 @@ impl Runs<'_> {
                     )
                 })
             };
-            out.walls = walls(board, &way.why)
+            out.walls = walls(board.designed(), &way.why)
                 .into_iter()
                 .map(|mut w| {
                     w.line = said(&w.line);

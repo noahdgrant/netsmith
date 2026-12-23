@@ -22,11 +22,13 @@
 
 use std::path::Path;
 
-use netsmith_pcb::{Board, Layout, LayoutFace as Face, PartPlace, Side};
+use netsmith_pcb::stage::Placed;
+use netsmith_pcb::{Layout, LayoutFace as Face, PartPlace, Side};
 use netsmith_sexp::Sexp;
 use serde::Serialize;
 
 use crate::board3d::Placing;
+use crate::staged::AsStage;
 
 /// The text the exported board carries in its title block and above its outline.
 pub const NOT_FOR_FABRICATION: &str = "NOT FOR FABRICATION: placed by netsmith, not routed; `netsmith board fab` writes the board to order";
@@ -112,7 +114,9 @@ impl Exported {
 /// The text of the `.kicad_pcb` of a placed `board`, marked as not for fabrication: the mark and
 /// the number of findings in the title block's comments, and the mark as a text on `Cmts.User`
 /// above the outline's top left corner (a layer that no Gerber of a fab package plots).
-pub fn marked_kicad_pcb(board: &Board, findings: usize) -> String {
+pub fn marked_kicad_pcb(board: &Placed, findings: usize) -> String {
+    // The export takes a routed board until a placed board is written apart from its copper
+    // (step f): a placed board holds no copper but what it was given.
     let text = netsmith_pcb::kicad_pcb(board);
     let Ok(Sexp::List(mut items)) = Sexp::parse(&text) else {
         unreachable!("netsmith reads the boards it writes")
@@ -221,7 +225,9 @@ impl Package {
 
 /// The files of the placed `board` (named `label`) as [`export`] writes them to `out`, with
 /// nothing written.
-pub fn package(label: &str, board: &Board, placing: Placing, out: &Path) -> Package {
+pub fn package(label: &str, board: &dyn AsStage<Placed>, placing: Placing, out: &Path) -> Package {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     let project = out.with_extension("kicad_pro");
     let findings_file = out.with_extension("findings.txt");
     let exported = Exported {
@@ -244,7 +250,7 @@ pub fn package(label: &str, board: &Board, placing: Placing, out: &Path) -> Pack
     }
     Package {
         pcb: marked_kicad_pcb(board, exported.findings()),
-        pro: netsmith_pcb::kicad_pro(board),
+        pro: board.designed().kicad_pro(),
         findings,
         exported,
     }
@@ -254,7 +260,7 @@ pub fn package(label: &str, board: &Board, placing: Placing, out: &Path) -> Pack
 /// the list of the placement's findings (`<stem>.findings.txt`) beside it. The folder is made.
 pub fn export(
     label: &str,
-    board: &Board,
+    board: &dyn AsStage<Placed>,
     placing: Placing,
     out: &Path,
 ) -> Result<Exported, String> {
@@ -463,13 +469,15 @@ fn round(v: f64) -> f64 {
 /// more than 0.001 degree, or its face. `lock` locks every entry it writes; without it, an
 /// entry keeps its lock and a new one is unlocked.
 pub fn import(
-    board: &Board,
+    board: &dyn AsStage<Placed>,
     pcb: &str,
     name: &str,
     layout: Option<Layout>,
     file: &str,
     lock: bool,
 ) -> Result<(Imported, Layout), String> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     let footprints = footprints(pcb).map_err(|e| format!("{name}: {e}"))?;
     let mut next = layout.unwrap_or_default();
     let table = next.boards.entry(board.name.clone()).or_default();

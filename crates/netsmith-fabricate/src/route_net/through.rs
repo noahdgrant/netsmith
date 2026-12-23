@@ -195,7 +195,7 @@ impl Runs<'_> {
         goes.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         for (k, _, pad) in goes {
             let (mut b, _) = with_routes(board, &state)?;
-            let stand_in = stand_in(&b, &vias[k], k);
+            let stand_in = stand_in(b.designed(), &vias[k], k);
             let stand_pad = PadRef {
                 refdes: stand_in.refdes.clone(),
                 number: "1".to_string(),
@@ -213,7 +213,7 @@ impl Runs<'_> {
                 })
                 .expect("each via is said");
             out.through[to].pads.push(pad.to_string());
-            if !Ratsnest::of(&b).lines.iter().any(|l| l.net == net) {
+            if !b.ratsnest().lines.iter().any(|l| l.net == net) {
                 continue;
             }
             self.runs += 1;
@@ -222,7 +222,7 @@ impl Runs<'_> {
             if !way.complete() {
                 let via_said = at_said(out.through[to].at);
                 let stand = stand_pad.to_string();
-                out.walls = walls(board, &way.why)
+                out.walls = walls(board.designed(), &way.why)
                     .into_iter()
                     .map(|mut w| {
                         w.line = w.line.replace(&stand, &format!("the via {via_said}"));
@@ -244,7 +244,7 @@ impl Runs<'_> {
         } else if !self.open(&after, net, true).is_empty() {
             let rest = self.route(&state, net, true)?;
             if !rest.complete() {
-                out.walls = walls(board, &rest.why);
+                out.walls = walls(board.designed(), &rest.why);
                 return Ok(Err(format!(
                     "net {net} was joined through the via(s) asked for, but the rest of it has no way round the copper there, so nothing is written"
                 )));
@@ -283,7 +283,11 @@ fn at_said(at: [f64; 2]) -> String {
 
 /// The part that stands in for `via` (the `k`th asked for) in a run of the router: one plated
 /// pad of the via's size and drill, on its layers, where it is (the module's header).
-pub(crate) fn stand_in(board: &Board, via: &netsmith_pcb::Via, k: usize) -> netsmith_pcb::Placed {
+pub(crate) fn stand_in(
+    board: &Designed,
+    via: &netsmith_pcb::Via,
+    k: usize,
+) -> netsmith_pcb::Placed {
     let layers: Vec<String> = board
         .via_layers(via)
         .iter()

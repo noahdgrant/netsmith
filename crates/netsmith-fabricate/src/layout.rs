@@ -777,7 +777,7 @@ fn hung_failure(budget: netsmith_core::job::Limit) -> PlaceFailure {
 /// requirements pin is theirs: no seed moves it, and the board
 /// is then placed as far as the placer goes, and `fab` reports the fault.
 fn blockers_of(
-    board: &netsmith_pcb::Board,
+    board: &netsmith_pcb::stage::Placed,
     design: &netsmith_core::Design,
     options: &netsmith_pcb::PlaceOptions,
     layout: Option<&Layout>,
@@ -885,7 +885,7 @@ pub fn place(
 /// Place again the designators of the parts the layout file has no entry for, now that its
 /// entries stand where it says (issue #1729): an unlocked entry is put there after placing,
 /// so a text the placer placed round where the part was is placed round where it is.
-fn settle_labels(board: &mut netsmith_pcb::Board, layout: &Layout, name: &str) {
+fn settle_labels(board: &mut netsmith_pcb::stage::Placed, layout: &Layout, name: &str) {
     let Some(entries) = layout.boards.get(name).filter(|b| !b.parts.is_empty()) else {
         return;
     };

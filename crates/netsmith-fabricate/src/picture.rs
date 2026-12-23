@@ -14,7 +14,8 @@
 use netsmith_fab::{Canvas, RasterPoint, raster_disc};
 use netsmith_geom::{ArtworkText, HAlign, VAlign};
 
-use netsmith_pcb::{Board, CopperError, LayerId, Pt, Rect, copper_of};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{CopperError, LayerId, Pt, Rect};
 use netsmith_router::{Crowding, Snapshot, SnapshotStage};
 
 /// The pixels along the long side of a picture.
@@ -85,13 +86,13 @@ fn pt(p: Pt) -> RasterPoint {
 impl Painter {
     /// The painter of `board`, placed: its tracks, vias and pours are not drawn (a stage
     /// brings its own copper).
-    pub fn new(board: &Board) -> Result<Painter, CopperError> {
+    pub fn new(board: &Routed) -> Result<Painter, CopperError> {
         let mut pads_only = board.clone();
         pads_only.tracks.clear();
         pads_only.vias.clear();
         pads_only.pours.clear();
         pads_only.planes.clear();
-        let copper = copper_of(&pads_only)?;
+        let copper = pads_only.copper()?;
         let mut pads = Vec::new();
         let outer = [copper.layers.first(), copper.layers.last()];
         for layer in outer.into_iter().flatten() {

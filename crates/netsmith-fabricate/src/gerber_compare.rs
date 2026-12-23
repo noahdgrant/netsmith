@@ -293,7 +293,12 @@ const MOST_PIXELS: f64 = 8192.0;
 /// with a millimetre round it. It needs no KiCad. The scale is [`Limits::default`]'s, coarser for
 /// a board that would be more than 8192 pixels a side. The error says why a layer could not be
 /// drawn or read (a Gerber file the reader does not support).
-pub fn check_board(board: &netsmith_pcb::Board, gerber_zip: &[u8]) -> Result<BoardCheck, String> {
+pub fn check_board(
+    board: &dyn crate::staged::AsStage<netsmith_pcb::stage::Routed>,
+    gerber_zip: &[u8],
+) -> Result<BoardCheck, String> {
+    let board = board.as_stage();
+    let board: &netsmith_pcb::stage::Routed = &board;
     let package = netsmith_fab::viewer::read_bytes("gerbers.zip", gerber_zip.to_vec())
         .map_err(|e| e.to_string())?;
     if let Some((file, why)) = package.unread().next() {

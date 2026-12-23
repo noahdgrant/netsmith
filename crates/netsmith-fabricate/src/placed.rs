@@ -9,7 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use netsmith_pcb::{Board, kicad_dru, kicad_pcb, kicad_pro, render_svg};
+use netsmith_pcb::stage::{Designed, Placed, Routed as RoutedBoard};
+use netsmith_pcb::{Board, render_svg};
 pub use netsmith_router::{CoarsePlan, LineClasses};
 use netsmith_router::{Costs, RouteOptions};
 use serde::{Deserialize, Serialize};
@@ -34,16 +35,17 @@ pub struct PlacedFile {
 }
 
 /// The name of the file a board is saved to.
-pub fn file_name(board: &Board) -> String {
+pub fn file_name(board: &Designed) -> String {
     format!("{}.placed.json", board.name)
 }
 
-/// The file's text for `board`, placed and not routed, which `fab` routes with `track_margin`.
-pub fn to_json(board: &Board, track_margin: f64) -> String {
+/// The file's text for `board`, placed and not routed (the router's seed, with the routes
+/// file's copper), which `fab` routes with `track_margin`.
+pub fn to_json(board: &RoutedBoard, track_margin: f64) -> String {
     let file = PlacedFile {
         format: FORMAT,
         track_margin,
-        board: board.clone(),
+        board: board.board().clone(),
     };
     serde_json::to_string(&file).expect("a board is plain data")
 }
@@ -68,9 +70,9 @@ pub fn from_json(text: &str) -> Result<PlacedFile, String> {
 }
 
 /// Write `board` into `dir` as [`file_name`], and return the file's path.
-pub fn save(dir: &Path, board: &Board, track_margin: f64) -> Result<PathBuf, String> {
+pub fn save(dir: &Path, board: &RoutedBoard, track_margin: f64) -> Result<PathBuf, String> {
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let path = dir.join(file_name(board));
+    let path = dir.join(file_name(board.designed()));
     fs::write(&path, to_json(board, track_margin))
         .map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path)
@@ -80,14 +82,14 @@ pub fn save(dir: &Path, board: &Board, track_margin: f64) -> Result<PathBuf, Str
 /// earlier run saved there, if there is one.
 pub fn save_or_remove(
     dir: &Path,
-    board: &Board,
+    board: &RoutedBoard,
     track_margin: f64,
     save: bool,
 ) -> Result<Option<PathBuf>, String> {
     if save {
         return self::save(dir, board, track_margin).map(Some);
     }
-    let stale = dir.join(file_name(board));
+    let stale = dir.join(file_name(board.designed()));
     if stale.exists() {
         fs::remove_file(&stale).map_err(|e| format!("{}: {e}", stale.display()))?;
     }
@@ -156,8 +158,7 @@ pub fn route(
     say: &dyn Fn(String),
 ) -> Result<Routed, String> {
     // The saved board is placed, and the router's seed: it holds the routes file's copper.
-    let mut board =
-        netsmith_pcb::stage::Routed::seed(netsmith_pcb::stage::Placed::from_board(file.board));
+    let mut board = RoutedBoard::seed(Placed::from_board(file.board));
     let margin = request.margin.unwrap_or(file.track_margin);
     let started = Instant::now();
     // The pads are drawn from the board as placed, before any copper.
@@ -188,9 +189,15 @@ pub fn route(
     let name = &board.name;
     let mut written = Vec::new();
     for (path, contents) in [
-        (out.join(format!("{name}.kicad_pcb")), kicad_pcb(&board)),
-        (out.join(format!("{name}.kicad_pro")), kicad_pro(&board)),
-        (out.join(format!("{name}.kicad_dru")), kicad_dru(&board)),
+        (out.join(format!("{name}.kicad_pcb")), board.kicad_pcb()),
+        (
+            out.join(format!("{name}.kicad_pro")),
+            board.designed().kicad_pro(),
+        ),
+        (
+            out.join(format!("{name}.kicad_dru")),
+            board.designed().kicad_dru(),
+        ),
         (out.join(format!("{name}.svg")), render_svg(&board)),
     ] {
         fs::write(&path, contents).map_err(|e| format!("{}: {e}", path.display()))?;
