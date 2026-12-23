@@ -5,8 +5,8 @@
 //! LCSC Part #` instead, and JLCPCB accepted that too (seen in an accepted assembly order, not in this repository); we use the guide's
 //! names because they are the documented ones. `Comment` carries the part's value.
 
-use crate::board::Board;
 use crate::csv::{self, CsvError};
+use crate::parts::BoardPart;
 use std::cmp::Ordering;
 
 pub(crate) const HEADER: [&str; 4] = ["Comment", "Designator", "Footprint", "LCSC Part #"];
@@ -196,11 +196,10 @@ pub(crate) fn render(entries: &[BomEntry]) -> String {
     csv::file(&HEADER, &rows)
 }
 
-/// One entry per part on the board, taking the part number from the footprint property
+/// One entry per part of `parts` ([`crate::board_parts`]), taking the part number from the footprint property
 /// named `property` (for example `LCSC Part #`). A missing or blank property gives `None`.
-pub fn from_board(board: &Board, property: &str) -> Vec<BomEntry> {
-    board
-        .parts
+pub fn from_board(parts: &[BoardPart], property: &str) -> Vec<BomEntry> {
+    parts
         .iter()
         .map(|p| BomEntry {
             designators: vec![p.designator.clone()],
@@ -342,8 +341,7 @@ mod tests {
 
     #[test]
     fn from_board_reads_the_named_property() {
-        let board = Board::parse(crate::board::tests::SAMPLE).unwrap();
-        let entries = from_board(&board, "LCSC Part #");
+        let entries = from_board(&crate::parts::tests::sample_parts(), "LCSC Part #");
         assert_eq!(entries.len(), 4);
         assert_eq!(entries[0].designators, ["R1"]);
         assert_eq!(entries[0].footprint, "R_0603_1608Metric");

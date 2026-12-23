@@ -236,6 +236,53 @@ fn what_the_model_says_of_a_part_has_the_artwork_of_its_tree() {
     }
 }
 
+/// What the bill of materials and the placement file read of a footprint (issue #1811): its
+/// library name, its properties and its `attr`, from a library with no `Reference` and no
+/// `Value`, a property given twice and every attribute the package reads, and from one with no
+/// `attr`.
+#[test]
+fn what_the_package_reads_of_a_footprint_has_the_artwork_of_its_tree() {
+    for side in [Side::Front, Side::Back] {
+        let mut board = led_board();
+        let Sexp::List(fields) = &mut board.parts[0].footprint.source else {
+            panic!("a footprint is a list");
+        };
+        fields.retain(|f| {
+            f.head() != Some("attr")
+                && !(f.head() == Some("property")
+                    && matches!(
+                        f.args().first().and_then(Sexp::text),
+                        Some("Reference" | "Value")
+                    ))
+        });
+        for item in [
+            r#"(property "LCSC Part #" "C1" (at 0 0 0) (layer "F.Fab") (hide yes))"#,
+            r#"(property "LCSC Part #" "C2" (at 0 0 0) (layer "F.Fab") (hide yes))"#,
+            r#"(attr smd through_hole exclude_from_bom board_only)"#,
+        ] {
+            fields.push(Sexp::parse(item).unwrap());
+        }
+        let Sexp::List(fields) = &mut board.parts[1].footprint.source else {
+            panic!("a footprint is a list");
+        };
+        fields.retain(|f| f.head() != Some("attr"));
+        for part in &mut board.parts {
+            part.side = side;
+        }
+        let routed = routed(board);
+        assert_same(&routed);
+        let art = routed.artwork().unwrap();
+        let (first, second) = (&art.footprints[0], &art.footprints[1]);
+        assert_eq!(first.properties["LCSC Part #"], "C2");
+        assert_eq!(first.properties["Reference"], first.part);
+        assert!(first.properties.contains_key("Value"));
+        assert!(first.properties.contains_key(crate::export::PATH_PROPERTY));
+        assert!(first.smd && first.through_hole && first.exclude_from_bom && first.board_only);
+        assert!(!(second.smd || second.through_hole || second.not_fitted));
+        assert!(first.footprint.contains(':'), "{}", first.footprint);
+    }
+}
+
 #[test]
 fn copper_of_every_kind_has_the_artwork_of_its_tree() {
     assert_same(&routed(every_copper_board()));

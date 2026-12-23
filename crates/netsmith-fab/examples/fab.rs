@@ -11,7 +11,7 @@
 //! package a board that fails netsmith's design rules check, and `--allow-missing-lcsc` to
 //! list parts without a part number as unassembled. KiCad is not needed.
 
-use netsmith_fab::{Board, Options, bom_from_board, package, parse_bom_csv};
+use netsmith_fab::{Options, board_parts, bom_from_board, package_file, parse_bom_csv};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -59,10 +59,11 @@ fn run() -> Result<(), String> {
         None => {
             let text = std::fs::read_to_string(&pcb)
                 .map_err(|e| format!("cannot read {}: {e}", pcb.display()))?;
-            bom_from_board(&Board::parse(&text).map_err(|e| e.to_string())?, &property)
+            let art = netsmith_geom::Artwork::parse(&text).map_err(|e| e.to_string())?;
+            bom_from_board(&board_parts(&art), &property)
         }
     };
-    let package = package(&pcb, &entries, &options).map_err(|e| e.to_string())?;
+    let package = package_file(&pcb, &entries, &options).map_err(|e| e.to_string())?;
     let written = package.write(&out).map_err(|e| e.to_string())?;
     print!("{}", package.summary());
     for path in written {

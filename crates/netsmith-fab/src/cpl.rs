@@ -8,9 +8,9 @@
 //! [`from_kicad_pos`] reads the same rows from `kicad-cli pcb export pos` for the
 //! cross-check.
 
-use crate::board::{BoardPart, Side};
 use crate::bom::designator_cmp;
 use crate::csv::{self, CsvError};
+use crate::parts::{BoardPart, Side};
 use crate::rotation::{self, Correction};
 use std::collections::BTreeMap;
 
@@ -269,7 +269,7 @@ pub(crate) fn parse(src: &str) -> Result<Vec<Placement>, CplError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{Board, tests::SAMPLE};
+    use crate::parts::tests::sample_parts;
 
     const POS: &str = "Ref,Val,Package,PosX,PosY,Rot,Side\n\
         R1,10k,R_0603_1608Metric,10.0,10.0,-90.000000,top\n\
@@ -277,19 +277,16 @@ mod tests {
         J1,Conn,PinHeader,30.0,10.0,0.0,top\n\
         D1,red,LED_0603_1608Metric,40.0,10.0,180.0,top\n";
 
-    fn parts(board: &Board, refs: &[&str]) -> Vec<BoardPart> {
-        board
-            .parts
-            .iter()
+    fn parts(refs: &[&str]) -> Vec<BoardPart> {
+        sample_parts()
+            .into_iter()
             .filter(|p| refs.contains(&p.designator.as_str()))
-            .cloned()
             .collect()
     }
 
     #[test]
     fn applies_offsets_and_normalizes() {
-        let board = Board::parse(SAMPLE).unwrap();
-        let ps = parts(&board, &["R1"]);
+        let ps = parts(&["R1"]);
         let cpl = from_kicad_pos(POS, &ps.iter().collect::<Vec<_>>()).unwrap();
         assert_eq!(cpl.rows.len(), 1);
         assert_eq!(cpl.rows[0].rotation, 270.0); // -90 + 0
@@ -302,9 +299,11 @@ mod tests {
 
     #[test]
     fn positions_come_from_the_board_relative_to_its_origin_with_y_up() {
-        let board = Board::parse(SAMPLE).unwrap();
-        let ps = parts(&board, &["R1", "R2"]);
-        let cpl = build(board.origin, &ps.iter().collect::<Vec<_>>());
+        let ps = parts(&["R1", "R2"]);
+        let cpl = build(
+            crate::parts::origin(&crate::parts::tests::sample()),
+            &ps.iter().collect::<Vec<_>>(),
+        );
         // R1 is at (110, 190) turned -90, R2 on the back at (120, 190) turned 90; the origin
         // is (100, 200), so y = -(190 - 200) = 10.
         assert_eq!(
@@ -318,8 +317,7 @@ mod tests {
 
     #[test]
     fn reports_unverified_footprints_and_bottom_parts() {
-        let board = Board::parse(SAMPLE).unwrap();
-        let ps = parts(&board, &["R1", "R2", "D1"]);
+        let ps = parts(&["R1", "R2", "D1"]);
         let cpl = from_kicad_pos(POS, &ps.iter().collect::<Vec<_>>()).unwrap();
         assert_eq!(
             cpl.unverified,
@@ -337,8 +335,7 @@ mod tests {
 
     #[test]
     fn a_part_on_the_top_turned_off_the_right_angles_is_unverified_and_keeps_its_offset() {
-        let board = Board::parse(SAMPLE).unwrap();
-        let ps = parts(&board, &["R1", "R2", "J1"]);
+        let ps = parts(&["R1", "R2", "J1"]);
         let pos = "Ref,Val,Package,PosX,PosY,Rot,Side\n\
             R1,10k,R_0603_1608Metric,10.0,10.0,-45.000000,top\n\
             R2,10k,R_0603_1608Metric,20.0,10.5,30.0,bottom\n\
@@ -354,8 +351,7 @@ mod tests {
 
     #[test]
     fn a_part_missing_from_kicads_file_is_an_error() {
-        let board = Board::parse(SAMPLE).unwrap();
-        let ps = parts(&board, &["R1"]);
+        let ps = parts(&["R1"]);
         let only_header = "Ref,Val,Package,PosX,PosY,Rot,Side\n";
         assert_eq!(
             from_kicad_pos(only_header, &ps.iter().collect::<Vec<_>>()),

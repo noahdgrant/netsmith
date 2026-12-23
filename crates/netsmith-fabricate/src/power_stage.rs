@@ -3,7 +3,7 @@
 //! ([`netsmith_pcb::Board::regulators`], from [`netsmith_core::switching_regulators`]) and the
 //! keepout of the board's process.
 //! `board nets --power-stage` prints it; `board drc` and `fab` note its foreign copper
-//! through `netsmith_fab::check`.
+//! through `netsmith_fab::check_artwork`.
 
 use netsmith_core::Process;
 use netsmith_fab::power_stage::{DEFAULT_SWITCH_NODE_KEEPOUT, PowerStage};

@@ -1,7 +1,7 @@
 //! Packaging end to end: KiCad is not needed.
 
 use super::*;
-use crate::board::tests::SAMPLE;
+use crate::parts::tests::{SAMPLE, sample_parts};
 use netsmith_testkit::{TempDir, TempFile};
 
 fn entry(designators: &[&str], value: &str, lcsc: Option<&str>) -> BomEntry {
@@ -51,7 +51,7 @@ fn write_pcb(test: &str, text: &str) -> TempFile {
 
 #[test]
 fn through_hole_and_unpopulated_parts_leave_the_bom() {
-    let board = Board::parse(SAMPLE).unwrap();
+    let board = sample_parts();
     let p = plan(&board, &sample_bom(), &Options::default()).unwrap();
     assert_eq!(p.hand_solder, ["J1"]);
     assert_eq!(p.not_fitted, ["D1"]);
@@ -63,7 +63,7 @@ fn through_hole_and_unpopulated_parts_leave_the_bom() {
 
 #[test]
 fn what_the_design_says_about_a_part_overrides_the_footprints_attributes() {
-    let board = Board::parse(SAMPLE).unwrap();
+    let board = sample_parts();
     // R2 is surface mount but hand-soldered by the design; the hole H1 has no footprint in
     // the board's bill of materials at all and is not fitted; the header is placed by the fab.
     let mut bom = sample_bom();
@@ -90,7 +90,7 @@ fn what_the_design_says_about_a_part_overrides_the_footprints_attributes() {
 
 #[test]
 fn a_consigned_part_is_in_the_bom_and_the_placement_with_no_part_number() {
-    let board = Board::parse(SAMPLE).unwrap();
+    let board = sample_parts();
     // R2 is the owner's to ship: its row has the manufacturer's number as the comment and no
     // LCSC number, and `fab` does not refuse it.
     let mut bom = sample_bom();
@@ -116,7 +116,7 @@ fn a_consigned_part_is_in_the_bom_and_the_placement_with_no_part_number() {
 
 #[test]
 fn a_part_not_fitted_that_the_design_lists_is_a_dnp_line_and_not_placed() {
-    let board = Board::parse(SAMPLE).unwrap();
+    let board = sample_parts();
     // R2 is a position tuned on the bench (issue #1273): a `DNP` line with no LCSC number,
     // whatever number its entry has, and no placement. D1, marked `dnp` by KiCad and not
     // named by the design, leaves the bill as before.
@@ -151,7 +151,7 @@ fn the_notes_list_a_dnp_part_with_its_range_and_the_placement_leaves_it_out() {
         dnp: ["R2".to_string()].into(),
         ..Options::default()
     };
-    let pkg = package(&pcb, &bom, &options).unwrap();
+    let pkg = package_file(&pcb, &bom, &options).unwrap();
     assert!(
         pkg.notes.contains(
             "DNP (a DNP line of bom.csv with no LCSC number, no placement; the footprint is on the board, and the value is chosen on the bench): R2 (tune 1k..10k); check on JLCPCB's order page that none of them is placed\n"
@@ -173,7 +173,7 @@ fn the_notes_list_a_dnp_part_with_its_range_and_the_placement_leaves_it_out() {
 
 #[test]
 fn a_consigned_part_does_not_share_a_row_with_a_part_from_stock() {
-    let board = Board::parse(SAMPLE).unwrap();
+    let board = sample_parts();
     // R1 and R2 are one row but for who supplies them.
     let options = Options {
         fit: [("R2".to_string(), Fit::Consigned)].into(),
@@ -188,7 +188,7 @@ fn a_consigned_part_does_not_share_a_row_with_a_part_from_stock() {
 
 #[test]
 fn a_consigned_part_the_bom_does_not_list_is_an_error_like_any_part_to_place() {
-    let board = Board::parse(SAMPLE).unwrap();
+    let board = sample_parts();
     let mut bom = sample_bom();
     bom.retain(|e| e.designators != ["R2"]);
     let options = Options {
@@ -211,7 +211,7 @@ fn the_notes_list_consigned_parts_with_their_number_and_quantity_and_say_who_shi
         fit: [("R2".to_string(), Fit::Consigned)].into(),
         ..Options::default()
     };
-    let pkg = package(&pcb, &bom, &options).unwrap();
+    let pkg = package_file(&pcb, &bom, &options).unwrap();
     assert_eq!(
         pkg.bom_csv,
         "Comment,Designator,Footprint,LCSC Part #\n10k,R1,R_0603_1608Metric,C25804\nZZR-1234,R2,R_0603_1608Metric,\n"
@@ -256,7 +256,7 @@ fn the_summary_counts_the_lines_of_bom_csv_the_consigned_ones_too() {
         fit: [("R2".to_string(), Fit::Consigned)].into(),
         ..Options::default()
     };
-    let pkg = package(&pcb, &bom, &options).unwrap();
+    let pkg = package_file(&pcb, &bom, &options).unwrap();
     let (lines, rows) = summary_lines_and_rows(&pkg.summary(), &pkg.bom_csv);
     assert_eq!(rows, 2, "{}", pkg.bom_csv);
     assert_eq!(lines, rows, "{}", pkg.summary());
@@ -270,7 +270,7 @@ fn the_summary_counts_the_lines_of_bom_csv_the_consigned_ones_too() {
 
 #[test]
 fn a_part_the_design_leaves_to_hand_but_the_bom_lists_is_not_placed() {
-    let board = Board::parse(SAMPLE).unwrap();
+    let board = sample_parts();
     let options = Options {
         fit: [("R2".to_string(), Fit::HandSolder)].into(),
         ..Options::default()
@@ -283,7 +283,7 @@ fn a_part_the_design_leaves_to_hand_but_the_bom_lists_is_not_placed() {
 
 #[test]
 fn a_part_without_an_lcsc_number_is_an_error_that_names_it() {
-    let board = Board::parse(SAMPLE).unwrap();
+    let board = sample_parts();
     let mut bom = sample_bom();
     bom[1].lcsc = None;
     bom[1].value = "4k7".into();
@@ -296,7 +296,7 @@ fn a_part_without_an_lcsc_number_is_an_error_that_names_it() {
 
 #[test]
 fn the_option_lists_such_parts_as_unassembled_and_drops_them() {
-    let board = Board::parse(SAMPLE).unwrap();
+    let board = sample_parts();
     let mut bom = sample_bom();
     bom[1].lcsc = None;
     bom[1].value = "4k7".into();
@@ -313,7 +313,7 @@ fn the_option_lists_such_parts_as_unassembled_and_drops_them() {
 
 #[test]
 fn bom_and_board_must_agree() {
-    let board = Board::parse(SAMPLE).unwrap();
+    let board = sample_parts();
     let mut bom = sample_bom();
     bom.push(entry(&["R9"], "1k", Some("C21190")));
     assert!(matches!(
@@ -330,7 +330,7 @@ fn bom_and_board_must_agree() {
 #[test]
 fn packaging_writes_a_zip_bom_cpl_and_notes() {
     let pcb = write_pcb("package", &all_top_board());
-    let pkg = package(&pcb, &sample_bom(), &Options::default()).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &Options::default()).unwrap();
     assert_eq!(pkg.name, "sample");
     assert_eq!(pkg.drc, DrcOutcome::Passed);
     assert_eq!(
@@ -377,7 +377,7 @@ fn four_layer_board() -> String {
 #[test]
 fn a_four_layer_board_gets_its_inner_layers_in_the_zip_and_the_notes_say_so() {
     let pcb = write_pcb("four", &four_layer_board());
-    let pkg = package(&pcb, &sample_bom(), &Options::default()).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &Options::default()).unwrap();
     for file in [
         "sample-F_Cu.gbr",
         "sample-In1_Cu.gbr",
@@ -397,7 +397,7 @@ fn a_four_layer_board_gets_its_inner_layers_in_the_zip_and_the_notes_say_so() {
         pkg.notes
     );
     // A board of two layers has no such line, and no inner files.
-    let two = package(
+    let two = package_file(
         &write_pcb("two", &all_top_board()),
         &sample_bom(),
         &Options::default(),
@@ -409,8 +409,8 @@ fn a_four_layer_board_gets_its_inner_layers_in_the_zip_and_the_notes_say_so() {
 #[test]
 fn the_same_input_gives_the_same_bytes() {
     let pcb = write_pcb("determinism", &all_top_board());
-    let a = package(&pcb, &sample_bom(), &Options::default()).unwrap();
-    let b = package(&pcb, &sample_bom(), &Options::default()).unwrap();
+    let a = package_file(&pcb, &sample_bom(), &Options::default()).unwrap();
+    let b = package_file(&pcb, &sample_bom(), &Options::default()).unwrap();
     assert_eq!(a.gerber_zip, b.gerber_zip);
     assert_eq!(a.bom_csv, b.bom_csv);
     assert_eq!(a.cpl_csv, b.cpl_csv);
@@ -421,7 +421,7 @@ fn the_same_input_gives_the_same_bytes() {
 fn notes_list_unverified_rotations_and_bottom_parts() {
     // SAMPLE as written has R2 on the back; R1 is a measured footprint.
     let pcb = write_pcb("unverified", SAMPLE);
-    let pkg = package(&pcb, &sample_bom(), &Options::default()).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &Options::default()).unwrap();
     assert!(
         pkg.notes.contains(
             "bottom side unverified (rotation and mirroring): check JLCPCB's order preview: R2"
@@ -440,7 +440,7 @@ fn notes_carry_what_the_board_needs_of_the_fabricator_beyond_its_standard_proces
         extras: vec!["vias in pads: 2 via(s) stand in pads (U1.5, U1.6)".into()],
         ..Options::default()
     };
-    let pkg = package(&pcb, &sample_bom(), &options).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &options).unwrap();
     let lines: Vec<&str> = pkg.notes.lines().collect();
     let process = lines
         .iter()
@@ -465,7 +465,7 @@ fn crowded_board() -> String {
 #[test]
 fn a_failing_design_rules_check_stops_packaging_and_names_what_it_found() {
     let pcb = write_pcb("drc", &crowded_board());
-    let err = package(&pcb, &sample_bom(), &Options::default()).unwrap_err();
+    let err = package_file(&pcb, &sample_bom(), &Options::default()).unwrap_err();
     let text = err.to_string();
     assert!(matches!(err, Error::Drc { .. }), "{text}");
     assert!(text.contains("design rules check: "), "{text}");
@@ -486,7 +486,7 @@ fn the_option_waives_the_gate_and_the_notes_say_so() {
         allow_drc_violations: true,
         ..Options::default()
     };
-    let pkg = package(&pcb, &sample_bom(), &options).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &options).unwrap();
     assert!(matches!(pkg.drc, DrcOutcome::Waived(c) if c.violations >= 1));
     assert!(
         pkg.notes
@@ -533,7 +533,7 @@ fn the_option_waives_the_gate_and_the_notes_say_so() {
 #[test]
 fn the_stop_of_the_check_says_first_that_no_package_was_written() {
     let pcb = write_pcb("stop-line", &crowded_board());
-    let err = package(&pcb, &sample_bom(), &Options::default()).unwrap_err();
+    let err = package_file(&pcb, &sample_bom(), &Options::default()).unwrap_err();
     let text = err.to_string();
     let first = text.lines().next().unwrap();
     assert!(
@@ -563,7 +563,7 @@ fn a_package_for_review_is_marked_and_has_no_bom_and_no_placement_file() {
         for_review: true,
         ..Options::default()
     };
-    let pkg = package(&pcb, &sample_bom(), &options).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &options).unwrap();
     assert!(matches!(pkg.drc, DrcOutcome::ForReview(c) if c.violations >= 1));
     assert!(pkg.for_review());
     assert_eq!(pkg.zip_name(), "sample-gerbers-REVIEW.zip");
@@ -602,7 +602,7 @@ fn a_package_for_review_is_marked_and_has_no_bom_and_no_placement_file() {
     assert_eq!(left, ["fab-notes.txt", "sample-gerbers-REVIEW.zip"]);
 
     // A package to order from, made after it, takes the review zip away and writes the files.
-    let clean = package(
+    let clean = package_file(
         &write_pcb("review-then-clean", &all_top_board()),
         &sample_bom(),
         &Options::default(),
@@ -629,7 +629,7 @@ fn a_board_that_passes_is_packaged_as_usual_with_the_review_option() {
         for_review: true,
         ..Options::default()
     };
-    let pkg = package(&pcb, &sample_bom(), &options).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &options).unwrap();
     assert_eq!(pkg.drc, DrcOutcome::Passed);
     assert_eq!(pkg.zip_name(), "sample-gerbers.zip");
     assert!(!pkg.notes.contains("FOR REVIEW"), "{}", pkg.notes);
@@ -650,7 +650,7 @@ fn a_board_that_passes_with_a_finding_waived_is_packaged_for_review_and_lists_it
         ],
         ..Options::default()
     };
-    let pkg = package(&pcb, &sample_bom(), &options).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &options).unwrap();
     assert_eq!(pkg.drc, DrcOutcome::ForReview(DrcCounts::default()));
     assert_eq!(pkg.zip_name(), "sample-gerbers-REVIEW.zip");
     let lines: Vec<&str> = pkg.notes.lines().collect();
@@ -670,7 +670,7 @@ fn a_board_that_passes_with_a_finding_waived_is_packaged_for_review_and_lists_it
     );
 
     // Without the review option a waived line changes nothing: the caller stops instead.
-    let plain = package(
+    let plain = package_file(
         &pcb,
         &sample_bom(),
         &Options {
@@ -692,7 +692,7 @@ fn a_board_with_the_project_rules_beside_it_is_checked_to_them() {
         r#"{"board": {"design_settings": {"rules": {"min_clearance": 0.01, "min_hole_clearance": 0.01, "min_hole_to_hole": 0.01, "min_copper_edge_clearance": 0.0, "min_via_annular_width": 0.0, "min_through_hole_diameter": 0.1}, "rule_severities": {"solder_mask_bridge": "ignore", "shorting_items": "ignore"}}}, "net_settings": {"classes": [{"name": "Default", "clearance": 0.01}]}}"#,
     )
     .unwrap();
-    let pkg = package(&pcb, &sample_bom(), &Options::default()).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &Options::default()).unwrap();
     assert_eq!(pkg.drc, DrcOutcome::Passed);
 }
 
@@ -705,7 +705,7 @@ fn warnings_do_not_stop_a_package_and_are_listed_in_the_notes() {
         "(attr through_hole)\n\t\t(fp_line (start -1 0) (end 1 0) (stroke (width 0.12) (type solid)) (layer \"F.SilkS\"))",
     );
     let pcb = write_pcb("warn", &board);
-    let pkg = package(&pcb, &sample_bom(), &Options::default()).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &Options::default()).unwrap();
     assert_eq!(pkg.drc, DrcOutcome::Passed);
     assert_eq!(
         pkg.drc_report.count(netsmith_geom::DrcRule::SilkOverCopper),
@@ -728,14 +728,14 @@ fn the_notes_cite_the_process_the_board_was_made_to() {
         process: Some("JLCPCB TwoLayer (numbers from https://example.test/rules)".into()),
         ..Options::default()
     };
-    let pkg = package(&pcb, &sample_bom(), &options).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &options).unwrap();
     assert!(
         pkg.notes
             .contains("process: JLCPCB TwoLayer (numbers from https://example.test/rules)"),
         "{}",
         pkg.notes
     );
-    let plain = package(&pcb, &sample_bom(), &Options::default()).unwrap();
+    let plain = package_file(&pcb, &sample_bom(), &Options::default()).unwrap();
     assert!(!plain.notes.contains("process:"), "no process, no line");
 }
 
@@ -745,7 +745,7 @@ fn part_number_errors_come_before_the_check_runs() {
     let mut bom = sample_bom();
     bom[0].lcsc = None;
     assert!(matches!(
-        package(&pcb, &bom, &Options::default()),
+        package_file(&pcb, &bom, &Options::default()),
         Err(Error::MissingLcsc(_))
     ));
 }
@@ -879,7 +879,7 @@ fn a_package_with_alternates_writes_their_file_and_one_without_removes_an_old_on
         }],
         ..Options::default()
     };
-    let pkg = package(&pcb, &sample_bom(), &with).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &with).unwrap();
     assert_eq!(
         pkg.alternates_csv.as_deref(),
         Some("Designator,Part Number,LCSC Part #\nR1,MOD-B,C123\n")
@@ -889,7 +889,7 @@ fn a_package_with_alternates_writes_their_file_and_one_without_removes_an_old_on
     // The bill and the placement are the fitted part's, as without the alternate.
     assert!(!pkg.bom_csv.contains("MOD-B"), "{}", pkg.bom_csv);
 
-    let pkg = package(&pcb, &sample_bom(), &Options::default()).unwrap();
+    let pkg = package_file(&pcb, &sample_bom(), &Options::default()).unwrap();
     assert_eq!(pkg.alternates_csv, None);
     pkg.write(&dir).unwrap();
     assert!(!dir.join("bom-alternates.csv").exists());

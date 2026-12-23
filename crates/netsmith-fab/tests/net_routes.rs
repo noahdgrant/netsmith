@@ -113,9 +113,8 @@ fn the_notes_of_the_package_list_them() {
     let pcb = dir.join("crystal.kicad_pcb");
     std::fs::write(&pcb, b.pcb()).unwrap();
     std::fs::write(pcb.with_extension("kicad_pro"), b.pro()).unwrap();
-    let parts = netsmith_fab::Board::parse(&std::fs::read_to_string(&pcb).unwrap()).unwrap();
-    let entries: Vec<BomEntry> = parts
-        .parts
+    let art = netsmith_geom::Artwork::parse(&std::fs::read_to_string(&pcb).unwrap()).unwrap();
+    let entries: Vec<BomEntry> = netsmith_fab::board_parts(&art)
         .iter()
         .map(|p| BomEntry {
             designators: vec![p.designator.clone()],
@@ -130,7 +129,7 @@ fn the_notes_of_the_package_list_them() {
         allow_drc_violations: true,
         ..Options::default()
     };
-    let pkg = netsmith_fab::package(&pcb, &entries, &options).unwrap();
+    let pkg = netsmith_fab::package_file(&pcb, &entries, &options).unwrap();
     let notes = &pkg.notes;
     assert!(notes.contains("\nrouted long: 1 net routed more than 2x"), "{notes}");
     assert!(
