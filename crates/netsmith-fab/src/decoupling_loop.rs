@@ -113,7 +113,7 @@ pub struct ReturnCopper {
 /// net, or none of its parts' pins on it, on the board is left out.
 pub fn of(art: &Artwork, caps: &[Decoupled]) -> Vec<DecouplingLoop> {
     let segs = crate::score::lines(art);
-    let heights = crate::resistance::heights(art);
+    let heights = art.copper_heights();
     caps.iter()
         .filter_map(|c| one(art, &segs, &heights, c))
         .collect()

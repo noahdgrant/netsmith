@@ -2,31 +2,32 @@
 //! at a current and the heat of each piece of copper the current passes, as `netsmith board
 //! resistance` prints them.
 //!
-//! The copper is the net's connection graph (`crate::connection`, issues #1487, #1582): its
-//! tracks split where another track, a via or a pad joins them, joined where the design rules
-//! check joins them, each leg into a pad measured to the pad's centre (issue #1670,
-//! [`netsmith_geom::leg_length`]). Here each via keeps a point on each copper layer, joined
-//! through its barrel. The graph is a network of resistors, solved by its node voltages
-//! ([`solve`]), so the current divides between parallel ways as copper divides it.
+//! The copper is the net's network (`netsmith_geom::Network`, the one model of current that
+//! `track_current`, `via_current` and the track drop read): its tracks split where other copper
+//! joins them, joined where the design rules check joins them, each leg into a pad measured to
+//! the pad's centre (issue #1670, [`netsmith_geom::leg_length`]), each via a place on each of its
+//! layers joined through its barrel. It is solved by its node voltages
+//! (`netsmith_geom::Network::currents`), so the current divides between parallel ways as copper
+//! divides it.
 //!
 //! # What is modelled (decided by the agent under the owner's delegation, issue #1703)
 //!
 //! - **A track** is `rho * length / (width * thickness)`, the resistance the track drop measures
-//!   it at (`netsmith_pcb::COPPER_RESISTIVITY`, annealed copper at 20 °C, at the drawn width):
-//!   in the outer copper on an outer layer and in the inner copper on an inner one; an arc by its
-//!   chords. Its length is the leg's (issue #1670): the copper inside a pad is the pad's.
+//!   it at ([`COPPER_RESISTIVITY`], annealed copper at 20 °C, at the drawn width): in the outer
+//!   copper on an outer layer and in the inner copper on an inner one; an arc by its length. Its
+//!   length is the leg's (issue #1670): the copper inside a pad is the pad's.
 //! - **A via** is its barrel between the copper layers, `rho * height / (pi * ((r + t)^2 - r^2))`
 //!   for its finished hole of radius `r` plated `t` mm thick (the process's hole plating), the
 //!   height the board's stackup puts between the two layers (or its thickness shared evenly
 //!   between them when the board file has no stackup).
-//! - **A pad** has no resistance: every copper end in it is joined at its centre, on any layer,
-//!   as a net's length joins them. A group of pads (`R1`, every pad of the part on the net, or
-//!   several named) is one terminal: the current enters or leaves by all its pads at one voltage.
+//! - **A pad** has no resistance: every copper end in it on a layer it has is joined at its
+//!   centre. A group of pads (`R1`, every pad of the part on the net, or several named) is one
+//!   terminal: the current enters or leaves by all its pads at one voltage.
 //! - **Not modelled**: a pour, a plane or a zone of the routes file (its copper is an area, and
 //!   no line of it is a track: the figure is of the net's tracks and vias alone, an upper bound
-//!   where a pour also joins the pads, and [`Resistance::left_out`] names it), a teardrop, the
-//!   resistance a track's own heat adds and the fabricator's width tolerance (the drop is the
-//!   drawn copper's, as the track drop's is).
+//!   where a pour also joins the pads, and [`Resistance::left_out`] names it), a teardrop (the
+//!   copper it joins is joined, at no resistance), the resistance a track's own heat adds and
+//!   the fabricator's width tolerance (the drop is the drawn copper's, as the track drop's is).
 //! - **The heat** of each piece at its share of the current is IPC-2221's (ADR 0036,
 //!   [`netsmith_geom::ipc2221`]), the rule of `track_current` and `via_current`: a track's rise
 //!   at the narrowest finished track the tolerance allows and the width it needs at the board's
@@ -34,22 +35,22 @@
 //!   that rise, by its own hole.
 
 use netsmith_geom::ipc2221::TrackSizing;
-use netsmith_geom::{Artwork, ArtworkPad, ArtworkVia, DrcShape, pad_copper};
+use netsmith_geom::{
+    Artwork, ArtworkPad, ConductorKind, Connectivity, CopperThickness, CurrentDraw as Draw,
+    CurrentFlow as Flow,
+};
 
-use crate::connection::{self, SAME, Union, Vias};
-use crate::net_table::Seg;
+/// The resistivity of annealed copper at 20 °C, in ohm millimetres: the network's
+/// (`netsmith_geom::COPPER_RESISTIVITY`), the track drop's.
+pub use netsmith_geom::COPPER_RESISTIVITY;
 
-/// The resistivity of annealed copper at 20 °C, in ohm millimetres: the track drop's
-/// (`netsmith_pcb::COPPER_RESISTIVITY`).
-pub const COPPER_RESISTIVITY: f64 = 1.72e-5;
+/// The least share of the current counted as flowing in a piece of copper.
+const SHARE_EPS: f64 = 1e-9;
 
 /// The least share of the current a piece carries to be on the paths the current takes: listed,
 /// and counted for the narrowest track and the vias. A choice of this tool's (issue #1703): a
 /// loop of copper off the way carries a trickle that says nothing of the way.
 pub const LISTED_SHARE: f64 = 0.01;
-
-/// How near the node voltages must come to the solution: the residual over the current put in.
-const TOLERANCE: f64 = 1e-12;
 
 /// The copper of a board, as the resistance reads it: the thickness of its outer and inner
 /// layers and of the plating of its holes, in mm.
@@ -158,7 +159,8 @@ pub struct Resistance {
     pub segments: Vec<Segment>,
     /// The copper of the net the resistance leaves out: each pour, plane or zone, by its layers.
     pub left_out: Vec<String>,
-    /// The work of the solve: its iterations.
+    /// The work of the solve, a count ([`netsmith_geom::Currents::work`]): the places of the
+    /// loops solved directly and the iterations of those solved by conjugate gradients.
     pub iterations: usize,
 }
 
@@ -186,220 +188,123 @@ fn terminal(pads: &[&ArtworkPad], net: &str, names: &[String]) -> Result<Vec<usi
     Ok(out)
 }
 
-/// The height of each copper layer of `art` in the board, in mm from its top: from its stackup,
-/// or its thickness (1.6 mm when the file gives none) shared evenly between the layers.
-pub(crate) fn heights(art: &Artwork) -> Vec<f64> {
-    let n = art.copper.len();
-    let mut at = Vec::new();
-    let mut z = 0.0;
-    for l in &art.stackup {
-        if l.kind == "copper" {
-            at.push(z + l.thickness / 2.0);
-        }
-        z += l.thickness;
-    }
-    if at.len() == n && n > 1 {
-        return at;
-    }
-    let thickness = art.thickness.unwrap_or(1.6);
-    (0..n)
-        .map(|l| thickness * l as f64 / (n.max(2) - 1) as f64)
-        .collect()
-}
-
-/// The area of copper of a via's barrel with a finished hole of `drill` mm plated `plating` mm
-/// thick, in mm².
-fn barrel_area(drill: f64, plating: f64) -> f64 {
-    let r = drill / 2.0;
-    std::f64::consts::PI * ((r + plating).powi(2) - r * r)
-}
-
-/// An edge of the network: two nodes, a resistance and what it is.
-struct Edge {
-    a: usize,
-    b: usize,
-    ohms: f64,
-    what: What,
-}
-
-enum What {
-    /// The piece of the graph of that index, and its length.
-    Piece(usize, f64),
-    /// The barrel of the via of that index between two layers.
-    Barrel(usize, usize, usize),
-}
-
 /// The resistance of `ask.net`'s copper between `ask.from` and `ask.to`, as the header says.
 /// An error when a terminal names no pad of the net, when the two share a pad, or when no copper
 /// of the net joins them.
 pub fn of(art: &Artwork, ask: &Ask<'_>) -> Result<Resistance, String> {
     let net = ask.net;
-    let segs: Vec<Seg> = crate::score::lines(art)
-        .into_iter()
-        .filter(|s| s.0 == net)
-        .collect();
-    let segs: Vec<&Seg> = segs.iter().collect();
-    let pads: Vec<&ArtworkPad> = art
-        .pads
-        .iter()
-        .filter(|p| p.is_terminal() && p.net.as_deref() == Some(net))
+    let pads: Vec<usize> = (0..art.pads.len())
+        .filter(|&i| art.pads[i].is_terminal() && art.pads[i].net.as_deref() == Some(net))
         .collect();
     if pads.is_empty() {
         return Err(format!("the board has no pad on net {net}"));
     }
-    let a = terminal(&pads, net, ask.from)?;
-    let b = terminal(&pads, net, ask.to)?;
+    let named: Vec<&ArtworkPad> = pads.iter().map(|&i| &art.pads[i]).collect();
+    let a = terminal(&named, net, ask.from)?;
+    let b = terminal(&named, net, ask.to)?;
     if let Some(&d) = a.iter().find(|d| b.contains(d)) {
         return Err(format!(
             "{}.{} is in both ends: they must be two pads, or groups, apart",
-            pads[d].part, pads[d].number
+            named[d].part, named[d].number
         ));
     }
-    let vias: Vec<&ArtworkVia> = art
-        .vias
-        .iter()
-        .filter(|v| v.net.as_deref() == Some(net))
-        .collect();
-    let copper: Vec<Vec<DrcShape>> = pads.iter().map(|p| pad_copper(p)).collect();
-    // The joins only a round end makes are found on the graph whose vias are whole, as a net's
-    // length finds them; then each via keeps a point on each layer.
-    let joined = connection::graph(art, &segs, &vias, &pads, &copper, &[], Vias::Joined);
-    let reach = connection::reaches(art, &segs, &vias, &copper, &joined);
-    let g = connection::graph(art, &segs, &vias, &pads, &copper, &reach, Vias::ByLayer);
-    let layers = art.copper.len();
-    let ends = 2 * g.pieces.len();
-    let pad0 = ends + vias.len();
-    let lay0 = pad0 + pads.len();
-    let layer_index = |name: &str| art.copper.iter().position(|c| c == name);
-    let is_outer = |name: &str| layer_index(name).is_none_or(|l| l == 0 || l + 1 == layers);
-    let thickness = |name: &str| match is_outer(name) {
-        true => ask.copper.outer,
-        false => ask.copper.inner,
-    };
-    // The edges, and the joins of no resistance (a piece of no length, a via of no copper).
-    let mut edges: Vec<Edge> = Vec::new();
-    let mut union = Union::new(g.node.len());
-    for (k, &root) in g.node.iter().enumerate() {
-        union.join(k, root);
-    }
-    for (e, s) in g.pieces.iter().enumerate() {
-        let (u, v) = (g.node[2 * e], g.node[2 * e + 1]);
-        if u == v {
-            continue;
-        }
-        if s.4 <= 0.0 || thickness(&s.1) <= 0.0 {
-            continue;
-        }
-        let length = connection::piece_length(&g, e, pad0, &pads, &copper);
-        let ohms = COPPER_RESISTIVITY * length / (s.4 * thickness(&s.1));
-        if ohms > 0.0 && ohms.is_finite() {
-            edges.push(Edge {
-                a: u,
-                b: v,
-                ohms,
-                what: What::Piece(e, length),
-            });
-        } else if length <= SAME {
-            union.join(u, v);
-        }
-    }
-    let z = heights(art);
-    let area_of = |v: &ArtworkVia| barrel_area(v.drill, ask.copper.plating);
-    for (i, via) in vias.iter().enumerate() {
-        let on: Vec<usize> = (0..layers).filter(|&l| via.on(l)).collect();
-        for w in on.windows(2) {
-            let (top, bottom) = (lay0 + i * layers + w[0], lay0 + i * layers + w[1]);
-            let height = (z[w[1]] - z[w[0]]).abs();
-            let area = area_of(via);
-            if area > 0.0 && height > 0.0 {
-                edges.push(Edge {
-                    a: g.node[top],
-                    b: g.node[bottom],
-                    ohms: COPPER_RESISTIVITY * height / area,
-                    what: What::Barrel(i, w[0], w[1]),
-                });
-            } else {
-                union.join(g.node[top], g.node[bottom]);
-            }
-        }
-    }
-    // Each terminal is one node.
-    for w in a.windows(2) {
-        union.join(g.node[pad0 + w[0]], g.node[pad0 + w[1]]);
-    }
-    for w in b.windows(2) {
-        union.join(g.node[pad0 + w[0]], g.node[pad0 + w[1]]);
-    }
-    let (from, to) = (union.find(pad0 + a[0]), union.find(pad0 + b[0]));
-    let name = |d: &usize| format!("{}.{}", pads[*d].part, pads[*d].number);
+    let name = |d: &usize| format!("{}.{}", named[*d].part, named[*d].number);
     let names = |set: &[usize]| set.iter().map(name).collect::<Vec<_>>();
-    if from == to {
+    let apart = || {
+        format!(
+            "no track or via of net {net} joins {} to {}",
+            names(&a).join(","),
+            names(&b).join(",")
+        )
+    };
+    // The net's copper as the one network (the fills left out: see the header).
+    let conn = Connectivity::with_fills(art, &[]);
+    let network = conn.network(net);
+    let places = |set: &[usize]| -> Vec<usize> {
+        set.iter()
+            .filter_map(|&d| conn.pad_node(pads[d]))
+            .filter_map(|node| network.place(node))
+            .collect()
+    };
+    let (from, to) = (places(&a), places(&b));
+    if from.is_empty() || to.is_empty() {
+        return Err(apart());
+    }
+    if from.iter().any(|p| to.contains(p)) {
         return Err(format!(
             "{} and {} are joined by pad copper alone: no track or via is between them",
             names(&a).join(","),
             names(&b).join(",")
         ));
     }
-    let mut edges: Vec<Edge> = edges
-        .into_iter()
-        .map(|e| Edge {
-            a: union.find(e.a),
-            b: union.find(e.b),
-            ..e
-        })
-        .filter(|e| e.a != e.b)
+    let copper = CopperThickness {
+        outer: ask.copper.outer,
+        inner: ask.copper.inner,
+        plating: ask.copper.plating,
+    };
+    let ohms = network.resistances(art, &copper);
+    let conductance: Vec<f64> = ohms
+        .iter()
+        .map(|&r| if r > 0.0 { 1.0 / r } else { f64::INFINITY })
         .collect();
-    // The nodes, numbered.
-    let mut index = vec![usize::MAX; g.node.len()];
-    let mut n = 0;
-    for e in &edges {
-        for k in [e.a, e.b] {
-            if index[k] == usize::MAX {
-                index[k] = n;
-                n += 1;
-            }
-        }
+    // One ampere drawn at `to` and given at `from`.
+    let solved = network.currents(
+        &[Draw {
+            places: to.clone(),
+            current: 1.0,
+        }],
+        std::slice::from_ref(&from),
+        &conductance,
+    );
+    let share = |k: usize| match &solved.flows[k] {
+        Flow::Measured(c) => c[0],
+        _ => 0.0,
+    };
+    // `to` is reached from `from` when the conductors at it carry the ampere in.
+    let into: f64 = network
+        .conductors
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| to.contains(&c.from) != to.contains(&c.to))
+        .map(|(k, _)| share(k).abs())
+        .sum();
+    if into < 0.5 {
+        return Err(apart());
     }
-    for e in &mut edges {
-        (e.a, e.b) = (index[e.a], index[e.b]);
-    }
-    let (from, to) = (index[from], index[to]);
-    if from == usize::MAX || to == usize::MAX {
-        return Err(format!(
-            "no track or via of net {net} joins {} to {}",
-            names(&a).join(","),
-            names(&b).join(",")
-        ));
-    }
-    let solved = solve(n, &edges, from, to).ok_or_else(|| {
-        format!(
-            "no track or via of net {net} joins {} to {}",
-            names(&a).join(","),
-            names(&b).join(",")
-        )
-    })?;
-    let resistance = solved.volts[from];
+    // The power one ampere spends in the copper is its resistance.
+    let resistance: f64 = (0..ohms.len()).map(|k| ohms[k] * share(k).powi(2)).sum();
     let rise_allowed = ask.sizing.map(|s| s.rise);
+    let heights = art.copper_heights();
     // Each piece at its share, a via at the most any piece of its barrel carries.
     let mut segments: Vec<Segment> = Vec::new();
-    let mut barrels: Vec<Option<(f64, usize, usize, f64)>> = vec![None; vias.len()];
-    for e in &edges {
-        let flow = (solved.volts[e.a] - solved.volts[e.b]) / e.ohms;
-        let share = flow.abs();
-        match e.what {
-            What::Piece(p, length) => {
-                // An edge's `a` is its piece's start: the current flows from it when positive.
-                let s = &g.pieces[p];
-                let (f, t) = if flow >= 0.0 { (s.2, s.3) } else { (s.3, s.2) };
+    let mut barrels: Vec<Option<(f64, usize, usize, f64)>> = vec![None; art.vias.len()];
+    for (k, c) in network.conductors.iter().enumerate() {
+        let flow = share(k);
+        if flow.abs() <= SHARE_EPS {
+            continue;
+        }
+        match c.kind {
+            ConductorKind::Track {
+                length,
+                width,
+                layer,
+                ends,
+            } => {
+                // The current flows from the conductor's `from` when positive.
+                let (f, t) = if flow >= 0.0 {
+                    (ends[0], ends[1])
+                } else {
+                    (ends[1], ends[0])
+                };
                 segments.push(Segment {
                     kind: Kind::Track,
-                    layer: s.1.clone(),
+                    layer: art.copper[layer].clone(),
                     from: (f.x, f.y),
                     to: (t.x, t.y),
-                    width: s.4,
+                    width,
                     length,
-                    resistance: e.ohms,
-                    share,
+                    resistance: ohms[k],
+                    share: flow.abs(),
                     current: None,
                     drop: None,
                     rise: None,
@@ -408,28 +313,28 @@ pub fn of(art: &Artwork, ask: &Ask<'_>) -> Result<Resistance, String> {
                     over: false,
                 });
             }
-            What::Barrel(v, top, bottom) => {
-                let (ohms, lo, hi, most) = barrels[v].get_or_insert((0.0, top, bottom, 0.0));
+            ConductorKind::Barrel { via, top, bottom } => {
+                let (r, lo, hi, most) = barrels[via].get_or_insert((0.0, top, bottom, 0.0));
                 *lo = (*lo).min(top);
                 *hi = (*hi).max(bottom);
-                *ohms += e.ohms;
-                *most = most.max(share);
+                *r += ohms[k];
+                *most = most.max(flow.abs());
             }
         }
     }
     for (v, b) in barrels.iter().enumerate() {
-        let Some((ohms, top, bottom, share)) = *b else {
+        let Some((r, top, bottom, share)) = *b else {
             continue;
         };
-        let via = vias[v];
+        let via = &art.vias[v];
         segments.push(Segment {
             kind: Kind::Via,
             layer: format!("{}-{}", art.copper[top], art.copper[bottom]),
             from: (via.at.x, via.at.y),
             to: (via.at.x, via.at.y),
             width: via.drill,
-            length: (z[bottom] - z[top]).abs(),
-            resistance: ohms,
+            length: (heights[bottom] - heights[top]).abs(),
+            resistance: r,
             share,
             current: None,
             drop: None,
@@ -510,108 +415,7 @@ pub fn of(art: &Artwork, ask: &Ask<'_>) -> Result<Resistance, String> {
         vias: segments.iter().filter(|s| s.kind == Kind::Via).count(),
         segments,
         left_out,
-        iterations: solved.iterations,
-    })
-}
-
-/// The node voltages of a network.
-pub struct Solved {
-    /// Each node's voltage with 1 A put in at the source and taken out at the sink (0 V), so the
-    /// source's is the resistance between them; a node joined to neither is 0.
-    pub volts: Vec<f64>,
-    /// The iterations the solve took: its work.
-    pub iterations: usize,
-}
-
-/// The node voltages of the network of `n` nodes and `edges` with 1 A put in at `source` and
-/// taken out at `sink`, by conjugate gradients on its conductance matrix with the sink at 0 V
-/// (Jacobi preconditioned). Only the nodes the source's copper joins are solved. `None` when the
-/// sink is not among them.
-fn solve(n: usize, edges: &[Edge], source: usize, sink: usize) -> Option<Solved> {
-    // The nodes joined to the source.
-    let mut next: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
-    for e in edges {
-        let g = 1.0 / e.ohms;
-        next[e.a].push((e.b, g));
-        next[e.b].push((e.a, g));
-    }
-    let mut reached = vec![false; n];
-    let mut stack = vec![source];
-    reached[source] = true;
-    while let Some(u) = stack.pop() {
-        for &(v, _) in &next[u] {
-            if !reached[v] {
-                reached[v] = true;
-                stack.push(v);
-            }
-        }
-    }
-    if !reached[sink] {
-        return None;
-    }
-    // The unknowns: every node reached but the sink.
-    let free = |k: usize| reached[k] && k != sink;
-    let diagonal: Vec<f64> = (0..n)
-        .map(|k| next[k].iter().map(|&(_, g)| g).sum::<f64>())
-        .collect();
-    let apply = |x: &[f64], out: &mut [f64]| {
-        for k in 0..n {
-            out[k] = if free(k) {
-                diagonal[k] * x[k]
-                    - next[k]
-                        .iter()
-                        .filter(|&&(j, _)| free(j))
-                        .map(|&(j, g)| g * x[j])
-                        .sum::<f64>()
-            } else {
-                0.0
-            };
-        }
-    };
-    let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(a, b)| a * b).sum::<f64>();
-    let mut x = vec![0.0; n];
-    let mut r = vec![0.0; n];
-    r[source] = 1.0;
-    let precondition = |r: &[f64]| -> Vec<f64> {
-        (0..n)
-            .map(|k| {
-                if free(k) && diagonal[k] > 0.0 {
-                    r[k] / diagonal[k]
-                } else {
-                    0.0
-                }
-            })
-            .collect()
-    };
-    let mut z = precondition(&r);
-    let mut p = z.clone();
-    let mut rz = dot(&r, &z);
-    let mut q = vec![0.0; n];
-    let mut iterations = 0;
-    let most = 20 * n + 100;
-    while dot(&r, &r).sqrt() > TOLERANCE && iterations < most {
-        iterations += 1;
-        apply(&p, &mut q);
-        let pq = dot(&p, &q);
-        if pq <= 0.0 {
-            break;
-        }
-        let alpha = rz / pq;
-        for k in 0..n {
-            x[k] += alpha * p[k];
-            r[k] -= alpha * q[k];
-        }
-        z = precondition(&r);
-        let next_rz = dot(&r, &z);
-        let beta = next_rz / rz;
-        rz = next_rz;
-        for k in 0..n {
-            p[k] = z[k] + beta * p[k];
-        }
-    }
-    Some(Solved {
-        volts: x,
-        iterations,
+        iterations: solved.work,
     })
 }
 

@@ -431,6 +431,28 @@ pub struct StackupLayer {
 }
 
 impl Artwork {
+    /// The height of each copper layer in the board, in mm from its top: from its stackup, or
+    /// its thickness (1.6 mm when the file gives none) shared evenly between the layers. What a
+    /// via's barrel is measured by (`board resistance`, the track drop, `via_current`).
+    pub fn copper_heights(&self) -> Vec<f64> {
+        let n = self.copper.len();
+        let mut at = Vec::new();
+        let mut z = 0.0;
+        for l in &self.stackup {
+            if l.kind == "copper" {
+                at.push(z + l.thickness / 2.0);
+            }
+            z += l.thickness;
+        }
+        if at.len() == n && n > 1 {
+            return at;
+        }
+        let thickness = self.thickness.unwrap_or(1.6);
+        (0..n)
+            .map(|l| thickness * l as f64 / (n.max(2) - 1) as f64)
+            .collect()
+    }
+
     /// How far the solder mask opening over `pad` reaches past its copper: the pad's own
     /// margin, else its footprint's, else the board's.
     pub fn pad_mask_margin(&self, pad: &Pad) -> f64 {
