@@ -231,8 +231,7 @@ fn the_pour_keeps_out_of_a_footprints_keepout_where_the_footprint_is_in_netsmith
                 "{who}: {:?} is not {at:?}",
                 read[0].rect
             );
-            let face = if side == Side::Back { "bottom" } else { "top" };
-            assert_eq!(read[0].layers, [face], "{who}");
+            assert_eq!(read[0].layers, [side.copper()], "{who}");
             assert!(read[0].vias && read[0].copper && !read[0].tracks, "{who}");
             // The keepout is over the pads: where the board puts each of K1's pads.
             let k1 = board.parts.iter().find(|p| p.refdes == "K1").unwrap();
@@ -471,7 +470,7 @@ fn the_router_and_the_stitching_keep_out_of_a_footprints_keepout_and_both_checks
     let keepouts = board.footprint_keepouts();
     assert_eq!(keepouts.len(), 1, "{keepouts:?}");
     assert_eq!(keepouts[0].rect, WALL);
-    assert_eq!(keepouts[0].layers, ["top", "bottom"]);
+    assert_eq!(keepouts[0].layers, [netsmith_pcb::LayerId::Top, netsmith_pcb::LayerId::Bottom]);
     let left = netsmith_router::route(&mut board);
     assert!(left.is_empty(), "{left:?}");
     assert!(

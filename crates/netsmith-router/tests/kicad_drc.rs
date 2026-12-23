@@ -659,7 +659,7 @@ fn crossing_with_keepout(at: Pt, size: (f64, f64), what: &str) -> (Board, Rect) 
         part: None,
         at: Some(at),
         size,
-        layers: vec!["top".into(), "bottom".into()],
+        layers: vec![netsmith_pcb::LayerId::Top, netsmith_pcb::LayerId::Bottom],
         tracks: what == "tracks",
         vias: what == "vias",
         copper: false,

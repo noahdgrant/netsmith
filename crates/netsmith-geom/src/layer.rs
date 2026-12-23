@@ -97,6 +97,15 @@ impl LayerId {
         }
     }
 
+    /// The copper layers of a board of `layers` copper layers, top first: the top, the inner
+    /// layers from `Inner(1)`, the bottom. A board of fewer than 2 has the top and the bottom.
+    pub fn all(layers: u32) -> Vec<LayerId> {
+        let mut all = vec![Self::Top];
+        all.extend((1..=layers.saturating_sub(2)).map(|n| Self::Inner(n as u8)));
+        all.push(Self::Bottom);
+        all
+    }
+
     /// Whether it is an outer layer, where parts stand.
     pub fn is_outer(self) -> bool {
         !matches!(self, Self::Inner(_))

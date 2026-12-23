@@ -68,13 +68,13 @@ pub fn signal_layer(board: &Board, word: &str) -> Result<LayerId, Refusal> {
             board.name
         )));
     }
-    if !board.inner_layers().iter().any(|l| l == layer.name()) {
+    if !board.inner_layers().contains(&layer) {
         return Err(Refusal::Refused(format!(
             "the board {} has no layer `{name}`: it has {layers}",
             board.name
         )));
     }
-    if let Some(plane) = board.planes.iter().find(|p| p.layer == layer.name()) {
+    if let Some(plane) = board.planes.iter().find(|p| p.layer == layer) {
         return Err(Refusal::Refused(format!(
             "`{name}` is a plane on net {} of the board {}, not a signal layer: a plane is one sheet of copper and holds no track. The board has {layers}; {fix}",
             plane.net, board.name
@@ -93,8 +93,7 @@ fn layers_said(board: &Board) -> String {
             Some(p) => format!("plane on {}", p.net),
             None => "signal".to_string(),
         };
-        let word = LayerId::of_name(&name).map_or(name.clone(), |l| l.word().to_string());
-        each.push(format!("{word}: {what}"));
+        each.push(format!("{}: {what}", name.word()));
     }
     each.push("bottom: signal".to_string());
     let signal: Vec<&str> = board.signal_layers().iter().map(|l| l.word()).collect();

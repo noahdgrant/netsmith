@@ -668,16 +668,16 @@ impl Board {
             let mut areas: Vec<String> = Vec::new();
             areas.extend(
                 (self.planes.iter().filter(|p| p.net == c.net))
-                    .map(|p| format!("a plane on {}", p.layer)),
+                    .map(|p| format!("a plane on {}", p.layer.name())),
             );
             areas.extend(
                 (self.pours.iter().filter(|p| p.net == c.net))
                     .map(|p| format!("a pour on {}", p.layer.name())),
             );
-            areas.extend(
-                (self.zones.iter().filter(|z| z.net == c.net))
-                    .map(|z| format!("a zone on {}", z.layers.join(", "))),
-            );
+            areas.extend((self.zones.iter().filter(|z| z.net == c.net)).map(|z| {
+                let names: Vec<&str> = z.layers.iter().map(|l| l.name()).collect();
+                format!("a zone on {}", names.join(", "))
+            }));
             areas.dedup();
             if !areas.is_empty() {
                 out.push(DropUnmeasured {
@@ -742,7 +742,7 @@ mod tests {
         board.zones.push(crate::board::BoardZone {
             patch: false,
             net: net.into(),
-            layers: vec!["F.Cu".into()],
+            layers: vec![LayerId::Top],
             outline: r.corners().to_vec(),
             holes: Vec::new(),
             priority: 0,

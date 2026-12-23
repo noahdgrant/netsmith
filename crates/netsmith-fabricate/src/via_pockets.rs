@@ -279,24 +279,18 @@ fn new_islands(whole: &Board, was: &IslandsReport, now: &IslandsReport, area: Re
 /// What the fill of `net` on `layer` (KiCad's name) is on the whole board: a zone of the routes
 /// file, else the plane or the pour the process states.
 fn source_word(whole: &Board, layer: &str, net: &str) -> &'static str {
-    if whole.replaced(layer, net)
+    let layer = netsmith_pcb::LayerId::of_name(layer);
+    let on = |l: netsmith_pcb::LayerId| Some(l) == layer;
+    if layer.is_some_and(|l| whole.replaced(l, net))
         || whole
             .zones
             .iter()
-            .any(|z| z.net == net && z.layers.iter().any(|l| l == layer))
+            .any(|z| z.net == net && z.layers.iter().any(|&l| on(l)))
     {
         "zone"
-    } else if whole
-        .planes
-        .iter()
-        .any(|p| p.layer == *layer && p.net == net)
-    {
+    } else if whole.planes.iter().any(|p| on(p.layer) && p.net == net) {
         "plane"
-    } else if whole
-        .pours
-        .iter()
-        .any(|p| p.layer.name() == layer && p.net == net)
-    {
+    } else if whole.pours.iter().any(|p| on(p.layer) && p.net == net) {
         "pour"
     } else {
         "zone"

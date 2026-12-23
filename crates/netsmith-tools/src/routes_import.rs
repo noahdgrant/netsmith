@@ -768,7 +768,7 @@ pub fn import_with(
         let words: Option<Vec<String>> = zone
             .layers
             .iter()
-            .map(|l| netsmith_pcb::routes_layer_word(l))
+            .map(|l| netsmith_pcb::LayerId::of_name(l).map(|l| l.word().to_string()))
             .collect();
         let Some(layers) = words.filter(|w| !w.is_empty()) else {
             let said = format!(

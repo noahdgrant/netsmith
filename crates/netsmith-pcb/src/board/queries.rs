@@ -3,11 +3,9 @@
 use super::*;
 
 impl Board {
-    /// Whether a routes file fixed a zone on `layer` (KiCad's name, `F.Cu`), of any net.
-    pub fn zoned(&self, layer: &str) -> bool {
-        self.zones
-            .iter()
-            .any(|z| z.layers.iter().any(|l| l == layer))
+    /// Whether a routes file fixed a zone on `layer`, of any net.
+    pub fn zoned(&self, layer: LayerId) -> bool {
+        self.zones.iter().any(|z| z.layers.contains(&layer))
     }
 
     /// Whether a zone of the routes file of `net` is on `layer`: then the routes file restates
@@ -16,20 +14,20 @@ impl Board {
     /// pour fills round it (issue #1314; [`Board::zone_lift`]). Nor does a patch of `net`
     /// (`BoardZone::patch`, issue #1608): the pour is drawn, and the zone, above it, has the
     /// area it covers.
-    pub fn replaced(&self, layer: &str, net: &str) -> bool {
+    pub fn replaced(&self, layer: LayerId, net: &str) -> bool {
         self.zones
             .iter()
-            .any(|z| !z.patch && z.net == net && z.layers.iter().any(|l| l == layer))
+            .any(|z| !z.patch && z.net == net && z.layers.contains(&layer))
     }
 
     /// How the fab notes say what the zones of the routes file on `layer` do to its pour or plane
     /// of `net`, when they do not replace it: `cut by`, or `cut or patched by` when one is a
     /// patch of `net` (issue #1608).
-    pub fn cut_by(&self, layer: &str, net: &str) -> &'static str {
+    pub fn cut_by(&self, layer: LayerId, net: &str) -> &'static str {
         let patched = self
             .zones
             .iter()
-            .any(|z| z.patch && z.net == net && z.layers.iter().any(|l| l == layer));
+            .any(|z| z.patch && z.net == net && z.layers.contains(&layer));
         if patched {
             "cut or patched by"
         } else {
@@ -47,12 +45,8 @@ impl Board {
         let under = self
             .pours
             .iter()
-            .map(|p| (p.layer.name(), p.net.as_str()))
-            .chain(
-                self.planes
-                    .iter()
-                    .map(|p| (p.layer.as_str(), p.net.as_str())),
-            )
+            .map(|p| (p.layer, p.net.as_str()))
+            .chain(self.planes.iter().map(|p| (p.layer, p.net.as_str())))
             .any(|(layer, net)| self.zoned(layer) && !self.replaced(layer, net));
         u32::from(under)
     }
@@ -161,17 +155,17 @@ impl Board {
     /// board file has them in the footprint already, and the placer does not read them): what
     /// adds copper reads [`Board::copper_keepouts`] (issue #1291).
     pub fn footprint_keepouts(&self) -> Vec<KeepoutArea> {
-        let words = crate::layout::copper_layers(self);
+        let all = self.copper_layers();
         let mut out = Vec::new();
         for part in &self.parts {
             for (n, k) in part.footprint.keepouts().into_iter().enumerate() {
                 let Some(rect) = Rect::around(k.polygon.iter().map(|p| part.to_board(*p))) else {
                     continue;
                 };
-                let mut layers: Vec<String> = Vec::new();
+                let mut layers: Vec<LayerId> = Vec::new();
                 for name in &k.layers {
-                    let named: Vec<String> = if name == "*.Cu" {
-                        words.clone()
+                    let named: Vec<LayerId> = if name == "*.Cu" {
+                        all.clone()
                     } else {
                         // A part on the back has the library's front copper on the back, as the
                         // board file has it.
@@ -181,8 +175,7 @@ impl Board {
                             (_, other) => other,
                         };
                         LayerId::of_name(name)
-                            .map(|l| l.word().to_string())
-                            .filter(|w| words.contains(w))
+                            .filter(|l| all.contains(l))
                             .into_iter()
                             .collect()
                     };
@@ -235,14 +228,7 @@ impl Board {
                     name: zone.name,
                     carrier: Some(p.path.clone()),
                     rect: p.body(),
-                    layers: vec![
-                        if p.side == Side::Back {
-                            "bottom"
-                        } else {
-                            "top"
-                        }
-                        .into(),
-                    ],
+                    layers: vec![p.side.copper()],
                     tracks: false,
                     vias: false,
                     copper: false,
@@ -307,14 +293,14 @@ impl Board {
             .iter()
             .filter_map(|k| {
                 let at = k.at?;
-                let on = |layer: &str| k.layers.iter().any(|l| l == layer);
+                let on = |layer: LayerId| k.layers.contains(&layer);
                 Some(crate::placement::CarriedZone {
                     name: k.name.clone(),
                     part: k.part.clone()?,
                     local: Rect::new(at, Pt::new(at.x + k.size.0, at.y + k.size.1)),
                     parts: k.parts,
-                    front: on("top"),
-                    back: on("bottom"),
+                    front: on(LayerId::Top),
+                    back: on(LayerId::Bottom),
                     limit: k.max_height,
                     on_carrier_face: k.on_carrier_face,
                 })
@@ -424,13 +410,13 @@ impl Board {
 
 /// The layer words of a keepout turned over with its carrier: `top` and `bottom` swap, and an
 /// inner layer stays (issue 1331).
-fn turned_over(layers: &[String]) -> Vec<String> {
+fn turned_over(layers: &[LayerId]) -> Vec<LayerId> {
     layers
         .iter()
-        .map(|l| match l.as_str() {
-            "top" => "bottom".to_string(),
-            "bottom" => "top".to_string(),
-            other => other.to_string(),
+        .map(|l| match l {
+            LayerId::Top => LayerId::Bottom,
+            LayerId::Bottom => LayerId::Top,
+            inner => *inner,
         })
         .collect()
 }

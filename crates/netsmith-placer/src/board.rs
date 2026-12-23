@@ -74,7 +74,11 @@ pub fn board_from_design_placed(
     // The outer layers and each inner layer that no plane takes.
     let inner = u.process.stackup.layers.saturating_sub(2) as usize;
     let planes_inner = (1..=inner)
-        .filter(|n| u.planes.iter().any(|p| p.layer == format!("In{n}.Cu")))
+        .filter(|&n| {
+            u.planes
+                .iter()
+                .any(|p| p.layer == netsmith_pcb::LayerId::Inner(n as u8))
+        })
         .count();
     let signal_layers = 2 + inner - planes_inner;
     // The diff pairs, whose terminations the placer pulls to their connectors (issue #1193).

@@ -81,6 +81,7 @@
 
 use std::f64::consts::{E, PI};
 
+use crate::board::LayerId;
 use netsmith_core::OUNCE_OF_COPPER;
 use netsmith_core::{DielectricLayer, InnerUse, SolderMask, Stackup};
 
@@ -637,11 +638,7 @@ fn track_layers(stackup: &Stackup) -> Option<Vec<TrackLayer>> {
     if n < 3 || inner.layers.len() + 2 != n {
         return None;
     }
-    let name = |i: usize| match i {
-        0 => "F.Cu".to_string(),
-        i if i == n - 1 => "B.Cu".to_string(),
-        i => format!("In{i}.Cu"),
-    };
+    let name = |i: usize| LayerId::at_position(i, n as u32).name().to_string();
     let planes: Vec<bool> = (0..n)
         .map(|i| i > 0 && i < n - 1 && matches!(inner.layers[i - 1], InnerUse::Plane(_)))
         .collect();

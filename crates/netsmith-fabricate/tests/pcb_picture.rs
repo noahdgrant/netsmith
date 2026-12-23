@@ -683,7 +683,7 @@ fn rule_area_board() -> (Board, String) {
         part: None,
         at: Some(Pt::new(1.0, 1.0)),
         size: (2.0, 2.0),
-        layers: vec!["top".into()],
+        layers: vec![netsmith_pcb::LayerId::Top],
         tracks: true,
         vias: false,
         copper: false,

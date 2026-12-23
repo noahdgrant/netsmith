@@ -102,7 +102,7 @@ fn a_board_that_cannot_be_routed_says_so_and_what_it_drew_passes_the_check() {
         part: None,
         at: Some(Pt::new(8.2, 0.0)),
         size: (0.6, 20.0),
-        layers: vec!["top".into(), "bottom".into()],
+        layers: vec![netsmith_pcb::LayerId::Top, netsmith_pcb::LayerId::Bottom],
         tracks: true,
         vias: true,
         copper: false,

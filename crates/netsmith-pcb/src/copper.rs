@@ -37,7 +37,7 @@ use netsmith_geom::{
 
 use netsmith_geom::Polygons;
 
-use crate::board::Board;
+use crate::board::{Board, LayerId};
 use crate::footprint::{Drill, PadKind};
 use crate::geometry::Pt;
 
@@ -502,7 +502,9 @@ pub fn zone_fills(board: &Board) -> Result<Vec<ZoneFill>, CopperError> {
     if board.zones.is_empty() {
         return Ok(Vec::new());
     }
-    fills_of(board, |l| board.zoned(l))
+    fills_of(board, |l| {
+        LayerId::of_name(l).is_some_and(|l| board.zoned(l))
+    })
 }
 
 /// The fill of each outer pour of a net that is also a plane, on a layer with no zone of a
@@ -515,7 +517,7 @@ pub fn plane_pour_fills(board: &Board) -> Result<Vec<ZoneFill>, CopperError> {
     let layers: Vec<&str> = board
         .pours
         .iter()
-        .filter(|p| board.planes.iter().any(|q| q.net == p.net) && !board.zoned(p.layer.name()))
+        .filter(|p| board.planes.iter().any(|q| q.net == p.net) && !board.zoned(p.layer))
         .map(|p| p.layer.name())
         .collect();
     if layers.is_empty() {
@@ -536,9 +538,7 @@ pub fn starved_pour_pads(board: &Board) -> Result<Vec<(String, String, Pt)>, Cop
     let layers: Vec<&str> = board
         .pours
         .iter()
-        .filter(|p| {
-            board.planes.iter().any(|q| q.net == p.net) && !board.replaced(p.layer.name(), &p.net)
-        })
+        .filter(|p| board.planes.iter().any(|q| q.net == p.net) && !board.replaced(p.layer, &p.net))
         .map(|p| p.layer.name())
         .collect();
     if layers.is_empty() {
@@ -568,7 +568,7 @@ pub(crate) fn net_pour_fills(board: &Board, nets: &[&str]) -> Result<PourFills, 
     let layers: Vec<&str> = board
         .pours
         .iter()
-        .filter(|p| nets.contains(&p.net.as_str()) && !board.zoned(p.layer.name()))
+        .filter(|p| nets.contains(&p.net.as_str()) && !board.zoned(p.layer))
         .map(|p| p.layer.name())
         .collect();
     if layers.is_empty() {

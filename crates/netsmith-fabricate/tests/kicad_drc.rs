@@ -1253,7 +1253,7 @@ fn the_member_the_error_gives_is_the_keepout_the_layout_file_drew() {
     let k = b.keepouts.iter().find(|k| k.name == "drawn1").unwrap();
     assert!(k.part.is_none());
     assert_eq!(k.size, (10.0, 6.0));
-    assert_eq!(k.layers, ["top"]);
+    assert_eq!(k.layers, [netsmith_pcb::LayerId::Top]);
     assert_eq!(
         (k.tracks, k.vias, k.copper, k.parts),
         (true, false, false, true)

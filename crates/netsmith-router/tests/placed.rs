@@ -54,11 +54,11 @@ fn a_four_layer_board_with_planes_reads_back_equal() {
     board.rules = netsmith_pcb::Rules::for_process(&board.process).unwrap();
     board.planes = vec![
         netsmith_pcb::Plane {
-            layer: "In1.Cu".into(),
+            layer: netsmith_pcb::LayerId::Inner(1),
             net: "N0".into(),
         },
         netsmith_pcb::Plane {
-            layer: "In2.Cu".into(),
+            layer: netsmith_pcb::LayerId::Inner(2),
             net: "N1".into(),
         },
     ];

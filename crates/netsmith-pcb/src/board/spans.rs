@@ -142,7 +142,7 @@ mod tests {
     #[test]
     fn the_via_between_two_layers_is_the_one_of_fewest_layers_that_joins_both() {
         let board = hdi_board();
-        assert_eq!(board.planes[0].layer, "In1.Cu");
+        assert_eq!(board.planes[0].layer, LayerId::Inner(1));
         use LayerId::{Bottom, Inner, Top};
         let between = |a, b| board.via_between(a, b);
         // A blind via from the top to the layer under it: the laser's hole and copper.

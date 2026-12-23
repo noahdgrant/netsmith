@@ -196,10 +196,7 @@ impl Args {
             .collect();
         let layer = match self.layer {
             PictureLayers::All => String::new(),
-            PictureLayers::One(l) => format!(
-                "-{}",
-                netsmith_pcb::routes_layer_word(l.name()).unwrap_or_default()
-            ),
+            PictureLayers::One(l) => format!("-{}", l.word()),
         };
         let ext = match self.format {
             PcbFormat::Png => "png",

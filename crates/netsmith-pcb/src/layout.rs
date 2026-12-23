@@ -79,7 +79,7 @@ use serde::{Deserialize, Serialize};
 
 use netsmith_core::Design;
 
-use crate::board::{Board, BoardKeepout, ReferenceSide, Side};
+use crate::board::{Board, BoardKeepout, LayerId, ReferenceSide, Side};
 use crate::geometry::{Pt, Rect};
 use crate::placement::{CarriedZone, FaceKeepout, Fixed, HeightZone, ORIGIN, PlaceOptions};
 
@@ -924,10 +924,11 @@ fn round(v: f64) -> f64 {
 
 /// The copper layers of a board by name, top first: `top`, `inner1`..., `bottom`.
 pub fn copper_layers(board: &Board) -> Vec<String> {
-    let mut layers = vec!["top".to_string()];
-    layers.extend((1..=board.inner_layers().len()).map(|n| format!("inner{n}")));
-    layers.push("bottom".to_string());
-    layers
+    board
+        .copper_layers()
+        .into_iter()
+        .map(|l| l.word().to_string())
+        .collect()
 }
 
 /// Why a keepout the editor draws is wrong, if it is, in the words of a mistake after its name
@@ -1005,7 +1006,8 @@ fn drawn_keepout(
         part: None,
         at: Some(Pt::new(place.at[0], place.at[1])),
         size: (size[0], size[1]),
-        layers: chosen,
+        // Each is one of `layers`, the board's own.
+        layers: chosen.iter().filter_map(|w| LayerId::of_word(w)).collect(),
         tracks,
         vias,
         copper,

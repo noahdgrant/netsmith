@@ -60,17 +60,14 @@ pub fn replaced_pours(board: &Board) -> Vec<netsmith_fab::replaced_pour::Replace
         let text = format!("{v:.2}");
         text.trim_end_matches('0').trim_end_matches('.').to_string()
     };
-    let pours = board
-        .pours
-        .iter()
-        .map(|p| (p.layer.name().to_string(), p.net.clone(), "pour"));
+    let pours = board.pours.iter().map(|p| (p.layer, p.net.clone(), "pour"));
     let planes = board
         .planes
         .iter()
-        .map(|p| (p.layer.clone(), p.net.clone(), "plane"));
+        .map(|p| (p.layer, p.net.clone(), "plane"));
     pours
         .chain(planes)
-        .filter(|(layer, net, _)| board.replaced(layer, net))
+        .filter(|(layer, net, _)| board.replaced(*layer, net))
         .map(|(layer, net, kind)| {
             let zones: Vec<&netsmith_pcb::BoardZone> = board
                 .zones
@@ -101,7 +98,7 @@ pub fn replaced_pours(board: &Board) -> Vec<netsmith_fab::replaced_pour::Replace
                     netsmith_geom::Pt::new(p.x, p.y)
                 },
                 zones: zones.iter().map(|z| describe(z)).collect(),
-                layer,
+                layer: layer.name().to_string(),
                 net,
                 kind,
             }

@@ -156,7 +156,7 @@ fn limit(name: &str, at: (f64, f64), size: (f64, f64), layers: &[&str], max: f64
         part: None,
         at: Some(Pt::new(at.0, at.1)),
         size,
-        layers: layers.iter().map(|l| l.to_string()).collect(),
+        layers: layers.iter().filter_map(|l| netsmith_pcb::LayerId::of_word(l)).collect(),
         tracks: false,
         vias: false,
         copper: false,

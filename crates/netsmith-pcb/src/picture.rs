@@ -58,7 +58,6 @@ use crate::copper::{Area, copper as copper_of};
 use crate::footprint::{Graphic, Layer, Shape};
 use crate::geometry::{Pt, Rect};
 use crate::ratsnest::Ratline;
-use crate::routes::layer_word;
 use crate::simplify::simplify_ring;
 use crate::svg::arc_path;
 
@@ -327,10 +326,14 @@ pub fn picture(
         Layers::One(layer) => match names.iter().position(|n| *n == layer.name()) {
             Some(i) => vec![i],
             None => {
-                let words: Vec<String> = names.iter().filter_map(|n| layer_word(n)).collect();
+                let words: Vec<&str> = names
+                    .iter()
+                    .filter_map(|n| LayerId::of_name(n))
+                    .map(LayerId::word)
+                    .collect();
                 return Err(format!(
                     "the board has no copper layer {}: its layers are {}",
-                    layer_word(layer.name()).unwrap_or_else(|| layer.name().to_string()),
+                    layer.word(),
                     words.join(", ")
                 ));
             }
@@ -362,7 +365,7 @@ pub fn picture(
     );
     let what = match options.layers {
         Layers::All => "all layers".to_string(),
-        Layers::One(l) => layer_word(l.name()).unwrap_or_else(|| l.name().to_string()),
+        Layers::One(l) => l.word().to_string(),
     };
     let _ = writeln!(
         out,
@@ -402,10 +405,13 @@ pub fn picture(
     );
 
     // The keepouts that forbid something on a layer drawn.
-    let words: Vec<String> = shown.iter().filter_map(|&i| layer_word(names[i])).collect();
+    let drawn: Vec<LayerId> = shown
+        .iter()
+        .filter_map(|&i| LayerId::of_name(names[i]))
+        .collect();
     let _ = writeln!(out, r#"<g class="keepouts">"#);
     for k in board.keepout_areas() {
-        if !k.forbids_anything() || !k.layers.iter().any(|l| words.contains(l)) {
+        if !k.forbids_anything() || !k.layers.iter().any(|l| drawn.contains(l)) {
             continue;
         }
         let r = f.rect(k.rect);
@@ -1026,17 +1032,11 @@ fn courtyard(out: &mut String, f: &Frame, p: &Placed) {
 
 /// The colour of a copper layer, by KiCad's name.
 fn colour_of(layer: &str) -> &'static str {
-    match layer {
-        "F.Cu" => FRONT,
-        "B.Cu" => BACK,
-        _ => {
-            let n: usize = layer
-                .strip_prefix("In")
-                .and_then(|l| l.strip_suffix(".Cu"))
-                .and_then(|l| l.parse().ok())
-                .unwrap_or(1);
-            INNER[(n.max(1) - 1) % INNER.len()]
-        }
+    match LayerId::of_name(layer) {
+        Some(LayerId::Top) => FRONT,
+        Some(LayerId::Bottom) => BACK,
+        Some(LayerId::Inner(n)) => INNER[(usize::from(n) - 1) % INNER.len()],
+        None => INNER[0],
     }
 }
 

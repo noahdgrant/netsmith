@@ -546,7 +546,7 @@ mod tests {
         let mut board = fenced(None, false);
         board.tracks.clear();
         board.planes.push(netsmith_pcb::Plane {
-            layer: "In1.Cu".into(),
+            layer: LayerId::Inner(1),
             net: "GND".into(),
         });
         for &layer in layers {

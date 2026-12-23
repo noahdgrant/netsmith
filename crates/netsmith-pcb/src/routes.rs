@@ -659,35 +659,6 @@ impl RouteVia {
     }
 }
 
-/// KiCad's name of a routes file's layer (`top` is `F.Cu`, `inner2` is `In2.Cu`), or `None` for
-/// a word that names no layer.
-pub fn kicad_layer(word: &str) -> Option<String> {
-    match word {
-        "top" => Some("F.Cu".into()),
-        "bottom" => Some("B.Cu".into()),
-        _ => {
-            let n: u32 = word.strip_prefix("inner")?.parse().ok()?;
-            (n > 0).then(|| format!("In{n}.Cu"))
-        }
-    }
-}
-
-/// The routes file's word for a KiCad copper layer (`F.Cu` is `top`, `In2.Cu` is `inner2`).
-pub fn layer_word(kicad: &str) -> Option<String> {
-    match kicad {
-        "F.Cu" => Some("top".into()),
-        "B.Cu" => Some("bottom".into()),
-        _ => {
-            let n: u32 = kicad
-                .strip_prefix("In")?
-                .strip_suffix(".Cu")?
-                .parse()
-                .ok()?;
-            (n > 0).then(|| format!("inner{n}"))
-        }
-    }
-}
-
 impl RouteZone {
     /// Whether `self` and `other` make the same copper (issue #1116): the same layers, priority,
     /// settings, holes and outline, each place to a micrometre, the outline and each hole as a
@@ -727,7 +698,11 @@ impl RouteZone {
         let at = |p: &[f64; 2]| board.outline.min + Pt::new(p[0], p[1]);
         BoardZone {
             net: net.to_string(),
-            layers: self.layers.iter().filter_map(|l| kicad_layer(l)).collect(),
+            layers: self
+                .layers
+                .iter()
+                .filter_map(|l| LayerId::of_word(l))
+                .collect(),
             outline: self.outline.iter().map(at).collect(),
             holes: self
                 .holes
@@ -753,7 +728,7 @@ impl RouteZone {
             [q.x, q.y]
         };
         RouteZone {
-            layers: zone.layers.iter().filter_map(|l| layer_word(l)).collect(),
+            layers: zone.layers.iter().map(|l| l.word().to_string()).collect(),
             priority: zone.priority,
             clearance: zone.clearance,
             min_width: zone.min_width,
@@ -797,13 +772,12 @@ impl RouteZone {
 
     /// An error for a zone that is wrong in itself, or on a layer `board` does not have.
     pub fn check(&self, board: &Board) -> Result<(), String> {
-        let mut have = vec!["F.Cu".to_string(), "B.Cu".to_string()];
-        have.extend(board.inner_layers());
+        let have = board.copper_layers();
         if self.layers.is_empty() {
             return Err("a zone on no layer".into());
         }
         for l in &self.layers {
-            match kicad_layer(l) {
+            match LayerId::of_word(l) {
                 Some(k) if have.contains(&k) => {}
                 Some(_) => return Err(format!("a zone on `{l}`, which the board does not have")),
                 None => {
@@ -1164,12 +1138,12 @@ mod tests {
             .insert(net.clone(), record);
         apply_routes(&mut board, &routes, "f").unwrap();
         assert_eq!(board.zones.len(), 1);
-        assert_eq!(board.zones[0].layers, ["F.Cu"]);
+        assert_eq!(board.zones[0].layers, [LayerId::Top]);
         assert_eq!(
             board.zones[0].outline[0],
             board.outline.min + Pt::new(0.5, 0.5)
         );
-        assert!(board.zoned("F.Cu") && !board.zoned("B.Cu"));
+        assert!(board.zoned(LayerId::Top) && !board.zoned(LayerId::Bottom));
         assert_eq!(record_of(&board, &net, false).unwrap().zones, [z]);
     }
 
@@ -1207,16 +1181,6 @@ mod tests {
                 .to_string();
             assert!(e.contains(said) && e.contains(&net), "{e}");
         }
-    }
-
-    #[test]
-    fn the_layer_words_are_kicads_layers() {
-        for (word, kicad) in [("top", "F.Cu"), ("bottom", "B.Cu"), ("inner3", "In3.Cu")] {
-            assert_eq!(kicad_layer(word).as_deref(), Some(kicad));
-            assert_eq!(layer_word(kicad).as_deref(), Some(word));
-        }
-        assert_eq!(kicad_layer("inner0"), None);
-        assert_eq!(layer_word("Edge.Cuts"), None);
     }
 
     #[test]

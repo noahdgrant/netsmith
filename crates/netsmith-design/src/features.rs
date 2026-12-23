@@ -87,10 +87,10 @@ fn forbids(
 
 /// Every copper layer of a board, as a keepout names them: `top`, `inner1`... and `bottom`.
 fn copper_layer_names(copper_layers: u32) -> Vec<String> {
-    let mut names = vec!["top".to_string()];
-    names.extend((1..=copper_layers.saturating_sub(2)).map(|n| format!("inner{n}")));
-    names.push("bottom".to_string());
-    names
+    netsmith_geom::LayerId::all(copper_layers)
+        .into_iter()
+        .map(|l| l.word().to_string())
+        .collect()
 }
 
 /// The copper layers a keepout's `.layers` names, as `top`, `bottom`, `inner1`...

@@ -2819,7 +2819,7 @@ pub fn review_pictures(board: &Board, name: &str) -> Vec<(String, netsmith_pcb::
         .chain(board.signal_layers())
         .chain(std::iter::once(LayerId::Bottom))
         .map(|layer| {
-            let word = netsmith_pcb::routes_layer_word(layer.name()).unwrap_or_default();
+            let word = layer.word();
             (format!("{name}-{word}-REVIEW.png"), layer)
         })
         .collect()

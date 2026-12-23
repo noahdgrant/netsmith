@@ -784,7 +784,7 @@ fn new_errors_near(
         let r = near::track_box(t);
         fills.iter().any(|z| {
             z.net != t.net
-                && z.layers.iter().any(|l| l == t.layer.name())
+                && z.layers.contains(&t.layer)
                 && netsmith_pcb::Rect::around(z.outline.iter().copied())
                     .is_some_and(|o| near::meets(&o, &r))
         })
@@ -1110,9 +1110,9 @@ pub fn record_of_text(
         .ok_or_else(|| format!("the text holds no record of net {net} of {board}"))
 }
 
-/// `board`'s KiCad layers that a zone of the routes file's table is on, each with the zone's net,
+/// `board`'s layers that a zone of the routes file's table is on, each with the zone's net,
 /// of the zones that are not patches (a patch restates no pour, issue #1608).
-fn zoned_layers(table: &netsmith_pcb::BoardRoutes) -> Vec<(String, String)> {
+fn zoned_layers(table: &netsmith_pcb::BoardRoutes) -> Vec<(netsmith_pcb::LayerId, String)> {
     table
         .nets
         .iter()
@@ -1121,7 +1121,7 @@ fn zoned_layers(table: &netsmith_pcb::BoardRoutes) -> Vec<(String, String)> {
                 .iter()
                 .filter(|z| !z.patch)
                 .flat_map(|z| z.layers.iter())
-                .filter_map(|l| netsmith_pcb::routes_kicad_layer(l))
+                .filter_map(|l| netsmith_pcb::LayerId::of_word(l))
                 .map(move |l| (l, net.clone()))
         })
         .collect()
@@ -1131,7 +1131,7 @@ fn change_record(
     board: &Board,
     record: &mut NetRoutes,
     change: &Edit,
-    zoned: &[(String, String)],
+    zoned: &[(netsmith_pcb::LayerId, String)],
 ) -> Result<String, Refusal> {
     let missing = |net: &str, what: &str, n: usize, have: usize| {
         Refusal::Refused(format!(
@@ -1253,19 +1253,19 @@ fn change_record(
             // The layers where `patch` changes nothing: no pour or plane of the zone's net.
             let mut idle: Vec<String> = Vec::new();
             for l in layers.iter() {
-                let Some(kicad) = netsmith_pcb::routes_kicad_layer(l) else {
+                let Some(layer) = netsmith_pcb::LayerId::of_word(l) else {
                     continue;
                 };
                 let process = board
                     .pours
                     .iter()
-                    .filter(|p| p.layer.name() == kicad)
+                    .filter(|p| p.layer == layer)
                     .map(|p| p.net.as_str())
                     .chain(
                         board
                             .planes
                             .iter()
-                            .filter(|p| p.layer == kicad)
+                            .filter(|p| p.layer == layer)
                             .map(|p| p.net.as_str()),
                     )
                     .next();
@@ -1275,7 +1275,7 @@ fn change_record(
                     }
                     continue;
                 };
-                let restated = zoned.iter().any(|(k, n)| *k == kicad && n == theirs);
+                let restated = zoned.iter().any(|(k, n)| *k == layer && n == theirs);
                 if theirs == net.as_str() {
                     if *patch {
                         patched.push(l.clone());

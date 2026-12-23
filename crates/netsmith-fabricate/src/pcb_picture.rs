@@ -246,7 +246,7 @@ pub fn region_on(board: &Board, region: [f64; 4]) -> Rect {
 pub fn check(board: &Board, request: &Request) -> Result<(Option<Lit>, Rect), String> {
     if let PictureLayers::One(layer) = request.layers {
         let words = netsmith_pcb::copper_layers(board);
-        let word = netsmith_pcb::routes_layer_word(layer.name()).unwrap_or_default();
+        let word = layer.word().to_string();
         if !words.contains(&word) {
             return Err(format!(
                 "the board has no copper layer {word}: its layers are {}, or `all`",

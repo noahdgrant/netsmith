@@ -71,7 +71,7 @@ pub fn zones_of(board: &Board) -> Vec<netsmith_pcb::BoardZone> {
         netsmith_pcb::process_zones(board)
             .into_iter()
             .map(|(net, z)| z.on(board, &net))
-            .filter(|z| !z.layers.iter().any(|l| board.replaced(l, &z.net))),
+            .filter(|z| !z.layers.iter().any(|&l| board.replaced(l, &z.net))),
     );
     zones
 }

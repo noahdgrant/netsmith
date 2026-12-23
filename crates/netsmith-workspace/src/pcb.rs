@@ -1331,7 +1331,7 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
                     .map(|a| sheet_box(a.rect)),
                 width: k.size.0,
                 height: k.size.1,
-                layers: k.layers.clone(),
+                layers: k.layers.iter().map(|l| l.word().to_string()).collect(),
                 tracks: k.tracks,
                 vias: k.vias,
                 copper: k.copper,

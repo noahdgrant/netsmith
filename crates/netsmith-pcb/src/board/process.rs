@@ -380,7 +380,7 @@ impl Board {
             .stackup
             .chosen_thickness()
             .map_or_else(|| "unchosen".to_string(), |t| t.to_string());
-        let signals: Vec<String> = self
+        let signals: Vec<LayerId> = self
             .inner_layers()
             .into_iter()
             .filter(|l| !self.planes.iter().any(|pl| pl.layer == *l))
@@ -388,28 +388,28 @@ impl Board {
         let planes = if self.planes.is_empty() && self.pours.is_empty() && signals.is_empty() {
             String::new()
         } else {
-            let mut inner: Vec<(String, String)> = self
+            let mut inner: Vec<(LayerId, String)> = self
                 .planes
                 .iter()
                 .map(|pl| {
-                    let text = if self.replaced(&pl.layer, &pl.net) {
+                    let name = pl.layer.name();
+                    let text = if self.replaced(pl.layer, &pl.net) {
                         format!(
-                            "{} has the routes file's zones instead of a plane on {}",
-                            pl.layer, pl.net
+                            "{name} has the routes file's zones instead of a plane on {}",
+                            pl.net
                         )
-                    } else if self.zoned(&pl.layer) {
+                    } else if self.zoned(pl.layer) {
                         format!(
-                            "{} is a plane on {}, {} the routes file's zones",
-                            pl.layer,
+                            "{name} is a plane on {}, {} the routes file's zones",
                             pl.net,
-                            self.cut_by(&pl.layer, &pl.net)
+                            self.cut_by(pl.layer, &pl.net)
                         )
                     } else {
-                        format!("{} is a plane on {}", pl.layer, pl.net)
+                        format!("{name} is a plane on {}", pl.net)
                     };
-                    (pl.layer.clone(), text)
+                    (pl.layer, text)
                 })
-                .chain(signals.iter().map(|l| {
+                .chain(signals.iter().map(|&l| {
                     let count = self
                         .track_widths_on(l)
                         .iter()
@@ -422,25 +422,25 @@ impl Board {
                         1 => "with 1 track".to_string(),
                         n => format!("with {n} tracks"),
                     };
-                    (l.clone(), format!("{l} is a signal layer, {tracks}"))
+                    (l, format!("{} is a signal layer, {tracks}", l.name()))
                 }))
                 .collect();
-            inner.sort_by_key(|(l, _)| inner_number(l));
+            inner.sort_by_key(|(l, _)| l.position(p.stackup.layers));
             let list: Vec<String> = inner
                 .into_iter()
                 .map(|(_, text)| text)
                 .chain(self.pours.iter().map(|po| {
-                    let layer = po.layer.name();
-                    if self.replaced(layer, &po.net) {
+                    let (id, layer) = (po.layer, po.layer.name());
+                    if self.replaced(id, &po.net) {
                         format!(
                             "{layer} has the routes file's zones instead of a pour on {}",
                             po.net
                         )
-                    } else if self.zoned(layer) {
+                    } else if self.zoned(id) {
                         format!(
                             "{layer} is a pour on {}, {} the routes file's zones",
                             po.net,
-                            self.cut_by(layer, &po.net)
+                            self.cut_by(id, &po.net)
                         )
                     } else {
                         format!("{layer} is a pour on {}", po.net)
@@ -483,18 +483,22 @@ impl Board {
 
     /// KiCad's names of the inner copper layers, from the top: `In1.Cu`, `In2.Cu`... Each is a
     /// plane (in [`Board::planes`]) or a signal layer (ADR 0111).
-    pub fn inner_layers(&self) -> Vec<String> {
+    pub fn inner_layers(&self) -> Vec<LayerId> {
         (1..=self.process.stackup.layers.saturating_sub(2))
-            .map(|n| format!("In{n}.Cu"))
+            .map(|n| LayerId::Inner(n as u8))
             .collect()
     }
 
-    /// The track widths in use on the layer named `layer` (`F.Cu`, `In2.Cu`...), narrowest
-    /// first, each with how many tracks have it (an arc is a track), widths taken to the
+    /// Its copper layers, top first: the top, the inner layers, the bottom.
+    pub fn copper_layers(&self) -> Vec<LayerId> {
+        LayerId::all(self.process.stackup.layers)
+    }
+
+    /// The track widths in use on `layer`, narrowest first, each with how many tracks have it (an arc is a track), widths taken to the
     /// micrometre. The fabrication notes quote the impedance of each (issue #1589).
-    pub fn track_widths_on(&self, layer: &str) -> Vec<(f64, usize)> {
+    pub fn track_widths_on(&self, layer: LayerId) -> Vec<(f64, usize)> {
         let mut counts: std::collections::BTreeMap<i64, usize> = std::collections::BTreeMap::new();
-        for t in self.tracks.iter().filter(|t| t.layer.name() == layer) {
+        for t in self.tracks.iter().filter(|t| t.layer == layer) {
             *counts.entry((t.width * 1000.0).round() as i64).or_default() += 1;
         }
         counts
@@ -509,7 +513,7 @@ impl Board {
         self.inner_layers()
             .iter()
             .filter(|l| !self.planes.iter().any(|pl| pl.layer == **l))
-            .filter_map(|l| LayerId::of_name(l))
+            .copied()
             .collect()
     }
 
@@ -730,7 +734,11 @@ impl Board {
         // What a track's impedance is on each layer, from the recorded build-up (issue #759).
         extras.extend(crate::impedance::impedance_notes(
             &self.process.stackup,
-            &|layer| self.track_widths_on(layer),
+            &|layer| {
+                LayerId::of_name(layer)
+                    .map(|l| self.track_widths_on(l))
+                    .unwrap_or_default()
+            },
             self.rules.track_width,
             IMPEDANCE_TARGET,
         ));
