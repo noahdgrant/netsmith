@@ -4,7 +4,6 @@
 //! editor's PCB summary shows it.
 
 use netsmith_fab::NetTable;
-use netsmith_geom::Artwork;
 use netsmith_pcb::stage::Routed;
 
 use crate::staged::AsStage;
@@ -13,7 +12,7 @@ use crate::staged::AsStage;
 pub fn of_board(board: &dyn AsStage<Routed>) -> Result<NetTable, String> {
     let board = board.as_stage();
     let board: &Routed = &board;
-    let art = Artwork::parse(&board.kicad_pcb()).map_err(|e| e.to_string())?;
+    let art = board.artwork().map_err(|e| e.to_string())?;
     Ok(NetTable::of(
         &art,
         &board.diff_pairs_with_skew(),

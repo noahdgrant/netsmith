@@ -5,7 +5,6 @@
 //! resistance` prints it.
 
 use netsmith_fab::resistance::{self, Ask, Copper, Resistance};
-use netsmith_geom::Artwork;
 use netsmith_pcb::stage::Routed;
 
 use crate::staged::AsStage;
@@ -25,7 +24,7 @@ pub fn of_board(
     if !board.nets.iter().any(|n| n.name == net) {
         return Err(format!("the board has no net {net}"));
     }
-    let art = Artwork::parse(&board.kicad_pcb()).map_err(|e| e.to_string())?;
+    let art = board.artwork().map_err(|e| e.to_string())?;
     let process = &board.process;
     let outer = process.stackup.copper_weight * netsmith_core::OUNCE_OF_COPPER;
     let copper = Copper {

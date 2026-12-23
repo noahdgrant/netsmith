@@ -241,15 +241,6 @@ pub struct SilkInk {
     pub areas: Vec<Area>,
 }
 
-impl crate::stage::Routed {
-    /// The board in netsmith-geom's plotting model, as fab reads it from the board file: built
-    /// from the same tree in memory.
-    pub fn artwork(&self) -> Result<Artwork, CopperError> {
-        let tree = crate::export::board_tree(self);
-        Artwork::from_sexp(&tree).map_err(|e| CopperError(e.to_string()))
-    }
-}
-
 /// [`Routed::artwork`](crate::stage::Routed::artwork), of a whole board.
 pub fn artwork(board: &Board) -> Result<Artwork, CopperError> {
     crate::stage::Routed::of_board(board).artwork()

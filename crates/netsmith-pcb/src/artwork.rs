@@ -1,7 +1,7 @@
 //! The board's [`Artwork`] built from the model (step e of `docs/research/staged-board-design.md`,
-//! section 3): no `.kicad_pcb` tree and no text in between. [`Routed::artwork`] still reads the
-//! board's tree ([`crate::export`]'s `board_tree`); this builder gives the same `Artwork`, field
-//! for field, and its tests hold the two to that until the callers move to it.
+//! section 3): no `.kicad_pcb` tree and no text in between. It is the same `Artwork`, field for
+//! field, as the board file's reader gives of the board's tree ([`crate::export`]'s
+//! `board_tree`), and its tests hold the two to that, so the exporter and the model agree.
 //!
 //! **What comes from where.** The board's own items (its stackup, nets, tracks, vias, teardrops,
 //! planes, pours, the routes file's zones, its rule areas and its edge) come from the model's
@@ -19,8 +19,6 @@
 //! so the two agree to the last bit: no join of the design rules check, no fill and no Gerber
 //! byte moves when a caller changes from one to the other. Dropping the rounding is question 6.4
 //! of the plan.
-//!
-//! [`Routed::artwork`]: crate::stage::Routed::artwork
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
@@ -41,11 +39,12 @@ use crate::shape::Edge;
 use crate::stackup::LayerKind;
 
 impl crate::stage::Routed {
-    /// The board in netsmith-geom's plotting model, built from the model itself: what
-    /// [`Routed::artwork`](crate::stage::Routed::artwork) reads from the board's tree, the same
-    /// to the last bit (see the module's documentation). An error names what of a footprint's
-    /// source the model cannot be drawn with, as the board file's reader would.
-    pub fn artwork_from_model(&self) -> Result<Artwork, CopperError> {
+    /// The board in netsmith-geom's plotting model, built from the model itself: what the board
+    /// file's reader gives of the `.kicad_pcb` that [`Routed::kicad_pcb`](crate::stage::Routed::kicad_pcb)
+    /// writes, the same to the last bit (see the module's documentation), with no text in between.
+    /// An error names what of a footprint's source the model cannot be drawn with, as the board
+    /// file's reader would.
+    pub fn artwork(&self) -> Result<Artwork, CopperError> {
         Builder::new(self).build().map_err(CopperError)
     }
 }

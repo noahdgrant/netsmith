@@ -44,8 +44,9 @@ fn first_difference<T: PartialEq + std::fmt::Debug>(
 /// names the first field that is not.
 #[track_caller]
 pub(crate) fn assert_same(board: &Routed) {
-    let model = board.artwork_from_model().expect("the model's artwork");
-    let tree = board.artwork().expect("the tree's artwork");
+    let model = board.artwork().expect("the model's artwork");
+    let tree = netsmith_geom::Artwork::from_sexp(&crate::export::board_tree(board))
+        .expect("the tree's artwork");
     if model == tree {
         return;
     }
@@ -190,7 +191,7 @@ fn a_footprint_with_every_construct_has_the_artwork_of_its_tree_on_either_face()
             part.at = Pt::new(26.000_049, 23.333_333_33);
             let routed = routed(board);
             assert_same(&routed);
-            let art = routed.artwork_from_model().unwrap();
+            let art = routed.artwork().unwrap();
             assert!(
                 art.zones.iter().filter(|z| z.owner == "D1").count() == 3,
                 "the footprint's two zones and its carried keepout: {:?}",

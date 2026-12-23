@@ -13,7 +13,7 @@ use netsmith_editor::{
 };
 use netsmith_fab::{KicadCli, KicadCliExe};
 use netsmith_geom::{
-    Artwork, Constraints, DrcFinding, DrcRule, DrcSeverity, constraint_outcome_findings, drc_check,
+    Constraints, DrcFinding, DrcRule, DrcSeverity, constraint_outcome_findings, drc_check,
 };
 use netsmith_pcb::stage::{Designed, Placed, Routed};
 use netsmith_pcb::{PlacementProblem, Pt, Rect, RoutesNote};
@@ -622,7 +622,7 @@ pub fn refusal_findings(
 /// the numbers. They are listed with the placement's, since they need no copper. A board the
 /// design puts no requirement on has none.
 pub fn constraint_findings(board: &Routed, constraints: &Constraints) -> Vec<PcbFinding> {
-    let art = match Artwork::parse(&board.kicad_pcb()) {
+    let art = match board.artwork() {
         Ok(art) => art,
         Err(e) => {
             return vec![make(
@@ -631,7 +631,7 @@ pub fn constraint_findings(board: &Routed, constraints: &Constraints) -> Vec<Pcb
                 Severity::Error,
                 "constraint",
                 format!(
-                    "netsmith could not read the board it wrote to measure the requirements on where parts go: {e}"
+                    "netsmith could not draw the board to measure the requirements on where parts go: {e}"
                 ),
                 board.outline,
                 Vec::new(),

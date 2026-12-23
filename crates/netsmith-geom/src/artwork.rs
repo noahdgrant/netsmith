@@ -1653,7 +1653,7 @@ fn expand(text: &str, f: &Frame) -> String {
 /// Points along the cubic Bézier curve with control points `a`, `b`, `c` and `d`, from `a`
 /// to `d`: at least eight pieces, and one for each twentieth of a millimetre of the control
 /// polygon, which bounds the curve's length. Public for the board model's builder of the
-/// artwork (`netsmith_pcb`'s `Routed::artwork_from_model`), which draws a footprint's curves so.
+/// artwork (`netsmith_pcb`'s `Routed::artwork`), which draws a footprint's curves so.
 pub fn bezier_points(a: Pt, b: Pt, c: Pt, d: Pt) -> Vec<Pt> {
     let polygon = a.dist(b) + b.dist(c) + c.dist(d);
     let n = ((polygon / 0.05).ceil() as usize).clamp(8, 1024);

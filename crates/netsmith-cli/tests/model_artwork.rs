@@ -1,6 +1,6 @@
-//! The artwork built from the model (`Routed::artwork_from_model`, step e1 of
-//! `docs/research/staged-board-design.md`) is the one read from the board's tree
-//! (`Routed::artwork`) on every example's board, as placed and as routed. `netsmith-pcb`'s own
+//! The artwork built from the model (`Routed::artwork`, steps e1 and e2 of
+//! `docs/research/staged-board-design.md`) is the one read from the board's file
+//! (`Artwork::parse` of `Routed::kicad_pcb`) on every example's board, as placed and as routed. `netsmith-pcb`'s own
 //! tests hold the two to that on the placer's fixtures; this test adds the examples' boards,
 //! which only a whole run of `fab` makes.
 //!
@@ -114,10 +114,9 @@ fn placed_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// `None` when nothing does.
 fn difference(board: &Routed) -> Option<String> {
     let model = board
-        .artwork_from_model()
-        .unwrap_or_else(|e| panic!("{}: {e}", board.name));
-    let tree = board
         .artwork()
+        .unwrap_or_else(|e| panic!("{}: {e}", board.name));
+    let tree = netsmith_geom::Artwork::parse(&board.kicad_pcb())
         .unwrap_or_else(|e| panic!("{}: {e}", board.name));
     if model == tree {
         return None;
