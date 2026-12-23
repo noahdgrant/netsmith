@@ -576,3 +576,55 @@ fn the_four_layer_board_is_routed_with_a_via_to_the_plane_beside_each_surface_mo
     assert_eq!(board.vias.iter().filter(|v| v.net == "GND").count(), 1);
     assert_eq!(board.vias.iter().filter(|v| v.net == "3V3").count(), 1);
 }
+
+#[test]
+fn a_pad_the_fill_joins_gets_no_line_and_is_routed_only_where_the_routed_copper_cuts_the_fill() {
+    let board = crate::testlib::poured_board();
+    let options = RouteOptions::default();
+    let router = Router::new(&board, &options);
+    // The front pour joins both ground pads: the router routes S alone, and holds back the line
+    // between the ground pads.
+    let routed: Vec<String> = router.lines[..router.routed_lines]
+        .iter()
+        .map(|l| l.to_string())
+        .collect();
+    assert_eq!(routed, ["net S: R1.2 to R2.2"]);
+    assert_eq!(router.lines.len(), router.held_from + 1);
+    let held = router.held_from;
+    assert_eq!(router.lines[held].to_string(), "net GND: R1.1 to R2.1");
+    // A try whose copper leaves the fill whole routes nothing more.
+    let mut state = State::default();
+    router.mend_pours(&mut state);
+    assert!(state.routed.is_empty() && state.failed.is_empty());
+    // S run as a ring on the front round R1 cuts R1.1 off the front fill, and the back's does
+    // not reach a front pad: the held line is routed, under the ring.
+    let corners = [
+        Pt::new(5.5, 6.0),
+        Pt::new(10.5, 6.0),
+        Pt::new(10.5, 10.0),
+        Pt::new(5.5, 10.0),
+    ];
+    let ring = (0..4)
+        .map(|k| Track {
+            net: "S".into(),
+            layer: CopperLayer::Front,
+            from: corners[k],
+            to: corners[(k + 1) % 4],
+            width: 0.2,
+            mid: None,
+        })
+        .collect();
+    let mut state = State {
+        routed: vec![Routed {
+            line: 0,
+            tracks: ring,
+            vias: Vec::new(),
+        }],
+        ..State::default()
+    };
+    router.mend_pours(&mut state);
+    assert!(state.failed.is_empty(), "{:?}", state.failed);
+    assert_eq!(state.routed.len(), 2);
+    assert_eq!(state.routed[1].line, held);
+    assert!(!state.routed[1].vias.is_empty(), "under the ring");
+}

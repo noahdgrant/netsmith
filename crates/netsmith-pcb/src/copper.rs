@@ -558,6 +558,57 @@ pub fn starved_pour_pads(board: &Board) -> Result<Vec<(String, String, Pt)>, Cop
     Ok(out)
 }
 
+/// The fill of the outer pours of `nets` (each a net with no plane and no zone on the pour's
+/// layer), by net, with the pads each fill starves: what the Gerbers hold, filled round the
+/// copper the board has, and each pad that it joins by fewer than two spokes and tracks
+/// ([`netsmith_geom::ThermalJoin::starved`], KiCad's count), by layer, designator, number and
+/// centre. The ratsnest joins what the fill reaches through it, less the starved pads, which
+/// keep their line (issue #1770). Empty for no such pour, at no cost.
+pub(crate) fn net_pour_fills(board: &Board, nets: &[&str]) -> Result<PourFills, CopperError> {
+    let layers: Vec<&str> = board
+        .pours
+        .iter()
+        .filter(|p| nets.contains(&p.net.as_str()) && !board.zoned(p.layer.name()))
+        .map(|p| p.layer.name())
+        .collect();
+    if layers.is_empty() {
+        return Ok(PourFills::default());
+    }
+    let mut fills = fills_of(board, |l| layers.contains(&l))?;
+    fills.retain(|f| nets.contains(&f.net.as_str()));
+    let art = artwork(board)?;
+    let rules = netsmith_geom::plot_rules_of(Some(&crate::export::kicad_pro(board)));
+    let outline = edge_outline(&art).map_err(CopperError)?;
+    let net_of = |part: &str, number: &str| {
+        board
+            .nets
+            .iter()
+            .find(|n| {
+                n.pads
+                    .iter()
+                    .any(|p| p.refdes == part && p.number == number)
+            })
+            .map(|n| n.name.as_str())
+    };
+    let mut starved = Vec::new();
+    for layer in art.copper.iter().filter(|l| layers.contains(&l.as_str())) {
+        for j in netsmith_geom::thermal_joins(&art, layer, &outline, &rules).map_err(CopperError)? {
+            if j.starved() && net_of(&j.part, &j.number).is_some_and(|n| nets.contains(&n)) {
+                starved.push((layer.clone(), j.part, j.number, pt(j.at)));
+            }
+        }
+    }
+    Ok(PourFills { fills, starved })
+}
+
+/// The fills of [`net_pour_fills`] and the pads they starve.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct PourFills {
+    pub fills: Vec<ZoneFill>,
+    /// Each starved pad: the layer, its designator, its number and its centre.
+    pub starved: Vec<(String, String, String, Pt)>,
+}
+
 /// The fill of the layers `wanted` picks, by net.
 fn fills_of(board: &Board, wanted: impl Fn(&str) -> bool) -> Result<Vec<ZoneFill>, CopperError> {
     let art = artwork(board)?;

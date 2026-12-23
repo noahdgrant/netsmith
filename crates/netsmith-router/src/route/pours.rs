@@ -143,4 +143,73 @@ impl<'a> Router<'a> {
         *self.failed_in.borrow_mut() = failed_in;
         self.stage.set(stage);
     }
+
+    /// Route the lines a pour's fill made needless at the start ([`Router::held_from`], issue
+    /// #1770) where the try's copper has cut the fill: the fill is worked out again round the
+    /// copper the try routed, and each held line, shortest tree first, whose two pads the board
+    /// with that copper (`Ratsnest::of_with_pieces`, what `routes show` and fab's list of
+    /// unrouted connections read) does not join is routed, against all the other copper. The
+    /// held lines are a spanning tree of their net, so those routed join every pad the fill no
+    /// longer does. A held line that cannot be routed is left with the try's other lines.
+    /// Nothing else moves, and a try whose fills still join every pad they joined is unchanged.
+    pub(super) fn mend_pours(&self, state: &mut State) {
+        if self.held_from == self.lines.len() {
+            return;
+        }
+        let mut board = self.board.clone();
+        for r in &state.routed {
+            board.tracks.extend(r.tracks.iter().cloned());
+            board.vias.extend(r.vias.iter().cloned());
+        }
+        let (_, pieces) = Ratsnest::of_with_pieces(&board);
+        // Each held line's two ends, as indices of `pieces`; a net with no piece is joined.
+        let at = |net: &str, pad: &netsmith_pcb::PadRef, p: Pt| {
+            pieces
+                .iter()
+                .position(|q| q.net == net && &q.pad == pad && q.at.distance(p) < 1e-6)
+        };
+        let mut sets: Vec<usize> = (0..pieces.len()).collect();
+        fn find(sets: &mut [usize], mut i: usize) -> usize {
+            while sets[i] != i {
+                sets[i] = sets[sets[i]];
+                i = sets[i];
+            }
+            i
+        }
+        // Pads on one piece already are joined.
+        for i in 0..pieces.len() {
+            if let Some(j) = (0..i)
+                .find(|&j| pieces[j].net == pieces[i].net && pieces[j].piece == pieces[i].piece)
+            {
+                let (a, b) = (find(&mut sets, i), find(&mut sets, j));
+                sets[a] = b;
+            }
+        }
+        let stage = self.stage.get();
+        for line in self.held_from..self.lines.len() {
+            let l = &self.lines[line];
+            let (Some(a), Some(b)) = (at(&l.net, &l.from, l.from_at), at(&l.net, &l.to, l.to_at))
+            else {
+                continue;
+            };
+            let (ra, rb) = (find(&mut sets, a), find(&mut sets, b));
+            if ra == rb {
+                continue;
+            }
+            let found = if self.out_of_time() {
+                None
+            } else {
+                self.try_line(line, state, &[], ROOM_LOOSE, false)
+                    .or_else(|| self.try_line(line, state, &[], ROOM_TIGHT, false))
+            };
+            match found {
+                Some((r, _)) => {
+                    state.routed.push(r);
+                    sets[ra] = rb;
+                }
+                None => state.failed.push(line),
+            }
+        }
+        self.stage.set(stage);
+    }
 }
