@@ -92,3 +92,52 @@ fn process_of(source: &str) -> Process {
         .process
         .expect("the board has a process")
 }
+
+/// Two 0402 resistors on the front of a two-layer board poured with GND on both faces: R1 at
+/// (8, 8) and R2 at (15, 8), each with pad 1 on GND, and their pads 2 on S.
+pub fn poured_board() -> netsmith_pcb::Board {
+    let design = Design {
+        modules: Vec::new(),
+        name: "Poured".into(),
+        process: Some(test_process()),
+        features: Default::default(),
+        interfaces: Vec::new(),
+        notes: Vec::new(),
+        parts: vec![
+            part("R1", "Resistor", "1k", Some("0402")),
+            part("R2", "Resistor", "1k", Some("0402")),
+        ],
+        nets: vec![
+            net("GND", &[("R1", "1"), ("R2", "1")]),
+            net("S", &[("R1", "2"), ("R2", "2")]),
+        ],
+    };
+    let mut board =
+        crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures())
+            .unwrap();
+    for (placed, x) in board.parts.iter_mut().zip([8.0, 15.0]) {
+        placed.at = netsmith_pcb::Pt::new(x, 8.0);
+        placed.rotation = 0.0;
+        placed.reference_side = netsmith_pcb::ReferenceSide::default();
+    }
+    board.outline = netsmith_pcb::Rect::new(
+        netsmith_pcb::Pt::new(3.0, 3.0),
+        netsmith_pcb::Pt::new(20.0, 13.0),
+    );
+    for layer in [
+        netsmith_pcb::CopperLayer::Front,
+        netsmith_pcb::CopperLayer::Back,
+    ] {
+        board.pours.push(netsmith_pcb::BoardPour {
+            layer,
+            net: "GND".into(),
+            stitch_pitch: None,
+            thermal_gap: None,
+            spoke_width: None,
+            clearance: None,
+            min_width: None,
+            pads: None,
+        });
+    }
+    board
+}

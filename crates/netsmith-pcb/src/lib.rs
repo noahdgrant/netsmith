@@ -198,8 +198,8 @@ pub use quality::{
     segments_cross, termination_pairs,
 };
 pub use ratsnest::{
-    Node as RatNode, OpenCopper, OpenEnd, Ratline, Ratsnest, nodes_of as ratsnest_nodes_of,
-    on_pad as ratsnest_on_pad, open_ends,
+    Node as RatNode, OpenCopper, OpenEnd, PadPiece, Ratline, Ratsnest,
+    nodes_of as ratsnest_nodes_of, on_pad as ratsnest_on_pad, open_ends,
 };
 pub use room::{FreeRoom, NoRoom, RoomCheck, parts_without_room};
 pub use routes::{

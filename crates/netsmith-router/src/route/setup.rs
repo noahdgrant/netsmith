@@ -28,9 +28,23 @@ impl<'a> Router<'a> {
         }
         // A net a routes file locks gets no copper (`netsmith_pcb::Routes`).
         let open = |l: &Ratline| !board.fixed.is_locked(&l.net);
-        // Every pad of a plane net gets its own way to the plane first, whatever a pour of its
-        // net might join (`Ratsnest::without_pour_fills`): the other copper is not routed yet.
-        let mut lines = crate::decouple::lines(board, Ratsnest::without_pour_fills(board).lines);
+        // The router starts from what `routes show` lists (`Ratsnest::router_start`): the pads a
+        // pour's fill already joins get no line (issue #1770), and every pad of a plane net gets
+        // its own way to the plane first, whatever a pour of its net might join, as the other
+        // copper is not routed yet.
+        let start = Ratsnest::router_start(board).lines;
+        // The lines of each net whose pour's fill joins pads that would otherwise need them:
+        // held back, and routed only where the routed copper cuts the fill
+        // ([`Router::mend_pours`]).
+        let full = Ratsnest::without_pour_fills(board).lines;
+        let count = |lines: &[Ratline], net: &str| lines.iter().filter(|l| l.net == net).count();
+        let held: Vec<Ratline> = full
+            .iter()
+            .filter(|l| open(l) && !l.to_plane && count(&start, &l.net) < count(&full, &l.net))
+            .filter(|l| !start.contains(l))
+            .cloned()
+            .collect();
+        let mut lines = crate::decouple::lines(board, start);
         lines.retain(open);
         // The lines of the ratsnest, then the decoupling capacitors' vias to the pours, which
         // are routed after a complete try only ([`Router::to_the_pours`]), then the lines
@@ -47,6 +61,8 @@ impl<'a> Router<'a> {
                 .into_iter()
                 .unzip();
         lines.extend(share_lines);
+        let held_from = lines.len();
+        lines.extend(held);
         let nets = lines.iter().map(|l| net_index[l.net.as_str()]).collect();
         let ends = lines
             .iter()
@@ -164,6 +180,7 @@ impl<'a> Router<'a> {
             routed_lines,
             shared_from,
             shares,
+            held_from,
             share: options.share_vias,
             nets,
             ends,
