@@ -61,14 +61,14 @@ pub fn run(args: Args) -> ExitCode {
         };
     }
     if args.islands {
-        return match report_of(&args, netsmith_pcb::IslandsReport::of) {
+        return match report_of(&args, |board| netsmith_pcb::IslandsReport::of(board)) {
             Ok(r) => print(&args, r.outline_at, &r, |r, by, frame| {
                 r.text_moved(by, frame)
             }),
             Err(code) => code,
         };
     }
-    match report_of(&args, netsmith_pcb::FillReport::of) {
+    match report_of(&args, netsmith_pcb::stage::Routed::fill_report) {
         Ok(r) => print(&args, r.outline_at, &r, |r, by, frame| {
             r.text_moved(by, frame)
         }),
@@ -79,7 +79,7 @@ pub fn run(args: Args) -> ExitCode {
 /// A board's report: the board placed, with the copper `view pcb` draws, given to `of`.
 fn report_of<R: Labelled>(
     args: &Args,
-    of: impl Fn(&netsmith_pcb::Board) -> Result<R, netsmith_pcb::CopperError>,
+    of: impl Fn(&netsmith_pcb::stage::Routed) -> Result<R, netsmith_pcb::CopperError>,
 ) -> Result<R, ExitCode> {
     common::with_stage_events(|| {
         common::with_placed_board(
@@ -89,7 +89,7 @@ fn report_of<R: Labelled>(
             |placed| {
                 placed.with_board(|built, board| {
                     let label = built.label();
-                    let mut board = board.clone();
+                    let mut board = common::routed_stage(board);
                     let say = |line: String| eprintln!("{label}: {line}");
                     pcb_picture::put_copper(&mut board, &placed.layout_of(built).file, None, &say)
                         .map_err(|e| format!("error: {label}: {e}\n"))?;
@@ -122,7 +122,7 @@ fn compared(args: &Args, file: &str) -> Result<netsmith_pcb::IslandsComparison, 
                     let label = built.label();
                     let layout = placed.layout_of(built).file.clone();
                     let fill = |routes: Option<&std::path::Path>| {
-                        let mut board = board.clone();
+                        let mut board = common::routed_stage(board);
                         let at = routes
                             .map(|r| format!(" {}", r.display()))
                             .unwrap_or_default();

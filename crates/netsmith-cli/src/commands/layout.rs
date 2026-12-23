@@ -900,7 +900,8 @@ fn compare(args: &CompareArgs) -> ExitCode {
         args.target.board.as_deref(),
         Some(&args.placing),
         |placed| {
-            let before = placed.with_board_laid_out(&args.before, |_, board| board.clone())?;
+            let before =
+                placed.with_board_laid_out(&args.before, |_, board| common::placed_stage(board))?;
             let after = args.after.as_deref().unwrap_or(&placed.layout);
             placed.with_board_laid_out(after, |_, board| {
                 netsmith_pcb::PlacementComparison::between(&before, board)

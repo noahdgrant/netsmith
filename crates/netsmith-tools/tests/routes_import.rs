@@ -9,7 +9,7 @@ use netsmith_solve::Catalogs;
 use netsmith_tools::routes_import::{Options, ZoneReason, import_with};
 
 /// The six-layer HDI board of the guide's chapter on the process, placed.
-fn hdi_board() -> netsmith_pcb::Board {
+fn hdi_board() -> netsmith_pcb::stage::Placed {
     let source = include_str!("fixtures/hdi_dense.nsm");
     let built = build_with(
         "hdi.nsm",
@@ -22,7 +22,6 @@ fn hdi_board() -> netsmith_pcb::Board {
     let libraries = Libraries::sample();
     netsmith_placer::board_from_design(&built[0].design, &libraries.mapping, &libraries.footprints)
         .unwrap()
-        .into_board()
 }
 
 #[test]
@@ -69,7 +68,7 @@ fn a_blind_and_a_buried_via_are_imported_with_their_layers() {
 }
 
 /// The board with its process's plane nets, and an outer pour on top with settings of its own.
-fn poured_board(clearance: f64) -> netsmith_pcb::Board {
+fn poured_board(clearance: f64) -> netsmith_pcb::stage::Placed {
     let mut board = hdi_board();
     board.pours.push(netsmith_pcb::BoardPour {
         layer: LayerId::Top,
@@ -156,7 +155,7 @@ fn a_zone_like_the_processs_pour_but_drawn_in_kicad_is_a_hand_zone() {
     // it: a hand zone.
     let fabbed = kicad_pcb(&poured_board(0.3));
     let board = poured_board(0.4);
-    let uuid = netsmith_pcb::process_zone_uuid(&board, "F.Cu");
+    let uuid = board.designed().process_zone_uuid("F.Cu");
     assert!(fabbed.contains(&uuid), "fab writes the pour's uuid");
     let pcb = fabbed.replace(&uuid, "0f0e0d0c-0b0a-4909-8807-060504030201");
     let import = netsmith_tools::routes_import::import(&board, &pcb, None, false)
@@ -352,7 +351,8 @@ fn a_hand_zone_over_the_processs_pour_comes_back_with_its_own_priority() {
         .map(|p| p.net.clone())
         .find(|n| n != "GND")
         .expect("the fixture has a plane of a net other than GND");
-    let p = |x: f64, y: f64| board.outline.min + Pt::new(x, y);
+    let corner = board.outline.min;
+    let p = |x: f64, y: f64| corner + Pt::new(x, y);
     let zone = |priority: u32| netsmith_pcb::BoardZone {
         patch: false,
         net: other.clone(),
@@ -385,7 +385,7 @@ fn a_hand_zone_over_the_processs_pour_comes_back_with_its_own_priority() {
 
 /// The board of [`hdi_board`], 8 mm longer and wider, with a ground pour on top stitched every
 /// 2 mm to its ground plane.
-fn stitched_board() -> netsmith_pcb::Board {
+fn stitched_board() -> netsmith_pcb::stage::Placed {
     let mut board = hdi_board();
     board.outline.max = board.outline.max + Pt::new(8.0, 8.0);
     board.pours.push(netsmith_pcb::BoardPour {

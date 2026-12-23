@@ -80,8 +80,9 @@ pub fn run(args: &Args) -> ExitCode {
         args.target.board.as_deref(),
         None,
         |placed| {
-            let (board, layout) =
-                placed.with_board(|built, board| (board.clone(), placed.layout_of(built).file))?;
+            let (board, layout) = placed.with_board(|built, board| {
+                (common::placed_stage(board), placed.layout_of(built).file)
+            })?;
             let file = lib::beside_layout(&layout);
             let routes = lib::load(&file).map_err(|e| format!("error: {e}\n"))?;
             let done = match fanout::fanout(&board, &routes, &ask) {

@@ -4,8 +4,9 @@
 
 use std::{env, fs, path::PathBuf, process::ExitCode};
 
-use netsmith_pcb::{FootprintLibrary, Ratsnest, kicad_pcb, kicad_pro, render_svg};
-use netsmith_router::route;
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{FootprintLibrary, render_svg};
+use netsmith_router::{RouteOptions, route_seed};
 use netsmith_solve::Catalogs;
 
 const USAGE: &str = "usage: pcb <file.nsm> [--out <dir>] [--route]";
@@ -59,7 +60,7 @@ fn main() -> ExitCode {
             &netsmith_kicad::Mapping::standard(),
             &library,
         ) {
-            Ok(board) => board,
+            Ok(board) => Routed::seed(board),
             Err(e) => {
                 eprintln!("error: {}: {e}", b.label());
                 return ExitCode::FAILURE;
@@ -73,16 +74,21 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
         let ratsnest = if routing {
-            route(&mut board)
+            route_seed(&mut board, RouteOptions::default()).left
         } else {
-            Ratsnest::of(&board)
+            board.ratsnest()
         };
 
         let dir = b.dir(&out);
         let name = &b.design.name;
         let result = fs::create_dir_all(&dir)
-            .and_then(|()| fs::write(dir.join(format!("{name}.kicad_pcb")), kicad_pcb(&board)))
-            .and_then(|()| fs::write(dir.join(format!("{name}.kicad_pro")), kicad_pro(&board)))
+            .and_then(|()| fs::write(dir.join(format!("{name}.kicad_pcb")), board.kicad_pcb()))
+            .and_then(|()| {
+                fs::write(
+                    dir.join(format!("{name}.kicad_pro")),
+                    board.designed().kicad_pro(),
+                )
+            })
             .and_then(|()| fs::write(dir.join(format!("{name}.svg")), render_svg(&board)));
         if let Err(e) = result {
             eprintln!("{}: {e}", dir.display());
