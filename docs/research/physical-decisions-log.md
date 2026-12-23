@@ -136,6 +136,10 @@ Written with the draft in `docs/spec/physical/` (2026-12-22). Each paragraph is 
 
 **`board resistance` keeps its own network.** It models what the connectivity network does not: each via's barrel between layers with its resistance, a point per layer for each via, and each leg into a pad measured to the pad's centre (`leg_length`). Moving it onto `Connectivity::network` needs those in the network first (a via as a conductor per layer pair, legs), which is larger than this issue; its nodal solver and this one stay separate until then. The track drop's tree (`pcb/track_drop.rs`) is also left as it is.
 
+## Fab witness
+
+**`scripts/fab-witness` runs both binaries in the same folders and normalises only two things.** It fabs the examples `check-no-kicad.sh` fabs (it reads that script's `skipped` and `no_fab` lists, so there is one list) with KiCad hidden the same way, each as `board fab --save-placed` and `board drc --format json` (once for each board of a source of several, which `drc` refuses without `--board`), and compares every file, the files written beside the sources included. Each binary runs in one copy of the examples at one path and writes to one output path, and the result is moved aside after, so no path needs normalising. Two things are: the `key` of `.fab-record.json`, which hashes the executable on purpose (an order never reuses an older build's package), and the version string, only when the two binaries print different ones. The text `fab` and `drc` print is kept but not compared, since it holds stage times; their exit codes are compared. A run of one binary twice is `same` for all 14 examples, so nothing else in the package depends on the clock or the machine. Its self-test (`scripts/fab-witness-test`) uses stub binaries and runs in seconds; it is not in CI, and neither is the witness (the design's question 6.3).
+
 ## Staged board design
 
 Taken while writing `docs/research/staged-board-design.md` (2026-12-23), the plan for step 3 of the owner's order of work. Its open questions (section 6) are not here.
