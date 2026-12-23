@@ -44,6 +44,7 @@ impl<'a> Router<'a> {
             self.reroute(&mut state, attempt, attempts);
             self.share_vias(&mut state);
         }
+        self.mend_pours(&mut state);
         self.snapshot(SnapshotStage::Final, &state);
         state
     }

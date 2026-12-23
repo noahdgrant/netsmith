@@ -15,7 +15,7 @@
 //! ([`crate::plane_pour_fills`]), and each piece joins what it reaches as a zone's piece does
 //! (below). The router drops the via beside a pad where this joins the pad without it. A board
 //! whose plane nets have no via (one not routed yet) is not filled, and its pads keep their
-//! lines as before; [`Ratsnest::without_pour_fills`] never fills.
+//! lines as before; [`Ratsnest::router_start`] never fills a plane's pours.
 //!
 //! Pads of one net whose copper lies one on the other, on a layer both have, are one piece with no
 //! copper added (the plated holes a QFN footprint draws inside its exposed pad, as KiCad and the
@@ -32,8 +32,15 @@
 //! routes file locks ([`crate::routes`]) is joined by its
 //! pours on the outer layers too: the router adds nothing to it, so the pour is how its pads
 //! meet, and a pour joins the pads, tracks and vias of its net on its layer, as the design rules
-//! check takes it (its fill is not computed). Other nets are not: the router routes them to
-//! every pad as before.
+//! check takes it (its fill is not computed).
+//!
+//! **A pour joins by its fill (issue #1770).** An outer pour of any other net with no plane, on
+//! a layer with no zone of a routes file, joins what its fill reaches: the pour is filled as the
+//! Gerbers fill it, round the copper the board has, and joined by the connectivity model (below).
+//! A pad the fill joins by fewer than two spokes and tracks (KiCad's `starved_thermal`, counted as
+//! [`netsmith_geom::ThermalJoin::starved`] counts it) is not joined by it and keeps its line: the
+//! check fails the board on it, so the router gives it a join of its own. On a two-layer board
+//! poured with ground on both faces, ground needs no line where the fills join its pads.
 //!
 //! A zone of a routes file ([`crate::BoardZone`]) joins what of its net its fill reaches, on
 //! every net, locked or not: the fill is computed ([`crate::zone_fills`], the Gerbers' fill, each
@@ -52,8 +59,11 @@
 //! exact shapes that run into each other, as the design rules check and KiCad join them, so a pad
 //! under a wider track of its net is joined, and a fill joins a pad whose copper it runs into,
 //! its centre or not. The rules above for a plane and for a locked net's pour still add their
-//! joins. The router's start ([`Ratsnest::without_pour_fills`]) keeps the boxes and centre lines
-//! until it moves onto the model too (issue #1770).
+//! joins. The router starts from [`Ratsnest::router_start`], the same list but for a plane net's
+//! outer pours, which join nothing there (`netsmith_router`'s `pour_pads` takes out the ways to
+//! the plane they make needless once the board is routed); on a board with no plane it is
+//! [`Ratsnest::of`]. [`Ratsnest::without_pour_fills`], the boxes and centre lines with no fill, is
+//! only the cheap first pass.
 
 use crate::board::rect_distance;
 use crate::board::{
@@ -118,6 +128,45 @@ impl Ratline {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Ratsnest {
     pub lines: Vec<Ratline>,
+}
+
+/// A pad of a net that has lines, and the piece of the net it is on: two pads of one net with
+/// the same `piece` are joined already, by copper, a plane or a fill
+/// ([`Ratsnest::of_with_pieces`]). The number means nothing across nets.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PadPiece {
+    pub net: String,
+    pub pad: PadRef,
+    /// The pad's centre, which tells apart two pads of one number.
+    pub at: Pt,
+    pub piece: usize,
+}
+
+/// The outer pours whose fill joins what it reaches (issue #1770), of the nets `first` (the
+/// ratsnest's cheap first pass) still has lines of: a net no routes file locks (a locked net's
+/// pour joins its layer whole, the module's header) and with no plane (a plane's outer pours
+/// are filled only to reach a via, [`Ratsnest::of`]), on a layer no zone of a routes file is on
+/// (there the zone's fill is the pour's). A fill that cannot be made joins nothing.
+fn net_pours(board: &Board, first: &Ratsnest) -> crate::copper::PourFills {
+    let mut nets: Vec<&str> = first
+        .lines
+        .iter()
+        .map(|l| l.net.as_str())
+        .filter(|&net| {
+            !board.fixed.is_locked(net)
+                && !board.planes.iter().any(|p| p.net == net)
+                && board
+                    .pours
+                    .iter()
+                    .any(|p| p.net == net && !board.zoned(p.layer.name()))
+        })
+        .collect();
+    nets.sort_unstable();
+    nets.dedup();
+    if nets.is_empty() {
+        return crate::copper::PourFills::default();
+    }
+    crate::copper::net_pour_fills(board, &nets).unwrap_or_default()
 }
 
 /// One pad that a net reaches.
@@ -282,9 +331,15 @@ fn segment_meets_box(a: Pt, b: Pt, r: &Rect) -> bool {
 impl Ratsnest {
     /// The ratsnest of a board as it is placed and routed. Nets are taken in board order.
     pub fn of(board: &Board) -> Ratsnest {
+        Self::of_with_pieces(board).0
+    }
+
+    /// [`Self::of`], with the piece of each pad of a net that has lines: which pads its copper
+    /// and fills already join ([`PadPiece`]).
+    pub fn of_with_pieces(board: &Board) -> (Ratsnest, Vec<PadPiece>) {
         let first = Self::without_pour_fills(board);
         if first.is_empty() {
-            return first;
+            return (first, Vec::new());
         }
         // A pad of a plane net still cut off from its plane, on an outer layer poured with its
         // net, may reach it through the pour and a via the pour covers (the module's header).
@@ -311,26 +366,52 @@ impl Ratsnest {
         } else {
             Vec::new()
         };
-        Self::with_fills(board, fills, true)
+        Self::with_fills(board, fills, &net_pours(board, &first), true)
     }
 
-    /// The ratsnest of a board with the outer pours of a plane net joining nothing but what
-    /// every pour of a locked net joins: what [`Self::of`] was before issue #834, and what the
-    /// router starts from, so that it gives every such pad a way to its plane of its own before
-    /// it knows where the other copper goes.
+    /// The ratsnest the router starts from: [`Self::of`] but for the outer pours of a plane's
+    /// net, which join nothing but what every pour of a locked net joins, so that the router
+    /// gives each pad of a plane net a way to its plane of its own before it knows where the
+    /// other copper goes (`netsmith_router`'s `pour_pads` takes the ways the pour makes
+    /// redundant out again). The pours of any other net join what their fill reaches, as in
+    /// [`Self::of`] (issue #1770): on a board with no plane the two are the same.
+    pub fn router_start(board: &Board) -> Ratsnest {
+        let first = Self::without_pour_fills(board);
+        if first.is_empty() {
+            return first;
+        }
+        Self::with_fills(board, Vec::new(), &net_pours(board, &first), true).0
+    }
+
+    /// The ratsnest of a board with the routed copper joined by boxes and centre lines, and the
+    /// outer pours joining nothing but what every pour of a locked net joins: the cheap first
+    /// pass of [`Self::of`], which fills nothing; a net with no line in it has none in
+    /// [`Self::of`] either.
     pub fn without_pour_fills(board: &Board) -> Ratsnest {
-        Self::with_fills(board, Vec::new(), false)
+        Self::with_fills(
+            board,
+            Vec::new(),
+            &crate::copper::PourFills::default(),
+            false,
+        )
+        .0
     }
 
-    /// The ratsnest with `more` fills joining what they reach, beside those of the zones; with
-    /// `exact`, the routed copper and the fills joined by the board's connectivity model
-    /// ([`Exact`]).
-    fn with_fills(board: &Board, more: Vec<ZoneFill>, exact: bool) -> Ratsnest {
+    /// The ratsnest with `more` fills joining what they reach, beside those of the zones, and
+    /// the fills of `pours` joining what they reach but the pads they starve; with `exact`, the
+    /// routed copper and the fills joined by the board's connectivity model ([`Exact`]). The
+    /// fills of `pours` are joined by the model alone: where it is not built they join nothing.
+    fn with_fills(
+        board: &Board,
+        more: Vec<ZoneFill>,
+        pours: &crate::copper::PourFills,
+        exact: bool,
+    ) -> (Ratsnest, Vec<PadPiece>) {
         // A fill that cannot be made (the Gerbers say why) joins nothing.
         let mut fills = crate::copper::zone_fills(board).unwrap_or_default();
         fills.extend(more);
         let exact = if exact {
-            Exact::of(board, &fills)
+            Exact::of(board, &fills, pours)
         } else {
             None
         };
@@ -370,8 +451,9 @@ impl Ratsnest {
         branches: &[netsmith_core::BranchCurrent],
         carved: &[crate::kelvin::SenseCarve],
         exact: Option<&Exact>,
-    ) -> Ratsnest {
+    ) -> (Ratsnest, Vec<PadPiece>) {
         let mut lines = Vec::new();
+        let mut pieces_out = Vec::new();
         for net in nets {
             let nodes = nodes_of(parts, net);
             // The pads of the pins that state the current of their branch (issue #1113).
@@ -444,7 +526,7 @@ impl Ratsnest {
                 .iter()
                 .map(|v| plane_layers.iter().any(|&l| v.on(l, layers)))
                 .collect();
-            lines.extend(spanning_tree(
+            let (net_lines, piece) = spanning_tree(
                 layers,
                 &net.name,
                 &nodes,
@@ -454,9 +536,18 @@ impl Ratsnest {
                 (&joined, by_copper),
                 &branch,
                 &alone,
-            ));
+            );
+            if !net_lines.is_empty() {
+                pieces_out.extend(nodes.iter().zip(piece).map(|(node, piece)| PadPiece {
+                    net: net.name.clone(),
+                    pad: node.pad.clone(),
+                    at: node.centre,
+                    piece,
+                }));
+            }
+            lines.extend(net_lines);
         }
-        Ratsnest { lines }
+        (Ratsnest { lines }, pieces_out)
     }
 
     pub fn len(&self) -> usize {
@@ -479,21 +570,29 @@ impl Ratsnest {
 /// The joins of a board's routed copper and fills as the board's one connectivity model has
 /// them ([`netsmith_geom::Connectivity`]): exact shapes that run into each other, as KiCad and the
 /// design rules check join them, and each fill joined to what its copper runs into (issues #1768,
-/// #1769). [`Ratsnest::of`] reads it; the router's start ([`Ratsnest::without_pour_fills`])
-/// does not yet (issue #1770).
+/// #1769), and the fills of a net's pours (issue #1770). [`Ratsnest::of`] and the router's start
+/// ([`Ratsnest::router_start`]) read it.
 pub(crate) struct Exact {
     art: netsmith_geom::Artwork,
     conn: netsmith_geom::Connectivity,
+    /// The piece of each node of `conn`: its own, less the joins of a starved pad to the fill
+    /// of a net's pour that starves it ([`crate::copper::PourFills`]).
+    piece: Vec<usize>,
     /// The node of each track and via of the board, by its index in the board's lists.
     tracks: Vec<Option<usize>>,
     vias: Vec<Option<usize>>,
 }
 
 impl Exact {
-    /// The connectivity of the board's copper with `fills`, or `None` for a board with no
-    /// routed copper (the boxes then say all there is), or whose copper cannot be drawn.
-    fn of(board: &Board, fills: &[ZoneFill]) -> Option<Exact> {
-        if board.tracks.is_empty() && board.vias.is_empty() && fills.is_empty() {
+    /// The connectivity of the board's copper with `fills` and the fills of `pours`, or `None`
+    /// for a board with no routed copper and no fill (the boxes then say all there is), or
+    /// whose copper cannot be drawn.
+    fn of(board: &Board, fills: &[ZoneFill], pours: &crate::copper::PourFills) -> Option<Exact> {
+        if board.tracks.is_empty()
+            && board.vias.is_empty()
+            && fills.is_empty()
+            && pours.fills.is_empty()
+        {
             return None;
         }
         let art = crate::copper::artwork(board).ok()?;
@@ -504,6 +603,7 @@ impl Exact {
         let ring = |r: &[Pt]| r.iter().map(|&p| pt(p)).collect::<Vec<_>>();
         let given: Vec<(String, String, Vec<netsmith_geom::PolygonArea>)> = fills
             .iter()
+            .chain(&pours.fills)
             .map(|f| {
                 let areas = f
                     .areas
@@ -519,16 +619,56 @@ impl Exact {
         let conn = netsmith_geom::Connectivity::with_fills(&art, &given);
         let mut tracks = vec![None; board.tracks.len()];
         let mut vias = vec![None; board.vias.len()];
+        // The nodes of the pads the fills of `pours` starve, with their layer's index.
+        let mut starved: Vec<(usize, usize)> = Vec::new();
         for (i, n) in conn.nodes().iter().enumerate() {
             match n.kind {
                 netsmith_geom::CopperNodeKind::Track(t) => tracks[t] = Some(i),
                 netsmith_geom::CopperNodeKind::Via(v) => vias[v] = Some(i),
+                netsmith_geom::CopperNodeKind::Pad(p) => {
+                    let pad = &art.pads[p];
+                    for (layer, refdes, number, at) in &pours.starved {
+                        if *refdes == pad.part
+                            && *number == pad.number
+                            && (pad.at.x - at.x).hypot(pad.at.y - at.y) < 1e-3
+                            && let Some(l) = art.copper.iter().position(|c| c == layer)
+                        {
+                            starved.push((i, l));
+                        }
+                    }
+                }
                 _ => {}
             }
         }
+        // The fill nodes of `pours`: they follow the items and the fills of `fills`, in order.
+        let first_pour: usize =
+            conn.nodes().len() - pours.fills.iter().map(|f| f.areas.len()).sum::<usize>();
+        let piece = if starved.is_empty() {
+            (0..conn.nodes().len()).map(|i| conn.piece_of(i)).collect()
+        } else {
+            let cut = |a: usize, b: usize| {
+                let (pad, fill) = if a < b { (a, b) } else { (b, a) };
+                fill >= first_pour
+                    && starved.iter().any(|&(p, l)| {
+                        p == pad
+                            && matches!(conn.nodes()[fill].kind,
+                                netsmith_geom::CopperNodeKind::Fill { layer, .. } if layer == l)
+                    })
+            };
+            let mut sets = Sets::new(conn.nodes().len());
+            for a in 0..conn.nodes().len() {
+                for b in conn.neighbours(a) {
+                    if !cut(a, b) {
+                        sets.join(a, b);
+                    }
+                }
+            }
+            (0..conn.nodes().len()).map(|i| sets.find(i)).collect()
+        };
         Some(Exact {
             art,
             conn,
+            piece,
             tracks,
             vias,
         })
@@ -558,7 +698,7 @@ impl Exact {
         let mut pairs = Vec::new();
         for (k, node) in items.enumerate() {
             let Some(node) = node else { continue };
-            let piece = self.conn.piece_of(node);
+            let piece = self.piece[node];
             match first.iter().find(|(p, _)| *p == piece) {
                 Some(&(_, f)) => pairs.push((f, k)),
                 None => first.push((piece, k)),
@@ -842,7 +982,7 @@ fn spanning_tree(
     (joined, by_copper): (&[(usize, usize)], bool),
     branch: &[bool],
     alone: &[bool],
-) -> Vec<Ratline> {
+) -> (Vec<Ratline>, Vec<usize>) {
     let (n, t) = (nodes.len(), tracks.len());
     // Items 0..n are pads, then tracks, then vias, then the net's plane, then its pours on the
     // front and the back.
@@ -891,7 +1031,8 @@ fn spanning_tree(
         }
         // The plane joins every pad that reaches it, so the pads that do not need a line
         // each, and none to one another.
-        return nodes
+        let piece = (0..n).map(|i| sets.find(i)).collect();
+        let lines = nodes
             .iter()
             .enumerate()
             .filter(|&(i, _)| sets.join(i, plane_item))
@@ -904,8 +1045,10 @@ fn spanning_tree(
                 to_plane: true,
             })
             .collect();
+        return (lines, piece);
     }
 
+    let piece = (0..n).map(|i| sets.find(i)).collect();
     let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
     for i in 0..n {
         for j in i + 1..n {
@@ -935,7 +1078,7 @@ fn spanning_tree(
             });
         }
     }
-    lines
+    (lines, piece)
 }
 
 /// A track end or a via of a net that runs into nothing of its net: [`open_ends`].
@@ -1739,7 +1882,7 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_nets_pour_joins_its_pads_on_the_pours_layer() {
+    fn a_pour_joins_the_pads_its_fill_reaches_and_a_locked_nets_pour_its_pads_on_its_layer() {
         let mut board = crate::board::tests::led_board();
         board.pours.push(BoardPour {
             layer: CopperLayer::Front,
@@ -1751,13 +1894,63 @@ mod tests {
             min_width: None,
             pads: None,
         });
-        // Not locked: the router routes it, as before.
+        // Not locked: its fill joins the pads it reaches (issue #1770), and the router starts
+        // from the same list.
+        assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "GND"));
+        assert_eq!(Ratsnest::router_start(&board), Ratsnest::of(&board));
+        assert!(
+            Ratsnest::without_pour_fills(&board)
+                .lines
+                .iter()
+                .any(|l| l.net == "GND")
+        );
+        // On the back its fill reaches the connector's through-hole pad, not the LED's surface
+        // pad.
+        board.pours[0].layer = CopperLayer::Back;
         assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
+        board.pours[0].layer = CopperLayer::Front;
         board.fixed.locked.insert("GND".into());
         assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "GND"));
         // A pour on the back does not reach the pads on the front.
         board.pours[0].layer = CopperLayer::Back;
         assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
+    }
+
+    #[test]
+    fn a_pad_the_pours_fill_starves_keeps_its_line() {
+        let mut board = crate::board::tests::led_board();
+        board.pours.push(BoardPour {
+            layer: CopperLayer::Front,
+            net: "GND".into(),
+            stitch_pitch: None,
+            thermal_gap: None,
+            spoke_width: None,
+            clearance: None,
+            min_width: None,
+            pads: None,
+        });
+        let mut pours = crate::copper::net_pour_fills(&board, &["GND"]).unwrap();
+        assert!(!pours.fills.is_empty());
+        assert_eq!(pours.starved, Vec::new());
+        let gnd = |pours: &crate::copper::PourFills| {
+            Ratsnest::with_fills(&board, Vec::new(), pours, true)
+                .0
+                .lines
+                .into_iter()
+                .filter(|l| l.net == "GND")
+                .map(|l| l.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(gnd(&pours), Vec::<String>::new());
+        // Were the fill to join the LED's pad by one spoke (KiCad's `starved_thermal`), the pad
+        // would keep its line: the router routes it a join of its own.
+        let led = board.part("D1").unwrap();
+        let pad = led.footprint.pads_numbered("1").next().unwrap();
+        let at = led.pad_centre(pad);
+        pours
+            .starved
+            .push(("F.Cu".into(), "D1".into(), "1".into(), at));
+        assert_eq!(gnd(&pours), ["net GND: D1.1 to J1.2"]);
     }
 
     fn whole_board_zone(board: &Board, net: &str, layer: &str) -> crate::board::BoardZone {

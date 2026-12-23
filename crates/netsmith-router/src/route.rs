@@ -1251,6 +1251,10 @@ struct Router<'a> {
     routed_lines: usize,
     shared_from: usize,
     shares: Vec<(usize, usize)>,
+    /// Where the lines a pour's fill makes needless begin, after the lines that share vias: the
+    /// shortest tree of each such net with no pour, routed only where the routed copper has cut
+    /// the fill ([`Router::mend_pours`], issue #1770).
+    held_from: usize,
     /// Whether [`Router::share_vias`] runs ([`RouteOptions::share_vias`]).
     share: bool,
     /// The net of each line, as an index into the board's nets.

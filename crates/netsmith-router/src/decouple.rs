@@ -239,16 +239,13 @@ pub(crate) fn lines(board: &Board, lines: Vec<Ratline>) -> Vec<Ratline> {
             .filter(|l| l.net == net.name)
             .cloned()
             .collect();
-        remade.insert(
-            net.name.as_str(),
-            tree(
-                &net.name,
-                &ratsnest_nodes_of(&board.parts, net),
-                caps,
-                plane,
-                own,
-            ),
-        );
+        // A net whose pour's fill already joins some of its pads (issue #1770) keeps the lines
+        // the ratsnest gave it: a tree made again over every pad would route what the fill joins.
+        let nodes = ratsnest_nodes_of(&board.parts, net);
+        if !plane && board.pours.iter().any(|p| p.net == net.name) && own.len() + 1 < nodes.len() {
+            continue;
+        }
+        remade.insert(net.name.as_str(), tree(&net.name, &nodes, caps, plane, own));
     }
     // Each remade net's lines take the place of its old ones, in board order.
     let mut out = Vec::with_capacity(lines.len());
