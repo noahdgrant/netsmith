@@ -8,7 +8,7 @@ use crate::ratsnest::Ratline;
 /// Vias of a board that stand in pads: each via's place in [`Board::vias`] and the pad.
 type ViasAt = Vec<(usize, PadRef)>;
 
-impl Board {
+impl crate::stage::Designed {
     /// The width the router draws a net's tracks at on the outer layers: the front's
     /// [`Board::track_width_on`]. For a net with no impedance target it is the widest its rails
     /// ask for, and never less than the rules' track width.
@@ -164,7 +164,9 @@ impl Board {
                 p.corner == netsmith_core::TrackCorner::Mitered && p.nets.iter().any(|n| n == net)
             })
     }
+}
 
+impl crate::stage::Routed {
     /// The board with each arc of a mitered net ([`Board::mitered`]) drawn as its chamfer, a
     /// straight track from its start to its end (issue #1508): what `view pcb` draws, so a board
     /// whose style is mitered reads as mitered even where its copper (an import, a hand-drawn
@@ -177,7 +179,7 @@ impl Board {
         {
             return None;
         }
-        let mut board = self.clone();
+        let mut board = self.board().clone();
         for i in 0..board.tracks.len() {
             if board.tracks[i].mid.is_some() && self.mitered(&board.tracks[i].net) {
                 board.tracks[i].mid = None;
@@ -185,7 +187,9 @@ impl Board {
         }
         Some(board)
     }
+}
 
+impl crate::stage::Designed {
     /// The pair a net is one track of by a `PairImpedance` (issue #1025): its partner and the
     /// spacing the target states between the two tracks, edge to edge, in mm. The first target
     /// that names the net, as for its width.
@@ -279,7 +283,9 @@ impl Board {
             .map_or(0.0, |c| c.least_width)
             .max(self.rules.min_track_width)
     }
+}
 
+impl crate::stage::Placed {
     /// The box round the centres of a part's pads, which a track of a net that carries current
     /// may be necked down near (issue #431).
     pub fn neck_box(&self, refdes: &str) -> Option<Rect> {
@@ -293,7 +299,9 @@ impl Board {
             )
         }))
     }
+}
 
+impl crate::stage::Designed {
     /// The nets that need more than one via side by side where they change layer, and how
     /// many (issue #431).
     pub fn via_counts(&self) -> Vec<(String, usize)> {
@@ -370,7 +378,9 @@ impl Board {
         });
         classes
     }
+}
 
+impl crate::stage::Routed {
     /// The process the board was routed and checked to, on one line for the fabrication
     /// notes: who makes it, where its numbers are published, and the rules and stackup the
     /// board ended up with (the library's, after the board narrowed them).
@@ -480,7 +490,9 @@ impl Board {
             },
         )
     }
+}
 
+impl crate::stage::Designed {
     /// KiCad's names of the inner copper layers, from the top: `In1.Cu`, `In2.Cu`... Each is a
     /// plane (in [`Board::planes`]) or a signal layer (ADR 0111).
     pub fn inner_layers(&self) -> Vec<LayerId> {
@@ -493,7 +505,9 @@ impl Board {
     pub fn copper_layers(&self) -> Vec<LayerId> {
         LayerId::all(self.process.stackup.layers)
     }
+}
 
+impl crate::stage::Routed {
     /// The track widths in use on `layer`, narrowest first, each with how many tracks have it (an arc is a track), widths taken to the
     /// micrometre. The fabrication notes quote the impedance of each (issue #1589).
     pub fn track_widths_on(&self, layer: LayerId) -> Vec<(f64, usize)> {
@@ -506,7 +520,9 @@ impl Board {
             .map(|(w, n)| (w as f64 / 1000.0, n))
             .collect()
     }
+}
 
+impl crate::stage::Designed {
     /// The inner layers that are signal layers (ADR 0111), from the top: each inner layer that
     /// is not a plane. The router draws tracks on them as on the outer layers (issue #833).
     pub fn signal_layers(&self) -> Vec<LayerId> {
@@ -516,7 +532,9 @@ impl Board {
             .copied()
             .collect()
     }
+}
 
+impl crate::stage::Routed {
     /// Each via that stands in a surface-mount pad: its centre is on the pad's copper (its
     /// shape, not its box: [`Placed::pad_copper_distance`], issue #1578), the edge included,
     /// and the via is on the pad's face. The via's place in [`Board::vias`] and the pad. A via in
@@ -884,7 +902,9 @@ impl Board {
             })
             .collect()
     }
+}
 
+impl crate::stage::Designed {
     /// The ground a fence of a `TrackPath`'s tracks on `layer` is joined to (issue #1275): the
     /// net of the pour on that layer, else the first rail net, by name, that has an inner plane.
     pub fn fence_ground(&self, layer: LayerId) -> Option<String> {

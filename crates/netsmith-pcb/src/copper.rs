@@ -241,11 +241,18 @@ pub struct SilkInk {
     pub areas: Vec<Area>,
 }
 
-/// The board in netsmith-geom's plotting model, as fab reads it from the board file: built
-/// from the same tree in memory.
+impl crate::stage::Routed {
+    /// The board in netsmith-geom's plotting model, as fab reads it from the board file: built
+    /// from the same tree in memory.
+    pub fn artwork(&self) -> Result<Artwork, CopperError> {
+        let tree = crate::export::board_tree(self);
+        Artwork::from_sexp(&tree).map_err(|e| CopperError(e.to_string()))
+    }
+}
+
+/// [`Routed::artwork`](crate::stage::Routed::artwork), of a whole board.
 pub fn artwork(board: &Board) -> Result<Artwork, CopperError> {
-    let tree = crate::export::board_tree(board);
-    Artwork::from_sexp(&tree).map_err(|e| CopperError(e.to_string()))
+    crate::stage::Routed::of_board(board).artwork()
 }
 
 fn pt(p: GeomPt) -> Pt {
@@ -275,165 +282,172 @@ fn kind(k: ArtworkPadKind) -> PadKind {
     }
 }
 
-/// The board's copper.
-pub fn copper(board: &Board) -> Result<Copper, CopperError> {
-    let art = artwork(board)?;
-    let rules = netsmith_geom::plot_rules_of(Some(&crate::export::kicad_pro(board)));
-    let outline = edge_outline(&art).map_err(CopperError)?;
-    let paths: HashMap<&str, &str> = board
-        .parts
-        .iter()
-        .map(|p| (p.refdes.as_str(), p.path.as_str()))
-        .collect();
-    let path_of = |refdes: &str| paths.get(refdes).copied().unwrap_or_default().to_string();
-    // What the fab writers note about the drawings (a glyph the font lacks); the Gerbers'
-    // notes say it, so it is not repeated here.
-    let mut notes = Vec::new();
+impl crate::stage::Routed {
+    /// The board's copper.
+    pub fn copper(&self) -> Result<Copper, CopperError> {
+        let art = self.artwork()?;
+        let rules = netsmith_geom::plot_rules_of(Some(&self.designed().kicad_pro()));
+        let outline = edge_outline(&art).map_err(CopperError)?;
+        let paths: HashMap<&str, &str> = self
+            .parts
+            .iter()
+            .map(|p| (p.refdes.as_str(), p.path.as_str()))
+            .collect();
+        let path_of = |refdes: &str| paths.get(refdes).copied().unwrap_or_default().to_string();
+        // What the fab writers note about the drawings (a glyph the font lacks); the Gerbers'
+        // notes say it, so it is not repeated here.
+        let mut notes = Vec::new();
 
-    let mut layers = Vec::new();
-    for layer in &art.copper {
-        let mut pads_here = Vec::new();
-        for pad in art.pads.iter().filter(|p| art.pad_copper_on(p, layer)) {
+        let mut layers = Vec::new();
+        for layer in &art.copper {
+            let mut pads_here = Vec::new();
+            for pad in art.pads.iter().filter(|p| art.pad_copper_on(p, layer)) {
+                let mut pen = Polygons::new();
+                pad_outline(pad).draw(&mut pen, None, &[]);
+                pads_here.push(PadCopper {
+                    part: path_of(&pad.part),
+                    refdes: pad.part.clone(),
+                    number: pad.number.clone(),
+                    net: pad.net.clone(),
+                    kind: kind(pad.kind),
+                    at: pt(pad.at),
+                    angle: pad.angle,
+                    size: pad.size,
+                    drill: pad.drill.map(|d| Drill {
+                        width: d.width,
+                        height: d.length,
+                        offset: pt(d.offset),
+                    }),
+                    areas: areas(&pen),
+                });
+            }
+
+            let mut tracks = Vec::new();
+            for t in art.tracks.iter().filter(|t| t.layer == *layer) {
+                let points = match &t.shape {
+                    TrackShape::Line(a, b) => vec![*a, *b],
+                    // An arc (a router's rounded bend, or a board file's) is cut into straight
+                    // pieces no further than 2 µm from it.
+                    TrackShape::Arc(arc) => arc.points(),
+                };
+                for w in points.windows(2) {
+                    tracks.push(TrackCopper {
+                        net: t.net.clone(),
+                        from: pt(w[0]),
+                        to: pt(w[1]),
+                        width: t.width,
+                    });
+                }
+            }
+
+            let pours = layer_pours(&art, layer, &outline, &rules)?;
+
+            // A fill the board file holds already, drawn as the plotter draws it.
+            let fills = art
+                .zones
+                .iter()
+                .filter(|z| z.keepout.is_none())
+                .flat_map(|z| {
+                    z.filled
+                        .iter()
+                        .filter(|(l, poly)| l == layer && poly.len() >= 3)
+                        .map(|(_, poly)| Pour {
+                            net: z.net.clone(),
+                            area: Area {
+                                outer: poly.iter().copied().map(pt).collect(),
+                                holes: Vec::new(),
+                            },
+                        })
+                })
+                .collect();
+
             let mut pen = Polygons::new();
-            pad_outline(pad).draw(&mut pen, None, &[]);
-            pads_here.push(PadCopper {
-                part: path_of(&pad.part),
-                refdes: pad.part.clone(),
-                number: pad.number.clone(),
-                net: pad.net.clone(),
-                kind: kind(pad.kind),
-                at: pt(pad.at),
-                angle: pad.angle,
-                size: pad.size,
-                drill: pad.drill.map(|d| Drill {
-                    width: d.width,
-                    height: d.length,
-                    offset: pt(d.offset),
-                }),
+            plot_drawings(&mut pen, &art, layer, None, &mut notes);
+            layers.push(LayerCopper {
+                layer: layer.clone(),
+                pads: pads_here,
+                tracks,
+                pours,
+                fills,
+                drawings: areas(&pen),
+            });
+        }
+
+        let through = art.copper.len() >= 2;
+        let vias = art
+            .vias
+            .iter()
+            .map(|v| ViaCopper {
+                net: v.net.clone(),
+                at: pt(v.at),
+                diameter: v.diameter,
+                drill: v.drill,
+                through: through && v.span.is_none(),
+                span: v.span,
+            })
+            .collect();
+
+        let holes = drill_holes(&art)
+            .into_iter()
+            .map(|h| Hole {
+                at: pt(h.at),
+                slot_to: h.slot_to.map(pt),
+                diameter: h.diameter,
+                plated: h.plated,
+                of: if h.via {
+                    HoleOf::Via(h.index)
+                } else {
+                    let pad = &art.pads[h.index];
+                    HoleOf::Pad {
+                        part: path_of(&pad.part),
+                        refdes: pad.part.clone(),
+                        number: pad.number.clone(),
+                    }
+                },
+            })
+            .collect();
+
+        let mut mask = Vec::new();
+        for layer in ["F.Mask", "B.Mask"] {
+            let mut pen = Polygons::new();
+            plot_mask(&mut pen, &art, layer, &mut notes).map_err(|e| CopperError(e.to_string()))?;
+            mask.push(MaskOpenings {
+                layer: layer.to_string(),
                 areas: areas(&pen),
             });
         }
 
-        let mut tracks = Vec::new();
-        for t in art.tracks.iter().filter(|t| t.layer == *layer) {
-            let points = match &t.shape {
-                TrackShape::Line(a, b) => vec![*a, *b],
-                // An arc (a router's rounded bend, or a board file's) is cut into straight
-                // pieces no further than 2 µm from it.
-                TrackShape::Arc(arc) => arc.points(),
-            };
-            for w in points.windows(2) {
-                tracks.push(TrackCopper {
-                    net: t.net.clone(),
-                    from: pt(w[0]),
-                    to: pt(w[1]),
-                    width: t.width,
-                });
-            }
+        let mut silk = Vec::new();
+        for layer in ["F.SilkS", "B.SilkS"] {
+            let mut pen = Polygons::new();
+            plot_drawings(&mut pen, &art, layer, None, &mut notes);
+            silk.push(SilkInk {
+                layer: layer.to_string(),
+                areas: areas(&pen),
+            });
         }
 
-        let pours = layer_pours(&art, layer, &outline, &rules)?;
-
-        // A fill the board file holds already, drawn as the plotter draws it.
-        let fills = art
-            .zones
-            .iter()
-            .filter(|z| z.keepout.is_none())
-            .flat_map(|z| {
-                z.filled
+        Ok(Copper {
+            layers,
+            vias,
+            holes,
+            mask,
+            silk,
+            edge: Area {
+                outer: outline.outer.iter().copied().map(pt).collect(),
+                holes: outline
+                    .cutouts
                     .iter()
-                    .filter(|(l, poly)| l == layer && poly.len() >= 3)
-                    .map(|(_, poly)| Pour {
-                        net: z.net.clone(),
-                        area: Area {
-                            outer: poly.iter().copied().map(pt).collect(),
-                            holes: Vec::new(),
-                        },
-                    })
-            })
-            .collect();
-
-        let mut pen = Polygons::new();
-        plot_drawings(&mut pen, &art, layer, None, &mut notes);
-        layers.push(LayerCopper {
-            layer: layer.clone(),
-            pads: pads_here,
-            tracks,
-            pours,
-            fills,
-            drawings: areas(&pen),
-        });
-    }
-
-    let through = art.copper.len() >= 2;
-    let vias = art
-        .vias
-        .iter()
-        .map(|v| ViaCopper {
-            net: v.net.clone(),
-            at: pt(v.at),
-            diameter: v.diameter,
-            drill: v.drill,
-            through: through && v.span.is_none(),
-            span: v.span,
-        })
-        .collect();
-
-    let holes = drill_holes(&art)
-        .into_iter()
-        .map(|h| Hole {
-            at: pt(h.at),
-            slot_to: h.slot_to.map(pt),
-            diameter: h.diameter,
-            plated: h.plated,
-            of: if h.via {
-                HoleOf::Via(h.index)
-            } else {
-                let pad = &art.pads[h.index];
-                HoleOf::Pad {
-                    part: path_of(&pad.part),
-                    refdes: pad.part.clone(),
-                    number: pad.number.clone(),
-                }
+                    .map(|c| c.iter().copied().map(pt).collect())
+                    .collect(),
             },
         })
-        .collect();
-
-    let mut mask = Vec::new();
-    for layer in ["F.Mask", "B.Mask"] {
-        let mut pen = Polygons::new();
-        plot_mask(&mut pen, &art, layer, &mut notes).map_err(|e| CopperError(e.to_string()))?;
-        mask.push(MaskOpenings {
-            layer: layer.to_string(),
-            areas: areas(&pen),
-        });
     }
+}
 
-    let mut silk = Vec::new();
-    for layer in ["F.SilkS", "B.SilkS"] {
-        let mut pen = Polygons::new();
-        plot_drawings(&mut pen, &art, layer, None, &mut notes);
-        silk.push(SilkInk {
-            layer: layer.to_string(),
-            areas: areas(&pen),
-        });
-    }
-
-    Ok(Copper {
-        layers,
-        vias,
-        holes,
-        mask,
-        silk,
-        edge: Area {
-            outer: outline.outer.iter().copied().map(pt).collect(),
-            holes: outline
-                .cutouts
-                .iter()
-                .map(|c| c.iter().copied().map(pt).collect())
-                .collect(),
-        },
-    })
+/// [`Routed::copper`](crate::stage::Routed::copper), of a whole board.
+pub fn copper(board: &Board) -> Result<Copper, CopperError> {
+    crate::stage::Routed::of_board(board).copper()
 }
 
 /// The pours and planes of one copper layer, filled as the Gerbers have them.
@@ -465,23 +479,30 @@ pub struct LayerPours {
     pub pours: Vec<Pour>,
 }
 
-/// The filled pours and planes of every copper layer, front to back, and nothing else of the
-/// copper: what [`copper`] has in [`LayerCopper::pours`] (the board's own pours and planes, and
-/// the zones of a routes file, by one filler), for a view that draws no more than the fill.
-/// A layer with no pour is in it with an empty list.
-pub fn pours(board: &Board) -> Result<Vec<LayerPours>, CopperError> {
-    let art = artwork(board)?;
-    let rules = netsmith_geom::plot_rules_of(Some(&crate::export::kicad_pro(board)));
-    let outline = edge_outline(&art).map_err(CopperError)?;
-    art.copper
-        .iter()
-        .map(|layer| {
-            Ok(LayerPours {
-                layer: layer.clone(),
-                pours: layer_pours(&art, layer, &outline, &rules)?,
+impl crate::stage::Routed {
+    /// The filled pours and planes of every copper layer, front to back, and nothing else of the
+    /// copper: what [`copper`] has in [`LayerCopper::pours`] (the board's own pours and planes, and
+    /// the zones of a routes file, by one filler), for a view that draws no more than the fill.
+    /// A layer with no pour is in it with an empty list.
+    pub fn pours(&self) -> Result<Vec<LayerPours>, CopperError> {
+        let art = self.artwork()?;
+        let rules = netsmith_geom::plot_rules_of(Some(&self.designed().kicad_pro()));
+        let outline = edge_outline(&art).map_err(CopperError)?;
+        art.copper
+            .iter()
+            .map(|layer| {
+                Ok(LayerPours {
+                    layer: layer.clone(),
+                    pours: layer_pours(&art, layer, &outline, &rules)?,
+                })
             })
-        })
-        .collect()
+            .collect()
+    }
+}
+
+/// [`Routed::pours`](crate::stage::Routed::pours), of a whole board.
+pub fn pours(board: &Board) -> Result<Vec<LayerPours>, CopperError> {
+    crate::stage::Routed::of_board(board).pours()
 }
 
 /// The fill of one net on one layer that has zones of a routes file ([`zone_fills`]).
@@ -494,68 +515,91 @@ pub struct ZoneFill {
     pub areas: Vec<Area>,
 }
 
-/// The fill of each layer that has a zone of a routes file ([`Board::zoned`]), by net, the pour
-/// or plane drawn under the zones too ([`Board::replaced`]): what the Gerbers hold, filled by `netsmith_geom::fill` from the board file in memory (each zone
-/// less its clearances round other nets' copper, by KiCad's priority rule where zones overlap).
-/// Empty for a board with no such zone, at no cost.
+impl crate::stage::Routed {
+    /// The fill of each layer that has a zone of a routes file ([`Board::zoned`]), by net, the pour
+    /// or plane drawn under the zones too ([`Board::replaced`]): what the Gerbers hold, filled by `netsmith_geom::fill` from the board file in memory (each zone
+    /// less its clearances round other nets' copper, by KiCad's priority rule where zones overlap).
+    /// Empty for a board with no such zone, at no cost.
+    pub fn zone_fills(&self) -> Result<Vec<ZoneFill>, CopperError> {
+        if self.zones.is_empty() {
+            return Ok(Vec::new());
+        }
+        fills_of(self, |l| LayerId::of_name(l).is_some_and(|l| self.zoned(l)))
+    }
+}
+
+/// [`Routed::zone_fills`](crate::stage::Routed::zone_fills), of a whole board.
 pub fn zone_fills(board: &Board) -> Result<Vec<ZoneFill>, CopperError> {
-    if board.zones.is_empty() {
-        return Ok(Vec::new());
-    }
-    fills_of(board, |l| {
-        LayerId::of_name(l).is_some_and(|l| board.zoned(l))
-    })
+    crate::stage::Routed::of_board(board).zone_fills()
 }
 
-/// The fill of each outer pour of a net that is also a plane, on a layer with no zone of a
-/// routes file (on such a layer [`zone_fills`] has the pour's fill), by net: what the Gerbers hold, which is trimmed to the pour's minimum width
-/// (KiCad's `min_thickness`) and has its islands removed, as KiCad's fill does
-/// (`netsmith_geom::fill`), so that a pad it joins is one KiCad's fill joins too. The ratsnest
-/// takes it as the way from such a pad to its plane through a via the pour reaches (issue
-/// #834). Empty for a board with no such pour, at no cost.
+impl crate::stage::Routed {
+    /// The fill of each outer pour of a net that is also a plane, on a layer with no zone of a
+    /// routes file (on such a layer [`zone_fills`] has the pour's fill), by net: what the Gerbers hold, which is trimmed to the pour's minimum width
+    /// (KiCad's `min_thickness`) and has its islands removed, as KiCad's fill does
+    /// (`netsmith_geom::fill`), so that a pad it joins is one KiCad's fill joins too. The ratsnest
+    /// takes it as the way from such a pad to its plane through a via the pour reaches (issue
+    /// #834). Empty for a board with no such pour, at no cost.
+    pub fn plane_pour_fills(&self) -> Result<Vec<ZoneFill>, CopperError> {
+        let layers: Vec<&str> = self
+            .pours
+            .iter()
+            .filter(|p| self.planes.iter().any(|q| q.net == p.net) && !self.zoned(p.layer))
+            .map(|p| p.layer.name())
+            .collect();
+        if layers.is_empty() {
+            return Ok(Vec::new());
+        }
+        let nets: Vec<&str> = self.pours.iter().map(|p| p.net.as_str()).collect();
+        let mut fills = fills_of(self, |l| layers.contains(&l))?;
+        fills.retain(|f| nets.contains(&f.net.as_str()));
+        Ok(fills)
+    }
+}
+
+/// [`Routed::plane_pour_fills`](crate::stage::Routed::plane_pour_fills), of a whole board.
 pub fn plane_pour_fills(board: &Board) -> Result<Vec<ZoneFill>, CopperError> {
-    let layers: Vec<&str> = board
-        .pours
-        .iter()
-        .filter(|p| board.planes.iter().any(|q| q.net == p.net) && !board.zoned(p.layer))
-        .map(|p| p.layer.name())
-        .collect();
-    if layers.is_empty() {
-        return Ok(Vec::new());
-    }
-    let nets: Vec<&str> = board.pours.iter().map(|p| p.net.as_str()).collect();
-    let mut fills = fills_of(board, |l| layers.contains(&l))?;
-    fills.retain(|f| nets.contains(&f.net.as_str()));
-    Ok(fills)
+    crate::stage::Routed::of_board(board).plane_pour_fills()
 }
 
-/// The pads that an outer pour of a plane's net joins with fewer than two thermal spokes
-/// (`netsmith_geom::MIN_SPOKES`, KiCad's `starved_thermal`), on the layers [`plane_pour_fills`]
-/// fills, each by its designator, number and centre: the spokes counted as KiCad's refill
-/// leaves them (issue #1115). The router keeps such a pad's own via, as the pour is no good
-/// way to its plane there. Empty for a board with no such pour, at no cost.
-pub fn starved_pour_pads(board: &Board) -> Result<Vec<(String, String, Pt)>, CopperError> {
-    let layers: Vec<&str> = board
-        .pours
-        .iter()
-        .filter(|p| board.planes.iter().any(|q| q.net == p.net) && !board.replaced(p.layer, &p.net))
-        .map(|p| p.layer.name())
-        .collect();
-    if layers.is_empty() {
-        return Ok(Vec::new());
-    }
-    let art = artwork(board)?;
-    let rules = netsmith_geom::plot_rules_of(Some(&crate::export::kicad_pro(board)));
-    let outline = edge_outline(&art).map_err(CopperError)?;
-    let mut out = Vec::new();
-    for layer in art.copper.iter().filter(|l| layers.contains(&l.as_str())) {
-        for j in netsmith_geom::thermal_joins(&art, layer, &outline, &rules).map_err(CopperError)? {
-            if j.starved() {
-                out.push((j.part, j.number, pt(j.at)));
+impl crate::stage::Routed {
+    /// The pads that an outer pour of a plane's net joins with fewer than two thermal spokes
+    /// (`netsmith_geom::MIN_SPOKES`, KiCad's `starved_thermal`), on the layers [`plane_pour_fills`]
+    /// fills, each by its designator, number and centre: the spokes counted as KiCad's refill
+    /// leaves them (issue #1115). The router keeps such a pad's own via, as the pour is no good
+    /// way to its plane there. Empty for a board with no such pour, at no cost.
+    pub fn starved_pour_pads(&self) -> Result<Vec<(String, String, Pt)>, CopperError> {
+        let layers: Vec<&str> = self
+            .pours
+            .iter()
+            .filter(|p| {
+                self.planes.iter().any(|q| q.net == p.net) && !self.replaced(p.layer, &p.net)
+            })
+            .map(|p| p.layer.name())
+            .collect();
+        if layers.is_empty() {
+            return Ok(Vec::new());
+        }
+        let art = self.artwork()?;
+        let rules = netsmith_geom::plot_rules_of(Some(&self.designed().kicad_pro()));
+        let outline = edge_outline(&art).map_err(CopperError)?;
+        let mut out = Vec::new();
+        for layer in art.copper.iter().filter(|l| layers.contains(&l.as_str())) {
+            for j in
+                netsmith_geom::thermal_joins(&art, layer, &outline, &rules).map_err(CopperError)?
+            {
+                if j.starved() {
+                    out.push((j.part, j.number, pt(j.at)));
+                }
             }
         }
+        Ok(out)
     }
-    Ok(out)
+}
+
+/// [`Routed::starved_pour_pads`](crate::stage::Routed::starved_pour_pads), of a whole board.
+pub fn starved_pour_pads(board: &Board) -> Result<Vec<(String, String, Pt)>, CopperError> {
+    crate::stage::Routed::of_board(board).starved_pour_pads()
 }
 
 /// The fill of the outer pours of `nets` (each a net with no plane and no zone on the pour's
@@ -564,7 +608,10 @@ pub fn starved_pour_pads(board: &Board) -> Result<Vec<(String, String, Pt)>, Cop
 /// ([`netsmith_geom::ThermalJoin::starved`], KiCad's count), by layer, designator, number and
 /// centre. The ratsnest joins what the fill reaches through it, less the starved pads, which
 /// keep their line (issue #1770). Empty for no such pour, at no cost.
-pub(crate) fn net_pour_fills(board: &Board, nets: &[&str]) -> Result<PourFills, CopperError> {
+pub(crate) fn net_pour_fills(
+    board: &crate::stage::Routed,
+    nets: &[&str],
+) -> Result<PourFills, CopperError> {
     let layers: Vec<&str> = board
         .pours
         .iter()
@@ -576,8 +623,8 @@ pub(crate) fn net_pour_fills(board: &Board, nets: &[&str]) -> Result<PourFills, 
     }
     let mut fills = fills_of(board, |l| layers.contains(&l))?;
     fills.retain(|f| nets.contains(&f.net.as_str()));
-    let art = artwork(board)?;
-    let rules = netsmith_geom::plot_rules_of(Some(&crate::export::kicad_pro(board)));
+    let art = board.artwork()?;
+    let rules = netsmith_geom::plot_rules_of(Some(&board.designed().kicad_pro()));
     let outline = edge_outline(&art).map_err(CopperError)?;
     let net_of = |part: &str, number: &str| {
         board
@@ -610,9 +657,12 @@ pub(crate) struct PourFills {
 }
 
 /// The fill of the layers `wanted` picks, by net.
-fn fills_of(board: &Board, wanted: impl Fn(&str) -> bool) -> Result<Vec<ZoneFill>, CopperError> {
-    let art = artwork(board)?;
-    let rules = netsmith_geom::plot_rules_of(Some(&crate::export::kicad_pro(board)));
+fn fills_of(
+    board: &crate::stage::Routed,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<Vec<ZoneFill>, CopperError> {
+    let art = board.artwork()?;
+    let rules = netsmith_geom::plot_rules_of(Some(&board.designed().kicad_pro()));
     let outline = edge_outline(&art).map_err(CopperError)?;
     let mut fills = Vec::new();
     for layer in art.copper.iter().filter(|l| wanted(l)) {

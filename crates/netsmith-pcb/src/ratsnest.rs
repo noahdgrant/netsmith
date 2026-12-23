@@ -147,7 +147,7 @@ pub struct PadPiece {
 /// pour joins its layer whole, the module's header) and with no plane (a plane's outer pours
 /// are filled only to reach a via, [`Ratsnest::of`]), on a layer no zone of a routes file is on
 /// (there the zone's fill is the pour's). A fill that cannot be made joins nothing.
-fn net_pours(board: &Board, first: &Ratsnest) -> crate::copper::PourFills {
+fn net_pours(board: &crate::stage::Routed, first: &Ratsnest) -> crate::copper::PourFills {
     let mut nets: Vec<&str> = first
         .lines
         .iter()
@@ -328,16 +328,16 @@ fn segment_meets_box(a: Pt, b: Pt, r: &Rect) -> bool {
     lo <= hi
 }
 
-impl Ratsnest {
+impl crate::stage::Routed {
     /// The ratsnest of a board as it is placed and routed. Nets are taken in board order.
-    pub fn of(board: &Board) -> Ratsnest {
-        Self::of_with_pieces(board).0
+    pub fn ratsnest(&self) -> Ratsnest {
+        self.ratsnest_with_pieces().0
     }
 
-    /// [`Self::of`], with the piece of each pad of a net that has lines: which pads its copper
+    /// [`Ratsnest::of`], with the piece of each pad of a net that has lines: which pads its copper
     /// and fills already join ([`PadPiece`]).
-    pub fn of_with_pieces(board: &Board) -> (Ratsnest, Vec<PadPiece>) {
-        let first = Self::without_pour_fills(board);
+    pub fn ratsnest_with_pieces(&self) -> (Ratsnest, Vec<PadPiece>) {
+        let first = self.ratsnest_without_pour_fills();
         if first.is_empty() {
             return (first, Vec::new());
         }
@@ -345,11 +345,11 @@ impl Ratsnest {
         // net, may reach it through the pour and a via the pour covers (the module's header).
         let poured = |l: &Ratline| {
             l.to_plane
-                && board.vias.iter().any(|v| v.net == l.net)
-                && board.pours.iter().any(|p| {
+                && self.vias.iter().any(|v| v.net == l.net)
+                && self.pours.iter().any(|p| {
                     p.net == l.net
-                        && !board.zoned(p.layer)
-                        && board.part(&l.from.refdes).is_some_and(|part| {
+                        && !self.zoned(p.layer)
+                        && self.part(&l.from.refdes).is_some_and(|part| {
                             part.footprint.pads_numbered(&l.from.number).any(|pad| {
                                 match (p.layer, part.pad_layers(pad)) {
                                     (LayerId::Top, (front, _)) => front,
@@ -362,53 +362,77 @@ impl Ratsnest {
         };
         // A fill that cannot be made joins nothing.
         let fills = if first.lines.iter().any(poured) {
-            crate::copper::plane_pour_fills(board).unwrap_or_default()
+            self.plane_pour_fills().unwrap_or_default()
         } else {
             Vec::new()
         };
-        Self::with_fills(board, fills, &net_pours(board, &first), true)
+        Ratsnest::with_fills(self, fills, &net_pours(self, &first), true)
     }
 
-    /// The ratsnest the router starts from: [`Self::of`] but for the outer pours of a plane's
+    /// The ratsnest the router starts from: [`Ratsnest::of`] but for the outer pours of a plane's
     /// net, which join nothing but what every pour of a locked net joins, so that the router
     /// gives each pad of a plane net a way to its plane of its own before it knows where the
     /// other copper goes (`netsmith_router`'s `pour_pads` takes the ways the pour makes
     /// redundant out again). The pours of any other net join what their fill reaches, as in
-    /// [`Self::of`] (issue #1770): on a board with no plane the two are the same.
-    pub fn router_start(board: &Board) -> Ratsnest {
-        let first = Self::without_pour_fills(board);
+    /// [`Ratsnest::of`] (issue #1770): on a board with no plane the two are the same.
+    pub fn router_ratsnest(&self) -> Ratsnest {
+        let first = self.ratsnest_without_pour_fills();
         if first.is_empty() {
             return first;
         }
-        Self::with_fills(board, Vec::new(), &net_pours(board, &first), true).0
+        Ratsnest::with_fills(self, Vec::new(), &net_pours(self, &first), true).0
     }
 
     /// The ratsnest of a board with the routed copper joined by boxes and centre lines, and the
     /// outer pours joining nothing but what every pour of a locked net joins: the cheap first
-    /// pass of [`Self::of`], which fills nothing; a net with no line in it has none in
-    /// [`Self::of`] either.
-    pub fn without_pour_fills(board: &Board) -> Ratsnest {
-        Self::with_fills(
-            board,
+    /// pass of [`Ratsnest::of`], which fills nothing; a net with no line in it has none in
+    /// [`Ratsnest::of`] either.
+    pub fn ratsnest_without_pour_fills(&self) -> Ratsnest {
+        Ratsnest::with_fills(
+            self,
             Vec::new(),
             &crate::copper::PourFills::default(),
             false,
         )
         .0
     }
+}
 
+impl Ratsnest {
+    /// [`Routed::ratsnest`](crate::stage::Routed::ratsnest), of a whole board.
+    pub fn of(board: &Board) -> Ratsnest {
+        crate::stage::Routed::of_board(board).ratsnest()
+    }
+
+    /// [`Routed::ratsnest_with_pieces`](crate::stage::Routed::ratsnest_with_pieces), of a whole board.
+    pub fn of_with_pieces(board: &Board) -> (Ratsnest, Vec<PadPiece>) {
+        crate::stage::Routed::of_board(board).ratsnest_with_pieces()
+    }
+
+    /// [`Routed::router_ratsnest`](crate::stage::Routed::router_ratsnest), of a whole board.
+    pub fn router_start(board: &Board) -> Ratsnest {
+        crate::stage::Routed::of_board(board).router_ratsnest()
+    }
+
+    /// [`Routed::ratsnest_without_pour_fills`](crate::stage::Routed::ratsnest_without_pour_fills), of a whole board.
+    pub fn without_pour_fills(board: &Board) -> Ratsnest {
+        crate::stage::Routed::of_board(board).ratsnest_without_pour_fills()
+    }
+}
+
+impl Ratsnest {
     /// The ratsnest with `more` fills joining what they reach, beside those of the zones, and
     /// the fills of `pours` joining what they reach but the pads they starve; with `exact`, the
     /// routed copper and the fills joined by the board's connectivity model ([`Exact`]). The
     /// fills of `pours` are joined by the model alone: where it is not built they join nothing.
     fn with_fills(
-        board: &Board,
+        board: &crate::stage::Routed,
         more: Vec<ZoneFill>,
         pours: &crate::copper::PourFills,
         exact: bool,
     ) -> (Ratsnest, Vec<PadPiece>) {
         // A fill that cannot be made (the Gerbers say why) joins nothing.
-        let mut fills = crate::copper::zone_fills(board).unwrap_or_default();
+        let mut fills = board.zone_fills().unwrap_or_default();
         fills.extend(more);
         let exact = if exact {
             Exact::of(board, &fills, pours)
@@ -587,7 +611,11 @@ impl Exact {
     /// The connectivity of the board's copper with `fills` and the fills of `pours`, or `None`
     /// for a board with no routed copper and no fill (the boxes then say all there is), or
     /// whose copper cannot be drawn.
-    fn of(board: &Board, fills: &[ZoneFill], pours: &crate::copper::PourFills) -> Option<Exact> {
+    fn of(
+        board: &crate::stage::Routed,
+        fills: &[ZoneFill],
+        pours: &crate::copper::PourFills,
+    ) -> Option<Exact> {
         if board.tracks.is_empty()
             && board.vias.is_empty()
             && fills.is_empty()
@@ -595,7 +623,7 @@ impl Exact {
         {
             return None;
         }
-        let art = crate::copper::artwork(board).ok()?;
+        let art = board.artwork().ok()?;
         if art.tracks.len() != board.tracks.len() || art.vias.len() != board.vias.len() {
             return None;
         }
@@ -1095,169 +1123,173 @@ pub enum OpenCopper {
     Via(usize),
 }
 
-/// The ends of `tracks` and the `vias` (indices into [`Board::tracks`] and [`Board::vias`], all
-/// of `net`) that run into nothing of the net on the board: no pad, no other track or via, no
-/// pour, plane or zone of the net on their layer. A routes file's record whose pads moved keeps
-/// its copper, and these are where it is open (issue #1328): the copper that ran to a pad that
-/// is no longer there. Copper joins as the ratsnest joins it (the module's header); a pour or a
-/// plane of the net on the layer joins anything (its fill is not computed), a zone what its
-/// outline holds.
-pub fn open_ends(board: &Board, net: &str, tracks: &[usize], vias: &[usize]) -> Vec<OpenEnd> {
-    let layers = board.copper_count();
-    let Some(board_net) = board.nets.iter().find(|n| n.name == net) else {
-        return Vec::new();
-    };
-    let nodes = nodes_of(&board.parts, board_net);
-    let all_tracks: Vec<(usize, &Track)> = board
-        .tracks
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| t.net == net)
-        .collect();
-    let all_vias: Vec<(usize, &Via)> = board
-        .vias
-        .iter()
-        .enumerate()
-        .filter(|(_, v)| v.net == net)
-        .collect();
-    let poured = |layer: LayerId, at: Pt| {
-        board.pours.iter().any(|p| p.net == net && p.layer == layer)
-            || board
-                .planes
-                .iter()
-                .any(|p| p.net == net && p.layer == layer)
-            || board
-                .zones
-                .iter()
-                .any(|z| z.net == net && z.layers.contains(&layer) && inside(&z.outline, at))
-    };
-    let nearest = |at: Pt| {
-        nodes
+impl crate::stage::Routed {
+    /// The ends of `tracks` and the `vias` (indices into [`Board::tracks`] and [`Board::vias`], all
+    /// of `net`) that run into nothing of the net on the board: no pad, no other track or via, no
+    /// pour, plane or zone of the net on their layer. A routes file's record whose pads moved keeps
+    /// its copper, and these are where it is open (issue #1328): the copper that ran to a pad that
+    /// is no longer there. Copper joins as the ratsnest joins it (the module's header); a pour or a
+    /// plane of the net on the layer joins anything (its fill is not computed), a zone what its
+    /// outline holds.
+    pub fn open_ends(&self, net: &str, tracks: &[usize], vias: &[usize]) -> Vec<OpenEnd> {
+        let layers = self.copper_count();
+        let Some(board_net) = self.nets.iter().find(|n| n.name == net) else {
+            return Vec::new();
+        };
+        let nodes = nodes_of(&self.parts, board_net);
+        let all_tracks: Vec<(usize, &Track)> = self
+            .tracks
             .iter()
-            .min_by(|a, b| a.centre.distance(at).total_cmp(&b.centre.distance(at)))
-            .map(|n| n.pad.clone())
-    };
-    let mut out = Vec::new();
-    for (k, &i) in tracks.iter().enumerate() {
-        let track = &board.tracks[i];
-        for end in [track.from, track.to] {
-            let reach = track.width / 2.0;
-            let joined = nodes
+            .enumerate()
+            .filter(|(_, t)| t.net == net)
+            .collect();
+        let all_vias: Vec<(usize, &Via)> = self
+            .vias
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.net == net)
+            .collect();
+        let poured = |layer: LayerId, at: Pt| {
+            self.pours.iter().any(|p| p.net == net && p.layer == layer)
+                || self.planes.iter().any(|p| p.net == net && p.layer == layer)
+                || self
+                    .zones
+                    .iter()
+                    .any(|z| z.net == net && z.layers.contains(&layer) && inside(&z.outline, at))
+        };
+        let nearest = |at: Pt| {
+            nodes
                 .iter()
-                .any(|n| on_pad(n, end, reach, Some(track.layer)))
-                || all_tracks.iter().any(|&(j, other)| {
-                    j != i
-                        && other.layer == track.layer
-                        && (near(end, other.from)
-                            || near(end, other.to)
-                            || end_on_track(other, end, reach))
-                })
-                || all_vias.iter().any(|&(_, via)| {
-                    via.on(track.layer, layers)
-                        && (near(via.at, end)
-                            || runs_into(via.at.distance(end), reach + via.diameter / 2.0))
-                })
-                || poured(track.layer, end);
+                .min_by(|a, b| a.centre.distance(at).total_cmp(&b.centre.distance(at)))
+                .map(|n| n.pad.clone())
+        };
+        let mut out = Vec::new();
+        for (k, &i) in tracks.iter().enumerate() {
+            let track = &self.tracks[i];
+            for end in [track.from, track.to] {
+                let reach = track.width / 2.0;
+                let joined = nodes
+                    .iter()
+                    .any(|n| on_pad(n, end, reach, Some(track.layer)))
+                    || all_tracks.iter().any(|&(j, other)| {
+                        j != i
+                            && other.layer == track.layer
+                            && (near(end, other.from)
+                                || near(end, other.to)
+                                || end_on_track(other, end, reach))
+                    })
+                    || all_vias.iter().any(|&(_, via)| {
+                        via.on(track.layer, layers)
+                            && (near(via.at, end)
+                                || runs_into(via.at.distance(end), reach + via.diameter / 2.0))
+                    })
+                    || poured(track.layer, end);
+                if !joined {
+                    out.push(OpenEnd {
+                        copper: OpenCopper::Track(k),
+                        at: end,
+                        pad: nearest(end),
+                    });
+                }
+            }
+        }
+        for (k, &i) in vias.iter().enumerate() {
+            let via = &self.vias[i];
+            let reach = via.diameter / 2.0;
+            let on_layers = |l: LayerId| via.on(l, layers);
+            let joined = nodes.iter().any(|n| {
+                let shares = (n.front && on_layers(LayerId::Top))
+                    || (n.back && on_layers(LayerId::Bottom))
+                    || (n.front && n.back);
+                shares && on_pad(n, via.at, reach, None)
+            }) || all_tracks.iter().any(|&(_, t)| {
+                on_layers(t.layer)
+                    && (near(via.at, t.from)
+                        || near(via.at, t.to)
+                        || runs_into(t.distance_to(via.at), reach + t.width / 2.0))
+            }) || all_vias.iter().any(|&(j, other)| {
+                j != i && runs_into(other.at.distance(via.at), reach + other.diameter / 2.0)
+            }) || [LayerId::Top, LayerId::Bottom]
+                .into_iter()
+                .chain((1..layers.saturating_sub(1)).map(|n| LayerId::Inner(n as u8)))
+                .any(|l| on_layers(l) && poured(l, via.at));
             if !joined {
                 out.push(OpenEnd {
-                    copper: OpenCopper::Track(k),
-                    at: end,
-                    pad: nearest(end),
+                    copper: OpenCopper::Via(k),
+                    at: via.at,
+                    pad: nearest(via.at),
                 });
             }
         }
-    }
-    for (k, &i) in vias.iter().enumerate() {
-        let via = &board.vias[i];
-        let reach = via.diameter / 2.0;
-        let on_layers = |l: LayerId| via.on(l, layers);
-        let joined = nodes.iter().any(|n| {
-            let shares = (n.front && on_layers(LayerId::Top))
-                || (n.back && on_layers(LayerId::Bottom))
-                || (n.front && n.back);
-            shares && on_pad(n, via.at, reach, None)
-        }) || all_tracks.iter().any(|&(_, t)| {
-            on_layers(t.layer)
-                && (near(via.at, t.from)
-                    || near(via.at, t.to)
-                    || runs_into(t.distance_to(via.at), reach + t.width / 2.0))
-        }) || all_vias.iter().any(|&(j, other)| {
-            j != i && runs_into(other.at.distance(via.at), reach + other.diameter / 2.0)
-        }) || [LayerId::Top, LayerId::Bottom]
-            .into_iter()
-            .chain((1..layers.saturating_sub(1)).map(|n| LayerId::Inner(n as u8)))
-            .any(|l| on_layers(l) && poured(l, via.at));
-        if !joined {
-            out.push(OpenEnd {
-                copper: OpenCopper::Via(k),
-                at: via.at,
-                pad: nearest(via.at),
-            });
-        }
-    }
-    // A piece of the copper that reaches one pad or none ran to a pad no longer there, even
-    // where each of its ends lies on its own copper (a short track into a pad, beside the
-    // track it leaves): it is open at its end farthest from the pad it reaches, named by the
-    // nearest pad of the net that none of the copper reaches. A net a pour, a plane or a zone
-    // joins is left to the ends above, as the fill may join the piece.
-    if !crate::net_is_poured(board, net) && !nodes.is_empty() {
-        let ts: Vec<&Track> = tracks.iter().map(|&i| &board.tracks[i]).collect();
-        let vs: Vec<&Via> = vias.iter().map(|&i| &board.vias[i]).collect();
-        let (n, t) = (nodes.len(), ts.len());
-        let mut sets = Sets::new(n + t + vs.len());
-        for (a, b) in copper_joins(layers, &nodes, &ts, &vs) {
-            sets.join(a, b);
-        }
-        let roots: Vec<usize> = (0..n + t + vs.len()).map(|i| sets.find(i)).collect();
-        let reached: Vec<bool> = (0..n).map(|i| roots[n..].contains(&roots[i])).collect();
-        let mut done: Vec<usize> = Vec::new();
-        for first in n..n + t + vs.len() {
-            let root = roots[first];
-            if done.contains(&root) {
-                continue;
+        // A piece of the copper that reaches one pad or none ran to a pad no longer there, even
+        // where each of its ends lies on its own copper (a short track into a pad, beside the
+        // track it leaves): it is open at its end farthest from the pad it reaches, named by the
+        // nearest pad of the net that none of the copper reaches. A net a pour, a plane or a zone
+        // joins is left to the ends above, as the fill may join the piece.
+        if !crate::net_is_poured(self, net) && !nodes.is_empty() {
+            let ts: Vec<&Track> = tracks.iter().map(|&i| &self.tracks[i]).collect();
+            let vs: Vec<&Via> = vias.iter().map(|&i| &self.vias[i]).collect();
+            let (n, t) = (nodes.len(), ts.len());
+            let mut sets = Sets::new(n + t + vs.len());
+            for (a, b) in copper_joins(layers, &nodes, &ts, &vs) {
+                sets.join(a, b);
             }
-            done.push(root);
-            let pads: Vec<usize> = (0..n).filter(|&i| roots[i] == root).collect();
-            if pads.len() > 1 {
-                continue;
+            let roots: Vec<usize> = (0..n + t + vs.len()).map(|i| sets.find(i)).collect();
+            let reached: Vec<bool> = (0..n).map(|i| roots[n..].contains(&roots[i])).collect();
+            let mut done: Vec<usize> = Vec::new();
+            for first in n..n + t + vs.len() {
+                let root = roots[first];
+                if done.contains(&root) {
+                    continue;
+                }
+                done.push(root);
+                let pads: Vec<usize> = (0..n).filter(|&i| roots[i] == root).collect();
+                if pads.len() > 1 {
+                    continue;
+                }
+                let ends: Vec<(OpenCopper, Pt)> = (n..n + t + vs.len())
+                    .filter(|&i| roots[i] == root)
+                    .flat_map(|i| {
+                        if i < n + t {
+                            let tr = ts[i - n];
+                            vec![
+                                (OpenCopper::Track(i - n), tr.from),
+                                (OpenCopper::Track(i - n), tr.to),
+                            ]
+                        } else {
+                            vec![(OpenCopper::Via(i - n - t), vs[i - n - t].at)]
+                        }
+                    })
+                    .collect();
+                if ends
+                    .iter()
+                    .any(|(c, _)| out.iter().any(|o: &OpenEnd| o.copper == *c))
+                {
+                    continue;
+                }
+                let from = pads.first().map(|&i| nodes[i].centre);
+                let far = ends.iter().max_by(|a, b| {
+                    let d = |p: Pt| from.map_or(0.0, |f| f.distance(p));
+                    d(a.1).total_cmp(&d(b.1))
+                });
+                let Some(&(copper, at)) = far else { continue };
+                let pad = nodes
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| !reached[*i])
+                    .min_by(|a, b| a.1.centre.distance(at).total_cmp(&b.1.centre.distance(at)))
+                    .map(|(_, node)| node.pad.clone())
+                    .or_else(|| nearest(at));
+                out.push(OpenEnd { copper, at, pad });
             }
-            let ends: Vec<(OpenCopper, Pt)> = (n..n + t + vs.len())
-                .filter(|&i| roots[i] == root)
-                .flat_map(|i| {
-                    if i < n + t {
-                        let tr = ts[i - n];
-                        vec![
-                            (OpenCopper::Track(i - n), tr.from),
-                            (OpenCopper::Track(i - n), tr.to),
-                        ]
-                    } else {
-                        vec![(OpenCopper::Via(i - n - t), vs[i - n - t].at)]
-                    }
-                })
-                .collect();
-            if ends
-                .iter()
-                .any(|(c, _)| out.iter().any(|o: &OpenEnd| o.copper == *c))
-            {
-                continue;
-            }
-            let from = pads.first().map(|&i| nodes[i].centre);
-            let far = ends.iter().max_by(|a, b| {
-                let d = |p: Pt| from.map_or(0.0, |f| f.distance(p));
-                d(a.1).total_cmp(&d(b.1))
-            });
-            let Some(&(copper, at)) = far else { continue };
-            let pad = nodes
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| !reached[*i])
-                .min_by(|a, b| a.1.centre.distance(at).total_cmp(&b.1.centre.distance(at)))
-                .map(|(_, node)| node.pad.clone())
-                .or_else(|| nearest(at));
-            out.push(OpenEnd { copper, at, pad });
         }
+        out
     }
-    out
+}
+
+/// [`Routed::open_ends`](crate::stage::Routed::open_ends), of a whole board.
+pub fn open_ends(board: &Board, net: &str, tracks: &[usize], vias: &[usize]) -> Vec<OpenEnd> {
+    crate::stage::Routed::of_board(board).open_ends(net, tracks, vias)
 }
 
 #[cfg(test)]
@@ -1922,17 +1954,24 @@ mod tests {
             min_width: None,
             pads: None,
         });
-        let mut pours = crate::copper::net_pour_fills(&board, &["GND"]).unwrap();
+        let mut pours =
+            crate::copper::net_pour_fills(crate::stage::Routed::of_board(&board), &["GND"])
+                .unwrap();
         assert!(!pours.fills.is_empty());
         assert_eq!(pours.starved, Vec::new());
         let gnd = |pours: &crate::copper::PourFills| {
-            Ratsnest::with_fills(&board, Vec::new(), pours, true)
-                .0
-                .lines
-                .into_iter()
-                .filter(|l| l.net == "GND")
-                .map(|l| l.to_string())
-                .collect::<Vec<_>>()
+            Ratsnest::with_fills(
+                crate::stage::Routed::of_board(&board),
+                Vec::new(),
+                pours,
+                true,
+            )
+            .0
+            .lines
+            .into_iter()
+            .filter(|l| l.net == "GND")
+            .map(|l| l.to_string())
+            .collect::<Vec<_>>()
         };
         assert_eq!(gnd(&pours), Vec::<String>::new());
         // Were the fill to join the LED's pad by one spoke (KiCad's `starved_thermal`), the pad

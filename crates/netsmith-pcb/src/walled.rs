@@ -29,7 +29,7 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::board::{Board, member};
+use crate::board::member;
 use crate::geometry::{Pt, Rect};
 
 /// How far round a pad its way out is looked for, in mm: the length of the router's escape
@@ -110,7 +110,7 @@ enum Closed {
     Edge,
 }
 
-impl Board {
+impl crate::stage::Placed {
     /// The surface-mount pads that other parts wall in where the parts are now, by the
     /// module's rule, in the order of the parts and their pads. Empty when every pad has a
     /// way out. Reads the placement only; places and routes nothing.
@@ -337,6 +337,7 @@ impl Board {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::Board;
     use crate::board::tests::led_board;
 
     /// The LED board with four one-pad copies of the part `refdes` (pads with no net) put

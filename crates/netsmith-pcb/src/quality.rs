@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 use crate::board::{Board, BoardNet, Placed};
 use crate::geometry::Pt;
-use crate::ratsnest::{Ratline, Ratsnest};
+use crate::ratsnest::Ratline;
 
 /// One net of a decoupling pair: the capacitor's pad on it and the power pins it should be
 /// near.
@@ -288,11 +288,11 @@ pub struct Quality {
     pub decoupling: Vec<DecouplingDistance>,
 }
 
-impl Quality {
-    pub fn of(board: &Board) -> Quality {
+impl crate::stage::Routed {
+    pub fn quality(&self) -> Quality {
         let mut hpwl = 0.0;
-        for net in &board.nets {
-            let points: Vec<Pt> = crate::ratsnest::nodes_of(&board.parts, net)
+        for net in &self.nets {
+            let points: Vec<Pt> = crate::ratsnest::nodes_of(&self.parts, net)
                 .iter()
                 .map(|n| n.centre)
                 .collect();
@@ -300,11 +300,11 @@ impl Quality {
                 hpwl += b.width() + b.height();
             }
         }
-        let ratsnest = Ratsnest::of(board);
-        let decoupling = decoupling_pairs(&board.parts, &board.nets)
+        let ratsnest = self.ratsnest();
+        let decoupling = decoupling_pairs(&self.parts, &self.nets)
             .iter()
             .map(|pair| {
-                let cap = &board.parts[pair.cap];
+                let cap = &self.parts[pair.cap];
                 let mut total = 0.0;
                 let mut sides = 0.0;
                 let mut part = String::new();
@@ -314,7 +314,7 @@ impl Quality {
                     for pad in cap.footprint.pads_numbered(&side.cap_pad) {
                         let at = cap.pad_centre(pad);
                         for (i, number) in &side.pins {
-                            let other = &board.parts[*i];
+                            let other = &self.parts[*i];
                             for q in other.footprint.pads_numbered(number) {
                                 let d = at.distance(other.pad_centre(q));
                                 nearest = nearest.min(d);
@@ -344,6 +344,13 @@ impl Quality {
             crossings: crossings(&ratsnest.lines),
             decoupling,
         }
+    }
+}
+
+impl Quality {
+    /// [`Routed::quality`](crate::stage::Routed::quality), of a whole board.
+    pub fn of(board: &Board) -> Quality {
+        crate::stage::Routed::of_board(board).quality()
     }
 
     /// The mean distance of the decoupling capacitors, 0 when there are none.

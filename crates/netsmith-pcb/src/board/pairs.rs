@@ -10,7 +10,7 @@ use super::*;
 /// (issue #1223). A pair's own `.skew` replaces it (issue #1234, [`Board::pair_skew`]).
 pub const DEFAULT_SKEW: f64 = 0.1;
 
-impl Board {
+impl crate::stage::Designed {
     /// The most the track lengths of the diff pair `p`, `n` may differ by, in mm: the least of
     /// the `.skew` its design states for it, on a `PairImpedance`, a `DiffPair` or a std bus
     /// (issue #1234), else [`DEFAULT_SKEW`].

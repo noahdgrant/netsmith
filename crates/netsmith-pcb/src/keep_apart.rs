@@ -13,7 +13,7 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::board::{Board, Placed, member};
+use crate::board::{Placed, member};
 use crate::miss::RequirementMiss;
 
 /// One other part a part keeps a distance from, as a `keep` statement asks (issue 1277).
@@ -127,7 +127,7 @@ impl ApartBroken {
     }
 }
 
-impl Board {
+impl crate::stage::Placed {
     /// The pairs of parts nearer each other than a `keep` statement asks, where the parts are
     /// now, each pair once, in the order of the parts. Reads the placement only.
     pub fn kept_apart_broken(&self) -> Vec<ApartBroken> {

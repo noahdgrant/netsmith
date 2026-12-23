@@ -79,7 +79,7 @@ pub fn via_offers(
     offers
 }
 
-impl Board {
+impl crate::stage::Designed {
     /// How many copper layers the board has.
     pub fn copper_count(&self) -> u32 {
         self.process.stackup.layers.max(2)

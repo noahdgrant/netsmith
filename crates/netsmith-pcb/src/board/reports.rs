@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Board {
+impl crate::stage::Placed {
     /// The requirements of `design`'s physical file that the parts are not at, and the lines
     /// that cannot all hold where that is proved (ADR 0045): what to say beside
     /// the faults [`Board::check_placement`] finds when the placer could not meet them.
@@ -278,7 +278,7 @@ impl Board {
 
 /// The index of the entry of `path` in `found`, added if it is not there.
 fn unknown_entry(
-    board: &Board,
+    board: &crate::stage::Placed,
     found: &mut Vec<HeightUnknown>,
     refdes: &str,
     path: &str,

@@ -38,7 +38,7 @@
 
 use serde::Serialize;
 
-use crate::board::{Board, Placed, Side};
+use crate::board::{Placed, Side};
 use crate::conflict::PlacementFault;
 use crate::constraints::requirements;
 use crate::explain::unmet;
@@ -328,7 +328,7 @@ fn round(v: f64) -> f64 {
     if r == 0.0 { 0.0 } else { r }
 }
 
-impl Board {
+impl crate::stage::Placed {
     /// Where the part `name` (a path or a designator) fits with every other part where it is,
     /// for each turn and face it may take, nearest `near` first, on a grid of `step` mm
     /// (the module's header). `face` keeps to one face. The design is the board's, for its
@@ -724,6 +724,7 @@ fn distance(part: &Placed, point: Pt) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::Board;
     use crate::board::tests::{led_board, led_design};
     use crate::geometry::Rect;
 

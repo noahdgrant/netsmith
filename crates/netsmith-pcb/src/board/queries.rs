@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Board {
+impl crate::stage::Routed {
     /// Whether a routes file fixed a zone on `layer`, of any net.
     pub fn zoned(&self, layer: LayerId) -> bool {
         self.zones.iter().any(|z| z.layers.contains(&layer))
@@ -50,7 +50,9 @@ impl Board {
             .any(|(layer, net)| self.zoned(layer) && !self.replaced(layer, net));
         u32::from(under)
     }
+}
 
+impl crate::stage::Designed {
     pub fn part(&self, refdes: &str) -> Option<&Placed> {
         self.parts.iter().find(|p| p.refdes == refdes)
     }
@@ -95,7 +97,9 @@ impl Board {
             })
             .collect()
     }
+}
 
+impl crate::stage::Placed {
     /// The keepouts that have a place, on the sheet. One a part carries moves and turns with
     /// the part (a turn that is not a right angle gives the box that holds it).
     pub fn keepout_areas(&self) -> Vec<KeepoutArea> {
@@ -285,7 +289,9 @@ impl Board {
             })
             .collect()
     }
+}
 
+impl crate::stage::Designed {
     /// The keepouts that parts carry, each in its part's own frame, for the placer.
     pub fn carried_zones(&self) -> Vec<crate::placement::CarriedZone> {
         let standoffs = self.parts.iter().filter_map(Placed::standoff_zone);

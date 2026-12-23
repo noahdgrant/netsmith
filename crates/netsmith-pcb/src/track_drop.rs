@@ -57,7 +57,7 @@ use std::collections::BinaryHeap;
 
 use netsmith_geom::{Artwork, CurrentDraw as Draw, CurrentFlow as Flow};
 
-use crate::{Board, LayerId, PadRef, Pt};
+use crate::{LayerId, PadRef, Pt};
 
 /// The resistivity of annealed copper at 20 °C, in ohm millimetres (1.72e-8 ohm metres: the
 /// International Annealed Copper Standard, 100 % IACS): the network's.
@@ -610,7 +610,7 @@ fn runs_of(
         .collect()
 }
 
-impl Board {
+impl crate::stage::Routed {
     /// The drop of the routed tracks of each net with a known current, by net name, measured
     /// as the header of this module says. A net that is a plane, an outer pour or has a zone
     /// is left out, and so is one with no two pads joined by a track.
@@ -704,7 +704,9 @@ impl Board {
         }
         out
     }
+}
 
+impl crate::stage::Designed {
     /// What the pin with `pad` on `net` draws, when it is known (issue #1541): the current its
     /// branch states (issue #1113), or the one the model knows for it (`pin_currents`, issue
     /// #1333: a divider's resistor carries the voltage across it over its resistance, an input

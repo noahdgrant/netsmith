@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::LayerId;
 use crate::board::Board;
-use crate::copper::{CopperError, artwork};
+use crate::copper::CopperError;
 use crate::geometry::Pt;
 
 /// How far a point of a removed island's outline may move when it is simplified, in mm: the 2
@@ -447,12 +447,12 @@ pub struct FillReport {
     pub regulator_grounds: Vec<RegulatorGround>,
 }
 
-impl FillReport {
+impl crate::stage::Routed {
     /// The report of `board` as it is, with whatever copper is on it: the fill of every zone of
     /// a net of its board file.
-    pub fn of(board: &Board) -> Result<FillReport, CopperError> {
-        let art = artwork(board)?;
-        let rules = netsmith_geom::plot_rules_of(Some(&crate::export::kicad_pro(board)));
+    pub fn fill_report(&self) -> Result<FillReport, CopperError> {
+        let art = self.artwork()?;
+        let rules = netsmith_geom::plot_rules_of(Some(&self.designed().kicad_pro()));
         let edge = netsmith_geom::edge_outline(&art).map_err(CopperError)?;
         let pt = |p: netsmith_geom::Pt| Pt::new(p.x, p.y);
         let island = |(at, area): (netsmith_geom::Pt, f64)| FillIsland {
@@ -496,13 +496,13 @@ impl FillReport {
             };
             for z in joins {
                 let net = art.zones[z.zone].net.clone().unwrap_or_default();
-                let source = fill_source(board, layer, &net, art.zones[z.zone].priority);
+                let source = fill_source(self, layer, &net, art.zones[z.zone].priority);
                 let mut counts = JoinCounts::default();
                 let pads: Vec<FillPad> = z
                     .pads
                     .into_iter()
                     .map(|(p, join)| {
-                        let own = board.pad_pour(&p.part, &p.number);
+                        let own = self.pad_pour(&p.part, &p.number);
                         let mut pad = fill_pad(p.part, p.number, pt(p.at), join);
                         pad.stated_by = own.map(|o| o.path.clone());
                         pad.spoke_width = own.and_then(|o| o.spoke_width);
@@ -567,16 +567,23 @@ impl FillReport {
                 tracks: p.tracks,
             }));
         }
-        let regulator_grounds = regulator_grounds(board, &fills);
+        let regulator_grounds = regulator_grounds(self.designed(), &fills);
         Ok(FillReport {
-            board: board.name.clone(),
-            outline_at: board.outline.min,
+            board: self.name.clone(),
+            outline_at: self.outline.min,
             fills,
             counts,
             starved,
             unjoinable,
             regulator_grounds,
         })
+    }
+}
+
+impl FillReport {
+    /// [`Routed::fill_report`](crate::stage::Routed::fill_report), of a whole board.
+    pub fn of(board: &Board) -> Result<FillReport, CopperError> {
+        crate::stage::Routed::of_board(board).fill_report()
     }
 
     /// The report as text for a person: each fill with its counts, its pads, the pads it clears
@@ -748,7 +755,12 @@ impl FillReport {
 /// pour drawn round it (issue #1314), and so does a patch of its own net (issue #1608), which the
 /// board file raises above the pour, written at priority 0 ([`Board::zone_lift`]): a fill above 0
 /// is the patch's.
-pub(crate) fn fill_source(board: &Board, layer: &str, net: &str, priority: u32) -> FillSource {
+pub(crate) fn fill_source(
+    board: &crate::stage::Routed,
+    layer: &str,
+    net: &str,
+    priority: u32,
+) -> FillSource {
     let copper = LayerId::of_name(layer);
     if copper.is_some_and(|l| board.replaced(l, net))
         || priority > 0
@@ -773,7 +785,7 @@ pub(crate) fn fill_source(board: &Board, layer: &str, net: &str, priority: u32) 
 /// joins with solid copper that reaches them, in the order of the fills that first hold them. A
 /// pad several fills hold (a pour and a patch zone over it, issue #1666) is one warning, and none
 /// where one of them joins it solid.
-fn regulator_grounds(board: &Board, fills: &[FillArea]) -> Vec<RegulatorGround> {
+fn regulator_grounds(board: &crate::stage::Designed, fills: &[FillArea]) -> Vec<RegulatorGround> {
     let mut out: Vec<RegulatorGround> = Vec::new();
     // Each pad by its regulator, layer and number, with whether a fill joins it solid.
     let mut solid: Vec<(usize, String, String)> = Vec::new();

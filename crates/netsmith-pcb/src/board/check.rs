@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Board {
+impl crate::stage::Placed {
     /// Everything wrong with where the parts are: courtyards that overlap, courtyards that
     /// stick out of the outline, pads nearer the edge than `rules.copper_to_edge`, and holes
     /// nearer the holes and copper of other parts than the process allows. Empty when the
@@ -148,8 +148,8 @@ impl Board {
                         problems.push(problem);
                     }
                 }
-                self.check_holes(a, b, true, &mut problems);
-                self.check_holes(b, a, false, &mut problems);
+                self.designed().check_holes(a, b, true, &mut problems);
+                self.designed().check_holes(b, a, false, &mut problems);
             }
         }
         (problems, excused)
@@ -306,7 +306,7 @@ impl Board {
                 .pads
                 .iter()
                 .filter(|p| a.pad_layers(p) != (false, false))
-                .map(|p| self.pad_edge_distance(a, p))
+                .map(|p| self.designed().pad_edge_distance(a, p))
                 .fold(f64::MAX, f64::min);
             if nearest < self.rules.copper_to_edge - 1e-9 {
                 problems.push(PlacementProblem::PadNearEdge {

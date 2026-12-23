@@ -986,14 +986,17 @@ fn a_round_pad_near_a_rounded_corner_is_measured_as_a_circle() {
     pad.extent = None;
     part.at = Pt::new(4.0, 4.0);
     part.rotation = 0.0;
-    let circle = board.pad_edge_distance(&part, &pad);
+    let circle = crate::stage::Designed::of_board(&board).pad_edge_distance(&part, &pad);
     let by_box = board.edge_distance(&part.pad_bounds(&pad));
     let expected = 5.0 - 2f64.sqrt() - 2.5;
     assert!((circle - expected).abs() < 1e-9, "{circle}");
     assert!(by_box < 0.06, "{by_box}");
     // A pad that is not round is still measured by its box.
     pad.shape = crate::footprint::PadShape::Rect;
-    assert!((board.pad_edge_distance(&part, &pad) - by_box).abs() < 1e-9);
+    assert!(
+        (crate::stage::Designed::of_board(&board).pad_edge_distance(&part, &pad) - by_box).abs()
+            < 1e-9
+    );
 }
 
 fn close(a: Pt, b: Pt) -> bool {
