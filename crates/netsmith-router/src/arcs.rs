@@ -36,6 +36,7 @@
 use std::collections::HashMap;
 
 use netsmith_geom::ARC_ERROR;
+use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{Board, LayerId, Pt, Rect, Track};
 
 use crate::route::{
@@ -57,7 +58,9 @@ type Joint<'a> = (&'a str, LayerId, (i64, i64));
 
 /// Round the bends of `board`'s tracks with arcs of radius at most `widths` track widths (the
 /// module's header). Returns how many arcs were drawn.
-pub fn round_bends(board: &mut Board, widths: f64) -> usize {
+pub fn round_bends(board: &mut Routed, widths: f64) -> usize {
+    // The fields, each borrowed on its own: a stage dereferences to its board as a whole.
+    let board: &mut Board = board;
     if widths <= 0.0 || board.tracks.is_empty() {
         return 0;
     }
@@ -383,7 +386,7 @@ mod tests {
     use super::*;
 
     /// The LED board with its parts taken away: an open board with nets `GND` and `VCC`.
-    fn open_board() -> Board {
+    fn open_board() -> Routed {
         let mut board = crate::board_from_design(
             &crate::testlib::led_design(),
             &netsmith_kicad::Mapping::standard(),
@@ -391,7 +394,7 @@ mod tests {
         )
         .unwrap();
         board.parts.clear();
-        board.into_board()
+        Routed::seed(board)
     }
 
     /// A track of `net` on the front from `a` through `b` to `c`, as two straight tracks.

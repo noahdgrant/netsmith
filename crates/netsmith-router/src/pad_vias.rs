@@ -13,6 +13,7 @@
 //! them (issue #1291). What is not added is said by `fab`'s `layout` guideline, with what to do.
 
 use netsmith_core::LayoutRule;
+use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{Board, LayerId, Pt, Rect, Via};
 
 /// Room kept beyond the rules' spaces, for rounding.
@@ -20,7 +21,9 @@ const MARGIN: f64 = 0.01;
 
 /// Add the vias that the `vias` guidelines of the board's parts ask for. Returns how many
 /// were added.
-pub fn add(board: &mut Board) -> usize {
+pub fn add(board: &mut Routed) -> usize {
+    // The fields, each borrowed on its own: a stage dereferences to its board as a whole.
+    let board: &mut Board = board;
     let rules = board.rules.clone();
     if !rules.via_in_pad {
         return 0;
@@ -154,7 +157,7 @@ mod tests {
 
     /// A regulator in SOT-223 whose tab (pad 2) is on GND, a bottom pour on GND when `poured`,
     /// and its datasheet's `vias tab .gnd 4`.
-    fn board(poured: bool) -> Board {
+    fn board(poured: bool) -> Routed {
         let pin = |name: &str, pad: &str| PartPin {
             name: name.into(),
             datasheet: name.to_uppercase(),
@@ -221,7 +224,7 @@ mod tests {
                 pads: None,
             });
         }
-        board.into_board()
+        Routed::seed(board)
     }
 
     /// The vias of GND whose centre is on the tab.

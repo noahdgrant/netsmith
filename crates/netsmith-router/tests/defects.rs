@@ -5,9 +5,11 @@
 //! another of its net within [`NEAR_VIA`] of a via of the net but not in it). The router must
 //! make none of them on the examples and on a generated board.
 
-use netsmith_pcb::{Board, LayerId, Pt, Rect, Track};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{LayerId, Pt, Rect, Track};
 use netsmith_router::route;
 
+use crate::seeded::Seeded;
 use crate::common;
 
 /// A straight piece shorter than this, outside a pad or via, is a stair step: the issue's 0.01
@@ -60,7 +62,7 @@ pub struct Defects {
     pub places: Vec<String>,
 }
 
-fn anchors(board: &Board, net: &str) -> Vec<Anchor> {
+fn anchors(board: &Routed, net: &str) -> Vec<Anchor> {
     let mut out = Vec::new();
     for part in &board.parts {
         for pad in &part.footprint.pads {
@@ -103,7 +105,7 @@ fn find(parent: &mut [usize], mut a: usize) -> usize {
 }
 
 /// Counts the defects of `board`'s copper.
-pub fn count(board: &Board) -> Defects {
+pub fn count(board: &Routed) -> Defects {
     let mut d = Defects::default();
     let mut nets: Vec<&str> = board.tracks.iter().map(|t| t.net.as_str()).collect();
     nets.sort_unstable();
@@ -226,13 +228,13 @@ pub fn count(board: &Board) -> Defects {
     d
 }
 
-fn show(name: &str, board: &Board) {
+fn show(name: &str, board: &Routed) {
     let d = count(board);
     let length: f64 = board.tracks.iter().map(|t| t.length()).sum();
     println!(
         "{name}: {:?} left {} vias {} length {length:.2} tracks {}",
         Defects { places: Vec::new(), ..d.clone() },
-        netsmith_pcb::Ratsnest::of(board).len(),
+        board.ratsnest().len(),
         board.vias.len(),
         board.tracks.len()
     );
@@ -250,7 +252,7 @@ fn show(name: &str, board: &Board) {
     }
 }
 
-fn routed(mut board: Board) -> Board {
+fn routed(mut board: Routed) -> Routed {
     route(&mut board);
     board
 }
@@ -258,14 +260,14 @@ fn routed(mut board: Board) -> Board {
 /// The examples and generated boards: none has a defect.
 #[test]
 fn the_router_leaves_no_defect_on_the_examples_and_generated_boards() {
-    let mut boards: Vec<(String, Board)> = ["led", "status_indicator", "linear_regulator", "four_layer", "six_layer"]
+    let mut boards: Vec<(String, Routed)> = ["led", "status_indicator", "linear_regulator", "four_layer", "six_layer"]
         .into_iter()
-        .map(|name| (name.to_string(), common::example_board(name, &common::fixtures())))
+        .map(|name| (name.to_string(), common::example_board(name, &common::fixtures()).seeded()))
         .collect();
     boards.extend((1..=3).map(|seed| {
         (
             format!("generated board {seed}"),
-            common::synthetic_board(seed, 10, 3, 8, 10, 4),
+            common::synthetic_board(seed, 10, 3, 8, 10, 4).seeded(),
         )
     }));
     for (name, board) in boards {
@@ -274,14 +276,14 @@ fn the_router_leaves_no_defect_on_the_examples_and_generated_boards() {
     }
     // The seeded boards of crossed nets: two lines of a net may lie one on the other where taking
     // either off would leave an acute join, which `track_angle` refuses; that loop stays.
-    for (k, board) in common::hard_boards(4).into_iter().enumerate() {
+    for (k, board) in common::hard_boards(4).into_iter().map(Seeded::seeded).enumerate() {
         check_none(&format!("crossed nets {k}"), &routed(board), false);
     }
 }
 
 /// That `board` is routed and has no defect, of loops too where `loops`.
-fn check_none(name: &str, board: &Board, loops: bool) {
-    assert!(netsmith_pcb::Ratsnest::of(board).is_empty(), "{name}");
+fn check_none(name: &str, board: &Routed, loops: bool) {
+    assert!(board.ratsnest().is_empty(), "{name}");
     let d = count(board);
     assert_eq!(
         Defects {
@@ -301,15 +303,15 @@ fn check_none(name: &str, board: &Board, loops: bool) {
 #[ignore = "prints the defects of the routed boards"]
 fn measured() {
     for name in ["led", "status_indicator", "linear_regulator", "four_layer", "six_layer"] {
-        let board = routed(common::example_board(name, &common::fixtures()));
+        let board = routed(common::example_board(name, &common::fixtures()).seeded());
         show(name, &board);
     }
-    for (k, b) in common::hard_boards(4).into_iter().enumerate() {
+    for (k, b) in common::hard_boards(4).into_iter().map(Seeded::seeded).enumerate() {
         show(&format!("hard {k}"), &routed(b));
     }
-    show("seventy", &routed(common::synthetic_board(7, 52, 17, 20, 72, 36)));
+    show("seventy", &routed(common::synthetic_board(7, 52, 17, 20, 72, 36).seeded()));
     for seed in 1..=3 {
-        let b = common::synthetic_board(seed, 10, 3, 8, 10, 4);
+        let b = common::synthetic_board(seed, 10, 3, 8, 10, 4).seeded();
         show(&format!("synthetic {seed}"), &routed(b));
     }
 }

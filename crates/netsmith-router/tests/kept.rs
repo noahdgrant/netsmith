@@ -5,17 +5,19 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_pcb::{Board, Ratsnest, Track};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::Track;
 use netsmith_router::carry::carry_copper;
 use netsmith_router::kept::{Kept, Stale};
 use netsmith_router::route;
 
+use crate::seeded::Seeded;
 use crate::common;
 
 const SOURCE: &str = "src/main.nsm";
 
-fn routed() -> (Board, Board) {
-    let placed = common::example_board("linear_regulator", &common::fixtures());
+fn routed() -> (Routed, Routed) {
+    let placed = common::example_board("linear_regulator", &common::fixtures()).seeded();
     let mut routed = placed.clone();
     assert_eq!(route(&mut routed).len(), 0);
     (placed, routed)
@@ -38,9 +40,9 @@ fn a_kept_board_carries_every_net_of_the_same_placement() {
     println!("carried {} nets", carried.kept.len());
     assert_eq!(carried.kept.len(), kept.len());
     assert!(carried.ripped.is_empty(), "{:?}", carried.ripped);
-    assert_eq!(Ratsnest::of(&after).len(), 0);
+    assert_eq!(after.ratsnest().len(), 0);
     // The same copper, net by net (the kept file holds it by net).
-    let sorted = |b: &Board| {
+    let sorted = |b: &Routed| {
         let mut t: Vec<String> = b.tracks.iter().map(|t| format!("{t:?}")).collect();
         t.sort();
         t

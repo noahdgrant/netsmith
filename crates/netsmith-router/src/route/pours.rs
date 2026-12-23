@@ -147,7 +147,7 @@ impl<'a> Router<'a> {
     /// Route the lines a pour's fill made needless at the start ([`Router::held_from`], issue
     /// #1770) where the try's copper has cut the fill: the fill is worked out again round the
     /// copper the try routed, and each held line, shortest tree first, whose two pads the board
-    /// with that copper (`Ratsnest::of_with_pieces`, what `routes show` and fab's list of
+    /// with that copper (`stage::Routed::ratsnest_with_pieces`, what `routes show` and fab's list of
     /// unrouted connections read) does not join is routed, against all the other copper. The
     /// held lines are a spanning tree of their net, so those routed join every pad the fill no
     /// longer does. A held line that cannot be routed is left with the try's other lines.
@@ -161,7 +161,7 @@ impl<'a> Router<'a> {
             board.tracks.extend(r.tracks.iter().cloned());
             board.vias.extend(r.vias.iter().cloned());
         }
-        let (_, pieces) = Ratsnest::of_with_pieces(&board);
+        let (_, pieces) = board.ratsnest_with_pieces();
         // Each held line's two ends, as indices of `pieces`; a net with no piece is joined.
         let at = |net: &str, pad: &netsmith_pcb::PadRef, p: Pt| {
             pieces

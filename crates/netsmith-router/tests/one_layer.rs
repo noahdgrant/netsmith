@@ -3,14 +3,15 @@
 //! such a net on the outer layer all its pads have copper on, gives it no via, and routes it
 //! first; `route any_layer` lets an RF net change layers as any net does.
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{ImpedanceTarget, NetRoute};
-use netsmith_pcb::{Board, LayerId};
+use netsmith_pcb::LayerId;
 use netsmith_router::{RouteOptions, route_with};
 
 use crate::common;
 use crate::inner_layers::walled;
 
-fn rf(board: &mut Board) {
+fn rf(board: &mut Routed) {
     board.set_impedance_targets(vec![ImpedanceTarget {
         path: "rf_line".into(),
         nets: vec!["S".into()],
@@ -21,7 +22,7 @@ fn rf(board: &mut Board) {
 }
 
 /// The walled board with a gap of 2 mm under the wall, on the outer layers too.
-fn gapped() -> Board {
+fn gapped() -> Routed {
     let mut board = walled(common::four_layer_signal_process());
     let wall = board.keepouts.iter_mut().find(|k| k.name == "wall").unwrap();
     wall.size = (0.6, 6.0);
@@ -29,7 +30,7 @@ fn gapped() -> Board {
 }
 
 /// The layers of the tracks of `S`, and its vias.
-fn copper_of_s(board: &Board) -> (Vec<LayerId>, usize) {
+fn copper_of_s(board: &Routed) -> (Vec<LayerId>, usize) {
     let mut layers: Vec<LayerId> = board
         .tracks
         .iter()

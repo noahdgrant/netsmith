@@ -7,10 +7,11 @@
 
 use std::collections::BTreeSet;
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::NetPair;
 use netsmith_fab::{NetTable, PairRow};
 use netsmith_geom::Artwork;
-use netsmith_pcb::{Board, LayerId, Pt, Track, kicad_pcb};
+use netsmith_pcb::{LayerId, Pt, Track};
 use netsmith_router::meander::SKEW_TARGET;
 use netsmith_router::{RouteOptions, route_with};
 
@@ -21,7 +22,7 @@ use crate::impedance_targets::pair_board;
 const COUPLED_SHARE: f64 = 0.55;
 
 /// `A` and `B` of [`pair_board`] 1.2 mm apart, stated a pair with no spacing (a `DiffPair`).
-fn stated() -> Board {
+fn stated() -> Routed {
     let mut board = pair_board(1.2, 0.0);
     board.pairs = vec![NetPair {
         path: "pair".into(),
@@ -33,8 +34,8 @@ fn stated() -> Board {
 }
 
 /// The pair `A`/`B` of `board` as `netsmith board nets` measures it.
-fn measure(board: &Board) -> PairRow {
-    let art = Artwork::parse(&kicad_pcb(board)).unwrap();
+fn measure(board: &Routed) -> PairRow {
+    let art = Artwork::parse(&board.kicad_pcb()).unwrap();
     let pairs = [("A".to_string(), "B".to_string(), SKEW_TARGET)];
     let table = NetTable::of(&art, &pairs, &[]);
     println!("{}", table.text());
@@ -43,7 +44,7 @@ fn measure(board: &Board) -> PairRow {
 
 /// A routed line of net `N` on every layer from x = 8 to 16 mm at `y`, as fixed copper (a
 /// routes file's).
-fn routed_line(board: &mut Board, y: f64) {
+fn routed_line(board: &mut Routed, y: f64) {
     for layer in [
         LayerId::Top,
         LayerId::Inner(1),
@@ -63,7 +64,7 @@ fn routed_line(board: &mut Board, y: f64) {
 }
 
 /// The board with only the copper of `net` from `routed`, fixed (a routes file's).
-fn with_fixed(board: &Board, routed: &Board, net: &str) -> Board {
+fn with_fixed(board: &Routed, routed: &Routed, net: &str) -> Routed {
     let mut b = board.clone();
     b.tracks
         .extend(routed.tracks.iter().filter(|t| t.net == net).cloned());
@@ -133,7 +134,7 @@ fn the_second_line_of_a_pair_routed_beside_the_first_runs_at_the_pairs_pitch() {
 
 /// A closed ring of `GND` copper on every layer round `R4`'s pad of `N` (as fixed copper),
 /// which leaves `N` a line the router cannot route whatever the pair does.
-fn walled_in(board: &mut Board) {
+fn walled_in(board: &mut Routed) {
     let (x0, x1, y0, y1) = (18.05, 18.95, 6.75, 7.65);
     let corners = [
         Pt::new(x0, y0),

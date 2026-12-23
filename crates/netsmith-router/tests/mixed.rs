@@ -7,14 +7,16 @@
 //! machine. `NETSMITH_SEEDS=0..12 cargo test --release -p netsmith-router --test main
 //! mixed::measured -- --ignored --nocapture` prints, for each seed, how the router ended.
 
+use crate::seeded::Seeded;
 use crate::common;
 use crate::guard;
 
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{Design, Features, Keepout, Net, Outline, Part, PartHeight, PinRef};
-use netsmith_pcb::{Board, BoardError, FootprintLibrary, PlaceOptions, Side};
+use netsmith_pcb::{BoardError, FootprintLibrary, PlaceOptions, Side};
 use netsmith_router::{RouteOptions, route_with};
 use netsmith_testkit::TempDir;
 
@@ -147,7 +149,7 @@ impl Mix {
 }
 
 /// The board made from `seed` placed in `area` (`None`: sized to the parts) by the placer.
-pub fn mixed_board(seed: u64, area: (f64, f64), mix: Mix) -> Result<Board, BoardError> {
+pub fn mixed_board(seed: u64, area: (f64, f64), mix: Mix) -> Result<Routed, BoardError> {
     mixed_board_weighing_overflow(seed, area, mix, 0.0)
 }
 
@@ -158,7 +160,7 @@ pub fn mixed_board_weighing_overflow(
     area: (f64, f64),
     mix: Mix,
     overflow: f64,
-) -> Result<Board, BoardError> {
+) -> Result<Routed, BoardError> {
     mixed_board_on(seed, area, mix, overflow, four_layer_process())
 }
 
@@ -170,7 +172,7 @@ pub fn mixed_board_on(
     mix: Mix,
     overflow: f64,
     process: netsmith_core::Process,
-) -> Result<Board, BoardError> {
+) -> Result<Routed, BoardError> {
     let mut specs: Vec<Spec> = Vec::new();
     let mut add = |refdes: String,
                    kind: &'static str,
@@ -460,14 +462,14 @@ pub fn mixed_board_on(
         ..PlaceOptions::default()
     };
     netsmith_placer::board_from_design_placed(&design, &mapping, &library, &options)
-        .map(netsmith_pcb::stage::Placed::into_board)
+        .map(Seeded::seeded)
 }
 
 /// The design rules check's errors on a routed board.
-pub fn drc_errors(board: &Board) -> Vec<String> {
+pub fn drc_errors(board: &Routed) -> Vec<String> {
     let report = netsmith_geom::drc_check(
-        &netsmith_pcb::kicad_pcb(board),
-        Some(&netsmith_pcb::kicad_pro(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &Default::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -494,7 +496,7 @@ fn the_mixed_board_is_placed_in_35_by_60_mm_with_parts_on_both_faces() {
 }
 
 /// The least distance between two parts' courtyards (0 if they touch), in mm.
-fn courtyard_gap(board: &Board, a: &str, b: &str) -> f64 {
+fn courtyard_gap(board: &Routed, a: &str, b: &str) -> f64 {
     let (a, b) = (
         board.part(a).unwrap().courtyard(),
         board.part(b).unwrap().courtyard(),
@@ -609,7 +611,7 @@ fn lines_ripped_up_for_lines_ripped_up_finish_a_board_and_the_same_board_gives_t
 }
 
 /// Seed 7 routed with no other orders, with the negotiation or without it, and what it leaves.
-fn route_seed_7(negotiate: bool) -> (Board, netsmith_pcb::Ratsnest) {
+fn route_seed_7(negotiate: bool) -> (Routed, netsmith_pcb::Ratsnest) {
     let mut board = mixed_board(7, AREA, Mix::DEFAULT).unwrap_or_else(|e| panic!("{e}"));
     let routing = route_with(
         &mut board,
@@ -625,15 +627,15 @@ fn route_seed_7(negotiate: bool) -> (Board, netsmith_pcb::Ratsnest) {
 }
 
 /// The board of a negotiated routing, which must leave no line.
-fn negotiated((board, left): (Board, netsmith_pcb::Ratsnest)) -> Board {
+fn negotiated((board, left): (Routed, netsmith_pcb::Ratsnest)) -> Routed {
     assert!(left.is_empty(), "{:#?}", left.lines);
     board
 }
 
 /// Seed 7 routed with the negotiation, once for the tests that check it (when they run in one
 /// process, as `cargo test` runs them; nextest runs each test in a process of its own).
-fn route_seed_7_negotiated() -> &'static Board {
-    static BOARD: std::sync::OnceLock<Board> = std::sync::OnceLock::new();
+fn route_seed_7_negotiated() -> &'static Routed {
+    static BOARD: std::sync::OnceLock<Routed> = std::sync::OnceLock::new();
     BOARD.get_or_init(|| negotiated(route_seed_7(true)))
 }
 

@@ -47,6 +47,7 @@
 //! gets no fence (`fab-notes.txt` says so, `Board::fence_ground`). The vias are placed after the
 //! stitching, before the teardrops and the arcs, which keep clear of them.
 
+use netsmith_pcb::stage::{Placed, Routed};
 use netsmith_pcb::{Board, LayerId, Pt, Rect, Via};
 
 /// The grid the vias are put on, in mm.
@@ -213,7 +214,7 @@ pub struct OnSpare {
 /// vias of `spare` (the pads' own, which may yet go) stand for no grid point (issue #1483), and a
 /// grid point whose only free places they take gets its via there all the same (issue 1484): the
 /// vias so put, each with the spare vias it is too near, are returned.
-pub fn stitch(board: &mut Board, spare: &[Via]) -> Vec<OnSpare> {
+pub fn stitch(board: &mut Routed, spare: &[Via]) -> Vec<OnSpare> {
     let pours = board.pours.clone();
     // The vias on the board before the stitching, each of which stands for a grid point of a
     // pour of its net within a third of the pitch of it (issue #1483).
@@ -343,15 +344,21 @@ pub fn stitching_vias(board: &Board) -> Vec<Via> {
         })
         .cloned()
         .collect();
-    let mut stitched = board.clone();
+    let mut stitched = Routed::seed(Placed::from_board(board.clone()));
     stitch(&mut stitched, &[]);
-    vias.extend(stitched.vias.into_iter().skip(board.vias.len()));
+    vias.extend(
+        stitched
+            .into_board()
+            .vias
+            .into_iter()
+            .skip(board.vias.len()),
+    );
     vias
 }
 
 /// Add the ground vias of every `TrackPath` with a fence (the module's header). Returns how many
 /// were placed.
-pub fn fence(board: &mut Board) -> usize {
+pub fn fence(board: &mut Routed) -> usize {
     let paths: Vec<(Vec<String>, f64)> = board
         .track_paths
         .iter()
@@ -455,7 +462,7 @@ mod tests {
 
     /// The LED board with its parts taken away and a ground pour on the front, with a straight
     /// 8 mm track of `VCC` across its middle (the board is 15 mm by 7 mm) on a path fenced every `pitch` mm.
-    fn fenced(pitch: Option<f64>, pour: bool) -> Board {
+    fn fenced(pitch: Option<f64>, pour: bool) -> Routed {
         let mut board = crate::board_from_design(
             &crate::testlib::led_design(),
             &netsmith_kicad::Mapping::standard(),
@@ -497,7 +504,7 @@ mod tests {
             corner: netsmith_core::TrackCorner::Rounded,
             fence: pitch,
         });
-        board.into_board()
+        Routed::seed(board)
     }
 
     #[test]
@@ -542,7 +549,7 @@ mod tests {
 
     /// The board of `fenced`, with a ground plane and a ground pour on each of `layers`, stitched
     /// every 4 mm.
-    fn poured_on(layers: &[LayerId]) -> Board {
+    fn poured_on(layers: &[LayerId]) -> Routed {
         let mut board = fenced(None, false);
         board.tracks.clear();
         board.planes.push(netsmith_pcb::Plane {

@@ -6,7 +6,8 @@
 
 use std::time::Instant;
 
-use netsmith_pcb::{Board, LayerId};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::LayerId;
 use netsmith_router::route::CoarsePlan;
 use netsmith_router::{RouteOptions, route_with};
 
@@ -17,12 +18,12 @@ use crate::mixed::{Mix, mixed_board_on};
 const DENSE: (f64, f64) = (30.0, 45.0);
 
 /// The mixed board of `seed` on six layers, placed in `area`.
-pub fn dense_board(seed: u64, area: (f64, f64)) -> Option<Board> {
+pub fn dense_board(seed: u64, area: (f64, f64)) -> Option<Routed> {
     mixed_board_on(seed, area, Mix::DEFAULT, 0.0, common::six_layer_signal_process()).ok()
 }
 
 /// The length of a board's tracks on the outer layers and on the inner ones, in mm.
-fn lengths(board: &Board) -> (f64, f64) {
+fn lengths(board: &Routed) -> (f64, f64) {
     let of = |inner: bool| {
         board
             .tracks

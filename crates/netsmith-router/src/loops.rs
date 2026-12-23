@@ -23,6 +23,7 @@
 
 use std::collections::HashMap;
 
+use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{Board, LayerId, Pt, Rect, Track};
 
 /// Ends nearer than this are one place.
@@ -89,7 +90,7 @@ fn leaving(t: &Track, at: Pt) -> Option<(f64, f64)> {
 /// Take a piece off each loop of each net's copper drawn from track `first` on (the module's
 /// header), but of the tracks in `keep` (a pad's track to its own via, which a pour may take
 /// off whole later, `crate::pour_pads`). Returns how many pieces were taken off.
-pub(crate) fn drop_second_ways(board: &mut Board, first: usize, keep: &[&Track]) -> usize {
+pub(crate) fn drop_second_ways(board: &mut Routed, first: usize, keep: &[&Track]) -> usize {
     let mut nets: Vec<String> = board.tracks[first..]
         .iter()
         .map(|t| t.net.clone())
@@ -601,7 +602,7 @@ mod tests {
     use super::*;
     use crate::testlib::{fixtures, led_design};
 
-    fn routed_led() -> Board {
+    fn routed_led() -> Routed {
         let mut board = crate::board_from_design(
             &led_design(),
             &netsmith_kicad::Mapping::standard(),
@@ -609,7 +610,7 @@ mod tests {
         )
         .unwrap();
         assert!(crate::route(&mut board).is_empty());
-        board.into_board()
+        Routed::seed(board)
     }
 
     #[test]
@@ -622,7 +623,7 @@ mod tests {
         board.tracks.push(before[longest].clone());
         assert_eq!(drop_second_ways(&mut board, 0, &[]), 1);
         assert_eq!(board.tracks.len(), before.len());
-        assert!(netsmith_pcb::Ratsnest::of(&board).is_empty());
+        assert!(board.ratsnest().is_empty());
     }
 
     #[test]

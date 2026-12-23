@@ -4,10 +4,11 @@
 //! Measured by the table `netsmith board nets` prints (`netsmith_fab::NetTable`), whose numbers
 //! are the router's own: its skew is the skew the router says it left.
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::NetPair;
 use netsmith_fab::{NetTable, PairRow};
 use netsmith_geom::Artwork;
-use netsmith_pcb::{Board, BoardKeepout, kicad_pcb};
+use netsmith_pcb::BoardKeepout;
 use netsmith_router::meander::SKEW_TARGET;
 use netsmith_router::{RouteOptions, Routing, route_with};
 
@@ -19,7 +20,7 @@ use crate::impedance_targets::pair_board;
 const COUPLED_SHARE: f64 = 0.55;
 
 /// `A` and `B` of [`pair_board`], stated a pair with no spacing (a `DiffPair`).
-fn stated(apart: f64, out: f64) -> Board {
+fn stated(apart: f64, out: f64) -> Routed {
     let mut board = pair_board(apart, out);
     board.pairs = vec![NetPair {
         path: "pair".into(),
@@ -31,10 +32,10 @@ fn stated(apart: f64, out: f64) -> Board {
 }
 
 /// Route `board` and measure its pair as `board nets` does.
-fn route_and_measure(board: &mut Board) -> (Routing, PairRow) {
+fn route_and_measure(board: &mut Routed) -> (Routing, PairRow) {
     let routing = route_with(board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-    let art = Artwork::parse(&kicad_pcb(board)).unwrap();
+    let art = Artwork::parse(&board.kicad_pcb()).unwrap();
     let table = NetTable::of(&art, &board.diff_pairs_with_skew(), &[]);
     assert_eq!(table.pairs.len(), 1, "{table:?}");
     let pair = table.pairs[0].clone();
@@ -44,10 +45,10 @@ fn route_and_measure(board: &mut Board) -> (Routing, PairRow) {
 
 /// The findings of netsmith's design rules check of the board that are a stub: a track end or a
 /// via joined to nothing more of its net.
-fn stubs(board: &Board) -> Vec<String> {
+fn stubs(board: &Routed) -> Vec<String> {
     let report = netsmith_geom::drc_check(
-        &kicad_pcb(board),
-        Some(&netsmith_pcb::kicad_pro(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &Default::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -65,7 +66,7 @@ fn stubs(board: &Board) -> Vec<String> {
 }
 
 /// The table's skew is the one the router says it left, and its vias are the board's.
-fn agrees(board: &Board, routing: &Routing, pair: &PairRow) {
+fn agrees(board: &Routed, routing: &Routing, pair: &PairRow) {
     let matched = routing
         .pairs
         .iter()
@@ -107,7 +108,7 @@ fn the_same_nets_stated_no_pair_run_apart() {
     let mut board = pair_board(3.0, 2.0);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-    let art = Artwork::parse(&kicad_pcb(&board)).unwrap();
+    let art = Artwork::parse(&board.kicad_pcb()).unwrap();
     let pairs = [("A".to_string(), "B".to_string(), SKEW_TARGET)];
     let table = NetTable::of(&art, &pairs, &[]);
     println!("{}", table.text());

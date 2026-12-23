@@ -4,15 +4,15 @@
 //! A pair's own `.skew` is the limit it is matched to, and the nets of a group matched in length
 //! are lengthened towards its longest (issue #1234).
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{LengthGroup, NetPair};
-use netsmith_pcb::Board;
 use netsmith_router::meander::SKEW_TARGET;
 use netsmith_router::{RouteOptions, route_with};
 
 use crate::impedance_targets::pair_board;
 
 /// The length of a net's tracks and its vias.
-fn length_and_vias(board: &Board, net: &str) -> (f64, usize) {
+fn length_and_vias(board: &Routed, net: &str) -> (f64, usize) {
     let length = board
         .tracks
         .iter()
@@ -24,7 +24,7 @@ fn length_and_vias(board: &Board, net: &str) -> (f64, usize) {
 
 /// `A` from R1 to R2 and `B` from R3 to R4, the second two 3 mm below the first and 2 mm
 /// further out to each side, so `B` is about 4 mm longer.
-fn skewed() -> Board {
+fn skewed() -> Routed {
     pair_board(3.0, 2.0)
 }
 
@@ -63,7 +63,7 @@ fn the_same_nets_stated_no_pair_keep_their_skew() {
 }
 
 /// `A` and `B` of [`skewed`] stated a pair whose skew may be `skew` mm.
-fn pair_with_skew(skew: f64) -> Board {
+fn pair_with_skew(skew: f64) -> Routed {
     let mut board = skewed();
     board.pairs = vec![NetPair {
         path: "pair".into(),
@@ -122,7 +122,7 @@ fn the_shorter_nets_of_a_length_group_are_lengthened_to_the_longest() {
     let ((a, _), (b, _)) = (length_and_vias(&board, "A"), length_and_vias(&board, "B"));
     assert!((a - b).abs() <= 0.2, "A {a} mm, B {b} mm");
     // `board nets` measures the group as the router does.
-    let art = netsmith_geom::Artwork::parse(&netsmith_pcb::kicad_pcb(&board)).unwrap();
+    let art = netsmith_geom::Artwork::parse(&board.kicad_pcb()).unwrap();
     let table = netsmith_fab::NetTable::of(&art, &[], &board.length_groups);
     println!("{}", table.text());
     let row = &table.groups[0];

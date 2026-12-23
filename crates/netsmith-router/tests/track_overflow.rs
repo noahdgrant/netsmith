@@ -1,15 +1,17 @@
 //! The placer's track overflow (issue #820) measured where it matters, at the router: how many
 //! lines the router's first pass leaves on boards placed with the term and without it.
 
+use crate::seeded::Seeded;
 use crate::common::tight_board_weighing_overflow;
 use crate::guard;
 use crate::mixed::{AREA, Mix, mixed_board_weighing_overflow};
 
+use netsmith_pcb::stage::Routed;
 use netsmith_router::{RouteOptions, route_with};
 
 /// The lines one pass of the router leaves: no other orders, no rip-up, no negotiation, a fixed
 /// amount of work, so that the count is the same on every machine.
-fn left_by_one_pass(board: &mut netsmith_pcb::Board) -> usize {
+fn left_by_one_pass(board: &mut Routed) -> usize {
     let routing = route_with(
         board,
         RouteOptions {
@@ -47,7 +49,7 @@ fn measured() {
             for (k, w) in [0.0, weight].into_iter().enumerate() {
                 let board = match name {
                     "tight" => {
-                        std::panic::catch_unwind(|| tight_board_weighing_overflow(seed, (27.0, 25.0), w))
+                        std::panic::catch_unwind(|| tight_board_weighing_overflow(seed, (27.0, 25.0), w).seeded())
                             .ok()
                     }
                     _ => mixed_board_weighing_overflow(seed, AREA, Mix::DEFAULT, w).ok(),
@@ -56,7 +58,7 @@ fn measured() {
                     line += &format!(" weight {w}: does not place;");
                     continue;
                 };
-                let q = netsmith_pcb::Quality::of(&board);
+                let q = board.quality();
                 let left = left_by_one_pass(&mut board);
                 totals[k] += left;
                 line += &format!(

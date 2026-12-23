@@ -4,21 +4,22 @@
 //! printed by `measured`, not asserted: no test passes or fails by the speed of the machine), and
 //! where KiCad is installed its check must agree with ours on a sample of them.
 
+use netsmith_pcb::stage::Routed;
 use netsmith_testkit::TempDir;
 use std::time::Instant;
 
 use netsmith_fab::{KicadDrcComparison, compare_kicad_drc, parse_kicad_drc};
 use netsmith_geom::{DrcRule, drc_check, DrcExtras, DrcReport};
 use netsmith_fab::{KicadCli, KicadCliExe};
-use netsmith_pcb::{Board, Ratsnest, kicad_pcb, kicad_pro};
 use netsmith_router::{RouteOptions, route, route_with};
 
+use crate::seeded::Seeded;
 use crate::common;
 
 use common::{hard_boards, synthetic_board};
 
 /// The check as `fab` runs it on the files it writes for `board`.
-fn ours(board: &Board) -> DrcReport {
+fn ours(board: &Routed) -> DrcReport {
     let extras = DrcExtras {
         margin: 0.0,
         mask_web: Some(board.rules.mask_bridge),
@@ -57,17 +58,17 @@ fn ours(board: &Board) -> DrcReport {
         mask_web_summary: false,
         open: Vec::new(),
     };
-    drc_check(&kicad_pcb(board), Some(&kicad_pro(board)), &extras)
+    drc_check(&board.kicad_pcb(), Some(&board.designed().kicad_pro()), &extras)
         .unwrap_or_else(|e| panic!("{}: {e}", board.name))
 }
 
 /// KiCad's check of the same files compared with ours, or `None` if KiCad is not here.
-fn against_kicad(name: &str, board: &Board, mine: &DrcReport) -> Option<KicadDrcComparison> {
+fn against_kicad(name: &str, board: &Routed, mine: &DrcReport) -> Option<KicadDrcComparison> {
     let cli = KicadCliExe::locate_runnable()?;
     let dir = TempDir::new(&format!("pcb-drc-{name}"));
     let path = dir.join(format!("{name}.kicad_pcb"));
-    std::fs::write(&path, kicad_pcb(board)).ok()?;
-    std::fs::write(path.with_extension("kicad_pro"), kicad_pro(board)).ok()?;
+    std::fs::write(&path, board.kicad_pcb()).ok()?;
+    std::fs::write(path.with_extension("kicad_pro"), board.designed().kicad_pro()).ok()?;
     let json = cli
         .drc_json(&path)
         .unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -77,7 +78,7 @@ fn against_kicad(name: &str, board: &Board, mine: &DrcReport) -> Option<KicadDrc
 #[test]
 fn a_hundred_boards_from_a_hundred_seeds_route_to_no_error_and_the_count_of_missing_connections_is_the_ratsnests()
  {
-    let boards = hard_boards(100);
+    let boards = crate::seeded::all(hard_boards(100));
     let mut routed = 0;
     for (n, mut board) in boards.into_iter().enumerate() {
         let left = route(&mut board);
@@ -85,7 +86,7 @@ fn a_hundred_boards_from_a_hundred_seeds_route_to_no_error_and_the_count_of_miss
         let mine = ours(&board);
         assert_eq!(
             mine.count(DrcRule::UnconnectedItems),
-            Ratsnest::of(&board).len(),
+            board.ratsnest().len(),
             "board {n}: {mine}"
         );
         if left.is_empty() {
@@ -99,11 +100,11 @@ fn a_hundred_boards_from_a_hundred_seeds_route_to_no_error_and_the_count_of_miss
 
 #[test]
 fn unrouted_boards_have_exactly_the_ratsnests_missing_connections_and_nothing_else_wrong() {
-    for mut board in hard_boards(10) {
+    for mut board in crate::seeded::all(hard_boards(10)) {
         let mine = ours(&board);
         assert_eq!(
             mine.count(DrcRule::UnconnectedItems),
-            Ratsnest::of(&board).len()
+            board.ratsnest().len()
         );
         assert!(
             mine.errors().all(|f| f.rule == DrcRule::UnconnectedItems),
@@ -115,8 +116,8 @@ fn unrouted_boards_have_exactly_the_ratsnests_missing_connections_and_nothing_el
 
 #[test]
 fn kicad_agrees_on_a_sample_of_routed_random_boards() {
-    let boards = hard_boards(100);
-    let sample: Vec<(usize, Board)> = boards
+    let boards = crate::seeded::all(hard_boards(100));
+    let sample: Vec<(usize, Routed)> = boards
         .into_iter()
         .enumerate()
         .filter(|(n, _)| n % 7 == 0)
@@ -157,7 +158,7 @@ fn kicad_agrees_on_a_sample_of_routed_random_boards() {
 fn boards_from_the_synthetic_generator_route_clean_and_agree_with_kicad() {
     let mut failures = Vec::new();
     for seed in 1..=4u64 {
-        let mut board = synthetic_board(seed, 10, 3, 8, 10, 4);
+        let mut board = synthetic_board(seed, 10, 3, 8, 10, 4).seeded();
         let routing = route_with(&mut board, RouteOptions::default());
         assert!(
             routing.left.is_empty(),
@@ -177,12 +178,12 @@ fn boards_from_the_synthetic_generator_route_clean_and_agree_with_kicad() {
 }
 
 /// The routed board of seventy parts (`synthetic_board(7, ...)`), and the files `fab` writes for it.
-fn seventy_parts() -> (Board, String, String) {
-    let mut board = synthetic_board(7, 52, 17, 20, 72, 36);
+fn seventy_parts() -> (Routed, String, String) {
+    let mut board = synthetic_board(7, 52, 17, 20, 72, 36).seeded();
     assert_eq!(board.parts.len(), 70);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty());
-    let (text, pro) = (kicad_pcb(&board), kicad_pro(&board));
+    let (text, pro) = (board.kicad_pcb(), board.designed().kicad_pro());
     (board, text, pro)
 }
 
@@ -214,7 +215,7 @@ fn measured() {
 #[test]
 fn routed_boards_get_teardrops_that_change_no_track_and_pass_the_check() {
     let mut drops = 0;
-    for (n, board) in hard_boards(6).into_iter().enumerate() {
+    for (n, board) in hard_boards(6).into_iter().map(Seeded::seeded).enumerate() {
         // With no arcs, which keep clear of the teardrops (`routed_boards_bend_by_arcs_...`).
         let (mut with, mut without) = (board.clone(), board);
         let square = RouteOptions {
@@ -242,7 +243,7 @@ fn routed_boards_get_teardrops_that_change_no_track_and_pass_the_check() {
                 "board {n}: {d:?}"
             );
         }
-        let text = kicad_pcb(&with);
+        let text = with.kicad_pcb();
         assert_eq!(
             text.matches("$teardrop_padvia$").count(),
             with.teardrops.len()
@@ -252,7 +253,7 @@ fn routed_boards_get_teardrops_that_change_no_track_and_pass_the_check() {
         netsmith_router::teardrop::add(&mut again);
         assert_eq!(again.teardrops, with.teardrops, "board {n}");
         let mine = ours(&with);
-        if Ratsnest::of(&with).is_empty() {
+        if with.ratsnest().is_empty() {
             let errors: Vec<_> = mine.errors().map(ToString::to_string).collect();
             assert_eq!(errors, Vec::<String>::new(), "board {n}");
         }
@@ -271,7 +272,7 @@ fn routed_boards_get_teardrops_that_change_no_track_and_pass_the_check() {
 #[test]
 fn routed_boards_bend_by_arcs_that_the_check_passes_and_the_same_lines_route() {
     let mut arcs = 0;
-    for (n, board) in hard_boards(6).into_iter().enumerate() {
+    for (n, board) in hard_boards(6).into_iter().map(Seeded::seeded).enumerate() {
         let (mut round, mut square) = (board.clone(), board);
         let left = route(&mut round);
         let left_square = route_with(
@@ -291,9 +292,9 @@ fn routed_boards_bend_by_arcs_that_the_check_passes_and_the_same_lines_route() {
         assert_eq!(round.tracks.len(), square.tracks.len() + drawn, "board {n}");
         assert!(square.tracks.iter().all(|t| t.mid.is_none()));
         arcs += drawn;
-        let length = |b: &Board| b.tracks.iter().map(|t| t.length()).sum::<f64>();
+        let length = |b: &Routed| b.tracks.iter().map(|t| t.length()).sum::<f64>();
         assert!(length(&round) <= length(&square) + 1e-9, "board {n}");
-        let file = kicad_pcb(&round);
+        let file = round.kicad_pcb();
         assert_eq!(file.matches("(arc").count(), drawn, "board {n}");
         let mine = ours(&round);
         assert_eq!(mine.count(DrcRule::TrackAngle), 0, "board {n}: {mine}");

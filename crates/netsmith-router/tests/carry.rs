@@ -4,15 +4,17 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_pcb::{Board, Pt, Ratsnest};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::Pt;
 use netsmith_router::carry::{carry_copper, moved_parts, reroute};
 use netsmith_router::{RouteOptions, route};
 
+use crate::seeded::Seeded;
 use crate::common;
 
 /// A board written in modules (eight parts to a module) placed and routed, and the same board
 /// with one module placed again by a seed that moves a part, and the nets of its parts.
-fn routed_and_regenerated() -> (Board, Board, Vec<String>) {
+fn routed_and_regenerated() -> (Routed, Routed, Vec<String>) {
     let placed = common::synthetic_board_structured(
         7,
         24,
@@ -21,7 +23,7 @@ fn routed_and_regenerated() -> (Board, Board, Vec<String>) {
         6,
         10,
         &netsmith_pcb::PlaceOptions::default(),
-    );
+    ).seeded();
     let mut routed = placed.clone();
     let left = route(&mut routed).len();
     println!("the board routed with {left} connections left");
@@ -40,7 +42,7 @@ fn routed_and_regenerated() -> (Board, Board, Vec<String>) {
     (routed, again, nets)
 }
 
-fn copper_of(board: &Board, net: &str) -> (Vec<String>, Vec<String>) {
+fn copper_of(board: &Routed, net: &str) -> (Vec<String>, Vec<String>) {
     let mut tracks: Vec<String> = board
         .tracks
         .iter()
@@ -74,13 +76,13 @@ fn the_copper_of_untouched_nets_is_carried_and_only_the_rest_is_left_to_route() 
     assert_eq!(after.fixed.tracks, carried.tracks);
     assert_eq!(after.fixed.vias, carried.vias);
     // What is left to route is the connections of the ripped nets alone.
-    let left = Ratsnest::of(&after);
+    let left = after.ratsnest();
     assert!(
         left.lines.iter().all(|l| carried.ripped.contains(&l.net)),
         "a carried net has a connection left: {:?}",
         left.lines.iter().map(|l| &l.net).collect::<Vec<_>>()
     );
-    let whole = Ratsnest::of(&again).lines.len();
+    let whole = again.ratsnest().lines.len();
     println!(
         "carried {} nets ({} tracks, {} vias); {} of {} connections left to route",
         carried.kept.len(),
@@ -108,7 +110,7 @@ fn the_copper_of_untouched_nets_is_carried_and_only_the_rest_is_left_to_route() 
 
 #[test]
 fn copper_that_a_moved_part_now_covers_is_ripped_up() {
-    let placed = common::example_board("linear_regulator", &common::fixtures());
+    let placed = common::example_board("linear_regulator", &common::fixtures()).seeded();
     let mut routed = placed.clone();
     assert_eq!(route(&mut routed).len(), 0);
     // Move one part so that the middle of a track of a net it is not on is under its first pad.
@@ -149,11 +151,11 @@ fn copper_that_a_moved_part_now_covers_is_ripped_up() {
 
 #[test]
 fn nothing_moved_carries_everything_and_leaves_nothing_to_route() {
-    let placed = common::example_board("linear_regulator", &common::fixtures());
+    let placed = common::example_board("linear_regulator", &common::fixtures()).seeded();
     let mut routed = placed.clone();
     assert_eq!(route(&mut routed).len(), 0);
     let mut after = placed.clone();
     let carried = carry_copper(&routed, &mut after, &BTreeSet::new());
     assert!(carried.ripped.is_empty(), "{:?}", carried.ripped);
-    assert_eq!(Ratsnest::of(&after).len(), 0);
+    assert_eq!(after.ratsnest().len(), 0);
 }

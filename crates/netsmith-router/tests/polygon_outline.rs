@@ -3,10 +3,12 @@
 //! router routes inside it, its copper the process's copper to edge space from its edge
 //! (issue #495).
 
+use crate::seeded::Seeded;
 use crate::common;
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{Design, Features, Net, Outline, OutlineVertex, Part, PinRef};
-use netsmith_pcb::{Board, BoardError, FootprintLibrary, PlaceOptions, PlacementProblem, Pt, Rect};
+use netsmith_pcb::{BoardError, FootprintLibrary, PlaceOptions, PlacementProblem, Pt, Rect};
 use netsmith_testkit::TempDir;
 
 use common::process;
@@ -39,7 +41,7 @@ fn ell() -> Vec<OutlineVertex> {
     ]
 }
 
-fn board(count: usize, polygon: Vec<OutlineVertex>, size: (f64, f64)) -> Result<Board, BoardError> {
+fn board(count: usize, polygon: Vec<OutlineVertex>, size: (f64, f64)) -> Result<Routed, BoardError> {
     let folder = TempDir::new("polygon-outline");
     std::fs::write(folder.join("SMALL.kicad_mod"), SMALL).unwrap();
     let parts: Vec<Part> = (1..=count)
@@ -96,11 +98,11 @@ fn board(count: usize, polygon: Vec<OutlineVertex>, size: (f64, f64)) -> Result<
     let library = FootprintLibrary::at(netsmith_testkit::sample_footprints())
         .with_library("t", folder.path());
     netsmith_placer::board_from_design_placed(&design, &mapping, &library, &PlaceOptions::default())
-        .map(netsmith_pcb::stage::Placed::into_board)
+        .map(Seeded::seeded)
 }
 
 /// The notch of the L on the sheet.
-fn notch(b: &Board) -> Rect {
+fn notch(b: &Routed) -> Rect {
     let o = b.outline.min;
     Rect::new(Pt::new(o.x + 16.0, o.y), Pt::new(o.x + 30.0, o.y + 12.0))
 }
@@ -162,7 +164,7 @@ fn a_part_moved_into_the_notch_is_outside_the_outline_by_how_far() {
 #[test]
 fn the_l_is_six_lines_on_edge_cuts_and_a_path_on_the_sheet() {
     let b = board(2, ell(), (30.0, 20.0)).unwrap_or_else(|e| panic!("{e}"));
-    let pcb = netsmith_pcb::kicad_pcb(&b);
+    let pcb = b.kicad_pcb();
     let edge_lines: Vec<&str> = pcb
         .lines()
         .filter(|l| l.contains("Edge.Cuts") && !l.contains("user"))
@@ -194,7 +196,7 @@ fn unequal_corners_are_one_arc_on_edge_cuts() {
     ];
     let b = board(2, polygon, (30.0, 20.0)).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(b.check_placement(), vec![]);
-    let pcb = netsmith_pcb::kicad_pcb(&b);
+    let pcb = b.kicad_pcb();
     assert_eq!(pcb.matches("(gr_arc").count(), 1);
     assert_eq!(pcb.matches("(gr_line").count(), 4);
     // The cut corner is outside, the square ones are not.
@@ -223,7 +225,7 @@ fn an_outline_that_crosses_itself_is_refused_with_where() {
 
 /// Moves the two parts of a two-part board to `left` and `right` (from the outline's corner),
 /// unturned, so their one line runs from R1's pad 2 to R2's pad 1 across the board.
-fn place_two(b: &mut Board, left: (f64, f64), right: (f64, f64)) {
+fn place_two(b: &mut Routed, left: (f64, f64), right: (f64, f64)) {
     let o = b.outline.min;
     for (part, at) in b.parts.iter_mut().zip([left, right]) {
         part.at = Pt::new(o.x + at.0, o.y + at.1);
@@ -236,7 +238,7 @@ fn place_two(b: &mut Board, left: (f64, f64), right: (f64, f64)) {
 
 /// The least depth inside the board edge of any track's copper, its half width taken off,
 /// over points every 0.01 mm along it (an arc through its middle point as two chords).
-fn least_track_depth(b: &Board) -> f64 {
+fn least_track_depth(b: &Routed) -> f64 {
     let edge = b.edge();
     let mut least = f64::MAX;
     for t in &b.tracks {

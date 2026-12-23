@@ -15,6 +15,7 @@
 
 use netsmith_geom::{DrcExtras, DrcRules, teardrops};
 
+use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{Board, LayerId, Pt, Teardrop};
 
 /// The process's spaces from a track that the check holds a teardrop to, which no project file
@@ -30,16 +31,22 @@ pub(crate) fn extras(board: &Board) -> DrcExtras {
     }
 }
 
-/// The teardrops the board's copper has room for, in place of any it had.
+/// [`add_routed`] on the board itself, for the callers in other crates that hold a `&mut Board`
+/// until they take the stage (step c3 of `docs/research/staged-board-design.md`).
 pub fn add(board: &mut Board) {
+    crate::on_routed(board, add_routed);
+}
+
+/// The teardrops the board's copper has room for, in place of any it had.
+pub fn add_routed(board: &mut Routed) {
     board.teardrops.clear();
     if board.tracks.is_empty() {
         return;
     }
-    let Ok(art) = netsmith_pcb::copper_artwork(board) else {
+    let Ok(art) = board.artwork() else {
         return;
     };
-    let rules = DrcRules::from_project(&netsmith_pcb::kicad_pro(board)).unwrap_or_default();
+    let rules = DrcRules::from_project(&board.designed().kicad_pro()).unwrap_or_default();
     board.teardrops = teardrops(&art, &rules, &extras(board))
         .into_iter()
         // A net a routes file locks gets no copper (`netsmith_pcb::Routes`).
