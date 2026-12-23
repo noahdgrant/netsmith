@@ -1284,7 +1284,7 @@ mod tests {
                 "R1",
                 "--as-laid-out",
                 "--place-budget",
-                "5tries"
+                "40k"
             ]),
             ErrorKind::ArgumentConflict
         );

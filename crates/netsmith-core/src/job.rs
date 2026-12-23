@@ -89,15 +89,17 @@
 //!
 //! **A limit that keeps what was made** (issue #764). A cancel drops what the call made; a
 //! [`Limit`] ends it early and keeps it, as the router's Stop keeps its copper. The one who
-//! starts the call installs it for the thread ([`limited`]); the call asks [`spent`] before it
-//! begins another try and begins none once it is true, and a loop inside a try asks
-//! [`time_up`] now and then and ends with what it has; nothing unwinds. A limit is a
-//! time, a number of tries, or both, whichever comes first: a try is what the call says it is
-//! (the placer: one run of the annealer in a fixed outline) and is counted by [`spend_try`]. A
-//! limit of tries gives the same result on every machine; a limit of time does not, and a call
-//! that ends within it gives the same bytes as with none. The placer is its only user: `fab`
+//! starts the call installs it for the thread ([`limited`]); the call asks [`spend`] for each
+//! unit of its work and ends with what it has when one is refused, and asks [`spent`] before
+//! it begins another try and begins none once it is true; nothing unwinds. A limit is a count
+//! of units, never a time (ADR 0152): a unit is what the call says it is (the placer: a move
+//! of the annealer, or a pose a legalising pass tries a part at), so where a call stops, and
+//! what it gives, are the same on every machine. Its wall clock is only a hang guard
+//! ([`DEFAULT_HANG_GUARD`]): past it [`spend`] refuses and [`hung`] is true, which the caller
+//! reports as a fault, never as a result. The placer is its only user that stops on it: `fab`
 //! and `dev board3d` run each board's placing under `--place-budget` (`place_budget` in
-//! `netsmith.toml`).
+//! `netsmith.toml`). The solver's searches spend a unit for each trial too, though no caller
+//! limits them.
 //!
 //! **What a step has found.** A [`Work`] may carry a `detail`, a sentence a person reads, for a
 //! step whose count alone does not say whether it is going well: the placer says, after each
@@ -347,54 +349,61 @@ fn tell(work: impl FnOnce() -> Work) {
     });
 }
 
-/// How much a call may do before it ends with what it has: a time, a number of tries, or both,
-/// whichever comes first. `Limit::default()` is no limit.
+/// The wall clock a stage that stops on a count of its work is guarded by, unless told
+/// otherwise: an hour. It only guards against a hang: a stage that reaches it gives no result
+/// and says it hung, as a fault to report. The router (`netsmith_router::DEFAULT_HANG_GUARD`)
+/// and the placer ([`Limit::hang_guard`]) share it. An hour is five times the eleven minutes a
+/// debug build takes to spend the router's whole default budget, so a slow or busy machine
+/// does not meet it and only a hang does (ADR 0151, ADR 0152).
+pub const DEFAULT_HANG_GUARD: Duration = Duration::from_secs(60 * 60);
+
+/// How many units are spent between two reads of the clock of a hang guard: a read is some
+/// tens of nanoseconds, a unit of the placer some microseconds.
+const GUARD_EVERY: u64 = 1024;
+
+/// How much a call may do before it ends with what it has: a count of units of its work, the
+/// same on every machine, and a wall clock that only guards against a hang.
+/// `Limit::default()` is no limit and no guard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Limit {
-    pub time: Option<Duration>,
-    pub tries: Option<u64>,
+    /// The units of work the call may spend ([`spend`]); `None` is no limit.
+    pub work: Option<u64>,
+    /// Past this the call stops and [`hung`] is true: a fault, never a result. `None` is no
+    /// guard.
+    pub hang_guard: Option<Duration>,
 }
 
 impl Limit {
     /// Whether it limits anything.
     pub fn is_none(&self) -> bool {
-        self.time.is_none() && self.tries.is_none()
+        self.work.is_none() && self.hang_guard.is_none()
     }
 }
 
 impl std::fmt::Display for Limit {
-    /// `120 s`, `5 tries`, `120 s or 5 tries`, or `no limit`.
+    /// `40000000 units`, `1 unit`, or `no limit`: the budget of work, not the guard.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let time = self.time.map(|t| {
-            let secs = t.as_secs_f64();
-            if secs.fract() == 0.0 {
-                format!("{secs:.0} s")
-            } else {
-                format!("{secs:.1} s")
-            }
-        });
-        let tries = self
-            .tries
-            .map(|n| format!("{n} {}", if n == 1 { "try" } else { "tries" }));
-        match (time, tries) {
-            (Some(t), Some(n)) => write!(f, "{t} or {n}"),
-            (Some(t), None) => f.write_str(&t),
-            (None, Some(n)) => f.write_str(&n),
-            (None, None) => f.write_str("no limit"),
+        match self.work {
+            Some(1) => f.write_str("1 unit"),
+            Some(n) => write!(f, "{n} units"),
+            None => f.write_str("no limit"),
         }
     }
 }
 
 /// A [`Limit`] being spent.
 struct Running {
-    deadline: Option<Instant>,
-    tries: Option<u64>,
+    work: Option<u64>,
     used: Cell<u64>,
+    /// Whether a unit was asked for and refused: the call stopped short.
+    refused: Cell<bool>,
+    guard: Option<Instant>,
+    hung: Cell<bool>,
 }
 
-/// Runs `work` with `limit` as the thread's: [`spent`] in it is true once the limit is used up.
-/// It replaces the limit of an enclosing call while it runs and puts it back after, also if
-/// `work` unwinds. The time is counted from here.
+/// Runs `work` with `limit` as the thread's: [`spend`] in it counts against the limit. It
+/// replaces the limit of an enclosing call while it runs and puts it back after, also if
+/// `work` unwinds. The hang guard is counted from here.
 pub fn limited<R>(limit: Limit, work: impl FnOnce() -> R) -> R {
     struct Put(Option<Running>);
     impl Drop for Put {
@@ -404,48 +413,67 @@ pub fn limited<R>(limit: Limit, work: impl FnOnce() -> R) -> R {
         }
     }
     let running = (!limit.is_none()).then(|| Running {
-        deadline: limit.time.map(|t| Instant::now() + t),
-        tries: limit.tries,
+        work: limit.work,
         used: Cell::new(0),
+        refused: Cell::new(false),
+        guard: limit.hang_guard.map(|t| Instant::now() + t),
+        hung: Cell::new(false),
     });
     let previous = LIMIT.with(|l| std::mem::replace(&mut *l.borrow_mut(), running));
     let _put = Put(previous);
     work()
 }
 
-/// Whether the thread's limit is used up: its time has passed, or every try it allows has
-/// begun. False with no limit. A call asks it before it begins another try, and begins none
-/// when it is true; a try that has begun is ended early only by [`time_up`].
-pub fn spent() -> bool {
+/// Spends one unit of the thread's limit: true when it may be done, false (and nothing
+/// counted) when none is left or the hang guard has passed; the caller then ends with what it
+/// has. Always true with no limit. A run that needs exactly its budget is not stopped: only a
+/// unit past it is refused.
+pub fn spend() -> bool {
     LIMIT.with(|l| {
-        l.borrow().as_ref().is_some_and(|r| {
-            r.deadline.is_some_and(|d| Instant::now() >= d)
-                || r.tries.is_some_and(|n| r.used.get() >= n)
-        })
+        let l = l.borrow();
+        let Some(r) = l.as_ref() else {
+            return true;
+        };
+        if r.hung.get() || r.work.is_some_and(|n| r.used.get() >= n) {
+            r.refused.set(true);
+            return false;
+        }
+        let used = r.used.get() + 1;
+        r.used.set(used);
+        if used % GUARD_EVERY == 0 && r.guard.is_some_and(|g| Instant::now() >= g) {
+            r.hung.set(true);
+            r.refused.set(true);
+            return false;
+        }
+        true
     })
 }
 
-/// Whether the time of the thread's limit has passed. False with no limit or no time. A loop
-/// inside a try that can end with what it has asks this and ends.
-pub fn time_up() -> bool {
+/// Whether the thread's limit has nothing left: every unit is spent, or the hang guard has
+/// passed. False with no limit. A call asks it before it begins another try, and begins none
+/// when it is true.
+pub fn spent() -> bool {
     LIMIT.with(|l| {
         l.borrow()
             .as_ref()
-            .is_some_and(|r| r.deadline.is_some_and(|d| Instant::now() >= d))
+            .is_some_and(|r| r.hung.get() || r.work.is_some_and(|n| r.used.get() >= n))
     })
 }
 
-/// Counts one try begun under the thread's limit. Nothing with no limit.
-pub fn spend_try() {
-    LIMIT.with(|l| {
-        if let Some(r) = l.borrow().as_ref() {
-            r.used.set(r.used.get() + 1);
-        }
-    });
+/// Whether a unit was refused under the thread's limit: the call stopped short of what it
+/// would have done (also when it hung). False with no limit.
+pub fn ran_out() -> bool {
+    LIMIT.with(|l| l.borrow().as_ref().is_some_and(|r| r.refused.get()))
 }
 
-/// How many tries have begun under the thread's limit, 0 with none.
-pub fn tries_spent() -> u64 {
+/// Whether the hang guard of the thread's limit has passed: the call hung, and what it has is
+/// no result. False with no limit or no guard.
+pub fn hung() -> bool {
+    LIMIT.with(|l| l.borrow().as_ref().is_some_and(|r| r.hung.get()))
+}
+
+/// How many units have been spent under the thread's limit, 0 with none.
+pub fn work_spent() -> u64 {
     LIMIT.with(|l| l.borrow().as_ref().map_or(0, |r| r.used.get()))
 }
 
@@ -607,48 +635,57 @@ mod tests {
     }
 
     #[test]
-    fn a_limit_of_tries_is_spent_when_every_try_has_begun_and_only_inside_it() {
-        assert!(!spent());
+    fn a_limit_of_work_refuses_the_unit_past_it_and_only_inside_it() {
+        assert!(spend() && !spent());
         let limit = Limit {
-            time: None,
-            tries: Some(2),
+            work: Some(2),
+            hang_guard: None,
         };
         limited(limit, || {
             assert!(!spent());
-            spend_try();
+            assert!(spend());
             assert!(!spent());
-            spend_try();
-            assert!(spent());
-            assert!(!time_up(), "a limit of tries has no time");
-            assert_eq!(tries_spent(), 2);
+            assert!(spend());
+            // Exactly the budget: nothing was refused, but nothing is left.
+            assert!(spent() && !ran_out());
+            assert!(!spend(), "the unit past the budget is refused");
+            assert!(ran_out() && !hung());
+            assert_eq!(work_spent(), 2);
             // An inner limit replaces it while it runs.
             limited(Limit::default(), || {
                 assert!(!spent());
-                spend_try();
+                assert!(spend());
             });
             assert!(spent());
+            assert_eq!(work_spent(), 2);
         });
-        assert!(!spent());
-        spend_try();
-        assert_eq!(tries_spent(), 0);
+        assert!(!spent() && !ran_out());
+        assert!(spend());
+        assert_eq!(work_spent(), 0);
     }
 
     #[test]
-    fn a_limit_of_no_time_is_spent_at_once() {
+    fn a_hang_guard_that_has_passed_stops_the_call_and_says_it_hung() {
         let limit = Limit {
-            time: Some(Duration::ZERO),
-            tries: None,
+            work: None,
+            hang_guard: Some(Duration::ZERO),
         };
-        assert!(limited(limit, spent));
-        assert!(limited(limit, time_up));
-        assert_eq!(limit.to_string(), "0 s");
+        limited(limit, || {
+            // The clock is read every `GUARD_EVERY` units, so the call stops at a counted unit.
+            for _ in 1..GUARD_EVERY {
+                assert!(spend());
+            }
+            assert!(!spend());
+            assert!(hung() && spent() && ran_out());
+            assert_eq!(work_spent(), GUARD_EVERY);
+        });
         assert_eq!(
             Limit {
-                time: Some(Duration::from_secs(120)),
-                tries: Some(1)
+                work: Some(40_000_000),
+                hang_guard: Some(DEFAULT_HANG_GUARD)
             }
             .to_string(),
-            "120 s or 1 try"
+            "40000000 units"
         );
         assert_eq!(Limit::default().to_string(), "no limit");
     }

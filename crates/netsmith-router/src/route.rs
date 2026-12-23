@@ -835,9 +835,10 @@ const WAY_NEAR: [f64; 3] = [0.0, 0.1, 0.25];
 pub const DEFAULT_WORK_BUDGET: u64 = 2_000_000_000;
 
 /// The hang guard a board is routed with unless told otherwise ([`RouteOptions::hang_guard`]):
-/// an hour, far past the 11 minutes a debug build takes to spend [`DEFAULT_WORK_BUDGET`], so
+/// the one every stage that stops on a count shares ([`netsmith_core::job::DEFAULT_HANG_GUARD`],
+/// an hour), far past the 11 minutes a debug build takes to spend [`DEFAULT_WORK_BUDGET`], so
 /// that only a router that hangs meets it.
-pub const DEFAULT_HANG_GUARD: Duration = Duration::from_secs(60 * 60);
+pub const DEFAULT_HANG_GUARD: Duration = netsmith_core::job::DEFAULT_HANG_GUARD;
 
 /// The rounds of rip-up and re-route of whole nets that a try that leaves lines gets after the
 /// negotiation ([`RouteOptions::rip_rounds`], [`Router::rip_rounds`], issue #1088).

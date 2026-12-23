@@ -31,7 +31,7 @@
 //! - **Backjumping** (conflict-directed). A refusal's conflict is the choices the failing
 //!   constraint read that are made; a variable that runs out of values hands its conflicts up,
 //!   and the search jumps to the latest of them, past choices that had no part in it.
-//! - **Every trial** is counted (`Work::trials`, and `job::spend_try`) after a
+//! - **Every trial** is counted (`Work::trials`, and `job::spend`) after a
 //!   `job::checkpoint`; once `job::spent()`, or once a group has done [`SEARCH_BUDGET`]
 //!   work units, the search stops, with a note.
 //! - **DC** is read through [`SearchDc`]: where a source's `on:` may be either, the hull of
@@ -472,7 +472,7 @@ impl<'s, 'p> Search<'s, 'p> {
                 return Err((0..depth).collect());
             }
             netsmith_core::job::checkpoint();
-            netsmith_core::job::spend_try();
+            netsmith_core::job::spend();
             self.cx.work.trials += 1;
             let saved = self.apply(depth, value, sub);
             // A patch is of a curve, a text or an empty cell, which no DC parameter is: the

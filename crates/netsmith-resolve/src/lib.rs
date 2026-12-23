@@ -132,7 +132,7 @@ pub enum WarningLevel {
 /// What the solver counts: never timed (AGENTS.md; design 4.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Work {
-    /// Rows, counts, pins and providers tried (each also `job::spend_try()`).
+    /// Rows, counts, pins and providers tried (each also `job::spend()`).
     pub trials: u64,
     /// Evaluator units: one per interval operation, 16 per point DC solve, ...
     pub work: u64,

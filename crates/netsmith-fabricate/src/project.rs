@@ -190,12 +190,19 @@ pub struct Manifest {
     /// file's seed, or 0, then the ones after it. The seed that places the board is written to the layout file (issue #458).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place_seeds: Option<u32>,
-    /// How long the placer may look for a placement of a board before it gives the closest try
-    /// (`place_budget = "120s"`, or `"5tries"`, or `"120s+5tries"`; none by default, issue
-    /// #764): `fab` and `dev board3d` say what was out when it ran out. `--place-budget` wins over
-    /// it. [`crate::layout::parse_place_budget`] reads it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub place_budget: Option<String>,
+    /// The placer's work budget for a board before it gives the closest try, in its units of
+    /// work (a move of the annealer or a pose a legalising pass tries: a count, the same on
+    /// every machine; ADR 0152): `place_budget = 200_000_000`, at least
+    /// [`crate::layout::LEAST_PLACE_BUDGET`]. The default is
+    /// [`crate::layout::DEFAULT_PLACE_BUDGET`]; `--place-budget` wins over it. `fab` and `dev
+    /// board3d` say what was out when it ran out. A string (`"120s"`, `"5tries"`, the seconds
+    /// and tries of before) is refused with a message that says the unit changed.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "place_budget_count"
+    )]
+    pub place_budget: Option<u64>,
     /// The weight of the placer's objective for routing (`routing_objective = 1`, issue 1544;
     /// from 0 to [`MAX_ROUTING_OBJECTIVE`]; 0, the default, leaves it out, so every board places
     /// as it did before): power nets weigh more by their current, a part on a bus of another
@@ -425,6 +432,24 @@ pub enum PartsEntry {
 /// `[supply.parts]` as TOML gives it: a string is a part of the only board, a table is a board.
 /// A value of any other kind, and a table in a board's table (a path with a dot that is not
 /// quoted), is refused with how to write it.
+/// Reads `place_budget`: a whole number of the placer's units of work. The seconds and tries
+/// of before ADR 0152 were a string, and are refused with a message that says so.
+fn place_budget_count<'de, D>(d: D) -> Result<Option<u64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::Error;
+    match toml::Value::deserialize(d)? {
+        toml::Value::Integer(n) if n >= 0 => Ok(Some(n as u64)),
+        toml::Value::String(text) => Err(D::Error::custom(format!(
+            "place_budget = {text:?} is seconds or tries, and a place budget is a count of the placer's work now (ADR 0152, docs/MIGRATING.md): write a whole number of units such as `place_budget = 200_000_000`, or leave it out for the default"
+        ))),
+        other => Err(D::Error::custom(format!(
+            "place_budget = {other} is not a whole number of the placer's units of work (such as `place_budget = 200_000_000`)"
+        ))),
+    }
+}
+
 fn parts_table<'de, D>(d: D) -> Result<Option<BTreeMap<String, PartsEntry>>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -944,9 +969,9 @@ impl Manifest {
                 "{MANIFEST}: routing_objective = {w} must be from 0 (off) to {MAX_ROUTING_OBJECTIVE}"
             ));
         }
-        if let Some(text) = &self.place_budget {
-            crate::layout::parse_place_budget(text)
-                .map_err(|e| format!("{MANIFEST}: place_budget = {text:?}: {e}"))?;
+        if let Some(work) = self.place_budget {
+            crate::layout::check_place_budget(work)
+                .map_err(|e| format!("{MANIFEST}: place_budget = {work}: {e}"))?;
         }
         if let Some(word) = &self.series
             && word != "none"
@@ -2681,13 +2706,24 @@ mod tests {
     }
 
     #[test]
-    fn place_budget_is_read_and_must_be_a_time_or_tries() {
-        let m = parse("[project]\nname = \"a\"\nplace_budget = \"90s+3tries\"\n").unwrap();
-        assert_eq!(m.place_budget.as_deref(), Some("90s+3tries"));
-        assert_eq!(
-            parse("[project]\nname = \"a\"\nplace_budget = \"soon\"\n").unwrap_err(),
-            "netsmith.toml: place_budget = \"soon\": place budget `soon`: write seconds (`120`, `120s`, `2m`), tries (`5tries`), or both (`120s+5tries`)"
+    fn place_budget_is_a_count_of_work_and_not_seconds_or_tries() {
+        let m = parse("[project]\nname = \"a\"\nplace_budget = 200_000_000\n").unwrap();
+        assert_eq!(m.place_budget, Some(200_000_000));
+        assert_eq!(parse(&m.render()), Ok(m));
+        for old in ["\"90s+3tries\"", "\"120s\"", "\"5tries\""] {
+            let e = parse(&format!("[project]\nname = \"a\"\nplace_budget = {old}\n")).unwrap_err();
+            assert!(
+                e.contains("is seconds or tries, and a place budget is a count of the placer's work now (ADR 0152"),
+                "{old}: {e}"
+            );
+        }
+        let e = parse("[project]\nname = \"a\"\nplace_budget = 120\n").unwrap_err();
+        assert!(
+            e.starts_with("netsmith.toml: place_budget = 120: a place budget of 120 units is less than one run")
+                && e.contains("not seconds"),
+            "{e}"
         );
+        assert!(parse("[project]\nname = \"a\"\nplace_budget = -1\n").is_err());
     }
 
     #[test]

@@ -224,8 +224,8 @@ pub fn place_seeds(project: Option<&crate::project::Project>) -> u32 {
 
 /// How [`place`] may look for a seed that places a board: how many seeds it may try
 /// (`place_seeds`) and the place budget (`--place-budget`, `place_budget` in `netsmith.toml`,
-/// issue #764), which ends the placing early and keeps the closest try. A number alone is
-/// that many seeds and no budget.
+/// issue #764, ADR 0152), which ends the placing early and keeps the closest try. A number
+/// alone is that many seeds and the default budget ([`default_place_budget`]).
 #[derive(Debug, Clone, Copy)]
 pub struct Seeding {
     pub seeds: u32,
@@ -242,7 +242,7 @@ impl From<u32> for Seeding {
     fn from(seeds: u32) -> Seeding {
         Seeding {
             seeds,
-            budget: netsmith_core::job::Limit::default(),
+            budget: default_place_budget(),
             routing_objective: 0.0,
             progress: None,
         }
@@ -257,66 +257,104 @@ pub fn routing_objective(project: Option<&crate::project::Project>, flag: Option
         .unwrap_or(0.0)
 }
 
+/// The placer's work budget for a board when neither `--place-budget` nor `place_budget` in
+/// `netsmith.toml` says (ADR 0152), in its units: a move of the annealer, or a pose a
+/// legalising pass tries a part at. It is far more than any example needs, so no example's
+/// placement stops on it (`docs/research/physical-decisions-log.md`, _Placer work budget_).
+pub const DEFAULT_PLACE_BUDGET: u64 = 30_000_000;
+
+/// The least place budget `--place-budget` and `place_budget` take: less than one run of the
+/// placer on a board of four parts, so no budget a person means, and it catches a number of
+/// seconds written as a place budget was before ADR 0152.
+pub const LEAST_PLACE_BUDGET: u64 = 10_000;
+
+/// A place budget of `work` units (`None`: no limit), with the hang guard every stage has
+/// ([`netsmith_core::job::DEFAULT_HANG_GUARD`]).
+pub fn place_limit(work: Option<u64>) -> netsmith_core::job::Limit {
+    netsmith_core::job::Limit {
+        work,
+        hang_guard: Some(netsmith_core::job::DEFAULT_HANG_GUARD),
+    }
+}
+
+/// The place budget a board is placed with when nothing says: [`DEFAULT_PLACE_BUDGET`] and
+/// the hang guard.
+pub fn default_place_budget() -> netsmith_core::job::Limit {
+    place_limit(Some(DEFAULT_PLACE_BUDGET))
+}
+
 /// The place budget of a board of `project`, from `--place-budget` (`flag`) or else its
-/// `place_budget` (checked when the manifest was read): none when neither says.
+/// `place_budget` (checked when the manifest was read), else [`default_place_budget`].
 pub fn place_budget(
     project: Option<&crate::project::Project>,
     flag: Option<netsmith_core::job::Limit>,
 ) -> netsmith_core::job::Limit {
     flag.or_else(|| {
         project
-            .and_then(|p| p.manifest.place_budget.as_deref())
-            .and_then(|text| parse_place_budget(text).ok())
+            .and_then(|p| p.manifest.place_budget)
+            .map(|work| place_limit(Some(work)))
     })
-    .unwrap_or_default()
+    .unwrap_or_else(default_place_budget)
 }
 
-/// Reads a place budget as `--place-budget` and `place_budget` write it: seconds (`120`,
-/// `120s`, `2m`), a number of tries (`5tries`, `1try`), or both joined by `+`
-/// (`120s+5tries`), whichever is spent first. A try is one run of the annealer in a fixed
-/// outline: a seed's first run and each of its retries. `0` and `0tries` are refused: a budget
-/// of nothing places nothing.
+/// What a place budget that is too small, or in the units of before ADR 0152, is told.
+fn retired_place_budget(text: &str) -> String {
+    format!(
+        "place budget `{text}`: a place budget is a count of the placer's work now, not seconds or tries (ADR 0152, docs/MIGRATING.md): write a whole number of units, at least 10k, such as 50M, or `none`"
+    )
+}
+
+/// Reads a place budget as `--place-budget` writes it: a whole number of the placer's units of
+/// work with an optional `k`, `M` or `G` (a thousand, a million, a billion), or `none` for no
+/// limit, with the hang guard either way. A budget of less than [`LEAST_PLACE_BUDGET`] is
+/// refused, and so are the seconds and tries of before (`120s`, `2m`, `5tries`, `90s+5tries`),
+/// with a message that says the unit changed.
 pub fn parse_place_budget(text: &str) -> Result<netsmith_core::job::Limit, String> {
-    let wrong = || {
-        format!(
-            "place budget `{text}`: write seconds (`120`, `120s`, `2m`), tries (`5tries`), or both (`120s+5tries`)"
-        )
-    };
-    let mut limit = netsmith_core::job::Limit::default();
-    for part in text.split('+').map(str::trim) {
-        let digits = part
-            .find(|c: char| !c.is_ascii_digit() && c != '.')
-            .unwrap_or(part.len());
-        let (number, unit) = part.split_at(digits);
-        let number: f64 = number.parse().map_err(|_| wrong())?;
-        if !number.is_finite() || number <= 0.0 {
-            return Err(format!(
-                "place budget `{text}`: a budget must be more than 0"
-            ));
-        }
-        match unit.trim() {
-            "" | "s" => {
-                if limit.time.is_some() {
-                    return Err(wrong());
-                }
-                limit.time = Some(std::time::Duration::from_secs_f64(number));
-            }
-            "m" | "min" => {
-                if limit.time.is_some() {
-                    return Err(wrong());
-                }
-                limit.time = Some(std::time::Duration::from_secs_f64(number * 60.0));
-            }
-            "try" | "tries" => {
-                if limit.tries.is_some() || number.fract() != 0.0 {
-                    return Err(wrong());
-                }
-                limit.tries = Some(number as u64);
-            }
-            _ => return Err(wrong()),
-        }
+    if text == "none" {
+        return Ok(place_limit(None));
     }
-    Ok(limit)
+    let (digits, scale) = match text.strip_suffix(['k', 'M', 'G']) {
+        Some(digits) => (
+            digits,
+            match text.as_bytes()[text.len() - 1] {
+                b'k' => 1_000,
+                b'M' => 1_000_000,
+                _ => 1_000_000_000,
+            },
+        ),
+        None => (text, 1),
+    };
+    let Some(work) = digits
+        .parse::<u64>()
+        .ok()
+        .and_then(|n| n.checked_mul(scale))
+    else {
+        let old = text.contains('+')
+            || ["s", "m", "min", "try", "tries"].iter().any(|unit| {
+                text.strip_suffix(unit)
+                    .is_some_and(|n| !n.is_empty() && n.trim().parse::<f64>().is_ok())
+            });
+        return Err(if old {
+            retired_place_budget(text)
+        } else {
+            format!(
+                "place budget `{text}`: write a whole number of the placer's units of work (such as 50M or 2G) or `none`"
+            )
+        });
+    };
+    check_place_budget(work).map_err(|_| retired_place_budget(text))?;
+    Ok(place_limit(Some(work)))
+}
+
+/// Whether `work` is a place budget that may be given: at least [`LEAST_PLACE_BUDGET`].
+pub fn check_place_budget(work: u64) -> Result<(), String> {
+    if work < LEAST_PLACE_BUDGET {
+        Err(format!(
+            "a place budget of {work} units is less than one run of the placer on a board of four parts; a place budget is a count of the placer's work, not seconds (ADR 0152): give at least {LEAST_PLACE_BUDGET}"
+        ))
+    } else {
+        Ok(())
+    }
 }
 
 /// The least time between two lines of the placer's progress that carry a count alone (`moves
@@ -452,6 +490,9 @@ pub enum PlaceFailure {
         error: Box<netsmith_pcb::DoesNotFit>,
         seeds: Seeds,
     },
+    /// The placer was still working at its hang guard: a fault of the placer, never a result
+    /// (ADR 0152). The message says so.
+    Hung(String),
 }
 
 impl PlaceFailure {
@@ -459,7 +500,7 @@ impl PlaceFailure {
     pub fn message(&self) -> String {
         match self {
             PlaceFailure::Board(e) => e.to_string(),
-            PlaceFailure::Layout(e) => e.clone(),
+            PlaceFailure::Layout(e) | PlaceFailure::Hung(e) => e.clone(),
             PlaceFailure::Unplaced { error, seeds } => format!("{}\n{error}", seeds.report()),
         }
     }
@@ -493,8 +534,10 @@ pub struct Seeds {
     /// What blocks the closest try, when no seed places the board: one sentence each, the
     /// members by path with the designator beside, and by how much.
     pub blockers: Vec<String>,
-    /// The place budget the seeds were tried under (issue #764).
+    /// The place budget the seeds were tried under (issue #764, ADR 0152).
     pub budget: netsmith_core::job::Limit,
+    /// The units of work the placer spent on the seeds tried: the same on every machine.
+    pub work: u64,
     /// Whether the budget was spent before a seed placed the board: the closest try is then
     /// of the seeds tried in it.
     pub ran_out: bool,
@@ -547,7 +590,7 @@ impl Seeds {
         let tried = self.missed.len();
         let mut out = if self.ran_out {
             format!(
-                "placed nothing in {} (`--place-budget`, or `place_budget` in netsmith.toml): the placer tried {tried} of {} seeds from seed {}, and the closest is seed {}",
+                "placed nothing in a budget of {} (`--place-budget`, or `place_budget` in netsmith.toml): the placer tried {tried} of {} seeds from seed {}, and the closest is seed {}",
                 self.budget, self.limit, self.first, self.used
             )
         } else if tried <= 1 {
@@ -609,7 +652,8 @@ impl<B> Try<B> {
 ///
 /// The seeds are tried under the place budget (`job::limited`): once it is spent no other seed
 /// is begun, the placer ends the run it is in with what it has, and the closest try so far is
-/// given. The job's progress is told which seed begins and the closest so far (`seeds
+/// given. Past the budget's hang guard no board is given: the placer hung
+/// ([`PlaceFailure::Hung`]). The job's progress is told which seed begins and the closest so far (`seeds
 /// tried`).
 fn search<B>(
     first: u64,
@@ -657,6 +701,9 @@ fn search_within<B>(
             },
         );
         let attempt = run(seed)?;
+        if netsmith_core::job::hung() {
+            return Err(hung_failure(budget));
+        }
         if let Try::Board { blockers, .. } = &attempt
             && blockers.is_empty()
         {
@@ -672,6 +719,7 @@ fn search_within<B>(
                 missed,
                 blockers: Vec::new(),
                 budget,
+                work: netsmith_core::job::work_spent(),
                 ran_out: false,
             };
             return Ok((board, seeds));
@@ -691,7 +739,7 @@ fn search_within<B>(
     }
     let (used, closest) = best.expect("at least one seed is tried");
     // A budget spent in the last seed's run cut that run short too.
-    ran_out = ran_out || netsmith_core::job::spent();
+    ran_out = ran_out || netsmith_core::job::ran_out();
     let seeds = Seeds {
         first,
         stated,
@@ -701,12 +749,23 @@ fn search_within<B>(
         missed,
         blockers: closest.blockers(),
         budget,
+        work: netsmith_core::job::work_spent(),
         ran_out,
     };
     match closest {
         Try::Board { board, .. } => Ok((board, seeds)),
         Try::Short(error) => Err(PlaceFailure::Unplaced { error, seeds }),
     }
+}
+
+/// What the placer says when it was still working at the hang guard of `budget`.
+fn hung_failure(budget: netsmith_core::job::Limit) -> PlaceFailure {
+    let minutes = budget
+        .hang_guard
+        .map_or(0, |guard| guard.as_secs().div_ceil(60));
+    PlaceFailure::Hung(format!(
+        "the placer hung: {minutes} min with no end; this is a fault of the placer, not a result: please report it with the board"
+    ))
 }
 
 /// What blocks a placed board that another seed could change, with how badly it misses:
@@ -897,7 +956,7 @@ pub fn where_ended(
                 Err(_) => None,
             }
         }
-        PlaceFailure::Board(_) | PlaceFailure::Layout(_) => None,
+        PlaceFailure::Board(_) | PlaceFailure::Layout(_) | PlaceFailure::Hung(_) => None,
     }
 }
 
@@ -1123,9 +1182,11 @@ mod tests {
             let heard = std::rc::Rc::clone(&heard);
             std::rc::Rc::new(move |w: &job::Work| heard.borrow_mut().push(w.clone()))
         };
+        // Each seed's run spends 3 units of the placer's work: a budget of 6 lets two seeds run
+        // whole and begins no third.
         let budget = job::Limit {
-            time: None,
-            tries: Some(2),
+            work: Some(6),
+            hang_guard: None,
         };
         let mut tried = Vec::new();
         let (_, seeds) = job::reporting(sink, || {
@@ -1140,8 +1201,9 @@ mod tests {
                 },
                 |seed| {
                     tried.push(seed);
-                    // Each seed is one run of the placer in the outline.
-                    job::spend_try();
+                    for _ in 0..3 {
+                        assert!(job::spend());
+                    }
                     Ok(board(1, 0.5 + seed as f64))
                 },
             )
@@ -1150,9 +1212,10 @@ mod tests {
         .unwrap();
         assert_eq!(tried, [0, 1]);
         assert!(seeds.ran_out && !seeds.placed);
+        assert_eq!(seeds.work, 6);
         assert_eq!(
             seeds.report(),
-            "placed nothing in 2 tries (`--place-budget`, or `place_budget` in netsmith.toml): the placer tried 2 of 8 seeds from seed 0, and the closest is seed 0, where this blocks it:\n  the courtyards of `a0` (C0) and `b` (R1) overlap by 0.50 mm2"
+            "placed nothing in a budget of 6 units (`--place-budget`, or `place_budget` in netsmith.toml): the placer tried 2 of 8 seeds from seed 0, and the closest is seed 0, where this blocks it:\n  the courtyards of `a0` (C0) and `b` (R1) overlap by 0.50 mm2"
         );
         let told: Vec<(u64, Option<u64>, Option<String>)> = heard
             .borrow()
@@ -1177,30 +1240,67 @@ mod tests {
     }
 
     #[test]
-    fn a_place_budget_is_seconds_minutes_tries_or_both() {
-        use std::time::Duration;
-        let limit = |time: Option<u64>, tries: Option<u64>| netsmith_core::job::Limit {
-            time: time.map(Duration::from_secs),
-            tries,
-        };
-        assert_eq!(parse_place_budget("120"), Ok(limit(Some(120), None)));
-        assert_eq!(parse_place_budget("120s"), Ok(limit(Some(120), None)));
-        assert_eq!(parse_place_budget("2m"), Ok(limit(Some(120), None)));
-        assert_eq!(parse_place_budget("1try"), Ok(limit(None, Some(1))));
+    fn a_place_budget_is_a_count_of_work_or_none_and_never_seconds() {
+        let limit = |work: Option<u64>| place_limit(work);
+        assert_eq!(parse_place_budget("50000"), Ok(limit(Some(50_000))));
+        assert_eq!(parse_place_budget("40k"), Ok(limit(Some(40_000))));
+        assert_eq!(parse_place_budget("50M"), Ok(limit(Some(50_000_000))));
+        assert_eq!(parse_place_budget("2G"), Ok(limit(Some(2_000_000_000))));
+        assert_eq!(parse_place_budget("none"), Ok(limit(None)));
         assert_eq!(
-            parse_place_budget("90s+5tries"),
-            Ok(limit(Some(90), Some(5)))
+            limit(None).hang_guard,
+            Some(netsmith_core::job::DEFAULT_HANG_GUARD)
         );
-        assert_eq!(
-            parse_place_budget("0").unwrap_err(),
-            "place budget `0`: a budget must be more than 0"
-        );
-        for bad in ["", "soon", "5x", "1s+2s", "2.5tries", "-3"] {
-            assert!(parse_place_budget(bad).is_err(), "{bad}");
+        // The seconds and tries of before, and a number too small to be a budget of work
+        // (a number of seconds, as it was), say that the unit changed.
+        for old in ["120", "120s", "2m", "1try", "5tries", "90s+5tries", "0"] {
+            let e = parse_place_budget(old).unwrap_err();
+            assert!(
+                e.contains("not seconds or tries (ADR 0152") && e.contains("at least 10k"),
+                "{old}: {e}"
+            );
         }
-        assert_eq!(
-            place_budget(None, None),
-            netsmith_core::job::Limit::default()
+        for bad in ["", "soon", "5x", "-3", "2.5M"] {
+            let e = parse_place_budget(bad).unwrap_err();
+            assert!(e.contains("units of work"), "{bad}: {e}");
+        }
+        assert_eq!(place_budget(None, None), default_place_budget());
+        assert_eq!(default_place_budget().work, Some(DEFAULT_PLACE_BUDGET));
+    }
+
+    #[test]
+    fn a_search_still_working_at_the_hang_guard_gives_no_board_and_says_the_placer_hung() {
+        use netsmith_core::job;
+        let budget = job::Limit {
+            work: None,
+            hang_guard: Some(std::time::Duration::ZERO),
+        };
+        let mut tried = Vec::new();
+        let failure = search(
+            0,
+            false,
+            Seeding {
+                seeds: 8,
+                budget,
+                routing_objective: 0.0,
+                progress: None,
+            },
+            |seed| {
+                tried.push(seed);
+                // The placer stops at the first unit the guard refuses.
+                while job::spend() {}
+                Ok(board(1, 0.5))
+            },
+        )
+        .expect_err("a hung search gives no board");
+        assert_eq!(tried, [0]);
+        let PlaceFailure::Hung(message) = failure else {
+            panic!("not a hang");
+        };
+        assert!(
+            message
+                .starts_with("the placer hung: 0 min with no end; this is a fault of the placer"),
+            "{message}"
         );
     }
 

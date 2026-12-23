@@ -98,12 +98,14 @@
 //! (`netsmith_core::job::report`) the moves of a run (`moves tried`) and the parts of a
 //! legalising pass (`parts legalised`), before a run in a fixed size what the courtyards need
 //! on each face against what a face holds (`report_area`), and after each run what was still
-//! out, the worst by name (`placer runs`, with a detail). Under a `job::limited` limit a run in
-//! a fixed size is a try (`job::spend_try`): once the limit is spent no retry and no run with
-//! the faces shared is begun, and once its time is up the run in hand ends where it is (the
-//! annealer looks every 256 moves, a legalising pass at each part) and is judged as any run
-//! that ends short. A run that ends within the limit is the same as with none. The caller (the
-//! seed search of `netsmith-fabricate`) begins no other seed and gives the closest try.
+//! out, the worst by name (`placer runs`, with a detail). Under a `job::limited` limit each
+//! move of the annealer and each pose a legalising pass tries a part at is a unit of work
+//! (`job::spend`, ADR 0152): the move or pose a unit is refused for is not made, the run in
+//! hand ends there and is judged as any run that ends short, and no retry and no run with the
+//! faces shared is begun. Nothing reads a clock, so a budget stops the placer at the same
+//! move on every machine, and a run that spends no more than its budget is the same as with
+//! none. The caller (the seed search of `netsmith-fabricate`) begins no other seed and gives
+//! the closest try; past the limit's hang guard it gives no board and says the placer hung.
 //!
 //! **What a layout file does.** [`netsmith_pcb::place_options`] gives the placer the face of every
 //! part the file has an entry for, its seed, and `PlaceOptions::fixed` for the parts whose
@@ -1288,7 +1290,6 @@ fn retry(
             seed,
             ..*problem
         };
-        netsmith_core::job::spend_try();
         let outcome = anneal::anneal(parts, &attempt, 1.0);
         tries += 1;
         report_run(tries, options.fit, &outcome);
@@ -1473,9 +1474,6 @@ fn refine(
         net_currents: &options.net_currents,
         routing: options.routing_objective,
     };
-    if options.fit.is_some() {
-        netsmith_core::job::spend_try();
-    }
     let mut outcome = anneal::anneal(parts, &problem, 1.0);
     let mut tries = 1;
     report_run(tries, options.fit, &outcome);
@@ -2370,15 +2368,48 @@ mod tests {
         Result<Board, netsmith_pcb::BoardError>,
         Vec<netsmith_core::job::Work>,
     ) {
+        let (result, heard, _) = placed_counted(parts, options, limit, |_| ());
+        (result, heard)
+    }
+
+    /// What [`placed_limited`] places, with `listen` called on each report (a slow listener
+    /// sleeps), and the work spent and whether a unit was refused.
+    fn placed_counted(
+        parts: Vec<Part>,
+        options: &PlaceOptions,
+        limit: netsmith_core::job::Limit,
+        listen: fn(&netsmith_core::job::Work),
+    ) -> (
+        Result<Board, netsmith_pcb::BoardError>,
+        Vec<netsmith_core::job::Work>,
+        (u64, bool),
+    ) {
         use netsmith_core::job;
         let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let sink = {
             let heard = std::rc::Rc::clone(&heard);
-            std::rc::Rc::new(move |w: &job::Work| heard.borrow_mut().push(w.clone()))
+            std::rc::Rc::new(move |w: &job::Work| {
+                listen(w);
+                heard.borrow_mut().push(w.clone())
+            })
         };
-        let result = job::reporting(sink, || job::limited(limit, || placed_with(parts, options)));
+        let (result, work) = job::reporting(sink, || {
+            job::limited(limit, || {
+                let result = placed_with(parts, options);
+                (result, (job::work_spent(), job::ran_out()))
+            })
+        });
         let heard = heard.borrow().clone();
-        (result, heard)
+        (result, heard, work)
+    }
+
+    /// The places of the parts of a board, to compare two placings.
+    fn poses(board: &Board) -> Vec<(String, Pt, f64, Side)> {
+        board
+            .parts
+            .iter()
+            .map(|p| (p.refdes.clone(), p.at, p.rotation, p.side))
+            .collect()
     }
 
     /// The details the placer told, in order.
@@ -2446,14 +2477,14 @@ mod tests {
     fn a_limit_spent_before_the_run_ends_it_at_once_with_what_is_out_and_tries_no_more() {
         // 40 resistors on 15 x 10 mm do not fit, though their courtyards are less than both
         // faces hold: the placer would run the outline again with the parts shared between
-        // the faces. A limit of no time ends the first run before its first move.
+        // the faces. A limit of no work ends the first run before its first move.
         let options = PlaceOptions {
             fit: Some((15.0, 10.0)),
             ..PlaceOptions::default()
         };
         let limit = netsmith_core::job::Limit {
-            time: Some(std::time::Duration::ZERO),
-            tries: None,
+            work: Some(0),
+            hang_guard: None,
         };
         let (result, heard) = placed_limited(resistors(40, "0603"), &options, limit);
         let Err(netsmith_pcb::BoardError::DoesNotFit(error)) = result else {
@@ -2531,42 +2562,72 @@ mod tests {
     }
 
     #[test]
-    fn a_limit_of_one_try_lets_the_first_run_finish_and_begins_no_other() {
+    fn a_budget_of_work_gives_the_same_board_and_count_twice_and_under_a_slow_listener() {
+        // ADR 0152: the placer reads no clock, so a listener that is slow, as a busy machine
+        // is, changes neither where the parts go nor the work counted.
+        let options = PlaceOptions {
+            fit: Some((30.0, 20.0)),
+            ..PlaceOptions::default()
+        };
+        let budget = netsmith_core::job::Limit {
+            work: Some(u64::MAX),
+            hang_guard: None,
+        };
+        let (a, _, work_a) = placed_counted(resistors(12, "0603"), &options, budget, |_| ());
+        let (b, _, work_b) = placed_counted(resistors(12, "0603"), &options, budget, |_| ());
+        let (slow, _, work_slow) = placed_counted(resistors(12, "0603"), &options, budget, |_| {
+            std::thread::sleep(std::time::Duration::from_millis(1))
+        });
+        let (a, b, slow) = (a.unwrap(), b.unwrap(), slow.unwrap());
+        assert!(work_a.0 > 0 && !work_a.1, "{work_a:?}");
+        assert_eq!(work_a, work_b);
+        assert_eq!(work_a, work_slow);
+        assert_eq!(poses(&a), poses(&b));
+        assert_eq!(poses(&a), poses(&slow));
+        // With no limit at all the board is the same.
+        let free = placed_with(resistors(12, "0603"), &options).unwrap();
+        assert_eq!(poses(&a), poses(&free));
+    }
+
+    #[test]
+    fn a_budget_stops_the_placer_at_the_unit_past_it_and_exactly_its_need_stops_nothing() {
+        // 40 resistors on 15 x 10 mm do not fit: the placer runs the outline, retries, and
+        // runs it again with the faces shared, so its need is several runs.
         let options = PlaceOptions {
             fit: Some((15.0, 10.0)),
             ..PlaceOptions::default()
         };
-        let one = netsmith_core::job::Limit {
-            time: None,
-            tries: Some(1),
+        let limit = |work| netsmith_core::job::Limit {
+            work: Some(work),
+            hang_guard: None,
         };
-        let (result, heard) = placed_limited(resistors(40, "0603"), &options, one);
-        let Err(netsmith_pcb::BoardError::DoesNotFit(error)) = result else {
-            panic!("40 parts fit 15 x 10 mm");
+        let runs = |heard: &[netsmith_core::job::Work]| {
+            details(heard)
+                .into_iter()
+                .filter(|d| d.starts_with("run "))
+                .count()
         };
-        assert_eq!(error.ended.as_ref().map(|e| e.tries), Some(1), "{error}");
-        // The run was whole: its moves were all tried.
-        let last = heard
-            .iter()
-            .rfind(|w| w.unit == "moves tried")
-            .expect("the run counts its moves");
-        assert_eq!(Some(last.done), last.total);
-        let runs = details(&heard)
-            .into_iter()
-            .filter(|d| d.starts_with("run "))
-            .count();
-        assert_eq!(runs, 1);
-        // With no limit the same board is run again, with the parts shared between the faces.
-        let (_, heard) = placed_limited(
-            resistors(40, "0603"),
-            &options,
-            netsmith_core::job::Limit::default(),
+        let place = |work| placed_counted(resistors(40, "0603"), &options, limit(work), |_| ());
+        let (whole, heard, (need, short)) = place(u64::MAX);
+        assert!(
+            !short && runs(&heard) > 1,
+            "{need} units, {} runs",
+            runs(&heard)
         );
-        let runs = details(&heard)
-            .into_iter()
-            .filter(|d| d.starts_with("run "))
-            .count();
-        assert!(runs > 1, "{runs} runs");
+        // Exactly the need: the same placing, nothing refused.
+        let (exact, heard_exact, counted) = place(need);
+        assert_eq!(counted, (need, false));
+        assert_eq!(runs(&heard_exact), runs(&heard));
+        // Everything the placing gives, the refusal's parts and numbers included.
+        let ended = |r: &Result<Board, netsmith_pcb::BoardError>| format!("{r:?}");
+        assert_eq!(ended(&exact), ended(&whole));
+        // Half of it: stopped at that unit, the same way twice, with fewer runs.
+        let (half, heard_half, counted) = place(need / 2);
+        assert_eq!(counted, (need / 2, true));
+        assert!(runs(&heard_half) < runs(&heard), "{}", runs(&heard_half));
+        let (again, _, counted_again) = place(need / 2);
+        assert_eq!(counted_again, counted);
+        assert_eq!(ended(&half), ended(&again));
     }
 
     /// Twelve resistors in 30 x 20 mm, each with a routing margin of `margin` mm (issue #1313).

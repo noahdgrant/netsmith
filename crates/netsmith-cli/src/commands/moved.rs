@@ -77,6 +77,31 @@ const RETIRED: &[(&str, &str, &str)] = &[(
     "--route-budget UNITS, a count of the router's work and not seconds; without it the default budget applies",
 )];
 
+/// A flag, whether a value is in its old unit, the old spelling and the new one.
+type RetiredValue = (&'static str, fn(&str) -> bool, &'static str, &'static str);
+
+/// The flags whose value changed its unit, on any command: the flag, whether a value is in the
+/// old unit, the old spelling and what is written now. A value in the old unit is dropped with
+/// its flag, and so the flag's default applies (ADR 0152; `docs/MIGRATING.md`).
+const RETIRED_VALUES: &[RetiredValue] = &[(
+    "--place-budget",
+    seconds_or_tries,
+    "--place-budget SECS|TRIES",
+    "--place-budget UNITS, a count of the placer's work and not seconds or tries; without it the default budget applies",
+)];
+
+/// Whether a place budget is written as before ADR 0152: seconds (`120s`, `2m`), tries
+/// (`5tries`), or both joined by `+`. A bare number is a count today, and the parser refuses one
+/// too small to be a budget of work.
+fn seconds_or_tries(value: &str) -> bool {
+    value.contains('+')
+        || ["s", "m", "min", "try", "tries"].iter().any(|unit| {
+            value
+                .strip_suffix(unit)
+                .is_some_and(|n| !n.is_empty() && n.parse::<f64>().is_ok())
+        })
+}
+
 /// `args` (without the program's name) in today's spelling, when a command or a flag of it
 /// moved; `None` when nothing did, and clap reads the line as it is.
 pub fn moved(args: &[String]) -> Option<Moved> {
@@ -166,13 +191,25 @@ fn rewrite(args: &[String], changes: &mut Vec<(String, String)>) -> Vec<String> 
         words.push(tail.remove(0));
     }
     let mut out = Vec::new();
-    let mut tail = tail.into_iter();
+    let mut tail = tail.into_iter().peekable();
     while let Some(arg) = tail.next() {
         let (flag, value) = match arg.split_once('=') {
             Some((flag, value)) if flag.starts_with("--") => (flag.to_string(), Some(value)),
             _ => (arg.clone(), None),
         };
         if let Some((_, old, new)) = RETIRED.iter().find(|(f, _, _)| *f == flag) {
+            changes.push((old.to_string(), new.to_string()));
+            if value.is_none() {
+                tail.next();
+            }
+            continue;
+        }
+        if let Some((_, _, old, new)) = RETIRED_VALUES.iter().find(|(f, is_old, _, _)| {
+            *f == flag
+                && value
+                    .or(tail.peek().map(String::as_str))
+                    .is_some_and(is_old)
+        }) {
             changes.push((old.to_string(), new.to_string()));
             if value.is_none() {
                 tail.next();
@@ -348,6 +385,45 @@ mod tests {
         assert!(
             message.contains("`--route-timeout SECS` is now `--route-budget UNITS")
                 && message.contains("not seconds")
+                && message.contains("write: netsmith board fab\n"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_place_budget_of_seconds_or_tries_is_dropped_and_named_with_its_new_unit() {
+        for (old, new) in [
+            (
+                "board fab a.nsm --place-budget 120s --out o",
+                "board fab a.nsm --out o",
+            ),
+            (
+                "dev board3d a.nsm --place-budget=5tries",
+                "dev board3d a.nsm",
+            ),
+            ("board fab --place-budget 90s+2tries", "board fab"),
+            ("fab --place-budget 2m", "board fab"),
+        ] {
+            assert_eq!(now(old), new, "{old}");
+        }
+        // A count is today's spelling.
+        for args in [
+            "board fab --place-budget 50M",
+            "board fab --place-budget none",
+        ] {
+            assert_eq!(line(args), None, "{args}");
+        }
+        let message = super::moved(&[
+            "board".into(),
+            "fab".into(),
+            "--place-budget".into(),
+            "120s".into(),
+        ])
+        .unwrap()
+        .message();
+        assert!(
+            message.contains("`--place-budget SECS|TRIES` is now `--place-budget UNITS")
+                && message.contains("not seconds or tries")
                 && message.contains("write: netsmith board fab\n"),
             "{message}"
         );
