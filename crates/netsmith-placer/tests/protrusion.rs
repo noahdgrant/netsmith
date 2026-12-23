@@ -14,7 +14,8 @@ use netsmith_core::{
     Design, Features, Keepout, Outline, Part, PartHeight, PinProtrusion, PlaceBound, PlaceField,
     Placement,
 };
-use netsmith_pcb::{Board, BoardError, FootprintLibrary, PlaceOptions, PlacementProblem};
+use netsmith_pcb::stage::Placed;
+use netsmith_pcb::{BoardError, FootprintLibrary, PlaceOptions, PlacementProblem};
 use netsmith_testkit::TempDir;
 
 use common::process;
@@ -173,7 +174,7 @@ fn design(case: &Case) -> Design {
     }
 }
 
-fn board(case: &Case) -> Result<Board, BoardError> {
+fn board(case: &Case) -> Result<Placed, BoardError> {
     let folder = TempDir::new("protrusions");
     std::fs::write(folder.join("Row10.kicad_mod"), socket()).unwrap();
     std::fs::write(folder.join("Flat.kicad_mod"), flat()).unwrap();
@@ -190,11 +191,10 @@ fn board(case: &Case) -> Result<Board, BoardError> {
         &library,
         &PlaceOptions::default(),
     )
-    .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 /// The lines the placement check finds, as the person reads them.
-fn findings(board: &Board) -> Vec<String> {
+fn findings(board: &Placed) -> Vec<String> {
     board
         .check_placement()
         .iter()
@@ -420,7 +420,7 @@ fn the_conflict_explanation_proves_a_cover_pinned_over_protruding_pins_that_the_
 
 /// The board of `case` made small (34 x 30 mm) and with only the faces stated, so that the
 /// placer has to find the places: the cell's courtyard leaves no room beside the row.
-fn small(case: &Case) -> Result<Board, BoardError> {
+fn small(case: &Case) -> Result<Placed, BoardError> {
     let mut d = design(case);
     d.features.outline = Some(Outline {
         width: (34.0, 34.0),
@@ -443,7 +443,6 @@ fn small(case: &Case) -> Result<Board, BoardError> {
     let library = FootprintLibrary::at(netsmith_testkit::sample_footprints())
         .with_library("t", folder.path());
     netsmith_placer::board_from_design_placed(&d, &mapping, &library, &PlaceOptions::default())
-        .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 #[test]

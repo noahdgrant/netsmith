@@ -13,7 +13,8 @@ use netsmith_core::{
     Design, Features, Keepout, Net, Outline, Part, PartHeight, PinRef, PlaceBound, PlaceField,
     Placement,
 };
-use netsmith_pcb::{Board, BoardError, FootprintLibrary, PlaceOptions};
+use netsmith_pcb::stage::Placed;
+use netsmith_pcb::{BoardError, FootprintLibrary, PlaceOptions};
 use netsmith_testkit::TempDir;
 
 use common::process;
@@ -146,7 +147,7 @@ pub fn board(
     keepouts: Vec<Keepout>,
     seed: u64,
     options: &PlaceOptions,
-) -> Result<Board, BoardError> {
+) -> Result<Placed, BoardError> {
     let folder = TempDir::new("tight-limits");
     let mut mapping = String::new();
     let mut done = std::collections::BTreeSet::new();
@@ -237,7 +238,6 @@ pub fn board(
         ..options.clone()
     };
     netsmith_placer::board_from_design_placed(&design, &mapping, &library, &options)
-        .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 /// A keepout over a box of the board that limits the height on `layers`, or forbids parts.
@@ -265,7 +265,7 @@ pub fn zone(
 }
 
 /// How a run ended, in a line: the refusal's first line, or the placement check's problems.
-pub fn outcome(result: &Result<Board, BoardError>) -> String {
+pub fn outcome(result: &Result<Placed, BoardError>) -> String {
     match result {
         Ok(b) => {
             let problems = b.check_placement();
@@ -288,7 +288,7 @@ pub fn outcome(result: &Result<Board, BoardError>) -> String {
 }
 
 /// Whether the run came out with no refusal and no placement problem.
-pub fn is_ok(result: &Result<Board, BoardError>) -> bool {
+pub fn is_ok(result: &Result<Placed, BoardError>) -> bool {
     matches!(result, Ok(b) if b.check_placement().is_empty())
 }
 
@@ -304,7 +304,7 @@ fn seeds() -> std::ops::Range<u64> {
 /// A 30 x 50 mm board with a height limit of 3 mm over the whole bottom face, a part of
 /// 14 x 30 mm that is stated on the top face, one part of 4 mm that states no face, and
 /// `count` small ones: more than the top face holds, so the parts are shared between the faces.
-fn lid_board(seed: u64, count: usize) -> Result<Board, BoardError> {
+fn lid_board(seed: u64, count: usize) -> Result<Placed, BoardError> {
     let mut parts = vec![
         {
             let mut p = Spec::new("J1", 14.0, 30.0);
@@ -356,7 +356,7 @@ fn a_tall_part_that_states_no_face_stays_off_a_face_whose_height_limit_forbids_i
 
 /// A 35 x 60 mm board with one part of 15 x 37 mm of courtyard that must be on the bottom
 /// face turned `turn` degrees, and `count` small parts on both faces, about half the area.
-fn crowd(seed: u64, count: usize, turn: f64) -> Result<Board, BoardError> {
+fn crowd(seed: u64, count: usize, turn: f64) -> Result<Placed, BoardError> {
     let mut parts = vec![{
         let mut p = Spec::new("U1", 15.0, 37.0);
         p.side = Some("bottom");
@@ -407,7 +407,7 @@ fn a_large_part_with_a_stated_face_and_turn_is_brought_inside_among_a_crowd_of_s
 // B5: packing at the limit.
 
 /// A 35 x 60 mm board with `count` small parts and nothing else, on both faces.
-fn packed(seed: u64, count: usize) -> Result<Board, BoardError> {
+fn packed(seed: u64, count: usize) -> Result<Placed, BoardError> {
     let mut rng = Lcg(seed ^ 0x1234);
     let parts: Vec<Spec> = (1..=count)
         .map(|i| {
@@ -428,7 +428,7 @@ fn packed(seed: u64, count: usize) -> Result<Board, BoardError> {
 /// The packed board placed, on `seed`, has no placement problem. Seeds 0 and 2 ended with one
 /// part 0.05 mm inside its margin, and with two overlapping by 1.9 mm2, before the retries and
 /// the last fine pass; each is a test of its own, so that a test run deals them out side by side.
-fn packs(seed: u64, result: &Result<Board, BoardError>) {
+fn packs(seed: u64, result: &Result<Placed, BoardError>) {
     let b = result
         .as_ref()
         .unwrap_or_else(|e| panic!("seed {seed}: {e}"));
@@ -437,8 +437,8 @@ fn packs(seed: u64, result: &Result<Board, BoardError>) {
 
 /// `packed(2, 160)`, placed once for the tests that check it (when they run in one process, as
 /// `cargo test` runs them; nextest runs each test in a process of its own).
-fn packed_seed_2() -> &'static Result<Board, BoardError> {
-    static BOARD: std::sync::OnceLock<Result<Board, BoardError>> = std::sync::OnceLock::new();
+fn packed_seed_2() -> &'static Result<Placed, BoardError> {
+    static BOARD: std::sync::OnceLock<Result<Placed, BoardError>> = std::sync::OnceLock::new();
     BOARD.get_or_init(|| packed(2, 160))
 }
 
@@ -460,7 +460,7 @@ fn the_same_input_gives_the_same_board_after_a_retry() {
         let a = packed_seed_2().as_ref().unwrap();
         (a, again.join().unwrap().unwrap())
     });
-    let at = |b: &Board| -> Vec<_> {
+    let at = |b: &Placed| -> Vec<_> {
         b.parts
             .iter()
             .map(|p| (p.at.x.to_bits(), p.at.y.to_bits(), p.rotation.to_bits()))
@@ -474,7 +474,7 @@ fn the_same_input_gives_the_same_board_after_a_retry() {
 
 /// A 35 x 60 mm board, a keepout for parts, two holes pinned inside it by position, and a
 /// few small parts.
-fn pegs(seed: u64) -> Result<Board, BoardError> {
+fn pegs(seed: u64) -> Result<Placed, BoardError> {
     let mut parts = Vec::new();
     for (name, x, y) in [("H1", 6.0, 8.0), ("H2", 29.0, 8.0)] {
         let mut h = Spec::new(name, 6.0, 6.0);
@@ -535,7 +535,7 @@ fn a_hole_pinned_inside_a_keepout_for_parts_is_refused_before_placing_for_every_
 
 /// A 30 x 30 mm board with a keepout over all of it that forbids parts on `layers`, and three
 /// small parts that state `face`.
-fn under_a_face_keepout(seed: u64, layers: &[&str], face: &'static str) -> Result<Board, BoardError> {
+fn under_a_face_keepout(seed: u64, layers: &[&str], face: &'static str) -> Result<Placed, BoardError> {
     let parts: Vec<Spec> = (1..=3)
         .map(|i| {
             let mut p = Spec::new(&format!("R{i}"), 4.0, 2.5);
@@ -579,7 +579,7 @@ fn measured() {
     let which = std::env::var("NETSMITH_BOARD").unwrap_or_else(|_| "all".into());
     let mut tally = std::collections::BTreeMap::<&str, (usize, usize)>::new();
     for seed in seeds() {
-        let mut run = |name: &'static str, result: Result<Board, BoardError>| {
+        let mut run = |name: &'static str, result: Result<Placed, BoardError>| {
             if which != "all" && which != name {
                 return;
             }

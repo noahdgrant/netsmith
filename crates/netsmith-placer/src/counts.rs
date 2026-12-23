@@ -2,7 +2,8 @@
 //! measures on a placed board, counted: the tests assert these, and the measured test prints
 //! them beside the router's objective.
 
-use netsmith_pcb::{Board, Rect, Side};
+use netsmith_pcb::stage::Placed;
+use netsmith_pcb::{Rect, Side};
 
 use crate::anneal::routing::{chain_nets, find_buses};
 use crate::anneal::{fine_pitch, terminals};
@@ -40,7 +41,7 @@ fn has_hole(part: &netsmith_pcb::Placed) -> bool {
 }
 
 /// The objective for routing's counts of `board` as it is placed.
-pub fn routing_counts(board: &Board) -> RoutingCounts {
+pub fn routing_counts(board: &Placed) -> RoutingCounts {
     let parts = &board.parts;
     let n = parts.len();
     let index = |refdes: &str| parts.iter().position(|p| p.refdes == refdes);
