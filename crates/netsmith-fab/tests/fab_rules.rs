@@ -794,3 +794,88 @@ fn a_track_with_room_says_the_width_it_needs_fits() {
     assert!(c.held_by.is_empty(), "{:?}", c.held_by);
     assert!(f.message.contains("where it lies the 0.4000 mm fits"), "{}", f.message);
 }
+
+/// `branch_board`'s branch with a second way from the trunk to its via on F.Cu: a loop of
+/// 0.2 mm tracks round (22, 13), 7.66 mm against the straight track's 6 mm.
+fn looped_branch_board() -> Pcb {
+    let mut b = branch_board(0.2, false);
+    b.track("P", "F.Cu", (20.0, 10.0), (22.0, 12.0), 0.2);
+    b.track("P", "F.Cu", (22.0, 12.0), (22.0, 14.0), 0.2);
+    b.track("P", "F.Cu", (22.0, 14.0), (20.0, 16.0), 0.2);
+    b
+}
+
+#[test]
+fn a_pull_up_whose_branch_closes_a_loop_is_held_to_its_own_current_and_not_its_nets() {
+    // Issue #1767: a pull-up (J1's pin, whose 1 mA the model knows) on net P, which needs
+    // 0.4 mm and three vias: its 0.2 mm branch reaches the via by two ways from the trunk, a
+    // loop. Each track of the loop carries its share of the pull-up's current, and passes; it
+    // used to be held to the net's whole current, as copper that closes a loop.
+    let extras = |current: f64| DrcExtras {
+        pin_currents: vec![pin_current("J1", current)],
+        ..branch_extras(None)
+    };
+    let mut b = looped_branch_board();
+    let r = check(&mut b, &extras(0.001));
+    assert_eq!(
+        (r.count(DrcRule::TrackCurrent), r.count(DrcRule::ViaCurrent)),
+        (0, 0),
+        "{:#?}",
+        r.findings
+    );
+    // At 2 A the straight track carries 2 A * 7.66 / 13.66 = 1.12 A, the loop the rest, and
+    // the findings say each one's share.
+    let r = check(&mut b, &extras(2.0));
+    let straight = r
+        .findings
+        .iter()
+        .filter(|f| f.rule == DrcRule::TrackCurrent)
+        .find(|f| f.message.contains("length 6.0000"))
+        .unwrap_or_else(|| panic!("{:#?}", r.findings));
+    let loop_len = 2.0 * 8f64.sqrt() + 2.0;
+    let share = 2.0 * loop_len / (loop_len + 6.0);
+    let current = straight.carrying.as_ref().unwrap().current.unwrap();
+    assert!((current - share).abs() < 1e-6, "{current} {share}");
+    assert!(
+        straight
+            .message
+            .contains("its share by the copper's resistance of what the branches past it draw (the most the pins `j1.p1` carry"),
+        "{}",
+        straight.message
+    );
+}
+
+#[test]
+fn a_branch_in_a_loop_through_a_fill_is_said_not_measured() {
+    // A pour of P on B.Cu under the via and J1 closes the loop of the branch through its fill,
+    // whose resistance is not modelled: the loop's tracks are held to all that J1 draws, and
+    // the findings say the share is not measured, never a number of their own.
+    let mut b = looped_branch_board();
+    b.zone("P", "B.Cu", (17.0, 14.0, 23.0, 25.0));
+    let extras = DrcExtras {
+        pin_currents: vec![pin_current("J1", 2.0)],
+        ..branch_extras(None)
+    };
+    let r = check(&mut b, &extras);
+    let tracks: Vec<_> = r
+        .findings
+        .iter()
+        .filter(|f| f.rule == DrcRule::TrackCurrent)
+        .collect();
+    assert!(!tracks.is_empty(), "{:#?}", r.findings);
+    for t in &tracks {
+        assert!(t.message.contains("not measured: zone"), "{}", t.message);
+    }
+    let looped = tracks
+        .iter()
+        .find(|f| f.message.contains("length 6.0000"))
+        .unwrap_or_else(|| panic!("{tracks:#?}"));
+    assert!(
+        looped.message.contains("all that the branches past its loop draw"),
+        "{}",
+        looped.message
+    );
+    assert_eq!(looped.carrying.as_ref().unwrap().current, Some(2.0));
+    let via = r.findings.iter().find(|f| f.rule == DrcRule::ViaCurrent).unwrap();
+    assert!(via.message.contains("not measured: zone"), "{}", via.message);
+}
