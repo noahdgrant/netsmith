@@ -10,14 +10,13 @@
 //! the board file carves the pour round the sense copper, so the fill the Gerbers hold covers none
 //! of the sense pin's pad or track, while the rest of the net is poured as before.
 
+use crate::seeded::Seeded;
 use crate::guard;
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::Design;
 use netsmith_geom::{Contour, DrcExtras, Pen, Polygons, Pt as G};
-use netsmith_pcb::{
-    Board, BoardZone, LayerId, Pt, Rect, SenseCopper, ZoneIslands, ZonePads, kelvin_findings,
-    kelvin_senses, kicad_pcb, kicad_pro, sense_carves, sense_copper,
-};
+use netsmith_pcb::{BoardZone, LayerId, Pt, Rect, SenseCopper, ZoneIslands, ZonePads, kelvin_findings, kelvin_senses, sense_carves, sense_copper};
 use netsmith_router::{RouteOptions, route_with};
 
 const SOURCE: &str = r#"
@@ -88,13 +87,13 @@ fn design_on(process: &str, extra: &str) -> Design {
 
 /// The board with its parts where the test puts them: the amplifier in the middle, the shunt
 /// 5 mm below it, the load's pad on the sense net 2.2 mm left of `IN+`, the feed to the right.
-fn placed(design: &Design) -> Board {
+fn placed(design: &Design) -> Routed {
     placed_with(design, "Resistor_SMD:R_0805_2012Metric")
 }
 
 /// [`placed`], with the amplifier's pins on the pads of `amp` (a footprint of two pads 1 and 2
 /// side by side).
-fn placed_with(design: &Design, amp: &str) -> Board {
+fn placed_with(design: &Design, amp: &str) -> Routed {
     let row = |kind: &str, footprint: &str| {
         format!(
             "[[part]]\nkind = \"{kind}\"\npackage = \"0805\"\ndefault = true\nsymbol = \"Device:R\"\nfootprint = \"{footprint}\"\n"
@@ -131,10 +130,10 @@ fn placed_with(design: &Design, amp: &str) -> Board {
         part.at = Pt::new(at.0, at.1);
         part.rotation = rotation;
     }
-    board.into_board()
+    board.seeded()
 }
 
-fn route(board: &mut Board) {
+fn route(board: &mut Routed) {
     let routing = route_with(
         board,
         RouteOptions {
@@ -147,7 +146,7 @@ fn route(board: &mut Board) {
 }
 
 /// The pads each sense pin's copper joins besides the pad it senses, and whether it reaches it.
-fn sense(board: &Board) -> Vec<(Vec<String>, usize, bool)> {
+fn sense(board: &Routed) -> Vec<(Vec<String>, usize, bool)> {
     kelvin_senses(&board.parts, &board.nets)
         .iter()
         .map(|t| {
@@ -237,7 +236,7 @@ fn a_statement_that_finds_two_parts_senses_no_pad_and_says_which() {
 const GROUND: &str = ".shunt.b.net &= \"GND\"";
 
 /// The statement for the sense pin of the ground side, `sense_n`, and the copper of its pin.
-fn ground_sense(board: &Board) -> SenseCopper {
+fn ground_sense(board: &Routed) -> SenseCopper {
     let senses = kelvin_senses(&board.parts, &board.nets);
     let amp = board.parts.iter().position(|p| p.path == "amp").unwrap();
     let kelvin = senses
@@ -249,7 +248,7 @@ fn ground_sense(board: &Board) -> SenseCopper {
 }
 
 /// The sense copper on `layer` (its tracks, vias and pin pads), grown by `grow`, as polygons.
-fn drawn(board: &Board, copper: &SenseCopper, layer: LayerId, grow: f64) -> Polygons {
+fn drawn(board: &Routed, copper: &SenseCopper, layer: LayerId, grow: f64) -> Polygons {
     let g = |p: Pt| G { x: p.x, y: p.y };
     let mut pen = Polygons::new();
     pen.polarity(true);
@@ -309,7 +308,7 @@ fn drawn(board: &Board, copper: &SenseCopper, layer: LayerId, grow: f64) -> Poly
 
 /// The area in mm² that the fill of net `GND` on `layer` (the Gerbers' fill:
 /// `netsmith_pcb::pours_of`) shares with the sense copper on it grown by `grow`.
-fn poured_over(board: &Board, copper: &SenseCopper, layer: LayerId, grow: f64) -> f64 {
+fn poured_over(board: &Routed, copper: &SenseCopper, layer: LayerId, grow: f64) -> f64 {
     let g = |p: Pt| G { x: p.x, y: p.y };
     let pours = netsmith_pcb::pours_of(board).unwrap_or_else(|e| panic!("{e:?}"));
     let fill: Vec<_> = pours
@@ -336,8 +335,8 @@ fn poured_over(board: &Board, copper: &SenseCopper, layer: LayerId, grow: f64) -
 
 /// The area in mm² that the fill of net `GND` on `layer` as the KiCad board `fab` writes holds
 /// it (its `filled_polygon`s, issue #1184) shares with the sense copper on it grown by `grow`.
-fn held_over(board: &Board, copper: &SenseCopper, layer: LayerId, grow: f64) -> f64 {
-    let text = netsmith_pcb::kicad_pcb_filled(board)
+fn held_over(board: &Routed, copper: &SenseCopper, layer: LayerId, grow: f64) -> f64 {
+    let text = board.kicad_pcb_filled()
         .unwrap_or_else(|e| panic!("{e:?}"))
         .text;
     let root = netsmith_kicad::Sexp::parse(&text).unwrap();
@@ -393,10 +392,10 @@ fn shared(poured: &Polygons, sense: &Polygons) -> f64 {
 }
 
 /// The errors of netsmith's design rules check of the board file.
-fn drc_errors(board: &Board) -> Vec<String> {
+fn drc_errors(board: &Routed) -> Vec<String> {
     let report = netsmith_geom::drc_check(
-        &kicad_pcb(board),
-        Some(&kicad_pro(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &DrcExtras::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -408,7 +407,7 @@ fn drc_errors(board: &Board) -> Vec<String> {
 /// the finding is gone, nothing is left unrouted and the design rules check finds no error. And
 /// with the statement taken away (the copper left as it is) the carve goes and the pour covers
 /// the sense copper: the carve is what keeps it off.
-fn sense_copper_is_alone_under_the_pour(board: &mut Board, layer: LayerId, space: f64) {
+fn sense_copper_is_alone_under_the_pour(board: &mut Routed, layer: LayerId, space: f64) {
     let copper = ground_sense(board);
     assert!(copper.joins.is_empty(), "the sense copper joins {:?}", copper.joins);
     assert!(!copper.tracks.is_empty(), "the sense pin has a track");
@@ -432,7 +431,7 @@ fn sense_copper_is_alone_under_the_pour(board: &mut Board, layer: LayerId, space
     assert!(held < 1e-6, "the board file's fill comes {held} mm² nearer the sense copper than {space} mm");
     let findings = kelvin_findings(board);
     assert!(findings.is_empty(), "{findings:?}");
-    assert!(netsmith_pcb::Ratsnest::of(board).is_empty());
+    assert!(board.ratsnest().is_empty());
     let errors = drc_errors(board);
     assert!(errors.is_empty(), "{errors:#?}");
 

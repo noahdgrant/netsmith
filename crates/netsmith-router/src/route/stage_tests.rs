@@ -4,14 +4,14 @@ use crate::testlib::{fixtures, four_layer_design};
 
 use super::*;
 
-pub(super) fn led_board() -> Board {
+pub(super) fn led_board() -> stage::Routed {
     crate::board_from_design(
         &crate::testlib::led_design(),
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap()
-    .into_board()
 }
 
 #[test]
@@ -184,8 +184,8 @@ fn a_board_that_routes_on_its_first_try_has_the_same_copper_with_or_without_clas
                 &netsmith_kicad::Mapping::standard(),
                 &fixtures(),
             )
-            .unwrap()
-            .into_board();
+            .map(stage::Routed::seed)
+            .unwrap();
             let routing = route_with(
                 &mut board,
                 RouteOptions {
@@ -195,6 +195,7 @@ fn a_board_that_routes_on_its_first_try_has_the_same_copper_with_or_without_clas
             );
             assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
             assert_eq!(routing.tries, 1);
+            let board = board.into_board();
             (board.tracks, board.vias)
         };
         assert_eq!(
@@ -211,6 +212,7 @@ fn the_coarse_plan_gives_each_line_a_corridor_round_its_ends_and_is_the_same_eve
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     let options = RouteOptions {
         plan: CoarsePlan::EveryTry,
@@ -245,8 +247,8 @@ fn a_line_of_the_pours_net_or_of_a_diff_pair_has_no_corridor() {
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
-    .unwrap()
-    .into_board();
+    .map(stage::Routed::seed)
+    .unwrap();
     let options = RouteOptions {
         plan: CoarsePlan::EveryTry,
         ..RouteOptions::default()
@@ -261,9 +263,10 @@ fn a_line_of_the_pours_net_or_of_a_diff_pair_has_no_corridor() {
     steered.dedup();
     assert!(steered.len() >= 3, "{steered:?}");
     let (poured, paired) = (steered[0], steered[1]);
+    let net = board.nets[poured].name.clone();
     board.pours.push(netsmith_pcb::BoardPour {
         layer: netsmith_pcb::LayerId::Bottom,
-        net: board.nets[poured].name.clone(),
+        net,
         stitch_pitch: None,
         thermal_gap: None,
         spoke_width: None,
@@ -294,8 +297,8 @@ fn a_board_routed_with_the_coarse_plan_is_complete_and_the_same_every_time() {
             &netsmith_kicad::Mapping::standard(),
             &fixtures(),
         )
-        .unwrap()
-        .into_board();
+        .map(stage::Routed::seed)
+        .unwrap();
         let routing = route_with(
             &mut board,
             RouteOptions {
@@ -304,6 +307,7 @@ fn a_board_routed_with_the_coarse_plan_is_complete_and_the_same_every_time() {
             },
         );
         assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
+        let board = board.into_board();
         (board.tracks, board.vias)
     };
     assert_eq!(route_once(), route_once());
@@ -312,12 +316,13 @@ fn a_board_routed_with_the_coarse_plan_is_complete_and_the_same_every_time() {
 /// The LED board with its two signal nets named `names` and `GND` poured on the back, routed
 /// on the front, with each signal line's copper then moved to the back between two vias at
 /// its pads, as a try might leave it; and what the pass off the pours makes of it.
-fn off_the_pours_of_the_led_board(names: [&str; 2]) -> (Board, Vec<Routed>) {
+fn off_the_pours_of_the_led_board(names: [&str; 2]) -> (stage::Routed, Vec<Routed>) {
     let mut design = crate::testlib::led_design();
     design.nets[1].name = names[0].into();
     design.nets[2].name = names[1].into();
     let mut board =
         crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures())
+            .map(stage::Routed::seed)
             .unwrap();
     board.pours.push(netsmith_pcb::BoardPour {
         layer: LayerId::Bottom,
@@ -361,7 +366,7 @@ fn off_the_pours_of_the_led_board(names: [&str; 2]) -> (Board, Vec<Routed>) {
     router.off_the_pours(&mut state, 1, 1);
     let routed = state.routed.clone();
     drop(router);
-    (board.into_board(), routed)
+    (board, routed)
 }
 
 #[test]
@@ -460,7 +465,7 @@ fn a_line_that_changed_layer_to_get_round_copper_no_longer_there_loses_its_vias(
 /// The LED board routed by hand: a wall of the net `wall` across the line of
 /// `net-led.anode` on the front only, and the anode's line under it by a via; and that state
 /// after the pass that takes vias out, with the anode's copper before the pass.
-fn under_a_wall(wall: &str, poured: bool) -> (Board, State, Routed, Routed) {
+fn under_a_wall(wall: &str, poured: bool) -> (stage::Routed, State, Routed, Routed) {
     let mut board = led_board();
     if poured {
         board.pours.push(netsmith_pcb::BoardPour {
@@ -533,6 +538,7 @@ fn the_vias_of_planes_pours_and_decoupling_capacitors_are_never_taken_out() {
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     let router = Router::new(&board, &RouteOptions::default());
     assert!(router.lines.iter().any(|l| l.to_plane));
@@ -551,6 +557,7 @@ fn the_four_layer_board_is_routed_with_a_via_to_the_plane_beside_each_surface_mo
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     let left = route(&mut board);
     assert!(left.is_empty(), "{:?}", left.lines);

@@ -95,7 +95,7 @@ fn process_of(source: &str) -> Process {
 
 /// Two 0402 resistors on the front of a two-layer board poured with GND on both faces: R1 at
 /// (8, 8) and R2 at (15, 8), each with pad 1 on GND, and their pads 2 on S.
-pub fn poured_board() -> netsmith_pcb::Board {
+pub fn poured_board() -> netsmith_pcb::stage::Routed {
     let design = Design {
         modules: Vec::new(),
         name: "Poured".into(),
@@ -136,5 +136,5 @@ pub fn poured_board() -> netsmith_pcb::Board {
             pads: None,
         });
     }
-    board.into_board()
+    netsmith_pcb::stage::Routed::seed(board)
 }

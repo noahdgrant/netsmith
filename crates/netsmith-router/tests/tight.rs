@@ -1,11 +1,13 @@
 //! A tight board that places but did not route to the end (issue #3): about a hundred parts on
 //! both faces in a small area, round a module of 80 pads of 0.6 mm on a 1.1 mm pitch.
 
+use crate::seeded::Seeded;
 use crate::common;
 use crate::guard;
 
 use std::time::{Duration, Instant};
 
+use netsmith_pcb::stage::Routed;
 use netsmith_router::{RouteOptions, route_with};
 
 use common::tight_board;
@@ -16,10 +18,10 @@ const AREA: (f64, f64) = (27.0, 25.0);
 const AREA_TIGHT: (f64, f64) = (27.0, 25.0);
 
 /// The design rules check's errors on a routed board.
-fn drc_errors(board: &netsmith_pcb::Board) -> Vec<String> {
+fn drc_errors(board: &Routed) -> Vec<String> {
     let report = netsmith_geom::drc_check(
-        &netsmith_pcb::kicad_pcb(board),
-        Some(&netsmith_pcb::kicad_pro(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &Default::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -28,7 +30,7 @@ fn drc_errors(board: &netsmith_pcb::Board) -> Vec<String> {
 
 #[test]
 fn the_tight_board_has_a_module_of_eighty_fine_pitch_pads_and_parts_on_both_faces() {
-    let board = tight_board(0, AREA_TIGHT);
+    let board = tight_board(0, AREA_TIGHT).seeded();
     assert_eq!(board.parts.len(), 99);
     assert_eq!(board.check_placement(), vec![]);
     let u1 = board.part("U1").unwrap();
@@ -57,7 +59,7 @@ fn the_tight_board_has_a_module_of_eighty_fine_pitch_pads_and_parts_on_both_face
 #[test]
 fn a_tight_board_that_the_router_finishes_passes_the_design_rules_check() {
     // Seed 10 routes completely; most seeds of this size leave lines (see `measured`).
-    let mut board = tight_board(10, AREA_TIGHT);
+    let mut board = tight_board(10, AREA_TIGHT).seeded();
     let routing = route_with(
         &mut board,
         RouteOptions {
@@ -80,7 +82,7 @@ fn a_tight_board_the_router_cannot_finish_leaves_named_lines_and_only_copper_tha
     // Seed 2 leaves lines on the module when the router tries no other order and does no rip-up or negotiation
     // (a fixed amount of work, so that what is left is the same on every machine: a time limit
     // would leave what a machine got done in it). What was routed must still pass the rules.
-    let mut board = tight_board(2, AREA_TIGHT);
+    let mut board = tight_board(2, AREA_TIGHT).seeded();
     let routing = route_with(
         &mut board,
         RouteOptions {
@@ -110,7 +112,7 @@ fn the_lines_that_end_deep_in_the_fine_pitch_module_are_routed_first_so_an_easy_
     // the short lines of the parts round the module take the gaps between its pads before
     // the lines of its inner pads, which have no other way out, are reached. With those
     // lines first it completes on the first.
-    let mut board = tight_board(0, AREA_TIGHT);
+    let mut board = tight_board(0, AREA_TIGHT).seeded();
     let routing = route_with(
         &mut board,
         RouteOptions {
@@ -149,7 +151,7 @@ fn measured() {
     let mut lines = 0;
     let mut total = Duration::ZERO;
     for seed in a..b {
-        let Ok(mut board) = std::panic::catch_unwind(|| tight_board(seed, area)) else {
+        let Ok(mut board) = std::panic::catch_unwind(|| tight_board(seed, area).seeded()) else {
             eprintln!("seed {seed}: does not place in {area:?}");
             continue;
         };
@@ -200,13 +202,13 @@ fn measured() {
 /// A picture of the board round part `refdes` in letters, for the two faces, at 0.15 mm a character:
 /// pads `#` (`@` for a pad with a line left), a track the letter of its net (by index), a
 /// via `o`, other parts' pads `+`.
-pub fn picture(board: &netsmith_pcb::Board, left: &netsmith_pcb::Ratsnest, refdes: &str) {
+pub fn picture(board: &Routed, left: &netsmith_pcb::Ratsnest, refdes: &str) {
     picture_step(board, left, refdes, None, 0.15);
 }
 
 /// [`picture`] at `step` mm a character; with `round` (a pad's centre) the picture is the 5 mm square about it.
 pub fn picture_step(
-    board: &netsmith_pcb::Board,
+    board: &Routed,
     left: &netsmith_pcb::Ratsnest,
     refdes: &str,
     round: Option<netsmith_pcb::Pt>,

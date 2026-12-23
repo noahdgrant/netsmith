@@ -13,6 +13,7 @@ fn settle_beside_a_foreign_pad(gap: f64, width: f64) -> (Option<Track>, f64) {
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     let router = Router::new(&board, &RouteOptions::default());
     let part = board.part("D1").unwrap();
@@ -65,6 +66,7 @@ fn the_print_of_a_window_changes_with_the_copper_near_it_only() {
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     let router = Router::new(&board, &RouteOptions::default());
     let window = Window {
@@ -123,6 +125,7 @@ fn a_search_whose_print_is_unchanged_finds_what_it_found_before() {
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     let router = Router::new(&board, &RouteOptions::default());
     let state = State::default();
@@ -154,6 +157,7 @@ fn joins(mine: &[(Pt, Pt)], theirs: &[(Pt, Pt)]) -> bool {
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     let router = Router::new(&board, &RouteOptions::default());
     let net = board.nets[router.nets[0]].name.clone();
@@ -251,6 +255,7 @@ fn a_via_to_a_plane_keeps_the_rules_clear_of_other_copper() {
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     route(&mut board);
     let rules = board.rules.clone();
@@ -287,6 +292,7 @@ fn a_via_keeps_the_masks_least_web_from_an_opening_the_footprint_draws_in_the_ma
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     // An opening in the mask the library draws beside R1, where its plane via would go.
     board
@@ -322,7 +328,8 @@ fn a_via_keeps_the_masks_least_web_from_an_opening_the_footprint_draws_in_the_ma
 /// The obstacles a router makes of `board` that are exactly `opening` with a track's space
 /// from the mask: the ones an opening drawn in the mask makes.
 fn opening_obstacles(board: &Board, opening: Rect) -> Vec<Obstacle> {
-    let router = Router::new(board, &RouteOptions::default());
+    let board = stage::Routed::seed(netsmith_pcb::stage::Placed::from_board(board.clone()));
+    let router = Router::new(&board, &RouteOptions::default());
     router
         .fixed
         .list
@@ -461,6 +468,7 @@ fn masks_made_from_the_cached_fixed_copper_leave_a_nets_own_pads_open() {
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     let router = Router::new(&board, &RouteOptions::default());
     let window = Window::full(&router.grid);
@@ -507,6 +515,7 @@ fn a_mask_opening_over_a_pad_is_not_a_pad_of_its_net_on_the_far_face() {
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     let net = board
         .nets
@@ -569,12 +578,13 @@ fn a_via_in_a_pad_leads_to_the_inner_signal_layers_the_line_may_use() {
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap();
     // The 3V3 plane's layer, In2.Cu, becomes a signal layer.
     board.planes.retain(|p| p.net != "3V3");
     assert_eq!(board.signal_layers(), vec![LayerId::Inner(2)]);
     board.rules.via_in_pad = true;
-    let spots_of = |board: &Board| {
+    let spots_of = |board: &stage::Routed| {
         let router = Router::new(board, &RouteOptions::default());
         let line = router
             .lines

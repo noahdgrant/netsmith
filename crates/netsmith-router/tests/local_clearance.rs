@@ -2,11 +2,13 @@
 //! router as the design rules check applies it: the larger of it and the board's. The part is
 //! an invented one, so no KiCad library is needed.
 
+use crate::seeded::Seeded;
 use crate::common;
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{Design, Features, Net, Outline, Part, PinRef};
 use netsmith_geom::{DrcReport, drc_check, DrcExtras};
-use netsmith_pcb::{Board, FootprintLibrary, Pt, Rect, kicad_pcb, kicad_pro};
+use netsmith_pcb::{FootprintLibrary, Pt, Rect};
 use netsmith_router::route;
 use netsmith_testkit::TempDir;
 
@@ -43,7 +45,7 @@ fn footprint(name: &str, pad_clearance: &str, footprint_clearance: &str, thru: b
 
 /// Three parts in a row: `R1` and `R3` joined by a net that must go round `R2`, whose two
 /// pads are on nets of their own (to `R4`). The middle part is the invented one.
-fn board(pad: &str, whole: &str) -> (Board, f64) {
+fn board(pad: &str, whole: &str) -> (Routed, f64) {
     let folder = TempDir::new("local-clearance");
     std::fs::write(
         folder.join("MIDDLE.kicad_mod"),
@@ -123,11 +125,11 @@ fn board(pad: &str, whole: &str) -> (Board, f64) {
     }
     board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
     let clearance = board.rules.clearance;
-    (board.into_board(), clearance)
+    (board.seeded(), clearance)
 }
 
 /// The least gap between a track of net `A` and the pads of `R2`.
-fn least_gap(board: &Board) -> f64 {
+fn least_gap(board: &Routed) -> f64 {
     let middle = board.parts.iter().find(|p| p.refdes == "R2").unwrap();
     let pads: Vec<Rect> = middle
         .footprint
@@ -160,7 +162,7 @@ fn least_gap(board: &Board) -> f64 {
         .fold(f64::MAX, f64::min)
 }
 
-fn check(board: &Board) -> DrcReport {
+fn check(board: &Routed) -> DrcReport {
     let extras = DrcExtras {
         margin: 0.0,
         mask_web: Some(board.rules.mask_bridge),
@@ -199,7 +201,7 @@ fn check(board: &Board) -> DrcReport {
         mask_web_summary: false,
         open: Vec::new(),
     };
-    drc_check(&kicad_pcb(board), Some(&kicad_pro(board)), &extras).unwrap()
+    drc_check(&board.kicad_pcb(), Some(&board.designed().kicad_pro()), &extras).unwrap()
 }
 
 #[test]
@@ -240,7 +242,7 @@ fn a_pad_with_a_mask_margin_of_its_own_keeps_the_mask_space_from_its_opening() {
 }
 
 /// The least gap between a track of net `A` and `rect`.
-fn least_gap_to(board: &Board, rect: Rect) -> f64 {
+fn least_gap_to(board: &Routed, rect: Rect) -> f64 {
     let a = board.nets.iter().position(|n| n.name == "A").unwrap();
     board
         .tracks

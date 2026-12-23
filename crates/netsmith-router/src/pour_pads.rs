@@ -5,12 +5,12 @@
 //! (`crate::stitch`) come after. Where the pad stands in an outer pour of the same net, the pour
 //! joins the pad and the stitching vias join the pour to the plane, so the pad's own via and its
 //! track may go. Whether the pour reaches the pad, and a via it covers, is the ratsnest's
-//! ([`Ratsnest::of`]): the pour filled as the Gerbers fill it, less the copper narrower than its
+//! ([`Routed::ratsnest`]): the pour filled as the Gerbers fill it, less the copper narrower than its
 //! minimum width that KiCad's fill trims, so that KiCad's own check finds the pad joined as well
 //! (ADR 0020 made KiCad's unconnected check the gate; the router's tests run it). A pad inside a
 //! ring of other nets' tracks, on an island of the pour with no via, keeps its via. So does a pad
 //! the pour joins with fewer than two thermal spokes, counted as KiCad's refill leaves them
-//! ([`netsmith_pcb::starved_pour_pads`], issue #1115): KiCad's check calls it a starved thermal
+//! ([`Routed::starved_pour_pads`], issue #1115): KiCad's check calls it a starved thermal
 //! relief, and its own track and via join it to the plane as a second spoke would.
 //!
 //! All the vias that may go are taken out at once and the ratsnest made again; a via whose pad
@@ -26,7 +26,8 @@
 //! stitching via out with it, and "no more lines than before" is measured against the board with
 //! every pad's via kept and those stitching vias out.
 
-use netsmith_pcb::{Board, PadRef, Pt, Ratsnest, Track, Via};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{PadRef, Pt, Track, Via};
 
 use crate::stitch::OnSpare;
 
@@ -40,7 +41,7 @@ pub(crate) struct PadVia {
 
 /// The board with the copper of `drops` taken out where `out` says, and the stitching vias of
 /// `on_spare` that stand on a via of a drop it keeps.
-fn without(board: &Board, drops: &[PadVia], out: &[bool], on_spare: &[OnSpare]) -> Board {
+fn without(board: &Routed, drops: &[PadVia], out: &[bool], on_spare: &[OnSpare]) -> Routed {
     let mut b = board.clone();
     for o in on_spare {
         let kept = drops
@@ -67,19 +68,19 @@ fn without(board: &Board, drops: &[PadVia], out: &[bool], on_spare: &[OnSpare]) 
 /// Take out the vias of `drops` (and their tracks) that the ratsnest finds the board needs
 /// none of: see the module header. The stitching vias of `on_spare` stay only where the vias
 /// they stand on go (issue 1484). How many were taken out.
-pub(crate) fn drop_vias(board: &mut Board, drops: &[PadVia], on_spare: &[OnSpare]) -> usize {
+pub(crate) fn drop_vias(board: &mut Routed, drops: &[PadVia], on_spare: &[OnSpare]) -> usize {
     if drops.is_empty() {
         return 0;
     }
     // The board with every drop kept, and so none of the stitching vias over them.
     let kept_all = without(board, drops, &vec![false; drops.len()], on_spare);
-    let before = Ratsnest::of(&kept_all).len();
+    let before = kept_all.ratsnest().len();
     let mut out = vec![true; drops.len()];
     loop {
         let trial = without(board, drops, &out, on_spare);
-        let left = Ratsnest::of(&trial);
+        let left = trial.ratsnest();
         // A fill that cannot be made starves nothing: the ratsnest joins nothing through it.
-        let starved = netsmith_pcb::starved_pour_pads(&trial).unwrap_or_default();
+        let starved = trial.starved_pour_pads().unwrap_or_default();
         let mut back = false;
         for (d, o) in drops.iter().zip(out.iter_mut()).filter(|(_, o)| **o) {
             let cut = left.len() > before
@@ -116,7 +117,7 @@ mod tests {
     use netsmith_pcb::{BoardNet, BoardPour, LayerId, Rect, ZonePads};
 
     /// What a via of the stitching keeps from a pad, as `crate::stitch` keeps it.
-    fn from_pads(board: &Board) -> f64 {
+    fn from_pads(board: &netsmith_pcb::Board) -> f64 {
         let rules = &board.rules;
         board.widest_clearance().max(rules.plane_clearance) + rules.via_diameter / 2.0 + 0.05 + 0.25
     }
@@ -126,7 +127,7 @@ mod tests {
     /// (issue 1484): a box round D1 and a neck down from it to a point of the stitching grid,
     /// so narrow that the only place for a stitching via there is the pad's own via, which
     /// stands on that point, joined to the pad by a track. The board and that via.
-    fn island() -> (Board, PadVia) {
+    fn island() -> (Routed, PadVia) {
         let mut board = crate::board_from_design(
             &crate::testlib::four_layer_design(),
             &netsmith_kicad::Mapping::standard(),
@@ -228,7 +229,7 @@ mod tests {
             number: "1".into(),
         };
         (
-            board.into_board(),
+            Routed::seed(board),
             PadVia {
                 pad,
                 at: want,
@@ -239,8 +240,9 @@ mod tests {
     }
 
     /// Whether `board` has a line from D1's GND pad.
-    fn d1_cut(board: &Board) -> bool {
-        Ratsnest::of(board)
+    fn d1_cut(board: &Routed) -> bool {
+        board
+            .ratsnest()
             .lines
             .iter()
             .any(|l| l.net == "GND" && (l.from.refdes == "D1" || l.to.refdes == "D1"))
@@ -253,7 +255,7 @@ mod tests {
         let on_spare = crate::stitch::stitch(&mut board, std::slice::from_ref(&drop.via));
         // The grid point's only free place is the pad's via's: the stitching via goes there
         // all the same, over it.
-        let near = |b: &Board| -> Vec<Via> {
+        let near = |b: &Routed| -> Vec<Via> {
             b.vias
                 .iter()
                 .filter(|v| v.at.distance(drop.via.at) < 4.0 / 3.0)
@@ -270,8 +272,8 @@ mod tests {
         );
         assert_eq!(near(&board), [on_spare[0].via.clone()]);
         assert!(!board.tracks.contains(&drop.tracks[0]));
-        assert!(!d1_cut(&board), "{:?}", Ratsnest::of(&board).lines);
-        assert_eq!(netsmith_pcb::starved_pour_pads(&board).unwrap(), Vec::new());
+        assert!(!d1_cut(&board), "{:?}", board.ratsnest().lines);
+        assert_eq!(board.starved_pour_pads().unwrap(), Vec::new());
     }
 
     #[test]

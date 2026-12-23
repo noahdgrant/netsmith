@@ -2,15 +2,17 @@
 //! with ground on both faces, the router routes no ground track the fills make needless, and it
 //! starts from the connections `routes show` lists (`Ratsnest::of`).
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{Design, Net, Part, PinRef};
-use netsmith_pcb::{Board, BoardPour, LayerId, Pt, Ratsnest, Rect, kicad_pcb};
+use netsmith_pcb::{BoardPour, LayerId, Pt, Ratsnest, Rect};
 use netsmith_router::{RouteOptions, route_with};
 
+use crate::seeded::Seeded;
 use crate::common;
 
 /// Three two-pin headers (through hole) and two 0402 resistors (on the front) in a row, each with
 /// a pad on GND, and two signals between them, with GND poured on both faces.
-fn board() -> Board {
+fn board() -> Routed {
     let part = |refdes: &str, kind: &str, package: Option<&str>| Part {
         provides: Vec::new(),
         declared_kind: netsmith_testkit::std_kind(kind)
@@ -93,10 +95,10 @@ fn board() -> Board {
             pads: None,
         });
     }
-    board.into_board()
+    board.seeded()
 }
 
-fn pours(board: &Board) -> Vec<(LayerId, String)> {
+fn pours(board: &Routed) -> Vec<(LayerId, String)> {
     board
         .pours
         .iter()
@@ -116,22 +118,22 @@ fn the_router_starts_from_what_routes_show_lists_and_routes_no_track_the_fills_j
     );
     // Without the fills, ground needs four lines between its five pads.
     let gnd = |r: &Ratsnest| r.lines.iter().filter(|l| l.net == "GND").count();
-    assert_eq!(gnd(&Ratsnest::without_pour_fills(&board)), 4);
+    assert_eq!(gnd(&board.ratsnest_without_pour_fills()), 4);
     // The fills join them: `routes show` lists none, and the router starts from the same list.
-    let shown = Ratsnest::of(&board);
+    let shown = board.ratsnest();
     assert_eq!(gnd(&shown), 0, "{:?}", shown.lines);
-    assert_eq!(Ratsnest::router_start(&board), shown);
+    assert_eq!(board.router_ratsnest(), shown);
     assert_eq!(shown.len(), 2, "the two signals");
 
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left);
     let ground: Vec<_> = board.tracks.iter().filter(|t| t.net == "GND").collect();
     assert!(ground.is_empty(), "ground tracks the fills make needless: {ground:?}");
-    assert!(Ratsnest::of(&board).is_empty());
+    assert!(board.ratsnest().is_empty());
     // netsmith's own check finds every pad joined, and no relief starved.
     let report = netsmith_geom::drc_check(
-        &kicad_pcb(&board),
-        Some(&netsmith_pcb::kicad_pro(&board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &Default::default(),
     )
     .unwrap_or_else(|e| panic!("{e}"));

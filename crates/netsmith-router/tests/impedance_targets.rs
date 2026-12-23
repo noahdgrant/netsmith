@@ -3,10 +3,12 @@
 //! width and never nearer than its spacing; netsmith's design rules
 //! check holds the tracks to the width.
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{Design, ImpedanceTarget, Net, Part, PinRef};
-use netsmith_pcb::{Board, LayerId, Pt, Rect, kicad_pcb};
+use netsmith_pcb::{LayerId, Pt, Rect};
 use netsmith_router::{RouteOptions, route_with};
 
+use crate::seeded::Seeded;
 use crate::common;
 use crate::inner_layers::walled;
 
@@ -22,7 +24,7 @@ fn target(nets: &[&str], ohms: f64, spacing: Option<f64>) -> ImpedanceTarget {
 }
 
 /// `route any_layer` of `net` (issue #1274): an RF net that may change layers.
-pub(crate) fn any_layer(board: &mut Board, net: &str) {
+pub(crate) fn any_layer(board: &mut Routed, net: &str) {
     board.net_routes.push(netsmith_core::NetRoute {
         net: net.into(),
         pin: "r1.b".into(),
@@ -33,15 +35,15 @@ pub(crate) fn any_layer(board: &mut Board, net: &str) {
 
 /// netsmith's own design rules check of the board as `fab` gives it the targets' widths: its
 /// errors and its `track_impedance` findings.
-fn findings(board: &Board) -> Vec<String> {
+fn findings(board: &Routed) -> Vec<String> {
     let extras = netsmith_geom::DrcExtras {
         target_widths: board.target_track_widths(),
         neck_reach: netsmith_router::route::NECK_REACH,
         ..Default::default()
     };
     let report = netsmith_geom::drc_check(
-        &kicad_pcb(board),
-        Some(&netsmith_pcb::kicad_pro(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
         &extras,
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -111,7 +113,7 @@ fn the_check_names_a_track_of_a_target_net_drawn_at_another_width() {
 /// Four 0402 resistors: `A` from R1 to R2 and `B` from R3 to R4, the second two `apart` mm
 /// below the first and `out` mm further out to each side, on a four-layer board with a signal
 /// layer.
-pub(crate) fn pair_board(apart: f64, out: f64) -> Board {
+pub(crate) fn pair_board(apart: f64, out: f64) -> Routed {
     let part = |refdes: &str| Part {
         provides: Vec::new(),
         declared_kind: netsmith_testkit::std_kind("Resistor")
@@ -166,7 +168,7 @@ pub(crate) fn pair_board(apart: f64, out: f64) -> Board {
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
     board.outline = Rect::new(Pt::new(1.0, 3.0), Pt::new(23.0, 11.0));
-    board.into_board()
+    board.seeded()
 }
 
 #[test]
@@ -222,7 +224,7 @@ fn a_pair_with_a_target_is_drawn_at_its_width_and_never_nearer_than_its_spacing(
     );
     assert_eq!(findings(&board), Vec::<String>::new());
     // The project file gives the pair's class its gap and width.
-    let pro = netsmith_pcb::kicad_pro(&board);
+    let pro = board.designed().kicad_pro();
     assert!(pro.contains("\"diff_pair_gap\": 0.2"), "{pro}");
     assert!(pro.contains(&format!("\"diff_pair_width\": {width}")), "{pro}");
 }

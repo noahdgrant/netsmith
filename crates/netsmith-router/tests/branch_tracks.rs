@@ -4,12 +4,13 @@
 //! check's own test, `netsmith-fab`'s `fab_rules`, shows it naming the same copper when it is
 //! not told).
 
+use crate::seeded::Seeded;
 use crate::common;
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{BranchCurrent, NetCurrent, PinRef};
 use netsmith_geom::ipc2221::TrackSizing;
 use netsmith_geom::{DrcBranch, DrcExtras, DrcRule, drc_check};
-use netsmith_pcb::{Board, Ratsnest};
 use netsmith_router::{RouteOptions, route_with};
 
 use common::synthetic_board;
@@ -27,8 +28,8 @@ const SIZING: TrackSizing = TrackSizing {
 /// The board of `seed`, with its first signal net of three pads made a rail of 2 A (0.98 mm and
 /// four vias side by side), and the pad of that net farthest from the others a branch of 1 mA:
 /// the net and the branch's pad. `None` when the board has no such net.
-fn with_a_branch(seed: u64) -> Option<(Board, String, PinRef)> {
-    let mut board = synthetic_board(seed, 40, 8, 8, 20, 20);
+fn with_a_branch(seed: u64) -> Option<(Routed, String, PinRef)> {
+    let mut board = synthetic_board(seed, 40, 8, 8, 20, 20).seeded();
     let net = board
         .nets
         .iter()
@@ -62,12 +63,13 @@ fn with_a_branch(seed: u64) -> Option<(Board, String, PinRef)> {
         refdes: far.refdes.clone(),
         pin: far.number.clone(),
     };
+    let width = board.rules.track_width;
     board.branch_currents.push(BranchCurrent {
         net: net.name.clone(),
         path: "probe.p1".into(),
         pins: vec![pin.clone()],
         current: 0.001,
-        width: board.rules.track_width,
+        width,
         least_width: SIZING.least_width(0.001),
         inner_least_width: None,
         vias: 1,
@@ -76,7 +78,7 @@ fn with_a_branch(seed: u64) -> Option<(Board, String, PinRef)> {
     Some((board, net.name, pin))
 }
 
-fn extras(board: &Board) -> DrcExtras {
+fn extras(board: &Routed) -> DrcExtras {
     DrcExtras {
         least_widths: board.least_widths(),
         via_counts: board.via_counts(),
@@ -100,7 +102,7 @@ fn extras(board: &Board) -> DrcExtras {
 #[test]
 fn the_line_to_a_branch_s_pad_is_drawn_for_its_current_and_the_check_holds_it_to_it() {
     // The first two seeds whose board has a signal net of three pads.
-    let boards: Vec<(u64, (Board, String, PinRef))> = (1..40)
+    let boards: Vec<(u64, (Routed, String, PinRef))> = (1..40)
         .filter_map(|seed| with_a_branch(seed).map(|b| (seed, b)))
         .take(2)
         .collect();
@@ -108,7 +110,7 @@ fn the_line_to_a_branch_s_pad_is_drawn_for_its_current_and_the_check_holds_it_to
     for (seed, (mut board, net, pin)) in boards {
         let name = format!("seed {seed}, net {net}");
         // Its pad is a leaf of the net: one line ends at it, and that line is the branch's.
-        let rats = Ratsnest::of(&board);
+        let rats = board.ratsnest();
         let at_pad = |p: &netsmith_pcb::PadRef| p.refdes == pin.refdes && p.number == pin.pin;
         let lines: Vec<_> = rats
             .lines
@@ -140,8 +142,8 @@ fn the_line_to_a_branch_s_pad_is_drawn_for_its_current_and_the_check_holds_it_to
         assert!(narrow >= 1 && wide >= 1, "{name}: {narrow} narrow, {wide} wide");
 
         let told = drc_check(
-            &netsmith_pcb::kicad_pcb(&board),
-            Some(&netsmith_pcb::kicad_pro(&board)),
+            &board.kicad_pcb(),
+            Some(&board.designed().kicad_pro()),
             &extras(&board),
         )
         .unwrap();

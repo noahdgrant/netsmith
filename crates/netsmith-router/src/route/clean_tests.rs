@@ -4,14 +4,14 @@ use crate::testlib::{fixtures, led_design};
 
 use super::*;
 
-fn led_board() -> Board {
+fn led_board() -> stage::Routed {
     crate::board_from_design(
         &led_design(),
         &netsmith_kicad::Mapping::standard(),
         &fixtures(),
     )
+    .map(stage::Routed::seed)
     .unwrap()
-    .into_board()
 }
 
 fn piece(from: (f64, f64), to: (f64, f64)) -> Track {

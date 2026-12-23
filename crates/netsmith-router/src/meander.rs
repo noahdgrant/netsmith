@@ -51,6 +51,7 @@
 
 use netsmith_geom::{DrcRules, DrcShape, LegPad, Pt as FPt, Room, leg_length, shape_gap};
 
+use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{Board, Pt, Track};
 
 /// The skew a diff pair is matched to when its design states none, in mm: a pair whose nets'
@@ -146,8 +147,9 @@ fn groups(board: &Board) -> Vec<(String, Vec<String>, f64)> {
 struct Pads(Vec<(Option<String>, Vec<DrcShape>, FPt)>);
 
 impl Pads {
-    fn of(board: &Board) -> Pads {
-        let pads = netsmith_pcb::copper_artwork(board)
+    fn of(board: &Routed) -> Pads {
+        let pads = board
+            .artwork()
             .map(|art| {
                 art.pads
                     .iter()
@@ -209,7 +211,7 @@ fn spread(board: &Board, pads: &Pads, nets: &[String]) -> f64 {
 
 /// The skew of each diff pair of the board and the spread of each group of nets matched in
 /// length, in mm, in the order [`add`] takes them.
-pub fn skews(board: &Board) -> (Vec<f64>, Vec<f64>) {
+pub fn skews(board: &Routed) -> (Vec<f64>, Vec<f64>) {
     let pads = Pads::of(board);
     let pairs = pairs(board)
         .iter()
@@ -226,7 +228,7 @@ pub fn skews(board: &Board) -> (Vec<f64>, Vec<f64>) {
 /// then the shorter net of each diff pair, with meanders where they have room, and say what
 /// spread and skew each is left with. The groups go first: a pair in a group (a strobe of a byte
 /// lane) is matched within itself after its nets have their group's length.
-pub fn add(board: &mut Board) -> Lengths {
+pub fn add(board: &mut Routed) -> Lengths {
     let pads = Pads::of(board);
     let mut out = Lengths::default();
     for (path, nets, tolerance) in groups(board) {
@@ -287,11 +289,11 @@ struct Plan {
 /// Add up to `want` mm of track to `net` with meanders on its straight runs, stopping within
 /// `limit` of it; `partner` is the other net of its diff pair, whose coupled run a meander keeps
 /// clear of.
-fn lengthen(board: &mut Board, net: &str, partner: Option<&str>, want: f64, limit: f64) {
-    let Ok(art) = netsmith_pcb::copper_artwork(board) else {
+fn lengthen(board: &mut Routed, net: &str, partner: Option<&str>, want: f64, limit: f64) {
+    let Ok(art) = board.artwork() else {
         return;
     };
-    let rules = DrcRules::from_project(&netsmith_pcb::kicad_pro(board)).unwrap_or_default();
+    let rules = DrcRules::from_project(&board.designed().kicad_pro()).unwrap_or_default();
     let extras = crate::teardrop::extras(board);
     let room = Room::new(&art, &rules, &extras);
     // The copper a routes file fixed (the first tracks) is never changed.
@@ -583,7 +585,7 @@ mod tests {
     use netsmith_pcb::{BoardNet, LayerId, Rect};
 
     /// The LED board grown to the right, with the nets `usb.dp` and `usb.dm` and no tracks.
-    fn board() -> Board {
+    fn board() -> Routed {
         let mut board = crate::board_from_design(
             &crate::testlib::led_design(),
             &netsmith_kicad::Mapping::standard(),
@@ -601,7 +603,7 @@ mod tests {
             });
         }
         board.tracks.clear();
-        board.into_board()
+        Routed::seed(board)
     }
 
     fn track(net: &str, from: (f64, f64), to: (f64, f64), width: f64) -> Track {
@@ -624,9 +626,9 @@ mod tests {
 
     /// The check's findings on the pair's copper, as rule and message, but for the ends that
     /// touch nothing (these tracks join no pads).
-    fn findings(board: &Board) -> Vec<String> {
-        let art = netsmith_pcb::copper_artwork(board).unwrap();
-        let rules = DrcRules::from_project(&netsmith_pcb::kicad_pro(board)).unwrap();
+    fn findings(board: &Routed) -> Vec<String> {
+        let art = board.artwork().unwrap();
+        let rules = DrcRules::from_project(&board.designed().kicad_pro()).unwrap();
         let mut extras = crate::teardrop::extras(board);
         extras.track_angle = true;
         drc_check_artwork(&art, &rules, &extras, false)
@@ -699,7 +701,7 @@ mod tests {
         // The meanders match by `board nets`'s measure (issue #1670): a leg into a pad is
         // measured to the pad's centre, whatever copper it has inside the pad.
         let mut board = board();
-        let art = netsmith_pcb::copper_artwork(&board).unwrap();
+        let art = board.artwork().unwrap();
         let pads = Pads::of(&board);
         let w = board.rules.track_width;
         let pad = art

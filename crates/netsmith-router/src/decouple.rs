@@ -356,7 +356,7 @@ fn tree(
 #[cfg(test)]
 pub(crate) mod tests {
     use netsmith_core::{Design, Net, Part, PartPin, PinKind, PinRef};
-    use netsmith_pcb::{Board, BoardPour, LayerId, Pt, Ratsnest};
+    use netsmith_pcb::{Board, BoardPour, LayerId, Pt};
 
     use super::*;
 
@@ -401,7 +401,7 @@ pub(crate) mod tests {
     /// A regulator U1 whose input pin (pad 3) is decoupled by C1, and the rail `IN` going on
     /// to R1, which stands nearer the pin than the capacitor does; ground (`GND`, poured on the
     /// back) joins U1, C1 and R1 too.
-    pub(crate) fn decoupled_board() -> Board {
+    pub(crate) fn decoupled_board() -> netsmith_pcb::stage::Routed {
         let design = Design {
             modules: Vec::new(),
             name: "T".into(),
@@ -453,7 +453,7 @@ pub(crate) mod tests {
             min_width: None,
             pads: None,
         });
-        board.into_board()
+        netsmith_pcb::stage::Routed::seed(board)
     }
 
     fn ends(l: &Ratline) -> [String; 2] {
@@ -467,7 +467,7 @@ pub(crate) mod tests {
             lines.iter().filter(|l| l.net == "IN").map(ends).collect()
         };
         // The spanning tree alone joins the pin to the resistor, which is nearer.
-        let plain = Ratsnest::of(&board).lines;
+        let plain = board.ratsnest().lines;
         assert!(
             of_in(&plain)
                 .iter()

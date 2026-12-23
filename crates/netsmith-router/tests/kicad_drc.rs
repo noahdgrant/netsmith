@@ -8,22 +8,21 @@
 
 use std::process::Command;
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{Design, Net, Part, PinRef};
 use netsmith_fab::KicadCliExe;
 use netsmith_kicad::Mapping;
-use netsmith_pcb::{
-    Board, BoardKeepout, LayerId, FootprintLibrary, PlaceOptions, Pt, Ratsnest, Rect, Track,
-    Via, kicad_pcb, kicad_pro,
-};
+use netsmith_pcb::{BoardKeepout, LayerId, FootprintLibrary, PlaceOptions, Pt, Rect, Track, Via};
 use netsmith_router::{RouteOptions, route};
 use netsmith_testkit::TempDir;
 
+use crate::seeded::Seeded;
 use crate::common;
 use crate::drc_kit::{check, copper_only, plane_drc};
 
 /// An example as a board from its design file, with KiCad's own footprints when they are
 /// installed, so that KiCad finds the footprints as they are in its library.
-fn board(example: &str) -> Board {
+fn board(example: &str) -> Routed {
     let installed = FootprintLibrary::installed();
     let library = if installed.root().is_dir() {
         installed
@@ -46,12 +45,12 @@ fn board(example: &str) -> Board {
         },
     )
     .unwrap()
-    .into_board()
+    .seeded()
 }
 
 #[test]
 fn routed_hard_boards_pass_too() {
-    let boards = common::hard_boards(33);
+    let boards = crate::seeded::all(common::hard_boards(33));
     for n in [3, 8, 32] {
         let mut b = boards[n].clone();
         assert!(route(&mut b).is_empty(), "board {n}");
@@ -93,7 +92,7 @@ fn unrouted_examples_pass_and_report_exactly_the_ratsnest() {
             return;
         };
         assert_eq!(report.violations, Vec::<String>::new(), "{example}");
-        assert_eq!(report.unconnected, Ratsnest::of(&b).len(), "{example}");
+        assert_eq!(report.unconnected, b.ratsnest().len(), "{example}");
     }
 }
 
@@ -101,20 +100,21 @@ fn unrouted_examples_pass_and_report_exactly_the_ratsnest() {
 fn a_board_that_breaks_the_rules_is_caught() {
     let mut b = board("led");
     assert!(route(&mut b).is_empty());
+    let outline = b.outline;
 
     // A track 0.05 mm wide, under the process's 0.1 mm, in clear board.
     b.tracks.push(Track {
         net: "VCC".into(),
         layer: LayerId::Top,
-        from: Pt::new(b.outline.max.x - 4.0, b.outline.max.y - 1.5),
-        to: Pt::new(b.outline.max.x - 2.0, b.outline.max.y - 1.5),
+        from: Pt::new(outline.max.x - 4.0, outline.max.y - 1.5),
+        to: Pt::new(outline.max.x - 2.0, outline.max.y - 1.5),
         width: 0.05,
         mid: None,
     });
     // A via with a 0.1 mm drill, under the process's 0.15 mm, in clear board.
     b.vias.push(Via {
         net: "VCC".into(),
-        at: Pt::new(b.outline.max.x - 1.5, b.outline.min.y + 1.5),
+        at: Pt::new(outline.max.x - 1.5, outline.min.y + 1.5),
         diameter: 0.6,
         drill: 0.1,
         span: None,
@@ -158,9 +158,10 @@ fn tracks_and_vias_that_are_too_close_are_caught() {
             mid: None,
         });
     }
+    let at = Pt::new(b.outline.max.x - 1.5, b.outline.min.y + 1.5);
     b.vias.push(Via {
         net: "VCC".into(),
-        at: Pt::new(b.outline.max.x - 1.5, b.outline.min.y + 1.5),
+        at,
         // 0.025 mm of copper round the drill: under the process's 0.05 mm.
         diameter: 0.35,
         drill: 0.3,
@@ -221,7 +222,7 @@ fn kicad_finds_exactly_the_pads_the_ratsnest_says_have_no_way_to_their_plane() {
     b.vias.retain(|v| v.net != "GND" && v.net != "3V3");
     // A teardrop is part of the track it widens: it goes with it.
     b.teardrops.retain(|t| t.net != "GND" && t.net != "3V3");
-    let to_plane = Ratsnest::of(&b).lines.iter().filter(|l| l.to_plane).count();
+    let to_plane = b.ratsnest().lines.iter().filter(|l| l.to_plane).count();
     assert!(to_plane >= 4, "{to_plane}");
     let Some(counts) = plane_drc("cut", &b) else {
         eprintln!("skipped: no KiCad");
@@ -274,7 +275,7 @@ fn a_pad_the_pour_joins_with_one_spoke_keeps_its_via_and_kicad_finds_it_so() {
     assert_eq!(report.unconnected, 0);
     assert_eq!(report.starved, Vec::<netsmith_geom::Pt>::new());
     let report = check("corner-bare", &bare).unwrap();
-    let r1 = netsmith_pcb::copper_artwork(&bare)
+    let r1 = bare.artwork()
         .unwrap()
         .pads
         .into_iter()
@@ -297,8 +298,8 @@ fn kicad_checks_the_fill_fab_writes_as_it_is_and_finds_the_starved_pads_netsmith
     use netsmith_geom::{DrcRule, Pt as GeomPt};
     let (_, bare) = crate::plane_vias::corner();
     let ours = netsmith_geom::drc_check(
-        &kicad_pcb(&bare),
-        Some(&kicad_pro(&bare)),
+        &bare.kicad_pcb(),
+        Some(&bare.designed().kicad_pro()),
         &Default::default(),
     )
     .unwrap();
@@ -315,10 +316,10 @@ fn kicad_checks_the_fill_fab_writes_as_it_is_and_finds_the_starved_pads_netsmith
     };
     let dir = TempDir::new("kicad-as-filled");
     let pcb = dir.join("corner.kicad_pcb");
-    let filled = netsmith_pcb::kicad_pcb_filled(&bare).unwrap().text;
+    let filled = bare.kicad_pcb_filled().unwrap().text;
     assert!(filled.contains("(filled_polygon"));
     std::fs::write(&pcb, filled).unwrap();
-    std::fs::write(pcb.with_extension("kicad_pro"), kicad_pro(&bare)).unwrap();
+    std::fs::write(pcb.with_extension("kicad_pro"), bare.designed().kicad_pro()).unwrap();
     let theirs =
         netsmith_fab::parse_kicad_drc(&cli.drc_json_as_filled(&pcb).unwrap()).unwrap();
     let said: Vec<String> = theirs
@@ -461,7 +462,7 @@ fn net(name: &str, pads: &[(&str, &str)]) -> Net {
 
 /// A board of `parts` and `nets` on the process `TwoLayer`, with each part at the given
 /// place, on an outline from (3, 3) to (17, 11).
-fn board_of(parts: &[(&str, &str, f64, f64)], nets: Vec<Net>) -> Board {
+fn board_of(parts: &[(&str, &str, f64, f64)], nets: Vec<Net>) -> Routed {
     let (_dir, mapping, library) = tiny();
     let design = Design {
         modules: Vec::new(),
@@ -481,12 +482,12 @@ fn board_of(parts: &[(&str, &str, f64, f64)], nets: Vec<Net>) -> Board {
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
     board.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(17.0, 11.0));
-    board.into_board()
+    board.seeded()
 }
 
 /// Four resistors at the corners of a rectangle with two nets that cross in the middle, and
 /// the given parts among them.
-fn crossing(extra: &[(&str, &str, f64, f64)]) -> Board {
+fn crossing(extra: &[(&str, &str, f64, f64)]) -> Routed {
     let mut parts = vec![
         ("R1", "Resistor", 6.0, 5.0),
         ("R2", "Resistor", 6.0, 9.0),
@@ -505,7 +506,7 @@ fn crossing(extra: &[(&str, &str, f64, f64)]) -> Board {
 
 /// The least space between the edge of every hole of the board and the copper of its tracks
 /// and vias, and between the hole of every via and the edge of every other hole.
-fn hole_spaces(b: &Board) -> (f64, f64) {
+fn hole_spaces(b: &Routed) -> (f64, f64) {
     let (mut copper, mut holes) = (f64::MAX, f64::MAX);
     let from_segment = |p: Pt, a: Pt, c: Pt| {
         let d = c - a;
@@ -646,14 +647,14 @@ fn a_custom_shaped_pad_routes_and_passes_kicads_check() {
     assert_eq!(copper_only(&report), Vec::<&String>::new());
     assert_eq!(report.unconnected, 0);
     // KiCad redraws the polygon: the board file carries the primitives unchanged.
-    assert!(kicad_pcb(&b).contains("(gr_poly"));
+    assert!(b.kicad_pcb().contains("(gr_poly"));
 }
 
 // ---- net classes (ADR 0020) ----------------------------------------------------------------
 
 /// The crossing board with a keepout, at `at` in the board's frame and `size`, on both
 /// outer layers, that forbids `what`.
-fn crossing_with_keepout(at: Pt, size: (f64, f64), what: &str) -> (Board, Rect) {
+fn crossing_with_keepout(at: Pt, size: (f64, f64), what: &str) -> (Routed, Rect) {
     let mut b = crossing(&[]);
     b.keepouts.push(BoardKeepout {
         name: "k".into(),
@@ -750,7 +751,7 @@ fn a_board_with_parts_on_both_faces_routes_and_passes_kicads_check() {
             sides,
             ..PlaceOptions::default()
         },
-    );
+    ).seeded();
     assert!(b.parts.iter().any(|p| p.side == Side::Back));
     assert_eq!(b.check_placement(), vec![]);
     let left = route(&mut b);
@@ -768,7 +769,8 @@ fn a_board_with_parts_on_both_faces_routes_and_passes_kicads_check() {
 /// the pads: KiCad finds the board valid and fully connected.
 #[test]
 fn vias_in_pads_route_a_land_grid_and_pass_kicads_check() {
-    let (mut b, walled) = common::land_grid_board(7, 12);
+    let (b, walled) = common::land_grid_board(7, 12);
+    let mut b = b.seeded();
     assert!(!walled.is_empty());
     let left = route(&mut b);
     assert!(left.is_empty(), "unrouted: {:?}", left.lines);
@@ -784,7 +786,8 @@ fn vias_in_pads_route_a_land_grid_and_pass_kicads_check() {
 /// pass between the pads, with no via in any pad, and KiCad finds nothing wrong.
 #[test]
 fn tracks_between_the_pads_of_a_land_grid_route_it_and_pass_kicads_check() {
-    let (mut b, walled) = common::land_grid_board_sized(7, 12, 0.6, &[".via_in_pad &= 0mm"]);
+    let (b, walled) = common::land_grid_board_sized(7, 12, 0.6, &[".via_in_pad &= 0mm"]);
+    let mut b = b.seeded();
     assert!(!walled.is_empty());
     let left = route(&mut b);
     assert!(left.is_empty(), "unrouted: {:?}", left.lines);
@@ -811,7 +814,8 @@ fn tracks_between_the_pads_of_a_land_grid_route_it_and_pass_kicads_check() {
 /// least (0.1 mm) for the short run between the pads, and wide elsewhere.
 #[test]
 fn a_wide_track_is_necked_down_between_pads_and_passes_kicads_check() {
-    let (mut b, walled) = common::land_grid_board_sized(7, 12, 0.6, &[".via_in_pad &= 0mm"]);
+    let (b, walled) = common::land_grid_board_sized(7, 12, 0.6, &[".via_in_pad &= 0mm"]);
+    let mut b = b.seeded();
     assert!(!walled.is_empty());
     b.rules.track_width = 0.3;
     assert!(b.rules.min_track_width < 0.3);
@@ -844,7 +848,7 @@ fn a_wide_track_is_necked_down_between_pads_and_passes_kicads_check() {
 fn the_big_synthetic_board_routes_and_passes_kicads_check() {
     // Seed 8: the silkscreen of the placer's arrangement for seed 7 has two strokes 0.07 mm
     // apart, a warning that the annealer's soft silkscreen cost does not rule out.
-    let mut b = common::synthetic_board(8, 52, 17, 20, 72, 36);
+    let mut b = common::synthetic_board(8, 52, 17, 20, 72, 36).seeded();
     let started = std::time::Instant::now();
     let left = route(&mut b);
     eprintln!("routed in {:?}", started.elapsed());
@@ -906,8 +910,8 @@ fn a_track_keeps_the_process_space_from_a_hole_s_solder_mask_opening() {
         ..Default::default()
     };
     let report = netsmith_geom::drc_check(
-        &netsmith_pcb::kicad_pcb(&b),
-        Some(&netsmith_pcb::kicad_pro(&b)),
+        &b.kicad_pcb(),
+        Some(&b.designed().kicad_pro()),
         &extras,
     )
     .unwrap();
@@ -1121,8 +1125,8 @@ fn kicad_draws_a_back_footprints_model_and_pads_where_netsmith_puts_them() {
         box_step([1.0, 3.0], [0.5, 1.5], [0.0, 1.0]),
     )
     .unwrap();
-    std::fs::write(dir.join("b.kicad_pcb"), kicad_pcb(&b)).unwrap();
-    std::fs::write(dir.join("b.kicad_pro"), kicad_pro(&b)).unwrap();
+    std::fs::write(dir.join("b.kicad_pcb"), b.kicad_pcb()).unwrap();
+    std::fs::write(dir.join("b.kicad_pro"), b.designed().kicad_pro()).unwrap();
     let export = |out: &str, extra: &[&str]| -> String {
         let (board, stl) = (
             cli.arg(&dir.join("b.kicad_pcb")).unwrap(),
@@ -1189,7 +1193,7 @@ fn kicad_draws_a_back_footprints_model_and_pads_where_netsmith_puts_them() {
 /// signal net, a via every 1.6 mm clear of the parts (about 1,300 of them): each plane's fill is one
 /// polygon of about 55,000 points, 1.2 MB on one line, as a large routed board's is. The smallest board that KiCad 9.0.0 could
 /// not open (issue #1221), when the writer put the points of a polygon on one line.
-fn perforated() -> Board {
+fn perforated() -> Routed {
     let mut b = board("four_layer");
     assert!(b.polygon.is_none());
     b.outline = Rect::new(b.outline.min, b.outline.min + Pt::new(80.0, 60.0));
@@ -1229,7 +1233,7 @@ fn kicad_opens_the_board_fab_writes_when_a_planes_fill_has_more_points_than_a_li
     // a million bytes, and a plane's fill of 69,000 points was written on one line.
     use netsmith_kicad::{KICAD_LINE_MAX, Sexp, longest_line};
     let b = perforated();
-    let filled = netsmith_pcb::kicad_pcb_filled(&b).unwrap();
+    let filled = b.kicad_pcb_filled().unwrap();
     assert_eq!(filled.unfilled, Vec::<String>::new());
     // The construct: a plane's `filled_polygon` whose points, written on one line, would be
     // longer than KiCad reads. The file wraps them, a line of points at a time.
@@ -1259,7 +1263,7 @@ fn kicad_opens_the_board_fab_writes_when_a_planes_fill_has_more_points_than_a_li
     let dir = TempDir::new("kicad-opens-perforated");
     let pcb = dir.join("perforated.kicad_pcb");
     std::fs::write(&pcb, &filled.text).unwrap();
-    std::fs::write(pcb.with_extension("kicad_pro"), kicad_pro(&b)).unwrap();
+    std::fs::write(pcb.with_extension("kicad_pro"), b.designed().kicad_pro()).unwrap();
     if let Err(e) = cli.opens(&pcb) {
         panic!("KiCad cannot open the board fab writes: {e}");
     }

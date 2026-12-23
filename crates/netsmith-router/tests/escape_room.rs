@@ -1,6 +1,7 @@
 //! The placer's escape room (issue #997) measured where it matters, at the router: how many
 //! lines one pass of the router leaves on the tight board placed with the term and without it.
 
+use crate::seeded::Seeded;
 use crate::common::tight_board_weighing;
 use crate::guard;
 
@@ -30,12 +31,12 @@ fn measured() {
         let mut line = format!("tight seed {seed}:");
         for (k, &w) in weights.iter().enumerate() {
             let Ok(mut board) =
-                std::panic::catch_unwind(|| tight_board_weighing(seed, (27.0, 25.0), 0.0, w))
+                std::panic::catch_unwind(|| tight_board_weighing(seed, (27.0, 25.0), 0.0, w).seeded())
             else {
                 line += &format!(" weight {w}: does not place;");
                 continue;
             };
-            let q = netsmith_pcb::Quality::of(&board);
+            let q = board.quality();
             let routing = route_with(
                 &mut board,
                 RouteOptions {

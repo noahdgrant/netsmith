@@ -1,8 +1,10 @@
 //! How far the router gets on boards that are hard to route.
 
+use crate::seeded::Seeded;
 use crate::common;
 
-use netsmith_pcb::{Board, Pt, Ratsnest, Rect};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{Pt, Rect};
 use netsmith_router::{Costs, RouteOptions, SnapshotStage, Stage, route, route_with};
 
 use common::{edge_gap, hard_boards};
@@ -117,22 +119,22 @@ const NEGOTIATE_ONLY: RouteOptions = RouteOptions {
     on_layer: None,
 };
 
-fn left(board: &Board, options: RouteOptions) -> usize {
+fn left(board: &Routed, options: RouteOptions) -> usize {
     route_with(&mut board.clone(), options).left.len()
 }
 
 #[test]
 fn every_hard_board_is_placed_validly() {
-    for (n, board) in hard_boards(40).iter().enumerate() {
+    for (n, board) in crate::seeded::all(hard_boards(40)).iter().enumerate() {
         assert_eq!(board.check_placement(), vec![], "board {n}");
-        assert_eq!(Ratsnest::of(board).len(), 12, "board {n}: 4 nets of 4 pads");
+        assert_eq!(board.ratsnest().len(), 12, "board {n}: 4 nets of 4 pads");
     }
 }
 
 #[test]
 fn the_first_pass_alone_strands_lines_that_the_full_router_routes() {
-    let boards = hard_boards(45);
-    // Board 44 needs rip-up and board 8 needs either. (Boards 11 and 32 needed rip-up, and
+    let boards = crate::seeded::all(hard_boards(45));
+    // Routed 44 needs rip-up and board 8 needs either. (Boards 11 and 32 needed rip-up, and
     // 32 needed both, until the first pass searched in eight directions, issue #415: it routes
     // them alone now, and no board of the first 300 needs both.)
     assert_eq!(left(&boards[44], FIRST_ONLY), 1);
@@ -150,9 +152,9 @@ fn the_first_pass_alone_strands_lines_that_the_full_router_routes() {
 
 #[test]
 fn negotiating_for_the_lines_left_resolves_nets_that_block_each_other() {
-    let boards = hard_boards(40);
+    let boards = crate::seeded::all(hard_boards(40));
     // Every hard board routes completely in the first order with negotiation, and the copper
-    // keeps the rules. (Board 32 was one that ripping up alone stranded until the first pass
+    // keeps the rules. (Routed 32 was one that ripping up alone stranded until the first pass
     // searched in eight directions, issue #415; a board that ripping up strands and negotiation
     // finishes is `mixed::lines_ripped_up_for_lines_ripped_up_finish_a_board...`, seed 7.)
     for (n, board) in boards.iter().enumerate() {
@@ -164,7 +166,7 @@ fn negotiating_for_the_lines_left_resolves_nets_that_block_each_other() {
             routing.left.lines
         );
         assert_eq!(routing.tries, 1);
-        assert!(Ratsnest::of(&board).is_empty());
+        assert!(board.ratsnest().is_empty());
         assert!(edge_gap(&board) >= board.rules.copper_to_edge - 1e-9);
     }
     // It never makes a board worse than ripping up alone does.
@@ -179,7 +181,7 @@ fn negotiating_for_the_lines_left_resolves_nets_that_block_each_other() {
 #[test]
 fn the_full_router_completes_every_hard_board_and_does_the_same_each_time() {
     let mut first_pass_failures = 0;
-    for (n, board) in hard_boards(40).into_iter().enumerate() {
+    for (n, board) in hard_boards(40).into_iter().map(Seeded::seeded).enumerate() {
         first_pass_failures += usize::from(left(&board, FIRST_ONLY) > 0);
         let (mut a, mut b) = (board.clone(), board);
         assert!(route(&mut a).is_empty(), "board {n} left lines unrouted");
@@ -194,7 +196,7 @@ fn the_full_router_completes_every_hard_board_and_does_the_same_each_time() {
 
 #[test]
 fn routed_hard_boards_keep_all_copper_off_the_edge() {
-    for (n, mut board) in hard_boards(40).into_iter().enumerate() {
+    for (n, mut board) in hard_boards(40).into_iter().map(Seeded::seeded).enumerate() {
         route(&mut board);
         let gap = edge_gap(&board);
         assert!(
@@ -206,11 +208,11 @@ fn routed_hard_boards_keep_all_copper_off_the_edge() {
 
 /// Three resistors in a row on an outline too thin to pass between them and the edge, and too
 /// thin for a via. The first and last are on one net; the middle one's pad is in the way.
-fn stranded_board() -> Board {
+fn stranded_board() -> Routed {
     // Three resistors in a row on an outline too thin to pass between them and the edge,
     // and too thin for a via. The first and last are on one net; the middle one's pad is in
     // the way.
-    let mut board = hard_boards(1).remove(0);
+    let mut board = hard_boards(1).remove(0).seeded();
     board.parts.truncate(3);
     board.nets.clear();
     for (name, pads) in [
@@ -260,7 +262,7 @@ fn each_line_left_says_the_stage_it_failed_in_and_the_nets_in_its_way() {
     assert_eq!(json[0]["line"]["from"]["refdes"], "R1");
     // Hard board 44 with only the first pass leaves a line that a rip-up routes: another net's
     // copper is in its way, and it failed in the first pass.
-    let mut board = hard_boards(45).remove(44);
+    let mut board = hard_boards(45).remove(44).seeded();
     let first = route_with(&mut board, FIRST_ONLY);
     assert_eq!(first.why.len(), 1, "{:?}", first.why);
     assert_eq!(first.why[0].stage, Stage::FirstPass);
@@ -284,7 +286,7 @@ fn each_line_left_says_the_stage_it_failed_in_and_the_nets_in_its_way() {
     assert!(!none.why.is_empty());
     assert!(none.why.iter().all(|w| w.stage == Stage::OutOfBudget));
     // A board that routes completely leaves nothing to explain.
-    let mut done = hard_boards(1).remove(0);
+    let mut done = hard_boards(1).remove(0).seeded();
     assert!(
         route_with(&mut done, RouteOptions::default())
             .why
@@ -294,8 +296,8 @@ fn each_line_left_says_the_stage_it_failed_in_and_the_nets_in_its_way() {
 
 #[test]
 fn the_crowding_map_counts_where_soft_paths_went_and_covers_the_board() {
-    let boards = hard_boards(45);
-    // Board 44 needs a rip-up, which looks for the nets in a line's way by a soft path.
+    let boards = crate::seeded::all(hard_boards(45));
+    // Routed 44 needs a rip-up, which looks for the nets in a line's way by a soft path.
     let mut board = boards[44].clone();
     let routing = route_with(&mut board, RouteOptions::default());
     let crowding = &routing.crowding;
@@ -312,7 +314,7 @@ fn the_crowding_map_counts_where_soft_paths_went_and_covers_the_board() {
 
 #[test]
 fn snapshots_keep_each_stage_of_the_try_that_won_and_change_no_copper() {
-    let boards = hard_boards(45);
+    let boards = crate::seeded::all(hard_boards(45));
     let (mut plain, mut kept) = (boards[44].clone(), boards[44].clone());
     let without = route_with(&mut plain, RouteOptions::default());
     assert!(without.stages.is_empty());
@@ -344,7 +346,7 @@ fn snapshots_keep_each_stage_of_the_try_that_won_and_change_no_copper() {
 fn the_default_costs_are_the_routers_own_and_another_turn_cost_is_used() {
     assert_eq!(Costs::default(), Costs::DEFAULT);
     assert_eq!(Costs::DEFAULT.turn, 25);
-    let board = hard_boards(1).remove(0);
+    let board = hard_boards(1).remove(0).seeded();
     let (mut a, mut b, mut c) = (board.clone(), board.clone(), board);
     route(&mut a);
     route_with(
@@ -370,7 +372,7 @@ fn the_default_costs_are_the_routers_own_and_another_turn_cost_is_used() {
 fn a_cancel_flag_stops_the_router_like_the_work_budget() {
     use std::sync::atomic::{AtomicBool, Ordering};
     static CANCEL: AtomicBool = AtomicBool::new(false);
-    let board = hard_boards(1).remove(0);
+    let board = hard_boards(1).remove(0).seeded();
     // Not set: the router does its work.
     let free = route_with(
         &mut board.clone(),
@@ -399,7 +401,7 @@ fn a_cancel_flag_stops_the_router_like_the_work_budget() {
 #[test]
 fn most_tries_stops_the_router_after_that_many_orders() {
     // Without rip-up the hard boards need more than one order; find one the router tries again.
-    let board = hard_boards(45)
+    let board = crate::seeded::all(hard_boards(45))
         .into_iter()
         .find(|b| route_with(&mut b.clone(), RETRY_ONLY).tries > 1)
         .expect("a hard board that ripping up alone does not finish in one order");
@@ -421,7 +423,7 @@ fn most_tries_stops_the_router_after_that_many_orders() {
 
 /// The share of the track of `net` within 0.5 mm of `other`'s on the same layer, centre line to
 /// centre line, as the route scorecard counts a pair coupled.
-fn coupled(board: &Board, net: &str, other: &str) -> f64 {
+fn coupled(board: &Routed, net: &str, other: &str) -> f64 {
     let theirs: Vec<&netsmith_pcb::Track> =
         board.tracks.iter().filter(|t| t.net == other).collect();
     let (mut length, mut near) = (0.0, 0.0);
@@ -461,7 +463,7 @@ fn two_nets_named_as_a_diff_pair_route_as_before_and_are_no_less_coupled() {
     // The same board with two of its nets named as a pair (`.p` and `.n`) and not: only the
     // router's pass for pairs differs, which never leaves a line and keeps new copper only
     // where more of it runs coupled.
-    for (n, board) in hard_boards(12).into_iter().enumerate() {
+    for (n, board) in hard_boards(12).into_iter().map(Seeded::seeded).enumerate() {
         let mut plain = board.clone();
         for net in &mut plain.nets {
             net.name = format!("{}.a", net.name);

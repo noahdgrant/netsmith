@@ -21,15 +21,14 @@
 //! same wall allowing copper takes stitching vias and a track, which both checks flag, at the same
 //! places, when the wall forbids them.
 
+use netsmith_pcb::stage::Routed;
 use netsmith_core::{Design, Net, Part, PinRef};
 use netsmith_fab::KicadCliExe;
 use netsmith_kicad::{Mapping, Sexp};
-use netsmith_pcb::{
-    Board, BoardPour, LayerId, FootprintLibrary, Pt, Rect, Side, kicad_pcb, kicad_pcb_filled,
-    kicad_pro,
-};
+use netsmith_pcb::{BoardPour, LayerId, FootprintLibrary, Pt, Rect, Side};
 use netsmith_testkit::TempDir;
 
+use crate::seeded::Seeded;
 use crate::common;
 
 /// A footprint of two pads with a keepout over them, in the footprint's frame:
@@ -89,12 +88,12 @@ fn net(name: &str, pins: &[(&str, &str)]) -> Net {
 
 /// A 30 x 20 mm board, the keeping part K1 at [`AT`] turned by `rotation` on `side`, two
 /// resistors beside it that join a GND pour on that side (the pour is on the part's face).
-fn board(rotation: f64, side: Side) -> Board {
+fn board(rotation: f64, side: Side) -> Routed {
     board_of(KEEP, rotation, side)
 }
 
 /// [`board`] with the keeping part's footprint `footprint`.
-fn board_of(footprint: &str, rotation: f64, side: Side) -> Board {
+fn board_of(footprint: &str, rotation: f64, side: Side) -> Routed {
     let dir = TempDir::new("footprint-keepout");
     let pretty = dir.path().join("keep.pretty");
     std::fs::create_dir_all(&pretty).unwrap();
@@ -150,13 +149,13 @@ fn board_of(footprint: &str, rotation: f64, side: Side) -> Board {
         min_width: None,
         pads: None,
     });
-    board.into_board()
+    board.seeded()
 }
 
 /// The keepout where K1 is: the box of its two corners of the library, as the part's own frame
 /// puts them on the board (`Placed::to_board`, which its pads follow). At a right angle it is
 /// still a box with sides along the axes.
-fn keepout_box(board: &Board) -> Rect {
+fn keepout_box(board: &Routed) -> Rect {
     let k1 = board.parts.iter().find(|p| p.refdes == "K1").unwrap();
     let a = k1.to_board(Pt::new(LIBRARY[0].0, LIBRARY[0].1));
     let b = k1.to_board(Pt::new(LIBRARY[1].0, LIBRARY[1].1));
@@ -243,7 +242,7 @@ fn the_pour_keeps_out_of_a_footprints_keepout_where_the_footprint_is_in_netsmith
                 );
             }
             // The written zone is that box, as the file's own points.
-            let filled = kicad_pcb_filled(&board).unwrap();
+            let filled = board.kicad_pcb_filled().unwrap();
             let root = Sexp::parse(&filled.text).unwrap();
             let zone = root
                 .find_all("footprint")
@@ -272,8 +271,8 @@ fn the_pour_keeps_out_of_a_footprints_keepout_where_the_footprint_is_in_netsmith
             let Some(cli) = &cli else { continue };
             let dir = TempDir::new("footprint-keepout-kicad");
             let pcb = dir.join("keepout.kicad_pcb");
-            std::fs::write(&pcb, kicad_pcb(&board)).unwrap();
-            std::fs::write(pcb.with_extension("kicad_pro"), kicad_pro(&board)).unwrap();
+            std::fs::write(&pcb, board.kicad_pcb()).unwrap();
+            std::fs::write(pcb.with_extension("kicad_pro"), board.designed().kicad_pro()).unwrap();
             let refilled = cli.refilled(&pcb).unwrap_or_else(|e| panic!("{who}: {e}"));
             assert_pour_keeps_out(&format!("KiCad, {who}"), &fill_points(&refilled), at);
         }
@@ -326,7 +325,7 @@ fn the_pour_keeps_out_of_a_footprints_round_keepout_drawn_as_an_arc_in_netsmiths
                 read[0].rect
             );
             // The written arc is the circle round the footprint's centre, in board coordinates.
-            let filled = kicad_pcb_filled(&board).unwrap();
+            let filled = board.kicad_pcb_filled().unwrap();
             let root = Sexp::parse(&filled.text).unwrap();
             let arc = root
                 .find_all("footprint")
@@ -353,8 +352,8 @@ fn the_pour_keeps_out_of_a_footprints_round_keepout_drawn_as_an_arc_in_netsmiths
             let Some(cli) = &cli else { continue };
             let dir = TempDir::new("footprint-keepout-round-kicad");
             let pcb = dir.join("keepout.kicad_pcb");
-            std::fs::write(&pcb, kicad_pcb(&board)).unwrap();
-            std::fs::write(pcb.with_extension("kicad_pro"), kicad_pro(&board)).unwrap();
+            std::fs::write(&pcb, board.kicad_pcb()).unwrap();
+            std::fs::write(pcb.with_extension("kicad_pro"), board.designed().kicad_pro()).unwrap();
             let refilled = cli.refilled(&pcb).unwrap_or_else(|e| panic!("{who}: {e}"));
             assert_pour_keeps_out_of_circle(&format!("KiCad, {who}"), &fill_points(&refilled), centre, 1.5);
         }
@@ -385,7 +384,7 @@ fn wall(forbids: &str) -> String {
 
 /// A 30 x 20 mm board with the wall W1 at (15, 10) between R1 at (6, 10) and R2 at (24, 10), which
 /// SIG joins across it; GND joins their other pins, poured on both faces and stitched every 2 mm.
-fn walled_board(forbids: &str) -> Board {
+fn walled_board(forbids: &str) -> Routed {
     let dir = TempDir::new("footprint-keepout-wall");
     let pretty = dir.path().join("keep.pretty");
     std::fs::create_dir_all(&pretty).unwrap();
@@ -437,7 +436,7 @@ fn walled_board(forbids: &str) -> Board {
             pads: None,
         });
     }
-    board.into_board()
+    board.seeded()
 }
 
 /// The wall on the board: x 14 to 16, y 6 to 14.
@@ -447,7 +446,7 @@ const WALL: Rect = Rect {
 };
 
 /// The tracks and vias of `board` with copper inside the wall.
-fn in_wall(board: &Board) -> Vec<String> {
+fn in_wall(board: &Routed) -> Vec<String> {
     let mut found = Vec::new();
     for t in &board.tracks {
         let seg = Rect::around([t.from, t.to]).unwrap().expanded(t.width / 2.0 - 0.01);
@@ -481,10 +480,10 @@ fn the_router_and_the_stitching_keep_out_of_a_footprints_keepout_and_both_checks
     let found = in_wall(&board);
     assert!(found.is_empty(), "copper in the wall: {found:#?}");
     // netsmith's check of the board file finds nothing in it, nor does KiCad's.
-    let filled = kicad_pcb_filled(&board).unwrap();
+    let filled = board.kicad_pcb_filled().unwrap();
     let report = netsmith_geom::drc_check(
         &filled.text,
-        Some(&kicad_pro(&board)),
+        Some(&board.designed().kicad_pro()),
         &netsmith_geom::DrcExtras::default(),
     )
     .unwrap();
@@ -520,10 +519,10 @@ fn a_footprints_keepout_that_allows_copper_takes_the_stitching_and_one_that_forb
     let mut walled = walled_board("not_allowed");
     walled.tracks = open.tracks.clone();
     walled.vias = open.vias.clone();
-    let filled = kicad_pcb_filled(&walled).unwrap();
+    let filled = walled.kicad_pcb_filled().unwrap();
     let report = netsmith_geom::drc_check(
         &filled.text,
-        Some(&kicad_pro(&walled)),
+        Some(&walled.designed().kicad_pro()),
         &netsmith_geom::DrcExtras::default(),
     )
     .unwrap();
@@ -541,7 +540,7 @@ fn a_footprints_keepout_that_allows_copper_takes_the_stitching_and_one_that_forb
     let dir = TempDir::new("footprint-keepout-flagged");
     let pcb = dir.join("flagged.kicad_pcb");
     std::fs::write(&pcb, &filled.text).unwrap();
-    std::fs::write(pcb.with_extension("kicad_pro"), kicad_pro(&walled)).unwrap();
+    std::fs::write(pcb.with_extension("kicad_pro"), walled.designed().kicad_pro()).unwrap();
     let json = netsmith_fab::KicadCli::drc_json(&cli, &pcb).unwrap_or_else(|e| panic!("{e}"));
     let theirs = netsmith_fab::parse_kicad_drc(&json).unwrap();
     let mut kicad: Vec<_> = theirs
