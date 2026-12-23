@@ -50,13 +50,15 @@
 use std::path::Path;
 
 use netsmith_geom::Constraints;
+use netsmith_pcb::stage::{Designed, Placed, Routed};
 use netsmith_pcb::{
-    Board, FillReport, Lit, Marker, PictureIsland, PictureLayers, PictureOptions, PictureRuleArea,
-    Pt, Ratline, Ratsnest, Rect, picture_svg,
+    Board, Lit, Marker, PictureIsland, PictureLayers, PictureOptions, PictureRuleArea, Pt, Ratline,
+    Rect, picture_svg,
 };
 use netsmith_router::RouteOptions;
 
 use crate::kept_routes::KeptRoutes;
+use crate::staged::AsStage;
 
 /// Pixels a millimetre of `view pcb` when `--scale` is not given, and of the pictures of a
 /// package made for review (`board fab --for-review`, issue #1213).
@@ -165,6 +167,7 @@ pub fn put_copper_from(
         say(format!("warning: {note}"));
     }
     let kept = KeptRoutes::beside_layout(layout);
+    // The caller holds a whole board until its step (c6): it is read as routed, copied.
     let from = kept.start_from(board).unwrap_or_else(|why| {
         say(format!("warning: {why}"));
         None
@@ -204,8 +207,7 @@ pub fn put_copper_from(
     };
     // The board with the routes file's copper is the router's seed; the routed board is put
     // back in `board`.
-    let mut seed =
-        netsmith_pcb::stage::Routed::seed(netsmith_pcb::stage::Placed::from_board(board.clone()));
+    let mut seed = Routed::seed(Placed::from_board(board.clone()));
     let routing = match &from {
         Some(from) => {
             crate::fab::reroute_with_margin(
@@ -238,7 +240,9 @@ pub fn put_copper_from(
 }
 
 /// The rectangle of the board's frame that `region` (from the outline's top left corner) is.
-pub fn region_on(board: &Board, region: [f64; 4]) -> Rect {
+pub fn region_on(board: &dyn AsStage<Designed>, region: [f64; 4]) -> Rect {
+    let board = board.as_stage();
+    let board: &Designed = &board;
     let [x, y, w, h] = region;
     let at = board.outline.min + Pt::new(x, y);
     Rect::new(at, at + Pt::new(w, h))
@@ -248,7 +252,12 @@ pub fn region_on(board: &Board, region: [f64; 4]) -> Rect {
 /// (so before a route of minutes): a layer, an id of `--highlight` the board does not have, a
 /// region of no size, a picture too big. Gives the parts and nets lit and the region, in the
 /// board's frame.
-pub fn check(board: &Board, request: &Request) -> Result<(Option<Lit>, Rect), String> {
+pub fn check(
+    board: &dyn AsStage<Placed>,
+    request: &Request,
+) -> Result<(Option<Lit>, Rect), String> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     if let PictureLayers::One(layer) = request.layers {
         let words = netsmith_pcb::copper_layers(board);
         let word = layer.word().to_string();
@@ -272,7 +281,7 @@ pub fn check(board: &Board, request: &Request) -> Result<(Option<Lit>, Rect), St
                     r[0], r[1], r[2], r[3]
                 ));
             }
-            region_on(board, r)
+            region_on(board.designed(), r)
         }
         None => netsmith_pcb::picture_whole(board),
     };
@@ -298,11 +307,13 @@ fn pixels(region: Rect, scale: f64) -> (usize, usize) {
 /// check of `--drc`. The error is a mistake in the request ([`check`]) or why the board cannot
 /// be drawn.
 pub fn draw(
-    board: &Board,
+    board: &dyn AsStage<Routed>,
     request: &Request,
     constraints: Option<Constraints>,
 ) -> Result<Drawn, String> {
-    let (mut lit, region) = check(board, request)?;
+    let board = board.as_stage();
+    let board: &Routed = &board;
+    let (mut lit, region) = check(board.placed(), request)?;
     // The stitching the export will have (issue #1489), on the board drawn: the fill clears
     // round the vias as the Gerbers' does, and the check sees them.
     let stitching = if request.stitching {
@@ -325,7 +336,7 @@ pub fn draw(
         board
     };
     let (width, height) = pixels(region, request.scale);
-    let open: Vec<Ratline> = Ratsnest::of(board).lines;
+    let open: Vec<Ratline> = board.ratsnest().lines;
     if request.only_open {
         lit = Some(lit.unwrap_or_default().with_nets_of(&open));
     }
@@ -413,10 +424,10 @@ pub fn draw(
 /// The copper islands the fill of the board's pours took out, on a copper layer drawn, and their
 /// lines, numbered.
 fn removed_islands(
-    board: &Board,
+    board: &Routed,
     layers: PictureLayers,
 ) -> Result<(Vec<PictureIsland>, Vec<String>), String> {
-    let report = FillReport::of(board).map_err(|e| e.to_string())?;
+    let report = board.fill_report().map_err(|e| e.to_string())?;
     let mut islands = Vec::new();
     let mut lines = Vec::new();
     for fill in &report.fills {
@@ -446,7 +457,7 @@ fn removed_islands(
 /// The places of the check's findings, but a missing connection and one on a copper layer that
 /// is not drawn, and their lines, numbered.
 fn markers_of(
-    board: &Board,
+    board: &Routed,
     constraints: Option<Constraints>,
     layers: PictureLayers,
 ) -> Result<(Vec<Marker>, Vec<String>), String> {

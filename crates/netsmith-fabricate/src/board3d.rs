@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use netsmith_3d::{
     HeightProvenance, HoleOwner, Scene, SceneBody, ScenePins, ScenePlan, ScenePlanBox,
 };
+use netsmith_pcb::stage::Placed as PlacedBoard;
 use netsmith_pcb::{Board, Side};
 use serde::Serialize;
 
@@ -856,7 +857,7 @@ pub fn report(
 
 impl Report {
     /// The report with what the placement check finds on `board` and what placing it said.
-    pub fn with_placement(mut self, board: &Board, placing: Placing) -> Report {
+    pub fn with_placement(mut self, board: &PlacedBoard, placing: Placing) -> Report {
         self.placement = board.placement_faults();
         self.conflicts = placing.conflicts;
         self.placement_refused = placing.refused;
@@ -1393,7 +1394,7 @@ impl Placed<'_> {
             true,
             self.seeds,
             None,
-            |built, board, _, placing| then(built, board, placing),
+            |built, board, _, placing| then(built, board.board(), placing),
             |_, _, _| unreachable!("systems are not asked for"),
         )
     }
@@ -1416,7 +1417,7 @@ impl Placed<'_> {
             self.board,
             self.seeds,
             None,
-            |built, board, _| then(built, board),
+            |built, board, _| then(built, board.board()),
         )
     }
 
@@ -1697,7 +1698,7 @@ fn placed<T>(
     board: Option<&str>,
     seeds: crate::layout::Seeding,
     models: Option<&crate::models::Places>,
-    then: impl FnOnce(&Built, &Board, Vec<String>) -> T,
+    then: impl FnOnce(&Built, &PlacedBoard, Vec<String>) -> T,
 ) -> Result<T, String> {
     let then = std::cell::Cell::new(Some(then));
     picked(
@@ -1741,7 +1742,7 @@ fn picked<T>(
     show_refused: bool,
     seeds: crate::layout::Seeding,
     models: Option<&crate::models::Places>,
-    board: impl FnOnce(&Built, &Board, Vec<String>, Placing) -> T,
+    board: impl FnOnce(&Built, &PlacedBoard, Vec<String>, Placing) -> T,
     system: impl FnOnce(
         &netsmith_pipeline::SolvedSystem,
         &[(&Built, &Board)],
@@ -1827,7 +1828,7 @@ fn picked<T>(
                 .map(|r| r.proofs)
                 .unwrap_or_default();
             (
-                placed.board.into_board(),
+                placed.board,
                 Placing {
                     conflicts,
                     refused: None,
@@ -1850,7 +1851,7 @@ fn picked<T>(
                 Some(ended) => {
                     let conflicts = ended.explain(&built.design).proofs;
                     Ok((
-                        ended.board,
+                        PlacedBoard::from_board(ended.board),
                         Placing {
                             conflicts,
                             refused: Some(e.message()),
@@ -1875,7 +1876,11 @@ fn picked<T>(
             warnings.insert(built.label(), said);
             placed.push(place(built, layout.as_ref())?.0);
         }
-        let pairs: Vec<(&Built, &Board)> = members.iter().copied().zip(&placed).collect();
+        let pairs: Vec<(&Built, &Board)> = members
+            .iter()
+            .copied()
+            .zip(placed.iter().map(PlacedBoard::board))
+            .collect();
         return Ok(system(solved, &pairs, &warnings));
     }
     let built = pick_board(&outcome.boards, name, want, &labels)?;

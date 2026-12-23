@@ -122,7 +122,8 @@ use std::path::{Path, PathBuf};
 
 use netsmith_check::Loader;
 use netsmith_fab::{BomEntry, KicadCli, Package};
-use netsmith_pcb::{Board, ViasInPads};
+use netsmith_pcb::ViasInPads;
+use netsmith_pcb::stage::Routed;
 use netsmith_solve::Catalogs;
 use serde::{Deserialize, Serialize};
 use toml::Spanned;
@@ -441,7 +442,7 @@ pub(crate) fn stock_parts(plan: &netsmith_fab::Plan) -> usize {
 }
 
 impl BoardFacts {
-    pub fn of(board: &Board, package: &Package) -> Self {
+    pub fn of(board: &Routed, package: &Package) -> Self {
         let stackup = &board.process.stackup;
         Self {
             layers: stackup.layers,

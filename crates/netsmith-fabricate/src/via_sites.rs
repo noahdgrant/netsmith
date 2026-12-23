@@ -41,9 +41,11 @@
 
 use std::collections::HashMap;
 
-use netsmith_pcb::{Board, Pt, Routes, Via};
+use netsmith_pcb::stage::{Placed, Routed};
+use netsmith_pcb::{Pt, Routes, Via};
 
 use crate::routes::{Refusal, near, via_offer, with_routes};
+use crate::staged::AsStage;
 
 /// How far apart, in pitches, two pads may be and still be neighbours whose midpoint is a site:
 /// more than the diagonal of a square grid (1.414), less than two pitches.
@@ -316,11 +318,13 @@ impl Sites {
 /// `routes`, for a via of `net` (or of no net of the board), as the [module](self) says.
 /// Refused when the board has no such part or net.
 pub fn sites(
-    board: &Board,
+    board: &dyn AsStage<Placed>,
     routes: &Routes,
     refdes: &str,
     net: Option<&str>,
 ) -> Result<Sites, Refusal> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     let refuse = |e: String| Refusal::Refused(e);
     let part = board
         .part(refdes)
@@ -345,9 +349,11 @@ pub fn sites(
     // The boards the checks are made of: near the part, with no zones (a fill is made round a
     // via), with and without the routes file's copper.
     let (routed, _) = with_routes(board, routes)?;
-    let reach = near::reach(board).max(near::reach(&routed));
+    // The board with no copper of the routes file, as the checks read it.
+    let unrouted = Routed::unrouted(board.clone());
+    let reach = near::reach(&unrouted).max(near::reach(&routed));
     let hood = near::part_box(part).expanded(2.0 * reach);
-    let cut = |whole: &Board| {
+    let cut = |whole: &Routed| {
         let mut b = near::local(whole, &[], &[hood.expanded(reach)]);
         b.zones.clear();
         if net.is_none() {
@@ -358,23 +364,23 @@ pub fn sites(
         }
         b
     };
-    let bare = cut(board);
+    let bare = cut(&unrouted);
     let copper = cut(&routed);
     let mut checks = 0;
     let errors =
-        |b: &Board, checks: &mut usize| -> Result<Vec<netsmith_geom::DrcFinding>, String> {
+        |b: &Routed, checks: &mut usize| -> Result<Vec<netsmith_geom::DrcFinding>, String> {
             *checks += 1;
             crate::routes::drc_findings_with(
                 b,
-                &netsmith_pcb::kicad_pro(board),
-                &crate::fab::drc_extras(board),
+                &board.designed().kicad_pro(),
+                &crate::fab::drc_extras(&unrouted),
                 false,
             )
         };
     let bare_before = errors(&bare, &mut checks)?;
     let copper_before = errors(&copper, &mut checks)?;
     // The findings `with` the via at `at` has that `before` does not, near the via.
-    let new_near = |base: &Board,
+    let new_near = |base: &Routed,
                     before: &[netsmith_geom::DrcFinding],
                     at: Pt,
                     of: &str,

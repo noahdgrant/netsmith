@@ -13,24 +13,32 @@ use std::path::Path;
 
 use netsmith_fab::{Checked, Options};
 use netsmith_geom::{Constraints, DrcBoardRules, DrcRuleArea};
-use netsmith_pcb::{Board, kicad_pcb, kicad_pro};
+use netsmith_pcb::stage::Routed;
+
+use crate::staged::AsStage;
 
 /// The check of `board` as it is, with the design's `constraints` (`None` when it states none).
 /// With `strict_guidelines` (`guidelines = "error"` in netsmith.toml), a guideline of the check
 /// that `fab --strict` makes an error is one here too (`pad_island_cut`, issue #1509).
 pub fn of_board(
-    board: &Board,
+    board: &dyn AsStage<Routed>,
     constraints: Option<Constraints>,
     strict_guidelines: bool,
 ) -> Result<Checked, String> {
+    let board = board.as_stage();
+    let board: &Routed = &board;
     let mut options = options_of(board, constraints);
     options.drc.strict_guidelines = strict_guidelines;
-    netsmith_fab::check(&kicad_pcb(board), Some(&kicad_pro(board)), &options)
-        .map_err(|e| e.to_string())
+    netsmith_fab::check(
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
+        &options,
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// The options [`of_board`] checks `board` with.
-fn options_of(board: &Board, constraints: Option<Constraints>) -> Options {
+fn options_of(board: &Routed, constraints: Option<Constraints>) -> Options {
     Options {
         drc: crate::fab::drc_extras(board),
         constraints,
@@ -50,11 +58,11 @@ fn options_of(board: &Board, constraints: Option<Constraints>) -> Options {
 }
 
 /// The pours and planes of `board`'s process that a zone of the routes file replaces on their
-/// layer (issue #1612, [`Board::replaced`]), each with the zones that do (a patch of the pour,
+/// layer (issue #1612, [`netsmith_pcb::Board::replaced`]), each with the zones that do (a patch of the pour,
 /// issue #1608, does not): what `board drc` and
 /// `fab` note as `pour_replaced`. The board file holds the zone and no pour, so the check is
 /// told.
-pub fn replaced_pours(board: &Board) -> Vec<netsmith_fab::replaced_pour::ReplacedPour> {
+pub fn replaced_pours(board: &Routed) -> Vec<netsmith_fab::replaced_pour::ReplacedPour> {
     use netsmith_fab::replaced_pour::ReplacedPour;
     let number = |v: f64| {
         let text = format!("{v:.2}");
@@ -109,20 +117,28 @@ pub fn replaced_pours(board: &Board) -> Vec<netsmith_fab::replaced_pour::Replace
 /// The rules [`of_board`] holds `board` to, as data (`netsmith board rules`, issue #1513): read
 /// from the same board file, project file and extras, by the function the check reads them with
 /// ([`netsmith_geom::drc_rules_of`]).
-pub fn rules_of_board(board: &Board) -> Result<DrcBoardRules, String> {
+pub fn rules_of_board(board: &dyn AsStage<Routed>) -> Result<DrcBoardRules, String> {
+    let board = board.as_stage();
+    let board: &Routed = &board;
     let options = options_of(board, None);
-    netsmith_geom::drc_rules_of(&kicad_pcb(board), Some(&kicad_pro(board)), &options.drc)
-        .map_err(|e| e.to_string())
+    netsmith_geom::drc_rules_of(
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
+        &options.drc,
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// The rule areas of `board` that a picture of it draws (issue #1543, `netsmith view pcb` and
 /// the editor's Rule areas layer): the `rule_areas` of [`rules_of_board`], the footprints' (a
 /// library's keep-out, an RF module's antenna area) and the board's, less the keepouts of the
 /// physical file and of the parts, which the picture and the 2D view already draw as keepouts.
-/// A rule area is such a keepout when it has the name of one of [`Board::keepout_areas`] that
+/// A rule area is such a keepout when it has the name of one of [`netsmith_pcb::Board::keepout_areas`] that
 /// forbids something, and the same owner: none for the board's, the footprint of the part that
 /// carries it for a part's (the board file has it in that footprint, issue #1745).
-pub fn rule_areas_to_draw(board: &Board) -> Result<Vec<DrcRuleArea>, String> {
+pub fn rule_areas_to_draw(board: &dyn AsStage<Routed>) -> Result<Vec<DrcRuleArea>, String> {
+    let board = board.as_stage();
+    let board: &Routed = &board;
     let refdes = |path: &str| {
         board
             .parts

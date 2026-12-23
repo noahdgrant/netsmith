@@ -10,9 +10,12 @@ use std::path::{Path, PathBuf};
 pub mod batch;
 pub(crate) mod near;
 
+use netsmith_pcb::stage::{Designed, Placed, Routed};
 use netsmith_pcb::{
     Board, NetRoutes, Pt, RouteTrack, RouteVia, RouteZone, Routes, ZonePads, apply_routes,
 };
+
+use crate::staged::AsStage;
 
 /// The routes file of a source file: `led.nsm` has `led.routes.toml`.
 pub fn routes_path(source: &Path) -> PathBuf {
@@ -128,8 +131,11 @@ pub(crate) fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
 }
 
 /// `board` with `routes` on it, as `fab` would route it, and what of the file was not used.
-pub fn with_routes(board: &Board, routes: &Routes) -> Result<(Board, Vec<String>), String> {
-    let mut board = board.clone();
+pub fn with_routes(
+    board: &dyn AsStage<Placed>,
+    routes: &Routes,
+) -> Result<(Routed, Vec<String>), String> {
+    let mut board = Routed::seed(board.as_stage().into_owned());
     let notes = apply_routes(&mut board, routes, "the routes file").map_err(|e| e.to_string())?;
     Ok((board, notes.iter().map(ToString::to_string).collect()))
 }
@@ -140,18 +146,18 @@ pub fn with_routes(board: &Board, routes: &Routes) -> Result<(Board, Vec<String>
 /// until the next is added; `fab`'s check still finds an end left so). The place of each is in
 /// the routes file's frame (mm from the outline's top left corner, y down), the frame the
 /// commands that edit the file take their places in, not KiCad's page.
-pub fn drc_errors(board: &Board) -> Result<Vec<String>, String> {
-    Ok(drc_findings(board)?
+pub fn drc_errors(board: &dyn AsStage<Routed>) -> Result<Vec<String>, String> {
+    Ok(drc_findings(&board.as_stage())?
         .iter()
         .map(ToString::to_string)
         .collect())
 }
 
 /// [`drc_errors`] as findings, each with its place in the routes file's frame.
-fn drc_findings(board: &Board) -> Result<Vec<netsmith_geom::DrcFinding>, String> {
+fn drc_findings(board: &Routed) -> Result<Vec<netsmith_geom::DrcFinding>, String> {
     drc_findings_with(
         board,
-        &netsmith_pcb::kicad_pro(board),
+        &board.designed().kicad_pro(),
         &crate::fab::drc_extras(board),
         false,
     )
@@ -161,12 +167,12 @@ fn drc_findings(board: &Board) -> Result<Vec<netsmith_geom::DrcFinding>, String>
 /// board cut to a neighbourhood). With `cuts`, a `pad_island_cut` warning too (issue #1509): the
 /// check of an edit refuses a track that cuts a pad's piece of a fill off from the rest of it.
 pub(crate) fn drc_findings_with(
-    board: &Board,
+    board: &Routed,
     project: &str,
     extras: &netsmith_geom::DrcExtras,
     cuts: bool,
 ) -> Result<Vec<netsmith_geom::DrcFinding>, String> {
-    let report = netsmith_geom::drc_check(&netsmith_pcb::kicad_pcb(board), Some(project), extras)
+    let report = netsmith_geom::drc_check(&board.kicad_pcb(), Some(project), extras)
         .map_err(|e| format!("the design rules check: {e}"))?;
     Ok(report
         .findings
@@ -215,7 +221,7 @@ fn is_own_copper(item: &netsmith_geom::DrcItem, net: &str) -> bool {
 /// tracks far from the moved pad, another net's track crossing it at its other end) is the
 /// design rules check's to report and does not stop the lock: what the lock vouches for, by
 /// writing the pads again, is the copper at the pads that moved.
-fn moved_copper_errors(board: &Board, net: &str) -> Result<Vec<String>, String> {
+fn moved_copper_errors(board: &Routed, net: &str) -> Result<Vec<String>, String> {
     let tracks: Vec<usize> = (0..board.tracks.len())
         .filter(|&i| board.tracks[i].net == net)
         .collect();
@@ -235,7 +241,8 @@ fn moved_copper_errors(board: &Board, net: &str) -> Result<Vec<String>, String> 
     .filter(|v| v.is_finite())
     .fold(0.0, f64::max)
         + 0.01;
-    let ends: Vec<(Pt, f64)> = netsmith_pcb::open_ends(board, net, &tracks, &vias)
+    let ends: Vec<(Pt, f64)> = board
+        .open_ends(net, &tracks, &vias)
         .into_iter()
         .map(|o| {
             let size = o
@@ -272,10 +279,10 @@ fn moved_copper_errors(board: &Board, net: &str) -> Result<Vec<String>, String> 
 /// reads them): what `routes import --format json` says of each net it took (issue #1472). A
 /// finding of two nets' copper (a short) is under each.
 pub fn own_copper_findings(
-    board: &Board,
+    board: &dyn AsStage<Routed>,
 ) -> Result<std::collections::BTreeMap<String, Vec<batch::Found>>, String> {
     let mut out: std::collections::BTreeMap<String, Vec<batch::Found>> = Default::default();
-    for f in drc_findings(board)? {
+    for f in drc_findings(&board.as_stage())? {
         let mut nets: Vec<&str> = f
             .items
             .iter()
@@ -294,7 +301,10 @@ pub fn own_copper_findings(
 
 /// The errors of the design rules check that `after` has and `before` does not: what a change
 /// to the routes file broke. A finding is the same finding when its text is.
-pub fn new_errors(before: &Board, after: &Board) -> Result<Vec<String>, String> {
+pub fn new_errors(
+    before: &dyn AsStage<Routed>,
+    after: &dyn AsStage<Routed>,
+) -> Result<Vec<String>, String> {
     let mut old = drc_errors(before)?;
     let mut new = Vec::new();
     for e in drc_errors(after)? {
@@ -312,7 +322,9 @@ pub fn new_errors(before: &Board, after: &Board) -> Result<Vec<String>, String> 
 /// polygon outline, or the rectangle drawn in by the least space to the edge (and as far as a
 /// rounded corner needs, so that its corners stay on the board). The fill keeps the edge's space
 /// whatever the outline. Places are to 0.000001 mm, as the file keeps them.
-pub fn board_outline(board: &Board) -> Vec<[f64; 2]> {
+pub fn board_outline(board: &dyn AsStage<Designed>) -> Vec<[f64; 2]> {
+    let board = board.as_stage();
+    let board: &Designed = &board;
     let corners: Vec<Pt> = match &board.polygon {
         Some(p) => p.corners(),
         None => {
@@ -471,7 +483,11 @@ impl std::fmt::Display for Refusal {
 /// its pads as they are) of a record whose pads moved when the board has an error of that
 /// record's own copper where it ran to a pad that moved ([`moved_copper_errors`]), whatever
 /// other errors the net or the board has (issues #1328 and #1507). Says what it did.
-pub fn edit(board: &Board, routes: &mut Routes, change: &Edit) -> Result<String, Refusal> {
+pub fn edit(
+    board: &dyn AsStage<Placed>,
+    routes: &mut Routes,
+    change: &Edit,
+) -> Result<String, Refusal> {
     edit_all(board, routes, std::slice::from_ref(change))
 }
 
@@ -480,7 +496,11 @@ pub fn edit(board: &Board, routes: &mut Routes, change: &Edit) -> Result<String,
 /// in the editor): all are made, or none. The changes may be of several nets, each made to its
 /// own net's record in the order given. The design rules check is made once, on the board with
 /// all of them, in the neighbourhoods of what they change.
-pub fn edit_all(board: &Board, routes: &mut Routes, changes: &[Edit]) -> Result<String, Refusal> {
+pub fn edit_all(
+    board: &dyn AsStage<Placed>,
+    routes: &mut Routes,
+    changes: &[Edit],
+) -> Result<String, Refusal> {
     edit_all_counted(board, routes, changes).0
 }
 
@@ -493,7 +513,7 @@ pub struct EditCounts {
 }
 
 impl EditCounts {
-    pub(crate) fn count(&mut self, board: &Board) {
+    pub(crate) fn count(&mut self, board: &Routed) {
         self.checks += 1;
         self.items += board.tracks.len()
             + board.vias.len()
@@ -508,13 +528,13 @@ impl EditCounts {
 
 /// [`edit_all`], and the work its check did.
 pub fn edit_all_counted(
-    board: &Board,
+    board: &dyn AsStage<Placed>,
     routes: &mut Routes,
     changes: &[Edit],
 ) -> (Result<String, Refusal>, EditCounts) {
     let mut counts = EditCounts::default();
     let result = edit_all_with(
-        board,
+        &board.as_stage(),
         routes,
         changes,
         &mut Checking {
@@ -534,14 +554,14 @@ pub fn edit_all_counted(
 pub(crate) struct Checking<'a> {
     pub counts: &'a mut EditCounts,
     /// `board` with the routes of the file as they are before the edit, when it is known.
-    pub before: Option<Board>,
+    pub before: Option<Routed>,
     /// The new errors of the design rules check that refused the last edit, in the routes
     /// file's frame.
     pub found: Vec<netsmith_geom::DrcFinding>,
 }
 
 pub(crate) fn edit_all_with(
-    board: &Board,
+    board: &Placed,
     routes: &mut Routes,
     changes: &[Edit],
     checking: &mut Checking,
@@ -669,7 +689,7 @@ pub(crate) fn edit_all_with(
                 pads: hash.clone(),
                 ..NetRoutes::default()
             });
-        said.push(change_record(board, record, change, &zoned)?);
+        said.push(change_record(board.designed(), record, change, &zoned)?);
         if matches!(change, Edit::Lock { on: true, .. }) {
             record.pads = hash.clone();
         }
@@ -687,7 +707,7 @@ pub(crate) fn edit_all_with(
             None => with_routes(board, routes)?.0,
         };
         let after = with_routes(board, &next)?.0;
-        let refused = |checking: &mut Checking, before: Board, e: String| {
+        let refused = |checking: &mut Checking, before: Routed, e: String| {
             checking.before = Some(before);
             Err(Refusal::Refused(e))
         };
@@ -751,8 +771,8 @@ const CUT_REACH: f64 = 5.0;
 /// #1524), is refused too, when the piece lies wholly within [`CUT_REACH`] of the changed tracks
 /// and vias: what would otherwise only `fab`'s router see, and join.
 fn new_errors_near(
-    before: &Board,
-    after: &Board,
+    before: &Routed,
+    after: &Routed,
     counts: &mut EditCounts,
 ) -> Result<Vec<netsmith_geom::DrcFinding>, String> {
     let mut changed: Vec<netsmith_pcb::Rect> = Vec::new();
@@ -809,12 +829,12 @@ fn new_errors_near(
         .map(|r| r.expanded(CUT_REACH + reach))
         .collect();
     let cut_wides = near::clusters(tracks.iter().map(|h| h.expanded(reach)).collect());
-    let errors = |whole: &Board, counts: &mut EditCounts| -> Result<Vec<_>, String> {
+    let errors = |whole: &Routed, counts: &mut EditCounts| -> Result<Vec<_>, String> {
         let local = near::local(whole, &near::zones_of(whole), &wides);
         counts.count(&local);
         let mut found: Vec<(String, netsmith_geom::DrcFinding)> = drc_findings_with(
             &local,
-            &netsmith_pcb::kicad_pro(whole),
+            &whole.designed().kicad_pro(),
             &crate::fab::drc_extras(whole),
             false,
         )?
@@ -840,7 +860,7 @@ fn new_errors_near(
                 ..crate::fab::drc_extras(whole)
             };
             found.extend(
-                drc_findings_with(&local, &netsmith_pcb::kicad_pro(whole), &extras, true)?
+                drc_findings_with(&local, &whole.designed().kicad_pro(), &extras, true)?
                     .into_iter()
                     // The finding's place is what cut the piece, which can be copper the edit
                     // did not change (a pad that the new track closes the gap to, issue #1524);
@@ -909,7 +929,7 @@ fn differ<'a, T: std::fmt::Debug + PartialEq>(
 /// What a changed zone stops lies where it is: each board is filled with the zones whose boxes
 /// meet a changed zone's (grown by the board's largest space) and the copper there alone, so a
 /// zone added to a board of many costs its neighbours, not every zone's fill (issue #1472).
-fn new_zone_error(before: &Board, after: &Board) -> Option<String> {
+fn new_zone_error(before: &Routed, after: &Routed) -> Option<String> {
     if before.zones == after.zones {
         return None;
     }
@@ -920,7 +940,7 @@ fn new_zone_error(before: &Board, after: &Board) -> Option<String> {
             .map(|r| r.expanded(reach))
             .collect(),
     );
-    let error = |whole: &Board| {
+    let error = |whole: &Routed| {
         let meets = |z: &&netsmith_pcb::BoardZone| {
             netsmith_pcb::Rect::around(z.outline.iter().copied())
                 .is_some_and(|r| boxes.iter().any(|b| near::meets(&r, b)))
@@ -933,7 +953,7 @@ fn new_zone_error(before: &Board, after: &Board) -> Option<String> {
         b.zones = zones;
         b.planes = whole.planes.clone();
         b.pours = whole.pours.clone();
-        netsmith_pcb::zone_fills(&b)
+        b.zone_fills()
             .err()
             .map(|e| e.0.trim_start_matches("the board's copper: ").to_string())
     };
@@ -964,12 +984,20 @@ pub(crate) fn summary(said: &[String]) -> String {
 
 /// [`edit`] of the routes file at `file`, written when the edit is made. Says what it did and
 /// the file it wrote.
-pub fn edit_file(board: &Board, file: &Path, change: &Edit) -> Result<String, Refusal> {
+pub fn edit_file(
+    board: &dyn AsStage<Placed>,
+    file: &Path,
+    change: &Edit,
+) -> Result<String, Refusal> {
     edit_file_all(board, file, std::slice::from_ref(change))
 }
 
 /// [`edit_all`] of the routes file at `file`, written when the edits are made.
-pub fn edit_file_all(board: &Board, file: &Path, changes: &[Edit]) -> Result<String, Refusal> {
+pub fn edit_file_all(
+    board: &dyn AsStage<Placed>,
+    file: &Path,
+    changes: &[Edit],
+) -> Result<String, Refusal> {
     let mut routes = load(file)?;
     let said = edit_all(board, &mut routes, changes)?;
     save(file, &routes)?;
@@ -980,10 +1008,12 @@ pub fn edit_file_all(board: &Board, file: &Path, changes: &[Edit]) -> Result<Str
 /// into ([`crate::via_pockets`], issue #1668): what `routes add-via` notes, which does not refuse
 /// the change.
 pub fn edit_file_all_noting(
-    board: &Board,
+    board: &dyn AsStage<Placed>,
     file: &Path,
     changes: &[Edit],
 ) -> Result<(String, Vec<crate::via_pockets::Pocket>), Refusal> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     let mut routes = load(file)?;
     let before = routes.clone();
     let said = edit_all(board, &mut routes, changes)?;
@@ -1045,9 +1075,11 @@ pub fn via_row(at: [f64; 2], count: usize, pitch: f64) -> Result<Vec<[f64; 2]>, 
 /// ([`netsmith_pcb::Board::via_offers`]), refused with the spans it does make when it makes
 /// none.
 pub fn via_offer(
-    board: &Board,
+    board: &dyn AsStage<Designed>,
     layers: Option<&[netsmith_pcb::LayerId; 2]>,
 ) -> Result<netsmith_pcb::ViaOffer, Refusal> {
+    let board = board.as_stage();
+    let board: &Designed = &board;
     let offers = board.via_offers();
     let through = *offers.last().expect("every process makes a through via");
     let Some(&[a, b]) = layers else {
@@ -1128,7 +1160,7 @@ fn zoned_layers(table: &netsmith_pcb::BoardRoutes) -> Vec<(netsmith_pcb::LayerId
 }
 
 fn change_record(
-    board: &Board,
+    board: &Designed,
     record: &mut NetRoutes,
     change: &Edit,
     zoned: &[(netsmith_pcb::LayerId, String)],
@@ -1524,7 +1556,9 @@ impl ShownNet {
 }
 
 /// [`Shown`] of `board` (placed, with no routes) and `routes`.
-pub fn show(board: &Board, routes: &Routes) -> Result<Shown, String> {
+pub fn show(board: &dyn AsStage<Placed>, routes: &Routes) -> Result<Shown, String> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     let (fixed, notes) = with_routes(board, routes)?;
     let mut stitching: std::collections::BTreeMap<String, usize> = Default::default();
     for via in netsmith_router::stitching_vias(&fixed) {
@@ -1560,7 +1594,7 @@ pub fn show(board: &Board, routes: &Routes) -> Result<Shown, String> {
     }
     nets.sort_by(|a, b| a.net.cmp(&b.net));
     let (mut to_route, mut locked_left) = (Vec::new(), Vec::new());
-    for line in netsmith_pcb::Ratsnest::of(&fixed).lines {
+    for line in fixed.ratsnest().lines {
         if fixed.fixed.is_locked(&line.net) {
             locked_left.push(line.to_string());
         } else {

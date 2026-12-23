@@ -14,6 +14,9 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use netsmith_pcb::Board;
+use netsmith_pcb::stage::Routed;
+
+use crate::staged::AsStage;
 use netsmith_router::kept::Kept;
 
 /// The folder of the kept files, in the project's folder.
@@ -89,7 +92,9 @@ impl KeptRoutes {
     /// The board to carry the copper of onto `placed` (the board as placed now, with the routes
     /// file's copper and no other), from the kept file of its board. `Ok(None)` when there is no
     /// file; `Err` says why the file is not used.
-    pub fn start_from(&self, placed: &Board) -> Result<Option<Start>, String> {
+    pub fn start_from(&self, placed: &dyn AsStage<Routed>) -> Result<Option<Start>, String> {
+        let placed = placed.as_stage();
+        let placed: &Routed = &placed;
         let file = self.file(&placed.name);
         let Some(kept) = self.read(&placed.name)? else {
             return Ok(None);
@@ -107,7 +112,7 @@ impl KeptRoutes {
 
     /// Keep the router's copper of `routed`, routed from `start` (as placed, with the routes
     /// file's copper), over the board's kept file. Gives the file written.
-    pub fn write(&self, start: &Board, routed: &Board) -> Result<PathBuf, String> {
+    pub fn write(&self, start: &Routed, routed: &Routed) -> Result<PathBuf, String> {
         let file = self.file(&start.name);
         let kept = Kept::of(start, routed, &self.source);
         let text = toml::to_string(&kept).map_err(|e| format!("{}: {e}", file.display()))?;

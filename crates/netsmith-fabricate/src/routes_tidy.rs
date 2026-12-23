@@ -97,12 +97,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use netsmith_core::job;
-use netsmith_pcb::{Board, LayerId, Placed, Pt, Rect, RouteTrack, RouteVia, Routes, Track, Via};
+use netsmith_pcb::stage::{Designed, Placed as PlacedBoard, Routed};
+use netsmith_pcb::{LayerId, Placed, Pt, Rect, RouteTrack, RouteVia, Routes, Track, Via};
 use netsmith_router::kept::Kept;
 use serde::Serialize;
 
 use crate::kept_routes::KeptRoutes;
 use crate::routes::{beside_layout, load, near, save, with_routes};
+use crate::staged::AsStage;
 
 mod shapes;
 pub use shapes::{TINY, TINY_RUN};
@@ -651,12 +653,14 @@ pub struct KeptCopper<'a> {
 /// Tidy the routes file beside `layout` of `board` (placed, with no routes on it), and with
 /// `reuse_routes` the router's copper kept for it, and write what changed unless `dry_run`.
 pub fn tidy_files(
-    board: &Board,
+    board: &dyn AsStage<PlacedBoard>,
     layout: &Path,
     reuse_routes: bool,
     widen: Widen,
     dry_run: bool,
 ) -> Result<Tidied, String> {
+    let board = board.as_stage();
+    let board: &PlacedBoard = &board;
     let file = beside_layout(layout);
     let routes = load(&file)?;
     let keep = KeptRoutes::beside_layout(layout);
@@ -719,7 +723,7 @@ pub fn tidy_files(
 /// given: the module's header. Nothing is written; [`Tidied::routes`] and [`Tidied::kept`] are
 /// the copper as tidied.
 pub fn tidy(
-    board: &Board,
+    board: &dyn AsStage<PlacedBoard>,
     routes: &Routes,
     kept: Option<KeptCopper<'_>>,
 ) -> Result<Tidied, String> {
@@ -728,7 +732,7 @@ pub fn tidy(
 
 /// [`tidy`], with the groups of changes checked as `checking` says.
 pub fn tidy_with(
-    board: &Board,
+    board: &dyn AsStage<PlacedBoard>,
     routes: &Routes,
     kept: Option<KeptCopper<'_>>,
     checking: Checking,
@@ -738,12 +742,14 @@ pub fn tidy_with(
 
 /// [`tidy_with`], and the narrow tracks widened too as `widen` says (the module's header).
 pub fn tidy_passes(
-    board: &Board,
+    board: &dyn AsStage<PlacedBoard>,
     routes: &Routes,
     kept: Option<KeptCopper<'_>>,
     checking: Checking,
     widen: Widen,
 ) -> Result<Tidied, String> {
+    let board = board.as_stage();
+    let board: &PlacedBoard = &board;
     let mut work = Work::new(board, routes, kept.as_ref())?;
     work.widen = widen != Widen::Off;
     if let Widen::ToGuideline(voltages) = &widen {
@@ -920,14 +926,14 @@ struct Outcome {
 }
 
 struct Work<'a> {
-    board: &'a Board,
+    board: &'a PlacedBoard,
     routes: &'a Routes,
     copper: Copper,
     /// The nets whose records are current and unlocked: their shapes are rebuilt from the copper.
     rebuilt: BTreeSet<String>,
     /// The board with the routes file's zones and none of its copper or parts: what each check
     /// puts the copper and the parts it looks at on.
-    shell: Board,
+    shell: Routed,
     parts: Vec<Placed>,
     part_boxes: Vec<Rect>,
     /// The zones of the board, its planes and pours as the routes file would hold them too:
@@ -974,7 +980,7 @@ pub(crate) struct Defect {
 /// The tracks inside a pad, the duplicate ways, the overlapping copper and the copper that ends in nothing
 /// of `board`'s tracks and vias, as `routes tidy` finds them (each detector once, nothing checked or changed): the measure the
 /// quality report counts by, so that what tidy removes is what the report counts.
-pub(crate) fn shape_defects(board: &Board) -> Vec<Defect> {
+pub(crate) fn shape_defects(board: &Routed) -> Vec<Defect> {
     let routes = Routes::default();
     let work = Work::looking(board, &routes);
     work.crumbs()
@@ -995,7 +1001,7 @@ pub(crate) fn shape_defects(board: &Board) -> Vec<Defect> {
 impl<'a> Work<'a> {
     /// The copper of `board` as it stands, its tracks and vias, every one of them open to the
     /// detectors of [`shapes`], with nothing to check a change by: for [`shape_defects`].
-    fn looking(board: &'a Board, routes: &'a Routes) -> Self {
+    fn looking(board: &'a Routed, routes: &'a Routes) -> Self {
         let mut copper = Copper::default();
         for (n, t) in board.tracks.iter().enumerate() {
             copper.wires.push(Wire {
@@ -1019,7 +1025,7 @@ impl<'a> Work<'a> {
             });
         }
         Work {
-            board,
+            board: board.placed(),
             routes,
             copper,
             rebuilt: BTreeSet::new(),
@@ -1036,7 +1042,7 @@ impl<'a> Work<'a> {
             voltages: None,
             fit: None,
             fits_tried: std::cell::Cell::new(0),
-            spots: shapes::spots(board),
+            spots: shapes::spots(board.placed()),
             checks: 0,
             items: 0,
             compared: std::cell::Cell::new(0),
@@ -1044,7 +1050,7 @@ impl<'a> Work<'a> {
     }
 
     fn new(
-        board: &'a Board,
+        board: &'a PlacedBoard,
         routes: &'a Routes,
         kept: Option<&KeptCopper<'_>>,
     ) -> Result<Self, String> {
@@ -1149,7 +1155,7 @@ impl<'a> Work<'a> {
             routes,
             copper,
             rebuilt,
-            project: netsmith_pcb::kicad_pro(&whole),
+            project: whole.designed().kicad_pro(),
             extras: crate::fab::drc_extras(&whole),
             shell,
             parts,
@@ -1265,7 +1271,7 @@ impl<'a> Work<'a> {
         wire: impl Fn(usize) -> bool,
         hole: impl Fn(usize) -> bool,
         part: impl Fn(usize) -> bool,
-    ) -> Board {
+    ) -> Routed {
         let mut board = self.shell.clone();
         board.parts = (0..self.parts.len())
             .filter(|&i| part(i))
@@ -1292,7 +1298,7 @@ impl<'a> Work<'a> {
     }
 
     /// The whole board with `copper` on it.
-    fn board_of(&self, copper: &Copper) -> Board {
+    fn board_of(&self, copper: &Copper) -> Routed {
         self.board_with(copper, |_| true, |_| true, |_| true)
     }
 
@@ -1335,7 +1341,7 @@ impl<'a> Work<'a> {
     }
 
     /// The design rules check of `board`, counted.
-    fn check(&mut self, board: &Board) -> Result<netsmith_geom::DrcReport, String> {
+    fn check(&mut self, board: &Routed) -> Result<netsmith_geom::DrcReport, String> {
         job::checkpoint();
         self.checks += 1;
         self.items += board.tracks.len()
@@ -1346,17 +1352,13 @@ impl<'a> Work<'a> {
                 .iter()
                 .map(|p| p.footprint.pads.len())
                 .sum::<usize>();
-        netsmith_geom::drc_check(
-            &netsmith_pcb::kicad_pcb(board),
-            Some(&self.project),
-            &self.extras,
-        )
-        .map_err(|e| format!("the design rules check: {e}"))
+        netsmith_geom::drc_check(&board.kicad_pcb(), Some(&self.project), &self.extras)
+            .map_err(|e| format!("the design rules check: {e}"))
     }
 
     /// The connections left to route of the board with `copper`, sorted, with the nets of each.
     fn lines_of(&self, copper: &Copper) -> (Vec<String>, BTreeSet<String>) {
-        let ratsnest = netsmith_pcb::Ratsnest::of(&self.board_of(copper));
+        let ratsnest = self.board_of(copper).ratsnest();
         let mut lines: Vec<String> = ratsnest.lines.iter().map(ToString::to_string).collect();
         lines.sort();
         (
@@ -1373,7 +1375,7 @@ impl<'a> Work<'a> {
             .findings
             .iter()
             .filter(|f| f.rule != netsmith_geom::DrcRule::UnconnectedItems)
-            .map(|f| finding_key(f, &board))
+            .map(|f| finding_key(f, board.designed()))
             .collect();
         keys.sort();
         let (lines, open) = self.lines_of(copper);
@@ -1553,7 +1555,7 @@ impl<'a> Work<'a> {
         }
         let now = self.copper.wires.len();
         let zones = near::clipped(&self.zones, &near::clusters(wides));
-        let local = |mut board: Board| {
+        let local = |mut board: Routed| {
             board.zones = zones.clone();
             board.planes.clear();
             board.pours.clear();
@@ -1590,7 +1592,7 @@ impl<'a> Work<'a> {
     /// of its unconnected items (each a piece of a net not joined to the rest), sorted.
     fn keys_near(
         &mut self,
-        board: &Board,
+        board: &Routed,
         hoods: &[Rect],
     ) -> Result<(Vec<String>, Vec<String>), String> {
         let report = self.check(board)?;
@@ -1604,7 +1606,7 @@ impl<'a> Work<'a> {
                 let at = Pt::new(f.at.x, f.at.y);
                 hoods.iter().any(|h| near::holds(h, at))
             })
-            .map(|f| finding_key(f, board))
+            .map(|f| finding_key(f, board.designed()))
             .collect();
         keys.sort();
         let mut pieces: Vec<String> = report
@@ -1685,7 +1687,7 @@ impl<'a> Work<'a> {
         if self.fit.is_some() {
             // `routes widen`: the widenings alone, each sized on the copper as it is now.
             let board = self.board_of(&self.copper);
-            let Ok(art) = netsmith_pcb::copper_artwork(&board) else {
+            let Ok(art) = board.artwork() else {
                 return out;
             };
             let rules = netsmith_geom::DrcRules::from_project(&self.project).unwrap_or_default();
@@ -1897,7 +1899,7 @@ impl<'a> Work<'a> {
             return Vec::new();
         }
         let board = self.board_of(&self.copper);
-        let Ok(art) = netsmith_pcb::copper_artwork(&board) else {
+        let Ok(art) = board.artwork() else {
             return Vec::new();
         };
         let rules = netsmith_geom::DrcRules::from_project(&self.project).unwrap_or_default();
@@ -2375,7 +2377,7 @@ fn wire_order(copper: &Copper, wire: impl Fn(usize) -> bool) -> Vec<usize> {
 
 /// `c` made on `copper`: what it removes marked so, what it adds written in the place of the
 /// first track it removes.
-fn apply(board: &Board, copper: &mut Copper, c: &Candidate) {
+fn apply(board: &PlacedBoard, copper: &mut Copper, c: &Candidate) {
     let rank = c
         .remove_wires
         .iter()
@@ -2418,7 +2420,9 @@ fn apply(board: &Board, copper: &mut Copper, c: &Candidate) {
 /// lines drawn at the branch's width as well as at the net's, and a track is not told which
 /// line it is of: it is widened to the narrowest of those, so that no branch is made wider
 /// than the router would draw it.
-pub fn wanted_width(board: &Board, net: &str, layer: LayerId) -> f64 {
+pub fn wanted_width(board: &dyn AsStage<Designed>, net: &str, layer: LayerId) -> f64 {
+    let board = board.as_stage();
+    let board: &Designed = &board;
     let width = board.track_width_on(net, layer);
     if board.impedance_widths.iter().any(|w| w.net == net) {
         return width;
@@ -2479,7 +2483,7 @@ fn keys_refusal(before: &[String], after: &[String]) -> Option<String> {
 
 /// A finding as the rule compares it: its severity, rule, message and layer, with the lengths
 /// of the tracks it names left out, and its place in the routes file's frame.
-fn finding_key(f: &netsmith_geom::DrcFinding, board: &Board) -> String {
+fn finding_key(f: &netsmith_geom::DrcFinding, board: &Designed) -> String {
     let at = Pt::new(f.at.x, f.at.y) - board.outline.min;
     format!(
         "{} [{}] {} at ({:.3}, {:.3}){}",
@@ -2617,7 +2621,7 @@ impl KeptRoutes {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use netsmith_pcb::NetRoutes;
+    use netsmith_pcb::{Board, NetRoutes};
 
     /// The LED example placed, a fixture of `netsmith-pcb` (15 by 7 mm; nets GND, VCC and
     /// `net-led.anode`; R1's pad 2 at (9.61, 4.4) and D1's pad 2 at (13.3875, 4.2) on top).
@@ -2681,7 +2685,8 @@ pub(crate) mod tests {
     }
 
     pub(super) fn findings(board: &Board, routes: &Routes) -> Vec<String> {
-        let mut w = Work::new(board, routes, None).unwrap();
+        let board = PlacedBoard::from_board(board.clone());
+        let mut w = Work::new(&board, routes, None).unwrap();
         // The board as the file draws it, checked.
         let copper = w.copper.clone();
         w.look(&copper).unwrap().keys
@@ -2719,8 +2724,9 @@ pub(crate) mod tests {
     /// The board the checks put the copper on is the board `with_routes` makes of the routes
     /// file the copper writes, with the kept copper after it, track for track.
     fn same_board(board: &Board, routes: &Routes, kept: Option<KeptCopper<'_>>) {
-        let w = Work::new(board, routes, kept.as_ref()).unwrap();
-        let mut by_file = with_routes(board, &w.routes_of(&w.copper)).unwrap().0;
+        let board = PlacedBoard::from_board(board.clone());
+        let w = Work::new(&board, routes, kept.as_ref()).unwrap();
+        let mut by_file = with_routes(&board, &w.routes_of(&w.copper)).unwrap().0;
         for wire in w.copper.wires.iter().filter(|x| x.owner == Owner::Kept) {
             by_file.tracks.push(wire.track.clone());
         }
@@ -2732,11 +2738,7 @@ pub(crate) mod tests {
 
     pub(super) fn lines(board: &Board, routes: &Routes) -> Vec<String> {
         let b = with_routes(board, routes).unwrap().0;
-        let mut l: Vec<String> = netsmith_pcb::Ratsnest::of(&b)
-            .lines
-            .iter()
-            .map(ToString::to_string)
-            .collect();
+        let mut l: Vec<String> = b.ratsnest().lines.iter().map(ToString::to_string).collect();
         l.sort();
         l
     }

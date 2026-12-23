@@ -70,7 +70,7 @@ impl Spot {
 }
 
 /// The pads of each net of `board`.
-pub(super) fn spots(board: &netsmith_pcb::Board) -> BTreeMap<String, Vec<Spot>> {
+pub(super) fn spots(board: &netsmith_pcb::stage::Placed) -> BTreeMap<String, Vec<Spot>> {
     let mut out: BTreeMap<String, Vec<Spot>> = BTreeMap::new();
     for net in &board.nets {
         for r in &net.pads {

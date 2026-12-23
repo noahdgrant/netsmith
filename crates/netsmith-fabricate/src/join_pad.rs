@@ -36,11 +36,13 @@
 //! fills the whole board, so a join costs what the pad's neighbourhood and net hold, not the
 //! board ([`Joined::counts`]).
 
-use netsmith_pcb::{Board, FillPad, FillReport, LayerId, PadRef, Pt, Routes};
+use netsmith_pcb::stage::{Placed, Routed};
+use netsmith_pcb::{FillPad, FillReport, LayerId, PadRef, Pt, Routes};
 
 use netsmith_pcb::{BoardZone, Rect, ZoneIslands};
 
 use crate::routes::{Edit, EditCounts, Refusal, edit_all_counted, near, via_offer, with_routes};
+use crate::staged::AsStage;
 
 /// How many directions a track is tried in: every 22.5 degrees.
 pub const DIRECTIONS: usize = 16;
@@ -150,7 +152,13 @@ impl Joined {
 /// The pad `name` (`REF.PAD`) of `board` (placed, with no routes on it) joined to the fill of its
 /// net by a short track or via added to `routes`, as the [module](self) says. Refused when the
 /// board has no such pad, it is on no net, or its net has no fill.
-pub fn join_pad(board: &Board, routes: &Routes, name: &str) -> Result<Joined, Refusal> {
+pub fn join_pad(
+    board: &dyn AsStage<Placed>,
+    routes: &Routes,
+    name: &str,
+) -> Result<Joined, Refusal> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     let refuse = |e: String| Refusal::Refused(e);
     let (refdes, number) = name
         .split_once('.')
@@ -389,12 +397,12 @@ pub fn join_pad(board: &Board, routes: &Routes, name: &str) -> Result<Joined, Re
 /// pad grown by [`MOST_REACH`], so that it holds every track and via tried, and by the board's
 /// largest space twice, so that the copper that shapes the fill there is in it, and a little
 /// more, so that the fill near the box's sides, cut by them, lies outside the reach.
-fn neighbourhood(board: &Board, pad: Rect) -> Rect {
+fn neighbourhood(board: &Routed, pad: Rect) -> Rect {
     pad.expanded(MOST_REACH + 2.0 * near::reach(board) + 0.5)
 }
 
 /// The fill of `board` cut to `hood` ([module](self)), with every piece of its zones kept.
-fn local_fill(board: &Board, hood: Rect, counts: &mut EditCounts) -> Result<FillReport, Refusal> {
+fn local_fill(board: &Routed, hood: Rect, counts: &mut EditCounts) -> Result<FillReport, Refusal> {
     let zones: Vec<BoardZone> = near::zones_of(board)
         .into_iter()
         .map(|mut z| {
@@ -404,14 +412,16 @@ fn local_fill(board: &Board, hood: Rect, counts: &mut EditCounts) -> Result<Fill
         .collect();
     let local = near::local(board, &zones, &[hood]);
     counts.count(&local);
-    FillReport::of(&local).map_err(|e| Refusal::Failed(e.to_string()))
+    local
+        .fill_report()
+        .map_err(|e| Refusal::Failed(e.to_string()))
 }
 
 /// Whether the copper of `net` joins the pad `part`.`pad` of `board` to a pour, plane or zone of
 /// the net, from the board cut to the net: its tracks, vias and zones and the parts with a pad
 /// on it ([`netsmith_geom::drc_pad_reaches_pour`]).
 fn reaches(
-    board: &Board,
+    board: &Routed,
     net: &str,
     part: &str,
     pad: &str,
@@ -430,7 +440,7 @@ fn reaches(
     own.parts
         .retain(|p| pads.is_some_and(|pads| pads.iter().any(|r| r.refdes == p.refdes)));
     counts.count(&own);
-    let art = netsmith_pcb::copper_artwork(&own).map_err(|e| Refusal::Failed(e.to_string()))?;
+    let art = own.artwork().map_err(|e| Refusal::Failed(e.to_string()))?;
     // A zone whose fill cannot be worked out joins by its outline, as the check takes it.
     Ok(matches!(
         netsmith_geom::drc_pad_reaches_pour(&art, part, pad),
@@ -446,7 +456,7 @@ struct State {
 
 fn state(
     report: &FillReport,
-    board: &Board,
+    board: &Routed,
     net: &str,
     part: &str,
     pad: &str,

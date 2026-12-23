@@ -18,9 +18,11 @@
 //! keeps are reported too: the smallest margins, the room to spare against each neighbour.
 
 use netsmith_geom::{DrcFinding, DrcRule, DrcSeverity};
-use netsmith_pcb::{Board, LayerId, Pt, Rect, Routes, Via};
+use netsmith_pcb::stage::{Placed, Routed};
+use netsmith_pcb::{LayerId, Pt, Rect, Routes, Via};
 
 use crate::routes::{Refusal, near, via_offer, with_routes};
+use crate::staged::AsStage;
 
 /// The net of the probe via when no `--net` is asked for: a name no design gives a net.
 const PROBE: &str = "(via check)";
@@ -177,7 +179,7 @@ impl ViaCheck {
 /// as the [module](self) says. Refused when the board has no such net or the process makes no
 /// such via.
 pub fn check_via(
-    board: &Board,
+    board: &dyn AsStage<Placed>,
     routes: &Routes,
     at: [f64; 2],
     net: Option<&str>,
@@ -185,6 +187,8 @@ pub fn check_via(
     drill: Option<f64>,
     layers: Option<&[LayerId; 2]>,
 ) -> Result<ViaCheck, Refusal> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     if let Some(n) = net
         && !board.nets.iter().any(|b| b.name == n)
     {
@@ -204,7 +208,9 @@ pub fn check_via(
     let (routed, _) = with_routes(board, routes)?;
     let mut pockets = crate::via_pockets::Pockets::new();
     let cut_into = pockets.of_via(&routed, &probe)?;
-    let reach = near::reach(board).max(near::reach(&routed));
+    // The board with no copper of the routes file, as the check reads it.
+    let unrouted = Routed::unrouted(board.clone());
+    let reach = near::reach(&unrouted).max(near::reach(&routed));
     let margin = reach;
     let hood = Rect::new(probe.at, probe.at).expanded(probe.diameter / 2.0 + 2.0 * reach + margin);
     let mut cut = near::local(&routed, &[], &[hood]);
@@ -215,13 +221,13 @@ pub fn check_via(
             pads: Vec::new(),
         });
     }
-    let project = netsmith_pcb::kicad_pro(board);
+    let project = board.designed().kicad_pro();
     let extras = netsmith_geom::DrcExtras {
         margin,
-        ..crate::fab::drc_extras(board)
+        ..crate::fab::drc_extras(&unrouted)
     };
-    let findings = |b: &Board| -> Result<Vec<DrcFinding>, String> {
-        let report = netsmith_geom::drc_check(&netsmith_pcb::kicad_pcb(b), Some(&project), &extras)
+    let findings = |b: &Routed| -> Result<Vec<DrcFinding>, String> {
+        let report = netsmith_geom::drc_check(&b.kicad_pcb(), Some(&project), &extras)
             .map_err(|e| format!("the design rules check: {e}"))?;
         Ok(report
             .findings

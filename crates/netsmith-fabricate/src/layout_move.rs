@@ -22,6 +22,7 @@
 use std::path::Path;
 
 use netsmith_core::Design;
+use netsmith_pcb::stage::Placed;
 use netsmith_pcb::{Board, Layout, PlacementFault, Pt, Routes};
 use serde::Serialize;
 
@@ -250,6 +251,7 @@ pub fn propose(
             &options,
             Some(&(layout.clone(), name.clone())),
         )
+        .map(Placed::from_board)
     };
     let before = board_of(&layout)?;
     let after = board_of(&next)?;
@@ -277,7 +279,7 @@ pub fn propose(
         })
         .collect();
     // What `fab` warns of and does not refuse: the part's height, unknown, under a limit.
-    let unchecked = |board: &Board| -> Vec<String> {
+    let unchecked = |board: &Placed| -> Vec<String> {
         board
             .heights_unchecked()
             .iter()
@@ -331,8 +333,8 @@ pub fn propose(
 /// The ends of the tracks and the vias of `routes` that run into a pad of the part `refdes` on
 /// `before`: those that miss it on `after`, and those still on it.
 fn pad_ends(
-    before: &Board,
-    after: &Board,
+    before: &Placed,
+    after: &Placed,
     routes: &Routes,
     refdes: &str,
 ) -> (Vec<PadEnd>, Vec<PadEnd>) {
@@ -340,7 +342,7 @@ fn pad_ends(
     let Some(table) = routes.boards.get(&before.name) else {
         return (missed, still_on);
     };
-    let pads = |board: &Board, net: &str| -> Vec<netsmith_pcb::RatNode> {
+    let pads = |board: &Placed, net: &str| -> Vec<netsmith_pcb::RatNode> {
         board
             .nets
             .iter()

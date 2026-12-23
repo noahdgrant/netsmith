@@ -18,7 +18,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use netsmith_pcb::{Board, Layout, LayoutFace, PartPlace, PlacementComparison, Routes, Side};
+use netsmith_pcb::stage::{Designed, Placed, Routed};
+use netsmith_pcb::{Layout, LayoutFace, PartPlace, PlacementComparison, Routes, Side};
 use serde::Serialize;
 
 /// How far round a module's parts a regeneration may place them, in mm, unless asked otherwise.
@@ -195,7 +196,7 @@ fn place_text(p: &PartPlace, by: [f64; 2]) -> String {
 
 /// Where `part` of `board` is, as an entry of the layout file says it.
 fn entry_of(
-    board: &Board,
+    board: &Designed,
     part: &netsmith_pcb::Placed,
     lock: bool,
     source: Option<String>,
@@ -222,12 +223,12 @@ fn entry_of(
 /// the routes file beside the layout file, if any. `say` is told each step as it begins (the
 /// editor passes it on to the page as progress). Nothing is written.
 pub fn propose_on(
-    board: &Board,
+    board: &Placed,
     layout: Option<&Layout>,
     routes: Option<&Routes>,
     request: &Request,
     say: &dyn Fn(&str),
-) -> Result<(Proposal, Board, Layout), String> {
+) -> Result<(Proposal, Placed, Layout), String> {
     let table = layout.and_then(|l| l.boards.get(&board.name));
     let held: BTreeSet<String> = board
         .parts
@@ -259,13 +260,13 @@ pub fn propose_on(
     {
         let old = board.part(&p.refdes).expect("the same parts");
         let before = table.and_then(|t| t.parts.get(&p.path)).cloned();
-        let entry = entry_of(&after, p, false, Some(SOURCE.to_string()));
+        let entry = entry_of(after.designed(), p, false, Some(SOURCE.to_string()));
         next_table.parts.insert(p.path.clone(), entry.clone());
         parts.push(Moved {
             path: p.path.clone(),
             refdes: p.refdes.clone(),
             was: entry_of(
-                board,
+                board.designed(),
                 old,
                 false,
                 before.as_ref().and_then(|b| b.source.clone()),
@@ -357,13 +358,13 @@ pub fn propose(
 /// `None` when there is no kept file.
 pub fn kept_copper(
     layout_file: &Path,
-    after: &Board,
+    after: &Placed,
     routes: &Routes,
     nets: &[String],
 ) -> Result<Option<KeptCopper>, String> {
     let kept = crate::kept_routes::KeptRoutes::beside_layout(layout_file);
     let file = kept.file(&after.name).display().to_string();
-    let mut board = after.clone();
+    let mut board = Routed::seed(after.clone());
     netsmith_pcb::apply_routes(&mut board, routes, "the routes file").map_err(|e| e.to_string())?;
     let start = match kept.start_from(&board) {
         Ok(None) => return Ok(None),

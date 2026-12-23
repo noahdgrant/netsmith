@@ -262,6 +262,30 @@ Taken while doing step c1 of `docs/research/staged-board-design.md` (2026-12-23)
 - **c5, workspace.** `pcb.rs` already holds `Placed` and `Routed`. `findings.rs` takes `&Routed` (with `Routed::unrouted` for a board that is only placed) and calls `ratsnest`, `fill_report`, `kicad_pcb` and `kicad_pro` as methods.
 - **c6, cli, tools, 3d and pipeline.** `layout` takes `Placed`; `routes`, `fill`, `nets` and `drc` take `Routed`, with `Routed::quality` and `Routed::fill_report`. In tools, `routes_import` and `parity` take `Routed`, and `process_zones` and `process_zone_uuid` (2 files) become `Designed`'s. In 3d, `Placed`, and `Routed` where copper is drawn. In pipeline, `heights.rs` takes `Placed`.
 
+## Staged board step c4
+
+Taken while doing step c4 of `docs/research/staged-board-design.md` (2026-12-23), in `netsmith-fabricate` alone. A refactor: no test of the crate changed, and `scripts/fab-witness --rev origin/main` is the proof of the output.
+
+**A public reader takes `&dyn AsStage<S>`, not a `&Board` delegate of another name.** The callers in cli, workspace and tools, and the crate's own tests, hold whole `Board`s until their steps. Rust has no overloading, so a `&Board` delegate of the old name would leave the stage function a new name, which every caller changes to in c5 and c6 and which step f keeps. `crate::staged::AsStage<S>` lends a `Designed`, `Placed` or `Routed` that is `S` or later (a `Routed` lends its `placed()`), and copies a `Board`, or a `Placed` read as `Routed`, into `S`. So the name and the call stay as they are, and the copies are the delegates: step f deletes the impls that copy, and the callers that still hold a `Board` fail to compile there. It is a trait object, not a generic, so each body is compiled once. An impl for `Cow<T>` covers the one caller that holds a styled copy (`routes route --corner`).
+
+**A `Board` read as `Designed` is copied twice.** A `Designed` is made only inside a `Placed` until the stages own their fields, so its copy is taken out of one. Only `route_net::Ask::of`, `signal_layer`, `routes::board_outline`, `via_offer`, `wanted_width`, `net_currents::of_board`, `track_drop::drops_at` and `pcb_picture::region_on` read `Designed` from a caller that may hold a `Board`, each once per command.
+
+**Private helpers take their least stage, and callers pass `.designed()` or `.placed()`.** `walls`, `strip`, `total`, `change_record`, `stand_in`, `entry_of`, `review_pictures`, `via_rules`, `finding_key`, `poured`, `connection_of` and `layers_said` read design facts only and take `&Designed`; `pad_on`, `candidates`, `add`, `blockers_of`, `settle_labels` and `pad_ends` take `&Placed`; every reader of copper, fills, the ratsnest or the design rules check takes `&Routed`. A board the crate builds for itself (`with_routes`, `near::local`, `routes_tidy`'s shell, `route_region::terminals`, `join_pad`'s cut boards) is a `Routed`, made with `Routed::seed` or `Routed::unrouted`, so the crate copies a board only where the paragraphs below say.
+
+**The free functions of c1 become the methods.** `Ratsnest::of`, `FillReport::of`, `kicad_pcb`, `kicad_pcb_filled`, `open_ends`, `copper_artwork`, `copper_of` and `zone_fills` are `Routed`'s; `kicad_pro`, `kicad_dru` and `process_zones` are `Designed`'s. The tests keep the delegates: they hold `Board`s from fixtures and builds, and an unchanged test is the proof of the step; they move in step f with the delegates. `layout_kicad::marked_kicad_pcb` takes `&Placed` and still calls the `kicad_pcb` delegate, since the export takes `&Routed` until step f writes a placed board apart from its copper.
+
+**What hands a board to another crate's `&Board` API keeps `&Board`.** `board3d::scene`, `scene_without_case`, `glb`, `step` and `system3d::scene` only pass the board to `netsmith-3d`, which is c6's; a copy would buy nothing. The closures of `board3d::Placed::with_board*` keep giving `&Board`, because cli binds the argument and clones it as a `Board`; inside, `picked` now holds the `Placed` the placer gives and lends `board()`. The system's pairs stay `(&Built, &Board)`, which the workspace builds too.
+
+**A function that writes a caller's board keeps `&mut Board`.** `routes::apply_beside`, `apply_file`, `pcb_picture::put_copper` and `put_copper_from` are given `&mut Board` by cli; a copy cannot stand in for a borrow that is written, and a `&mut Routed` coerces to them. `put_copper_from` reads the kept file's start from the board it was given, so that one read copies it; it is once a picture.
+
+**The fields others read stay `Board`.** `layout::Ended::board`, `kept_routes::Start::before` (the router's `Kept::before` gives it), `placed::Routed::board` and `PlacedFile::board` (the format, to step d) are read or written by cli, workspace, the router or serde. The values the crate keeps for itself change: fab's `Stuck::placed` and its map of the system's boards hold the `Routed` they were made from, not a copy as `Board`.
+
+**`dev route`'s file is the router's seed.** `placed::to_json`, `save` and `save_or_remove` take `&Routed`: what fab saves is the placed board with the routes file's copper on it, which `route` reads back as `Routed::seed`. `file_name` takes `&Designed`.
+
+**The via checks read the unrouted board once.** `via_check::check_via` and `via_sites::sites` measured `near::reach` and `drc_extras` on the placed board, which now take `&Routed`. Each makes `Routed::unrouted(board.clone())` once and reads it, where the delegate would have copied the board on every check in `sites`' loop. The numbers are the same: the board is the same board.
+
+**The pin optimizer's scratch board is `Routed`.** `pin_swap::Score::of` reads the ratsnest, so it takes `&Routed`, and `improve` scores a `Routed::unrouted` copy of the placed board, the one copy it made before.
+
 ## Staged board step c3
 
 Taken while doing step c3 of `docs/research/staged-board-design.md` (2026-12-23), the router. A refactor: no output changes.

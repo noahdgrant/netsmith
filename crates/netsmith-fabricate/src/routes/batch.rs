@@ -18,7 +18,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use netsmith_pcb::{Board, LayerId, Routes, ZonePads};
+use netsmith_pcb::stage::{Designed, Placed};
+use netsmith_pcb::{LayerId, Routes, ZonePads};
+
+use crate::staged::AsStage;
 
 use super::{Checking, Edit, EditCounts, Refusal};
 
@@ -164,7 +167,7 @@ impl Document {
 
     /// Each entry as the edits it makes, in the order the batch checks them, or why it cannot
     /// be one (a word that is not a layer, a zone with no outline).
-    fn edits(&self, board: &Board) -> Vec<(Which, Result<Vec<Edit>, String>)> {
+    fn edits(&self, board: &Designed) -> Vec<(Which, Result<Vec<Edit>, String>)> {
         let mut out = Vec::new();
         for (n, t) in self.track.iter().enumerate() {
             out.push((Which::new("track", n, &t.net), track(t).map(|e| vec![e])));
@@ -255,7 +258,7 @@ fn via(v: &ViaShape) -> Result<Vec<Edit>, String> {
         .collect())
 }
 
-fn zone(z: &ZoneShape, board: &Board) -> Result<Edit, String> {
+fn zone(z: &ZoneShape, board: &Designed) -> Result<Edit, String> {
     let outline = match (&z.outline, z.rect, z.board_outline) {
         (Some(o), None, false) => o.clone(),
         (None, Some([x, y, w, h]), false) => {
@@ -430,18 +433,20 @@ pub const GROUP: usize = 16;
 /// every shape made before it. A shape is so refused exactly when it is refused alone, except
 /// that the error it brings is not counted when a later shape of its group takes it away.
 pub fn add(
-    board: &Board,
+    board: &dyn AsStage<Placed>,
     routes: &mut Routes,
     doc: &Document,
     stop_on_refusal: bool,
 ) -> Result<Batch, String> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     let mut counts = EditCounts::default();
     let mut checking = Checking {
         counts: &mut counts,
         before: None,
         found: Vec::new(),
     };
-    let entries = doc.edits(board);
+    let entries = doc.edits(board.designed());
     let mut shapes: Vec<ShapeResult> = entries
         .iter()
         .map(|(which, _)| ShapeResult {
@@ -495,7 +500,7 @@ pub fn add(
 
 /// The entries `[from, to)` of a batch checked together ([`add`]).
 struct Group<'a, 'c> {
-    board: &'a Board,
+    board: &'a Placed,
     routes: &'a mut Routes,
     checking: &'a mut Checking<'c>,
     entries: &'a [(Which, Result<Vec<Edit>, String>)],

@@ -11,7 +11,10 @@
 //! to state its own is a language choice left to the owner. A net whose rail has no known
 //! voltage, or whose current is not known, is not checked.
 
-use netsmith_pcb::{Board, DEFAULT_DROP_BUDGET, DropPiece, NEAR_DROP_BUDGET, TrackDrop};
+use netsmith_pcb::stage::{Designed, Routed};
+use netsmith_pcb::{DEFAULT_DROP_BUDGET, DropPiece, NEAR_DROP_BUDGET, TrackDrop};
+
+use crate::staged::AsStage;
 
 /// The rule's name, as a guideline's message names it: `Board: track drop guideline: ...`.
 pub const RULE: &str = "track drop";
@@ -58,7 +61,9 @@ pub struct NetDrop {
 /// The drop of each net of the routed `board` whose rail has a voltage in `voltages` (by net
 /// name; `netsmith_design::guidelines::net_voltages`), the largest share of its budget first:
 /// the one measure `fab`, `board nets` and `board drc` read (issue #1540).
-pub fn drops(board: &Board, voltages: &[(String, f64)]) -> Vec<NetDrop> {
+pub fn drops(board: &dyn AsStage<Routed>, voltages: &[(String, f64)]) -> Vec<NetDrop> {
+    let board = board.as_stage();
+    let board: &Routed = &board;
     let mut drops: Vec<NetDrop> = board
         .track_drops()
         .into_iter()
@@ -73,7 +78,7 @@ pub fn drops(board: &Board, voltages: &[(String, f64)]) -> Vec<NetDrop> {
 
 /// [`drops`] of the routed `board` of a design whose checked model is `model`, its rails'
 /// voltages read from it: what `fab`, `board nets` and `board drc` call.
-pub fn drops_of(board: &Board, model: &netsmith_check::Model) -> Vec<NetDrop> {
+pub fn drops_of(board: &dyn AsStage<Routed>, model: &netsmith_check::Model) -> Vec<NetDrop> {
     drops(board, &rail_voltages(model))
 }
 
@@ -81,12 +86,14 @@ pub fn drops_of(board: &Board, model: &netsmith_check::Model) -> Vec<NetDrop> {
 /// does not measure, each as a line that says so and why (issue #1765): a power net whose rail
 /// has a voltage, with tracks, and a plane, pour or zone that carries some of its current.
 /// `fab` notes each, so that a net the guideline does not judge is never silent.
-pub fn unmeasured_of(board: &Board, model: &netsmith_check::Model) -> Vec<String> {
+pub fn unmeasured_of(board: &dyn AsStage<Routed>, model: &netsmith_check::Model) -> Vec<String> {
     unmeasured(board, &rail_voltages(model))
 }
 
 /// [`unmeasured_of`] with the rails' voltages given.
-pub fn unmeasured(board: &Board, voltages: &[(String, f64)]) -> Vec<String> {
+pub fn unmeasured(board: &dyn AsStage<Routed>, voltages: &[(String, f64)]) -> Vec<String> {
+    let board = board.as_stage();
+    let board: &Routed = &board;
     board
         .track_drops_unmeasured()
         .into_iter()
@@ -245,17 +252,19 @@ pub struct DropFigure {
 
 /// Each net of `asked`, in that order, at the design's current and at the one asked for (issue
 /// #1694), from the `drops` measured on `board` (all of them, over budget or not). The design's
-/// current is the net's one current ([`Board::net_currents`], issue #1584). At another current
+/// current is the net's one current ([`netsmith_pcb::Board::net_currents`], issue #1584). At another current
 /// every run of the copper carries its design current times that one over the net's, so the pins
 /// share it as in the design, the worst path is the same, and the drop is in proportion.
 ///
 /// An error for a net asked for twice, one the board does not have, or one with no drop in
 /// `drops`.
 pub fn drops_at(
-    board: &Board,
+    board: &dyn AsStage<Designed>,
     drops: &[NetDrop],
     asked: &[AtCurrent],
 ) -> Result<Vec<DropAt>, String> {
+    let board = board.as_stage();
+    let board: &Designed = &board;
     let mut rows: Vec<DropAt> = Vec::new();
     for a in asked {
         if rows.iter().any(|r| r.net == a.net) {
@@ -364,7 +373,7 @@ pub fn text(drops: &[NetDrop], moved: (f64, f64)) -> String {
 
 /// A finding for each net of the routed `board` whose tracks drop more than the budget of its
 /// rail's voltage, from `voltages` (by net name; `netsmith_design::guidelines::net_voltages`).
-pub fn findings(board: &Board, voltages: &[(String, f64)]) -> Vec<String> {
+pub fn findings(board: &dyn AsStage<Routed>, voltages: &[(String, f64)]) -> Vec<String> {
     drops(board, voltages)
         .iter()
         .filter_map(NetDrop::finding)

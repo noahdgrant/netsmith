@@ -12,7 +12,9 @@
 //! held to what those pins carry instead, never more than this (issue #1113).
 
 use netsmith_core::CurrentFrom;
-use netsmith_pcb::Board;
+use netsmith_pcb::stage::Designed;
+
+use crate::staged::AsStage;
 
 /// One net's current, as `board nets --currents` lists it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -47,7 +49,9 @@ pub struct NetCurrentRow {
 }
 
 /// The current of each net of `board` that has one, by net name.
-pub fn of_board(board: &Board) -> Vec<NetCurrentRow> {
+pub fn of_board(board: &dyn AsStage<Designed>) -> Vec<NetCurrentRow> {
+    let board = board.as_stage();
+    let board: &Designed = &board;
     let least = board.rules.min_track_width;
     let mut rows: Vec<NetCurrentRow> = board
         .net_currents

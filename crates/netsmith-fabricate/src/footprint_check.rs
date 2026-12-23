@@ -136,22 +136,23 @@ impl FootprintCheck {
 pub fn board_of(
     design: &netsmith_core::Design,
     libraries: &netsmith_pipeline::Libraries,
-) -> Result<Board, String> {
+) -> Result<netsmith_pcb::stage::Placed, String> {
     let options = netsmith_pcb::place_options(design, None);
     let unplaced = Board::unplaced(design, &libraries.mapping, &libraries.footprints, &options)
         .map_err(|e| e.to_string())?;
-    Ok(unplaced
-        .into_board(
-            design,
-            Rect::new(Pt::new(0.0, 0.0), Pt::new(100.0, 100.0)),
-            0.0,
-        )
-        .into_board())
+    Ok(unplaced.into_board(
+        design,
+        Rect::new(Pt::new(0.0, 0.0), Pt::new(100.0, 100.0)),
+        0.0,
+    ))
 }
 
 /// The part `reference` (a designator or a path of the design) of `board` (the design's board,
 /// placed or not), checked alone with its nets.
-pub fn of_part(board: &Board, reference: &str) -> Result<FootprintCheck, String> {
+pub fn of_part(
+    board: &netsmith_pcb::stage::Placed,
+    reference: &str,
+) -> Result<FootprintCheck, String> {
     let part = board
         .parts
         .iter()
@@ -180,13 +181,13 @@ pub fn of_part(board: &Board, reference: &str) -> Result<FootprintCheck, String>
         })
         .collect();
     let footprint = part.library_id.clone();
-    check(board, part, nets, Some(footprint), "part")
+    check(board.designed(), part, nets, Some(footprint), "part")
 }
 
 /// The footprint `footprint` (read from `shown`) checked alone on the process of `board`, each
 /// pad number on a net of its own.
 pub fn of_footprint(
-    board: &Board,
+    board: &netsmith_pcb::stage::Placed,
     footprint: Footprint,
     shown: &str,
 ) -> Result<FootprintCheck, String> {
@@ -229,14 +230,14 @@ pub fn of_footprint(
     part.layout.clear();
     part.contacts.clear();
     part.symbol = None;
-    let mut checked = check(board, part, nets, None, "pad")?;
+    let mut checked = check(board.designed(), part, nets, None, "pad")?;
     checked.footprint = shown.to_string();
     Ok(checked)
 }
 
 /// `part` alone on a board of `template`'s process, with `nets`, checked.
 fn check(
-    template: &Board,
+    template: &netsmith_pcb::stage::Designed,
     mut part: Placed,
     nets: Vec<BoardNet>,
     footprint: Option<String>,
@@ -260,7 +261,7 @@ fn check(
         .iter()
         .filter(|p| p.is_terminal())
         .count();
-    let mut board = template.clone();
+    let mut board = template.board().clone();
     board.outline = outline;
     board.corner_radius = 0.0;
     board.polygon = None;
@@ -281,7 +282,7 @@ fn check(
     board.pinned.clear();
     board.nets = nets;
     board.parts = vec![part];
-    let checked = crate::drc::of_board(&board, None, false)?;
+    let checked = crate::drc::of_board(&crate::staged::routed(board), None, false)?;
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
     for f in checked.report.findings.iter().filter(|f| own(f, &refdes)) {

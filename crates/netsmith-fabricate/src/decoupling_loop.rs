@@ -14,15 +14,20 @@
 
 use netsmith_fab::decoupling_loop::{Decoupled, DecouplingLoop, Side};
 use netsmith_geom::Artwork;
-use netsmith_pcb::{Board, decoupling_pairs, kicad_pcb};
+use netsmith_pcb::decoupling_pairs;
+use netsmith_pcb::stage::{Designed, Placed, Routed};
+
+use crate::staged::AsStage;
 
 /// Whether a pour or a plane carries `net`.
-fn poured(board: &Board, net: &str) -> bool {
+fn poured(board: &Designed, net: &str) -> bool {
     board.planes.iter().any(|p| p.net == net) || board.pours.iter().any(|p| p.net == net)
 }
 
 /// The capacitors of `board`'s decoupling pairs, each with its supply and its return.
-pub fn decoupled(board: &Board) -> Vec<Decoupled> {
+pub fn decoupled(board: &dyn AsStage<Placed>) -> Vec<Decoupled> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     let net_of = |refdes: &str, pad: &str| {
         board
             .nets
@@ -52,7 +57,10 @@ pub fn decoupled(board: &Board) -> Vec<Decoupled> {
                 return None;
             };
             let (na, nb) = (&board.nets[a], &board.nets[b]);
-            let second_returns = match (poured(board, &na.name), poured(board, &nb.name)) {
+            let second_returns = match (
+                poured(board.designed(), &na.name),
+                poured(board.designed(), &nb.name),
+            ) {
                 (true, false) => false,
                 (false, true) => true,
                 _ => nb.pads.len() > na.pads.len(),
@@ -69,11 +77,13 @@ pub fn decoupled(board: &Board) -> Vec<Decoupled> {
 }
 
 /// The decoupling loops of `board` on its copper as it stands.
-pub fn of_board(board: &Board) -> Result<Vec<DecouplingLoop>, String> {
-    let caps = decoupled(board);
+pub fn of_board(board: &dyn AsStage<Routed>) -> Result<Vec<DecouplingLoop>, String> {
+    let board = board.as_stage();
+    let board: &Routed = &board;
+    let caps = decoupled(board.placed());
     if caps.is_empty() {
         return Ok(Vec::new());
     }
-    let art = Artwork::parse(&kicad_pcb(board)).map_err(|e| e.to_string())?;
+    let art = Artwork::parse(&board.kicad_pcb()).map_err(|e| e.to_string())?;
     Ok(netsmith_fab::decoupling_loop::of(&art, &caps))
 }

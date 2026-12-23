@@ -28,10 +28,12 @@
 //! after it than before ([`netsmith_pcb::Ratsnest`]): a move that loses a connection names it.
 //! Nothing is written on a refusal, nor with `dry_run`.
 
-use netsmith_pcb::{Board, LayerId, Ratsnest, RouteTrack, Routes};
+use netsmith_pcb::stage::{Placed, Routed};
+use netsmith_pcb::{LayerId, RouteTrack, Routes};
 
 use crate::routes::batch::Found;
 use crate::routes::{Checking, Edit, EditCounts, Refusal, edit_all_with, summary, with_routes};
+use crate::staged::AsStage;
 
 /// How far, in mm, the end of a track may be from a way at a multiple of 45 degrees and still be
 /// laid as one leg (a second leg shorter than this is left out).
@@ -133,12 +135,14 @@ impl MovedVia {
 /// or track, an arc, or the board cannot be read; a move the check refuses is `Ok` with
 /// [`MovedVia::refused`].
 pub fn move_via(
-    board: &Board,
+    board: &dyn AsStage<Placed>,
     routes: &Routes,
     net: &str,
     via: usize,
     to: [f64; 2],
 ) -> Result<MovedVia, Refusal> {
+    let board = board.as_stage();
+    let board: &Placed = &board;
     let refuse = |e: String| Refusal::Refused(e);
     if !board.nets.iter().any(|n| n.name == net) {
         return Err(refuse(format!(
@@ -307,8 +311,9 @@ pub fn move_via(
     match made {
         Ok(said) => {
             // The connections of the net, before and after: none may be lost.
-            let open = |b: &Board| -> Vec<String> {
-                let mut l: Vec<String> = Ratsnest::of(b)
+            let open = |b: &Routed| -> Vec<String> {
+                let mut l: Vec<String> = b
+                    .ratsnest()
                     .lines
                     .iter()
                     .filter(|l| l.net == net)
@@ -465,7 +470,7 @@ fn to_um(v: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::routes_tidy::tests::{W, path, routes_of, track, via};
-    use netsmith_pcb::NetRoutes;
+    use netsmith_pcb::{Board, NetRoutes};
 
     const TOP: LayerId = LayerId::Top;
     const BOTTOM: LayerId = LayerId::Bottom;
@@ -497,7 +502,10 @@ mod tests {
     }
 
     fn open(board: &Board, routes: &Routes, net: &str) -> usize {
-        Ratsnest::of(&with_routes(board, routes).unwrap().0)
+        with_routes(board, routes)
+            .unwrap()
+            .0
+            .ratsnest()
             .lines
             .iter()
             .filter(|l| l.net == net)
