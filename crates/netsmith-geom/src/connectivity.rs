@@ -141,6 +141,9 @@ pub struct Network {
     pub place_of: Vec<(usize, usize)>,
     /// What is taken as no resistance though it has some: each fill, as `not measured: zone`.
     pub unmeasured: Vec<String>,
+    /// The place of each fill node of the net, by its node index: where a loop's share of the
+    /// current is not measured ([`crate::current`]).
+    pub fill_places: Vec<(usize, usize)>,
 }
 
 /// A track of a [`Network`]: between two places, with its length and width.
@@ -767,6 +770,7 @@ impl Connectivity {
         let mut conductors = Vec::new();
         let mut place_of = Vec::new();
         let mut unmeasured = Vec::new();
+        let mut fill_places = Vec::new();
         for &i in &mine {
             let n = &self.nodes[i];
             match n.kind {
@@ -780,6 +784,7 @@ impl Connectivity {
                 }),
                 NodeKind::Fill { zone, layer } => {
                     place_of.push((i, roots[place[&(i, 0)]]));
+                    fill_places.push((i, roots[place[&(i, 0)]]));
                     let what = zone.map_or_else(|| "a fill".to_string(), |z| format!("zone {z}"));
                     let text =
                         format!("not measured: {what} on layer {layer}, taken as no resistance");
@@ -795,6 +800,7 @@ impl Connectivity {
             conductors,
             place_of,
             unmeasured,
+            fill_places,
         }
     }
 }

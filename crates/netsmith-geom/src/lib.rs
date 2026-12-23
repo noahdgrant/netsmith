@@ -26,6 +26,7 @@
 
 mod artwork;
 mod connectivity;
+mod current;
 mod drc;
 mod drill;
 mod edge;
@@ -52,6 +53,9 @@ pub use artwork::{
 pub use connectivity::{
     Conductor, Connectivity, Dangle, Network, Node as CopperNode, NodeKind as CopperNodeKind,
     PourReach, Unmeasured as UnmeasuredFill,
+};
+pub use current::{
+    Currents, Draw as CurrentDraw, Flow as CurrentFlow, MAX_LOOP_PLACES, Unknown as UnknownCurrent,
 };
 pub use drc::constraints::{
     BARE_COURTYARD_MARGIN, Constraint, Constraints, Measure as ConstraintMeasure, OneLayerRule,
