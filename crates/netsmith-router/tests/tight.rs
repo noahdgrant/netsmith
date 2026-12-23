@@ -61,7 +61,7 @@ fn a_tight_board_that_the_router_finishes_passes_the_design_rules_check() {
     let routing = route_with(
         &mut board,
         RouteOptions {
-            time_limit: Some(guard::GUARD),
+            hang_guard: Some(guard::GUARD),
             ..RouteOptions::default()
         },
     );
@@ -87,7 +87,7 @@ fn a_tight_board_the_router_cannot_finish_leaves_named_lines_and_only_copper_tha
             retry_orders: false,
             rip_up: false,
             negotiate: false,
-            time_limit: Some(guard::GUARD),
+            hang_guard: Some(guard::GUARD),
             ..RouteOptions::default()
         },
     );
@@ -114,7 +114,7 @@ fn the_lines_that_end_deep_in_the_fine_pitch_module_are_routed_first_so_an_easy_
     let routing = route_with(
         &mut board,
         RouteOptions {
-            time_limit: Some(guard::GUARD),
+            hang_guard: Some(guard::GUARD),
             ..RouteOptions::default()
         },
     );
@@ -158,7 +158,7 @@ fn measured() {
         let routing = route_with(
             &mut board,
             RouteOptions {
-                time_limit: Some(guard::GUARD),
+                hang_guard: Some(guard::GUARD),
                 rip_rounds: guard::rip_rounds(),
                 most_tries: guard::most_tries(),
                 ..RouteOptions::default()

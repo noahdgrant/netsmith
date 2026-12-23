@@ -181,7 +181,9 @@ impl<'a> Router<'a> {
             outer_only,
             one_layer,
             fine: Cell::new(true),
-            deadline: options.time_limit.map(|t| Instant::now() + t),
+            meter: Meter::new(options.work_budget),
+            hang_at: options.hang_guard.map(|t| Instant::now() + t),
+            hung: Cell::new(false),
             stopped: Cell::new(false),
             progress: options.progress,
             cancel: options.cancel,
@@ -571,21 +573,25 @@ impl<'a> Router<'a> {
             .collect()
     }
 
-    /// Whether the time limit has passed, or the caller asked for the router to stop.
-    /// Whether the router was told to stop (`RouteOptions::cancel`), which the time limit is not.
+    /// Whether the router was told to stop (`RouteOptions::cancel`), which the budget is not.
     pub(super) fn cancelled(&self) -> bool {
         self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
     }
 
+    /// Whether the router stops: its work budget is spent, its hang guard passed, or the caller
+    /// asked it to stop. Only the budget decides where a run that is not cancelled and does not
+    /// hang ends, and the work is counted the same on every machine, so the copper is too.
     pub(super) fn out_of_time(&self) -> bool {
         // A job that was cancelled (`fab`) ends here; the flag below stops the router and
         // keeps what it routed, which is what the PCB view's "stop" asks for.
         netsmith_core::job::checkpoint();
-        if !self.stopped.get()
-            && (self.deadline.is_some_and(|d| Instant::now() >= d)
-                || self.cancel.is_some_and(|c| c.load(Ordering::Relaxed)))
-        {
-            self.stopped.set(true);
+        if !self.stopped.get() {
+            if self.meter.spent() || self.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                self.stopped.set(true);
+            } else if self.hang_at.is_some_and(|at| Instant::now() >= at) {
+                self.hung.set(true);
+                self.stopped.set(true);
+            }
         }
         self.stopped.get()
     }

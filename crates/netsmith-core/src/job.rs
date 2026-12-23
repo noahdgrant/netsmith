@@ -107,7 +107,7 @@
 //! **The router** reports `connections routed` of the lines it routes, each with a detail: the
 //! try and the stage it is in, the line in hand, what is not routed and the tracks and vias so
 //! far, at most once in two seconds, and what each try ended with. `fab` prints them as it prints
-//! the placer's (`Board: routing: ...`). Its limit is its own time limit (`--route-timeout`), which
+//! the placer's (`Board: routing: ...`). Its limit is its own work budget (`--route-budget`, a count of its search work), which
 //! keeps what it routed, and its checkpoints are where it tests that time.
 //!
 //! **Pictures as well as counts** (issue #764). The placer and the router also hand what they

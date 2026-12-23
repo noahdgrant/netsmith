@@ -5,7 +5,6 @@
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Duration;
 
 use clap::{Args as ClapArgs, ValueEnum};
 use netsmith_fabricate::pcb_picture::{self, Format, Request, Route};
@@ -96,9 +95,9 @@ pub struct Args {
     /// --reuse-routes` does.
     #[arg(long)]
     pub route: bool,
-    /// Seconds the router may take with `--route`; 0 is no limit (default 300).
-    #[arg(long, value_name = "SECS", requires = "route")]
-    pub route_timeout: Option<u64>,
+    /// The router's work budget with `--route`, as for `board fab` (default 2G).
+    #[arg(long, value_name = "UNITS", value_parser = common::parse_route_budget, requires = "route")]
+    pub route_budget: Option<common::RouteBudget>,
     #[command(flatten)]
     pub placing: common::Placing,
 }
@@ -214,7 +213,7 @@ impl Args {
 /// build or place, 2 when the request cannot be drawn or the file cannot be written.
 pub fn run(args: Args) -> ExitCode {
     let request = args.request();
-    let route = route_of(args.route, args.route_timeout);
+    let route = route_of(args.route, args.route_budget);
     let drawn = common::with_stage_events(|| {
         common::with_placed_board(
             args.file.as_deref(),
@@ -286,16 +285,12 @@ pub fn run(args: Args) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// What `--route` and `--route-timeout` ask of the router, as `board fab --reuse-routes` routes:
+/// What `--route` and `--route-budget` ask of the router, as `board fab --reuse-routes` routes:
 /// `None` without `--route`. `view pcb` and `board nets` take the two flags.
-pub(super) fn route_of(route: bool, timeout: Option<u64>) -> Option<Route> {
+pub(super) fn route_of(route: bool, budget: Option<common::RouteBudget>) -> Option<Route> {
     route.then(|| Route {
         weights: netsmith_fabricate::fab::project_weights(project().as_ref()),
-        timeout: match timeout {
-            Some(0) => None,
-            Some(secs) => Some(Duration::from_secs(secs)),
-            None => netsmith_fabricate::fab::FabOptions::default().route_timeout,
-        },
+        budget: common::RouteBudget::of(project().as_ref(), budget),
         rip_rounds: netsmith_fabricate::fab::rip_rounds(project().as_ref()),
         track_margin: project()
             .and_then(|p| p.manifest.track_margin)
@@ -345,8 +340,8 @@ mod tests {
             "--islands",
             "--stitching",
             "--route",
-            "--route-timeout",
-            "30",
+            "--route-budget",
+            "30M",
         ]) else {
             panic!("view pcb should parse");
         };
@@ -354,7 +349,10 @@ mod tests {
         assert_eq!(a.side, Some(SideName::Bottom));
         assert_eq!(a.region, Some([1.0, 2.5, 10.0, 8.0]));
         assert_eq!(a.request().highlight, ["R1", "net:GND"]);
-        assert_eq!(a.route_timeout, Some(30));
+        assert_eq!(
+            a.route_budget,
+            Some(crate::commands::common::RouteBudget(Some(30_000_000)))
+        );
         assert!(a.request().drc && a.request().islands && a.request().stitching);
         assert_eq!(a.default_out("main"), PathBuf::from("main-pcb-inner2.svg"));
     }
@@ -372,7 +370,7 @@ mod tests {
             assert_eq!(kind(args), ErrorKind::ValueValidation, "{args:?}");
         }
         assert_eq!(
-            kind(&["view", "pcb", "--route-timeout", "10"]),
+            kind(&["view", "pcb", "--route-budget", "10"]),
             ErrorKind::MissingRequiredArgument
         );
     }

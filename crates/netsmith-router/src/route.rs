@@ -88,9 +88,13 @@
 //! larger one only if that finds nothing. Before a search, a cheap flood from both ends finds
 //! out whether the ends are joined at all, so a pad that its neighbours wall in is given up on
 //! at once instead of after a search of the whole board. The router makes a fixed number of
-//! tries and rip-up passes, and stops at the time limit in [`RouteOptions`], returning what is
-//! left. A job's token (`netsmith_core::job`) stops it where it tests that time, and drops what
-//! it routed. A job's sink hears `connections routed`, with the try, the stage, the line in hand
+//! tries and rip-up passes, and stops when the work budget in [`RouteOptions`] is spent,
+//! returning what is left. The budget is a count of work, the states its searches take from
+//! their queues, never a time: the same board and budget give the same copper on any machine,
+//! however fast (`docs/research/physical-what-is-needed.md`, 7.1 decision 3). A wall clock is
+//! kept only as a hang guard ([`RouteOptions::hang_guard`]): past it the router stops and says
+//! it hung ([`Routing::hung`]), which its callers report as a fault. A job's token
+//! (`netsmith_core::job`) stops it where it tests the budget, and drops what it routed. A job's sink hears `connections routed`, with the try, the stage, the line in hand
 //! and the tracks and vias so far, at most once in [`REPORT_EVERY`], and what each try ended
 //! with (issue #764); listening changes nothing it routes.
 //!
@@ -163,7 +167,7 @@
 //! - **A chain of rip-ups of single lines**, for each line still left. A net's other lines stay
 //!   where they are, and lines routed for a line above are locked below it (a lock, not a
 //!   reservation: this ends a cycle of two lines). Bounded by 600 searches for a line, depth 4,
-//!   whatever the time limit. Nothing in it is random, ties go by line number, and the same board
+//!   whatever the work budget. Nothing in it is random, ties go by line number, and the same board
 //!   gives the same copper. It ran after the negotiation of each try, with 3000 searches of its
 //!   own, until issue #1570 made it the first step of each line in each round of the
 //!   negotiation ([`Router::make_way`], with the history the rounds learn): the invented boards
@@ -198,7 +202,7 @@
 //! with lanes may have six tries). A board that routes on its first try is unchanged.
 //!
 //! **Measured** (2026-11-12, main at ec7d165's placements, `netsmith dev route --margin 1 --tries N
-//! --route-timeout 0 --turn T`; lines left at T = 24 / 25 / 26 / 27):
+//! --route-budget none --turn T`; lines left at T = 24 / 25 / 26 / 27):
 //!
 //! | | RP2350, one try | RP2350, two tries | Orbit (one try) | EasyDuino (one try) |
 //! |---|---|---|---|---|
@@ -321,11 +325,11 @@
 //! Measured on the same machine, back to back with main at fda6cd4f, the copper byte-identical:
 //! RP2350's `fab` takes 136 and 133 s against main's 138 and 166 s (a loaded machine, load
 //! average 6 to 12), and Orbit routed at the least track from a saved placement
-//! (`netsmith dev route --margin 1 --route-timeout 0`) takes 18.5 s against 32.6 s.
+//! (`netsmith dev route --margin 1 --route-budget none`) takes 18.5 s against 32.6 s.
 //!
 //! The negotiation's stop, measured back to back with main at 8691e071 (the two runs side by
 //! side), the copper byte-identical everywhere and the same lines left: one RP2350 try
-//! (`netsmith dev route --tries 1 --route-timeout 0 --turn T`, T = 24 to 27) takes 28 to 43 s
+//! (`netsmith dev route --tries 1 --route-budget none --turn T`, T = 24 to 27) takes 28 to 43 s
 //! against 47 to 68 s at the least track and 59 to 64 s against 95 to 101 s with the 0.15 mm
 //! trial first; RP2350's `fab` 103 s against 119 s. Orbit and EasyDuino take what they took
 //! (their negotiations never spread). The tight and mixed seeds 0 to 11 take 857 and 607 s
@@ -457,7 +461,7 @@
 //!
 //! The same board gives the same copper on every run. A second `fab` of each, at a load of 6 to
 //! 10 against 2 to 3, took 130 / 26 / 9 s on main and 154 / 32 / 12 s with the pass. The pass
-//! itself, from one try of each (`netsmith dev route --tries 1 --route-timeout 0`, six at once):
+//! itself, from one try of each (`netsmith dev route --tries 1 --route-budget none`, six at once):
 //! 6 to 10 s of RP2350's 170 to 185 s, 4 to 12 s of Orbit's 17 to 48 s, nothing on EasyDuino.
 //! Three sweeps took 5 s more on RP2350 and 19 s more on Orbit (doubling its try) for a sixth of
 //! the first sweep's gain, so one sweep is kept. Robustness (one try at turn costs 24 / 25 / 26 /
@@ -532,7 +536,7 @@
 //! before. One sweep ([`VIA_SWEEPS`]).
 //!
 //! **Measured** (2026-11-13, decided by the agent under the owner's delegation; the placed
-//! boards of `fab`, one try, `netsmith dev route --tries 1 --route-timeout 0`; vias, length over the
+//! boards of `fab`, one try, `netsmith dev route --tries 1 --route-budget none`; vias, length over the
 //! spanning length, other nets' track on the GND pour):
 //!
 //! | | RP2350 | Orbit | EasyDuino |
@@ -586,7 +590,7 @@
 //! and the classes on the first try made RP2350's one try less robust.
 //!
 //! **Measured** (2026-11-13, main at 0e05e4d9 with S7, the placed boards of `fab`; lines left at
-//! turn cost 24 / 25 / 26 / 27, `netsmith dev route --route-timeout 0 --tries N --turn T`, at the
+//! turn cost 24 / 25 / 26 / 27, `netsmith dev route --route-budget none --tries N --turn T`, at the
 //! default margin and at `--margin 1`; `every` is [`LineClasses::EveryTry`]):
 //!
 //! | | RP2350 one try, default / margin 1 | RP2350 two tries, default / margin 1 | Orbit, EasyDuino |
@@ -614,14 +618,14 @@
 //! - **Why** ([`Routing::why`], a [`LineReport`] for each line the best state leaves). The stage
 //!   it last failed in ([`Stage`]) is recorded wherever a search for copper, not a soft one,
 //!   fails for a line ([`Router::try_line_locked`]), on the try that gave the result; a search
-//!   the time limit stops, and a line never tried before it, is out of time. A line ripped up
+//!   the work budget stops, and a line never tried before it, is out of budget. A line ripped up
 //!   and not routed again in a rip-up that is put back also counts: it was tried and failed
 //!   there. The nets in its way are those of [`Router::contested`] on the final state at
 //!   [`ROOM_TIGHT`], one soft search for each line left and nothing more. When even that search
 //!   finds no path, the pads, holes, fixed vias and edge that wall an end of the line in are named
-//!   (`route/walls.rs`, a flood of the cells a track may use; issue #1088). After the time limit
+//!   (`route/walls.rs`, a flood of the cells a track may use; issue #1088). After the work budget
 //!   (not after a cancel) the report still looks, for the first [`WHY_LATE`] lines: a report that
-//!   named nothing because the time ran out gave a person nothing to move.
+//!   named nothing because the budget was spent gave a person nothing to move.
 //! - **Crowding** ([`Routing::crowding`], [`Crowding`]): squares of 1 mm (ten cells), counting
 //!   each soft path (every search for the nets in a line's way: rip-up, negotiation, whose
 //!   `learn` is of the cells of that path it overlaps and is not counted again, and the rounds) once in each square it
@@ -820,6 +824,21 @@ const WAY_DEPTH: usize = 4;
 const WAY_SEARCHES: usize = 600;
 const WAY_NEAR: [f64; 3] = [0.0, 0.1, 0.25];
 
+/// The work budget a board is routed with unless told otherwise ([`RouteOptions::work_budget`]),
+/// in states the searches take from their queues: 2 billion. Measured on the examples
+/// (2026-12-22, `board fab --route-budget none`): the most any example that routes completely
+/// needs is 124 million (rp2350_minimal, all of it in the trial at the track margin, which
+/// `fab` gives a quarter of the budget), orbit 41 million, easyduino 20 million, the rest under
+/// a million; power_manifold_charger, which does not route completely, ends on the router's
+/// counts after 711 million. So the trial has four times what the largest needs, and no example
+/// stops on the budget. A debug build does about 3 million a second.
+pub const DEFAULT_WORK_BUDGET: u64 = 2_000_000_000;
+
+/// The hang guard a board is routed with unless told otherwise ([`RouteOptions::hang_guard`]):
+/// an hour, far past the 11 minutes a debug build takes to spend [`DEFAULT_WORK_BUDGET`], so
+/// that only a router that hangs meets it.
+pub const DEFAULT_HANG_GUARD: Duration = Duration::from_secs(60 * 60);
+
 /// The rounds of rip-up and re-route of whole nets that a try that leaves lines gets after the
 /// negotiation ([`RouteOptions::rip_rounds`], [`Router::rip_rounds`], issue #1088).
 pub const RIP_ROUNDS: usize = 6;
@@ -828,8 +847,8 @@ pub const RIP_ROUNDS: usize = 6;
 pub const RIP_MOST: usize = 3;
 /// The searches the rounds of one try may make, soft and for copper together.
 const RIP_SEARCHES: usize = 3000;
-/// How many of the lines left after the time limit the report still looks at for what is in
-/// their way ([`Router::why`]): one soft search each, past the limit but not past a cancel.
+/// How many of the lines left after the work budget the report still looks at for what is in
+/// their way ([`Router::why`]): one soft search each, past the budget but not past a cancel.
 const WHY_LATE: usize = 32;
 
 /// The most times the whole board is routed, each with the lines in another order: the lines
@@ -1273,9 +1292,13 @@ struct Router<'a> {
     one_layer: Vec<Option<usize>>,
     /// Whether the router is in the first pass of a try, which searches in eight directions.
     fine: Cell<bool>,
-    /// When to stop, if there is a limit.
-    deadline: Option<Instant>,
-    /// Whether the deadline has passed; once it has, every search gives up at once.
+    /// The work the run has done and may do ([`RouteOptions::work_budget`]).
+    meter: Meter,
+    /// When the router is taken to have hung ([`RouteOptions::hang_guard`]), and whether it has.
+    hang_at: Option<Instant>,
+    hung: Cell<bool>,
+    /// Whether the budget is spent, the hang guard passed or a cancel was asked; once it is,
+    /// every search gives up at once.
     stopped: Cell<bool>,
     progress: Option<fn(&str)>,
     cancel: Option<&'static AtomicBool>,
@@ -1344,12 +1367,18 @@ pub struct RouteOptions {
     /// again, each line first making its way through the single lines in it
     /// ([`Router::make_way`]). Only used with `rip_up`.
     pub negotiate: bool,
-    /// Give up after this long, leaving the lines not yet routed in the ratsnest. `None` is
-    /// no limit.
-    pub time_limit: Option<Duration>,
+    /// Give up once this much work is done, leaving the lines not yet routed in the ratsnest.
+    /// `None` is no limit. The unit is one state a search takes from its queue (or a flood
+    /// from its stack): the count tracks what a run costs, and it is the same on every machine,
+    /// so a board and a budget give the same copper anywhere ([`DEFAULT_WORK_BUDGET`]).
+    pub work_budget: Option<u64>,
+    /// A wall clock that only guards against a hang: past it the router stops and reports
+    /// [`Routing::hung`], which its callers treat as a fault of the router, never as a result.
+    /// `None` is no guard ([`DEFAULT_HANG_GUARD`]).
+    pub hang_guard: Option<Duration>,
     /// Told what the router is doing, now and then, so that a long run is not silent.
     pub progress: Option<fn(&str)>,
-    /// Stop as at the time limit when this is set, from another thread.
+    /// Stop as at the work budget when this is set, from another thread.
     pub cancel: Option<&'static AtomicBool>,
     /// What the search's moves cost. The default is the router's own; another is for measuring
     /// how much a result depends on them.
@@ -1622,7 +1651,8 @@ impl Default for RouteOptions {
             retry_orders: true,
             rip_up: true,
             negotiate: true,
-            time_limit: None,
+            work_budget: None,
+            hang_guard: None,
             progress: None,
             cancel: None,
             costs: Costs::DEFAULT,
@@ -1680,8 +1710,9 @@ pub enum Stage {
     Negotiation,
     /// The rounds of rip-up and re-route of whole nets ([`Router::rip_rounds`]).
     RipRounds,
-    /// The time limit passed, or the router was told to stop, before or while it was tried.
-    OutOfTime,
+    /// The work budget was spent (or the router was told to stop, or hung) before or while it
+    /// was tried.
+    OutOfBudget,
 }
 
 impl std::fmt::Display for Stage {
@@ -1692,7 +1723,7 @@ impl std::fmt::Display for Stage {
             Stage::RipUp => "failed while ripping up the nets in its way",
             Stage::Negotiation => "failed in the negotiation",
             Stage::RipRounds => "failed in the rounds that rip up whole nets",
-            Stage::OutOfTime => "not finished, the time ran out",
+            Stage::OutOfBudget => "not finished, the work budget was spent",
         })
     }
 }
@@ -1702,7 +1733,7 @@ impl std::fmt::Display for Stage {
 /// nets' copper comes near, [`Router::contested`]), by name. When even that path does not exist,
 /// what walls an end of the line in (`route/walls.rs`, issue #1088): the other nets' pads, the
 /// routes file's vias, the board edge, and in `blockers` the nets of the routes file's tracks
-/// there. Nothing when the time was up before the line was looked at ([`WHY_LATE`]).
+/// there. Nothing when the budget was spent before the line was looked at ([`WHY_LATE`]).
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct LineReport {
     pub line: Ratline,
@@ -1822,8 +1853,15 @@ pub struct Snapshot {
 pub struct Routing {
     /// What is still unrouted, which is empty when the board is done.
     pub left: Ratsnest,
-    /// The time limit passed before the router had tried everything it would have.
+    /// The router stopped before it had tried everything it would have: the work budget was
+    /// spent, it was cancelled, or it hung ([`Routing::hung`]).
     pub stopped: bool,
+    /// The hang guard ([`RouteOptions::hang_guard`]) passed: the router ran for that long
+    /// without spending its budget, which is a fault of the router, not a result.
+    pub hung: bool,
+    /// The work the run did, in the unit of [`RouteOptions::work_budget`]: the same on every
+    /// machine for the same board and options.
+    pub work: u64,
     /// How many times the whole board was routed, each with the lines in another order.
     pub tries: usize,
     /// Why each line of the result the router left is left, in the router's order of lines.
@@ -1888,6 +1926,8 @@ pub fn route_with(board: &mut Board, options: RouteOptions) -> Routing {
     let (
         best,
         stopped,
+        hung,
+        work,
         tries,
         why,
         crowding,
@@ -1988,14 +2028,17 @@ pub fn route_with(board: &mut Board, options: RouteOptions) -> Routing {
         }
         let stopped = router.out_of_time();
         let (best, failed_in, stages, rip_rounds) = best.unwrap_or_default();
-        // What stands in the way of each line left is looked for past the time limit too, for
-        // at most [`WHY_LATE`] lines, but not past a cancel (issue #1088): a report that names
-        // nothing because the time ran out tells a person nothing to move.
-        let late = stopped && !router.cancelled();
+        // What stands in the way of each line left is looked for past the work budget too, for
+        // at most [`WHY_LATE`] lines, but not past a cancel or a hang (issue #1088): a report
+        // that names nothing because the budget was spent tells a person nothing to move. The
+        // work it does is not counted in [`Routing::work`].
+        let hung = router.hung.get();
+        let late = stopped && !router.cancelled() && !hung;
         if late {
-            router.deadline = None;
+            router.meter.lift();
             router.stopped.set(false);
         }
+        let work = router.meter.work.get();
         let why = router.why(&best, &failed_in, late);
         // The copper drawn clean (issue #1486), once nothing more is searched for.
         let mut best = best;
@@ -2017,6 +2060,8 @@ pub fn route_with(board: &mut Board, options: RouteOptions) -> Routing {
         (
             best,
             stopped,
+            hung,
+            work,
             tries,
             why,
             crowding,
@@ -2112,6 +2157,8 @@ pub fn route_with(board: &mut Board, options: RouteOptions) -> Routing {
     Routing {
         left: Ratsnest::of(board),
         stopped,
+        hung,
+        work,
         tries,
         why,
         crowding,

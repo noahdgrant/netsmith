@@ -6,7 +6,6 @@ use netsmith_testkit::TempDir;
 use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::Duration;
 
 use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::{FabOptions, fab, fab_with_options};
@@ -931,11 +930,11 @@ fn each_board_of_a_system_gets_a_package_of_its_own_and_passes_the_design_rules(
 }
 
 #[test]
-fn a_route_timeout_stops_fab_but_writes_the_incomplete_board_and_lists_the_connections_left() {
+fn a_route_budget_stops_fab_but_writes_the_incomplete_board_and_lists_the_connections_left() {
     if netsmith_kicad::skip_without_kicad_libraries() {
         return;
     }
-    let dir = out("route-timeout");
+    let dir = out("route-budget");
     // `--allow-drc-violations` makes no difference: connections left are an error either way.
     for allow_drc_violations in [false, true] {
         let err = fab_with_options(
@@ -947,16 +946,16 @@ fn a_route_timeout_stops_fab_but_writes_the_incomplete_board_and_lists_the_conne
             &Libraries::standard(),
             None,
             &FabOptions {
-                route_timeout: Some(Duration::ZERO),
+                route_budget: Some(0),
                 allow_drc_violations,
                 ..FabOptions::default()
             },
         )
-        .expect_err("no time to route");
+        .expect_err("no budget to route");
         assert!(
             err.contains("3 connections could not be routed")
-                && err.contains("stopped after the route timeout of 0 s")
-                && err.contains("--route-timeout"),
+                && err.contains("stopped when the router's work budget of 0 units was spent")
+                && err.contains("--route-budget"),
             "{err}"
         );
         for line in ["net GND: D1.1 to J1.2", "net VCC: J1.1 to R1.1"] {
@@ -984,10 +983,10 @@ fn a_route_timeout_stops_fab_but_writes_the_incomplete_board_and_lists_the_conne
         assert!(report.contains(line), "{line} is not in {report}");
     }
     assert_eq!(report.matches("\nnet ").count(), 3, "{report}");
-    // With no time, each line is left out of time, and the same is written for a program.
+    // With no budget, each line is left out of budget, and the same is written for a program.
     assert_eq!(
         report
-            .matches(": not finished, the time ran out; in its way:")
+            .matches(": not finished, the work budget was spent; in its way:")
             .count(),
         3,
         "{report}"
@@ -996,7 +995,7 @@ fn a_route_timeout_stops_fab_but_writes_the_incomplete_board_and_lists_the_conne
         serde_json::from_str(&fs::read_to_string(board.join("routing-report.json")).unwrap())
             .unwrap();
     assert_eq!(json["why"].as_array().map(Vec::len), Some(3), "{json}");
-    assert_eq!(json["why"][0]["stage"], "out-of-time", "{json}");
+    assert_eq!(json["why"][0]["stage"], "out-of-budget", "{json}");
     assert!(json["crowding"]["counts"].is_array(), "{json}");
     let notes = fs::read_to_string(board.join("fab-notes.txt")).unwrap();
     assert!(
@@ -1024,7 +1023,7 @@ fn fab_says_which_stage_it_is_in_so_that_a_long_run_is_not_silent() {
         &Libraries::standard(),
         None,
         &FabOptions {
-            route_timeout: Some(Duration::ZERO),
+            route_budget: Some(0),
             progress: Some(|m| PROGRESS.lock().unwrap().push(m.to_string())),
             ..FabOptions::default()
         },

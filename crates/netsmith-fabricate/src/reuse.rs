@@ -17,7 +17,7 @@
 //!   to, the parts as sourced and as resolved against the catalogs, the schematic text, the
 //!   footprints the parts load with, the layout file and the routes file as they are on disk,
 //!   the STEP and case models the design names, the pin map for firmware, and the options of the
-//!   run that change what is written (the router's time limit, the track margin, the placer's
+//!   run that change what is written (the router's work budget, the track margin, the placer's
 //!   seeds and budget, the glb, STEP and PDF switches, `--strict`-ness of heights, `--allow-drc-violations`,
 //!   `--cross-check`, `--offline`, `--save-placed`);
 //! - the SHA-256 of every file of the package folder; and
@@ -232,7 +232,7 @@ pub fn key(inputs: &Inputs) -> Option<String> {
             "{:?}",
             (
                 (
-                    options.route_timeout,
+                    options.route_budget,
                     options.allow_drc_violations,
                     options.cross_check,
                     options.strict_heights,

@@ -109,7 +109,7 @@ _Avoid_: Pin table, pin map (the pin map is the pins that requests got, _Pin map
 
 **Place budget**:
 How long the placer may look for a placement of a board before it gives the closest try (issue #764): seconds, tries, or both (`--place-budget 120s+5tries`, `place_budget` in `netsmith.toml`), whichever is spent first. A try is one run of the placer in a fixed outline. When it is spent the placer ends the run it is in with what it has and begins no other seed, and `fab` and `dev board3d` stop with `placed nothing in ...` and what blocks the closest try. Unlike a cancel, it keeps what was made, as the router's Stop does. It is not a current _budget_ (see _Balance_).
-_Avoid_: Timeout (for the placer: a timeout is the router's `--route-timeout`), place limit
+_Avoid_: Timeout (for the placer: the router's limit is its _Route budget_, a count of work), place limit
 
 **Placed board**:
 A board as `fab` placed it, just before routing, saved as `<board>.placed.json` in the board's output folder by `board fab --save-placed` (the `netsmith_pcb::Board` with the track margin `fab` routes with; `crates/netsmith-fabricate/src/placed.rs`). `netsmith dev route` routes it again alone, with no checking, solving or placing, for experiments on the router. A file of a working tool, not of the design: it is not committed, a `fab` without the flag removes it, and a file of another version of netsmith is refused.

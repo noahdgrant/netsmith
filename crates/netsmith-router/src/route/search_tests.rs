@@ -11,7 +11,15 @@ pub(super) fn open_grid() -> (Grid, Masks) {
 
 /// A search that is never stopped.
 fn find(masks: &Masks, from: &[Spot], goal: Goal) -> Option<Vec<Spot>> {
-    search(masks, from, goal, Extras::default(), &|| false).ok()
+    search(
+        masks,
+        from,
+        goal,
+        Extras::default(),
+        &|| false,
+        &Meter::default(),
+    )
+    .ok()
 }
 
 /// A search for the nets in a line's way, as the router makes one: in four directions.
@@ -20,7 +28,7 @@ pub(super) fn find_soft(masks: &Masks, from: &[Spot], goal: Goal) -> Option<Vec<
         coarse: true,
         ..Extras::default()
     };
-    search(masks, from, goal, extras, &|| false).ok()
+    search(masks, from, goal, extras, &|| false, &Meter::default()).ok()
 }
 
 /// How many rounds a negotiation that starts with `start` lines left runs, when its rounds
@@ -129,8 +137,9 @@ fn the_flood_finds_a_way_exactly_when_the_search_finds_a_path() {
                     coarse,
                     ..Extras::default()
                 };
-                let found = search(&masks, &from, goal, extras, &|| false).is_ok();
-                let flood = reachable(&masks, &from, goal, extras, &|| false);
+                let found =
+                    search(&masks, &from, goal, extras, &|| false, &Meter::default()).is_ok();
+                let flood = reachable(&masks, &from, goal, extras, &|| false, &Meter::default());
                 assert_eq!(flood, Ok(found), "seed {seed}, {right_angles} {coarse}");
                 if found {
                     joined += 1;
@@ -582,7 +591,15 @@ fn walled_front(ci: usize, cj: usize) -> Masks {
 }
 
 fn search_with(masks: &Masks, from: &[Spot], to: &[Spot], extras: Extras) -> Option<Vec<Spot>> {
-    search(masks, from, Goal::Spots(to), extras, &|| false).ok()
+    search(
+        masks,
+        from,
+        Goal::Spots(to),
+        extras,
+        &|| false,
+        &Meter::default(),
+    )
+    .ok()
 }
 
 #[test]
@@ -639,29 +656,37 @@ fn a_via_in_a_pad_is_used_only_when_nothing_cheaper_reaches_the_pad() {
 
 #[test]
 fn a_search_that_is_told_to_stop_gives_up_and_says_so() {
-    // No place for a via anywhere, and so much to look at that the search looks at the
-    // clock before it has seen it all.
+    // No place for a via anywhere, and so much to look at that the search asks whether to stop
+    // before it has seen it all.
     let grid = Grid::over(&Rect::new(Pt::new(0.0, 0.0), Pt::new(40.0, 40.0)));
     let mut all_via = Masks::open(Window::full(&grid));
     all_via.via.iter_mut().for_each(|v| *v = true);
-    assert_eq!(
+    let search_all = |stop: &dyn Fn() -> bool, meter: &Meter| {
         search(
             &all_via,
             &[(0, 0, FRONT)],
             Goal::Via,
             Extras::default(),
-            &|| true
-        ),
-        Err(Miss::Stopped)
-    );
-    assert_eq!(
-        search(
-            &all_via,
-            &[(0, 0, FRONT)],
-            Goal::Via,
-            Extras::default(),
-            &|| false
-        ),
-        Err(Miss::Blocked)
-    );
+            stop,
+            meter,
+        )
+    };
+    // Told to stop, it stops at the first time it asks: after `CLOCK_EVERY` states, counted.
+    let stopped = Meter::default();
+    assert_eq!(search_all(&|| true, &stopped), Err(Miss::Stopped));
+    assert_eq!(stopped.work.get(), u64::from(CLOCK_EVERY));
+    let all = Meter::default();
+    assert_eq!(search_all(&|| false, &all), Err(Miss::Blocked));
+    let whole = all.work.get();
+    assert!(whole > u64::from(CLOCK_EVERY), "{whole} states");
+    // The count is the work itself: the same search counts the same again.
+    let again = Meter::default();
+    assert_eq!(search_all(&|| false, &again), Err(Miss::Blocked));
+    assert_eq!(again.work.get(), whole);
+    // A budget stops it at that very state, and a spent one before it takes any.
+    let budget = Meter::new(Some(1000));
+    assert_eq!(search_all(&|| false, &budget), Err(Miss::Stopped));
+    assert_eq!(budget.work.get(), 1000);
+    assert_eq!(search_all(&|| false, &budget), Err(Miss::Stopped));
+    assert_eq!(budget.work.get(), 1000);
 }

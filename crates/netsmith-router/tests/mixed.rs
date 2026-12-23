@@ -533,7 +533,7 @@ fn the_mixed_board_the_router_cannot_finish_leaves_named_lines_and_only_copper_t
             retry_orders: false,
             rip_up: false,
             negotiate: false,
-            time_limit: Some(guard::GUARD),
+            hang_guard: Some(guard::GUARD),
             ..RouteOptions::default()
         },
     );
@@ -558,7 +558,7 @@ fn routes_completely(seed: u64) {
     let routing = route_with(
         &mut board,
         RouteOptions {
-            time_limit: Some(guard::GUARD),
+            hang_guard: Some(guard::GUARD),
             ..RouteOptions::default()
         },
     );
@@ -615,7 +615,7 @@ fn route_seed_7(negotiate: bool) -> (Board, netsmith_pcb::Ratsnest) {
         RouteOptions {
             retry_orders: false,
             negotiate,
-            time_limit: Some(guard::GUARD),
+            hang_guard: Some(guard::GUARD),
             ..RouteOptions::default()
         },
     );
@@ -694,7 +694,7 @@ fn measured() {
         let routing = route_with(
             &mut board,
             RouteOptions {
-                time_limit: Some(guard::GUARD),
+                hang_guard: Some(guard::GUARD),
                 rip_rounds: guard::rip_rounds(),
                 most_tries: guard::most_tries(),
                 ..RouteOptions::default()

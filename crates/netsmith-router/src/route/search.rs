@@ -29,12 +29,54 @@ pub(super) enum Goal<'a> {
     Via,
 }
 
+/// The router's work and its budget ([`RouteOptions::work_budget`]): the unit is one state a
+/// search takes from its queue, or a flood from its stack. It is what a run costs, counted, so
+/// that where a run stops is the same on every machine.
+#[derive(Debug, Default)]
+pub(super) struct Meter {
+    pub(super) work: Cell<u64>,
+    budget: Cell<Option<u64>>,
+    /// Whether a search asked for a unit past the budget.
+    over: Cell<bool>,
+}
+
+impl Meter {
+    pub(super) fn new(budget: Option<u64>) -> Meter {
+        Meter {
+            budget: Cell::new(budget),
+            ..Meter::default()
+        }
+    }
+
+    /// Whether the budget is spent: a search asked for more work than it allows. A run that
+    /// needs exactly the budget is not stopped by it.
+    pub(super) fn spent(&self) -> bool {
+        self.over.get()
+    }
+
+    /// No budget from now on: the report of the lines left looks past it (`Router::why`).
+    pub(super) fn lift(&self) {
+        self.budget.set(None);
+        self.over.set(false);
+    }
+
+    /// Take one unit of work: `false`, and nothing taken, when the budget has none left.
+    fn take(&self) -> bool {
+        if self.budget.get().is_some_and(|b| self.work.get() >= b) {
+            self.over.set(true);
+            return false;
+        }
+        self.work.set(self.work.get() + 1);
+        true
+    }
+}
+
 /// How a search ended without a path.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Miss {
     /// Every cell the search could reach was tried.
     Blocked,
-    /// The search was stopped, at the time limit.
+    /// The search was stopped: the work budget was spent, or the router was told to stop.
     Stopped,
 }
 
@@ -151,17 +193,21 @@ pub(super) fn link(masks: &Masks, from: &[Spot], goal: Goal, extras: Extras) -> 
     }
 }
 
-/// How often a search looks at the clock, in cells taken from the queue.
+/// How often a search asks whether to stop (a cancel, the hang guard), in cells taken from the
+/// queue. The work budget is looked at for every cell.
 pub(super) const CLOCK_EVERY: u32 = 1 << 14;
 
 /// The cheapest path from any of `from` to the goal, as cells with their layers, within the
-/// masks' window. `stop` is asked now and then whether to give up.
+/// masks' window. Each state taken from the queue is one unit of the `meter`'s work, and the
+/// search gives up when the meter's budget is spent, at that very state; `stop` (a cancel, the
+/// hang guard) is asked every [`CLOCK_EVERY`] states.
 pub(super) fn search(
     masks: &Masks,
     from: &[Spot],
     goal: Goal,
     extras: Extras,
     stop: &dyn Fn() -> bool,
+    meter: &Meter,
 ) -> Result<Vec<Spot>, Miss> {
     let window = masks.window;
     let states = window.cells() * masks.layers() * DIRECTIONS;
@@ -237,6 +283,9 @@ pub(super) fn search(
     let end_of = |s: usize| s - states;
     let mut taken = 0u32;
     while let Some(Reverse((_, g, _, s))) = queue.pop() {
+        if !meter.take() {
+            return Err(Miss::Stopped);
+        }
         taken += 1;
         if taken.is_multiple_of(CLOCK_EVERY) && stop() {
             return Err(Miss::Stopped);
@@ -394,13 +443,15 @@ pub(super) fn step_length(masks: &Masks, diagonal: bool) -> i64 {
 
 /// Whether a search with these masks, ends and moves can reach the goal at all: a flood over
 /// the search's states (cell, layer and the direction come in by) with [`moves`], which costs
-/// far less than a search that runs out of states, and says the same.
+/// far less than a search that runs out of states, and says the same. Each state taken from its
+/// stack is one unit of the `meter`'s work, as in [`search`].
 pub(super) fn reachable(
     masks: &Masks,
     from: &[Spot],
     goal: Goal,
     extras: Extras,
     stop: &dyn Fn() -> bool,
+    meter: &Meter,
 ) -> Result<bool, Miss> {
     let window = masks.window;
     let cells = window.cells();
@@ -431,6 +482,9 @@ pub(super) fn reachable(
     }
     let mut taken = 0u32;
     while let Some((spot, dir)) = stack.pop() {
+        if !meter.take() {
+            return Err(Miss::Stopped);
+        }
         taken += 1;
         if taken.is_multiple_of(CLOCK_EVERY) && stop() {
             return Err(Miss::Stopped);

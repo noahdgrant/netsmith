@@ -1304,7 +1304,7 @@ pub struct PcbReport {
     pub placement_problems: Vec<String>,
     pub tracks: u32,
     pub vias: u32,
-    /// The router stopped before it was done: it ran out of time, or it was cancelled.
+    /// The router stopped before it was done: it spent its work budget, was cancelled, or hung.
     pub stopped: bool,
     /// The nets whose copper was kept from the board routed before the last change of the
     /// placement (partial routing, issue 825), and those routed again; both empty when the

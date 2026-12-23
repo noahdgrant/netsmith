@@ -24,7 +24,7 @@ impl<'a> Router<'a> {
     /// Why each line left in `state` is left: the stage it last failed in (`failed_in`, of the
     /// try that gave the state), and the nets whose copper stands in its way, from one soft
     /// search on the state at the least room; when that search finds no path, what walls the line
-    /// in ([`Self::walls`]). With `late` (the time limit has passed, `route_with` lifted it) only
+    /// in ([`Self::walls`]). With `late` (the work budget is spent, `route_with` lifted it) only
     /// the first [`WHY_LATE`] lines are looked at, and the rest name nothing.
     pub(super) fn why(&self, state: &State, failed_in: &[Stage], late: bool) -> Vec<LineReport> {
         self.counting.set(false);

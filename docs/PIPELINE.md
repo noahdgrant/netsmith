@@ -82,8 +82,8 @@ The pipeline has one back edge, from stage 5 to the pin file, taken only when th
 connections of a board that has pin requests (the pin optimizer, `crates/netsmith-fabricate/src/pin_swap.rs`,
 the loop in `fab_board_pinned`). The edge goes through the file, not through memory: a round
 searches the placed board for a better pin map, then stages 1 to 5 run again from the source and
-that map, so no stage runs out of order. At most three rounds, which together may take as long as
-the route timeout. `--pins locked` takes no edge: it writes the proposed map to `pins.proposed.toml`
+that map, so no stage runs out of order. At most three rounds, each route with the whole of the
+router's work budget. `--pins locked` takes no edge: it writes the proposed map to `pins.proposed.toml`
 in the output folder and the run fails as before. The schematic of `build` is drawn from the pin
 file, so it follows the map `fab` ended with.
 

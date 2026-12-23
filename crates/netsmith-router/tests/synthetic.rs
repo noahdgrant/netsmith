@@ -1,14 +1,14 @@
 //! The placer and router on boards the size of a real one, made from seeds so that no
 //! design's data is needed: that they finish, and that what they cannot do is said. No test
-//! here compares a time with a limit (a machine's speed is not the code's); the router's time
-//! limits below are hang guards of two minutes, and `the_placement_of_the_big_boards_is_measured`
+//! here compares a time with a limit (a machine's speed is not the code's); the router's
+//! clocks below are hang guards (`guard::GUARD`), and `the_placement_of_the_big_boards_is_measured`
 //! prints the times.
 
 use crate::common;
 use crate::guard;
 
 use netsmith_testkit::TempDir;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use netsmith_pcb::{PlaceOptions, Ratsnest};
 use netsmith_placer::Quality;
@@ -34,7 +34,7 @@ fn a_board_of_seventy_parts_and_a_package_of_eighty_pads_is_placed_and_routed_co
     let routing = route_with(
         &mut board,
         RouteOptions {
-            time_limit: Some(guard::GUARD),
+            hang_guard: Some(guard::GUARD),
             ..RouteOptions::default()
         },
     );
@@ -68,14 +68,14 @@ fn a_small_board_is_placed_and_routed_completely() {
 }
 
 #[test]
-fn a_time_limit_stops_the_router_and_leaves_the_lines_it_did_not_reach() {
+fn a_work_budget_stops_the_router_and_leaves_the_lines_it_did_not_reach() {
     let mut board = synthetic_board(7, 52, 17, 20, 72, 36);
-    // A limit that has passed before the router begins: it stops at its first look at the
-    // time, whatever the speed of the machine.
+    // A budget spent before the router begins: it stops at its first unit of work, whatever
+    // the speed of the machine.
     let routing = route_with(
         &mut board,
         RouteOptions {
-            time_limit: Some(Duration::ZERO),
+            work_budget: Some(0),
             ..RouteOptions::default()
         },
     );
@@ -354,7 +354,7 @@ fn the_board_of_seventy_parts_agrees_with_kicads_plot() {
     let routing = route_with(
         &mut board,
         RouteOptions {
-            time_limit: Some(guard::GUARD),
+            hang_guard: Some(guard::GUARD),
             ..RouteOptions::default()
         },
     );
