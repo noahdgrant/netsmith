@@ -22,6 +22,7 @@ fn hdi_board() -> netsmith_pcb::Board {
     let libraries = Libraries::sample();
     netsmith_placer::board_from_design(&built[0].design, &libraries.mapping, &libraries.footprints)
         .unwrap()
+        .into_board()
 }
 
 #[test]

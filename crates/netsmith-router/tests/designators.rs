@@ -86,7 +86,7 @@ fn built(design: &Design) -> Board {
     );
     guard::not_hung(&routing);
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
-    board
+    board.into_board()
 }
 
 /// Each net's pins as the paths of their parts and the pads, in the design's order.

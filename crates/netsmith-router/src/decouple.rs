@@ -453,7 +453,7 @@ pub(crate) mod tests {
             min_width: None,
             pads: None,
         });
-        board
+        board.into_board()
     }
 
     fn ends(l: &Ratline) -> [String; 2] {

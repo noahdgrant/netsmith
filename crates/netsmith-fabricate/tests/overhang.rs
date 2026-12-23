@@ -581,7 +581,7 @@ fn placed(source: &Design, layout: Option<&netsmith_pcb::Layout>) -> (Result<Boa
         &place_options(design, layout),
     )
     .map_err(|e| e.to_string());
-    (board, started.elapsed().as_secs_f64())
+    (board.map(netsmith_pcb::stage::Placed::into_board), started.elapsed().as_secs_f64())
 }
 
 #[test]

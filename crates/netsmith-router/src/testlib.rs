@@ -136,5 +136,5 @@ pub fn poured_board() -> netsmith_pcb::Board {
             pads: None,
         });
     }
-    board
+    board.into_board()
 }

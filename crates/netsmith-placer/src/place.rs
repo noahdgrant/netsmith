@@ -2100,6 +2100,7 @@ mod tests {
         };
         crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures())
             .unwrap()
+            .into_board()
     }
 
     /// The distance from a part's courtyard to the nearest side of the outline.
@@ -2217,6 +2218,7 @@ mod tests {
             &fixtures(),
             options,
         )
+        .map(netsmith_pcb::stage::Placed::into_board)
     }
 
     fn resistors(n: usize, package: &str) -> Vec<Part> {
@@ -2671,6 +2673,7 @@ mod tests {
             &options,
         )
         .unwrap()
+        .into_board()
     }
 
     /// The pairs of parts nearer than their routing margins ask, and the nearest two
@@ -3121,6 +3124,7 @@ mod tests {
             options,
         )
         .unwrap_or_else(|e| panic!("{e}"))
+        .into_board()
     }
 
     /// A chain of resistors `prefix1`..`prefixN` in the module `module`, each joined to the
@@ -3306,6 +3310,7 @@ mod tests {
             &PlaceOptions::default(),
         )
         .unwrap_or_else(|e| panic!("{e}"))
+        .into_board()
     }
 
     #[test]
@@ -3430,7 +3435,7 @@ mod tests {
             &PlaceOptions::default(),
         )
         .unwrap_or_else(|e| panic!("{e}"));
-        (design, board)
+        (design, board.into_board())
     }
 
     #[test]
@@ -4157,6 +4162,7 @@ mod tests {
             &PlaceOptions::default(),
         )
         .unwrap_or_else(|e| panic!("{e}"))
+        .into_board()
     }
 
     /// The least distance from a pad of `a` to a pad of `b`, centre to centre, in mm.

@@ -103,6 +103,7 @@ fn placed(b: &Built) -> Board {
         &netsmith_pcb::place_options(&b.design, None),
     )
     .unwrap_or_else(|e| panic!("{e}"))
+    .into_board()
 }
 
 /// The board of `b` with R1 put under the lid, as a person who moved it by hand would.

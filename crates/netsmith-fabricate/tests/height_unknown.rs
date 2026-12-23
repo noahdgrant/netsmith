@@ -115,7 +115,7 @@ fn placed(built: &Built, stack: Option<(f64, f64)>) -> Board {
             p.at = Pt::new(top.x + x, top.y + y);
         }
     }
-    board
+    board.into_board()
 }
 
 #[test]

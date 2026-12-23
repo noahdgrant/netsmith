@@ -158,6 +158,7 @@ fn led_board_narrowed(lines: &[&str]) -> Board {
         &fixtures(),
     )
     .unwrap()
+    .into_board()
 }
 
 #[test]

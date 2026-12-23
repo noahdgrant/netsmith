@@ -104,6 +104,7 @@ fn place(parts: usize, head: &str, extra: &str) -> Board {
         &options,
     )
     .unwrap_or_else(|e| panic!("{e}"))
+    .into_board()
 }
 
 #[test]

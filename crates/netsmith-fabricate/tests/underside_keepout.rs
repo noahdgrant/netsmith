@@ -90,6 +90,7 @@ fn placed(b: &Built) -> Board {
         &netsmith_pcb::place_options(&b.design, None),
     )
     .unwrap_or_else(|e| panic!("{e}"))
+    .into_board()
 }
 
 /// The board of `b` with the module at (20, 15) and the two low parts at `low` and `tall` from

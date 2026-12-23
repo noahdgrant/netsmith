@@ -1923,6 +1923,16 @@ pub fn route(board: &mut Board) -> Ratsnest {
     route_with(board, RouteOptions::default()).left
 }
 
+/// [`route_with`] where the placed stage hands on to the routed one: route `seed`, a placed board
+/// with the routes file's copper on it ([`Routed::seed`]), adding the copper it leaves. The
+/// router's own passes and tests call [`route_with`] on the board itself until they are moved to
+/// the stages.
+///
+/// [`Routed::seed`]: netsmith_pcb::stage::Routed::seed
+pub fn route_seed(seed: &mut netsmith_pcb::stage::Routed, options: RouteOptions) -> Routing {
+    route_with(seed.board_mut(), options)
+}
+
 /// [`route`], with a choice of how hard to try.
 pub fn route_with(board: &mut Board, options: RouteOptions) -> Routing {
     // A sense pin's tap is cut in two while the board is routed, so its track keeps apart from

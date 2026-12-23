@@ -114,6 +114,7 @@ fn placed() -> Board {
         &place_options(&built.design, None),
     )
     .unwrap_or_else(|e| panic!("{e}"))
+    .into_board()
 }
 
 /// The least distance from a pad of `a` to a pad of `b`, centre to centre, in mm.

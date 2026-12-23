@@ -94,7 +94,7 @@ fn place(
         &libraries.footprints,
         &options,
     );
-    (design, board)
+    (design, board.map(netsmith_pcb::stage::Placed::into_board))
 }
 
 fn report(parts: usize, size: (u32, u32), extra: &str) -> RequirementReport {
@@ -876,7 +876,7 @@ fn locks_of_the_layout_file_that_overlap_are_a_conflict_with_the_locks_and_the_b
     );
     // Placed or refused, the locks are proved not to hold, with the boxes and the overlap.
     let (board, options) = match placed {
-        Ok(p) => (p.board, p.options),
+        Ok(p) => (p.board.into_board(), p.options),
         Err(failure) => {
             let ended = netsmith_fabricate::layout::where_ended(
                 design,

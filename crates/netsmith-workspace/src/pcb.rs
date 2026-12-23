@@ -89,11 +89,12 @@ use netsmith_editor::{
         PcbWalk, PcbWalked, RequiredPlace, RoutesChange, RuleArea, Severity, StitchingVia,
     },
 };
+use netsmith_pcb::stage::{Placed, Routed};
 use netsmith_pcb::{
     Board, BoardLayout, KeepoutPlace, LayerId, Layout, LayoutFace, PartPlace, Rect, Routes,
     RoutesNote, Side, copper_layers, render_svg_view,
 };
-use netsmith_router::{RouteOptions, route_with};
+use netsmith_router::{RouteOptions, route_seed};
 use std::path::{Path, PathBuf};
 
 use super::{
@@ -114,7 +115,7 @@ pub fn cancel() {
 
 /// A board as placed, and as routed once that was asked for.
 pub struct Entry {
-    pub board: Board,
+    pub board: Routed,
     routed: bool,
     stopped: bool,
     unrouted: Vec<String>,
@@ -159,7 +160,7 @@ pub struct Entry {
     refused: Option<String>,
     /// The board as placed, before the routes file's copper is put on it: what a change to the
     /// routes file is made and checked on, as `netsmith routes` does.
-    placed: Board,
+    placed: Placed,
     /// The routes file beside the layout file (epic #599), if the board has a layout file.
     routes_file: Option<PathBuf>,
     /// What it was like when read, its records, and what of them was not used as written.
@@ -180,8 +181,8 @@ pub const ROUTED_KEPT: usize = 4;
 /// file's copper): a route of a board equal to `start` is this one again, with no router.
 #[derive(Clone)]
 pub struct RoutedBoard {
-    start: Board,
-    board: Board,
+    start: Routed,
+    board: Routed,
     unrouted: Vec<String>,
     stopped: bool,
     carried: Vec<String>,
@@ -199,12 +200,12 @@ pub struct RoutedBoards {
 
 impl RoutedBoard {
     /// The board it started from: placed, with the routes file's copper.
-    pub fn start(&self) -> &Board {
+    pub fn start(&self) -> &Routed {
         &self.start
     }
 
     /// The board as the router left it.
-    pub fn board(&self) -> &Board {
+    pub fn board(&self) -> &Routed {
         &self.board
     }
 }
@@ -212,13 +213,13 @@ impl RoutedBoard {
 impl RoutedBoards {
     /// The routed board that started from `start`, if one is kept.
     pub fn find(&self, start: &Board) -> Option<&RoutedBoard> {
-        self.list.iter().rev().find(|r| &r.start == start)
+        self.list.iter().rev().find(|r| r.start.board() == start)
     }
 
     /// The board routed last, to carry the copper of from: only one of the same board name,
     /// outline and rules, so that copper drawn for other rules is never kept.
     pub fn last_like(&self, board: &Board) -> Option<&Board> {
-        self.list.back().map(|r| &r.board).filter(|b| {
+        self.list.back().map(|r| r.board.board()).filter(|b| {
             b.name == board.name && b.outline == board.outline && b.rules == board.rules
         })
     }
@@ -500,7 +501,13 @@ pub fn place_with(
         let explained = ended.explain(&data.built.design);
         let refusal =
             findings::refusal_findings(&ended.board, &failure.message(), &explained.proofs);
-        let mut entry = Entry::with_routes(data, name, ended.board, layout, layout_stamp)?;
+        let mut entry = Entry::with_routes(
+            data,
+            name,
+            Placed::from_board(ended.board),
+            layout,
+            layout_stamp,
+        )?;
         entry.refusal = refusal;
         entry.refused = Some(failure.message());
         entry.place_options = ended.options;
@@ -539,7 +546,7 @@ impl Entry {
     pub fn with_routes(
         data: &BoardData,
         name: &str,
-        placed: Board,
+        placed: Placed,
         layout: Option<(Layout, String)>,
         layout_stamp: String,
     ) -> Result<Entry, PlaceError> {
@@ -547,7 +554,8 @@ impl Entry {
             .layout
             .as_ref()
             .map(|(file, _)| netsmith_fabricate::routes::beside_layout(file));
-        let mut board = placed.clone();
+        // The router's seed: the placed board with the routes file's copper.
+        let mut board = Routed::seed(placed.clone());
         let (routes_stamp, routes, routes_notes) = match &routes_file {
             Some(file) => {
                 // The stamp first, as for the layout file.
@@ -641,7 +649,7 @@ impl Entry {
     }
 
     /// The board as placed with no copper on it.
-    pub fn placed(&self) -> &Board {
+    pub fn placed(&self) -> &Placed {
         &self.placed
     }
 
@@ -719,7 +727,7 @@ impl Entry {
             None => {
                 self.carried.clear();
                 self.rerouted.clear();
-                route_with(&mut self.board, options)
+                route_seed(&mut self.board, options)
             }
         };
         self.routed = true;
@@ -1010,7 +1018,7 @@ pub struct Filling {
 impl Filling {
     pub fn of(entry: &Entry) -> Filling {
         Filling {
-            board: entry.board.clone(),
+            board: entry.board.board().clone(),
             layout_stamp: entry.layout_stamp().to_string(),
             routes_stamp: entry.routes_stamp().to_string(),
             routed: entry.is_routed(),
@@ -1554,7 +1562,7 @@ impl Entry {
     /// file on it and none of the router's, which an edit of the routes file discards, as
     /// `netsmith_fabricate::routes::edit_all` reads it.
     pub fn board_for_walk(&self) -> Board {
-        let mut board = self.placed.clone();
+        let mut board = self.placed.board().clone();
         // A file that does not apply is the scene's finding; the walk is then of the board as placed.
         let _ = netsmith_pcb::apply_routes(&mut board, &self.routes, "the routes file");
         board
@@ -1603,7 +1611,7 @@ impl Entry {
                 });
             }
         }
-        let mut board = self.placed.clone();
+        let mut board = self.placed.board().clone();
         // A file that does not apply is the scene's finding; the walk is then of the board as placed.
         let _ = netsmith_pcb::apply_routes(&mut board, &routes, "the routes file");
         (board, movable)

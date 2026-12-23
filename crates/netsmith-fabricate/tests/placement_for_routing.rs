@@ -26,6 +26,7 @@ fn example(name: &str, weight: f64) -> Board {
         },
     )
     .unwrap_or_else(|e| panic!("{name}: {e}"))
+    .into_board()
 }
 
 /// The boards, each placed at `weight`: the routed examples and three generated boards with a

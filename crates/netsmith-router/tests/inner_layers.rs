@@ -76,7 +76,7 @@ pub(crate) fn walled(process: netsmith_core::Process) -> Board {
         on_carrier_face: false,
         polygon: None,
     });
-    board
+    board.into_board()
 }
 
 /// The errors of netsmith's own design rules check (ADR 0037), with no KiCad.

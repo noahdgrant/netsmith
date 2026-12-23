@@ -77,7 +77,7 @@ fn crossing() -> Board {
             source: "t.physical.nsm:1".into(),
         })
         .collect();
-    board
+    board.into_board()
 }
 
 /// The length of the tracks of `net`.

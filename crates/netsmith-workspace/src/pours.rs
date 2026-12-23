@@ -37,7 +37,7 @@ pub struct Placement {
 impl Placement {
     pub fn of(entry: &Entry) -> Placement {
         Placement {
-            board: entry.board.clone(),
+            board: entry.board.board().clone(),
             layout_stamp: entry.layout_stamp().to_string(),
             routes_stamp: entry.routes_stamp().to_string(),
             routed: entry.is_routed(),

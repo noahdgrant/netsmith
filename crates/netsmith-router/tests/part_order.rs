@@ -166,7 +166,7 @@ fn usb_board() -> Board {
         pads: None,
     });
     assert_eq!(board.check_placement(), vec![]);
-    board
+    board.into_board()
 }
 
 /// The board's copper as text, in an order of its own: what two routings are compared by.

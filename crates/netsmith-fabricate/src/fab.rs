@@ -22,10 +22,11 @@ use netsmith_fab::{
     Side, package,
 };
 use netsmith_kicad::Mapping;
+use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{
     Board, Trim, kicad_dru, kicad_pcb, kicad_pcb_filled, kicad_pro, place_options, render_svg,
 };
-use netsmith_router::{RouteOptions, route_with};
+use netsmith_router::{RouteOptions, route_seed};
 use netsmith_solve::Catalogs;
 
 use crate::order::{BoardFacts, PanelFacts};
@@ -988,7 +989,7 @@ pub fn fab_detailed(
                 "{label}: warning: no record of the package was written: {e}"
             ));
         }
-        routed.insert(label, run.board);
+        routed.insert(label, run.board.into_board());
         made.push(run.fabricated);
     }
     // The system scene of each system whose boards were all made (ADR 0110): checked across
@@ -1389,7 +1390,7 @@ fn settle_seed(
 /// a panel that repeats it.
 struct BoardRun {
     fabricated: Fabricated,
-    board: Board,
+    board: Routed,
     package: Package,
     entries: Vec<BomEntry>,
     fit: BTreeMap<String, Fit>,
@@ -1707,7 +1708,7 @@ fn fab_board_tallied(
             }
         })?;
         let crate::layout::Placing {
-            mut board,
+            board,
             options: placement,
             seeds,
         } = placing;
@@ -1947,14 +1948,16 @@ fn fab_board_tallied(
             seeds.used
         ));
         // The copper the routes file fixes, before the router (ADR 0030); what of it does not
-        // match the board any more is said, not used.
+        // match the board any more is said, not used. The placed board becomes the router's
+        // seed here.
+        let mut board = Routed::seed(board);
         for note in
             crate::routes::apply_beside(&mut board, options.layout.as_deref()).map_err(fail)?
         {
             say(format!("{}: warning: {note}", built.label()));
         }
         // The board as placed, for the pin optimizer if the router leaves connections.
-        let placed = options.pins.is_some().then(|| board.clone());
+        let placed = options.pins.is_some().then(|| board.board().clone());
         // `--save-placed`: the board as placed, for `netsmith dev route`; without it, one an earlier
         // run left is removed, so the folder never holds a placed board of another layout.
         if let Some(file) = crate::placed::save_or_remove(
@@ -3983,7 +3986,7 @@ fn designator_key(designator: &str) -> (String, u32) {
 /// gives the router's other options (`fab` gives the defaults, `route` may set the costs, the
 /// tries and the snapshots); its budget, hang guard and retries are set here.
 pub fn route_with_margin(
-    board: &mut Board,
+    board: &mut Routed,
     route_budget: Option<u64>,
     base: RouteOptions,
     track_margin: f64,
@@ -3995,7 +3998,7 @@ pub fn route_with_margin(
         base,
         track_margin,
         say,
-        route_with,
+        route_seed,
         |routing: &mut netsmith_router::Routing| -> &mut netsmith_router::Routing { routing },
     );
     say_rerouted(&board.name, &routing, say);
@@ -4020,7 +4023,7 @@ pub fn say_rerouted(board: &str, routing: &netsmith_router::Routing, say: &dyn F
 /// [`route_with_margin`], keeping the router's copper of `before` for every net the placement
 /// left alone and `rip` does not name (`netsmith_router::carry::reroute`, `board fab --reuse-routes`).
 pub fn reroute_with_margin(
-    board: &mut Board,
+    board: &mut Routed,
     before: &Board,
     rip: &std::collections::BTreeSet<String>,
     route_budget: Option<u64>,
@@ -4044,17 +4047,17 @@ pub fn reroute_with_margin(
 }
 
 fn with_margin<T>(
-    board: &mut Board,
+    board: &mut Routed,
     route_budget: Option<u64>,
     base: RouteOptions,
     track_margin: f64,
     say: &dyn Fn(String),
-    run: impl Fn(&mut Board, RouteOptions) -> T,
+    run: impl Fn(&mut Routed, RouteOptions) -> T,
     routing: impl Fn(&mut T) -> &mut netsmith_router::Routing,
 ) -> T {
     // The trial at the margin is one try with no rounds of rip-up (issue #1088): a board it
     // leaves goes to the least track as before, where the rounds run.
-    let route = |board: &mut Board, budget: Option<u64>, full: bool| {
+    let route = |board: &mut Routed, budget: Option<u64>, full: bool| {
         run(
             board,
             RouteOptions {

@@ -237,6 +237,7 @@ pub fn board(
         ..options.clone()
     };
     netsmith_placer::board_from_design_placed(&design, &mapping, &library, &options)
+        .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 /// A keepout over a box of the board that limits the height on `layers`, or forbids parts.

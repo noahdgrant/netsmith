@@ -150,7 +150,7 @@ fn board_of(footprint: &str, rotation: f64, side: Side) -> Board {
         min_width: None,
         pads: None,
     });
-    board
+    board.into_board()
 }
 
 /// The keepout where K1 is: the box of its two corners of the library, as the part's own frame
@@ -437,7 +437,7 @@ fn walled_board(forbids: &str) -> Board {
             pads: None,
         });
     }
-    board
+    board.into_board()
 }
 
 /// The wall on the board: x 14 to 16, y 6 to 14.

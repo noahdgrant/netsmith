@@ -37,7 +37,7 @@ fn board() -> netsmith_pcb::Board {
         source: String::new(),
         ..Default::default()
     }];
-    board
+    board.into_board()
 }
 
 fn via(at: [f64; 2]) -> Edit {

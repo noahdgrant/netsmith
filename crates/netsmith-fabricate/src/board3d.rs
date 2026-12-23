@@ -1827,7 +1827,7 @@ fn picked<T>(
                 .map(|r| r.proofs)
                 .unwrap_or_default();
             (
-                placed.board,
+                placed.board.into_board(),
                 Placing {
                     conflicts,
                     refused: None,

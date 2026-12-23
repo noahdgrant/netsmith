@@ -497,7 +497,7 @@ mod tests {
             corner: netsmith_core::TrackCorner::Rounded,
             fence: pitch,
         });
-        board
+        board.into_board()
     }
 
     #[test]

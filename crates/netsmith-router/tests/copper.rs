@@ -29,7 +29,7 @@ fn routed(example: &str, pours: &[&str]) -> Board {
     )
     .unwrap();
     assert!(route(&mut board).is_empty(), "{example} routes");
-    board
+    board.into_board()
 }
 
 fn fab_pt(p: netsmith_pcb::Pt) -> FabPt {

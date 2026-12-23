@@ -175,7 +175,7 @@ fn board_in_rows(built: &Built, libraries: &Libraries) -> Board {
         row = row.max(h);
     }
     let outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(right, y + row + gap));
-    u.into_board(&built.design, outline, 0.0)
+    u.into_board(&built.design, outline, 0.0).into_board()
 }
 
 /// How long each stage took, in order, and what it made.

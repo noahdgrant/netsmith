@@ -11,6 +11,7 @@ fn led_board() -> Board {
         &fixtures(),
     )
     .unwrap()
+    .into_board()
 }
 
 fn piece(from: (f64, f64), to: (f64, f64)) -> Track {

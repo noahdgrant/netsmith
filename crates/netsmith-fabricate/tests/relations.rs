@@ -210,6 +210,7 @@ fn placed(physical: &str) -> Result<netsmith_pcb::Board, String> {
         &netsmith_pcb::place_options(design, None),
     )
     .map_err(|e| e.to_string())
+    .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 /// The centre of the body of the part at `path`, on the sheet.

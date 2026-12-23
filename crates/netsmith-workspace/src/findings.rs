@@ -823,6 +823,7 @@ mod tests {
             &libraries.footprints,
         )
         .unwrap()
+        .into_board()
     }
 
     #[test]

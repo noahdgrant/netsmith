@@ -46,6 +46,7 @@ fn board(example: &str) -> Board {
         },
     )
     .unwrap()
+    .into_board()
 }
 
 #[test]
@@ -480,7 +481,7 @@ fn board_of(parts: &[(&str, &str, f64, f64)], nets: Vec<Net>) -> Board {
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
     board.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(17.0, 11.0));
-    board
+    board.into_board()
 }
 
 /// Four resistors at the corners of a rectangle with two nets that cross in the middle, and

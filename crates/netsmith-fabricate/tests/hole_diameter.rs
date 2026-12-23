@@ -85,6 +85,7 @@ fn built_with(holes: &str, plated: &str) -> Result<Board, String> {
         &options,
     )
     .map_err(|e| e.to_string())
+    .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 /// The drill of the one pad of `refdes`, in mm, and the pad's kind.

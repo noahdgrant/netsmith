@@ -139,6 +139,7 @@ fn placed(b: &netsmith_pipeline::Built) -> Board {
         &place_options(&b.design, None),
     )
     .unwrap_or_else(|e| panic!("{e}"))
+    .into_board()
 }
 
 #[test]

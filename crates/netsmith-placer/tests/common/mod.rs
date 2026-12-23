@@ -37,6 +37,7 @@ pub fn example_board(name: &str, library: &FootprintLibrary) -> Board {
         library,
     )
     .unwrap_or_else(|e| panic!("{name}: {e}"))
+    .into_board()
 }
 
 /// The least distance from any pad, track or via to the board edge, from the board model.
@@ -181,7 +182,7 @@ pub fn hard_boards(count: usize) -> Vec<Board> {
                 p.rotation = 0.0;
             }
             board.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(16.0, 10.0));
-            board
+            board.into_board()
         })
         .collect()
 }
@@ -689,6 +690,7 @@ fn synthetic_board_with(
         placement,
     )
     .unwrap_or_else(|e| panic!("{e}"))
+    .into_board()
 }
 
 /// A land grid package, `side` by `side` square pads of 0.9 mm on a 1.1 mm pitch numbered
@@ -885,7 +887,8 @@ pub fn land_grid_board_on(
         &mapping,
         &fixtures().with_library("synth", folder.path()),
     )
-    .unwrap_or_else(|e| panic!("{e}"));
+    .unwrap_or_else(|e| panic!("{e}"))
+    .into_board();
     (board, walled)
 }
 
@@ -1060,4 +1063,5 @@ pub fn routing_board(seed: u64, extra: usize, objective: f64) -> Board {
         &placement,
     )
     .unwrap_or_else(|e| panic!("{e}"))
+    .into_board()
 }

@@ -28,7 +28,8 @@ fn folder() -> PathBuf {
 /// The fixture of `design`, as the placer makes it.
 fn placed(design: &Design) -> String {
     let board: Board = board_from_design(design, &netsmith_kicad::Mapping::standard(), &fixtures())
-        .unwrap_or_else(|e| panic!("{e}"));
+        .unwrap_or_else(|e| panic!("{e}"))
+        .into_board();
     let mut text = serde_json::to_string(&board).unwrap();
     text.push('\n');
     text

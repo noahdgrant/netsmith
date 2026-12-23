@@ -601,7 +601,7 @@ mod tests {
             });
         }
         board.tracks.clear();
-        board
+        board.into_board()
     }
 
     fn track(net: &str, from: (f64, f64), to: (f64, f64), width: f64) -> Track {

@@ -30,6 +30,7 @@ fn board() -> Board {
         &libraries.footprints,
     )
     .unwrap()
+    .into_board()
 }
 
 /// The centre of each pad of `net`.

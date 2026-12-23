@@ -349,7 +349,9 @@ mod tests {
     use crate::testlib::{fixtures, led_design};
 
     fn placed() -> Board {
-        crate::board_from_design(&led_design(), &Mapping::standard(), &fixtures()).unwrap()
+        crate::board_from_design(&led_design(), &Mapping::standard(), &fixtures())
+            .unwrap()
+            .into_board()
     }
 
     fn sides(board: &Board) -> Vec<(String, ReferenceSide)> {

@@ -73,7 +73,9 @@ fn resistors(paths: &[&str]) -> Board {
             }],
         }],
     };
-    crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures()).unwrap()
+    crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures())
+        .unwrap()
+        .into_board()
 }
 
 #[test]
