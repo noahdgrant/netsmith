@@ -1,0 +1,300 @@
+#!/usr/bin/env bash
+# The fab witness (step 0 of the staged-board migration, docs/research/staged-board-design.md):
+# proves that a refactor changed no fab output. It fabs every example that
+# scripts/check-no-kicad.sh fabs (the same list: its `skipped` and `no_fab` lists are read from
+# that script, and the examples are found in examples/ the same way), with KiCad hidden the same
+# way, once with each of two `netsmith` binaries, and compares every file byte for byte.
+#
+# Each example is run as `board fab --save-placed --out <dir>` and `board drc --format json`
+# (whose document and exit code are saved as files), so the package (`.kicad_pcb`, Gerbers,
+# drill, BOM, CPL, `fab-notes.txt`, `routing-report.json`, STEP, `.glb`, the schematic PDF), the
+# placed board and the DRC's findings are all compared. The files a run writes beside the sources
+# (the pick lock, for one) are compared too, as `examples/`.
+#
+# Both binaries run in the same folders: the examples are copied to one place, each run's
+# output goes to one place, and only after the run is the result moved aside. So an absolute
+# path that a file holds (the output folder, the source) is the same in both, and nothing needs
+# to be normalised for it. The fabs run one at a time.
+#
+# Normalised or left out, each with its reason:
+#   - the version of netsmith (`netsmith --version`): the schematic PDF's /Producer, the project
+#     manifest and the notes name it. When the two binaries' versions differ (a `--rev` across a
+#     release), each one's version is replaced by `VERSION` in every file before the compare. A
+#     PDF whose version changed length still differs in its cross-reference offsets: compare such
+#     a pair by eye.
+#   - the `key` of `.fab-record.json` (crates/netsmith-fabricate/src/reuse.rs): a SHA-256 that
+#     takes in the netsmith executable's own bytes, so that an order never reuses a package an
+#     older build made. Two different binaries always give two keys, so it is replaced by
+#     `KEY` in both. The rest of the record (the hash of every file of the package, the summary,
+#     the notes) is compared.
+#   - the text that fab and drc print (stdout and stderr) is kept in the run's `logs/` and not
+#     compared: it holds the time each stage took. The exit codes are compared (`fab.exit`,
+#     `drc.exit`).
+# Nothing in a fab package holds a clock (the one `SystemTime::now` of the fab crates names a
+# lock file), and the router and the placer stop on counted work, so two runs of one binary give
+# the same bytes on any machine: `scripts/fab-witness BIN BIN` must say `same` for every example.
+#
+# Usage:
+#   scripts/fab-witness OLD NEW     two netsmith binaries (paths)
+#   scripts/fab-witness --rev REV   builds the netsmith of git revision REV (in a temporary
+#                                   worktree, with its own target folder under
+#                                   target/fab-witness/, reused between runs) and the current
+#                                   checkout's, and compares them (REV is OLD)
+# Set FAB_WITNESS_ONLY to a list of examples (names, space-separated, as the output names them)
+# to run only those, for a quick look while working; the proof is a run of all of them.
+# Set FAB_WITNESS_KEEP=1 to keep the work folder (printed) with both runs' files and logs.
+# Exit code: 0 when every file is the same, 1 when one differs, 2 on a usage or build error.
+# Cargo builds take turns through the lock file NETSMITH_LOCK (default /tmp/netsmith-heavy.lock).
+#
+# A full run of the debug binary twice takes about the time of two runs of check-no-kicad.sh's
+# fabs, plus a DRC for each: see the pull request that added it for a measured time. Run it
+# under a memory cap where memory is short:
+#   systemd-run --user --scope -p MemoryMax=6G timeout 60m scripts/fab-witness A B
+# scripts/fab-witness-test checks the compare with a stub binary (no build, a few seconds).
+set -euo pipefail
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+lock="${NETSMITH_LOCK:-/tmp/netsmith-heavy.lock}"
+
+usage() {
+    echo "usage: scripts/fab-witness OLD NEW | scripts/fab-witness --rev REV" >&2
+    exit 2
+}
+
+work="$(mktemp -d)"
+cleanup() {
+    if [ -n "${rev_tree:-}" ] && [ -d "$rev_tree" ]; then
+        git -C "$repo" worktree remove --force "$rev_tree" > /dev/null 2>&1 || true
+    fi
+    if [ "${FAB_WITNESS_KEEP:-0}" = 1 ]; then
+        echo "kept: $work" >&2
+    else
+        rm -rf "$work"
+    fi
+}
+trap cleanup EXIT
+
+# build <tree> <target dir>: the debug netsmith of the source tree, one heavy build at a time.
+build() {
+    (cd "$1" && flock "$lock" env CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}" CARGO_TARGET_DIR="$2" \
+        cargo build --quiet -p netsmith-cli --bin netsmith) || {
+        echo "error: cargo build failed in $1" >&2
+        exit 2
+    }
+}
+
+case "${1:-}" in
+    --rev)
+        [ "$#" -eq 2 ] || usage
+        rev="$(git -C "$repo" rev-parse --verify "$2^{commit}" 2> /dev/null)" || {
+            echo "error: $2 is not a revision" >&2
+            exit 2
+        }
+        rev_tree="$repo/target/fab-witness/tree"
+        git -C "$repo" worktree remove --force "$rev_tree" > /dev/null 2>&1 || rm -rf "$rev_tree"
+        git -C "$repo" worktree prune
+        mkdir -p "$repo/target/fab-witness"
+        git -C "$repo" worktree add --quiet --detach "$rev_tree" "$rev" || exit 2
+        echo "building $2 ($rev)" >&2
+        build "$rev_tree" "$repo/target/fab-witness/target"
+        mkdir -p "$work/bin"
+        cp "$repo/target/fab-witness/target/debug/netsmith" "$work/bin/old"
+        git -C "$repo" worktree remove --force "$rev_tree"
+        rev_tree=""
+        echo "building the current checkout" >&2
+        build "$repo" "${CARGO_TARGET_DIR:-$repo/target}"
+        old="$work/bin/old"
+        new="${CARGO_TARGET_DIR:-$repo/target}/debug/netsmith"
+        ;;
+    -*) usage ;;
+    *)
+        [ "$#" -eq 2 ] || usage
+        old="$(realpath "$1" 2> /dev/null)" || old="$1"
+        new="$(realpath "$2" 2> /dev/null)" || new="$2"
+        ;;
+esac
+for bin in "$old" "$new"; do
+    [ -x "$bin" ] && [ -f "$bin" ] || {
+        echo "error: $bin is not an executable" >&2
+        exit 2
+    }
+done
+
+# The lists of check-no-kicad.sh, read from it so there is one list.
+lists="$(sed -n '/^no_fab=(/,/^)/p; /^skipped=(/,/^)/p' "$repo/scripts/check-no-kicad.sh")"
+[ -n "$lists" ] || {
+    echo "error: found no \`skipped\` or \`no_fab\` list in scripts/check-no-kicad.sh" >&2
+    exit 2
+}
+no_fab=()
+skipped=()
+eval "$lists"
+listed() { # listed <name> <entries...>
+    local name="$1" entry
+    shift
+    for entry in "$@"; do [ "${entry%%|*}" = "$name" ] && return 0; done
+    return 1
+}
+
+# The examples to fab, as "label|folder under examples/ or .|source file or ''".
+targets=()
+shopt -s nullglob
+for file in "$repo"/examples/*.nsm; do
+    base="$(basename "$file")"
+    case "$base" in *.physical.nsm) continue ;; esac
+    listed "$base" "${skipped[@]}" && continue
+    targets+=("${base%.nsm}|.|$base")
+done
+for dir in "$repo"/examples/*/; do
+    name="$(basename "$dir")"
+    listed "$name/" "${skipped[@]}" && continue
+    [ -f "$dir/netsmith.toml" ] || continue
+    [ -n "$(find "$dir" -name '*.physical.nsm' -not -path '*/libs/*' -not -path '*/reference/*' -print -quit)" ] || continue
+    listed "$name" "${no_fab[@]}" && continue
+    targets+=("$name|$name|")
+done
+
+if [ -n "${FAB_WITNESS_ONLY:-}" ]; then
+    only=()
+    for entry in "${targets[@]}"; do
+        case " $FAB_WITNESS_ONLY " in *" ${entry%%|*} "*) only+=("$entry") ;; esac
+    done
+    [ "${#only[@]}" -gt 0 ] || {
+        echo "error: FAB_WITNESS_ONLY names no example that is fabbed: $FAB_WITNESS_ONLY" >&2
+        exit 2
+    }
+    targets=("${only[@]}")
+fi
+
+# KiCad hidden as check-no-kicad.sh hides it.
+mkdir -p "$work/no-symbols" "$work/no-footprints"
+clean_path=""
+IFS=: read -r -a dirs <<< "${PATH:-}"
+for dir in "${dirs[@]}"; do
+    [ -e "$dir/kicad-cli" ] || [ -e "$dir/kicad-cli.exe" ] && continue
+    clean_path="${clean_path:+$clean_path:}$dir"
+done
+
+# hidden <binary> <folder> <log stem> <arguments...>: one run with KiCad hidden, in the folder;
+# its stdout and stderr go to <log stem>.out and .err, and its exit code is printed.
+hidden() {
+    local bin="$1" dir="$2" log="$3" code=0
+    shift 3
+    (
+        cd "$dir"
+        env -u KICAD_CLI \
+            PATH="$clean_path" \
+            HOME="$work/run/home" \
+            NETSMITH_NO_KICAD=1 \
+            NETSMITH_KICAD_SYMBOLS="$work/no-symbols" \
+            NETSMITH_KICAD_FOOTPRINTS="$work/no-footprints" \
+            "$bin" "$@"
+    ) > "$log.out" 2> "$log.err" || code=$?
+    echo "$code"
+}
+
+# run <binary> <side>: every example with the binary, in $work/run, then moved to $work/<side>.
+run() {
+    local bin="$1" side="$2" entry label sub file out dir log boards board name
+    rm -rf "$work/run"
+    mkdir -p "$work/run/out" "$work/run/home" "$work/logs/$side"
+    cp -R "$repo/examples" "$work/run/examples"
+    for entry in "${targets[@]}"; do
+        IFS='|' read -r label sub file <<< "$entry"
+        out="$work/run/out/$label"
+        dir="$work/run/examples/$sub"
+        log="$work/logs/$side/$label"
+        mkdir -p "$out"
+        echo "  $side: $label" >&2
+        local source=()
+        [ -n "$file" ] && source=("$file")
+        hidden "$bin" "$dir" "$log.fab" board fab "${source[@]}" --save-placed --out "$out/fab" > "$out/fab.exit"
+        # The DRC's document is the file compared; its stderr is progress, kept in logs/.
+        hidden "$bin" "$dir" "$log.drc" board drc "${source[@]}" --format json > "$out/drc.exit"
+        mv "$log.drc.out" "$out/drc.json"
+        # A source of several boards: `board drc` names them and wants one, so each is checked.
+        # shellcheck disable=SC2016 # the backticks are the message's own
+        boards="$(sed -n 's/.* boards; say which with `--board <name>`: //p' "$log.drc.err")"
+        if [ -n "$boards" ]; then
+            for board in ${boards//,/ }; do
+                name="${board//\//_}"
+                hidden "$bin" "$dir" "$log.drc.$name" board drc "${source[@]}" --board "$board" --format json > "$out/drc.$name.exit"
+                mv "$log.drc.$name.out" "$out/drc.$name.json"
+            done
+        fi
+    done
+    mv "$work/run" "$work/$side"
+}
+
+echo "fab-witness: ${#targets[@]} examples, old $old, new $new" >&2
+run "$old" old
+run "$new" new
+
+# Each binary's version replaced by VERSION, when they differ (see the top of the file).
+old_version="$("$old" --version 2> /dev/null || true)"
+new_version="$("$new" --version 2> /dev/null || true)"
+old_version="${old_version##* }"
+new_version="${new_version##* }"
+if [ -n "$old_version" ] && [ -n "$new_version" ] && [ "$old_version" != "$new_version" ]; then
+    echo "versions differ ($old_version, $new_version): each is replaced by VERSION" >&2
+    find "$work/old" -type f -exec perl -0777 -pi -e "s/\\Q$old_version\\E/VERSION/g" {} +
+    find "$work/new" -type f -exec perl -0777 -pi -e "s/\\Q$new_version\\E/VERSION/g" {} +
+fi
+
+# The record's key holds the executable's hash (see the top of the file).
+find "$work/old" "$work/new" -type f -name .fab-record.json \
+    -exec sed -i -E 's/^(  "key": )"[0-9a-f]{64}"/\1"KEY"/' {} +
+
+# compare <label> <old dir> <new dir>: `same`, or each file that differs.
+differ=0
+compare() {
+    local label="$1" a="$2" b="$3" files f report=""
+    files="$( (cd "$a" 2> /dev/null && find . -type f; cd "$b" 2> /dev/null && find . -type f) | sed 's|^\./||' | sort -u)"
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        if [ ! -e "$a/$f" ]; then
+            report+="    only new: $f"$'\n'
+        elif [ ! -e "$b/$f" ]; then
+            report+="    only old: $f"$'\n'
+        elif ! cmp -s "$a/$f" "$b/$f"; then
+            if grep -Iq . "$a/$f" && grep -Iq . "$b/$f"; then
+                report+="    differs: $f"$'\n'
+                # diff and cmp exit 1 on a difference: `|| true` keeps `set -e` from stopping here.
+                report+="$( (diff -u --label "old/$f" --label "new/$f" "$a/$f" "$b/$f" | head -n 20 | sed 's/^/      /') || true)"$'\n'
+            elif [ "${f##*.}" = zip ] && command -v unzip > /dev/null; then
+                # A zip (the Gerbers): name the members that differ, each compared on its own.
+                report+="    differs: $f"$'\n'
+                rm -rf "$work/zip"
+                mkdir -p "$work/zip/old" "$work/zip/new"
+                unzip -q "$a/$f" -d "$work/zip/old" && unzip -q "$b/$f" -d "$work/zip/new" || true
+                report+="$( (diff -rq "$work/zip/old" "$work/zip/new" | sed "s|$work/zip/||g; s/^/      /") || true)"$'\n'
+            else
+                report+="    differs: $f (binary, $(wc -c < "$a/$f") bytes old, $(wc -c < "$b/$f") bytes new; $( (cmp "$a/$f" "$b/$f" 2>&1 | sed 's/.*: //') || true))"$'\n'
+            fi
+        fi
+    done <<< "$files"
+    if [ -z "$report" ]; then
+        # The same failure in both is the same output, but worth a word.
+        local code note=""
+        for f in "$a"/*.exit; do
+            [ -f "$f" ] && code="$(cat "$f")" && [ "$code" != 0 ] && note+="${note:+, }$(basename "$f" .exit) $code"
+        done
+        echo "same     $label${note:+ (exit codes that are not 0, in both: $note)}"
+    else
+        echo "DIFFERS  $label"
+        printf '%s' "$report"
+        differ=1
+    fi
+}
+
+for entry in "${targets[@]}"; do
+    label="${entry%%|*}"
+    compare "$label" "$work/old/out/$label" "$work/new/out/$label"
+done
+compare "examples/ (files written beside the sources)" "$work/old/examples" "$work/new/examples"
+
+if [ "$differ" -ne 0 ]; then
+    echo "fab-witness: the outputs DIFFER"
+    exit 1
+fi
+echo "fab-witness: every output is the same (${#targets[@]} examples)"
