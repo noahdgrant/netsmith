@@ -1666,11 +1666,14 @@ impl std::error::Error for PlaceError {}
 ///
 /// Nothing is changed if the parts do not fit.
 pub fn place_subset(
-    board: &mut Board,
+    placed: &mut netsmith_pcb::stage::Placed,
     parts: &[&str],
     region: Rect,
     seed: u64,
 ) -> Result<(), PlaceError> {
+    // The board itself, so the annealer can move its parts while it reads its nets: a borrow
+    // through the stage's dereference would take the whole board.
+    let board: &mut Board = placed.board_mut();
     for r in parts {
         if board.part(r).is_none() {
             return Err(PlaceError::NoPart {
@@ -1851,7 +1854,7 @@ mod tests {
     use netsmith_pcb::Fixed;
 
     use crate::testlib::{fixtures, led_design};
-    use netsmith_pcb::{Board, PartGuideline};
+    use netsmith_pcb::{PartGuideline, stage};
 
     use super::*;
 
@@ -2081,7 +2084,7 @@ mod tests {
         }
     }
 
-    fn board_of(parts: Vec<Part>) -> Board {
+    fn board_of(parts: Vec<Part>) -> stage::Placed {
         let design = Design {
             modules: Vec::new(),
             name: "T".into(),
@@ -2100,11 +2103,10 @@ mod tests {
         };
         crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures())
             .unwrap()
-            .into_board()
     }
 
     /// The distance from a part's courtyard to the nearest side of the outline.
-    fn edge_gap(board: &Board, refdes: &str) -> f64 {
+    fn edge_gap(board: &stage::Placed, refdes: &str) -> f64 {
         let c = board.part(refdes).unwrap().courtyard();
         let o = board.outline;
         (c.min.x - o.min.x)
@@ -2195,7 +2197,7 @@ mod tests {
     fn placed_with(
         parts: Vec<Part>,
         options: &PlaceOptions,
-    ) -> Result<Board, netsmith_pcb::BoardError> {
+    ) -> Result<stage::Placed, netsmith_pcb::BoardError> {
         let design = Design {
             modules: Vec::new(),
             name: "T".into(),
@@ -2218,7 +2220,6 @@ mod tests {
             &fixtures(),
             options,
         )
-        .map(netsmith_pcb::stage::Placed::into_board)
     }
 
     fn resistors(n: usize, package: &str) -> Vec<Part> {
@@ -2367,7 +2368,7 @@ mod tests {
         options: &PlaceOptions,
         limit: netsmith_core::job::Limit,
     ) -> (
-        Result<Board, netsmith_pcb::BoardError>,
+        Result<stage::Placed, netsmith_pcb::BoardError>,
         Vec<netsmith_core::job::Work>,
     ) {
         let (result, heard, _) = placed_counted(parts, options, limit, |_| ());
@@ -2382,7 +2383,7 @@ mod tests {
         limit: netsmith_core::job::Limit,
         listen: fn(&netsmith_core::job::Work),
     ) -> (
-        Result<Board, netsmith_pcb::BoardError>,
+        Result<stage::Placed, netsmith_pcb::BoardError>,
         Vec<netsmith_core::job::Work>,
         (u64, bool),
     ) {
@@ -2406,7 +2407,7 @@ mod tests {
     }
 
     /// The places of the parts of a board, to compare two placings.
-    fn poses(board: &Board) -> Vec<(String, Pt, f64, Side)> {
+    fn poses(board: &stage::Placed) -> Vec<(String, Pt, f64, Side)> {
         board
             .parts
             .iter()
@@ -2621,7 +2622,7 @@ mod tests {
         assert_eq!(counted, (need, false));
         assert_eq!(runs(&heard_exact), runs(&heard));
         // Everything the placing gives, the refusal's parts and numbers included.
-        let ended = |r: &Result<Board, netsmith_pcb::BoardError>| format!("{r:?}");
+        let ended = |r: &Result<stage::Placed, netsmith_pcb::BoardError>| format!("{r:?}");
         assert_eq!(ended(&exact), ended(&whole));
         // Half of it: stopped at that unit, the same way twice, with fewer runs.
         let (half, heard_half, counted) = place(need / 2);
@@ -2633,7 +2634,7 @@ mod tests {
     }
 
     /// Twelve resistors in 30 x 20 mm, each with a routing margin of `margin` mm (issue #1313).
-    fn spaced(margin: f64) -> Board {
+    fn spaced(margin: f64) -> stage::Placed {
         let parts: Vec<Part> = (1..=12)
             .map(|i| {
                 at_path(
@@ -2673,12 +2674,11 @@ mod tests {
             &options,
         )
         .unwrap()
-        .into_board()
     }
 
     /// The pairs of parts nearer than their routing margins ask, and the nearest two
     /// courtyards, in mm.
-    fn shortest(board: &Board) -> (usize, f64) {
+    fn shortest(board: &stage::Placed) -> (usize, f64) {
         let mut short = 0;
         let mut nearest = f64::INFINITY;
         for (i, a) in board.parts.iter().enumerate() {
@@ -3106,7 +3106,7 @@ mod tests {
         p
     }
 
-    fn board_from(parts: Vec<Part>, nets: Vec<Net>, options: &PlaceOptions) -> Board {
+    fn board_from(parts: Vec<Part>, nets: Vec<Net>, options: &PlaceOptions) -> stage::Placed {
         let design = Design {
             modules: Vec::new(),
             name: "T".into(),
@@ -3124,7 +3124,6 @@ mod tests {
             options,
         )
         .unwrap_or_else(|e| panic!("{e}"))
-        .into_board()
     }
 
     /// A chain of resistors `prefix1`..`prefixN` in the module `module`, each joined to the
@@ -3182,7 +3181,7 @@ mod tests {
         // width to the next.
         let (parts, nets) = chain("R", "m", 14);
         let board = board_from(parts, nets, &PlaceOptions::default());
-        let q = netsmith_pcb::Quality::of(&board);
+        let q = stage::Routed::unrouted(board).quality();
         assert!(q.ratsnest < 14.0 * 3.5, "ratsnest {:.1} mm", q.ratsnest);
         assert!(q.crossings <= 1, "{} crossings", q.crossings);
     }
@@ -3241,7 +3240,8 @@ mod tests {
         nets.push(wire("IN", &[("U1", "3"), ("C1", "1"), ("R1", "1")]));
         nets.push(wire("GND", &[("U1", "1"), ("C1", "2"), ("R30", "2")]));
         let board = board_from(parts, nets, &PlaceOptions::default());
-        let q = netsmith_pcb::Quality::of(&board);
+        let board = stage::Routed::unrouted(board);
+        let q = board.quality();
         assert_eq!(q.decoupling.len(), 1);
         assert_eq!(q.decoupling[0].cap, "C1");
         assert_eq!(q.decoupling[0].part, "U1");
@@ -3289,7 +3289,7 @@ mod tests {
         parts: Vec<Part>,
         nets: Vec<Net>,
         layout: Vec<netsmith_core::LayoutGuideline>,
-    ) -> Board {
+    ) -> stage::Placed {
         let design = Design {
             modules: Vec::new(),
             name: "T".into(),
@@ -3310,7 +3310,6 @@ mod tests {
             &PlaceOptions::default(),
         )
         .unwrap_or_else(|e| panic!("{e}"))
-        .into_board()
     }
 
     #[test]
@@ -3417,7 +3416,7 @@ mod tests {
         parts: Vec<Part>,
         nets: Vec<Net>,
         features: netsmith_core::Features,
-    ) -> (Design, Board) {
+    ) -> (Design, stage::Placed) {
         let design = Design {
             modules: Vec::new(),
             name: "T".into(),
@@ -3435,7 +3434,7 @@ mod tests {
             &PlaceOptions::default(),
         )
         .unwrap_or_else(|e| panic!("{e}"));
-        (design, board.into_board())
+        (design, board)
     }
 
     #[test]
@@ -3506,7 +3505,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let length = |board: &Board| {
+        let length = |board: &stage::Placed| {
             let at = |r: &str| {
                 let p = board.parts.iter().find(|p| p.refdes == r).unwrap();
                 let pad = p.footprint.pads_numbered("1").next().unwrap();
@@ -3568,7 +3567,7 @@ mod tests {
 
     /// The measure of the guideline `name` on the board, for the part found `other` (none for
     /// `edge`, `vias` and `route`).
-    fn measured(board: &Board, name: &str, other: Option<&str>) -> f64 {
+    fn measured(board: &stage::Placed, name: &str, other: Option<&str>) -> f64 {
         netsmith_pcb::measures(board)
             .into_iter()
             .find(|m| m.guideline.name == name && m.other.as_deref() == other)
@@ -3578,7 +3577,7 @@ mod tests {
 
     /// A regulator with a feedback pin, a capacitor whose one net is the regulator's input,
     /// which pulls it next to the regulator, and twenty resistors in a chain.
-    fn coil_board(layout: Vec<netsmith_core::LayoutGuideline>) -> Board {
+    fn coil_board(layout: Vec<netsmith_core::LayoutGuideline>) -> stage::Placed {
         let mut parts = vec![
             regulator_with_fb("U1"),
             at_path(part("L1", "Capacitor", Some("0603")), "ldo.coil"),
@@ -3638,7 +3637,7 @@ mod tests {
 
     /// A regulator with a feedback pin and a resistor across its input and feedback pins, which
     /// the two ends of a chain of thirty resistors pull away from it.
-    fn loop_board(layout: Vec<netsmith_core::LayoutGuideline>) -> Board {
+    fn loop_board(layout: Vec<netsmith_core::LayoutGuideline>) -> stage::Placed {
         let mut parts = vec![
             regulator_with_fb("U1"),
             at_path(part("RL", "Resistor", Some("0603")), "ldo.rl"),
@@ -3900,7 +3899,7 @@ mod tests {
             &[("J1", "2"), ("U1", "1"), ("C1", "2"), ("R30", "2")],
         ));
         let board = board_from(parts, nets, &PlaceOptions::default());
-        let q = netsmith_pcb::Quality::of(&board);
+        let q = stage::Routed::unrouted(board).quality();
         assert_eq!(q.decoupling.len(), 1);
         assert_eq!(q.decoupling[0].part, "U1");
         assert!(q.decoupling[0].distance < 3.0, "{:?}", q.decoupling);
@@ -4125,7 +4124,7 @@ mod tests {
     /// A bus connector `J1`, a part `U1` on the two lines of the bus, a resistor `R1` across them
     /// and thirty resistors in a chain from `U1`'s third pin; with `paired`, the design states the
     /// lines `H` and `L` a pair (issue #1193).
-    fn terminated(paired: bool) -> Board {
+    fn terminated(paired: bool) -> stage::Placed {
         let mut parts = vec![
             part("J1", "Header1x2", None),
             regulator("U1", "xcvr"),
@@ -4162,11 +4161,10 @@ mod tests {
             &PlaceOptions::default(),
         )
         .unwrap_or_else(|e| panic!("{e}"))
-        .into_board()
     }
 
     /// The least distance from a pad of `a` to a pad of `b`, centre to centre, in mm.
-    fn pad_distance(board: &Board, a: &str, b: &str) -> f64 {
+    fn pad_distance(board: &stage::Placed, a: &str, b: &str) -> f64 {
         let (a, b) = (board.part(a).unwrap(), board.part(b).unwrap());
         let mut least = f64::MAX;
         for p in &a.footprint.pads {

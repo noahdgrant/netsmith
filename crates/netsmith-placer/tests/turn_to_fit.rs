@@ -10,9 +10,8 @@ use netsmith_testkit::TempDir;
 use netsmith_core::{
     Design, Features, Net, Outline, Part, PinRef, PlaceBound, PlaceField, Placement,
 };
-use netsmith_pcb::{
-    Board, BoardError, Fixed, FootprintLibrary, PlaceOptions, Pt, ReferenceSide, Side,
-};
+use netsmith_pcb::stage::Placed;
+use netsmith_pcb::{BoardError, Fixed, FootprintLibrary, PlaceOptions, Pt, ReferenceSide, Side};
 
 use common::process;
 
@@ -46,7 +45,7 @@ fn board(
     header: (f64, f64),
     size: (f64, f64),
     options: &PlaceOptions,
-) -> Result<Board, BoardError> {
+) -> Result<Placed, BoardError> {
     board_with(header, size, 4, options)
 }
 
@@ -56,7 +55,7 @@ fn board_with(
     size: (f64, f64),
     count: usize,
     options: &PlaceOptions,
-) -> Result<Board, BoardError> {
+) -> Result<Placed, BoardError> {
     board_of_kind("Header", header, size, count, Vec::new(), options)
 }
 
@@ -69,7 +68,7 @@ fn board_of_kind(
     count: usize,
     constraints: Vec<Placement>,
     options: &PlaceOptions,
-) -> Result<Board, BoardError> {
+) -> Result<Placed, BoardError> {
     let folder = TempDir::new("turn-to-fit");
     std::fs::write(
         folder.join("LONG.kicad_mod"),
@@ -140,7 +139,6 @@ fn board_of_kind(
     let library = FootprintLibrary::at(netsmith_testkit::sample_footprints())
         .with_library("t", folder.path());
     netsmith_placer::board_from_design_placed(&design, &mapping, &library, options)
-        .map(netsmith_pcb::stage::Placed::into_board)
 }
 
 #[test]
@@ -297,7 +295,7 @@ fn states(side: Option<&str>, bounds: &[(PlaceField, f64, f64)]) -> Vec<Placemen
 
 /// The long part as a module (not a connector, which the placer sets apart) of 37 x 15 mm
 /// on a 35 x 60 mm outline with a dozen small parts: it fits only turned a quarter.
-fn long_part(constraints: Vec<Placement>) -> Result<Board, BoardError> {
+fn long_part(constraints: Vec<Placement>) -> Result<Placed, BoardError> {
     board_of_kind(
         "Module",
         (37.0, 15.0),
@@ -376,7 +374,7 @@ fn a_part_with_a_stated_rotation_keeps_it() {
 
 /// A part of 10 x 4 mm with a dozen small parts on a 40 x 40 mm outline, its requirements
 /// `bounds`.
-fn turned_part(bounds: &[(PlaceField, f64, f64)]) -> Board {
+fn turned_part(bounds: &[(PlaceField, f64, f64)]) -> Placed {
     board_of_kind(
         "Module",
         (10.0, 4.0),
@@ -620,7 +618,7 @@ fn parts_pack_round_a_part_turned_off_the_right_angles_by_its_turned_courtyard()
 /// The long part of 26 x 2 mm on a 22 x 22 mm outline with two small parts: it fits in no
 /// right angle, and across the diagonal (a box of 19.8 mm square) it does. `turn_step` is what
 /// its `.place.turn_step` says.
-fn diagonal(turn_step: Option<f64>) -> Result<Board, BoardError> {
+fn diagonal(turn_step: Option<f64>) -> Result<Placed, BoardError> {
     let mut constraints = states(None, &[]);
     constraints[0].turn_step = turn_step;
     board_of_kind(

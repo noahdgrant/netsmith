@@ -4,7 +4,7 @@
 //! **Scope.** The module's parts are those whose path is the module's path or starts with it
 //! and a `.` or a `[` (`stage` has `stage.input_cap` and `stage.bank[0]`, not `stage2.r1`). A
 //! part of the module that the caller holds (the layout file locks it) or that the design's
-//! requirements pin ([`Board::pinned`]) stays where it is, as every part outside the module
+//! requirements pin (the board's `pinned`) stays where it is, as every part outside the module
 //! does; the others are placed again.
 //!
 //! **Region.** They are placed by [`place_subset`] inside the box round their courtyards as
@@ -24,7 +24,8 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_pcb::{Board, Pt, Rect};
+use netsmith_pcb::stage::Placed;
+use netsmith_pcb::{Pt, Rect};
 
 use crate::place::{PlaceError, place_subset};
 
@@ -94,7 +95,7 @@ pub fn in_module(path: &str, module: &str) -> bool {
 
 /// The module paths of the board's parts: every prefix of a part's path that ends before a `.`
 /// or a `[`, sorted, each once.
-pub fn module_paths(board: &Board) -> Vec<String> {
+pub fn module_paths(board: &Placed) -> Vec<String> {
     netsmith_pcb::module_paths_of(board.parts.iter().map(|p| p.path.as_str()))
 }
 
@@ -102,7 +103,7 @@ pub fn module_paths(board: &Board) -> Vec<String> {
 /// mm, with every other part, every part in `held` (by reference designator) and every pinned
 /// part left where it is. See the module's header.
 pub fn regenerate(
-    board: &mut Board,
+    board: &mut Placed,
     module: &str,
     held: &BTreeSet<String>,
     seed: u64,
