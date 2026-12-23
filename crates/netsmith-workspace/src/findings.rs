@@ -15,9 +15,8 @@ use netsmith_fab::{KicadCli, KicadCliExe};
 use netsmith_geom::{
     Artwork, Constraints, DrcFinding, DrcRule, DrcSeverity, constraint_outcome_findings, drc_check,
 };
-use netsmith_pcb::{
-    Board, Placed, PlacementProblem, Pt, Ratsnest, Rect, RoutesNote, kicad_pcb, kicad_pro,
-};
+use netsmith_pcb::stage::{Designed, Placed, Routed};
+use netsmith_pcb::{PlacementProblem, Pt, Rect, RoutesNote};
 
 /// What KiCad's check found on a board, or why it could not be run.
 #[derive(Debug, Clone, PartialEq)]
@@ -105,7 +104,7 @@ impl Ids {
 /// The fit of the board in its case models (ADR 0109, the scene's `case`), each finding with the
 /// part's courtyard (or the point) on the sheet, the solid the 3D view lights and the point it
 /// flies to. A collision is an error; the rest are warnings, as the 3D view has them.
-pub fn case_findings(board: &Board, case: &netsmith_3d::CaseScene) -> Vec<PcbFinding> {
+pub fn case_findings(board: &Placed, case: &netsmith_3d::CaseScene) -> Vec<PcbFinding> {
     use netsmith_3d::{CaseSubject, CaseWeight};
     let mut ids = Ids(Vec::new());
     let height = board.outline.height();
@@ -168,9 +167,9 @@ pub fn case_findings(board: &Board, case: &netsmith_3d::CaseScene) -> Vec<PcbFin
         .collect()
 }
 
-/// The box two parts' courtyards share ([`Board::shared_courtyard`], the placement check's own
+/// The box two parts' courtyards share ([`Placed::shared_courtyard`], the placement check's own
 /// measure), or the box round the two where no shapes of theirs meet.
-fn shared_area(board: &Board, a: &str, b: &str) -> Option<Rect> {
+fn shared_area(board: &Placed, a: &str, b: &str) -> Option<Rect> {
     board.shared_courtyard(a, b).or_else(|| {
         let (pa, pb) = (board.part(a)?, board.part(b)?);
         Some(pa.courtyard().union(&pb.courtyard()))
@@ -178,7 +177,7 @@ fn shared_area(board: &Board, a: &str, b: &str) -> Option<Rect> {
 }
 
 /// The problems with where the parts are, each with the box it is about.
-pub fn placement_findings(board: &Board) -> Vec<PcbFinding> {
+pub fn placement_findings(board: &Placed) -> Vec<PcbFinding> {
     let courtyard = |refdes: &str| board.part(refdes).map(|p| p.courtyard());
     let cutout = |name: &str| {
         board
@@ -321,7 +320,7 @@ pub fn placement_findings(board: &Board) -> Vec<PcbFinding> {
                 _ => None,
             }
             // The standoff of a body is not a keepout of the board, so the page has none to light.
-            .filter(|k| !k.starts_with(Placed::STANDOFF_ZONE));
+            .filter(|k| !k.starts_with(netsmith_pcb::Placed::STANDOFF_ZONE));
             finding
         })
         .chain(unchecked)
@@ -333,7 +332,7 @@ pub fn placement_findings(board: &Board) -> Vec<PcbFinding> {
 /// to. A guideline that the layout file (`waivers`, the board's table of it) waives is not
 /// listed.
 pub fn layout_findings(
-    board: &Board,
+    board: &Placed,
     waivers: Option<&netsmith_pcb::BoardLayout>,
 ) -> Vec<PcbFinding> {
     let mut ids = Ids(Vec::new());
@@ -361,9 +360,10 @@ pub fn layout_findings(
 }
 
 /// The connections still to be made on a routed board, each from pad to pad.
-pub fn unrouted_findings(board: &Board) -> Vec<PcbFinding> {
+pub fn unrouted_findings(board: &Routed) -> Vec<PcbFinding> {
     let mut ids = Ids(Vec::new());
-    Ratsnest::of(board)
+    board
+        .ratsnest()
         .lines
         .iter()
         .map(|line| {
@@ -393,7 +393,7 @@ pub fn unrouted_findings(board: &Board) -> Vec<PcbFinding> {
 
 /// What of the routes file `file` was not used as written (epic #599), as warnings: the warning
 /// `fab` prints, at the pads of the net (or the whole board, for a net it does not have).
-pub fn routes_findings(board: &Board, file: &str, notes: &[RoutesNote]) -> Vec<PcbFinding> {
+pub fn routes_findings(board: &Placed, file: &str, notes: &[RoutesNote]) -> Vec<PcbFinding> {
     let mut ids = Ids(Vec::new());
     notes
         .iter()
@@ -437,7 +437,7 @@ pub fn routes_findings(board: &Board, file: &str, notes: &[RoutesNote]) -> Vec<P
 /// the `.kicad_pcb` and `.kicad_pro` that `fab` writes and checked as `fab` checks it (ADR
 /// 0037). Not listed here: the connections left, which are the ratsnest's (`unrouted`), and
 /// courtyards that overlap, which are the placement check's. KiCad is not involved.
-pub fn drc_findings(board: &Board) -> Vec<PcbFinding> {
+pub fn drc_findings(board: &Routed) -> Vec<PcbFinding> {
     let mut extras = netsmith_fabricate::fab::drc_extras(board);
     // How many fiducials a side has is a question for the package, which `fab` asks (issue
     // #761): a board being designed has none until a person adds them, and a warning on every
@@ -445,7 +445,11 @@ pub fn drc_findings(board: &Board) -> Vec<PcbFinding> {
     if let Some(marks) = extras.marks.as_mut() {
         marks.min_fiducials = 0;
     }
-    let report = match drc_check(&kicad_pcb(board), Some(&kicad_pro(board)), &extras) {
+    let report = match drc_check(
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
+        &extras,
+    ) {
         Ok(report) => report,
         // The board file is netsmith's own, so this is a mistake in netsmith; say so.
         Err(e) => {
@@ -470,12 +474,12 @@ pub fn drc_findings(board: &Board) -> Vec<PcbFinding> {
                 DrcRule::UnconnectedItems | DrcRule::CourtyardsOverlap
             )
         })
-        .map(|f| from_drc(f, board, &mut ids))
+        .map(|f| from_drc(f, board.designed(), &mut ids))
         .collect()
 }
 
 /// A finding of netsmith's design rules check as the page shows it.
-fn from_drc(f: &DrcFinding, board: &Board, ids: &mut Ids) -> PcbFinding {
+fn from_drc(f: &DrcFinding, board: &Designed, ids: &mut Ids) -> PcbFinding {
     let severity = match f.severity {
         DrcSeverity::Error => Severity::Error,
         // `near_rule_area` (issue #1591): the page lists notes apart and does not count them.
@@ -572,7 +576,7 @@ fn conflict_parts(c: &netsmith_pcb::Conflict) -> Vec<String> {
 /// `constraint` errors at the parts' courtyards. The faults of the placement check (the overlaps)
 /// and the requirements measured on the board are the board's own findings.
 pub fn refusal_findings(
-    board: &Board,
+    board: &Placed,
     why: &str,
     conflicts: &[netsmith_pcb::Conflict],
 ) -> Vec<PcbFinding> {
@@ -617,8 +621,8 @@ pub fn refusal_findings(
 /// `fab` measures them on its file: a finding for each one the placement does not meet, with
 /// the numbers. They are listed with the placement's, since they need no copper. A board the
 /// design puts no requirement on has none.
-pub fn constraint_findings(board: &Board, constraints: &Constraints) -> Vec<PcbFinding> {
-    let art = match Artwork::parse(&kicad_pcb(board)) {
+pub fn constraint_findings(board: &Routed, constraints: &Constraints) -> Vec<PcbFinding> {
+    let art = match Artwork::parse(&board.kicad_pcb()) {
         Ok(art) => art,
         Err(e) => {
             return vec![make(
@@ -640,7 +644,7 @@ pub fn constraint_findings(board: &Board, constraints: &Constraints) -> Vec<PcbF
     violated
         .zip(constraint_outcome_findings(&outcomes, constraints.severity))
         .map(|(outcome, f)| {
-            let mut finding = from_drc(&f, board, &mut ids);
+            let mut finding = from_drc(&f, board.designed(), &mut ids);
             // The message already names the part and the numbers; the generic listing of
             // the items after it (`: Footprint J2`) says the same again.
             finding.message = f.message.clone();
@@ -654,7 +658,7 @@ pub fn constraint_findings(board: &Board, constraints: &Constraints) -> Vec<PcbF
 }
 
 /// The findings in KiCad's JSON report. `board` names the parts the descriptions mention.
-pub fn parse_kicad(json: &str, board: &Board, routed: bool) -> Result<Vec<PcbFinding>, String> {
+pub fn parse_kicad(json: &str, board: &Designed, routed: bool) -> Result<Vec<PcbFinding>, String> {
     let report: serde_json::Value =
         serde_json::from_str(json).map_err(|e| format!("KiCad's report is not JSON: {e}"))?;
     let refs: Vec<&str> = board.parts.iter().map(|p| p.refdes.as_str()).collect();
@@ -735,7 +739,7 @@ pub fn parse_kicad(json: &str, board: &Board, routed: bool) -> Result<Vec<PcbFin
 }
 
 /// Run KiCad's check on the board and read what it found.
-pub fn run_kicad(board: &Board, routed: bool, say: &Say) -> KicadResult {
+pub fn run_kicad(board: &Routed, routed: bool, say: &Say) -> KicadResult {
     let unavailable = |note: String| KicadResult {
         state: KicadState::Unavailable,
         note,
@@ -761,12 +765,17 @@ pub fn run_kicad(board: &Board, routed: bool, say: &Say) -> KicadResult {
     ));
     let pcb = dir.join(format!("{}.kicad_pcb", board.name));
     let written = std::fs::create_dir_all(&dir)
-        .and_then(|()| std::fs::write(&pcb, kicad_pcb(board)))
-        .and_then(|()| std::fs::write(pcb.with_extension("kicad_pro"), kicad_pro(board)))
+        .and_then(|()| std::fs::write(&pcb, board.kicad_pcb()))
+        .and_then(|()| {
+            std::fs::write(
+                pcb.with_extension("kicad_pro"),
+                board.designed().kicad_pro(),
+            )
+        })
         .and_then(|()| {
             std::fs::write(
                 pcb.with_extension("kicad_dru"),
-                netsmith_pcb::kicad_dru(board),
+                board.designed().kicad_dru(),
             )
         });
     if let Err(e) = written {
@@ -781,7 +790,7 @@ pub fn run_kicad(board: &Board, routed: bool, say: &Say) -> KicadResult {
     let _ = std::fs::remove_dir_all(&dir);
     match ran
         .map_err(|e| e.to_string())
-        .and_then(|json| parse_kicad(&json, board, routed))
+        .and_then(|json| parse_kicad(&json, board.designed(), routed))
     {
         Ok(findings) => KicadResult {
             state: KicadState::Ran,
@@ -797,13 +806,12 @@ pub fn run_kicad(board: &Board, routed: bool, say: &Say) -> KicadResult {
 
 #[cfg(test)]
 mod tests {
-    use netsmith_pcb::Board;
     use netsmith_solve::Catalogs;
 
     use super::*;
 
     /// An example placed as the placer has it, with the sample footprints.
-    fn placed(example: &str) -> Board {
+    fn placed(example: &str) -> Placed {
         let path = format!(
             "{}/../../examples/{example}.nsm",
             env!("CARGO_MANIFEST_DIR")
@@ -823,14 +831,13 @@ mod tests {
             &libraries.footprints,
         )
         .unwrap()
-        .into_board()
     }
 
     #[test]
     fn a_requirement_on_where_a_part_goes_is_a_finding_with_its_numbers_and_the_requirements_name()
     {
         use netsmith_geom::{Constraint, ConstraintMeasure as Measure};
-        let board = placed("led");
+        let board = Routed::unrouted(placed("led"));
         let part = board.parts[0].refdes.clone();
         let constraints = |severity| Constraints {
             list: vec![Constraint {
@@ -890,7 +897,7 @@ mod tests {
             ConstraintMeasure as Measure, ConstraintRelation as Relation,
             ConstraintRelationEnd as RelationEnd,
         };
-        let board = placed("led");
+        let board = Routed::unrouted(placed("led"));
         let end = |i: usize| RelationEnd {
             part: board.parts[i].refdes.clone(),
             path: board.parts[i].path.clone(),
@@ -1021,8 +1028,8 @@ mod tests {
 
     #[test]
     fn every_connection_that_is_left_is_a_finding_between_the_pads_it_joins() {
-        let board = placed("led");
-        let lines = Ratsnest::of(&board).lines;
+        let board = Routed::unrouted(placed("led"));
+        let lines = board.ratsnest().lines;
         let found = unrouted_findings(&board);
         assert_eq!(found.len(), lines.len());
         assert!(!found.is_empty());
@@ -1092,7 +1099,7 @@ mod tests {
         let board = placed("led");
         let (a, b) = (board.parts[0].refdes.clone(), board.parts[1].refdes.clone());
         let json = report(&a, &b);
-        let found = parse_kicad(&json, &board, false).unwrap();
+        let found = parse_kicad(&json, board.designed(), false).unwrap();
         // The ignored one is not a finding, and nothing is unconnected on a board not routed.
         assert_eq!(found.len(), 2, "{found:?}");
         let overlap = &found[0];
@@ -1112,12 +1119,12 @@ mod tests {
         assert_eq!(found[1].severity, Severity::Warning);
         assert_eq!(found[1].parts, Vec::<String>::new());
         // Routed, the connections KiCad says are missing count too.
-        let routed = parse_kicad(&json, &board, true).unwrap();
+        let routed = parse_kicad(&json, board.designed(), true).unwrap();
         assert_eq!(routed.len(), 3);
         assert_eq!(routed[2].rule, "unconnected_items");
         assert_eq!(routed[2].parts, [a, b]);
         assert_eq!(
-            parse_kicad("not json", &board, true)
+            parse_kicad("not json", board.designed(), true)
                 .unwrap_err()
                 .split(':')
                 .next(),
@@ -1128,9 +1135,13 @@ mod tests {
     #[test]
     fn our_design_rules_check_of_a_routed_board_has_places_parts_and_numbers() {
         use netsmith_pcb::{LayerId, Track};
-        use netsmith_router::route;
-        let mut board = placed("led");
-        assert!(route(&mut board).is_empty());
+        use netsmith_router::{RouteOptions, route_seed};
+        let mut board = Routed::seed(placed("led"));
+        assert!(
+            route_seed(&mut board, RouteOptions::default())
+                .left
+                .is_empty()
+        );
         let clean = drc_findings(&board);
         assert_eq!(
             clean
