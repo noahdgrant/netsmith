@@ -9,13 +9,13 @@
 //! near (a stitching via of an earlier export, or a via the router laid) stands for the point and
 //! no other is put beside it.
 
-use crate::{Board, BoardPour, CopperLayer, Pt, Via};
+use crate::{Board, BoardPour, LayerId, Pt, Via};
 
 /// Space kept beyond the rules' clearance from the board edge, for rounding (the router's).
 const MARGIN: f64 = 0.05;
 
 /// Whether `net` has another layer than `layer` to be stitched to.
-fn other_layers(board: &Board, net: &str, layer: CopperLayer) -> bool {
+fn other_layers(board: &Board, net: &str, layer: LayerId) -> bool {
     board.planes.iter().any(|p| p.net == net)
         || board.pours.iter().any(|p| p.net == net && p.layer != layer)
 }

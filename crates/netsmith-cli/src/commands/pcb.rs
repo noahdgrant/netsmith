@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use clap::{Args as ClapArgs, ValueEnum};
 use netsmith_fabricate::pcb_picture::{self, Format, Request, Route};
-use netsmith_pcb::{CopperLayer, PictureLayers};
+use netsmith_pcb::{LayerId, PictureLayers};
 
 use super::common::{self, Ids, parse_ids};
 
@@ -119,13 +119,13 @@ pub enum PcbFormat {
 fn parse_layer(given: &str) -> Result<PictureLayers, String> {
     let layer = match given {
         "all" => return Ok(PictureLayers::All),
-        "top" => CopperLayer::Front,
-        "bottom" => CopperLayer::Back,
+        "top" => LayerId::Top,
+        "bottom" => LayerId::Bottom,
         _ => match given
             .strip_prefix("inner")
             .and_then(|n| n.parse::<u8>().ok())
         {
-            Some(n @ 1..=30) => CopperLayer::Inner(n),
+            Some(n @ 1..=30) => LayerId::Inner(n),
             _ => {
                 return Err(
                     "a copper layer: `top`, `bottom`, `inner1` to `inner30`, or `all`".to_string(),
@@ -345,7 +345,7 @@ mod tests {
         ]) else {
             panic!("view pcb should parse");
         };
-        assert_eq!(a.layer, PictureLayers::One(CopperLayer::Inner(2)));
+        assert_eq!(a.layer, PictureLayers::One(LayerId::Inner(2)));
         assert_eq!(a.side, Some(SideName::Bottom));
         assert_eq!(a.region, Some([1.0, 2.5, 10.0, 8.0]));
         assert_eq!(a.request().highlight, ["R1", "net:GND"]);

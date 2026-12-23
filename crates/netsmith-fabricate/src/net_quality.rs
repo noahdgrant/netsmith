@@ -1017,7 +1017,7 @@ mod tests {
         let t = |a: (f64, f64), b: (f64, f64)| {
             Track::straight(
                 "n",
-                netsmith_pcb::CopperLayer::Front,
+                netsmith_pcb::LayerId::Top,
                 Pt::new(a.0, a.1),
                 Pt::new(b.0, b.1),
                 0.2,

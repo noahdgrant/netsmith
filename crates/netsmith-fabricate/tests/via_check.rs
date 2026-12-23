@@ -4,7 +4,7 @@
 
 use netsmith_fabricate::routes::{self, Edit};
 use netsmith_fabricate::via_check::{self, Clash};
-use netsmith_pcb::{Board, CopperLayer, Pt, Rect, Routes};
+use netsmith_pcb::{Board, LayerId, Pt, Rect, Routes};
 
 /// The LED board, grown, with a track of GND across its empty part at y = 15 (the routes
 /// file's frame), 0.2 mm wide.
@@ -20,7 +20,7 @@ fn board_with_track() -> (Board, Routes) {
         &mut routes,
         &Edit::AddTrack {
             net: "GND".to_string(),
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             width: Some(0.2),
             from: [4.0, 15.0],
             mid: None,

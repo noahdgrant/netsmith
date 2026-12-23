@@ -3,7 +3,7 @@
 //! writes them, and a through via with none.
 
 use netsmith_check::Loader;
-use netsmith_pcb::{CopperLayer, Pt, Via, ViaSpan, kicad_pcb};
+use netsmith_pcb::{LayerId, Pt, Via, ViaSpan, kicad_pcb};
 use netsmith_pipeline::{Libraries, build_with};
 use netsmith_solve::Catalogs;
 use netsmith_tools::routes_import::{Options, ZoneReason, import_with};
@@ -36,12 +36,12 @@ fn a_blind_and_a_buried_via_are_imported_with_their_layers() {
         span,
     };
     let blind = ViaSpan {
-        from: CopperLayer::Inner(4),
-        to: CopperLayer::Back,
+        from: LayerId::Inner(4),
+        to: LayerId::Bottom,
     };
     let buried = ViaSpan {
-        from: CopperLayer::Inner(1),
-        to: CopperLayer::Inner(4),
+        from: LayerId::Inner(1),
+        to: LayerId::Inner(4),
     };
     let vias = [
         via(at(1.0), Some(blind), 0.1, 0.25),
@@ -71,7 +71,7 @@ fn a_blind_and_a_buried_via_are_imported_with_their_layers() {
 fn poured_board(clearance: f64) -> netsmith_pcb::Board {
     let mut board = hdi_board();
     board.pours.push(netsmith_pcb::BoardPour {
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         net: "GND".into(),
         stitch_pitch: None,
         thermal_gap: Some(0.4),
@@ -388,7 +388,7 @@ fn stitched_board() -> netsmith_pcb::Board {
     let mut board = hdi_board();
     board.outline.max = board.outline.max + Pt::new(8.0, 8.0);
     board.pours.push(netsmith_pcb::BoardPour {
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         net: "GND".into(),
         stitch_pitch: Some(2.0),
         thermal_gap: None,

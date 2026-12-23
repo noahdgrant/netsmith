@@ -8,7 +8,7 @@ use crate::common;
 
 use netsmith_3d::{SceneCopperLayer as CopperLayer3, SceneCopperPad, HeightProvenance, ScenePins, ScenePlan, ScenePlanArea, Scene, SceneCopper};
 use netsmith_core::{Design, Features, Net, Outline, OutlineVertex, Part, PinRef};
-use netsmith_pcb::{Protrusion, Board, BoardKeepout, BoardPour, CopperLayer, FootprintLibrary, PlaceOptions, Pt, Side, Track, Via};
+use netsmith_pcb::{Protrusion, Board, BoardKeepout, BoardPour, LayerId, FootprintLibrary, PlaceOptions, Pt, Side, Track, Via};
 use netsmith_testkit::TempDir;
 
 /// A box 4 mm along x and 2 mm along y, its origin at its centre, a pad at each end.
@@ -573,7 +573,7 @@ pub(crate) fn routed() -> Board {
     let origin = board.outline.min;
     board.tracks.push(Track {
         net: "SIG".into(),
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         from: origin + Pt::new(14.0, 6.0),
         to: origin + Pt::new(18.0, 6.0),
         width: 0.25,
@@ -587,7 +587,7 @@ pub(crate) fn routed() -> Board {
         span: None,
     });
     board.pours.push(BoardPour {
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         net: "GND".into(),
         stitch_pitch: None,
         thermal_gap: None,

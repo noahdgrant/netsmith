@@ -15,7 +15,7 @@
 
 use netsmith_geom::{DrcExtras, DrcRules, teardrops};
 
-use netsmith_pcb::{Board, CopperLayer, Pt, Teardrop};
+use netsmith_pcb::{Board, LayerId, Pt, Teardrop};
 
 /// The process's spaces from a track that the check holds a teardrop to, which no project file
 /// says: from holes, between surface-mount pads, from solder mask openings.
@@ -46,7 +46,7 @@ pub fn add(board: &mut Board) {
         .filter(|t| !board.fixed.is_locked(&t.net))
         .filter_map(|t| {
             // An inner signal layer's tracks get teardrops as an outer layer's do (issue #833).
-            let layer = CopperLayer::of_name(&t.layer)?;
+            let layer = LayerId::of_name(&t.layer)?;
             Some(Teardrop {
                 net: t.net,
                 layer,

@@ -169,9 +169,9 @@ pub(crate) fn return_lines(board: &Board) -> Vec<Ratline> {
             .filter(|n| n.pad == pad)
         {
             let on_pour = pours.iter().any(|p| match p.layer {
-                netsmith_pcb::CopperLayer::Front => node.front,
-                netsmith_pcb::CopperLayer::Back => node.back,
-                netsmith_pcb::CopperLayer::Inner(_) => false,
+                netsmith_pcb::LayerId::Top => node.front,
+                netsmith_pcb::LayerId::Bottom => node.back,
+                netsmith_pcb::LayerId::Inner(_) => false,
             });
             if on_pour {
                 continue;
@@ -356,7 +356,7 @@ fn tree(
 #[cfg(test)]
 pub(crate) mod tests {
     use netsmith_core::{Design, Net, Part, PartPin, PinKind, PinRef};
-    use netsmith_pcb::{Board, BoardPour, CopperLayer, Pt, Ratsnest};
+    use netsmith_pcb::{Board, BoardPour, LayerId, Pt, Ratsnest};
 
     use super::*;
 
@@ -444,7 +444,7 @@ pub(crate) mod tests {
         place(&mut board, "C1", Pt::new(o.x + 14.0, o.y + 10.0), 90.0);
         place(&mut board, "R2", Pt::new(o.x + 10.0, o.y + 14.0), 0.0);
         board.pours.push(BoardPour {
-            layer: CopperLayer::Back,
+            layer: LayerId::Bottom,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -512,7 +512,7 @@ pub(crate) mod tests {
         let touches = |net: &str, p: Pt| {
             board.tracks.iter().any(|t| {
                 t.net == net
-                    && t.layer == CopperLayer::Front
+                    && t.layer == LayerId::Top
                     && (t.from.distance(p) < 1e-6 || t.to.distance(p) < 1e-6)
             })
         };

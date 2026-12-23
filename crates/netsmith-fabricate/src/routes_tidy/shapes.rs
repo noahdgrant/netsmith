@@ -31,7 +31,7 @@
 
 use std::collections::BTreeMap;
 
-use netsmith_pcb::{CopperLayer, Pt, Rect, Track};
+use netsmith_pcb::{LayerId, Pt, Rect, Track};
 
 use super::{Candidate, Key, Kind, NEAR, Work, dot, length, segment_distance, unit};
 
@@ -60,11 +60,11 @@ pub(super) struct Spot {
 }
 
 impl Spot {
-    fn on(&self, layer: CopperLayer) -> bool {
+    fn on(&self, layer: LayerId) -> bool {
         match layer {
-            CopperLayer::Front => self.front,
-            CopperLayer::Back => self.back,
-            CopperLayer::Inner(_) => self.front && self.back,
+            LayerId::Top => self.front,
+            LayerId::Bottom => self.back,
+            LayerId::Inner(_) => self.front && self.back,
         }
     }
 }
@@ -135,7 +135,7 @@ impl Work<'_> {
     }
 
     /// A track of `net` on `layer` other than `but` whose middle (not an end) `p` is on.
-    fn tee_at(&self, net: &str, layer: CopperLayer, p: Pt, but: &[usize]) -> bool {
+    fn tee_at(&self, net: &str, layer: LayerId, p: Pt, but: &[usize]) -> bool {
         self.copper.wires.iter().enumerate().any(|(j, o)| {
             o.alive
                 && !but.contains(&j)
@@ -432,7 +432,7 @@ impl Work<'_> {
                 continue;
             }
             let pads = self.spots_of(net);
-            let node = |p: Pt, layer: CopperLayer| -> Node {
+            let node = |p: Pt, layer: LayerId| -> Node {
                 if let Some(k) = pads
                     .iter()
                     .position(|s| s.on(layer) && super::near::holds(&s.bounds, p))
@@ -595,9 +595,7 @@ impl Work<'_> {
                 }
                 for s in self.spots_of(&v.net) {
                     if super::near::holds(&s.bounds, v.at) {
-                        for (on, word) in
-                            [(s.front, CopperLayer::Front), (s.back, CopperLayer::Back)]
-                        {
+                        for (on, word) in [(s.front, LayerId::Top), (s.back, LayerId::Bottom)] {
                             if on && !layers.contains(&word.word()) {
                                 layers.push(word.word());
                             }
@@ -844,9 +842,9 @@ impl Work<'_> {
 mod tests {
     use super::super::tests::{findings, led, lines, path, routes_of, tidied};
     use super::super::{Counts, tidy};
-    use netsmith_pcb::{CopperLayer, RouteTrack, Routes};
+    use netsmith_pcb::{LayerId, RouteTrack, Routes};
 
-    const TOP: CopperLayer = CopperLayer::Front;
+    const TOP: LayerId = LayerId::Top;
     /// The net from R1's pad 2 at (9.61, 4.4) to D1's pad 2 at (13.3875, 4.2), on top.
     const ANODE: &str = "net-led.anode";
 

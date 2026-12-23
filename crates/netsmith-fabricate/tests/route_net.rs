@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use netsmith_fabricate::route_net::{Ask, route_net};
 use netsmith_fabricate::routes::{Refusal, drc_errors, with_routes};
-use netsmith_pcb::{Board, CopperLayer, NetRoutes, Pt, Ratsnest, RouteTrack, Routes, pad_hash};
+use netsmith_pcb::{Board, LayerId, NetRoutes, Pt, Ratsnest, RouteTrack, Routes, pad_hash};
 use netsmith_pipeline::Libraries;
 use netsmith_solve::Catalogs;
 
@@ -87,7 +87,7 @@ fn walled(board: &Board, target: &str, wall: &str, lock: bool) -> Routes {
         NetRoutes {
             pads: pad_hash(board, wall).unwrap(),
             lock: false,
-            tracks: vec![track(CopperLayer::Front), track(CopperLayer::Back)],
+            tracks: vec![track(LayerId::Top), track(LayerId::Bottom)],
             vias: Vec::new(),
             zones: Vec::new(),
         },
@@ -157,7 +157,7 @@ fn a_poured_net_is_neither_suggested_nor_ripped_and_costs_no_run() {
     assert_eq!(plain.in_the_way, vec![wall.clone()], "{}", plain.text());
 
     board.pours.push(netsmith_pcb::BoardPour {
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         net: wall.clone(),
         stitch_pitch: None,
         thermal_gap: None,
@@ -283,7 +283,7 @@ fn wall_at(board: &Board, net: &str, x: f64) -> Vec<RouteTrack> {
     let edge = board.rules.copper_to_edge + 0.2;
     let h = board.outline.height();
     let width = board.track_width(net);
-    [CopperLayer::Front, CopperLayer::Back]
+    [LayerId::Top, LayerId::Bottom]
         .into_iter()
         .map(|layer| RouteTrack {
             layer,
@@ -501,7 +501,7 @@ fn a_net_is_routed_through_a_via_on_the_far_side_of_an_obstacle() {
         NetRoutes {
             pads: pad_hash(&board, &wall).unwrap(),
             lock: false,
-            tracks: vec![track(CopperLayer::Front), track(CopperLayer::Back)],
+            tracks: vec![track(LayerId::Top), track(LayerId::Bottom)],
             vias: Vec::new(),
             zones: Vec::new(),
         },

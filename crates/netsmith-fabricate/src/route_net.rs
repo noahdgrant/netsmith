@@ -103,7 +103,7 @@ pub struct Ask {
     pub through: Vec<ViaAsked>,
     /// The inner signal layer the net is routed on (`--layer`, issue #1656, [`layer`]'s
     /// header): a via at each end, the rest of the net on that layer alone.
-    pub layer: Option<netsmith_pcb::CopperLayer>,
+    pub layer: Option<netsmith_pcb::LayerId>,
 }
 
 impl Ask {

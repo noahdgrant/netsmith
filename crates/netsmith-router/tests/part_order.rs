@@ -8,7 +8,7 @@ use crate::common;
 use crate::guard;
 
 use netsmith_core::{Design, Net, Part, PartPin, PinKind, PinRef};
-use netsmith_pcb::{Board, BoardPour, CopperLayer, Pt, Rect};
+use netsmith_pcb::{Board, BoardPour, LayerId, Pt, Rect};
 use netsmith_router::{RouteOptions, route_with};
 use netsmith_testkit::TempDir;
 
@@ -156,7 +156,7 @@ fn usb_board() -> Board {
     place(&mut board, "C2", 10.9, 9.6, 90.0);
     place(&mut board, "R1", 15.0, 9.0, 90.0);
     board.pours.push(BoardPour {
-        layer: CopperLayer::Back,
+        layer: LayerId::Bottom,
         net: "GND".into(),
         stitch_pitch: None,
         thermal_gap: None,

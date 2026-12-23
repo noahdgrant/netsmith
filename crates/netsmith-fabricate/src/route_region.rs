@@ -46,8 +46,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use netsmith_pcb::{
-    Board, CopperLayer, NetRoutes, PadRef, Pt, Ratline, Ratsnest, Rect, RouteTrack, RouteVia,
-    Routes,
+    Board, LayerId, NetRoutes, PadRef, Pt, Ratline, Ratsnest, Rect, RouteTrack, RouteVia, Routes,
 };
 use netsmith_router::one;
 
@@ -150,7 +149,7 @@ pub struct RegionNet {
 #[derive(Debug, Clone, PartialEq)]
 struct CutEnd {
     net: String,
-    layer: CopperLayer,
+    layer: LayerId,
     width: f64,
     at: [f64; 2],
 }
@@ -615,12 +614,12 @@ fn terminals(board: &Board, cut: &Board, ends: &[&CutEnd]) -> (Board, usize) {
     let Some(template) = board.parts.first() else {
         return (guided, 0);
     };
-    let mut seen: Vec<(String, CopperLayer, [i64; 2])> = Vec::new();
+    let mut seen: Vec<(String, LayerId, [i64; 2])> = Vec::new();
     let mut given = 0;
     for end in ends {
         let side = match end.layer {
-            CopperLayer::Front => netsmith_pcb::Side::Front,
-            CopperLayer::Back => netsmith_pcb::Side::Back,
+            LayerId::Top => netsmith_pcb::Side::Front,
+            LayerId::Bottom => netsmith_pcb::Side::Back,
             _ => continue,
         };
         let key = (

@@ -23,7 +23,7 @@
 
 use std::collections::HashMap;
 
-use netsmith_pcb::{Board, CopperLayer, Pt, Rect, Track};
+use netsmith_pcb::{Board, LayerId, Pt, Rect, Track};
 
 /// Ends nearer than this are one place.
 const SAME: f64 = 1e-4;
@@ -35,13 +35,13 @@ enum Place {
 }
 
 impl Place {
-    fn holds(&self, p: Pt, layer: CopperLayer) -> bool {
+    fn holds(&self, p: Pt, layer: LayerId) -> bool {
         match self {
             Place::Pad(r, front, back) => {
                 let on = match layer {
-                    CopperLayer::Front => *front,
-                    CopperLayer::Back => *back,
-                    CopperLayer::Inner(_) => *front && *back,
+                    LayerId::Top => *front,
+                    LayerId::Bottom => *back,
+                    LayerId::Inner(_) => *front && *back,
                 };
                 on && r.expanded(SAME).contains(&Rect::new(p, p))
             }
@@ -104,7 +104,7 @@ pub(crate) fn drop_second_ways(board: &mut Board, first: usize, keep: &[&Track])
 }
 
 /// A track by its net, layer and two ends, the lesser end first.
-type CopyKey = (String, CopperLayer, (i64, i64), (i64, i64));
+type CopyKey = (String, LayerId, (i64, i64), (i64, i64));
 
 /// Each straight track drawn from track `first` on (but those in `keep`) that is a copy of
 /// another of its net and layer, the same two ends and as wide or narrower, taken off (issue
@@ -191,8 +191,8 @@ fn drop_in(board: &mut Board, net: &str, first: usize, keep: &[&Track]) -> usize
         .filter(|&k| board.tracks[k].net == net)
         .collect();
     // The places: the net's pads and vias, then the other ends of its tracks, by layer.
-    let mut free: Vec<(CopperLayer, Pt)> = Vec::new();
-    let mut place_of = |p: Pt, layer: CopperLayer| -> usize {
+    let mut free: Vec<(LayerId, Pt)> = Vec::new();
+    let mut place_of = |p: Pt, layer: LayerId| -> usize {
         if let Some(k) = places.iter().position(|q| q.holds(p, layer)) {
             return k;
         }
@@ -554,7 +554,7 @@ fn rebuilt(tracks: &[Track], pieces: &[Piece], kept: &[bool], only: &[usize]) ->
 /// size leaves out at a corner, a via less a micrometre, as the design rules check finds it.
 fn faults(tracks: &[Track], net: &str, places: &[Place]) -> usize {
     type Ways = (Pt, Vec<(f64, f64)>);
-    let mut ends: HashMap<(CopperLayer, (i64, i64)), Ways> = HashMap::new();
+    let mut ends: HashMap<(LayerId, (i64, i64)), Ways> = HashMap::new();
     for t in tracks.iter().filter(|t| t.net == net) {
         for at in [t.from, t.to] {
             let Some(u) = leaving(t, at) else { continue };
@@ -569,7 +569,7 @@ fn faults(tracks: &[Track], net: &str, places: &[Place]) -> usize {
             }
         }
     }
-    let inside = |p: Pt, layer: CopperLayer| {
+    let inside = |p: Pt, layer: LayerId| {
         places.iter().any(|q| match q {
             Place::Pad(r, front, back) => {
                 let inset =

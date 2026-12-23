@@ -7,7 +7,7 @@
 use std::process::ExitCode;
 
 use clap::Args as ClapArgs;
-use netsmith_pcb::CopperLayer;
+use netsmith_pcb::LayerId;
 
 use super::common;
 use super::routes::{Target, parse_layer_pair, parse_point};
@@ -33,7 +33,7 @@ pub struct Args {
     /// The via is one the board's HDI process makes; its size is then that via's (the laser's for a
     /// blind via).
     #[arg(long, value_name = "LAYER,LAYER", value_parser = parse_layer_pair)]
-    pub layers: Option<[CopperLayer; 2]>,
+    pub layers: Option<[LayerId; 2]>,
     /// Text for a person, or one JSON document on stdout.
     #[arg(long, value_enum, default_value = "text")]
     pub format: common::Format,

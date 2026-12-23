@@ -13,7 +13,7 @@
 //! them (issue #1291). What is not added is said by `fab`'s `layout` guideline, with what to do.
 
 use netsmith_core::LayoutRule;
-use netsmith_pcb::{Board, CopperLayer, Pt, Rect, Via};
+use netsmith_pcb::{Board, LayerId, Pt, Rect, Via};
 
 /// Room kept beyond the rules' spaces, for rounding.
 const MARGIN: f64 = 0.01;
@@ -71,7 +71,7 @@ pub fn add(board: &mut Board) -> usize {
             }
             let square = |a: f64| (a.rem_euclid(90.0)).abs() < 1e-9;
             let mut boxes: Vec<Rect> = Vec::new();
-            let mut faces: Vec<CopperLayer> = Vec::new();
+            let mut faces: Vec<LayerId> = Vec::new();
             for pad in numbers.iter().flat_map(|n| part.footprint.pads_numbered(n)) {
                 let (front, back) = part.pad_layers(pad);
                 if front == back || pad.drill.is_some() || pad.extent.is_some() {
@@ -81,13 +81,9 @@ pub fn add(board: &mut Board) -> usize {
                     continue;
                 }
                 boxes.push(part.pad_bounds(pad));
-                faces.push(if front {
-                    CopperLayer::Front
-                } else {
-                    CopperLayer::Back
-                });
+                faces.push(if front { LayerId::Top } else { LayerId::Bottom });
             }
-            let reaches = |face: CopperLayer| {
+            let reaches = |face: LayerId| {
                 board.planes.iter().any(|p| p.net == net)
                     || board.pours.iter().any(|p| p.net == net && p.layer != face)
             };
@@ -215,7 +211,7 @@ mod tests {
         board.parts[0].layout = PartGuideline::of_part(&part, &[rule]);
         if poured {
             board.pours.push(BoardPour {
-                layer: CopperLayer::Back,
+                layer: LayerId::Bottom,
                 net: "GND".into(),
                 stitch_pitch: None,
                 thermal_gap: None,

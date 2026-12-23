@@ -237,7 +237,7 @@ impl Board {
                 let trapped = k.tracks
                     && a.footprint.pads.iter().any(|p| {
                         let (front, back) = p.copper_layers();
-                        ((front && k.on(CopperLayer::Front)) || (back && k.on(CopperLayer::Back)))
+                        ((front && k.on(LayerId::Top)) || (back && k.on(LayerId::Bottom)))
                             && a.pad_bounds(p).overlaps(&k.rect)
                     });
                 if trapped {

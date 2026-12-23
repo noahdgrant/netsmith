@@ -51,7 +51,7 @@ pub fn via_offers(
         return vec![through];
     };
     let k = hdi.order as usize;
-    let at = |p: usize| CopperLayer::at_position(p, n);
+    let at = |p: usize| LayerId::at_position(p, n);
     let laser = |a: usize| ViaOffer {
         span: Some(ViaSpan {
             from: at(a),
@@ -98,7 +98,7 @@ impl Board {
     /// The via the router draws between layers `a` and `b`: of the kinds the process makes
     /// that join both, the one of fewest layers, the first of [`Board::via_offers`] on a tie.
     /// A through via on any process that is not HDI.
-    pub fn via_between(&self, a: CopperLayer, b: CopperLayer) -> ViaOffer {
+    pub fn via_between(&self, a: LayerId, b: LayerId) -> ViaOffer {
         let n = self.copper_count();
         let offers = self.via_offers();
         let size = |o: &ViaOffer| {
@@ -114,10 +114,10 @@ impl Board {
     }
 
     /// The copper layers a via is on, from the top.
-    pub fn via_layers(&self, via: &Via) -> Vec<CopperLayer> {
+    pub fn via_layers(&self, via: &Via) -> Vec<LayerId> {
         let n = self.copper_count();
         (0..n as usize)
-            .map(|p| CopperLayer::at_position(p, n))
+            .map(|p| LayerId::at_position(p, n))
             .filter(|&l| via.on(l, n))
             .collect()
     }
@@ -135,7 +135,7 @@ mod tests {
     use super::*;
     use crate::board::tests::hdi_board;
 
-    fn span(from: CopperLayer, to: CopperLayer) -> Option<ViaSpan> {
+    fn span(from: LayerId, to: LayerId) -> Option<ViaSpan> {
         Some(ViaSpan { from, to })
     }
 
@@ -143,19 +143,19 @@ mod tests {
     fn the_via_between_two_layers_is_the_one_of_fewest_layers_that_joins_both() {
         let board = hdi_board();
         assert_eq!(board.planes[0].layer, "In1.Cu");
-        use CopperLayer::{Back, Front, Inner};
+        use LayerId::{Bottom, Inner, Top};
         let between = |a, b| board.via_between(a, b);
         // A blind via from the top to the layer under it: the laser's hole and copper.
-        let blind = between(Front, Inner(1));
-        assert_eq!(blind.span, span(Front, Inner(1)));
+        let blind = between(Top, Inner(1));
+        assert_eq!(blind.span, span(Top, Inner(1)));
         assert!(blind.laser && blind.drill == 0.1 && blind.diameter == 0.25);
-        assert_eq!(between(Inner(4), Back).span, span(Inner(4), Back));
+        assert_eq!(between(Inner(4), Bottom).span, span(Inner(4), Bottom));
         // Inside the core, the buried via; from the top into the core, the through via.
         let buried = between(Inner(2), Inner(3));
         assert_eq!(buried.span, span(Inner(1), Inner(4)));
         assert!(!buried.laser && buried.drill == board.rules.via_drill);
-        assert_eq!(between(Front, Inner(2)).span, None);
-        assert_eq!(between(Front, Back).span, None);
+        assert_eq!(between(Top, Inner(2)).span, None);
+        assert_eq!(between(Top, Bottom).span, None);
         // A via's layers and depth: the blind via passes the first dielectric layer only.
         let via = Via {
             net: "GND".into(),
@@ -164,11 +164,11 @@ mod tests {
             drill: 0.1,
             span: blind.span,
         };
-        assert_eq!(board.via_layers(&via), [Front, Inner(1)]);
+        assert_eq!(board.via_layers(&via), [Top, Inner(1)]);
         assert!((board.via_depth(&via) - 0.086).abs() < 1e-9);
         // A board that is not HDI draws through vias only.
         let six = crate::board::tests::six_layer_board();
-        assert_eq!(six.via_between(Front, Inner(1)).span, None);
+        assert_eq!(six.via_between(Top, Inner(1)).span, None);
     }
 
     #[test]
@@ -181,12 +181,10 @@ mod tests {
             drill: 0.2,
             span,
         };
+        board.vias.push(via(span(LayerId::Top, LayerId::Inner(1))));
         board
             .vias
-            .push(via(span(CopperLayer::Front, CopperLayer::Inner(1))));
-        board
-            .vias
-            .push(via(span(CopperLayer::Inner(1), CopperLayer::Inner(4))));
+            .push(via(span(LayerId::Inner(1), LayerId::Inner(4))));
         board.vias.push(via(None));
         let pcb = crate::kicad_pcb(&board);
         assert!(
@@ -216,7 +214,7 @@ mod tests {
             at: crate::Pt::new(5.0, 5.0),
             diameter: 0.25,
             drill: 0.1,
-            span: span(CopperLayer::Front, CopperLayer::Inner(1)),
+            span: span(LayerId::Top, LayerId::Inner(1)),
         });
         let notes = board.process_extras();
         let hdi = notes
@@ -243,7 +241,7 @@ mod tests {
             at: board.outline.min + crate::Pt::new(2.0, 3.0),
             diameter: 0.25,
             drill: 0.1,
-            span: span(CopperLayer::Front, CopperLayer::Inner(1)),
+            span: span(LayerId::Top, LayerId::Inner(1)),
         });
         let record = crate::record_of(&board, &net, false).unwrap();
         let mut routes = crate::Routes::default();
@@ -264,10 +262,7 @@ mod tests {
         assert_eq!(read, routes);
         let mut fresh = hdi_board();
         crate::apply_routes(&mut fresh, &read, "t.routes.toml").unwrap();
-        assert_eq!(
-            fresh.vias[0].span,
-            span(CopperLayer::Front, CopperLayer::Inner(1))
-        );
+        assert_eq!(fresh.vias[0].span, span(LayerId::Top, LayerId::Inner(1)));
         // A through via writes no layers, as before.
         fresh.vias[0].span = None;
         let record = crate::record_of(&fresh, &net, false).unwrap();
@@ -309,9 +304,9 @@ mod tests {
             width: 0.2,
             mid: None,
         };
-        board.tracks.push(track(CopperLayer::Front, r1, a));
-        board.tracks.push(track(CopperLayer::Inner(2), a, b));
-        board.tracks.push(track(CopperLayer::Front, b, d1));
+        board.tracks.push(track(LayerId::Top, r1, a));
+        board.tracks.push(track(LayerId::Inner(2), a, b));
+        board.tracks.push(track(LayerId::Top, b, d1));
         let lines = |board: &Board| {
             crate::Ratsnest::of(board)
                 .lines
@@ -327,7 +322,7 @@ mod tests {
                 at,
                 diameter: 0.25,
                 drill: 0.1,
-                span: span(CopperLayer::Front, CopperLayer::Inner(1)),
+                span: span(LayerId::Top, LayerId::Inner(1)),
             });
         }
         assert_eq!(lines(&board), 1);

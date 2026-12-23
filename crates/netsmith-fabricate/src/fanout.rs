@@ -52,7 +52,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use netsmith_pcb::{Board, CopperLayer, NetRoutes, PadRef, Pt, RouteVia, Routes, Via};
+use netsmith_pcb::{Board, LayerId, NetRoutes, PadRef, Pt, RouteVia, Routes, Via};
 use netsmith_router::one;
 
 use crate::route_net::through::stand_in;
@@ -199,7 +199,7 @@ struct Pad {
     net: String,
     at: Pt,
     local: Pt,
-    face: CopperLayer,
+    face: LayerId,
     radius: f64,
 }
 
@@ -260,11 +260,7 @@ pub fn fanout(board: &Board, routes: &Routes, ask: &FanoutAsk) -> Result<Fanout,
                 net: net.name.clone(),
                 at: part.pad_centre(p),
                 local: p.at,
-                face: if front {
-                    CopperLayer::Front
-                } else {
-                    CopperLayer::Back
-                },
+                face: if front { LayerId::Top } else { LayerId::Bottom },
                 radius: p.width.min(p.height) / 2.0,
             })
         })

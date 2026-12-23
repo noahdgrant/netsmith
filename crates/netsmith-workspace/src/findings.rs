@@ -1126,7 +1126,7 @@ mod tests {
 
     #[test]
     fn our_design_rules_check_of_a_routed_board_has_places_parts_and_numbers() {
-        use netsmith_pcb::{CopperLayer, Track};
+        use netsmith_pcb::{LayerId, Track};
         use netsmith_router::route;
         let mut board = placed("led");
         assert!(route(&mut board).is_empty());
@@ -1152,7 +1152,7 @@ mod tests {
         let y = at.min.y - 0.05 - 0.05;
         board.tracks.push(Track {
             net,
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             from: Pt::new(at.min.x - 0.2, y),
             to: Pt::new(at.max.x + 0.2, y),
             width: 0.1,

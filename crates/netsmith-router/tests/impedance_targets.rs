@@ -4,7 +4,7 @@
 //! check holds the tracks to the width.
 
 use netsmith_core::{Design, ImpedanceTarget, Net, Part, PinRef};
-use netsmith_pcb::{Board, CopperLayer, Pt, Rect, kicad_pcb};
+use netsmith_pcb::{Board, LayerId, Pt, Rect, kicad_pcb};
 use netsmith_router::{RouteOptions, route_with};
 
 use crate::common;
@@ -65,17 +65,17 @@ fn a_net_with_a_target_is_drawn_at_the_width_that_gives_it_on_each_layer() {
     // An RF net stays on one layer unless it says otherwise (issue #1274): this one crosses the
     // wall on the inner layer.
     any_layer(&mut board, "S");
-    let front = board.target_width("S", CopperLayer::Front).unwrap();
-    let inner = board.target_width("S", CopperLayer::Inner(2)).unwrap();
+    let front = board.target_width("S", LayerId::Top).unwrap();
+    let inner = board.target_width("S", LayerId::Inner(2)).unwrap();
     assert!(inner < front - 1e-9, "{front} mm outside, {inner} mm inside");
-    assert_eq!(board.track_width_on("S", CopperLayer::Front), front);
-    assert_eq!(board.track_width_on("S", CopperLayer::Inner(2)), inner);
+    assert_eq!(board.track_width_on("S", LayerId::Top), front);
+    assert_eq!(board.track_width_on("S", LayerId::Inner(2)), inner);
     assert_eq!(board.impedance_findings(), Vec::<String>::new());
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     println!("{} tries", routing.tries);
     let s: Vec<_> = board.tracks.iter().filter(|t| t.net == "S").collect();
-    assert!(s.iter().any(|t| t.layer == CopperLayer::Inner(2)), "{s:?}");
+    assert!(s.iter().any(|t| t.layer == LayerId::Inner(2)), "{s:?}");
     for t in &s {
         let want = board.track_width_on("S", t.layer);
         assert!((t.width - want).abs() < 1e-9, "{t:?} is not {want} mm wide");
@@ -177,8 +177,8 @@ fn a_pair_with_a_target_is_drawn_at_its_width_and_never_nearer_than_its_spacing(
     // that gives its impedance.
     let mut board = pair_board(1.2, 0.0);
     board.set_impedance_targets(vec![target(&["A", "B"], 90.0, Some(0.2))]);
-    let width = board.target_width("A", CopperLayer::Front).unwrap();
-    assert_eq!(board.target_width("B", CopperLayer::Front), Some(width));
+    let width = board.target_width("A", LayerId::Top).unwrap();
+    assert_eq!(board.target_width("B", LayerId::Top), Some(width));
     assert!(board.clearance("A") >= 0.2 && board.clearance("B") >= 0.2);
     assert_eq!(board.impedance_findings(), Vec::<String>::new());
     let routing = route_with(&mut board, RouteOptions::default());

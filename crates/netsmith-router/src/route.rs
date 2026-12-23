@@ -710,7 +710,7 @@ use std::collections::{BinaryHeap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use netsmith_pcb::{Board, CopperLayer, Pt, Ratline, Ratsnest, Rect, Track, Via};
+use netsmith_pcb::{Board, LayerId, Pt, Ratline, Ratsnest, Rect, Track, Via};
 
 mod clean;
 mod lines;
@@ -959,7 +959,7 @@ pub(crate) type SpanTable = std::rc::Rc<Vec<Vec<(Layers, netsmith_pcb::ViaOffer)
 /// whose inner layers are all planes, has the two outer layers only and routes as before.
 #[derive(Clone, Debug)]
 pub(crate) struct Stack {
-    pub(crate) copper: Vec<CopperLayer>,
+    pub(crate) copper: Vec<LayerId>,
     /// On a board whose process makes blind and buried vias (issue #1015), for each pair of
     /// layers of the stack the layers of the stack the via between them is on
     /// ([`Board::via_between`]), and the via; `None` on any other board, where every via is a
@@ -971,7 +971,7 @@ pub(crate) struct Stack {
 
 impl Stack {
     pub(crate) fn of(board: &Board) -> Stack {
-        let mut copper = vec![CopperLayer::Front, CopperLayer::Back];
+        let mut copper = vec![LayerId::Top, LayerId::Bottom];
         copper.extend(board.signal_layers());
         let count = board.copper_count();
         let spans = board.has_spans().then(|| {
@@ -1064,18 +1064,18 @@ impl Stack {
     }
 
     /// The copper layer of an index.
-    pub(crate) fn layer(&self, index: usize) -> CopperLayer {
+    pub(crate) fn layer(&self, index: usize) -> LayerId {
         self.copper[index]
     }
 
     /// The index of a copper layer, `None` for one the router does not draw on (a plane).
-    pub(crate) fn index(&self, layer: CopperLayer) -> Option<usize> {
+    pub(crate) fn index(&self, layer: LayerId) -> Option<usize> {
         self.copper.iter().position(|&l| l == layer)
     }
 
     /// The layers a track on `layer` is on: that one, or none for a layer the router does not
     /// draw on.
-    pub(crate) fn layers_of(&self, layer: CopperLayer) -> Layers {
+    pub(crate) fn layers_of(&self, layer: LayerId) -> Layers {
         self.index(layer)
             .map_or(Layers::outer(false, false), Layers::one)
     }
@@ -1447,7 +1447,7 @@ pub struct RouteOptions {
     /// issue #1656, which locks every other net): as a net on one layer is (issue #1274), on the
     /// layer named, which must be one the router draws on (an outer layer or an inner signal
     /// layer); its lines start and end on that layer only. `None`, the default, pins none.
-    pub on_layer: Option<CopperLayer>,
+    pub on_layer: Option<LayerId>,
 }
 
 /// The bounds of the negotiation ([`RouteOptions::negotiation`], issue #1533), counts both:

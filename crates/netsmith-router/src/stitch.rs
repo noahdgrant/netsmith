@@ -47,7 +47,7 @@
 //! gets no fence (`fab-notes.txt` says so, `Board::fence_ground`). The vias are placed after the
 //! stitching, before the teardrops and the arcs, which keep clear of them.
 
-use netsmith_pcb::{Board, CopperLayer, Pt, Rect, Via};
+use netsmith_pcb::{Board, LayerId, Pt, Rect, Via};
 
 /// The grid the vias are put on, in mm.
 const STEP: f64 = 0.05;
@@ -196,7 +196,7 @@ impl<'a> Free<'a> {
 
 /// Whether a net has another layer to be stitched to: an inner plane, or the pour of the
 /// other outer layer.
-fn other_layers(board: &Board, net: &str, layer: CopperLayer) -> bool {
+fn other_layers(board: &Board, net: &str, layer: LayerId) -> bool {
     board.planes.iter().any(|p| p.net == net)
         || board.pours.iter().any(|p| p.net == net && p.layer != layer)
 }
@@ -468,7 +468,7 @@ mod tests {
         board.planes.clear();
         if pour {
             board.pours.push(BoardPour {
-                layer: CopperLayer::Front,
+                layer: LayerId::Top,
                 net: "GND".into(),
                 stitch_pitch: None,
                 thermal_gap: None,
@@ -481,7 +481,7 @@ mod tests {
         let c = board.outline.centre();
         board.tracks.push(Track::straight(
             "VCC",
-            CopperLayer::Front,
+            LayerId::Top,
             Pt::new(c.x - 4.0, c.y),
             Pt::new(c.x + 4.0, c.y),
             0.3,
@@ -542,7 +542,7 @@ mod tests {
 
     /// The board of `fenced`, with a ground plane and a ground pour on each of `layers`, stitched
     /// every 4 mm.
-    fn poured_on(layers: &[CopperLayer]) -> Board {
+    fn poured_on(layers: &[LayerId]) -> Board {
         let mut board = fenced(None, false);
         board.tracks.clear();
         board.planes.push(netsmith_pcb::Plane {
@@ -568,10 +568,10 @@ mod tests {
     fn two_outer_pours_and_a_plane_of_one_net_get_one_via_per_grid_point() {
         // Issue 1482: a through via joins both pours and the plane, so the second pour's grid
         // is the first's, not another set of vias beside it.
-        let mut one = poured_on(&[CopperLayer::Front]);
+        let mut one = poured_on(&[LayerId::Top]);
         stitch(&mut one, &[]);
         assert!(one.vias.len() > 4, "{:?}", one.vias);
-        let mut both = poured_on(&[CopperLayer::Front, CopperLayer::Back]);
+        let mut both = poured_on(&[LayerId::Top, LayerId::Bottom]);
         stitch(&mut both, &[]);
         assert_eq!(both.vias, one.vias);
         // And none touches another.

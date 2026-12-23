@@ -36,7 +36,7 @@
 use std::collections::HashMap;
 
 use netsmith_geom::ARC_ERROR;
-use netsmith_pcb::{Board, CopperLayer, Pt, Rect, Track};
+use netsmith_pcb::{Board, LayerId, Pt, Rect, Track};
 
 use crate::route::{
     EXACT_SLACK, Form, MARGIN, Obstacle, SHORT, Stack, initial_obstacles, shortest,
@@ -53,7 +53,7 @@ const LEAST_TURN: f64 = 1.0;
 const MOST_TURN: f64 = 45.5;
 
 /// A place where tracks end: the net, whether on the back, and the place to 0.1 µm.
-type Joint<'a> = (&'a str, CopperLayer, (i64, i64));
+type Joint<'a> = (&'a str, LayerId, (i64, i64));
 
 /// Round the bends of `board`'s tracks with arcs of radius at most `widths` track widths (the
 /// module's header). Returns how many arcs were drawn.
@@ -78,7 +78,7 @@ pub fn round_bends(board: &mut Board, widths: f64) -> usize {
     let stack = Stack::of(board);
     let fixed = initial_obstacles(board, &stack).list;
     let clearance = |net: &str| clearances.get(net).copied().unwrap_or(base);
-    let layers_of = |layer: CopperLayer| stack.layers_of(layer);
+    let layers_of = |layer: LayerId| stack.layers_of(layer);
     // The copper of each track as obstacles, kept as the tracks change; the vias.
     let copper = |t: &Track| -> Vec<Obstacle> {
         let net = net_index(&t.net);
@@ -399,7 +399,7 @@ mod tests {
         for (from, to) in [(a, b), (b, c)] {
             board
                 .tracks
-                .push(Track::straight(net, CopperLayer::Front, from, to, width));
+                .push(Track::straight(net, LayerId::Top, from, to, width));
         }
     }
 
@@ -459,7 +459,7 @@ mod tests {
         ] {
             board
                 .tracks
-                .push(Track::straight("GND", CopperLayer::Front, a, b, width));
+                .push(Track::straight("GND", LayerId::Top, a, b, width));
         }
         (
             round_bends(&mut board, ARC_WIDTHS),
@@ -492,7 +492,7 @@ mod tests {
         let [a, corner, _] = points;
         board.tracks.push(Track::straight(
             "VCC",
-            CopperLayer::Front,
+            LayerId::Top,
             Pt::new(a.x, a.y - space),
             Pt::new(corner.x + 1.0, corner.y - space),
             width,
@@ -515,7 +515,7 @@ mod tests {
         let tail = Pt::new(corner.x - 0.1, corner.y);
         board.teardrops.push(netsmith_pcb::Teardrop {
             net: "GND".into(),
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             points: vec![
                 Pt::new(a.x, a.y - 0.3),
                 Pt::new(tail.x, tail.y - 0.1),
@@ -543,7 +543,7 @@ mod tests {
         let corner = points[1];
         board.tracks.push(Track::straight(
             "GND",
-            CopperLayer::Front,
+            LayerId::Top,
             Pt::new(corner.x - 0.1, corner.y),
             Pt::new(corner.x - 0.1, corner.y - 2.0),
             0.2,

@@ -4,7 +4,7 @@
 use netsmith_fabricate::net_quality::{
     Quality, STITCHING_MIN_VIAS, STITCHING_RADIUS, StitchingClusters,
 };
-use netsmith_pcb::{Board, BoardPour, CopperLayer, Pt, Rect, Track, Via};
+use netsmith_pcb::{Board, BoardPour, LayerId, Pt, Rect, Track, Via};
 
 use crate::router_quality::placer_common;
 
@@ -16,7 +16,7 @@ fn poured(pitch: f64) -> Board {
     board.tracks.clear();
     board.vias.clear();
     board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
-    board.pours = [CopperLayer::Front, CopperLayer::Back]
+    board.pours = [LayerId::Top, LayerId::Bottom]
         .into_iter()
         .map(|layer| BoardPour {
             layer,
@@ -58,7 +58,7 @@ fn a_tight_bunch_of_stitching_vias_is_one_cluster_with_its_vias() {
     board.vias.push(via(&board, 11.2, 6.0));
     board.tracks.push(Track::straight(
         "GND",
-        CopperLayer::Front,
+        LayerId::Top,
         Pt::new(11.2, 6.0),
         Pt::new(14.0, 6.0),
         0.25,

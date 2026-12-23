@@ -11,7 +11,7 @@
 use std::path::Path;
 
 use netsmith_fabricate::pcb_picture::{Drawn, Format, Request, draw};
-use netsmith_pcb::{Board, CopperLayer, PictureLayers, Pt, Rect, Track, Via};
+use netsmith_pcb::{Board, LayerId, PictureLayers, Pt, Rect, Track, Via};
 use netsmith_pipeline::Libraries;
 use netsmith_solve::Catalogs;
 
@@ -104,12 +104,12 @@ pub(crate) fn board() -> Board {
     let via = at(7.0, 9.5);
     let corner = Pt::new(pad(&board, &r, r_vcc).x, via.y);
     board.tracks = vec![
-        Track::straight(&vcc, CopperLayer::Back, pad(&board, &j, "1"), via, 0.3),
-        Track::straight(&vcc, CopperLayer::Front, via, corner, 0.3),
-        Track::straight(&vcc, CopperLayer::Front, corner, pad(&board, &r, r_vcc), 0.3),
+        Track::straight(&vcc, LayerId::Bottom, pad(&board, &j, "1"), via, 0.3),
+        Track::straight(&vcc, LayerId::Top, via, corner, 0.3),
+        Track::straight(&vcc, LayerId::Top, corner, pad(&board, &r, r_vcc), 0.3),
         Track::straight(
             &anode,
-            CopperLayer::Front,
+            LayerId::Top,
             pad(&board, &r, r_led),
             pad(&board, &d, d_anode),
             0.25,
@@ -168,7 +168,7 @@ fn goldens() -> Vec<(&'static str, Request, Drawn)> {
         ..request(Format::Png)
     };
     let bottom = Request {
-        layers: PictureLayers::One(CopperLayer::Back),
+        layers: PictureLayers::One(LayerId::Bottom),
         designators: true,
         ..request(Format::Png)
     };
@@ -323,7 +323,7 @@ fn a_region_is_cut_at_its_scale_and_the_bottom_layer_draws_no_top_copper() {
         draw(
             &board,
             &Request {
-                layers: PictureLayers::One(CopperLayer::Back),
+                layers: PictureLayers::One(LayerId::Bottom),
                 ..request(Format::Svg)
             },
             None,
@@ -359,7 +359,7 @@ fn a_highlight_of_an_id_the_board_has_not_is_refused_with_the_ids_it_has() {
     let err = draw(
         &board,
         &Request {
-            layers: PictureLayers::One(CopperLayer::Inner(1)),
+            layers: PictureLayers::One(LayerId::Inner(1)),
             ..request(Format::Svg)
         },
         None,
@@ -376,7 +376,7 @@ fn a_finding_of_the_design_rules_check_is_a_numbered_marker() {
     let (a, b) = (pad(&board, &d, "1"), pad(&board, &d, "2"));
     board.tracks.push(Track::straight(
         "VCC",
-        CopperLayer::Front,
+        LayerId::Top,
         a + Pt::new(0.0, -2.0),
         b + Pt::new(0.0, 2.0),
         0.3,
@@ -456,7 +456,7 @@ fn fill_board() -> Board {
     let j = refdes(&board, 'J');
     let start = pad(&board, &j, "1");
     assert!(
-        board.tracks[0].layer == CopperLayer::Back,
+        board.tracks[0].layer == LayerId::Bottom,
         "the first track is VCC on the bottom"
     );
     board.tracks.remove(0);
@@ -471,7 +471,7 @@ fn fill_board() -> Board {
     for w in path.windows(2) {
         board
             .tracks
-            .push(Track::straight("VCC", CopperLayer::Back, w[0], w[1], 0.3));
+            .push(Track::straight("VCC", LayerId::Bottom, w[0], w[1], 0.3));
     }
     board
 }
@@ -552,7 +552,7 @@ fn the_islands_the_fill_took_out_are_hatched_and_the_starved_pad_is_a_marker() {
             ..fill_request()
         },
         Request {
-            layers: PictureLayers::One(CopperLayer::Front),
+            layers: PictureLayers::One(LayerId::Top),
             format: Format::Svg,
             ..fill_request()
         },
@@ -569,7 +569,7 @@ fn the_islands_the_fill_took_out_are_hatched_and_the_starved_pad_is_a_marker() {
 fn stitched_board() -> Board {
     let mut board = board();
     board.pours.push(netsmith_pcb::BoardPour {
-        layer: CopperLayer::Front,
+        layer: LayerId::Top,
         net: "GND".into(),
         stitch_pitch: Some(3.0),
         thermal_gap: None,
@@ -582,7 +582,7 @@ fn stitched_board() -> Board {
         board
             .pours
             .iter()
-            .any(|p| p.net == "GND" && p.layer == CopperLayer::Back),
+            .any(|p| p.net == "GND" && p.layer == LayerId::Bottom),
         "the bottom is poured with GND"
     );
     board
@@ -745,7 +745,7 @@ fn the_rule_areas_of_the_footprints_are_hatched_with_a_tip_naming_what_they_forb
         &board,
         &Request {
             rule_areas: true,
-            layers: PictureLayers::One(CopperLayer::Back),
+            layers: PictureLayers::One(LayerId::Bottom),
             ..request(Format::Svg)
         },
         None,

@@ -2,7 +2,7 @@
 //! edge, the rules reach the router and the project file, and the planes of the layered examples
 //! are written. (The placer's `examples` hold the boards before they are routed.)
 
-use netsmith_pcb::{render_svg, Board, CopperLayer, Pt, Ratsnest, Rect, Track, kicad_pcb};
+use netsmith_pcb::{render_svg, Board, LayerId, Pt, Ratsnest, Rect, Track, kicad_pcb};
 use netsmith_router::route;
 
 use crate::common;
@@ -68,9 +68,9 @@ fn each_example_routes_completely_and_cleanly() {
 
         for t in &board.tracks {
             let layer_has_copper = |pad_front: bool, pad_back: bool| match t.layer {
-                CopperLayer::Front => pad_front,
-                CopperLayer::Back => pad_back,
-                CopperLayer::Inner(_) => pad_front && pad_back,
+                LayerId::Top => pad_front,
+                LayerId::Bottom => pad_back,
+                LayerId::Inner(_) => pad_front && pad_back,
             };
             for p in samples(t) {
                 assert!(

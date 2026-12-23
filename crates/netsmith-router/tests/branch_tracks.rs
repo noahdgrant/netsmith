@@ -117,7 +117,7 @@ fn the_line_to_a_branch_s_pad_is_drawn_for_its_current_and_the_check_holds_it_to
             .collect();
         assert_eq!(lines.len(), 1, "{name}: {lines:?}");
         assert_eq!(
-            board.line_width_on(lines[0], netsmith_pcb::CopperLayer::Front),
+            board.line_width_on(lines[0], netsmith_pcb::LayerId::Top),
             board.rules.track_width
         );
         assert_eq!(board.line_vias(lines[0]), 1);

@@ -29,10 +29,10 @@ impl Side {
     }
 
     /// The outer copper layer of this face.
-    pub fn copper(self) -> CopperLayer {
+    pub fn copper(self) -> LayerId {
         match self {
-            Side::Front => CopperLayer::Front,
-            Side::Back => CopperLayer::Back,
+            Side::Front => LayerId::Top,
+            Side::Back => LayerId::Bottom,
         }
     }
 }

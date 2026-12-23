@@ -23,7 +23,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::CopperLayer;
+use crate::LayerId;
 use crate::board::Board;
 use crate::copper::{CopperError, artwork};
 use crate::geometry::Pt;
@@ -489,7 +489,7 @@ impl FillReport {
         // Every layer at once, as the design rules check judges them (issue #1292).
         for (layer, joins) in netsmith_geom::pad_joins(&art, &edge, &rules).map_err(CopperError)? {
             let layer = &layer;
-            let copper = CopperLayer::of_name(layer);
+            let copper = LayerId::of_name(layer);
             let word: &str = match copper {
                 Some(c) => c.word(),
                 None => layer,
@@ -749,7 +749,7 @@ impl FillReport {
 /// board file raises above the pour, written at priority 0 ([`Board::zone_lift`]): a fill above 0
 /// is the patch's.
 pub(crate) fn fill_source(board: &Board, layer: &str, net: &str, priority: u32) -> FillSource {
-    let copper = CopperLayer::of_name(layer);
+    let copper = LayerId::of_name(layer);
     if board.replaced(layer, net)
         || priority > 0
         || !board
@@ -762,7 +762,7 @@ pub(crate) fn fill_source(board: &Board, layer: &str, net: &str, priority: u32) 
                 .any(|p| p.layer == *layer && p.net == net)
     {
         FillSource::Zone
-    } else if matches!(copper, Some(CopperLayer::Inner(_))) {
+    } else if matches!(copper, Some(LayerId::Inner(_))) {
         FillSource::Plane
     } else {
         FillSource::Pour
@@ -945,14 +945,14 @@ fn fill_pad(part: String, pad: String, at: Pt, join: netsmith_geom::PadJoin) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{BoardPour, CopperLayer};
+    use crate::board::{BoardPour, LayerId};
 
     /// The four-layer board (planes inside) with a GND pour on the top whose 1.5 mm clearance
     /// round D1's anode pad cuts the spokes of the GND pad beside it.
     fn starving() -> Board {
         let mut board = crate::board::tests::four_layer_board();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -1196,7 +1196,7 @@ mod tests {
     fn poured_top() -> Board {
         let mut board = crate::board::tests::led_board();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,

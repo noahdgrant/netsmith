@@ -318,10 +318,10 @@ pub fn check_board(board: &netsmith_pcb::Board, gerber_zip: &[u8]) -> Result<Boa
     let mut layers = Vec::new();
     for word in netsmith_pcb::copper_layers(board) {
         let layer = match word.as_str() {
-            "top" => netsmith_pcb::CopperLayer::Front,
-            "bottom" => netsmith_pcb::CopperLayer::Back,
+            "top" => netsmith_pcb::LayerId::Top,
+            "bottom" => netsmith_pcb::LayerId::Bottom,
             inner => match inner.strip_prefix("inner").and_then(|n| n.parse().ok()) {
-                Some(n) => netsmith_pcb::CopperLayer::Inner(n),
+                Some(n) => netsmith_pcb::LayerId::Inner(n),
                 None => return Err(format!("the copper layer {word} is not one netsmith knows")),
             },
         };

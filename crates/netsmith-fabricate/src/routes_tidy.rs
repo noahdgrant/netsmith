@@ -97,9 +97,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use netsmith_core::job;
-use netsmith_pcb::{
-    Board, CopperLayer, Placed, Pt, Rect, RouteTrack, RouteVia, Routes, Track, Via,
-};
+use netsmith_pcb::{Board, LayerId, Placed, Pt, Rect, RouteTrack, RouteVia, Routes, Track, Via};
 use netsmith_router::kept::Kept;
 use serde::Serialize;
 
@@ -1932,7 +1930,7 @@ impl<'a> Work<'a> {
         out
     }
 
-    fn key(&self, kind: Kind, net: &str, layer: Option<CopperLayer>, at: Pt) -> Key {
+    fn key(&self, kind: Kind, net: &str, layer: Option<LayerId>, at: Pt) -> Key {
         let q = |v: f64| (v * 1000.0).round() as i64;
         (
             kind,
@@ -1946,7 +1944,7 @@ impl<'a> Work<'a> {
         &self,
         kind: Kind,
         net: &str,
-        layer: Option<CopperLayer>,
+        layer: Option<LayerId>,
         at: Pt,
         owner: Owner,
         said: String,
@@ -1966,7 +1964,7 @@ impl<'a> Work<'a> {
     }
 
     /// The live tracks of `net` on `layer` with an end at `at`.
-    fn ends_at(&self, net: &str, layer: CopperLayer, at: Pt) -> Vec<usize> {
+    fn ends_at(&self, net: &str, layer: LayerId, at: Pt) -> Vec<usize> {
         (0..self.copper.wires.len())
             .filter(|&i| {
                 let w = &self.copper.wires[i];
@@ -2029,7 +2027,7 @@ impl<'a> Work<'a> {
         if !complete.contains(net.as_str()) {
             return None;
         }
-        let layer = CopperLayer::of_name(f.layer.as_deref()?)?;
+        let layer = LayerId::of_name(f.layer.as_deref()?)?;
         let at = Pt::new(f.at.x, f.at.y);
         let key = self.key(Kind::Stub, &net, Some(layer), at);
         if attempt(&key) > 0 {
@@ -2071,7 +2069,7 @@ impl<'a> Work<'a> {
         attempt: &dyn Fn(&Key) -> usize,
     ) -> Option<Candidate> {
         let net = f.items.first()?.net.clone()?;
-        let layer = CopperLayer::of_name(f.layer.as_deref()?)?;
+        let layer = LayerId::of_name(f.layer.as_deref()?)?;
         let at = Pt::new(f.at.x, f.at.y);
         let key = self.key(kind, &net, Some(layer), at);
         let size = *CHAMFERS.get(attempt(&key))?;
@@ -2150,7 +2148,7 @@ impl<'a> Work<'a> {
         }
         let item = f.items.first()?;
         let net = item.net.clone()?;
-        let layer = CopperLayer::of_name(f.layer.as_deref()?)?;
+        let layer = LayerId::of_name(f.layer.as_deref()?)?;
         let at = Pt::new(f.at.x, f.at.y);
         let key = self.key(Kind::AcidTrap, &net, Some(layer), at);
         let tried = attempt(&key);
@@ -2420,7 +2418,7 @@ fn apply(board: &Board, copper: &mut Copper, c: &Candidate) {
 /// lines drawn at the branch's width as well as at the net's, and a track is not told which
 /// line it is of: it is widened to the narrowest of those, so that no branch is made wider
 /// than the router would draw it.
-pub fn wanted_width(board: &Board, net: &str, layer: CopperLayer) -> f64 {
+pub fn wanted_width(board: &Board, net: &str, layer: LayerId) -> f64 {
     let width = board.track_width_on(net, layer);
     if board.impedance_widths.iter().any(|w| w.net == net) {
         return width;
@@ -2632,7 +2630,7 @@ pub(crate) mod tests {
 
     pub(crate) const W: f64 = 0.15;
 
-    pub(crate) fn track(layer: CopperLayer, from: [f64; 2], to: [f64; 2]) -> RouteTrack {
+    pub(crate) fn track(layer: LayerId, from: [f64; 2], to: [f64; 2]) -> RouteTrack {
         RouteTrack {
             layer,
             width: W,
@@ -2644,7 +2642,7 @@ pub(crate) mod tests {
     }
 
     /// Straight tracks through `points`, one after another.
-    pub(crate) fn path(layer: CopperLayer, points: &[[f64; 2]]) -> Vec<RouteTrack> {
+    pub(crate) fn path(layer: LayerId, points: &[[f64; 2]]) -> Vec<RouteTrack> {
         points
             .windows(2)
             .map(|p| track(layer, p[0], p[1]))
@@ -2743,7 +2741,7 @@ pub(crate) mod tests {
         l
     }
 
-    const BOTTOM: CopperLayer = CopperLayer::Back;
+    const BOTTOM: LayerId = LayerId::Bottom;
 
     #[test]
     fn a_corner_an_acid_trap_a_collinear_pair_and_a_dangling_via_are_tidied_and_a_locked_net_kept()
@@ -2889,10 +2887,10 @@ pub(crate) mod tests {
         // R1.2 to D1.2 over the top: it leaves R1.2's top side at 73 degrees, an acid trap, and
         // has a stub up from its middle.
         let mut anode = path(
-            CopperLayer::Front,
+            LayerId::Top,
             &[[9.61, 4.4], [10.0475, 3.0], [13.3875, 3.0], [13.3875, 4.2]],
         );
-        anode.push(track(CopperLayer::Front, [12.0, 3.0], [12.0, 2.0]));
+        anode.push(track(LayerId::Top, [12.0, 3.0], [12.0, 2.0]));
         let routes = routes_of(&board, vec![("net-led.anode", false, anode, Vec::new())]);
         let before = findings(&board, &routes);
         assert!(

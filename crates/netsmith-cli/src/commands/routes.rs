@@ -12,7 +12,7 @@ use clap::{Args as ClapArgs, Subcommand};
 use netsmith_core::timings;
 use netsmith_fabricate::board3d::Placed;
 use netsmith_fabricate::routes as lib;
-use netsmith_pcb::{Board, CopperLayer, Layout, ZonePads};
+use netsmith_pcb::{Board, LayerId, Layout, ZonePads};
 use netsmith_tools::routes_import::{self, Import};
 
 use super::common;
@@ -387,7 +387,7 @@ pub struct AddTrackArgs {
     pub net: String,
     /// `top`, `bottom` or an inner signal layer (`inner2`, ...).
     #[arg(long, value_name = "LAYER", value_parser = parse_layer, default_value = "top")]
-    pub layer: CopperLayer,
+    pub layer: LayerId,
     /// The width in mm (default: the net's own width).
     #[arg(long, value_name = "MM")]
     pub width: Option<f64>,
@@ -433,7 +433,7 @@ pub struct AddViaArgs {
     /// The via is one the board's HDI process makes; its size is then that via's (the laser's for a
     /// blind via).
     #[arg(long, value_name = "LAYER,LAYER", value_parser = parse_layer_pair)]
-    pub layers: Option<[CopperLayer; 2]>,
+    pub layers: Option<[LayerId; 2]>,
     /// Lock the via: it is kept when the net's pads move.
     #[arg(long)]
     pub lock: bool,
@@ -522,13 +522,13 @@ pub struct ShapeArgs {
 }
 
 /// A copper layer by its word: `top`, `bottom`, `inner2`.
-pub(super) fn parse_layer(text: &str) -> Result<CopperLayer, String> {
-    CopperLayer::of_word(text).ok_or_else(|| {
+pub(super) fn parse_layer(text: &str) -> Result<LayerId, String> {
+    LayerId::of_word(text).ok_or_else(|| {
         format!("`{text}` is not a copper layer: `top`, `bottom` or `inner1`, `inner2`, ...")
     })
 }
 
-pub(super) fn parse_layer_pair(text: &str) -> Result<[CopperLayer; 2], String> {
+pub(super) fn parse_layer_pair(text: &str) -> Result<[LayerId; 2], String> {
     let (a, b) = text
         .split_once(',')
         .ok_or_else(|| format!("`{text}` is not two layers, `top,inner1`"))?;
@@ -1578,7 +1578,7 @@ mod tests {
                 command: routes::Command::AddTrack(routes::AddTrackArgs {
                     from: [1.0, 2.0],
                     to: [-3.0, 4.5],
-                    layer: netsmith_pcb::CopperLayer::Back,
+                    layer: netsmith_pcb::LayerId::Bottom,
                     ..
                 })
             }))
@@ -1597,8 +1597,8 @@ mod tests {
             Ok(Leaf::Routes(routes::Args {
                 command: routes::Command::AddVia(routes::AddViaArgs {
                     layers: Some([
-                        netsmith_pcb::CopperLayer::Inner(4),
-                        netsmith_pcb::CopperLayer::Back
+                        netsmith_pcb::LayerId::Inner(4),
+                        netsmith_pcb::LayerId::Bottom
                     ]),
                     ..
                 })

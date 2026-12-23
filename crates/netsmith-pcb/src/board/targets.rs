@@ -90,7 +90,7 @@ impl Board {
             }
             let net = &t.nets[0];
             for l in &layers {
-                let Some(layer) = CopperLayer::of_name(&l.layer) else {
+                let Some(layer) = LayerId::of_name(&l.layer) else {
                     continue;
                 };
                 let drawn = self.track_width_on(net, layer);
@@ -143,7 +143,7 @@ impl Board {
         self.impedance_widths
             .iter()
             .filter_map(|w| {
-                let layer = CopperLayer::of_name(&w.layer)?;
+                let layer = LayerId::of_name(&w.layer)?;
                 Some((
                     w.net.clone(),
                     w.layer.clone(),

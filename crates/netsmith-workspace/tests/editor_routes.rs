@@ -21,7 +21,7 @@ use netsmith_editor::{
     },
 };
 use netsmith_fabricate::project::Target;
-use netsmith_pcb::{CopperLayer, RouteTrack, Routes};
+use netsmith_pcb::{LayerId, RouteTrack, Routes};
 use netsmith_testkit::TempDir;
 use netsmith_workspace::Workspace;
 
@@ -136,7 +136,7 @@ fn the_view_locks_unlocks_and_deletes_as_the_routes_commands_do() {
             .get_mut("VCC")
             .unwrap();
         record.tracks.push(RouteTrack {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             width: 0.3,
             from,
             mid: None,
@@ -219,7 +219,7 @@ fn a_record_not_used_as_written_is_a_warning_in_the_findings() {
         // As if the pads moved since the record was written.
         gnd.pads = "0000000000000000".into();
         gnd.tracks.push(RouteTrack {
-            layer: CopperLayer::Back,
+            layer: LayerId::Bottom,
             width: 0.25,
             from: at,
             mid: None,
@@ -227,7 +227,7 @@ fn a_record_not_used_as_written_is_a_warning_in_the_findings() {
             lock: true,
         });
         gnd.tracks.push(RouteTrack {
-            layer: CopperLayer::Back,
+            layer: LayerId::Bottom,
             width: 0.25,
             from: at,
             mid: None,
@@ -1054,7 +1054,7 @@ fn the_track_tool_draws_on_an_inner_signal_layer_and_not_on_a_plane() {
         .flat_map(|r| &r.tracks)
         .collect();
     assert_eq!(tracks.len(), 1);
-    assert_eq!(tracks[0].layer, CopperLayer::Inner(2));
+    assert_eq!(tracks[0].layer, LayerId::Inner(2));
 }
 
 #[test]

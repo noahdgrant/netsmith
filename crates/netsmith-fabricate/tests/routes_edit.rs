@@ -13,7 +13,7 @@
 use netsmith_fabricate::join_pad;
 use netsmith_fabricate::routes::{self, Edit, Refusal, batch};
 use netsmith_pcb::{
-    Board, BoardNet, CopperLayer, NetRoutes, PadRef, Pt, RouteVia, Routes, ZonePads,
+    Board, BoardNet, LayerId, NetRoutes, PadRef, Pt, RouteVia, Routes, ZonePads,
 };
 
 /// The four-layer fixture of `netsmith-pcb`: its process, rules and planes (GND on the first
@@ -114,7 +114,7 @@ fn edits(n: usize, columns: usize) -> Vec<(&'static str, Edit, bool)> {
             "add-track",
             Edit::AddTrack {
                 net: net.clone(),
-                layer: CopperLayer::Back,
+                layer: LayerId::Bottom,
                 width: None,
                 from: [x + 2.0, y + 1.0],
                 mid: None,
@@ -161,7 +161,7 @@ fn edits(n: usize, columns: usize) -> Vec<(&'static str, Edit, bool)> {
             "add-track (refused)",
             Edit::AddTrack {
                 net: format!("z{n}"),
-                layer: CopperLayer::Front,
+                layer: LayerId::Top,
                 width: None,
                 from: [x + 6.0, y + 0.5],
                 mid: None,

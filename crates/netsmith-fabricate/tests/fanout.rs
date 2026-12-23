@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use netsmith_fabricate::fanout::{self, FanoutAsk};
 use netsmith_fabricate::routes::{self, Edit, Refusal, drc_errors, with_routes};
-use netsmith_pcb::{Board, BoardNet, CopperLayer, PadRef, Pt, Rect, Routes};
+use netsmith_pcb::{Board, BoardNet, LayerId, PadRef, Pt, Rect, Routes};
 
 /// The LED board, grown, with two 7 by 7 BGAs of 0.8 mm pitch, `U1` and `U2`, and a net
 /// `N_<ball>` from each ball of U1 to the same ball of U2: every net leaves U1.
@@ -181,7 +181,7 @@ fn pads_whose_sites_another_net_holds_are_listed_with_the_blocker() {
             &mut routes,
             &Edit::AddTrack {
                 net: "N_A1".to_string(),
-                layer: CopperLayer::Front,
+                layer: LayerId::Top,
                 width: Some(0.1),
                 from: [c1.x, y],
                 mid: None,

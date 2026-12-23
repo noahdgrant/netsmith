@@ -41,7 +41,7 @@
 
 use super::*;
 
-use netsmith_pcb::{CopperLayer, PadKind, Pt};
+use netsmith_pcb::{LayerId, PadKind, Pt};
 
 /// How far apart the rings of places for a via at an end are, mm.
 pub const END_STEP: f64 = 0.15;
@@ -52,10 +52,10 @@ pub const END_TURNS: usize = 12;
 
 /// The inner signal layer `word` names on `board` (`inner2`, or KiCad's `In2.Cu`): refused, with
 /// the board's layers listed, for an outer layer, a plane or a layer it does not have.
-pub fn signal_layer(board: &Board, word: &str) -> Result<CopperLayer, Refusal> {
+pub fn signal_layer(board: &Board, word: &str) -> Result<LayerId, Refusal> {
     let layers = layers_said(board);
     let fix = "an inner layer is a signal layer when the process says so, `.process.inner2.use &= \"signal\"`, and a plane when it names a net";
-    let Some(layer) = CopperLayer::of_word(word).or_else(|| CopperLayer::of_name(word)) else {
+    let Some(layer) = LayerId::of_word(word).or_else(|| LayerId::of_name(word)) else {
         return Err(Refusal::Refused(format!(
             "`{word}` is not a copper layer: `--layer` names an inner signal layer, `inner2` (or KiCad's `In2.Cu`); the board {} has {layers}",
             board.name
@@ -93,7 +93,7 @@ fn layers_said(board: &Board) -> String {
             Some(p) => format!("plane on {}", p.net),
             None => "signal".to_string(),
         };
-        let word = CopperLayer::of_name(&name).map_or(name.clone(), |l| l.word().to_string());
+        let word = LayerId::of_name(&name).map_or(name.clone(), |l| l.word().to_string());
         each.push(format!("{word}: {what}"));
     }
     each.push("bottom: signal".to_string());
@@ -111,7 +111,7 @@ fn layers_said(board: &Board) -> String {
 }
 
 /// Whether pad `pad` has copper on `layer`: a plated hole's pad is on every layer.
-pub(crate) fn pad_on(board: &Board, pad: &PadRef, layer: CopperLayer) -> bool {
+pub(crate) fn pad_on(board: &Board, pad: &PadRef, layer: LayerId) -> bool {
     let Some(part) = board.part(&pad.refdes) else {
         return false;
     };
@@ -163,7 +163,7 @@ impl Runs<'_> {
     fn end_vias(
         &mut self,
         routes: &Routes,
-        layer: CopperLayer,
+        layer: LayerId,
         out: &mut Routed,
     ) -> Result<Result<Vec<ViaAsked>, String>, Refusal> {
         let board = self.board;
@@ -269,7 +269,7 @@ impl Runs<'_> {
         &mut self,
         state: &mut Routes,
         vias: &[netsmith_pcb::Via],
-        layer: CopperLayer,
+        layer: LayerId,
         out: &mut Routed,
     ) -> Result<Result<(), String>, Refusal> {
         let board = self.board;

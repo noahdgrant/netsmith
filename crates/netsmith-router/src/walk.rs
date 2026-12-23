@@ -68,7 +68,7 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
 use netsmith_geom::{Artwork, DrcExtras, DrcRules, DrcShape, Pt as FPt, Room};
-use netsmith_pcb::{Board, CopperLayer, Pt, Track, Via};
+use netsmith_pcb::{Board, LayerId, Pt, Track, Via};
 
 /// The distance between the lattice's nodes, in mm: the router's cell.
 pub const LATTICE: f64 = 0.1;
@@ -134,7 +134,7 @@ impl Ground {
     pub fn crossed(
         &self,
         net: &str,
-        layer: CopperLayer,
+        layer: LayerId,
         width: f64,
         corners: &[Pt],
         tracks: &[Track],
@@ -232,7 +232,7 @@ pub struct Crossed {
 #[derive(Debug, Clone, Copy)]
 pub struct Walk<'a> {
     pub net: &'a str,
-    pub layer: CopperLayer,
+    pub layer: LayerId,
     pub width: f64,
     pub from: Pt,
     pub to: Pt,
@@ -382,7 +382,7 @@ type State = (i32, i32, u8);
 impl Walker<'_> {
     /// Whether a straight track of `net` on `layer` at `width` from `a` to `b` keeps every space
     /// the design rules check asks. `None` for a layer the board does not have.
-    pub fn free(&self, net: &str, layer: CopperLayer, width: f64, a: Pt, b: Pt) -> Option<bool> {
+    pub fn free(&self, net: &str, layer: LayerId, width: f64, a: Pt, b: Pt) -> Option<bool> {
         let layer = self.room.layer(layer.name())?;
         Some(self.fits(net, layer, width, a, b))
     }

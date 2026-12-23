@@ -26,7 +26,7 @@
 use super::*;
 
 use crate::routes::via_offer;
-use netsmith_pcb::{CopperLayer, Footprint, Mount, Pt, Side};
+use netsmith_pcb::{Footprint, LayerId, Mount, Pt, Side};
 
 /// How near a via of the record must stand to the place asked for to be the one asked for, mm.
 pub const SAME_PLACE: f64 = 0.001;
@@ -36,7 +36,7 @@ pub const SAME_PLACE: f64 = 0.001;
 pub struct ViaAsked {
     pub at: [f64; 2],
     /// The two layers a blind via ends on; `None` is a through via.
-    pub layers: Option<[CopperLayer; 2]>,
+    pub layers: Option<[LayerId; 2]>,
 }
 
 /// What became of a via asked for ([`Routed::through`]), in the routes file's places.
@@ -110,7 +110,7 @@ impl Runs<'_> {
                     };
                     if offer
                         .span
-                        .is_some_and(|s| s.from != CopperLayer::Front && s.to != CopperLayer::Back)
+                        .is_some_and(|s| s.from != LayerId::Top && s.to != LayerId::Bottom)
                     {
                         return Ok(Err(format!(
                             "the via {said} of net {net} is a buried via: a way to a via starts on an outer layer, so `--via` takes a through or a blind via"

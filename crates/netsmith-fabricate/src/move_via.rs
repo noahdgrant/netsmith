@@ -28,7 +28,7 @@
 //! after it than before ([`netsmith_pcb::Ratsnest`]): a move that loses a connection names it.
 //! Nothing is written on a refusal, nor with `dry_run`.
 
-use netsmith_pcb::{Board, CopperLayer, Ratsnest, RouteTrack, Routes};
+use netsmith_pcb::{Board, LayerId, Ratsnest, RouteTrack, Routes};
 
 use crate::routes::batch::Found;
 use crate::routes::{Checking, Edit, EditCounts, Refusal, edit_all_with, summary, with_routes};
@@ -170,13 +170,13 @@ pub fn move_via(
     let d = [to[0] - v.at[0], to[1] - v.at[1]];
     let layers = board.copper_count();
     let span = match v.layers.as_slice() {
-        [a, b] => match (CopperLayer::of_word(a), CopperLayer::of_word(b)) {
+        [a, b] => match (LayerId::of_word(a), LayerId::of_word(b)) {
             (Some(a), Some(b)) => Some(netsmith_pcb::ViaSpan::between(a, b, layers)),
             _ => None,
         },
         _ => None,
     };
-    let on = |l: CopperLayer| span.is_none_or(|s| s.holds(l, layers));
+    let on = |l: LayerId| span.is_none_or(|s| s.holds(l, layers));
     let inside = |p: [f64; 2]| dist(p, v.at) <= v.diameter / 2.0 + 1e-9;
 
     let mut changes = vec![Edit::MoveVia {
@@ -401,7 +401,7 @@ fn lay(
 
 /// The way of the one other straight track of the net on `layer` (not track `me`) that ends at
 /// `a`, towards `a`: `None` when none or several do.
-fn incoming(tracks: &[RouteTrack], me: usize, layer: CopperLayer, a: [f64; 2]) -> Option<[f64; 2]> {
+fn incoming(tracks: &[RouteTrack], me: usize, layer: LayerId, a: [f64; 2]) -> Option<[f64; 2]> {
     let mut found = tracks
         .iter()
         .enumerate()
@@ -467,8 +467,8 @@ mod tests {
     use crate::routes_tidy::tests::{W, path, routes_of, track, via};
     use netsmith_pcb::NetRoutes;
 
-    const TOP: CopperLayer = CopperLayer::Front;
-    const BOTTOM: CopperLayer = CopperLayer::Back;
+    const TOP: LayerId = LayerId::Top;
+    const BOTTOM: LayerId = LayerId::Bottom;
     const NET: &str = "net-led.anode";
 
     fn led() -> Board {

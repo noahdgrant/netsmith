@@ -27,7 +27,7 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_pcb::{Board, CopperLayer, Placed, Pt, Rect, Track, Via, pad_hash};
+use netsmith_pcb::{Board, LayerId, Placed, Pt, Rect, Track, Via, pad_hash};
 
 use crate::route::{RouteOptions, Routing, route_with};
 
@@ -280,9 +280,9 @@ fn moved_pads(board: &Board, moved: &[&Placed]) -> Vec<MovedPad> {
 fn track_clashes(track: &Track, pads: &[MovedPad], clearance: f64) -> bool {
     // An inner track meets only a through-hole pad, which has copper on every layer.
     let on = |pad: &MovedPad| match track.layer {
-        CopperLayer::Front => pad.front,
-        CopperLayer::Back => pad.back,
-        CopperLayer::Inner(_) => pad.front && pad.back,
+        LayerId::Top => pad.front,
+        LayerId::Bottom => pad.back,
+        LayerId::Inner(_) => pad.front && pad.back,
     };
     let reach = track.width / 2.0 + clearance;
     let pieces: Vec<(Pt, Pt)> = match track.mid {

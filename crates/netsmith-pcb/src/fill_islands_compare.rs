@@ -416,13 +416,13 @@ impl IslandsComparison {
 mod tests {
     use super::*;
     use crate::RegionBoundKind;
-    use crate::board::{Board, BoardPour, CopperLayer, Track};
+    use crate::board::{Board, BoardPour, LayerId, Track};
 
     /// The LED board with a GND pour on the top, which joins both GND pads (D1.1 and J1.2).
     fn poured_top() -> Board {
         let mut board = crate::board::tests::led_board();
         board.pours.push(BoardPour {
-            layer: CopperLayer::Front,
+            layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
             thermal_gap: None,
@@ -447,7 +447,7 @@ mod tests {
         for k in 0..4 {
             board.tracks.push(Track::straight(
                 "VCC",
-                CopperLayer::Front,
+                LayerId::Top,
                 corners[k],
                 corners[(k + 1) % 4],
                 0.2,

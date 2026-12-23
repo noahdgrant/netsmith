@@ -180,7 +180,7 @@ impl Board {
                             (Side::Back, "B.Cu") => "F.Cu",
                             (_, other) => other,
                         };
-                        CopperLayer::of_name(name)
+                        LayerId::of_name(name)
                             .map(|l| l.word().to_string())
                             .filter(|w| words.contains(w))
                             .into_iter()

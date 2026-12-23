@@ -374,7 +374,7 @@ fn lengthen(board: &mut Board, net: &str, partner: Option<&str>, want: f64, limi
 }
 
 /// The least distance from `p` to a track of `tracks` on `layer`, centre line to centre line.
-fn distance_to(tracks: &[Track], layer: netsmith_pcb::CopperLayer, p: Pt) -> f64 {
+fn distance_to(tracks: &[Track], layer: netsmith_pcb::LayerId, p: Pt) -> f64 {
     tracks
         .iter()
         .filter(|t| t.layer == layer)
@@ -580,7 +580,7 @@ fn plan(
 mod tests {
     use super::*;
     use netsmith_geom::{DrcRule, drc_check_artwork};
-    use netsmith_pcb::{BoardNet, CopperLayer, Rect};
+    use netsmith_pcb::{BoardNet, LayerId, Rect};
 
     /// The LED board grown to the right, with the nets `usb.dp` and `usb.dm` and no tracks.
     fn board() -> Board {
@@ -607,7 +607,7 @@ mod tests {
     fn track(net: &str, from: (f64, f64), to: (f64, f64), width: f64) -> Track {
         Track::straight(
             net,
-            CopperLayer::Front,
+            LayerId::Top,
             Pt::new(from.0, from.1),
             Pt::new(to.0, to.1),
             width,

@@ -87,7 +87,7 @@ fn a_keep_of_other_rules_other_routes_copper_or_another_source_is_not_used() {
     let at = drawn.outline.min;
     drawn.tracks.insert(
         0,
-        Track::straight(&net, netsmith_pcb::CopperLayer::Front, at, at, 0.2),
+        Track::straight(&net, netsmith_pcb::LayerId::Top, at, at, 0.2),
     );
     drawn.fixed.tracks += 1;
     assert_eq!(kept.before(&drawn, SOURCE).unwrap_err(), Stale::Routes);

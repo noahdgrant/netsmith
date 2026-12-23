@@ -124,10 +124,7 @@ pub fn poured_board() -> netsmith_pcb::Board {
         netsmith_pcb::Pt::new(3.0, 3.0),
         netsmith_pcb::Pt::new(20.0, 13.0),
     );
-    for layer in [
-        netsmith_pcb::CopperLayer::Front,
-        netsmith_pcb::CopperLayer::Back,
-    ] {
+    for layer in [netsmith_pcb::LayerId::Top, netsmith_pcb::LayerId::Bottom] {
         board.pours.push(netsmith_pcb::BoardPour {
             layer,
             net: "GND".into(),

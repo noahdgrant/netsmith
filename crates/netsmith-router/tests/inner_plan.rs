@@ -6,7 +6,7 @@
 
 use std::time::Instant;
 
-use netsmith_pcb::{Board, CopperLayer};
+use netsmith_pcb::{Board, LayerId};
 use netsmith_router::route::CoarsePlan;
 use netsmith_router::{RouteOptions, route_with};
 
@@ -57,7 +57,7 @@ fn measured() {
             eprintln!("seed {seed}: does not place in {area:?}");
             continue;
         };
-        assert!(placed.signal_layers().contains(&CopperLayer::Inner(2)));
+        assert!(placed.signal_layers().contains(&LayerId::Inner(2)));
         for plan in plans.split(',') {
             let mode = match plan {
                 "off" => CoarsePlan::Off,
