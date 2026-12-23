@@ -287,7 +287,7 @@ impl<'a> NetNumbers<'a> {
 /// file is written in 9.0's format ([`VERSION`]), so they are left out: a footprint's units (the
 /// pins of each unit of its symbol, which the board does not use) and its jumper pads, which
 /// only KiCad's own check reads.
-const NEWER_THAN_9_0: [&str; 3] = [
+pub(crate) const NEWER_THAN_9_0: [&str; 3] = [
     "units",
     "duplicate_pad_numbers_are_jumpers",
     "jumper_pad_groups",
@@ -437,7 +437,7 @@ fn footprint(board: &crate::stage::Designed, part: &Placed, nets: &NetNumbers) -
 
 /// A `Reference` or `Value` property for a footprint whose library file has none: the text of
 /// the property is filled in by [`property`], so only its place and look are made here.
-fn missing_property(name: &str, layer: &str, y: f64) -> Sexp {
+pub(crate) fn missing_property(name: &str, layer: &str, y: f64) -> Sexp {
     Sexp::node(
         "property",
         vec![
@@ -505,7 +505,7 @@ fn other_face(layer: &str) -> String {
 /// model by its orientation and a mirror in y). A mirror in x is a mirror in y turned by a
 /// half, so the file says the turn plus 180 with every point of the footprint's frame mirrored
 /// in y: the pads and drawings land where netsmith puts them, and so does the 3D model (#553).
-fn file_orientation(part: &Placed) -> f64 {
+pub(crate) fn file_orientation(part: &Placed) -> f64 {
     if part.mirrored() {
         let a = (part.rotation + 180.0).rem_euclid(360.0);
         if a.abs() < 1e-9 || (a - 360.0).abs() < 1e-9 {
@@ -526,7 +526,7 @@ fn file_orientation(part: &Placed) -> f64 {
 /// whose turn the file writes absolute, keeps where and how it is drawn: its turn is negated and
 /// its left and right swapped, as a mirror in x would draw it. `parent` is the head of the node
 /// it is in.
-fn flipped(node: &Sexp, parent: Option<&str>) -> Sexp {
+pub(crate) fn flipped(node: &Sexp, parent: Option<&str>) -> Sexp {
     let Sexp::List(items) = node else {
         return node.clone();
     };
@@ -859,18 +859,21 @@ fn zone(board: &crate::stage::Designed, plane: &Plane, net: Sexp) -> Sexp {
 }
 
 /// The settings of a plane's or a pour's zone that change its copper, in mm.
-struct Fill {
-    clearance: f64,
-    min_width: f64,
-    pads: crate::board::ZonePads,
-    thermal_gap: f64,
-    spoke_width: f64,
+pub(crate) struct Fill {
+    pub(crate) clearance: f64,
+    pub(crate) min_width: f64,
+    pub(crate) pads: crate::board::ZonePads,
+    pub(crate) thermal_gap: f64,
+    pub(crate) spoke_width: f64,
 }
 
 impl Fill {
     /// A pour's settings, each the board's default where the design states none; a plane's
     /// (`None`) are all the defaults.
-    fn of(board: &crate::stage::Designed, pour: Option<&crate::board::BoardPour>) -> Fill {
+    pub(crate) fn of(
+        board: &crate::stage::Designed,
+        pour: Option<&crate::board::BoardPour>,
+    ) -> Fill {
         Fill {
             clearance: pour
                 .and_then(|p| p.clearance)
@@ -1123,12 +1126,12 @@ fn teardrop(
 /// The least width of a teardrop zone's fill, KiCad 9's for its own teardrops: a teardrop is
 /// narrower than a pour's least width, and KiCad's filler (the cross-check fills the zones again)
 /// would erase it at that.
-const TEARDROP_MIN_THICKNESS: f64 = 0.0254;
+pub(crate) const TEARDROP_MIN_THICKNESS: f64 = 0.0254;
 
 /// The priority KiCad 9 gives its teardrop zones, above every pour, so that a pour KiCad fills
 /// again keeps its clearance from them. Teardrops of one net that overlap (round a via two
 /// tracks leave) take this and the numbers above it, one each ([`zone_priorities`]).
-const TEARDROP_PRIORITY: f64 = 16962.0;
+pub(crate) const TEARDROP_PRIORITY: f64 = 16962.0;
 
 /// A shape drawn on the board edge layer: one `gr_rect` if it is a rectangle with square
 /// corners, else the lines and arcs round it (a polygon outline's pieces as they are, issue

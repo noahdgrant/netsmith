@@ -47,11 +47,11 @@ mod polygons;
 
 pub use artwork::{
     Artwork, ArtworkError, Connect as ArtworkConnect, Drill as ArtworkDrill,
-    Footprint as ArtworkFootprint, Graphic as ArtworkGraphic, HAlign, Keepout as ArtworkKeepout,
-    Pad as ArtworkPad, PadKind as ArtworkPadKind, PadShape as ArtworkPadShape,
-    Primitive as ArtworkPrimitive, Shape as ArtworkShape, StackupLayer as ArtworkStackupLayer,
-    Text as ArtworkText, Track as ArtworkTrack, TrackShape, VAlign, Via as ArtworkVia,
-    Zone as ArtworkZone, is_terminal_pad, outline_points,
+    Footprint as ArtworkFootprint, Graphic as ArtworkGraphic, HAlign, Islands as ArtworkIslands,
+    Keepout as ArtworkKeepout, Pad as ArtworkPad, PadKind as ArtworkPadKind,
+    PadShape as ArtworkPadShape, Primitive as ArtworkPrimitive, Shape as ArtworkShape,
+    StackupLayer as ArtworkStackupLayer, Text as ArtworkText, Track as ArtworkTrack, TrackShape,
+    VAlign, Via as ArtworkVia, Zone as ArtworkZone, bezier_points, is_terminal_pad, outline_points,
 };
 pub use connectivity::{
     COPPER_RESISTIVITY, Conductor, ConductorKind, Connectivity, CopperThickness, Dangle, Network,
@@ -95,7 +95,7 @@ pub use fill::{
     Region as FillRegion, RegionBound, ThermalJoin, Unjoinable, ZoneJoins, ZoneRegions,
     fill_regions, pad_joins, pour as fill_pour, thermal_joins, zone_fills, zones_overlap,
 };
-pub use font::strokes as font_strokes;
+pub use font::{strokes as font_strokes, wrap as font_wrap};
 pub use gbr::{Ap, Contour, Gerber, Pen, Seg as GerberSeg, escape as gerber_escape};
 pub use geom::{
     ARC_ERROR, Arc, Bounds, Pt, contains as polygon_contains, steps_for as arc_steps_for,

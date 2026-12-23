@@ -37,6 +37,7 @@
 
 #![cfg_attr(not(test), warn(unreachable_pub))]
 
+mod artwork;
 mod board;
 mod body3d;
 mod conflict;
