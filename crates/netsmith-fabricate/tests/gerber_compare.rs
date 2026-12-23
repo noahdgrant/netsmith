@@ -3,7 +3,7 @@
 //! (`netsmith_fabricate::gerber_compare::check_board`). The board is the one `pcb_picture`'s
 //! tests place and route by hand, so that neither the placer nor the router moves it.
 
-use netsmith_fab::{BomEntry, Options, package};
+use netsmith_fab::{BomEntry, Options, package_file};
 use netsmith_fabricate::gerber_compare::{Only, check_board};
 use netsmith_pcb::{Pt, kicad_pcb};
 use netsmith_testkit::TempDir;
@@ -26,7 +26,7 @@ fn made() -> (TempDir, netsmith_pcb::Board, Vec<u8>) {
             lcsc: Some("C1".to_string()),
         })
         .collect();
-    let package = package(
+    let package = package_file(
         &pcb,
         &entries,
         &Options {

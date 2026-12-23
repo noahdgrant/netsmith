@@ -18,8 +18,8 @@ use netsmith_check::{Loader, PartSpace, PinFile};
 use netsmith_core::{PanelSpec, timings};
 use netsmith_design::{Assembly, Sourced};
 use netsmith_fab::{
-    BomEntry, Fit, KicadCli, Options, Package, PanelBuildSpec, PanelCellFacts, PanelCellInput,
-    Side, package,
+    BomEntry, Fit, KicadCli, Options, Package, PackageInput, PanelBuildSpec, PanelCellFacts,
+    PanelCellInput, Side, package,
 };
 use netsmith_kicad::Mapping;
 use netsmith_pcb::stage::{Designed, Placed, Routed};
@@ -2512,8 +2512,21 @@ fn fab_board_tallied(
             }
             Ok(files)
         };
+        // The package is made from the board in memory, its artwork and its rules, which are the
+        // ones the files just written hold (`Routed::artwork`, `Designed::check_rules`): nothing
+        // is read back.
+        let artwork = board.artwork().map_err(|e| fail(e.to_string()))?;
+        let check_rules = board.drc_rules(&board.designed().check_rules());
+        let plot_rules = board.designed().plot_rules();
+        let input = PackageInput {
+            name,
+            artwork: &artwork,
+            check_rules: &check_rules,
+            bridges_in_footprints: false,
+            plot_rules: &plot_rules,
+        };
         if let Some(incomplete) = incomplete {
-            let mut packaged = package(&pcb_path, &entries, &package_options);
+            let mut packaged = package(&input, &entries, &package_options);
             let requirements = packaged
                 .as_ref()
                 .err()
@@ -2539,10 +2552,10 @@ fn fab_board_tallied(
                 ..FabFailure::default()
             });
         }
-        // Reads the written board back, runs the design rules check, plots the Gerbers and
-        // drill files and makes the BOM and the placement file.
+        // Runs the design rules check, plots the Gerbers and drill files and makes the BOM and
+        // the placement file.
         let pkg = timings::stage("fab.package", &label, || {
-            package(&pcb_path, &entries, &package_options)
+            package(&input, &entries, &package_options)
         })
         .map_err(|e| FabFailure {
             text: fail(match &e {

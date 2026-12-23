@@ -1,8 +1,9 @@
 //! Fabrication files for JLCPCB: Gerbers and drill files, a bill of materials, and a
-//! placement file, made from a `.kicad_pcb`.
+//! placement file, made from a board's [`Artwork`].
 //!
-//! The input is the board file KiCad reads plus the part numbers, as [`BomEntry`] values.
-//! [`package`] writes
+//! The input is the board's artwork and its rules ([`PackageInput`]; `fab` builds them from the
+//! model, [`package_file`] reads them from a `.kicad_pcb`) plus the part numbers, as [`BomEntry`]
+//! values. [`package`] writes
 //!
 //! - `<board>-gerbers.zip`: Gerbers and Excellon drill files, in a top folder `gerber/`
 //! - `bom.csv`: parts JLCPCB assembles, one row per kind of part
@@ -25,8 +26,8 @@
 //! are left out of the BOM and placement file and listed in the notes as hand-soldered. All coordinates share one origin, the board's
 //! drill/place origin (`aux_axis_origin`).
 //!
-//! The board is read from its file with netsmith's own reader (`netsmith-sexp`), and its
-//! geometry, the drawing of its layers and the design rules check are `netsmith-geom`'s, which
+//! A board file is read with netsmith's own reader (`netsmith_geom::Artwork::parse`), and the
+//! board's geometry, the drawing of its layers and the design rules check are `netsmith-geom`'s, which
 //! the board model and the router share. Of the other crates it uses only netsmith-kicad (to
 //! find `kicad-cli`) and netsmith-core (the PNG writer).
 //!
@@ -72,7 +73,6 @@
 
 #![cfg_attr(not(test), warn(unreachable_pub))]
 
-mod board;
 mod bom;
 mod connection;
 mod cpl;
@@ -86,6 +86,7 @@ mod kicad_drc;
 mod net_routes;
 mod net_table;
 mod panel;
+mod parts;
 pub mod power_stage;
 mod raster;
 pub mod replaced_pour;
@@ -98,16 +99,15 @@ pub mod viewer;
 // `netsmith-geom`'s, which the board model and the router share (issue #611); the code here
 // names them as modules, and other crates import them from `netsmith_geom`.
 use netsmith_geom::{
-    ConstraintOutcome, Constraints, DrcCounts, DrcError, DrcExtras, DrcFinding, DrcItem, DrcReport,
-    DrcRule, DrcSeverity, DrcVCut, Pt, constraint_outcome_findings, drc_check, drc_project_of,
-    outline_corner,
+    ConstraintOutcome, Constraints, DrcCounts, DrcError, DrcExtras, DrcFinding, DrcItem, DrcRead,
+    DrcReport, DrcRule, DrcRules, DrcSeverity, DrcVCut, Pt, constraint_outcome_findings,
+    drc_check_artwork, drc_project_of, drc_read, outline_corner,
 };
 
 use netsmith_geom::{
     Artwork, ArtworkError, GerberError, PlotRules, drill_files, plot_layer, plot_rules_of,
 };
 
-pub use board::{Board, BoardError as FabBoardError, BoardPart, Fit, Side};
 pub use bom::{
     AlternateEntry, BomEntry, BomError, from_board as bom_from_board, parse_csv as parse_bom_csv,
 };
@@ -138,6 +138,7 @@ pub use panel::{
     Spec as PanelBuildSpec, build as build_panel, check as check_panel, geometry as panel_geometry,
     mm as panel_mm, suffixed as panel_designator, svg as panel_svg,
 };
+pub use parts::{BoardPart, Fit, Side, parts as board_parts};
 pub use raster::{
     Canvas, Diff as RasterDiff, Hole as ExcellonHole, Image as RasterImage, Point as RasterPoint,
     RasterError, View as RasterView, capsule as raster_capsule, compare_tolerant,
@@ -249,7 +250,6 @@ pub struct Options {
 #[derive(Debug)]
 pub enum Error {
     Io(String),
-    Board(board::BoardError),
     Bom(bom::BomError),
     /// Designators in the BOM that are not parts on the board.
     NotOnBoard(Vec<String>),
@@ -290,7 +290,6 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Io(m) => write!(f, "{m}"),
-            Self::Board(e) => write!(f, "{e}"),
             Self::Bom(e) => write!(f, "{e}"),
             Self::NotOnBoard(ds) => write!(
                 f,
@@ -360,11 +359,6 @@ pub fn drc_stop_line(counts: &DrcCounts, board_in: Option<&Path>) -> String {
 /// What the notes and the files of a package made for review say they are.
 pub const FOR_REVIEW: &str = "FOR REVIEW, NOT FOR ORDER";
 
-impl From<board::BoardError> for Error {
-    fn from(e: board::BoardError) -> Self {
-        Self::Board(e)
-    }
-}
 impl From<bom::BomError> for Error {
     fn from(e: bom::BomError) -> Self {
         Self::Bom(e)
@@ -435,10 +429,10 @@ impl Plan {
     }
 }
 
-/// Decides which parts go to JLCPCB. Needs no KiCad.
-pub fn plan(board: &Board, entries: &[BomEntry], options: &Options) -> Result<Plan, Error> {
+/// Decides which of the board's `parts` ([`board_parts`]) go to JLCPCB. Needs no KiCad.
+pub fn plan(parts: &[BoardPart], entries: &[BomEntry], options: &Options) -> Result<Plan, Error> {
     let grouped = bom::group(entries)?;
-    let find = |d: &str| board.parts.iter().find(|p| p.designator == d);
+    let find = |d: &str| parts.iter().find(|p| p.designator == d);
     let fit_of = |p: &BoardPart| options.fit.get(&p.designator).copied().unwrap_or(p.fit);
 
     let unknown: Vec<String> = grouped
@@ -452,8 +446,7 @@ pub fn plan(board: &Board, entries: &[BomEntry], options: &Options) -> Result<Pl
     }
 
     let listed = |d: &str| grouped.iter().any(|e| e.designators.iter().any(|x| x == d));
-    let unlisted: Vec<String> = board
-        .parts
+    let unlisted: Vec<String> = parts
         .iter()
         .filter(|p| matches!(fit_of(p), Fit::Assembled | Fit::Consigned) && !listed(&p.designator))
         .map(|p| p.designator.clone())
@@ -522,8 +515,7 @@ pub fn plan(board: &Board, entries: &[BomEntry], options: &Options) -> Result<Pl
         return Err(Error::MissingLcsc(missing));
     }
 
-    let assembled = board
-        .parts
+    let assembled = parts
         .iter()
         .filter(|p| {
             bom.iter()
@@ -533,8 +525,7 @@ pub fn plan(board: &Board, entries: &[BomEntry], options: &Options) -> Result<Pl
         .cloned()
         .collect();
     let with_fit = |fit: Fit| {
-        let mut named: Vec<String> = board
-            .parts
+        let mut named: Vec<String> = parts
             .iter()
             .filter(|p| fit_of(p) == fit)
             .map(|p| p.designator.clone())
@@ -775,13 +766,31 @@ fn pair_skew_finding(art: &Artwork, pair: &PairRow, drc: &DrcExtras) -> DrcFindi
 }
 
 /// The design rules check of the board file `src` (the text of a `.kicad_pcb`, with the
-/// `.kicad_pro` text in `project`) as [`package`] runs it, and the design's requirements on
-/// positions (ADR 0045) measured on the same text. `netsmith board drc` calls it alone.
+/// `.kicad_pro` text in `project`): [`check_artwork`] of the board and the rules the text gives,
+/// read as [`netsmith_geom::drc_check`] reads them. `netsmith board drc` of a KiCad board calls it.
 pub fn check(src: &str, project: Option<&str>, options: &Options) -> Result<Checked, Error> {
-    let mut report = drc_check(src, project, &options.drc)?;
-    let art = Artwork::parse(src)?;
-    let routes = NetRoutes::of(&art);
-    let table = NetTable::of(&art, &options.pairs, &options.length_groups)
+    let read = drc_read(src, project, &options.drc)?;
+    Ok(check_artwork(
+        &read.art,
+        &read.rules,
+        read.bridges_in_footprints,
+        options,
+    ))
+}
+
+/// The design rules check of the board `art` to `rules` (the mask web among them; with
+/// `bridges_in_footprints`, the board lets the mask between pads of one footprint run together)
+/// as [`package`] runs it, and the design's requirements on positions (ADR 0045) measured on the
+/// same board. `netsmith board drc` calls it alone.
+pub fn check_artwork(
+    art: &Artwork,
+    rules: &DrcRules,
+    bridges_in_footprints: bool,
+    options: &Options,
+) -> Checked {
+    let mut report = drc_check_artwork(art, rules, &options.drc, bridges_in_footprints);
+    let routes = NetRoutes::of(art);
+    let table = NetTable::of(art, &options.pairs, &options.length_groups)
         .with_paths(&options.track_paths, &options.track_path_losses);
     let skewed: Vec<PairRow> = table.over().cloned().collect();
     // Foreign copper at a switch node (issue #1585): notes, which fail nothing.
@@ -789,13 +798,13 @@ pub fn check(src: &str, project: Option<&str>, options: &Options) -> Result<Chec
         let keepout = options
             .switch_node_keepout
             .unwrap_or(power_stage::DEFAULT_SWITCH_NODE_KEEPOUT);
-        let stages = power_stage::of(&art, &options.regulators, keepout);
+        let stages = power_stage::of(art, &options.regulators, keepout);
         report.findings.extend(power_stage::findings(&stages));
     }
     // A pour a zone of the routes file replaced (issue #1612): a note, and the cause of a via
     // that joins nothing on its layer.
     if !options.replaced_pours.is_empty() {
-        replaced_pour::name_in_dangling(&mut report.findings, &art, &options.replaced_pours);
+        replaced_pour::name_in_dangling(&mut report.findings, art, &options.replaced_pours);
         report
             .findings
             .extend(replaced_pour::findings(&options.replaced_pours));
@@ -804,7 +813,7 @@ pub fn check(src: &str, project: Option<&str>, options: &Options) -> Result<Chec
         report.findings.extend(
             skewed
                 .iter()
-                .map(|p| pair_skew_finding(&art, p, &options.drc)),
+                .map(|p| pair_skew_finding(art, p, &options.drc)),
         );
         report
             .findings
@@ -814,7 +823,7 @@ pub fn check(src: &str, project: Option<&str>, options: &Options) -> Result<Chec
     let long_paths = table.paths_over().cloned().collect();
     let outcomes = match &options.constraints {
         Some(c) => {
-            let outcomes = c.measure(&art);
+            let outcomes = c.measure(art);
             report
                 .findings
                 .extend(constraint_outcome_findings(&outcomes, c.severity));
@@ -825,32 +834,72 @@ pub fn check(src: &str, project: Option<&str>, options: &Options) -> Result<Chec
         }
         None => Vec::new(),
     };
-    Ok(Checked {
+    Checked {
         report,
         outcomes,
         routes,
         skewed,
         spread,
         long_paths,
-    })
+    }
 }
 
-/// Checks the board and builds the upload package for it.
-///
-/// Order: read the board and decide which parts are assembled (errors for part numbers
-/// and BOM mismatches come first), run netsmith's design rules check (with the project file
-/// beside the board), then write the Gerbers, the drill files and the placement file, all
-/// with netsmith's own writers. Errors of the check stop the package unless
-/// [`Options::allow_drc_violations`] says to go on. KiCad is not needed.
-pub fn package(pcb: &Path, entries: &[BomEntry], options: &Options) -> Result<Package, Error> {
+/// The board [`package`] packages: its artwork and the rules it is checked and plotted to, with
+/// no file in between.
+#[derive(Debug, Clone, Copy)]
+pub struct PackageInput<'a> {
+    /// The board's name, which the files of the package are named by (the board file's name
+    /// without `.kicad_pcb`).
+    pub name: &'a str,
+    pub artwork: &'a Artwork,
+    /// The rules of the design rules check, the mask web among them.
+    pub check_rules: &'a DrcRules,
+    /// The board lets the mask between pads of one footprint run together.
+    pub bridges_in_footprints: bool,
+    /// The rules of the plot: the zone fill's clearances.
+    pub plot_rules: &'a PlotRules,
+}
+
+/// [`package`] of the board file `pcb`, read from disk with the `.kicad_pro` beside it (KiCad's
+/// rules where there is none), as [`check`] reads a board's text: for a board netsmith did not
+/// make in this run (the `netsmith-fab` example, the tests).
+pub fn package_file(pcb: &Path, entries: &[BomEntry], options: &Options) -> Result<Package, Error> {
     let src = std::fs::read_to_string(pcb)
         .map_err(|e| Error::Io(format!("cannot read {}: {e}", pcb.display())))?;
-    let board = Board::parse(&src)?;
+    let DrcRead {
+        art,
+        rules,
+        bridges_in_footprints,
+    } = drc_read(&src, drc_project_of(pcb).as_deref(), &options.drc)?;
     let name = pcb
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let plan = plan(&board, entries, options)?;
+    let board = PackageInput {
+        name: &name,
+        artwork: &art,
+        check_rules: &rules,
+        bridges_in_footprints,
+        plot_rules: &plot_rules(pcb),
+    };
+    package(&board, entries, options)
+}
+
+/// Checks the board and builds the upload package for it.
+///
+/// Order: decide which of the board's parts are assembled (errors for part numbers and BOM
+/// mismatches come first), run netsmith's design rules check, then write the Gerbers, the drill
+/// files and the placement file, all with netsmith's own writers. Errors of the check stop the
+/// package unless [`Options::allow_drc_violations`] says to go on. KiCad is not needed, and no
+/// file is read.
+pub fn package(
+    board: &PackageInput,
+    entries: &[BomEntry],
+    options: &Options,
+) -> Result<Package, Error> {
+    let art = board.artwork;
+    let name = board.name.to_string();
+    let plan = plan(&parts::parts(art), entries, options)?;
 
     let Checked {
         report: drc_report,
@@ -859,11 +908,10 @@ pub fn package(pcb: &Path, entries: &[BomEntry], options: &Options) -> Result<Pa
         skewed: _,
         spread: _,
         long_paths: _,
-    } = check(&src, drc_project_of(pcb).as_deref(), options)?;
-    let art = Artwork::parse(&src)?;
+    } = check_artwork(art, board.check_rules, board.bridges_in_footprints, options);
     // What `fab` says of the check, in its messages and its notes, is in the outline's frame,
     // as the rest of what it writes (issue #1614); the report keeps the check's own.
-    let outline_at = outline_corner(&art);
+    let outline_at = outline_corner(art);
     let said = said_report(&drc_report, outline_at);
     // A requirement of the design is not a design rule: waiving the rules does not waive it.
     let unmet: Vec<String> = said
@@ -906,21 +954,21 @@ pub fn package(pcb: &Path, entries: &[BomEntry], options: &Options) -> Result<Pa
         });
     };
 
-    let plotted = plot_layer(&art, &name, &plot_rules(pcb))?;
+    let plotted = plot_layer(art, &name, board.plot_rules)?;
     let mut files = plotted.files;
-    files.extend(drill_files(&art, &name));
+    files.extend(drill_files(art, &name));
     files.sort_by(|a, b| a.name.cmp(&b.name));
     let gerber_zip = gerber::zip(&files)?;
 
     let refs: Vec<&BoardPart> = plan.assembled.iter().collect();
-    let placed = cpl::build(board.origin, &refs);
+    let placed = cpl::build(parts::origin(art), &refs);
 
     // What the board needs of the fabricator, then what the writers did or left out.
     let extras: Vec<String> = options
         .extras
         .iter()
         .cloned()
-        .chain(fill_notes(&art, &plotted.notes))
+        .chain(fill_notes(art, &plotted.notes))
         .chain(routes.lines())
         .collect();
     let mut unverified: Vec<String> = placed
@@ -936,7 +984,7 @@ pub fn package(pcb: &Path, entries: &[BomEntry], options: &Options) -> Result<Pa
 
     let notes = notes(
         &name,
-        &board,
+        art,
         &plan,
         &placed,
         (drc, &drc_report, outline_at),
@@ -1064,7 +1112,7 @@ fn fill_notes(art: &Artwork, plotted: &[String]) -> Vec<String> {
 #[allow(clippy::too_many_arguments)]
 fn notes(
     name: &str,
-    board: &Board,
+    art: &Artwork,
     plan: &Plan,
     placed: &cpl::Cpl,
     (drc, report, outline_at): (DrcOutcome, &DrcReport, Option<Pt>),
@@ -1090,11 +1138,11 @@ fn notes(
     }
     lines.extend(extras.iter().cloned());
     lines.extend(report.v_cut.as_ref().map(v_cut_note));
-    if board.copper_layers.len() > 2 {
+    if art.copper.len() > 2 {
         lines.push(format!(
             "copper layers: {} ({}): the zip holds one Gerber for each; check the layer count and order in JLCPCB's order preview",
-            board.copper_layers.len(),
-            board.copper_layers.join(", ")
+            art.copper.len(),
+            art.copper.join(", ")
         ));
     }
     if !plan.hand_solder.is_empty() {
@@ -1174,7 +1222,7 @@ fn notes(
             turns.join(", ")
         ));
     }
-    lines.push(match board.origin {
+    lines.push(match parts::origin(art) {
         Some((x, y)) => {
             let (dx, dy) = outline_at.map_or((0.0, 0.0), |at| (at.x, at.y));
             // To a micrometre, so that a place is said as a person would write it.

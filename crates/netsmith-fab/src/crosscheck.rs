@@ -289,8 +289,8 @@ pub fn check(pcb: &Path, kicad: &dyn KicadCli, limits: &Limits) -> Result<Report
     let io = |what: &str, e: &dyn std::fmt::Display| Error::Io(format!("{what}: {e}"));
     let src = std::fs::read_to_string(pcb)
         .map_err(|e| io(&format!("cannot read {}", pcb.display()), &e))?;
-    let board = crate::board::Board::parse(&src).map_err(|e| io("the board", &e))?;
     let mut art = netsmith_geom::Artwork::parse(&src).map_err(|e| io("the board", &e))?;
+    let board_parts = crate::parts::parts(&art);
     // A panel marks its V-cut lines with text on the outline layer, in the font of each
     // writer. The text is left out of the comparison on both sides, as the silkscreen's
     // font is not compared, so that the lines themselves are compared exactly.
@@ -335,10 +335,10 @@ pub fn check(pcb: &Path, kicad: &dyn KicadCli, limits: &Limits) -> Result<Report
                 pads.join(", ")
             ));
     }
-    let layers = netsmith_geom::gerber_plot_layers(&board.copper_layers)
-        .map_err(|e| io("the layers", &e))?;
-    let parts: Vec<&crate::board::BoardPart> = board.parts.iter().collect();
-    let rows = cpl::build(board.origin, &parts).rows;
+    let layers =
+        netsmith_geom::gerber_plot_layers(&art.copper).map_err(|e| io("the layers", &e))?;
+    let parts: Vec<&crate::parts::BoardPart> = board_parts.iter().collect();
+    let rows = cpl::build(crate::parts::origin(&art), &parts).rows;
     let pours: Vec<String> = art
         .zones
         .iter()
@@ -479,7 +479,7 @@ fn compare(
     layers: &[String],
     ours: &[Output],
     ours_cpl: &[cpl::Placement],
-    parts: &[&crate::board::BoardPart],
+    parts: &[&crate::parts::BoardPart],
     pours: &[String],
     kicad: &dyn KicadCli,
     limits: &Limits,
@@ -674,7 +674,7 @@ fn drill(
 fn placement(
     report: &mut Report,
     ours: &[cpl::Placement],
-    parts: &[&crate::board::BoardPart],
+    parts: &[&crate::parts::BoardPart],
     pos: &str,
     limits: &Limits,
 ) -> Result<(), cpl::CplError> {
@@ -713,7 +713,7 @@ fn placement(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::Side;
+    use crate::parts::Side;
 
     fn gerber(x: f64) -> String {
         format!(
@@ -830,9 +830,8 @@ mod tests {
 
     #[test]
     fn a_part_in_another_place_or_on_the_other_side_is_named() {
-        let board = crate::board::Board::parse(crate::board::tests::SAMPLE).unwrap();
-        let parts: Vec<&crate::board::BoardPart> = board
-            .parts
+        let board_parts = crate::parts::tests::sample_parts();
+        let parts: Vec<&crate::parts::BoardPart> = board_parts
             .iter()
             .filter(|p| p.designator == "R1")
             .collect();
@@ -1011,7 +1010,7 @@ mod tests {
 
     #[test]
     fn a_board_whose_pads_state_no_margin_of_their_own_needs_no_allowance() {
-        let art = netsmith_geom::Artwork::parse(crate::board::tests::SAMPLE).unwrap();
+        let art = crate::parts::tests::sample();
         assert!(
             back_mask_as_kicad_9_0_0(&art, "b", &netsmith_geom::PlotRules::default())
                 .unwrap()

@@ -1304,8 +1304,9 @@ pub fn check(pcb: &str, project: Option<&str>, extras: &Extras) -> Result<Report
     ))
 }
 
-/// What the check reads its numbers from, the one place [`check`] and [`rules_of`] read them.
-pub(crate) struct Read {
+/// What the check reads its numbers from, the one place [`check`] and [`rules_of`] read them
+/// (and `netsmith_fab::check`, which checks the board it reads to the rules it reads).
+pub struct Read {
     pub art: Artwork,
     pub rules: Rules,
     /// The board's setup lets the mask between pads of one footprint run together.
@@ -1314,7 +1315,7 @@ pub(crate) struct Read {
 
 /// The board in `pcb` and the rules it is checked to: the project's, the mask web of the
 /// board's setup (or the caller's), and whether the setup allows mask bridges in footprints.
-pub(crate) fn read(pcb: &str, project: Option<&str>, extras: &Extras) -> Result<Read, Error> {
+pub fn read(pcb: &str, project: Option<&str>, extras: &Extras) -> Result<Read, Error> {
     let art = Artwork::parse(pcb)?;
     let mut rules = match project {
         Some(p) => Rules::from_project(p).map_err(Error::Project)?,

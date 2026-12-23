@@ -368,10 +368,12 @@ pub struct Text {
     pub owner: String,
 }
 
-/// Where a footprint sits.
+/// Where a footprint sits, and what the bill of materials and the placement file read of it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Footprint {
     pub part: String,
+    /// `Library:Name`, as the file writes the footprint.
+    pub footprint: String,
     pub at: Pt,
     /// The orientation as the file writes it, which turns the footprint's frame.
     pub angle: f64,
@@ -380,6 +382,17 @@ pub struct Footprint {
     /// Not fitted: the footprint's `attr` says `dnp` (what a part that is not fitted is
     /// written as, issue #1273), so its pads are not soldered.
     pub not_fitted: bool,
+    /// Each property the file gives a text, by name (`Reference`, `Value`, `LCSC Part #`...),
+    /// the last of a name that is given twice.
+    pub properties: std::collections::BTreeMap<String, String>,
+    /// The footprint's `attr` says `exclude_from_bom`.
+    pub exclude_from_bom: bool,
+    /// The footprint's `attr` says `board_only`.
+    pub board_only: bool,
+    /// The footprint's `attr` says `smd`.
+    pub smd: bool,
+    /// The footprint's `attr` says `through_hole`.
+    pub through_hole: bool,
 }
 
 impl Footprint {
@@ -399,6 +412,8 @@ pub struct Artwork {
     pub copper: Vec<String>,
     /// The drill/place origin if the board sets one, else (0, 0).
     pub origin: Pt,
+    /// Whether the board sets the drill/place origin (`aux_axis_origin`).
+    pub origin_set: bool,
     pub mask_margin: f64,
     pub paste_margin: f64,
     pub paste_ratio: f64,
@@ -762,8 +777,8 @@ impl<'a> Reader<'a> {
             }
         }
         let setup = root.find("setup");
-        let origin = setup
-            .and_then(|s| s.find("aux_axis_origin"))
+        let origin_node = setup.and_then(|s| s.find("aux_axis_origin"));
+        let origin = origin_node
             .map(|o| point(o, "aux_axis_origin"))
             .transpose()?
             .unwrap_or_default();
@@ -774,6 +789,7 @@ impl<'a> Reader<'a> {
         let out = Artwork {
             copper: copper.clone(),
             origin,
+            origin_set: origin_node.is_some(),
             mask_margin: setup
                 .and_then(|s| child_num(s, "pad_to_mask_clearance"))
                 .unwrap_or(0.0),
@@ -1332,14 +1348,30 @@ impl<'a> Reader<'a> {
             clearance: child_num(fp, "clearance"),
             zone_connect: zone_connect_of(fp),
         };
+        let attr: Vec<&str> = fp
+            .find("attr")
+            .map(|a| a.items().iter().skip(1).filter_map(Sexp::text).collect())
+            .unwrap_or_default();
+        let has = |name: &str| attr.contains(&name);
         self.out.footprints.push(Footprint {
             part: frame.part.clone(),
+            footprint: frame.footprint.clone(),
             at,
             angle,
             back: fp.find("layer").and_then(|l| l.items().get(1)?.text()) == Some("B.Cu"),
-            not_fitted: fp
-                .find("attr")
-                .is_some_and(|a| a.items().iter().any(|i| i.text() == Some("dnp"))),
+            not_fitted: has("dnp"),
+            properties: fp
+                .find_all("property")
+                .filter_map(|p| {
+                    let name = p.items().get(1)?.text()?;
+                    let text = p.items().get(2)?.text()?;
+                    Some((name.to_string(), text.to_string()))
+                })
+                .collect(),
+            exclude_from_bom: has("exclude_from_bom"),
+            board_only: has("board_only"),
+            smd: has("smd"),
+            through_hole: has("through_hole"),
         });
         for item in fp.items().iter().skip(2) {
             match item.head() {

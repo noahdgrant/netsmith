@@ -1,5 +1,5 @@
 //! `netsmith board drc` (issue #1095): netsmith's own design rules check, alone. The check is
-//! `netsmith_fabricate::drc`, which is the one `fab` runs (`netsmith_fab::check`).
+//! `netsmith_fabricate::drc`, which is the one `fab` runs (`netsmith_fab::check_artwork`).
 
 use std::path::PathBuf;
 use std::process::ExitCode;

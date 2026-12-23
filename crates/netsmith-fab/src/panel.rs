@@ -106,8 +106,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::board::{Board, BoardPart, Fit};
 use crate::bom::{self, BomEntry};
+use crate::parts::{BoardPart, Fit};
 use crate::{DrcOutcome, Error, Options, Plan, cpl, gerber};
 use netsmith_geom::{
     Artwork, DrcExtras, DrcReport, drc_check, drill_files, edge_outline, plot_layer,
@@ -1225,7 +1225,7 @@ pub fn build(spec: &Spec, cell: &CellInput, options: &Options) -> Result<PanelPa
     let gerber_zip = gerber::zip(&files)?;
 
     // The parts of every cell, a designator each.
-    let board = Board::parse(&pcb)?;
+    let parts = crate::parts::parts(&art);
     let cells = spec.cells();
     let entries: Vec<BomEntry> = cell
         .entries
@@ -1258,9 +1258,9 @@ pub fn build(spec: &Spec, cell: &CellInput, options: &Options) -> Result<PanelPa
         alternates: alternates.clone(),
         ..options.clone()
     };
-    let plan = crate::plan(&board, &entries, &panel_options)?;
+    let plan = crate::plan(&parts, &entries, &panel_options)?;
     let refs: Vec<&BoardPart> = plan.assembled.iter().collect();
-    let placed = cpl::build(board.origin, &refs);
+    let placed = cpl::build(crate::parts::origin(&art), &refs);
 
     let mut unverified: Vec<String> = placed
         .unverified
@@ -1292,7 +1292,7 @@ pub fn build(spec: &Spec, cell: &CellInput, options: &Options) -> Result<PanelPa
     extras.extend(crate::fill_notes(&art, &plotted.notes));
     let notes = crate::notes(
         &name,
-        &board,
+        &art,
         &plan,
         &placed,
         (drc, &drc_report, outline_at),

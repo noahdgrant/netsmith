@@ -1,13 +1,14 @@
 //! `netsmith board drc` (issue #1095): netsmith's own design rules check (ADR 0037) of a board
 //! as it stands, with nothing routed and no package written.
 //!
-//! It is the check `fab` runs after routing, on the files `fab` writes, called alone: the same
-//! `.kicad_pcb` and `.kicad_pro` text of the board ([`netsmith_pcb::kicad_pcb`]), the same extras
-//! ([`crate::fab::drc_extras`]) and the same requirements of the design on where parts go
-//! ([`netsmith_pipeline::constraints::of_design`]), through [`netsmith_fab::check`], which
-//! `netsmith_fab::package` calls too. The board is the placed one with the routes file's copper
-//! on it ([`crate::routes::apply_beside`]), as `fab` has it before the router: a connection the
-//! file does not make is a finding, as it is for `fab` when the router leaves it.
+//! It is the check `fab` runs after routing, called alone: the same artwork and rules of the
+//! board (`Routed::artwork`, `Designed::check_rules`, what the `.kicad_pcb` and `.kicad_pro`
+//! that `fab` writes hold), the same extras ([`crate::fab::drc_extras`]) and the same
+//! requirements of the design on where parts go ([`netsmith_pipeline::constraints::of_design`]),
+//! through [`netsmith_fab::check_artwork`], which `netsmith_fab::package` calls too. The board
+//! is the placed one with the routes file's copper on it ([`crate::routes::apply_beside`]), as
+//! `fab` has it before the router: a connection the file does not make is a finding, as it is
+//! for `fab` when the router leaves it.
 
 use std::path::Path;
 
@@ -29,12 +30,9 @@ pub fn of_board(
     let board: &Routed = &board;
     let mut options = options_of(board, constraints);
     options.drc.strict_guidelines = strict_guidelines;
-    netsmith_fab::check(
-        &board.kicad_pcb(),
-        Some(&board.designed().kicad_pro()),
-        &options,
-    )
-    .map_err(|e| e.to_string())
+    let art = board.artwork().map_err(|e| e.to_string())?;
+    let rules = board.drc_rules(&board.designed().check_rules());
+    Ok(netsmith_fab::check_artwork(&art, &rules, false, &options))
 }
 
 /// The options [`of_board`] checks `board` with.
@@ -115,19 +113,16 @@ pub fn replaced_pours(board: &Routed) -> Vec<netsmith_fab::replaced_pour::Replac
         .collect()
 }
 
-/// The rules [`of_board`] holds `board` to, as data (`netsmith board rules`, issue #1513): read
-/// from the same board file, project file and extras, by the function the check reads them with
-/// ([`netsmith_geom::drc_rules_of`]).
+/// The rules [`of_board`] holds `board` to, as data (`netsmith board rules`, issue #1513): of the
+/// same artwork, rules and extras, by the function the check reads them with
+/// ([`DrcBoardRules::of`]).
 pub fn rules_of_board(board: &dyn AsStage<Routed>) -> Result<DrcBoardRules, String> {
     let board = board.as_stage();
     let board: &Routed = &board;
     let options = options_of(board, None);
-    netsmith_geom::drc_rules_of(
-        &board.kicad_pcb(),
-        Some(&board.designed().kicad_pro()),
-        &options.drc,
-    )
-    .map_err(|e| e.to_string())
+    let art = board.artwork().map_err(|e| e.to_string())?;
+    let rules = board.drc_rules(&board.designed().check_rules());
+    Ok(DrcBoardRules::of(&art, &rules, &options.drc, false))
 }
 
 /// The rule areas of `board` that a picture of it draws (issue #1543, `netsmith view pcb` and

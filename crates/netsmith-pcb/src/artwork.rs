@@ -61,14 +61,62 @@ impl crate::stage::Routed {
         extras: &netsmith_geom::DrcExtras,
     ) -> Result<netsmith_geom::DrcReport, CopperError> {
         let art = self.artwork()?;
-        let rules = netsmith_geom::DrcRules {
-            mask_web: r(self.rules.mask_bridge),
-            ..rules.clone()
-        };
         Ok(netsmith_geom::drc_check_artwork(
-            &art, &rules, extras, false,
+            &art,
+            &self.drc_rules(rules),
+            extras,
+            false,
         ))
     }
+
+    /// `rules` with the mask web the board file's setup states (`solder_mask_min_width`, the
+    /// process's least mask bridge, rounded as the file writes it): what the design rules check
+    /// of [`kicad_pcb`](Self::kicad_pcb) holds the board to, with the `.kicad_pro` of `rules`.
+    /// The setup lets no mask bridge run inside a footprint.
+    pub fn drc_rules(&self, rules: &netsmith_geom::DrcRules) -> netsmith_geom::DrcRules {
+        netsmith_geom::DrcRules {
+            mask_web: r(self.rules.mask_bridge),
+            ..rules.clone()
+        }
+    }
+}
+
+/// The properties of `part`'s footprint that the board file gives a text, by name, as the
+/// exporter writes them: a `Reference` and a `Value` its library lacks first, then the library's
+/// own (the designator and the value the part's), then the member path. The last of a name
+/// stands, as the board file's reader keeps it.
+fn properties(source: &Sexp, part: &Placed) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let own: Vec<&Sexp> = source
+        .args()
+        .iter()
+        .skip(1)
+        .filter(|c| c.head() == Some("property"))
+        .collect();
+    let named = |name: &str| {
+        own.iter()
+            .any(|c| c.args().first().and_then(Sexp::text) == Some(name))
+    };
+    for (name, text) in [("Reference", &part.refdes), ("Value", &part.value)] {
+        if !named(name) {
+            out.insert(name.to_string(), text.clone());
+        }
+    }
+    for p in own {
+        let Some(name) = p.args().first().and_then(Sexp::text) else {
+            continue;
+        };
+        let text = match name {
+            "Reference" => Some(part.refdes.as_str()),
+            "Value" => Some(part.value.as_str()),
+            _ => p.args().get(1).and_then(Sexp::text),
+        };
+        if let Some(text) = text {
+            out.insert(name.to_string(), text.to_string());
+        }
+    }
+    out.insert(crate::export::PATH_PROPERTY.to_string(), part.path.clone());
+    out
 }
 
 /// A number as the board file writes it and its reader reads it back: to 0.1 µm.
@@ -122,6 +170,7 @@ impl<'a> Builder<'a> {
             // The board file sets no drill origin and no paste margins, a mask margin of 0 and
             // tents every via on both faces.
             origin: Pt::default(),
+            origin_set: false,
             mask_margin: 0.0,
             paste_margin: 0.0,
             paste_ratio: 0.0,
@@ -366,15 +415,20 @@ impl<'a> Builder<'a> {
         // Only a `dnp` the library's own `attr` says, or one the model adds to that `attr`: a
         // footprint with no `attr` is written with none.
         let attr = source.find("attr");
+        let has =
+            |name: &str| attr.is_some_and(|a| a.args().iter().any(|i| i.text() == Some(name)));
         self.out.footprints.push(ArtworkFootprint {
             part: frame.part.clone(),
+            footprint: frame.footprint.clone(),
             at: frame.at,
             angle: frame.angle,
             back: part.side.copper() == LayerId::Bottom,
-            not_fitted: attr.is_some_and(|a| {
-                a.items().iter().any(|i| i.text() == Some("dnp"))
-                    || designed.not_fitted(&part.refdes)
-            }),
+            not_fitted: attr.is_some() && (has("dnp") || designed.not_fitted(&part.refdes)),
+            properties: properties(source, part),
+            exclude_from_bom: has("exclude_from_bom"),
+            board_only: has("board_only"),
+            smd: has("smd"),
+            through_hole: has("through_hole"),
         });
         // What the footprint's source holds, as KiCad's flip leaves it for a part on the back.
         let face = |node: &'a Sexp| -> Cow<'a, Sexp> {
