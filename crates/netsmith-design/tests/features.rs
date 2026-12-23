@@ -726,7 +726,7 @@ fn a_mounting_hole_with_a_head_carries_a_keepout_round_its_centre_on_every_layer
     let d = designed(&hole_board("        .head_diameter &= 6mm\n")).unwrap();
     let k = &d.features.keepouts;
     assert_eq!(k.len(), 1, "{k:?}");
-    assert_eq!(k[0].name, "screw head of hole");
+    assert_eq!(k[0].name, "hole.head_diameter");
     assert_eq!(k[0].part.as_deref(), Some("hole"));
     assert_eq!(k[0].at, Some((-3.0, -3.0)));
     assert_eq!(k[0].size, (6.0, 6.0));

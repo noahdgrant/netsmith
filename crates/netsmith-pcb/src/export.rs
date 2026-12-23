@@ -401,6 +401,24 @@ fn footprint(board: &Board, part: &Placed, nets: &NetNumbers) -> Sexp {
             path
         },
     );
+    // The keepouts the part carries (a mounting hole's screw head, a module's antenna area,
+    // issue #1745) are rule areas of its footprint, so that KiCad's check and the design rules
+    // check both know their owner and excuse it: a footprint's rule area never flags the
+    // footprint itself. They go after its pads and zones, before its 3D models, where KiCad
+    // writes a footprint's zones.
+    let carried: Vec<Sexp> = board
+        .keepout_areas()
+        .iter()
+        .filter(|a| a.carrier.as_deref() == Some(part.path.as_str()) && a.forbids_anything())
+        .map(|a| rule_area(board, a))
+        .collect();
+    if !carried.is_empty() {
+        let at = items
+            .iter()
+            .position(|i| i.head() == Some("model"))
+            .unwrap_or(items.len());
+        items.splice(at..at, carried);
+    }
     // Where its symbol is in the schematic (KiCad's link from a footprint to its symbol), after
     // the properties as KiCad writes it.
     if let Some(link) = &part.symbol {
@@ -1140,8 +1158,12 @@ fn copper_name(layer: &str) -> String {
     }
 }
 
-/// A keepout as a KiCad rule area: a zone with no net that says what it does not allow.
-/// A keepout that forbids parts forbids their pads as well.
+/// A keepout as a KiCad rule area: a zone with no net that says what it does not allow, in board
+/// coordinates (also inside a footprint, as KiCad's board file has a footprint's zones). A
+/// keepout of the board that forbids parts forbids their pads as well. One a part carries is
+/// written in that part's footprint and allows pads: KiCad flags a footprint's own pads in its
+/// own rule area (measured with KiCad 9.0.0, issue #1745: a mounting hole's pad in its screw
+/// head), and `footprints` already keeps every other part, pads and all, out.
 fn rule_area(board: &Board, k: &KeepoutArea) -> Sexp {
     let layers: Vec<String> = k.layers.iter().map(|l| copper_name(l)).collect();
     let corners = k.rect.corners().to_vec();
@@ -1152,7 +1174,7 @@ fn rule_area(board: &Board, k: &KeepoutArea) -> Sexp {
         Forbids {
             tracks: k.tracks,
             vias: k.vias,
-            pads: k.parts,
+            pads: k.parts && k.carrier.is_none(),
             copperpour: k.copper,
             footprints: k.parts,
         },
@@ -1594,10 +1616,11 @@ pub(crate) fn board_tree(board: &Board) -> Sexp {
         items.push(fixed_zone(board, i, z, net_number(&z.net)));
     }
     // A keepout that only limits height is no rule area: KiCad has nothing to say about it.
+    // One a part carries is in the part's footprint ([`footprint`]).
     for area in board
         .keepout_areas()
         .iter()
-        .filter(|a| a.forbids_anything())
+        .filter(|a| a.carrier.is_none() && a.forbids_anything())
     {
         items.push(rule_area(board, area));
     }

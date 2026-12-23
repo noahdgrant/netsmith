@@ -113,7 +113,7 @@ fn the_head_is_a_keepout_the_hole_carries_round_its_centre() {
     let areas = board.keepout_areas();
     assert_eq!(areas.len(), 1, "{areas:?}");
     let head = &areas[0];
-    assert_eq!(head.name, "screw head of hole");
+    assert_eq!(head.name, "hole.head_diameter");
     assert_eq!(head.carrier.as_deref(), Some("hole"));
     assert!(head.tracks && head.vias && head.copper && head.parts);
     let c = hole.at;
@@ -163,7 +163,7 @@ fn a_part_pinned_in_the_head_is_named_with_the_screw_head() {
         problems.iter().any(|p| matches!(
             p,
             PlacementProblem::InKeepout { refdes, keepout, .. }
-                if refdes == "R1" && keepout == "screw head of hole"
+                if refdes == "R1" && keepout == "hole.head_diameter"
         )),
         "{text:?}"
     );
@@ -173,12 +173,115 @@ fn a_part_pinned_in_the_head_is_named_with_the_screw_head() {
     );
 }
 
+/// The first word of the `field` node of `item`: a zone's `name`, a keepout's `pads`.
+fn word<'a>(item: &'a netsmith_kicad::Sexp, field: &str) -> Option<&'a str> {
+    item.find(field)?.args().first()?.text()
+}
+
+/// Whether `item` is a rule area named `hole.head_diameter`.
+fn is_head(item: &netsmith_kicad::Sexp) -> bool {
+    item.head() == Some("zone") && word(item, "name") == Some("hole.head_diameter")
+}
+
 #[test]
-fn the_board_file_has_the_head_as_a_rule_area() {
+fn the_board_file_has_the_head_as_a_rule_area_of_the_holes_footprint() {
     let text = kicad_pcb(&place(1, HEAD, ""));
-    assert!(text.contains("(name \"screw head of hole\")"), "{text}");
-    assert!(text.contains("(tracks not_allowed)"), "{text}");
-    assert!(text.contains("(copperpour not_allowed)"), "{text}");
+    let tree = netsmith_kicad::Sexp::parse(&text).unwrap();
+    let hole = tree
+        .find_all("footprint")
+        .find(|f| {
+            f.find_all("property")
+                .any(|p| p.args().iter().filter_map(netsmith_kicad::Sexp::text).eq(["Reference", "H1"]))
+        })
+        .expect("H1's footprint");
+    let head = hole
+        .args()
+        .iter()
+        .find(|z| is_head(z))
+        .unwrap_or_else(|| panic!("no head in H1's footprint:\n{text}"));
+    let keepout = head.find("keepout").expect("a rule area");
+    for (flag, said) in [
+        ("tracks", "not_allowed"),
+        ("vias", "not_allowed"),
+        ("copperpour", "not_allowed"),
+        ("footprints", "not_allowed"),
+        // KiCad flags a footprint's own pads in its own rule area: the hole's pad is allowed,
+        // and `footprints` keeps every other part out.
+        ("pads", "allowed"),
+    ] {
+        assert_eq!(word(keepout, flag), Some(said), "{flag}");
+    }
+    // It is not also a rule area of the board.
+    assert!(!tree.args().iter().any(is_head), "{text}");
+}
+
+#[test]
+fn a_picture_draws_the_head_as_a_keepout_and_not_again_as_a_rule_area() {
+    let board = place(1, HEAD, "");
+    let drawn = netsmith_fabricate::drc::rule_areas_to_draw(&board).unwrap();
+    assert!(
+        !drawn.iter().any(|a| a.name == "hole.head_diameter"),
+        "{drawn:?}"
+    );
+}
+
+/// The `items_not_allowed` findings of netsmith's design rules check on the board file.
+fn not_allowed(board: &Board) -> Vec<String> {
+    let report = netsmith_geom::drc_check(
+        &kicad_pcb(board),
+        Some(&netsmith_pcb::kicad_pro(board)),
+        &netsmith_geom::DrcExtras::default().with_rules_file(&netsmith_pcb::kicad_dru(board)),
+    )
+    .unwrap();
+    report
+        .findings
+        .iter()
+        .filter(|f| f.rule == netsmith_geom::DrcRule::ItemsNotAllowed)
+        .map(|f| f.message.clone())
+        .collect()
+}
+
+#[test]
+fn the_design_rules_check_does_not_flag_the_hole_in_its_own_head() {
+    // Issue #1745: the head was a rule area of the board, so the check flagged H1 in it.
+    let board = place(1, HEAD, "");
+    assert_eq!(not_allowed(&board), Vec::<String>::new());
+}
+
+#[test]
+fn the_design_rules_check_flags_another_part_in_the_head() {
+    let mut board = place(1, HEAD, "");
+    let hole = board.part("H1").expect("H1").at;
+    let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    r1.at = netsmith_pcb::Pt::new(hole.x + 2.0, hole.y);
+    let found = not_allowed(&board);
+    assert!(
+        found
+            .iter()
+            .any(|f| f.starts_with("R1 is inside the rule area") && f.contains("hole.head_diameter")),
+        "{found:?}"
+    );
+    assert!(!found.iter().any(|f| f.starts_with("H1 ")), "{found:?}");
+}
+
+#[test]
+fn fab_packages_a_board_with_a_screw_head() {
+    // Issue #1745: the design rules check flagged the hole in its own head, and fab wrote no
+    // package.
+    let dir = TempDir::unused("screw-head-fab-ok");
+    let made = fab_with_options(
+        "widget.nsm",
+        &source(1),
+        &loader(HEAD, ""),
+        &dir.join("fab"),
+        &Catalogs::jlcpcb(),
+        &libraries(),
+        None,
+        &FabOptions::default(),
+    );
+    if let Err(error) = made {
+        panic!("{error}");
+    }
 }
 
 #[test]

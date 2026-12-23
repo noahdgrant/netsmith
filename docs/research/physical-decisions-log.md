@@ -98,6 +98,16 @@ Written with the draft in `docs/spec/physical/` (2026-12-22). Each paragraph is 
 
 **The solver's searches spend a unit for each trial**, where they counted a try: `job::spend_try` is gone. No caller limits the solver, so nothing changes there.
 
+## Keepout owner (#1745)
+
+**A part's keepout is a rule area of its footprint.** The export writes every keepout a part carries (`BoardKeepout.part`) inside that part's footprint in the `.kicad_pcb`, not as a board-level rule area; the board's own keepouts stay at board level. The owner is then data in the one file both checks read: netsmith's DRC already excuses a zone's owner footprint, and KiCad 9's check does the same (measured with kicad-cli 9 on the issue's board: board-level, KiCad flags `Footprint H1` and `NPTH pad of H1`; in the footprint with pads allowed, nothing). It survives KiCad's own load and save (checked with `pcbnew.LoadBoard`/`SaveBoard`), and `routes import` reads only board-level zones, so the head no longer shows up there as "a rule area left out". Carrying the owner in the artwork model alone was the other option; it would leave KiCad's check flagging the hole, so the two checks would disagree.
+
+**An owned rule area allows pads.** KiCad flags a footprint's own pads inside its own rule area (the hole's NPTH pad, measured), so `pads` is `allowed` for a keepout a part carries; `footprints` still keeps every other part, pads and all, out. A board keepout still forbids pads when it forbids parts. Cost: KiCad reports `lib_footprint_mismatch` on the hole, since its footprint now differs from the library's; netsmith already ignores that rule (`netsmith-fab/src/kicad_drc.rs`), as every footprint it writes differs from KiCad's stock library.
+
+**The head is named by its member, not a prefix.** `HEAD_ZONE = "screw head of "` is gone; the keepout is `hole.head_diameter`, the same `<part>.<member>` path every keepout a part carries has. The finding still says "the screw head of `hole`": `netsmith_core::head_of` reads the member, as `underside_of` reads `.underside_keepout`. Ownership never depends on the name. Adding a kind field to `Keepout` was the alternative, but it touches more than 100 constructors to change one message's wording.
+
+**Pictures match a keepout by name and owner.** `rule_areas_to_draw` used to draw every footprint rule area. Now it leaves out one whose name and owner footprint match a part's keepout, so the head is drawn once, as a keepout, and not again as a footprint's rule area.
+
 ## Router start on the shared model (#1770)
 
 **Pours join by their fill from the start, on the ratsnest and on the router's start alike.** `Ratsnest::of` (`routes show`, fab's list of unrouted connections, the editor) now joins an outer pour of a net that no routes file locks and that has no plane by the pour's fill, computed as the Gerbers fill it round the copper the board has, joined by `netsmith_geom::Connectivity`. The router starts from `Ratsnest::router_start`, which is the same list. On a board with no plane the two are equal, so `routes show` and the router agree. This is the owner's rule (audit questions 10 and 11) and the audit's question 3 recommendation for a two-layer board with full pours ("fill first"). The router's start also joins its kept copper by the model now, not by boxes and centre lines.
@@ -129,3 +139,25 @@ Written with the draft in `docs/spec/physical/` (2026-12-22). Each paragraph is 
 ## Fab witness
 
 **`scripts/fab-witness` runs both binaries in the same folders and normalises only two things.** It fabs the examples `check-no-kicad.sh` fabs (it reads that script's `skipped` and `no_fab` lists, so there is one list) with KiCad hidden the same way, each as `board fab --save-placed` and `board drc --format json` (once for each board of a source of several, which `drc` refuses without `--board`), and compares every file, the files written beside the sources included. Each binary runs in one copy of the examples at one path and writes to one output path, and the result is moved aside after, so no path needs normalising. Two things are: the `key` of `.fab-record.json`, which hashes the executable on purpose (an order never reuses an older build's package), and the version string, only when the two binaries print different ones. The text `fab` and `drc` print is kept but not compared, since it holds stage times; their exit codes are compared. A run of one binary twice is `same` for all 14 examples, so nothing else in the package depends on the clock or the machine. Its self-test (`scripts/fab-witness-test`) uses stub binaries and runs in seconds; it is not in CI, and neither is the witness (the design's question 6.3).
+
+## Staged board design
+
+Taken while writing `docs/research/staged-board-design.md` (2026-12-23), the plan for step 3 of the owner's order of work. Its open questions (section 6) are not here.
+
+**A stage contains the one before, reached by accessors, not `Deref`.** `Routed` holds a `Placed`, which holds a `Designed`, and code reaches them with `routed.placed()` and `placed.designed()`. A signature then states the least stage it reads, which is the point of the types. `Deref` would let a `&Routed` pass silently where a `&Placed` is asked for, and a reader would not see which stage a function needs.
+
+**A `Routed` may hold no copper.** The router starts from `Routed::seed`, which holds the routes file's copper only, as `FixedCopper` works today. The DRC of a placed board, in the editor and in `board drc`, takes `Routed::unrouted`. P7 2 calls a `Routed` valid when it lists the connections it leaves, so an empty one is valid.
+
+**The design is shared, not copied.** `Designed` holds an `Arc<Design>` and reads net intent through it, which removes the 13 clones of `Features` (`unplaced.rs:111-124`) and keeps a board's clone for a trial cheap. `Rules` are derived from the process and cached, never stored or serialized. The two things that changed a board's rules or intent for one run, fab's trial track width (`fab.rs:4075`) and `routes route --corner`, become `RouteOptions` fields.
+
+**`LayerId` is today's `CopperLayer`, renamed and moved to `netsmith-geom`.** The variants are `Top`, `Inner(u8)` and `Bottom`, with no layer count in the id, so `Bottom` is still `Bottom` after a stackup change and a routes file stays valid. It lives in geom because geom depends on no netsmith crate and both the board model and `Artwork` need it. KiCad names and the words of the files are made only at the edges.
+
+**Poses are `i64` nanometres and `i64` millionths of a degree. Copper stays `f64` mm in this rework.** `i32` would also fit (±2.1 m, as KiCad), but `i64` needs no overflow care in sums. Only the placer makes places off a whole nanometre, so this is the one step that may move output, by at most 0.5 nm, and it is planned as its own reviewed step (g). Copper is left for P5's routes file version 2 (open question 1).
+
+**`Artwork` from the model keeps KiCad's 0.1 µm for now.** The builder rounds what it emits as `fmt_num` does, so it equals the tree's `Artwork` field for field. The switch then moves no DRC join and no Gerber byte. A footprint's land pattern is still read from its KiCad source (`Footprint::source`), parsed once in its own frame, since a stated footprint is KiCad format by decision.
+
+**`netsmith_fab::package` takes an `Artwork`, not a path.** fab then still depends on no board crate, stops reading its own output back from disk, and loses its second `.kicad_pcb` reader (`fab/src/board.rs`). The BOM and placement rows come from `Artwork::footprints`.
+
+**One self-contained `Placed` JSON, versioned, for `dev route` and the test fixtures.** `<board>.placed.json` goes to format 2, and the four `*.board.json` fixtures become files of the same format, written by the same `pcb_fixtures` test. The placed-board cache holds poses only, because the build gives the design.
+
+**The migration's witness is a script that compares two binaries.** No committed file holds a placed or routed output, so `scripts/fab-witness OLD NEW` fabs every example that `check-no-kicad.sh` fabs and compares every file byte for byte. It is not a committed check yet (open question 3).

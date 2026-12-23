@@ -269,7 +269,7 @@ pub(super) fn limit_word(name: &str) -> String {
 /// What a message calls the keepout a part is in: by its name, or, for the room a mounting
 /// hole keeps for its screw head (`.head_diameter`), the head of that hole.
 fn keepout_word(name: &str) -> String {
-    match name.strip_prefix(netsmith_core::HEAD_ZONE) {
+    match netsmith_core::head_of(name) {
         Some(hole) => format!("the screw head of `{hole}`"),
         None => format!("the keepout `{name}`"),
     }

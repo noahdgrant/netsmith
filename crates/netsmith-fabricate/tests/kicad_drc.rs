@@ -776,6 +776,69 @@ fn a_keepout_a_part_carries_moves_with_it() {
     assert!((first.width() - second.width()).abs() < 1e-9);
 }
 
+/// The `items_not_allowed` findings of netsmith's design rules check on the board file of `b`.
+fn ours_not_allowed(b: &Board) -> Vec<String> {
+    let report = netsmith_geom::drc_check(
+        &kicad_pcb(b),
+        Some(&kicad_pro(b)),
+        &netsmith_geom::DrcExtras::default().with_rules_file(&netsmith_pcb::kicad_dru(b)),
+    )
+    .unwrap();
+    report
+        .findings
+        .iter()
+        .filter(|f| f.rule == netsmith_geom::DrcRule::ItemsNotAllowed)
+        .map(|f| f.message.clone())
+        .collect()
+}
+
+#[test]
+fn both_checks_excuse_a_mounting_hole_in_its_own_screw_head_and_flag_another_part() {
+    // Issue #1745: the head is a rule area of the hole's footprint, which KiCad's check and
+    // netsmith's both excuse the footprint from, and which still keeps every other part out.
+    // The hole's footprint is KiCad's own: with no stock libraries (the `test` job) this skips,
+    // and `screw_head` checks netsmith's half with a generated footprint.
+    if !netsmith_pipeline::Libraries::standard()
+        .footprints
+        .root()
+        .is_dir()
+    {
+        return;
+    }
+    let mut b = regulator_with(
+        "    .outline: Outline {\n        .width &= 60mm\n        .height &= 40mm\n    }\n    .h1: MountingHole { .package &= \"M3\"; .head_diameter &= 8mm }\n",
+    );
+    assert_eq!(ours_not_allowed(&b), Vec::<String>::new());
+    if let Some(report) = check("screw_head", &b) {
+        assert_eq!(count(&report, "items_not_allowed"), 0, "{:?}", report.violations);
+    }
+    let hole = b.parts.iter().find(|p| p.kind == "MountingHole").unwrap().at;
+    // A capacitor, its pads clear of the hole's drill and its courtyard in the head.
+    let other = b
+        .parts
+        .iter_mut()
+        .find(|p| p.refdes.starts_with('C'))
+        .unwrap();
+    let cy = other.footprint.courtyard.centre();
+    other.at = Pt::new(hole.x + 3.5 - cy.x, hole.y - cy.y);
+    let refdes = other.refdes.clone();
+    let ours = ours_not_allowed(&b);
+    assert!(
+        ours.iter().any(|f| f.starts_with(&format!("{refdes} is inside the rule area"))),
+        "{ours:?}"
+    );
+    assert!(!ours.iter().any(|f| f.starts_with("H1 ")), "{ours:?}");
+    let Some(report) = check("screw_head_other", &b) else {
+        return;
+    };
+    assert_eq!(
+        count(&report, "items_not_allowed"),
+        ours.len(),
+        "KiCad: {:?}, netsmith: {ours:?}",
+        report.violations
+    );
+}
+
 /// Whether KiCad's own fill of the top pour on `net` covers each point, or `None` if KiCad's
 /// Python is not here.
 fn pour_covers(name: &str, b: &Board, net: &str, points: &[Pt]) -> Option<Vec<bool>> {

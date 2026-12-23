@@ -109,10 +109,19 @@ impl PadConnection {
     }
 }
 
-/// What the name of the keepout a mounting hole carries for its screw head starts with
-/// (`screw head of mount.h1`, from `.head_diameter`, ADR 0045, C3). A message says the head and
-/// not a keepout, as it says a standoff and not a keepout.
-pub const HEAD_ZONE: &str = "screw head of ";
+/// The member of a mounting hole that gives the keepout it carries for its screw head (ADR
+/// 0045, C3). The keepout is named as every keepout a part carries is, by the member's path
+/// (`mount.h1.head_diameter`), and its owner is the hole (`Keepout::part`, which the board file
+/// carries as a rule area of the hole's footprint, issue #1745). A message says the head and
+/// not a keepout ([`head_of`]), as it says a standoff and not a keepout.
+pub const HEAD_DIAMETER: &str = "head_diameter";
+
+/// The mounting hole a keepout named `name` is the screw head of (`mount.h1` for
+/// `mount.h1.head_diameter`), or `None` for any other keepout.
+pub fn head_of(name: &str) -> Option<&str> {
+    let (hole, member) = name.rsplit_once('.')?;
+    (!hole.is_empty() && member == HEAD_DIAMETER).then_some(hole)
+}
 
 /// An area where tracks, vias, copper or parts are not allowed.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
