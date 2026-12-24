@@ -486,6 +486,10 @@ part CatalogSupercap provides Supercap {
 
 /// A single-pole single-throw switch or push button: it joins its two terminals while it is
 /// closed. There is no std catalog: a project's part provides it.
+///
+/// A chain passes through it taken as closed: at DC it is its contact resistance, a resistor
+/// (page 07), so the analysis gives it the chain's current, which is held to its rating. The
+/// contact resistance is none unless a part states its datasheet's maximum.
 generic Switch {
     .designator ?= "SW"
 
@@ -494,10 +498,12 @@ generic Switch {
 
     .rated_current: Current
     .rated_voltage: Voltage
+    /// The resistance across the closed contact, at its largest.
+    .contact_resistance: Resistance
+    .contact_resistance ?= 0ohm
     /// Through-current, a to b, while closed.
     .current: Current
-    // gap (page 07): today a chain passes through a switch, taken as closed, and its
-    // `.current` is held to `.rated_current`. There is no DC element for a closed contact, so a
-    // switch is in no chain, and the rating holds the current a board states.
+
+    dc resistor(from: .a, to: .b, resistance: .contact_resistance, current: .current)
     abs(.current) <= .rated_current
 }

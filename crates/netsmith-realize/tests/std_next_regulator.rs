@@ -261,8 +261,30 @@ board T {"#,
     assert!(pins.contains(&("driver".to_string(), "3".to_string())), "{pins:?}");
 }
 
+/// `Buck<Lmr16006y>`: the IC's one order code, its bootstrap capacitor, its catch Schottky (from
+/// ground to SW, rated for 1.25 times the input) and its 100 kohm pull-up on SHDN, which `Tied`
+/// leaves to the pull-up; an input over its 60 V is refused.
+#[test]
+fn a_buck_on_the_lmr16006y_has_its_catch_diode_and_its_pull_up() {
+    let lmr = "Buck<Lmr16006y> { .vout.voltage &= 3.3V +/- 5% }";
+    let built = builds(&buck("Buck, Lmr16006y", "12V +/- 10%", lmr, ""));
+    assert_eq!(pick(&built, "reg.ic"), Some("LMR16006YDDCR"), "{:?}", built.picks);
+    let design = &built.designs[0];
+    for path in ["reg.ic.boost", "reg.ic.catch", "reg.ic.shdn_pullup", "reg.inductor"] {
+        assert!(design.parts.iter().any(|p| p.path == path), "{path}: {:?}", built.picks);
+    }
+    assert_eq!(net_of(design, "reg.ic", "5").0, "VIN");
+    let (sw, pins) = net_of(design, "reg.ic", "6");
+    assert!(pins.contains(&("reg.ic.catch".to_string(), "1".to_string())), "{sw}: {pins:?}");
+    assert_eq!(net_of(design, "reg.ic.catch", "2").0, "GND");
+    let (_, shdn) = net_of(design, "reg.ic", "4");
+    assert!(shdn.iter().any(|(p, _)| p == "reg.ic.shdn_pullup"), "{shdn:?}");
+    refused(&buck("Buck, Lmr16006y", "62V +/- 5%", lmr, ""), "max_input_voltage");
+}
+
 /// `BuckConverter`: a board that names no IC gets the first of std's that holds, here the
-/// TPS54202 (the LT8641 has no row, and the RT8059 takes 5.5 V at most).
+/// LMR16006Y, first in the order as today (the LT8641 has no row, the RT8059 takes 5.5 V at
+/// most, and the TPS54202 comes after it).
 #[test]
 fn a_buck_converter_is_picked_from_stds_ics() {
     let built = builds(&buck(
@@ -271,7 +293,7 @@ fn a_buck_converter_is_picked_from_stds_ics() {
         "BuckConverter { .vout.voltage &= 3.3V +/- 5% }",
         "",
     ));
-    assert_eq!(pick(&built, "reg.ic"), Some("TPS54202DDCR"), "{:?}", built.picks);
+    assert_eq!(pick(&built, "reg.ic"), Some("LMR16006YDDCR"), "{:?}", built.picks);
 }
 
 /// `Lt8641`: its catalog has no row, so a project adds the code it buys. Its application

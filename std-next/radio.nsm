@@ -1,0 +1,99 @@
+//! Radios and their antennas (issue #1278): what a radio's certification allows, stated by the
+//! radio part as data, and what an antenna part is.
+//!
+//! A radio module is sold with a modular grant (an FCC ID, an ISED number, a RED certificate)
+//! that holds only under conditions its maker lists: the most gain an antenna may have in each
+//! band, the type of antenna it was tested with, often a reference design of the trace to the
+//! antenna, a least distance to a person (exposure), and limits on other radios beside it
+//! (co-location). A radio part states them as a `Radio` and a `RadioBand` for each band; an
+//! antenna part states an `Antenna` and an `AntennaBand` for each band it works in. A use's
+//! block cannot declare members (page 02), so the bands are members of the part beside its
+//! `Radio` or `Antenna`:
+//!
+//! ```text
+//! .radio: Radio { .grant &= "FCC ID 2ABCD-EXAMPLE"; .antenna_type &= AntennaType::Chip }
+//! .wifi: RadioBand { .band &= 2.4GHz..2.4835GHz; .max_antenna_gain &= 2 }
+//! ```
+//!
+//! Gains are in dBi, written as a plain number (`2` is 2 dBi): the language has no unit for a
+//! ratio in decibels.
+
+// gap (page 10): today the check after the solve follows the RF path from the radio's `.rf`
+// pin, through each part with two pins (a DC block, a 0 ohm link, a series inductor of a
+// match) and never through a rail's net, and holds the gain of each antenna whose `.feed` is
+// on it, in each of its bands that overlaps one of the radio's, to that band's
+// `.max_antenna_gain`: a gain over it is an error, and an antenna with no gain in a band, or
+// a path that ends at a connector with no antenna, is not evaluated. No question follows a
+// path through parts, and none gives the members of a type that a part declares (its bands).
+
+// physical: what the copper from the radio to the antenna must be is the physical side's
+// (`docs/spec/physical/03-part-and-net-facts.md`, P3, and `02-the-physical-file.md`, P2).
+// The feed net carries RF (P3 4.2, `.carries &= Carries::Rf`) and may be held to one layer
+// (P3 4.3); its impedance on the stackup is a net requirement (P3 4.1, `TrackImpedance`);
+// the grant's reference design and a chip antenna's clearance are the part's layout
+// guidelines and keepouts (P3 3.2, `keepout ... forbid copper`), and a board's own antenna
+// area is a keepout of its physical file (P2 4.3).
+
+/// The type of an antenna, as a grant names the type it was tested with.
+enum AntennaType {
+    /// A trace of copper on the board (an inverted F, a meander).
+    PcbTrace
+    /// A ceramic chip antenna soldered to the board.
+    Chip
+    /// A dipole, often an external antenna on a cable.
+    Dipole
+    /// A monopole or a whip.
+    Monopole
+    /// A planar inverted F antenna that is a part of its own (a stamped metal one).
+    Pifa
+    /// A patch antenna.
+    Patch
+}
+
+/// What a radio's certification allows (issue #1278): the grant and the conditions it holds
+/// under, stated by the radio part, with a `RadioBand` beside it for each band of the grant.
+/// netsmith states the type, the reference design, the exposure and the co-location as data
+/// for a person to check against the grant, and judges none of them.
+interface Radio {
+    /// The radio's RF pin, the start of the path to its antenna. A module with its antenna on
+    /// it has none: its grant's gain is the module's own.
+    .rf: Pin optional
+    /// What names the grant (`"FCC ID 2ABCD-EXAMPLE"`).
+    .grant: Text
+    /// The type of antenna the grant was tested with.
+    .antenna_type: AntennaType
+    /// The reference design of the trace to the antenna that the grant requires, as its maker's
+    /// document names it. Unset means the grant requires none.
+    .reference_design: Text optional
+    /// The least distance between the antenna and a person that the grant's exposure
+    /// assessment assumes (20 cm for many mobile grants). Unset means the grant states none.
+    .exposure_distance: Length optional
+    /// The limits on other radios transmitting beside this one, as the grant states them.
+    /// Unset means the grant states none.
+    .colocation: Text optional
+}
+
+/// One band of a radio's grant (issue #1278), a member of the radio part beside its `Radio`.
+interface RadioBand {
+    /// The band, a range of frequency (`2.4GHz..2.4835GHz`).
+    .band: Frequency
+    /// The most gain an antenna may have in the band, in dBi, as a plain number.
+    .max_antenna_gain: Number
+}
+
+/// What an antenna part is (issue #1278): its feed pin and its type, with an `AntennaBand`
+/// beside it for each band it works in. Its other pins (a ground of a PIFA) are the part's own.
+interface Antenna {
+    /// The pin the radio's signal enters by.
+    .feed: Pin
+    .type: AntennaType
+}
+
+/// One band an antenna works in (issue #1278), a member of the antenna part beside its
+/// `Antenna`.
+interface AntennaBand {
+    /// The band, a range of frequency (`2.4GHz..2.5GHz`).
+    .band: Frequency
+    /// The peak gain in the band, in dBi, as a plain number. A range is judged at its most.
+    .gain: Number
+}
