@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR-0154
 ---
 
 # The router draws on signal layers with through vias, and a net with a known current is drawn wider there
