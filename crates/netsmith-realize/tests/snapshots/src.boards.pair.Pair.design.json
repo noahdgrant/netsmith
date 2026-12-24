@@ -97,8 +97,10 @@
       },
       {
         "refdes": "R1",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
         "value": "330ohm",
         "package": "0402",
@@ -128,8 +130,10 @@
       },
       {
         "refdes": "R2",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
         "value": "330ohm",
         "package": "0402",

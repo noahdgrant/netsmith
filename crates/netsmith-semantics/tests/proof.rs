@@ -53,8 +53,9 @@ fn the_proof_lowers_as_the_design_says() {
     assert!(checked.diagnostics.is_empty(), "{}", checked.render());
     let p = &checked.program;
 
-    // `Capacitor` provides `Part` without saying so, and has its members.
-    let capacitor = def_of(p, "proof::passive", "Capacitor");
+    // `CatalogCapacitor` provides `Part` without saying so, and has its members, as the
+    // generic `Capacitor` it provides has them (page 06 4.3).
+    let capacitor = def_of(p, "proof::passive", "CatalogCapacitor");
     let part = def_of(p, "proof::env", "Part");
     assert!(p.def(capacitor).provides.contains(&part));
     let printed = print::def(p, capacitor);

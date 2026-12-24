@@ -99,7 +99,10 @@ fn the_led_example_has_its_parts() {
         ]
     );
     let r1 = part(&r, "r1");
-    assert_eq!(r1.kind, "Resistor");
+    // std's catalog part, which provides the family `Resistor` (the owner's decision of
+    // 2026-12-24); `.designator ?= "R"` and `.kind` are the generic's defaults.
+    assert_eq!(r1.kind, "CatalogResistor");
+    assert_eq!(r1.provides, ["Resistor"]);
     assert_eq!(r1.declared_kind, Some(PartKind::Resistor));
     assert_eq!(r1.package.as_deref(), Some("0402"));
     assert_eq!(r.designators.get("r1").map(String::as_str), Some("R1"));

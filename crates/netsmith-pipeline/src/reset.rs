@@ -295,16 +295,22 @@ pub fn settle_lock(path: &Path, lock: &SourceLock, locked: bool) -> Result<Settl
     }
 }
 
-/// `mapping` with a row for each part of `designs` that it cannot map and the package table
-/// (`netsmith_kicad::package_row`, the seam's section 3) can: by the part's definition, its
-/// `.kind` and its `.package` (the seam's open question 13). The old mapping is keyed by a
-/// kind's name, so each row is keyed by the part's definition name and package. A caller of
-/// the reset road maps the boards it built with it, as the road's own export does.
+/// `mapping` with a row for each part of `designs` that it cannot map and either a std generic
+/// the part provides or the package table (`netsmith_kicad::package_row`, the seam's section 3)
+/// can: by the part's definition, its `.kind` and its `.package` (the seam's open question 13).
+/// The old mapping is keyed by a kind's name, so each row is keyed by the part's definition
+/// name and package. A part whose definition is not mapped, such as std's catalog provider
+/// `CatalogResistor` (the owner's decision of 2026-12-24 that every family is a generic), is
+/// mapped first as the first generic it provides that is (`Resistor`), as `Part::provides`
+/// says a tool reads it, and only then by the package table. A caller of the reset road maps
+/// the boards it built with it, as the road's own export does.
 pub fn add_packages<'d>(
     mapping: &Mapping,
     designs: impl IntoIterator<Item = &'d netsmith_core::Design>,
 ) -> Result<Mapping, String> {
-    let mut rows = BTreeMap::new();
+    /// A row to add: its footprint, its symbol and its pin names.
+    type Row = (String, Option<String>, Vec<(String, String)>);
+    let mut rows: BTreeMap<(String, String), Row> = BTreeMap::new();
     for part in designs.into_iter().flat_map(|d| &d.parts) {
         let Some(package) = part.package.as_deref() else {
             continue;
@@ -312,29 +318,47 @@ pub fn add_packages<'d>(
         if mapping.map(&part.kind, Some(package)).is_ok() {
             continue;
         }
+        let key = (part.kind.clone(), package.to_string());
+        // A generated footprint's id is not what a row writes, so only a library's is taken.
+        let provided = part
+            .provides
+            .iter()
+            .filter_map(|g| mapping.map(g, Some(package)).ok())
+            .find(|m| !m.footprint.starts_with("gen:"));
+        if let Some(m) = provided {
+            let names = m.pin_names.into_iter().collect();
+            rows.insert(key, (m.footprint, m.lib_id, names));
+            continue;
+        }
         let kind = part.declared_kind.unwrap_or(netsmith_core::PartKind::Ic);
         if let Some(row) = netsmith_kicad::package_row(&part.kind, kind, package) {
-            rows.insert((part.kind.clone(), package.to_string()), row);
+            let names = row
+                .pin_names
+                .iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect();
+            let symbol = row.symbol.map(str::to_string);
+            rows.insert(key, (row.footprint.to_string(), symbol, names));
         }
     }
     if rows.is_empty() {
         return Ok(mapping.clone());
     }
     let mut text = String::new();
-    for ((kind, package), row) in &rows {
+    for ((kind, package), (footprint, symbol, pin_names)) in &rows {
         let quote = |s: &str| toml::Value::String(s.to_string()).to_string();
         text.push_str(&format!(
             "[[part]]\nkind = {}\npackage = {}\nfootprint = {}\n",
             quote(kind),
             quote(package),
-            quote(row.footprint)
+            quote(footprint)
         ));
-        if let Some(symbol) = row.symbol {
+        if let Some(symbol) = symbol {
             text.push_str(&format!("symbol = {}\n", quote(symbol)));
         }
-        if !row.pin_names.is_empty() {
+        if !pin_names.is_empty() {
             text.push_str("[part.pin_names]\n");
-            for (from, to) in row.pin_names {
+            for (from, to) in pin_names {
                 text.push_str(&format!("{} = {}\n", quote(from), quote(to)));
             }
         }

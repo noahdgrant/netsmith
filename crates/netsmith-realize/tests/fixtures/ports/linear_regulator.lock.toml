@@ -11,6 +11,3 @@ power_out = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
 "stage.input_cap" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A106MP5NUNC" }
 "stage.output_cap" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A226MQ8NRNC" }
 "stage.regulator" = { manufacturer = "Torex Semicon", mpn = "XC6206P332MR-G" }
-
-[RegulatorExample.providers]
-"stage.regulator" = "ports::parts::Xc6206p332"

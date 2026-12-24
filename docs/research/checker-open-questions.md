@@ -311,3 +311,17 @@ Taken while building the seam:
   - It says that the reset road has no answer yet: a swap and the board view.
   - It reads the reset trace: the editor's part list and the board digest give each part's declaration.
 - **Elaboration's per-board cache is shareable between threads** (`Mutex` and `Arc` in place of `RefCell` and `Rc`). A resolve can then travel in a `Built`, which the editor sends between threads.
+
+### Families as generics (2026-12-24)
+
+The owner decided that a `part` is a real thing that can be ordered, so every family is a generic and std's catalog one provider part of it (page 06 4.1 rule 0, page 08 2). Choices made while applying it:
+
+- **The proof's families.** `Capacitor`, `Resistor` and `Inductor` are generics with every rule, default and DC statement they had; `CatalogCapacitor`, `CatalogResistor` and `CatalogInductor` hold only the pin table and the `order ... from` table. The test fixture `fx::parts::Led` has the same shape (`CatalogLed`).
+- **A lone part provider is no choice.** A generic member whose generic has one provider, and that provider is a part, is that part: elaboration builds it and opens no key (`netsmith-elaborate/src/choices.rs`). So a board's passives are not trials, not in the lock's `providers`, and a row that does not fit is reported as `08-no-row`, not wrapped in `06-no-provider`. A module provider is still a choice, so the messages of `Buck<Zbuck>` stay.
+- **The lock lost one entry.** `linear_regulator.lock.toml` no longer records `"stage.regulator" = "ports::parts::Xc6206p332"`, since that regulator is its generic's one part provider. Its picks and designators are the same. A lock records a provider only where there was a choice.
+- **A design's `kind` is the provider's name.** It is `CatalogResistor`, and `provides` is `["Resistor"]`, as for any chosen provider (the seam's open question 4). The ports' committed design files and the realize snapshots changed only there. Parts, rows, nets and designators are the same. The parity test names it as the exception `catalog provider kind`.
+- **The mapping reads `provides`.** `reset::add_packages` maps a part whose kind has no row as the first std generic it provides that has one, so `CatalogResistor` gets `Resistor`'s symbol and footprint. Only after that does it fall back to the package table. A test holds this for every port.
+- **The ports' `Led` stays a part.** `ports::parts` is not std, so a provider of a generic defined there would list no `provides`. It would also lose the old road's `Led` kind in the mapping and the parity. It becomes a generic with the new std.
+- **Two fixtures got a second provider.** `Zopen2` in elaboration's `src::parts` and `P2` in one `e06_choices` test, so that the tests of an open key still have one.
+- **Open: the order of candidates.** A project's own provider of a family comes before std's catalog part when its module sorts first (`fx::t::Shunt` before `proof::passive::CatalogResistor`). Each resistor then tries the project's part first. Nothing pins std's part as the first candidate yet.
+- **Open: the S3 message hides the row failure.** With two providers, a failure of the whole board (an LED with no row that fits) is reported under the first open key, as `no provider of Resistor works for .r1: ...`. Only a lone provider avoids it.

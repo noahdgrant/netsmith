@@ -4,7 +4,7 @@
     "parts": [
       {
         "refdes": "D1",
-        "kind": "Led",
+        "kind": "CatalogLed",
         "provides": [],
         "declared_kind": "led",
         "value": "Color::Red",
@@ -35,8 +35,10 @@
       },
       {
         "refdes": "R1",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
         "value": "390ohm",
         "package": "0603",
@@ -66,7 +68,7 @@
       },
       {
         "refdes": "D2",
-        "kind": "Led",
+        "kind": "CatalogLed",
         "provides": [],
         "declared_kind": "led",
         "value": "Color::Red",
@@ -97,8 +99,10 @@
       },
       {
         "refdes": "R2",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
         "value": "1.2kohm",
         "package": "0603",

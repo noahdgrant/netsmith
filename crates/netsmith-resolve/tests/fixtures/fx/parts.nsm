@@ -1,6 +1,6 @@
 //! Parts the proof lacks, for the solver's tests.
 //!
-//! `Led` reads the `led` catalog, whose rows are real parts with recorded sources. `Tps54202`
+//! `Led` is a family, and its provider `CatalogLed` reads the `led` catalog, whose rows are real parts with recorded sources. `Tps54202`
 //! is a real IC, ported from `std/parts/regulator.nsm` with the sources its doc comment cites.
 //! Every other part is invented, and so is every row of its order table.
 
@@ -19,16 +19,15 @@ enum Color {
     White
 }
 
-/// An LED, picked from the `led` family catalog.
-part Led {
+/// An LED: the family, a generic (the owner's decision of 2026-12-24). Its one provider is
+/// the `led` catalog's part, `CatalogLed`.
+generic Led {
     .kind ?= PartKind::Led
     .designator ?= "D"
     .label ?= "{.color}"
 
-    pins {
-        .anode    passive  "A"  "1"
-        .cathode  passive  "K"  "2"
-    }
+    .anode: Pin passive
+    .cathode: Pin passive
 
     .color: Color
     .forward_voltage: Voltage                  // the row's least to most, at its test current
@@ -38,6 +37,14 @@ part Led {
     dc diode(anode: .anode, cathode: .cathode, forward_voltage: .forward_voltage,
              current: .current)
     .current <= .max_forward_current
+}
+
+/// The `led` family catalog: every row is one LED that can be ordered.
+part CatalogLed provides Led {
+    pins {
+        .anode    passive  "A"  "1"
+        .cathode  passive  "K"  "2"
+    }
 
     order (.mpn, .manufacturer, .color, .forward_voltage, .max_forward_current, .package)
         from "led"

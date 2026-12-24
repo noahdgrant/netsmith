@@ -8,7 +8,7 @@ A definition is a named type made of members (page 02) and statements (pages 04 
 
 | Kind | What it is |
 |---|---|
-| `part` | One physical component: its pins, its values, what it is at DC, and the order codes it is sold by. |
+| `part` | One real thing on the board: its pins, its values, what it is at DC, and the order codes or catalog rows it is bought by. A kind of thing (a resistor, an LED) is not a part but a generic. |
 | `interface` | A set of pins, values and relations that is joined as one: a `Rail`, an `I2c`. Nothing is bought. |
 | `generic` | What a part, a module or a set of values must be to stand in its place: a `CoaxReceptacle`, a `BuckConverter`, a `TwoLayer` process. A member of a generic type is picked by the solver. |
 | `module` | A reusable circuit made of parts, modules and joins. |
@@ -86,6 +86,7 @@ board Supply {
 
 ### 4.1 `part`
 
+0. **A part is a real thing that can be ordered** (the owner's rule, 2026-12-24): a specific component, with the order codes it is sold by (page 07), or a catalog provider whose every row is one (`part CatalogResistor provides Resistor`, page 08). A kind of thing, such as a resistor or an LED, cannot be ordered and is a generic (4.3) that parts provide. A thing the board makes itself and nobody buys (a mounting hole, a fiducial, a test pad) is a part too, with no order codes: it is one specific thing with one footprint.
 1. **A part holds pins, values, interfaces and relations.** A pin table (page 07) gives its pins. A DC statement (page 07) says what it is at DC. Its order codes, or the family catalog it is picked from (page 08), say what can be bought.
 2. **A part holds no parts and no modules,** with one exception: its `support` section, the application circuit that its datasheet asks for and that comes with the part wherever it is placed (a bootstrap capacitor, a resistor on `RT`). The section is written at the top level of the part's body, outside every `if` and `match`. Its parts are members of the part, so a relation or a message from outside reaches them (page 04), and they are joined only inside it.
 3. **Every part has the built-in members the tools read** (`.designator`, `.mpn`, `.manufacturer`, `.package`, `.assembly`, `.fitted`, `.kind`, `.label`; page 12), **and provides the std generic `Part`** without saying so. `Part` declares what std's own checks read: `.qualification`, `.temp_min`, `.temp_max`. A part narrows both like its own members (`.designator &= "U"`). The members about placement and silk go with the physical file.
@@ -163,7 +164,7 @@ board Supply {
 ## 5. What is not here
 
 - **The pin table, the DC statement and the order codes** of a part. These are on page 07.
-- **Family catalogs.** These are on page 08. `Resistor`, `Capacitor` and `Led` are parts picked from a family catalog, not generics, so `.r1: Resistor` is a part whose row the solver picks.
+- **Family catalogs.** These are on page 08. Every family (`Resistor`, `Capacitor`, `Led` and the rest) is a generic, and std's catalog is one provider of it (`part CatalogResistor provides Resistor`). So `.r1: Resistor` picks a provider and then, for a catalog provider, its row. A project's own part that provides the family is a candidate too (the owner's decision of 2026-12-24, `docs/research/std-interface-proposal.md` choice 2).
 - **Which providers are candidates** (every provider the project can see) and how std is loaded. These are on page 13.
 - **The members the tools read,** built into every part and pin. These are on page 12.
 - **`panel` and `enclosure`.** These are in the physical file, rebuilt later.

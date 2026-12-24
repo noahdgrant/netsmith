@@ -276,3 +276,78 @@ fn its_rules_are_quiet_on_the_fixtures() {
         assert_eq!(mine(&done, RULES), vec![], "{module}::{name}");
     }
 }
+
+/// A board's resistor with a project's own part that provides `Resistor` beside std's catalog
+/// part (every family is a generic, the owner's decision of 2026-12-24), asking `ask` of it.
+fn shunt(ask: &str) -> String {
+    format!(
+        r#"
+import proof::passive::Resistor
+
+/// A four-pad shunt. Invented.
+part Shunt provides Resistor {{
+    pins {{
+        .a  passive  "1"  "1"
+        .b  passive  "2"  "2"
+    }}
+    order (.mpn, .manufacturer, .resistance, .max_power, .package) {{
+        "SHUNT-10M" "Invented" 10mohm +/- 1% 1W "2512" source "invented for netsmith's solver tests"
+    }}
+}}
+
+board T {{
+    .r: Resistor {{ {ask} }}
+}}
+"#
+    )
+}
+
+/// A project's own provider of a family is a candidate beside the catalog's rows: the search
+/// takes the catalog part where a row of it holds, and the project's part where none does, and
+/// the lock names the provider, now that there is a choice.
+#[test]
+fn a_projects_own_provider_of_a_family_is_a_candidate_beside_the_catalog() {
+    let done = resolve_locked(&shunt(".resistance &= 9mohm..11mohm"), None, false);
+    assert!(done.is_ok(), "{:?}", done.diagnostics);
+    assert_eq!(mpns(&done), ["SHUNT-10M"]);
+    assert_eq!(
+        done.lock.providers,
+        BTreeMap::from([("r".to_string(), "fx::t::Shunt".to_string())])
+    );
+
+    let done = resolve_locked(&shunt(".resistance &= 330ohm +/- 5%"), None, false);
+    assert!(done.is_ok(), "{:?}", done.diagnostics);
+    assert_eq!(done.picks.len(), 1);
+    assert_ne!(mpns(&done), ["SHUNT-10M"]);
+    assert_eq!(
+        done.lock.providers,
+        BTreeMap::from([(
+            "r".to_string(),
+            "proof::passive::CatalogResistor".to_string()
+        )])
+    );
+}
+
+/// With std's catalog part the one provider of `Resistor`, a resistor is no choice: it is
+/// neither a trial nor in the lock's providers, and a row that no value fits is reported as
+/// the catalog's own failure, not as a provider's.
+#[test]
+fn a_lone_catalog_provider_is_no_choice() {
+    let src = "import proof::passive::Resistor\n\nboard T {\n    .r: Resistor { .resistance &= 330ohm +/- 5% }\n}\n";
+    let done = resolve_locked(src, None, false);
+    assert!(done.is_ok(), "{:?}", done.diagnostics);
+    assert_eq!(done.picks.len(), 1);
+    assert!(done.lock.providers.is_empty(), "{:?}", done.lock.providers);
+    assert_eq!(done.work.trials, 1, "{:?}", done.work);
+
+    let src = "import proof::passive::Resistor\n\nboard T {\n    .r: Resistor { .resistance &= 3mohm..4mohm }\n}\n";
+    let done = resolve_locked(src, None, false);
+    assert_eq!(mine(&done, RULES), vec![]);
+    assert!(
+        done.diagnostics
+            .iter()
+            .any(|d| d.rule == netsmith_resolve::messages::NO_ROW),
+        "{:?}",
+        done.diagnostics
+    );
+}

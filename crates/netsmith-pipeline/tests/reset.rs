@@ -273,3 +273,41 @@ fn a_folder_named_as_a_root_of_the_std_is_refused() {
     let refused = reset::sources_of(&file, "", std).expect_err("refused");
     assert!(refused.contains("module root `proof`"), "{refused}");
 }
+
+/// A catalog provider (`CatalogResistor provides Resistor`, every family a generic) has no row
+/// of its own in the standard mapping, and maps as the std generic it provides: the same symbol
+/// and footprint as the old road's `Resistor` and `Capacitor`.
+#[test]
+fn a_catalog_provider_maps_as_the_family_it_provides() {
+    let standard = netsmith_kicad::Mapping::standard();
+    for &(stem, _) in PORTS {
+        let lock_text =
+            std::fs::read_to_string(reset::lock_path(&port(stem))).expect("the port's lock");
+        let lock = netsmith_resolve::read_lock(&lock_text).expect("the lock reads");
+        let outcome = built(&port(stem), Preferences::default(), Some(&lock));
+        let designs: Vec<_> = outcome.boards.iter().map(|b| b.design.clone()).collect();
+        let mapping = reset::add_packages(&standard, &designs).expect("the rows add");
+        let mut providers = 0;
+        for part in designs.iter().flat_map(|d| &d.parts) {
+            let Some(family) = part.kind.strip_prefix("Catalog") else {
+                continue;
+            };
+            providers += 1;
+            assert_eq!(part.provides, [family], "{stem}: {}", part.path);
+            assert!(standard.map(&part.kind, part.package.as_deref()).is_err());
+            let mine = mapping
+                .map(&part.kind, part.package.as_deref())
+                .expect("the provider maps");
+            let theirs = standard
+                .map(family, part.package.as_deref())
+                .expect("the family maps");
+            assert_eq!(
+                (mine.lib_id, mine.footprint, mine.pin_names),
+                (theirs.lib_id, theirs.footprint, theirs.pin_names),
+                "{stem}: {}",
+                part.path
+            );
+        }
+        assert!(providers > 0, "{stem}: a catalog provider");
+    }
+}

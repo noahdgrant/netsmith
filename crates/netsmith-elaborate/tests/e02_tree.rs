@@ -87,7 +87,7 @@ fn indicator_has_its_three_parts() {
             "(inst . Indicator board)",
             "(inst .supply Rail interface)",
             "(inst .led Zled part)",
-            "(inst .r1 Resistor part)",
+            "(inst .r1 CatalogResistor part (stands-for Resistor))",
         ]
     );
     assert!(done.open.is_empty());
@@ -131,17 +131,17 @@ fn buck_puts_its_type_argument_in() {
             "(inst .input Rail interface)",
             "(inst .reg Buck<Zbuck> module (group .input_cap 1 #0 tail) (group .output_cap 1 #1 tail))",
             "(inst .reg.ic Zbuck part (stands-for BuckIc))",
-            "(inst .reg.ic.cboot Capacitor part support)",
+            "(inst .reg.ic.cboot CatalogCapacitor part (stands-for Capacitor) support)",
             "(inst .reg.ic.vin Rail interface)",
             "(inst .reg.ic.sw Rail interface)",
             "(inst .reg.divider FeedbackDivider module)",
-            "(inst .reg.divider.rtop Resistor part)",
-            "(inst .reg.divider.rbottom Resistor part)",
-            "(inst .reg.inductor Inductor part)",
-            "(inst .reg.input_cap[0] Capacitor part)",
-            "(inst .reg.input_cap[1..] Capacitor part (tail #0 1))",
-            "(inst .reg.output_cap[0] Capacitor part)",
-            "(inst .reg.output_cap[1..] Capacitor part (tail #1 1))",
+            "(inst .reg.divider.rtop CatalogResistor part (stands-for Resistor))",
+            "(inst .reg.divider.rbottom CatalogResistor part (stands-for Resistor))",
+            "(inst .reg.inductor CatalogInductor part (stands-for Inductor))",
+            "(inst .reg.input_cap[0] CatalogCapacitor part (stands-for Capacitor))",
+            "(inst .reg.input_cap[1..] CatalogCapacitor part (stands-for Capacitor) (tail #0 1))",
+            "(inst .reg.output_cap[0] CatalogCapacitor part (stands-for Capacitor))",
+            "(inst .reg.output_cap[1..] CatalogCapacitor part (stands-for Capacitor) (tail #1 1))",
             "(inst .reg.vin Rail interface)",
             "(inst .reg.vout Rail interface)",
             "(inst .out Rail interface)",
@@ -229,7 +229,7 @@ fn buck_open_is_a_contract_until_chosen() {
         [
             "(inst .reg Buck<Zbuck> module (stands-for BuckConverter) (group .input_cap 1 #0 tail) (group .output_cap 1 #1 tail))",
             "(inst .reg.ic Zbuck part (stands-for BuckIc))",
-            "(inst .reg.ic.cboot Capacitor part support)",
+            "(inst .reg.ic.cboot CatalogCapacitor part (stands-for Capacitor) support)",
         ]
     );
 }
@@ -502,8 +502,8 @@ fn a_tail_inside_a_tail_is_the_product_of_both() {
     assert_eq!(
         lines(&checked, &done, "(inst .stages[1..].caps"),
         [
-            "(inst .stages[1..].caps[0] Capacitor part (tail #0 1))",
-            "(inst .stages[1..].caps[1..] Capacitor part (tail #0 1 #2 1))",
+            "(inst .stages[1..].caps[0] CatalogCapacitor part (stands-for Capacitor) (tail #0 1))",
+            "(inst .stages[1..].caps[1..] CatalogCapacitor part (stands-for Capacitor) (tail #0 1 #2 1))",
         ]
     );
     assert_eq!(
