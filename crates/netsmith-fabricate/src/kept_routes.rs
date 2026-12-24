@@ -114,14 +114,21 @@ impl KeptRoutes {
         let text = toml::to_string(&kept).map_err(|e| format!("{}: {e}", file.display()))?;
         let folder = self.root.join(DIR);
         std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        // The cache ignores itself, whatever the project's `.gitignore` says.
-        let ignore = self.root.join(".netsmith/.gitignore");
-        if !ignore.exists() {
-            std::fs::write(&ignore, "# netsmith's cache: never committed\n*\n")
-                .map_err(|e| format!("{}: {e}", ignore.display()))?;
-        }
+        ignore_itself(&self.root)?;
         crate::routes::write_atomic(&file, &text)
             .map_err(|e| format!("{}: {e}", file.display()))?;
         Ok(file)
     }
+}
+
+/// Give `.netsmith/` in the project's folder `root` a `.gitignore` of its own that ignores
+/// everything in it, if it has none: the caches ignore themselves, whatever the project's
+/// `.gitignore` says. The folder must exist.
+pub(crate) fn ignore_itself(root: &Path) -> Result<(), String> {
+    let ignore = root.join(".netsmith/.gitignore");
+    if !ignore.exists() {
+        std::fs::write(&ignore, "# netsmith's cache: never committed\n*\n")
+            .map_err(|e| format!("{}: {e}", ignore.display()))?;
+    }
+    Ok(())
 }

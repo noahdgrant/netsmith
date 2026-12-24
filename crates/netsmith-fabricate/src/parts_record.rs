@@ -93,13 +93,6 @@ pub fn write(
     let text = toml::to_string(&Record { parts }).map_err(|e| format!("{}: {e}", at.display()))?;
     let folder = at.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    // The cache ignores itself, whatever the project's `.gitignore` says.
-    let ignore = crate::kept_routes::KeptRoutes::beside_layout(file)
-        .root
-        .join(".netsmith/.gitignore");
-    if !ignore.exists() {
-        std::fs::write(&ignore, "# netsmith's cache: never committed\n*\n")
-            .map_err(|e| format!("{}: {e}", ignore.display()))?;
-    }
+    crate::kept_routes::ignore_itself(&crate::kept_routes::KeptRoutes::beside_layout(file).root)?;
     crate::routes::write_atomic(&at, &text).map_err(|e| format!("{}: {e}", at.display()))
 }

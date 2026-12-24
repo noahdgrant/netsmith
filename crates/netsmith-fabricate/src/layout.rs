@@ -709,6 +709,8 @@ pub struct Placing {
     pub seeds: Seeds,
     /// What [`for_board`] said of the layout file: the entries it read past.
     pub notes: Vec<String>,
+    /// What [`place_cached`] did with the placed-board cache; `None` when it was given none.
+    pub cache: Option<crate::placed_cache::CacheUse>,
 }
 
 /// The seeds [`place`] tried for a board, and which one the board it gives is of.
@@ -1037,6 +1039,29 @@ pub fn place(
     lines_warn: bool,
     seeds: impl Into<Seeding>,
 ) -> Result<Placing, PlaceFailure> {
+    place_cached(design, layout, libraries, lines_warn, seeds, None)
+}
+
+/// [`place`], reading and keeping the placed-board cache `cache`
+/// ([`crate::placed_cache`]): when its file holds the key of this placement, the board is made
+/// from it with no placing, and is the board [`place`] gives; otherwise the board is placed, and
+/// kept when a seed placed it. [`Placing::cache`] says which.
+///
+/// Every entry of the layout file is an obstacle (P4 4.2.1): after the search, a part with no
+/// entry whose courtyard an entry overlaps, whose pins it covers or whose hole is too near one
+/// of it is placed again inside the outline round every other part, which stay where they are
+/// ([`netsmith_placer::place_subset`]). The search for a seed reads no place of an unlocked
+/// entry, so a move of one keeps the cached placement of the rest, and only the parts the move
+/// covered are placed again: the parts nobody touched keep their poses. A part a requirement of
+/// the physical file pins or keeps in a window is not placed again: the fault stays a finding.
+pub fn place_cached(
+    design: &netsmith_core::Design,
+    layout: Option<&(Layout, String)>,
+    libraries: &netsmith_pipeline::Libraries,
+    lines_warn: bool,
+    seeds: impl Into<Seeding>,
+    cache: Option<&crate::placed_cache::PlacedCache>,
+) -> Result<Placing, PlaceFailure> {
     let seeds = seeds.into();
     // What a build reads of the layout file: an entry for a part the board does not have is left
     // out. An unlocked entry that is no longer legal stays where the file puts it, and the
@@ -1048,45 +1073,198 @@ pub fn place(
     let mut base = netsmith_pcb::place_options(design, layout.map(|l| &l.0));
     base.lines_warn = lines_warn;
     base.routing_objective = seeds.routing_objective;
-    let stated = layout
-        .and_then(|l| l.0.boards.get(&design.name))
-        .and_then(|b| b.seed)
-        .is_some();
-    let ((board, options), seeds) = search(base.seed, stated, seeds, |seed| {
-        let mut options = base.clone();
-        options.seed = seed;
-        match netsmith_placer::board_from_design_placed(
-            design,
-            &libraries.mapping,
-            &libraries.footprints,
-            &options,
-        ) {
-            Ok(mut board) => {
-                if let Some((layout, file)) = layout {
-                    netsmith_pcb::apply_layout(&mut board, layout, file)
-                        .map_err(|e| PlaceFailure::Layout(e.to_string()))?;
-                    settle_labels(&mut board, layout, &design.name);
+    let table = layout.map(|l| l.0.boards.get(&design.name));
+    let stated = table.flatten().and_then(|b| b.seed).is_some();
+    let (mapping, footprints) = (&libraries.mapping, &libraries.footprints);
+    // The board as the placer is handed it, which the cache's key is of.
+    let keyed = cache.and_then(|cache| {
+        let to_place = netsmith_pcb::stage::ToPlace::of(design, mapping, footprints, &base).ok()?;
+        let key = cache.key(design, &to_place, &seeds, table, stated)?;
+        let refdes: Vec<String> = to_place
+            .designed
+            .parts
+            .iter()
+            .map(|p| p.refdes.clone())
+            .collect();
+        Some((cache, key, refdes))
+    });
+    let mut used = None;
+    let mut found = None;
+    if let Some((cache, key, refdes)) = &keyed {
+        let names: Vec<&str> = refdes.iter().map(String::as_str).collect();
+        let file = cache.file(&design.name);
+        let not_used = match cache.look(&design.name, key, &names) {
+            Ok(None) => None,
+            Err(why) => Some(why),
+            Ok(Some(hit)) => {
+                let mut options = base.clone();
+                options.seed = hit.used;
+                match netsmith_placer::board_from_arranged(
+                    design,
+                    mapping,
+                    footprints,
+                    &options,
+                    &hit.arranged,
+                ) {
+                    Ok(Some(mut board)) => {
+                        if let Some((layout, file)) = layout {
+                            netsmith_pcb::apply_layout(&mut board, layout, file)
+                                .map_err(|e| PlaceFailure::Layout(e.to_string()))?;
+                            settle_labels(&mut board, layout, &design.name);
+                        }
+                        let report = Seeds {
+                            first: base.seed,
+                            stated,
+                            limit: seeds.seeds.max(1),
+                            used: hit.used,
+                            placed: true,
+                            missed: hit.missed,
+                            blockers: Vec::new(),
+                            budget: seeds.budget,
+                            work: hit.work,
+                            ran_out: false,
+                        };
+                        found = Some(((board, options), report));
+                        None
+                    }
+                    Ok(None) => Some("its parts are not the board's".to_string()),
+                    Err(e) => Some(e.to_string()),
                 }
-                let (blockers, badness) =
-                    blockers_of(&board, design, &options, layout.map(|l| &l.0), lines_warn);
-                Ok(Try::Board {
-                    board: (board, options),
-                    blockers,
-                    badness,
-                })
             }
-            Err(netsmith_pcb::BoardError::DoesNotFit(e)) if e.seed_may_help() => {
-                Ok(Try::Short(Box::new(e)))
+        };
+        used = Some(crate::placed_cache::CacheUse {
+            file,
+            hit: found.is_some(),
+            not_used,
+            not_kept: None,
+        });
+    }
+    let ((mut board, options), seeds) = match found {
+        Some(found) => found,
+        None => {
+            let ((board, options, arranged), report) = search(base.seed, stated, seeds, |seed| {
+                let mut options = base.clone();
+                options.seed = seed;
+                match netsmith_placer::board_from_design_arranged(
+                    design, mapping, footprints, &options,
+                ) {
+                    Ok((mut board, arranged)) => {
+                        if let Some((layout, file)) = layout {
+                            netsmith_pcb::apply_layout(&mut board, layout, file)
+                                .map_err(|e| PlaceFailure::Layout(e.to_string()))?;
+                            settle_labels(&mut board, layout, &design.name);
+                        }
+                        let (blockers, badness) =
+                            blockers_of(&board, design, &options, layout.map(|l| &l.0), lines_warn);
+                        Ok(Try::Board {
+                            board: (board, options, arranged),
+                            blockers,
+                            badness,
+                        })
+                    }
+                    Err(netsmith_pcb::BoardError::DoesNotFit(e)) if e.seed_may_help() => {
+                        Ok(Try::Short(Box::new(e)))
+                    }
+                    Err(e) => Err(PlaceFailure::Board(e)),
+                }
+            })?;
+            if let (Some((cache, key, refdes)), Some(used)) = (&keyed, used.as_mut())
+                && cache.writes()
+            {
+                used.not_kept = if report.placed {
+                    let names: Vec<&str> = refdes.iter().map(String::as_str).collect();
+                    cache
+                        .keep(&design.name, key, &report, &names, &arranged)
+                        .err()
+                } else {
+                    Some("no seed placed the board".to_string())
+                };
             }
-            Err(e) => Err(PlaceFailure::Board(e)),
+            ((board, options), report)
         }
-    })?;
+    };
+    if let Some((layout, _)) = layout {
+        place_round_entries(&mut board, design, layout, libraries, &options);
+    }
     Ok(Placing {
         board,
         options,
         seeds,
         notes,
+        cache: used,
     })
+}
+
+/// The placement check's faults ([`netsmith_pcb::PlacementFault::kind`]) between two parts that
+/// make the one with no entry give way to an entry ([`place_round_entries`]).
+const COVERED: [&str; 3] = ["overlap", "over_pins", "hole_too_near"];
+
+/// Place again round the layout file's entries each part with no entry that one of them covers
+/// (P4 4.2.1, every entry is an obstacle): a part in a fault of [`COVERED`] with a part the file
+/// puts, which no requirement of the physical file pins or keeps in a window. They are placed
+/// inside the outline with every other part where it stands, from the seed that placed the board.
+/// When they do not fit, nothing moves, and the placement check says what overlaps. Gives the
+/// parts placed again, by reference designator.
+fn place_round_entries(
+    board: &mut netsmith_pcb::stage::Placed,
+    design: &netsmith_core::Design,
+    layout: &Layout,
+    libraries: &netsmith_pipeline::Libraries,
+    options: &netsmith_pcb::PlaceOptions,
+) -> Vec<String> {
+    let Some(entries) = layout
+        .boards
+        .get(&design.name)
+        .filter(|t| !t.parts.is_empty())
+    else {
+        return Vec::new();
+    };
+    let in_file = |path: &str| entries.parts.contains_key(path);
+    let mut covered: Vec<String> = Vec::new();
+    for fault in board
+        .placement_faults()
+        .into_iter()
+        .filter(|f| COVERED.contains(&f.kind))
+    {
+        if !fault.parts.iter().any(|p| in_file(&p.part.path)) {
+            continue;
+        }
+        for p in fault.parts.iter().filter(|p| !in_file(&p.part.path)) {
+            if !board.designed.pinned.contains(&p.part.refdes) && !covered.contains(&p.part.refdes)
+            {
+                covered.push(p.part.refdes.clone());
+            }
+        }
+    }
+    if covered.is_empty() {
+        return covered;
+    }
+    // A part the requirements keep in a window, or tie to another part or a pin, stays: placed
+    // round the entries alone it could leave the window.
+    if let Ok(to_place) =
+        netsmith_pcb::stage::ToPlace::of(design, &libraries.mapping, &libraries.footprints, options)
+    {
+        let placement = &to_place.placement;
+        covered.retain(|r| {
+            !placement.wants.contains_key(r)
+                && !placement.offsets.iter().any(|o| &o.a == r || &o.b == r)
+                && !placement
+                    .pin_distances
+                    .iter()
+                    .any(|n| &n.part == r || &n.to == r)
+        });
+    }
+    if covered.is_empty() {
+        return covered;
+    }
+    covered.sort_by_key(|r| board.designed.parts.iter().position(|p| &p.refdes == r));
+    let names: Vec<&str> = covered.iter().map(String::as_str).collect();
+    let outline = board.designed.outline;
+    if netsmith_placer::place_subset(board, &names, outline, options.seed).is_err() {
+        return Vec::new();
+    }
+    settle_labels(board, layout, &design.name);
+    covered
 }
 
 /// Place again the designators the layout file does not place, now that its entries stand

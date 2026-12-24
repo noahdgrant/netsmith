@@ -1840,6 +1840,92 @@ fn a_move_is_written_to_the_layout_file_and_parts_not_touched_stay_derived() {
     );
 }
 
+/// A project of one board, `Widget`: four resistors across a rail and a header, on a 40 by 30 mm
+/// outline, so that a part has room to give way.
+fn widget_project(name: &str) -> (TempDir, Workspace) {
+    let root = TempDir::new(&format!("editor-test-{name}"));
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("netsmith.toml"), "[project]\nname = \"widget\"\n").unwrap();
+    let mut body = String::new();
+    for n in 1..=4 {
+        body += &format!(
+            "    .r{n}: Resistor {{ .resistance &= 15kohm +/- 1% }}\n    .rail.pos ~> .r{n} ~> .rail.neg\n"
+        );
+    }
+    fs::write(
+        root.join("src/main.nsm"),
+        format!(
+            "import std::parts::connector::Header1x2\nimport std::parts::passive::Resistor\nimport std::sources::Rail\nimport std::mfg::jlcpcb::TwoLayer\n\nboard Widget {{\n    .process: TwoLayer {{ .stackup.thickness &= 1.6mm }}\n    .rail: Rail {{ .voltage &= 5V +/- 5%; .pos.net &= \"VCC\"; .neg.net &= \"GND\" }}\n    .power_in: Header1x2\n    .rail.pos ~ .power_in.p1\n    .rail.neg ~ .power_in.p2\n{body}}}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/main.physical.nsm"),
+        "import std::pcb::Outline\n\nphysical for Widget {\n    case {\n        .outline: Outline { .width &= 40mm; .height &= 30mm }\n    }\n}\n",
+    )
+    .unwrap();
+    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap())
+        .unwrap_or_else(|e| panic!("{e}"));
+    (root, editor)
+}
+
+#[test]
+fn a_part_dragged_onto_another_moves_that_one_and_the_others_keep_their_poses() {
+    if !footprints_here() {
+        return;
+    }
+    // P4 4.2.1: every entry is an obstacle. R1 is dragged onto R2: R2 gives way, and the parts
+    // nobody touched stay where they were (the placed-board cache, P5 §4, holds the placement the
+    // next run starts from).
+    let (root, editor) = widget_project("drag-onto");
+    let scene = editor.pcb_scene("Widget").unwrap();
+    let (ox, oy) = (scene.origin_x, scene.origin_y);
+    let at = |p: &netsmith_editor::api::PcbPart| PartPlacement {
+        x: p.x - ox,
+        y: p.y - oy,
+        rotation: p.rotation,
+        side: p.side,
+        locked: false,
+        source: None,
+    };
+    let edit = |scene: &PcbScene, before: Option<PartPlacement>, after: PartPlacement| PcbEdit {
+        board: "Widget".into(),
+        stamp: scene.layout_stamp.clone(),
+        changes: vec![PcbChange::Part {
+            path: "r1".into(),
+            before,
+            after: Some(after),
+        }],
+    };
+    let r2 = part(&scene, "R2").clone();
+    let moved = editor
+        .pcb_edit(&edit(&scene, None, at(&r2)))
+        .unwrap()
+        .scene;
+    let r1 = part(&moved, "R1");
+    assert_eq!((r1.x, r1.y, r1.placement.as_str()), (r2.x, r2.y, "hand"));
+    let given = part(&moved, "R2");
+    assert_eq!(given.placement, "derived");
+    let apart = |a: &netsmith_editor::api::PcbBox, b: &netsmith_editor::api::PcbBox| {
+        a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+    };
+    assert!(
+        apart(&r1.courtyard, &given.courtyard),
+        "R2 gave way: {:?} {:?}",
+        r1.courtyard,
+        given.courtyard
+    );
+    for p in scene.parts.iter().filter(|p| !["R1", "R2"].contains(&p.refdes.as_str())) {
+        let now = part(&moved, &p.refdes);
+        assert_eq!((now.x, now.y, now.rotation), (p.x, p.y, p.rotation), "{}", p.refdes);
+    }
+    assert!(root.join(".netsmith/placed/main.Widget.toml").exists());
+    // A new session reads the same board.
+    drop(editor);
+    let again = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
+    assert_eq!(again.pcb_scene("Widget").unwrap().parts, moved.parts);
+}
+
 #[test]
 fn a_move_keeps_the_comments_of_the_layout_file() {
     if !footprints_here() {
@@ -2641,15 +2727,25 @@ fn a_drawn_keepout_that_forbids_parts_is_a_problem_for_a_part_in_it() {
 
 // ---- findings ----
 
-/// Move `refdes` of the LED board onto `on`'s place, so that their courtyards overlap.
+/// Move R1 of the LED board onto D1, so that their courtyards overlap: D1 is kept where it is
+/// with an entry first, since a part with no entry gives way to one (P4 4.2.1).
 fn overlapped(editor: &Workspace) -> PcbScene {
     let scene = editor.pcb_scene(LED).unwrap();
     let on = part(&scene, "D1");
     let (x, y) = (on.x - scene.origin_x, on.y - scene.origin_y);
-    editor
-        .pcb_edit(&moves(&scene, "r1", None, Some(placement(x + 0.5, y))))
-        .unwrap()
-        .scene
+    let mut kept = placement(x, y);
+    kept.rotation = on.rotation;
+    kept.side = on.side;
+    let mut edit = moves(&scene, "r1", None, Some(placement(x + 0.5, y)));
+    edit.changes.insert(
+        0,
+        PcbChange::Part {
+            path: "led".into(),
+            before: None,
+            after: Some(kept),
+        },
+    );
+    editor.pcb_edit(&edit).unwrap().scene
 }
 
 #[test]
@@ -2817,8 +2913,13 @@ fn kicads_check_is_run_on_demand_and_its_findings_have_places() {
     );
     // The result is kept for the next reading, and an edit forgets it.
     assert_eq!(editor.pcb_findings(LED).unwrap().kicad, KicadState::Ran);
+    // D1 has the entry `overlapped` gave it.
+    let led = part(&scene, "D1");
+    let mut was = placement(led.x - scene.origin_x, led.y - scene.origin_y);
+    was.rotation = led.rotation;
+    was.side = led.side;
     let moved = editor
-        .pcb_edit(&moves(&scene, "led", None, Some(placement(1.0, 1.0))))
+        .pcb_edit(&moves(&scene, "led", Some(was), Some(placement(1.0, 1.0))))
         .unwrap()
         .scene;
     assert_eq!(moved.parts.len(), 3);

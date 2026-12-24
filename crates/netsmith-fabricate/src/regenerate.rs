@@ -340,8 +340,16 @@ pub fn propose(
                 .map_err(|e| e.to_string())
         })
         .transpose()?;
-    let placing = crate::layout::place(design, layout.as_ref(), libraries, lines_warn, seeds)
-        .map_err(|e| e.message())?;
+    let cache = crate::placed_cache::PlacedCache::beside_layout(layout_file).read_only();
+    let placing = crate::layout::place_cached(
+        design,
+        layout.as_ref(),
+        libraries,
+        lines_warn,
+        seeds,
+        Some(&cache),
+    )
+    .map_err(|e| e.message())?;
     let routes = crate::routes::load(&crate::routes::beside_layout(layout_file))?;
     let (mut proposal, after, next) = propose_on(
         &placing.board,

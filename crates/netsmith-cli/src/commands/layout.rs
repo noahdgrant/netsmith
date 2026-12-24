@@ -76,7 +76,7 @@ pub enum Command {
     Capture(CaptureArgs),
     /// Say the board's seed in the layout file, or write `seed = N` there to keep the one `fab` found.
     #[command(
-        after_long_help = "The seed of the placer chooses the arrangement of the parts that have no entry in the layout file (absent is 0). When the file's seed does not place the board, `fab` tries the seeds after it and says which one placed it; no stage writes the file (P4 of the physical spec), so this command is how a person keeps that seed: `netsmith layout seed 4` writes `seed = 4` in the board's table, keeping every other table, entry and comment, and the file is made if it does not exist. With no SEED it says the seed the file states and writes nothing. `--format json` prints one JSON document on stdout: `board`, `file`, `seed` (the file's after the command; null when it states none), `was` (before) and `written`. The exit code is 0 when it is printed (and written), 1 when the board does not build or the file is not a layout file, and 2 when it could not run."
+        after_long_help = "The seed of the placer chooses the arrangement of the parts that have no entry in the layout file (absent is 0). When the file's seed does not place the board, `fab` tries the seeds after it and says which one placed it; no stage writes the file (P4 of the physical spec), so this command is how a person keeps that seed: `netsmith layout seed 4` writes `seed = 4` in the board's table, keeping every other table, entry and comment, and the file is made if it does not exist. With no SEED it says the seed the file states and writes nothing, and the seed the last placement found when that is another (the placed-board cache, `.netsmith/placed/`, which `fab` and the editor keep). `--format json` prints one JSON document on stdout: `board`, `file`, `seed` (the file's after the command; null when it states none), `was` (before), `written` and `found` (the seed the last placement found, from the cache; null when there is none). The exit code is 0 when it is printed (and written), 1 when the board does not build or the file is not a layout file, and 2 when it could not run."
     )]
     Seed(SeedArgs),
     /// Move the entry of a part the board no longer has (OLD) to the part it is now (NEW).
@@ -852,9 +852,12 @@ fn seed(args: &SeedArgs) -> ExitCode {
         if let Some(seed) = args.seed.filter(|s| Some(*s) != was) {
             netsmith_fabricate::layout::write_seed(file, &design.name, u64::from(seed))?;
         }
-        Ok((design.name.clone(), name, was))
+        // The seed the last placement found, from the placed-board cache (question 21 (a)).
+        let found = netsmith_fabricate::placed_cache::PlacedCache::beside_layout(file)
+            .found_seed(&design.name);
+        Ok((design.name.clone(), name, was, found))
     });
-    let (board, file, was) = match done {
+    let (board, file, was, found) = match done {
         Ok(done) => done,
         Err(code) => return code,
     };
@@ -869,6 +872,7 @@ fn seed(args: &SeedArgs) -> ExitCode {
                 "seed": now,
                 "was": was,
                 "written": written,
+                "found": found.as_ref().map(|(seed, _)| seed),
             })
         ),
         common::Format::Text => match (args.seed, was) {
@@ -882,6 +886,14 @@ fn seed(args: &SeedArgs) -> ExitCode {
             }
             (Some(seed), None) => println!("{board}: wrote seed {seed} to {file}"),
         },
+    }
+    if let (common::Format::Text, None, Some((seed, cache))) = (args.format, args.seed, &found)
+        && Some(*seed) != was.map(u64::from)
+    {
+        println!(
+            "{board}: the last placement found seed {seed} ({}): keep it with `netsmith layout seed {seed}`",
+            cache.display()
+        );
     }
     ExitCode::SUCCESS
 }

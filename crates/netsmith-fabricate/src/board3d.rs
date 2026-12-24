@@ -1793,27 +1793,34 @@ fn picked<T>(
     }
     // Each board's own table: a board of a system defined in another file reads the layout
     // file beside that file (issue #1327); what is said of it goes with the board's warnings.
+    // Each board's own table, and the placed-board cache beside the layout file it is read
+    // from (P5 §4).
     let read_layout = |built: &Built| -> Result<_, String> {
         match layout {
             Some(file) if exact => crate::layout::read(file, &names)
-                .map(|read| (read, None))
+                .map(|read| (read, None, Some(file.to_path_buf())))
                 .map_err(|what| format!("error: {}: {what}\n", built.label())),
             Some(file) => crate::layout::read_board(built, loader, file, &names)
-                .map(|(read, at)| (read, at.note))
+                .map(|(read, at)| (read, at.note, Some(at.file)))
                 .map_err(|what| format!("error: {}: {what}\n", built.label())),
-            None => Ok((None, None)),
+            None => Ok((None, None, None)),
         }
     };
-    let place = |built: &Built, layout: Option<&(netsmith_pcb::Layout, String)>| {
+    let place = |built: &Built,
+                 layout: Option<&(netsmith_pcb::Layout, String)>,
+                 file: Option<&std::path::Path>| {
         let fail = |what: String| format!("error: {}: {what}\n", built.label());
+        // Read only: the commands that place a board to show or measure it write nothing.
+        let cache = file.map(|f| crate::placed_cache::PlacedCache::beside_layout(f).read_only());
         let placing = || {
             netsmith_core::timings::stage("place", &built.label(), || {
-                crate::layout::place(
+                crate::layout::place_cached(
                     &built.design,
                     layout,
                     libraries,
                     catalogs.constraints_warn(),
                     seeds,
+                    cache.as_ref(),
                 )
             })
         };
@@ -1873,11 +1880,11 @@ fn picked<T>(
         let mut placed = Vec::new();
         let mut warnings = BTreeMap::new();
         for built in &members {
-            let (layout, note) = read_layout(built)?;
+            let (layout, note, file) = read_layout(built)?;
             let mut said = located(&built.label())?;
             said.extend(note);
             warnings.insert(built.label(), said);
-            placed.push(place(built, layout.as_ref())?.0);
+            placed.push(place(built, layout.as_ref(), file.as_deref())?.0);
         }
         let pairs: Vec<(&Built, &RoutedBoard)> =
             members.iter().copied().zip(placed.iter()).collect();
@@ -1885,8 +1892,8 @@ fn picked<T>(
     }
     let built = pick_board(&outcome.boards, name, want, &labels)?;
     let mut warnings = located(&built.label())?;
-    let (layout, note) = read_layout(built)?;
+    let (layout, note, file) = read_layout(built)?;
     warnings.extend(note);
-    let (placed, placing) = place(built, layout.as_ref())?;
+    let (placed, placing) = place(built, layout.as_ref(), file.as_deref())?;
     Ok(board(built, &placed, warnings, placing))
 }
