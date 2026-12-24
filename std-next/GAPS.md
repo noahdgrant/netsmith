@@ -18,6 +18,36 @@ Each is a `// gap (page N):` comment in the file and definition named.
 - **Cut by page 14:** `Reverse` and `ReversePath`, now a DC statement's `reverse_drop:` and `reverse_max_current:`; `Corner`, now `Environment.life`.
 - **No source yet:** the margins of `Capacitor.voltage_margin` (1.5) and `Resistor.power_margin` (one half) cite page 09 4.2.2 and the owner's decision of 2026-12-24 (issue #331); no maker's document for either factor has been read.
 
+## New std, step 5: `logic.nsm` and `bus.nsm`
+
+| Where | Today's rule | What the spec lacks |
+|---|---|---|
+| `logic.nsm`, `Levels.swing` | A driver that states a swing gives its net exactly that range, for the receivers' absolute maxima and a resistor's current | Page 07: a pin that drives is low or high at its part's `power` nets (4.2.8), and no operand gives it another range |
+| `logic.nsm`, `Levels.ii`, `.roh`, `.rol` | The DC analysis reads `.ii` as a pin's leakage, and `.roh` and `.rol` in place of the resistance the levels' test currents give | Page 07: a pin that drives is an ideal source, and no element reads either |
+| `logic.nsm`, `Logic` | Every output's `voh` on a net is at least the `vih` of every input there, and its `vol` at most their `vil` | Page 10: no question gives the drivers and the receivers of a net, and an interface cannot ask for its own ends (`ends(.x)` names a member). `Logic` judges a receiver's settled voltage instead (page 14's check), which reads the driver's supply, not its `voh` |
+| `bus.nsm`, every bus with roles | How many ends of a role a bus may have (`limit 1`: one SPI master, one SWD probe, one USB host and one device, one SIM host and card, two UART ends) | Page 10: an interface cannot ask for its own ends, and no definition holds a bus |
+| `bus.nsm`, every bus | Two pins of a net do not both drive it (two SPI masters, a UART's `tx` joined to a `tx`) | Page 10: no question gives the kinds of the pins on a net |
+| `bus.nsm`, every bus with roles | A pin's row agrees with its end's role (the `bus role` finding, ADR 0064) | Page 10: the role's narrowing replaces the row's kind, and no question reads the row |
+| `bus.nsm`, `Uart` | `~` between two UARTs crosses them, `tx` to `rx` and `rts` to `cts` | Page 05: a join pairs members by name. A DTE joins a DCE with `~`; two DTEs are joined pin by pin |
+| `bus.nsm`, `Spi` | A net holds the select of one slave (`single`), and a slave's MISO that shares a net with another slave's is `tri_state` in its row | Page 10: as the two rows above |
+| `bus.nsm`, `CanTermination` | The resistor's current is `differential / resistance`, from which its power and its track are worked out | Page 07: a transceiver's `bidirectional` rows drive its lines rail to rail, not at the differential level of ISO 11898-2. The module checks the resistor's rating against the level instead |
+| `bus.nsm`, `PullUp`, `PullDown` | A pull-up on a line no part drives draws 0 to `supply.voltage / resistance`, and a board narrows the share of the time the line is low or high (`.line_low`, `.line_high`), how far a driver holds it above the supply (`.overdrive`) and the voltage the draw is worked at (`.supply_top`, `.line_top`); `I2cPullups` the same for its two lines | Page 07: the analysis gives a line no part drives no voltage, and judges each state of a driver with no share of time |
+
+Not gaps: the skew of `Usb2` and `Can`, their lines as differential pairs, and the placement of a CAN termination by its connector come with the layout spec.
+
+## New std, step 4
+
+`parts/diode.nsm` and `parts/transistor.nsm`. Step 4's two rules of the list above are written:
+the first part of a chain with a reverse rating is held to `Rail.reverse_peak`, and a diode
+behind a fuse to the least `Fuse.limit_current` in front of it.
+
+| Where | Today's rule | What the spec lacks |
+|---|---|---|
+| `parts/diode.nsm`, `Diode`, `Schottky` | A diode wired to conduct across a rail is refused, `.bias >= -.forward_voltage` (ADR 0088) | Page 01: a conducting diode's bias is the analysis's forward drop, which the judge, widening the arithmetic, finds a picovolt past the bound, so it would fail every diode in a chain. Page 07: the analysis finds no state for a diode that shorts a rail and reports nothing |
+| `parts/diode.nsm`, `Zener` | A Zener is in a `~>` chain (its `bridge`), and the board states its current | Page 07: no DC element for a Zener in breakdown (today's ADR 0076 left it to the owner), so it is a boundary, joined with `~` |
+| `parts/diode.nsm`, `Tvs`, `TvsBidirectional` | Across a rail, it bounds the rail's `.peak` by its clamping voltage (ADR 0146) | Page 10: no question gives the rail a part is across |
+| `parts/transistor.nsm`, `NMosfet`, `PMosfet` | `.body_diode_voltage` puts the body diode in the circuit the levels check reads | Pages 07 and 14: `nmos` and `pmos` take no `reverse_drop:` |
+
 ## New std, step 6
 
 `parts/regulator.nsm` is written: the buck (`BuckIc`, `Buck`, `BuckConverter`, `FeedbackDivider`, the LT8641, RT8059 and TPS54202), the LDO (`LdoIc`, `CatalogLdo`, `Ldo`, `LinearRegulator`) and `Charger`, which holds a cell to it and `Rail.charge_time_limit`.

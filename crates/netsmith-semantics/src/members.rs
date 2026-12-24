@@ -558,7 +558,7 @@ fn dc_terminals(asts: &Asts, cx: &mut Cx) {
         }) else {
             continue;
         };
-        let Some((element, operands)) = builtins::dc_element(&dc.element.name) else {
+        let Some((element, _)) = builtins::dc_element(&dc.element.name) else {
             continue;
         };
         let mut lw = Lower {
@@ -570,7 +570,7 @@ fn dc_terminals(asts: &Asts, cx: &mut Cx) {
             misses: None,
         };
         let mut terminals = Vec::new();
-        for (name, _) in operands.iter().take(builtins::terminal_count(element)) {
+        for name in builtins::terminals(element) {
             let Some(op) = dc.operands.iter().find(|o| o.name.name == *name) else {
                 continue;
             };

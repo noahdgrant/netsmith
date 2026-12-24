@@ -496,6 +496,49 @@ board B {{
     );
 }
 
+/// An `optional` pin of an interface is one an end may lack (04 4.2.2): a part that gives it
+/// no row is joined whole with no finding, and the pin that is not optional still needs one.
+#[test]
+fn an_optional_pin_of_an_interface_may_have_no_row() {
+    let checked = fragment(
+        "interface Link {
+    .tx: Pin
+    .rts: Pin optional
+}
+
+part A {
+    .link: Link
+    pins {
+        .link.tx passive \"TX\" \"1\"
+        .link.rts passive \"RTS\" \"2\"
+    }
+}
+
+part B {
+    .link: Link
+    pins {
+        .x passive \"X\" \"1\"
+    }
+}
+
+board T {
+    .a: A
+    .b: B
+    .a.link ~ .b.link
+}
+",
+    );
+    assert_eq!(
+        mine(&checked),
+        vec![(
+            "`.b.link.tx` (`.link.tx` of B) has no row in a pin table, and is joined inside B to no pin that has one; give it a row, or make it an alias".to_string(),
+            "07-not-alias"
+        )],
+        "{}",
+        checked.render()
+    );
+}
+
 // ---------------------------------------------------------------------------------------------
 // 4.2 The DC statement
 // ---------------------------------------------------------------------------------------------

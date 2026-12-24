@@ -10,6 +10,12 @@
 //!   (gap 11). A pair of a rail the board declares itself, with both nets at its boundary,
 //!   that no element holds and no equation works out, is held from outside (open question 5,
 //!   as recommended: 04 3's `Panel`).
+//! - **One orientation per pair of nets.** `voltage(a, b)` and `voltage(b, a)` are one
+//!   quantity of opposite signs, which a union cannot say, so only one orientation is an
+//!   alias ([`orientations`]): the one an interface's member names (a rail's
+//!   `.voltage == voltage(.pos, .neg)`), else the first written. An `==` with the other is an
+//!   equation like any other, which the judge reads as the negative (a diode wired with its
+//!   cathode on a rail's `neg`).
 //! - **A placed line** is its physical pin: the line's `.current` is the pin's.
 //! - An `==` in an arm the solver decides (`guard`), or of a case, is no alias.
 //!
@@ -18,7 +24,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use netsmith_elaborate::model::{
-    Board, ClassId, DcId, IExpr, NetId, Operand, PinSource, RelId, SlotId,
+    Board, ClassId, DcId, IExpr, InstKind, NetId, Operand, PinSource, RelId, SlotId,
 };
 use netsmith_semantics::Program;
 use netsmith_semantics::ir::{DcElement, RelOp};
@@ -97,6 +103,38 @@ pub(crate) fn element_held(board: &Board) -> BTreeMap<(NetId, NetId), DcId> {
     out
 }
 
+/// The `x == voltage(a, b)` relations that may be aliases (no guard, no case), in order.
+fn voltage_equations(board: &Board) -> impl Iterator<Item = (RelId, SlotId, (NetId, NetId))> {
+    board.relations.iter().enumerate().filter_map(|(i, r)| {
+        if r.op != RelOp::Equate || r.guard.is_some() || r.case.is_some() {
+            return None;
+        }
+        match (&r.left, &r.right) {
+            (IExpr::Slot(s), IExpr::Voltage(a, b)) if a != b => Some((RelId::new(i), *s, (*a, *b))),
+            _ => None,
+        }
+    })
+}
+
+/// The one orientation of each pair of nets that `voltage` names in an alias: the first
+/// that an interface's member is equated with, else the first written. The netlist reads a
+/// held pair's value by the same choice.
+pub(crate) fn orientations(board: &Board) -> BTreeSet<(NetId, NetId)> {
+    let mut chosen: BTreeMap<(NetId, NetId), ((NetId, NetId), bool)> = BTreeMap::new();
+    for (_, slot, (a, b)) in voltage_equations(board) {
+        let bundle = board.inst(board.slot(slot).owner).kind == InstKind::Interface;
+        let key = (a.min(b), a.max(b));
+        match chosen.get(&key) {
+            Some((_, true)) => {}
+            Some((_, false)) if !bundle => {}
+            _ => {
+                chosen.insert(key, ((a, b), bundle));
+            }
+        }
+    }
+    chosen.into_values().map(|(pair, _)| pair).collect()
+}
+
 /// The aliases of `board`'s relations, with its lines on `pins`.
 pub(crate) fn union(_program: &Program, board: &Board, pins: &Pins) -> Aliases {
     let n = board.classes.len();
@@ -110,15 +148,16 @@ pub(crate) fn union(_program: &Program, board: &Board, pins: &Pins) -> Aliases {
         if r.op != RelOp::Equate || r.guard.is_some() || r.case.is_some() {
             continue;
         }
-        let IExpr::Slot(left) = r.left else { continue };
-        match r.right {
-            IExpr::Slot(right) => slot_aliases.push((RelId::new(i), left, right)),
-            IExpr::Voltage(a, b) if a != b => {
-                let next = pairs.len();
-                pairs.entry((a, b)).or_insert(next);
-                voltage_aliases.push((RelId::new(i), left, (a, b)));
-            }
-            _ => {}
+        if let (IExpr::Slot(left), IExpr::Slot(right)) = (&r.left, &r.right) {
+            slot_aliases.push((RelId::new(i), *left, *right));
+        }
+    }
+    let oriented = orientations(board);
+    for (rel, left, pair) in voltage_equations(board) {
+        if oriented.contains(&pair) {
+            let next = pairs.len();
+            pairs.entry(pair).or_insert(next);
+            voltage_aliases.push((rel, left, pair));
         }
     }
     // Pairs get their indexes after the classes, in the pairs' order.

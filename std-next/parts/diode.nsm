@@ -1,0 +1,317 @@
+//! Diodes: rectifier and switching diodes, Schottky diodes, Zener diodes and TVS diodes. (The
+//! LED is `std::parts::passive::Led`.)
+//!
+//! Each family is a generic with its rules, and std's catalog is one provider part of it, which
+//! holds the pin table and the `order ... from` table (page 06 4.1 rule 0, page 08 2). The
+//! catalogs are `std-next/catalogs/<family>.csv`, each row with the source of today's
+//! `data/jlcpcb/catalog/<family>.csv`, word for word. The pads are KiCad's convention for a
+//! diode, cathode 1 and anode 2, as for `Led`.
+//!
+//! A diode's `.bias` is the voltage in the direction it blocks, the cathode against the anode,
+//! from the DC analysis (`voltage`, page 10), so a diode wired the wrong way round across a rail
+//! is found by the sign (ADR 0088). What a chain carries to a part in it, the reverse peak of
+//! the rail it starts on and the current a fuse in front of it lets through, is read with
+//! `chain_start(Rail)` and `upstream(Fuse)` (page 10; ADR 0091).
+
+import std::env::Environment
+import std::sources::Rail
+import std::parts::passive::Fuse
+
+/// A rectifier or switching diode. Current flows from anode to cathode. Its `.forward_voltage`
+/// is the datasheet's maximum at the rated current, so a design that needs a lower drop gets a
+/// `Schottky` or a project's own row.
+///
+/// The first part of a chain that has a reverse rating (a `Diode`, a `Schottky`, a `Tvs`) meets
+/// the reversed supply and blocks it, so it is held to the `.reverse_peak` of the rail the chain
+/// starts on; what is behind it is protected by it (ADR 0091). A diode behind a fuse carries
+/// what the fuse lets through before it opens, the least `.limit_current` in front of it.
+generic Diode {
+    .kind ?= PartKind::Diode
+    .designator ?= "D"
+
+    .anode: Pin passive
+    .cathode: Pin passive
+
+    .forward_voltage: Voltage
+    /// The largest voltage the diode blocks (repetitive peak reverse voltage).
+    .max_reverse_voltage: Voltage
+    /// The largest continuous (average) forward current.
+    .max_forward_current: Current
+    /// Through-current, anode to cathode.
+    .current: Current
+    /// The voltage it drops while it conducts, anode against cathode.
+    .drop: Voltage
+    .drop == .forward_voltage
+
+    dc diode(anode: .anode, cathode: .cathode, forward_voltage: .forward_voltage,
+             current: .current)
+    .current <= .max_forward_current
+
+    /// The DC voltage across it in the direction it blocks, cathode against anode: negative
+    /// when it conducts. Its DC element never has more than a forward drop the wrong way.
+    .bias: Voltage
+    .bias == voltage(.cathode, .anode)
+    .bias <= .max_reverse_voltage
+    // gap (page 01): today a diode wired to conduct across a rail is refused by
+    // `.bias >= -.forward_voltage` (ADR 0088). Here a diode that conducts has the analysis's
+    // forward drop as its bias, which the judge, widening the analysis's arithmetic, finds a
+    // picovolt past `-.forward_voltage`, so the bound fails every diode in a chain. The one
+    // across a rail shorts it: the analysis finds no state and reports nothing (page 07).
+
+    if count(upstream(Diode)) + count(upstream(Schottky)) + count(upstream(Tvs)) == 0 {
+        check (chain_start(Rail).reverse_peak else 0V) <= .max_reverse_voltage
+            else error "{self} blocks {.max_reverse_voltage} at most (its datasheet's repetitive peak reverse voltage), and the rail its chain starts on reaches {chain_start(Rail).reverse_peak} the wrong way round"
+    }
+    if count(upstream(Fuse)) > 0 {
+        check min(f in upstream(Fuse): f.limit_current) <= .max_forward_current
+            else error "{self} carries {.max_forward_current} at most (its datasheet's forward current), and the fuse in front of it lets {min(f in upstream(Fuse): f.limit_current)} through before it opens"
+    }
+}
+
+/// The `diode` catalog.
+part CatalogDiode provides Diode {
+    pins {
+        .anode    passive  "A"  "2"
+        .cathode  passive  "K"  "1"
+    }
+
+    order (.mpn, .manufacturer, .forward_voltage, .max_reverse_voltage, .max_forward_current,
+           .package, .temp_min, .temp_max, .qualification)
+        from "diode"
+}
+
+/// A Schottky diode: a `Diode` with a low forward voltage and a metal junction. It has the same
+/// members and rules, and is a family of its own because it is a different symbol and a
+/// different catalog, and because a design says which it needs ("a Schottky for the
+/// reverse-polarity drop").
+generic Schottky {
+    .kind ?= PartKind::Diode
+    .designator ?= "D"
+
+    .anode: Pin passive
+    .cathode: Pin passive
+
+    .forward_voltage: Voltage
+    /// The largest voltage the diode blocks (repetitive peak reverse voltage).
+    .max_reverse_voltage: Voltage
+    /// The largest continuous (average) forward current.
+    .max_forward_current: Current
+    /// Through-current, anode to cathode.
+    .current: Current
+    /// The voltage it drops while it conducts, anode against cathode.
+    .drop: Voltage
+    .drop == .forward_voltage
+
+    dc diode(anode: .anode, cathode: .cathode, forward_voltage: .forward_voltage,
+             current: .current)
+    .current <= .max_forward_current
+
+    /// The DC voltage across it in the direction it blocks, cathode against anode (see
+    /// `Diode`).
+    .bias: Voltage
+    .bias == voltage(.cathode, .anode)
+    .bias <= .max_reverse_voltage
+    // gap (page 01): one wired to conduct across a rail, as for `Diode`.
+
+    if count(upstream(Diode)) + count(upstream(Schottky)) + count(upstream(Tvs)) == 0 {
+        check (chain_start(Rail).reverse_peak else 0V) <= .max_reverse_voltage
+            else error "{self} blocks {.max_reverse_voltage} at most (its datasheet's repetitive peak reverse voltage), and the rail its chain starts on reaches {chain_start(Rail).reverse_peak} the wrong way round"
+    }
+    if count(upstream(Fuse)) > 0 {
+        check min(f in upstream(Fuse): f.limit_current) <= .max_forward_current
+            else error "{self} carries {.max_forward_current} at most (its datasheet's forward current), and the fuse in front of it lets {min(f in upstream(Fuse): f.limit_current)} through before it opens"
+    }
+}
+
+/// The `schottky` catalog.
+part CatalogSchottky provides Schottky {
+    pins {
+        .anode    passive  "A"  "2"
+        .cathode  passive  "K"  "1"
+    }
+
+    order (.mpn, .manufacturer, .forward_voltage, .max_reverse_voltage, .max_forward_current,
+           .package, .temp_min, .temp_max, .qualification)
+        from "schottky"
+}
+
+/// A Zener diode, used in its reverse direction: it conducts from cathode to anode above
+/// `.zener_voltage`, the datasheet's minimum to maximum at `.test_current`.
+///
+/// A Zener is used two ways, so it states neither. As a clamp, the rail across it stays below
+/// the breakdown, and the design says so: `.z.bias <= .z.zener_voltage`. As a shunt regulator,
+/// it sits across the rail it makes. What is always true is its power limit, and that one
+/// directly across a rail does not surely conduct: the least voltage across it is at most its
+/// greatest breakdown (ADR 0098). A rail range that straddles the breakdown may conduct, and
+/// passes.
+///
+/// Over a temperature range its voltage is `.voltage_over_temperature`: `.zener_voltage` moved
+/// by the datasheet's typical `.temperature_coefficient` over `.temperature_shift`, the board's
+/// temperatures less the datasheet's 25 C. The coefficient is a typical figure, not a bound, so
+/// the margin is the design's (ADR 0080).
+generic Zener {
+    .kind ?= PartKind::Diode
+    .designator ?= "D"
+
+    .anode: Pin passive
+    .cathode: Pin passive
+
+    /// The breakdown voltage, with its tolerance.
+    .zener_voltage: Voltage
+    .max_power: Power
+    /// The current `.zener_voltage` is published at (IZT).
+    .test_current: Current optional
+    /// The change of `.zener_voltage` for one kelvin, as a range of volts (`33.4mV..41.2mV` for
+    /// "33.4 to 41.2 mV/C").
+    .temperature_coefficient: Voltage optional
+    /// The reverse current below the breakdown, at `.leakage_test_voltage`.
+    .leakage_current: Current optional
+    .leakage_test_voltage: Voltage optional
+    /// Through-current in the breakdown direction, cathode to anode.
+    .current: Current
+
+    // gap (page 07): a Zener in breakdown is no DC element (today's ADR 0076 left it to the
+    // owner), so the part is a boundary: it is in no chain, a board joins it with `~`, and a
+    // design states its current.
+
+    /// The DC voltage across it, cathode against anode. Never the wrong way round across a
+    /// rail, the way it is a clamp (ADR 0088).
+    .bias: Voltage
+    .bias == voltage(.cathode, .anode)
+    .bias >= 0V
+    min(.bias) <= max(.zener_voltage)
+    .bias * .current <= .max_power
+
+    /// How far the board's temperatures go from the datasheet's 25 C: `-40degC..125degC` is
+    /// `-65K..100K`. A board states it to override the environment's.
+    .temperature_shift: TemperatureDifference optional
+    .temperature_shift ?= board(Environment).temperature - 25degC
+    /// `.zener_voltage` over `.temperature_shift`, in the worst case: the high end at the hot
+    /// corner, the low end at the cold one.
+    .voltage_over_temperature: Voltage optional
+    if given(.temperature_shift) and given(.temperature_coefficient) {
+        .voltage_over_temperature == .zener_voltage + .temperature_coefficient * (.temperature_shift / 1K)
+    }
+}
+
+/// The `zener` catalog.
+part CatalogZener provides Zener {
+    pins {
+        .anode    passive  "A"  "2"
+        .cathode  passive  "K"  "1"
+    }
+
+    order (.mpn, .manufacturer, .zener_voltage, .max_power, .package, .test_current,
+           .temperature_coefficient, .leakage_current, .leakage_test_voltage, .temp_min,
+           .temp_max)
+        from "zener"
+}
+
+/// A unidirectional transient-voltage-suppression diode. It does not conduct below
+/// `.standoff_voltage`, and clamps to `.clamping_voltage` while it carries `.peak_pulse_current`.
+/// Cathode to the protected line, anode to ground. At DC it carries nothing.
+///
+/// The rail across it stays below its stand-off, or it would conduct in normal use. A design
+/// states the lowest absolute maximum of what is behind it as `.protected_limit`, and the clamp
+/// is held to it. `.breakdown_voltage` is the minimum breakdown voltage VBR, which few rows
+/// record: a design that needs a margin from its line's peak states
+/// `.d.breakdown_voltage >= .vin.peak * 1.1` and is offered only the rows that record one (ADR
+/// 0073).
+///
+/// First in a chain from a rail that states a `.reverse_peak` (and with no `Diode` or
+/// `Schottky` in front of it), it conducts the reversed supply, and is refused (ADR 0091).
+generic Tvs {
+    .kind ?= PartKind::Diode
+    .designator ?= "D"
+
+    .anode: Pin passive
+    .cathode: Pin passive
+
+    dc open(a: .cathode, b: .anode)
+
+    /// The reverse stand-off (working) voltage: the most the line may carry without the diode
+    /// conducting.
+    .standoff_voltage: Voltage
+    /// The voltage across it while it carries `.peak_pulse_current`.
+    .clamping_voltage: Voltage
+    .peak_pulse_current: Current
+    /// The minimum breakdown voltage VBR, where a row records it.
+    .breakdown_voltage: Voltage optional
+    /// The absolute maximum voltage of the part this one protects. A design states it.
+    .protected_limit: Voltage
+
+    /// The DC voltage across it, cathode against anode: never the wrong way round across a
+    /// rail (ADR 0088), and below the stand-off.
+    .bias: Voltage
+    .bias == voltage(.cathode, .anode)
+    .bias >= 0V
+    .bias <= .standoff_voltage
+    .clamping_voltage <= .protected_limit
+
+    if count(upstream(Diode)) + count(upstream(Schottky)) + count(upstream(Tvs)) == 0 {
+        check (chain_start(Rail).reverse_peak else 0V) <= 0V
+            else error "{self} is a unidirectional TVS diode first in a chain from a rail that reaches {chain_start(Rail).reverse_peak} the wrong way round, so it conducts the reversed supply (ADR 0091): put a blocking diode in front of it, or use a TvsBidirectional"
+    }
+
+    // gap (page 10): today a TVS diode across a rail bounds the rail's `.peak` by its
+    // `.clamping_voltage`, the lower of the peak that comes in and the clamp (ADR 0146). No
+    // question gives the rail a part is across.
+}
+
+/// The `tvs` catalog.
+part CatalogTvs provides Tvs {
+    pins {
+        .anode    passive  "A"  "2"
+        .cathode  passive  "K"  "1"
+    }
+
+    order (.mpn, .manufacturer, .standoff_voltage, .clamping_voltage, .peak_pulse_current,
+           .package, .breakdown_voltage, .temp_min, .temp_max)
+        from "tvs"
+}
+
+/// A bidirectional TVS diode: two avalanche junctions back to back, so it stands off and clamps
+/// the same voltage whichever way round it is wired, and has no anode and cathode (ADR 0089).
+/// The members are `Tvs`'s, read for either polarity. It is for a line that swings both ways or
+/// may be wired backwards (a power input, a CAN or LIN line); it clamps a reverse transient as a
+/// forward one, so the reverse peak of its chain's rail is not held against it. The pins are
+/// KiCad 9's `Device:D_TVS`, `A1` and `A2`.
+generic TvsBidirectional {
+    .kind ?= PartKind::Diode
+    .designator ?= "D"
+
+    .a1: Pin passive
+    .a2: Pin passive
+
+    dc open(a: .a1, b: .a2)
+
+    /// The reverse stand-off (working) voltage in either direction.
+    .standoff_voltage: Voltage
+    /// The voltage across it while it carries `.peak_pulse_current`, in either direction.
+    .clamping_voltage: Voltage
+    .peak_pulse_current: Current
+    /// The minimum breakdown voltage VBR in either direction, where a row records it.
+    .breakdown_voltage: Voltage optional
+    /// The absolute maximum voltage of the part this one protects. A design states it.
+    .protected_limit: Voltage
+
+    /// The DC voltage across it, whichever way round it is wired.
+    .bias: Voltage
+    .bias == abs(voltage(.a1, .a2))
+    .bias <= .standoff_voltage
+    .clamping_voltage <= .protected_limit
+
+    // gap (page 10): it bounds the peak of the rail it is across, as `Tvs` does (ADR 0146).
+}
+
+/// The `tvs_bidirectional` catalog.
+part CatalogTvsBidirectional provides TvsBidirectional {
+    pins {
+        .a1  passive  "A1"  "1"
+        .a2  passive  "A2"  "2"
+    }
+
+    order (.mpn, .manufacturer, .standoff_voltage, .clamping_voltage, .peak_pulse_current,
+           .package, .breakdown_voltage, .temp_min, .temp_max)
+        from "tvs_bidirectional"
+}

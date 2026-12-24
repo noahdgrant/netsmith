@@ -16,9 +16,10 @@ interface Rail {
     .voltage == voltage(.pos, .neg)
 
     /// What this end draws through `pos`: positive when it draws, negative when it gives.
+    /// What returns through `neg` is Kirchhoff's law's at its net: an end may return it by
+    /// another pin (a pull-up returns its current through the line it holds).
     .current: Current own
     .pos.current == .current
-    .neg.current == -.current
 
     /// The highest voltage the rail reaches, transients included (a clamp's voltage, a load
     /// dump). Shared.
@@ -29,8 +30,8 @@ interface Rail {
     /// The highest voltage the wrong way round, as a positive number (a vehicle's negative
     /// transient, a miswired harness). Shared.
     .reverse_peak: Voltage optional
-    // step 4: the first part of a chain from this rail that has a reverse rating is held to it,
-    // over `chain_start(Rail)` (page 10), with the diodes.
+    // The first part of a chain from this rail that has a reverse rating is held to it, over
+    // `chain_start(Rail)` (page 10): `std::parts::diode`'s `Diode`, `Schottky` and `Tvs`.
 
     /// The most this end draws at an instant (an inrush, a burst), as a positive number.
     .peak_current: Current own optional

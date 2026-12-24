@@ -363,6 +363,62 @@ Porting steps 1 to 3 of `docs/research/std-interface-proposal.md` section 3 (`st
 - **Open: a cell of the wrong temperature kind** reads "`.temp_min` holds K, but `218.15K` is K".
 - **Open: an environment that leaves `.life` judges every capacitor at the end of life too,** so each std row (none states an end-of-life figure) gives a `no_end_of_life` note.
 
+## New std, step 5 (2026-12-24)
+
+Porting step 5 of `docs/research/std-interface-proposal.md` section 3 (`std::logic`, `std::bus`). Choices made:
+
+- **The files are `std-next/logic.nsm` and `std-next/bus.nsm`.** The loader reads the folder, so no module is registered. `Levels` and `Logic` are in `std::logic`; the buses, their roles, the pull-ups and the CAN termination are in `std::bus`.
+- **`Levels`' and `Logic`'s levels are `optional`:** a part states those its datasheet gives, as today. `Logic`'s levels are `own` and its `.reference` is shared, as today: a join of two lines joins their reference rails.
+- **`Logic` has page 14's check:** a line that reads its level settles where it reads one, `voltage(.line, .reference.neg) <= .vil or ... >= .vih`. Each driver is low or high at its own supply, so it judges the driver's supply, not its `voh` (see GAPS.md).
+- **`Levels.swing` gives the unloaded levels as defaults,** `.voh ?= max(.swing)` and `.vol ?= min(.swing)`, as ADR 0081's amendment 1 does.
+- **`Levels.reference.current &= 0A` is cut, and so is `PullDown`'s.** In the reset a bundle's pins are the pins of the parts behind it (page 12 4.2.4), so a reference joined to a part's supply carries that supply's current, and the narrowing contradicted it. Today's narrowing kept the reference from adding an unknown to its net's balance, which the reset's pin currents do not have.
+- **`Rail` lost `.neg.current == -.current`** (`std-next/sources.nsm`). Page 12 4.2.5 makes a module's port the sum of the part pins on its net inside the module. A pull-up's `supply` gives current through `pos` and none returns through its `neg` inside the module, since the current returns through the line. So the equation refused every pull-up whose line was driven low. What returns through `neg` is now Kirchhoff's law's. No other test changed, and the ports' designs are the same. **For the owner:** page 12's example `Rail` writes the equation. It holds for a closed load, not for a module port.
+- **Roles are `own optional`, and narrow `.kind` in a `match`** (page 12, the proof's `I2c`). An end with no role, such as a connector or the pull-ups, keeps its rows' kinds. The role's narrowing replaces a row's kind, as elaboration's effective kind reads it, so today's `bus role` finding (a row against its role) is gone (GAPS.md).
+- **`Uart` has a role, `UartRole::Dte` or `Dce`** (page 07b's example, resolve's `fx::bus`): a DTE sends on `tx`, a DCE reads it. `~` pairs by name, so a DTE joins a DCE line by line, and two DTEs (a microcontroller and a USB bridge) are joined pin by pin. Today `~` crossed them (`crosses`).
+- **`Spi`'s and `Qspi`'s `cs` are `own`** (page 07b 4.1.2: each end has its own select), so `~` no longer joins a select; the board joins each slave's to a pin of the master. Today `~` joined it.
+- **I2C's lines are open drain for both roles,** as the proof's, not today's `bidirectional`: the reset's DC analysis drives a `bidirectional` pin rail to rail (page 07 4.2.8), so two ends would fight. SIM's `io` is open drain for the same reason. An SPI slave's MISO is `tri_state`, high impedance while not selected.
+- **Required lines are checks:** an SPI slave's `miso` and `cs`, a QSPI slave's `cs` and an SWD target's `reset` (`check given(.miso) else error ...`). Today's optional lines are `optional` pins.
+- **An optional pin of an interface may have no row.** `netsmith-semantics` no longer refuses it (`07-not-alias`), and `netsmith-elaborate` makes it not given in a part that neither lists it nor joins it (`tree.rs`), as it did for a part's own optional pin. A whole join then leaves the other end's pin unjoined, which is refused when it must be joined (a DCE's `rts` input with a DTE that has no flow control), as today.
+- **`I2cPullups` keeps today's rules where the proof differs:**
+  - the bus capacitance is not worked out with no estimate of the traces;
+  - an end that states no capacitance leaves it not given (the proof counted it as 10 pF);
+  - `.bus_capacitance` is a default, so a board may state its own figure;
+  - a board may state `.sink_current` and `.low_level`;
+  - an end with no sink current is the named note `no_sink_current` when another end states one;
+  - `.package` ties both resistors.
+
+  From the proof it takes the rise-time limit by the bus's frequency (UM10204 table 10). It does not take the check that the pull-ups' supply is at most 0.5 V over an end's, which the pins' rows' absolute limits judge. It adds the levels of an open-drain line (ADR 0075): every end's `vih` against the pull-ups' supply, and its `vil` against the highest `vol` of the ends.
+- **The pull-ups' draw models are cut:** `.line_low`, `.overdrive`, `.supply_top`, `.line_high`, `.line_top`, `.sda_low` and `.scl_low`. The DC analysis judges each state of the line's driver (page 07 4.2.8). A line no part drives has no current (GAPS.md).
+- **`CanTermination` checks its resistor's rating against `.differential`.** It no longer states the resistor's current, which would contradict the analysis wherever a transceiver drives the lines.
+- **A SIM end is held to a supply inside one of its classes,** each end on its own. The classes' ranges do not overlap, so a host and a card on one bus share the class the supply is in, as today's check of both asked.
+- **`Spi.mode` is `optional`,** since a part that supports several modes states none.
+- **The status indicator port uses `std::logic::Logic`.** `ports::parts` no longer has it. Its design file and lock are unchanged.
+- **The tests are `crates/netsmith-realize/tests/std_next_bus.rs`:** a board for every definition.
+- **Open: a default gives way to an error check in the pick.** `CanTermination`'s `.resistor.resistance ?= 120ohm +/- 1%` gave way, and a 510 ohm 0402 was picked when 5 V across 120 ohm was more than any 0402 could carry. The test holds the value with a check of its own. A termination's resistance should perhaps be a narrowing a board replaces, which page 04 does not have.
+- **Open: a driven pin's current does not return through its part's `power` pins.** A part that states its supply's current, with an open-drain pin pulled up, is refused by Kirchhoff's law at its ground, since the current the pin sinks is not in its ground pin's. The test parts state no supply current.
+- **Open: a no-row message hides the I2C rule that failed** (as step 1's open question): a pull-up too high for the rise time or too low for a driver's sink current is reported as `no row of resistor fits .pullups.sda_pullup`, naming the rows nearest by value.
+
+## New std, step 4 (2026-12-24)
+
+Porting step 4 (`std::parts::diode`, `std::parts::transistor`). Choices made:
+
+- **Every family is a generic with a `Catalog*` provider:** `Diode`, `Schottky`, `Zener`, `Tvs`, `TvsBidirectional`, `NMosfet` and `PMosfet`. `Led` stays in `std::parts::passive`, where step 3 put it. Today's std has no bipolar transistor, so none is written.
+- **The catalogs are today's seven files in page 08's format,** as in step 1. A manufacturer is the notes' text before `. JLCPCB`, cut before a parenthesis (`ST`, `MDD`); `Jiangsu Changjing Electronics Technology Co., Ltd.` stays whole. `diode` and `schottky` keep today's `qualification` column.
+- **The reverse peak goes to the first part with a reverse rating:** a `Diode`, `Schottky` or `Tvs` with none of the three in `upstream`, as ADR 0091's "first part that has the field". It is read as `(chain_start(Rail).reverse_peak else 0V)`. `given()` refuses a path through a question (`04-given-member`), so `else` is the form. A rail that states none checks nothing and lists nothing, as today.
+- **The fault current is the least `.limit_current` of `upstream(Fuse)`,** not the nearest fuse's. `upstream` is a set, and ADR 0091 named the least as the exact bound, which waited for `min`. The check sits in `if count(upstream(Fuse)) > 0`, so a diode with no fuse in front of it lists nothing.
+- **The roles are cut:** `.supply_fault_current`, `.supply_reverse_peak`, `.bridge_voltage` and `#[role]`. The questions and `voltage()` replace them. `.bias` is always `voltage(.cathode, .anode)`, so a design can no longer state the bias of a diode across no rail (today's reverse-polarity input). `Rail.reverse_peak` covers that case.
+- **The orientation rule `.bias >= -.forward_voltage` is dropped** (a gap, `std-next/GAPS.md`). Its DC element already says the same.
+- **A Zener is a boundary,** with no DC statement (a gap). Its `.temperature_shift` (a `TemperatureDifference`) defaults to the environment's temperature less 25 C on every board. Today it was derived only when a board bounded `.voltage_over_temperature`. Its four datasheet columns are `optional` members, and `.voltage_over_temperature` is given when the shift and the coefficient are. So a bound on it is not evaluated for a row without a coefficient, where today's optional column refused the row (ADR 0078). Every std row states one.
+- **A TVS diode is `dc open`:** below its stand-off it carries nothing. So it is in a chain, and `chain_start` works for it. `TvsBidirectional`'s bias is `abs(voltage(.a1, .a2))`. `.breakdown_voltage` is `optional`, and a board reads it with `else` (`(.t.breakdown_voltage else 0V) >= 35V`), since a bare read is refused. `.protected_limit` is not `optional`: unstated, the clamp's bound is not evaluated, as today.
+- **A MOSFET's current is its pin's:** `.current == .drain.current` for `NMosfet` and `.source.current` for `PMosfet`, since `nmos` and `pmos` take no `current:`. The rating is on `abs(.current)`, as in step 1. `.on_resistance_vgs` is `optional`, held by an error check: a row without it is offered, and the check is listed as not evaluated, as today.
+- **A MOS switch's chain terminals are its drain and source.** The semantics took the first two operands, the gate and the drain. `builtins::terminals` now gives `drain`, `source` for `nmos` and `source`, `drain` for `pmos`, the way the current runs. **Open:** page 07 4.2.2 lists "`drain` and `source`" for both, and should say the `pmos` order.
+- **`voltage(a, b)` and `voltage(b, a)` are one quantity.** A part whose bias reads its pins the other way round from a rail had a second pair "held from outside", with no value, and its bias was not known. Step 1's `Capacitor` had the same fault when its `.a` was on the rail's `neg`. Now only one orientation is an alias (`graph::alias::orientations`): the one an interface's member names, else the first written. The netlist reads a held pair's value by the same choice. The judge reads the other orientation as the negative (`crates/netsmith-resolve/tests/d07_orientation.rs`).
+- **The DC analysis keeps both states of a MOS switch** (`dc/range.rs`), so a switch's current runs from 0 A up to its on-state value. A board that needs it on reads `max(.q.current)`.
+- **Kinds:** `PartKind::Diode` for every diode, `Transistor` for the MOSFETs. The mapping finds today's `kicad.toml` rows through `provides`.
+- **No forward-voltage curve.** Today's doc names `curves/diode/<row>.csv` (issue #1260), but no such file is in `data/`. `.forward_voltage` is a plain `Voltage`.
+- **No port moves.** No port in `crates/netsmith-realize/tests/fixtures/ports` uses a diode or a MOSFET.
+- **Open: a no-row message prints an aggregate unevaluated,** as in `the fuse in front of it lets min({.f.limit_current}) through`.
+
 ## New std, step 6 (2026-12-24)
 
 Porting step 6 of `docs/research/std-interface-proposal.md` section 3 (`std::parts::regulator`, buck then LDO), in choice 3's shape: a chip contract, a module that builds its datasheet's circuit, and a generic for any such stage. Choices made:
