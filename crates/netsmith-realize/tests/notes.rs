@@ -137,7 +137,7 @@ fn a_module_declared_inside_the_board_and_a_boards_interface() {
 }
 
 const MODULES: &str = r#"
-import ports::parts::Header1x2
+import std::parts::connector::Header1x2
 
 /// Two headers.
 ///
@@ -214,7 +214,7 @@ fn each_member_of_a_group_has_its_note_and_an_empty_module_none() {
 
 const RAILS: &str = r#"
 import std::sources::Rail
-import ports::parts::Header1x2
+import std::parts::connector::Header1x2
 
 board T {
     .supply: Rail { .voltage &= 5V +/- 5% }

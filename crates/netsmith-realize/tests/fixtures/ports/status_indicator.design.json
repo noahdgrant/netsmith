@@ -5,7 +5,10 @@
       {
         "refdes": "J1",
         "kind": "Header1x2",
-        "provides": [],
+        "provides": [
+          "MatingConnector",
+          "Connector"
+        ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
         "package": "PinHeader_1x02_P2.54mm",
@@ -36,7 +39,10 @@
       {
         "refdes": "J2",
         "kind": "Header1x2",
-        "provides": [],
+        "provides": [
+          "MatingConnector",
+          "Connector"
+        ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
         "package": "PinHeader_1x02_P2.54mm",
@@ -313,6 +319,20 @@
     },
     "interfaces": [
       {
+        "path": "enable_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "net-status_indicator.current_limit.a"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
+      },
+      {
         "path": "power_3v3",
         "type_name": "Rail",
         "members": [
@@ -322,6 +342,20 @@
           },
           {
             "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "power_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "net-status_indicator.bypass.a"
+          },
+          {
+            "name": "contacts[1]",
             "net": "GND"
           }
         ]

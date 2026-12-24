@@ -38,7 +38,10 @@
       {
         "refdes": "J1",
         "kind": "Header1x2",
-        "provides": [],
+        "provides": [
+          "MatingConnector",
+          "Connector"
+        ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
         "package": "PinHeader_1x02_P2.54mm",
@@ -251,6 +254,20 @@
       "line_texts": {}
     },
     "interfaces": [
+      {
+        "path": "power_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "VCC"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
+      },
       {
         "path": "supply",
         "type_name": "Rail",

@@ -216,6 +216,26 @@ fn rename_nets(old: &mut Value, new: &Value, out: &mut Vec<Diff>) {
     }
 }
 
+/// Takes the connectors' `Mating` interfaces out of `new`'s list, each as a difference
+/// `interfaces[<path>]`: the old path's `Mating` had no contacts, so it listed none, and the
+/// rest of the list is compared as it was.
+fn matings(new: &mut Value, out: &mut Vec<Diff>) {
+    let Some(list) = new["interfaces"].as_array_mut() else {
+        return;
+    };
+    list.retain(|i| {
+        if i["type_name"] != "Mating" {
+            return true;
+        }
+        out.push(Diff {
+            at: format!("interfaces[{}]", i["path"].as_str().unwrap_or_default()),
+            old: None,
+            new: Some(i.clone()),
+        });
+        false
+    });
+}
+
 /// A note's key: its kind, its path and its text. Notes are compared by key, and the notes both
 /// sides have must come in the same order.
 fn note_key(note: &Value) -> String {
@@ -294,6 +314,7 @@ fn differences_of(mut old: Value, mut new: Value, currents: bool) -> Vec<Diff> {
         diff("features", &old["features"], &new["features"], &mut out);
         return out;
     }
+    matings(&mut new, &mut out);
     diff_notes(&old["notes"], &new["notes"], &mut out);
     for v in [&mut old, &mut new] {
         v.as_object_mut().expect("a design").remove("notes");
@@ -366,14 +387,28 @@ const EXCEPTIONS: &[Exception] = &[
     },
     Exception {
         name: "header provides",
-        reason: "the proof has no `Connector` generic, so a header provides no std generic \
-                 (open question 3)",
+        reason: "a header provides `MatingConnector`, a `Connector` with a `.mating` (std \
+                 step 8), and lists both generics, the nearest first",
         ports: ALL,
         matches: |d| {
             d.at.starts_with("parts[")
-                && d.at.contains("].provides[")
-                && text(&d.old) == Some("Connector")
-                && d.new.is_none()
+                && ((d.at.ends_with("].provides[0]")
+                    && text(&d.old) == Some("Connector")
+                    && text(&d.new) == Some("MatingConnector"))
+                    || (d.at.ends_with("].provides[1]")
+                        && d.old.is_none()
+                        && text(&d.new) == Some("Connector")))
+        },
+    },
+    Exception {
+        name: "header mating",
+        reason: "a header's `.mating` holds its contacts, the pins a mate pairs (12 4.3.2), so \
+                 it is an interface on the header's nets; the old path's `Mating` had no pins",
+        ports: ALL,
+        matches: |d| {
+            d.at.starts_with("interfaces[")
+                && d.old.is_none()
+                && d.new.as_ref().is_some_and(|n| n["type_name"] == "Mating")
         },
     },
     Exception {

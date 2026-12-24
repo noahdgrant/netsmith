@@ -215,15 +215,12 @@ fn a_failing_warning_check_is_a_guideline_named_after_the_check() {
     let dir = netsmith_testkit::TempDir::new("reset-guideline");
     let folder = dir.path().join("extra");
     std::fs::create_dir_all(&folder).expect("a folder");
-    // The ports' parts, as the ports have them.
-    let parts = std::fs::read_to_string(ports_dir().join("parts.nsm")).expect("parts.nsm");
-    std::fs::write(folder.join("parts.nsm"), parts).expect("parts.nsm is written");
     let board = folder.join("warned.nsm");
     std::fs::write(
         &board,
         r#"import std::sources::Rail
 import std::parts::passive::{Led, Resistor}
-import extra::parts::Header1x2
+import std::parts::connector::Header1x2
 
 board Warned {
     .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }

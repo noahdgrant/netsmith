@@ -101,3 +101,22 @@ Not gaps:
 - **Today's std has no decoupling, strapping or boot rule for the ATtiny13A,** and no radio part with a matching network: none is invented here. A microcontroller whose datasheet asks for them states them in its `support` section when it is ported.
 - **`std/kicad.toml`'s footprint for the ATtiny13A** is cut by page 13.
 - **The VCC + 0.5 V limit of PB0 to PB4** is a check of the pins' voltages, `io_abs_max`, since a row's limit is a constant.
+
+## New std, step 8
+
+`parts/connector.nsm` and `parts/mechanical.nsm` are written: `Mating` (with `MateKind`, `Gender` and `Keying`), `Connector`, `MatingConnector`, the eleven headers and sockets, the coaxial jack, the USB Type-C parts, the OBD-II plug, the programming pads, the holes, the fiducial, the test point, the label and the logo.
+
+| Where | Today's rule | What the spec lacks |
+|---|---|---|
+| `parts/connector.nsm`, `Mating.contacts` | A mate may join some of a connector's contacts (`.mating.contacts &= 3..10`: a 1x8 header in a 1x10 socket) | Page 05: a join of two groups pairs every member, and two groups of different counts do not join |
+| `parts/connector.nsm`, every mate | Each contact is judged by what it carries on its two boards: a ground against a power or a signal contact, two outputs, an input nothing on its line drives, a mate with no contact that is ground on both boards | Page 10: no question gives the kinds of the pins on a net, and `connected` is false across boards |
+| `parts/connector.nsm`, `Mating.keyed` | A mate whose pinout also works turned end for end warns unless a connector is keyed (the `mating` guideline) | Page 10: no question gives the nets behind the contacts on the other board |
+| `parts/connector.nsm`, `MatingConnector` | The two connectors of a mate are on different boards, and a connector is in one mate (a stack-through one in two) | Page 10: no question gives the board of an end, and `ends` reaches through a stack-through connector. std counts the connectors of a stack that are not stack-through, so a header in two stack-through connectors at once is not found |
+| `parts/connector.nsm`, every mate | The mate joins the boards' ports whose pins are on its contacts' nets (a card's rail to the carrier's supply) | Page 06 4.7.3: a mate carries the interfaces of the two connector parts, and a header has none but its `.mating`. A card states its rail's voltage itself |
+| `parts/connector.nsm`, every header and socket | The current of a rail through a mate is held to `N x pin_current` of the N contacts that carry it | Page 07: a contact has no resistance in the DC analysis, so the share of each contact on one net is not known. Each pin is held to `.mating.pin_current` by what the board states its wires carry (`.j.p1.current`, 0 A by default) |
+| `parts/mechanical.nsm`, `MountingHole`, `PlatedHole` | `.diameter` states a drill of any size, and netsmith draws its footprint | Page 07: a part's footprint is its `.package`, and nothing makes a package from a value. The drill is its package (`"2.375mm drill"`, `"4.5mm plated drill"`), the spelling the design stage already reads |
+
+Not gaps:
+
+- **The physical file:** every part's height (today's `.height &= 0mm`), the room a screw's head keeps clear (`MountingHole.head_diameter`), a label's least text and a logo's drawing, where the system scene puts the boards by their seats, the face of each mate of a stack-through connector, and `pin1_unmarked`.
+- **No part number:** the coaxial jack, the USB Type-C receptacles and the OBD-II plug have std's pin table and a catalog with no row (`catalogs/coax.csv`, `usb_c_power.csv`, `usb_c2.csv`, `usb_c_receptacle_16p.csv`, `obd2_m.csv`), since no row of theirs has a recorded source. A project adds the part it buys.

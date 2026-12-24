@@ -518,7 +518,8 @@ fn channel_rank(channel: &str, suppliers: &[Supplier]) -> usize {
 
 /// Reports every fitted part with no order table and no `.mpn` (S7): static, before the
 /// search. A part is fitted unless its `.fitted` is known `false` (12 2.1), and has its
-/// `.mpn` when the design knows its text (a narrowing, or a default in force).
+/// `.mpn` when the design knows its text (a narrowing, or a default in force). A part whose
+/// `.assembly` is known `None` is made by the board and ordered by nobody, so it needs none.
 pub(crate) fn check_mpn(cx: &mut Cx<'_>, board: &Board) {
     let program = cx.program();
     let ordered: BTreeSet<InstId> = board
@@ -544,6 +545,13 @@ pub(crate) fn check_mpn(cx: &mut Cx<'_>, board: &Board) {
             }
         };
         if matches!(design("fitted"), Some(Design::Known(Value::Bool(false)))) {
+            continue;
+        }
+        // A part nobody fits, which the board makes itself (a hole, a fiducial, a test pad),
+        // has no order code (06 4.1 rule 0), so nothing is ordered by its `.mpn`.
+        if let Some(Design::Known(Value::Variant(e, v))) = design("assembly")
+            && program.enum_(*e).variants[v.index()].name == "None"
+        {
             continue;
         }
         if matches!(design("mpn"), Some(Design::Known(Value::Text(_)))) {

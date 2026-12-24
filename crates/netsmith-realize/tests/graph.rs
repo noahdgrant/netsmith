@@ -156,7 +156,9 @@ fn the_interfaces_and_modules_are_on_the_nets_their_pins_are_on() {
     assert_eq!(
         interface_list(&g.interfaces),
         [
+            format!("enable_in.mating Mating contacts[0]={line},contacts[1]=GND"),
             format!("power_3v3 {rail}"),
+            format!("power_in.mating Mating contacts[0]={v},contacts[1]=GND"),
             format!("status_enable Logic line={line}"),
             format!("status_enable.reference {rail}"),
             format!("status_indicator.enable Logic line={line}"),
@@ -183,6 +185,8 @@ fn a_parts_own_interfaces_are_listed_and_a_module_gives_its_ports_by_path() {
         [
             "input Rail pos=VIN,neg=GND",
             "output Rail pos=3V3,neg=GND",
+            "power_in.mating Mating contacts[0]=VIN,contacts[1]=GND",
+            "power_out.mating Mating contacts[0]=3V3,contacts[1]=GND",
             "stage.regulator.vin Rail pos=VIN,neg=GND",
             "stage.regulator.vout Rail pos=3V3,neg=GND",
             "stage.vin Rail pos=VIN,neg=GND",

@@ -3,7 +3,7 @@
 
 import std::sources::Rail
 import std::parts::passive::{Led, Resistor}
-import ports::parts::Header1x2
+import std::parts::connector::Header1x2
 
 board LedExample {
     .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }

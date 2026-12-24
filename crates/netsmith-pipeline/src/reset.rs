@@ -9,8 +9,8 @@
 //!   the old road goes.
 //! - **Its std** is the new std, `std-next/` loaded as `std` with its catalogs
 //!   `std-next/catalogs` ([`std_set`]), which becomes `std/` at the switch. The folder of the
-//!   file built is a module root named after the folder: `ports/led.nsm` is `ports::led`, beside
-//!   `ports::parts`. The project's catalogs are the `catalogs/` folder beside that folder.
+//!   file built is a module root named after the folder: `ports/led.nsm` is `ports::led`. The
+//!   project's catalogs are the `catalogs/` folder beside that folder.
 //! - **The lock** is the new road's (`netsmith_resolve::read_lock`), beside the source as
 //!   `<stem>.lock.toml`, with the designators the design stage gave ([`Outcome::reset_lock`]).
 //! - **The process**: until the layout spec defines `Process`'s members, the caller gives one

@@ -14,7 +14,7 @@ fn inline(src: &str) -> Realized {
 }
 
 const BOARD: &str = r#"
-import ports::parts::Header1x2
+import std::parts::connector::Header1x2
 
 board T {
     .fab: Header1x2 { .assembly &= AssemblyMode::Fab }
