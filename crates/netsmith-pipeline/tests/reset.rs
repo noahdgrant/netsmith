@@ -268,7 +268,8 @@ fn a_folder_named_as_a_root_of_the_std_is_refused() {
 
 /// A catalog provider (`CatalogResistor provides Resistor`, every family a generic) has no row
 /// of its own in the standard mapping, and maps as the std generic it provides: the same symbol
-/// and footprint as the old road's `Resistor` and `Capacitor`.
+/// and footprint as the old road's `Resistor` and `Capacitor`. `CatalogLdo`'s `LdoIc` has no
+/// row of the old mapping, which names it `LinearRegulator`, and maps by the package table.
 #[test]
 fn a_catalog_provider_maps_as_the_family_it_provides() {
     let standard = netsmith_kicad::Mapping::standard();
@@ -281,11 +282,20 @@ fn a_catalog_provider_maps_as_the_family_it_provides() {
         let mapping = reset::add_packages(&standard, &designs).expect("the rows add");
         let mut providers = 0;
         for part in designs.iter().flat_map(|d| &d.parts) {
-            let Some(family) = part.kind.strip_prefix("Catalog") else {
+            if !part.kind.starts_with("Catalog") {
                 continue;
+            }
+            let [family] = part.provides.as_slice() else {
+                panic!("{stem}: {} provides {:?}", part.path, part.provides);
             };
+            let family = family.as_str();
+            // `CatalogLdo provides LdoIc`, today's `LinearRegulator`, which the old mapping
+            // names by its old name only: it maps by the package table, as a project's part.
+            if family == "LdoIc" {
+                continue;
+            }
             providers += 1;
-            assert_eq!(part.provides, [family], "{stem}: {}", part.path);
+            assert_eq!(Some(family), part.kind.strip_prefix("Catalog"), "{stem}: {}", part.path);
             assert!(standard.map(&part.kind, part.package.as_deref()).is_err());
             let mine = mapping
                 .map(&part.kind, part.package.as_deref())

@@ -132,8 +132,10 @@
       },
       {
         "refdes": "U1",
-        "kind": "Xc6206p332",
-        "provides": [],
+        "kind": "CatalogLdo",
+        "provides": [
+          "LdoIc"
+        ],
         "declared_kind": "ic",
         "value": "XC6206P332MR-G",
         "package": "SOT-23",

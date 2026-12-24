@@ -47,3 +47,18 @@ behind a fuse to the least `Fuse.limit_current` in front of it.
 | `parts/diode.nsm`, `Zener` | A Zener is in a `~>` chain (its `bridge`), and the board states its current | Page 07: no DC element for a Zener in breakdown (today's ADR 0076 left it to the owner), so it is a boundary, joined with `~` |
 | `parts/diode.nsm`, `Tvs`, `TvsBidirectional` | Across a rail, it bounds the rail's `.peak` by its clamping voltage (ADR 0146) | Page 10: no question gives the rail a part is across |
 | `parts/transistor.nsm`, `NMosfet`, `PMosfet` | `.body_diode_voltage` puts the body diode in the circuit the levels check reads | Pages 07 and 14: `nmos` and `pmos` take no `reverse_drop:` |
+
+## New std, step 6
+
+`parts/regulator.nsm` is written: the buck (`BuckIc`, `Buck`, `BuckConverter`, `FeedbackDivider`, the LT8641, RT8059 and TPS54202), the LDO (`LdoIc`, `CatalogLdo`, `Ldo`, `LinearRegulator`) and `Charger`, which holds a cell to it and `Rail.charge_time_limit`.
+
+| Where | Today's rule | What the spec lacks |
+|---|---|---|
+| `parts/regulator.nsm`, `BuckIc` | An IC's quiescent current (the LT8641's `.quiescent_current`) is the fourth operand of `dc switching_regulator`, added to what its input draws | Page 07: `switching_regulator` has no `quiescent:` operand |
+| `parts/regulator.nsm`, `LdoIc.dropout` | A row may have a curve file of its dropout over the output current and the board's temperature (`curves/ldo/<row>.csv`) | Page 11: a curve has one axis |
+
+Not gaps:
+
+- **Step 4 (diodes):** the LMR16006Y, whose application circuit has a Schottky catch diode, waits for `std::parts::diode`, with its row (`data/jlcpcb/catalog/lmr16006y.csv`) and its layout guidelines (the layout spec).
+- **Cut by choice 5:** `Buck.voltage_margin`. Each capacitor is rated for its rail's peak, and std's `Capacitor.voltage_margin` warns under 1.5 times.
+- **Reached from outside:** `Buck.max_input_voltage` and `.divider_current`, which a board read because a relation could not reach inside a module. Page 04 lets it: `.reg.ic.max_input_voltage`, `.reg.divider.current`.

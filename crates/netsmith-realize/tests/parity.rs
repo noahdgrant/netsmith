@@ -378,13 +378,18 @@ const EXCEPTIONS: &[Exception] = &[
     },
     Exception {
         name: "provider kind",
-        reason: "a chosen provider's part is of the provider's definition (`Xc6206p332`), not \
-                 the generic's (open question 4)",
+        reason: "today's bare-IC `LinearRegulator` is std's `LdoIc` (choice 3 of the std \
+                 proposal), and its catalog's part is `CatalogLdo`, which provides it: the part \
+                 is of the provider's definition (open question 4), and lists the std generic",
         ports: &["linear_regulator"],
         matches: |d| {
-            is_field(&d.at, "parts", "kind")
+            (is_field(&d.at, "parts", "kind")
                 && text(&d.old) == Some("LinearRegulator")
-                && text(&d.new) == Some("Xc6206p332")
+                && text(&d.new) == Some("CatalogLdo"))
+                || (d.at.starts_with("parts[")
+                    && d.at.ends_with("].provides[0]")
+                    && d.old.is_none()
+                    && text(&d.new) == Some("LdoIc"))
         },
     },
     Exception {

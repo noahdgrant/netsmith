@@ -278,3 +278,58 @@ board T {
         "{printed}"
     );
 }
+
+/// A stage over a type parameter ties its IC's optional enable pin (11 4.3.6, a reading taken
+/// with std's step 6): the parameter is one known part in each instance, so the condition
+/// reads through it and is decided before the solve, taken for an IC with the pin and not for
+/// one without.
+#[test]
+fn a_condition_through_a_type_parameter_is_decided_for_each_instance() {
+    let src = "\
+import proof::sources::Rail
+
+generic Ic {
+    .vin: Rail
+    .en: Pin input optional
+}
+
+part WithEn provides Ic {
+    pins {
+        .vin.pos  power  \"VIN\"  \"1\"
+        .vin.neg  power  \"GND\"  \"2\"
+        .en       input  \"EN\"   \"3\"
+    }
+}
+
+part WithoutEn provides Ic {
+    pins {
+        .vin.pos  power  \"VIN\"  \"1\"
+        .vin.neg  power  \"GND\"  \"2\"
+    }
+}
+
+module Stage<I: Ic> {
+    .vin: Rail
+    .ic: I
+    .ic.vin ~ .vin
+    if given(.ic.en) {
+        .ic.en ~ .vin.pos
+    }
+}
+
+board T {
+    .input: Rail
+    .a: Stage<WithEn>
+    .b: Stage<WithoutEn>
+    .input ~ .a.vin
+    .input ~ .b.vin
+}
+";
+    let (_, done) = board_with(src, "T", &Choices::none());
+    assert!(mine(&done, RULES).is_empty(), "{:?}", mine(&done, RULES));
+    for (path, state) in [("a", BranchState::Taken(0)), ("b", BranchState::Taken(1))] {
+        let inst = done.board.inst_at(path).unwrap();
+        let b = done.board.branches.iter().find(|b| b.inst == inst).unwrap();
+        assert_eq!(b.state, state, "{path}");
+    }
+}
