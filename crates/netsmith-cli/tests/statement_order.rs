@@ -164,6 +164,12 @@ fn reversing_the_statements_of_an_example_changes_no_output() {
         if path.file_name().is_some_and(|n| n == ".fab-record.json") {
             continue;
         }
+        // The placed-board cache (`.netsmith/placed/`) is keyed on the source's text, so its key
+        // moves with the statements too. It is no output: what it holds is checked by the poses in
+        // the board file and the CPL.
+        if path.starts_with(".netsmith") {
+            continue;
+        }
         if path.as_os_str() == "status_indicator.design.json" {
             assert_eq!(
                 without_source_lines(bytes),
