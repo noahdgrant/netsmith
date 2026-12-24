@@ -1,6 +1,6 @@
 # The new standard library's interface: a proposal
 
-Status: for the owner, written 2026-12-23. This is the one open decision that blocks the language switch. Five choices need you (section 2). The rest I decided (section 3). Nothing in `std/` or the code changes until you answer.
+Status: decided by the owner on 2026-12-24. Choices 1, 3, 4 and 5 are accepted as recommended. Choice 2 is **(b)**: every family is a generic, with std's catalog as one provider part, so every part works one way and a project's own part can stand in for any family. The owner's rule behind it: a `part` is a real thing that can be ordered, and a kind of thing (a resistor, an LED) is a generic. Pages 06 (the table, 4.1 rule 0, §5) and 08 §2 say so.
 
 ## 1. Summary
 
@@ -110,7 +110,7 @@ The options:
   - families of two pins whose pads never vary are parts: `Resistor`, `Capacitor`, `Inductor`, `FerriteBead`, `Fuse`;
   - families whose pinout varies by maker are generics: `Led`, `Diode`, `Schottky`, `Zener`, `Tvs`, `TvsBidirectional`, `NMosfet`, `PMosfet`, `Crystal`, `NtcThermistor`, `LevelTranslator` and the LDO IC. Each has std's catalog part as its first provider (`CatalogLed provides Led`, `order ... from "led"`).
 
-**Recommended: (c).** It keeps what the examples use today. It changes the word "part" to "generic" for `Led` in page 06 §5. A board writes the same line under every option. Only under (b) and (c) can that line pick the project's part:
+**Decided: (b)** (the owner, 2026-12-24): one way for every part. The recommendation was (c). It keeps what the examples use today. It changes the word "part" to "generic" for `Led` in page 06 §5. A board writes the same line under every option. Only under (b) and (c) can that line pick the project's part:
 
 ```nsm
 part Everlight19217 provides Led {        // a project's LED, with its own pins and order codes

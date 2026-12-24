@@ -14,10 +14,13 @@ A **supplier's offer** is what a supplier sells a part as: its number at that su
 
 ### In the part
 
+A family is a generic: the contract a board asks for, with its rules once (page 06). The catalog is one provider part of it, which holds the pin table and the order table.
+
 ```nsm
-part Resistor {
-    .designator &= "R"
-    pins { .a passive "A" "1"; .b passive "B" "2" }
+generic Resistor {
+    .designator ?= "R"
+    .a: Pin passive
+    .b: Pin passive
     .resistance: Resistance
     .max_power: Power
     .temperature_coefficient: Number optional
@@ -25,12 +28,15 @@ part Resistor {
     .drop: Voltage
     dc resistor(from: .a, to: .b, resistance: .resistance, current: .current, drop: .drop)
     .drop * .current <= .max_power
+}
 
+part CatalogResistor provides Resistor {
+    pins { .a passive "A" "1"; .b passive "B" "2" }
     order (.mpn, .manufacturer, .resistance, .max_power, .package, .temperature_coefficient) from "resistor"
 }
 ```
 
-`order (...) from "name"` is the order table of page 07, with its rows in the catalog file `name.csv` instead of inline. The header lists the part's members that are the file's columns.
+`order (...) from "name"` is the order table of page 07, with its rows in the catalog file `name.csv` instead of inline. The header lists the part's members that are the file's columns. A project's own part that provides `Resistor` (a four-pad shunt, with its own pins and order codes) is a candidate for `.r1: Resistor` beside the catalog's rows.
 
 ### The file
 
