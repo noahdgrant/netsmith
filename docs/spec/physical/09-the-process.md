@@ -41,11 +41,10 @@ generic TwoLayer provides Process {
     .stackup.thickness >= 0.4mm             // a choice: bounds, so the default stays (page 04 4.4.2)
     .stackup.thickness <= 2mm
     .stackup.thickness ?= 1.6mm             // fab needs one value: this one, unless the board chooses
-    .stackup.copper_weight ?= 1             // a board that says nothing is made with 1 oz
 }
 
 /// The page's "1 oz" rows: track and space 0.10 / 0.10 mm, PTH annular ring 0.18 mm,
-/// solder mask bridge 0.13 mm (any colour).
+/// solder mask bridge 0.13 mm (any colour). Listed first, so a board that says nothing gets it.
 interface JlcTwoLayer1oz provides TwoLayer {
     .min_track &= 0.1mm..
     .min_clearance &= 0.1mm..
@@ -55,7 +54,7 @@ interface JlcTwoLayer1oz provides TwoLayer {
 }
 
 /// JLCPCB's build-up JLC04161H-7628, 1.6 mm, https://jlcpcb.com/impedance (read 2026-11-16).
-interface JlcFourLayerA04161H7628 provides FourLayer {
+interface JlcFourLayer04161H7628 provides FourLayer {
     .stackup.thickness &= 1.6mm
     .stackup.build &= "JLC04161H-7628"
     .stackup.inner_copper &= 0.0152mm
@@ -274,7 +273,7 @@ A `DielectricLayer`'s `.plies`, `.thickness` and `.epsilon` become a `netsmith_c
 3. **A board replaces an offer or a threshold** with a narrowing (`.process.via_drill &= 0.3mm`), as any default is replaced (page 04 4.4). The design rules check holds the offer to the limits: a via drawn smaller than `.min_drill` is an error of the board house, as any via is.
 4. **A board makes a choice among what the house offers:** `.stackup.thickness` within the house's range, `.finish` in `.finishes`, `.stackup.mask_colour`, `.buried_vias` where both are offered. A choice may stay a range or several variants through `build`, which reads it as it is; `fab` and `project order` need one value and refuse otherwise, naming the member.
 5. **A fact is the house's.** A board that narrows one is held to it like any narrowing, so a board cannot change the copper of a provider; it picks another provider (rule 6).
-6. **A board picks among a house's offers by narrowing,** never by naming the provider unless it wants that one: `.process.stackup.copper_weight &= 2` leaves only the 2 oz provider, `.process.stackup.thickness &= 1.2mm` only the 1.2 mm build-up. The generic's defaults (`.stackup.copper_weight ?= 1`, `.stackup.thickness ?= 1.6mm`) say which offer a board that says nothing gets. A board that needs one provider's own members names its type (page 06 4.3.2: `.process: JlcFourLayer04161H3313`).
+6. **A board picks among a house's offers by narrowing,** never by naming the provider unless it wants that one: `.process.stackup.copper_weight &= 2` leaves only the 2 oz provider, `.process.stackup.thickness &= 1.2mm` only the 1.2 mm build-up. Among the offers that hold, the board gets the first std lists (page 13 4.4.3): std lists the 1 oz provider first, and the 1.6 mm build-up of each family first, so a board that says nothing gets those. A generic's `?=` cannot make that choice: each provider states the member that tells it apart, which replaces the default (page 04 4.4.1), and a provider that wrote an equation instead (`.stackup.copper_weight == 2`) would keep the default and contradict it when a board names that provider. A generic's default chooses only what no provider states, as `TwoLayer`'s `.stackup.thickness ?= 1.6mm`. A board that needs one provider's own members names its type (page 06 4.3.2: `.process: JlcFourLayer04161H3313`).
 7. **The built-in relations and checks of `Process` hold on every process:** `.finish in .finishes`; `.stackup.layers` is a whole number of at least 2; a process of more than two layers states `.stackup.inner_copper` and `.min_plane_hole_clearance`. Each is an error at the provider when it is written (page 06 4.4.5), or at the board's line that broke it. The offers are held to the limits by the design rules check, as any via is (rule 3).
 
 ### 4.2 Generics and providers
@@ -392,7 +391,7 @@ The tables of §3 map each member to its field. These do not map one to one, wit
 Two pull requests build this page, in order.
 
 1. **The pipeline seam.** `crates/netsmith-semantics/src/builtins.rs` gives the built-in `Process` the members of §3, and installs `HdiProcess`, `Stackup`, `DielectricLayer`, `Ply` and the three enums, with the built-in relations and checks of 4.1 rule 7 and 4.3. `crates/netsmith-pipeline/src/reset.rs` builds `netsmith_core::Process` from the board's member: it finds the member by its type, reads each member's solved range at the end its kind says (§3.1), refuses a choice that is not one value where §4.1 rule 4 does, maps the enums and the plies as §5 says, and fills `hdi` for an `HdiProcess`. A board with none gets no process (§4.7), so `Settings::process` becomes an override for the tests and `two_layer()` goes once the reset ports state `.process: TwoLayer`. A test holds the process built from the ported `JlcTwoLayer1oz` equal to `reset/two_layer.json`, field for field.
-2. **The port of `std/mfg`** (step 10 of the new std). `std-next/mfg/jlcpcb.nsm`, `jlcpcb_buildups.nsm` and `acme.nsm` write the generics `TwoLayer`, `FourLayer`, `SixLayer` (providing `Process`) and `HdiFourLayer`, `HdiSixLayer`, `HdiEightLayer` (providing `HdiProcess`) and their providers, with every figure and its source word for word. `.dielectricN` and `.plyN` become `.dielectrics[N-1].plies[M-1]`; `"prepreg"` and `"core"` become `PlyKind`; the finish's text and its comma list become `Finish` and `.finishes`; `Color` becomes `MaskColour`. The generics' defaults replace the provider names that order a pick (ADR 0068's `A` to `E`). `stackup.nsm` is not ported: its types are built in, and `Pour`, `InnerLayer` and `PadConnection` go to the areas (§4.8). The pick of every example and the fab witness (`scripts/fab-witness`) are unchanged.
+2. **The port of `std/mfg`** (step 10 of the new std). `std-next/mfg/jlcpcb.nsm`, `jlcpcb_buildups.nsm` and `acme.nsm` write the generics `TwoLayer`, `FourLayer`, `SixLayer` (providing `Process`) and `HdiFourLayer`, `HdiSixLayer`, `HdiEightLayer` (providing `HdiProcess`) and their providers, with every figure and its source word for word. `.dielectricN` and `.plyN` become `.dielectrics[N-1].plies[M-1]`; `"prepreg"` and `"core"` become `PlyKind`; the finish's text and its comma list become `Finish` and `.finishes`; `Color` becomes `MaskColour`. The order std lists the providers in replaces the names that ordered a pick (ADR 0068's `A` to `E`), which the providers drop (§4.1 rule 6). `stackup.nsm` is not ported: its types are built in, and `Pour`, `InnerLayer` and `PadConnection` go to the areas (§4.8). The pick of every example and the fab witness (`scripts/fab-witness`) are unchanged.
 
 ## Errors
 
@@ -418,6 +417,6 @@ Two pull requests build this page, in order.
 | `FICTIONAL_FABRICATORS = ["ACME"]` | `.fictional` | No Rust names a std definition |
 | `.max_temperature_rise: Temperature` | `TemperatureDifference` | Page 01 4.4: a rise is a difference |
 | `.fiducial_round_angle ?= 90`, `.min_round_track_angle &= 60..` | `Angle`, `90deg` | Question 3 |
-| The provider an unstated board gets is the first by name (`JlcFourLayerA...`) | The generic's defaults | A pick is held by relations, not by a name's order |
+| The provider an unstated board gets is the first by name (`JlcFourLayerA...`) | The first std lists (page 13 4.4.3), with no letter in the name (`JlcFourLayer04161H7628`) | The order of std's listing is the language's, a name's spelling is not |
 | `.buried_vias &= "core"` | `.buried_vias &= true` | A yes or no is a `Bool` |
 | HDI found by a member named `hdi_order` | By the type, `HdiProcess` | Page 06 4.6.2: found by type |

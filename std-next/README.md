@@ -10,8 +10,8 @@ language's and the old pipeline still reads it. At the switch this folder become
 It is ported in the order of `docs/research/std-interface-proposal.md` section 3. Written so far:
 `env.nsm`, `sources.nsm`, `logic.nsm`, `bus.nsm`, `radio.nsm`, and in `parts/` `passive.nsm`,
 `diode.nsm`, `transistor.nsm`, `regulator.nsm`, `switch.nsm`, `logic.nsm`, `connector.nsm`,
-`mechanical.nsm` and `mcu.nsm` (steps 1 to 9). Step 10, `mfg`, waits for `Process` to have
-members, which comes with the physical file in the new language. A rule the spec cannot say yet is a
+`mechanical.nsm` and `mcu.nsm` (steps 1 to 9), and in `mfg/` `jlcpcb.nsm`, `jlcpcb_buildups.nsm`
+and `acme.nsm` (step 10), the processes, which provide the built-in `Process` (P9). A rule the spec cannot say yet is a
 `// gap (page N):` comment where it belongs, listed in [GAPS.md](GAPS.md).
 
 The catalogs are today's rows (`data/jlcpcb/catalog/<family>.csv`) in page 08's format: each
