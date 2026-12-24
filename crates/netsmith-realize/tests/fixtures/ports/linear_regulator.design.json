@@ -5,7 +5,10 @@
       {
         "refdes": "J1",
         "kind": "Header1x2",
-        "provides": [],
+        "provides": [
+          "MatingConnector",
+          "Connector"
+        ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
         "package": "PinHeader_1x02_P2.54mm",
@@ -36,7 +39,10 @@
       {
         "refdes": "J2",
         "kind": "Header1x2",
-        "provides": [],
+        "provides": [
+          "MatingConnector",
+          "Connector"
+        ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
         "package": "PinHeader_1x02_P2.54mm",
@@ -387,6 +393,34 @@
           },
           {
             "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "power_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "VIN"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "power_out.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "3V3"
+          },
+          {
+            "name": "contacts[1]",
             "net": "GND"
           }
         ]

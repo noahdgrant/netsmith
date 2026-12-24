@@ -219,7 +219,7 @@ fn a_stated_branch_below_its_net_is_sized_for_its_own_current() {
 import std::sources::Rail
 import std::parts::passive::Resistor
 import std::parts::passive::Led
-import ports::parts::Header1x2
+import std::parts::connector::Header1x2
 
 board T {
     .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
@@ -261,7 +261,7 @@ fn a_large_current_widens_its_nets_tracks() {
     // A load of 2.5 A on the board's wires.
     let src = r#"
 import std::sources::Rail
-import ports::parts::Header1x2
+import std::parts::connector::Header1x2
 
 board T {
     .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }

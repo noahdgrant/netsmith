@@ -568,7 +568,8 @@ fn table(path: &std::path::Path) -> Vec<std::collections::BTreeMap<String, Strin
 /// the same part numbers in the same order, each row's `source` word for word, its LCSC code
 /// and class those of `data/offers/lcsc.csv`, a capacitor's bias curve its derating, and every
 /// column both have the same cell, but for the temperatures, which today's file writes in kelvin
-/// and the new one in degC (a `K` literal is a difference, open question 5).
+/// and the new one in degC (a `K` literal is a difference, open question 5). A catalog with no
+/// file of today's has no row.
 #[test]
 fn the_catalogs_keep_todays_rows_and_sources_word_for_word() {
     let root = crate::common::manifest_dir().join("../..");
@@ -586,8 +587,14 @@ fn the_catalogs_keep_todays_rows_and_sources_word_for_word() {
     assert!(families.len() >= 9, "{families:?}");
     for new in families {
         let family = new.file_stem().expect("a name").to_string_lossy().into_owned();
-        let old = table(&root.join(format!("data/jlcpcb/catalog/{family}.csv")));
         let new = table(&new);
+        let today = root.join(format!("data/jlcpcb/catalog/{family}.csv"));
+        if !today.exists() {
+            // A catalog today's std has no file for (a connector whose row a project adds).
+            assert!(new.is_empty(), "{family} has rows and no file of today's");
+            continue;
+        }
+        let old = table(&today);
         let mpns = |t: &[std::collections::BTreeMap<String, String>]| -> Vec<String> {
             t.iter().map(|r| r["mpn"].clone()).collect()
         };

@@ -87,7 +87,7 @@ fn the_led_example_has_its_parts() {
     );
     let header = part(&r, "power_in");
     assert_eq!(header.kind, "Header1x2");
-    assert_eq!(header.provides, Vec::<String>::new());
+    assert_eq!(header.provides, ["MatingConnector", "Connector"]);
     assert_eq!(header.declared_kind, Some(PartKind::Connector));
     assert_eq!(header.value, "Conn_01x02");
     assert_eq!(header.package.as_deref(), Some("PinHeader_1x02_P2.54mm"));
