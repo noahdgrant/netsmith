@@ -6,7 +6,8 @@
 //! - 18: a condition on a join or a declaration may not read a DC operand, an order column, a
 //!   pin's `.current`, the left side of an `==`, a member through a generic-typed member, or
 //!   `voltage`, `up_at`, `time_at` or `connected`. `given(...)` of such a member counts as a
-//!   read of it.
+//!   read of it. A member typed by a type parameter is not generic-typed, and a pin that is a
+//!   DC operand is not the solver's (a reading taken with std's step 6).
 //!
 //! Beyond the table (awaiting the owner's review): the message for a declaration's condition
 //! (`a declaration's condition must be known before the solve; ...`), and for a statement
@@ -255,6 +256,24 @@ fn a_member_through_a_generic_is_the_solvers() {
     assert_eq!(
         one(src).0,
         "a join's condition must be known before the solve; `.reg.fast` is the solver's"
+    );
+}
+
+/// A type parameter is not a generic member (4.3.6, a reading taken with std's step 6): it is
+/// one known part in each instance, so a condition reads through it. `given` of its optional
+/// pin, which is a DC operand, is the design's too.
+#[test]
+fn a_member_through_a_type_parameter_is_the_designs() {
+    quiet("generic Reg {\n    .vin: Pin\n    .en: Pin input optional\n    .fast: Bool\n    .vout: Pin\n    .q: Current\n    dc load_switch(input: .vin, output: .vout, enable: .en, on_resistance: .r)\n    .r: Resistance\n}\nmodule Stage<Ic: Reg> {\n    .ic: Ic\n    .a: Pin\n    if given(.ic.en) {\n        .ic.en ~ .a\n    }\n    if .ic.fast {\n        .a ~ .ic.vin\n    }\n}\n");
+}
+
+/// Through a type parameter, what the solver gives is still the solver's.
+#[test]
+fn a_dc_value_through_a_type_parameter_is_the_solvers() {
+    let src = "generic G {\n    .a: Pin passive\n    .b: Pin passive\n    .resistance: Resistance\n    dc resistor(from: .a, to: .b, resistance: .resistance)\n}\nmodule M<R: G> {\n    .r: R\n    .x: Pin\n    .y: Pin\n    if .r.resistance > 1kohm { .x ~ .y }\n}\n";
+    assert_eq!(
+        one(src).0,
+        "a join's condition must be known before the solve; `.r.resistance` is the solver's"
     );
 }
 

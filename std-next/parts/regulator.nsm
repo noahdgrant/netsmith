@@ -1,0 +1,730 @@
+//! Voltage regulators, in one shape for each kind (`docs/research/std-interface-proposal.md`,
+//! choice 3): a contract for the chip (`BuckIc`, `LdoIc`), a module that builds its
+//! datasheet's circuit around it (`Buck<Ic>`, `Ldo<Ic>`), and a generic for any such stage
+//! (`BuckConverter`, `LinearRegulator`), which a board asks for when it does not name the IC.
+//! Then the real ICs (choice 4), each with its datasheet and its order rows, and the charger.
+//!
+//! A buck IC's catalog is its own (`catalogs/tps54202.csv`), with today's row and its source
+//! word for word; `catalogs/ldo.csv` is the LDO family's.
+//!
+//! after step 4: the LMR16006Y, whose application circuit has a Schottky catch diode, is ported
+//! with `std::parts::diode` (today's `Lmr16006y`, `data/jlcpcb/catalog/lmr16006y.csv`).
+
+import std::sources::{Cell, Rail}
+import std::parts::passive::{Capacitor, Inductor, Resistor, Supercap}
+
+/// How a stage's enable pin is driven (page 11).
+enum Enable {
+    /// The stage runs whenever its input is up, as its IC's datasheet keeps it on.
+    Tied
+    /// The board drives the IC's enable pin through the stage's `.control`.
+    External
+}
+
+/// How an IC's datasheet keeps it on when nothing drives its enable pin.
+enum AlwaysOn {
+    /// The enable pin is joined to the input.
+    TieToInput
+    /// The enable pin is left open: the IC pulls it up inside.
+    Float
+}
+
+/// Two resistors that set a regulator's output from its reference: `rtop` from the output to
+/// the feedback pin, `rbottom` from there to ground, so the output is
+/// `vref * (1 + rtop / rbottom)`. The output fixes only the ratio, so the bound `.current_range`
+/// on the current through them fixes their size. The feedback pin draws nothing, and the DC
+/// analysis gives each resistor its current, so a load below the divider's own current is a
+/// valid stage.
+module FeedbackDivider {
+    .top: Pin
+    .fb: Pin
+    .bottom: Pin
+    /// The regulator's reference at the feedback pin, with its tolerance.
+    .vref: Voltage
+    /// The output the divider sets.
+    .vout: Voltage
+    /// The current through both resistors, and the range it must stay in
+    /// (`.current_range &= 10uA..1mA`).
+    .current: Current
+    .current_range: Current
+    .rtop: Resistor
+    .rbottom: Resistor
+    /// One package for both resistors; the solver's pick when nothing states it.
+    .package: Text optional
+
+    .top ~> .rtop ~> .fb ~> .rbottom ~> .bottom
+    .vout == .vref * (1 + .rtop.resistance / .rbottom.resistance)
+    .current == .rtop.current
+    .current >= min(.current_range)
+    .current <= max(.current_range)
+    // What the bound says of each resistor alone (`.current` is `.vref / .rbottom.resistance`
+    // and `(.vout - .vref) / .rtop.resistance`): the DC analysis says it too, and these let the
+    // solver refuse a row before it pairs it with the other.
+    .rbottom.resistance >= max(.vref) / max(.current_range)
+    .rbottom.resistance <= min(.vref) / min(.current_range)
+    .rtop.resistance >= (max(.vout) - min(.vref)) / max(.current_range)
+    .rtop.resistance <= (min(.vout) - max(.vref)) / min(.current_range)
+    if given(.package) {
+        .rtop.package == .package
+        .rbottom.package == .package
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Buck converters
+// ---------------------------------------------------------------------------------------------
+
+/// What a buck converter IC says about itself, for `Buck`. A provider writes its pin table
+/// against these pins, its datasheet's numbers as narrowings, and, in its `support` section,
+/// the parts its application circuit puts around it that not every buck IC has.
+///
+/// The switching node is a rail, `.sw`, which the IC supplies: its voltage is the output's and
+/// its current the load's, and the inductor is a chain from it to the output. The DC statement
+/// is the power balance over the efficiency range, so the input draws what the output gives.
+///
+/// There is no buck-boost generic: the one buck-boost IC so far (the TPS55288 of
+/// `examples/power_manifold_charger`) states its DC statement on its own rails as a part.
+generic BuckIc {
+    .kind ?= PartKind::BuckIc
+    .designator ?= "U"
+
+    .vin: Rail
+    .sw: Rail
+    .fb: Pin input
+    /// The enable pin, if the IC has one; `Buck` joins it (`.enable`).
+    .en: Pin input optional
+    .sw.neg ~ .vin.neg
+
+    /// The reference at the feedback pin, with its tolerance.
+    .vref: Voltage
+    /// The switching frequency, with its tolerance.
+    .fsw: Frequency
+    .min_input_voltage: Voltage
+    .max_input_voltage: Voltage
+    /// The largest continuous output current.
+    .max_output_current: Current
+    /// The efficiency over the load range, as a range of fractions (`0.85..0.95`).
+    .efficiency: Number
+    /// The smallest inductance the datasheet allows.
+    .min_inductance: Inductance
+    /// The effective capacitance the datasheet asks for on the input and the output.
+    .min_input_capacitance: Capacitance
+    .min_output_capacitance: Capacitance
+    /// The least saturation current and the largest DC resistance of the inductor, where the
+    /// datasheet gives them.
+    .min_inductor_saturation: Current optional
+    .max_inductor_dcr: Resistance optional
+    /// The high-side switch's largest on-resistance, for an IC that holds it on through the
+    /// period in dropout (100 % duty cycle); with the winding's resistance, its dropout.
+    .high_side_resistance: Resistance optional
+    /// The datasheet's minimum on-time and off-time, at their largest: they bound the lowest
+    /// and the highest duty cycle at which the IC holds its frequency.
+    .min_on_time: Time optional
+    .min_off_time: Time optional
+    /// How long the output takes to rise once the IC starts, as the datasheet gives it.
+    .soft_start_time: Time optional
+    /// From the enable going high (the input coming up, with no enable pin) to the start of
+    /// the rise; none unless the datasheet gives it.
+    .enable_delay: Time
+    .enable_delay ?= 0s
+    /// The rising threshold of `.en`.
+    .enable_threshold: Voltage optional
+    /// The current the datasheet asks the feedback divider to carry, as a range.
+    .recommended_divider_current: Current optional
+    /// How its datasheet keeps it on with nothing on `.en`: what `Buck`'s `Enable::Tied` does.
+    .always_on: AlwaysOn
+    .always_on ?= AlwaysOn::TieToInput
+    /// The drop of current from the output back to the input (a body diode); none for an IC
+    /// that blocks it.
+    .reverse_drop: Voltage optional
+    .reverse_blocks: Bool
+    .reverse_blocks ?= false
+    if not .reverse_blocks {
+        .reverse_drop ?= 0.4V..1.2V      // wide on purpose: a part that states nothing
+    }
+
+    dc switching_regulator(input: .vin, output: .sw, efficiency: .efficiency,
+                           enable: .en, enable_threshold: .enable_threshold,
+                           enable_delay: .enable_delay, soft_start: .soft_start_time,
+                           reverse_drop: .reverse_drop)
+    // gap (page 07): today an IC's quiescent current (`.quiescent_current`, the LT8641's) is
+    // the fourth operand of `dc switching_regulator` and is added to what the input draws. The
+    // element has no `quiescent:` operand.
+
+    // The switch node supplies what the datasheet allows, the divider's share with the load.
+    -.sw.current <= .max_output_current
+}
+
+/// Any buck converter: what a board asks for when it does not name the IC
+/// (`.reg: BuckConverter { .vout.voltage &= 3.3V +/- 5% }`). std's provider is `Buck<Ic>`, a
+/// candidate for each part in scope that provides `BuckIc`. The output's tolerance must leave
+/// room for the reference: std's ICs are good to 2 % or 2.5 %, and 1 % divider resistors add
+/// about 1.5 % at 3.3 V, so 3 % holds for none of them and 5 % for each.
+generic BuckConverter {
+    .vin: Rail
+    .vout: Rail
+    /// The peak-to-peak ripple of the output voltage, a closed-form estimate: the charge the
+    /// output capacitors take from the inductor's triangular ripple, and that ripple across
+    /// their ESR, added as the conservative sum (Erickson and Maksimovic, *Fundamentals of
+    /// Power Electronics*, chapter 2; TI SLVA477B). It assumes the IC switches every period at
+    /// its programmed frequency, a steady load and identical capacitors sharing the ripple;
+    /// it is optimistic in burst mode, with ESL spikes, and for a stepping load.
+    .output_ripple: Voltage
+    /// One output capacitor's ESR at the switching frequency, at its highest.
+    .output_esr: Resistance optional
+
+    check connected(.vin.neg, .vout.neg)
+        else error "{self}: the output returns to the input's ground"
+    .vin.voltage >= .vout.voltage
+}
+
+/// A buck converter: an IC, its inductor, its feedback divider and its capacitors
+/// (`.reg: Buck<Tps54202> { .vout.voltage &= 3.3V +/- 5% }`). What one IC alone needs is in its
+/// own `support` section.
+///
+/// The on-time and off-time are an ideal buck's duty cycle over the frequency, in the worst
+/// case of the ranges; past either of the IC's minimums the IC lowers its frequency (LM61430-Q1
+/// 8.4.3; LT8641 p.16), so the ripple below would not be the board's, and the check is an
+/// error. The divider's current is the IC's `.recommended_divider_current`, else 10 uA to 1 mA:
+/// the floor keeps the feedback pin's input current small beside it (the RT8059's is 50 nA at
+/// most, DS8059-06 p.4; TPS54202 SLVSD26C 6.3.8 p.10 says the same in words), and the ceiling
+/// keeps it within an order of magnitude of the ICs' own quiescent current (RT8059 DS8059-06
+/// Table 1 p.2 and TPS54202 SLVSD26C Table 7-2 p.17 suggest 11 uA to 114 uA). A board narrows
+/// it from outside (`.reg.divider.current_range &= 50uA..200uA`).
+///
+/// Each side is a group of identical capacitors in parallel, the fewest from one to eight
+/// whose effective capacitance meets the IC's figure; a board may narrow the capacitors. The
+/// loop's stability is not modelled.
+module Buck<Ic: BuckIc> provides BuckConverter {
+    .ic: Ic
+    .divider: FeedbackDivider
+    .inductor: Inductor
+    .input_cap: 1..8 x Capacitor
+    .output_cap: 1..8 x Capacitor
+    /// The inductor's peak-to-peak ripple current.
+    .ripple: Current
+    /// How long the high-side switch is on in a period, and off.
+    .on_time: Time
+    .off_time: Time
+    /// The output's rise at start-up: the IC's own ramp, which a board bounds
+    /// (`.reg.soft_start_time <= 5ms`). A rise a current limit stretches is longer.
+    .soft_start_time: Time optional
+    /// The headroom of the input over the output at the load, for an IC that states its
+    /// `.high_side_resistance`.
+    .dropout: Voltage optional
+    .enable: Enable
+    .enable ?= Enable::Tied
+
+    .ic.vin ~ .vin
+    .ic.sw.pos ~> .inductor ~> .vout.pos
+    .vin.pos ~> .input_cap ~> .vin.neg
+    .vout.pos ~> .output_cap ~> .vout.neg
+    .vout.neg ~ .vin.neg
+    .divider.top ~ .vout.pos
+    .divider.bottom ~ .vout.neg
+    .divider.fb ~ .ic.fb
+
+    match .enable {
+        Enable::Tied => {
+            if given(.ic.en) and .ic.always_on == AlwaysOn::TieToInput {
+                .ic.en ~ .vin.pos
+            }
+        }
+        Enable::External => {
+            /// The pin a board drives the IC's enable from.
+            .control: Pin
+            if given(.ic.en) {
+                .ic.en ~ .control
+            }
+        }
+    }
+    if .enable == Enable::External {
+        check external_enable: given(.ic.en)
+            else error "{self}: its IC has no enable pin, so it cannot be enabled from outside"
+    }
+
+    .divider.vref == .ic.vref
+    .divider.vout == .vout.voltage
+    .ic.sw.voltage == .vout.voltage
+    .divider.current_range ?= .ic.recommended_divider_current else 10uA..1mA
+    .soft_start_time ?= .ic.soft_start_time
+
+    // The input range, and what the output may give, steadily and at an instant.
+    .vin.voltage >= .ic.min_input_voltage
+    .vin.voltage <= .ic.max_input_voltage
+    -.vout.current <= .ic.max_output_current
+    .vout.max_peak_current == .ic.max_output_current
+
+    // Every capacitor is rated for its rail's peak; std's `Capacitor` holds the steady voltage
+    // and warns under 1.5 times (`voltage_margin`, choice 5), so today's `.voltage_margin` is cut.
+    for c in .input_cap {
+        c.max_voltage >= max(.vin.peak)
+    }
+    for c in .output_cap {
+        c.max_voltage >= max(.vout.peak)
+    }
+    sum(c in .input_cap: c.effective_capacitance) >= .ic.min_input_capacitance
+    sum(c in .output_cap: c.effective_capacitance) >= .ic.min_output_capacitance
+
+    // The switching figures.
+    .ripple == (.vin.voltage - .vout.voltage) * .vout.voltage
+        / (.vin.voltage * .inductor.inductance * .ic.fsw)
+    .on_time == .vout.voltage / (.vin.voltage * .ic.fsw)
+    .off_time == (.vin.voltage - .vout.voltage) / (.vin.voltage * .ic.fsw)
+    if given(.ic.min_on_time) {
+        .on_time >= .ic.min_on_time
+    }
+    if given(.ic.min_off_time) {
+        .off_time >= .ic.min_off_time
+    }
+
+    // The output's ripple, from the capacitance and the ESR of one capacitor over the count.
+    .output_esr ?= .output_cap[0].esr_here
+    .output_ripple == .ripple / (8 * .ic.fsw * sum(c in .output_cap: c.effective_capacitance))
+        + .ripple * (.output_esr else 0ohm) / count(.output_cap)
+
+    // The inductor carries the load and the divider's current (the DC analysis's) and half the
+    // ripple above it without saturating.
+    .inductor.inductance >= .ic.min_inductance
+    .inductor.current + .ripple / 2 <= .inductor.saturation_current
+    if given(.ic.min_inductor_saturation) {
+        .inductor.saturation_current >= .ic.min_inductor_saturation
+    }
+    if given(.ic.max_inductor_dcr) {
+        .inductor.dc_resistance <= .ic.max_inductor_dcr
+    }
+
+    // Dropout: with the high-side switch held on, the output is the input less the load's drop
+    // across the switch and the winding.
+    if given(.ic.high_side_resistance) {
+        .dropout == .inductor.current * (.ic.high_side_resistance + .inductor.dc_resistance)
+        .vin.voltage >= min(.vout.voltage_floor else .vout.voltage)
+            + .inductor.current * (.ic.high_side_resistance + .inductor.dc_resistance)
+    }
+}
+
+/// The LT8641, Analog Devices' 3 V to 65 V, 3.5 A synchronous step-down Silent Switcher, in its
+/// 18-lead 3 x 4 mm QFN (UDC20(18)). The `#W` automotive code (`LT8641IUDC#WTRPBF`, LCSC
+/// C3975089) has the same tables. The catalog `lt8641` has no row: none has a recorded stock
+/// above zero (`data/jlcpcb/README.md`), and a project adds the code it buys.
+///
+/// Datasheet: Analog Devices LT8641, Rev. C (PDF dated 2020-12-10), the file LCSC links for
+/// C3975089; printed page numbers.
+///
+/// - Input 3 V to 65 V (p.1; Electrical Characteristics p.2); 65 V absolute maximum, also for
+///   transients ("VIN may go as high as the absolute maximum rating of 65V regardless of the RT
+///   value", p.16).
+/// - `.vref` 0.79 V to 0.822 V over temperature at VIN = 6 V, ILOAD = 0.5 A (p.3).
+/// - 3.5 A continuous and 5 A peak transient (p.1); top switch current limit 6.2 A at least
+///   (p.3). Equation 8's `IOUT(MAX)` needs `Buck`'s ripple, and is not checked.
+/// - Frequency: RT = 46.5 / fSW - 5.2 (kohm, MHz; Equation 3 and Table 1, p.15). The accuracy
+///   is given at 60.4 kohm and 18.2 kohm only (p.3), so the resistor is held between them and
+///   the tolerance is the wider of the two against Equation 3, 0.93 to 1.09.
+/// - Equation 4 (p.16, tON(MIN) 50 ns at most, p.3) and Equation 5 (p.16, tOFF(MIN) 110 ns at
+///   most), with the switch drops of "~0.15 V" and "~0.3 V" (p.16): past them the part lowers
+///   its frequency, so the part refuses the board.
+/// - `.min_inductance` is Equation 10 (p.17), for a duty cycle over 50 %; no saturation figure
+///   (it "safely tolerates operation with a saturated inductor", p.16); DCR under 0.04 ohm
+///   (p.16).
+/// - 2.2 uF on the input beside 1 uF at VIN1 and VIN2 (p.10, p.17); no output minimum, so
+///   47 uF by default, every Typical Application's (p.1, p.22, p.23).
+/// - Efficiency 0.70 to 0.95: "Up to 95%" (p.1), and the lowest of the curves G01 to G06 (p.4)
+///   from 0.2 mA up, read off them; no minimum is stated.
+/// - Soft-start: a capacitor on TR/SS charged by 1.2 uA to 2.6 uA (p.3) until 0.8 V, where
+///   tracking ends (p.10, p.19): `t = C * 0.8V / I`, the charge on a capacitor (the owner's
+///   relation, CF2b of epic #308); 10 nF by default, every Typical Application's.
+/// - Quiescent current 10 uA at most in Burst Mode (SYNC/MODE grounded) and 0.5 mA at 25 C
+///   otherwise (p.2, p.12).
+/// - Absolute maximums (p.2) from GND: BIAS 25 V, EN/UV 65 V, TR/SS 4 V, SYNC/MODE 6 V. PG
+///   (42 V) and FB (4 V) state none, as today: an open-drain output's swing and the divider's
+///   tap are not judged.
+///
+/// Pins (p.2, p.10, p.11): VIN1 and VIN2 are one input and the three grounds one ground. BIAS
+/// "should be tied to VOUT" for 3.3 V to 25 V out, and to ground when no supply is available
+/// (p.10): ground by default; a board that wants the output on it states
+/// `.reg.ic.bias_to_ground &= false` and joins `.reg.ic.bias ~ .reg.vout.pos`. EN/UV is tied
+/// to the input by `Buck`'s `Enable::Tied`. SYNC/MODE and TR/SS may float.
+part Lt8641 provides BuckIc {
+    .vin.voltage >= 3V
+    .vin.voltage <= 65V
+    .vin_abs_max: Voltage
+    .vin_abs_max &= 65V
+    .vin.peak <= .vin_abs_max
+
+    .vref &= 0.79V..0.822V
+    .min_input_voltage &= 3V
+    .max_input_voltage &= 65V
+    .max_output_current &= 3.5A
+    .efficiency &= 0.70..0.95
+    .max_inductor_dcr &= 0.04ohm
+    .min_input_capacitance &= 2.2uF
+    .min_output_capacitance ?= 47uF
+    .min_inductance == (2 * .sw.voltage - .vin.voltage) / (2.5 * .fsw * 1A)
+
+    .peak_output_current: Current
+    .peak_output_current &= 5A
+    .top_current_limit_min: Current
+    .top_current_limit_min &= 6.2A
+
+    // The soft-start capacitor on TR/SS, charged by the pin's current to 0.8 V.
+    .css: Capacitance
+    .tr_ss_current: Current
+    .tr_ss_current &= 1.2uA..2.6uA
+    .soft_start_time == .css * 0.8V / .tr_ss_current
+
+    // The frequency set by the resistor on RT (Equation 3), between the two points the
+    // datasheet states an accuracy at.
+    .rt_resistance: Resistance
+    .rt_resistance >= 18.2kohm
+    .rt_resistance <= 60.4kohm
+    .fsw_nominal: Frequency
+    .fsw_nominal == 46.5MHz * 1kohm / (.rt_resistance + 5.2kohm)
+    .fsw_tolerance: Number
+    .fsw_tolerance &= 0.93..1.09
+    .fsw == .fsw_nominal * .fsw_tolerance
+
+    // Equation 4: the highest frequency that holds at the highest input; Equation 5: the lowest
+    // input that holds the frequency.
+    .vsw_bottom: Voltage
+    .vsw_bottom &= 0.15V
+    .vsw_top: Voltage
+    .vsw_top &= 0.3V
+    .t_on_min: Time
+    .t_on_min &= 50ns
+    .t_off_min: Time
+    .t_off_min &= 110ns
+    .fsw <= (.sw.voltage + .vsw_bottom) / (.t_on_min * (.vin.voltage - .vsw_top + .vsw_bottom))
+    .vin.voltage >= (.sw.voltage + .vsw_bottom) / (1 - .fsw * .t_off_min) - .vsw_bottom + .vsw_top
+
+    // The quiescent current in Burst Mode, and in the other modes (no figure over temperature).
+    .iq_max: Current
+    .iq_max &= 10uA
+    .iq_skipping_max: Current
+    .iq_skipping_max &= 0.5mA
+    .quiescent_current: Current
+    .quiescent_current ?= 0A .. .iq_skipping_max
+
+    /// Whether BIAS is tied to ground, the datasheet's choice that holds for every output.
+    .bias_to_ground: Bool
+    .bias_to_ground ?= true
+
+    pins {
+        //  pin          kind     name         pads
+        .bias        input    "BIAS"       "1"   abs_max 25V from .vin.neg
+        .intvcc      passive  "INTVCC"     "2"   must_join
+        .bst         passive  "BST"        "3"   must_join
+        .vin.pos     power    "VIN1"       "4"
+        .gnd1        power    "GND1"       "6" "7"
+        .sw.pos      power    "SW"         "8" "9" "21" "22"
+        .gnd2        power    "GND2"       "10" "11"
+        .vin2        power    "VIN2"       "13"
+        .en          input    "EN/UV"      "14"  abs_max 65V from .vin.neg
+        .rt          passive  "RT"         "15"  must_join
+        .tr_ss       passive  "TR/SS"      "16"  abs_max 4V from .vin.neg
+        .sync_mode   input    "SYNC/MODE"  "17"  may_float abs_max 6V from .vin.neg
+        .vin.neg     power    "GND"        "18"
+        .pg          open_drain "PG"       "19"
+        .fb          input    "FB"         "20"
+    }
+
+    // The pins the datasheet ties together are one pin each.
+    .vin2 ~ .vin.pos
+    .gnd1 ~ .vin.neg
+    .gnd2 ~ .vin.neg
+    if .bias_to_ground {
+        .bias ~ .vin.neg
+    }
+
+    // The datasheet's application circuit (Pin Functions, p.10; Typical Applications, p.1).
+    support {
+        .boost: Capacitor { .capacitance &= 100nF +/- 20% }
+        .bst ~> .boost ~> .sw.pos
+        .intvcc_cap: Capacitor { .capacitance &= 1uF +/- 20% }
+        .intvcc ~> .intvcc_cap ~> .vin.neg
+        .vin1_cap: Capacitor { .capacitance &= 1uF +/- 20% }
+        .vin.pos ~> .vin1_cap ~> .gnd1
+        .vin2_cap: Capacitor { .capacitance &= 1uF +/- 20% }
+        .vin2 ~> .vin2_cap ~> .gnd2
+        .soft_start: Capacitor { .capacitance ?= 10nF +/- 10% }
+        .tr_ss ~> .soft_start ~> .vin.neg
+        .css == .soft_start.capacitance
+        .rt_resistor: Resistor { .resistance ?= 47kohm +/- 1% }
+        .rt ~> .rt_resistor ~> .vin.neg
+        .rt_resistance == .rt_resistor.resistance
+    }
+
+    order (.mpn, .manufacturer, .package) from "lt8641"
+}
+
+/// The RT8059, Richtek's 2.8 V to 5.5 V, 1 A synchronous buck at 1.5 MHz, in TSOT-23-5.
+///
+/// Datasheet: Richtek DS8059-06 (May 2016), from richtek.com (LCSC links DS8059-04, whose
+/// tables give the same numbers); printed page numbers.
+///
+/// - Input 2.8 V to 5.5 V (p.4); VIN 6.5 V absolute maximum (p.4).
+/// - `.vref` 0.588 V to 0.612 V and `.fsw` 1.2 MHz to 1.8 MHz, at 25 C, the table's only
+///   figures (p.4).
+/// - 1 A out (p.1). 100 % duty cycle (p.4), but the P-MOSFET's 0.28 ohm is typical, so no
+///   `.high_side_resistance`.
+/// - `.min_inductance` 1.5 uH, the smallest of Table 1 (p.2); 4.7 uF in and 10 uF out, "the
+///   suggested values, referring to the effective capacitances" (Table 1 and its note, p.2).
+/// - Efficiency: the row's, read off the curves of p.6.
+/// - Pins (p.1, p.2): 1 EN, 2 GND, 3 LX, 4 VIN, 5 FB. "Do not leave the EN pin floating"
+///   (p.2): `Buck`'s `Enable::Tied` ties it to VIN, the Typical Application's choice. EN and FB
+///   are rated "VIN + 0.6V" (p.4), a limit that moves with the input, and state none.
+part Rt8059 provides BuckIc {
+    .vref &= 0.588V..0.612V
+    .fsw &= 1.2MHz..1.8MHz
+    .min_input_voltage &= 2.8V
+    .max_input_voltage &= 5.5V
+    .max_output_current &= 1A
+    .min_inductance &= 1.5uH
+    .min_input_capacitance &= 4.7uF
+    .min_output_capacitance &= 10uF
+
+    pins {
+        //  pin     kind   name   pads
+        .en       input  "EN"   "1"
+        .vin.neg  power  "GND"  "2"
+        .sw.pos   power  "LX"   "3"
+        .vin.pos  power  "VIN"  "4"   abs_max 6.5V from .vin.neg
+        .fb       input  "FB"   "5"
+    }
+
+    order (.mpn, .manufacturer, .package, .efficiency) from "rt8059"
+}
+
+/// The TPS54202, Texas Instruments' 4.5 V to 28 V, 2 A synchronous buck at 500 kHz, in its
+/// 6-pin SOT-23 (DDC).
+///
+/// Datasheet: TI SLVSD26A (April 2016, revised January 2017), the file LCSC links for C191884;
+/// printed page numbers.
+///
+/// - Input 4.5 V to 28 V (p.4, p.5); VIN 30 V and EN 7 V absolute maximum (p.4).
+/// - `.vref` 0.581 V to 0.611 V at VIN = 12 V over the junction temperature (p.5); `.fsw`
+///   390 kHz to 590 kHz (p.5), without its 1/512 spread (p.12). 2 A out (p.1).
+/// - The 110 ns minimum on-time is typical and "not production tested" (p.5), and R(HSD) is
+///   148 mohm typical (p.5 of SLVSD26C, February 2026), so neither is stated.
+/// - `.min_inductance` 5.6 uH, the smallest of Table 2 (p.17); "a ceramic capacitor over
+///   10 uF" on the input (p.14); 44 uF out by default, Table 2's for 2.5 V to 12 V (p.17; a
+///   1.8 V board states 66 uF).
+/// - Efficiency: the row's, read off Figure 17 (p.18). Soft-start 5 ms, typical only (p.5).
+/// - Pins (p.3): 1 GND, 2 SW, 3 VIN, 4 FB, 5 EN, 6 BOOT. "Float the EN pin to enable" (p.3), so
+///   `Buck`'s `Enable::Tied` leaves it open. The 0.1 uF bootstrap capacitor "must be connected"
+///   (p.14), rated for the 7 V BOOT-SW may reach (p.4).
+part Tps54202 provides BuckIc {
+    .vref &= 0.581V..0.611V
+    .fsw &= 390kHz..590kHz
+    .min_input_voltage &= 4.5V
+    .max_input_voltage &= 28V
+    .max_output_current &= 2A
+    .min_inductance &= 5.6uH
+    .min_input_capacitance &= 10uF
+    .min_output_capacitance ?= 44uF
+    .always_on &= AlwaysOn::Float
+
+    pins {
+        //  pin     kind     name    pads
+        .vin.neg  power    "GND"   "1"
+        .sw.pos   power    "SW"    "2"
+        .vin.pos  power    "VIN"   "3"   abs_max 30V from .vin.neg
+        .fb       input    "FB"    "4"
+        .en       input    "EN"    "5"   may_float abs_max 7V from .vin.neg
+        .boot     passive  "BOOT"  "6"   must_join
+    }
+
+    support {
+        .boost: Capacitor { .capacitance &= 100nF +/- 20% }
+        .boot ~> .boost ~> .sw.pos
+        .boost.max_voltage >= 7V
+    }
+
+    order (.mpn, .manufacturer, .package, .efficiency) from "tps54202"
+}
+
+// ---------------------------------------------------------------------------------------------
+// Linear regulators
+// ---------------------------------------------------------------------------------------------
+
+/// What a fixed-output linear regulator IC says about itself, for `Ldo` (today's bare-IC
+/// `LinearRegulator`). Its input and output share a ground, joined inside it.
+generic LdoIc {
+    .designator ?= "U"
+
+    .vin: Rail
+    .vout: Rail
+    .vin.neg ~ .vout.neg
+    /// The enable pin, if the IC has one; `Ldo` joins it (`.enable`).
+    .en: Pin input optional
+
+    /// The least headroom of the input over the output at the current it supplies: the
+    /// datasheet's maximum at its rated current.
+    .dropout: Voltage
+    // gap (page 11): today a row may have a curve file of `.dropout` over the output current and
+    // the board's temperature (`curves/ldo/<row>.csv`, issue #1259). A curve has one axis.
+    .max_current: Current
+    .max_power: Power
+    /// What it draws from its input with the output unloaded, at its largest; none unless a
+    /// part states it.
+    .quiescent_current: Current
+    .quiescent_current ?= 0A
+    /// From the enable going high (the input coming up) to the start of the rise, and the
+    /// rise itself; none unless the datasheet gives them.
+    .enable_delay: Time
+    .enable_delay ?= 0s
+    .soft_start_time: Time
+    .soft_start_time ?= 0s
+    .enable_threshold: Voltage optional
+    /// The effective capacitance the datasheet asks for on the input and the output.
+    .min_input_capacitance: Capacitance optional
+    .min_output_capacitance: Capacitance optional
+    /// The drop of current from the output back to the input (a body diode); none for an IC
+    /// that blocks it.
+    .reverse_drop: Voltage optional
+    .reverse_blocks: Bool
+    .reverse_blocks ?= false
+    if not .reverse_blocks {
+        .reverse_drop ?= 0.4V..1.2V      // wide on purpose: a part that states nothing
+    }
+
+    dc linear_regulator(input: .vin, output: .vout, quiescent: .quiescent_current,
+                        enable: .en, enable_threshold: .enable_threshold,
+                        enable_delay: .enable_delay, soft_start: .soft_start_time,
+                        reverse_drop: .reverse_drop)
+
+    // Dropout: below its input less its dropout the output follows the input, so the least
+    // input the output's range holds from is its least plus the dropout.
+    .vin.voltage >= min(.vout.voltage) + .dropout
+
+    // It supplies what is drawn, steadily and at an instant, and survives the heat of it.
+    -.vout.current <= .max_current
+    .vout.max_peak_current == .max_current
+    (.vin.voltage - .vout.voltage) * (-.vout.current) + .vin.voltage * .quiescent_current
+        <= .max_power
+}
+
+/// The `ldo` catalog: fixed-output LDOs whose pad 1 is ground, 2 the output and 3 the input, in
+/// both packages. Its one row is the Torex XC6206P332MR-G.
+part CatalogLdo provides LdoIc {
+    pins "SOT-23" "SOT-223" {
+        .vin.pos   power  "IN"   "3"
+        .vin.neg   power  "GND"  "1"
+        .vout.pos  power  "OUT"  "2"
+    }
+
+    order (.mpn, .manufacturer, .vout.voltage, .dropout, .max_current, .max_power, .package,
+           .temp_min, .temp_max)
+        from "ldo"
+}
+
+/// Any linear regulator stage: what a board asks for when it does not name the IC
+/// (`.core: LinearRegulator { .vout.voltage &= 3.3V +/- 5% }`).
+generic LinearRegulator {
+    .vin: Rail
+    .vout: Rail
+
+    check connected(.vin.neg, .vout.neg)
+        else error "{self}: the output returns to the input's ground"
+}
+
+/// A linear regulator stage: an IC and a capacitor on each side, each with the effective
+/// capacitance its datasheet asks for (`.aux: Ldo<CatalogLdo>`).
+module Ldo<Ic: LdoIc> provides LinearRegulator {
+    .ic: Ic
+    .input_cap: Capacitor
+    .output_cap: Capacitor
+    .enable: Enable
+    .enable ?= Enable::Tied
+
+    .ic.vin ~ .vin
+    .ic.vout ~ .vout
+    .vin.pos ~> .input_cap ~> .vin.neg
+    .vout.pos ~> .output_cap ~> .vout.neg
+
+    match .enable {
+        Enable::Tied => {
+            if given(.ic.en) {
+                .ic.en ~ .vin.pos
+            }
+        }
+        Enable::External => {
+            /// The pin a board drives the IC's enable from.
+            .control: Pin
+            if given(.ic.en) {
+                .ic.en ~ .control
+            }
+        }
+    }
+    if .enable == Enable::External {
+        check external_enable: given(.ic.en)
+            else error "{self}: its IC has no enable pin, so it cannot be enabled from outside"
+    }
+
+    if given(.ic.min_input_capacitance) {
+        .input_cap.effective_capacitance >= .ic.min_input_capacitance
+    }
+    if given(.ic.min_output_capacitance) {
+        .output_cap.effective_capacitance >= .ic.min_output_capacitance
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Chargers
+// ---------------------------------------------------------------------------------------------
+
+/// A charger IC for one rechargeable cell: it takes power from `.vin` and charges the cell on
+/// `.out`, the rail a board joins to the cell's terminals (`.charger.out ~ .cell.terminals`).
+/// A provider writes its pin table and its datasheet's numbers. std has none.
+///
+/// Every cell on `.out` is held to the charger: the float voltage within the cell's, the
+/// thermistor window within its charge temperatures, the charge current at most its largest.
+/// The charge time is the storage on `.out` (the cells' capacity, and the charge of the
+/// capacitance across the rail over its window) at the least charge current, less the
+/// supercapacitors' leakage,
+/// from empty at constant current. Not modelled: the charger's own current and heat, its
+/// preconditioning and termination, and the constant-voltage tail of a charge.
+generic Charger {
+    .designator ?= "U"
+
+    .vin: Rail
+    .out: Rail
+    .vin.neg ~ .out.neg
+
+    /// The voltage it charges the cell to and holds it at, as the datasheet's range.
+    .float_voltage: Voltage
+    /// The fast charge current, as its programming pin sets it (a part states the datasheet's
+    /// equation over the resistor on the pin).
+    .charge_current: Current
+    /// The cell temperatures it charges between, read by its thermistor.
+    .thermistor_window: Temperature optional
+
+    /// What it takes from its input at an instant: its charge current unless the part states
+    /// its input.
+    .vin.peak_current ?= max(.charge_current)
+
+    for c in parts_on(.out.pos, Cell) {
+        check min(.float_voltage) >= min(c.float_voltage) and max(.float_voltage) <= max(c.float_voltage)
+            else error "{self} floats {c} at {.float_voltage}, outside its {c.float_voltage} (the cell's datasheet)"
+        check max(.charge_current) <= c.max_charge_current
+            else error "{self} charges {c} at up to {.charge_current}, over its {c.max_charge_current} (the cell's datasheet)"
+        if given(.thermistor_window) {
+            check min(.thermistor_window) >= min(c.charge_temperature) and max(.thermistor_window) <= max(c.charge_temperature)
+                else error "{self} charges {c} from {.thermistor_window}, outside the {c.charge_temperature} it may be charged in (the cell's datasheet)"
+        }
+    }
+
+    if given(.out.charge_time_limit) {
+        // The window a supercapacitor is charged across: from the least of the rail to the top
+        // of the rail or the least float voltage, whichever is lower.
+        .charge_top: Voltage
+        .charge_top == (if max(.out.voltage) < min(.float_voltage) then max(.out.voltage) else min(.float_voltage))
+        .charge_time: Time
+        .charge_time == (sum(c in parts_on(.out.pos, Cell): c.capacity)
+                + (sum(s in parts_on(.out.pos, Supercap): s.effective_capacitance)
+                    + sum(k in parts_on(.out.pos, Capacitor): k.effective_capacitance))
+                    * (.charge_top - min(.out.voltage_floor else .out.voltage)))
+            / (min(.charge_current) - sum(s in parts_on(.out.pos, Supercap): s.leakage_current))
+        check max(.charge_time) <= max(.out.charge_time_limit)
+            else error "{self} takes up to {.charge_time} to charge what is on {.out}, over its limit {.out.charge_time_limit}"
+    }
+}

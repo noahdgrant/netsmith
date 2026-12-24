@@ -9,8 +9,12 @@
 //! - A condition on a join or a declaration (11 4.3.6), checked statically by open question
 //!   18's recommendation, may not read: a DC operand, an order column, a pin's `.current`, the
 //!   left side of an `==`; a member through a generic-typed member; or `voltage`, `up_at`,
-//!   `time_at` or `connected`. Conditions nest and join with `and` (11 4.3.5), so every `if`
-//!   or `match` around a join or a declaration is checked. Elaboration checks the rest.
+//!   `time_at` or `connected`. A member whose type is a type parameter is not generic-typed:
+//!   it is one known part in each instance (`.ic` of `Buck<Ic: BuckIc>`), so a condition may
+//!   read through it (`if given(.ic.en) { ... }`). A pin that is a DC operand is no value the
+//!   solver gives, so `given` of it is the design's. Conditions nest and join with `and` (11
+//!   4.3.5), so every `if` or `match` around a join or a declaration is checked. Elaboration
+//!   checks the rest.
 //! - An `if` or a `match` inside a `for` is lowered as anywhere else (open question 8).
 
 use std::collections::BTreeSet;
@@ -182,9 +186,9 @@ pub(crate) fn run(cx: &mut Cx) {
     }
 }
 
-/// The members whose value the solve or the DC analysis gives: every DC operand, every order
-/// column, a pin's `.current`, and the left side of every `==`; and each of those that a
-/// provider inherits, as the provider's member.
+/// The members whose value the solve or the DC analysis gives: every DC operand that is not a
+/// pin, every order column, a pin's `.current`, and the left side of every `==`; and each of
+/// those that a provider inherits, as the provider's member.
 pub fn solver_members(program: &Program) -> BTreeSet<(DefId, MemberId)> {
     let mut out = BTreeSet::new();
     if let Some(pin) = program.builtins.pin
@@ -195,7 +199,12 @@ pub fn solver_members(program: &Program) -> BTreeSet<(DefId, MemberId)> {
     for def in &program.defs {
         for dc in &def.dc {
             for place in dc.operands.values() {
-                out.extend(last_member(&place.steps));
+                // A pin operand (`enable: .en`) holds no value: whether it is given is the
+                // design's (its pin table's).
+                out.extend(
+                    last_member(&place.steps)
+                        .filter(|&(d, m)| !program.member(d, m).ty.holds_pins()),
+                );
             }
         }
         if let Some(order) = &def.order {
@@ -374,10 +383,10 @@ impl Walk<'_> {
     }
 }
 
-/// Whether a member of this type is the solver's pick: a generic or a type parameter.
+/// Whether a member of this type is the solver's pick: a generic. A type parameter is not (11
+/// 4.3.6): it is one known part in each instance of its definition.
 fn generic_typed(program: &Program, ty: &Ty) -> bool {
     match ty {
-        Ty::Param(_) => true,
         Ty::Inst { def, .. } => program.def(*def).kind == DefKind::Generic,
         Ty::Group { elem, .. } => generic_typed(program, elem),
         _ => false,

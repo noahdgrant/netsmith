@@ -118,9 +118,9 @@ fn a_provider_is_its_own_kind_in_its_packages_pins() {
     let r = one(done);
     let reg = part(&r, "stage.regulator");
     assert_eq!(reg.refdes, "U1");
-    assert_eq!(reg.kind, "Xc6206p332");
-    // `LinearRegulator` is the ports', not std's.
-    assert_eq!(reg.provides, Vec::<String>::new());
+    // std's `ldo` catalog part, which provides the std generic `LdoIc`.
+    assert_eq!(reg.kind, "CatalogLdo");
+    assert_eq!(reg.provides, ["LdoIc"]);
     assert_eq!(reg.declared_kind, Some(PartKind::Ic));
     assert_eq!(reg.value, "XC6206P332MR-G");
     assert_eq!(reg.package.as_deref(), Some("SOT-23"));

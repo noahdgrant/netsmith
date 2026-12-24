@@ -1,15 +1,13 @@
 //! The parts and interfaces the ported examples use that the new std (`std-next/`) has not
 //! written yet (design 6.1), ported from today's std: `Header1x2` waits for
-//! `std::parts::connector`, `LinearRegulator` for `std::parts::regulator` and `Logic` for
-//! `std::logic`. Each row is the old catalog's, with the source that row records.
+//! `std::parts::connector` and `Logic` for `std::logic`. Each row is the old catalog's, with
+//! the source that row records.
 //!
 //! - `Header1x2` is `std/parts/connector.nsm`'s, with the row of `data/jlcpcb/catalog/header.csv`
 //!   it was picked as. Its package is KiCad's name for the arrangement
 //!   (`PinHeader_1x02_P2.54mm`), as `netsmith_kicad::package_row` names a header's. Its
 //!   pins carry no current unless the board says what its wires carry, as the old header added
 //!   no term to a net's balance.
-//! - `LinearRegulator` is `std/parts/regulator.nsm`'s, cut down to what the DC element and its
-//!   rules read; its one provider, `Xc6206p332`, has the row of `data/jlcpcb/catalog/ldo.csv`.
 //! - `Logic` is `std/logic.nsm`'s, which states levels and judges nothing.
 
 import std::sources::Rail
@@ -32,44 +30,6 @@ part Header1x2 {
 
     order (.mpn, .manufacturer, .package) {
         "PH2.54-1X2P-H25" "JXTCONN" "PinHeader_1x02_P2.54mm" source "JLCPCB and LCSC part records, read 2026-11-02; datasheet:https://datasheet.lcsc.com/datasheet/pdf/9b94c2edefb375b960f2e37f6fdb7ffb.pdf (JXTCONN drawing PH2.54-1XnP-H25: 2.54 mm pitch, single row, 2 contacts, pin N on pad N) (as data/jlcpcb/catalog/header.csv)" lcsc "C42431798" extended
-    }
-}
-
-/// A linear regulator with a fixed output. Its input and output share a ground, joined inside
-/// the part, so the output's ground needs no row.
-generic LinearRegulator {
-    .vin: Rail
-    .vout: Rail
-    .vin.neg ~ .vout.neg
-
-    /// The least headroom of the input over the output it needs, at its rated current.
-    .dropout: Voltage
-    .max_current: Current
-    .max_power: Power
-    /// What it draws from its input with the output unloaded; none unless a part states it.
-    .quiescent_current: Current
-    .quiescent_current ?= 0A
-
-    .vin.voltage >= min(.vout.voltage) + .dropout
-
-    dc linear_regulator(input: .vin, output: .vout, quiescent: .quiescent_current)
-
-    -.vout.current <= .max_current
-    (.vin.voltage - .vout.voltage) * (-.vout.current) + .vin.voltage * .quiescent_current
-        <= .max_power
-}
-
-/// Torex's XC6206P332MR-G, a 3.3 V linear regulator in SOT-23. Pad 1 is ground, 2 the output
-/// and 3 the input (Torex XC6206 Series datasheet ETR0305_004b).
-part Xc6206p332 provides LinearRegulator {
-    pins "SOT-23" {
-        .vin.pos   power  "IN"   "3"
-        .vin.neg   power  "GND"  "1"
-        .vout.pos  power  "OUT"  "2"
-    }
-
-    order (.mpn, .manufacturer, .vout.voltage, .dropout, .max_current, .max_power, .package) {
-        "XC6206P332MR-G" "Torex Semicon" 3.3V +/- 5% 0.68V 0.1A 0.25W "SOT-23" source "JLCPCB and LCSC part records; datasheet: https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Torex-Semicon-XC6206P332MR-G_C5446.pdf; vout.voltage: 3.3 V +/- 5% (the datasheet's +/- 2% holds only at 25 C; its +100 ppm/C and up to 60 mV of load regulation give about +/- 4.4%); dropout: 0.68 V, the datasheet maximum at 100 mA; max_current: 0.1 A (the SOT-23 package limits dissipation to 250 mW); max_power: 0.25 W, the datasheet Pd for SOT-23 (absolute maximum ratings, Ta = 25 C) (as data/jlcpcb/catalog/ldo.csv)" lcsc "C5446" basic
     }
 }
 

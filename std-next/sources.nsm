@@ -76,8 +76,8 @@ interface Rail {
     /// The longest a charge of the storage on this rail may take (a cell, a hold-up
     /// capacitor). Shared.
     .charge_time_limit: Time optional
-    // step 6: the charge-time check reads the charger and every storage part on the net; it is
-    // written with the charger.
+    // The charger on the rail holds a charge of what is on it to this
+    // (`std::parts::regulator::Charger`).
 
     /// `"none"`, or what keeps this rail's ground apart from the board's other grounds
     /// (`"isolated DC-DC"`). A rail that states it states its own `.neg.net` too. Shared.
@@ -123,8 +123,8 @@ generic Cell {
     .max_charge_current: Current
     /// The most current it gives when it discharges.
     .discharge_peak_current: Current optional
-    // step 6: the charger's float voltage, thermistor window and charge current are held to the
-    // cell's by the charger (`Charger`), over `ends(.out)` (page 10).
+    // The charger whose output is on the terminals holds its float voltage, thermistor window
+    // and charge current to the cell's (`std::parts::regulator::Charger`).
 }
 
 /// The `cell` catalog. It has no row yet: no cell has a recorded source
