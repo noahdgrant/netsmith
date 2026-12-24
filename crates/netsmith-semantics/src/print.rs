@@ -20,7 +20,7 @@ use crate::ir::{
     Step, Stmt, TExpr, TExprKind, TempKind, Template, TemplatePiece, Ty, Value,
 };
 
-const BASES: [&str; crate::units::BASES] = ["kg", "m", "s", "A", "K"];
+const BASES: [&str; crate::units::BASES] = ["kg", "m", "s", "A", "K", "deg"];
 
 /// Every definition of the program, one per line, in the order of `Program::defs`.
 pub fn program(p: &Program) -> String {

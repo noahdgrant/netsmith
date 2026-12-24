@@ -1,8 +1,9 @@
 //! Dimensions and quantity types (page 01): [`Dim`], [`QTy`], the named value types, unit
 //! expressions, and the arithmetic of dimensions and temperatures.
 //!
-//! - A [`Dim`] is a whole power of each SI base: kilogram, metre, second, ampere and kelvin.
-//!   Every unit of page 01 is built from these five, so no other base is needed.
+//! - A [`Dim`] is a whole power of each SI base: kilogram, metre, second, ampere and kelvin,
+//!   and of the degree, the unit of an `Angle` (the physical side's question 3). An angle is
+//!   a base of its own so that an `Angle` is not a `Number`.
 //! - A [`QTy`] is a dimension and a [`TempKind`]: page 01 4.4 keeps a `Temperature` (a point on
 //!   the scale) apart from a `TemperatureDifference`. Only the dimension of kelvin carries a
 //!   kind other than [`TempKind::None`]; [`QTy::of`] keeps to that.
@@ -16,11 +17,11 @@ use netsmith_syntax::units::{Prefix, Suffix, Unit, UnitSpelling, read_suffix};
 
 use crate::display;
 
-/// The base dimensions, in this order: kilogram, metre, second, ampere, kelvin.
-pub const BASES: usize = 5;
+/// The base dimensions, in this order: kilogram, metre, second, ampere, kelvin, degree.
+pub const BASES: usize = 6;
 
-/// The SI symbols of the bases, in the order of [`Dim::exps`].
-pub const BASE_SYMBOLS: [&str; BASES] = ["kg", "m", "s", "A", "K"];
+/// The symbols of the bases, in the order of [`Dim::exps`].
+pub const BASE_SYMBOLS: [&str; BASES] = ["kg", "m", "s", "A", "K", "deg"];
 
 /// A dimension: a whole power of each base. `Dim::NUMBER` has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -31,20 +32,21 @@ pub struct Dim {
 impl Dim {
     /// No dimension: a `Number`.
     pub const NUMBER: Dim = Dim { exps: [0; BASES] };
-    pub const KILOGRAM: Dim = Dim::new([1, 0, 0, 0, 0]);
-    pub const METRE: Dim = Dim::new([0, 1, 0, 0, 0]);
-    pub const SECOND: Dim = Dim::new([0, 0, 1, 0, 0]);
-    pub const AMPERE: Dim = Dim::new([0, 0, 0, 1, 0]);
-    pub const KELVIN: Dim = Dim::new([0, 0, 0, 0, 1]);
-    pub const VOLT: Dim = Dim::new([1, 2, -3, -1, 0]);
-    pub const OHM: Dim = Dim::new([1, 2, -3, -2, 0]);
-    pub const SIEMENS: Dim = Dim::new([-1, -2, 3, 2, 0]);
-    pub const WATT: Dim = Dim::new([1, 2, -3, 0, 0]);
-    pub const FARAD: Dim = Dim::new([-1, -2, 4, 2, 0]);
-    pub const HENRY: Dim = Dim::new([1, 2, -2, -2, 0]);
-    pub const COULOMB: Dim = Dim::new([0, 0, 1, 1, 0]);
-    pub const JOULE: Dim = Dim::new([1, 2, -2, 0, 0]);
-    pub const HERTZ: Dim = Dim::new([0, 0, -1, 0, 0]);
+    pub const KILOGRAM: Dim = Dim::new([1, 0, 0, 0, 0, 0]);
+    pub const METRE: Dim = Dim::new([0, 1, 0, 0, 0, 0]);
+    pub const SECOND: Dim = Dim::new([0, 0, 1, 0, 0, 0]);
+    pub const AMPERE: Dim = Dim::new([0, 0, 0, 1, 0, 0]);
+    pub const KELVIN: Dim = Dim::new([0, 0, 0, 0, 1, 0]);
+    pub const VOLT: Dim = Dim::new([1, 2, -3, -1, 0, 0]);
+    pub const OHM: Dim = Dim::new([1, 2, -3, -2, 0, 0]);
+    pub const SIEMENS: Dim = Dim::new([-1, -2, 3, 2, 0, 0]);
+    pub const WATT: Dim = Dim::new([1, 2, -3, 0, 0, 0]);
+    pub const FARAD: Dim = Dim::new([-1, -2, 4, 2, 0, 0]);
+    pub const HENRY: Dim = Dim::new([1, 2, -2, -2, 0, 0]);
+    pub const COULOMB: Dim = Dim::new([0, 0, 1, 1, 0, 0]);
+    pub const JOULE: Dim = Dim::new([1, 2, -2, 0, 0, 0]);
+    pub const HERTZ: Dim = Dim::new([0, 0, -1, 0, 0, 0]);
+    pub const DEGREE: Dim = Dim::new([0, 0, 0, 0, 0, 1]);
 
     pub const fn new(exps: [i8; BASES]) -> Dim {
         Dim { exps }
@@ -158,6 +160,7 @@ impl QTy {
             && dim.exps[2] == 0
             && dim.exps[3] == 0
             && dim.exps[4] == 1
+            && dim.exps[5] == 0
         {
             TempKind::Difference
         } else {
@@ -248,6 +251,7 @@ pub const NAMED_TYPES: &[(&str, QTy)] = &[
     ("Energy", QTy::of(Dim::JOULE)),
     ("Frequency", QTy::of(Dim::HERTZ)),
     ("Length", QTy::of(Dim::METRE)),
+    ("Angle", QTy::of(Dim::DEGREE)),
 ];
 
 /// The quantity type a value type's name stands for: `Voltage`, `Number`, `Temperature`.
@@ -292,6 +296,7 @@ pub fn unit_dim(unit: Unit) -> Dim {
         Unit::Hertz => Dim::HERTZ,
         Unit::Metre => Dim::METRE,
         Unit::Percent | Unit::Ppm => Dim::NUMBER,
+        Unit::Degree => Dim::DEGREE,
     }
 }
 

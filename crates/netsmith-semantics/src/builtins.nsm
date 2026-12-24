@@ -1,0 +1,178 @@
+//! The built-in process (docs/spec/physical/09-the-process.md, P9): `Process`, `HdiProcess`,
+//! the stackup's types and the enums they read. The checker reads this text before any
+//! module, as the language's own definitions: every file knows them without an import, and
+//! no file holds them (page 12: what the tools read is built in).
+
+/// A board house's offer: the design rules it holds a board to, and the stackup (P9 3).
+/// A board has one, found by its type (page 06 4.6).
+generic Process {
+    // Who makes it (P9 3.2).
+    .fabricator: Text
+    .source: Text
+    .fictional: Bool
+    .fictional ?= false
+
+    // Copper and holes (P9 3.3).
+    .min_track: Length
+    .min_clearance: Length
+    .min_pad_to_pad: Length
+    .min_edge_clearance: Length
+    .min_drill: Length
+    .min_via_diameter: Length
+    .min_annular_ring: Length
+    .min_via_ring: Length
+    .min_hole_clearance: Length
+    .min_plated_hole_clearance: Length
+    .min_plane_hole_clearance: Length optional
+    .min_hole_to_hole: Length
+    .min_via_hole_to_hole: Length
+    .min_npth_drill: Length
+    .min_plated_slot: Length
+    .min_npth_slot: Length
+    .via_in_pad: Length
+    .via_drill: Length
+    .via_diameter: Length
+    .track_width_tolerance: Number
+    .hole_plating: Length
+
+    // Solder mask and silkscreen.
+    .min_mask_bridge: Length
+    .min_mask_to_track: Length
+    .min_silk_width: Length
+    .min_text_height: Length
+    .min_silk_to_pad: Length
+    .min_silk_to_silk: Length
+
+    // Assembly, fiducials and test points.
+    .min_fiducials: Number
+    .fiducial_diameter: Length
+    .fiducial_mask_ratio: Number
+    .min_fiducial_edge: Length
+    .fiducial_round_angle: Angle
+    .min_test_point_pad: Length
+    .min_power_test_point_pad: Length
+    .min_test_point_pitch: Length
+    .min_test_point_body: Length
+    .tall_part_height: Length
+    .min_test_point_tall_body: Length
+    .min_test_point_edge: Length
+    .fine_pitch: Length
+    .min_single_sided_assembly_size: Length optional
+    .min_double_sided_assembly_size: Length optional
+    .assembly_size_source: Text optional
+    .min_v_cut_edge_clearance: Length optional
+    .v_cut_edge_clearance_source: Text optional
+
+    // The surface finish.
+    .finishes: {Finish}
+    .finish: Finish
+
+    // netsmith's thresholds, which no house publishes.
+    .rule_area_reach: Length
+    .rule_area_reach ?= 3mm
+    .via_hole_pad_reach: Length
+    .via_hole_pad_reach ?= 0.1mm
+    .via_ring_pad_reach: Length
+    .via_ring_pad_reach ?= 0mm
+    .switch_node_keepout: Length
+    .switch_node_keepout ?= 1mm
+    .via_group_gap: Length optional
+    .min_round_track_angle: Angle optional
+    .max_temperature_rise: TemperatureDifference optional
+
+    // The layers (P9 3.4).
+    .stackup: Stackup
+
+    // P9 4.1 rule 7.
+    check .finish in .finishes
+        else error "`.finish` is {.finish}, but {self} offers {.finishes}"
+    check .stackup.layers <= 2 or given(.stackup.inner_copper)
+        else error "{self} has {.stackup.layers} copper layers and states no `.stackup.inner_copper`"
+    check .stackup.layers <= 2 or given(.min_plane_hole_clearance)
+        else error "{self} has {.stackup.layers} copper layers and states no `.min_plane_hole_clearance`"
+}
+
+/// A process that makes blind and buried vias, an HDI process (P9 3.5).
+generic HdiProcess provides Process {
+    .hdi_order: Number
+    .buried_vias: Bool
+    .laser_drill: Length
+    .laser_via_diameter: Length
+    .min_laser_drill: Length
+    .max_laser_drill: Length
+    .min_hdi_via_ring: Length
+    .max_laser_aspect: Number
+    .max_drill_aspect: Number
+    .min_laser_dielectric: Length
+    .max_laser_dielectric: Length
+    .min_buried_core: Length
+    .max_buried_drill: Length
+}
+
+/// The layers of a board: their count, the thickness, the copper, the dielectric layers and
+/// the impedance inputs (P9 3.4).
+interface Stackup {
+    .layers: Number
+    .thickness: Length
+    .copper_weight: Number
+    .inner_copper: Length optional
+    .build: Text optional
+    .dielectric_count: Number
+    .dielectric_count == .layers - 1
+    .dielectrics: .dielectric_count x DielectricLayer
+    .mask_thickness: Length optional
+    .mask_epsilon: Number optional
+    .outer_copper_thickness: Length optional
+    .loss_tangent: Number optional
+    .mask_colour: MaskColour optional
+    check .layers >= 2
+        else error "a stackup has at least 2 copper layers, and this one has {.layers}"
+}
+
+/// The dielectric between two copper layers, one ply or several, from the top (P9 4.3).
+interface DielectricLayer {
+    .ply_count: Number
+    .ply_count ?= 1
+    .plies: .ply_count x Ply
+    .thickness: Length
+    .epsilon: Number
+    .thickness == sum(p in .plies: p.thickness)
+    .epsilon == .thickness / sum(p in .plies: p.thickness / p.epsilon)
+}
+
+/// One sheet of prepreg or core.
+interface Ply {
+    .kind: PlyKind
+    .glass: Text optional
+    .thickness: Length
+    .epsilon: Number
+}
+
+/// A ply's kind.
+enum PlyKind {
+    Prepreg
+    Core
+}
+
+/// A surface finish.
+enum Finish {
+    HaslLeaded
+    HaslLeadFree
+    Enig
+    Enepig
+    Osp
+    ImmersionSilver
+    ImmersionTin
+    HardGold
+}
+
+/// A solder mask's colour.
+enum MaskColour {
+    Green
+    Red
+    Yellow
+    Blue
+    Purple
+    Black
+    White
+}

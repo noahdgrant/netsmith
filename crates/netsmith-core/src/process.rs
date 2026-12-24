@@ -14,6 +14,11 @@ pub struct Process {
     pub fabricator: String,
     /// Where the numbers are published.
     pub source: String,
+    /// The process says no real fabricator makes it (P9's `.fictional`, ADR 0112): what the
+    /// reset road reads instead of [`FICTIONAL_FABRICATORS`]. Not written to the design file
+    /// when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fictional: bool,
     /// The narrowest track.
     pub min_track: f64,
     /// The least space between copper of different nets.
@@ -219,15 +224,21 @@ pub struct Hdi {
     pub max_buried_drill: f64,
 }
 
-/// The fabricators std names that do not exist: `std::mfg::acme`'s ACME (ADR 0112). A board on
-/// one of their processes is made into a package but cannot be ordered.
+/// The fabricators the old std names that do not exist: `std::mfg::acme`'s ACME (ADR 0112). A
+/// board on one of their processes is made into a package but cannot be ordered. The reset
+/// road states it with `.fictional` (P9 5), and the list goes with the old road.
 pub const FICTIONAL_FABRICATORS: &[&str] = &["ACME"];
+
+fn is_false(b: &bool) -> bool {
+    !b
+}
 
 impl Process {
     /// Whether no real fabricator makes it: its numbers were chosen, not sourced, and a board on
-    /// it is not for ordering (ADR 0112).
+    /// it is not for ordering (ADR 0112). The process says so (`fictional`), or, for the old
+    /// road, its fabricator is one of [`FICTIONAL_FABRICATORS`].
     pub fn is_fictional(&self) -> bool {
-        FICTIONAL_FABRICATORS.contains(&self.fabricator.as_str())
+        self.fictional || FICTIONAL_FABRICATORS.contains(&self.fabricator.as_str())
     }
 }
 

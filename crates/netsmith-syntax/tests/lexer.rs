@@ -32,6 +32,7 @@ fn numbers_take_the_unit_written_after_them() {
     assert_eq!(unit_of("1.2MHz"), spelled(Some(Prefix::Mega), Unit::Hertz));
     assert_eq!(unit_of("5%"), spelled(None, Unit::Percent));
     assert_eq!(unit_of("20ppm"), spelled(None, Unit::Ppm));
+    assert_eq!(unit_of("90deg"), spelled(None, Unit::Degree));
     assert_eq!(unit_of("4.7uH"), spelled(Some(Prefix::Micro), Unit::Henry));
     assert_eq!(unit_of("2.5ns"), spelled(Some(Prefix::Nano), Unit::Second));
     assert_eq!(unit_of("1.6mm"), spelled(Some(Prefix::Milli), Unit::Metre));

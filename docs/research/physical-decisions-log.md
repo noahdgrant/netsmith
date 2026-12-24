@@ -637,3 +637,35 @@ Taken while writing `docs/spec/physical/09-the-process.md` (2026-12-24), the mem
 **The page uses `Angle` and `Layer`.** They are the physical side's (questions 3 and 27, decided), not pages 01 to 14. The physical pages' examples are not parsed by a test yet (P1 §6); this page's were parsed once by the syntax crate's `every_example_parses`, from a copy put in `docs/spec/` for the run, and pass. They are not checked by the semantics crate, which does not know the members yet.
 
 **The glossary waits for the port.** _Process_, _Stackup_, _Build-up_, _Ply_, _Plane_ and _Pour_ describe today's spelling (`.stackup.dielectric1`, `.process.top.net`); they change with step 10 and the areas, when that spelling goes.
+
+## The process seam (P9 §6, first pull request)
+
+Taken while building P9's members into the checker and the seam (`crates/netsmith-semantics/src/builtins.nsm`, `crates/netsmith-pipeline/src/reset/process.rs`), 2026-12-24.
+
+**The built-ins of P9 are written in the language, in a module of their own.** `Process`, `HdiProcess`, `Stackup`, `DielectricLayer`, `Ply`, `PlyKind`, `Finish` and `MaskColour` are the text `builtins.nsm`, which the checker reads as the last module, `<built-in>`, a path no file and no import can spell. Their relations, checks, groups and defaults are then checked and elaborated as any source's, where definitions made in Rust (`Pin`) would need each lowered by hand. It is no prelude in page 13's sense: no project file holds it, and only these names are known without an import. A file that defines one of the names itself reads its own, as a file's own name wins over an import; Rust's built-ins (`PinKind`) still win over a file's.
+
+**`Angle` is built in, with the unit `deg`.** Question 3 decided (a); P9 needs it for `.fiducial_round_angle` and `.min_round_track_angle`. The degree is a base dimension of its own, so an `Angle` is not a `Number`, and it takes no prefix. `rad` is not added (question 3, one unit).
+
+**The house's range of a choice is written as bounds, so its default stays.** Page 04 4.4.1 replaces a `?=` with any narrowing that states the member, so P9's `.stackup.thickness &= 0.4mm..2mm` beside `?= 1.6mm` left the range and never the default. The example in P9 §2 now writes `>= 0.4mm`, `<= 2mm` and `?= 1.6mm`; a board's `&= 1.2mm` replaces the default and the bounds hold it. This was a wrong line of P9, not a change of its meaning.
+
+**P9 §4.1 rule 6 does not work as written for the copper weight; left to the `std/mfg` port.** Each provider states `.stackup.copper_weight &= 1` or `&= 2`, which replaces the generic's `?= 1` in that provider (page 04 4.4.1), so the generic's default does not choose between two providers of a board that says nothing. With one provider in this pull request's fixture it does not matter. The port has to settle how the generic's defaults order the pick, or keep today's order.
+
+**Each member is read at the end its kind says.** A lower limit (and a guideline written as one) at its low end, an upper limit (`.via_in_pad`, `.max_*`, `.via_group_gap`, `.max_temperature_rise`) at its high end, an offer, a fact or a threshold as its one value, read at its low end if it is still a range. A member that is not optional and has no value is an error at the board's process member that names it and the type (``Bare states no `.min_track` ``).
+
+**`.finish` and `.stackup.mask_colour` must be one variant at the seam, at `build` too.** P9 §4.1 rule 4 lets a choice stay several variants through `build`, but the core holds one word for each, so the seam refuses several with the member to choose. `.stackup.thickness` keeps its range, as the core does, and the board loader refuses it at `place` and `fab` as it does today. When the core holds a set, the seam can keep several.
+
+**The finish's word is today's, and the mask colour the variant's name.** `Finish::HaslLeadFree` is `HASL lead-free` and `HaslLeaded` `HASL leaded`, as std writes them and the KiCad writer maps them; `ENIG`, `ENEPIG`, `OSP`, `Immersion silver`, `Immersion tin` and `Hard gold` are KiCad's own names. No file of a board changes.
+
+**A threshold equal to the core's figure is `None`.** P9 §5 said the seam always gives a value. `.via_hole_pad_reach`, `.via_ring_pad_reach` and `.switch_node_keepout` are `Option`s in the core, left out of the design file when `None`, and `None` means the core's figure; writing `Some(0.1)` would change every design file of the reset road for the same number. So the seam reads the member, which always has a value, and gives `None` when it is the figure. P9 §5's row now says so.
+
+**`.fictional` is a field of the core's process, and the old road keeps its list.** `Process::fictional` (left out of the design file when false) is what the seam reads `.fictional` into; `is_fictional()` is that or, for the old road, `FICTIONAL_FABRICATORS`, which goes with the old road. A reset process naming ACME without `.fictional` is still fictional by the list until then; std-next's ACME will state `.fictional &= true`.
+
+**A process of more than two layers is an error on the reset road until the areas are built.** P9 §5: the use of each inner layer comes from the board's areas. The error names the process and says why.
+
+**Each board of a system gets its own process.** `netsmith_realize::realize_each` takes the process of each board's instance; `realize` gives every board the one it is handed, as before.
+
+**`Settings::process` is the process of a board that states none.** `two_layer()` by default, until the reset ports state `.process: TwoLayer` (P9 §6); `None` gives such a board no process, and the board loader refuses it at every stage after the design with its message of today ("does not say how it is made... add `.process: TwoLayer`"). P9 §4.7's wording waits for the old road to go, since both roads share the loader.
+
+**The built-in checks speak of the instance.** `{self}` in `Process`'s checks is the board's member (`Node.process`), not the provider's name P9's error table shows; a message has no way to name the type of `self`. `.stackup.layers` being a whole number is not checked: the language has no function for it.
+
+**Areas are not in this pull request.** `Plane`, `Pour`, `Layer` and the rule that an area's pin carries no current (question 32) touch the DC analysis and the layer use; with the checker and the seam this pull request is about 1,500 lines, so they are the next one beside the `std/mfg` port.

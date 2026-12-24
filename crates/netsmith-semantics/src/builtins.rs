@@ -2,18 +2,22 @@
 //! the built-in enums (`AssemblyMode`, `PinKind`, `PartKind`) and `Process`, the names of the
 //! built-in functions and questions, and the table of DC elements.
 //!
-//! - [`install`] puts the built-in enums and two built-in definitions into the program before
-//!   any module's items: `Process` (a generic with no members, open question 23) and `Pin`
-//!   (the members of every pin, 12 2.2). Both have no module.
+//! - [`install`] puts the built-in enums and `Pin` (the members of every pin, 12 2.2) into the
+//!   program before any module's items. `Pin` has no module.
+//! - [`PRELUDE`] is the built-ins written in the language: `Process` with its members, the
+//!   stackup's types and the process's enums (P9). The checker reads it as one more module,
+//!   [`PRELUDE_MODULE`], which no import names and whose names every file knows
+//!   ([`prelude_named`]); [`find_prelude`] records its definitions in `Program::builtins`.
 //! - [`members`] is what every part has (12 2.1); a generic has it too (open question 13).
 //! - [`dc_element`] is the list of DC elements and their operands (open question 3; 14 2).
 
 use crate::check::Cx;
 use crate::ids::{DefId, EnumId};
+use crate::imports::Named;
 use crate::ir::{
     DcElement, Def, DefKind, Enum, Member, Origin, Program, QTy, Question, Ty, Value, Variant,
 };
-use crate::source::At;
+use crate::source::{At, ModulePath};
 use crate::units::Dim;
 
 /// The rule of a built-in member declared (12 4.1.1).
@@ -98,18 +102,68 @@ const PART_KIND: &[&str] = &[
     "Logo",
 ];
 
-/// Puts the built-in enums, `Process` and `Pin` into the program, and their ids into
+/// The built-ins written in the language (P9): `Process`, `HdiProcess`, `Stackup`,
+/// `DielectricLayer`, `Ply`, `PlyKind`, `Finish` and `MaskColour`.
+pub const PRELUDE: &str = include_str!("builtins.nsm");
+
+/// The name a message gives the file of [`PRELUDE`].
+pub const PRELUDE_FILE: &str = "<built-in>/process.nsm";
+
+/// The module of [`PRELUDE`]: a path no file and no import can spell.
+pub fn prelude_path() -> ModulePath {
+    ModulePath(vec!["<built-in>".to_string()])
+}
+
+/// The names [`PRELUDE`] defines, which every file knows without an import (13 4.3.1).
+pub(crate) const PRELUDE_NAMES: &[&str] = &[
+    "Process",
+    "HdiProcess",
+    "Stackup",
+    "DielectricLayer",
+    "Ply",
+    "PlyKind",
+    "Finish",
+    "MaskColour",
+];
+
+/// What a built-in name of [`PRELUDE`] is, once the items are known.
+pub(crate) fn prelude_named(cx: &Cx, name: &str) -> Option<Named> {
+    if !PRELUDE_NAMES.contains(&name) {
+        return None;
+    }
+    let module = cx.items.module(&prelude_path())?;
+    cx.items.defined(module, name).map(|(named, _)| named)
+}
+
+/// Records the definitions and enums of [`PRELUDE`] in `Program::builtins`, after the items.
+pub(crate) fn find_prelude(cx: &mut Cx) {
+    let def = |cx: &Cx, name| match prelude_named(cx, name) {
+        Some(Named::Def(d)) => Some(d),
+        _ => None,
+    };
+    let enum_ = |cx: &Cx, name| match prelude_named(cx, name) {
+        Some(Named::Enum(e)) => Some(e),
+        _ => None,
+    };
+    let b = crate::ir::Builtins {
+        process: def(cx, "Process"),
+        hdi_process: def(cx, "HdiProcess"),
+        ply_kind: enum_(cx, "PlyKind"),
+        finish: enum_(cx, "Finish"),
+        mask_colour: enum_(cx, "MaskColour"),
+        module: cx.items.module(&prelude_path()),
+        ..cx.program.builtins.clone()
+    };
+    cx.program.builtins = b;
+}
+
+/// Puts the built-in enums and `Pin` into the program, and their ids into
 /// `Program::builtins`.
 pub(crate) fn install(cx: &mut Cx) {
     let p = &mut cx.program;
     p.builtins.assembly_mode = Some(add_enum(p, "AssemblyMode", ASSEMBLY_MODE));
     p.builtins.pin_kind = Some(add_enum(p, "PinKind", PIN_KIND));
     p.builtins.part_kind = Some(add_enum(p, "PartKind", PART_KIND));
-
-    let process = DefId::new(p.defs.len());
-    p.defs
-        .push(Def::new("Process", DefKind::Generic, None, At::builtin()));
-    p.builtins.process = Some(process);
 
     let pin = DefId::new(p.defs.len());
     let mut def = Def::new("Pin", DefKind::Interface, None, At::builtin());

@@ -13,8 +13,10 @@
 //!   project's catalogs are the `catalogs/` folder beside that folder.
 //! - **The lock** is the new road's (`netsmith_resolve::read_lock`), beside the source as
 //!   `<stem>.lock.toml`, with the designators the design stage gave ([`Outcome::reset_lock`]).
-//! - **The process**: until the layout spec defines `Process`'s members, the caller gives one
-//!   (the seam's open question 2); [`Settings::default`] gives [`two_layer`].
+//! - **The process** of a board is its process member, found by its type and read by
+//!   [`process::process_of`] (P9 5). A board that states none gets [`Settings::process`]:
+//!   [`two_layer`] by default, until the reset ports state `.process: TwoLayer` (P9 6), and
+//!   with `None` no process, so every stage after the design refuses it (P9 4.7).
 //! - **The adapter** ([`adapt`]) makes the old [`Designed`] from a [`Realized`].
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,7 +28,7 @@ use netsmith_design::guidelines::Guideline;
 use netsmith_design::{Designed, Sourced};
 use netsmith_elaborate::model::InstId;
 use netsmith_kicad::Mapping;
-use netsmith_realize::{Held, Realized, Sourcing, realize};
+use netsmith_realize::{Held, Realized, Sourcing, realize_each};
 use netsmith_resolve::model::SourceLock;
 use netsmith_resolve::model::judged::{Origin, Outcome as Judgement};
 use netsmith_resolve::{Preferences, Project, Resolved, WarningLevel, resolve};
@@ -40,10 +42,14 @@ use netsmith_solve::{Channel, Library};
 
 use crate::{Libraries, Location, Noted, Outcome, Problem, Stage, Step, Trace, export};
 
+pub mod process;
+
 /// What the reset road is given that the source does not say.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
-    /// Every board's process (the seam's open question 2): [`two_layer`] by default.
+    /// The process of a board that states none (P9 6): [`two_layer`] by default, until the
+    /// reset ports state `.process: TwoLayer`; `None` leaves such a board with no process. A
+    /// board that states its process gets its own.
     pub process: Option<Process>,
     /// `--locked` (13 4.6.3): a locked choice that no longer works is an error, and so is a lock
     /// that the build would change or that is not there.
@@ -488,17 +494,25 @@ pub fn outcome(
         let held: Held = lock_of(&name)
             .map(|l| l.designators.clone())
             .unwrap_or_default();
-        let realized = realize(&checked, &done, &held, road.settings.process.as_ref())
-            .map_err(|errors| problems(&checked, &errors, Stage::Design, Some(&name)))?;
+        let roots: Vec<InstId> = match &done.elaborated.system {
+            Some(system) => system.boards.clone(),
+            None => vec![InstId::BOARD],
+        };
+        let mut processes = BTreeMap::new();
+        for &root in &roots {
+            let own = process::process_of(&checked, &done, root)
+                .map_err(|errors| problems(&checked, &errors, Stage::Design, Some(&name)))?;
+            processes.insert(root, own.or_else(|| road.settings.process.clone()));
+        }
+        let realized = realize_each(&checked, &done, &held, &|root| {
+            processes.get(&root).cloned().flatten()
+        })
+        .map_err(|errors| problems(&checked, &errors, Stage::Design, Some(&name)))?;
         let mut board_lock = done.lock.clone();
         for r in &realized {
             board_lock.designators.extend(r.designators.clone());
         }
         lock.boards.insert(name.clone(), board_lock);
-        let roots: Vec<InstId> = match &done.elaborated.system {
-            Some(system) => system.boards.clone(),
-            None => vec![InstId::BOARD],
-        };
         let done = Arc::new(done);
         let members: Vec<String> = roots
             .iter()

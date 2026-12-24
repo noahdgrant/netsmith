@@ -3,9 +3,11 @@
 //! A pass reads the syntax trees ([`Asts`], which no pass changes) and writes the program and
 //! the diagnostics ([`Cx`]). The order:
 //!
-//! 1. `builtins::install`: the built-in enums and `Process`.
+//! 1. `builtins::install`: the built-in enums and `Pin`.
 //! 2. `manifest::run`, `project::run`: the manifest; file names.
 //! 3. `items::run`: every definition, enum and function, with its [`AstRef`]; unique names.
+//!    The built-ins written in the language (`builtins::PRELUDE`) are a module of their own,
+//!    the last, and `builtins::find_prelude` records them.
 //! 4. `imports::run`: imports, and every type name in a definition's head (`provides`, with
 //!    `Part` for every part from `Options::lang`, and the bounds of its parameters) into its
 //!    `Def`.
@@ -158,6 +160,16 @@ pub(crate) fn run(set: &SourceSet, fragment: Option<&str>, options: &Options) ->
             ast: tree,
         });
     }
+    // The built-ins written in the language: the last module, so a project's ids are as
+    // they were before it.
+    let file = sources.add(builtins::PRELUDE_FILE, builtins::PRELUDE);
+    let (tree, errors) = netsmith_syntax::parse_file(builtins::PRELUDE);
+    diags.extend(syntax_errors(file, errors));
+    modules.push(Parsed {
+        path: builtins::prelude_path(),
+        file,
+        ast: tree,
+    });
     let catalogs = set
         .catalogs
         .iter()
@@ -202,6 +214,7 @@ fn passes(asts: &Asts, cx: &mut Cx) {
     manifest::run(asts, cx);
     project::run(asts, cx);
     items::run(asts, cx);
+    builtins::find_prelude(cx);
     imports::run(asts, cx);
     naming::run(asts, cx);
     lang::run(cx);
