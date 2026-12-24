@@ -438,6 +438,25 @@ Porting step 6 of `docs/research/std-interface-proposal.md` section 3 (`std::par
 - **Open: a search that stops at its budget is a note, not an error.** A buck whose divider no pair can hold (a 3.3 V output to 3 %) gives no error and a design whose parts have no row. Today's solver refuses it.
 - **Open: the divider's search.** With the per-resistor bounds it still pairs about 96 by 94 rows; a solver that narrows one row's partners by the ratio would make a buck's resolve a fraction of a second.
 
+## New std, step 7 (2026-12-24)
+
+Porting step 7 of `docs/research/std-interface-proposal.md` section 3 (`std::parts::switch`, `std::parts::logic`), and the LMR16006Y that step 6 left for `std::parts::diode`. Choices made:
+
+- **The passive `Switch` is `dc resistor` over `.contact_resistance`,** `?= 0ohm` unless a part states its datasheet's maximum. A chain passes through it, taken as closed as today, and the analysis gives it the chain's current, which its rating holds. A zero resistance is a link in the analysis (`MIN_RESISTANCE`). This closes step 1's `Switch` gap.
+- **`LoadSwitch` takes page 14's operands** (`enable_threshold`, `enable_delay`, `soft_start`, `reverse_drop`). Its reverse path is `BuckIc`'s and `LdoIc`'s: `.reverse_drop ?= 0.4V..1.2V` unless `.reverse_blocks`. Today's `.reverse: Reverse` and `.needs` are gone; a feature of some order codes is a `Bool` column of the provider's table (page 07 4.3.5). Its output's voltage, today a relation, is the analysis's. `.quiescent_current` stays, read by nothing (a gap, as `BuckIc`'s).
+- **`PmosLoadSwitch` drops `.out.voltage == .in.voltage - .on_resistance * .q.current`:** the `pmos` element gives it, and the analysis keeps the switch's off state too, so the relation would compare one value with a range.
+- **One-row catalogs became inline order tables** for the two new real parts, `Sn74lvc1g04` and `Lmr16006y`, with today's source and LCSC code word for word, as section 3 of the proposal says. Step 6's buck ICs keep their files. `std_next_switch::the_inline_order_rows_keep_todays_sources_word_for_word` holds the two inline rows to today's files, since `the_catalogs_keep_todays_rows_and_sources_word_for_word` reads only `catalogs/`.
+- **`level_translator.csv` is a header and no row,** as today, in page 08's format with `temp_min` and `temp_max`.
+- **`LevelTranslator`:** today's design-stated `.vcc_peak` is the rail's `.peak`, held to `.vcc_abs_max`, as `Lt8641` holds its input. `.a_peak` stays design-stated: no question gives a line's peak. `.a.reference.current &= 0A` and `.y.reference.current &= 0A` are cut, as `Levels`' was in step 5.
+- **A limit that reads a member is in parentheses:** `abs_max (.vcc.voltage + 0.5V) from .vcc.neg`. A row's limit is a cell, so `abs_max .vcc.voltage + 0.5V` does not parse. **Open:** `std-next/logic.nsm`'s header cites page 07 for `abs_max .vdd.voltage + 0.3V`, and page 07 writes only `abs_max V`. Either the parser reads an expression there or the page should say a member expression needs parentheses.
+- **The SN74LVC1G04's `voh` and `vol` are plain voltages.** Today's `at 100uA` checked nothing, and `steps { 100uA: ... }` (page 11) would need `Logic.voh` to be a curve over the load.
+- **The LMR16006Y's SHDN is `BuckIc.en` with `AlwaysOn::Float`:** its `support` section keeps Figure 9's 100 kohm from VIN, so `Enable::Tied` joins nothing to it. `Enable::External` joins the board's pin beside that pull-up, and the pins' absolute limits judge a host's pin there. The catch diode's `.current` is no longer stated (a gap); `.catch.max_reverse_voltage >= max(.vin.voltage) * 1.25`.
+- **`BuckConverter` now picks the LMR16006Y** on the 12 V to 3.3 V test board, as today's std did (it was first in today's file). `std_next_regulator::a_buck_converter_is_picked_from_stds_ics` says so.
+- **The tests are `crates/netsmith-realize/tests/std_next_switch.rs`,** and the LMR16006Y's in `std_next_regulator.rs`.
+- **Open: a board's rail on a load switch's output is held from outside.** Page 07 4.2.7 holds a rail at its `.voltage` when a source or a regulator gives it, and a board's rail that nothing holds is held from outside the board. `load_switch` is neither, so `.out: Rail` with `.sw.out ~ .out` gave the output no voltage, and the switch's rating was not judged. The tests join the load to `.sw.out` directly. Either `load_switch` holds nothing and a board's rail that a part's DC element feeds is not held from outside, or the rule should say so.
+- **Open: a failing rule is blamed on another order's row,** as step 1's open question: a switch over its rating behind a project's one-row resistor is `no order code of TestResistor fits: ... abs(.sw.current) must be at most .sw.rated_current`.
+
+
 ## New std, step 9 (2026-12-24)
 
 Porting step 9 of `docs/research/std-interface-proposal.md` section 3 (`std::parts::mcu`, `std::radio`). Choices made:

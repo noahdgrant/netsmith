@@ -1,0 +1,104 @@
+//! Load switches: a part that passes its input rail to its output rail while its enable turns it
+//! on (issue 1269). std has the contract of a load switch IC (`LoadSwitch`), which a project's
+//! part provides, and a P-channel MOSFET wired as one (`PmosLoadSwitch`). A push button or any
+//! other contact is `std::parts::passive::Switch`.
+
+import std::sources::Rail
+import std::parts::transistor::PMosfet
+
+/// A load switch IC: a switch between two rails that share their ground, on while its enable is
+/// high. A concrete IC is a `part X provides LoadSwitch` with its pin table, its datasheet's
+/// numbers as narrowings (`.on_resistance &= 0mohm..60mohm`, `.max_current &= 2A`) and its order
+/// codes. std has none. An IC whose enable is active low is not this generic.
+///
+/// It is a converter between two rails, as a regulator is (the owner, issue 1269): the loads on
+/// the output are drawn from the input, and the output is the input less the drop across the
+/// on resistance. Its DC statement puts the on resistance between the two rails' `pos` nets, so
+/// the voltage of the output and the current of the input are the analysis's (page 07).
+///
+/// A feature that only some order codes have (a quick output discharge, issue 1402) is a `Bool`
+/// column of the provider's order table (page 07 4.3.5), which a board narrows
+/// (`.sw.quick_discharge &= true`); today's `.needs` is gone. Not checked: the switch's own heat,
+/// its inrush current and its turn-on time beyond `.soft_start_time`.
+generic LoadSwitch {
+    .designator ?= "U"
+
+    .in: Rail
+    .out: Rail
+    .in.neg ~ .out.neg
+    /// High turns the switch on.
+    .enable: Pin input
+
+    /// The resistance of the switch while it is on, at its largest over the conditions the
+    /// design runs in: the datasheet's maximum at the board's input voltage.
+    .on_resistance: Resistance
+    /// The largest continuous current the switch passes.
+    .max_current: Current
+    /// What it draws from its input for itself while on, as `LdoIc`'s; none unless a part
+    /// states it.
+    .quiescent_current: Current
+    .quiescent_current ?= 0A
+    // gap (page 07): today the quiescent current is an operand of `dc load_switch` and is
+    // added to what the input draws. The element has no `quiescent:` operand, so nothing reads
+    // `.quiescent_current`.
+
+    /// The rising threshold of `.enable`, the delay from it to the start of the rise, and the
+    /// rise (page 14), where the datasheet gives them.
+    .enable_threshold: Voltage optional
+    .enable_delay: Time
+    .enable_delay ?= 0s
+    .soft_start_time: Time optional
+    /// The drop of current from the output back to the input while the switch is off (the body
+    /// diode of its MOSFET); none for an IC with reverse-current blocking, which states
+    /// `.reverse_blocks &= true`.
+    .reverse_drop: Voltage optional
+    .reverse_blocks: Bool
+    .reverse_blocks ?= false
+    if not .reverse_blocks {
+        .reverse_drop ?= 0.4V..1.2V      // wide on purpose: a part that states nothing
+    }
+
+    dc load_switch(input: .in, output: .out, enable: .enable, on_resistance: .on_resistance,
+                   enable_threshold: .enable_threshold, enable_delay: .enable_delay,
+                   soft_start: .soft_start_time, reverse_drop: .reverse_drop)
+    // gap (page 07): today the switch is on only when something can drive its enable high (a
+    // host's output, a supply, a pull-up); with an enable that nothing drives, that is
+    // `unused`, or that only grounds and open-drain outputs are on, the DC analysis leaves it
+    // open and the power tree says its output has no source. `load_switch` is a resistance at
+    // DC whatever is on its enable, which only times its output (page 14).
+
+    // It supplies what is drawn, steadily and at an instant (issue #750).
+    -.out.current <= .max_current
+    .out.max_peak_current == .max_current
+}
+
+/// A P-channel MOSFET used as a load switch: its source on the input, its drain on the output and
+/// its gate the enable, low to turn it on (issue 1269). The solver picks the MOSFET (`PMosfet`,
+/// its catalog `p_mosfet`); a board narrows it from outside (`.sw.q.max_drain_current >= 2A`).
+///
+/// The MOSFET is a `~>` chain from the input's `pos` to the output's `pos`, so the loads on the
+/// output are drawn from the input, and the analysis gives the output the input less the drop
+/// across the channel. It assumes the enable is pulled to the input's ground to turn it on, so the
+/// gate is driven by the input's voltage while on and the channel blocks it while off. A board
+/// puts the pull-up that holds the gate at the input while the host lets go (a resistor from
+/// `.enable` to the input's `pos`), and a level shifter where the host's high is below the input.
+module PmosLoadSwitch {
+    .in: Rail
+    .out: Rail
+    .in.neg ~ .out.neg
+    /// The gate: low turns the switch on.
+    .enable: Pin
+    .q: PMosfet
+    /// The resistance of the channel while it is on: the MOSFET's.
+    .on_resistance: Resistance
+    .on_resistance == .q.on_resistance
+    /// The largest continuous current the switch passes: the MOSFET's.
+    .max_current: Current
+    .max_current == .q.max_drain_current
+
+    .in.pos ~> .q ~> .out.pos
+    .enable ~ .q.gate
+
+    .q.gate_source_voltage == .in.voltage
+    .q.drain_source_voltage == .in.voltage
+}
