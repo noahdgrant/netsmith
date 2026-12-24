@@ -596,20 +596,42 @@ fn a_four_layer_board_with_planes_builds_the_old_roads_process_and_nets() {
     assert_eq!(mine.features.pours, theirs.features.pours);
 }
 
+/// On std-next's six-layer process, the areas a board states give each inner layer its use:
+/// a plane on its net where an area is, a signal layer where none is (P9 4.8 rule 2).
+#[test]
+fn a_six_layer_board_gives_each_inner_layer_the_use_its_areas_state() {
+    let outcome = four_layer_with(|t| {
+        t.replace("jlcpcb::FourLayer", "jlcpcb::SixLayer")
+            .replace(".process: FourLayer", ".process: SixLayer")
+            .replace("Layer::Inner2", "Layer::Inner4")
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    let process = outcome.boards[0].design.process.clone().expect("a process");
+    assert_eq!(process.stackup.layers, 6);
+    let inner = process.stackup.inner.expect("a build-up");
+    assert_eq!(inner.dielectrics.len(), 5);
+    assert_eq!(
+        inner.layers,
+        [
+            netsmith_core::InnerUse::Plane("GND".to_string()),
+            netsmith_core::InnerUse::Signal,
+            netsmith_core::InnerUse::Signal,
+            netsmith_core::InnerUse::Plane("3V3".to_string()),
+        ]
+    );
+}
+
 /// An inner layer with no area on it is a signal layer (P9 4.8 rule 2).
 #[test]
 fn an_inner_layer_with_no_area_is_a_signal_layer() {
     let dir = netsmith_testkit::TempDir::new("reset-areas");
     let folder = dir.path().join("process");
     std::fs::create_dir_all(&folder).expect("a folder");
-    for file in ["jlcpcb_four.nsm", "four_layer.nsm"] {
-        let text = std::fs::read_to_string(process_dir().join(file)).expect("a fixture");
-        let text = text.replace(
-            "    .supply: Plane { .layer &= Layer::Inner2 }\n",
-            "",
-        ).replace("    .supply.copper ~ .output.pos\n", "");
-        std::fs::write(folder.join(file), text).expect("written");
-    }
+    let text = std::fs::read_to_string(process_dir().join("four_layer.nsm")).expect("a fixture");
+    let text = text
+        .replace("    .supply: Plane { .layer &= Layer::Inner2 }\n", "")
+        .replace("    .supply.copper ~ .output.pos\n", "");
+    std::fs::write(folder.join("four_layer.nsm"), text).expect("written");
     let path = folder.join("four_layer.nsm");
     let text = std::fs::read_to_string(&path).expect("reads");
     let outcome = built_on_its_own(&path, &text).unwrap_or_else(|e| panic!("{e}"));
@@ -665,11 +687,8 @@ fn four_layer_with(edit: impl Fn(&str) -> String) -> Result<Outcome, String> {
     let dir = netsmith_testkit::TempDir::new("reset-areas");
     let folder = dir.path().join("process");
     std::fs::create_dir_all(&folder).expect("a folder");
-    for file in ["jlcpcb_four.nsm", "four_layer.nsm"] {
-        let text = std::fs::read_to_string(process_dir().join(file)).expect("a fixture");
-        let text = if file == "four_layer.nsm" { edit(&text) } else { text };
-        std::fs::write(folder.join(file), text).expect("written");
-    }
+    let text = std::fs::read_to_string(process_dir().join("four_layer.nsm")).expect("a fixture");
+    std::fs::write(folder.join("four_layer.nsm"), edit(&text)).expect("written");
     let path = folder.join("four_layer.nsm");
     let text = std::fs::read_to_string(&path).expect("reads");
     let std = reset::std_set(&root()).expect("the reset road's std reads");
