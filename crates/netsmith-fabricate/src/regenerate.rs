@@ -229,8 +229,9 @@ pub fn propose_on(
     request: &Request,
     say: &dyn Fn(&str),
 ) -> Result<(Proposal, Placed, Layout), String> {
-    let table = layout.and_then(|l| l.boards.get(&board.name));
+    let table = layout.and_then(|l| l.boards.get(&board.designed.name));
     let held: BTreeSet<String> = board
+        .designed
         .parts
         .iter()
         .filter(|p| {
@@ -251,14 +252,15 @@ pub fn propose_on(
     )
     .map_err(|e| e.to_string())?;
     let mut next = layout.cloned().unwrap_or_default();
-    let next_table = next.boards.entry(board.name.clone()).or_default();
+    let next_table = next.boards.entry(board.designed.name.clone()).or_default();
     let mut parts = Vec::new();
     for p in after
+        .designed
         .parts
         .iter()
         .filter(|p| done.parts.contains(&p.refdes))
     {
-        let old = board.part(&p.refdes).expect("the same parts");
+        let old = board.designed().part(&p.refdes).expect("the same parts");
         let before = table.and_then(|t| t.parts.get(&p.path)).cloned();
         let entry = entry_of(after.designed(), p, false, Some(SOURCE.to_string()));
         next_table.parts.insert(p.path.clone(), entry.clone());
@@ -277,11 +279,12 @@ pub fn propose_on(
     }
     let path_of = |r: &str| {
         board
+            .designed()
             .part(r)
             .map_or_else(|| r.to_string(), |p| p.path.clone())
     };
     let records: BTreeMap<&String, &netsmith_pcb::NetRoutes> = routes
-        .and_then(|r| r.boards.get(&board.name))
+        .and_then(|r| r.boards.get(&board.designed.name))
         .map(|t| t.nets.iter().collect())
         .unwrap_or_default();
     let routes_dropped = done
@@ -296,10 +299,13 @@ pub fn propose_on(
         .cloned()
         .collect();
     say("measuring the placement before and after");
-    let comparison = PlacementComparison::between(board, &after);
-    let o = after.outline.min;
+    let comparison = PlacementComparison::between(
+        &netsmith_pcb::stage::Routed::unrouted(board.clone()),
+        &netsmith_pcb::stage::Routed::unrouted(after.clone()),
+    );
+    let o = after.designed.outline.min;
     let proposal = Proposal {
-        board: board.name.clone(),
+        board: board.designed.name.clone(),
         module: request.module.clone(),
         seed: request.seed,
         margin: request.margin,
@@ -363,7 +369,7 @@ pub fn kept_copper(
     nets: &[String],
 ) -> Result<Option<KeptCopper>, String> {
     let kept = crate::kept_routes::KeptRoutes::beside_layout(layout_file);
-    let file = kept.file(&after.name).display().to_string();
+    let file = kept.file(&after.designed.name).display().to_string();
     let mut board = Routed::seed(after.clone());
     netsmith_pcb::apply_routes(&mut board, routes, "the routes file").map_err(|e| e.to_string())?;
     let start = match kept.start_from(&board) {

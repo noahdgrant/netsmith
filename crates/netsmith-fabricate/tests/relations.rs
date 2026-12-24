@@ -197,7 +197,7 @@ fn with_constraints_warn_an_unmet_relation_is_a_warning_in_the_notes() {
 }
 
 /// Place `physical` (no routing) and give the board.
-fn placed(physical: &str) -> Result<netsmith_pcb::Board, String> {
+fn placed(physical: &str) -> Result<netsmith_pcb::stage::Routed, String> {
     let loader = Loader::std().with_physical("widget.nsm", "widget.physical.nsm", physical);
     let libs = Libraries::standard();
     let built = netsmith_pipeline::build_with("widget.nsm", BOARD, &loader, &Catalogs::jlcpcb(), &libs)
@@ -210,18 +210,18 @@ fn placed(physical: &str) -> Result<netsmith_pcb::Board, String> {
         &netsmith_pcb::place_options(design, None),
     )
     .map_err(|e| e.to_string())
-    .map(netsmith_pcb::stage::Placed::into_board)
+    .map(netsmith_pcb::stage::Routed::unrouted)
 }
 
 /// The centre of the body of the part at `path`, on the sheet.
-fn centre(board: &netsmith_pcb::Board, path: &str) -> (f64, f64) {
+fn centre(board: &netsmith_pcb::stage::Routed, path: &str) -> (f64, f64) {
     let part = board
-        .parts
+        .placed.designed.parts
         .iter()
         .find(|p| p.path == path)
         .unwrap_or_else(|| panic!("no part {path}"));
     let c = part.body().centre();
-    (c.x - board.outline.min.x, c.y - board.outline.min.y)
+    (c.x - board.placed.designed.outline.min.x, c.y - board.placed.designed.outline.min.y)
 }
 
 /// The parts of `BOARD` with a case outline of the given size.
@@ -267,7 +267,7 @@ fn a_relation_across_modules_with_bodies_off_the_grid_holds_exactly() {
         "the rows are {} mm apart",
         b.0 - a.0
     );
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
 }
 
 #[test]
@@ -283,7 +283,7 @@ fn a_chain_of_relations_holds_in_every_link() {
     assert!(((c("radio.row_b").0 - c("radio.row_a").0) - 20.0).abs() <= 0.01 + 1e-4);
     assert!(((c("gnss.antenna").0 - c("radio.row_b").0) - 12.0).abs() <= 0.01 + 1e-4);
     assert!((c("gnss.coax").1 - c("gnss.antenna").1).abs() <= 1e-4);
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
 }
 
 #[test]
@@ -309,9 +309,9 @@ fn the_same_inputs_give_the_same_board_for_relations_too() {
         return;
     }
     let body = "    .gnss.antenna.place.y == .radio.row_a.place.y\n    .radio.row_b.place.x - .radio.row_a.place.x == 17.5mm +/- 0.05mm\n";
-    let at = |board: &netsmith_pcb::Board| -> Vec<(String, f64, f64, f64)> {
+    let at = |board: &netsmith_pcb::stage::Routed| -> Vec<(String, f64, f64, f64)> {
         board
-            .parts
+            .placed.designed.parts
             .iter()
             .map(|p| (p.refdes.clone(), p.at.x, p.at.y, p.rotation))
             .collect()

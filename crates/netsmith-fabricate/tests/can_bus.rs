@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use netsmith_check::Loader;
 use netsmith_kicad::{Mapping, SymbolLib};
-use netsmith_pcb::{Board, FootprintLibrary, place_options};
+use netsmith_pcb::{FootprintLibrary, place_options};
 use netsmith_pipeline::{Libraries, build_with};
 use netsmith_router::{RouteOptions, route_with};
 use netsmith_solve::Catalogs;
@@ -94,7 +94,7 @@ fn libraries() -> Libraries {
 }
 
 /// The board placed as `fab` places it.
-fn placed() -> Board {
+fn placed() -> netsmith_pcb::stage::Routed {
     let libraries = libraries();
     let built = build_with(
         "node.nsm",
@@ -107,19 +107,19 @@ fn placed() -> Board {
     .remove(0);
     let pairs = &built.design.features.pairs;
     assert_eq!(pairs.len(), 1, "{pairs:?}");
-    netsmith_placer::board_from_design_placed(
+    netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &built.design,
         &libraries.mapping,
         &libraries.footprints,
         &place_options(&built.design, None),
     )
-    .unwrap_or_else(|e| panic!("{e}"))
-    .into_board()
+    .unwrap_or_else(|e| panic!("{e}")))
+    
 }
 
 /// The least distance from a pad of `a` to a pad of `b`, centre to centre, in mm.
-fn pad_distance(board: &Board, a: &str, b: &str) -> f64 {
-    let (a, b) = (board.part(a).unwrap(), board.part(b).unwrap());
+fn pad_distance(board: &netsmith_pcb::stage::Routed, a: &str, b: &str) -> f64 {
+    let (a, b) = (board.designed().part(a).unwrap(), board.designed().part(b).unwrap());
     let mut least = f64::MAX;
     for p in &a.footprint.pads {
         for q in &b.footprint.pads {
@@ -130,7 +130,7 @@ fn pad_distance(board: &Board, a: &str, b: &str) -> f64 {
 }
 
 /// The length of a net's tracks and its vias.
-fn length_and_vias(board: &Board, net: &str) -> (f64, usize) {
+fn length_and_vias(board: &netsmith_pcb::stage::Routed, net: &str) -> (f64, usize) {
     let length = board
         .tracks
         .iter()
@@ -145,14 +145,14 @@ fn the_lines_of_a_can_bus_are_routed_as_a_pair_and_its_termination_is_by_the_con
     let mut board = placed();
     // The nets are named by the interface, `net-bus.can.canh` and `net-bus.can.canl`: no suffix
     // pair of the router's says they are a pair, the interface does.
-    let pairs = board.diff_pairs();
+    let pairs = board.designed().diff_pairs();
     assert_eq!(pairs.len(), 1, "{pairs:?}");
     let (h, l) = pairs[0].clone();
     assert!(h.ends_with("canh") && l.ends_with("canl"), "{h}, {l}");
     // The termination is found across the pair and pulled to the connector.
-    let found = netsmith_pcb::termination_pairs(&board.parts, &board.nets, &pairs);
+    let found = netsmith_pcb::termination_pairs(&board.placed.designed.parts, &board.placed.designed.nets, &pairs);
     assert_eq!(found.len(), 1, "{found:?}");
-    let term = &board.parts[found[0].cap];
+    let term = &board.placed.designed.parts[found[0].cap];
     assert_eq!(term.path, "term.resistor");
     let (to_connector, to_transceiver) = (
         pad_distance(&board, &term.refdes, "J1"),
@@ -181,26 +181,26 @@ fn the_lines_of_a_can_bus_are_routed_as_a_pair_and_its_termination_is_by_the_con
     println!("{h}: {lh:.2} mm, {vh} vias; {l}: {ll:.2} mm, {vl} vias");
     assert_eq!(vh, vl);
     // Neither line is longer than the board is round.
-    let round = 2.0 * (board.outline.width() + board.outline.height());
+    let round = 2.0 * (board.placed.designed.outline.width() + board.placed.designed.outline.height());
     assert!(lh < round && ll < round, "{lh:.2} and {ll:.2} mm on a board {round:.2} mm round");
 }
 
 /// The board placed as `fab` places it, then spread along a board 72 mm long: the connector at
 /// the left end with the termination beside it, the transceiver and its header 60 mm away at the
 /// right end.
-fn spread() -> Board {
+fn spread() -> netsmith_pcb::stage::Routed {
     let mut board = placed();
-    board.outline = netsmith_pcb::Rect::new(
+    board.placed.designed.outline = netsmith_pcb::Rect::new(
         netsmith_pcb::Pt::new(0.0, 0.0),
         netsmith_pcb::Pt::new(72.0, 16.0),
     );
-    board.polygon = None;
+    board.placed.designed.polygon = None;
     let term = board
-        .parts
+        .placed.designed.parts
         .iter()
         .position(|p| p.path == "term.resistor")
         .unwrap();
-    for (i, part) in board.parts.iter_mut().enumerate() {
+    for (i, part) in board.placed.designed.parts.iter_mut().enumerate() {
         part.at = match part.refdes.as_str() {
             "J1" => netsmith_pcb::Pt::new(5.0, 8.0),
             "U1" => netsmith_pcb::Pt::new(65.0, 8.0),
@@ -222,7 +222,7 @@ fn a_can_pair_60_mm_long_is_routed_as_one_coupled_with_its_lengths_matched() {
     // Before issue #1223 the two lines ran 0.9 mm apart, centre to centre (not coupled), with a
     // skew of 2.8 mm that no meander took up.
     let mut board = spread();
-    let (h, l) = board.diff_pairs()[0].clone();
+    let (h, l) = board.designed().diff_pairs()[0].clone();
     let routing = route_with(
         &mut board,
         RouteOptions {

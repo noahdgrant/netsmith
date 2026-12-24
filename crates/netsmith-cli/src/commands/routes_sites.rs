@@ -44,7 +44,7 @@ pub fn run(args: &Args) -> ExitCode {
         None,
         |placed| {
             let (board, layout) = placed.with_board(|built, board| {
-                (common::placed_stage(board), placed.layout_of(built).file)
+                (board.placed().clone(), placed.layout_of(built).file)
             })?;
             let routes =
                 lib::load(&lib::beside_layout(&layout)).map_err(|e| format!("error: {e}\n"))?;

@@ -5,7 +5,7 @@ use super::*;
 impl crate::stage::Placed {
     /// The requirements of `design`'s physical file that the parts are not at, and the lines
     /// that cannot all hold where that is proved (ADR 0045): what to say beside
-    /// the faults [`Board::check_placement`] finds when the placer could not meet them.
+    /// the faults [`Placed::check_placement`](crate::stage::Placed::check_placement) finds when the placer could not meet them.
     /// `options` is what the layout file and the caller said ([`place_options`]). `None` when
     /// the design states no requirement or all are met.
     pub fn explain_requirements(
@@ -13,20 +13,26 @@ impl crate::stage::Placed {
         design: &Design,
         options: &PlaceOptions,
     ) -> Option<crate::explain::RequirementReport> {
-        crate::explain::explain(design, &self.parts, self.outline, options, &self.rules)
+        crate::explain::explain(
+            design,
+            &self.designed.parts,
+            self.designed.outline,
+            options,
+            &self.designed.rules,
+        )
     }
 
     /// The courtyards that are past an edge of the outline, where the design says the part may
-    /// hang over it, with how far: what [`Board::check_placement`] leaves out for a stated
+    /// hang over it, with how far: what [`Placed::check_placement`](crate::stage::Placed::check_placement) leaves out for a stated
     /// overhang, so that a person or a fabrication note can still read it.
     pub fn hangs(&self) -> Vec<Hang> {
         let mut found = Vec::new();
-        for part in &self.parts {
-            let Some(stated) = self.overhang.get(&part.refdes) else {
+        for part in &self.designed.parts {
+            let Some(stated) = self.designed.overhang.get(&part.refdes) else {
                 continue;
             };
             let may = stated.edges();
-            for (edge, by) in overhang::past(&part.courtyard(), &self.outline) {
+            for (edge, by) in overhang::past(&part.courtyard(), &self.designed.outline) {
                 if may.has(edge) {
                     found.push(Hang {
                         refdes: part.refdes.clone(),
@@ -47,7 +53,7 @@ impl crate::stage::Placed {
     pub fn trims(&self) -> Vec<Trim> {
         let zones = self.height_zones();
         let mut found = Vec::new();
-        for t in &self.parts {
+        for t in &self.designed.parts {
             let Some(protrusion) = &t.protrusion else {
                 continue;
             };
@@ -58,11 +64,11 @@ impl crate::stage::Placed {
                 .footprint
                 .pads
                 .iter()
-                .map(|p| t.pad_bounds(p).expanded(self.rules.clearance))
+                .map(|p| t.pad_bounds(p).expanded(self.designed.rules.clearance))
                 .collect();
             let mut covers = Vec::new();
             let mut unlimited = Vec::new();
-            for c in &self.parts {
+            for c in &self.designed.parts {
                 if crate::protrusion::pins_under(t, c).is_none() {
                     continue;
                 }
@@ -106,11 +112,13 @@ impl crate::stage::Placed {
         let zones = self.height_zones();
         let mut pairs = Vec::new();
         for trim in self.trims() {
-            let Some(t) = self.part(&trim.refdes) else {
+            let Some(t) = self.designed().part(&trim.refdes) else {
                 continue;
             };
             for (cover, _) in &trim.covers {
-                let Some(c) = self.part(cover) else { continue };
+                let Some(c) = self.designed().part(cover) else {
+                    continue;
+                };
                 if crate::protrusion::excused(t, c, &zones).is_some() {
                     pairs.push((trim.refdes.clone(), cover.clone()));
                 }
@@ -125,7 +133,7 @@ impl crate::stage::Placed {
     ///
     /// A part whose footprint has a _Standard height_ (ADR 0106) is unchecked only where the
     /// standard's maximum is over the limit; where it is not, the part is a [`StandardPass`]
-    /// ([`Board::standard_passes`]).
+    /// ([`Placed::standard_passes`](crate::stage::Placed::standard_passes)).
     pub fn heights_unchecked(&self) -> Vec<HeightUnchecked> {
         self.under_limits_without_height()
             .into_iter()
@@ -148,7 +156,7 @@ impl crate::stage::Placed {
     /// each with what it stands under (issue #1117), so that a pass of the height check does not
     /// read as "fine" where it could not check them. A part counts as unknown when it states no
     /// height, its catalog row gives none and its footprint has no _Standard height_ (ADR 0106);
-    /// the limits are [`Board::heights_unchecked`]'s (a keepout's `.max_height`, and the standoff
+    /// the limits are [`Placed::heights_unchecked`](crate::stage::Placed::heights_unchecked)'s (a keepout's `.max_height`, and the standoff
     /// of a body that states one). The bodies are those of a part of known height above zero on
     /// the same face that states no `.standoff`, whose body box (a turned part's bounding box)
     /// shares area with the part's: the body is taken to stand on the board, so no limit is over
@@ -166,12 +174,13 @@ impl crate::stage::Placed {
             });
         }
         for a in self
+            .designed
             .parts
             .iter()
             .filter(|a| a.height.is_none() && a.standard_height().is_none() && !a.is_artwork())
         {
             let body = a.body();
-            for q in self.parts.iter().filter(|q| {
+            for q in self.designed.parts.iter().filter(|q| {
                 q.path != a.path && q.side == a.side && q.standoff <= 0.0 && !q.is_artwork()
             }) {
                 let height = q.height.or(q.standard_height().map(|s| s.max));
@@ -245,6 +254,7 @@ impl crate::stage::Placed {
         let keepouts = self.height_areas();
         let mut found = Vec::new();
         for a in self
+            .designed
             .parts
             .iter()
             .filter(|a| a.height.is_none() && !a.is_artwork())
@@ -287,7 +297,7 @@ fn unknown_entry(
     if let Some(i) = found.iter().position(|h| h.path == path) {
         return i;
     }
-    let part = board.parts.iter().find(|p| p.path == path);
+    let part = board.designed.parts.iter().find(|p| p.path == path);
     found.push(HeightUnknown {
         refdes: refdes.to_string(),
         path: path.to_string(),

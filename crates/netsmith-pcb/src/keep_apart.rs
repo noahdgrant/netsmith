@@ -1,5 +1,5 @@
 //! A distance between kinds of parts that a placed board does not keep (issue 1277):
-//! [`Board::kept_apart_broken`].
+//! [`Placed::kept_apart_broken`](crate::stage::Placed::kept_apart_broken).
 //!
 //! `keep 10mm between BuckIc and Crystal` in a board's physical file asks every part of the one
 //! kind to stand at least 10 mm from every part of the other, courtyard to courtyard, in the
@@ -132,9 +132,10 @@ impl crate::stage::Placed {
     /// now, each pair once, in the order of the parts. Reads the placement only.
     pub fn kept_apart_broken(&self) -> Vec<ApartBroken> {
         let mut found = Vec::new();
-        for (i, part) in self.parts.iter().enumerate() {
+        for (i, part) in self.designed.parts.iter().enumerate() {
             for apart in &part.apart {
                 let Some((j, other)) = self
+                    .designed
                     .parts
                     .iter()
                     .enumerate()

@@ -33,7 +33,6 @@ use netsmith_pcb::{LayerId, RouteTrack, Routes};
 
 use crate::routes::batch::Found;
 use crate::routes::{Checking, Edit, EditCounts, Refusal, edit_all_with, summary, with_routes};
-use crate::staged::AsStage;
 
 /// How far, in mm, the end of a track may be from a way at a multiple of 45 degrees and still be
 /// laid as one leg (a second leg shorter than this is left out).
@@ -135,24 +134,22 @@ impl MovedVia {
 /// or track, an arc, or the board cannot be read; a move the check refuses is `Ok` with
 /// [`MovedVia::refused`].
 pub fn move_via(
-    board: &dyn AsStage<Placed>,
+    board: &Placed,
     routes: &Routes,
     net: &str,
     via: usize,
     to: [f64; 2],
 ) -> Result<MovedVia, Refusal> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
     let refuse = |e: String| Refusal::Refused(e);
-    if !board.nets.iter().any(|n| n.name == net) {
+    if !board.designed.nets.iter().any(|n| n.name == net) {
         return Err(refuse(format!(
             "the board {} has no net `{net}`",
-            board.name
+            board.designed.name
         )));
     }
     let record = routes
         .boards
-        .get(&board.name)
+        .get(&board.designed.name)
         .and_then(|t| t.nets.get(net))
         .ok_or_else(|| {
             refuse(format!(
@@ -172,7 +169,7 @@ pub fn move_via(
     }
     let to = [to_um(to[0]), to_um(to[1])];
     let d = [to[0] - v.at[0], to[1] - v.at[1]];
-    let layers = board.copper_count();
+    let layers = board.designed().copper_count();
     let span = match v.layers.as_slice() {
         [a, b] => match (LayerId::of_word(a), LayerId::of_word(b)) {
             (Some(a), Some(b)) => Some(netsmith_pcb::ViaSpan::between(a, b, layers)),
@@ -284,7 +281,7 @@ pub fn move_via(
     changes.extend(added);
 
     let mut moved = MovedVia {
-        board: board.name.clone(),
+        board: board.designed.name.clone(),
         net: net.to_string(),
         via,
         from: v.at,
@@ -339,7 +336,7 @@ pub fn move_via(
                 moved.pockets = crate::via_pockets::Pockets::new().of_change_at(
                     &before,
                     &after,
-                    &[netsmith_pcb::Pt::new(to[0], to[1]) + board.outline.min],
+                    &[netsmith_pcb::Pt::new(to[0], to[1]) + board.designed.outline.min],
                     v.diameter,
                 )?;
                 moved.routes = Some(next);
@@ -470,19 +467,19 @@ fn to_um(v: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::routes_tidy::tests::{W, path, routes_of, track, via};
-    use netsmith_pcb::{Board, NetRoutes};
+    use netsmith_pcb::NetRoutes;
 
     const TOP: LayerId = LayerId::Top;
     const BOTTOM: LayerId = LayerId::Bottom;
     const NET: &str = "net-led.anode";
 
-    fn led() -> Board {
+    fn led() -> netsmith_pcb::stage::Routed {
         crate::routes_tidy::tests::led()
     }
 
     /// The anode net from D1.2 up on the top to a via, along the bottom to a second via, and down
     /// on the top to R1.2.
-    fn two_layers(board: &Board) -> Routes {
+    fn two_layers(board: &netsmith_pcb::stage::Routed) -> Routes {
         let mut tracks = path(TOP, &[[13.3875, 4.2], [13.3875, 1.5]]);
         tracks.push(track(BOTTOM, [13.3875, 1.5], [9.61, 1.5]));
         tracks.extend(path(TOP, &[[9.61, 1.5], [9.61, 4.4]]));
@@ -497,12 +494,16 @@ mod tests {
         )
     }
 
-    fn record<'a>(board: &Board, routes: &'a Routes, net: &str) -> &'a NetRoutes {
-        &routes.boards[&board.name].nets[net]
+    fn record<'a>(
+        board: &netsmith_pcb::stage::Routed,
+        routes: &'a Routes,
+        net: &str,
+    ) -> &'a NetRoutes {
+        &routes.boards[&board.placed.designed.name].nets[net]
     }
 
-    fn open(board: &Board, routes: &Routes, net: &str) -> usize {
-        with_routes(board, routes)
+    fn open(board: &netsmith_pcb::stage::Routed, routes: &Routes, net: &str) -> usize {
+        with_routes(board.placed(), routes)
             .unwrap()
             .0
             .ratsnest()
@@ -514,14 +515,18 @@ mod tests {
 
     /// Every track runs at a multiple of 45 degrees and every two tracks of a layer that meet
     /// outside a via bend by 45 degrees at most.
-    fn octilinear(board: &Board, r: &NetRoutes) {
+    fn octilinear(board: &netsmith_pcb::stage::Routed, r: &NetRoutes) {
         let vias: Vec<[f64; 2]> = r.vias.iter().map(|v| v.at).collect();
         for t in &r.tracks {
             let a = (t.to[1] - t.from[1])
                 .atan2(t.to[0] - t.from[0])
                 .to_degrees();
             let off = (a / 45.0 - (a / 45.0).round()).abs() * 45.0;
-            assert!(off < 0.05, "{t:?} runs at {a} degrees on {}", board.name);
+            assert!(
+                off < 0.05,
+                "{t:?} runs at {a} degrees on {}",
+                board.placed.designed.name
+            );
         }
         for (i, t) in r.tracks.iter().enumerate() {
             for u in &r.tracks[i + 1..] {
@@ -546,7 +551,7 @@ mod tests {
         let board = led();
         let routes = two_layers(&board);
         assert_eq!(open(&board, &routes, NET), 0);
-        let moved = move_via(&board, &routes, NET, 1, [12.8, 1.0]).unwrap();
+        let moved = move_via(&board.placed, &routes, NET, 1, [12.8, 1.0]).unwrap();
         assert_eq!(moved.refused, None, "{}", moved.text());
         assert_eq!(moved.tracks.len(), 2, "{}", moved.text());
         let layers: Vec<&str> = moved.tracks.iter().map(|t| t.layer.as_str()).collect();
@@ -567,13 +572,13 @@ mod tests {
         // The net stays connected, and the check finds nothing new.
         assert_eq!(open(&board, after, NET), 0);
         let errors = crate::routes::new_errors(
-            &with_routes(&board, &routes).unwrap().0,
-            &with_routes(&board, after).unwrap().0,
+            &with_routes(&board.placed, &routes).unwrap().0,
+            &with_routes(&board.placed, after).unwrap().0,
         )
         .unwrap();
         assert!(errors.is_empty(), "{errors:#?}");
         // A move straight along a track keeps it one leg.
-        let along = move_via(&board, &routes, NET, 1, [13.3875, 2.0]).unwrap();
+        let along = move_via(&board.placed, &routes, NET, 1, [13.3875, 2.0]).unwrap();
         assert_eq!(along.refused, None, "{}", along.text());
         assert_eq!(
             along.tracks[0].way_after,
@@ -594,14 +599,14 @@ mod tests {
                 Vec::new(),
             )],
         );
-        let r = vcc.boards[&board.name].nets["VCC"].clone();
+        let r = vcc.boards[&board.placed.designed.name].nets["VCC"].clone();
         routes
             .boards
-            .get_mut(&board.name)
+            .get_mut(&board.placed.designed.name)
             .unwrap()
             .nets
             .insert("VCC".to_string(), r);
-        let moved = move_via(&board, &routes, NET, 1, [13.3875, 0.7]).unwrap();
+        let moved = move_via(&board.placed, &routes, NET, 1, [13.3875, 0.7]).unwrap();
         let refused = moved.refused.clone().expect("refused");
         assert!(refused.contains("VCC"), "{refused}");
         assert!(!moved.findings.is_empty(), "{refused}");
@@ -620,9 +625,9 @@ mod tests {
     fn a_locked_via_or_track_is_refused() {
         let board = led();
         let mut routes = two_layers(&board);
-        let table = routes.boards.get_mut(&board.name).unwrap();
+        let table = routes.boards.get_mut(&board.placed.designed.name).unwrap();
         table.nets.get_mut(NET).unwrap().tracks[1].lock = true;
-        let e = move_via(&board, &routes, NET, 1, [12.8, 1.0]).unwrap_err();
+        let e = move_via(&board.placed, &routes, NET, 1, [12.8, 1.0]).unwrap_err();
         assert!(
             e.to_string()
                 .contains("track 2 of net net-led.anode, which ends in via 1, is locked"),
@@ -633,16 +638,16 @@ mod tests {
                 .contains("routes unlock --net net-led.anode --track 2")
         );
         let mut routes = two_layers(&board);
-        let table = routes.boards.get_mut(&board.name).unwrap();
+        let table = routes.boards.get_mut(&board.placed.designed.name).unwrap();
         table.nets.get_mut(NET).unwrap().vias[0].lock = true;
-        let e = move_via(&board, &routes, NET, 1, [12.8, 1.0]).unwrap_err();
+        let e = move_via(&board.placed, &routes, NET, 1, [12.8, 1.0]).unwrap_err();
         assert!(
             e.to_string()
                 .contains("via 1 of net net-led.anode is locked"),
             "{e}"
         );
         // No such via.
-        let e = move_via(&board, &two_layers(&board), NET, 3, [1.0, 1.0]).unwrap_err();
+        let e = move_via(&board.placed, &two_layers(&board), NET, 3, [1.0, 1.0]).unwrap_err();
         assert!(e.to_string().contains("has no via 3"), "{e}");
     }
 

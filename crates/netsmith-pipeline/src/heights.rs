@@ -12,7 +12,7 @@
 //!
 //! **A standard height under a limit** (ADR 0106). Where the standard's maximum fits the limit,
 //! the part passes, and `fab`, `fab-notes.txt` and `dev board3d` say that the pass is the
-//! standard's (`Board::standard_passes`). Where it does not, the part is unchecked, as a part of
+//! standard's (`netsmith_pcb::stage::Placed::standard_passes`). Where it does not, the part is unchecked, as a part of
 //! unknown height is, with the standard's figure in the message: a part in that package may be
 //! lower. It is never `TooTall`, and the placer does not read it.
 //!
@@ -41,9 +41,9 @@
 //!   default). A limit on inner layers only limits no face and is an error. A part is counted
 //!   on the face it is placed on, by its `.height`; the part of a through-hole part below the
 //!   board is not limited.
-//! - *The report.* `Board::check_placement` gives a `TooTall` problem for each part of known
+//! - *The report.* `netsmith_pcb::stage::Placed::check_placement` gives a `TooTall` problem for each part of known
 //!   height whose body (`F.Fab`, else the courtyard) overlaps a limit on its face and is over
-//!   it by more than half a micrometre; it stops `fab`. `Board::heights_unchecked` lists the
+//!   it by more than half a micrometre; it stops `fab`. `netsmith_pcb::stage::Placed::heights_unchecked` lists the
 //!   parts with no height under a limit: a warning in `fab`, `fab-notes.txt` and the editor
 //!   (`height_unchecked`), an error when constraints are strict (`board fab --constraints error` or
 //!   `constraints = "error"` written in the manifest; `--constraints warn` wins; the owner's
@@ -89,7 +89,7 @@ use std::collections::BTreeMap;
 use netsmith_3d::HeightProvenance;
 use netsmith_core::{Design, PartHeight};
 use netsmith_design::Sourced;
-use netsmith_pcb::{Board, StandardHeight};
+use netsmith_pcb::StandardHeight;
 use netsmith_solve::Catalogs;
 
 use crate::resolve::resolve_generics;
@@ -192,7 +192,11 @@ pub struct Coverage {
 
 impl Coverage {
     /// The coverage of `design` placed as `board`, which says which parts have a standard height.
-    pub fn of(design: &Design, catalog: &[CatalogHeight], board: &Board) -> Option<Self> {
+    pub fn of(
+        design: &Design,
+        catalog: &[CatalogHeight],
+        board: &netsmith_pcb::stage::Designed,
+    ) -> Option<Self> {
         if !design
             .features
             .keepouts
@@ -234,7 +238,10 @@ impl Coverage {
 }
 
 /// The standard height of the part at `path` on `board`, if it has no height of its own.
-fn standard_of(board: &Board, path: &str) -> Option<&'static StandardHeight> {
+fn standard_of(
+    board: &netsmith_pcb::stage::Designed,
+    path: &str,
+) -> Option<&'static StandardHeight> {
     board
         .parts
         .iter()
@@ -247,8 +254,12 @@ fn standard_of(board: &Board, path: &str) -> Option<&'static StandardHeight> {
 /// person can look the figure up, each that is a package standard's, with the standard, and
 /// each pass under a limit that rests on a standard height. Nothing for a board with no limit
 /// (ADR 0045 section 11).
-pub fn notes(design: &Design, catalog: &[CatalogHeight], board: &Board) -> Vec<String> {
-    let Some(coverage) = Coverage::of(design, catalog, board) else {
+pub fn notes(
+    design: &Design,
+    catalog: &[CatalogHeight],
+    board: &netsmith_pcb::stage::Placed,
+) -> Vec<String> {
+    let Some(coverage) = Coverage::of(design, catalog, board.designed()) else {
         return Vec::new();
     };
     let mut lines = vec![coverage.line()];
@@ -259,6 +270,7 @@ pub fn notes(design: &Design, catalog: &[CatalogHeight], board: &Board) -> Vec<S
         )
     }));
     let mut standard: Vec<&netsmith_pcb::Placed> = board
+        .designed
         .parts
         .iter()
         .filter(|p| p.standard_height().is_some())

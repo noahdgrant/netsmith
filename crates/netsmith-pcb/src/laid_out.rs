@@ -1,5 +1,5 @@
 //! The board exactly as the layout file has it, with nothing placed (issue #1002):
-//! [`Board::as_laid_out`], which `netsmith layout fit --as-laid-out` queries.
+//! [`Placed::as_laid_out`](crate::stage::Placed::as_laid_out), which `netsmith layout fit --as-laid-out` queries.
 //!
 //! The placer is what takes the time of a build; a question about one part (`layout fit`) needs
 //! only the other parts where they are. When every part has a place in the layout file (or a
@@ -10,15 +10,15 @@
 //! A board that is short of a place or of a size is refused, with what it lacks: the board
 //! cannot be known without placing it, and a guess would be an answer about a board nobody has.
 //!
-//! [`Board::laid_out_entries`] is the board of what the layout file decides, whatever it lacks
+//! [`Placed::laid_out_entries`](crate::stage::Placed::laid_out_entries) is the board of what the layout file decides, whatever it lacks
 //! (issue #1224): the parts it places, each where it says, and no other. `netsmith layout check`
-//! runs the placement check `fab` runs ([`Board::placement_faults`]) on it, so that a fault among
+//! runs the placement check `fab` runs ([`Placed::placement_faults`](crate::stage::Placed::placement_faults)) on it, so that a fault among
 //! those parts, which no seed of the placer changes, is found before anything is placed.
 
 use netsmith_core::Design;
 use netsmith_kicad::Mapping;
 
-use crate::board::{Board, outline_box};
+use crate::board::outline_box;
 use crate::footprint::FootprintLibrary;
 use crate::layout::{Layout, apply_layout};
 use crate::placement::{ORIGIN, PlaceOptions};
@@ -26,13 +26,13 @@ use crate::placement::{ORIGIN, PlaceOptions};
 /// How many parts a refusal names before it says how many more.
 const NAMED: usize = 6;
 
-impl Board {
+impl crate::stage::Placed {
     /// The board of `design` with each part where `layout` (the layout file and its name for
     /// the messages) puts it, or where a requirement of the physical file pins it, and the
     /// outline the design states: nothing is placed. `options` are the placer's
     /// ([`place_options`](crate::place_options)): they tell which requirements pin a part.
     ///
-    /// Refused, with the reason: a design that does not make a board ([`Board::unplaced`]), an
+    /// Refused, with the reason: a design that does not make a board ([`ToPlace::of`](crate::stage::ToPlace::of)), an
     /// outline whose size the design does not state exactly (a width or height left open or
     /// given as a range is only known by placing), a layout entry that is wrong, and a part
     /// that has no place: no entry in the layout file and no requirement that pins it.
@@ -42,7 +42,7 @@ impl Board {
         library: &FootprintLibrary,
         options: &PlaceOptions,
         layout: Option<&(Layout, String)>,
-    ) -> Result<Board, String> {
+    ) -> Result<crate::stage::Placed, String> {
         let (rect, exact, ranged) = outline_box(design);
         if !exact || ranged {
             return Err(format!(
@@ -50,8 +50,8 @@ impl Board {
                 design.name
             ));
         }
-        let mut u =
-            Board::unplaced(design, mapping, library, options).map_err(|e| e.to_string())?;
+        let mut u = crate::stage::ToPlace::of(design, mapping, library, options)
+            .map_err(|e| e.to_string())?;
         let lacking = put_decided(&mut u, design, layout);
         if !lacking.is_empty() {
             let shown: Vec<String> = lacking
@@ -74,18 +74,18 @@ impl Board {
             .outline
             .as_ref()
             .map_or(0.0, |o| o.corner_radius);
-        let mut board = u.into_board(design, rect, corner_radius).into_board();
+        let mut board = u.into_placed(rect, corner_radius);
         if let Some((layout, file)) = layout {
             apply_layout(&mut board, layout, file).map_err(|e| e.to_string())?;
         }
         Ok(board)
     }
 
-    /// [`Board::as_laid_out`] for the parts that have a place: the board of the parts `layout`
+    /// [`Placed::as_laid_out`](crate::stage::Placed::as_laid_out) for the parts that have a place: the board of the parts `layout`
     /// places (or a requirement of the physical file pins), each where it says, on the outline
     /// the design states, and the parts that have no place (no entry and no requirement that
     /// pins them) as `(designator, path)`, left off the board instead of refusing it (issue
-    /// 1308). Nothing is placed. Refused, with the reason, as [`Board::as_laid_out`] is for an
+    /// 1308). Nothing is placed. Refused, with the reason, as [`Placed::as_laid_out`](crate::stage::Placed::as_laid_out) is for an
     /// outline whose size is not stated exactly, a design that does not make a board and an
     /// entry that is wrong.
     pub fn as_laid_out_partial(
@@ -94,7 +94,7 @@ impl Board {
         library: &FootprintLibrary,
         options: &PlaceOptions,
         layout: Option<&(Layout, String)>,
-    ) -> Result<(Board, Vec<(String, String)>), String> {
+    ) -> Result<(crate::stage::Placed, Vec<(String, String)>), String> {
         let (rect, exact, ranged) = outline_box(design);
         if !exact || ranged {
             return Err(format!(
@@ -102,16 +102,16 @@ impl Board {
                 design.name
             ));
         }
-        let mut u =
-            Board::unplaced(design, mapping, library, options).map_err(|e| e.to_string())?;
+        let mut u = crate::stage::ToPlace::of(design, mapping, library, options)
+            .map_err(|e| e.to_string())?;
         let lacking = put_decided(&mut u, design, layout);
-        u.parts.retain(|p| !lacking.contains(&p.path));
+        u.designed.parts.retain(|p| !lacking.contains(&p.path));
         let corner_radius = design
             .features
             .outline
             .as_ref()
             .map_or(0.0, |o| o.corner_radius);
-        let mut board = u.into_board(design, rect, corner_radius).into_board();
+        let mut board = u.into_placed(rect, corner_radius);
         if let Some((layout, file)) = layout {
             apply_layout(&mut board, layout, file).map_err(|e| e.to_string())?;
         }
@@ -131,12 +131,12 @@ impl Board {
     /// the design leaves open is a metre, so that only an edge every size has (the left and the
     /// top, and the others of a size that is stated) is measured.
     ///
-    /// The placement check ([`Board::placement_faults`]) on this board finds what it finds on
+    /// The placement check ([`Placed::placement_faults`](crate::stage::Placed::placement_faults)) on this board finds what it finds on
     /// the placed board about these parts among themselves and against the outline, the
     /// keepouts and the cutouts: `fab` puts every part with an entry where the entry says,
     /// whatever the seed, so these are the faults the layout file makes (issue #1224).
     ///
-    /// Refused, with the reason: a design that does not make a board ([`Board::unplaced`]) and a
+    /// Refused, with the reason: a design that does not make a board ([`ToPlace::of`](crate::stage::ToPlace::of)) and a
     /// layout entry that is wrong.
     pub fn laid_out_entries(
         design: &Design,
@@ -144,7 +144,7 @@ impl Board {
         library: &FootprintLibrary,
         options: &PlaceOptions,
         layout: Option<&(Layout, String)>,
-    ) -> Result<Board, String> {
+    ) -> Result<crate::stage::Placed, String> {
         let (rect, _, _) = outline_box(design);
         let open = |v: f64| {
             if v.is_finite() {
@@ -157,16 +157,16 @@ impl Board {
             rect.min,
             crate::geometry::Pt::new(open(rect.max.x), open(rect.max.y)),
         );
-        let mut u =
-            Board::unplaced(design, mapping, library, options).map_err(|e| e.to_string())?;
+        let mut u = crate::stage::ToPlace::of(design, mapping, library, options)
+            .map_err(|e| e.to_string())?;
         let lacking = put_decided(&mut u, design, layout);
-        u.parts.retain(|p| !lacking.contains(&p.path));
+        u.designed.parts.retain(|p| !lacking.contains(&p.path));
         let corner_radius = design
             .features
             .outline
             .as_ref()
             .map_or(0.0, |o| o.corner_radius);
-        let mut board = u.into_board(design, rect, corner_radius).into_board();
+        let mut board = u.into_placed(rect, corner_radius);
         if let Some((layout, file)) = layout {
             apply_layout(&mut board, layout, file).map_err(|e| e.to_string())?;
         }
@@ -174,20 +174,20 @@ impl Board {
     }
 }
 
-/// The size of an outline the design leaves open, for [`Board::laid_out_entries`], in mm.
+/// The size of an outline the design leaves open, for [`Placed::laid_out_entries`](crate::stage::Placed::laid_out_entries), in mm.
 const OPEN_SIZE: f64 = 1000.0;
 
 /// Put each part of `u` that the layout file locks, or a requirement pins, where it says (the
 /// other entries are put on the board afterwards, as for a placed board), and give the paths of
 /// the parts that have no place: no entry and no requirement that pins them.
 fn put_decided(
-    u: &mut crate::board::Unplaced,
+    u: &mut crate::stage::ToPlace,
     design: &Design,
     layout: Option<&(Layout, String)>,
 ) -> Vec<String> {
     let entries = layout.and_then(|(l, _)| l.boards.get(&design.name));
     let mut lacking = Vec::new();
-    for part in &mut u.parts {
+    for part in &mut u.designed.parts {
         if let Some(f) = u.placement.fixed.get(&part.refdes) {
             part.at = ORIGIN + f.at;
             part.rotation = f.rotation;
@@ -230,9 +230,18 @@ mod tests {
         )
     }
 
-    fn made(design: &Design, layout: Option<&(Layout, String)>) -> Result<Board, String> {
+    fn made(
+        design: &Design,
+        layout: Option<&(Layout, String)>,
+    ) -> Result<crate::stage::Placed, String> {
         let options = place_options(design, layout.map(|l| &l.0));
-        Board::as_laid_out(design, &Mapping::standard(), &fixtures(), &options, layout)
+        crate::stage::Placed::as_laid_out(
+            design,
+            &Mapping::standard(),
+            &fixtures(),
+            &options,
+            layout,
+        )
     }
 
     const ALL: &str = "version = 1\n[LedExample.parts.d1]\nat = [6.0, 8.0]\n[LedExample.parts.j1]\nat = [30.0, 15.0]\nlock = true\n[LedExample.parts.r1]\nat = [14.0, 8.0]\nrotation = 90.0\nside = \"bottom\"\n";
@@ -242,12 +251,15 @@ mod tests {
         let design = design();
         let board = made(&design, Some(&layout(ALL))).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(
-            (board.outline.width(), board.outline.height()),
+            (
+                board.designed.outline.width(),
+                board.designed.outline.height()
+            ),
             (40.0, 30.0)
         );
         let at = |refdes: &str| {
-            let p = board.part(refdes).unwrap();
-            let a = p.at - board.outline.min;
+            let p = board.designed().part(refdes).unwrap();
+            let a = p.at - board.designed.outline.min;
             ((a.x, a.y), p.rotation, p.side)
         };
         assert_eq!(at("D1"), ((6.0, 8.0), 0.0, crate::Side::Front));
@@ -292,7 +304,7 @@ mod tests {
         let design = design();
         let layout = layout("version = 1\n[LedExample.parts.d1]\nat = [6.0, 8.0]\n");
         let options = place_options(&design, Some(&layout.0));
-        let (board, without) = Board::as_laid_out_partial(
+        let (board, without) = crate::stage::Placed::as_laid_out_partial(
             &design,
             &Mapping::standard(),
             &fixtures(),
@@ -300,7 +312,12 @@ mod tests {
             Some(&layout),
         )
         .unwrap_or_else(|e| panic!("{e}"));
-        let on: Vec<&str> = board.parts.iter().map(|p| p.path.as_str()).collect();
+        let on: Vec<&str> = board
+            .designed
+            .parts
+            .iter()
+            .map(|p| p.path.as_str())
+            .collect();
         assert_eq!(on, ["d1"]);
         let paths: Vec<&str> = without.iter().map(|(_, p)| p.as_str()).collect();
         assert_eq!(paths, ["j1", "r1"]);
@@ -308,7 +325,7 @@ mod tests {
         // The outline is still refused when it is open.
         let mut open = self::design();
         open.features.outline = None;
-        let e = Board::as_laid_out_partial(
+        let e = crate::stage::Placed::as_laid_out_partial(
             &open,
             &Mapping::standard(),
             &fixtures(),

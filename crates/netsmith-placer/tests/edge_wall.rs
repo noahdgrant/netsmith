@@ -82,7 +82,7 @@ fn board(count: usize, size: (f64, f64)) -> Result<Placed, netsmith_pcb::BoardEr
 #[test]
 fn the_wall_is_the_process_copper_to_edge_space_and_a_track_with_its_space() {
     let b = board(1, (20.0, 20.0)).unwrap();
-    let r = &b.rules;
+    let r = &b.designed.rules;
     assert_eq!(
         r.edge_wall(),
         r.copper_to_edge + r.clearance + r.min_track_width
@@ -96,13 +96,13 @@ fn parts_stand_at_the_wall_from_the_edge_where_two_millimetres_would_not_fit_the
     // had 2.0 mm of width to put them in; the process's wall (0.75 mm here) leaves 4.5 mm.
     let b = board(2, (6.0, 7.0)).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(b.check_placement(), vec![]);
-    let wall = b.rules.edge_wall();
-    for p in &b.parts {
+    let wall = b.designed.rules.edge_wall();
+    for p in &b.designed.parts {
         let c = p.courtyard();
-        let gap = (c.min.x - b.outline.min.x)
-            .min(b.outline.max.x - c.max.x)
-            .min(c.min.y - b.outline.min.y)
-            .min(b.outline.max.y - c.max.y);
+        let gap = (c.min.x - b.designed.outline.min.x)
+            .min(b.designed.outline.max.x - c.max.x)
+            .min(c.min.y - b.designed.outline.min.y)
+            .min(b.designed.outline.max.y - c.max.y);
         assert!(
             gap >= wall - 1e-9 && gap < 2.0,
             "{} is {gap} mm from the edge",
@@ -116,9 +116,9 @@ fn a_pad_outside_its_courtyard_still_keeps_the_copper_to_edge_space() {
     // The pads reach 0.6 mm past the courtyard, so the wall alone would leave them nearer
     // the edge than the process allows.
     let b = board(2, (6.0, 7.0)).unwrap_or_else(|e| panic!("{e}"));
-    let want = b.rules.copper_to_edge;
-    let outline: Rect = b.outline;
-    for p in &b.parts {
+    let want = b.designed.rules.copper_to_edge;
+    let outline: Rect = b.designed.outline;
+    for p in &b.designed.parts {
         for pad in &p.footprint.pads {
             let r = p.pad_bounds(pad);
             let gap = (r.min.x - outline.min.x)
@@ -163,14 +163,14 @@ fn a_board_the_courtyards_fit_but_the_pads_do_not_is_refused_not_placed_with_pad
                 b.check_placement()[..],
                 [PlacementProblem::PadNearEdge { .. }]
             );
-            let want = b.rules.copper_to_edge;
-            let kept = b.parts.iter().all(|p| {
+            let want = b.designed.rules.copper_to_edge;
+            let kept = b.designed.parts.iter().all(|p| {
                 p.footprint.pads.iter().all(|pad| {
                     let r = p.pad_bounds(pad);
-                    (r.min.x - b.outline.min.x)
-                        .min(b.outline.max.x - r.max.x)
-                        .min(r.min.y - b.outline.min.y)
-                        .min(b.outline.max.y - r.max.y)
+                    (r.min.x - b.designed.outline.min.x)
+                        .min(b.designed.outline.max.x - r.max.x)
+                        .min(r.min.y - b.designed.outline.min.y)
+                        .min(b.designed.outline.max.y - r.max.y)
                         >= want - 1e-9
                 })
             });

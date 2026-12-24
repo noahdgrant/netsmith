@@ -21,8 +21,6 @@ use serde::{Deserialize, Serialize};
 use netsmith_pcb::stage::{Designed, Placed};
 use netsmith_pcb::{LayerId, Routes, ZonePads};
 
-use crate::staged::AsStage;
-
 use super::{Checking, Edit, EditCounts, Refusal};
 
 /// The document of a batch. A field left out is the flag's default.
@@ -433,13 +431,11 @@ pub const GROUP: usize = 16;
 /// every shape made before it. A shape is so refused exactly when it is refused alone, except
 /// that the error it brings is not counted when a later shape of its group takes it away.
 pub fn add(
-    board: &dyn AsStage<Placed>,
+    board: &Placed,
     routes: &mut Routes,
     doc: &Document,
     stop_on_refusal: bool,
 ) -> Result<Batch, String> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
     let mut counts = EditCounts::default();
     let mut checking = Checking {
         counts: &mut counts,
@@ -487,7 +483,7 @@ pub fn add(
     }
     let count = |r: &str| shapes.iter().filter(|s| s.result == r).count();
     Ok(Batch {
-        board: board.name.clone(),
+        board: board.designed.name.clone(),
         made: count("ok"),
         refused: count("refused"),
         not_tried: count("not_tried"),

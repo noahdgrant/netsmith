@@ -1,4 +1,4 @@
-//! A soft margin that a placed board does not keep (issue 1310): [`Board::soft_margins_broken`].
+//! A soft margin that a placed board does not keep (issue 1310): [`Placed::soft_margins_broken`](crate::stage::Placed::soft_margins_broken).
 //!
 //! `soft margin 3mm round .u1` in a physical file asks other parts to stay 3 mm from the
 //! courtyard of `u1`. The placer pays for a courtyard inside the margin and keeps out of it where
@@ -55,11 +55,11 @@ impl crate::stage::Placed {
     /// that state a margin, then of the parts inside it. Reads the placement only.
     pub fn soft_margins_broken(&self) -> Vec<SoftMarginBroken> {
         let mut found = Vec::new();
-        for (i, part) in self.parts.iter().enumerate() {
+        for (i, part) in self.designed.parts.iter().enumerate() {
             if part.soft_margin <= 0.0 {
                 continue;
             }
-            for (j, other) in self.parts.iter().enumerate() {
+            for (j, other) in self.designed.parts.iter().enumerate() {
                 if i == j {
                     continue;
                 }

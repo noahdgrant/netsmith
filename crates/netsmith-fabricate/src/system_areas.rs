@@ -40,7 +40,7 @@
 use std::path::Path;
 
 use netsmith_core::Keepout;
-use netsmith_pcb::{Board, Pt, Side, Unplaced};
+use netsmith_pcb::{Pt, Side};
 use netsmith_pipeline::{Built, Libraries, SolvedSystem};
 
 /// The area the other board of a mate covers over `host`'s connector, in that connector's
@@ -183,7 +183,7 @@ fn clean(p: Pt) -> Pt {
 struct Member {
     index: usize,
     name: String,
-    unplaced: Unplaced,
+    unplaced: netsmith_pcb::stage::ToPlace,
 }
 
 /// Add to each board of a system the areas the other members cover over its mated connectors
@@ -218,7 +218,7 @@ pub fn add(
                     .and_then(|(read, _)| read);
                 let options =
                     netsmith_pcb::place_options(&built.design, file.as_ref().map(|f| &f.0));
-                let unplaced = Board::unplaced(
+                let unplaced = netsmith_pcb::stage::ToPlace::of(
                     &built.design,
                     &libraries.mapping,
                     &libraries.footprints,
@@ -378,9 +378,14 @@ fn area_of(
     window: Option<(usize, usize, usize)>,
 ) -> Result<Option<(Pt, Pt)>, String> {
     let (Some(h), Some(p)) = (
-        host.unplaced.parts.iter().find(|x| x.path == host_part),
+        host.unplaced
+            .designed
+            .parts
+            .iter()
+            .find(|x| x.path == host_part),
         partner
             .unplaced
+            .designed
             .parts
             .iter()
             .find(|x| x.path == partner_part),
@@ -455,7 +460,7 @@ fn local_pads(
     partner_part: &str,
 ) -> Option<(Pads, Pads)> {
     let pads = |m: &Member, path: &str| {
-        let p = m.unplaced.parts.iter().find(|x| x.path == path)?;
+        let p = m.unplaced.designed.parts.iter().find(|x| x.path == path)?;
         Some(
             p.footprint
                 .pads

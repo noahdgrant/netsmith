@@ -34,7 +34,7 @@ use std::collections::HashMap;
 
 use netsmith_core::{LayoutGuideline, LayoutRule, NearSelect};
 
-use crate::board::{Board, BoardNet, Placed};
+use crate::board::{BoardNet, Placed};
 use crate::geometry::Pt;
 
 /// One guideline of a part, with the pads of the pins it names, as the board's part carries it.
@@ -392,10 +392,10 @@ pub struct LayoutFinding {
 /// for each part found (or for the part itself, for `edge`, `vias` and `route`), with the
 /// number the datasheet gives when it gives one. A measure that needs routed copper is left
 /// out of a board with none.
-pub fn measures(board: &Board) -> Vec<Measure> {
-    let parts = &board.parts;
+pub fn measures(board: &crate::stage::Routed) -> Vec<Measure> {
+    let parts = &board.placed.designed.parts;
     let mut out = Vec::new();
-    for pair in near_pairs(parts, &board.nets) {
+    for pair in near_pairs(parts, &board.placed.designed.nets) {
         let rule = pair.rule(parts);
         let LayoutRule::Near { within, .. } = rule.rule else {
             continue;
@@ -407,7 +407,7 @@ pub fn measures(board: &Board) -> Vec<Measure> {
             limit: within.map(Limit::AtMost),
         });
     }
-    for pair in away_pairs(parts, &board.nets) {
+    for pair in away_pairs(parts, &board.placed.designed.nets) {
         let rule = pair.rule(parts);
         let LayoutRule::Away { beyond, .. } = rule.rule else {
             continue;
@@ -419,7 +419,7 @@ pub fn measures(board: &Board) -> Vec<Measure> {
             limit: Some(Limit::AtLeast(beyond)),
         });
     }
-    for pair in loop_pairs(parts, &board.nets) {
+    for pair in loop_pairs(parts, &board.placed.designed.nets) {
         let rule = pair.rule(parts);
         let LayoutRule::Loop { within, .. } = rule.rule else {
             continue;
@@ -436,9 +436,10 @@ pub fn measures(board: &Board) -> Vec<Measure> {
         for g in &part.layout {
             let pads = &g.pads[0];
             let (measured, limit) = match &g.rule.rule {
-                LayoutRule::Edge { within, .. } => {
-                    (to_edge(board, part, pads), within.map(Limit::AtMost))
-                }
+                LayoutRule::Edge { within, .. } => (
+                    to_edge(board.placed(), part, pads),
+                    within.map(Limit::AtMost),
+                ),
                 LayoutRule::Vias { count, .. } if routed => (
                     Some(vias_on(board, part, pads) as f64),
                     Some(Limit::AtLeast(*count as f64)),
@@ -446,7 +447,7 @@ pub fn measures(board: &Board) -> Vec<Measure> {
                 LayoutRule::Route {
                     length: Some(most), ..
                 } if routed => (
-                    net_of(board, part, pads).map(|net| track_length(board, &net)),
+                    net_of(board.designed(), part, pads).map(|net| track_length(board, &net)),
                     Some(Limit::AtMost(*most)),
                 ),
                 _ => continue,
@@ -501,13 +502,13 @@ pub enum Limit {
 
 /// The distance from the nearest of these pads of a part to the board's edge, in mm: zero for
 /// a pad centre outside it.
-fn to_edge(board: &Board, part: &Placed, pads: &[String]) -> Option<f64> {
+fn to_edge(board: &crate::stage::Placed, part: &Placed, pads: &[String]) -> Option<f64> {
     centres(part, pads)
         .into_iter()
-        .map(|p| match &board.polygon {
+        .map(|p| match &board.designed.polygon {
             Some(poly) => poly.depth(p).max(0.0),
             None => {
-                let o = &board.outline;
+                let o = &board.designed.outline;
                 (p.x - o.min.x)
                     .min(o.max.x - p.x)
                     .min(p.y - o.min.y)
@@ -519,8 +520,8 @@ fn to_edge(board: &Board, part: &Placed, pads: &[String]) -> Option<f64> {
 }
 
 /// The vias of the net of these pads whose centre is on one of them.
-fn vias_on(board: &Board, part: &Placed, pads: &[String]) -> usize {
-    let Some(net) = net_of(board, part, pads) else {
+fn vias_on(board: &crate::stage::Routed, part: &Placed, pads: &[String]) -> usize {
+    let Some(net) = net_of(board.designed(), part, pads) else {
         return 0;
     };
     let boxes: Vec<_> = pads
@@ -541,7 +542,7 @@ fn vias_on(board: &Board, part: &Placed, pads: &[String]) -> usize {
 }
 
 /// The net of the first of these pads of a part that is on one.
-fn net_of(board: &Board, part: &Placed, pads: &[String]) -> Option<String> {
+fn net_of(board: &crate::stage::Designed, part: &Placed, pads: &[String]) -> Option<String> {
     board
         .nets
         .iter()
@@ -554,7 +555,7 @@ fn net_of(board: &Board, part: &Placed, pads: &[String]) -> Option<String> {
 }
 
 /// The length of every track of a net, in mm.
-fn track_length(board: &Board, net: &str) -> f64 {
+fn track_length(board: &crate::stage::Routed, net: &str) -> f64 {
     board
         .tracks
         .iter()
@@ -566,8 +567,8 @@ fn track_length(board: &Board, net: &str) -> f64 {
 /// A sentence for each guideline with a number that the board does not meet: the guideline,
 /// the measure, the source and what to do. A statement with no number, a part with no pad to
 /// measure, and a measure of copper on a board with none have none.
-pub fn layout_findings(board: &Board) -> Vec<LayoutFinding> {
-    let parts = &board.parts;
+pub fn layout_findings(board: &crate::stage::Routed) -> Vec<LayoutFinding> {
+    let parts = &board.placed.designed.parts;
     let mut out = Vec::new();
     for m in measures(board) {
         if m.met() != Some(false) {
@@ -646,7 +647,7 @@ pub fn layout_findings(board: &Board) -> Vec<LayoutFinding> {
                 part.layout
                     .iter()
                     .find(|x| x.rule.name == g.name)
-                    .and_then(|x| net_of(board, part, &x.pads[0]))
+                    .and_then(|x| net_of(board.designed(), part, &x.pads[0]))
                     .map_or_else(|| "the net".to_string(), |net| format!("`{net}`")),
                 number(measured),
                 number(measured - length.unwrap_or_default()),

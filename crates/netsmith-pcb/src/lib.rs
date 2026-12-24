@@ -5,29 +5,28 @@
 //! glTF, STEP and PNG writers in `netsmith-3d`; all three depend on this crate.
 //!
 //! ```text
-//! Design --Board::unplaced--> Unplaced --(the placer)--> stage::Placed
+//! Design --ToPlace::of--> stage::ToPlace --(the placer)--> stage::Placed
 //!   --Routed::seed--> stage::Routed --(the router)--> stage::Routed (with tracks and vias)
 //!
-//! Any of them, as a Board: kicad_pcb / kicad_pro / svg::render, Ratsnest::of
+//! Routed: kicad_pcb / svg::render / ratsnest; Designed: kicad_pro
 //! ```
-//!
-//! Each stage of [`stage`] wraps one [`Board`] for now and dereferences to it.
 //!
 //! # What a fabrication step reads
 //!
-//! Everything it needs is public data on [`Board`], in mm, with the origin at the sheet's
-//! top left and y growing downward, as KiCad has it:
+//! Everything it needs is public data on the stages of [`stage`], in mm, with the origin at
+//! the sheet's top left and y growing downward, as KiCad has it:
 //!
-//! - [`Board::parts`], one [`Placed`] per part: `refdes`, `kind`, `value`, `library_id`
-//!   (the KiCad footprint, such as `Resistor_SMD:R_0402_1005Metric`), `at` (the footprint
-//!   origin), `rotation` (degrees, counterclockwise on screen), `side` ([`Side`]), and
+//! - [`stage::Designed::parts`], one [`Placed`] per part: `refdes`, `kind`, `value`,
+//!   `library_id` (the KiCad footprint, such as `Resistor_SMD:R_0402_1005Metric`), `at` (the
+//!   footprint origin), `rotation` (degrees, counterclockwise on screen), `side` ([`Side`]), and
 //!   [`Placed::mount`], which says [`Mount::Smd`] or [`Mount::ThroughHole`]. The pads are
 //!   `placed.footprint.pads`, and [`Placed::pad_centre`] puts one on the board.
-//! - [`Board::nets`]: each net's name and [`PadRef`]s (reference and pad number).
-//! - [`Board::outline`]: the board edge, a rectangle.
-//! - [`Board::tracks`] and [`Board::vias`]: the routed copper, on the two outer layers.
-//! - [`Board::planes`]: the inner layers of a four-layer board, each poured on one net.
-//! - [`Board::rules`]: the [`Rules`] the board is made to.
+//! - [`stage::Designed::nets`]: each net's name and [`PadRef`]s (reference and pad number).
+//! - [`stage::Designed::outline`]: the board edge, a rectangle.
+//! - [`stage::Routed::tracks`] and [`stage::Routed::vias`]: the routed copper.
+//! - [`stage::Designed::planes`]: the inner layers of a four-layer board, each poured on one
+//!   net.
+//! - [`stage::Designed::rules`]: the [`Rules`] the board is made to.
 //!
 //! A footprint's origin is where KiCad puts it, which is not always the centre of the part
 //! as a pick-and-place file wants it; use [`Footprint::courtyard`] for the centre.
@@ -95,11 +94,11 @@ mod validate;
 mod walled;
 
 pub use board::{
-    Board, BoardCutout, BoardDesign, BoardError, BoardKeepout, BoardNet, BoardPour, BoardZone,
+    BoardCutout, BoardDesign, BoardError, BoardKeepout, BoardNet, BoardPour, BoardZone,
     DEFAULT_SKEW, DesignatorPlace, FixedCopper, Hang, HeightUnchecked, HeightUnknown,
     HoleNeighbour, KeepoutArea, LayerId, Loaded as LoadedBoard, PadRef, PairCoupling, Placed,
     PlacementProblem, Plane, ReferenceSide, Side, Silk, StandardPass, TEXT_EDGE_PAD, Teardrop,
-    Track, Trim, UnknownUnder, Unplaced, Via, ViaOffer, ViaSpan, ViasInPads, ZoneIslands, ZonePads,
+    Track, Trim, UnknownUnder, Via, ViaOffer, ViaSpan, ViasInPads, ZoneIslands, ZonePads,
     diff_pairs_of, heights_unknown_warning, member as board_member, outline_box, rect_distance,
     span_depth, via_offers,
 };
@@ -116,20 +115,14 @@ pub use constraints::{
     locked_breaks as constraint_locked_breaks, offset as constraint_offset, part_windows,
     plan as constraint_plan, quarter as constraint_quarter,
 };
-pub use copper::{
-    Area, Copper, CopperError, LayerPours, Pour, SilkInk, ZoneFill, artwork as copper_artwork,
-    copper as copper_of, plane_pour_fills, pours as pours_of, starved_pour_pads, zone_fills,
-};
+pub use copper::{Area, Copper, CopperError, LayerPours, Pour, SilkInk, ZoneFill};
 pub use copper_areas::{
     AreaKind, AreaLayer, AreaPour, AreaTeardropLayer, AreaTeardrops, AreaZone, CopperAreas,
 };
 pub use explain::{
     Fault, Precheck, RequirementReport, before_placing, explain as explain_requirements,
 };
-pub use export::{
-    FilledPcb, PATH_PROPERTY, check_rules, kicad_dru, kicad_pcb, kicad_pcb_filled, kicad_pro,
-    process_zone_uuid, process_zones,
-};
+pub use export::{FilledPcb, PATH_PROPERTY};
 pub use fill_islands::{
     FillRegion, FillRegions, IslandsReport, RegionBound, RegionBoundKind, RegionPad, RegionVia,
 };
@@ -204,7 +197,7 @@ pub use quality::{
 };
 pub use ratsnest::{
     Node as RatNode, OpenCopper, OpenEnd, PadPiece, Ratline, Ratsnest,
-    nodes_of as ratsnest_nodes_of, on_pad as ratsnest_on_pad, open_ends,
+    nodes_of as ratsnest_nodes_of, on_pad as ratsnest_on_pad,
 };
 pub use room::{FreeRoom, NoRoom, RoomCheck, parts_without_room};
 pub use routes::{

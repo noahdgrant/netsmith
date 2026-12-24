@@ -21,7 +21,6 @@ use netsmith_pipeline::Libraries;
 use netsmith_check::Loader;
 use netsmith_kicad::{Mapping, SymbolLib};
 use netsmith_pcb::{FootprintLibrary, place_options};
-use netsmith_placer::Quality;
 use netsmith_router::{RouteOptions, route_with};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::{TempDir, sample_footprints, sample_symbols};
@@ -268,14 +267,14 @@ pub fn measure(libraries: &Libraries, join: &[usize], pins: &str) -> Measured {
     let outcome = build(libraries, join, pins);
     let built = &outcome.boards[0];
     let placement = place_options(&built.design, None);
-    let mut board = netsmith_placer::board_from_design_placed(
+    let mut board = netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &built.design,
         &libraries.mapping,
         &libraries.footprints,
         &placement,
     )
-    .unwrap_or_else(|e| panic!("{e}"));
-    let quality = Quality::of(&board);
+    .unwrap_or_else(|e| panic!("{e}")));
+    let quality = board.quality();
     let routing = route_with(
         &mut board,
         RouteOptions {
@@ -593,13 +592,13 @@ fn searched(
 ) -> (Option<netsmith_fabricate::pin_swap::Proposal>, usize) {
     let outcome = build(libs, &mirror(), pins);
     let built = &outcome.boards[0];
-    let board = netsmith_placer::board_from_design_placed(
+    let board = netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &built.design,
         &libs.mapping,
         &libs.footprints,
         &place_options(&built.design, None),
     )
-    .unwrap_or_else(|e| panic!("{e}"));
+    .unwrap_or_else(|e| panic!("{e}")));
     let mut scored = 0;
     let found = netsmith_fabricate::pin_swap::improve_counting(
         &outcome.pins.spaces["Swaps"],
@@ -664,13 +663,13 @@ fn the_search_gives_requests_for_a_shared_function_pins_of_their_own() {
         held,
         [("a1", "p00"), ("a2", "p01"), ("a3", "p02"), ("a4", "p03")]
     );
-    let board = netsmith_placer::board_from_design_placed(
+    let board = netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &built.design,
         &libs.mapping,
         &libs.footprints,
         &place_options(&built.design, None),
     )
-    .unwrap_or_else(|e| panic!("{e}"));
+    .unwrap_or_else(|e| panic!("{e}")));
     let run = || netsmith_fabricate::pin_swap::improve(space, &built.design, &board);
     let found = run().expect("a swap among the analog pins lowers the score");
     assert!(found.after < found.before, "{found:?}");

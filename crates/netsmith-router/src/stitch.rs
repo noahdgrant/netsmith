@@ -44,11 +44,11 @@
 //! stitching via keeps; a place with none, or with a via of the ground within half the distance
 //! already, is left without one. The ground is the net of the
 //! pour on the track's layer, else the first rail net with an inner plane; a path with neither
-//! gets no fence (`fab-notes.txt` says so, `Board::fence_ground`). The vias are placed after the
+//! gets no fence (`fab-notes.txt` says so, `netsmith_pcb::stage::Designed::fence_ground`). The vias are placed after the
 //! stitching, before the teardrops and the arcs, which keep clear of them.
 
-use netsmith_pcb::stage::{Placed, Routed};
-use netsmith_pcb::{Board, LayerId, Pt, Rect, Via};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{LayerId, Pt, Rect, Via};
 
 /// The grid the vias are put on, in mm.
 const STEP: f64 = 0.05;
@@ -77,7 +77,7 @@ fn to_segment(p: Pt, a: Pt, b: Pt) -> f64 {
 
 /// What a via must keep clear of, gathered once.
 struct Free<'a> {
-    board: &'a Board,
+    board: &'a netsmith_pcb::stage::Routed,
     net: &'a str,
     /// Boxes of every pad.
     pads: Vec<Rect>,
@@ -89,10 +89,10 @@ struct Free<'a> {
 }
 
 impl<'a> Free<'a> {
-    fn of(board: &'a Board, net: &'a str) -> Self {
+    fn of(board: &'a netsmith_pcb::stage::Routed, net: &'a str) -> Self {
         let mut pads = Vec::new();
         let mut holes = Vec::new();
-        for part in &board.parts {
+        for part in &board.placed.designed.parts {
             for pad in &part.footprint.pads {
                 if pad.copper_layers() != (false, false) {
                     pads.push(part.pad_bounds(pad));
@@ -104,6 +104,7 @@ impl<'a> Free<'a> {
         }
         // The design's keepouts and those of the parts' footprints (issue #1291).
         let keepouts = board
+            .placed()
             .copper_keepouts()
             .into_iter()
             .filter(|k| k.vias)
@@ -121,14 +122,15 @@ impl<'a> Free<'a> {
 
     /// Whether a via may be centred at `p`, given the vias already on the board.
     fn allows(&self, p: Pt, vias: &[Via]) -> bool {
-        let rules = &self.board.rules;
+        let rules = &self.board.placed.designed.rules;
         let radius = rules.via_diameter / 2.0;
         let edge = rules.copper_to_edge + radius + MARGIN;
-        if self.board.edge().depth(p) < edge {
+        if self.board.designed().edge().depth(p) < edge {
             return false;
         }
         if self
             .board
+            .designed()
             .cutout_shapes()
             .iter()
             .any(|(_, c)| to_rect(p, &c.rect) < edge)
@@ -149,6 +151,7 @@ impl<'a> Free<'a> {
         // (issue #758).
         let clearance = |net: &str| {
             self.board
+                .designed()
                 .clearance_between(net, self.net)
                 .max(self.pour_clearance)
                 + radius
@@ -156,6 +159,7 @@ impl<'a> Free<'a> {
         };
         let reachable = self
             .board
+            .designed()
             .widest_clearance()
             .max(rules.plane_clearance)
             .max(self.pour_clearance)
@@ -188,7 +192,9 @@ impl<'a> Free<'a> {
             let copper = if v.net == self.net {
                 rules.via_diameter
             } else {
-                rules.via_diameter + self.board.clearance_between(&v.net, self.net) + MARGIN
+                rules.via_diameter
+                    + self.board.designed().clearance_between(&v.net, self.net)
+                    + MARGIN
             };
             centres >= holes.max(copper)
         })
@@ -197,9 +203,14 @@ impl<'a> Free<'a> {
 
 /// Whether a net has another layer to be stitched to: an inner plane, or the pour of the
 /// other outer layer.
-fn other_layers(board: &Board, net: &str, layer: LayerId) -> bool {
-    board.planes.iter().any(|p| p.net == net)
-        || board.pours.iter().any(|p| p.net == net && p.layer != layer)
+fn other_layers(board: &netsmith_pcb::stage::Routed, net: &str, layer: LayerId) -> bool {
+    board.placed.designed.planes.iter().any(|p| p.net == net)
+        || board
+            .placed
+            .designed
+            .pours
+            .iter()
+            .any(|p| p.net == net && p.layer != layer)
 }
 
 /// A stitching via put where only the pads' own vias of `spare` kept it from its grid point
@@ -215,7 +226,7 @@ pub struct OnSpare {
 /// grid point whose only free places they take gets its via there all the same (issue 1484): the
 /// vias so put, each with the spare vias it is too near, are returned.
 pub fn stitch(board: &mut Routed, spare: &[Via]) -> Vec<OnSpare> {
-    let pours = board.pours.clone();
+    let pours = board.placed.designed.pours.clone();
     // The vias on the board before the stitching, each of which stands for a grid point of a
     // pour of its net within a third of the pitch of it (issue #1483).
     let before: Vec<Via> = board
@@ -238,13 +249,13 @@ pub fn stitch(board: &mut Routed, spare: &[Via]) -> Vec<OnSpare> {
         if !other_layers(board, &pour.net, pour.layer) {
             continue;
         }
-        let rules = board.rules.clone();
+        let rules = board.placed.designed.rules.clone();
         let free_vias = {
             let free = Free {
                 pour_clearance: pour.clearance.unwrap_or(0.0),
                 ..Free::of(board, &pour.net)
             };
-            let o = board.outline;
+            let o = board.placed.designed.outline;
             let reach = rules.copper_to_edge + rules.via_diameter / 2.0 + MARGIN;
             let search = (pitch / 3.0 / STEP).floor() as i64;
             let mut found: Vec<Via> = Vec::new();
@@ -330,7 +341,7 @@ pub fn stitch(board: &mut Routed, spare: &[Via]) -> Vec<OnSpare> {
 /// to it now, as `fab` stitches the copper it routed. Of a board not routed yet, that is the grid
 /// as it stands round the copper there; the router's tracks may move a via of it within its
 /// third of the pitch, or take its point.
-pub fn stitching_vias(board: &Board) -> Vec<Via> {
+pub fn stitching_vias(board: &netsmith_pcb::stage::Routed) -> Vec<Via> {
     let mut vias: Vec<Via> = board
         .vias
         .iter()
@@ -340,19 +351,13 @@ pub fn stitching_vias(board: &Board) -> Vec<Via> {
                 && !board.tracks.iter().any(|t| {
                     t.net == v.net && (t.from.distance(v.at) < 1e-3 || t.to.distance(v.at) < 1e-3)
                 })
-                && netsmith_pcb::is_stitching_via(board, v)
+                && netsmith_pcb::is_stitching_via(board.placed(), v)
         })
         .cloned()
         .collect();
-    let mut stitched = Routed::seed(Placed::from_board(board.clone()));
+    let mut stitched = board.clone();
     stitch(&mut stitched, &[]);
-    vias.extend(
-        stitched
-            .into_board()
-            .vias
-            .into_iter()
-            .skip(board.vias.len()),
-    );
+    vias.extend(stitched.vias.into_iter().skip(board.vias.len()));
     vias
 }
 
@@ -360,6 +365,7 @@ pub fn stitching_vias(board: &Board) -> Vec<Via> {
 /// were placed.
 pub fn fence(board: &mut Routed) -> usize {
     let paths: Vec<(Vec<String>, f64)> = board
+        .designed()
         .intent()
         .track_paths
         .iter()
@@ -374,15 +380,15 @@ pub fn fence(board: &mut Routed) -> usize {
             .cloned()
             .collect();
         for t in tracks {
-            let Some(ground) = board.fence_ground(t.layer) else {
+            let Some(ground) = board.designed().fence_ground(t.layer) else {
                 continue;
             };
             if board.fixed.is_locked(&ground) {
                 continue;
             }
-            let rules = board.rules.clone();
+            let rules = board.placed.designed.rules.clone();
             let out = t.width / 2.0
-                + board.clearance_between(&ground, &t.net)
+                + board.designed().clearance_between(&ground, &t.net)
                 + rules.via_diameter / 2.0
                 + MARGIN;
             let search = ((pitch / 3.0) / STEP).floor().max(1.0) as i64;
@@ -464,18 +470,20 @@ mod tests {
     /// The LED board with its parts taken away and a ground pour on the front, with a straight
     /// 8 mm track of `VCC` across its middle (the board is 15 mm by 7 mm) on a path fenced every `pitch` mm.
     fn fenced(pitch: Option<f64>, pour: bool) -> Routed {
-        let mut board = crate::board_from_design(
-            &crate::testlib::led_design(),
-            &netsmith_kicad::Mapping::standard(),
-            &crate::testlib::fixtures(),
-        )
-        .unwrap();
-        board.parts.clear();
+        let mut board = netsmith_pcb::stage::Routed::unrouted(
+            crate::board_from_design(
+                &crate::testlib::led_design(),
+                &netsmith_kicad::Mapping::standard(),
+                &crate::testlib::fixtures(),
+            )
+            .unwrap(),
+        );
+        board.placed.designed.parts.clear();
         board.vias.clear();
-        board.pours.clear();
-        board.planes.clear();
+        board.placed.designed.pours.clear();
+        board.placed.designed.planes.clear();
         if pour {
-            board.pours.push(BoardPour {
+            board.placed.designed.pours.push(BoardPour {
                 layer: LayerId::Top,
                 net: "GND".into(),
                 stitch_pitch: None,
@@ -486,7 +494,7 @@ mod tests {
                 pads: None,
             });
         }
-        let c = board.outline.centre();
+        let c = board.placed.designed.outline.centre();
         board.tracks.push(Track::straight(
             "VCC",
             LayerId::Top,
@@ -495,6 +503,8 @@ mod tests {
             0.3,
         ));
         board
+            .placed
+            .designed
             .intent_mut()
             .track_paths
             .push(netsmith_core::TrackPath {
@@ -508,7 +518,7 @@ mod tests {
                 corner: netsmith_core::TrackCorner::Rounded,
                 fence: pitch,
             });
-        Routed::seed(board)
+        board
     }
 
     #[test]
@@ -518,14 +528,14 @@ mod tests {
         // 8 mm at 2 mm: 5 places, a via on each side of each.
         assert_eq!(placed, 10, "{:?}", board.vias);
         let t = board.tracks[0].clone();
-        let rules = board.rules.clone();
+        let rules = board.placed.designed.rules.clone();
         for v in &board.vias {
             assert_eq!(v.net, "GND");
             // Clear of the track by the rules' space, and no further than a third of the pitch
             // past where it was aimed.
             let edge = t.distance_to(v.at) - t.width / 2.0 - v.diameter / 2.0;
             assert!(
-                edge >= board.clearance_between("GND", "VCC") - 1e-9,
+                edge >= board.designed().clearance_between("GND", "VCC") - 1e-9,
                 "{edge}"
             );
             assert!(
@@ -556,12 +566,12 @@ mod tests {
     fn poured_on(layers: &[LayerId]) -> Routed {
         let mut board = fenced(None, false);
         board.tracks.clear();
-        board.planes.push(netsmith_pcb::Plane {
+        board.placed.designed.planes.push(netsmith_pcb::Plane {
             layer: LayerId::Inner(1),
             net: "GND".into(),
         });
         for &layer in layers {
-            board.pours.push(BoardPour {
+            board.placed.designed.pours.push(BoardPour {
                 layer,
                 net: "GND".into(),
                 stitch_pitch: Some(4.0),

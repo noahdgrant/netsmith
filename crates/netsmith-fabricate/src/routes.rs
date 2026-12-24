@@ -12,10 +12,8 @@ pub(crate) mod near;
 
 use netsmith_pcb::stage::{Designed, Placed, Routed};
 use netsmith_pcb::{
-    Board, NetRoutes, Pt, RouteTrack, RouteVia, RouteZone, Routes, ZonePads, apply_routes,
+    NetRoutes, Pt, RouteTrack, RouteVia, RouteZone, Routes, ZonePads, apply_routes,
 };
-
-use crate::staged::AsStage;
 
 /// The routes file of a source file: `led.nsm` has `led.routes.toml`.
 pub fn routes_path(source: &Path) -> PathBuf {
@@ -53,7 +51,10 @@ pub fn read(file: &Path, boards: &[String]) -> Result<Option<(Routes, String)>, 
 
 /// Put the routes file beside the layout file `layout` (if there is one) on the placed `board`,
 /// and return what of it was not used as written, as warnings (the routes module of `netsmith-pcb` (`netsmith_pcb::Routes`)).
-pub fn apply_beside(board: &mut Board, layout: Option<&Path>) -> Result<Vec<String>, String> {
+pub fn apply_beside(
+    board: &mut netsmith_pcb::stage::Routed,
+    layout: Option<&Path>,
+) -> Result<Vec<String>, String> {
     let Some(layout) = layout else {
         return Ok(Vec::new());
     };
@@ -62,7 +63,10 @@ pub fn apply_beside(board: &mut Board, layout: Option<&Path>) -> Result<Vec<Stri
 
 /// [`apply_beside`] with the routes file at `file` in place of the one beside the layout file
 /// (`board nets --compare`, issue #1629): nothing when there is no such file.
-pub fn apply_file(board: &mut Board, file: &Path) -> Result<Vec<String>, String> {
+pub fn apply_file(
+    board: &mut netsmith_pcb::stage::Routed,
+    file: &Path,
+) -> Result<Vec<String>, String> {
     let Some((routes, name)) = read_unchecked(file)? else {
         return Ok(Vec::new());
     };
@@ -131,11 +135,8 @@ pub(crate) fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
 }
 
 /// `board` with `routes` on it, as `fab` would route it, and what of the file was not used.
-pub fn with_routes(
-    board: &dyn AsStage<Placed>,
-    routes: &Routes,
-) -> Result<(Routed, Vec<String>), String> {
-    let mut board = Routed::seed(board.as_stage().into_owned());
+pub fn with_routes(board: &Placed, routes: &Routes) -> Result<(Routed, Vec<String>), String> {
+    let mut board = Routed::seed(board.clone());
     let notes = apply_routes(&mut board, routes, "the routes file").map_err(|e| e.to_string())?;
     Ok((board, notes.iter().map(ToString::to_string).collect()))
 }
@@ -146,8 +147,8 @@ pub fn with_routes(
 /// until the next is added; `fab`'s check still finds an end left so). The place of each is in
 /// the routes file's frame (mm from the outline's top left corner, y down), the frame the
 /// commands that edit the file take their places in, not KiCad's page.
-pub fn drc_errors(board: &dyn AsStage<Routed>) -> Result<Vec<String>, String> {
-    Ok(drc_findings(&board.as_stage())?
+pub fn drc_errors(board: &Routed) -> Result<Vec<String>, String> {
+    Ok(drc_findings(board)?
         .iter()
         .map(ToString::to_string)
         .collect())
@@ -193,8 +194,8 @@ pub(crate) fn drc_findings_with(
         .map(|f| {
             let mut f = f.clone();
             f.at = netsmith_geom::Pt {
-                x: f.at.x - board.outline.min.x,
-                y: f.at.y - board.outline.min.y,
+                x: f.at.x - board.placed.designed.outline.min.x,
+                y: f.at.y - board.placed.designed.outline.min.y,
             };
             f
         })
@@ -214,7 +215,7 @@ fn is_own_copper(item: &netsmith_geom::DrcItem, net: &str) -> bool {
 /// The errors of [`drc_errors`] of `board` (placed, with the routes file's copper and no
 /// router's) that `routes lock` of `net`, whose record's pads moved, refuses for (issues #1328
 /// and #1507): those of the record's own copper where it ran to a pad that moved. Where it ran
-/// is where [`netsmith_pcb::open_ends`] finds it open (a track end or via that runs into nothing
+/// is where [`Routed::open_ends`](netsmith_pcb::stage::Routed::open_ends) finds it open (a track end or via that runs into nothing
 /// of the net, the far end of a piece that reaches one pad or none), and a finding is of it when
 /// it names a track, via or zone of the net and lies within the board's largest space between
 /// copper and copper or a hole and half the diagonal of the pad named there (the moved pad, as large where
@@ -229,7 +230,7 @@ fn moved_copper_errors(board: &Routed, net: &str) -> Result<Vec<String>, String>
     let vias: Vec<usize> = (0..board.vias.len())
         .filter(|&i| board.vias[i].net == net)
         .collect();
-    let r = &board.rules;
+    let r = &board.placed.designed.rules;
     let reach = [
         r.clearance,
         r.hole_clearance,
@@ -238,7 +239,14 @@ fn moved_copper_errors(board: &Routed, net: &str) -> Result<Vec<String>, String>
         r.mask_to_track,
     ]
     .into_iter()
-    .chain(board.intent().net_clearances.iter().map(|(_, c)| *c))
+    .chain(
+        board
+            .designed()
+            .intent()
+            .net_clearances
+            .iter()
+            .map(|(_, c)| *c),
+    )
     .filter(|v| v.is_finite())
     .fold(0.0, f64::max)
         + 0.01;
@@ -250,7 +258,7 @@ fn moved_copper_errors(board: &Routed, net: &str) -> Result<Vec<String>, String>
                 .pad
                 .as_ref()
                 .and_then(|r| {
-                    let part = board.part(&r.refdes)?;
+                    let part = board.designed().part(&r.refdes)?;
                     part.footprint
                         .pads_numbered(&r.number)
                         .map(|p| p.width.hypot(p.height) / 2.0)
@@ -267,7 +275,7 @@ fn moved_copper_errors(board: &Routed, net: &str) -> Result<Vec<String>, String>
         .iter()
         .filter(|f| {
             // A finding's place is in the routes file's frame ([`drc_findings`]).
-            let at = Pt::new(f.at.x, f.at.y) + board.outline.min;
+            let at = Pt::new(f.at.x, f.at.y) + board.placed.designed.outline.min;
             ends.iter().any(|(end, within)| end.distance(at) <= *within)
                 && f.items.iter().any(|i| is_own_copper(i, net))
         })
@@ -280,10 +288,10 @@ fn moved_copper_errors(board: &Routed, net: &str) -> Result<Vec<String>, String>
 /// reads them): what `routes import --format json` says of each net it took (issue #1472). A
 /// finding of two nets' copper (a short) is under each.
 pub fn own_copper_findings(
-    board: &dyn AsStage<Routed>,
+    board: &Routed,
 ) -> Result<std::collections::BTreeMap<String, Vec<batch::Found>>, String> {
     let mut out: std::collections::BTreeMap<String, Vec<batch::Found>> = Default::default();
-    for f in drc_findings(&board.as_stage())? {
+    for f in drc_findings(board)? {
         let mut nets: Vec<&str> = f
             .items
             .iter()
@@ -302,10 +310,7 @@ pub fn own_copper_findings(
 
 /// The errors of the design rules check that `after` has and `before` does not: what a change
 /// to the routes file broke. A finding is the same finding when its text is.
-pub fn new_errors(
-    before: &dyn AsStage<Routed>,
-    after: &dyn AsStage<Routed>,
-) -> Result<Vec<String>, String> {
+pub fn new_errors(before: &Routed, after: &Routed) -> Result<Vec<String>, String> {
     let mut old = drc_errors(before)?;
     let mut new = Vec::new();
     for e in drc_errors(after)? {
@@ -323,9 +328,7 @@ pub fn new_errors(
 /// polygon outline, or the rectangle drawn in by the least space to the edge (and as far as a
 /// rounded corner needs, so that its corners stay on the board). The fill keeps the edge's space
 /// whatever the outline. Places are to 0.000001 mm, as the file keeps them.
-pub fn board_outline(board: &dyn AsStage<Designed>) -> Vec<[f64; 2]> {
-    let board = board.as_stage();
-    let board: &Designed = &board;
+pub fn board_outline(board: &Designed) -> Vec<[f64; 2]> {
     let corners: Vec<Pt> = match &board.polygon {
         Some(p) => p.corners(),
         None => {
@@ -372,7 +375,7 @@ pub enum Edit {
     },
     /// A via of `net`; `None` is the process's via. `layers` are the two layers a blind or a
     /// buried via ends on (issue #1071), which must be a via the process makes
-    /// ([`netsmith_pcb::Board::via_offers`]), and its size is then that via's; `None`, or the top
+    /// ([`netsmith_pcb::stage::Routed::via_offers`]), and its size is then that via's; `None`, or the top
     /// and the bottom, is a through via.
     AddVia {
         net: String,
@@ -484,11 +487,7 @@ impl std::fmt::Display for Refusal {
 /// its pads as they are) of a record whose pads moved when the board has an error of that
 /// record's own copper where it ran to a pad that moved ([`moved_copper_errors`]), whatever
 /// other errors the net or the board has (issues #1328 and #1507). Says what it did.
-pub fn edit(
-    board: &dyn AsStage<Placed>,
-    routes: &mut Routes,
-    change: &Edit,
-) -> Result<String, Refusal> {
+pub fn edit(board: &Placed, routes: &mut Routes, change: &Edit) -> Result<String, Refusal> {
     edit_all(board, routes, std::slice::from_ref(change))
 }
 
@@ -497,11 +496,7 @@ pub fn edit(
 /// in the editor): all are made, or none. The changes may be of several nets, each made to its
 /// own net's record in the order given. The design rules check is made once, on the board with
 /// all of them, in the neighbourhoods of what they change.
-pub fn edit_all(
-    board: &dyn AsStage<Placed>,
-    routes: &mut Routes,
-    changes: &[Edit],
-) -> Result<String, Refusal> {
+pub fn edit_all(board: &Placed, routes: &mut Routes, changes: &[Edit]) -> Result<String, Refusal> {
     edit_all_counted(board, routes, changes).0
 }
 
@@ -520,6 +515,8 @@ impl EditCounts {
             + board.vias.len()
             + board.zones.len()
             + board
+                .placed
+                .designed
                 .parts
                 .iter()
                 .map(|p| p.footprint.pads.len())
@@ -529,13 +526,13 @@ impl EditCounts {
 
 /// [`edit_all`], and the work its check did.
 pub fn edit_all_counted(
-    board: &dyn AsStage<Placed>,
+    board: &Placed,
     routes: &mut Routes,
     changes: &[Edit],
 ) -> (Result<String, Refusal>, EditCounts) {
     let mut counts = EditCounts::default();
     let result = edit_all_with(
-        &board.as_stage(),
+        board,
         routes,
         changes,
         &mut Checking {
@@ -583,7 +580,10 @@ pub(crate) fn edit_all_with(
             // A record of a net the board no longer has can only be deleted, whole (issue
             // #1329): nothing of it is drawn, and `fab` and the note of `routes show` tell the
             // person to delete it.
-            let record = routes.boards.get(&board.name).and_then(|t| t.nets.get(net));
+            let record = routes
+                .boards
+                .get(&board.designed.name)
+                .and_then(|t| t.nets.get(net));
             let deletes = changes
                 .iter()
                 .filter(|c| c.net() == net)
@@ -596,13 +596,13 @@ pub(crate) fn edit_all_with(
                 Some(_) => {
                     return Err(Refusal::Refused(format!(
                         "the board {} has no net `{net}`, so its record in the routes file can only be deleted whole: `netsmith routes delete --net {net}`",
-                        board.name
+                        board.designed.name
                     )));
                 }
                 None => {
                     return Err(Refusal::Refused(format!(
                         "the board {} has no net `{net}`",
-                        board.name
+                        board.designed.name
                     )));
                 }
             }
@@ -627,7 +627,7 @@ pub(crate) fn edit_all_with(
     let stale = |net: &str| {
         routes
             .boards
-            .get(&board.name)
+            .get(&board.designed.name)
             .and_then(|t| t.nets.get(net))
             .is_some_and(|r| hashes.get(net).is_some_and(|h| *h != r.pads))
     };
@@ -643,10 +643,10 @@ pub(crate) fn edit_all_with(
     let mut next = routes.clone();
     let zoned = next
         .boards
-        .get(&board.name)
+        .get(&board.designed.name)
         .map(zoned_layers)
         .unwrap_or_default();
-    let table = next.boards.entry(board.name.clone()).or_default();
+    let table = next.boards.entry(board.designed.name.clone()).or_default();
     let mut said: Vec<String> = Vec::new();
     for change in changes {
         let net = change.net();
@@ -670,8 +670,8 @@ pub(crate) fn edit_all_with(
         }
         let hash = &hashes[net];
         if let Edit::Restore { before, after, .. } = change {
-            let now = record_text(&board.name, net, table.nets.get(net));
-            if now != record_text(&board.name, net, before.as_ref()) {
+            let now = record_text(&board.designed.name, net, table.nets.get(net));
+            if now != record_text(&board.designed.name, net, before.as_ref()) {
                 return Err(Refusal::Refused(format!(
                     "net {net}'s record in the routes file changed since that edit: it is not put back"
                 )));
@@ -699,7 +699,7 @@ pub(crate) fn edit_all_with(
         }
     }
     if table.nets.is_empty() {
-        next.boards.remove(&board.name);
+        next.boards.remove(&board.designed.name);
     }
     let mut checked = None;
     if check || !locking.is_empty() {
@@ -791,7 +791,7 @@ fn new_errors_near(
     let wides = near::clusters(hoods.iter().map(|h| h.expanded(reach)).collect());
     let in_hood = |f: &netsmith_geom::DrcFinding| {
         // A finding's place is in the routes file's frame ([`drc_findings`]).
-        let at = Pt::new(f.at.x, f.at.y) + before.outline.min;
+        let at = Pt::new(f.at.x, f.at.y) + before.placed.designed.outline.min;
         hoods.iter().any(|h| near::holds(h, at))
     };
     // A track that cuts a pad's piece of a fill off from the rest of it (`pad_island_cut`, issue
@@ -952,8 +952,8 @@ fn new_zone_error(before: &Routed, after: &Routed) -> Option<String> {
         }
         let mut b = near::local(whole, &[], &boxes);
         b.zones = zones;
-        b.planes = whole.planes.clone();
-        b.pours = whole.pours.clone();
+        b.placed.designed.planes = whole.placed.designed.planes.clone();
+        b.placed.designed.pours = whole.placed.designed.pours.clone();
         b.zone_fills()
             .err()
             .map(|e| e.0.trim_start_matches("the board's copper: ").to_string())
@@ -985,20 +985,12 @@ pub(crate) fn summary(said: &[String]) -> String {
 
 /// [`edit`] of the routes file at `file`, written when the edit is made. Says what it did and
 /// the file it wrote.
-pub fn edit_file(
-    board: &dyn AsStage<Placed>,
-    file: &Path,
-    change: &Edit,
-) -> Result<String, Refusal> {
+pub fn edit_file(board: &Placed, file: &Path, change: &Edit) -> Result<String, Refusal> {
     edit_file_all(board, file, std::slice::from_ref(change))
 }
 
 /// [`edit_all`] of the routes file at `file`, written when the edits are made.
-pub fn edit_file_all(
-    board: &dyn AsStage<Placed>,
-    file: &Path,
-    changes: &[Edit],
-) -> Result<String, Refusal> {
+pub fn edit_file_all(board: &Placed, file: &Path, changes: &[Edit]) -> Result<String, Refusal> {
     let mut routes = load(file)?;
     let said = edit_all(board, &mut routes, changes)?;
     save(file, &routes)?;
@@ -1009,12 +1001,10 @@ pub fn edit_file_all(
 /// into ([`crate::via_pockets`], issue #1668): what `routes add-via` notes, which does not refuse
 /// the change.
 pub fn edit_file_all_noting(
-    board: &dyn AsStage<Placed>,
+    board: &Placed,
     file: &Path,
     changes: &[Edit],
 ) -> Result<(String, Vec<crate::via_pockets::Pocket>), Refusal> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
     let mut routes = load(file)?;
     let before = routes.clone();
     let said = edit_all(board, &mut routes, changes)?;
@@ -1022,7 +1012,7 @@ pub fn edit_file_all_noting(
     let places: Vec<Pt> = changes
         .iter()
         .filter_map(|c| match c {
-            Edit::AddVia { at, .. } => Some(Pt::new(at[0], at[1]) + board.outline.min),
+            Edit::AddVia { at, .. } => Some(Pt::new(at[0], at[1]) + board.designed.outline.min),
             _ => None,
         })
         .collect();
@@ -1073,14 +1063,12 @@ pub fn via_row(at: [f64; 2], count: usize, pitch: f64) -> Result<Vec<[f64; 2]>, 
 
 /// The via of the process that ends on `layers` (issue #1071): the through via for `None` or
 /// for the top and the bottom, else the blind or the buried via of that span the process makes
-/// ([`netsmith_pcb::Board::via_offers`]), refused with the spans it does make when it makes
+/// ([`netsmith_pcb::stage::Routed::via_offers`]), refused with the spans it does make when it makes
 /// none.
 pub fn via_offer(
-    board: &dyn AsStage<Designed>,
+    board: &Designed,
     layers: Option<&[netsmith_pcb::LayerId; 2]>,
 ) -> Result<netsmith_pcb::ViaOffer, Refusal> {
-    let board = board.as_stage();
-    let board: &Designed = &board;
     let offers = board.via_offers();
     let through = *offers.last().expect("every process makes a through via");
     let Some(&[a, b]) = layers else {
@@ -1557,9 +1545,7 @@ impl ShownNet {
 }
 
 /// [`Shown`] of `board` (placed, with no routes) and `routes`.
-pub fn show(board: &dyn AsStage<Placed>, routes: &Routes) -> Result<Shown, String> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
+pub fn show(board: &Placed, routes: &Routes) -> Result<Shown, String> {
     let (fixed, notes) = with_routes(board, routes)?;
     let mut stitching: std::collections::BTreeMap<String, usize> = Default::default();
     for via in netsmith_router::stitching_vias(&fixed) {
@@ -1567,7 +1553,7 @@ pub fn show(board: &dyn AsStage<Placed>, routes: &Routes) -> Result<Shown, Strin
     }
     let mut nets: Vec<ShownNet> = routes
         .boards
-        .get(&board.name)
+        .get(&board.designed.name)
         .map(|t| {
             t.nets
                 .iter()
@@ -1603,7 +1589,7 @@ pub fn show(board: &dyn AsStage<Placed>, routes: &Routes) -> Result<Shown, Strin
         }
     }
     Ok(Shown {
-        board: board.name.clone(),
+        board: board.designed.name.clone(),
         nets,
         notes,
         to_route,
@@ -1738,11 +1724,11 @@ mod tests {
 
     /// The LED example placed, a fixture of `netsmith-pcb` (15 by 7 mm; nets GND, VCC and
     /// `net-led.anode`).
-    fn led() -> Board {
+    fn led() -> netsmith_pcb::stage::Routed {
         serde_json::from_str(include_str!(
             "../../netsmith-pcb/tests/fixtures/led.board.json"
         ))
-        .expect("a fixture is the JSON of a Board")
+        .expect("a fixture is the JSON of a routed board")
     }
 
     fn zone(net: &str, outline: Vec<[f64; 2]>, priority: u32) -> Edit {
@@ -1776,23 +1762,34 @@ mod tests {
     fn a_zone_takes_the_designs_plane_settings_and_the_nets_record_is_made() {
         let board = led();
         let mut routes = Routes::default();
-        let said = edit(&board, &mut routes, &zone("GND", board_outline(&board), 0)).unwrap();
+        let said = edit(
+            &board.placed,
+            &mut routes,
+            &zone("GND", board_outline(&board.placed.designed), 0),
+        )
+        .unwrap();
         assert_eq!(said, "added a zone to net GND on top");
-        let record = &routes.boards[&board.name].nets["GND"];
-        assert_eq!(record.pads, netsmith_pcb::pad_hash(&board, "GND").unwrap());
+        let record = &routes.boards[&board.placed.designed.name].nets["GND"];
+        assert_eq!(
+            record.pads,
+            netsmith_pcb::pad_hash(&board.placed, "GND").unwrap()
+        );
         let z = &record.zones[0];
         assert_eq!(z.layers, ["top"]);
-        assert_eq!(z.clearance, board.rules.plane_clearance);
+        assert_eq!(z.clearance, board.placed.designed.rules.plane_clearance);
         assert_eq!(
             (z.min_width, z.thermal_gap, z.spoke_width),
             (0.25, 0.5, 0.5)
         );
         // The board's outline is drawn in by the least space to the edge.
-        let e = board.rules.copper_to_edge;
+        let e = board.placed.designed.rules.copper_to_edge;
         assert_eq!(z.outline[0], [e, e]);
         assert_eq!(
             z.outline[2],
-            [board.outline.width() - e, board.outline.height() - e]
+            [
+                board.placed.designed.outline.width() - e,
+                board.placed.designed.outline.height() - e
+            ]
         );
     }
 
@@ -1811,12 +1808,17 @@ mod tests {
             lock: false,
         };
         edit(
-            &board,
+            &board.placed,
             &mut routes,
             &track([7.0, 1.6], Some([8.0, 1.1]), [9.0, 1.6]),
         )
         .unwrap();
-        edit(&board, &mut routes, &track([11.0, 1.4], None, [12.0, 1.4])).unwrap();
+        edit(
+            &board.placed,
+            &mut routes,
+            &track([11.0, 1.4], None, [12.0, 1.4]),
+        )
+        .unwrap();
         let mv = |n: usize, from: [f64; 2], mid: Option<[f64; 2]>, to: [f64; 2]| Edit::MoveTrack {
             net: "GND".into(),
             track: n,
@@ -1825,26 +1827,26 @@ mod tests {
             to,
         };
         let said = edit(
-            &board,
+            &board.placed,
             &mut routes,
             &mv(1, [7.0, 1.8], Some([8.0, 1.3]), [9.0, 1.8]),
         )
         .unwrap();
         assert_eq!(said, "moved track 1 of net GND");
-        let arc = &routes.boards[&board.name].nets["GND"].tracks[0];
+        let arc = &routes.boards[&board.placed.designed.name].nets["GND"].tracks[0];
         assert_eq!(
             (arc.from, arc.mid, arc.to),
             ([7.0, 1.8], Some([8.0, 1.3]), [9.0, 1.8])
         );
         let before = routes.clone();
         let alone = refusal(edit(
-            &board,
+            &board.placed,
             &mut routes,
             &mv(1, [7.0, 2.0], None, [9.0, 2.0]),
         ));
         assert!(alone.contains("is an arc"), "{alone}");
         let straight = refusal(edit(
-            &board,
+            &board.placed,
             &mut routes,
             &mv(2, [11.0, 1.6], Some([11.5, 1.7]), [12.0, 1.6]),
         ));
@@ -1857,7 +1859,12 @@ mod tests {
         let board = led();
         let mut routes = Routes::default();
         let add = |routes: &mut Routes, x| {
-            edit(&board, routes, &zone("GND", rect(x, 1.0, 3.0, 3.0), 0)).unwrap()
+            edit(
+                &board.placed,
+                routes,
+                &zone("GND", rect(x, 1.0, 3.0, 3.0), 0),
+            )
+            .unwrap()
         };
         add(&mut routes, 1.0);
         add(&mut routes, 5.0);
@@ -1870,29 +1877,34 @@ mod tests {
             net: "GND".into(),
             shape: Some(Shape::Zone(n)),
         };
-        edit(&board, &mut routes, &lock(true)).unwrap();
+        edit(&board.placed, &mut routes, &lock(true)).unwrap();
         let before = routes.clone();
-        let said = refusal(edit(&board, &mut routes, &delete(2)));
+        let said = refusal(edit(&board.placed, &mut routes, &delete(2)));
         assert!(said.contains("zone 2 of net GND is locked"), "{said}");
         // A locked zone keeps the record from being deleted whole.
         let whole = Edit::Delete {
             net: "GND".into(),
             shape: None,
         };
-        let said = refusal(edit(&board, &mut routes, &whole));
+        let said = refusal(edit(&board.placed, &mut routes, &whole));
         assert!(said.contains("is locked"), "{said}");
         assert_eq!(routes, before);
         // A zone the record does not have is refused, with how many it has.
-        let said = refusal(edit(&board, &mut routes, &delete(3)));
+        let said = refusal(edit(&board.placed, &mut routes, &delete(3)));
         assert!(
             said.contains("has no zone 3 in the routes file (it has 2"),
             "{said}"
         );
-        edit(&board, &mut routes, &lock(false)).unwrap();
-        edit(&board, &mut routes, &delete(2)).unwrap();
-        assert_eq!(routes.boards[&board.name].nets["GND"].zones.len(), 1);
+        edit(&board.placed, &mut routes, &lock(false)).unwrap();
+        edit(&board.placed, &mut routes, &delete(2)).unwrap();
+        assert_eq!(
+            routes.boards[&board.placed.designed.name].nets["GND"]
+                .zones
+                .len(),
+            1
+        );
         // Delete of the record takes its zones, and the board's table with it.
-        edit(&board, &mut routes, &whole).unwrap();
+        edit(&board.placed, &mut routes, &whole).unwrap();
         assert!(routes.boards.is_empty(), "{routes:?}");
     }
 
@@ -1903,10 +1915,17 @@ mod tests {
         let mut board = led();
         board.tracks.clear();
         board.vias.clear();
-        let o = board.outline.min;
+        let o = board.placed.designed.outline.min;
         let pad = |net: &str, k: usize| {
-            let r = &board.nets.iter().find(|n| n.name == net).unwrap().pads[k];
-            let part = board.part(&r.refdes).unwrap();
+            let r = &board
+                .placed
+                .designed
+                .nets
+                .iter()
+                .find(|n| n.name == net)
+                .unwrap()
+                .pads[k];
+            let part = board.designed().part(&r.refdes).unwrap();
             let c = part.pad_centre(part.footprint.pads_numbered(&r.number).next().unwrap());
             [c.x - o.x, c.y - o.y]
         };
@@ -1925,7 +1944,10 @@ mod tests {
             ..NetRoutes::default()
         };
         let mut routes = Routes::default();
-        let table = routes.boards.entry(board.name.clone()).or_default();
+        let table = routes
+            .boards
+            .entry(board.placed.designed.name.clone())
+            .or_default();
         table.nets.insert(
             "GND".into(),
             stale(track([vcc[0] - 1.0, vcc[1]], [vcc[0] + 1.0, vcc[1]])),
@@ -1942,21 +1964,21 @@ mod tests {
 
         // GND's own copper shorts: refused, and the error listed.
         let before = routes.clone();
-        let said = refusal(edit(&board, &mut routes, &lock("GND")));
+        let said = refusal(edit(&board.placed, &mut routes, &lock("GND")));
         assert!(said.contains("of net GND's own copper"), "{said}");
         assert_eq!(routes, before);
 
         // VCC is locked although the board has GND's error, which names a pad of VCC.
-        let said = edit(&board, &mut routes, &lock("VCC")).unwrap();
+        let said = edit(&board.placed, &mut routes, &lock("VCC")).unwrap();
         assert!(said.contains("VCC"), "{said}");
-        let record = &routes.boards[&board.name].nets["VCC"];
+        let record = &routes.boards[&board.placed.designed.name].nets["VCC"];
         assert!(record.lock);
         assert_eq!(
             Some(&record.pads),
-            netsmith_pcb::pad_hash(&board, "VCC").as_ref()
+            netsmith_pcb::pad_hash(&board.placed, "VCC").as_ref()
         );
         assert!(
-            !drc_errors(&with_routes(&board, &routes).unwrap().0)
+            !drc_errors(&with_routes(&board.placed, &routes).unwrap().0)
                 .unwrap()
                 .is_empty()
         );
@@ -1972,10 +1994,17 @@ mod tests {
         let mut board = led();
         board.tracks.clear();
         board.vias.clear();
-        let o = board.outline.min;
+        let o = board.placed.designed.outline.min;
         let pad = |net: &str, k: usize| {
-            let r = &board.nets.iter().find(|n| n.name == net).unwrap().pads[k];
-            let part = board.part(&r.refdes).unwrap();
+            let r = &board
+                .placed
+                .designed
+                .nets
+                .iter()
+                .find(|n| n.name == net)
+                .unwrap()
+                .pads[k];
+            let part = board.designed().part(&r.refdes).unwrap();
             let c = part.pad_centre(part.footprint.pads_numbered(&r.number).next().unwrap());
             [c.x - o.x, c.y - o.y]
         };
@@ -2005,12 +2034,15 @@ mod tests {
         ];
         let at_the_end = track([j1[0] - 0.4, 1.0], [j1[0] + 0.4, 1.0]);
         let vcc = |tracks| NetRoutes {
-            pads: netsmith_pcb::pad_hash(&board, "VCC").unwrap(),
+            pads: netsmith_pcb::pad_hash(&board.placed, "VCC").unwrap(),
             tracks,
             ..NetRoutes::default()
         };
         let mut routes = Routes::default();
-        let table = routes.boards.entry(board.name.clone()).or_default();
+        let table = routes
+            .boards
+            .entry(board.placed.designed.name.clone())
+            .or_default();
         table.nets.insert("GND".into(), gnd);
         table
             .nets
@@ -2021,7 +2053,7 @@ mod tests {
             on: true,
         };
         let crossings = |routes: &Routes| {
-            drc_errors(&with_routes(&board, routes).unwrap().0)
+            drc_errors(&with_routes(&board.placed, routes).unwrap().0)
                 .unwrap()
                 .into_iter()
                 .filter(|e| e.contains("[tracks_crossing]"))
@@ -2031,7 +2063,7 @@ mod tests {
 
         // The crossing at the open end refuses, and is the one error named.
         let before = routes.clone();
-        let said = refusal(edit(&board, &mut routes, &lock));
+        let said = refusal(edit(&board.placed, &mut routes, &lock));
         assert!(
             said.contains(
                 "finds 1 error(s) of net GND's own copper where it ran to a pad that moved"
@@ -2045,16 +2077,16 @@ mod tests {
         // With it gone, the crossing far from the moved pad does not stop the lock.
         routes
             .boards
-            .get_mut(&board.name)
+            .get_mut(&board.placed.designed.name)
             .unwrap()
             .nets
             .insert("VCC".into(), vcc(far));
-        edit(&board, &mut routes, &lock).unwrap();
-        let record = &routes.boards[&board.name].nets["GND"];
+        edit(&board.placed, &mut routes, &lock).unwrap();
+        let record = &routes.boards[&board.placed.designed.name].nets["GND"];
         assert!(record.lock);
         assert_eq!(
             Some(&record.pads),
-            netsmith_pcb::pad_hash(&board, "GND").as_ref()
+            netsmith_pcb::pad_hash(&board.placed, "GND").as_ref()
         );
         assert_eq!(crossings(&routes), 2);
     }
@@ -2065,18 +2097,18 @@ mod tests {
         let board = led();
         let mut routes = Routes::default();
         edit(
-            &board,
+            &board.placed,
             &mut routes,
             &zone("GND", rect(1.0, 1.0, 3.0, 3.0), 0),
         )
         .unwrap();
         edit(
-            &board,
+            &board.placed,
             &mut routes,
             &zone("VCC", rect(6.0, 1.0, 3.0, 3.0), 0),
         )
         .unwrap();
-        let table = routes.boards.get_mut(&board.name).unwrap();
+        let table = routes.boards.get_mut(&board.placed.designed.name).unwrap();
         let mut old = table.nets.remove("GND").unwrap();
         old.zones[0].lock = true;
         table.nets.insert("OLD".into(), old);
@@ -2086,22 +2118,29 @@ mod tests {
         };
         // A shape of it cannot be named, and the file is as it was.
         let before = routes.clone();
-        let said = refusal(edit(&board, &mut routes, &delete(Some(Shape::Zone(1)))));
+        let said = refusal(edit(
+            &board.placed,
+            &mut routes,
+            &delete(Some(Shape::Zone(1))),
+        ));
         assert!(
             said.contains("has no net `OLD`") && said.contains("deleted whole"),
             "{said}"
         );
         assert_eq!(routes, before);
         // The record goes, locked or not, and the others stay.
-        let said = edit(&board, &mut routes, &delete(None)).unwrap();
+        let said = edit(&board.placed, &mut routes, &delete(None)).unwrap();
         assert_eq!(
             said,
             "deleted net OLD's record (1 shape(s)), a net the board does not have (it, or a shape of it, was locked)"
         );
-        let nets: Vec<_> = routes.boards[&board.name].nets.keys().collect();
+        let nets: Vec<_> = routes.boards[&board.placed.designed.name]
+            .nets
+            .keys()
+            .collect();
         assert_eq!(nets, ["VCC"]);
         // Nothing of it left: refused as any net the board has not.
-        let said = refusal(edit(&board, &mut routes, &delete(None)));
+        let said = refusal(edit(&board.placed, &mut routes, &delete(None)));
         assert!(said.contains("has no net `OLD`"), "{said}");
     }
 
@@ -2110,14 +2149,14 @@ mod tests {
         let board = led();
         let mut routes = Routes::default();
         edit(
-            &board,
+            &board.placed,
             &mut routes,
             &zone("GND", rect(1.0, 1.0, 6.0, 5.0), 0),
         )
         .unwrap();
         let before = routes.clone();
         let mut refused = |change: Edit| {
-            let said = refusal(edit(&board, &mut routes, &change));
+            let said = refusal(edit(&board.placed, &mut routes, &change));
             assert_eq!(routes, before, "{said}");
             said
         };
@@ -2151,18 +2190,21 @@ mod tests {
 
         // With the higher priority the zone has the area, and is added.
         edit(
-            &board,
+            &board.placed,
             &mut routes,
             &zone("VCC", rect(5.0, 2.0, 5.0, 3.0), 1),
         )
         .unwrap();
-        assert_eq!(routes.boards[&board.name].nets["VCC"].zones[0].priority, 1);
+        assert_eq!(
+            routes.boards[&board.placed.designed.name].nets["VCC"].zones[0].priority,
+            1
+        );
     }
 
     #[test]
     fn a_zone_that_takes_the_place_of_a_pour_says_so() {
         let mut board = led();
-        board.pours.push(netsmith_pcb::BoardPour {
+        board.placed.designed.pours.push(netsmith_pcb::BoardPour {
             layer: netsmith_pcb::LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -2174,7 +2216,7 @@ mod tests {
         });
         let mut routes = Routes::default();
         let said = edit(
-            &board,
+            &board.placed,
             &mut routes,
             &zone("GND", rect(1.0, 1.0, 3.0, 3.0), 0),
         )
@@ -2185,7 +2227,7 @@ mod tests {
         );
         // Once the file has a zone there, the next says nothing of it.
         let said = edit(
-            &board,
+            &board.placed,
             &mut routes,
             &zone("GND", rect(5.0, 1.0, 3.0, 3.0), 0),
         )
@@ -2201,7 +2243,7 @@ mod tests {
         let board = led();
         let mut routes = Routes::default();
         edit_all(
-            &board,
+            &board.placed,
             &mut routes,
             &[
                 zone("GND", rect(10.4, 1.0, 3.4, 5.5), 0),
@@ -2226,7 +2268,7 @@ mod tests {
             lock: false,
         };
         let kept = routes.clone();
-        let e = refusal(edit(&board, &mut routes, &track(14.2)));
+        let e = refusal(edit(&board.placed, &mut routes, &track(14.2)));
         assert!(
             e.contains("[pad_island_cut]")
                 && e.contains("a track of VCC cuts a piece of the pour of GND")
@@ -2236,7 +2278,7 @@ mod tests {
         assert_eq!(routes, kept, "a refused edit leaves the file as it was");
         // A track that goes only part of the way across leaves the via and the pad on one piece.
         let mut routes = kept;
-        edit(&board, &mut routes, &track(11.5)).unwrap();
+        edit(&board.placed, &mut routes, &track(11.5)).unwrap();
     }
 
     #[test]
@@ -2263,7 +2305,7 @@ mod tests {
             lock: false,
         };
         edit_all(
-            &board,
+            &board.placed,
             &mut routes,
             &[
                 zone("GND", rect(10.4, 1.0, 3.4, 5.5), 0),
@@ -2271,9 +2313,9 @@ mod tests {
             ],
         )
         .unwrap();
-        edit(&board, &mut routes, &track).unwrap();
+        edit(&board.placed, &mut routes, &track).unwrap();
         let kept = routes.clone();
-        let e = refusal(edit(&board, &mut routes, &via("VCC", [12.2, 3.0])));
+        let e = refusal(edit(&board.placed, &mut routes, &via("VCC", [12.2, 3.0])));
         assert!(
             e.contains("[pad_island_cut]")
                 && e.contains("cuts a piece of the pour of GND")
@@ -2283,13 +2325,13 @@ mod tests {
         assert_eq!(routes, kept, "a refused edit leaves the file as it was");
         // A via of VCC away from the gap leaves the via and the pad on one piece.
         let mut routes = kept;
-        edit(&board, &mut routes, &via("VCC", [11.0, 6.0])).unwrap();
+        edit(&board.placed, &mut routes, &via("VCC", [11.0, 6.0])).unwrap();
     }
 
     #[test]
     fn a_zone_of_another_net_on_a_pour_cuts_it_and_says_so() {
         let mut board = led();
-        board.pours.push(netsmith_pcb::BoardPour {
+        board.placed.designed.pours.push(netsmith_pcb::BoardPour {
             layer: netsmith_pcb::LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -2302,7 +2344,7 @@ mod tests {
         let mut routes = Routes::default();
         // At priority 0, as the pour is: the zone is still raised above it (issue #1314).
         let said = edit(
-            &board,
+            &board.placed,
             &mut routes,
             &zone("VCC", rect(1.0, 1.0, 3.0, 3.0), 0),
         )

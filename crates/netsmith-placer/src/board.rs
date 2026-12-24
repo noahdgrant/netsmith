@@ -1,14 +1,14 @@
 //! A board from a design: the board model loads the footprints and turns the requirements of
-//! the physical file into what the placer is told ([`Board::unplaced`]), the placer places the
-//! parts, and the board is made of them ([`Unplaced::into_board`](netsmith_pcb::Unplaced::into_board)). These were
+//! the physical file into what the placer is told ([`ToPlace::of`](netsmith_pcb::stage::ToPlace::of)), the placer places the
+//! parts, and the board is made of them ([`ToPlace::into_placed`](netsmith_pcb::stage::ToPlace::into_placed)). These were
 //! `Board::from_design`, `Board::from_design_placed` and `Board::precheck` of `netsmith-pcb`
 //! before the placer had a crate of its own (issue #518).
 
 use netsmith_core::Design;
 use netsmith_kicad::Mapping;
 use netsmith_pcb::{
-    Board, BoardError, DoesNotFit, FootprintLibrary, LoadedBoard, ORIGIN, PlaceOptions, Placed,
-    Precheck, Pt, Rect, Rules,
+    BoardError, DoesNotFit, FootprintLibrary, LoadedBoard, ORIGIN, PlaceOptions, Placed, Precheck,
+    Pt, Rect, Rules,
 };
 
 use crate::{fit, place};
@@ -40,7 +40,7 @@ pub fn precheck(
         placement,
         parts,
         ..
-    } = Board::load(design, mapping, library, placement)?;
+    } = netsmith_pcb::LoadedBoard::of(design, mapping, library, placement)?;
     let plan = netsmith_pcb::constraint_plan(design, &parts, &placement, rules.clearance)
         .map_err(BoardError::Constraints)?;
     let found = netsmith_pcb::before_placing(
@@ -60,22 +60,23 @@ pub fn precheck(
 
 /// [`board_from_design`], with what is known about where the parts go: the face each is on,
 /// and the size the board must be. The board model makes the board before placing
-/// ([`Board::unplaced`], which refuses what is wrong with the design), the placer places the
-/// parts, and the board is made of them ([`Unplaced::into_board`](netsmith_pcb::Unplaced::into_board)).
+/// ([`ToPlace::of`](netsmith_pcb::stage::ToPlace::of), which refuses what is wrong with the design), the placer places the
+/// parts, and the board is made of them ([`ToPlace::into_placed`](netsmith_pcb::stage::ToPlace::into_placed)).
 pub fn board_from_design_placed(
     design: &Design,
     mapping: &Mapping,
     library: &FootprintLibrary,
     placement: &PlaceOptions,
 ) -> Result<netsmith_pcb::stage::Placed, BoardError> {
-    let mut u = Board::unplaced(design, mapping, library, placement)?;
+    let mut u = netsmith_pcb::stage::ToPlace::of(design, mapping, library, placement)?;
     // A board that states no outline is as big as its parts need, as ever.
-    let plane_nets: Vec<String> = u.planes.iter().map(|p| p.net.clone()).collect();
+    let plane_nets: Vec<String> = u.designed.planes.iter().map(|p| p.net.clone()).collect();
     // The outer layers and each inner layer that no plane takes.
-    let inner = u.process.stackup.layers.saturating_sub(2) as usize;
+    let inner = u.designed.process.stackup.layers.saturating_sub(2) as usize;
     let planes_inner = (1..=inner)
         .filter(|&n| {
-            u.planes
+            u.designed
+                .planes
                 .iter()
                 .any(|p| p.layer == netsmith_pcb::LayerId::Inner(n as u8))
         })
@@ -83,18 +84,18 @@ pub fn board_from_design_placed(
     let signal_layers = 2 + inner - planes_inner;
     // The diff pairs, whose terminations the placer pulls to their connectors (issue #1193).
     let pairs = netsmith_pcb::diff_pairs_of(
-        &u.nets,
+        &u.designed.nets,
         &design.features.impedance_targets,
         &design.features.pairs,
     );
     let (outline, corner_radius) = match &design.features.outline {
         None => (
             place::arrange_best(
-                &mut u.parts,
-                &u.nets,
+                &mut u.designed.parts,
+                &u.designed.nets,
                 &u.placement,
                 &place::Context {
-                    rules: &u.rules,
+                    rules: &u.designed.rules,
                     planes: &plane_nets,
                     corner_radius: 0.0,
                     pours: !design.features.pours.is_empty(),
@@ -103,17 +104,23 @@ pub fn board_from_design_placed(
                 },
             )
             .map_err(|e| {
-                BoardError::DoesNotFit(explained(e, design, &u.parts, &u.base, &u.rules))
+                BoardError::DoesNotFit(explained(
+                    e,
+                    design,
+                    &u.designed.parts,
+                    &u.base,
+                    &u.designed.rules,
+                ))
             })?,
             0.0,
         ),
         Some(wanted) => (
             fit::fit(
-                &mut u.parts,
-                &u.nets,
+                &mut u.designed.parts,
+                &u.designed.nets,
                 wanted,
-                u.polygon.as_ref(),
-                &u.rules,
+                u.designed.polygon.as_ref(),
+                &u.designed.rules,
                 &u.placement,
                 &plane_nets,
                 !design.features.pours.is_empty(),
@@ -121,7 +128,13 @@ pub fn board_from_design_placed(
                 &pairs,
             )
             .map_err(|e| {
-                BoardError::DoesNotFit(explained(e, design, &u.parts, &u.base, &u.rules))
+                BoardError::DoesNotFit(explained(
+                    e,
+                    design,
+                    &u.designed.parts,
+                    &u.base,
+                    &u.designed.rules,
+                ))
             })?,
             wanted.corner_radius,
         ),
@@ -133,10 +146,10 @@ pub fn board_from_design_placed(
         .placement
         .fixed
         .keys()
-        .filter(|r| !u.pinned.contains(*r))
+        .filter(|r| !u.designed.pinned.contains(*r))
         .cloned()
         .collect();
-    let mut board = u.into_board(design, outline, corner_radius);
+    let mut board = u.into_placed(outline, corner_radius);
     crate::labels::settle_labels(&mut board, |p| !kept.contains(&p.refdes));
     Ok(board)
 }
@@ -153,8 +166,8 @@ pub fn board_where_ended(
     placement: &PlaceOptions,
     error: &DoesNotFit,
 ) -> Result<netsmith_pcb::stage::Placed, BoardError> {
-    let mut u = Board::unplaced(design, mapping, library, placement)?;
-    for p in &mut u.parts {
+    let mut u = netsmith_pcb::stage::ToPlace::of(design, mapping, library, placement)?;
+    for p in &mut u.designed.parts {
         if let Some(state) = error.parts.iter().find(|s| s.part == p.refdes) {
             p.at = ORIGIN + Pt::new(state.at.0, state.at.1);
             p.rotation = state.rotation;
@@ -170,7 +183,7 @@ pub fn board_where_ended(
         .outline
         .as_ref()
         .map_or(0.0, |o| o.corner_radius);
-    Ok(u.into_board(design, outline, corner_radius))
+    Ok(u.into_placed(outline, corner_radius))
 }
 
 /// The refusal with the requirements of the physical file that are not met where the placer
@@ -244,9 +257,9 @@ mod tests {
         let options = place_options(&design, Some(&layout));
         let board =
             board_from_design_placed(&design, &Mapping::standard(), &fixtures(), &options).unwrap();
-        let r1 = board.part("R1").unwrap();
+        let r1 = board.designed().part("R1").unwrap();
         assert_eq!((r1.at, r1.rotation), (ORIGIN + Pt::new(5.0, 4.0), 90.0));
-        assert_eq!(board.part("D1").unwrap().side, Side::Back);
+        assert_eq!(board.designed().part("D1").unwrap().side, Side::Back);
         assert_eq!(board.check_placement(), vec![]);
     }
 }

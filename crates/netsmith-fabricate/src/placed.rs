@@ -9,8 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use netsmith_pcb::stage::{Designed, Placed, Routed as RoutedBoard};
-use netsmith_pcb::{Board, render_svg};
+use netsmith_pcb::render_svg;
+use netsmith_pcb::stage::{Designed, Routed as RoutedBoard};
 pub use netsmith_router::{CoarsePlan, LineClasses};
 use netsmith_router::{Costs, RouteOptions};
 use serde::{Deserialize, Serialize};
@@ -27,14 +27,14 @@ use crate::picture;
 pub const FORMAT: u32 = 2;
 
 /// What `<board>.placed.json` holds: the board, with the design it was made from
-/// ([`Board::design`]), which the file holds beside it.
+/// ([`Designed::design`](netsmith_pcb::stage::Designed::design)), which the file holds beside it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedFile {
     pub format: u32,
     /// The project's `track_margin` that `fab` routed with, which `route` uses unless told
     /// another.
     pub track_margin: f64,
-    pub board: Board,
+    pub board: netsmith_pcb::stage::Routed,
 }
 
 /// The file as written: the board's JSON holds no design, so the design is a field of its own.
@@ -43,7 +43,7 @@ struct Written<'a> {
     format: u32,
     track_margin: f64,
     design: &'a netsmith_core::Design,
-    board: &'a Board,
+    board: &'a netsmith_pcb::stage::Routed,
 }
 
 #[derive(Deserialize)]
@@ -51,7 +51,7 @@ struct Read {
     format: u32,
     track_margin: f64,
     design: netsmith_core::Design,
-    board: Board,
+    board: netsmith_pcb::stage::Routed,
 }
 
 /// The name of the file a board is saved to.
@@ -65,8 +65,8 @@ pub fn to_json(board: &RoutedBoard, track_margin: f64) -> String {
     let file = Written {
         format: FORMAT,
         track_margin,
-        design: board.design(),
-        board: board.board(),
+        design: board.designed().design(),
+        board,
     };
     serde_json::to_string(&file).expect("a board is plain data")
 }
@@ -90,7 +90,7 @@ pub fn from_json(text: &str) -> Result<PlacedFile, String> {
     let read: Read = serde_json::from_str(text)
         .map_err(|e| format!("not a placed board of format {FORMAT}: {e}"))?;
     let mut board = read.board;
-    board.design = netsmith_pcb::BoardDesign::new(std::sync::Arc::new(read.design));
+    board.placed.designed.design = netsmith_pcb::BoardDesign::new(std::sync::Arc::new(read.design));
     Ok(PlacedFile {
         format: read.format,
         track_margin: read.track_margin,
@@ -159,7 +159,7 @@ pub struct RouteRequest {
 /// What `route` made of a placed board.
 #[derive(Debug, Clone)]
 pub struct Routed {
-    pub board: Board,
+    pub board: netsmith_pcb::stage::Routed,
     /// The connections left, as `fab` lists them.
     pub left: Vec<String>,
     pub tries: usize,
@@ -187,7 +187,7 @@ pub fn route(
     say: &dyn Fn(String),
 ) -> Result<Routed, String> {
     // The saved board is placed, and the router's seed: it holds the routes file's copper.
-    let mut board = RoutedBoard::seed(Placed::from_board(file.board));
+    let mut board = file.board;
     let margin = request.margin.unwrap_or(file.track_margin);
     let started = Instant::now();
     // The pads are drawn from the board as placed, before any copper.
@@ -215,7 +215,7 @@ pub fn route(
     let routing = route_with_margin(&mut board, request.route_budget, base, margin, say);
     let elapsed = started.elapsed();
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let name = &board.name;
+    let name = &board.placed.designed.name;
     let mut written = Vec::new();
     for (path, contents) in [
         (out.join(format!("{name}.kicad_pcb")), board.kicad_pcb()),
@@ -263,7 +263,7 @@ pub fn route(
     } else {
         let report = routing_failure(
             name,
-            board.outline.min,
+            board.placed.designed.outline.min,
             &routing.left,
             routing.tries,
             &routing.why,
@@ -282,7 +282,7 @@ pub fn route(
         work: routing.work,
         elapsed,
         written,
-        board: board.into_board(),
+        board,
     })
 }
 
@@ -305,22 +305,25 @@ mod tests {
     /// intent, and the rules of its process, which the board's JSON does not hold.
     #[test]
     fn a_board_read_back_has_its_design_and_its_rules() {
-        let mut board: Board = serde_json::from_str(include_str!(
+        let mut board: netsmith_pcb::stage::Routed = serde_json::from_str(include_str!(
             "../../netsmith-pcb/tests/fixtures/led.board.json"
         ))
         .unwrap();
         let mut design = netsmith_core::Design {
-            name: board.name.clone(),
+            name: board.placed.designed.name.clone(),
             ..Default::default()
         };
         design.features.net_widths = vec![("GND".into(), 0.5)];
-        board.design = netsmith_pcb::BoardDesign::new(std::sync::Arc::new(design));
-        let text = to_json(&RoutedBoard::seed(Placed::from_board(board.clone())), 1.5);
+        board.placed.designed.design = netsmith_pcb::BoardDesign::new(std::sync::Arc::new(design));
+        let text = to_json(&board, 1.5);
         let read = from_json(&text).unwrap();
         assert_eq!(read.track_margin, 1.5);
         assert_eq!(read.board, board);
-        assert_eq!(read.board.design(), board.design());
-        assert_eq!(read.board.rules, board.rules);
-        assert_eq!(read.board.track_width("GND"), 0.5);
+        assert_eq!(read.board.designed().design(), board.designed().design());
+        assert_eq!(
+            read.board.placed.designed.rules,
+            board.placed.designed.rules
+        );
+        assert_eq!(read.board.designed().track_width("GND"), 0.5);
     }
 }

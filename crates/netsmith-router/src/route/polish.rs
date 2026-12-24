@@ -57,8 +57,20 @@ impl<'a> Router<'a> {
         line < self.routed_lines
             && !self.lines[line].to_plane
             && self.vias_needed(line) <= 1
-            && !self.board.pours.iter().any(|p| &p.net == net)
-            && !self.board.planes.iter().any(|p| &p.net == net)
+            && !self
+                .board
+                .placed
+                .designed
+                .pours
+                .iter()
+                .any(|p| &p.net == net)
+            && !self
+                .board
+                .placed
+                .designed
+                .planes
+                .iter()
+                .any(|p| &p.net == net)
             && !self.board.zones.iter().any(|z| &z.net == net)
     }
 
@@ -70,8 +82,20 @@ impl<'a> Router<'a> {
         line < self.routed_lines
             && !self.lines[line].to_plane
             && self.vias_needed(line) > 1
-            && !self.board.pours.iter().any(|p| &p.net == net)
-            && !self.board.planes.iter().any(|p| &p.net == net)
+            && !self
+                .board
+                .placed
+                .designed
+                .pours
+                .iter()
+                .any(|p| &p.net == net)
+            && !self
+                .board
+                .placed
+                .designed
+                .planes
+                .iter()
+                .any(|p| &p.net == net)
             && !self.board.zones.iter().any(|z| &z.net == net)
     }
 

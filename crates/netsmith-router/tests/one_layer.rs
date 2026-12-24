@@ -12,7 +12,7 @@ use crate::common;
 use crate::inner_layers::walled;
 
 fn rf(board: &mut Routed) {
-    board.set_impedance_targets(vec![ImpedanceTarget {
+    board.placed.designed.set_impedance_targets(vec![ImpedanceTarget {
         path: "rf_line".into(),
         nets: vec!["S".into()],
         ohms: 50.0,
@@ -24,7 +24,7 @@ fn rf(board: &mut Routed) {
 /// The walled board with a gap of 2 mm under the wall, on the outer layers too.
 fn gapped() -> Routed {
     let mut board = walled(common::four_layer_signal_process());
-    let wall = board.keepouts.iter_mut().find(|k| k.name == "wall").unwrap();
+    let wall = board.placed.designed.keepouts.iter_mut().find(|k| k.name == "wall").unwrap();
     wall.size = (0.6, 6.0);
     board
 }
@@ -47,7 +47,7 @@ fn copper_of_s(board: &Routed) -> (Vec<LayerId>, usize) {
 fn an_rf_net_is_routed_on_one_layer_with_no_via() {
     let mut board = gapped();
     rf(&mut board);
-    assert_eq!(board.one_layer_nets(), ["S"]);
+    assert_eq!(board.designed().one_layer_nets(), ["S"]);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     assert_eq!(copper_of_s(&board), (vec![LayerId::Top], 0));
@@ -57,7 +57,7 @@ fn an_rf_net_is_routed_on_one_layer_with_no_via() {
             .tracks
             .iter()
             .filter(|t| t.net == "S")
-            .any(|t| t.to.y.max(t.from.y) > board.outline.min.y + 6.0),
+            .any(|t| t.to.y.max(t.from.y) > board.placed.designed.outline.min.y + 6.0),
         "{:?}",
         board.tracks
     );
@@ -90,13 +90,13 @@ fn a_net_with_no_way_on_one_layer_is_left_and_given_no_via() {
 fn route_any_layer_lets_an_rf_net_change_layers() {
     let mut board = walled(common::four_layer_signal_process());
     rf(&mut board);
-    board.intent_mut().net_routes = vec![NetRoute {
+    board.placed.designed.intent_mut().net_routes = vec![NetRoute {
         net: "S".into(),
         pin: "r1.b".into(),
         one_layer: false,
         source: "t.physical.nsm:3".into(),
     }];
-    assert!(board.one_layer_nets().is_empty());
+    assert!(board.designed().one_layer_nets().is_empty());
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     let (layers, vias) = copper_of_s(&board);
@@ -107,14 +107,14 @@ fn route_any_layer_lets_an_rf_net_change_layers() {
 #[test]
 fn route_one_layer_holds_a_net_with_no_impedance_to_one_layer() {
     let mut board = walled(common::four_layer_signal_process());
-    board.intent_mut().net_routes = vec![NetRoute {
+    board.placed.designed.intent_mut().net_routes = vec![NetRoute {
         net: "S".into(),
         pin: "r1.b".into(),
         one_layer: true,
         source: "t.physical.nsm:3".into(),
     }];
-    assert_eq!(board.one_layer_nets(), ["S"]);
-    assert!(board.rf_nets().is_empty());
+    assert_eq!(board.designed().one_layer_nets(), ["S"]);
+    assert!(board.designed().rf_nets().is_empty());
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.lines.iter().any(|l| l.net == "S"));
     assert_eq!(copper_of_s(&board).1, 0);

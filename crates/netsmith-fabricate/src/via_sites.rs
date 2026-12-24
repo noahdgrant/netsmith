@@ -45,7 +45,6 @@ use netsmith_pcb::stage::{Placed, Routed};
 use netsmith_pcb::{Pt, Routes, Via};
 
 use crate::routes::{Refusal, near, via_offer, with_routes};
-use crate::staged::AsStage;
 
 /// How far apart, in pitches, two pads may be and still be neighbours whose midpoint is a site:
 /// more than the diagonal of a square grid (1.414), less than two pitches.
@@ -318,25 +317,30 @@ impl Sites {
 /// `routes`, for a via of `net` (or of no net of the board), as the [module](self) says.
 /// Refused when the board has no such part or net.
 pub fn sites(
-    board: &dyn AsStage<Placed>,
+    board: &Placed,
     routes: &Routes,
     refdes: &str,
     net: Option<&str>,
 ) -> Result<Sites, Refusal> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
     let refuse = |e: String| Refusal::Refused(e);
-    let part = board
-        .part(refdes)
-        .ok_or_else(|| refuse(format!("the board {} has no part {refdes}", board.name)))?;
+    let part = board.designed().part(refdes).ok_or_else(|| {
+        refuse(format!(
+            "the board {} has no part {refdes}",
+            board.designed.name
+        ))
+    })?;
     if let Some(n) = net
-        && !board.nets.iter().any(|b| b.name == n)
+        && !board.designed.nets.iter().any(|b| b.name == n)
     {
-        return Err(refuse(format!("the board {} has no net `{n}`", board.name)));
+        return Err(refuse(format!(
+            "the board {} has no net `{n}`",
+            board.designed.name
+        )));
     }
-    let offer = via_offer(board, None)?;
+    let offer = via_offer(board.designed(), None)?;
     let via_net = net.unwrap_or(PROBE).to_string();
     let net_of: HashMap<(&str, &str), &str> = board
+        .designed
         .nets
         .iter()
         .flat_map(|n| {
@@ -357,7 +361,7 @@ pub fn sites(
         let mut b = near::local(whole, &[], &[hood.expanded(reach)]);
         b.zones.clear();
         if net.is_none() {
-            b.nets.push(netsmith_pcb::BoardNet {
+            b.placed.designed.nets.push(netsmith_pcb::BoardNet {
                 name: PROBE.to_string(),
                 pads: Vec::new(),
             });
@@ -397,7 +401,7 @@ pub fn sites(
         let mut old: Vec<String> = before.iter().map(ToString::to_string).collect();
         let mut new = Vec::new();
         for f in errors(&b, checks)? {
-            let place = Pt::new(f.at.x, f.at.y) + board.outline.min;
+            let place = Pt::new(f.at.x, f.at.y) + board.designed.outline.min;
             if place.distance(at) > offer.diameter + reach {
                 continue;
             }
@@ -428,7 +432,7 @@ pub fn sites(
                 if held_net == of {
                     continue;
                 }
-                let p = Pt::new(i.at.x, i.at.y) - board.outline.min;
+                let p = Pt::new(i.at.x, i.at.y) - board.designed.outline.min;
                 let h = Holder {
                     net: held_net,
                     what: what.to_string(),
@@ -475,12 +479,13 @@ pub fn sites(
         }
     };
     let file_place = |p: Pt| {
-        let p = p - board.outline.min;
+        let p = p - board.designed.outline.min;
         [p.x, p.y]
     };
 
     // The pads of the board near the part: the neighbours of a site.
     let pads: Vec<(String, Option<String>, Pt)> = board
+        .designed
         .parts
         .iter()
         .filter(|p| near::meets(&near::part_box(p), &hood))
@@ -606,7 +611,7 @@ pub fn sites(
     }
     refused.sort_by(|a, b| b.sites.cmp(&a.sites).then(a.rule.cmp(&b.rule)));
     Ok(Sites {
-        board: board.name.clone(),
+        board: board.designed.name.clone(),
         part: refdes.to_string(),
         net: net.map(str::to_string),
         via: ViaSize {

@@ -17,7 +17,7 @@ const BAR: f64 = 0.4;
 
 fn led() -> Routed {
     let mut board = common::example_board("led", &common::fixtures()).seeded();
-    board.outline.max = Pt::new(board.outline.max.x + 20.0, board.outline.max.y + 14.0);
+    board.placed.designed.outline.max = Pt::new(board.placed.designed.outline.max.x + 20.0, board.placed.designed.outline.max.y + 14.0);
     board
 }
 
@@ -25,7 +25,7 @@ fn led() -> Routed {
 fn empty_place(board: &Routed) -> Pt {
     let ground = Ground::of(board).unwrap();
     let walker = ground.walker();
-    let o = board.outline;
+    let o = board.placed.designed.outline;
     let mut y = o.min.y;
     while y <= o.max.y {
         let mut x = o.min.x;
@@ -41,7 +41,7 @@ fn empty_place(board: &Routed) -> Pt {
         }
         y += 0.5;
     }
-    panic!("the board has no empty place: {:?}", board.outline);
+    panic!("the board has no empty place: {:?}", board.placed.designed.outline);
 }
 
 fn at(c: Pt, x: f64, y: f64) -> Pt {
@@ -81,25 +81,25 @@ fn shove(board: &Routed, d: &Drawn<'_>, pieces: &[Piece]) -> Result<Shoved, Stuc
 fn errors(board: &Routed) -> Vec<String> {
     let extras = DrcExtras {
         margin: 0.0,
-        mask_web: Some(board.rules.mask_bridge),
-        via_in_pad: Some(board.process.via_in_pad),
-        excused_courtyards: board.excused_courtyards(),
-        hole_to_track: Some(board.rules.hole_clearance),
-        plated_hole_clearance: Some(board.rules.plated_hole_clearance),
-        pad_to_pad: Some(board.rules.pad_to_pad),
-        pad_hole_to_hole: Some(board.rules.hole_to_hole),
-        mask_to_track: Some(board.rules.mask_to_track),
-        plated_slot: Some(board.rules.plated_slot),
-        npth_slot: Some(board.rules.npth_slot),
-        npth_drill: Some(board.rules.npth_drill),
-        pad_ring: Some(board.rules.min_annular_ring),
-        text_to_mask: Some(board.rules.silk_to_pad),
-        least_widths: board.least_widths(),
-        inner_least_widths: board.inner_least_widths(),
-        target_widths: board.target_track_widths(),
+        mask_web: Some(board.placed.designed.rules.mask_bridge),
+        via_in_pad: Some(board.placed.designed.process.via_in_pad),
+        excused_courtyards: board.placed().excused_courtyards(),
+        hole_to_track: Some(board.placed.designed.rules.hole_clearance),
+        plated_hole_clearance: Some(board.placed.designed.rules.plated_hole_clearance),
+        pad_to_pad: Some(board.placed.designed.rules.pad_to_pad),
+        pad_hole_to_hole: Some(board.placed.designed.rules.hole_to_hole),
+        mask_to_track: Some(board.placed.designed.rules.mask_to_track),
+        plated_slot: Some(board.placed.designed.rules.plated_slot),
+        npth_slot: Some(board.placed.designed.rules.npth_slot),
+        npth_drill: Some(board.placed.designed.rules.npth_drill),
+        pad_ring: Some(board.placed.designed.rules.min_annular_ring),
+        text_to_mask: Some(board.placed.designed.rules.silk_to_pad),
+        least_widths: board.designed().least_widths(),
+        inner_least_widths: board.designed().inner_least_widths(),
+        target_widths: board.designed().target_track_widths(),
         neck_reach: netsmith_router::route::NECK_REACH,
-        via_counts: board.via_counts(),
-        via_group_gap: board.rules.group_gap(),
+        via_counts: board.designed().via_counts(),
+        via_group_gap: board.placed.designed.rules.group_gap(),
         rule_area_reach: None,
         via_hole_pad_reach: None,
         via_ring_pad_reach: None,
@@ -228,7 +228,7 @@ fn a_cascade_of_two_pushes_the_next_track_too() {
     let corners = [at(c, -2.0, 0.0), at(c, 0.3, 0.0)];
     // A third net of the board, so that the bars keep the space from each other too.
     let third = base
-        .nets
+        .placed.designed.nets
         .iter()
         .map(|n| n.name.clone())
         .find(|n| n != "VCC" && n != "GND")

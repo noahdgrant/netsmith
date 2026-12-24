@@ -76,15 +76,15 @@ fn board() -> Routed {
         &common::fixtures(),
     )
     .unwrap();
-    for placed in &mut board.parts {
+    for placed in &mut board.designed.parts {
         let (_, x, y) = places.iter().find(|(r, ..)| *r == placed.refdes).unwrap();
         placed.at = Pt::new(*x, *y);
         placed.rotation = 0.0;
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
-    board.outline = Rect::new(Pt::new(2.0, 3.0), Pt::new(22.0, 18.0));
+    board.designed.outline = Rect::new(Pt::new(2.0, 3.0), Pt::new(22.0, 18.0));
     for layer in [LayerId::Top, LayerId::Bottom] {
-        board.pours.push(BoardPour {
+        board.designed.pours.push(BoardPour {
             layer,
             net: "GND".into(),
             stitch_pitch: None,
@@ -100,7 +100,7 @@ fn board() -> Routed {
 
 fn pours(board: &Routed) -> Vec<(LayerId, String)> {
     board
-        .pours
+        .placed.designed.pours
         .iter()
         .map(|p: &BoardPour| (p.layer, p.net.clone()))
         .collect()

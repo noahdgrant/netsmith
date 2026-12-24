@@ -12,7 +12,7 @@ use clap::{Args as ClapArgs, Subcommand};
 use netsmith_core::timings;
 use netsmith_fabricate::board3d::Placed;
 use netsmith_fabricate::routes as lib;
-use netsmith_pcb::stage::{Designed, Placed as PlacedBoard};
+use netsmith_pcb::stage::{Designed, Placed as PlacedBoard, Routed as RoutedBoard};
 use netsmith_pcb::{LayerId, Layout, ZonePads};
 use netsmith_tools::routes_import::{self, Import};
 
@@ -732,7 +732,7 @@ fn tidy(
             |placed| {
                 let (board, layout, voltages) = placed.with_board(|built, board| {
                     (
-                        common::placed_stage(board),
+                        board.placed().clone(),
                         placed.layout_of(built).file,
                         built
                             .trace
@@ -743,7 +743,7 @@ fn tidy(
                 })?;
                 let widen = widen(voltages);
                 let sink = netsmith_fabricate::layout::tidy_progress(
-                    board.name.clone(),
+                    board.designed.name.clone(),
                     crate::progress::tell,
                 );
                 netsmith_core::job::reporting(sink, || {
@@ -829,7 +829,7 @@ fn zone_outline(args: &AddZoneArgs, board: &PlacedBoard) -> Vec<[f64; 2]> {
     if let Some([x, y, w, h]) = args.rect {
         vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
     } else if args.board_outline {
-        lib::board_outline(board)
+        lib::board_outline(board.designed())
     } else {
         args.outline.clone()
     }
@@ -842,15 +842,15 @@ fn routes_file(layout: &Path) -> PathBuf {
 
 /// The placed board (no routes on it) and its layout file ([`Placed::layout_of`]: a board of a
 /// system defined in another file has its own, issue #1327).
-fn board_and_layout(placed: &Placed) -> Result<(PlacedBoard, PathBuf), String> {
-    placed.with_board(|built, board| (common::placed_stage(board), placed.layout_of(built).file))
+fn board_and_layout(placed: &Placed) -> Result<(RoutedBoard, PathBuf), String> {
+    placed.with_board(|built, board| (board.clone(), placed.layout_of(built).file))
 }
 
 /// `then` of the placed board (no routes on it) and its layout file, beside which is its routes
 /// file. The error is printed.
 fn with_board<T>(
     target: &Target,
-    then: impl Fn(&Path, &PlacedBoard) -> Result<T, String>,
+    then: impl Fn(&Path, &RoutedBoard) -> Result<T, String>,
 ) -> Result<T, ExitCode> {
     common::with_placed_board(
         target.file.as_deref(),
@@ -865,7 +865,7 @@ fn with_board<T>(
 
 fn show(args: &ShowArgs) -> ExitCode {
     let shown = with_board(&args.target, |layout, board| {
-        lib::show(board, &lib::load(&routes_file(layout))?)
+        lib::show(board.placed(), &lib::load(&routes_file(layout))?)
     });
     match shown {
         Ok(shown) => {
@@ -913,9 +913,17 @@ fn edit_all(target: &Target, changes: impl Fn(&PlacedBoard) -> Vec<lib::Edit>) -
         None,
         |placed| {
             let (board, layout) = board_and_layout(placed)?;
-            Ok(timings::stage("routes edit", &board.name, || {
-                lib::edit_file_all_noting(&board, &routes_file(&layout), &changes(&board))
-            }))
+            Ok(timings::stage(
+                "routes edit",
+                &board.placed.designed.name,
+                || {
+                    lib::edit_file_all_noting(
+                        &board.placed,
+                        &routes_file(&layout),
+                        &changes(&board.placed),
+                    )
+                },
+            ))
         },
     );
     match outcome {
@@ -977,8 +985,8 @@ fn add(args: &AddArgs) -> ExitCode {
     let done = with_board(&args.target, |layout, board| {
         let file = routes_file(layout);
         let mut routes = lib::load(&file)?;
-        let added = timings::stage("routes add", &board.name, || {
-            batch::add(board, &mut routes, &doc, args.stop_on_refusal)
+        let added = timings::stage("routes add", &board.placed.designed.name, || {
+            batch::add(board.placed(), &mut routes, &doc, args.stop_on_refusal)
         })?;
         let written = added.made > 0 && !args.dry_run;
         if written {
@@ -1047,7 +1055,7 @@ fn route(args: &RouteArgs) -> ExitCode {
         let layer = match args
             .layer
             .as_deref()
-            .map(|l| route_net::signal_layer(board, l))
+            .map(|l| route_net::signal_layer(board.designed(), l))
         {
             None => None,
             Some(Ok(l)) => Some(l),
@@ -1210,7 +1218,7 @@ fn join_pad(args: &JoinPadArgs) -> ExitCode {
     let done = with_board(&args.target, |layout, board| {
         let file = routes_file(layout);
         let routes = lib::load(&file)?;
-        let joined = match join_pad::join_pad(board, &routes, &args.pad) {
+        let joined = match join_pad::join_pad(board.placed(), &routes, &args.pad) {
             Ok(j) => j,
             Err(lib::Refusal::Refused(e)) => return Ok(Err(e)),
             Err(lib::Refusal::Failed(e)) => return Err(e),
@@ -1323,7 +1331,7 @@ fn import(args: &ImportArgs) -> ExitCode {
             lock: !args.unlocked,
             process_zones: args.process_zones,
         };
-        let import = routes_import::import_with(board, &pcb, parts.as_ref(), options)?;
+        let import = routes_import::import_with(board.placed(), &pcb, parts.as_ref(), options)?;
         if !args.no_places {
             write_places(layout, board.designed(), &import)?;
         }
@@ -1338,12 +1346,13 @@ fn import(args: &ImportArgs) -> ExitCode {
     let written = with_board(&args.target, |layout, board| {
         let file = routes_file(layout);
         let mut routes = lib::load(&file).unwrap_or_default();
-        routes
-            .boards
-            .insert(board.name.clone(), import.finish(board));
+        routes.boards.insert(
+            board.placed.designed.name.clone(),
+            import.finish(board.placed()),
+        );
         lib::save(&file, &routes)?;
-        let found = lib::own_copper_findings(&lib::with_routes(board, &routes)?.0)?;
-        Ok((file, board.name.clone(), found))
+        let found = lib::own_copper_findings(&lib::with_routes(board.placed(), &routes)?.0)?;
+        Ok((file, board.placed.designed.name.clone(), found))
     });
     let (file, board_name, found) = match written {
         Ok(f) => f,

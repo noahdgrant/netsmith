@@ -12,7 +12,7 @@ use netsmith_core::Process;
 use netsmith_kicad::fmt_num;
 
 /// A net class of the project file: the nets drawn at one width that keep one clearance, in
-/// mm (`Board::net_classes`).
+/// mm (`Designed::net_classes`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct NetClass {
     pub width: f64,

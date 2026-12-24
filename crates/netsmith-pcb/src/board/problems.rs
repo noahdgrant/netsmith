@@ -340,7 +340,7 @@ pub enum UnknownUnder {
 
 /// A part of unknown height that stands under a height limit or under another part's body, so
 /// that the height check cannot say whether it fits (issue #1117). Not a pass: see
-/// [`Board::heights_unknown`] and [`heights_unknown_warning`].
+/// [`Placed::heights_unknown`](crate::stage::Placed::heights_unknown) and [`heights_unknown_warning`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeightUnknown {
     pub refdes: String,
@@ -519,8 +519,8 @@ impl std::fmt::Display for StandardPass {
     }
 }
 
-/// A part under a height limit, for [`Board::heights_unchecked`] and
-/// [`Board::standard_passes`].
+/// A part under a height limit, for [`Placed::heights_unchecked`](crate::stage::Placed::heights_unchecked) and
+/// [`Placed::standard_passes`](crate::stage::Placed::standard_passes).
 pub(super) struct UnderLimit {
     pub(super) refdes: String,
     pub(super) path: String,

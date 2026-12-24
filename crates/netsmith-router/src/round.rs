@@ -20,10 +20,9 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 
-use netsmith_pcb::stage::{Placed, Routed};
-use netsmith_pcb::{Board, Track, Via};
+use netsmith_pcb::{Track, Via};
 
-use crate::route::{CoarsePlan, LineClasses, RouteOptions, route_seed};
+use crate::route::{CoarsePlan, LineClasses, RouteOptions, route_with};
 
 /// The crossed nets routed round the new copper ([`reroute_round`]).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -43,7 +42,7 @@ pub struct Round {
 /// copper, none of the router's) with `new_tracks` and `new_vias` (the track being drawn) and the
 /// router's copper (`router_tracks`, `router_vias`) of every other net fixed: the module's header.
 pub fn reroute_round(
-    board: &Board,
+    board: &netsmith_pcb::stage::Routed,
     router_tracks: &[Track],
     router_vias: &[Via],
     new_tracks: &[Track],
@@ -75,14 +74,13 @@ pub fn reroute_round(
     b.fixed.vias += kept_vias.len();
     b.tracks.extend(kept_tracks);
     b.vias.extend(kept_vias);
-    for net in &board.nets {
+    for net in &board.placed.designed.nets {
         if !nets.contains(&net.name) {
             b.fixed.locked.insert(net.name.clone());
         }
     }
     let (fixed_tracks, fixed_vias) = (b.fixed.tracks, b.fixed.vias);
-    let mut b = Routed::seed(Placed::from_board(b));
-    let routing = route_seed(
+    let routing = route_with(
         &mut b,
         RouteOptions {
             retry_orders: false,

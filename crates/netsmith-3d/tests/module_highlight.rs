@@ -9,7 +9,7 @@ use crate::scene3d::{board, scene};
 
 fn with_modules() -> Scene {
     let mut b = board();
-    for p in &mut b.parts {
+    for p in &mut b.placed.designed.parts {
         p.path = match p.path.as_str() {
             "a" | "b" => format!("reg.{}", p.path),
             "under" => "io.under".to_string(),

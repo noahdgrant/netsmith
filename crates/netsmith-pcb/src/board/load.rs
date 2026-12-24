@@ -1,12 +1,13 @@
-//! Building a board from a design: [`Board::load`] and [`Board::unplaced`].
+//! Building a board from a design: [`Loaded::of`] and [`ToPlace::of`].
 
 use super::*;
+use crate::stage::ToPlace;
 
-impl Board {
-    /// The part of [`Board::unplaced`] before the requirements are turned into
+impl Loaded {
+    /// The part of [`ToPlace::of`] before the requirements are turned into
     /// places: the process and its rules, the options with the keepouts, cutouts and height
     /// limits of the design added, and the parts as footprints on the faces they were given.
-    pub fn load(
+    pub fn of(
         design: &Design,
         mapping: &Mapping,
         library: &FootprintLibrary,
@@ -254,25 +255,27 @@ impl Board {
             parts,
         })
     }
+}
 
+impl ToPlace {
     /// The board of `design` before its parts are placed, with what is known about where they
     /// go (the face each is on, the size the board must be): the footprints on the faces they
     /// were given, the requirements of the physical file turned into what the placer is told
     /// (ADR 0045), the nets and the planes. What is wrong with the design is refused here,
     /// before any placing. The placer (`netsmith-placer`) places the parts and makes the
-    /// board with [`Unplaced::into_board`].
-    pub fn unplaced(
+    /// board with [`ToPlace::into_placed`].
+    pub fn of(
         design: &Design,
         mapping: &Mapping,
         library: &FootprintLibrary,
         placement: &PlaceOptions,
-    ) -> Result<Unplaced, BoardError> {
+    ) -> Result<ToPlace, BoardError> {
         let Loaded {
             process,
             rules,
             placement,
             mut parts,
-        } = Self::load(design, mapping, library, placement)?;
+        } = Loaded::of(design, mapping, library, placement)?;
 
         // What the design requires of where the parts go (ADR 0045): pinned parts are fixed
         // like locked ones, the others get a want the placer keeps to, and every constrained
@@ -388,17 +391,21 @@ impl Board {
             None => None,
         };
 
-        Ok(Unplaced {
+        let designed = super::to_place::Before {
             process,
             rules,
-            base,
-            placement,
             parts,
             nets,
             planes,
             overhang,
             pinned,
             polygon,
+        }
+        .designed(design);
+        Ok(ToPlace {
+            designed,
+            base,
+            placement,
         })
     }
 }

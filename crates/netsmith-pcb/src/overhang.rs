@@ -25,7 +25,7 @@
 //!   none on a side it hangs over ([`needs`]). A part that is placed (a window) keeps its pads,
 //!   not its courtyard, inside: the annealer adds a hard cost for a pad corner nearer the
 //!   outline than `copper_to_edge`.
-//! - *The check* (`Board::check_placement`). No `OutsideOutline` for the courtyard past a
+//! - *The check* (`Placed::check_placement`). No `OutsideOutline` for the courtyard past a
 //!   stated edge; overlap is measured on the courtyard clipped to the outline; a pad outside
 //!   the outline or nearer than `copper_to_edge` is still `PadNearEdge`; a courtyard past an
 //!   edge nobody stated is still `OutsideOutline`, and the finding names the part, each edge,
@@ -33,7 +33,7 @@
 //!   On a polygon outline a stated edge also takes the pieces of the outside of the polygon
 //!   that touch it, where the room reaches it (issue #783: `Polygon::overreach`, and the
 //!   placer's `open_outside`).
-//!   `Board::hangs()` lists what is past a stated edge, and `fab` prints each as a warning and
+//!   `Placed::hangs()` lists what is past a stated edge, and `fab` prints each as a warning and
 //!   writes it to `fab-notes.txt`.
 //! - *The body's centre.* The placer refuses a requirement that leaves the body's centre
 //!   wholly outside a fixed outline, except along an axis, in a direction, where the part's own

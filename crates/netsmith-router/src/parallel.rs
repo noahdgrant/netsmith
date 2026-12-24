@@ -20,7 +20,7 @@
 //! that current instead ([`netsmith_core::BranchCurrent::vias`]).
 
 use netsmith_pcb::stage::Routed;
-use netsmith_pcb::{Board, Pt, Rect, Via};
+use netsmith_pcb::{Pt, Rect, Via};
 
 /// Space kept beyond the rules, for rounding.
 pub(crate) const MARGIN: f64 = 0.02;
@@ -45,12 +45,13 @@ fn to_segment(p: Pt, a: Pt, b: Pt) -> f64 {
 }
 
 /// Whether a via of `net` may stand at `p`.
-fn allows(board: &Board, net: &str, p: Pt) -> bool {
-    let r = &board.rules;
+fn allows(board: &netsmith_pcb::stage::Routed, net: &str, p: Pt) -> bool {
+    let r = &board.placed.designed.rules;
     let radius = r.via_diameter / 2.0;
     let edge = r.copper_to_edge + radius + MARGIN;
-    if board.edge().depth(p) < edge
+    if board.designed().edge().depth(p) < edge
         || board
+            .designed()
             .cutout_shapes()
             .iter()
             .any(|(_, c)| to_rect(p, &c.rect) < edge)
@@ -58,6 +59,7 @@ fn allows(board: &Board, net: &str, p: Pt) -> bool {
         return false;
     }
     if board
+        .placed()
         .copper_keepouts()
         .iter()
         .any(|k| k.vias && to_rect(p, &k.rect) < radius + MARGIN)
@@ -66,6 +68,8 @@ fn allows(board: &Board, net: &str, p: Pt) -> bool {
     }
     let net_of = |refdes: &str, number: &str| {
         board
+            .placed
+            .designed
             .nets
             .iter()
             .find(|n| {
@@ -75,14 +79,14 @@ fn allows(board: &Board, net: &str, p: Pt) -> bool {
             })
             .map(|n| n.name.as_str())
     };
-    for part in &board.parts {
+    for part in &board.placed.designed.parts {
         for pad in &part.footprint.pads {
             // No via stands in a pad, of any net: its hole would take the solder.
             if pad.copper_layers() != (false, false) {
                 let keep = match net_of(&part.refdes, &pad.number) {
                     Some(n) if n == net => radius + MARGIN,
-                    Some(n) => board.clearance_between(n, net) + radius + MARGIN,
-                    None => board.clearance(net) + radius + MARGIN,
+                    Some(n) => board.designed().clearance_between(n, net) + radius + MARGIN,
+                    None => board.designed().clearance(net) + radius + MARGIN,
                 };
                 if to_rect(p, &part.pad_bounds(pad)) < keep {
                     return false;
@@ -98,7 +102,7 @@ fn allows(board: &Board, net: &str, p: Pt) -> bool {
     if board.tracks.iter().any(|t| {
         t.net != net
             && t.distance_to(p) - t.width / 2.0
-                < board.clearance_between(&t.net, net) + radius + MARGIN
+                < board.designed().clearance_between(&t.net, net) + radius + MARGIN
     }) {
         return false;
     }
@@ -109,8 +113,12 @@ fn allows(board: &Board, net: &str, p: Pt) -> bool {
             apart >= holes
         } else {
             apart
-                >= holes
-                    .max(v.diameter / 2.0 + radius + board.clearance_between(&v.net, net) + MARGIN)
+                >= holes.max(
+                    v.diameter / 2.0
+                        + radius
+                        + board.designed().clearance_between(&v.net, net)
+                        + MARGIN,
+                )
         }
     })
 }
@@ -119,9 +127,9 @@ fn allows(board: &Board, net: &str, p: Pt) -> bool {
 /// as indices into the board's vias: vias whose copper is no more than the rules' group gap
 /// apart, edge to edge (`Rules::group_gap`, the process's least clearance unless the board
 /// states `.process.via_group_gap`, issue #1505), as the design rules check groups them.
-fn cluster(board: &Board, index: usize) -> Vec<usize> {
+fn cluster(board: &netsmith_pcb::stage::Routed, index: usize) -> Vec<usize> {
     let net = &board.vias[index].net;
-    let gap = board.rules.group_gap();
+    let gap = board.placed.designed.rules.group_gap();
     let mut found = vec![index];
     let mut k = 0;
     while k < found.len() {
@@ -143,7 +151,7 @@ fn cluster(board: &Board, index: usize) -> Vec<usize> {
 /// the index of a via in the board's, how many a via of a line the router drew needs (the line's
 /// count: its branch's or its net's); a via it does not name needs its net's.
 pub fn parallel_vias(board: &mut Routed, via_needs: &[Option<usize>]) {
-    let r = board.rules.clone();
+    let r = board.placed.designed.rules.clone();
     // Near enough that the copper overlaps, as far as the holes' space allows.
     let step = (r.via_hole_to_hole + r.via_drill + MARGIN).max(0.0);
     if step > r.via_diameter {
@@ -154,6 +162,7 @@ pub fn parallel_vias(board: &mut Routed, via_needs: &[Option<usize>]) {
         let net = board.vias[index].net.clone();
         let needs = via_needs.get(index).copied().flatten().unwrap_or_else(|| {
             board
+                .designed()
                 .intent()
                 .net_currents
                 .iter()
@@ -194,10 +203,11 @@ pub fn parallel_vias(board: &mut Routed, via_needs: &[Option<usize>]) {
 
 /// How many vias of each net stand in a cluster smaller than the net needs, as (net, the
 /// cluster's size, what the net needs, where).
-pub fn short_clusters(board: &Board) -> Vec<(String, usize, usize, Pt)> {
+pub fn short_clusters(board: &netsmith_pcb::stage::Routed) -> Vec<(String, usize, usize, Pt)> {
     let mut out = Vec::new();
     for (i, v) in board.vias.iter().enumerate() {
         let needs = board
+            .designed()
             .intent()
             .net_currents
             .iter()

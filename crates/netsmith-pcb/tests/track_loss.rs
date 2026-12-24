@@ -3,10 +3,7 @@
 //! conductor loss by Wheeler's incremental inductance rule worked out from the impedance alone.
 
 use netsmith_core::{DielectricLayer, InnerLayers, InnerUse, Stackup};
-use netsmith_pcb::{
-    TrackDielectric, loss_per_mm, microstrip, microstrip_loss, skin_depth, stripline,
-    stripline_loss, surface_resistance,
-};
+use netsmith_pcb::{TrackDielectric, loss_per_mm, microstrip, microstrip_loss, skin_depth, stripline, stripline_loss, surface_resistance};
 
 /// The impedance of free space, μ0·c, in ohms (CODATA 2018).
 const ETA0: f64 = 376.730_313_412;

@@ -2,12 +2,12 @@
 //! (`netsmith_geom::PAIR_SUFFIXES`), the two nets of a `PairImpedance` (issue #1025), and two
 //! nets the design states are a pair with no impedance, a `DiffPair` or the lines of a std bus
 //! such as `Can` (issue #1193). The router routes every one side by side and matches its
-//! lengths ([`Board::diff_pairs`]).
+//! lengths ([`Designed::diff_pairs`](crate::stage::Designed::diff_pairs)).
 
 use super::*;
 
 /// The skew a diff pair is matched to when its design states none, in mm: the router's grid
-/// (issue #1223). A pair's own `.skew` replaces it (issue #1234, [`Board::pair_skew`]).
+/// (issue #1223). A pair's own `.skew` replaces it (issue #1234, [`Designed::pair_skew`](crate::stage::Designed::pair_skew)).
 pub const DEFAULT_SKEW: f64 = 0.1;
 
 impl crate::stage::Designed {
@@ -47,8 +47,8 @@ impl crate::stage::Designed {
         })
     }
 
-    /// The diff pairs of the board ([`Board::diff_pairs`]), each with the skew it may have
-    /// ([`Board::pair_skew`]).
+    /// The diff pairs of the board ([`Designed::diff_pairs`](crate::stage::Designed::diff_pairs)), each with the skew it may have
+    /// ([`Designed::pair_skew`](crate::stage::Designed::pair_skew)).
     pub fn diff_pairs_with_skew(&self) -> Vec<(String, String, f64)> {
         self.diff_pairs()
             .into_iter()
@@ -73,8 +73,8 @@ impl crate::stage::Designed {
         )
     }
 
-    /// For each net of the board, by its index in [`Board::nets`], the index of the other net of
-    /// its diff pair ([`Board::diff_pairs`]), if it has one.
+    /// For each net of the board, by its index in [`Designed::nets`](crate::stage::Designed::nets), the index of the other net of
+    /// its diff pair ([`Designed::diff_pairs`](crate::stage::Designed::diff_pairs)), if it has one.
     pub fn diff_partners(&self) -> Vec<Option<usize>> {
         let index: std::collections::HashMap<&str, usize> = self
             .nets
@@ -94,7 +94,7 @@ impl crate::stage::Designed {
 }
 
 /// The diff pairs of a board with `nets`, the impedance targets `targets` and the pairs its
-/// design states with no impedance `stated`, as [`Board::diff_pairs`] gives them: for the placer,
+/// design states with no impedance `stated`, as [`Designed::diff_pairs`](crate::stage::Designed::diff_pairs) gives them: for the placer,
 /// which has no board yet.
 pub fn diff_pairs_of(
     nets: &[BoardNet],

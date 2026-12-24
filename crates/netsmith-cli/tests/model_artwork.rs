@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use netsmith_fabricate::placed::{RouteRequest, from_json, route};
-use netsmith_pcb::stage::{Placed, Routed};
+use netsmith_pcb::stage::Routed;
 use netsmith_testkit::TempDir;
 
 /// The router's work budget for each board.
@@ -115,9 +115,9 @@ fn placed_files(dir: &Path, out: &mut Vec<PathBuf>) {
 fn difference(board: &Routed) -> Option<String> {
     let model = board
         .artwork()
-        .unwrap_or_else(|e| panic!("{}: {e}", board.name));
+        .unwrap_or_else(|e| panic!("{}: {e}", board.placed.designed.name));
     let tree = netsmith_geom::Artwork::parse(&board.kicad_pcb())
-        .unwrap_or_else(|e| panic!("{}: {e}", board.name));
+        .unwrap_or_else(|e| panic!("{}: {e}", board.placed.designed.name));
     if model == tree {
         return None;
     }
@@ -187,9 +187,9 @@ fn every_examples_board_has_the_artwork_of_its_tree_placed_and_routed() {
         for file in files {
             let text = std::fs::read_to_string(&file).unwrap();
             let saved = from_json(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-            let seed = Routed::seed(Placed::from_board(saved.board.clone()));
+            let seed = saved.board.clone();
             if let Some(d) = difference(&seed) {
-                failures.push(format!("{name} {} as placed:\n  {d}", seed.name));
+                failures.push(format!("{name} {} as placed:\n  {d}", seed.placed.designed.name));
             }
             let request = RouteRequest {
                 route_budget: Some(ROUTE_BUDGET),
@@ -197,17 +197,17 @@ fn every_examples_board_has_the_artwork_of_its_tree_placed_and_routed() {
             };
             let routed = route(saved, &dir.join("route").join(&name), &request, &|_| {})
                 .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-            let routed = Routed::unrouted(Placed::from_board(routed.board));
+            let routed = routed.board;
             println!(
                 "{name} {}: {} tracks, {} vias, {} teardrops, {} zones",
-                routed.name,
+                routed.placed.designed.name,
                 routed.tracks.len(),
                 routed.vias.len(),
                 routed.teardrops.len(),
                 routed.zones.len()
             );
             if let Some(d) = difference(&routed) {
-                failures.push(format!("{name} {} as routed:\n  {d}", routed.name));
+                failures.push(format!("{name} {} as routed:\n  {d}", routed.placed.designed.name));
             }
             boards += 1;
         }

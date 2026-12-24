@@ -14,7 +14,7 @@
 
 use netsmith_core::LayoutRule;
 use netsmith_pcb::stage::Routed;
-use netsmith_pcb::{Board, LayerId, Pt, Rect, Via};
+use netsmith_pcb::{LayerId, Pt, Rect, Via};
 
 /// Room kept beyond the rules' spaces, for rounding.
 const MARGIN: f64 = 0.01;
@@ -22,9 +22,7 @@ const MARGIN: f64 = 0.01;
 /// Add the vias that the `vias` guidelines of the board's parts ask for. Returns how many
 /// were added.
 pub fn add(board: &mut Routed) -> usize {
-    // The fields, each borrowed on its own: a stage dereferences to its board as a whole.
-    let board: &mut Board = board;
-    let rules = board.rules.clone();
+    let rules = board.placed.designed.rules.clone();
     if !rules.via_in_pad {
         return 0;
     }
@@ -33,6 +31,7 @@ pub fn add(board: &mut Routed) -> usize {
     // A via keeps out of the keepouts that forbid vias, the design's and those of the parts'
     // footprints (a keepout a library draws over a pad, issue #1291).
     let keepouts: Vec<Rect> = board
+        .placed()
         .copper_keepouts()
         .into_iter()
         .filter(|k| k.vias)
@@ -46,8 +45,8 @@ pub fn add(board: &mut Routed) -> usize {
         })
     };
     let mut added = 0;
-    for i in 0..board.parts.len() {
-        let wants: Vec<(Vec<String>, usize)> = board.parts[i]
+    for i in 0..board.placed.designed.parts.len() {
+        let wants: Vec<(Vec<String>, usize)> = board.placed.designed.parts[i]
             .layout
             .iter()
             .filter_map(|g| match g.rule.rule {
@@ -56,8 +55,10 @@ pub fn add(board: &mut Routed) -> usize {
             })
             .collect();
         for (numbers, count) in wants {
-            let part = &board.parts[i];
+            let part = &board.placed.designed.parts[i];
             let Some(net) = board
+                .placed
+                .designed
                 .nets
                 .iter()
                 .find(|n| {
@@ -87,8 +88,13 @@ pub fn add(board: &mut Routed) -> usize {
                 faces.push(if front { LayerId::Top } else { LayerId::Bottom });
             }
             let reaches = |face: LayerId| {
-                board.planes.iter().any(|p| p.net == net)
-                    || board.pours.iter().any(|p| p.net == net && p.layer != face)
+                board.placed.designed.planes.iter().any(|p| p.net == net)
+                    || board
+                        .placed
+                        .designed
+                        .pours
+                        .iter()
+                        .any(|p| p.net == net && p.layer != face)
             };
             let on = |at: Pt| boxes.iter().any(|b| b.contains(&Rect::new(at, at)));
             let have = board
@@ -124,7 +130,9 @@ pub fn add(board: &mut Routed) -> usize {
                             let space = if v.net == net {
                                 apart
                             } else {
-                                rules.via_diameter + board.clearance_between(&v.net, &net) + MARGIN
+                                rules.via_diameter
+                                    + board.designed().clearance_between(&v.net, &net)
+                                    + MARGIN
                             };
                             v.at.distance(at) + 1e-9 >= space
                         });
@@ -211,9 +219,9 @@ mod tests {
             &fixtures(),
         )
         .unwrap_or_else(|e| panic!("{e}"));
-        board.parts[0].layout = PartGuideline::of_part(&part, &[rule]);
+        board.designed.parts[0].layout = PartGuideline::of_part(&part, &[rule]);
         if poured {
-            board.pours.push(BoardPour {
+            board.designed.pours.push(BoardPour {
                 layer: LayerId::Bottom,
                 net: "GND".into(),
                 stitch_pitch: None,
@@ -228,8 +236,8 @@ mod tests {
     }
 
     /// The vias of GND whose centre is on the tab.
-    fn on_tab(board: &Board) -> Vec<Pt> {
-        let part = &board.parts[0];
+    fn on_tab(board: &netsmith_pcb::stage::Routed) -> Vec<Pt> {
+        let part = &board.placed.designed.parts[0];
         let tab: Vec<Rect> = part
             .footprint
             .pads_numbered("2")
@@ -246,12 +254,15 @@ mod tests {
     #[test]
     fn a_pin_gets_the_vias_its_datasheet_asks_for_in_its_pads() {
         let mut b = board(true);
-        assert!(b.rules.via_in_pad, "the process fills vias in pads");
+        assert!(
+            b.placed.designed.rules.via_in_pad,
+            "the process fills vias in pads"
+        );
         assert_eq!(add(&mut b), 4);
         let at = on_tab(&b);
         assert_eq!(at.len(), 4, "{at:?}");
         // Each two keep the via to via space.
-        let r = &b.rules;
+        let r = &b.placed.designed.rules;
         let apart = (r.via_hole_to_hole + r.via_drill).max(r.via_diameter);
         for (k, p) in at.iter().enumerate() {
             for q in &at[k + 1..] {
@@ -268,9 +279,13 @@ mod tests {
     /// A keepout zone in U1's footprint, as a library draws one, over its pads numbered 2 that
     /// `which` picks (the pin, 1.5 mm tall, and the tab, 3.8 mm), in the footprint's frame,
     /// forbidding vias alone.
-    fn keep_vias_off(b: &mut Board, which: fn(&netsmith_pcb::Pad) -> bool) {
+    fn keep_vias_off(b: &mut netsmith_pcb::stage::Routed, which: fn(&netsmith_pcb::Pad) -> bool) {
         let mut pts = Vec::new();
-        for pad in b.parts[0].footprint.pads_numbered("2").filter(|p| which(p)) {
+        for pad in b.placed.designed.parts[0]
+            .footprint
+            .pads_numbered("2")
+            .filter(|p| which(p))
+        {
             let (w, h) = (pad.width / 2.0 + 0.1, pad.height / 2.0 + 0.1);
             pts.extend([
                 Pt::new(pad.at.x - w, pad.at.y - h),
@@ -283,7 +298,7 @@ mod tests {
             r.min.x, r.min.y, r.max.x, r.min.y, r.max.x, r.max.y, r.min.x, r.max.y
         ))
         .unwrap();
-        match &mut b.parts[0].footprint.source {
+        match &mut b.placed.designed.parts[0].footprint.source {
             netsmith_kicad::Sexp::List(items) => items.push(zone),
             _ => unreachable!(),
         }
@@ -294,14 +309,14 @@ mod tests {
         // A keepout over both pads of the pin: no via (issue #1291).
         let mut b = board(true);
         keep_vias_off(&mut b, |_| true);
-        assert_eq!(b.footprint_keepouts().len(), 1);
+        assert_eq!(b.placed().footprint_keepouts().len(), 1);
         assert_eq!(add(&mut b), 0);
         // Over the small pad alone: the vias go in the tab, none in the keepout.
         let mut b = board(true);
         keep_vias_off(&mut b, |p| p.height < 2.0);
         assert_eq!(add(&mut b), 4);
-        let keep = b.footprint_keepouts()[0].rect;
-        let radius = b.rules.via_diameter / 2.0;
+        let keep = b.placed().footprint_keepouts()[0].rect;
+        let radius = b.placed.designed.rules.via_diameter / 2.0;
         for v in &b.vias {
             assert!(
                 !Rect::new(v.at, v.at).expanded(radius).overlaps(&keep),
@@ -321,7 +336,7 @@ mod tests {
             "a board with no copper is not judged: {found:?}"
         );
         let mut b = board(true);
-        b.rules.via_in_pad = false;
+        b.placed.designed.rules.via_in_pad = false;
         assert_eq!(add(&mut b), 0, "an open via in a pad wicks the solder");
     }
 }

@@ -4,11 +4,12 @@ use super::*;
 
 /// The pad a ratsnest line ends on, and the part it is of.
 pub(super) fn pad_of<'a>(
-    board: &'a Board,
+    board: &'a netsmith_pcb::stage::Routed,
     pad: &'a netsmith_pcb::PadRef,
     at: Pt,
 ) -> (&'a netsmith_pcb::Placed, &'a netsmith_pcb::Pad) {
     let part = board
+        .designed()
         .part(&pad.refdes)
         .expect("a ratsnest line names a part");
     let found = part
@@ -22,7 +23,7 @@ pub(super) fn pad_of<'a>(
 /// The copper layers a pad of this footprint has, and its centre. A through-hole pad is on
 /// every one of the router's `layers`, the inner signal layers too (issue #833).
 pub(super) fn pad_spots(
-    board: &Board,
+    board: &netsmith_pcb::stage::Routed,
     pad: &netsmith_pcb::PadRef,
     at: Pt,
     grid: &Grid,
@@ -78,14 +79,14 @@ impl InPad {
 /// The via in the pad at `at` a line may go through to the first `layers` layers of `stack`,
 /// `None` where it may not stand in the pad ([`InPad`]).
 pub(super) fn in_pad(
-    board: &Board,
+    board: &netsmith_pcb::stage::Routed,
     stack: &Stack,
     pad: &netsmith_pcb::PadRef,
     at: Pt,
     grid: &Grid,
     layers: usize,
 ) -> Option<InPad> {
-    let rules = &board.rules;
+    let rules = &board.placed.designed.rules;
     let (part, found) = pad_of(board, pad, at);
     let (front, back) = part.pad_layers(found);
     if front == back || found.extent.is_some() || found.drill.is_some() {
@@ -117,8 +118,12 @@ pub(super) fn in_pad(
 /// fine-pitch grid (fewer than eight surface-mount pads, or none within the room a via and the
 /// rules' spaces need between pads). Such a pad can leave only through the gaps between its
 /// neighbours, and the deeper it is the fewer ways out it has.
-pub(super) fn pad_depth(board: &Board, pad: &netsmith_pcb::PadRef, at: Pt) -> f64 {
-    let rules = &board.rules;
+pub(super) fn pad_depth(
+    board: &netsmith_pcb::stage::Routed,
+    pad: &netsmith_pcb::PadRef,
+    at: Pt,
+) -> f64 {
+    let rules = &board.placed.designed.rules;
     let (part, found) = pad_of(board, pad, at);
     let (front, back) = part.pad_layers(found);
     let on_face = |p: &netsmith_pcb::Pad| {
@@ -344,8 +349,10 @@ pub(super) fn fine_pitch(part: &netsmith_pcb::Placed, faces: usize) -> bool {
 }
 
 /// The escape lanes of every fine-pitch part of the board ([`Lanes`]), `None` if it has none.
-pub(super) fn escape_lanes(board: &Board, grid: &Grid) -> Option<Lanes> {
+pub(super) fn escape_lanes(board: &netsmith_pcb::stage::Routed, grid: &Grid) -> Option<Lanes> {
     let net_of: HashMap<(&str, &str), usize> = board
+        .placed
+        .designed
         .nets
         .iter()
         .enumerate()
@@ -355,16 +362,16 @@ pub(super) fn escape_lanes(board: &Board, grid: &Grid) -> Option<Lanes> {
                 .map(move |p| ((p.refdes.as_str(), p.number.as_str()), n))
         })
         .collect();
-    let rules = &board.rules;
-    let inner_layers = board.signal_layers().len();
-    let mut lanes = Lanes::over(grid, board.nets.len(), 2 + inner_layers);
+    let rules = &board.placed.designed.rules;
+    let inner_layers = board.designed().signal_layers().len();
+    let mut lanes = Lanes::over(grid, board.placed.designed.nets.len(), 2 + inner_layers);
     lanes.partner = diff_pair_partners(board);
     // A via closes a lane where its copper and the rules' space come within half the least
     // track of the lane's middle.
     let via_block = rules.via_diameter / 2.0 + rules.clearance + rules.min_track_width / 2.0;
     let reach = LANE_LENGTH;
     let mut any = false;
-    for part in &board.parts {
+    for part in &board.placed.designed.parts {
         let pads: Vec<&netsmith_pcb::Pad> = part
             .footprint
             .pads
@@ -447,13 +454,13 @@ pub(super) fn escape_lanes(board: &Board, grid: &Grid) -> Option<Lanes> {
     any.then_some(lanes)
 }
 
-/// For each net, the other net of its diff pair, if it has one ([`Board::diff_partners`]): two
+/// For each net, the other net of its diff pair, if it has one ([`Designed::diff_partners`](netsmith_pcb::stage::Designed::diff_partners)): two
 /// nets whose names differ only in a suffix pair the route scorecard knows
 /// (`netsmith_geom::PAIR_SUFFIXES`), the two nets of a pair with an impedance target (a
 /// `PairImpedance`, issue #1025), or two nets the design states are a pair (a `DiffPair`, or the
 /// lines of a std bus such as `Can`, issue #1193).
-pub(super) fn diff_pair_partners(board: &Board) -> Vec<Option<usize>> {
-    board.diff_partners()
+pub(super) fn diff_pair_partners(board: &netsmith_pcb::stage::Routed) -> Vec<Option<usize>> {
+    board.designed().diff_partners()
 }
 
 /// How important a line is (issue #416), most important first: the order the classes are
@@ -500,13 +507,20 @@ pub(super) const POWER_CURRENT: f64 = 0.1;
 /// The class of each line ([`Class`]); `depth` is each line's [`pad_depth`]. With `pairs`
 /// false a net of a diff pair is classed as if it were no pair (the try that routes a pair as
 /// two lines, [`Router::unpair`], issue #1295).
-pub(super) fn classes(board: &Board, lines: &[Ratline], depth: &[f64], pairs: bool) -> Vec<Class> {
+pub(super) fn classes(
+    board: &netsmith_pcb::stage::Routed,
+    lines: &[Ratline],
+    depth: &[f64],
+    pairs: bool,
+) -> Vec<Class> {
     let partners = if pairs {
         diff_pair_partners(board)
     } else {
-        vec![None; board.nets.len()]
+        vec![None; board.placed.designed.nets.len()]
     };
     let index: HashMap<&str, usize> = board
+        .placed
+        .designed
         .nets
         .iter()
         .enumerate()
@@ -516,6 +530,8 @@ pub(super) fn classes(board: &Board, lines: &[Ratline], depth: &[f64], pairs: bo
     let crystal =
         |part: &netsmith_pcb::Placed| part.declared_kind == Some(netsmith_core::PartKind::Crystal);
     let clock_nets: Vec<&str> = board
+        .placed
+        .designed
         .nets
         .iter()
         .filter(|n| {
@@ -526,24 +542,36 @@ pub(super) fn classes(board: &Board, lines: &[Ratline], depth: &[f64], pairs: bo
             let on_crystal = n
                 .pads
                 .iter()
-                .any(|p| board.part(&p.refdes).is_some_and(crystal));
+                .any(|p| board.designed().part(&p.refdes).is_some_and(crystal));
             // A crystal's ground pins are not its clock.
-            let plane = board.planes.iter().any(|pl| pl.net == n.name)
-                || board.pours.iter().any(|po| po.net == n.name);
+            let plane = board
+                .placed
+                .designed
+                .planes
+                .iter()
+                .any(|pl| pl.net == n.name)
+                || board
+                    .placed
+                    .designed
+                    .pours
+                    .iter()
+                    .any(|po| po.net == n.name);
             !plane && (named || on_crystal)
         })
         .map(|n| n.name.as_str())
         .collect();
     let power = |net: &str| {
         board
+            .designed()
             .intent()
             .net_currents
             .iter()
             .any(|c| c.net == net && c.current >= POWER_CURRENT)
     };
-    let decoupling = netsmith_pcb::decoupling_pairs(&board.parts, &board.nets);
+    let decoupling =
+        netsmith_pcb::decoupling_pairs(&board.placed.designed.parts, &board.placed.designed.nets);
     let decouples = |l: &Ratline| crate::decouple::decouples(board, &decoupling, l);
-    let rf = board.rf_nets();
+    let rf = board.designed().rf_nets();
     lines
         .iter()
         .zip(depth)

@@ -8,7 +8,7 @@ use std::fs;
 
 use netsmith_check::Loader;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
-use netsmith_pcb::{Board, Pt, place_options};
+use netsmith_pcb::{Pt, place_options};
 use netsmith_pipeline::{Built, Libraries, build_with};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
@@ -100,7 +100,7 @@ fn built(extra: &str) -> Built {
 
 /// The board the placer makes of `built`, with every part moved to `(x, y)` from the
 /// outline's top left corner when `stack` says so (a module over the parts under its body).
-fn placed(built: &Built, stack: Option<(f64, f64)>) -> Board {
+fn placed(built: &Built, stack: Option<(f64, f64)>) -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
     let mut board = netsmith_placer::board_from_design_placed(
         &built.design,
@@ -110,12 +110,12 @@ fn placed(built: &Built, stack: Option<(f64, f64)>) -> Board {
     )
     .unwrap_or_else(|e| panic!("{e}"));
     if let Some((x, y)) = stack {
-        let top = board.outline.min;
-        for p in &mut board.parts {
+        let top = board.designed.outline.min;
+        for p in &mut board.designed.parts {
             p.at = Pt::new(top.x + x, top.y + y);
         }
     }
-    board.into_board()
+    netsmith_pcb::stage::Routed::unrouted(board)
 }
 
 #[test]
@@ -124,10 +124,10 @@ fn a_part_of_unknown_height_under_a_limit_is_one_height_unknown_warning_with_the
     let b = built(&format!("    .module.height &= 2mm\n{LID}"));
     let mut board = placed(&b, None);
     // R2 is put under the lid; the other two are placed where they are.
-    let top = board.outline.min;
-    board.parts.iter_mut().find(|p| p.refdes == "R2").unwrap().at =
+    let top = board.placed.designed.outline.min;
+    board.placed.designed.parts.iter_mut().find(|p| p.refdes == "R2").unwrap().at =
         Pt::new(top.x + 20.0, top.y + 6.0);
-    let unknown = board.heights_unknown();
+    let unknown = board.placed().heights_unknown();
     let r2 = unknown.iter().find(|u| u.refdes == "R2").expect("R2");
     assert_eq!(
         r2.under,
@@ -180,7 +180,7 @@ fn a_part_of_unknown_height_under_a_limit_is_one_height_unknown_warning_with_the
 fn a_board_with_no_part_of_unknown_height_under_anything_has_no_height_unknown() {
     let b = built("    .module.height &= 2mm\n    .r1.height &= 1mm\n    .r2.height &= 1mm\n    .r3.height &= 1mm\n");
     let board = placed(&b, None);
-    assert_eq!(board.heights_unknown(), vec![]);
+    assert_eq!(board.placed().heights_unknown(), vec![]);
     let scene = netsmith_fabricate::board3d::scene(&b, &board);
     let report = netsmith_fabricate::board3d::report(&b, &scene, &b.sourcing).unwrap();
     assert!(serde_json::to_value(&report).unwrap().get("height_unknown").is_none());
@@ -232,7 +232,7 @@ fn a_part_of_unknown_height_under_a_module_that_states_no_standoff_names_the_mis
     // The module is 8 mm tall and states no standoff; the resistors are under its body.
     let b = built("    .module.height &= 8mm\n");
     let board = placed(&b, Some((20.0, 15.0)));
-    let unknown = board.heights_unknown();
+    let unknown = board.placed().heights_unknown();
     let r1 = unknown.iter().find(|u| u.refdes == "R1").expect("R1");
     assert_eq!(
         r1.under,
@@ -250,7 +250,7 @@ fn a_part_of_unknown_height_under_a_module_that_states_no_standoff_names_the_mis
     // Stating the standoff turns it into the limit of the standoff.
     let b = built("    .module.height &= 8mm\n    .module.standoff &= 2mm\n");
     let board = placed(&b, Some((20.0, 15.0)));
-    let unknown = board.heights_unknown();
+    let unknown = board.placed().heights_unknown();
     let r1 = unknown.iter().find(|u| u.refdes == "R1").expect("R1");
     assert_eq!(
         r1.under,
@@ -341,12 +341,12 @@ fn the_parts_of_unknown_height_are_ranked_by_the_room_under_their_limit() {
     );
     let b = built(&extra);
     let mut board = placed(&b, None);
-    let top = board.outline.min;
+    let top = board.placed.designed.outline.min;
     for (path, x) in [("r1", 5.0), ("r2", 20.0), ("r3", 35.0)] {
-        board.parts.iter_mut().find(|p| p.path == path).unwrap().at = Pt::new(top.x + x, top.y + 6.0);
+        board.placed.designed.parts.iter_mut().find(|p| p.path == path).unwrap().at = Pt::new(top.x + x, top.y + 6.0);
     }
-    board.parts.iter_mut().find(|p| p.path == "module").unwrap().at = Pt::new(top.x + 35.0, top.y + 25.0);
-    let unknown = board.heights_unknown();
+    board.placed.designed.parts.iter_mut().find(|p| p.path == "module").unwrap().at = Pt::new(top.x + 35.0, top.y + 25.0);
+    let unknown = board.placed().heights_unknown();
     // R3 is under nothing, so it is not listed; the 1.2 mm one comes first, though R1 sorts first by name.
     let order: Vec<&str> = unknown.iter().map(|u| u.refdes.as_str()).collect();
     assert_eq!(order, ["R2", "R1"], "{unknown:?}");

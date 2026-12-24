@@ -164,20 +164,26 @@ impl Text {
 /// they are. The same parts where they are always give the same texts, whatever side each text
 /// was on before.
 pub fn settle_labels(board: &mut stage::Placed, own: impl Fn(&Placed) -> bool) {
-    let rules = board.rules.clone();
-    let edge = board.edge();
+    let rules = board.designed.rules.clone();
+    let edge = board.designed().edge();
     let cutouts: Vec<Rect> = board
+        .designed()
         .cutout_shapes()
         .into_iter()
         .map(|(_, s)| s.rect)
         .collect();
-    let around: Vec<Around> = board.parts.iter().map(|p| Around::of(p, &rules)).collect();
+    let around: Vec<Around> = board
+        .designed
+        .parts
+        .iter()
+        .map(|p| Around::of(p, &rules))
+        .collect();
     let margin_pad = rules.silk_to_pad.max(SILK_CLEAR);
     // What lies under each place of a text, the other texts left out: the same whatever order
     // the texts are placed in.
     let still = |i: usize, t: Rect| {
         let mut m = Measure::default();
-        let face = board.parts[i].side;
+        let face = board.designed.parts[i].side;
         let near = t.expanded(REACH);
         for (j, a) in around.iter().enumerate() {
             if !a.on(face) || !a.reach.overlaps(&near) {
@@ -225,13 +231,13 @@ pub fn settle_labels(board: &mut stage::Placed, own: impl Fn(&Placed) -> bool) {
         m
     };
     // Each text the placer places, with its four places and what lies under each.
-    let mut owned: Vec<Text> = (0..board.parts.len())
+    let mut owned: Vec<Text> = (0..board.designed.parts.len())
         .filter(|&i| {
-            let p = &board.parts[i];
+            let p = &board.designed.parts[i];
             own(p) && p.designator.is_none() && text_box(p, &rules).is_some()
         })
         .map(|i| {
-            let mut probe = board.parts[i].clone();
+            let mut probe = board.designed.parts[i].clone();
             let places = ReferenceSide::ALL
                 .into_iter()
                 .filter_map(|side| {
@@ -242,14 +248,19 @@ pub fn settle_labels(board: &mut stage::Placed, own: impl Fn(&Placed) -> bool) {
                 .collect();
             Text {
                 part: i,
-                face: board.parts[i].side,
+                face: board.designed.parts[i].side,
                 places,
             }
         })
         .collect();
     let is_owned: std::collections::BTreeSet<usize> = owned.iter().map(|t| t.part).collect();
     // A text placed is in the way of the places of the texts not yet placed.
-    let names: Vec<String> = board.parts.iter().map(|p| p.refdes.clone()).collect();
+    let names: Vec<String> = board
+        .designed
+        .parts
+        .iter()
+        .map(|p| p.refdes.clone())
+        .collect();
     let put = |owned: &mut [Text], j: usize, face: Side, r: Rect| {
         let refdes = &names[j];
         for text in owned.iter_mut().filter(|t| t.face == face && t.part != j) {
@@ -261,7 +272,7 @@ pub fn settle_labels(board: &mut stage::Placed, own: impl Fn(&Placed) -> bool) {
         }
     };
     // The texts the placer does not own first: they stand where they are.
-    for (j, p) in board.parts.iter().enumerate() {
+    for (j, p) in board.designed.parts.iter().enumerate() {
         if !is_owned.contains(&j)
             && let Some(r) = text_box(p, &rules)
         {
@@ -275,7 +286,7 @@ pub fn settle_labels(board: &mut stage::Placed, own: impl Fn(&Placed) -> bool) {
         let next = (0..owned.len())
             .min_by(|&a, &b| {
                 let key = |t: &Text| {
-                    let p = &board.parts[t.part];
+                    let p = &board.designed.parts[t.part];
                     (t.clear(), p.path.clone(), p.refdes.clone())
                 };
                 key(&owned[a]).cmp(&key(&owned[b]))
@@ -308,7 +319,7 @@ pub fn settle_labels(board: &mut stage::Placed, own: impl Fn(&Placed) -> bool) {
             .min_by_key(|&k| (in_the_way[k].len(), k))
             .unwrap_or(best);
         let (side, t, m) = &text.places[best];
-        let part = &mut board.parts[text.part];
+        let part = &mut board.designed.parts[text.part];
         part.reference_side = *side;
         let on_pad = m.0[PAD].what.clone();
         if *side != ReferenceSide::Above || on_pad.is_some() {
@@ -354,6 +365,7 @@ mod tests {
 
     fn sides(board: &stage::Placed) -> Vec<(String, ReferenceSide)> {
         board
+            .designed
             .parts
             .iter()
             .map(|p| (p.refdes.clone(), p.reference_side))
@@ -365,7 +377,7 @@ mod tests {
         let board = placed();
         for start in ReferenceSide::ALL {
             let mut again = board.clone();
-            for p in &mut again.parts {
+            for p in &mut again.designed.parts {
                 p.reference_side = start;
             }
             settle_labels(&mut again, |_| true);
@@ -378,22 +390,22 @@ mod tests {
     #[test]
     fn removing_a_part_leaves_another_parts_text_where_it_was_or_lists_it_and_never_on_a_pad() {
         let board = placed();
-        let r1 = board.part("R1").unwrap().clone();
+        let r1 = board.designed().part("R1").unwrap().clone();
         // Put the resistor right above the LED, where the LED's text would go: the text goes to
         // another side, and the record says the resistor is in the way.
-        let d1 = board.part("D1").unwrap().clone();
-        let rules = board.rules.clone();
+        let d1 = board.designed().part("D1").unwrap().clone();
+        let rules = board.designed.rules.clone();
         let mut above = d1.clone();
         above.reference_side = ReferenceSide::Above;
         let text = text_box(&above, &rules).unwrap();
         let r1_box = r1.courtyard();
         let shift = text.centre() - r1_box.centre();
         let mut crowded = board.clone();
-        if let Some(r) = crowded.parts.iter_mut().find(|p| p.refdes == "R1") {
+        if let Some(r) = crowded.designed.parts.iter_mut().find(|p| p.refdes == "R1") {
             r.at = r.at + shift;
         }
         settle_labels(&mut crowded, |_| true);
-        let d1_text = crowded.part("D1").unwrap().reference_side;
+        let d1_text = crowded.designed().part("D1").unwrap().reference_side;
         assert_ne!(d1_text, ReferenceSide::Above);
         let record = crowded
             .labels
@@ -406,10 +418,14 @@ mod tests {
         // Remove the resistor: a text moves only when the resistor was in its way (its record
         // named it), and none is on a pad.
         let mut removed = crowded.clone();
-        removed.parts.retain(|p| p.refdes != "R1");
+        removed.designed.parts.retain(|p| p.refdes != "R1");
         settle_labels(&mut removed, |_| true);
-        for part in &removed.parts {
-            let before = crowded.part(&part.refdes).unwrap().reference_side;
+        for part in &removed.designed.parts {
+            let before = crowded
+                .designed()
+                .part(&part.refdes)
+                .unwrap()
+                .reference_side;
             if part.reference_side != before {
                 let record = crowded.labels.iter().find(|l| l.refdes == part.refdes);
                 // R1 was in its way, or in the way of a neighbour it made room for.
@@ -438,17 +454,17 @@ mod tests {
         );
         // A part far from the others, removed, moves no other text.
         let mut far = board.clone();
-        if let Some(r) = far.parts.iter_mut().find(|p| p.refdes == "R1") {
+        if let Some(r) = far.designed.parts.iter_mut().find(|p| p.refdes == "R1") {
             r.at = r.at + Pt::new(50.0, 0.0);
         }
         settle_labels(&mut far, |_| true);
         let mut gone = far.clone();
-        gone.parts.retain(|p| p.refdes != "R1");
+        gone.designed.parts.retain(|p| p.refdes != "R1");
         settle_labels(&mut gone, |_| true);
-        for part in &gone.parts {
+        for part in &gone.designed.parts {
             assert_eq!(
                 part.reference_side,
-                far.part(&part.refdes).unwrap().reference_side,
+                far.designed().part(&part.refdes).unwrap().reference_side,
                 "{}",
                 part.refdes
             );
@@ -458,12 +474,12 @@ mod tests {
     #[test]
     fn a_text_the_placer_does_not_own_keeps_its_side() {
         let mut board = placed();
-        for p in &mut board.parts {
+        for p in &mut board.designed.parts {
             p.reference_side = ReferenceSide::Right;
         }
         settle_labels(&mut board, |p| p.refdes != "J1");
         assert_eq!(
-            board.part("J1").unwrap().reference_side,
+            board.designed().part("J1").unwrap().reference_side,
             ReferenceSide::Right
         );
     }

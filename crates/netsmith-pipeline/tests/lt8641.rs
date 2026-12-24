@@ -18,7 +18,7 @@
 use netsmith_pipeline::{Libraries, build_with};
 use netsmith_check::{Domain, Loader, check};
 use netsmith_kicad::{Mapping, SymbolLib};
-use netsmith_pcb::{FootprintLibrary, kicad_pcb};
+use netsmith_pcb::FootprintLibrary;
 use netsmith_quantity::Quantity;
 use netsmith_solve::{Catalogs, Solution, solve};
 use netsmith_testkit::TempDir;
@@ -622,15 +622,15 @@ fn a_board_around_the_ic_builds_with_the_symbol_and_exports_the_footprint_and_th
 
     // The PCB places the 20 pads of the footprint, and the `.kicad_pcb` carries it by its name.
     let board =
-        netsmith_placer::board_from_design(&b.design, &libraries.mapping, &libraries.footprints)
-            .unwrap_or_else(|e| panic!("{e}"));
-    let pcb = kicad_pcb(&board);
+        netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(&b.design, &libraries.mapping, &libraries.footprints)
+            .unwrap_or_else(|e| panic!("{e}")));
+    let pcb = board.kicad_pcb();
     assert!(
         pcb.contains(OWN_FOOTPRINT),
         "the board does not name the footprint"
     );
     let ic = board
-        .parts
+        .placed.designed.parts
         .iter()
         .find(|p| p.footprint.name == "UDC-QFN-18-2EP_3x4mm_P0.5mm_ExpPadAA")
         .expect("the IC is on the board");

@@ -4,7 +4,7 @@
 
 use netsmith_check::Loader;
 use netsmith_kicad::{Mapping, Search, SymbolLib};
-use netsmith_pcb::{Board, FootprintLibrary, PadKind, place_options};
+use netsmith_pcb::{FootprintLibrary, PadKind, place_options};
 use netsmith_pipeline::{Libraries, build_with};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
@@ -61,11 +61,11 @@ fn libraries() -> Libraries {
     )
 }
 
-fn built(holes: &str) -> Result<Board, String> {
+fn built(holes: &str) -> Result<netsmith_pcb::stage::Routed, String> {
     built_with(holes, "")
 }
 
-fn built_with(holes: &str, plated: &str) -> Result<Board, String> {
+fn built_with(holes: &str, plated: &str) -> Result<netsmith_pcb::stage::Routed, String> {
     let libraries = libraries();
     let loader =
         Loader::std().with_physical("widget.nsm", "widget.physical.nsm", &physical(holes));
@@ -85,12 +85,12 @@ fn built_with(holes: &str, plated: &str) -> Result<Board, String> {
         &options,
     )
     .map_err(|e| e.to_string())
-    .map(netsmith_pcb::stage::Placed::into_board)
+    .map(netsmith_pcb::stage::Routed::unrouted)
 }
 
 /// The drill of the one pad of `refdes`, in mm, and the pad's kind.
-fn drill(board: &Board, refdes: &str) -> (f64, PadKind) {
-    let part = board.part(refdes).unwrap_or_else(|| panic!("{refdes}"));
+fn drill(board: &netsmith_pcb::stage::Routed, refdes: &str) -> (f64, PadKind) {
+    let part = board.designed().part(refdes).unwrap_or_else(|| panic!("{refdes}"));
     let pad = &part.footprint.pads[0];
     (pad.drill.expect("a drill").width, pad.kind)
 }
@@ -110,8 +110,8 @@ fn a_mounting_hole_of_any_diameter_is_a_drill_of_that_size_with_no_copper() {
     // The stock M3 is the same drawing as a stated 3.2 mm.
     assert_eq!(drill(&board, "H3"), (3.2, PadKind::NpThruHole));
     let (stock, stated) = (
-        &board.part("H3").unwrap().footprint,
-        &board.part("H4").unwrap().footprint,
+        &board.designed().part("H3").unwrap().footprint,
+        &board.designed().part("H4").unwrap().footprint,
     );
     assert_eq!(stock.pads.len(), stated.pads.len());
     assert_eq!(stock.courtyard, stated.courtyard);
@@ -124,7 +124,7 @@ fn a_plated_hole_of_any_diameter_has_a_pad_twice_its_drill() {
     let (size, kind) = drill(&board, "H1");
     assert_eq!(size, 4.5);
     assert_eq!(kind, PadKind::ThruHole);
-    let pad = &board.part("H1").unwrap().footprint.pads[0];
+    let pad = &board.designed().part("H1").unwrap().footprint.pads[0];
     assert_eq!((pad.width, pad.height), (9.0, 9.0));
 }
 

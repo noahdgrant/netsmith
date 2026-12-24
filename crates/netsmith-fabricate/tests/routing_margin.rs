@@ -4,7 +4,6 @@
 //! invented: three resistors on a rail, on a 30 by 20 mm board.
 
 use netsmith_check::Loader;
-use netsmith_pcb::Board;
 use netsmith_pipeline::{Built, Libraries, build_with};
 use netsmith_solve::Catalogs;
 
@@ -81,23 +80,23 @@ fn margins(b: &Built) -> Vec<(&str, f64)> {
         .collect()
 }
 
-fn placed(b: &Built) -> Board {
+fn placed(b: &Built) -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
-    netsmith_placer::board_from_design_placed(
+    netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &b.design,
         &libraries.mapping,
         &libraries.footprints,
         &netsmith_pcb::place_options(&b.design, None),
     )
-    .unwrap_or_else(|e| panic!("{e}"))
-    .into_board()
+    .unwrap_or_else(|e| panic!("{e}")))
+    
 }
 
 #[test]
 fn a_board_with_no_margin_has_none() {
     let b = build("", "").unwrap();
     assert_eq!(margins(&b), []);
-    assert!(placed(&b).parts.iter().all(|p| p.routing_margin == 0.0));
+    assert!(placed(&b).placed.designed.parts.iter().all(|p| p.routing_margin == 0.0));
 }
 
 #[test]
@@ -109,15 +108,15 @@ fn every_part_keeps_the_boards_margin_and_a_parts_own_beats_it() {
     .unwrap();
     assert_eq!(margins(&b), [("r1", 0.6), ("r2", 1.0)]);
     let board = placed(&b);
-    let margin = |r: &str| board.parts.iter().find(|p| p.path == r).unwrap().routing_margin;
+    let margin = |r: &str| board.placed.designed.parts.iter().find(|p| p.path == r).unwrap().routing_margin;
     assert_eq!((margin("r1"), margin("r2"), margin("r3")), (0.6, 1.0, 0.0));
     // The placer kept the sum of the two margins between every two courtyards.
-    for (i, a) in board.parts.iter().enumerate() {
-        for other in &board.parts[i + 1..] {
+    for (i, a) in board.placed.designed.parts.iter().enumerate() {
+        for other in &board.placed.designed.parts[i + 1..] {
             assert_eq!(a.margin_short(other), None, "{} and {}", a.refdes, other.refdes);
         }
     }
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
 }
 
 #[test]

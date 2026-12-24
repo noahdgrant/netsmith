@@ -22,11 +22,11 @@ fn a_board_of_seventy_parts_and_a_package_of_eighty_pads_is_placed_and_routed_co
     let started = Instant::now();
     let mut board = synthetic_board(7, 52, 17, 20, 72, 36).seeded();
     let placed = started.elapsed();
-    assert_eq!(board.parts.len(), 70);
-    assert_eq!(board.parts[0].footprint.pads.len(), 80);
-    assert!(board.nets.len() >= 100, "{} nets", board.nets.len());
-    assert_eq!(board.check_placement(), vec![]);
-    let (w, h) = (board.outline.width(), board.outline.height());
+    assert_eq!(board.placed.designed.parts.len(), 70);
+    assert_eq!(board.placed.designed.parts[0].footprint.pads.len(), 80);
+    assert!(board.placed.designed.nets.len() >= 100, "{} nets", board.placed.designed.nets.len());
+    assert_eq!(board.placed().check_placement(), vec![]);
+    let (w, h) = (board.placed.designed.outline.width(), board.placed.designed.outline.height());
     assert!(
         w.max(h) <= 2.5 * w.min(h) && w * h <= 20_000.0,
         "a sprawling board: {w} by {h} mm"
@@ -57,7 +57,7 @@ fn a_board_of_seventy_parts_and_a_package_of_eighty_pads_is_placed_and_routed_co
 #[test]
 fn a_small_board_is_placed_and_routed_completely() {
     let mut board = synthetic_board(3, 10, 3, 8, 10, 4).seeded();
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(
         routing.left.is_empty(),
@@ -106,7 +106,7 @@ fn pads_walled_in_by_their_neighbours_are_left_unrouted_and_named() {
     // The board refuses vias in pads, which would reach them.
     let (board, walled) = land_grid_board_with(7, 12, &[".via_in_pad &= 0mm"]);
     let mut board = board.seeded();
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
     assert!(!walled.is_empty());
     let routing = route_with(&mut board, RouteOptions::default());
     eprintln!("land grid: left {:#?}", routing.left.lines);
@@ -148,7 +148,7 @@ fn pads_walled_in_by_their_neighbours_are_left_unrouted_and_named() {
 fn pads_walled_in_by_their_neighbours_are_reached_by_a_via_in_the_pad_when_the_process_has_them() {
     let (board, walled) = land_grid_board(7, 12);
     let mut board = board.seeded();
-    assert!(board.rules.via_in_pad);
+    assert!(board.placed.designed.rules.via_in_pad);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(
         routing.left.is_empty(),
@@ -160,7 +160,7 @@ fn pads_walled_in_by_their_neighbours_are_reached_by_a_via_in_the_pad_when_the_p
         .vias
         .iter()
         .filter_map(|v| {
-            let u1 = board.part("U1").unwrap();
+            let u1 = board.designed().part("U1").unwrap();
             u1.footprint
                 .pads
                 .iter()
@@ -226,7 +226,7 @@ fn a_walled_in_pad_on_a_plane_net_gets_a_via_in_the_pad() {
     // Pad 11 is inside the ring (row 1, column 3), and joins the ground plane.
     let join = |board: &mut Routed| {
         board
-            .nets
+            .placed.designed.nets
             .iter_mut()
             .find(|n| n.name == "GND")
             .unwrap()
@@ -241,7 +241,7 @@ fn a_walled_in_pad_on_a_plane_net_gets_a_via_in_the_pad() {
     join(&mut with);
     let left = netsmith_router::route(&mut with);
     assert!(left.is_empty(), "{:?}", left.lines);
-    let u1 = with.part("U1").unwrap();
+    let u1 = with.designed().part("U1").unwrap();
     let pad = u1.footprint.pads_numbered("11").next().unwrap();
     let inside = |v: &netsmith_pcb::Via| {
         u1.pad_bounds(pad)
@@ -285,16 +285,16 @@ fn the_placement_of_the_big_boards_is_measured() {
         let q = board.quality();
         eprintln!(
             "{name}: {} parts placed in {placed:?} on {} x {} mm; hpwl {:.1}, ratsnest {:.1}, crossings {}, decoupling {} caps mean {:.2} max {:.2}; problems {:?}",
-            board.parts.len(),
-            board.outline.width(),
-            board.outline.height(),
+            board.placed.designed.parts.len(),
+            board.placed.designed.outline.width(),
+            board.placed.designed.outline.height(),
             q.hpwl,
             q.ratsnest,
             q.crossings,
             q.decoupling.len(),
             q.decoupling_mean(),
             q.decoupling_max(),
-            board.check_placement()
+            board.placed().check_placement()
         );
         let routed = Instant::now();
         let routing = route_with(&mut board, RouteOptions::default());

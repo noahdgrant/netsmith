@@ -34,7 +34,7 @@
 //!   equal. Two vias of the pair are **side by side** when their copper is no more than
 //!   [`VIA_PAIR_GAP`] apart, edge to edge, each via taken once.
 //! - A pair's skew is **over** when it is more than the limit the caller gives it: the pair's
-//!   `.skew` (issue #1234, `netsmith_pcb::Board::pair_skew`), else the router's target
+//!   `.skew` (issue #1234, `netsmith_pcb::stage::Designed::pair_skew`), else the router's target
 //!   (`netsmith_router::meander::SKEW_TARGET`, 0.1 mm).
 //! - A **group** is a `LengthGroup` of the design (issue #1234): its **spread** is its longest
 //!   net's track length less its shortest's, over when it is more than the group's tolerance.
@@ -42,7 +42,7 @@
 //! - A **path** is a `TrackPath` of the design (issue #1275): its **length** is the sum of the
 //!   track lengths of all its nets, over when it is more than the top of its `.budget_length`.
 //!   Its **loss** (issue #1405) is the caller's, worked out on the board at the path's
-//!   `.frequency` (`netsmith_pcb::Board::track_path_loss`, which the board file cannot: it does
+//!   `.frequency` (`netsmith_pcb::stage::Routed::track_path_loss`, which the board file cannot: it does
 //!   not hold the build-up's loss tangent), over when it is more than the top of its
 //!   `.budget_loss`.
 
@@ -562,7 +562,7 @@ impl NetTable {
 
     /// The table with a row for each of the design's `TrackPath`s (issue #1275), which the
     /// board file does not hold, and the loss of each, in the same order, as the board works it
-    /// out (`netsmith_pcb::Board::track_path_loss`, issue #1405): `None` for a path with no
+    /// out (`netsmith_pcb::stage::Routed::track_path_loss`, issue #1405): `None` for a path with no
     /// frequency, or a loss not given, and an error that says why a path has no figure.
     pub fn with_paths(
         mut self,

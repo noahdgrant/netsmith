@@ -416,7 +416,7 @@ pub struct Zone {
     /// Its corners rounded or cut (`(smoothing fillet)`, `(smoothing chamfer)`).
     pub smoothed: bool,
     /// Its `(uuid`, which KiCad keeps when it saves the board again: `fab` writes the zone of a
-    /// plane or a pour of the process with one of its own ([`netsmith_pcb::process_zone_uuid`]).
+    /// plane or a pour of the process with one of its own ([`Designed::process_zone_uuid`](netsmith_pcb::stage::Designed::process_zone_uuid)).
     pub uuid: Option<String>,
 }
 

@@ -11,7 +11,7 @@ use netsmith_solve::Catalogs;
 const HDI: &str = include_str!("../../netsmith-tools/tests/fixtures/hdi_dense.nsm");
 
 /// The HDI fixture's board, 10 mm square, whose net GND carries 1.2 A in three vias.
-fn board() -> netsmith_pcb::Board {
+fn board() -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
     let built = netsmith_pipeline::build_with(
         "hdi.nsm",
@@ -27,8 +27,8 @@ fn board() -> netsmith_pcb::Board {
         &libraries.footprints,
     )
     .unwrap();
-    board.outline.max = board.outline.min + netsmith_pcb::Pt::new(10.0, 10.0);
-    board.intent_mut().net_currents = vec![NetCurrent {
+    board.designed.outline.max = board.designed.outline.min + netsmith_pcb::Pt::new(10.0, 10.0);
+    board.designed.intent_mut().net_currents = vec![NetCurrent {
         net: "GND".into(),
         current: 1.2,
         least_width: 0.5,
@@ -37,7 +37,7 @@ fn board() -> netsmith_pcb::Board {
         source: String::new(),
         ..Default::default()
     }];
-    board.into_board()
+    netsmith_pcb::stage::Routed::unrouted(board)
 }
 
 fn via(at: [f64; 2]) -> Edit {
@@ -54,26 +54,26 @@ fn via(at: [f64; 2]) -> Edit {
 #[test]
 fn three_vias_of_a_net_that_needs_three_are_accepted_as_a_group_and_one_alone_is_refused() {
     let board = board();
-    let pitch = board.rules.via_diameter;
+    let pitch = board.placed.designed.rules.via_diameter;
     let places = via_row([5.0, 5.0], 3, pitch).unwrap();
     assert_eq!(places.len(), 3);
     assert_eq!(places[1], [5.0, 5.0], "the row is centred on the place");
     assert!((places[2][0] - places[0][0] - 2.0 * pitch).abs() < 1e-5);
     // One alone: the check finds its cluster smaller than the net's current needs.
     let mut routes = Routes::default();
-    match edit_all(&board, &mut routes, &[via(places[0])]) {
+    match edit_all(&board.placed, &mut routes, &[via(places[0])]) {
         Err(Refusal::Refused(why)) => assert!(why.contains("via_current"), "{why}"),
         other => panic!("{other:?}"),
     }
     assert_eq!(routes, Routes::default(), "a refusal leaves the routes as they were");
     // The three together, as one edit.
     let group: Vec<Edit> = places.iter().map(|&p| via(p)).collect();
-    edit_all(&board, &mut routes, &group).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(routes.boards[&board.name].nets["GND"].vias.len(), 3);
+    edit_all(&board.placed, &mut routes, &group).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(routes.boards[&board.placed.designed.name].nets["GND"].vias.len(), 3);
     // Two of three are still short, and a pitch that leaves them apart is no group.
     let mut routes = Routes::default();
     assert!(matches!(
-        edit_all(&board, &mut routes, &group[..2]),
+        edit_all(&board.placed, &mut routes, &group[..2]),
         Err(Refusal::Refused(_))
     ));
     let apart: Vec<Edit> = via_row([5.0, 5.0], 3, pitch * 3.0)
@@ -82,7 +82,7 @@ fn three_vias_of_a_net_that_needs_three_are_accepted_as_a_group_and_one_alone_is
         .map(via)
         .collect();
     assert!(matches!(
-        edit_all(&board, &mut routes, &apart),
+        edit_all(&board.placed, &mut routes, &apart),
         Err(Refusal::Refused(_))
     ));
     assert_eq!(routes, Routes::default());

@@ -25,7 +25,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use netsmith_pcb::{Board, PadRef, RatNode, Ratline, ratsnest_nodes_of};
+use netsmith_pcb::{PadRef, RatNode, Ratline, ratsnest_nodes_of};
 
 use netsmith_pcb::{DecouplingPair, decoupling_pairs};
 
@@ -57,13 +57,14 @@ impl Sets {
 }
 
 /// Whether a net is joined by a plane or poured on an outer layer.
-fn poured(board: &Board, net: &str) -> bool {
-    board.planes.iter().any(|p| p.net == net) || board.pours.iter().any(|p| p.net == net)
+fn poured(board: &netsmith_pcb::stage::Routed, net: &str) -> bool {
+    board.placed.designed.planes.iter().any(|p| p.net == net)
+        || board.placed.designed.pours.iter().any(|p| p.net == net)
 }
 
 /// Which of a pair's two nets is its return: see the module header.
-fn return_side(board: &Board, nets: [usize; 2]) -> usize {
-    let [a, b] = nets.map(|n| &board.nets[n]);
+fn return_side(board: &netsmith_pcb::stage::Routed, nets: [usize; 2]) -> usize {
+    let [a, b] = nets.map(|n| &board.placed.designed.nets[n]);
     match (poured(board, &a.name), poured(board, &b.name)) {
         (true, false) => 0,
         (false, true) => 1,
@@ -72,9 +73,9 @@ fn return_side(board: &Board, nets: [usize; 2]) -> usize {
 }
 
 /// The net index of each pad of the board, by (refdes, number).
-fn net_of_pads(board: &Board) -> HashMap<(&str, &str), usize> {
+fn net_of_pads(board: &netsmith_pcb::stage::Routed) -> HashMap<(&str, &str), usize> {
     let mut net_of = HashMap::new();
-    for (n, net) in board.nets.iter().enumerate() {
+    for (n, net) in board.placed.designed.nets.iter().enumerate() {
         for pad in &net.pads {
             net_of.insert((pad.refdes.as_str(), pad.number.as_str()), n);
         }
@@ -84,15 +85,19 @@ fn net_of_pads(board: &Board) -> HashMap<(&str, &str), usize> {
 
 /// Whether a line joins a decoupling capacitor's pad to a power pin it decouples, on either of
 /// the pair's nets: a line of the router's decoupling class ([`crate::route`]'s `Class`).
-pub(crate) fn decouples(board: &Board, pairs: &[DecouplingPair], l: &Ratline) -> bool {
+pub(crate) fn decouples(
+    board: &netsmith_pcb::stage::Routed,
+    pairs: &[DecouplingPair],
+    l: &Ratline,
+) -> bool {
     pairs.iter().any(|pair| {
-        let cap = &board.parts[pair.cap].refdes;
+        let cap = &board.placed.designed.parts[pair.cap].refdes;
         pair.nets.iter().any(|n| {
             let ends = |a: &PadRef, b: &PadRef| {
                 &a.refdes == cap
                     && a.number == n.cap_pad
                     && n.pins.iter().any(|(part, pad)| {
-                        board.parts[*part].refdes == b.refdes && *pad == b.number
+                        board.placed.designed.parts[*part].refdes == b.refdes && *pad == b.number
                     })
             };
             ends(&l.from, &l.to) || ends(&l.to, &l.from)
@@ -101,17 +106,18 @@ pub(crate) fn decouples(board: &Board, pairs: &[DecouplingPair], l: &Ratline) ->
 }
 
 /// Every pad of a decoupling capacitor on one of its pair's two nets, sorted.
-pub(crate) fn capacitor_pads(board: &Board) -> Vec<PadRef> {
-    let mut pads: Vec<PadRef> = decoupling_pairs(&board.parts, &board.nets)
-        .into_iter()
-        .flat_map(|pair| {
-            let refdes = board.parts[pair.cap].refdes.clone();
-            pair.nets.map(|side| PadRef {
-                refdes: refdes.clone(),
-                number: side.cap_pad,
+pub(crate) fn capacitor_pads(board: &netsmith_pcb::stage::Routed) -> Vec<PadRef> {
+    let mut pads: Vec<PadRef> =
+        decoupling_pairs(&board.placed.designed.parts, &board.placed.designed.nets)
+            .into_iter()
+            .flat_map(|pair| {
+                let refdes = board.placed.designed.parts[pair.cap].refdes.clone();
+                pair.nets.map(|side| PadRef {
+                    refdes: refdes.clone(),
+                    number: side.cap_pad,
+                })
             })
-        })
-        .collect();
+            .collect();
     pads.sort();
     pads.dedup();
     pads
@@ -119,29 +125,30 @@ pub(crate) fn capacitor_pads(board: &Board) -> Vec<PadRef> {
 
 /// The capacitor's pad on the return net of each decoupling pair, with that net's name, by pad:
 /// the order the parts come in does not change which capacitor gets its via first (issue #718).
-pub(crate) fn return_pads(board: &Board) -> Vec<(PadRef, String)> {
+pub(crate) fn return_pads(board: &netsmith_pcb::stage::Routed) -> Vec<(PadRef, String)> {
     let net_of = net_of_pads(board);
-    let mut pads: Vec<(PadRef, String)> = decoupling_pairs(&board.parts, &board.nets)
-        .into_iter()
-        .filter_map(|pair| {
-            let refdes = board.parts[pair.cap].refdes.as_str();
-            let nets = pair
-                .nets
-                .clone()
-                .map(|side| net_of.get(&(refdes, side.cap_pad.as_str())).copied());
-            let [Some(a), Some(b)] = nets else {
-                return None;
-            };
-            let r = return_side(board, [a, b]);
-            Some((
-                PadRef {
-                    refdes: refdes.to_string(),
-                    number: pair.nets[r].cap_pad.clone(),
-                },
-                board.nets[[a, b][r]].name.clone(),
-            ))
-        })
-        .collect();
+    let mut pads: Vec<(PadRef, String)> =
+        decoupling_pairs(&board.placed.designed.parts, &board.placed.designed.nets)
+            .into_iter()
+            .filter_map(|pair| {
+                let refdes = board.placed.designed.parts[pair.cap].refdes.as_str();
+                let nets = pair
+                    .nets
+                    .clone()
+                    .map(|side| net_of.get(&(refdes, side.cap_pad.as_str())).copied());
+                let [Some(a), Some(b)] = nets else {
+                    return None;
+                };
+                let r = return_side(board, [a, b]);
+                Some((
+                    PadRef {
+                        refdes: refdes.to_string(),
+                        number: pair.nets[r].cap_pad.clone(),
+                    },
+                    board.placed.designed.nets[[a, b][r]].name.clone(),
+                ))
+            })
+            .collect();
     pads.sort();
     pads
 }
@@ -151,20 +158,26 @@ pub(crate) fn return_pads(board: &Board) -> Vec<(PadRef, String)> {
 /// ground poured on the back, a front capacitor's ground pad reaches the pour through a via of
 /// its own beside it. The router routes these after a complete try only, and keeps one only if
 /// it is short ([`crate::route`]'s `to_the_pours`); they are never in its orders.
-pub(crate) fn return_lines(board: &Board) -> Vec<Ratline> {
+pub(crate) fn return_lines(board: &netsmith_pcb::stage::Routed) -> Vec<Ratline> {
     let mut out = Vec::new();
     for (pad, net) in return_pads(board) {
-        if board.planes.iter().any(|p| p.net == net) {
+        if board.placed.designed.planes.iter().any(|p| p.net == net) {
             continue;
         }
-        let pours: Vec<_> = board.pours.iter().filter(|p| p.net == net).collect();
+        let pours: Vec<_> = board
+            .placed
+            .designed
+            .pours
+            .iter()
+            .filter(|p| p.net == net)
+            .collect();
         if pours.is_empty() {
             continue;
         }
-        let Some(n) = board.nets.iter().find(|n| n.name == net) else {
+        let Some(n) = board.placed.designed.nets.iter().find(|n| n.name == net) else {
             continue;
         };
-        for node in ratsnest_nodes_of(&board.parts, n)
+        for node in ratsnest_nodes_of(&board.placed.designed.parts, n)
             .iter()
             .filter(|n| n.pad == pad)
         {
@@ -192,12 +205,12 @@ pub(crate) fn return_lines(board: &Board) -> Vec<Ratline> {
 /// The lines the router routes: `lines` (the board's ratsnest, net by net in board order) with
 /// the lines of each net that has a decoupled power pin made again so that the pin runs to its
 /// capacitor first (see the module header).
-pub(crate) fn lines(board: &Board, lines: Vec<Ratline>) -> Vec<Ratline> {
+pub(crate) fn lines(board: &netsmith_pcb::stage::Routed, lines: Vec<Ratline>) -> Vec<Ratline> {
     let net_of = net_of_pads(board);
     // For each supply net, the (capacitor pad, power pins) of each pair on it.
     let mut wanted: HashMap<usize, Vec<(PadRef, Vec<PadRef>)>> = HashMap::new();
-    for pair in decoupling_pairs(&board.parts, &board.nets) {
-        let refdes = &board.parts[pair.cap].refdes;
+    for pair in decoupling_pairs(&board.placed.designed.parts, &board.placed.designed.nets) {
+        let refdes = &board.placed.designed.parts[pair.cap].refdes;
         let nets = pair.nets.clone().map(|side| {
             net_of
                 .get(&(refdes.as_str(), side.cap_pad.as_str()))
@@ -212,7 +225,7 @@ pub(crate) fn lines(board: &Board, lines: Vec<Ratline>) -> Vec<Ratline> {
             .pins
             .iter()
             .map(|(i, number)| PadRef {
-                refdes: board.parts[*i].refdes.clone(),
+                refdes: board.placed.designed.parts[*i].refdes.clone(),
                 number: number.clone(),
             })
             .collect();
@@ -227,13 +240,18 @@ pub(crate) fn lines(board: &Board, lines: Vec<Ratline>) -> Vec<Ratline> {
     }
     let mut remade: HashMap<&str, Vec<Ratline>> = HashMap::new();
     for (&n, caps) in &wanted {
-        let net = &board.nets[n];
+        let net = &board.placed.designed.nets[n];
         let copper = board.tracks.iter().any(|t| t.net == net.name)
             || board.vias.iter().any(|v| v.net == net.name);
         if copper {
             continue;
         }
-        let plane = board.planes.iter().any(|p| p.net == net.name);
+        let plane = board
+            .placed
+            .designed
+            .planes
+            .iter()
+            .any(|p| p.net == net.name);
         let own: Vec<Ratline> = lines
             .iter()
             .filter(|l| l.net == net.name)
@@ -241,8 +259,16 @@ pub(crate) fn lines(board: &Board, lines: Vec<Ratline>) -> Vec<Ratline> {
             .collect();
         // A net whose pour's fill already joins some of its pads (issue #1770) keeps the lines
         // the ratsnest gave it: a tree made again over every pad would route what the fill joins.
-        let nodes = ratsnest_nodes_of(&board.parts, net);
-        if !plane && board.pours.iter().any(|p| p.net == net.name) && own.len() + 1 < nodes.len() {
+        let nodes = ratsnest_nodes_of(&board.placed.designed.parts, net);
+        if !plane
+            && board
+                .placed
+                .designed
+                .pours
+                .iter()
+                .any(|p| p.net == net.name)
+            && own.len() + 1 < nodes.len()
+        {
             continue;
         }
         remade.insert(net.name.as_str(), tree(&net.name, &nodes, caps, plane, own));
@@ -356,7 +382,7 @@ fn tree(
 #[cfg(test)]
 pub(crate) mod tests {
     use netsmith_core::{Design, Net, Part, PartPin, PinKind, PinRef};
-    use netsmith_pcb::{Board, BoardPour, LayerId, Pt};
+    use netsmith_pcb::{BoardPour, LayerId, Pt};
 
     use super::*;
 
@@ -426,24 +452,33 @@ pub(crate) mod tests {
                 net("OUT", &[("U1", "2"), ("R2", "1")]),
             ],
         };
-        let mut board = crate::board_from_design(
-            &design,
-            &netsmith_kicad::Mapping::standard(),
-            &crate::testlib::fixtures(),
-        )
-        .unwrap();
-        let place = |board: &mut Board, refdes: &str, at: Pt, rotation: f64| {
-            let p = board.parts.iter_mut().find(|p| p.refdes == refdes).unwrap();
-            p.at = at;
-            p.rotation = rotation;
-        };
-        let o = board.outline.min;
-        board.outline = netsmith_pcb::Rect::new(o, Pt::new(o.x + 24.0, o.y + 20.0));
+        let mut board = netsmith_pcb::stage::Routed::unrouted(
+            crate::board_from_design(
+                &design,
+                &netsmith_kicad::Mapping::standard(),
+                &crate::testlib::fixtures(),
+            )
+            .unwrap(),
+        );
+        let place =
+            |board: &mut netsmith_pcb::stage::Routed, refdes: &str, at: Pt, rotation: f64| {
+                let p = board
+                    .placed
+                    .designed
+                    .parts
+                    .iter_mut()
+                    .find(|p| p.refdes == refdes)
+                    .unwrap();
+                p.at = at;
+                p.rotation = rotation;
+            };
+        let o = board.placed.designed.outline.min;
+        board.placed.designed.outline = netsmith_pcb::Rect::new(o, Pt::new(o.x + 24.0, o.y + 20.0));
         place(&mut board, "U1", Pt::new(o.x + 10.0, o.y + 10.0), 0.0);
         place(&mut board, "R1", Pt::new(o.x + 10.0, o.y + 7.0), 0.0);
         place(&mut board, "C1", Pt::new(o.x + 14.0, o.y + 10.0), 90.0);
         place(&mut board, "R2", Pt::new(o.x + 10.0, o.y + 14.0), 0.0);
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Bottom,
             net: "GND".into(),
             stitch_pitch: None,
@@ -453,7 +488,7 @@ pub(crate) mod tests {
             min_width: None,
             pads: None,
         });
-        netsmith_pcb::stage::Routed::seed(board)
+        board
     }
 
     fn ends(l: &Ratline) -> [String; 2] {
@@ -506,7 +541,7 @@ pub(crate) mod tests {
         let left = routing.left;
         assert!(left.is_empty(), "{:?}", left.lines);
         let centre = |refdes: &str, pad: &str| {
-            let part = board.part(refdes).unwrap();
+            let part = board.designed().part(refdes).unwrap();
             part.pad_centre(part.footprint.pads_numbered(pad).next().unwrap())
         };
         let touches = |net: &str, p: Pt| {

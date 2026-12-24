@@ -25,10 +25,9 @@ use std::collections::BTreeMap;
 
 use netsmith_check::{EntrySource, PartSpace, PinFile};
 use netsmith_core::Design;
-use netsmith_pcb::stage::{Placed, Routed};
+use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{BoardNet, PadRef};
 
-use crate::staged::AsStage;
 use netsmith_placer::crossings;
 
 /// How many times `fab` goes round (search, place, route) before it stops (owner decision of
@@ -126,13 +125,10 @@ struct Slot<'a> {
 
 /// Search for a pin map of `spaces` (the parts of one board that have requests, from the check)
 /// that scores lower than the one the board has, trying changes on a copy of `placed`, the
-/// board as it was placed and before any copper. `None` when no change lowers the score.
+/// board as it was placed with the routes file's copper, before the router's. `None` when no change
+/// lowers the score.
 /// It scores at most [`MAX_SCORES`] candidates, and ends with what it has then.
-pub fn improve(
-    spaces: &[PartSpace],
-    design: &Design,
-    placed: &dyn AsStage<Placed>,
-) -> Option<Proposal> {
+pub fn improve(spaces: &[PartSpace], design: &Design, placed: &Routed) -> Option<Proposal> {
     improve_counting(spaces, design, placed, MAX_SCORES, &mut 0)
 }
 
@@ -141,12 +137,10 @@ pub fn improve(
 pub fn improve_counting(
     spaces: &[PartSpace],
     design: &Design,
-    placed: &dyn AsStage<Placed>,
+    placed: &Routed,
     most_scores: usize,
     scored: &mut usize,
 ) -> Option<Proposal> {
-    let placed = placed.as_stage();
-    let placed: &Placed = &placed;
     let mut slots: Vec<Slot> = Vec::new();
     for space in spaces {
         let Some(part) = design.parts.iter().find(|p| p.path == space.path) else {
@@ -162,7 +156,7 @@ pub fn improve_counting(
                 .collect();
             // The net the request's pin is on: the one that has a pad of that pin.
             let net = pads.get(r.pin.as_str()).and_then(|own| {
-                placed.nets.iter().position(|n| {
+                placed.placed.designed.nets.iter().position(|n| {
                     n.pads
                         .iter()
                         .any(|p| p.refdes == part.refdes && own.contains(&p.number))
@@ -202,8 +196,9 @@ pub fn improve_counting(
     }
     let original = current.clone();
 
-    // The placed board read with no copper but what it holds, as the score reads it.
-    let mut scratch = Routed::unrouted(placed.clone());
+    // The placed board with no copper but what it holds (the routes file's), as the score
+    // reads it.
+    let mut scratch = placed.clone();
     let before = Score::of(&scratch);
     let mut now = before;
     let mut moves: Vec<String> = Vec::new();
@@ -322,25 +317,38 @@ fn try_change(
     // does not take a pad away from the net it has just joined.
     let saved: Vec<(usize, Vec<PadRef>)> = change
         .iter()
-        .map(|(i, _)| (slots[*i].net, scratch.nets[slots[*i].net].pads.clone()))
+        .map(|(i, _)| {
+            (
+                slots[*i].net,
+                scratch.placed.designed.nets[slots[*i].net].pads.clone(),
+            )
+        })
         .collect();
     for (i, _) in change {
-        remove_pads(&mut scratch.nets[slots[*i].net], &slots[*i], &current[*i]);
+        remove_pads(
+            &mut scratch.placed.designed.nets[slots[*i].net],
+            &slots[*i],
+            &current[*i],
+        );
     }
     for (i, pin) in change {
-        add_pads(&mut scratch.nets[slots[*i].net], &slots[*i], pin);
+        add_pads(
+            &mut scratch.placed.designed.nets[slots[*i].net],
+            &slots[*i],
+            pin,
+        );
     }
     let score = Score::of(scratch);
     for (net, pads) in saved.into_iter().rev() {
-        scratch.nets[net].pads = pads;
+        scratch.placed.designed.nets[net].pads = pads;
     }
     score
 }
 
 /// Make the change of one request on the board for good.
 fn set_net(board: &mut Routed, slot: &Slot, from: &str, to: &str) {
-    remove_pads(&mut board.nets[slot.net], slot, from);
-    add_pads(&mut board.nets[slot.net], slot, to);
+    remove_pads(&mut board.placed.designed.nets[slot.net], slot, from);
+    add_pads(&mut board.placed.designed.nets[slot.net], slot, to);
 }
 
 fn remove_pads(net: &mut BoardNet, slot: &Slot, pin: &str) {

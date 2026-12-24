@@ -20,7 +20,6 @@
 mod anneal;
 mod board;
 mod counts;
-mod delegates;
 mod fit;
 mod labels;
 mod place;
@@ -31,19 +30,11 @@ mod pcb_fixtures;
 #[cfg(test)]
 mod testlib;
 
-/// The placer's functions that read or change a placed board, on the stage they take
-/// ([`netsmith_pcb::stage::Placed`]). The crate's root has each under the same name with the
-/// `&Board` it took before the staged board (`delegates.rs`), until step f of
-/// `docs/research/staged-board-design.md` puts these there.
-pub mod stage {
-    pub use crate::counts::routing_counts;
-    pub use crate::labels::settle_labels;
-    pub use crate::regenerate::{module_paths, regenerate};
-}
-
 pub use board::{board_from_design, board_from_design_placed, board_where_ended, precheck};
 pub use counts::RoutingCounts;
-pub use delegates::{module_paths, regenerate, routing_counts, settle_labels};
+pub use counts::routing_counts;
+pub use labels::settle_labels;
 pub use netsmith_pcb::{DecouplingDistance, Quality, crossings};
 pub use place::{PlaceError, place_subset};
 pub use regenerate::{DEFAULT_MARGIN, RegenerateError, Regenerated, in_module};
+pub use regenerate::{module_paths, regenerate};

@@ -59,7 +59,6 @@ use netsmith_router::one;
 use crate::route_net::through::stand_in;
 use crate::route_net::{Wall, add, um, walls};
 use crate::routes::{Edit, Refusal, edit_all_counted, via_offer, with_routes};
-use crate::staged::AsStage;
 use crate::{via_check, via_sites};
 
 /// The most rounds of matching and routing ([module](self)).
@@ -223,25 +222,26 @@ struct Site {
 /// `routes`: the [module](self)'s header. The routes are not changed; [`Fanout::routes`] is the
 /// file with the change. Refused when the board has no such part, net or pad, or a plan's site is
 /// illegal.
-pub fn fanout(
-    board: &dyn AsStage<Placed>,
-    routes: &Routes,
-    ask: &FanoutAsk,
-) -> Result<Fanout, Refusal> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
+pub fn fanout(board: &Placed, routes: &Routes, ask: &FanoutAsk) -> Result<Fanout, Refusal> {
     let refuse = |e: String| Refusal::Refused(e);
     let refdes = ask.part.as_str();
-    let part = board
-        .part(refdes)
-        .ok_or_else(|| refuse(format!("the board {} has no part {refdes}", board.name)))?;
+    let part = board.designed().part(refdes).ok_or_else(|| {
+        refuse(format!(
+            "the board {} has no part {refdes}",
+            board.designed.name
+        ))
+    })?;
     for n in &ask.nets {
-        if !board.nets.iter().any(|b| b.name == *n) {
-            return Err(refuse(format!("the board {} has no net `{n}`", board.name)));
+        if !board.designed.nets.iter().any(|b| b.name == *n) {
+            return Err(refuse(format!(
+                "the board {} has no net `{n}`",
+                board.designed.name
+            )));
         }
     }
-    let offer = via_offer(board, None)?;
+    let offer = via_offer(board.designed(), None)?;
     let net_of: HashMap<&str, &netsmith_pcb::BoardNet> = board
+        .designed
         .nets
         .iter()
         .flat_map(|n| {
@@ -309,7 +309,7 @@ pub fn fanout(
                 e => e,
             })?;
             if planned
-                .insert(k, Pt::new(p.at[0], p.at[1]) + board.outline.min)
+                .insert(k, Pt::new(p.at[0], p.at[1]) + board.designed.outline.min)
                 .is_some()
             {
                 return Err(refuse(format!(
@@ -349,7 +349,7 @@ pub fn fanout(
 
     let (routed, _) = with_routes(board, routes)?;
     let mut out = Fanout {
-        board: board.name.clone(),
+        board: board.designed.name.clone(),
         part: refdes.to_string(),
         via: via_sites::ViaSize {
             diameter: offer.diameter,
@@ -368,7 +368,7 @@ pub fn fanout(
         routes: None,
     };
     let file_place = |p: Pt| {
-        let q = p - board.outline.min;
+        let q = p - board.designed.outline.min;
         [um(q.x) + 0.0, um(q.y) + 0.0]
     };
     let place_said = |p: Pt| {
@@ -378,7 +378,7 @@ pub fn fanout(
 
     // The pads joined already, and the nets whose records take no copper.
     let mut todo: Vec<usize> = Vec::new();
-    let table = routes.boards.get(&board.name);
+    let table = routes.boards.get(&board.designed.name);
     for k in chosen {
         let p = &pads[k];
         let reached = routed.tracks.iter().any(|t| {
@@ -423,7 +423,7 @@ pub fn fanout(
     }
 
     // Two vias of different nets far enough apart.
-    let rules = &board.rules;
+    let rules = &board.designed.rules;
     let apart = |a: Pt, b: Pt| {
         let d = a.distance(b);
         d + 1e-6 >= offer.diameter + rules.clearance
@@ -485,7 +485,7 @@ pub fn fanout(
                 .between
                 .iter()
                 .map(|s| Site {
-                    at: Pt::new(s.at[0], s.at[1]) + board.outline.min,
+                    at: Pt::new(s.at[0], s.at[1]) + board.designed.outline.min,
                     held: s.held_by.iter().map(|h| h.net.clone()).collect(),
                 })
                 .collect();
@@ -493,7 +493,7 @@ pub fn fanout(
             for &at in &ask.sites {
                 let check = via_check::check_via(board, routes, at, None, None, None, None)?;
                 out.checks += check.checks;
-                let p = Pt::new(at[0], at[1]) + board.outline.min;
+                let p = Pt::new(at[0], at[1]) + board.designed.outline.min;
                 if check.legal {
                     if !pool.iter().any(|s| s.at.distance(p) < 1e-4) {
                         pool.push(Site {
@@ -666,9 +666,9 @@ pub fn fanout(
                 refdes: s.refdes.clone(),
                 number: "1".to_string(),
             });
-            b.parts.push(s);
+            b.placed.designed.parts.push(s);
         }
-        for net in b.nets.iter_mut() {
+        for net in b.placed.designed.nets.iter_mut() {
             if let Some(refs) = group.get(&net.name) {
                 net.pads = refs.clone();
             }
@@ -722,7 +722,7 @@ pub fn fanout(
     // The change, checked as one edit; failing that, each net's record alone.
     let record = |r: &Routes, net: &str| {
         r.boards
-            .get(&board.name)
+            .get(&board.designed.name)
             .and_then(|t| t.nets.get(net))
             .cloned()
     };
@@ -842,7 +842,7 @@ fn outer_ring(pads: &[Pad]) -> Vec<bool> {
 fn add_via(board: &Placed, routes: &mut Routes, net: &str, at: Pt, offer: netsmith_pcb::ViaOffer) {
     let record = routes
         .boards
-        .entry(board.name.clone())
+        .entry(board.designed.name.clone())
         .or_default()
         .nets
         .entry(net.to_string())
@@ -851,7 +851,7 @@ fn add_via(board: &Placed, routes: &mut Routes, net: &str, at: Pt, offer: netsmi
             ..NetRoutes::default()
         });
     let mut v = RouteVia::of(
-        board,
+        board.designed(),
         &Via {
             net: net.to_string(),
             at,

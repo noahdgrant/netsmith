@@ -250,7 +250,7 @@ fn mm(v: f64) -> String {
 }
 
 impl Extras {
-    /// These extras with the rules of a `.kicad_dru` that [`kicad_dru`] wrote set where they are
+    /// These extras with the rules of a `.kicad_dru` that [`Designed::kicad_dru`](netsmith_pcb::stage::Designed::kicad_dru) wrote set where they are
     /// not set already: the rules named `netsmith <rule>`, by their least. Another rule of the
     /// file (one a person wrote, or a net class's) is not read, nor is a file that is not
     /// KiCad's rules language.

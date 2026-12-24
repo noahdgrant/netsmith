@@ -14,8 +14,6 @@
 
 use netsmith_core::OUNCE_OF_COPPER;
 
-use crate::board::Board;
-
 /// The thickness of a solder mask layer, in mm, which JLCPCB's page gives as at least this.
 pub(crate) const MASK: f64 = 0.01;
 
@@ -77,7 +75,7 @@ pub fn round(mm: f64) -> f64 {
 
 /// The board's layers from the top face down (see the module's header). It panics if the board
 /// has not chosen its thickness, as a board is only made once it has.
-pub fn layers(board: &Board) -> Vec<StackLayer> {
+pub fn layers(board: &crate::stage::Designed) -> Vec<StackLayer> {
     let stackup = &board.process.stackup;
     let copper_mm = round(stackup.copper_weight * OUNCE_OF_COPPER);
     let mask = |name: &str| StackLayer {

@@ -4,7 +4,6 @@
 //! pin 1 is looked for on the pads only by the tests of pin 1 at the end.
 
 use netsmith_3d::{SystemCode, MateInput, MemberInput, SystemPlace, SystemScene};
-use netsmith_pcb::Board;
 
 use crate::scene3d::{board, scene};
 
@@ -30,13 +29,13 @@ fn mate(a: &str, b: &str, height: Option<(f64, f64)>) -> MateInput {
     }
 }
 
-fn system(boards: &[(&str, &Board)], mates: Vec<MateInput>) -> SystemScene {
+fn system(boards: &[(&str, &netsmith_pcb::stage::Placed)], mates: Vec<MateInput>) -> SystemScene {
     let members = boards
         .iter()
         .map(|(name, board)| MemberInput {
             name: name.to_string(),
             board,
-            scene: scene(board),
+            scene: scene(&netsmith_pcb::stage::Routed::unrouted((*board).clone())),
         })
         .collect();
     SystemScene::of("Kit", members, mates)
@@ -53,7 +52,7 @@ fn codes(s: &SystemScene) -> Vec<(SystemCode, Vec<String>)> {
 fn the_card_is_flipped_turned_and_lifted_so_that_its_pads_land_on_the_carriers() {
     let (carrier, card) = (board(), board());
     let s = system(
-        &[("carrier", &carrier), ("card", &card)],
+        &[("carrier", &carrier.placed), ("card", &card.placed)],
         vec![mate("carrier.row", "card.row", Some((5.0, 5.4)))],
     );
     let base = s.member("carrier").unwrap();
@@ -84,7 +83,7 @@ fn a_body_that_reaches_the_other_board_collides_with_it() {
     // At 2.5 mm the card's 3 mm `b` (catalog) hangs 0.5 mm into the carrier, and the carrier's
     // 3 mm `b` reaches 0.5 mm into the card.
     let s = system(
-        &[("carrier", &carrier), ("card", &card)],
+        &[("carrier", &carrier.placed), ("card", &card.placed)],
         vec![mate("carrier.row", "card.row", Some((2.5, 2.9)))],
     );
     let collisions: Vec<&Vec<String>> = s
@@ -119,7 +118,7 @@ fn a_second_mate_whose_pads_do_not_meet_is_misaligned() {
     let (carrier, card) = (board(), board());
     // The rows place the card; the boxes `a` are then 30 mm apart, and cannot mate.
     let s = system(
-        &[("carrier", &carrier), ("card", &card)],
+        &[("carrier", &carrier.placed), ("card", &card.placed)],
         vec![
             mate("carrier.row", "card.row", Some((5.0, 5.4))),
             mate("carrier.a", "card.a", Some((5.0, 5.4))),
@@ -144,7 +143,7 @@ fn a_second_mate_whose_pads_do_not_meet_is_misaligned() {
 fn a_member_no_mate_places_is_drawn_apart_with_its_reason() {
     let (carrier, card, spare) = (board(), board(), board());
     let s = system(
-        &[("carrier", &carrier), ("card", &card), ("spare", &spare)],
+        &[("carrier", &carrier.placed), ("card", &card.placed), ("spare", &spare.placed)],
         vec![mate("carrier.row", "card.row", None)],
     );
     let card = s.member("card").unwrap();
@@ -176,13 +175,13 @@ fn a_partial_mate_pairs_the_pads_of_its_window() {
     // A window of both pads from pad 1 pairs them as a mate of every contact does.
     let mut whole = mate("carrier.row", "card.row", Some((5.0, 5.4)));
     whole.window = Some((1, 1, 2));
-    let s = system(&[("carrier", &carrier), ("card", &card)], vec![whole]);
+    let s = system(&[("carrier", &carrier.placed), ("card", &card.placed)], vec![whole]);
     assert_eq!(s.mates[0].contacts, 2);
     assert_eq!(s.member("card").unwrap().place, SystemPlace::Mated { mate: 0 });
     // Pad 2 of the carrier's row on pad 1 of the card's: one pair, too few to line them up.
     let mut shifted = mate("carrier.row", "card.row", Some((5.0, 5.4)));
     shifted.window = Some((2, 1, 1));
-    let s = system(&[("carrier", &carrier), ("card", &card)], vec![shifted]);
+    let s = system(&[("carrier", &carrier.placed), ("card", &card.placed)], vec![shifted]);
     assert_eq!(s.mates[0].contacts, 1);
     match &s.member("card").unwrap().place {
         SystemPlace::Apart { reason } => {
@@ -212,7 +211,7 @@ fn pin_1_of_an_unkeyed_mate_that_looks_like_its_other_end_is_a_guideline() {
     // Both pads of each row are round, 1.7 mm across, with a 1 mm hole: turned end for end,
     // pad 1 lands where pad 2 is and looks the same.
     let (carrier, card) = (board(), board());
-    let s = system(&[("carrier", &carrier), ("card", &card)], vec![unkeyed()]);
+    let s = system(&[("carrier", &carrier.placed), ("card", &card.placed)], vec![unkeyed()]);
     let found = unmarked(&s);
     let parts: Vec<&str> = found.iter().map(|f| f.parts[0].as_str()).collect();
     assert_eq!(parts, ["carrier/row", "card/row"]);
@@ -233,15 +232,15 @@ fn pin_1_of_an_unkeyed_mate_that_looks_like_its_other_end_is_a_guideline() {
     assert!(!f.code.error() && f.code.guideline() && f.code.severity() == "warning");
     // A keyed mate goes together one way, so its pads are not looked at.
     let s = system(
-        &[("carrier", &carrier), ("card", &card)],
+        &[("carrier", &carrier.placed), ("card", &card.placed)],
         vec![mate("carrier.row", "card.row", Some((5.0, 5.4)))],
     );
     assert!(unmarked(&s).is_empty(), "{:?}", codes(&s));
 }
 
 /// Pad 1 of the row of `b`.
-fn pad_1(b: &mut Board) -> &mut netsmith_pcb::Pad {
-    b.parts
+fn pad_1(b: &mut netsmith_pcb::stage::Placed) -> &mut netsmith_pcb::Pad {
+    b.designed.parts
         .iter_mut()
         .find(|p| p.path == "row")
         .unwrap()
@@ -256,15 +255,15 @@ fn pad_1(b: &mut Board) -> &mut netsmith_pcb::Pad {
 fn a_pad_1_of_another_shape_or_size_marks_pin_1() {
     let (carrier, mut card) = (board(), board());
     // The card's pad 1 square, as a std header's is: only the carrier's row is reported.
-    pad_1(&mut card).shape = netsmith_pcb::PadShape::Rect;
-    let s = system(&[("carrier", &carrier), ("card", &card)], vec![unkeyed()]);
+    pad_1(&mut card.placed).shape = netsmith_pcb::PadShape::Rect;
+    let s = system(&[("carrier", &carrier.placed), ("card", &card.placed)], vec![unkeyed()]);
     let parts: Vec<&str> = unmarked(&s).iter().map(|f| f.parts[0].as_str()).collect();
     assert_eq!(parts, ["carrier/row"]);
     // A round pad 1 that is larger marks it too.
     let mut card = board();
-    let one = pad_1(&mut card);
+    let one = pad_1(&mut card.placed);
     (one.width, one.height) = (2.0, 2.0);
-    let s = system(&[("carrier", &carrier), ("card", &card)], vec![unkeyed()]);
+    let s = system(&[("carrier", &carrier.placed), ("card", &card.placed)], vec![unkeyed()]);
     let parts: Vec<&str> = unmarked(&s).iter().map(|f| f.parts[0].as_str()).collect();
     assert_eq!(parts, ["carrier/row"]);
 }
@@ -275,7 +274,7 @@ fn pads_that_do_not_turn_onto_pads_key_the_connector() {
     // connector goes in one way and its pin 1 needs no mark.
     let (carrier, mut card) = (board(), board());
     let pads = &mut card
-        .parts
+        .placed.designed.parts
         .iter_mut()
         .find(|p| p.path == "row")
         .unwrap()
@@ -285,7 +284,7 @@ fn pads_that_do_not_turn_onto_pads_key_the_connector() {
     third.number = "3".into();
     third.at.x += 2.54;
     pads.push(third);
-    let s = system(&[("carrier", &carrier), ("card", &card)], vec![unkeyed()]);
+    let s = system(&[("carrier", &carrier.placed), ("card", &card.placed)], vec![unkeyed()]);
     let parts: Vec<&str> = unmarked(&s).iter().map(|f| f.parts[0].as_str()).collect();
     assert_eq!(parts, ["carrier/row"]);
 }
@@ -298,12 +297,12 @@ fn a_soldered_mate_puts_the_boards_face_to_face_and_its_connectors_in_each_other
     let row_against_a_board = |soldered: bool| {
         let with_row = || {
             let mut b = board();
-            b.parts.iter_mut().find(|p| p.path == "row").unwrap().height = Some(1.0);
+            b.placed.designed.parts.iter_mut().find(|p| p.path == "row").unwrap().height = Some(1.0);
             b
         };
         let (carrier, card) = (with_row(), with_row());
         let s = system(
-            &[("carrier", &carrier), ("card", &card)],
+            &[("carrier", &carrier.placed), ("card", &card.placed)],
             vec![MateInput {
                 soldered,
                 stack_through: false,
@@ -338,8 +337,8 @@ fn a_soldered_mate_puts_the_boards_face_to_face_and_its_connectors_in_each_other
 
 /// The row of `b` made a 1x4 header: four pads in a line along the row's own direction, each
 /// foot `feet[i]` mm off the line across it (a surface-mount header's alternate either side).
-fn header_1x4(b: &mut Board, feet: [f64; 4]) {
-    let part = b.parts.iter_mut().find(|p| p.path == "row").unwrap();
+fn header_1x4(b: &mut netsmith_pcb::stage::Placed, feet: [f64; 4]) {
+    let part = b.designed.parts.iter_mut().find(|p| p.path == "row").unwrap();
     let pads = &mut part.footprint.pads;
     let (one, two) = (pads[0].clone(), pads[1].clone());
     let (dx, dy) = (two.at.x - one.at.x, two.at.y - one.at.y);
@@ -362,12 +361,12 @@ fn a_surface_mount_header_whose_feet_alternate_mates_on_its_stated_contacts() {
     // feet's centres the fit turns the card and the mate is misaligned; on the contacts the part
     // states (`.contact_offset`, back on the pins' axis) it fits.
     let mut carrier = board();
-    header_1x4(&mut carrier, [0.0; 4]);
+    header_1x4(&mut carrier.placed, [0.0; 4]);
     let feet = [1.175, -1.175, 1.175, -1.175];
     let mut card = board();
-    header_1x4(&mut card, feet);
+    header_1x4(&mut card.placed, feet);
     let s = system(
-        &[("carrier", &carrier), ("card", &card)],
+        &[("carrier", &carrier.placed), ("card", &card.placed)],
         vec![mate("carrier.row", "card.row", Some((5.0, 5.4)))],
     );
     let bad: Vec<_> = s
@@ -384,7 +383,7 @@ fn a_surface_mount_header_whose_feet_alternate_mates_on_its_stated_contacts() {
     );
 
     // The card's part states each contact back on the pins' axis, in the footprint's frame.
-    let part = card.parts.iter_mut().find(|p| p.path == "row").unwrap();
+    let part = card.placed.designed.parts.iter_mut().find(|p| p.path == "row").unwrap();
     // Pads 1 and 3 are on one side of the axis, so the axis runs along them.
     let (one, three) = (part.footprint.pads[0].at, part.footprint.pads[2].at);
     let (ax, ay) = ((three.x - one.x) / 5.08, (three.y - one.y) / 5.08);
@@ -402,7 +401,7 @@ fn a_surface_mount_header_whose_feet_alternate_mates_on_its_stated_contacts() {
         })
         .collect();
     let s = system(
-        &[("carrier", &carrier), ("card", &card)],
+        &[("carrier", &carrier.placed), ("card", &card.placed)],
         vec![mate("carrier.row", "card.row", Some((5.0, 5.4)))],
     );
     assert!(
@@ -424,7 +423,7 @@ fn a_surface_mount_header_whose_feet_alternate_mates_on_its_stated_contacts() {
 fn seated(body: Option<(f64, f64)>) -> SystemScene {
     let (mut carrier, mut card) = (board(), board());
     for (b, h) in [(&mut carrier, 5.4), (&mut card, 0.2)] {
-        b.parts.iter_mut().find(|p| p.path == "row").unwrap().height = Some(h);
+        b.placed.designed.parts.iter_mut().find(|p| p.path == "row").unwrap().height = Some(h);
     }
     let input = MateInput {
         a_seat: Some((5.0, 5.8)),
@@ -433,7 +432,7 @@ fn seated(body: Option<(f64, f64)>) -> SystemScene {
         mated_height: Some((5.2, 6.0)),
         ..mate("carrier.row", "card.row", Some((5.2, 6.0)))
     };
-    system(&[("carrier", &carrier), ("card", &card)], vec![input])
+    system(&[("carrier", &carrier.placed), ("card", &card.placed)], vec![input])
 }
 
 fn row_collisions(s: &SystemScene) -> Vec<&netsmith_3d::SystemFinding> {
@@ -488,7 +487,7 @@ fn stacked(a: &str, b: &str) -> MateInput {
 #[test]
 fn a_stack_through_mate_places_nothing_and_is_not_measured() {
     let (carrier, card) = (board(), board());
-    let boards: [(&str, &Board); 2] = [("carrier", &carrier), ("card", &card)];
+    let boards: [(&str, &netsmith_pcb::stage::Placed); 2] = [("carrier", &carrier.placed), ("card", &card.placed)];
     let s = system(&boards, vec![stacked("carrier.row", "card.row")]);
     let SystemPlace::Apart { reason } = &s.member("card").unwrap().place else {
         panic!("the card is placed");

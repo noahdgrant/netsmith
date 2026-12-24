@@ -34,8 +34,13 @@ const CELL: f64 = 2.0;
 /// The largest space the design rules check holds a track or a via to, in mm: the
 /// neighbourhood's margin (the module's header).
 pub fn reach(board: &Routed) -> f64 {
-    let r = &board.rules;
-    let nets = board.intent().net_clearances.iter().map(|(_, c)| *c);
+    let r = &board.placed.designed.rules;
+    let nets = board
+        .designed()
+        .intent()
+        .net_clearances
+        .iter()
+        .map(|(_, c)| *c);
     let zones = board.zones.iter().map(|z| z.clearance);
     [
         r.clearance,
@@ -60,7 +65,7 @@ pub fn reach(board: &Routed) -> f64 {
 
 /// The zones of `board` (placed, with the routes file's copper) as the check of a neighbourhood
 /// fills them ([`clipped`]): the routes file's zones raised above the pours drawn under them, as
-/// the board file has them (`Board::zone_lift`, issue #1314), and the planes and pours as the
+/// the board file has them (`netsmith_pcb::stage::Routed::zone_lift`, issue #1314), and the planes and pours as the
 /// zones the routes file would hold for them, but those a zone of the file replaces.
 pub fn zones_of(board: &Routed) -> Vec<netsmith_pcb::BoardZone> {
     let lift = board.zone_lift();
@@ -71,7 +76,7 @@ pub fn zones_of(board: &Routed) -> Vec<netsmith_pcb::BoardZone> {
     zones.extend(
         Designed::process_zones(board.designed())
             .into_iter()
-            .map(|(net, z)| z.on(board, &net))
+            .map(|(net, z)| z.on(board.designed(), &net))
             .filter(|z| !z.layers.iter().any(|&l| board.replaced(l, &z.net))),
     );
     zones
@@ -85,10 +90,10 @@ pub fn local(board: &Routed, zones: &[netsmith_pcb::BoardZone], wides: &[Rect]) 
     let mut out = board.clone();
     out.tracks.retain(|t| near(&track_box(t)));
     out.vias.retain(|v| near(&via_box(v)));
-    out.parts.retain(|p| near(&part_box(p)));
+    out.placed.designed.parts.retain(|p| near(&part_box(p)));
     out.zones = clipped(zones, wides);
-    out.planes.clear();
-    out.pours.clear();
+    out.placed.designed.planes.clear();
+    out.placed.designed.pours.clear();
     out
 }
 

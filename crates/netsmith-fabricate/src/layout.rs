@@ -787,6 +787,7 @@ fn blockers_of(
     // Whether the layout file puts the part (a hand's place, whatever the seed).
     let in_file = |refdes: &str| {
         board
+            .designed()
             .part(refdes)
             .is_none_or(|p| entries.is_some_and(|e| e.parts.contains_key(&p.path)))
     };
@@ -798,7 +799,8 @@ fn blockers_of(
     // the placer's to move (not pinned by a requirement).
     let the_placers = |p: &netsmith_pcb::PlacementProblem| {
         let parts = p.parts();
-        !parts.iter().any(|r| in_file(r)) && parts.iter().any(|r| !board.pinned.contains(*r))
+        !parts.iter().any(|r| in_file(r))
+            && parts.iter().any(|r| !board.designed.pinned.contains(*r))
     };
     if problems.iter().any(the_placers) {
         for p in &problems {
@@ -924,7 +926,7 @@ pub fn where_ended(
     let mut options = netsmith_pcb::place_options(design, Some(file_layout));
     options.lines_warn = lines_warn;
     let (mapping, footprints) = (&libraries.mapping, &libraries.footprints);
-    let laid_out = |mut board: netsmith_pcb::Board, options: netsmith_pcb::PlaceOptions| {
+    let laid_out = |mut board: netsmith_pcb::stage::Placed, options: netsmith_pcb::PlaceOptions| {
         netsmith_pcb::apply_layout(&mut board, file_layout, file).ok()?;
         Some(Ended { board, options })
     };
@@ -934,13 +936,14 @@ pub fn where_ended(
         let board =
             netsmith_placer::board_where_ended(design, mapping, footprints, &options, error)
                 .ok()?;
-        laid_out(board.into_board(), options)
+        laid_out(board, options)
     };
     match failure {
         PlaceFailure::Board(netsmith_pcb::BoardError::DoesNotFit(e)) => ended(e, options),
         PlaceFailure::Unplaced { error, .. } => ended(error, options),
         PlaceFailure::Board(netsmith_pcb::BoardError::Constraints(_)) => {
-            let loaded = netsmith_pcb::Board::load(design, mapping, footprints, &options).ok()?;
+            let loaded =
+                netsmith_pcb::LoadedBoard::of(design, mapping, footprints, &options).ok()?;
             let broken = netsmith_pcb::constraint_locked_breaks(design, &loaded.parts, &options);
             if broken.is_empty() {
                 return None;
@@ -951,7 +954,7 @@ pub fn where_ended(
                 }
             }
             match netsmith_placer::board_from_design_placed(design, mapping, footprints, &options) {
-                Ok(board) => laid_out(board.into_board(), options),
+                Ok(board) => laid_out(board, options),
                 Err(netsmith_pcb::BoardError::DoesNotFit(e)) => ended(&e, options),
                 Err(_) => None,
             }
@@ -963,7 +966,7 @@ pub fn where_ended(
 /// A board of [`where_ended`] and the options it was placed with, which the requirements are
 /// explained against.
 pub struct Ended {
-    pub board: netsmith_pcb::Board,
+    pub board: netsmith_pcb::stage::Placed,
     pub options: netsmith_pcb::PlaceOptions,
 }
 

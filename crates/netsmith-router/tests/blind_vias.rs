@@ -26,7 +26,7 @@ fn own_findings(board: &Routed) -> Vec<String> {
 fn a_line_walled_off_outside_crosses_under_the_wall_through_blind_vias() {
     let mut board = walled(common::hdi_six_layer_process(&[]));
     assert_eq!(
-        board.signal_layers(),
+        board.designed().signal_layers(),
         vec![LayerId::Inner(1), LayerId::Inner(4)]
     );
     let routing = route_with(&mut board, RouteOptions::default());
@@ -80,7 +80,7 @@ fn a_walled_in_pad_is_reached_by_a_blind_via_in_the_pad_where_no_drilled_via_may
     let process = common::hdi_six_layer_process(&[".via_in_pad &= 0mm"]);
     let (board, walled) = common::land_grid_board_on(7, 12, 0.9, process);
     let mut board = board.seeded();
-    assert!(!board.rules.via_in_pad);
+    assert!(!board.placed.designed.rules.via_in_pad);
     assert!(!walled.is_empty());
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);

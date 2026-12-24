@@ -17,7 +17,7 @@
 //! copper clearance between their pads is not: the covering part's own pads keep the
 //! process's clearance from the pads of the through-hole part.
 //!
-//! This is the only place that judges it. `Placed::rooms_overlap` (so `Board::check_placement`
+//! This is the only place that judges it. `Placed::rooms_overlap` (so `Placed::check_placement`
 //! and the placer's pre-check), the annealer's `Engine::room_pairs`, `could_fit`, the
 //! conflict explanation and the design rules check's courtyard rule all ask it.
 //!

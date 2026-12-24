@@ -1,7 +1,7 @@
 //! Why a placement cannot be met, as data (`--format json`, `dev board3d --format json`, issue #779): each
 //! set of lines of the physical file and locks of the layout file that cannot all hold
 //! ([`Conflict`], what [`explain`](crate::explain) proves), and each fault the placement check
-//! finds on a placed board ([`PlacementFault`], what [`Board::check_placement`] finds). The
+//! finds on a placed board ([`PlacementFault`], what [`Placed::check_placement`](crate::stage::Placed::check_placement) finds). The
 //! sentence a person reads says the same; this is for a program that reads it, so that an agent
 //! that moves parts to clear a conflict reads the parts, the boxes and the lines, not the text.
 //!
@@ -270,7 +270,10 @@ impl crate::stage::Placed {
     ///
     /// [`Placed::courtyards`]: crate::Placed::courtyards
     pub fn shared_courtyard(&self, a: &str, b: &str) -> Option<Rect> {
-        let (ra, rb) = (self.part(a)?.courtyards(), self.part(b)?.courtyards());
+        let (ra, rb) = (
+            self.designed().part(a)?.courtyards(),
+            self.designed().part(b)?.courtyards(),
+        );
         let share = |x: &Rect, y: &Rect| {
             Rect::new(
                 Pt::new(x.min.x.max(y.min.x), x.min.y.max(y.min.y)),
@@ -287,7 +290,7 @@ impl crate::stage::Placed {
             })
     }
 
-    /// The placement check's faults ([`Board::check_placement`]) as data, each with its
+    /// The placement check's faults ([`Placed::check_placement`](crate::stage::Placed::check_placement)) as data, each with its
     /// sentence in `text`.
     pub fn placement_faults(&self) -> Vec<PlacementFault> {
         self.check_placement()
@@ -299,9 +302,9 @@ impl crate::stage::Placed {
     /// One problem of the placement check as data.
     pub fn fault_of(&self, problem: &PlacementProblem) -> PlacementFault {
         let num = |v: f64| finite(v).unwrap_or_default();
-        let origin = self.outline.min;
+        let origin = self.designed.outline.min;
         let part = |refdes: &str| {
-            let placed = self.part(refdes);
+            let placed = self.designed().part(refdes);
             PartBox {
                 part: PartRef {
                     refdes: refdes.to_string(),

@@ -62,7 +62,7 @@
 //!
 //! A key whose name is not a guideline of the part and is a rule of the check
 //! (`netsmith_geom::DrcRule`) is such a waiver; it needs a reason, a source and its pads or place,
-//! and the pads are the part's. [`apply_layout`] puts it on the board ([`Board::drc_waivers`]),
+//! and the pads are the part's. [`apply_layout`] puts it on the board ([`Placed::drc_waivers`](crate::stage::Placed::drc_waivers)),
 //! and the check (`netsmith_geom`'s `waivers.rs`) moves the findings it covers to the waived ones,
 //! and reports one that covers none. The routes ADR 0030 sketched are a file of their own beside this
 //! one, the routes file `<stem>.routes.toml` ([`crate::Routes`], issue #599), which whatever
@@ -79,7 +79,7 @@ use serde::{Deserialize, Serialize};
 
 use netsmith_core::Design;
 
-use crate::board::{Board, BoardKeepout, LayerId, ReferenceSide, Side};
+use crate::board::{BoardKeepout, LayerId, ReferenceSide, Side};
 use crate::geometry::{Pt, Rect};
 use crate::placement::{CarriedZone, FaceKeepout, Fixed, HeightZone, ORIGIN, PlaceOptions};
 
@@ -197,7 +197,7 @@ impl From<crate::board::DesignatorPlace> for DesignatorEntry {
 }
 
 /// The `source` of an entry that `netsmith routes import` wrote: the part stands where a KiCad
-/// board has it. Two such parts may share courtyard area ([`crate::Board::imported`]).
+/// board has it. Two such parts may share courtyard area ([`Placed::imported`](crate::stage::Placed::imported)).
 pub const IMPORT_SOURCE: &str = "import";
 
 impl PartPlace {
@@ -647,14 +647,14 @@ impl Layout {
     /// Where every part of a board is now, as a layout that [`apply_layout`] puts back. The
     /// entries are written by a placer (`source = "auto"`); a part already in `keep` stays as
     /// it is there (its lock, its source), with the position the board has.
-    pub fn capture(board: &Board, keep: Option<&BoardLayout>) -> BoardLayout {
+    pub fn capture(board: &crate::stage::Placed, keep: Option<&BoardLayout>) -> BoardLayout {
         let mut out = BoardLayout {
             seed: keep.and_then(|k| k.seed),
             waivers: keep.map(|k| k.waivers.clone()).unwrap_or_default(),
             ..BoardLayout::default()
         };
-        for part in &board.parts {
-            let at = part.at - board.outline.min;
+        for part in &board.designed.parts {
+            let at = part.at - board.designed.outline.min;
             let old = keep.and_then(|k| k.parts.get(&part.path));
             out.parts.insert(
                 part.path.clone(),
@@ -676,13 +676,13 @@ impl Layout {
                 },
             );
         }
-        for k in board.keepouts.iter().filter(|k| k.part.is_none()) {
+        for k in board.designed.keepouts.iter().filter(|k| k.part.is_none()) {
             if let Some(at) = k.at {
                 out.keepouts
                     .insert(k.name.clone(), KeepoutPlace::at(round(at.x), round(at.y)));
             }
         }
-        for c in &board.cutouts {
+        for c in &board.designed.cutouts {
             if let Some(at) = c.at {
                 out.cutouts.insert(
                     c.name.clone(),
@@ -923,7 +923,7 @@ fn round(v: f64) -> f64 {
 }
 
 /// The copper layers of a board by name, top first: `top`, `inner1`..., `bottom`.
-pub fn copper_layers(board: &Board) -> Vec<String> {
+pub fn copper_layers(board: &crate::stage::Designed) -> Vec<String> {
     board
         .copper_layers()
         .into_iter()
@@ -1040,8 +1040,12 @@ fn rule_waiver_of<'k>(
 /// Nothing is changed if an entry is wrong: a part, keepout or cutout that the board does not
 /// have, or a position that is not a number. `file` names the layout
 /// file in the messages.
-pub fn apply_layout(board: &mut Board, layout: &Layout, file: &str) -> Result<(), LayoutError> {
-    let Some(entries) = layout.boards.get(&board.name) else {
+pub fn apply_layout(
+    board: &mut crate::stage::Placed,
+    layout: &Layout,
+    file: &str,
+) -> Result<(), LayoutError> {
+    let Some(entries) = layout.boards.get(&board.designed.name) else {
         return Ok(());
     };
     let bad_keepout = |name: &str, why: &str| LayoutError::BadKeepout {
@@ -1052,7 +1056,7 @@ pub fn apply_layout(board: &mut Board, layout: &Layout, file: &str) -> Result<()
     let stale = |what: &'static str, names: Vec<String>, known: Vec<String>| {
         (!names.is_empty()).then(|| LayoutError::Stale {
             file: file.to_string(),
-            board: board.name.clone(),
+            board: board.designed.name.clone(),
             what,
             names,
             known,
@@ -1064,15 +1068,27 @@ pub fn apply_layout(board: &mut Board, layout: &Layout, file: &str) -> Result<()
             .cloned()
             .collect()
     };
-    let parts: Vec<String> = board.parts.iter().map(|p| p.path.clone()).collect();
+    let parts: Vec<String> = board
+        .designed
+        .parts
+        .iter()
+        .map(|p| p.path.clone())
+        .collect();
     let keepouts: Vec<String> = board
+        .designed
         .keepouts
         .iter()
         .filter(|k| k.part.is_none())
         .map(|k| k.name.clone())
         .collect();
-    let cutouts: Vec<String> = board.cutouts.iter().map(|c| c.name.clone()).collect();
+    let cutouts: Vec<String> = board
+        .designed
+        .cutouts
+        .iter()
+        .map(|c| c.name.clone())
+        .collect();
     let guidelines: Vec<String> = board
+        .designed
         .parts
         .iter()
         .flat_map(|p| {
@@ -1101,7 +1117,7 @@ pub fn apply_layout(board: &mut Board, layout: &Layout, file: &str) -> Result<()
             let declaration = format!("{} {} }}", lines[0], fields.join("; "));
             format!(
                 "is stated whole here (it gives `size`): a keepout of its own is a requirement, and it goes in the physical file (ADR 0048). Remove the entry and write `{declaration}` in `physical for {} {{ }}` of {physical}",
-                board.name
+                board.designed.name
             )
         } else {
             format!(
@@ -1200,6 +1216,7 @@ pub fn apply_layout(board: &mut Board, layout: &Layout, file: &str) -> Result<()
             return Err(LayoutError::NotFinite { part: name.clone() });
         }
         let placed = board
+            .designed
             .parts
             .iter()
             .find(|p| p.path == part)
@@ -1242,6 +1259,7 @@ pub fn apply_layout(board: &mut Board, layout: &Layout, file: &str) -> Result<()
             "keepout",
             placed_keepouts,
             board
+                .designed
                 .keepouts
                 .iter()
                 .filter(|k| k.part.is_none() && k.at.is_some())
@@ -1252,6 +1270,7 @@ pub fn apply_layout(board: &mut Board, layout: &Layout, file: &str) -> Result<()
             "cutout",
             entries.cutouts.keys().collect(),
             board
+                .designed
                 .cutouts
                 .iter()
                 .filter(|c| c.at.is_some())
@@ -1280,10 +1299,10 @@ pub fn apply_layout(board: &mut Board, layout: &Layout, file: &str) -> Result<()
         }
     }
 
-    let origin = board.outline.min;
+    let origin = board.designed.outline.min;
     board.drc_waivers = drc_waivers;
     board.imported.clear();
-    for part in &mut board.parts {
+    for part in &mut board.designed.parts {
         if let Some(place) = entries.parts.get(&part.path) {
             if place.is_imported() {
                 board.imported.insert(part.refdes.clone());
@@ -1300,18 +1319,23 @@ pub fn apply_layout(board: &mut Board, layout: &Layout, file: &str) -> Result<()
     }
     // A text the entry does not place keeps off the edge, also after the entry turned the
     // part (issue #1506).
-    let (edge, rules) = (board.edge(), board.rules.clone());
-    for part in &mut board.parts {
+    let (edge, rules) = (board.designed().edge(), board.designed.rules.clone());
+    for part in &mut board.designed.parts {
         if entries.parts.contains_key(&part.path) {
             part.reference_side = part.text_side_off_edge(&edge, &rules);
         }
     }
-    for k in board.keepouts.iter_mut().filter(|k| k.part.is_none()) {
+    for k in board
+        .designed
+        .keepouts
+        .iter_mut()
+        .filter(|k| k.part.is_none())
+    {
         if let Some(place) = entries.keepouts.get(&k.name) {
             k.at = Some(Pt::new(place.at[0], place.at[1]));
         }
     }
-    for c in &mut board.cutouts {
+    for c in &mut board.designed.cutouts {
         if let Some(place) = entries.cutouts.get(&c.name) {
             c.at = Some(Pt::new(place.at[0], place.at[1]));
         }
@@ -1617,9 +1641,9 @@ side = "bottom"
         assert!(text.contains("seed = 7"), "{text}");
         assert_eq!(Layout::parse(&text, "x").unwrap(), layout);
         let board = crate::board::tests::led_board();
-        let captured = Layout::capture(&board, layout.boards.get("LedExample"));
+        let captured = Layout::capture(&board.placed, layout.boards.get("LedExample"));
         assert_eq!(captured.seed, Some(7));
-        assert_eq!(Layout::capture(&board, None).seed, None);
+        assert_eq!(Layout::capture(&board.placed, None).seed, None);
     }
 
     #[test]
@@ -1722,29 +1746,34 @@ side = "bottom"
     }
 
     /// The LED board with its first part laid out by `place`: its path, and the board after.
-    fn laid_out(place: impl Fn(&Board, &crate::Placed) -> PartPlace) -> (String, Board) {
+    fn laid_out(
+        place: impl Fn(&crate::stage::Routed, &crate::Placed) -> PartPlace,
+    ) -> (String, crate::stage::Routed) {
         let mut board = crate::board::tests::led_board();
-        let part = board.parts[0].clone();
+        let part = board.placed.designed.parts[0].clone();
         let mut layout = Layout::default();
         layout
             .boards
-            .entry(board.name.clone())
+            .entry(board.placed.designed.name.clone())
             .or_default()
             .parts
             .insert(part.path.clone(), place(&board, &part));
-        apply_layout(&mut board, &layout, "led.pcb.toml").unwrap();
+        apply_layout(&mut board.placed, &layout, "led.pcb.toml").unwrap();
         (part.path, board)
     }
 
     /// An entry that puts the part's courtyard 0.1 mm below the top edge, in the middle, with
     /// the text above it (the default) and the part turned `turn`.
-    fn at_the_top(board: &Board, part: &crate::Placed, turn: f64) -> PartPlace {
+    fn at_the_top(board: &crate::stage::Routed, part: &crate::Placed, turn: f64) -> PartPlace {
         let mut probe = part.clone();
         probe.at = Pt::new(0.0, 0.0);
         probe.rotation = turn;
         let court = probe.courtyard();
         PartPlace {
-            at: [board.outline.width() / 2.0, 0.1 - court.min.y],
+            at: [
+                board.placed.designed.outline.width() / 2.0,
+                0.1 - court.min.y,
+            ],
             rotation: turn,
             side: Face::Top,
             text: TextSide::Above,
@@ -1759,16 +1788,22 @@ side = "bottom"
      {
         for turn in [0.0, 90.0, 180.0, 270.0] {
             let (path, board) = laid_out(|b, p| at_the_top(b, p, turn));
-            let part = board.parts.iter().find(|p| p.path == path).unwrap();
+            let part = board
+                .placed
+                .designed
+                .parts
+                .iter()
+                .find(|p| p.path == path)
+                .unwrap();
             assert_ne!(part.reference_side, ReferenceSide::Above, "turn {turn}");
-            let text = part.text_rect(&board.rules).unwrap();
-            let depth = board.edge().box_depth(&text);
+            let text = part.text_rect(&board.placed.designed.rules).unwrap();
+            let depth = board.designed().edge().box_depth(&text);
             assert!(
-                depth >= board.rules.silk_to_silk,
+                depth >= board.placed.designed.rules.silk_to_silk,
                 "turn {turn}: the text is {depth} mm inside the edge"
             );
             // The side it took is the one the layout file is written with.
-            let captured = Layout::capture(&board, None);
+            let captured = Layout::capture(&board.placed, None);
             assert_eq!(
                 ReferenceSide::from(captured.parts[&path].text),
                 part.reference_side
@@ -1786,10 +1821,16 @@ side = "bottom"
                 }),
                 ..at_the_top(b, p, turn)
             });
-            let part = board.parts.iter().find(|p| p.path == path).unwrap();
+            let part = board
+                .placed
+                .designed
+                .parts
+                .iter()
+                .find(|p| p.path == path)
+                .unwrap();
             // The entry's place stands, even off the board: it is the entry's to say.
             assert_eq!(part.reference_side, ReferenceSide::Above);
-            let text = part.text_rect(&board.rules).unwrap();
+            let text = part.text_rect(&board.placed.designed.rules).unwrap();
             let centre = text.centre();
             assert!(
                 (centre.x - part.at.x).abs() < 1e-9,
@@ -1804,7 +1845,7 @@ side = "bottom"
             assert_eq!(part.text_turn(), 90.0);
             // A capture keeps it.
             let captured = Layout::capture(
-                &board,
+                &board.placed,
                 Some(&BoardLayout {
                     parts: [(path.clone(), at_the_top(&board, part, turn))]
                         .into_iter()

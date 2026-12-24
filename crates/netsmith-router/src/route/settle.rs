@@ -31,7 +31,7 @@ impl<'a> Router<'a> {
         obstacles: &[&Obstacle],
         cut: bool,
     ) -> Result<Routed, Unsettled> {
-        let rules = &self.board.rules;
+        let rules = &self.board.placed.designed.rules;
         let line = routed.line;
         let others: Vec<&&Obstacle> = obstacles.iter().filter(|o| o.net != Some(net)).collect();
         // The space the rules ask for: an obstacle's clearance has the router's margin on it,

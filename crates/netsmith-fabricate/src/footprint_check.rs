@@ -16,7 +16,7 @@
 //! are one net, as a board joins them, and a pad with no number has no net.
 
 use netsmith_geom::{DrcFinding, DrcRule, DrcSeverity};
-use netsmith_pcb::{Board, BoardNet, Footprint, PadRef, Placed, Pt, Rect, Side};
+use netsmith_pcb::{BoardNet, Footprint, PadRef, Placed, Pt, Rect, Side};
 
 /// How far the outline of the one-part board is from the footprint's courtyard, mm: beyond any
 /// rule's reach of the outline.
@@ -131,20 +131,21 @@ impl FootprintCheck {
     }
 }
 
-/// The board of `design` with its parts where [`Board::unplaced`] leaves them, nothing placed:
+/// The board of `design` with its parts where [`ToPlace::of`](netsmith_pcb::stage::ToPlace::of) leaves them, nothing placed:
 /// what [`of_part`] and [`of_footprint`] take the parts, the nets and the process from.
 pub fn board_of(
     design: &netsmith_core::Design,
     libraries: &netsmith_pipeline::Libraries,
 ) -> Result<netsmith_pcb::stage::Placed, String> {
     let options = netsmith_pcb::place_options(design, None);
-    let unplaced = Board::unplaced(design, &libraries.mapping, &libraries.footprints, &options)
-        .map_err(|e| e.to_string())?;
-    Ok(unplaced.into_board(
+    let unplaced = netsmith_pcb::stage::ToPlace::of(
         design,
-        Rect::new(Pt::new(0.0, 0.0), Pt::new(100.0, 100.0)),
-        0.0,
-    ))
+        &libraries.mapping,
+        &libraries.footprints,
+        &options,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(unplaced.into_placed(Rect::new(Pt::new(0.0, 0.0), Pt::new(100.0, 100.0)), 0.0))
 }
 
 /// The part `reference` (a designator or a path of the design) of `board` (the design's board,
@@ -154,17 +155,19 @@ pub fn of_part(
     reference: &str,
 ) -> Result<FootprintCheck, String> {
     let part = board
+        .designed
         .parts
         .iter()
         .find(|p| p.refdes == reference || p.path == reference)
         .ok_or_else(|| {
             format!(
                 "the board {} has no part `{reference}` (a designator such as `U1`, or a path)",
-                board.name
+                board.designed.name
             )
         })?
         .clone();
     let nets = board
+        .designed
         .nets
         .iter()
         .filter_map(|n| {
@@ -192,12 +195,13 @@ pub fn of_footprint(
     shown: &str,
 ) -> Result<FootprintCheck, String> {
     let mut part = board
+        .designed
         .parts
         .first()
         .ok_or_else(|| {
             format!(
                 "the board {} has no part to stand a footprint in for",
-                board.name
+                board.designed.name
             )
         })?
         .clone();
@@ -261,7 +265,7 @@ fn check(
         .iter()
         .filter(|p| p.is_terminal())
         .count();
-    let mut board = template.board().clone();
+    let mut board = template.clone();
     board.outline = outline;
     board.corner_radius = 0.0;
     board.polygon = None;
@@ -269,11 +273,6 @@ fn check(
     board.pours.clear();
     board.keepouts.clear();
     board.planes.clear();
-    board.tracks.clear();
-    board.vias.clear();
-    board.teardrops.clear();
-    board.zones.clear();
-    board.drc_waivers.clear();
     board.intent_mut().branch_currents.clear();
     board.intent_mut().pin_currents.clear();
     board.intent_mut().net_currents.clear();
@@ -282,7 +281,9 @@ fn check(
     board.pinned.clear();
     board.nets = nets;
     board.parts = vec![part];
-    let checked = crate::drc::of_board(&crate::staged::routed(board), None, false)?;
+    // Unrouted, with no copper, no zones and no waivers of a layout file.
+    let board = netsmith_pcb::stage::Routed::unrouted(netsmith_pcb::stage::Placed::new(board));
+    let checked = crate::drc::of_board(&board, None, false)?;
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
     for f in checked.report.findings.iter().filter(|f| own(f, &refdes)) {

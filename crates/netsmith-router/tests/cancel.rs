@@ -171,7 +171,7 @@ fn a_watched_routing_shows_its_copper_at_the_end_of_each_try_and_routes_the_same
     assert!(
         tracks
             .iter()
-            .all(|t| board.nets.iter().any(|n| n.name == t.net)),
+            .all(|t| board.placed.designed.nets.iter().any(|n| n.name == t.net)),
         "a track of a net the board does not have"
     );
 }

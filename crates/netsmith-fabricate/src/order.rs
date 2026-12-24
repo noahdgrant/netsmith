@@ -443,13 +443,13 @@ pub(crate) fn stock_parts(plan: &netsmith_fab::Plan) -> usize {
 
 impl BoardFacts {
     pub fn of(board: &Routed, package: &Package) -> Self {
-        let stackup = &board.process.stackup;
+        let stackup = &board.placed.designed.process.stackup;
         Self {
             layers: stackup.layers,
-            width_mm: board.outline.width(),
-            height_mm: board.outline.height(),
+            width_mm: board.placed.designed.outline.width(),
+            height_mm: board.placed.designed.outline.height(),
             thickness_mm: stackup.chosen_thickness(),
-            finish: board.process.finish.clone(),
+            finish: board.placed.designed.process.finish.clone(),
             mask_colour: stackup.mask_colour.clone(),
             assembled_parts: stock_parts(&package.plan),
             bom: package.plan.bom.clone(),

@@ -2,7 +2,7 @@
 //! issue #1612): a note, which fails nothing.
 //!
 //! A zone of the net of the process's pour (or plane) on its layer restates it, and the design's
-//! pour is then not drawn there (issue #1314, `netsmith_pcb::Board::replaced`): the zone has only
+//! pour is then not drawn there (issue #1314, `netsmith_pcb::stage::Routed::replaced`): the zone has only
 //! the area it covers. The board file holds the zone and no pour, so the check cannot see that a
 //! pour went; the caller that made the board says it ([`ReplacedPour`], in
 //! [`crate::Options::replaced_pours`]). The note names the layer, the net and the zones, and a

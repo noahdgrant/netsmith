@@ -8,7 +8,7 @@ use crate::common;
 use crate::guard;
 
 use netsmith_core::{Design, Net, Part, PartPin, PinKind, PinRef};
-use netsmith_pcb::{Board, BoardPour, LayerId, Pt, Rect};
+use netsmith_pcb::{BoardPour, LayerId, Pt, Rect};
 use netsmith_router::{RouteOptions, route_with};
 use netsmith_testkit::TempDir;
 
@@ -97,7 +97,7 @@ fn net(name: &str, pins: &[(&str, &str)]) -> Net {
 /// below it, their ground pads 1.3 mm apart and joined to the pin on the front: each needs a via
 /// to the pour of its own unless the other's is near, so which of them is tried first is what
 /// gets the via (the router took them in the parts' order before issue #718).
-fn usb_board() -> Board {
+fn usb_board() -> netsmith_pcb::stage::Routed {
     let design = Design {
         modules: Vec::new(),
         name: "UsbPair".into(),
@@ -137,16 +137,16 @@ fn usb_board() -> Board {
     )
     .unwrap();
     let mapping = netsmith_kicad::Mapping::standard().merged(mapping).unwrap();
-    let mut board = netsmith_placer::board_from_design(
+    let mut board = netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(
         &design,
         &mapping,
         &common::fixtures().with_library("synth", folder.path()),
     )
-    .unwrap_or_else(|e| panic!("{e}"));
-    let o = board.outline.min;
-    board.outline = Rect::new(o, Pt::new(o.x + 20.0, o.y + 14.0));
-    let place = |board: &mut Board, refdes: &str, x: f64, y: f64, rotation: f64| {
-        let p = board.parts.iter_mut().find(|p| p.refdes == refdes).unwrap();
+    .unwrap_or_else(|e| panic!("{e}")));
+    let o = board.placed.designed.outline.min;
+    board.placed.designed.outline = Rect::new(o, Pt::new(o.x + 20.0, o.y + 14.0));
+    let place = |board: &mut netsmith_pcb::stage::Routed, refdes: &str, x: f64, y: f64, rotation: f64| {
+        let p = board.placed.designed.parts.iter_mut().find(|p| p.refdes == refdes).unwrap();
         p.at = Pt::new(o.x + x, o.y + y);
         p.rotation = rotation;
     };
@@ -155,7 +155,7 @@ fn usb_board() -> Board {
     place(&mut board, "C1", 9.6, 9.6, 90.0);
     place(&mut board, "C2", 10.9, 9.6, 90.0);
     place(&mut board, "R1", 15.0, 9.0, 90.0);
-    board.pours.push(BoardPour {
+    board.placed.designed.pours.push(BoardPour {
         layer: LayerId::Bottom,
         net: "GND".into(),
         stitch_pitch: None,
@@ -165,12 +165,12 @@ fn usb_board() -> Board {
         min_width: None,
         pads: None,
     });
-    assert_eq!(board.check_placement(), vec![]);
-    board.into_board()
+    assert_eq!(board.placed().check_placement(), vec![]);
+    board
 }
 
 /// The board's copper as text, in an order of its own: what two routings are compared by.
-fn copper(board: &Board) -> Vec<String> {
+fn copper(board: &netsmith_pcb::stage::Routed) -> Vec<String> {
     let mut all: Vec<String> = board
         .tracks
         .iter()
@@ -184,15 +184,15 @@ fn copper(board: &Board) -> Vec<String> {
 #[test]
 fn a_usb_pair_gets_the_same_copper_whatever_order_the_parts_come_in() {
     let board = usb_board();
-    let count = board.parts.len();
+    let count = board.placed.designed.parts.len();
     // The design's order, reversed, and each turn of it.
     let mut orders: Vec<Vec<usize>> = vec![(0..count).collect(), (0..count).rev().collect()];
     orders.extend((1..count).map(|k| (0..count).map(|i| (i + k) % count).collect()));
     let mut first: Option<Vec<String>> = None;
     for order in orders {
         let mut b = board.clone();
-        b.parts = order.iter().map(|&i| board.parts[i].clone()).collect();
-        let names: Vec<String> = b.parts.iter().map(|p| p.refdes.clone()).collect();
+        b.placed.designed.parts = order.iter().map(|&i| board.placed.designed.parts[i].clone()).collect();
+        let names: Vec<String> = b.placed.designed.parts.iter().map(|p| p.refdes.clone()).collect();
         let routing = route_with(
             &mut b,
             RouteOptions {

@@ -652,17 +652,18 @@ pub(super) struct Base {
 
 impl Base {
     pub(super) fn new(
-        board: &Board,
+        board: &netsmith_pcb::stage::Routed,
         grid: &Grid,
         fixed: &Obstacles,
         reach: Reach,
         layers: usize,
     ) -> Base {
-        let mut counts = Counts::with_spans(Window::full(grid), layers, board.has_spans());
-        let (outline, rules) = (&board.outline, &board.rules);
+        let mut counts =
+            Counts::with_spans(Window::full(grid), layers, board.designed().has_spans());
+        let (outline, rules) = (&board.placed.designed.outline, &board.placed.designed.rules);
         // The grid lies over the outline's bounding box; a cell outside a polygon outline
         // (in a notch, past an arc) is closed to everything, as a cell off the box is.
-        let polygon = board.polygon.as_ref();
+        let polygon = board.placed.designed.polygon.as_ref();
         for j in 0..grid.ny {
             for i in 0..grid.nx {
                 let p = grid.centre(i, j);
@@ -692,7 +693,7 @@ impl Base {
 pub(super) fn masks_for(
     grid: &Grid,
     window: Window,
-    board: &Board,
+    board: &netsmith_pcb::stage::Routed,
     base: &Base,
     own: &[&Obstacle],
     routed: &[&Obstacle],
@@ -700,7 +701,7 @@ pub(super) fn masks_for(
     net: usize,
     reach: Reach,
 ) -> Masks {
-    let rules = &board.rules;
+    let rules = &board.placed.designed.rules;
     let layers = base.counts.track.len();
     let from = &base.counts;
     let mut counts = Counts::with_spans(window, layers, !from.via_on.is_empty());

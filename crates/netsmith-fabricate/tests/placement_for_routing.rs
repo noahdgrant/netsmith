@@ -9,14 +9,14 @@
 //! `anneal/routing.rs`.
 
 use netsmith_fabricate::net_quality::Objective;
-use netsmith_pcb::{Board, PlaceOptions, ROUTING_OBJECTIVE};
+use netsmith_pcb::{PlaceOptions, ROUTING_OBJECTIVE};
 use netsmith_placer::{RoutingCounts, routing_counts};
 
 use crate::router_quality::placer_common;
 
 /// The example `name` placed with the objective at `weight`.
-fn example(name: &str, weight: f64) -> Board {
-    netsmith_placer::board_from_design_placed(
+fn example(name: &str, weight: f64) -> netsmith_pcb::stage::Routed {
+    netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &placer_common::example_design(name),
         &netsmith_kicad::Mapping::standard(),
         &placer_common::fixtures(),
@@ -25,14 +25,14 @@ fn example(name: &str, weight: f64) -> Board {
             ..PlaceOptions::default()
         },
     )
-    .unwrap_or_else(|e| panic!("{name}: {e}"))
-    .into_board()
+    .unwrap_or_else(|e| panic!("{name}: {e}")))
+    
 }
 
 /// The boards, each placed at `weight`: the routed examples and three generated boards with a
 /// power chain, a memory on a bus and parts on the back.
-fn boards(weight: f64) -> Vec<(String, Board)> {
-    let mut boards: Vec<(String, Board)> =
+fn boards(weight: f64) -> Vec<(String, netsmith_pcb::stage::Routed)> {
+    let mut boards: Vec<(String, netsmith_pcb::stage::Routed)> =
         ["led", "status_indicator", "linear_regulator", "four_layer", "six_layer"]
             .into_iter()
             .map(|name| (name.to_string(), example(name, weight)))
@@ -47,7 +47,7 @@ fn boards(weight: f64) -> Vec<(String, Board)> {
 }
 
 /// `board` routed: the lines left, and the router's objective.
-fn routed(mut board: Board) -> (usize, Objective) {
+fn routed(mut board: netsmith_pcb::stage::Routed) -> (usize, Objective) {
     let left = netsmith_router::route(&mut board).len();
     let table = netsmith_fabricate::net_table::of_board(&board).expect("a table");
     (left, Objective::of_table(&table))
@@ -80,7 +80,7 @@ fn measured() {
                 in_corridors,
                 chain_length,
                 ..
-            } = routing_counts(&board);
+            } = routing_counts(&board.placed);
             let (left, o) = routed(board);
             println!(
                 "{:<18} {:<8} {:>5} {:>8} {:>7.1} {:>5} {:>4} {:>7} {:>7.3} {:>5}",

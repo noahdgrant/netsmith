@@ -42,7 +42,6 @@ use netsmith_pcb::{FillPad, FillReport, LayerId, PadRef, Pt, Routes};
 use netsmith_pcb::{BoardZone, Rect, ZoneIslands};
 
 use crate::routes::{Edit, EditCounts, Refusal, edit_all_counted, near, via_offer, with_routes};
-use crate::staged::AsStage;
 
 /// How many directions a track is tried in: every 22.5 degrees.
 pub const DIRECTIONS: usize = 16;
@@ -152,22 +151,22 @@ impl Joined {
 /// The pad `name` (`REF.PAD`) of `board` (placed, with no routes on it) joined to the fill of its
 /// net by a short track or via added to `routes`, as the [module](self) says. Refused when the
 /// board has no such pad, it is on no net, or its net has no fill.
-pub fn join_pad(
-    board: &dyn AsStage<Placed>,
-    routes: &Routes,
-    name: &str,
-) -> Result<Joined, Refusal> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
+pub fn join_pad(board: &Placed, routes: &Routes, name: &str) -> Result<Joined, Refusal> {
     let refuse = |e: String| Refusal::Refused(e);
     let (refdes, number) = name
         .split_once('.')
         .ok_or_else(|| refuse(format!("`{name}` is not a pad, `REF.PAD` (`C1.2`)")))?;
     let part = board
+        .designed
         .parts
         .iter()
         .find(|p| p.refdes == refdes)
-        .ok_or_else(|| refuse(format!("the board {} has no part {refdes}", board.name)))?;
+        .ok_or_else(|| {
+            refuse(format!(
+                "the board {} has no part {refdes}",
+                board.designed.name
+            ))
+        })?;
     let pad = part.footprint.pads_numbered(number).next().ok_or_else(|| {
         refuse(format!(
             "{refdes} has no pad {number}: its pads are {}",
@@ -179,6 +178,7 @@ pub fn join_pad(
         number: number.to_string(),
     };
     let net = board
+        .designed
         .nets
         .iter()
         .find(|n| n.pads.contains(&at))
@@ -198,7 +198,7 @@ pub fn join_pad(
         report.fills.iter().filter(|f| f.net == net).collect();
     let before = state(&report, &routed, &net, refdes, number, &mut counts)?;
     let mut joined = Joined {
-        board: board.name.clone(),
+        board: board.designed.name.clone(),
         pad: name.to_string(),
         net: net.clone(),
         before: before.text.clone(),
@@ -227,7 +227,13 @@ pub fn join_pad(
         layers.push(LayerId::Bottom);
     }
     if front && back {
-        layers.extend(board.signal_layers().into_iter().filter(|l| !l.is_outer()));
+        layers.extend(
+            board
+                .designed()
+                .signal_layers()
+                .into_iter()
+                .filter(|l| !l.is_outer()),
+        );
     }
     let room = |layer: &str, p: Pt, r: f64| {
         fills.iter().filter(|f| f.layer == layer).any(|f| {
@@ -247,7 +253,7 @@ pub fn join_pad(
     // (length, layer, direction, unit, via's fill layer).
     let mut tracks: Vec<(f64, LayerId, f64, Pt, Option<String>)> = Vec::new();
     for &layer in &layers {
-        let width = board.track_width_on(&net, layer);
+        let width = board.designed().track_width_on(&net, layer);
         for &(a, u) in &ways {
             if let Some(t) = (1..=steps)
                 .map(|i| i as f64 * STEP)
@@ -258,7 +264,7 @@ pub fn join_pad(
         }
     }
     tracks.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let via = via_offer(board, None)?;
+    let via = via_offer(board.designed(), None)?;
     let mut vias: Vec<(f64, LayerId, f64, Pt, Option<String>)> = Vec::new();
     let others: Vec<&str> = {
         let mut o: Vec<&str> = fills
@@ -271,7 +277,8 @@ pub fn join_pad(
     };
     if let Some(&layer) = layers.first() {
         for &(a, u) in &ways {
-            let clear = exit(&bounds, centre, u) + via.diameter / 2.0 + board.rules.clearance;
+            let clear =
+                exit(&bounds, centre, u) + via.diameter / 2.0 + board.designed.rules.clearance;
             let found = (0..=steps)
                 .map(|i| clear + i as f64 * STEP)
                 .take_while(|t| *t <= MOST_REACH)
@@ -289,7 +296,7 @@ pub fn join_pad(
     }
     vias.sort_by(|a, b| a.0.total_cmp(&b.0));
 
-    let origin = board.outline.min;
+    let origin = board.designed.outline.min;
     let here = |p: Pt| {
         let p = p - origin;
         let um = |v: f64| (v * 1e6).round() / 1e6;
@@ -361,7 +368,7 @@ pub fn join_pad(
                     layer: layer.word().to_string(),
                     from: here(centre),
                     to: here(end),
-                    width: board.track_width_on(&net, layer),
+                    width: board.designed().track_width_on(&net, layer),
                     length: (t * 1e6).round() / 1e6,
                     direction: a,
                     via: fill_layer.as_ref().map(|_| here(end)),
@@ -432,12 +439,20 @@ fn reaches(
         .into_iter()
         .filter(|z| z.net == net)
         .collect();
-    own.planes.clear();
-    own.pours.clear();
+    own.placed.designed.planes.clear();
+    own.placed.designed.pours.clear();
     own.tracks.retain(|t| t.net == net);
     own.vias.retain(|v| v.net == net);
-    let pads = board.nets.iter().find(|n| n.name == net).map(|n| &n.pads);
-    own.parts
+    let pads = board
+        .placed
+        .designed
+        .nets
+        .iter()
+        .find(|n| n.name == net)
+        .map(|n| &n.pads);
+    own.placed
+        .designed
+        .parts
         .retain(|p| pads.is_some_and(|pads| pads.iter().any(|r| r.refdes == p.refdes)));
     counts.count(&own);
     let art = own.artwork().map_err(|e| Refusal::Failed(e.to_string()))?;

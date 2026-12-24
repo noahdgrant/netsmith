@@ -1,6 +1,6 @@
 //! The pours and zones the PCB view draws under the tracks and pads (`GET /api/pcb/pours`).
 //!
-//! The fill is the one the Gerbers and the 3D view hold ([`netsmith_pcb::pours_of`]: the board's
+//! The fill is the one the Gerbers and the 3D view hold ([`Routed::pours`](netsmith_pcb::stage::Routed::pours): the board's
 //! pours and planes and the zones of the routes file, by one filler, each layer's pours less the
 //! clearances round other nets' copper, the thermal reliefs, the holes and the edge band), so
 //! the 2D view shows what `fab` plots. It is **not** KiCad's fill of a zone (KiCad refills with

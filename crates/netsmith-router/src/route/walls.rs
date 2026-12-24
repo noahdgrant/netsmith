@@ -115,8 +115,8 @@ impl<'a> Router<'a> {
             .filter(|(o, _)| o.net != Some(net) || !o.copper)
             .filter(|(o, _)| o.form.bounds().expanded(far).overlaps(&bounds))
             .collect();
-        let outline = &self.board.outline;
-        let polygon = self.board.polygon.as_ref();
+        let outline = &self.board.placed.designed.outline;
+        let polygon = self.board.placed.designed.polygon.as_ref();
         let mut named: Vec<usize> = Vec::new();
         for &(i, j, layer) in wall {
             let p = self.grid.centre(i, j);
@@ -160,8 +160,11 @@ impl<'a> Router<'a> {
     /// Put one obstacle of the wall into `walls`: a pad or its hole by the part and pad it is,
     /// a via by its net and place, a track by its net, an edge as the edge.
     fn name_obstacle(&self, o: &Obstacle, routed: bool, walls: &mut Walls) {
-        let net_name =
-            |n: Option<usize>| n.map_or(String::new(), |n| self.board.nets[n].name.clone());
+        let net_name = |n: Option<usize>| {
+            n.map_or(String::new(), |n| {
+                self.board.placed.designed.nets[n].name.clone()
+            })
+        };
         match (o.form, o.copper) {
             (Form::Circle(at, _), true) => walls.vias.push(WallVia {
                 net: net_name(o.net),
@@ -183,7 +186,7 @@ impl<'a> Router<'a> {
 
     /// The pad whose copper, or whose hole, is `form`.
     fn pad_of(&self, form: &Form) -> Option<netsmith_pcb::PadRef> {
-        self.board.parts.iter().find_map(|part| {
+        self.board.placed.designed.parts.iter().find_map(|part| {
             part.footprint.pads.iter().find_map(|pad| {
                 let hit = match *form {
                     Form::Rect(r) => part.pad_bounds(pad) == r,

@@ -6,7 +6,7 @@
 //!
 //! **The same copper as the Gerbers.** The board is read into the plotting model of
 //! `netsmith-geom` ([`netsmith_geom::Artwork`]) from the tree of the `.kicad_pcb` that
-//! [`crate::kicad_pcb`] writes, in memory: no file, no text and no KiCad in between. Then every
+//! [`Routed::kicad_pcb`](crate::stage::Routed::kicad_pcb) writes, in memory: no file, no text and no KiCad in between. Then every
 //! shape is drawn by the code that writes the Gerbers, into a pen that keeps polygons
 //! ([`netsmith_geom::Polygons`]) instead of a file: a pad with
 //! [`netsmith_geom::PadOutline::draw`], a pour with [`netsmith_geom::fill_pour`] (the filler
@@ -15,14 +15,14 @@
 //! cut into straight pieces no further than 2 µm from its curves, and a footprint on the back,
 //! a turned pad or a custom pad is where and what the file says, by one code.
 //!
-//! **Coordinates.** Millimetres in the board's own coordinates, as [`Board`] holds them and the
+//! **Coordinates.** Millimetres in the board's own coordinates, as [`Routed`](crate::stage::Routed) holds them and the
 //! 2D PCB view draws them: the origin at the sheet's top left, x to the right and **y down**
 //! (KiCad's board frame). A polygon's outer ring has a positive shoelace sum in these
 //! coordinates (it runs clockwise on the screen) and its holes run the other way. The scene,
 //! whose y is up, converts.
 //!
 //! **Order.** Layers from the front to the back (`F.Cu`, `In1.Cu`, ..., `B.Cu`); pads in the
-//! order of [`Board::parts`] and each footprint's pads; tracks and vias in the board's order;
+//! order of [`Designed::parts`](crate::stage::Designed::parts) and each footprint's pads; tracks and vias in the board's order;
 //! pours in the order of the planes and then the outer pours. The same board gives the same
 //! data.
 //!
@@ -37,7 +37,7 @@ use netsmith_geom::{
 
 use netsmith_geom::Polygons;
 
-use crate::board::{Board, LayerId};
+use crate::board::LayerId;
 use crate::footprint::{Drill, PadKind};
 use crate::geometry::Pt;
 
@@ -241,11 +241,6 @@ pub struct SilkInk {
     pub areas: Vec<Area>,
 }
 
-/// [`Routed::artwork`](crate::stage::Routed::artwork), of a whole board.
-pub fn artwork(board: &Board) -> Result<Artwork, CopperError> {
-    crate::stage::Routed::of_board(board).artwork()
-}
-
 fn pt(p: GeomPt) -> Pt {
     Pt::new(p.x, p.y)
 }
@@ -280,6 +275,8 @@ impl crate::stage::Routed {
         let rules = self.designed().plot_rules();
         let outline = edge_outline(&art).map_err(CopperError)?;
         let paths: HashMap<&str, &str> = self
+            .placed
+            .designed
             .parts
             .iter()
             .map(|p| (p.refdes.as_str(), p.path.as_str()))
@@ -436,11 +433,6 @@ impl crate::stage::Routed {
     }
 }
 
-/// [`Routed::copper`](crate::stage::Routed::copper), of a whole board.
-pub fn copper(board: &Board) -> Result<Copper, CopperError> {
-    crate::stage::Routed::of_board(board).copper()
-}
-
 /// The pours and planes of one copper layer, filled as the Gerbers have them.
 fn layer_pours(
     art: &Artwork,
@@ -461,7 +453,7 @@ fn layer_pours(
     Ok(pours)
 }
 
-/// The pours of one copper layer ([`pours`]).
+/// The pours of one copper layer ([`Routed::pours`](crate::stage::Routed::pours)).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerPours {
     /// KiCad's name of the layer: `F.Cu`, `In1.Cu`, `B.Cu`.
@@ -472,7 +464,7 @@ pub struct LayerPours {
 
 impl crate::stage::Routed {
     /// The filled pours and planes of every copper layer, front to back, and nothing else of the
-    /// copper: what [`copper`] has in [`LayerCopper::pours`] (the board's own pours and planes, and
+    /// copper: what [`Routed::copper`](crate::stage::Routed::copper) has in [`LayerCopper::pours`] (the board's own pours and planes, and
     /// the zones of a routes file, by one filler), for a view that draws no more than the fill.
     /// A layer with no pour is in it with an empty list.
     pub fn pours(&self) -> Result<Vec<LayerPours>, CopperError> {
@@ -491,12 +483,7 @@ impl crate::stage::Routed {
     }
 }
 
-/// [`Routed::pours`](crate::stage::Routed::pours), of a whole board.
-pub fn pours(board: &Board) -> Result<Vec<LayerPours>, CopperError> {
-    crate::stage::Routed::of_board(board).pours()
-}
-
-/// The fill of one net on one layer that has zones of a routes file ([`zone_fills`]).
+/// The fill of one net on one layer that has zones of a routes file ([`Routed::zone_fills`](crate::stage::Routed::zone_fills)).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ZoneFill {
     /// KiCad's name of the layer: `F.Cu`, `In1.Cu`.
@@ -507,8 +494,8 @@ pub struct ZoneFill {
 }
 
 impl crate::stage::Routed {
-    /// The fill of each layer that has a zone of a routes file ([`Board::zoned`]), by net, the pour
-    /// or plane drawn under the zones too ([`Board::replaced`]): what the Gerbers hold, filled by `netsmith_geom::fill` from the board file in memory (each zone
+    /// The fill of each layer that has a zone of a routes file ([`Routed::zoned`](crate::stage::Routed::zoned)), by net, the pour
+    /// or plane drawn under the zones too ([`Routed::replaced`](crate::stage::Routed::replaced)): what the Gerbers hold, filled by `netsmith_geom::fill` from the board file in memory (each zone
     /// less its clearances round other nets' copper, by KiCad's priority rule where zones overlap).
     /// Empty for a board with no such zone, at no cost.
     pub fn zone_fills(&self) -> Result<Vec<ZoneFill>, CopperError> {
@@ -519,52 +506,55 @@ impl crate::stage::Routed {
     }
 }
 
-/// [`Routed::zone_fills`](crate::stage::Routed::zone_fills), of a whole board.
-pub fn zone_fills(board: &Board) -> Result<Vec<ZoneFill>, CopperError> {
-    crate::stage::Routed::of_board(board).zone_fills()
-}
-
 impl crate::stage::Routed {
     /// The fill of each outer pour of a net that is also a plane, on a layer with no zone of a
-    /// routes file (on such a layer [`zone_fills`] has the pour's fill), by net: what the Gerbers hold, which is trimmed to the pour's minimum width
+    /// routes file (on such a layer [`Routed::zone_fills`](crate::stage::Routed::zone_fills) has the pour's fill), by net: what the Gerbers hold, which is trimmed to the pour's minimum width
     /// (KiCad's `min_thickness`) and has its islands removed, as KiCad's fill does
     /// (`netsmith_geom::fill`), so that a pad it joins is one KiCad's fill joins too. The ratsnest
     /// takes it as the way from such a pad to its plane through a via the pour reaches (issue
     /// #834). Empty for a board with no such pour, at no cost.
     pub fn plane_pour_fills(&self) -> Result<Vec<ZoneFill>, CopperError> {
         let layers: Vec<&str> = self
+            .placed
+            .designed
             .pours
             .iter()
-            .filter(|p| self.planes.iter().any(|q| q.net == p.net) && !self.zoned(p.layer))
+            .filter(|p| {
+                self.placed.designed.planes.iter().any(|q| q.net == p.net) && !self.zoned(p.layer)
+            })
             .map(|p| p.layer.name())
             .collect();
         if layers.is_empty() {
             return Ok(Vec::new());
         }
-        let nets: Vec<&str> = self.pours.iter().map(|p| p.net.as_str()).collect();
+        let nets: Vec<&str> = self
+            .placed
+            .designed
+            .pours
+            .iter()
+            .map(|p| p.net.as_str())
+            .collect();
         let mut fills = fills_of(self, |l| layers.contains(&l))?;
         fills.retain(|f| nets.contains(&f.net.as_str()));
         Ok(fills)
     }
 }
 
-/// [`Routed::plane_pour_fills`](crate::stage::Routed::plane_pour_fills), of a whole board.
-pub fn plane_pour_fills(board: &Board) -> Result<Vec<ZoneFill>, CopperError> {
-    crate::stage::Routed::of_board(board).plane_pour_fills()
-}
-
 impl crate::stage::Routed {
     /// The pads that an outer pour of a plane's net joins with fewer than two thermal spokes
-    /// (`netsmith_geom::MIN_SPOKES`, KiCad's `starved_thermal`), on the layers [`plane_pour_fills`]
+    /// (`netsmith_geom::MIN_SPOKES`, KiCad's `starved_thermal`), on the layers [`Routed::plane_pour_fills`](crate::stage::Routed::plane_pour_fills)
     /// fills, each by its designator, number and centre: the spokes counted as KiCad's refill
     /// leaves them (issue #1115). The router keeps such a pad's own via, as the pour is no good
     /// way to its plane there. Empty for a board with no such pour, at no cost.
     pub fn starved_pour_pads(&self) -> Result<Vec<(String, String, Pt)>, CopperError> {
         let layers: Vec<&str> = self
+            .placed
+            .designed
             .pours
             .iter()
             .filter(|p| {
-                self.planes.iter().any(|q| q.net == p.net) && !self.replaced(p.layer, &p.net)
+                self.placed.designed.planes.iter().any(|q| q.net == p.net)
+                    && !self.replaced(p.layer, &p.net)
             })
             .map(|p| p.layer.name())
             .collect();
@@ -588,11 +578,6 @@ impl crate::stage::Routed {
     }
 }
 
-/// [`Routed::starved_pour_pads`](crate::stage::Routed::starved_pour_pads), of a whole board.
-pub fn starved_pour_pads(board: &Board) -> Result<Vec<(String, String, Pt)>, CopperError> {
-    crate::stage::Routed::of_board(board).starved_pour_pads()
-}
-
 /// The fill of the outer pours of `nets` (each a net with no plane and no zone on the pour's
 /// layer), by net, with the pads each fill starves: what the Gerbers hold, filled round the
 /// copper the board has, and each pad that it joins by fewer than two spokes and tracks
@@ -604,6 +589,8 @@ pub(crate) fn net_pour_fills(
     nets: &[&str],
 ) -> Result<PourFills, CopperError> {
     let layers: Vec<&str> = board
+        .placed
+        .designed
         .pours
         .iter()
         .filter(|p| nets.contains(&p.net.as_str()) && !board.zoned(p.layer))
@@ -619,6 +606,8 @@ pub(crate) fn net_pour_fills(
     let outline = edge_outline(&art).map_err(CopperError)?;
     let net_of = |part: &str, number: &str| {
         board
+            .placed
+            .designed
             .nets
             .iter()
             .find(|n| {
@@ -689,12 +678,18 @@ mod tests {
     use super::*;
     use crate::board::{BoardPour, LayerId, Placed, Side, Track, Via};
 
-    fn four() -> Board {
+    fn four() -> crate::stage::Routed {
         crate::board::tests::four_layer_board()
     }
 
-    fn part<'a>(board: &'a mut Board, refdes: &str) -> &'a mut Placed {
-        board.parts.iter_mut().find(|p| p.refdes == refdes).unwrap()
+    fn part<'a>(board: &'a mut crate::stage::Routed, refdes: &str) -> &'a mut Placed {
+        board
+            .placed
+            .designed
+            .parts
+            .iter_mut()
+            .find(|p| p.refdes == refdes)
+            .unwrap()
     }
 
     fn layer<'a>(c: &'a Copper, name: &str) -> &'a LayerCopper {
@@ -764,9 +759,9 @@ mod tests {
             d1.rotation = 270.0;
         }
         part(&mut board, "J1").rotation = 30.0;
-        let c = copper(&board).unwrap();
+        let c = board.copper().unwrap();
         let mut checked = 0;
-        for placed in &board.parts {
+        for placed in &board.placed.designed.parts {
             for pad in &placed.footprint.pads {
                 let face = match (placed.mirrored(), pad.kind) {
                     (_, PadKind::ThruHole) => "F.Cu",
@@ -814,9 +809,11 @@ mod tests {
     }
 
     /// A point on the board at least `room` from every pad's centre.
-    fn free_point(board: &Board, room: f64) -> Pt {
-        let o = board.outline;
+    fn free_point(board: &crate::stage::Routed, room: f64) -> Pt {
+        let o = board.placed.designed.outline;
         let centres: Vec<Pt> = board
+            .placed
+            .designed
             .parts
             .iter()
             .flat_map(|p| p.footprint.pads.iter().map(|pad| p.pad_centre(pad)))
@@ -860,7 +857,7 @@ mod tests {
             drill: 0.3,
             span: None,
         });
-        let c = copper(&board).unwrap();
+        let c = board.copper().unwrap();
         let via = c.vias.last().unwrap();
         assert_eq!(
             (
@@ -879,7 +876,7 @@ mod tests {
             .unwrap();
         assert!(hole.plated && hole.diameter == 0.3 && hole.at == at);
         // The ground plane keeps its clearance from the via; the 3.3 V plane runs through it.
-        let gap = board.rules.plane_clearance;
+        let gap = board.placed.designed.rules.plane_clearance;
         let gnd = layer(&c, "In1.Cu");
         assert!(!poured(gnd, "GND", at));
         assert!(!poured(gnd, "GND", Pt::new(at.x + 0.3 + gap * 0.9, at.y)));
@@ -890,7 +887,7 @@ mod tests {
     #[test]
     fn a_track_is_a_line_on_its_layer_and_an_outer_pour_keeps_clear_of_it() {
         let mut board = four();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -910,7 +907,7 @@ mod tests {
             width: 0.25,
             mid: None,
         });
-        let c = copper(&board).unwrap();
+        let c = board.copper().unwrap();
         let top = layer(&c, "F.Cu");
         assert!(top.tracks.contains(&TrackCopper {
             net: Some("3V3".into()),
@@ -919,7 +916,7 @@ mod tests {
             width: 0.25,
         }));
         assert!(layer(&c, "B.Cu").tracks.is_empty());
-        let gap = board.rules.plane_clearance;
+        let gap = board.placed.designed.rules.plane_clearance;
         assert!(!poured(top, "GND", at));
         assert!(!poured(top, "GND", Pt::new(at.x, at.y + 0.125 + gap * 0.9)));
         assert!(poured(top, "GND", Pt::new(at.x, at.y + 0.125 + gap + 0.05)));
@@ -928,7 +925,7 @@ mod tests {
     #[test]
     fn a_pour_is_cut_round_other_nets_pads_and_joined_to_its_own_by_spokes() {
         let mut board = four();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -938,7 +935,7 @@ mod tests {
             min_width: None,
             pads: None,
         });
-        let c = copper(&board).unwrap();
+        let c = board.copper().unwrap();
         let top = layer(&c, "F.Cu");
         assert!(!top.pours.is_empty());
         assert!(top.pours.iter().all(|p| p.net.as_deref() == Some("GND")));
@@ -963,7 +960,7 @@ mod tests {
         let (lo, hi) = bounds(hole.iter().copied());
         let (plo, phi) = bounds(other.areas.iter().flat_map(|a| a.outer.iter().copied()));
         let margins = [plo.x - lo.x, plo.y - lo.y, hi.x - phi.x, hi.y - phi.y];
-        let gap = board.rules.plane_clearance;
+        let gap = board.placed.designed.rules.plane_clearance;
         let least = margins.iter().copied().fold(f64::MAX, f64::min);
         assert!((least - gap).abs() < 0.005, "{margins:?} {gap}");
         // D1.1 is on GND: a thermal relief, whose spokes reach the pad's centre.
@@ -978,7 +975,7 @@ mod tests {
         // (`None`: KiCad's 0.5 mm).
         let area = |gap: Option<f64>, spoke: Option<f64>| {
             let mut board = four();
-            board.pours.push(BoardPour {
+            board.placed.designed.pours.push(BoardPour {
                 layer: LayerId::Top,
                 net: "GND".into(),
                 stitch_pitch: None,
@@ -988,7 +985,7 @@ mod tests {
                 min_width: None,
                 pads: None,
             });
-            let c = copper(&board).unwrap();
+            let c = board.copper().unwrap();
             layer(&c, "F.Cu")
                 .pours
                 .iter()
@@ -1020,16 +1017,16 @@ mod tests {
             pads: None,
         };
         pour(&mut p);
-        board.pours.push(p);
-        let c = copper(&board).unwrap();
+        board.placed.designed.pours.push(p);
+        let c = board.copper().unwrap();
         let area = layer(&c, "F.Cu")
             .pours
             .iter()
             .map(|p| p.area.size())
             .sum::<f64>();
         let report = netsmith_geom::drc_check(
-            &crate::kicad_pcb(&board),
-            Some(&crate::kicad_pro(&board)),
+            &board.kicad_pcb(),
+            Some(&board.designed().kicad_pro()),
             &Default::default(),
         )
         .unwrap();
@@ -1046,7 +1043,7 @@ mod tests {
     fn a_pours_clearance_widens_the_space_round_other_nets_and_can_starve_a_relief() {
         let (default, before) = poured_with(|_| {});
         // The same as saying the process's plane clearance.
-        let gap = four().rules.plane_clearance;
+        let gap = four().placed.designed.rules.plane_clearance;
         let (same, _) = poured_with(|p| p.clearance = Some(gap));
         assert!((same - default).abs() < 1e-9);
         let (wider, _) = poured_with(|p| p.clearance = Some(0.8));
@@ -1101,7 +1098,7 @@ mod tests {
     #[test]
     fn the_pours_alone_are_the_pours_of_the_whole_copper_layer_by_layer() {
         let mut board = four();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -1111,8 +1108,8 @@ mod tests {
             min_width: None,
             pads: None,
         });
-        let whole = copper(&board).unwrap();
-        let alone = pours(&board).unwrap();
+        let whole = board.copper().unwrap();
+        let alone = board.pours().unwrap();
         assert_eq!(
             alone.iter().map(|l| l.layer.as_str()).collect::<Vec<_>>(),
             ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
@@ -1127,7 +1124,7 @@ mod tests {
     #[test]
     fn the_artwork_is_the_one_fab_reads_from_the_board_file() {
         let mut board = four();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Bottom,
             net: "GND".into(),
             stitch_pitch: None,
@@ -1138,14 +1135,14 @@ mod tests {
             pads: None,
         });
         part(&mut board, "D1").side = Side::Back;
-        let from_file = Artwork::parse(&crate::kicad_pcb(&board)).unwrap();
-        assert_eq!(artwork(&board).unwrap(), from_file);
+        let from_file = Artwork::parse(&board.kicad_pcb()).unwrap();
+        assert_eq!(board.artwork().unwrap(), from_file);
     }
 
     #[test]
     fn the_mask_opens_over_each_pad_on_its_face() {
         let board = four();
-        let c = copper(&board).unwrap();
+        let c = board.copper().unwrap();
         assert_eq!(
             c.mask.iter().map(|m| m.layer.as_str()).collect::<Vec<_>>(),
             ["F.Mask", "B.Mask"]
@@ -1185,6 +1182,6 @@ mod tests {
 
     #[test]
     fn the_same_board_gives_the_same_copper() {
-        assert_eq!(copper(&four()).unwrap(), copper(&four()).unwrap());
+        assert_eq!(four().copper().unwrap(), four().copper().unwrap());
     }
 }

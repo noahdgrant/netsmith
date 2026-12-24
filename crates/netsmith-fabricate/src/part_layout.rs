@@ -10,7 +10,6 @@
 //! reason) is said as waived, with its reason, and is neither.
 
 use netsmith_pcb::BoardLayout;
-use netsmith_pcb::stage::Placed;
 
 /// The rule's name, as a guideline's message names it: `Board: layout guideline: ...`.
 pub const RULE: &str = "layout";
@@ -24,7 +23,7 @@ pub struct Findings {
 
 /// A finding for each guideline with a number that the board does not meet, apart from the
 /// ones `waivers` (the layout file's table of the board) waives.
-pub fn findings(board: &Placed, waivers: Option<&BoardLayout>) -> Findings {
+pub fn findings(board: &netsmith_pcb::stage::Routed, waivers: Option<&BoardLayout>) -> Findings {
     let mut out = Findings::default();
     for f in netsmith_pcb::layout_findings(board) {
         match waivers.and_then(|w| w.waiver(&f.part, &f.name)) {

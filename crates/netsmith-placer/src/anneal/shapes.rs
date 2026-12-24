@@ -171,7 +171,7 @@ pub(crate) fn fine_pitch(part: &Placed) -> bool {
 }
 
 /// The box of a keepout in a part's own frame, relative to the part's origin, with the part
-/// turned to `angle`: the box that holds it, as `Board::keepout_areas` finds it on the board.
+/// turned to `angle`: the box that holds it, as `netsmith_pcb::stage::Placed::keepout_areas` finds it on the board.
 pub(super) fn carried_box(part: &mut Placed, angle: f64, local: Rect) -> Rect {
     let (at, rotation) = (part.at, part.rotation);
     part.at = Pt::default();

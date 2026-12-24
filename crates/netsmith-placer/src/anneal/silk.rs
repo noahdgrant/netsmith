@@ -323,8 +323,8 @@ mod tests {
             &crate::testlib::fixtures(),
         )
         .unwrap();
-        let rules = board.rules.clone();
-        let mut part = board.parts[0].clone();
+        let rules = board.designed.rules.clone();
+        let mut part = board.designed.parts[0].clone();
         part.at = Pt::default();
         part.rotation = 0.0;
         let drawn = part

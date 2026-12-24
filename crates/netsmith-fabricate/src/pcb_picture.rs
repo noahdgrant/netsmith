@@ -52,13 +52,12 @@ use std::path::Path;
 use netsmith_geom::Constraints;
 use netsmith_pcb::stage::{Designed, Placed, Routed};
 use netsmith_pcb::{
-    Board, Lit, Marker, PictureIsland, PictureLayers, PictureOptions, PictureRuleArea, Pt, Ratline,
-    Rect, picture_svg,
+    Lit, Marker, PictureIsland, PictureLayers, PictureOptions, PictureRuleArea, Pt, Ratline, Rect,
+    picture_svg,
 };
 use netsmith_router::RouteOptions;
 
 use crate::kept_routes::KeptRoutes;
-use crate::staged::AsStage;
 
 /// Pixels a millimetre of `view pcb` when `--scale` is not given, and of the pictures of a
 /// package made for review (`board fab --for-review`, issue #1213).
@@ -140,7 +139,7 @@ pub struct Drawn {
 /// the router leaves. What is worth saying (a record not used, a kept file not used, how much
 /// was carried, the router's end) goes to `say`.
 pub fn put_copper(
-    board: &mut Board,
+    board: &mut netsmith_pcb::stage::Routed,
     layout: &Path,
     route: Option<&Route>,
     say: &dyn Fn(String),
@@ -157,7 +156,7 @@ pub fn put_copper(
 /// [`put_copper`] with the routes file at `routes` in place of the one beside the layout file
 /// (`board nets --compare`, issue #1629), the router's kept copper and the teardrops as there.
 pub fn put_copper_from(
-    board: &mut Board,
+    board: &mut netsmith_pcb::stage::Routed,
     layout: &Path,
     routes: &Path,
     route: Option<&Route>,
@@ -192,7 +191,7 @@ pub fn put_copper_from(
             }
             None => say(format!(
                 "no router's copper kept for this board ({}): the routes file's copper alone; `--route` routes the rest",
-                kept.file(&board.name).display()
+                kept.file(&board.placed.designed.name).display()
             )),
         }
         // The teardrops the router draws on the finished board, which no file keeps: the
@@ -207,7 +206,7 @@ pub fn put_copper_from(
     };
     // The board with the routes file's copper is the router's seed; the routed board is put
     // back in `board`.
-    let mut seed = Routed::seed(Placed::from_board(board.clone()));
+    let mut seed = board.clone();
     let routing = match &from {
         Some(from) => {
             crate::fab::reroute_with_margin(
@@ -225,7 +224,7 @@ pub fn put_copper_from(
             crate::fab::route_with_margin(&mut seed, route.budget, options, route.track_margin, say)
         }
     };
-    *board = seed.into_board();
+    *board = seed;
     say(match (routing.left.len(), routing.stopped) {
         (0, _) => "routed every connection".to_string(),
         (left, true) if routing.hung => format!(
@@ -240,9 +239,7 @@ pub fn put_copper_from(
 }
 
 /// The rectangle of the board's frame that `region` (from the outline's top left corner) is.
-pub fn region_on(board: &dyn AsStage<Designed>, region: [f64; 4]) -> Rect {
-    let board = board.as_stage();
-    let board: &Designed = &board;
+pub fn region_on(board: &Designed, region: [f64; 4]) -> Rect {
     let [x, y, w, h] = region;
     let at = board.outline.min + Pt::new(x, y);
     Rect::new(at, at + Pt::new(w, h))
@@ -252,14 +249,9 @@ pub fn region_on(board: &dyn AsStage<Designed>, region: [f64; 4]) -> Rect {
 /// (so before a route of minutes): a layer, an id of `--highlight` the board does not have, a
 /// region of no size, a picture too big. Gives the parts and nets lit and the region, in the
 /// board's frame.
-pub fn check(
-    board: &dyn AsStage<Placed>,
-    request: &Request,
-) -> Result<(Option<Lit>, Rect), String> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
+pub fn check(board: &Placed, request: &Request) -> Result<(Option<Lit>, Rect), String> {
     if let PictureLayers::One(layer) = request.layers {
-        let words = netsmith_pcb::copper_layers(board);
+        let words = netsmith_pcb::copper_layers(board.designed());
         let word = layer.word().to_string();
         if !words.contains(&word) {
             return Err(format!(
@@ -271,7 +263,7 @@ pub fn check(
     let lit = if request.highlight.is_empty() {
         None
     } else {
-        Some(Lit::of(board, &request.highlight)?)
+        Some(Lit::of(board.designed(), &request.highlight)?)
     };
     let region = match request.region {
         Some(r) => {
@@ -283,7 +275,7 @@ pub fn check(
             }
             region_on(board.designed(), r)
         }
-        None => netsmith_pcb::picture_whole(board),
+        None => netsmith_pcb::picture_whole(board.designed()),
     };
     let (width, height) = pixels(region, request.scale);
     let most = netsmith_draw::raster::MAX_SIDE;
@@ -307,12 +299,10 @@ fn pixels(region: Rect, scale: f64) -> (usize, usize) {
 /// check of `--drc`. The error is a mistake in the request ([`check`]) or why the board cannot
 /// be drawn.
 pub fn draw(
-    board: &dyn AsStage<Routed>,
+    board: &Routed,
     request: &Request,
     constraints: Option<Constraints>,
 ) -> Result<Drawn, String> {
-    let board = board.as_stage();
-    let board: &Routed = &board;
     let (mut lit, region) = check(board.placed(), request)?;
     // The stitching the export will have (issue #1489), on the board drawn: the fill clears
     // round the vias as the Gerbers' does, and the check sees them.

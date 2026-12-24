@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use netsmith_kicad::Sexp;
 use uuid::Uuid;
 
-use crate::board::{Board, KeepoutArea, LayerId, Placed, Plane, Silk};
+use crate::board::{KeepoutArea, LayerId, Placed, Plane, Silk};
 use crate::geometry::{Pt, Rect};
 use crate::placement::ORIGIN;
 use crate::polygon::BoardEdge;
@@ -268,7 +268,7 @@ struct NetNumbers<'a> {
 }
 
 impl<'a> NetNumbers<'a> {
-    fn of(board: &'a Board) -> Self {
+    fn of(board: &'a crate::stage::Designed) -> Self {
         let mut by_pad = HashMap::new();
         for (i, net) in board.nets.iter().enumerate() {
             for pad in &net.pads {
@@ -293,8 +293,8 @@ pub(crate) const NEWER_THAN_9_0: [&str; 3] = [
     "jumper_pad_groups",
 ];
 
-fn footprint(board: &crate::stage::Designed, part: &Placed, nets: &NetNumbers) -> Sexp {
-    let key = format!("{}/{}", board.name, part.refdes);
+fn footprint(board: &crate::stage::Placed, part: &Placed, nets: &NetNumbers) -> Sexp {
+    let key = format!("{}/{}", board.designed.name, part.refdes);
     let mut at = vec![Sexp::num(part.at.x), Sexp::num(part.at.y)];
     let orientation = file_orientation(part);
     if orientation != 0.0 {
@@ -341,15 +341,15 @@ fn footprint(board: &crate::stage::Designed, part: &Placed, nets: &NetNumbers) -
             continue;
         }
         let written = match child.head() {
-            Some("property") => property(child, part, &board.rules, &child_key),
-            Some("pad") => pad(board, child, part, nets, &child_key),
+            Some("property") => property(child, part, &board.designed.rules, &child_key),
+            Some("pad") => pad(board.designed(), child, part, nets, &child_key),
             Some(
                 "fp_line" | "fp_rect" | "fp_circle" | "fp_arc" | "fp_poly" | "fp_curve" | "fp_text"
                 | "fp_text_box" | "zone",
             ) => with_uuid(child, &child_key),
             // A part that is not fitted (issue #1273) is `dnp` in KiCad, which leaves it off
             // KiCad's placement file and marks it on the fabrication drawing.
-            Some("attr") if board.not_fitted(&part.refdes) => {
+            Some("attr") if board.designed().not_fitted(&part.refdes) => {
                 let mut attr = child.clone();
                 if let Sexp::List(items) = &mut attr
                     && !items.iter().any(|i| i.text() == Some("dnp"))
@@ -410,7 +410,7 @@ fn footprint(board: &crate::stage::Designed, part: &Placed, nets: &NetNumbers) -
         .keepout_areas()
         .iter()
         .filter(|a| a.carrier.as_deref() == Some(part.path.as_str()) && a.forbids_anything())
-        .map(|a| rule_area(board, a))
+        .map(|a| rule_area(board.designed(), a))
         .collect();
     if !carried.is_empty() {
         let at = items
@@ -820,15 +820,10 @@ impl crate::stage::Designed {
     }
 }
 
-/// [`Designed::kicad_pro`](crate::stage::Designed::kicad_pro), of a whole board.
-pub fn kicad_pro(board: &Board) -> String {
-    crate::stage::Designed::of_board(board).kicad_pro()
-}
-
 impl crate::stage::Designed {
     /// The rules of the board's [`kicad_pro`](crate::stage::Designed::kicad_pro), built from the
     /// model: what [`netsmith_geom::DrcRules::from_project`] reads from that text, to the last
-    /// bit ([`crate::Rules::check_rules`]).
+    /// bit ([`Designed::check_rules`](crate::stage::Designed::check_rules)).
     pub fn check_rules(&self) -> netsmith_geom::DrcRules {
         self.rules.check_rules(&self.net_classes())
     }
@@ -839,11 +834,6 @@ impl crate::stage::Designed {
     pub fn plot_rules(&self) -> netsmith_geom::PlotRules {
         self.rules.plot_rules(&self.net_classes())
     }
-}
-
-/// [`Designed::check_rules`](crate::stage::Designed::check_rules), of a whole board.
-pub fn check_rules(board: &Board) -> netsmith_geom::DrcRules {
-    crate::stage::Designed::of_board(board).check_rules()
 }
 
 impl crate::stage::Designed {
@@ -864,16 +854,11 @@ impl crate::stage::Designed {
     }
 }
 
-/// [`Designed::kicad_dru`](crate::stage::Designed::kicad_dru), of a whole board.
-pub fn kicad_dru(board: &Board) -> String {
-    crate::stage::Designed::of_board(board).kicad_dru()
-}
-
 /// The zone that pours a plane: the whole board inside the least space to the edge, kept
 /// `plane_clearance` from copper of other nets, joined to its own pads and vias with
 /// KiCad's thermal reliefs (gap and spoke width 0.5 mm, its defaults).
 ///
-/// [`kicad_pcb`] writes no fill; [`kicad_pcb_filled`], the file `fab` writes, adds netsmith's.
+/// [`Routed::kicad_pcb`](crate::stage::Routed::kicad_pcb) writes no fill; [`Routed::kicad_pcb_filled`](crate::stage::Routed::kicad_pcb_filled), the file `fab` writes, adds netsmith's.
 fn zone(board: &crate::stage::Designed, plane: &Plane, net: Sexp) -> Sexp {
     zone_with(board, plane, net, &Fill::of(board, None))
 }
@@ -944,11 +929,6 @@ impl crate::stage::Designed {
     }
 }
 
-/// [`Designed::process_zones`](crate::stage::Designed::process_zones), of a whole board.
-pub fn process_zones(board: &Board) -> Vec<(String, crate::RouteZone)> {
-    crate::stage::Designed::of_board(board).process_zones()
-}
-
 /// KiCad's `(connect_pads` of a zone that joins its net's pads so, `clearance` from other nets.
 fn connect_pads(pads: crate::board::ZonePads, clearance: f64) -> Sexp {
     use crate::board::ZonePads;
@@ -1002,7 +982,7 @@ fn process_zone_key(board: &crate::stage::Designed, layer: &str) -> String {
 }
 
 impl crate::stage::Designed {
-    /// The `(uuid` that [`kicad_pcb`] gives the zone of the process's plane or pour on `layer`
+    /// The `(uuid` that [`Routed::kicad_pcb`](crate::stage::Routed::kicad_pcb) gives the zone of the process's plane or pour on `layer`
     /// (KiCad's name, `F.Cu`, `In1.Cu`, ...) of `board`, the same on every run: KiCad keeps it when it
     /// saves the board again, so `routes import` knows a zone `fab` wrote for the process by it, also
     /// after the zone was changed in KiCad or the process states other settings now (issue #1609).
@@ -1011,15 +991,10 @@ impl crate::stage::Designed {
     }
 }
 
-/// [`Designed::process_zone_uuid`](crate::stage::Designed::process_zone_uuid), of a whole board.
-pub fn process_zone_uuid(board: &Board, layer: &str) -> String {
-    crate::stage::Designed::of_board(board).process_zone_uuid(layer)
-}
-
-/// A zone of the routes file as KiCad writes one, unfilled (the fill is [`kicad_pcb_filled`]'s): its outline and each hole a
+/// A zone of the routes file as KiCad writes one, unfilled (the fill is [`Routed::kicad_pcb_filled`](crate::stage::Routed::kicad_pcb_filled)'s): its outline and each hole a
 /// `(polygon`, and its settings, so that KiCad's fill makes the copper of the zone it was imported
 /// from (a priority of 0, and islands removed, are KiCad's defaults and not written). Its
-/// priority is raised by [`Board::zone_lift`] where a pour or a plane is drawn under it.
+/// priority is raised by [`Routed::zone_lift`](crate::stage::Routed::zone_lift) where a pour or a plane is drawn under it.
 fn fixed_zone(
     board: &crate::stage::Routed,
     i: usize,
@@ -1049,7 +1024,7 @@ fn fixed_zone(
         net,
         Sexp::node("net_name", vec![Sexp::string(z.net.clone())]),
         layers,
-        uuid_for(&format!("{}/routes-zone/{i}", board.name)),
+        uuid_for(&format!("{}/routes-zone/{i}", board.placed.designed.name)),
         Sexp::node("hatch", vec![Sexp::atom("edge"), Sexp::num(0.5)]),
     ];
     let priority = z.priority.saturating_add(board.zone_lift());
@@ -1314,7 +1289,7 @@ fn rule_area_of(
 /// The rule areas that keep the pours of a sense pin's net off its sense copper
 /// ([`crate::sense_carves`], issue #1174): one for each piece of the carve on each layer, named
 /// `kelvin U1.1`, that forbids pours alone.
-fn sense_rule_areas(board: &crate::stage::Placed) -> Vec<Sexp> {
+fn sense_rule_areas(board: &crate::stage::Routed) -> Vec<Sexp> {
     let mut out = Vec::new();
     for carve in crate::kelvin::sense_carves(board) {
         let name = format!("kelvin {}", carve.pin);
@@ -1323,7 +1298,12 @@ fn sense_rule_areas(board: &crate::stage::Placed) -> Vec<Sexp> {
                 let mut rings = vec![area.outer.clone()];
                 rings.extend(area.holes.iter().cloned());
                 out.push(rule_area_of(
-                    &format!("{}/kelvin/{}/{}/{i}", board.name, carve.pin, layer.name()),
+                    &format!(
+                        "{}/kelvin/{}/{}/{i}",
+                        board.placed.designed.name,
+                        carve.pin,
+                        layer.name()
+                    ),
                     &name,
                     &[layer.name().to_string()],
                     Forbids {
@@ -1344,19 +1324,14 @@ fn sense_rule_areas(board: &crate::stage::Placed) -> Vec<Sexp> {
 impl crate::stage::Routed {
     /// The text of a `.kicad_pcb` for the board, its pours and planes unfilled: what netsmith's own
     /// stages read the board from in memory (the check, the copper as data, the editor) and what
-    /// `layout export` writes. [`kicad_pcb_filled`] is the file `fab` writes.
+    /// `layout export` writes. [`Routed::kicad_pcb_filled`](crate::stage::Routed::kicad_pcb_filled) is the file `fab` writes.
     pub fn kicad_pcb(&self) -> String {
         board_tree(self).to_kicad_string()
     }
 }
 
-/// [`Routed::kicad_pcb`](crate::stage::Routed::kicad_pcb), of a whole board.
-pub fn kicad_pcb(board: &Board) -> String {
-    crate::stage::Routed::of_board(board).kicad_pcb()
-}
-
 impl crate::stage::Routed {
-    /// The text of the `.kicad_pcb` that `fab` writes (issue #1184): [`kicad_pcb`] with netsmith's
+    /// The text of the `.kicad_pcb` that `fab` writes (issue #1184): [`Routed::kicad_pcb`](crate::stage::Routed::kicad_pcb) with netsmith's
     /// own fill in each zone of the board that pours copper, the planes, the outer pours and the
     /// zones of the routes file. The fill is the one the Gerbers get ([`netsmith_geom::zone_fills`]:
     /// the clearances round other nets' copper, the thermal reliefs with the spokes KiCad's filler
@@ -1376,7 +1351,7 @@ impl crate::stage::Routed {
     ///
     /// A file KiCad cannot open is worse than one it opens unfilled (issue #1221), so a zone whose
     /// fill cannot be written as KiCad 9.0 reads it ([`fill_fault`]) is written unfilled, as
-    /// [`kicad_pcb`] writes it, and [`FilledPcb::unfilled`] says which and why, for the notes.
+    /// [`Routed::kicad_pcb`](crate::stage::Routed::kicad_pcb) writes it, and [`FilledPcb::unfilled`] says which and why, for the notes.
     pub fn kicad_pcb_filled(&self) -> Result<FilledPcb, crate::CopperError> {
         let mut tree = board_tree(self);
         let unfilled = write_fills(self, &mut tree)?;
@@ -1384,7 +1359,7 @@ impl crate::stage::Routed {
         // Each fill is held to KiCad's limit as it is added; this is the file as a whole.
         if netsmith_kicad::longest_line(&text) > netsmith_kicad::KICAD_LINE_MAX {
             return Ok(FilledPcb {
-                text: kicad_pcb(self),
+                text: self.kicad_pcb(),
                 unfilled: vec![format!(
                     "the zones are written unfilled in the .kicad_pcb: with their fill it has a \
                      line longer than KiCad reads ({} bytes); {UNFILLED_HINT}",
@@ -1396,12 +1371,7 @@ impl crate::stage::Routed {
     }
 }
 
-/// [`Routed::kicad_pcb_filled`](crate::stage::Routed::kicad_pcb_filled), of a whole board.
-pub fn kicad_pcb_filled(board: &Board) -> Result<FilledPcb, crate::CopperError> {
-    crate::stage::Routed::of_board(board).kicad_pcb_filled()
-}
-
-/// The `.kicad_pcb` that `fab` writes ([`kicad_pcb_filled`]).
+/// The `.kicad_pcb` that `fab` writes ([`Routed::kicad_pcb_filled`](crate::stage::Routed::kicad_pcb_filled)).
 #[derive(Debug, Clone)]
 pub struct FilledPcb {
     /// The text of the file.
@@ -1473,7 +1443,7 @@ fn zone_label(fields: &[Sexp]) -> String {
     format!("the zone of {net} on {}", layers.join(", "))
 }
 
-/// Adds the fill of each zone of the board in `tree` to it ([`kicad_pcb_filled`]), and returns
+/// Adds the fill of each zone of the board in `tree` to it ([`Routed::kicad_pcb_filled`](crate::stage::Routed::kicad_pcb_filled)), and returns
 /// a note for each zone left unfilled ([`fill_fault`]).
 fn write_fills(
     board: &crate::stage::Routed,
@@ -1569,7 +1539,7 @@ fn filled_polygon(layer: &str, area: &netsmith_geom::PolygonArea) -> Option<Sexp
 /// The `.kicad_pcb` of the board as a tree, before it is written as text: what
 /// [`crate::copper`] reads the board's copper from, so that it is the copper of the file.
 pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
-    let nets = NetNumbers::of(board);
+    let nets = NetNumbers::of(board.designed());
 
     let mut items = vec![
         Sexp::atom("kicad_pcb"),
@@ -1586,6 +1556,8 @@ pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
                     "thickness",
                     vec![Sexp::num(
                         board
+                            .placed
+                            .designed
                             .process
                             .stackup
                             .chosen_thickness()
@@ -1595,26 +1567,34 @@ pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
                 Sexp::node("legacy_teardrops", vec![Sexp::atom("no")]),
             ],
         ),
-        Sexp::node("paper", vec![Sexp::string(paper_for(&board.outline))]),
+        Sexp::node(
+            "paper",
+            vec![Sexp::string(paper_for(&board.placed.designed.outline))],
+        ),
         Sexp::node(
             "title_block",
-            vec![Sexp::node("title", vec![Sexp::string(board.name.clone())])],
+            vec![Sexp::node(
+                "title",
+                vec![Sexp::string(board.placed.designed.name.clone())],
+            )],
         ),
         layer_table(board.designed()),
         setup(board.designed()),
         Sexp::node("net", vec![Sexp::num(0.0), Sexp::string("")]),
     ];
-    for (i, net) in board.nets.iter().enumerate() {
+    for (i, net) in board.placed.designed.nets.iter().enumerate() {
         items.push(Sexp::node(
             "net",
             vec![Sexp::num((i + 1) as f64), Sexp::string(net.name.clone())],
         ));
     }
-    for part in &board.parts {
-        items.push(footprint(board.designed(), part, &nets));
+    for part in &board.placed.designed.parts {
+        items.push(footprint(board.placed(), part, &nets));
     }
     let net_number = |name: &str| {
         let i = board
+            .placed
+            .designed
             .nets
             .iter()
             .position(|n| n.name == name)
@@ -1635,7 +1615,7 @@ pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
             Sexp::node("width", vec![Sexp::num(track.width)]),
             Sexp::node("layer", vec![Sexp::string(track.layer.name())]),
             net_number(&track.net),
-            uuid_for(&format!("{}/track/{i}", board.name)),
+            uuid_for(&format!("{}/track/{i}", board.placed.designed.name)),
         ]);
         items.push(Sexp::node(kind, fields));
     }
@@ -1648,7 +1628,7 @@ pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
         let (from, to) = match via.span {
             None => ("F.Cu", "B.Cu"),
             Some(span) => {
-                let (a, b) = span.positions(board.copper_count());
+                let (a, b) = span.positions(board.designed().copper_count());
                 fields.push(Sexp::atom(if b == a + 1 { "micro" } else { "blind" }));
                 (span.from.name(), span.to.name())
             }
@@ -1659,7 +1639,7 @@ pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
             Sexp::node("drill", vec![Sexp::num(via.drill)]),
             Sexp::node("layers", vec![Sexp::string(from), Sexp::string(to)]),
             net_number(&via.net),
-            uuid_for(&format!("{}/via/{i}", board.name)),
+            uuid_for(&format!("{}/via/{i}", board.placed.designed.name)),
         ]);
         items.push(Sexp::node("via", fields));
     }
@@ -1667,8 +1647,10 @@ pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
         items.push(teardrop(board.designed(), i, drop, net_number(&drop.net)));
     }
     // A zone of the routes file of a plane's or a pour's own net on its layer restates it; a
-    // zone of another net is written above it ([`Board::zone_lift`]) and has its area.
+    // zone of another net is written above it ([`Routed::zone_lift`](crate::stage::Routed::zone_lift)) and has its area.
     for plane in board
+        .placed
+        .designed
         .planes
         .iter()
         .filter(|p| !board.replaced(p.layer, &p.net))
@@ -1677,6 +1659,8 @@ pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
     }
     // An outer pour is the same zone on an outer layer; KiCad fills it round the tracks.
     for pour in board
+        .placed
+        .designed
         .pours
         .iter()
         .filter(|p| !board.replaced(p.layer, &p.net))
@@ -1699,6 +1683,7 @@ pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
     // A keepout that only limits height is no rule area: KiCad has nothing to say about it.
     // One a part carries is in the part's footprint ([`footprint`]).
     for area in board
+        .placed()
         .keepout_areas()
         .iter()
         .filter(|a| a.carrier.is_none() && a.forbids_anything())
@@ -1706,12 +1691,15 @@ pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
         items.push(rule_area(board.designed(), area));
     }
     // The pours of a sense pin's net keep off its sense copper (issue #1174).
-    items.extend(sense_rule_areas(board.placed()));
-    items.extend(edge_cuts(&board.edge(), &format!("{}/outline", board.name)));
-    for (cutout, shape) in board.cutout_shapes() {
+    items.extend(sense_rule_areas(board));
+    items.extend(edge_cuts(
+        &board.designed().edge(),
+        &format!("{}/outline", board.placed.designed.name),
+    ));
+    for (cutout, shape) in board.designed().cutout_shapes() {
         items.extend(edge_cuts(
             &BoardEdge::Round(shape),
-            &format!("{}/cutout/{}", board.name, cutout.name),
+            &format!("{}/cutout/{}", board.placed.designed.name, cutout.name),
         ));
     }
     let mut tree = Sexp::List(items);
@@ -1855,12 +1843,12 @@ mod tests {
 
     use super::*;
 
-    fn led() -> Board {
+    fn led() -> crate::stage::Routed {
         crate::board::tests::led_board()
     }
 
-    fn parsed(board: &Board) -> Sexp {
-        Sexp::parse(&kicad_pcb(board)).unwrap()
+    fn parsed(board: &crate::stage::Routed) -> Sexp {
+        Sexp::parse(&board.kicad_pcb()).unwrap()
     }
 
     fn footprint_of<'a>(pcb: &'a Sexp, refdes: &str) -> &'a Sexp {
@@ -1917,13 +1905,18 @@ mod tests {
     #[test]
     fn every_footprint_is_placed_with_its_reference_and_value() {
         let mut board = led();
-        board.parts.iter_mut().for_each(|p| p.rotation = 0.0);
+        board
+            .placed
+            .designed
+            .parts
+            .iter_mut()
+            .for_each(|p| p.rotation = 0.0);
         let pcb = parsed(&board);
         assert_eq!(pcb.find_all("footprint").count(), 3);
         let r1 = footprint_of(&pcb, "R1");
         assert_eq!(r1.args()[0].text(), Some("Resistor_SMD:R_0402_1005Metric"));
         let at = r1.find("at").unwrap();
-        let placed = board.part("R1").unwrap().at;
+        let placed = board.designed().part("R1").unwrap().at;
         assert_eq!(at.args()[0].text(), Some(fmt(placed.x).as_str()));
         assert_eq!(at.args()[1].text(), Some(fmt(placed.y).as_str()));
         assert_eq!(at.args().len(), 2, "no angle when it is zero");
@@ -1939,10 +1932,12 @@ mod tests {
     fn a_part_on_the_back_is_written_flipped_on_the_back_layers() {
         let mut board = led();
         let (r1_at, r1_pad2) = {
-            let r1 = board.part("R1").unwrap();
+            let r1 = board.designed().part("R1").unwrap();
             (r1.at, r1.footprint.pads_numbered("2").next().unwrap().at)
         };
         board
+            .placed
+            .designed
             .parts
             .iter_mut()
             .find(|p| p.refdes == "R1")
@@ -2012,7 +2007,13 @@ mod tests {
     #[test]
     fn kicad_reads_a_back_footprint_where_netsmith_places_it() {
         let mut board = led();
-        let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+        let r1 = board
+            .placed
+            .designed
+            .parts
+            .iter_mut()
+            .find(|p| p.refdes == "R1")
+            .unwrap();
         r1.footprint = crate::footprint::Footprint::parse(
             "T:Lopsided",
             r#"(footprint "Lopsided"
@@ -2028,7 +2029,7 @@ mod tests {
         .unwrap();
         r1.side = crate::board::Side::Back;
         r1.rotation = 30.0;
-        let part = board.part("R1").unwrap().clone();
+        let part = board.designed().part("R1").unwrap().clone();
         let pcb = parsed(&board);
         let r1 = footprint_of(&pcb, "R1");
         let at = r1.find("at").unwrap();
@@ -2068,12 +2069,14 @@ mod tests {
     fn a_front_footprint_keeps_its_rotation_and_its_points() {
         let mut board = led();
         board
+            .placed
+            .designed
             .parts
             .iter_mut()
             .find(|p| p.refdes == "R1")
             .unwrap()
             .rotation = 30.0;
-        let part = board.part("R1").unwrap().clone();
+        let part = board.designed().part("R1").unwrap().clone();
         let pcb = parsed(&board);
         let r1 = footprint_of(&pcb, "R1");
         let at = r1.find("at").unwrap();
@@ -2095,7 +2098,7 @@ mod tests {
     #[test]
     fn a_footprint_with_no_properties_is_written_with_a_reference_and_a_value() {
         let mut board = led();
-        board.parts[1].footprint = crate::footprint::Footprint::parse(
+        board.placed.designed.parts[1].footprint = crate::footprint::Footprint::parse(
             "T:Bare",
             r#"(footprint "Bare"
                 (pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu" "F.Mask"))
@@ -2108,9 +2111,9 @@ mod tests {
                     (polygon (pts (xy -2 -2) (xy 2 -2) (xy 2 2) (xy -2 2)))))"#,
         )
         .unwrap();
-        let refdes = board.parts[1].refdes.clone();
-        let value = board.parts[1].value.clone();
-        let text = kicad_pcb(&board);
+        let refdes = board.placed.designed.parts[1].refdes.clone();
+        let value = board.placed.designed.parts[1].value.clone();
+        let text = board.kicad_pcb();
         let pcb = Sexp::parse(&text).unwrap();
         let fp = footprint_of(&pcb, &refdes);
         let value_property = fp
@@ -2149,9 +2152,9 @@ mod tests {
     #[test]
     fn a_part_that_prints_nothing_keeps_its_designator_as_a_hidden_property() {
         let mut board = led();
-        board.parts[0].silk = Silk::Nothing;
-        let refdes = board.parts[0].refdes.clone();
-        let other = board.parts[1].refdes.clone();
+        board.placed.designed.parts[0].silk = Silk::Nothing;
+        let refdes = board.placed.designed.parts[0].refdes.clone();
+        let other = board.placed.designed.parts[1].refdes.clone();
         let pcb = parsed(&board);
         let (property, texts) = silk_of(&pcb, &refdes);
         assert_eq!(property.args()[1].text(), Some(refdes.as_str()));
@@ -2164,8 +2167,8 @@ mod tests {
     #[test]
     fn a_part_that_prints_a_text_has_it_in_the_place_of_its_reference() {
         let mut board = led();
-        board.parts[0].silk = Silk::Text("5V".into());
-        let refdes = board.parts[0].refdes.clone();
+        board.placed.designed.parts[0].silk = Silk::Text("5V".into());
+        let refdes = board.placed.designed.parts[0].refdes.clone();
         let pcb = parsed(&board);
         let (property, texts) = silk_of(&pcb, &refdes);
         assert_eq!(property.args()[1].text(), Some(refdes.as_str()));
@@ -2181,9 +2184,9 @@ mod tests {
     #[test]
     fn a_text_on_a_part_on_the_back_is_on_the_back_silkscreen() {
         let mut board = led();
-        board.parts[0].side = crate::board::Side::Back;
-        board.parts[0].silk = Silk::Text("5V".into());
-        let refdes = board.parts[0].refdes.clone();
+        board.placed.designed.parts[0].side = crate::board::Side::Back;
+        board.placed.designed.parts[0].silk = Silk::Text("5V".into());
+        let refdes = board.placed.designed.parts[0].refdes.clone();
         let pcb = parsed(&board);
         let (_, texts) = silk_of(&pcb, &refdes);
         assert_eq!(texts.len(), 1);
@@ -2197,15 +2200,18 @@ mod tests {
     fn a_reference_is_never_written_smaller_than_the_process_prints() {
         let mut board = led();
         // A library that draws its references at 0.5 mm with a thin stroke.
-        let source = board.parts[0].footprint.source.to_kicad_string();
-        board.parts[0].footprint.source = Sexp::parse(
+        let source = board.placed.designed.parts[0]
+            .footprint
+            .source
+            .to_kicad_string();
+        board.placed.designed.parts[0].footprint.source = Sexp::parse(
             &source
                 .replace("(size 1 1)", "(size 0.5 0.6)")
                 .replace("(thickness 0.15)", "(thickness 0.08)"),
         )
         .unwrap();
         let pcb = parsed(&board);
-        let refdes = board.parts[0].refdes.clone();
+        let refdes = board.placed.designed.parts[0].refdes.clone();
         let fp = footprint_of(&pcb, &refdes);
         let reference = fp
             .find_all("property")
@@ -2332,8 +2338,8 @@ mod tests {
                 n.args()[1].text().unwrap().parse().unwrap(),
             )
         };
-        assert_eq!(corner("start"), board.outline.min);
-        assert_eq!(corner("end"), board.outline.max);
+        assert_eq!(corner("start"), board.placed.designed.outline.min);
+        assert_eq!(corner("end"), board.placed.designed.outline.max);
     }
 
     #[test]
@@ -2346,18 +2352,18 @@ mod tests {
                 collect(child, out);
             }
         }
-        let text = kicad_pcb(&led());
+        let text = led().kicad_pcb();
         let mut uuids = Vec::new();
         collect(&Sexp::parse(&text).unwrap(), &mut uuids);
         assert!(uuids.len() > 40);
         assert!(uuids.iter().all(|u| Uuid::parse_str(u).is_ok()));
         assert_eq!(uuids.iter().collect::<HashSet<_>>().len(), uuids.len());
-        assert_eq!(text, kicad_pcb(&led()));
+        assert_eq!(text, led().kicad_pcb());
     }
 
     #[test]
     fn nothing_from_the_library_file_header_is_copied() {
-        let text = kicad_pcb(&led());
+        let text = led().kicad_pcb();
         assert_eq!(text.matches("(generator ").count(), 1);
         assert_eq!(text.matches("(version ").count(), 1);
         assert!(!text.contains("REF**"));
@@ -2367,6 +2373,8 @@ mod tests {
     fn a_rotated_part_writes_its_angle_on_the_footprint_and_its_pads() {
         let mut board = led();
         board
+            .placed
+            .designed
             .parts
             .iter_mut()
             .find(|p| p.refdes == "R1")
@@ -2379,7 +2387,7 @@ mod tests {
         assert_eq!(pad.find("at").unwrap().args()[2].text(), Some("90"));
     }
 
-    fn four() -> Board {
+    fn four() -> crate::stage::Routed {
         crate::board::tests::four_layer_board()
     }
 
@@ -2415,11 +2423,11 @@ mod tests {
         );
         // The two-layer file is as it was.
         let two = parsed(&led());
-        assert!(!kicad_pcb(&led()).contains("In1.Cu"));
+        assert!(!led().kicad_pcb().contains("In1.Cu"));
         assert_eq!(two.find("layers").unwrap().args().len(), 20);
     }
 
-    fn six() -> Board {
+    fn six() -> crate::stage::Routed {
         crate::board::tests::six_layer_board()
     }
 
@@ -2429,7 +2437,7 @@ mod tests {
 
     /// The LED board with a keepout zone in its first part's footprint, as a library has it
     /// (footprint coordinates), the part at (10, 20) turned by `rotation` on `side`.
-    fn keep_zone_board(rotation: f64, side: crate::board::Side) -> Board {
+    fn keep_zone_board(rotation: f64, side: crate::board::Side) -> crate::stage::Routed {
         let points: String = LIBRARY_KEEPOUT
             .iter()
             .map(|(x, y)| format!("(xy {x} {y})"))
@@ -2438,9 +2446,13 @@ mod tests {
     }
 
     /// [`keep_zone_board`] with the zone's outline `points` (the inside of its `(pts ...)`).
-    fn keep_zone_board_with(rotation: f64, side: crate::board::Side, points: &str) -> Board {
+    fn keep_zone_board_with(
+        rotation: f64,
+        side: crate::board::Side,
+        points: &str,
+    ) -> crate::stage::Routed {
         let mut board = led();
-        let part = &mut board.parts[0];
+        let part = &mut board.placed.designed.parts[0];
         part.at = Pt::new(10.0, 20.0);
         part.rotation = rotation;
         part.side = side;
@@ -2461,9 +2473,9 @@ mod tests {
 
     /// The points and the layers of the keepout zone the first part's footprint holds in the
     /// board file `board` is written as.
-    fn written_keep_zone(board: &Board) -> (Vec<(f64, f64)>, Vec<String>) {
+    fn written_keep_zone(board: &crate::stage::Routed) -> (Vec<(f64, f64)>, Vec<String>) {
         let pcb = parsed(board);
-        let fp = footprint_of(&pcb, &board.parts[0].refdes);
+        let fp = footprint_of(&pcb, &board.placed.designed.parts[0].refdes);
         let zone = fp.find("zone").expect("the footprint's zone is written");
         let points = zone
             .find("polygon")
@@ -2547,7 +2559,7 @@ mod tests {
         for side in [crate::board::Side::Front, crate::board::Side::Back] {
             for rotation in [0.0, 30.0, 90.0, 215.0] {
                 let board = keep_zone_board(rotation, side);
-                let part = &board.parts[0];
+                let part = &board.placed.designed.parts[0];
                 let (points, _) = written_keep_zone(&board);
                 let expected: Vec<Pt> = LIBRARY_KEEPOUT
                     .iter()
@@ -2560,7 +2572,7 @@ mod tests {
                         "{rotation} degrees on {side:?}: {points:?}, not {expected:?}"
                     );
                 }
-                let art = netsmith_geom::Artwork::parse(&kicad_pcb(&board)).unwrap();
+                let art = netsmith_geom::Artwork::parse(&board.kicad_pcb()).unwrap();
                 let zone = art
                     .zones
                     .iter()
@@ -2590,7 +2602,7 @@ mod tests {
             for rotation in [0.0, 30.0, 90.0, 215.0] {
                 let who = format!("{rotation} degrees on {side:?}");
                 let board = keep_zone_board_with(rotation, side, arc);
-                let part = &board.parts[0];
+                let part = &board.placed.designed.parts[0];
                 let centre = part.to_board(Pt::new(CENTRE.0, CENTRE.1));
                 // The written arc: each of its points where the frame puts it.
                 let pcb = parsed(&board);
@@ -2620,7 +2632,7 @@ mod tests {
                 }
                 // The board file's reader: a circle round the footprint's centre.
                 let art_centre = netsmith_geom::Pt::new(centre.x, centre.y);
-                let art = netsmith_geom::Artwork::parse(&kicad_pcb(&board)).unwrap();
+                let art = netsmith_geom::Artwork::parse(&board.kicad_pcb()).unwrap();
                 let read = art
                     .zones
                     .iter()
@@ -2650,7 +2662,7 @@ mod tests {
         // Issue #1221: a project's library saved by a newer KiCad gives each footprint its
         // units and `duplicate_pad_numbers_are_jumpers`, and KiCad 9.0.0 refuses the board.
         let mut board = led();
-        let Sexp::List(fields) = &mut board.parts[0].footprint.source else {
+        let Sexp::List(fields) = &mut board.placed.designed.parts[0].footprint.source else {
             panic!("a footprint is a list");
         };
         for field in [
@@ -2660,11 +2672,11 @@ mod tests {
         ] {
             fields.push(Sexp::parse(field).unwrap());
         }
-        let text = kicad_pcb(&board);
+        let text = board.kicad_pcb();
         for head in NEWER_THAN_9_0 {
             assert!(!text.contains(&format!("({head}")), "{head}");
         }
-        assert_eq!(text, kicad_pcb(&led()));
+        assert_eq!(text, led().kicad_pcb());
     }
 
     #[test]
@@ -2731,8 +2743,8 @@ mod tests {
         // Issue #1184: each plane's zone holds its fill, one `filled_polygon` for each piece on
         // its layer, and is otherwise the zone `kicad_pcb` writes.
         let board = six();
-        let plain = kicad_pcb(&board);
-        let filled = kicad_pcb_filled(&board).unwrap();
+        let plain = board.kicad_pcb();
+        let filled = board.kicad_pcb_filled().unwrap();
         assert_eq!(filled.unfilled, Vec::<String>::new());
         let filled = filled.text;
         assert!(filled.len() > plain.len());
@@ -2763,7 +2775,7 @@ mod tests {
             netsmith_geom::Artwork::parse(&plain).unwrap()
         );
         // A board with no zone that pours copper is the same file either way.
-        assert_eq!(kicad_pcb_filled(&led()).unwrap().text, kicad_pcb(&led()));
+        assert_eq!(led().kicad_pcb_filled().unwrap().text, led().kicad_pcb());
     }
 
     #[test]
@@ -2794,7 +2806,7 @@ mod tests {
             ]
         );
         // A zone on each plane, none on a signal layer.
-        let text = kicad_pcb(&six());
+        let text = six().kicad_pcb();
         assert_eq!(text.matches("(zone").count(), 2);
         let setup = pcb.find("setup").unwrap().find("stackup").unwrap();
         assert_eq!(
@@ -2822,7 +2834,7 @@ mod tests {
     #[test]
     fn the_masks_colour_is_what_the_board_states_and_kicads_green_where_it_states_none() {
         // Issue #771: both mask layers of the board file's stackup, and no other layer's colour.
-        let colours = |board: &Board| -> Vec<(String, String)> {
+        let colours = |board: &crate::stage::Routed| -> Vec<(String, String)> {
             let pcb = parsed(board);
             let setup = pcb.find("setup").unwrap().find("stackup").unwrap();
             setup
@@ -2849,7 +2861,7 @@ mod tests {
         ];
         assert_eq!(colours(&led()), green);
         let mut black = led();
-        black.process.stackup.mask_colour = Some("Black".into());
+        black.placed.designed.process.stackup.mask_colour = Some("Black".into());
         let want: Vec<_> = green
             .iter()
             .map(|(n, _)| (n.clone(), "Black".to_string()))
@@ -2968,7 +2980,7 @@ mod tests {
         );
         let total: f64 = rows.iter().map(|r| r.1).sum();
         assert!((total - 1.6168).abs() < 1e-9, "{total}");
-        assert_eq!(kicad_pcb(&board).matches("(zone").count(), 2);
+        assert_eq!(board.kicad_pcb().matches("(zone").count(), 2);
     }
 
     /// A dielectric layer pressed from several plies (JLCPCB's `JLC04161H-7628C`: three sheets
@@ -2984,7 +2996,14 @@ mod tests {
             thickness,
             epsilon: 4.4,
         };
-        let inner = board.process.stackup.inner.as_mut().unwrap();
+        let inner = board
+            .placed
+            .designed
+            .process
+            .stackup
+            .inner
+            .as_mut()
+            .unwrap();
         inner.build = "JLC04161H-7628C".into();
         inner.dielectrics = vec![
             DielectricLayer::of_plies(vec![ply(0.218), ply(0.218), ply(0.2104)]),
@@ -3098,7 +3117,7 @@ mod tests {
     fn a_routes_zone_is_kicads_zone_above_the_designs_plane_of_another_net() {
         use crate::board::{BoardZone, ZoneIslands, ZonePads};
         let mut board = four();
-        let p = |x: f64, y: f64| board.outline.min + Pt::new(x, y);
+        let p = |x: f64, y: f64| board.placed.designed.outline.min + Pt::new(x, y);
         board.zones.push(BoardZone {
             patch: false,
             net: "3V3".into(),
@@ -3161,7 +3180,7 @@ mod tests {
     fn a_routes_zone_of_a_planes_own_net_restates_it() {
         use crate::board::{BoardZone, ZoneIslands, ZonePads};
         let mut board = four();
-        let p = |x: f64, y: f64| board.outline.min + Pt::new(x, y);
+        let p = |x: f64, y: f64| board.placed.designed.outline.min + Pt::new(x, y);
         board.zones.push(BoardZone {
             patch: false,
             net: "GND".into(),
@@ -3200,7 +3219,7 @@ mod tests {
         // and netsmith's give the zone's settings the area inside its outline.
         use crate::board::{BoardZone, ZoneIslands, ZonePads};
         let mut board = four();
-        let p = |x: f64, y: f64| board.outline.min + Pt::new(x, y);
+        let p = |x: f64, y: f64| board.placed.designed.outline.min + Pt::new(x, y);
         board.zones.push(BoardZone {
             patch: true,
             net: "GND".into(),
@@ -3289,7 +3308,11 @@ mod tests {
                 )
             })
             .collect();
-        let inset = board.outline.expanded(-board.rules.copper_to_edge);
+        let inset = board
+            .placed
+            .designed
+            .outline
+            .expanded(-board.placed.designed.rules.copper_to_edge);
         assert_eq!(pts.len(), 4);
         assert_eq!(pts[0], (inset.min.x, inset.min.y));
         assert_eq!(pts[2], (inset.max.x, inset.max.y));
@@ -3302,7 +3325,7 @@ mod tests {
 
     #[test]
     fn a_big_board_moves_to_a_bigger_sheet() {
-        let mut outline = led().outline;
+        let mut outline = led().placed.designed.outline;
         assert_eq!(paper_for(&outline), "A4");
         outline.max = Pt::new(300.0, 100.0);
         assert_eq!(paper_for(&outline), "A3");

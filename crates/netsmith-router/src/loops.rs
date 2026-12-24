@@ -24,7 +24,7 @@
 use std::collections::HashMap;
 
 use netsmith_pcb::stage::Routed;
-use netsmith_pcb::{Board, LayerId, Pt, Rect, Track};
+use netsmith_pcb::{LayerId, Pt, Rect, Track};
 
 /// Ends nearer than this are one place.
 const SAME: f64 = 1e-4;
@@ -113,7 +113,11 @@ type CopyKey = (String, LayerId, (i64, i64), (i64, i64));
 /// pieces off a loop may leave what is left of one track the same as another.
 /// The other has the same ends, going the same ways, so taking the copy off changes no copper
 /// and no bend. Returns how many were taken off.
-fn drop_exact_copies(board: &mut Board, first: usize, keep: &[&Track]) -> usize {
+fn drop_exact_copies(
+    board: &mut netsmith_pcb::stage::Routed,
+    first: usize,
+    keep: &[&Track],
+) -> usize {
     let fixed = first.max(board.fixed.tracks);
     let key = |t: &Track| {
         let q = |p: Pt| ((p.x / SAME).round() as i64, (p.y / SAME).round() as i64);
@@ -170,11 +174,17 @@ fn drop_exact_copies(board: &mut Board, first: usize, keep: &[&Track]) -> usize 
     count
 }
 
-fn drop_in(board: &mut Board, net: &str, first: usize, keep: &[&Track]) -> usize {
+fn drop_in(
+    board: &mut netsmith_pcb::stage::Routed,
+    net: &str,
+    first: usize,
+    keep: &[&Track],
+) -> usize {
     let mut places: Vec<Place> = Vec::new();
-    for part in &board.parts {
+    for part in &board.placed.designed.parts {
         for pad in &part.footprint.pads {
             if board
+                .designed()
                 .net_of(&part.refdes, &pad.number)
                 .is_none_or(|n| n.name != net)
             {
@@ -449,7 +459,7 @@ fn drop_in(board: &mut Board, net: &str, first: usize, keep: &[&Track]) -> usize
 /// the one to take off first (issue #1539): its copper is the other's, so taking it off changes
 /// no copper and leaves no copy of a track. Of two, the narrower; of two as wide, the one of the
 /// track cut into fewer pieces (a track wholly on another goes whole), then the later.
-fn copies(board: &Board, pieces: &[Piece]) -> Vec<[usize; 2]> {
+fn copies(board: &netsmith_pcb::stage::Routed, pieces: &[Piece]) -> Vec<[usize; 2]> {
     let mut by_places: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
     for (k, p) in pieces.iter().enumerate() {
         by_places
@@ -603,14 +613,16 @@ mod tests {
     use crate::testlib::{fixtures, led_design};
 
     fn routed_led() -> Routed {
-        let mut board = crate::board_from_design(
-            &led_design(),
-            &netsmith_kicad::Mapping::standard(),
-            &fixtures(),
-        )
-        .unwrap();
+        let mut board = netsmith_pcb::stage::Routed::unrouted(
+            crate::board_from_design(
+                &led_design(),
+                &netsmith_kicad::Mapping::standard(),
+                &fixtures(),
+            )
+            .unwrap(),
+        );
         assert!(crate::route(&mut board).is_empty());
-        Routed::seed(board)
+        board
     }
 
     #[test]

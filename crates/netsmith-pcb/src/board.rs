@@ -1,5 +1,6 @@
-//! The board: a design's parts as placed footprints inside an outline, and its nets as the
-//! pads they join.
+//! The board's parts, nets, copper and the rest of what its stages hold
+//! ([`crate::stage`]): a design's parts as placed footprints inside an outline, and its nets as
+//! the pads they join.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -14,7 +15,6 @@ use crate::rules::{NetClass, Rules};
 use crate::shape::RoundRect;
 
 mod check;
-mod delegates;
 mod features;
 mod load;
 mod pairs;
@@ -27,7 +27,7 @@ mod spans;
 mod targets;
 #[cfg(test)]
 pub(crate) mod tests;
-mod unplaced;
+mod to_place;
 
 pub use features::*;
 pub use pairs::{DEFAULT_SKEW, diff_pairs_of};
@@ -36,7 +36,6 @@ pub use problems::*;
 pub use process::ViasInPads;
 pub use spans::{ViaOffer, span_depth, via_offers};
 pub use targets::PairCoupling;
-pub use unplaced::*;
 
 #[derive(Debug)]
 pub enum BoardError {
@@ -144,8 +143,8 @@ pub fn outline_box(design: &Design) -> (Rect, bool, bool) {
     )
 }
 
-/// What [`Board::load`] found: everything [`Board::unplaced`] needs before it turns the
-/// requirements into places.
+/// What [`Loaded::of`] found: everything [`ToPlace::of`](crate::stage::ToPlace::of) needs before
+/// it turns the requirements into places.
 pub struct Loaded {
     pub process: Process,
     pub rules: Rules,
@@ -167,111 +166,12 @@ pub struct BoardNet {
     pub pads: Vec<PadRef>,
 }
 
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(remote = "Self")]
-pub struct Board {
-    /// The design the board was made from, shared and never copied (step d of
-    /// `docs/research/staged-board-design.md`): its net intent is read through
-    /// [`Board::intent`]. It is not written with the board: `dev route`'s file holds it beside
-    /// the board, and a board read alone (`netsmith-pcb`'s fixtures) has an empty one.
-    #[serde(skip)]
-    pub design: BoardDesign,
-    pub name: String,
-    /// The board edge, in mm: a rectangle, with corners rounded by `corner_radius`. On a
-    /// board with a `polygon` outline, the box that holds the polygon.
-    pub outline: Rect,
-    /// The radius of the outline's four corners, 0 for square ones (and for a polygon).
-    pub corner_radius: f64,
-    /// The board edge when it is not a rectangle with four equal corners, on the sheet
-    /// (issue #57). [`Board::edge`] is the edge whichever shape it is.
-    pub polygon: Option<crate::polygon::Polygon>,
-    /// Rectangular holes inside the outline.
-    pub cutouts: Vec<BoardCutout>,
-    /// The outer layers that are poured, top first. Every net with a pour is a net of the
-    /// board.
-    pub pours: Vec<BoardPour>,
-    /// Areas where tracks, vias, copper or parts are not allowed.
-    pub keepouts: Vec<BoardKeepout>,
-    pub parts: Vec<Placed>,
-    pub nets: Vec<BoardNet>,
-    /// What the board is to be made to, derived from its process ([`Rules::for_process`]) when
-    /// the board is made or read, and not written. On a routed board the signal track width is
-    /// the one the router routed at (`netsmith_router::RouteOptions::track_width`), which may
-    /// be wider than the process's.
-    #[serde(skip)]
-    pub rules: Rules,
-    /// The process it is made with, which the writers take the stackup from.
-    pub process: Process,
-    /// The inner layers, from the top. Empty for a two-layer board. Every net with a plane
-    /// is a net of the board.
-    pub planes: Vec<Plane>,
-    /// Routed copper. Empty until the board is routed.
-    pub tracks: Vec<Track>,
-    pub vias: Vec<Via>,
-    /// The teardrops where tracks meet pads and vias; empty until the board is routed, and
-    /// after it when they are switched off.
-    #[serde(default)]
-    pub teardrops: Vec<Teardrop>,
-    /// The width that gives each net of the design's impedance targets its impedance on each
-    /// layer a track may be on (issue #1025), solved once from the build-up: what
-    /// [`Board::track_width_on`] draws the net at.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub impedance_widths: Vec<crate::impedance::TargetWidth>,
-    /// The parts the person said may hang over the board edge, by reference designator
-    /// (ADR 0045, "Built: overhang"). [`Board::check_placement`] does not report the
-    /// courtyard of such a part past an edge it may hang over.
-    pub overhang: BTreeMap<String, Overhang>,
-    /// The parts whose place the design's requirements pin, by reference designator (ADR
-    /// 0045): the placer did not move them, whatever its seed.
-    pub pinned: std::collections::BTreeSet<String>,
-    /// The parts the layout file puts where an imported KiCad board has them (an entry with
-    /// `source = "import"`, which `netsmith routes import` writes), by reference designator:
-    /// [`Board::check_placement`] lets two of them share courtyard area
-    /// ([`Board::imported_overlaps`]). Empty for a board with no such entry.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
-    pub imported: std::collections::BTreeSet<String>,
-    /// The copper a routes file fixed (ADR 0030, [`crate::routes`]): the router keeps it as it
-    /// is and adds none to a locked net. Empty for a board with no routes file.
-    #[serde(default, skip_serializing_if = "FixedCopper::is_empty")]
-    pub fixed: FixedCopper,
-    /// The zones a routes file fixed ([`BoardZone`]). Empty for a board with no routes file, or
-    /// one whose file has none.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub zones: Vec<BoardZone>,
-    /// The layout file's waivers of findings of a part's own footprint (issue #1196), as
-    /// [`crate::apply_layout`] read them: the part by its path, the rule, the pads or the place
-    /// (in mm from the outline's corner), the reason and the source. [`Board::drc_waivers`] gives
-    /// them to the design rules check.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub drc_waivers: Vec<crate::layout::RuleWaiver>,
-    /// The designators the placer put off their own side, above the part, or could keep off no
-    /// pad (issue #1729, [`crate::LabelPlace`]): `fab` lists them in `fab-notes.txt`. Empty for a
-    /// board whose labels the placer did not place.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub labels: Vec<crate::LabelPlace>,
-}
-
-impl serde::Serialize for Board {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        Board::serialize(self, s)
-    }
-}
-
-/// A board read back has the rules of its process, which are not written ([`Board::rules`]),
-/// and an empty design ([`Board::design`]).
-impl<'de> serde::Deserialize<'de> for Board {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Board, D::Error> {
-        let mut board = Board::deserialize(d)?;
-        board.rules = Rules::for_process(&board.process).map_err(serde::de::Error::custom)?;
-        Ok(board)
-    }
-}
-
-/// The design a board was made from ([`Board::design`]), shared between the copies of a board,
+/// The design a board was made from ([`Designed::design`](crate::stage::Designed::design)),
+/// shared between the copies of a board,
 /// with what the board derives from it once: its switching regulators.
 ///
 /// Two are equal when they hold the same design, or when what a board reads of them is equal:
-/// the net intent of [`Board::intent`], the parts not fitted and the regulators. So a board made
+/// the net intent of [`Designed::intent`](crate::stage::Designed::intent), the parts not fitted and the regulators. So a board made
 /// again from a design whose schematic alone changed (a doc comment, a note) is the same board,
 /// as it was when the board copied those fields.
 #[derive(Clone, Default)]
@@ -371,6 +271,17 @@ impl crate::stage::Designed {
     pub fn regulators(&self) -> &[netsmith_core::SwitchingRegulator] {
         self.design.regulators()
     }
+
+    /// The design's net intent to change ([`BoardDesign::intent_mut`]): what a test, or a run
+    /// that states other intent, writes in place of the design's.
+    pub fn intent_mut(&mut self) -> &mut netsmith_core::Features {
+        self.design.intent_mut()
+    }
+
+    /// The design's regulators to change ([`BoardDesign::regulators_mut`]), for a test.
+    pub fn regulators_mut(&mut self) -> &mut Vec<netsmith_core::SwitchingRegulator> {
+        self.design.regulators_mut()
+    }
 }
 
 impl crate::stage::Placed {
@@ -382,7 +293,7 @@ impl crate::stage::Placed {
         self.drc_waivers
             .iter()
             .filter_map(|w| {
-                let part = self.parts.iter().find(|p| p.path == w.part)?;
+                let part = self.designed.parts.iter().find(|p| p.path == w.part)?;
                 Some(netsmith_geom::DrcWaiver {
                     key: format!("{}.{}", w.part, w.rule),
                     rule: netsmith_geom::DrcRule::from_id(&w.rule)?,
@@ -390,7 +301,10 @@ impl crate::stage::Placed {
                     part_at: netsmith_geom::Pt::new(part.at.x, part.at.y),
                     pads: w.pads.clone(),
                     at: w.at.map(|[x, y]| {
-                        netsmith_geom::Pt::new(self.outline.min.x + x, self.outline.min.y + y)
+                        netsmith_geom::Pt::new(
+                            self.designed.outline.min.x + x,
+                            self.designed.outline.min.y + y,
+                        )
                     }),
                     reason: w.reason.clone(),
                     source: w.source.clone(),
@@ -401,7 +315,8 @@ impl crate::stage::Placed {
 }
 
 /// The copper of a board that a routes file fixed ([`crate::routes`]): the first `tracks` of
-/// [`Board::tracks`] and the first `vias` of [`Board::vias`], which the router and every pass
+/// [`Routed::tracks`](crate::stage::Routed::tracks) and the first `vias` of
+/// [`Routed::vias`](crate::stage::Routed::vias), which the router and every pass
 /// after it leave exactly as they are, and the nets whose copper is the file's alone (`lock =
 /// true`), to which the router adds nothing.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]

@@ -94,7 +94,7 @@ use netsmith_pcb::{
     BoardLayout, KeepoutPlace, LayerId, Layout, LayoutFace, PartPlace, Rect, Routes, RoutesNote,
     Side, copper_layers, render_svg_view,
 };
-use netsmith_router::{RouteOptions, route_seed};
+use netsmith_router::{RouteOptions, route_with};
 use std::path::{Path, PathBuf};
 
 use super::{
@@ -220,7 +220,9 @@ impl RoutedBoards {
     /// outline and rules, so that copper drawn for other rules is never kept.
     pub fn last_like(&self, board: &Routed) -> Option<&Routed> {
         self.list.back().map(|r| &r.board).filter(|b| {
-            b.name == board.name && b.outline == board.outline && b.rules == board.rules
+            b.placed.designed.name == board.placed.designed.name
+                && b.placed.designed.outline == board.placed.designed.outline
+                && b.placed.designed.rules == board.placed.designed.rules
         })
     }
 
@@ -499,7 +501,7 @@ pub fn place_with(
         )
     {
         let explained = ended.explain(&data.built.design);
-        let board = Placed::from_board(ended.board);
+        let board = ended.board;
         let refusal = findings::refusal_findings(&board, &failure.message(), &explained.proofs);
         let mut entry = Entry::with_routes(data, name, board, layout, layout_stamp)?;
         entry.refusal = refusal;
@@ -639,7 +641,12 @@ impl Entry {
             refused: self.refused.clone(),
         };
         let out = format!("{label}.placed.kicad_pcb");
-        netsmith_fabricate::layout_kicad::package(label, &self.placed, placing, Path::new(&out))
+        netsmith_fabricate::layout_kicad::package(
+            label,
+            &Routed::unrouted(self.placed.clone()),
+            placing,
+            Path::new(&out),
+        )
     }
 
     /// The board as placed with no copper on it.
@@ -688,9 +695,9 @@ impl Entry {
         let _reporting = Reporting::to(say);
         say(&format!(
             "{name}: placed {} parts on a {} by {} mm board",
-            self.board.parts.len(),
-            self.board.outline.width(),
-            self.board.outline.height()
+            self.board.placed.designed.parts.len(),
+            self.board.placed.designed.outline.width(),
+            self.board.placed.designed.outline.height()
         ));
         let start = self.board.clone();
         let options = RouteOptions {
@@ -721,7 +728,7 @@ impl Entry {
             None => {
                 self.carried.clear();
                 self.rerouted.clear();
-                route_seed(&mut self.board, options)
+                route_with(&mut self.board, options)
             }
         };
         self.routed = true;
@@ -775,6 +782,7 @@ impl Entry {
             unrouted: self.unrouted.clone(),
             placement_problems: self
                 .board
+                .placed()
                 .check_placement()
                 .iter()
                 .map(ToString::to_string)
@@ -810,7 +818,11 @@ fn side_of(side: Side) -> PcbSide {
 impl Entry {
     /// The layout file's entries for the board.
     fn entries(&self) -> Option<&BoardLayout> {
-        self.layout.as_ref()?.0.boards.get(&self.board.name)
+        self.layout
+            .as_ref()?
+            .0
+            .boards
+            .get(&self.board.placed.designed.name)
     }
 
     pub fn set_layout_stamp(&mut self, stamp: String) {
@@ -827,7 +839,7 @@ impl Entry {
 
     /// The copper layers of the board, top first.
     pub fn layers(&self) -> Vec<String> {
-        copper_layers(&self.board)
+        copper_layers(&self.board.placed.designed)
     }
 }
 
@@ -850,10 +862,10 @@ impl Entry {
     pub fn findings(&self, name: &str) -> PcbFindings {
         let mut all = findings::placement_findings(self.board.placed());
         all.extend(findings::layout_findings(
-            self.board.placed(),
+            &self.board,
             self.layout
                 .as_ref()
-                .and_then(|(l, _)| l.boards.get(&self.board.name)),
+                .and_then(|(l, _)| l.boards.get(&self.board.placed.designed.name)),
         ));
         all.extend(self.refusal.iter().cloned());
         all.extend(self.case_findings.iter().cloned());
@@ -1131,6 +1143,7 @@ pub fn fit(
     });
     let fit = entry
         .board
+        .placed()
         .fit_part(&data.built.design, part, &near, step, face)
         .map_err(ApiError::bad_request)?;
     let part_of = |p: &netsmith_pcb::PartRef| PcbFitPart {
@@ -1193,6 +1206,8 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
     let board = &entry.board;
     let entries = entry.entries();
     let net_of: HashMap<(&str, &str), &str> = board
+        .placed
+        .designed
         .nets
         .iter()
         .flat_map(|n| {
@@ -1210,6 +1225,8 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
     let design = &data.built.design;
     let mut required = crate::required::scan(&physical_text, &design.name, &physical_name);
     let parts = board
+        .placed
+        .designed
         .parts
         .iter()
         .map(|p| {
@@ -1303,12 +1320,14 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
             }
         })
         .collect();
-    let areas = board.keepout_areas();
+    let areas = board.placed().keepout_areas();
     // The keepouts of the physical file that the editor drew, or could have: it changes them there.
     let in_physical = crate::keepouts::drawn_in(&physical_text, &data.built.design.name);
     // Those it moves and resizes there by rewriting the numbers of their place and size.
     let stated_in_physical = crate::keepouts::stated_in(&physical_text, &data.built.design.name);
     let keepouts = board
+        .placed
+        .designed
         .keepouts
         .iter()
         .map(|k| {
@@ -1349,11 +1368,14 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
         })
         .collect();
     let cutouts = board
+        .placed
+        .designed
         .cutouts
         .iter()
         .map(|c| PcbCutout {
             name: c.name.clone(),
             area: board
+                .designed()
                 .cutout_shapes()
                 .into_iter()
                 .find(|(shape, _)| shape.name == c.name)
@@ -1375,20 +1397,24 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
         routes_stamp: entry.routes_stamp.clone(),
         routes: route_nets(entry),
         net_widths: board
+            .placed
+            .designed
             .nets
             .iter()
             .map(|n| PcbNetWidth {
                 net: n.name.clone(),
-                width: board.track_width(&n.name),
+                width: board.designed().track_width(&n.name),
                 inner_width: board
+                    .designed()
                     .signal_layers()
                     .first()
-                    .map(|&l| board.track_width_on(&n.name, l)),
+                    .map(|&l| board.designed().track_width_on(&n.name, l)),
             })
             .collect(),
-        via_diameter: board.rules.via_diameter,
-        via_drill: board.rules.via_drill,
+        via_diameter: board.placed.designed.rules.via_diameter,
+        via_drill: board.placed.designed.rules.via_drill,
         via_offers: board
+            .designed()
             .via_offers()
             .iter()
             .map(|o| PcbViaOffer {
@@ -1402,14 +1428,14 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
             .collect(),
         board: name.to_string(),
         svg: render_svg_view(board),
-        origin_x: board.outline.min.x,
-        origin_y: board.outline.min.y,
-        outline: sheet_box(board.outline),
+        origin_x: board.placed.designed.outline.min.x,
+        origin_y: board.placed.designed.outline.min.y,
+        outline: sheet_box(board.placed.designed.outline),
         layout_file,
         layout_stamp: entry.layout_stamp.clone(),
         layers: entry.layers(),
         track_layers: std::iter::once(LayerId::Top)
-            .chain(board.signal_layers())
+            .chain(board.designed().signal_layers())
             .chain([LayerId::Bottom])
             .map(|l| l.word().to_string())
             .collect(),
@@ -1425,12 +1451,12 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
 /// pads moved (issue #1328), none of a net the board does not have.
 fn route_nets(entry: &Entry) -> Vec<PcbRouteNet> {
     let board = &entry.placed;
-    let Some(table) = entry.routes.boards.get(&board.name) else {
+    let Some(table) = entry.routes.boards.get(&board.designed.name) else {
         return Vec::new();
     };
     let at = |p: [f64; 2]| PcbPoint {
-        x: board.outline.min.x + p[0],
-        y: board.outline.min.y + p[1],
+        x: board.designed.outline.min.x + p[0],
+        y: board.designed.outline.min.y + p[1],
     };
     table
         .nets
@@ -1576,7 +1602,7 @@ impl Entry {
     pub fn board_for_shove(&self) -> (Routed, Vec<Movable>) {
         let mut routes = self.routes.clone();
         let mut movable = Vec::new();
-        if let Some(table) = routes.boards.get_mut(&self.placed.name) {
+        if let Some(table) = routes.boards.get_mut(&self.placed.designed.name) {
             for (net, record) in table.nets.iter_mut() {
                 let current = netsmith_pcb::pad_hash(&self.placed, net)
                     .is_some_and(|hash| hash == record.pads);
@@ -1592,7 +1618,7 @@ impl Entry {
                     movable.push(Movable {
                         net: net.clone(),
                         number: n,
-                        shape: MovableShape::Track(t.on(&self.placed, net)),
+                        shape: MovableShape::Track(t.on(&self.placed.designed, net)),
                     });
                     false
                 });
@@ -1605,7 +1631,7 @@ impl Entry {
                     movable.push(Movable {
                         net: net.clone(),
                         number: n,
-                        shape: MovableShape::Via(v.on(&self.placed, net)),
+                        shape: MovableShape::Via(v.on(&self.placed.designed, net)),
                     });
                     false
                 });
@@ -2247,7 +2273,7 @@ pub fn regenerate(
             &[("board", &ask.board), ("module", &ask.module)],
         )
     })?;
-    let o = entry.placed.outline.min;
+    let o = entry.placed.designed.outline.min;
     let changes = proposal
         .parts
         .iter()
@@ -2261,11 +2287,14 @@ pub fn regenerate(
         .parts
         .iter()
         .filter_map(|m| {
-            after.part(&m.refdes).map(|p| PcbRegeneratedPart {
-                path: m.path.clone(),
-                refdes: m.refdes.clone(),
-                courtyard: sheet_box(p.courtyard()),
-            })
+            after
+                .designed()
+                .part(&m.refdes)
+                .map(|p| PcbRegeneratedPart {
+                    path: m.path.clone(),
+                    refdes: m.refdes.clone(),
+                    courtyard: sheet_box(p.courtyard()),
+                })
         })
         .collect();
     let totals = |t: &netsmith_pcb::Totals| PcbTotals {
@@ -2515,7 +2544,7 @@ pub fn change_layout(
 pub fn digest(entry: &Entry, data: &BoardData) -> PcbDigest {
     let board = &entry.board;
     let entries = entry.entries();
-    let o = board.outline.min;
+    let o = board.placed.designed.outline.min;
     // The layout file keeps the hundredth of a millimetre; so does a comparison.
     let round = |v: f64| (v * 100.0).round() / 100.0;
     let rel = |r: Rect| PcbBox {
@@ -2525,6 +2554,8 @@ pub fn digest(entry: &Entry, data: &BoardData) -> PcbDigest {
         height: round(r.height()),
     };
     let parts = board
+        .placed
+        .designed
         .parts
         .iter()
         .map(|p| {
@@ -2545,8 +2576,10 @@ pub fn digest(entry: &Entry, data: &BoardData) -> PcbDigest {
             }
         })
         .collect();
-    let areas = board.keepout_areas();
+    let areas = board.placed().keepout_areas();
     let keepouts = board
+        .placed
+        .designed
         .keepouts
         .iter()
         .map(|k| {
@@ -2557,12 +2590,15 @@ pub fn digest(entry: &Entry, data: &BoardData) -> PcbDigest {
         })
         .collect();
     let cutouts = board
+        .placed
+        .designed
         .cutouts
         .iter()
         .map(|c| {
             (
                 c.name.clone(),
                 board
+                    .designed()
                     .cutout_shapes()
                     .into_iter()
                     .find(|(shape, _)| shape.name == c.name)
@@ -2581,8 +2617,8 @@ pub fn digest(entry: &Entry, data: &BoardData) -> PcbDigest {
         layout_file,
         outline_stated: data.built.design.features.outline.is_some(),
         outline: CompareSize {
-            width: round(board.outline.width()),
-            height: round(board.outline.height()),
+            width: round(board.placed.designed.outline.width()),
+            height: round(board.placed.designed.outline.height()),
         },
         layers: entry.layers(),
         parts,

@@ -23,13 +23,12 @@ use netsmith_fab::{
 };
 use netsmith_kicad::Mapping;
 use netsmith_pcb::stage::{Designed, Placed, Routed};
-use netsmith_pcb::{Board, Trim, place_options, render_svg};
-use netsmith_router::{RouteOptions, route_seed};
+use netsmith_pcb::{Trim, place_options, render_svg};
+use netsmith_router::{RouteOptions, route_with};
 use netsmith_solve::Catalogs;
 
 use crate::order::{BoardFacts, PanelFacts};
 use crate::pin_swap::{self, Score};
-use crate::staged::AsStage;
 use netsmith_pipeline::resolve::resolve_generics;
 
 use netsmith_pipeline::{Built, Libraries, outcome_with, render_problems};
@@ -995,9 +994,9 @@ pub fn fab_detailed(
     // boards, and written beside them.
     for system in &systems {
         let members = crate::system3d::members(system, &built_boards);
-        let boards: Option<Vec<(&Built, &Board)>> = members
+        let boards: Option<Vec<(&Built, &netsmith_pcb::stage::Routed)>> = members
             .iter()
-            .map(|b| routed.get(&b.label()).map(|board| (*b, board.board())))
+            .map(|b| routed.get(&b.label()).map(|board| (*b, board)))
             .collect();
         let Some(boards) = boards else { continue };
         if let Err(e) = fab_system(
@@ -1282,14 +1281,14 @@ fn requirement_failure(
     text.push_str(
         "\nEvery part where the placer ended (the origin of each footprint is in mm from the outline's top left corner, y down):\n",
     );
-    for p in &board.parts {
+    for p in &board.designed.parts {
         text.push_str(&format!(
             "{} ({}) {} at ({:.2}, {:.2}) turned {}\n",
             netsmith_pcb::board_member(&p.path, &p.refdes),
             p.kind,
             p.side.word(),
-            p.at.x - board.outline.min.x,
-            p.at.y - board.outline.min.y,
+            p.at.x - board.designed.outline.min.x,
+            p.at.y - board.designed.outline.min.y,
             p.rotation
         ));
     }
@@ -1834,7 +1833,7 @@ fn fab_board_tallied(
             }
         }
         // Two parts where an imported KiCad board has them may share courtyard area: that
-        // board was made with its own footprints (`Board::imported`).
+        // board was made with its own footprints (`netsmith_pcb::stage::Placed::imported`).
         for overlap in board.imported_overlaps() {
             say(format!(
                 "{}: warning: {overlap}: both stand where the imported KiCad board has them (`source = \"import\"` in the layout file), which was made with its own footprints",
@@ -1887,7 +1886,8 @@ fn fab_board_tallied(
             netsmith_3d::CaseScene::default()
         } else {
             timings::stage("fab.case", &label, || {
-                crate::board3d::scene(built, &board).case
+                crate::board3d::scene(built, &netsmith_pcb::stage::Routed::unrouted(board.clone()))
+                    .case
             })
         };
         // `--for-review` waives a collision with the case and a fit it cannot check, not a case
@@ -1942,8 +1942,8 @@ fn fab_board_tallied(
         say(format!(
             "{}: placed on a {} by {} mm board with seed {}",
             built.label(),
-            board.outline.width(),
-            board.outline.height(),
+            board.designed.outline.width(),
+            board.designed.outline.height(),
             seeds.used
         ));
         // The copper the routes file fixes, before the router (ADR 0030); what of it does not
@@ -2144,7 +2144,7 @@ fn fab_board_tallied(
             }
             let mut report = routing_failure(
                 &built.label(),
-                board.outline.min,
+                board.placed.designed.outline.min,
                 &unrouted,
                 routing.tries,
                 &routing.why,
@@ -2182,8 +2182,10 @@ fn fab_board_tallied(
         // and #994), and the voltage the routed tracks of each power net drop (issue #652):
         // guidelines, so warnings, and an error that stops here when guidelines are strict.
         let layout_findings = crate::part_layout::findings(
-            board.placed(),
-            layout.as_ref().and_then(|(l, _)| l.boards.get(&board.name)),
+            &board,
+            layout
+                .as_ref()
+                .and_then(|(l, _)| l.boards.get(&board.placed.designed.name)),
         );
         for w in &layout_findings.waived {
             say(format!("{}: note: {w}", built.label()));
@@ -2227,6 +2229,7 @@ fn fab_board_tallied(
         // guideline too, as the width against current is.
         drops.extend(
             board
+                .designed()
                 .impedance_findings()
                 .into_iter()
                 .map(|m| format!("{}: {IMPEDANCE_RULE} guideline: {m}", built.label())),
@@ -2372,11 +2375,18 @@ fn fab_board_tallied(
         }
         // The notes say which part hangs over which edge, how far, and who said it may; each
         // is a warning (owner decision, 2026-11-03, ADR 0045 section 10).
-        extras.extend(board.hangs().into_iter().map(|h| format!("warning: {h}")));
-        // The designators placed off their own side, and why (issue #1729).
-        extras.extend(netsmith_pcb::labels_note(&board.labels));
         extras.extend(
             board
+                .placed()
+                .hangs()
+                .into_iter()
+                .map(|h| format!("warning: {h}")),
+        );
+        // The designators placed off their own side, and why (issue #1729).
+        extras.extend(netsmith_pcb::labels_note(&board.placed.labels));
+        extras.extend(
+            board
+                .placed
                 .labels
                 .iter()
                 .filter_map(netsmith_pcb::LabelPlace::warning)
@@ -2387,11 +2397,12 @@ fn fab_board_tallied(
         extras.extend(netsmith_pipeline::heights::notes(
             &built.design,
             &built.catalog_heights,
-            &board,
+            &board.placed,
         ));
         extras.extend(crate::case_fit::notes(&fit));
         extras.extend(
             board
+                .placed()
                 .trims()
                 .iter()
                 .flat_map(Trim::unchecked)
@@ -2464,7 +2475,7 @@ fn fab_board_tallied(
                 strict_guidelines: catalogs.strict_guidelines(),
                 ..drc_extras(&board)
             },
-            trim: board.trims().iter().map(Trim::note).collect(),
+            trim: board.placed().trims().iter().map(Trim::note).collect(),
             process: Some(board.process_note()),
             extras,
             fit: fit_of(&built.sourcing),
@@ -2484,10 +2495,10 @@ fn fab_board_tallied(
             ),
             // The board's diff pairs with their skew limits: a pair over its limit is a
             // `pair_skew` finding, as `board drc` has it (issue #1597).
-            pairs: board.diff_pairs_with_skew(),
+            pairs: board.designed().diff_pairs_with_skew(),
             // Foreign copper at a switch node is a `switch_node_copper` note (issue #1585).
-            regulators: board.regulators().to_vec(),
-            switch_node_keepout: board.process.switch_node_keepout,
+            regulators: board.designed().regulators().to_vec(),
+            switch_node_keepout: board.placed.designed.process.switch_node_keepout,
             // A pour a zone of the routes file replaced is a `pour_replaced` note (issue #1612).
             replaced_pours: crate::drc::replaced_pours(&board),
             ..Options::default()
@@ -2702,7 +2713,7 @@ fn fab_board_tallied(
             notes,
             files,
             facts: BoardFacts::of(&board, &pkg).bought_by(&sourcing),
-            origins: board.origins(),
+            origins: board.placed().origins(),
             requirements: pkg
                 .constraints
                 .iter()
@@ -2735,7 +2746,7 @@ fn fab_board_tallied(
 /// `strict_guidelines`.
 fn fab_system(
     system: &netsmith_pipeline::SolvedSystem,
-    members: &[(&Built, &Board)],
+    members: &[(&Built, &netsmith_pcb::stage::Routed)],
     out: &Path,
     libraries: &Libraries,
     options: &FabOptions,
@@ -3668,8 +3679,8 @@ fn fab_panel(
         entries: &run.entries,
         facts: PanelCellFacts {
             board: spec.cell.clone(),
-            thickness: run.board.process.stackup.chosen_thickness(),
-            edge_clearance: run.board.process.min_edge_clearance,
+            thickness: run.board.placed.designed.process.stackup.chosen_thickness(),
+            edge_clearance: run.board.placed.designed.process.min_edge_clearance,
             assembled: !assembled.is_empty(),
             bottom_assembled: assembled.iter().any(|p| p.side == Side::Bottom),
         },
@@ -3713,7 +3724,7 @@ fn fab_panel(
         }
         notes.push_str(&format!("{report}"));
     }
-    let process = &run.board.process;
+    let process = &run.board.placed.designed.process;
     let facts = BoardFacts {
         layers: process.stackup.layers,
         width_mm: pkg.geometry.width,
@@ -4017,10 +4028,10 @@ pub fn route_with_margin(
         base,
         track_margin,
         say,
-        route_seed,
+        route_with,
         |routing: &mut netsmith_router::Routing| -> &mut netsmith_router::Routing { routing },
     );
-    say_rerouted(&board.name, &routing, say);
+    say_rerouted(&board.placed.designed.name, &routing, say);
     routing
 }
 
@@ -4043,7 +4054,7 @@ pub fn say_rerouted(board: &str, routing: &netsmith_router::Routing, say: &dyn F
 /// left alone and `rip` does not name (`netsmith_router::carry::reroute`, `board fab --reuse-routes`).
 pub fn reroute_with_margin(
     board: &mut Routed,
-    before: &Board,
+    before: &netsmith_pcb::stage::Routed,
     rip: &std::collections::BTreeSet<String>,
     route_budget: Option<u64>,
     base: RouteOptions,
@@ -4061,7 +4072,7 @@ pub fn reroute_with_margin(
             &mut done.routing
         },
     );
-    say_rerouted(&board.name, &done.routing, say);
+    say_rerouted(&board.placed.designed.name, &done.routing, say);
     done
 }
 
@@ -4092,9 +4103,9 @@ fn with_margin<T>(
             },
         )
     };
-    let least = board.rules.min_track_width;
+    let least = board.placed.designed.rules.min_track_width;
     let wide = (least * track_margin * 100.0).round() / 100.0;
-    if wide <= board.rules.track_width + 1e-9 {
+    if wide <= board.placed.designed.rules.track_width + 1e-9 {
         return route(board, route_budget, None);
     }
     let mut trial = board.clone();
@@ -4107,7 +4118,7 @@ fn with_margin<T>(
     }
     say(format!(
         "{}: {} connection(s) left with signals at {wide} mm, after {trial_work} units of work; routing again at the least track, {least} mm",
-        board.name,
+        board.placed.designed.name,
         routing(&mut tried).left.len()
     ));
     let left = route_budget.map(|b| b.saturating_sub(trial_work));
@@ -4154,41 +4165,42 @@ fn drc_branches(
 /// courtyards a protruding pin excuses (ADR 0045 section 15), the stackup the process makes
 /// (issue #993), and the layout file's waivers of findings of a part's own footprint (issue
 /// #1196).
-pub fn drc_extras(board: &dyn AsStage<Routed>) -> netsmith_geom::DrcExtras {
-    let board = board.as_stage();
-    let board: &Routed = &board;
+pub fn drc_extras(board: &Routed) -> netsmith_geom::DrcExtras {
     netsmith_geom::DrcExtras {
-        mask_web: Some(board.rules.mask_bridge),
+        mask_web: Some(board.placed.designed.rules.mask_bridge),
         // One line for a part whose pads no mask web fits between (issue #1685).
         mask_web_summary: true,
-        via_in_pad: Some(board.process.via_in_pad),
-        excused_courtyards: board.excused_courtyards(),
-        mask_to_track: Some(board.rules.mask_to_track),
-        least_widths: board.least_widths(),
-        inner_least_widths: board.inner_least_widths(),
-        target_widths: board.target_track_widths(),
+        via_in_pad: Some(board.placed.designed.process.via_in_pad),
+        excused_courtyards: board.placed().excused_courtyards(),
+        mask_to_track: Some(board.placed.designed.rules.mask_to_track),
+        least_widths: board.designed().least_widths(),
+        inner_least_widths: board.designed().inner_least_widths(),
+        target_widths: board.designed().target_track_widths(),
         neck_reach: netsmith_router::route::NECK_REACH,
-        via_counts: board.via_counts(),
-        via_group_gap: board.rules.group_gap(),
+        via_counts: board.designed().via_counts(),
+        via_group_gap: board.placed.designed.rules.group_gap(),
         track_angle: true,
-        round_track_angle: board.process.min_round_track_angle,
-        rule_area_reach: Some(board.process.rule_area_reach),
-        via_hole_pad_reach: Some(board.process.hole_pad_reach()),
-        via_ring_pad_reach: Some(board.process.ring_pad_reach()),
+        round_track_angle: board.placed.designed.process.min_round_track_angle,
+        rule_area_reach: Some(board.placed.designed.process.rule_area_reach),
+        via_hole_pad_reach: Some(board.placed.designed.process.hole_pad_reach()),
+        via_ring_pad_reach: Some(board.placed.designed.process.ring_pad_reach()),
         marks: Some(marks_of(board.placed())),
         stackup: Some(netsmith_geom::DrcStackup {
-            layers: board.process.stackup.layers as usize,
-            thickness: board.process.stackup.thickness,
+            layers: board.placed.designed.process.stackup.layers as usize,
+            thickness: board.placed.designed.process.stackup.thickness,
             tolerance: netsmith_pcb::thickness_tolerance(
                 board
+                    .placed
+                    .designed
                     .process
                     .stackup
                     .chosen_thickness()
-                    .unwrap_or(board.process.stackup.thickness.1),
+                    .unwrap_or(board.placed.designed.process.stackup.thickness.1),
             ),
         }),
         vias: Some(via_rules(board.designed())),
         branches: board
+            .designed()
             .intent()
             .branch_currents
             .iter()
@@ -4196,13 +4208,15 @@ pub fn drc_extras(board: &dyn AsStage<Routed>) -> netsmith_geom::DrcExtras {
             .collect(),
         // The pins whose current the model knows (issue #1333).
         pin_currents: board
+            .designed()
             .intent()
             .pin_currents
             .iter()
             .flat_map(|l| drc_branches(&l.net, &l.path, &l.pins, l.heating()))
             .collect(),
-        sizing: netsmith_design::guidelines::sizing_of(&board.process),
+        sizing: netsmith_design::guidelines::sizing_of(&board.placed.designed.process),
         net_currents: board
+            .designed()
             .intent()
             .net_currents
             .iter()
@@ -4220,11 +4234,11 @@ pub fn drc_extras(board: &dyn AsStage<Routed>) -> netsmith_geom::DrcExtras {
             })
             .collect(),
         // The layout file's waivers of findings of a part's own footprint (issue #1196).
-        waivers: board.drc_waivers(),
+        waivers: board.placed().drc_waivers(),
         strict_guidelines: false,
         open: Vec::new(),
         // The rules the `.kicad_dru` beside the board holds for KiCad too (issue #1185).
-        ..board.rules.process_rules()
+        ..board.placed.designed.rules.process_rules()
     }
 }
 
@@ -4270,14 +4284,13 @@ fn via_rules(board: &Designed) -> netsmith_geom::DrcViaRules {
 /// parts on, and the process's rules for them (issue #761). A part is assembled when it is
 /// surface mount, is not left to be fitted by hand or not at all, and is no hole, fiducial,
 /// test point or label.
-pub fn marks_of(board: &dyn AsStage<Placed>) -> netsmith_geom::DrcMarks {
-    let board = board.as_stage();
-    let board: &Placed = &board;
+pub fn marks_of(board: &Placed) -> netsmith_geom::DrcMarks {
     use netsmith_core::PartKind;
     use netsmith_pcb::{Mount, Side};
-    let p = &board.process;
+    let p = &board.designed.process;
     let named = |kind: PartKind| -> Vec<String> {
         board
+            .designed
             .parts
             .iter()
             .filter(|part| part.declared_kind == Some(kind))
@@ -4285,7 +4298,7 @@ pub fn marks_of(board: &dyn AsStage<Placed>) -> netsmith_geom::DrcMarks {
             .collect()
     };
     let assembled = |side: Side| {
-        board.parts.iter().any(|part| {
+        board.designed.parts.iter().any(|part| {
             part.side == side
                 && !part.hand_fitted
                 && part.footprint.mount == Mount::Smd
@@ -4301,12 +4314,14 @@ pub fn marks_of(board: &dyn AsStage<Placed>) -> netsmith_geom::DrcMarks {
     // chip's supply and ground pins. A test point's own pin is `passive`, so it never makes its
     // net one.
     let power_nets: Vec<String> = board
+        .designed
         .nets
         .iter()
         .filter(|net| {
-            board.intent().rail_nets.contains(&net.name)
+            board.designed().intent().rail_nets.contains(&net.name)
                 || net.pads.iter().any(|pad| {
                     board
+                        .designed
                         .parts
                         .iter()
                         .any(|p| p.refdes == pad.refdes && p.power_pads.contains(&pad.number))
@@ -4319,6 +4334,7 @@ pub fn marks_of(board: &dyn AsStage<Placed>) -> netsmith_geom::DrcMarks {
     // figure is an upper bound and none of the table is above 6.4 mm, so it never shows a part
     // to be tall).
     let tall_parts: Vec<(String, f64)> = board
+        .designed
         .parts
         .iter()
         .filter_map(|part| Some((part.refdes.clone(), part.height?)))

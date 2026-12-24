@@ -1065,7 +1065,7 @@ fn section_picture(
 #[test]
 fn a_section_of_the_four_layer_board_shows_its_stackup_in_bands_in_order_top_to_bottom() {
     use netsmith_3d::{Material, Rgba, Theme};
-    use netsmith_pcb::{LayerKind};
+    use netsmith_pcb::LayerKind;
     let scene = scene_of("examples/four_layer.nsm");
     // Across J1 (a header 8.9 mm tall; the placer has it 3.8 mm from the top edge of the
     // 7 mm board, so at y = 3.2 mm from the bottom edge): a section through a part.

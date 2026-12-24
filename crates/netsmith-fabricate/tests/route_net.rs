@@ -8,13 +8,13 @@ use std::collections::BTreeSet;
 
 use netsmith_fabricate::route_net::{Ask, route_net};
 use netsmith_fabricate::routes::{Refusal, drc_errors, with_routes};
-use netsmith_pcb::{Board, LayerId, NetRoutes, Pt, Ratsnest, RouteTrack, Routes, pad_hash};
+use netsmith_pcb::{LayerId, NetRoutes, Pt, RouteTrack, Routes, pad_hash};
 use netsmith_pipeline::Libraries;
 use netsmith_solve::Catalogs;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
 
-fn board() -> Board {
+fn board() -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
     let built = netsmith_pipeline::build_with(
         "led.nsm",
@@ -24,22 +24,22 @@ fn board() -> Board {
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
-    netsmith_placer::board_from_design(
+    netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(
         &built[0].design,
         &libraries.mapping,
         &libraries.footprints,
     )
-    .unwrap()
-    .into_board()
+    .unwrap())
+    
 }
 
 /// The centre of each pad of `net`.
-fn pads_of(board: &Board, net: &str) -> Vec<Pt> {
-    let n = board.nets.iter().find(|n| n.name == net).unwrap();
+fn pads_of(board: &netsmith_pcb::stage::Routed, net: &str) -> Vec<Pt> {
+    let n = board.placed.designed.nets.iter().find(|n| n.name == net).unwrap();
     n.pads
         .iter()
         .flat_map(|p| {
-            let part = board.part(&p.refdes).unwrap();
+            let part = board.designed().part(&p.refdes).unwrap();
             part.footprint
                 .pads_numbered(&p.number)
                 .map(|pad| part.pad_centre(pad))
@@ -50,9 +50,9 @@ fn pads_of(board: &Board, net: &str) -> Vec<Pt> {
 
 /// The net of two pads on two parts whose pads are farthest apart along x, and the other net
 /// of the board that will be the wall.
-fn nets(board: &Board) -> (String, String) {
+fn nets(board: &netsmith_pcb::stage::Routed) -> (String, String) {
     let mut two: Vec<(f64, String)> = board
-        .nets
+        .placed.designed.nets
         .iter()
         .filter(|n| n.pads.len() == 2)
         .map(|n| {
@@ -68,12 +68,12 @@ fn nets(board: &Board) -> (String, String) {
 
 /// The routes file with a wall of `wall`'s tracks from the top edge to the bottom on both
 /// layers, half way between the pads of `target`, and the wall's `x` in the file's places.
-fn walled(board: &Board, target: &str, wall: &str, lock: bool) -> Routes {
+fn walled(board: &netsmith_pcb::stage::Routed, target: &str, wall: &str, lock: bool) -> Routes {
     let p = pads_of(board, target);
-    let x = (p[0].x + p[1].x) / 2.0 - board.outline.min.x;
-    let edge = board.rules.copper_to_edge + 0.2;
-    let h = board.outline.height();
-    let width = board.track_width(wall);
+    let x = (p[0].x + p[1].x) / 2.0 - board.placed.designed.outline.min.x;
+    let edge = board.placed.designed.rules.copper_to_edge + 0.2;
+    let h = board.placed.designed.outline.height();
+    let width = board.designed().track_width(wall);
     let track = |layer| RouteTrack {
         layer,
         width,
@@ -83,10 +83,10 @@ fn walled(board: &Board, target: &str, wall: &str, lock: bool) -> Routes {
         lock,
     };
     let mut routes = Routes::default();
-    routes.boards.entry(board.name.clone()).or_default().nets.insert(
+    routes.boards.entry(board.placed.designed.name.clone()).or_default().nets.insert(
         wall.to_string(),
         NetRoutes {
-            pads: pad_hash(board, wall).unwrap(),
+            pads: pad_hash(board.placed(), wall).unwrap(),
             lock: false,
             tracks: vec![track(LayerId::Top), track(LayerId::Bottom)],
             vias: Vec::new(),
@@ -96,12 +96,12 @@ fn walled(board: &Board, target: &str, wall: &str, lock: bool) -> Routes {
     routes
 }
 
-fn open(board: &Board, routes: &Routes, net: &str) -> usize {
-    let (b, _) = with_routes(board, routes).unwrap();
-    Ratsnest::of(&b).lines.iter().filter(|l| l.net == net).count()
+fn open(board: &netsmith_pcb::stage::Routed, routes: &Routes, net: &str) -> usize {
+    let (b, _) = with_routes(board.placed(), routes).unwrap();
+    b.ratsnest().lines.iter().filter(|l| l.net == net).count()
 }
 
-fn ask(board: &Board, target: &str, rip: &[&str]) -> Ask {
+fn ask(board: &netsmith_pcb::stage::Routed, target: &str, rip: &[&str]) -> Ask {
     let rip: Vec<String> = rip.iter().map(ToString::to_string).collect();
     Ask::of(board, target, &rip).unwrap_or_else(|e| panic!("{e}"))
 }
@@ -113,7 +113,7 @@ fn a_net_whose_way_crosses_another_nets_track_names_it_and_rip_routes_both() {
     let routes = walled(&board, &target, &wall, false);
     // The wall is a fair start: it adds no error of the check, and it walls the net in.
     assert!(
-        drc_errors(&with_routes(&board, &routes).unwrap().0)
+        drc_errors(&with_routes(&board.placed, &routes).unwrap().0)
             .unwrap()
             .is_empty(),
         "the wall itself breaks a rule"
@@ -130,13 +130,13 @@ fn a_net_whose_way_crosses_another_nets_track_names_it_and_rip_routes_both() {
     let after = said.routes.clone().unwrap();
     assert_eq!(open(&board, &after, &target), 0, "{}", said.text());
     assert_eq!(open(&board, &after, &wall), 0, "{}", said.text());
-    let errors = drc_errors(&with_routes(&board, &after).unwrap().0).unwrap();
+    let errors = drc_errors(&with_routes(&board.placed, &after).unwrap().0).unwrap();
     assert!(errors.is_empty(), "{errors:#?}");
     // The wall's two tracks went, and the copper of both nets is the file's, unlocked.
     assert_eq!(said.nets[0].net, target);
     assert!(!said.nets[0].tracks.is_empty());
     assert_eq!(said.nets[1].removed_tracks, 2);
-    let table = &after.boards[&board.name].nets;
+    let table = &after.boards[&board.placed.designed.name].nets;
     assert!(table[&target].tracks.iter().all(|t| !t.lock));
     assert!(said.runs >= 2 && said.runs <= netsmith_fabricate::route_net::MOST_RUNS);
     let c = said.narrowest.clone().unwrap();
@@ -157,7 +157,7 @@ fn a_poured_net_is_neither_suggested_nor_ripped_and_costs_no_run() {
     let plain = route_net(&board, &routes, &ask(&board, &target, &[])).unwrap();
     assert_eq!(plain.in_the_way, vec![wall.clone()], "{}", plain.text());
 
-    board.pours.push(netsmith_pcb::BoardPour {
+    board.placed.designed.pours.push(netsmith_pcb::BoardPour {
         layer: LayerId::Top,
         net: wall.clone(),
         stitch_pitch: None,
@@ -190,7 +190,7 @@ fn a_locked_net_or_shape_is_never_ripped() {
     let (target, wall) = nets(&board);
     // The wall's net locked.
     let mut routes = walled(&board, &target, &wall, false);
-    routes.boards.get_mut(&board.name).unwrap().nets.get_mut(&wall).unwrap().lock = true;
+    routes.boards.get_mut(&board.placed.designed.name).unwrap().nets.get_mut(&wall).unwrap().lock = true;
     let said = route_net(&board, &routes, &ask(&board, &target, &[&wall])).unwrap();
     assert!(said.refused.is_some(), "{}", said.text());
     assert!(said.routes.is_none());
@@ -206,10 +206,10 @@ fn a_locked_net_or_shape_is_never_ripped() {
     assert!(said.routes.is_none());
     // The net asked for, locked, gets no copper.
     let mut routes = Routes::default();
-    routes.boards.entry(board.name.clone()).or_default().nets.insert(
+    routes.boards.entry(board.placed.designed.name.clone()).or_default().nets.insert(
         target.clone(),
         NetRoutes {
-            pads: pad_hash(&board, &target).unwrap(),
+            pads: pad_hash(&board.placed, &target).unwrap(),
             lock: true,
             ..NetRoutes::default()
         },
@@ -222,7 +222,7 @@ fn a_locked_net_or_shape_is_never_ripped() {
 #[test]
 fn one_connection_is_routed_alone_and_then_is_joined() {
     let board = board();
-    let n = board.nets.iter().find(|n| n.name == "GND").unwrap();
+    let n = board.placed.designed.nets.iter().find(|n| n.name == "GND").unwrap();
     assert!(n.pads.len() >= 2);
     let (a, b) = (&n.pads[0], &n.pads[1]);
     let target = format!("GND:{a}-{b}");
@@ -232,7 +232,7 @@ fn one_connection_is_routed_alone_and_then_is_joined() {
     assert_eq!(said.refused, None, "{}", said.text());
     assert_eq!(said.connection, Some(format!("{a} to {b}")));
     let after = said.routes.unwrap();
-    assert!(after.boards[&board.name].nets.contains_key("GND"));
+    assert!(after.boards[&board.placed.designed.name].nets.contains_key("GND"));
     let again = route_net(&board, &after, &asked).unwrap();
     assert!(again.joined, "{}", again.text());
     assert!(again.routes.is_none());
@@ -279,11 +279,11 @@ fn the_next_order_puts_the_nets_not_put_back_first_and_never_repeats() {
 
 /// Tracks of `net` from the top edge to the bottom on both layers at `x` on the board, in the
 /// routes file's places.
-fn wall_at(board: &Board, net: &str, x: f64) -> Vec<RouteTrack> {
-    let x = x - board.outline.min.x;
-    let edge = board.rules.copper_to_edge + 0.2;
-    let h = board.outline.height();
-    let width = board.track_width(net);
+fn wall_at(board: &netsmith_pcb::stage::Routed, net: &str, x: f64) -> Vec<RouteTrack> {
+    let x = x - board.placed.designed.outline.min.x;
+    let edge = board.placed.designed.rules.copper_to_edge + 0.2;
+    let h = board.placed.designed.outline.height();
+    let width = board.designed().track_width(net);
     [LayerId::Top, LayerId::Bottom]
         .into_iter()
         .map(|layer| RouteTrack {
@@ -312,7 +312,7 @@ fn a_ripped_net_rips_in_turn_to_the_depth_asked_and_the_tries_are_counted() {
         let xs = p.iter().map(|p| p.x);
         (xs.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max))
     };
-    let mut names: Vec<String> = board.nets.iter().map(|n| n.name.clone()).collect();
+    let mut names: Vec<String> = board.placed.designed.nets.iter().map(|n| n.name.clone()).collect();
     names.sort_by(|a, b| {
         let w = |n: &str| span(n).1 - span(n).0;
         w(a).total_cmp(&w(b))
@@ -340,7 +340,7 @@ fn a_ripped_net_rips_in_turn_to_the_depth_asked_and_the_tries_are_counted() {
         .routes
         .clone()
         .unwrap_or_else(|| panic!("{}", joined.text()));
-    let table = &mut routes.boards.get_mut(&board.name).unwrap().nets;
+    let table = &mut routes.boards.get_mut(&board.placed.designed.name).unwrap().nets;
     table
         .get_mut(&wall)
         .unwrap()
@@ -349,7 +349,7 @@ fn a_ripped_net_rips_in_turn_to_the_depth_asked_and_the_tries_are_counted() {
     table.insert(
         third.clone(),
         NetRoutes {
-            pads: pad_hash(&board, &third).unwrap(),
+            pads: pad_hash(&board.placed, &third).unwrap(),
             tracks: wall_at(&board, &third, x),
             ..NetRoutes::default()
         },
@@ -397,14 +397,14 @@ fn the_copper_laid_takes_the_boards_corner_style() {
     let rounded = board();
     let (target, _) = nets(&rounded);
     let routes = Routes::default();
-    let arcs = |board: &Board| -> usize {
+    let arcs = |board: &netsmith_pcb::stage::Routed| -> usize {
         let said = route_net(board, &routes, &ask(board, &target, &[])).unwrap();
         assert_eq!(said.refused, None, "{}", said.text());
         let after = said.routes.unwrap();
-        let errors = drc_errors(&with_routes(board, &after).unwrap().0).unwrap();
+        let errors = drc_errors(&with_routes(board.placed(), &after).unwrap().0).unwrap();
         assert!(errors.is_empty(), "{errors:#?}");
         assert_eq!(open(board, &after, &target), 0);
-        after.boards[&board.name].nets[&target]
+        after.boards[&board.placed.designed.name].nets[&target]
             .tracks
             .iter()
             .filter(|t| t.mid.is_some())
@@ -412,17 +412,17 @@ fn the_copper_laid_takes_the_boards_corner_style() {
     };
     assert!(arcs(&rounded) > 0, "a rounded board's bends are arcs");
     let mut mitered = rounded.clone();
-    mitered.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
+    mitered.placed.designed.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
     assert_eq!(arcs(&mitered), 0, "a mitered board's bends keep their corners");
     // `--corner mitered` mitres this run's copper, and `--corner rounded` rounds it on a
     // mitered board: the ask's corner is the run's, over the design's.
-    let run = |board: &Board, corner: netsmith_core::TrackCorner| -> usize {
+    let run = |board: &netsmith_pcb::stage::Routed, corner: netsmith_core::TrackCorner| -> usize {
         let ask = Ask {
             corner: Some(corner),
             ..ask(board, &target, &[])
         };
         let said = route_net(board, &routes, &ask).unwrap();
-        said.routes.unwrap().boards[&board.name].nets[&target]
+        said.routes.unwrap().boards[&board.placed.designed.name].nets[&target]
             .tracks
             .iter()
             .filter(|t| t.mid.is_some())
@@ -442,8 +442,8 @@ fn reroute_lays_a_net_and_the_nets_ripped_again_and_keeps_it_only_when_shorter()
     let board = board();
     let (target, wall) = nets(&board);
     let mut routes = walled(&board, &target, &wall, false);
-    let h = board.outline.height();
-    for t in &mut routes.boards.get_mut(&board.name).unwrap().nets.get_mut(&wall).unwrap().tracks {
+    let h = board.placed.designed.outline.height();
+    for t in &mut routes.boards.get_mut(&board.placed.designed.name).unwrap().nets.get_mut(&wall).unwrap().tracks {
         t.to[1] = h * 0.7;
     }
     let first = route_net(&board, &routes, &ask(&board, &target, &[])).unwrap();
@@ -480,7 +480,7 @@ fn reroute_lays_a_net_and_the_nets_ripped_again_and_keeps_it_only_when_shorter()
     assert!(said.runs <= netsmith_fabricate::route_net::MOST_RUNS * with_wall.tries);
 
     // One connection is not laid again alone.
-    let pads: Vec<String> = board.nets.iter().find(|n| n.name == target).unwrap().pads.iter().map(ToString::to_string).collect();
+    let pads: Vec<String> = board.placed.designed.nets.iter().find(|n| n.name == target).unwrap().pads.iter().map(ToString::to_string).collect();
     let connection = Ask {
         reroute: true,
         ..ask(&board, &format!("{target}:{}-{}", pads[0], pads[1]), &[])
@@ -499,11 +499,11 @@ fn a_net_is_routed_through_a_via_on_the_far_side_of_an_obstacle() {
     let board = board();
     let (target, wall) = nets(&board);
     let p = pads_of(&board, &target);
-    let min = board.outline.min;
+    let min = board.placed.designed.outline.min;
     let x = (p[0].x + p[1].x) / 2.0 - min.x;
-    let edge = board.rules.copper_to_edge + 0.2;
-    let below = (p[0].y.max(p[1].y) - min.y + 1.5).min(board.outline.height() - edge - 2.0);
-    let width = board.track_width(&wall);
+    let edge = board.placed.designed.rules.copper_to_edge + 0.2;
+    let below = (p[0].y.max(p[1].y) - min.y + 1.5).min(board.placed.designed.outline.height() - edge - 2.0);
+    let width = board.designed().track_width(&wall);
     let track = |layer| RouteTrack {
         layer,
         width,
@@ -513,10 +513,10 @@ fn a_net_is_routed_through_a_via_on_the_far_side_of_an_obstacle() {
         lock: true,
     };
     let mut routes = Routes::default();
-    routes.boards.entry(board.name.clone()).or_default().nets.insert(
+    routes.boards.entry(board.placed.designed.name.clone()).or_default().nets.insert(
         wall.clone(),
         NetRoutes {
-            pads: pad_hash(&board, &wall).unwrap(),
+            pads: pad_hash(&board.placed, &wall).unwrap(),
             lock: false,
             tracks: vec![track(LayerId::Top), track(LayerId::Bottom)],
             vias: Vec::new(),
@@ -532,14 +532,14 @@ fn a_net_is_routed_through_a_via_on_the_far_side_of_an_obstacle() {
     assert_eq!(said.refused, None, "{}", said.text());
     let after = said.routes.clone().unwrap();
     assert_eq!(open(&board, &after, &target), 0, "{}", said.text());
-    let errors = drc_errors(&with_routes(&board, &after).unwrap().0).unwrap();
+    let errors = drc_errors(&with_routes(&board.placed, &after).unwrap().0).unwrap();
     assert!(errors.is_empty(), "{errors:#?}");
     assert_eq!(said.through.len(), 1);
     assert!(said.through[0].added);
     assert_eq!(said.through[0].pads.len(), 2, "{}", said.text());
     // Each pad was a run of its own, and the via joins the net's tracks.
     assert_eq!(said.runs, 2, "{}", said.text());
-    let record = &after.boards[&board.name].nets[&target];
+    let record = &after.boards[&board.placed.designed.name].nets[&target];
     let via = record
         .vias
         .iter()
@@ -553,7 +553,7 @@ fn a_net_is_routed_through_a_via_on_the_far_side_of_an_obstacle() {
         .count();
     assert!(ends >= 2, "tracks end in the via from both pads: {record:#?}");
     // The wall is untouched.
-    assert_eq!(after.boards[&board.name].nets[&wall], routes.boards[&board.name].nets[&wall]);
+    assert_eq!(after.boards[&board.placed.designed.name].nets[&wall], routes.boards[&board.placed.designed.name].nets[&wall]);
     let text = said.text();
     assert!(text.contains("added: pad(s)"), "{text}");
 

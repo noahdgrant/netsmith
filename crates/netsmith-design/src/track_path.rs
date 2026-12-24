@@ -10,7 +10,7 @@
 //! the loss is the per-length loss of the build-up at that frequency (a loss tangent recorded
 //! per build-up, each with a recorded source) times the chain length, against `.budget_loss`."
 //! The design stage reads the frequency; the loss is worked out on the routed board
-//! (`netsmith_pcb::Board::track_path_loss`).
+//! (`netsmith_pcb::stage::Routed::track_path_loss`).
 //!
 //! **The chain** (the implementer's, within the owner's words). The nets of a path are found
 //! from the net of `.first` to the net of `.last` over the parts in series: a part with exactly

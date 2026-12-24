@@ -102,9 +102,9 @@ fn pads_keep_the_edge_distance_from_a_cutout_even_when_the_courtyard_is_tight() 
     };
     let board = tight_board(60, (24.0, 14.0), cutout);
     assert_eq!(board.check_placement(), vec![]);
-    let hole = board.cutout_shapes()[0].1.rect;
-    let want = board.rules.copper_to_edge;
-    for part in &board.parts {
+    let hole = board.designed().cutout_shapes()[0].1.rect;
+    let want = board.designed.rules.copper_to_edge;
+    for part in &board.designed.parts {
         for pad in &part.footprint.pads {
             let gap = distance(&part.pad_bounds(pad), &hole);
             assert!(

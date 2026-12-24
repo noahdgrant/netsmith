@@ -9,19 +9,19 @@
 //! near (a stitching via of an earlier export, or a via the router laid) stands for the point and
 //! no other is put beside it.
 
-use crate::{Board, BoardPour, LayerId, Pt, Via};
+use crate::{BoardPour, LayerId, Pt, Via};
 
 /// Space kept beyond the rules' clearance from the board edge, for rounding (the router's).
 const MARGIN: f64 = 0.05;
 
 /// Whether `net` has another layer than `layer` to be stitched to.
-fn other_layers(board: &Board, net: &str, layer: LayerId) -> bool {
+fn other_layers(board: &crate::stage::Designed, net: &str, layer: LayerId) -> bool {
     board.planes.iter().any(|p| p.net == net)
         || board.pours.iter().any(|p| p.net == net && p.layer != layer)
 }
 
 /// The pours of `board` that are stitched, each with its pitch (the module's header).
-pub fn stitched_pours(board: &Board) -> Vec<(&BoardPour, f64)> {
+pub fn stitched_pours(board: &crate::stage::Designed) -> Vec<(&BoardPour, f64)> {
     board
         .pours
         .iter()
@@ -31,7 +31,7 @@ pub fn stitched_pours(board: &Board) -> Vec<(&BoardPour, f64)> {
 }
 
 /// The points of the stitching grid at `pitch` on `board`, row by row.
-pub fn stitch_grid(board: &Board, pitch: f64) -> Vec<Pt> {
+pub fn stitch_grid(board: &crate::stage::Designed, pitch: f64) -> Vec<Pt> {
     let mut points = Vec::new();
     if !(pitch.is_finite() && pitch > 0.0) {
         return points;
@@ -55,15 +55,15 @@ pub fn stitch_grid(board: &Board, pitch: f64) -> Vec<Pt> {
 /// Whether `via` is one the stitching of a pour of its net would lay: a through via of the
 /// rules' size, within a third of the pitch of a point of the grid of a stitched pour of its
 /// net, and inside no pad. Whether a track ends on it is the caller's to say.
-pub fn is_stitching_via(board: &Board, via: &Via) -> bool {
-    let rules = &board.rules;
+pub fn is_stitching_via(board: &crate::stage::Placed, via: &Via) -> bool {
+    let rules = &board.designed.rules;
     let sized = via.span.is_none()
         && (via.diameter - rules.via_diameter).abs() < 1e-6
         && (via.drill - rules.via_drill).abs() < 1e-6;
     if !sized {
         return false;
     }
-    let in_pad = board.parts.iter().any(|part| {
+    let in_pad = board.designed.parts.iter().any(|part| {
         part.footprint.pads.iter().any(|pad| {
             part.pad_bounds(pad)
                 .contains(&crate::Rect::new(via.at, via.at))
@@ -72,11 +72,11 @@ pub fn is_stitching_via(board: &Board, via: &Via) -> bool {
     if in_pad {
         return false;
     }
-    stitched_pours(board)
+    stitched_pours(board.designed())
         .into_iter()
         .filter(|(p, _)| p.net == via.net)
         .any(|(_, pitch)| {
-            stitch_grid(board, pitch)
+            stitch_grid(board.designed(), pitch)
                 .iter()
                 .any(|g| g.distance(via.at) <= pitch / 3.0 + 1e-6)
         })

@@ -4,19 +4,19 @@
 
 use netsmith_fabricate::routes::{self, Edit};
 use netsmith_fabricate::via_check::{self, Clash};
-use netsmith_pcb::{Board, LayerId, Pt, Rect, Routes};
+use netsmith_pcb::{LayerId, Pt, Rect, Routes};
 
 /// The LED board, grown, with a track of GND across its empty part at y = 15 (the routes
 /// file's frame), 0.2 mm wide.
-fn board_with_track() -> (Board, Routes) {
-    let mut board: Board = serde_json::from_str(include_str!(
+fn board_with_track() -> (netsmith_pcb::stage::Routed, Routes) {
+    let mut board: netsmith_pcb::stage::Routed = serde_json::from_str(include_str!(
         "../../netsmith-pcb/tests/fixtures/led.board.json"
     ))
-    .expect("a fixture is the JSON of a Board");
-    board.outline = Rect::new(Pt::new(20.0, 20.0), Pt::new(52.0, 40.0));
+    .expect("a fixture is the JSON of a routed board");
+    board.placed.designed.outline = Rect::new(Pt::new(20.0, 20.0), Pt::new(52.0, 40.0));
     let mut routes = Routes::default();
     routes::edit(
-        &board,
+        &board.placed,
         &mut routes,
         &Edit::AddTrack {
             net: "GND".to_string(),
@@ -33,8 +33,8 @@ fn board_with_track() -> (Board, Routes) {
 }
 
 /// The y of a via whose copper is `gap` mm from the track's edge.
-fn y_at(board: &Board, gap: f64) -> f64 {
-    let via = routes::via_offer(board, None).expect("a through via");
+fn y_at(board: &netsmith_pcb::stage::Routed, gap: f64) -> f64 {
+    let via = routes::via_offer(board.designed(), None).expect("a through via");
     15.0 + 0.1 + via.diameter / 2.0 + gap
 }
 
@@ -48,10 +48,10 @@ fn track_clearance(found: &[Clash]) -> &Clash {
 #[test]
 fn a_via_too_near_a_track_names_the_track_its_net_and_the_shortfall() {
     let (board, routes) = board_with_track();
-    let least = board.rules.clearance;
+    let least = board.placed.designed.rules.clearance;
     let at = [9.0, y_at(&board, least - 0.05)];
     let checked =
-        via_check::check_via(&board, &routes, at, Some("VCC"), None, None, None).expect("checked");
+        via_check::check_via(&board.placed, &routes, at, Some("VCC"), None, None, None).expect("checked");
     eprintln!("{}", checked.text());
     assert!(!checked.legal);
     let c = track_clearance(&checked.breaks);
@@ -67,10 +67,10 @@ fn a_via_too_near_a_track_names_the_track_its_net_and_the_shortfall() {
 #[test]
 fn a_legal_via_lists_its_smallest_margins() {
     let (board, routes) = board_with_track();
-    let least = board.rules.clearance;
+    let least = board.placed.designed.rules.clearance;
     let at = [9.0, y_at(&board, least + 0.1)];
     let checked =
-        via_check::check_via(&board, &routes, at, Some("VCC"), None, None, None).expect("checked");
+        via_check::check_via(&board.placed, &routes, at, Some("VCC"), None, None, None).expect("checked");
     eprintln!("{}", checked.text());
     assert!(checked.legal, "{}", checked.text());
     assert!(checked.breaks.is_empty());
@@ -88,7 +88,7 @@ fn a_legal_via_lists_its_smallest_margins() {
     assert!(checked.text().contains("to spare"), "{}", checked.text());
     // A via of the track's own net is not judged against it.
     let own =
-        via_check::check_via(&board, &routes, at, Some("GND"), None, None, None).expect("checked");
+        via_check::check_via(&board.placed, &routes, at, Some("GND"), None, None, None).expect("checked");
     assert!(
         !own.margins
             .iter()
@@ -102,7 +102,7 @@ fn a_legal_via_lists_its_smallest_margins() {
 fn a_net_the_board_lacks_is_refused() {
     let (board, routes) = board_with_track();
     assert!(matches!(
-        via_check::check_via(&board, &routes, [9.0, 10.0], Some("NOPE"), None, None, None),
+        via_check::check_via(&board.placed, &routes, [9.0, 10.0], Some("NOPE"), None, None, None),
         Err(routes::Refusal::Refused(_))
     ));
 }

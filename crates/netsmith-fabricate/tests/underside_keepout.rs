@@ -6,7 +6,7 @@
 //! that stands for one) whose body covers 20 by 10 mm round its footprint, and two low parts.
 
 use netsmith_check::Loader;
-use netsmith_pcb::{Board, PlacementProblem, Pt, Side};
+use netsmith_pcb::{PlacementProblem, Pt, Side};
 use netsmith_pipeline::{Built, Libraries, build_with};
 use netsmith_solve::Catalogs;
 
@@ -81,25 +81,25 @@ fn built(module: &str) -> Built {
     build(module, "").unwrap_or_else(|e| panic!("{e}"))
 }
 
-fn placed(b: &Built) -> Board {
+fn placed(b: &Built) -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
-    netsmith_placer::board_from_design_placed(
+    netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &b.design,
         &libraries.mapping,
         &libraries.footprints,
         &netsmith_pcb::place_options(&b.design, None),
     )
-    .unwrap_or_else(|e| panic!("{e}"))
-    .into_board()
+    .unwrap_or_else(|e| panic!("{e}")))
+    
 }
 
 /// The board of `b` with the module at (20, 15) and the two low parts at `low` and `tall` from
 /// the module's centre, as a person who moved them by hand would.
-fn arranged(b: &Built, low: (f64, f64), tall: (f64, f64)) -> Board {
+fn arranged(b: &Built, low: (f64, f64), tall: (f64, f64)) -> netsmith_pcb::stage::Routed {
     let mut board = placed(b);
-    let o = board.outline.min;
-    let path = |board: &mut Board, path: &str, at: (f64, f64)| {
-        let p = board.parts.iter_mut().find(|p| p.path == path).unwrap();
+    let o = board.placed.designed.outline.min;
+    let path = |board: &mut netsmith_pcb::stage::Routed, path: &str, at: (f64, f64)| {
+        let p = board.placed.designed.parts.iter_mut().find(|p| p.path == path).unwrap();
         p.at = Pt::new(o.x + 20.0 + at.0, o.y + 15.0 + at.1);
         p.rotation = 0.0;
         p.side = Side::Front;
@@ -110,9 +110,9 @@ fn arranged(b: &Built, low: (f64, f64), tall: (f64, f64)) -> Board {
     board
 }
 
-fn too_tall(board: &Board) -> Vec<(String, String, String)> {
+fn too_tall(board: &netsmith_pcb::stage::Routed) -> Vec<(String, String, String)> {
     board
-        .check_placement()
+        .placed().check_placement()
         .into_iter()
         .filter_map(|p| match &p {
             PlacementProblem::TooTall { path, keepout, .. } => {
@@ -163,14 +163,14 @@ fn a_part_beside_the_body_or_on_the_other_face_is_not_under_it() {
     assert!(too_tall(&arranged(&b, (-6.0, 0.0), (14.0, 0.0))).is_empty());
     // Under the body but on the bottom face.
     let mut board = arranged(&b, (-6.0, 0.0), (6.0, 0.0));
-    board.parts.iter_mut().find(|p| p.path == "tall").unwrap().side = Side::Back;
+    board.placed.designed.parts.iter_mut().find(|p| p.path == "tall").unwrap().side = Side::Back;
     assert!(too_tall(&board).is_empty());
 }
 
 #[test]
 fn the_keepout_turns_over_with_a_part_on_the_bottom_face() {
     let mut board = arranged(&built(RECT), (-6.0, 0.0), (6.0, 0.0));
-    for p in board.parts.iter_mut() {
+    for p in board.placed.designed.parts.iter_mut() {
         p.side = Side::Back;
     }
     let found = too_tall(&board);

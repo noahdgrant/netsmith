@@ -3,7 +3,7 @@
 //! writes them, and a through via with none.
 
 use netsmith_check::Loader;
-use netsmith_pcb::{LayerId, Pt, Via, ViaSpan, kicad_pcb};
+use netsmith_pcb::{LayerId, Pt, Via, ViaSpan};
 use netsmith_pipeline::{Libraries, build_with};
 use netsmith_solve::Catalogs;
 use netsmith_tools::routes_import::{Options, ZoneReason, import_with};
@@ -26,8 +26,8 @@ fn hdi_board() -> netsmith_pcb::stage::Placed {
 
 #[test]
 fn a_blind_and_a_buried_via_are_imported_with_their_layers() {
-    let mut board = hdi_board();
-    let at = |x: f64| board.outline.min + Pt::new(x, 1.0);
+    let mut board = netsmith_pcb::stage::Routed::unrouted(hdi_board());
+    let at = |x: f64| board.placed.designed.outline.min + Pt::new(x, 1.0);
     let via = |at: Pt, span: Option<ViaSpan>, drill: f64, diameter: f64| Via {
         net: "GND".into(),
         at,
@@ -49,8 +49,8 @@ fn a_blind_and_a_buried_via_are_imported_with_their_layers() {
         via(at(3.0), None, 0.2, 0.45),
     ];
     board.vias.extend(vias);
-    let pcb = kicad_pcb(&board);
-    let import = netsmith_tools::routes_import::import(&board, &pcb, None, false)
+    let pcb = board.kicad_pcb();
+    let import = netsmith_tools::routes_import::import(&board.placed, &pcb, None, false)
         .unwrap_or_else(|e| panic!("{e}"));
     let gnd = &import.nets["GND"];
     let layers: Vec<Vec<String>> = gnd.vias.iter().map(|v| v.layers.clone()).collect();
@@ -70,7 +70,7 @@ fn a_blind_and_a_buried_via_are_imported_with_their_layers() {
 /// The board with its process's plane nets, and an outer pour on top with settings of its own.
 fn poured_board(clearance: f64) -> netsmith_pcb::stage::Placed {
     let mut board = hdi_board();
-    board.pours.push(netsmith_pcb::BoardPour {
+    board.designed.pours.push(netsmith_pcb::BoardPour {
         layer: LayerId::Top,
         net: "GND".into(),
         stitch_pitch: None,
@@ -85,11 +85,11 @@ fn poured_board(clearance: f64) -> netsmith_pcb::stage::Placed {
 
 #[test]
 fn the_processs_own_planes_and_pours_are_left_out_and_said() {
-    let board = poured_board(0.3);
-    let own = board.planes.len() + board.pours.len();
+    let board = netsmith_pcb::stage::Routed::unrouted(poured_board(0.3));
+    let own = board.placed.designed.planes.len() + board.placed.designed.pours.len();
     assert!(own >= 2, "the fixture has planes and a pour: {own}");
-    let pcb = kicad_pcb(&board);
-    let import = netsmith_tools::routes_import::import(&board, &pcb, None, false)
+    let pcb = board.kicad_pcb();
+    let import = netsmith_tools::routes_import::import(&board.placed, &pcb, None, false)
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(import.process_zones, own);
     assert_eq!(import.zones(), 0, "{:?}", import.nets);
@@ -111,9 +111,9 @@ fn a_pour_fab_wrote_and_changed_since_is_left_out_unless_asked_for() {
     // Issue #1609: the KiCad board has the pour `fab` wrote with a clearance of 0.3 mm, and the
     // process states 0.4 mm now (as if it was changed in KiCad): the zone's uuid says `fab` wrote
     // it for the process, so it is no hand zone.
-    let pcb = kicad_pcb(&poured_board(0.3));
+    let pcb = netsmith_pcb::stage::Routed::unrouted(poured_board(0.3)).kicad_pcb();
     let board = poured_board(0.4);
-    let own = board.planes.len() + board.pours.len();
+    let own = board.designed.planes.len() + board.designed.pours.len();
     let import = netsmith_tools::routes_import::import(&board, &pcb, None, false)
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(import.process_zones, own);
@@ -153,7 +153,7 @@ fn a_pour_fab_wrote_and_changed_since_is_left_out_unless_asked_for() {
 fn a_zone_like_the_processs_pour_but_drawn_in_kicad_is_a_hand_zone() {
     // The same zone as `fab` writes for the pour, with settings of its own and a uuid KiCad gave
     // it: a hand zone.
-    let fabbed = kicad_pcb(&poured_board(0.3));
+    let fabbed = netsmith_pcb::stage::Routed::unrouted(poured_board(0.3)).kicad_pcb();
     let board = poured_board(0.4);
     let uuid = board.designed().process_zone_uuid("F.Cu");
     assert!(fabbed.contains(&uuid), "fab writes the pour's uuid");
@@ -240,18 +240,18 @@ fn with_items(pcb: &str, items: &str) -> String {
 
 #[test]
 fn a_hand_zone_drawn_in_kicad_is_imported_and_the_rule_area_beside_it_said() {
-    let board = poured_board(0.3);
+    let board = netsmith_pcb::stage::Routed::unrouted(poured_board(0.3));
     let other = board
-        .planes
+        .placed.designed.planes
         .iter()
         .map(|p| p.net.clone())
         .find(|n| n != "GND")
         .expect("the fixture has a plane of a net other than GND");
-    let p = |x: f64, y: f64| board.outline.min + Pt::new(x, y);
+    let p = |x: f64, y: f64| board.placed.designed.outline.min + Pt::new(x, y);
     let corners = [p(1.0, 1.0), p(5.0, 1.0), p(5.0, 3.0), p(1.0, 3.0)];
-    let filled = netsmith_pcb::kicad_pcb_filled(&board).unwrap_or_else(|e| panic!("{e:?}"));
+    let filled = board.kicad_pcb_filled().unwrap_or_else(|e| panic!("{e:?}"));
     let pcb = with_items(&filled.text, &kicad_zone(&other, "B.Cu", &corners));
-    let import = netsmith_tools::routes_import::import(&board, &pcb, None, false)
+    let import = netsmith_tools::routes_import::import(&board.placed, &pcb, None, false)
         .unwrap_or_else(|e| panic!("{e}"));
     let zones = &import.nets[&other].zones;
     assert_eq!(zones.len(), 1, "{:?}", import.skipped);
@@ -265,7 +265,7 @@ fn a_hand_zone_drawn_in_kicad_is_imported_and_the_rule_area_beside_it_said() {
     assert_eq!((zone.thermal_gap, zone.spoke_width), (0.4, 0.3));
     assert_eq!(zone.islands, netsmith_pcb::ZoneIslands::Keep);
     // The process's planes and pour, and the rule area, are left out, each with why.
-    let own = board.planes.len() + board.pours.len();
+    let own = board.placed.designed.planes.len() + board.placed.designed.pours.len();
     let count = |r: ZoneReason| {
         import
             .zones_left_out
@@ -281,14 +281,14 @@ fn a_hand_zone_drawn_in_kicad_is_imported_and_the_rule_area_beside_it_said() {
 fn a_board_fab_wrote_imports_and_writes_again_with_the_same_zones() {
     // Issue #1609: the pour, the planes and a hand zone of another net over the pour, written as
     // `fab` writes them (filled), imported, and written again from the routes file.
-    let mut board = poured_board(0.3);
+    let mut board = netsmith_pcb::stage::Routed::unrouted(poured_board(0.3));
     let other = board
-        .planes
+        .placed.designed.planes
         .iter()
         .map(|p| p.net.clone())
         .find(|n| n != "GND")
         .expect("the fixture has a plane of a net other than GND");
-    let p = |x: f64, y: f64| board.outline.min + Pt::new(x, y);
+    let p = |x: f64, y: f64| board.placed.designed.outline.min + Pt::new(x, y);
     board.zones = vec![netsmith_pcb::BoardZone {
         patch: false,
         net: other.clone(),
@@ -304,7 +304,7 @@ fn a_board_fab_wrote_imports_and_writes_again_with_the_same_zones() {
         islands: netsmith_pcb::ZoneIslands::Remove,
         island_min_area: None,
     }];
-    let first = netsmith_pcb::kicad_pcb_filled(&board)
+    let first = board.kicad_pcb_filled()
         .unwrap_or_else(|e| panic!("{e:?}"))
         .text;
     let import = netsmith_tools::routes_import::import(&poured_board(0.3), &first, None, false)
@@ -312,17 +312,17 @@ fn a_board_fab_wrote_imports_and_writes_again_with_the_same_zones() {
     assert_eq!(import.zones(), 1, "the hand zone: {:?}", import.skipped);
     assert_eq!(
         import.process_zones,
-        board.planes.len() + board.pours.len()
+        board.placed.designed.planes.len() + board.placed.designed.pours.len()
     );
-    let mut again = poured_board(0.3);
+    let mut again = netsmith_pcb::stage::Routed::unrouted(poured_board(0.3));
     let mut routes = netsmith_pcb::Routes::default();
     routes
         .boards
-        .insert(again.name.clone(), import.finish(&again));
+        .insert(again.placed.designed.name.clone(), import.finish(&again.placed));
     netsmith_pcb::apply_routes(&mut again, &routes, "board.routes.toml")
         .unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(again.zones, board.zones);
-    let second = netsmith_pcb::kicad_pcb_filled(&again)
+    let second = again.kicad_pcb_filled()
         .unwrap_or_else(|e| panic!("{e:?}"))
         .text;
     let read = |pcb: &str| {
@@ -344,14 +344,14 @@ fn a_board_fab_wrote_imports_and_writes_again_with_the_same_zones() {
 fn a_hand_zone_over_the_processs_pour_comes_back_with_its_own_priority() {
     // Issue #1314: `fab` writes the routes file's zones one priority above a pour drawn under
     // them; the import of that board takes it off again, so the routes file is as it was.
-    let mut board = poured_board(0.3);
+    let mut board = netsmith_pcb::stage::Routed::unrouted(poured_board(0.3));
     let other = board
-        .planes
+        .placed.designed.planes
         .iter()
         .map(|p| p.net.clone())
         .find(|n| n != "GND")
         .expect("the fixture has a plane of a net other than GND");
-    let corner = board.outline.min;
+    let corner = board.placed.designed.outline.min;
     let p = |x: f64, y: f64| corner + Pt::new(x, y);
     let zone = |priority: u32| netsmith_pcb::BoardZone {
         patch: false,
@@ -371,12 +371,12 @@ fn a_hand_zone_over_the_processs_pour_comes_back_with_its_own_priority() {
     for priority in [0, 2] {
         board.zones = vec![zone(priority)];
         assert_eq!(board.zone_lift(), 1);
-        let pcb = kicad_pcb(&board);
+        let pcb = board.kicad_pcb();
         assert!(pcb.contains(&format!("(priority {})", priority + 1)), "{pcb}");
-        let import = netsmith_tools::routes_import::import(&board, &pcb, None, false)
+        let import = netsmith_tools::routes_import::import(&board.placed, &pcb, None, false)
             .unwrap_or_else(|e| panic!("{e}"));
         // The GND pour on top is the process's, left out; the hand zone is taken.
-        assert_eq!(import.process_zones, board.planes.len() + board.pours.len());
+        assert_eq!(import.process_zones, board.placed.designed.planes.len() + board.placed.designed.pours.len());
         let zones = &import.nets[&other].zones;
         assert_eq!(zones.len(), 1, "{:?}", import.skipped);
         assert_eq!(zones[0].priority, priority);
@@ -387,8 +387,8 @@ fn a_hand_zone_over_the_processs_pour_comes_back_with_its_own_priority() {
 /// 2 mm to its ground plane.
 fn stitched_board() -> netsmith_pcb::stage::Placed {
     let mut board = hdi_board();
-    board.outline.max = board.outline.max + Pt::new(8.0, 8.0);
-    board.pours.push(netsmith_pcb::BoardPour {
+    board.designed.outline.max = board.designed.outline.max + Pt::new(8.0, 8.0);
+    board.designed.pours.push(netsmith_pcb::BoardPour {
         layer: LayerId::Top,
         net: "GND".into(),
         stitch_pitch: Some(2.0),
@@ -408,14 +408,14 @@ fn stitching_vias_brought_back_by_an_import_are_not_laid_again() {
     let mut counts = Vec::new();
     let mut routes = netsmith_pcb::Routes::default();
     for round in 0..3 {
-        let mut board = stitched_board();
-        let name = board.name.clone();
+        let mut board = netsmith_pcb::stage::Routed::unrouted(stitched_board());
+        let name = board.placed.designed.name.clone();
         netsmith_pcb::apply_routes(&mut board, &routes, "board.routes.toml")
             .unwrap_or_else(|e| panic!("{e:?}"));
         netsmith_router::route(&mut board);
         let gnd = board.vias.iter().filter(|v| v.net == "GND").count();
         counts.push((board.vias.len(), gnd));
-        let pcb = kicad_pcb(&board);
+        let pcb = board.kicad_pcb();
         let import = netsmith_tools::routes_import::import(&stitched_board(), &pcb, None, false)
             .unwrap_or_else(|e| panic!("{e}"));
         assert!(
@@ -439,7 +439,7 @@ fn stitching_vias_brought_back_by_an_import_are_not_laid_again() {
             "round {round}: {:?}",
             locked.skipped
         );
-        routes.boards.insert(name, import.finish(&board));
+        routes.boards.insert(name, import.finish(&board.placed));
     }
     assert!(counts[0].1 > 0, "the pour is stitched: {counts:?}");
     assert_eq!(counts[1], counts[0], "{counts:?}");
@@ -447,7 +447,7 @@ fn stitching_vias_brought_back_by_an_import_are_not_laid_again() {
 }
 
 /// The vias of `net` on `board` no track of the net ends on.
-fn lone_vias(board: &netsmith_pcb::Board, net: &str) -> Vec<Via> {
+fn lone_vias(board: &netsmith_pcb::stage::Routed, net: &str) -> Vec<Via> {
     board
         .vias
         .iter()
@@ -463,11 +463,11 @@ fn lone_vias(board: &netsmith_pcb::Board, net: &str) -> Vec<Via> {
 
 #[test]
 fn a_grid_point_with_a_via_of_the_pours_net_near_it_gets_no_other() {
-    let mut board = stitched_board();
+    let mut board = netsmith_pcb::stage::Routed::unrouted(stitched_board());
     netsmith_router::route(&mut board);
     // The stitching vias are those a board with no pitch lacks.
-    let mut unstitched = stitched_board();
-    unstitched.pours[0].stitch_pitch = None;
+    let mut unstitched = netsmith_pcb::stage::Routed::unrouted(stitched_board());
+    unstitched.placed.designed.pours[0].stitch_pitch = None;
     netsmith_router::route(&mut unstitched);
     let stitched: Vec<Via> = lone_vias(&board, "GND")
         .into_iter()
@@ -476,10 +476,10 @@ fn a_grid_point_with_a_via_of_the_pours_net_near_it_gets_no_other() {
     assert!(stitched.len() > 4, "{stitched:?}");
     // The stitching vias, each moved 0.1 mm off where it was (still within a third of the pitch of its grid point),
     // in a routes file: routed again, the board gets no more.
-    let mut again = stitched_board();
-    let corner = again.outline.min;
+    let mut again = netsmith_pcb::stage::Routed::unrouted(stitched_board());
+    let corner = again.placed.designed.outline.min;
     let record = netsmith_pcb::NetRoutes {
-        pads: netsmith_pcb::pad_hash(&again, "GND").unwrap(),
+        pads: netsmith_pcb::pad_hash(&again.placed, "GND").unwrap(),
         vias: stitched
             .iter()
             .map(|v| netsmith_pcb::RouteVia {
@@ -495,12 +495,12 @@ fn a_grid_point_with_a_via_of_the_pours_net_near_it_gets_no_other() {
     let mut routes = netsmith_pcb::Routes::default();
     routes
         .boards
-        .entry(again.name.clone())
+        .entry(again.placed.designed.name.clone())
         .or_default()
         .nets
         .insert("GND".into(), record);
     netsmith_pcb::apply_routes(&mut again, &routes, "board.routes.toml").unwrap();
     netsmith_router::route(&mut again);
-    let gnd = |b: &netsmith_pcb::Board| b.vias.iter().filter(|v| v.net == "GND").count();
+    let gnd = |b: &netsmith_pcb::stage::Routed| b.vias.iter().filter(|v| v.net == "GND").count();
     assert_eq!(gnd(&again), gnd(&board), "{:?}", again.vias);
 }

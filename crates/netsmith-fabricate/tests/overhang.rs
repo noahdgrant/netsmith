@@ -12,7 +12,7 @@ use netsmith_fabricate::fab::{FabFailure, FabOptions, Fabricated, fab_detailed};
 use netsmith_check::Loader;
 use netsmith_fab::KicadCliExe;
 use netsmith_kicad::{Mapping, SymbolLib};
-use netsmith_pcb::{Board, FootprintLibrary, Overhang, place_options};
+use netsmith_pcb::{FootprintLibrary, Overhang, place_options};
 use netsmith_solve::Catalogs;
 
 /// The plug's footprint: a courtyard of 42 x 28 mm, a body (F.Fab) of 40 x 26 mm, and four
@@ -561,7 +561,7 @@ fn a_part_wider_than_the_board_is_turned_by_the_placer_and_the_rows_do_not_veto(
 }
 
 /// Place `source` (no routing), and say how long it took.
-fn placed(source: &Design, layout: Option<&netsmith_pcb::Layout>) -> (Result<Board, String>, f64) {
+fn placed(source: &Design, layout: Option<&netsmith_pcb::Layout>) -> (Result<netsmith_pcb::stage::Routed, String>, f64) {
     let dir = TempDir::new("overhang-placed");
     let libs = libraries(dir.path(), PLUG_FOOTPRINT);
     let built = netsmith_pipeline::build_with(
@@ -581,19 +581,19 @@ fn placed(source: &Design, layout: Option<&netsmith_pcb::Layout>) -> (Result<Boa
         &place_options(design, layout),
     )
     .map_err(|e| e.to_string());
-    (board.map(netsmith_pcb::stage::Placed::into_board), started.elapsed().as_secs_f64())
+    (board.map(netsmith_pcb::stage::Routed::unrouted), started.elapsed().as_secs_f64())
 }
 
 #[test]
 fn the_declared_overhang_is_kept_on_the_board_and_a_stated_one_is_a_stated_one() {
     let (board, _) = placed(&source(35, 60, 30, DECLARED), None);
     let board = board.unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
     assert!(matches!(
-        board.overhang.get("J1"),
+        board.placed.designed.overhang.get("J1"),
         Some(Overhang::Stated { .. })
     ));
-    let hangs = board.hangs();
+    let hangs = board.placed().hangs();
     assert_eq!(hangs.len(), 1, "{hangs:?}");
     assert_eq!(hangs[0].edge, netsmith_pcb::Edge::Bottom);
 }
@@ -608,9 +608,9 @@ fn a_crowded_board_places_and_reports_how_long_it_took() {
             .replace("    .rail.pos ~ .plug.p1\n    .rail.pos ~ .plug.p2\n    .rail.neg ~ .plug.p3\n    .rail.neg ~ .plug.p4\n", "");
         let (board, seconds) = placed(&plain, None);
         let board = board.unwrap_or_else(|e| panic!("{n} parts: {e}"));
-        assert_eq!(board.check_placement(), vec![], "{n} parts");
+        assert_eq!(board.placed().check_placement(), vec![], "{n} parts");
         let back = board
-            .parts
+            .placed.designed.parts
             .iter()
             .filter(|p| p.side == netsmith_pcb::Side::Back)
             .count();
@@ -620,7 +620,7 @@ fn a_crowded_board_places_and_reports_how_long_it_took() {
     // placer runs the annealer on the faces the parts are on, and there is no second try.
     let (board, seconds) = placed(&source(35, 60, 100, DECLARED), None);
     let board = board.unwrap_or_else(|e| panic!("100 parts and the plug: {e}"));
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().check_placement(), vec![]);
     eprintln!("100 small parts and the plug in 35 x 60 mm: placed in {seconds:.2} s");
 }
 

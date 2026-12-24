@@ -100,7 +100,7 @@ fn unrouted_examples_pass_and_report_exactly_the_ratsnest() {
 fn a_board_that_breaks_the_rules_is_caught() {
     let mut b = board("led");
     assert!(route(&mut b).is_empty());
-    let outline = b.outline;
+    let outline = b.placed.designed.outline;
 
     // A track 0.05 mm wide, under the process's 0.1 mm, in clear board.
     b.tracks.push(Track {
@@ -120,9 +120,9 @@ fn a_board_that_breaks_the_rules_is_caught() {
         span: None,
     });
     // A pad 0.1 mm from the board edge, under the process's 0.2 mm.
-    let j1 = b.part("J1").unwrap();
+    let j1 = b.designed().part("J1").unwrap();
     let left = j1.pad_bounds(&j1.footprint.pads[0]).min.x;
-    b.outline.min.x = left - 0.1;
+    b.placed.designed.outline.min.x = left - 0.1;
 
     let Some(report) = check("bad", &b) else {
         return;
@@ -146,8 +146,8 @@ fn tracks_and_vias_that_are_too_close_are_caught() {
     let mut b = board("led");
     assert!(route(&mut b).is_empty());
     // Two parallel tracks of different nets 0.05 mm apart, and a via with a thin ring.
-    let y = b.outline.max.y - 1.5;
-    let x = b.outline.max.x - 5.0;
+    let y = b.placed.designed.outline.max.y - 1.5;
+    let x = b.placed.designed.outline.max.x - 5.0;
     for (net, dy) in [("VCC", 0.0), ("GND", 0.3)] {
         b.tracks.push(Track {
             net: net.into(),
@@ -158,7 +158,7 @@ fn tracks_and_vias_that_are_too_close_are_caught() {
             mid: None,
         });
     }
-    let at = Pt::new(b.outline.max.x - 1.5, b.outline.min.y + 1.5);
+    let at = Pt::new(b.placed.designed.outline.max.x - 1.5, b.placed.designed.outline.min.y + 1.5);
     b.vias.push(Via {
         net: "VCC".into(),
         at,
@@ -475,13 +475,13 @@ fn board_of(parts: &[(&str, &str, f64, f64)], nets: Vec<Net>) -> Routed {
         nets,
     };
     let mut board = netsmith_placer::board_from_design(&design, &mapping, &library).unwrap();
-    for (placed, (_, _, x, y)) in board.parts.iter_mut().zip(parts) {
+    for (placed, (_, _, x, y)) in board.designed.parts.iter_mut().zip(parts) {
         placed.at = Pt::new(*x, *y);
         placed.rotation = 0.0;
         // The text sides the placer chose are for the outline it made, not this one.
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
-    board.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(17.0, 11.0));
+    board.designed.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(17.0, 11.0));
     board.seeded()
 }
 
@@ -514,7 +514,7 @@ fn hole_spaces(b: &Routed) -> (f64, f64) {
         let t = (((p.x - a.x) * d.x + (p.y - a.y) * d.y) / len2).clamp(0.0, 1.0);
         p.distance(Pt::new(a.x + d.x * t, a.y + d.y * t))
     };
-    for part in &b.parts {
+    for part in &b.placed.designed.parts {
         for pad in &part.footprint.pads {
             let Some((p, q, radius)) = part.hole(pad) else {
                 continue;
@@ -562,11 +562,11 @@ fn the_router_keeps_tracks_and_vias_clear_of_holes_that_have_no_copper() {
         ("H2", "Hole", 10.0, 5.2),
         ("H3", "Slot", 10.0, 9.0),
     ]);
-    assert_eq!(b.check_placement(), vec![]);
+    assert_eq!(b.placed().check_placement(), vec![]);
     assert!(route(&mut b).is_empty());
     assert!(!b.vias.is_empty(), "the nets cross, so one needs a via");
     let (copper, holes) = hole_spaces(&b);
-    let r = &b.rules;
+    let r = &b.placed.designed.rules;
     assert!(copper >= r.clearance - 1e-9, "copper to hole {copper}");
     assert!(holes >= r.hole_to_hole - 1e-9, "hole to hole {holes}");
     let Some(report) = check("holes", &b) else {
@@ -579,7 +579,7 @@ fn the_router_keeps_tracks_and_vias_clear_of_holes_that_have_no_copper() {
 #[test]
 fn a_plated_hole_keeps_the_vias_of_other_nets_clear_too() {
     let mut b = crossing(&[("P1", "Plated", 10.0, 7.0)]);
-    b.nets.push(netsmith_pcb::BoardNet {
+    b.placed.designed.nets.push(netsmith_pcb::BoardNet {
         name: "C".into(),
         pads: vec![netsmith_pcb::PadRef {
             refdes: "P1".into(),
@@ -595,7 +595,7 @@ fn a_plated_hole_keeps_the_vias_of_other_nets_clear_too() {
 
 #[test]
 fn a_placement_with_holes_too_near_holes_or_copper_is_found_and_named() {
-    let r = &crossing(&[]).rules.clone();
+    let r = &crossing(&[]).placed.designed.rules.clone();
     let b = crossing(&[
         ("H1", "Hole", 10.0, 7.0),
         // 1.2 mm from H1's centre: 0.2 mm between the holes, under the 0.45 mm.
@@ -604,7 +604,7 @@ fn a_placement_with_holes_too_near_holes_or_copper_is_found_and_named() {
         ("H3", "Hole", 12.67, 5.0),
     ]);
     let problems: Vec<String> = b
-        .check_placement()
+        .placed().check_placement()
         .iter()
         .filter(|p| matches!(p, netsmith_pcb::PlacementProblem::HoleTooNear { .. }))
         .map(ToString::to_string)
@@ -639,7 +639,7 @@ fn a_custom_shaped_pad_routes_and_passes_kicads_check() {
             net("B", &[("U1", "2"), ("R2", "1")]),
         ],
     );
-    assert_eq!(b.check_placement(), vec![]);
+    assert_eq!(b.placed().check_placement(), vec![]);
     assert!(route(&mut b).is_empty());
     let Some(report) = check("odd", &b) else {
         return;
@@ -656,7 +656,7 @@ fn a_custom_shaped_pad_routes_and_passes_kicads_check() {
 /// outer layers, that forbids `what`.
 fn crossing_with_keepout(at: Pt, size: (f64, f64), what: &str) -> (Routed, Rect) {
     let mut b = crossing(&[]);
-    b.keepouts.push(BoardKeepout {
+    b.placed.designed.keepouts.push(BoardKeepout {
         name: "k".into(),
         part: None,
         at: Some(at),
@@ -670,7 +670,7 @@ fn crossing_with_keepout(at: Pt, size: (f64, f64), what: &str) -> (Routed, Rect)
         on_carrier_face: false,
         polygon: None,
     });
-    let area = b.keepout_areas()[0].rect;
+    let area = b.placed().keepout_areas()[0].rect;
     assert!(route(&mut b).is_empty(), "still routable around it");
     (b, area)
 }
@@ -752,8 +752,8 @@ fn a_board_with_parts_on_both_faces_routes_and_passes_kicads_check() {
             ..PlaceOptions::default()
         },
     ).seeded();
-    assert!(b.parts.iter().any(|p| p.side == Side::Back));
-    assert_eq!(b.check_placement(), vec![]);
+    assert!(b.placed.designed.parts.iter().any(|p| p.side == Side::Back));
+    assert_eq!(b.placed().check_placement(), vec![]);
     let left = route(&mut b);
     assert!(left.is_empty(), "unrouted: {:?}", left.lines);
     // Copper of the back side's parts is joined on the back layer.
@@ -792,7 +792,7 @@ fn tracks_between_the_pads_of_a_land_grid_route_it_and_pass_kicads_check() {
     let left = route(&mut b);
     assert!(left.is_empty(), "unrouted: {:?}", left.lines);
     // The track passes between pads: a pad inside the ring has a track on the front.
-    let u1 = b.part("U1").unwrap();
+    let u1 = b.designed().part("U1").unwrap();
     for number in &walled {
         let pad = u1.footprint.pads_numbered(number).next().unwrap();
         let at = u1.pad_centre(pad);
@@ -817,8 +817,8 @@ fn a_wide_track_is_necked_down_between_pads_and_passes_kicads_check() {
     let (b, walled) = common::land_grid_board_sized(7, 12, 0.6, &[".via_in_pad &= 0mm"]);
     let mut b = b.seeded();
     assert!(!walled.is_empty());
-    b.rules.track_width = 0.3;
-    assert!(b.rules.min_track_width < 0.3);
+    b.placed.designed.rules.track_width = 0.3;
+    assert!(b.placed.designed.rules.min_track_width < 0.3);
     let left = route(&mut b);
     assert!(left.is_empty(), "unrouted: {:?}", left.lines);
     let narrow = b.tracks.iter().filter(|t| t.width < 0.3 - 1e-9).count();
@@ -829,7 +829,7 @@ fn a_wide_track_is_necked_down_between_pads_and_passes_kicads_check() {
     );
     for t in &b.tracks {
         assert!(
-            (t.width - 0.3).abs() < 1e-9 || (t.width - b.rules.min_track_width).abs() < 1e-9,
+            (t.width - 0.3).abs() < 1e-9 || (t.width - b.placed.designed.rules.min_track_width).abs() < 1e-9,
             "a track of {} mm",
             t.width
         );
@@ -882,7 +882,7 @@ fn a_track_keeps_the_process_space_from_a_hole_s_solder_mask_opening() {
     );
     assert!(route(&mut b).is_empty());
     let centre = Pt::new(10.0, 7.0 - 0.8);
-    let r = &b.rules;
+    let r = &b.placed.designed.rules;
     let mut least = f64::MAX;
     for t in &b.tracks {
         let d = t.from - t.to;
@@ -1098,7 +1098,7 @@ fn kicad_draws_a_back_footprints_model_and_pads_where_netsmith_puts_them() {
         return;
     };
     let mut b = board("led");
-    let j1 = b.parts.iter_mut().find(|p| p.refdes == "J1").unwrap();
+    let j1 = b.placed.designed.parts.iter_mut().find(|p| p.refdes == "J1").unwrap();
     j1.footprint = netsmith_pcb::Footprint::parse(
         "T:Lopsided",
         r#"(footprint "Lopsided"
@@ -1114,7 +1114,7 @@ fn kicad_draws_a_back_footprints_model_and_pads_where_netsmith_puts_them() {
     .unwrap();
     j1.side = netsmith_pcb::Side::Back;
     j1.rotation = 90.0;
-    let part = b.part("J1").unwrap().clone();
+    let part = b.designed().part("J1").unwrap().clone();
 
     let base = cli.scratch_base().unwrap_or_else(|e| panic!("{e}"));
     let dir = TempDir::new_in(&base, "pcb-back-face");
@@ -1169,7 +1169,7 @@ fn kicad_draws_a_back_footprints_model_and_pads_where_netsmith_puts_them() {
 
     // Pad 1's copper, on the back (below z 0): J1's is the only pad of its net there.
     let net = b
-        .nets
+        .placed.designed.nets
         .iter()
         .find(|n| n.pads.iter().any(|p| p.refdes == "J1" && p.number == "1"))
         .unwrap()
@@ -1195,16 +1195,16 @@ fn kicad_draws_a_back_footprints_model_and_pads_where_netsmith_puts_them() {
 /// not open (issue #1221), when the writer put the points of a polygon on one line.
 fn perforated() -> Routed {
     let mut b = board("four_layer");
-    assert!(b.polygon.is_none());
-    b.outline = Rect::new(b.outline.min, b.outline.min + Pt::new(80.0, 60.0));
+    assert!(b.placed.designed.polygon.is_none());
+    b.placed.designed.outline = Rect::new(b.placed.designed.outline.min, b.placed.designed.outline.min + Pt::new(80.0, 60.0));
     let net = b
-        .nets
+        .placed.designed.nets
         .iter()
         .map(|n| n.name.clone())
-        .find(|n| b.planes.iter().all(|p| &p.net != n))
+        .find(|n| b.placed.designed.planes.iter().all(|p| &p.net != n))
         .unwrap();
-    let keep: Vec<Rect> = b.parts.iter().map(|p| p.courtyard().expanded(1.0)).collect();
-    let inner = b.outline.expanded(-1.5);
+    let keep: Vec<Rect> = b.placed.designed.parts.iter().map(|p| p.courtyard().expanded(1.0)).collect();
+    let inner = b.placed.designed.outline.expanded(-1.5);
     let (columns, rows) = (
         (inner.width() / 1.6) as usize,
         (inner.height() / 1.6) as usize,

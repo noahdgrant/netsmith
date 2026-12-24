@@ -42,12 +42,12 @@ fn has_hole(part: &netsmith_pcb::Placed) -> bool {
 
 /// The objective for routing's counts of `board` as it is placed.
 pub fn routing_counts(board: &Placed) -> RoutingCounts {
-    let parts = &board.parts;
+    let parts = &board.designed.parts;
     let n = parts.len();
     let index = |refdes: &str| parts.iter().position(|p| p.refdes == refdes);
     // The pairs a decoupling capacitor and its part make, which neither measure counts.
     let mut near_ok = vec![false; n * n];
-    for pair in netsmith_pcb::decoupling_pairs(parts, &board.nets) {
+    for pair in netsmith_pcb::decoupling_pairs(parts, &board.designed.nets) {
         for net in &pair.nets {
             for (i, _) in &net.pins {
                 near_ok[pair.cap * n + i] = true;
@@ -89,8 +89,14 @@ pub fn routing_counts(board: &Placed) -> RoutingCounts {
     }
 
     // Each net as the bus finder sees it: whether it is a plane, and its pads by part.
-    let planes: Vec<String> = board.planes.iter().map(|p| p.net.clone()).collect();
+    let planes: Vec<String> = board
+        .designed
+        .planes
+        .iter()
+        .map(|p| p.net.clone())
+        .collect();
     let pads: Vec<(bool, Vec<(usize, usize)>)> = board
+        .designed
         .nets
         .iter()
         .map(|net| {
@@ -143,12 +149,13 @@ pub fn routing_counts(board: &Placed) -> RoutingCounts {
     }
 
     let currents: Vec<(String, f64)> = board
+        .designed()
         .intent()
         .net_currents
         .iter()
         .map(|c| (c.net.clone(), c.current))
         .collect();
-    let chain = chain_nets(&board.nets, &currents, &planes);
+    let chain = chain_nets(&board.designed.nets, &currents, &planes);
     let mut faces = [false; 2];
     for k in chain {
         let mut box_: Option<Rect> = None;

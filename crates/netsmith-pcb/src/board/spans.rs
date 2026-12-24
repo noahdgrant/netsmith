@@ -96,7 +96,7 @@ impl crate::stage::Designed {
     }
 
     /// The via the router draws between layers `a` and `b`: of the kinds the process makes
-    /// that join both, the one of fewest layers, the first of [`Board::via_offers`] on a tie.
+    /// that join both, the one of fewest layers, the first of [`Designed::via_offers`](crate::stage::Designed::via_offers) on a tie.
     /// A through via on any process that is not HDI.
     pub fn via_between(&self, a: LayerId, b: LayerId) -> ViaOffer {
         let n = self.copper_count();
@@ -142,9 +142,9 @@ mod tests {
     #[test]
     fn the_via_between_two_layers_is_the_one_of_fewest_layers_that_joins_both() {
         let board = hdi_board();
-        assert_eq!(board.planes[0].layer, LayerId::Inner(1));
+        assert_eq!(board.placed.designed.planes[0].layer, LayerId::Inner(1));
         use LayerId::{Bottom, Inner, Top};
-        let between = |a, b| board.via_between(a, b);
+        let between = |a, b| board.designed().via_between(a, b);
         // A blind via from the top to the layer under it: the laser's hole and copper.
         let blind = between(Top, Inner(1));
         assert_eq!(blind.span, span(Top, Inner(1)));
@@ -153,7 +153,7 @@ mod tests {
         // Inside the core, the buried via; from the top into the core, the through via.
         let buried = between(Inner(2), Inner(3));
         assert_eq!(buried.span, span(Inner(1), Inner(4)));
-        assert!(!buried.laser && buried.drill == board.rules.via_drill);
+        assert!(!buried.laser && buried.drill == board.placed.designed.rules.via_drill);
         assert_eq!(between(Top, Inner(2)).span, None);
         assert_eq!(between(Top, Bottom).span, None);
         // A via's layers and depth: the blind via passes the first dielectric layer only.
@@ -164,11 +164,11 @@ mod tests {
             drill: 0.1,
             span: blind.span,
         };
-        assert_eq!(board.via_layers(&via), [Top, Inner(1)]);
-        assert!((board.via_depth(&via) - 0.086).abs() < 1e-9);
+        assert_eq!(board.designed().via_layers(&via), [Top, Inner(1)]);
+        assert!((board.designed().via_depth(&via) - 0.086).abs() < 1e-9);
         // A board that is not HDI draws through vias only.
         let six = crate::board::tests::six_layer_board();
-        assert_eq!(six.via_between(Top, Inner(1)).span, None);
+        assert_eq!(six.designed().via_between(Top, Inner(1)).span, None);
     }
 
     #[test]
@@ -186,7 +186,7 @@ mod tests {
             .vias
             .push(via(span(LayerId::Inner(1), LayerId::Inner(4))));
         board.vias.push(via(None));
-        let pcb = crate::kicad_pcb(&board);
+        let pcb = board.kicad_pcb();
         assert!(
             pcb.contains("(via micro\n") || pcb.contains("(via micro "),
             "{pcb}"
@@ -200,10 +200,15 @@ mod tests {
             "{pcb}"
         );
         // The project file holds the laser's least hole and copper for KiCad's check.
-        let pro = crate::kicad_pro(&board);
+        let pro = board.designed().kicad_pro();
         assert!(pro.contains("\"min_microvia_drill\": 0.075"), "{pro}");
         assert!(pro.contains("\"min_microvia_diameter\": 0.225"), "{pro}");
-        assert!(!crate::kicad_pro(&crate::board::tests::six_layer_board()).contains("microvia"));
+        assert!(
+            !(crate::board::tests::six_layer_board())
+                .designed()
+                .kicad_pro()
+                .contains("microvia")
+        );
     }
 
     #[test]
@@ -235,10 +240,10 @@ mod tests {
     #[test]
     fn a_routes_file_keeps_a_blind_vias_layers() {
         let mut board = hdi_board();
-        let net = board.nets[0].name.clone();
+        let net = board.placed.designed.nets[0].name.clone();
         board.vias.push(Via {
             net: net.clone(),
-            at: board.outline.min + crate::Pt::new(2.0, 3.0),
+            at: board.placed.designed.outline.min + crate::Pt::new(2.0, 3.0),
             diameter: 0.25,
             drill: 0.1,
             span: span(LayerId::Top, LayerId::Inner(1)),
@@ -247,7 +252,7 @@ mod tests {
         let mut routes = crate::Routes::default();
         routes
             .boards
-            .entry(board.name.clone())
+            .entry(board.placed.designed.name.clone())
             .or_default()
             .nets
             .insert(net.clone(), record);
@@ -283,8 +288,8 @@ mod tests {
     fn a_blind_via_joins_the_copper_of_its_own_layers_only() {
         let mut board = hdi_board();
         let net = "net-led.anode";
-        let pad = |board: &Board, r: &str, n: &str| {
-            let part = board.part(r).unwrap();
+        let pad = |board: &crate::stage::Routed, r: &str, n: &str| {
+            let part = board.designed().part(r).unwrap();
             part.pad_centre(part.footprint.pads_numbered(n).next().unwrap())
         };
         // R1.2 and D1.2, surface-mount pads on the top, joined by a run on the second inner
@@ -307,8 +312,9 @@ mod tests {
         board.tracks.push(track(LayerId::Top, r1, a));
         board.tracks.push(track(LayerId::Inner(2), a, b));
         board.tracks.push(track(LayerId::Top, b, d1));
-        let lines = |board: &Board| {
-            crate::Ratsnest::of(board)
+        let lines = |board: &crate::stage::Routed| {
+            board
+                .ratsnest()
                 .lines
                 .iter()
                 .filter(|l| l.net == net)

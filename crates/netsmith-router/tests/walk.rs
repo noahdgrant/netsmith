@@ -16,7 +16,7 @@ const WIDTH: f64 = 0.2;
 /// The LED board on an outline with room to spare, so that a part of it is empty.
 fn led() -> Routed {
     let mut board = common::example_board("led", &common::fixtures()).seeded();
-    board.outline.max = Pt::new(board.outline.max.x + 20.0, board.outline.max.y + 14.0);
+    board.placed.designed.outline.max = Pt::new(board.placed.designed.outline.max.x + 20.0, board.placed.designed.outline.max.y + 14.0);
     board
 }
 
@@ -25,7 +25,7 @@ fn led() -> Routed {
 fn empty_place(board: &Routed) -> Pt {
     let ground = Ground::of(board).unwrap();
     let walker = ground.walker();
-    let o = board.outline;
+    let o = board.placed.designed.outline;
     let mut y = o.min.y;
     while y <= o.max.y {
         let mut x = o.min.x;
@@ -41,7 +41,7 @@ fn empty_place(board: &Routed) -> Pt {
         }
         y += 0.5;
     }
-    panic!("the board has no empty place: {:?}", board.outline);
+    panic!("the board has no empty place: {:?}", board.placed.designed.outline);
 }
 
 fn at(c: Pt, x: f64, y: f64) -> Pt {
@@ -249,7 +249,7 @@ fn an_end_on_a_pad_or_at_the_board_edge_names_it() {
     );
     assert_eq!(path(&board, &w), Err(Blocked::End { by: Some(want) }));
     // Just inside the board edge, in the empty part of the outline.
-    let o = board.outline;
+    let o = board.placed.designed.outline;
     let edge = Pt::new(o.max.x - 0.05, o.max.y - 2.0);
     let w = walk("TEST", LayerId::Top, c, edge, None);
     let blocked = path(&board, &w).unwrap_err();
@@ -312,12 +312,12 @@ fn measured() {
     use std::time::Instant;
     let mut board = common::tight_board(0, (50.0, 42.0)).seeded();
     netsmith_router::route(&mut board);
-    let net = board.nets[0].name.clone();
+    let net = board.placed.designed.nets[0].name.clone();
     let started = Instant::now();
     let ground = Ground::of(&board).unwrap();
     let walker = ground.walker();
     println!("ground and room built in {:?}", started.elapsed());
-    let o = board.outline;
+    let o = board.placed.designed.outline;
     let (mut found, mut blocked, mut tried) = (0, 0, 0);
     let started = Instant::now();
     for k in 0..40 {
@@ -354,25 +354,25 @@ fn measured() {
 fn errors(board: &Routed) -> Vec<String> {
     let extras = DrcExtras {
         margin: 0.0,
-        mask_web: Some(board.rules.mask_bridge),
-        via_in_pad: Some(board.process.via_in_pad),
-        excused_courtyards: board.excused_courtyards(),
-        hole_to_track: Some(board.rules.hole_clearance),
-        plated_hole_clearance: Some(board.rules.plated_hole_clearance),
-        pad_to_pad: Some(board.rules.pad_to_pad),
-        pad_hole_to_hole: Some(board.rules.hole_to_hole),
-        mask_to_track: Some(board.rules.mask_to_track),
-        plated_slot: Some(board.rules.plated_slot),
-        npth_slot: Some(board.rules.npth_slot),
-        npth_drill: Some(board.rules.npth_drill),
-        pad_ring: Some(board.rules.min_annular_ring),
-        text_to_mask: Some(board.rules.silk_to_pad),
-        least_widths: board.least_widths(),
-        inner_least_widths: board.inner_least_widths(),
-        target_widths: board.target_track_widths(),
+        mask_web: Some(board.placed.designed.rules.mask_bridge),
+        via_in_pad: Some(board.placed.designed.process.via_in_pad),
+        excused_courtyards: board.placed().excused_courtyards(),
+        hole_to_track: Some(board.placed.designed.rules.hole_clearance),
+        plated_hole_clearance: Some(board.placed.designed.rules.plated_hole_clearance),
+        pad_to_pad: Some(board.placed.designed.rules.pad_to_pad),
+        pad_hole_to_hole: Some(board.placed.designed.rules.hole_to_hole),
+        mask_to_track: Some(board.placed.designed.rules.mask_to_track),
+        plated_slot: Some(board.placed.designed.rules.plated_slot),
+        npth_slot: Some(board.placed.designed.rules.npth_slot),
+        npth_drill: Some(board.placed.designed.rules.npth_drill),
+        pad_ring: Some(board.placed.designed.rules.min_annular_ring),
+        text_to_mask: Some(board.placed.designed.rules.silk_to_pad),
+        least_widths: board.designed().least_widths(),
+        inner_least_widths: board.designed().inner_least_widths(),
+        target_widths: board.designed().target_track_widths(),
         neck_reach: netsmith_router::route::NECK_REACH,
-        via_counts: board.via_counts(),
-        via_group_gap: board.rules.group_gap(),
+        via_counts: board.designed().via_counts(),
+        via_group_gap: board.placed.designed.rules.group_gap(),
         rule_area_reach: None,
         via_hole_pad_reach: None,
         via_ring_pad_reach: None,

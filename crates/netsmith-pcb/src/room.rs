@@ -32,7 +32,7 @@ use netsmith_core::Design;
 use netsmith_kicad::Mapping;
 use serde::Serialize;
 
-use crate::board::{Board, Side, member, outline_box};
+use crate::board::{Side, member, outline_box};
 use crate::footprint::FootprintLibrary;
 use crate::geometry::Rect;
 use crate::placement::{ORIGIN, PlaceOptions};
@@ -116,7 +116,7 @@ fn face_word(side: Side) -> &'static str {
 /// (`options.fixed`, the layout file's locks, and the parts the requirements pin), as the
 /// module's header says. Places nothing: the footprints are loaded and measured. A board whose
 /// outline is not stated measures nothing. Refused, with the reason, where the board is
-/// ([`Board::unplaced`]).
+/// ([`ToPlace::of`](crate::stage::ToPlace::of)).
 pub fn parts_without_room(
     design: &Design,
     mapping: &Mapping,
@@ -127,11 +127,12 @@ pub fn parts_without_room(
     if !finite {
         return Ok(RoomCheck::default());
     }
-    let mut u = Board::unplaced(design, mapping, library, options).map_err(|e| e.to_string())?;
+    let mut u =
+        crate::stage::ToPlace::of(design, mapping, library, options).map_err(|e| e.to_string())?;
     let fixed = u.placement.fixed.clone();
     let sides = u.placement.sides.clone();
-    let overhang = u.overhang.clone();
-    for part in &mut u.parts {
+    let overhang = u.designed.overhang.clone();
+    for part in &mut u.designed.parts {
         if let Some(f) = fixed.get(&part.refdes) {
             part.at = ORIGIN + f.at;
             part.rotation = f.rotation;
@@ -140,6 +141,7 @@ pub fn parts_without_room(
         }
     }
     let free: Vec<_> = u
+        .designed
         .parts
         .iter()
         .filter(|p| !fixed.contains_key(&p.refdes) && !overhang.contains_key(&p.refdes))
@@ -150,14 +152,17 @@ pub fn parts_without_room(
         .outline
         .as_ref()
         .map_or(0.0, |o| o.corner_radius);
-    let mut board = u.into_board(design, outline, corner_radius);
-    board.parts.retain(|p| fixed.contains_key(&p.refdes));
+    let mut board = u.into_placed(outline, corner_radius);
+    board
+        .designed
+        .parts
+        .retain(|p| fixed.contains_key(&p.refdes));
     // The free cells of each face, the face's own obstacles taken.
     let grids: Vec<(Side, Grid)> = [Side::Front, Side::Back]
         .into_iter()
         .map(|side| {
-            let mut grid = Grid::inside(&board, board.rules.edge_wall());
-            for (_, shape) in board.cutout_shapes() {
+            let mut grid = Grid::inside(&board.designed, board.designed.rules.edge_wall());
+            for (_, shape) in board.designed().cutout_shapes() {
                 grid.take(&shape.rect);
             }
             for k in board.keepout_areas() {
@@ -171,7 +176,7 @@ pub fn parts_without_room(
             (side, grid)
         })
         .collect();
-    let origin = board.outline.min;
+    let origin = board.designed.outline.min;
     let frame = |r: &Rect| SummaryBox {
         min: [r.min.x - origin.x, r.min.y - origin.y],
         max: [r.max.x - origin.x, r.max.y - origin.y],
@@ -298,16 +303,20 @@ mod tests {
         let mut options = place_options(&probe, None);
         lock(&mut options, "J1", 30.0, 20.0);
         let led = crate::board::tests::unplaced_board(&probe)
+            .designed()
             .part("D1")
             .unwrap()
             .footprint
             .courtyard;
         let header = crate::board::tests::unplaced_board(&probe)
+            .designed()
             .part("J1")
             .unwrap()
             .footprint
             .courtyard;
         let wall = crate::board::tests::unplaced_board(&probe)
+            .placed
+            .designed
             .rules
             .edge_wall();
         // As tall as the header and the walls, and as wide as the header and two walls and a

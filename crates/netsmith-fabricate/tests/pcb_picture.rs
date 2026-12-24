@@ -11,7 +11,7 @@
 use std::path::Path;
 
 use netsmith_fabricate::pcb_picture::{Drawn, Format, Request, draw};
-use netsmith_pcb::{Board, LayerId, PictureLayers, Pt, Rect, Track, Via};
+use netsmith_pcb::{LayerId, PictureLayers, Pt, Rect, Track, Via};
 use netsmith_pipeline::Libraries;
 use netsmith_solve::Catalogs;
 
@@ -39,8 +39,8 @@ board Picture {
 "#;
 
 /// The centre of the pad `number` of the part `refdes`.
-fn pad(board: &Board, refdes: &str, number: &str) -> Pt {
-    let part = board.part(refdes).unwrap_or_else(|| panic!("no {refdes}"));
+fn pad(board: &netsmith_pcb::stage::Routed, refdes: &str, number: &str) -> Pt {
+    let part = board.designed().part(refdes).unwrap_or_else(|| panic!("no {refdes}"));
     let pad = part
         .footprint
         .pads_numbered(number)
@@ -52,7 +52,7 @@ fn pad(board: &Board, refdes: &str, number: &str) -> Pt {
 /// The board 20 by 12 mm with the header on the left, the resistor in the middle and the LED on
 /// the right, all on the top; VCC routed from the header on the bottom to a via and on the top
 /// to the resistor, the anode on the top, and GND left open.
-pub(crate) fn board() -> Board {
+pub(crate) fn board() -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
     let built = netsmith_pipeline::build_with(
         "picture.nsm",
@@ -62,19 +62,19 @@ pub(crate) fn board() -> Board {
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
-    let mut board = netsmith_placer::board_from_design(
+    let mut board = netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(
         &built[0].design,
         &libraries.mapping,
         &libraries.footprints,
     )
-    .unwrap();
-    let min = board.outline.min;
-    board.outline = Rect::new(min, min + Pt::new(20.0, 12.0));
+    .unwrap());
+    let min = board.placed.designed.outline.min;
+    board.placed.designed.outline = Rect::new(min, min + Pt::new(20.0, 12.0));
     let at = |x: f64, y: f64| min + Pt::new(x, y);
     // The designators the design stage gives: the header, the resistor and the LED.
-    let names: Vec<String> = board.parts.iter().map(|p| p.refdes.clone()).collect();
+    let names: Vec<String> = board.placed.designed.parts.iter().map(|p| p.refdes.clone()).collect();
     assert_eq!(names.len(), 3, "{names:?}");
-    for p in &mut board.parts {
+    for p in &mut board.placed.designed.parts {
         p.at = match p.refdes.chars().next() {
             Some('J') => at(3.5, 6.0),
             Some('R') => at(10.0, 3.5),
@@ -83,9 +83,9 @@ pub(crate) fn board() -> Board {
         p.rotation = 0.0;
     }
     let (j, r, d) = (refdes(&board, 'J'), refdes(&board, 'R'), refdes(&board, 'D'));
-    let net_of = |board: &Board, refdes: &str, number: &str| -> String {
+    let net_of = |board: &netsmith_pcb::stage::Routed, refdes: &str, number: &str| -> String {
         board
-            .nets
+            .placed.designed.nets
             .iter()
             .find(|n| {
                 n.pads
@@ -122,13 +122,13 @@ pub(crate) fn board() -> Board {
         drill: 0.3,
         span: None,
     }];
-    board.into_board()
+    board
 }
 
 /// The designator of the one part whose designator starts with `letter`.
-fn refdes(board: &Board, letter: char) -> String {
+fn refdes(board: &netsmith_pcb::stage::Routed, letter: char) -> String {
     board
-        .parts
+        .placed.designed.parts
         .iter()
         .find(|p| p.refdes.starts_with(letter))
         .map(|p| p.refdes.clone())
@@ -298,7 +298,7 @@ fn the_one_open_connection_is_listed_and_drawn_where_its_pads_are_mirrored_from_
         (x, y)
     };
     let (above, below) = (middle(false), middle(true));
-    let o = board.outline;
+    let o = board.placed.designed.outline;
     assert!(
         (above.0 + below.0 - (o.min.x + o.max.x)).abs() < 1e-6 && above.1 == below.1,
         "from below the board is mirrored about its middle: {above:?} {below:?}"
@@ -408,7 +408,7 @@ fn a_finding_of_the_design_rules_check_is_a_numbered_marker() {
 fn a_module_lights_its_parts_each_module_in_its_own_colour() {
     // The resistor and the LED put in a module `ind`, the header in `io` (issue #1129).
     let mut board = board();
-    for p in &mut board.parts {
+    for p in &mut board.placed.designed.parts {
         p.path = match p.refdes.chars().next() {
             Some('J') => format!("io.{}", p.path),
             _ => format!("ind.{}", p.path),
@@ -449,9 +449,9 @@ fn a_module_lights_its_parts_each_module_in_its_own_colour() {
 /// the GND pour of the bottom has no room there, so of the pad's four thermal spokes only the one
 /// to the right reaches the pour (a starved pad), and the slivers of pour the track leaves
 /// between itself and the pad touch no GND copper (copper islands the fill takes out).
-fn fill_board() -> Board {
+fn fill_board() -> netsmith_pcb::stage::Routed {
     let mut board = board();
-    let min = board.outline.min;
+    let min = board.placed.designed.outline.min;
     let at = |x: f64, y: f64| min + Pt::new(x, y);
     let j = refdes(&board, 'J');
     let start = pad(&board, &j, "1");
@@ -490,7 +490,7 @@ fn fill_request() -> Request {
 #[test]
 fn the_islands_the_fill_took_out_are_hatched_and_the_starved_pad_is_a_marker() {
     let board = fill_board();
-    let report = netsmith_pcb::FillReport::of(&board).unwrap();
+    let report = board.fill_report().unwrap();
     let removed: usize = report.fills.iter().map(|f| f.removed_islands.len()).sum();
     assert!(removed >= 1, "{}", report.text());
     assert!(
@@ -566,9 +566,9 @@ fn the_islands_the_fill_took_out_are_hatched_and_the_starved_pad_is_a_marker() {
 
 /// The board of [`board`] with a ground pour on the top stitched every 3 mm to the ground pour
 /// of the bottom (issue #1489).
-fn stitched_board() -> Board {
+fn stitched_board() -> netsmith_pcb::stage::Routed {
     let mut board = board();
-    board.pours.push(netsmith_pcb::BoardPour {
+    board.placed.designed.pours.push(netsmith_pcb::BoardPour {
         layer: LayerId::Top,
         net: "GND".into(),
         stitch_pitch: Some(3.0),
@@ -580,7 +580,7 @@ fn stitched_board() -> Board {
     });
     assert!(
         board
-            .pours
+            .placed.designed.pours
             .iter()
             .any(|p| p.net == "GND" && p.layer == LayerId::Bottom),
         "the bottom is poured with GND"
@@ -589,7 +589,7 @@ fn stitched_board() -> Board {
 }
 
 /// The stitching vias a picture draws: those of its SVG in the stitching tone.
-fn stitching_drawn(board: &Board) -> (usize, usize) {
+fn stitching_drawn(board: &netsmith_pcb::stage::Routed) -> (usize, usize) {
     let drawn = draw(
         board,
         &Request {
@@ -653,21 +653,21 @@ fn a_mitered_board_draws_an_arc_as_its_chamfer() {
         half.x - dy / length * 0.4,
         half.y + dx / length * 0.4,
     ));
-    let svg = |b: &Board| draw(b, &request(Format::Svg), None).unwrap().bytes;
+    let svg = |b: &netsmith_pcb::stage::Routed| draw(b, &request(Format::Svg), None).unwrap().bytes;
     assert_ne!(svg(&board), svg(&chord), "a rounded board draws its arc");
-    board.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
+    board.placed.designed.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
     let mut chord = chord;
-    chord.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
+    chord.placed.designed.intent_mut().corner = netsmith_core::TrackCorner::Mitered;
     assert_eq!(svg(&board), svg(&chord), "a mitered board draws the chamfer");
 }
 
 /// The board of [`board`] with a keep-out zone in the footprint of its resistor, as a library
 /// has it (forbidding vias and pours on the top, in the footprint's frame), and a keepout of the
 /// physical file on the top (issue #1543).
-fn rule_area_board() -> (Board, String) {
+fn rule_area_board() -> (netsmith_pcb::stage::Routed, String) {
     let mut board = board();
     let r = refdes(&board, 'R');
-    let part = board.parts.iter_mut().find(|p| p.refdes == r).unwrap();
+    let part = board.placed.designed.parts.iter_mut().find(|p| p.refdes == r).unwrap();
     let zone = r#"(zone (net 0) (net_name "") (layers "F.Cu") (name "antenna") (hatch full 0.508)
         (connect_pads (clearance 0)) (min_thickness 0.254)
         (keepout (tracks allowed) (vias not_allowed) (pads allowed)
@@ -678,7 +678,7 @@ fn rule_area_board() -> (Board, String) {
         panic!("a footprint is a list");
     };
     fields.push(netsmith_kicad::Sexp::parse(zone).unwrap());
-    board.keepouts.push(netsmith_pcb::BoardKeepout {
+    board.placed.designed.keepouts.push(netsmith_pcb::BoardKeepout {
         name: "lid".into(),
         part: None,
         at: Some(Pt::new(1.0, 1.0)),

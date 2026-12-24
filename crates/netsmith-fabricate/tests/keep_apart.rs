@@ -10,7 +10,6 @@ use std::cell::RefCell;
 use netsmith_check::Loader;
 use netsmith_fabricate::fab::{FabOptions, fab_detailed};
 use netsmith_fabricate::layout_edit::{Severity, check};
-use netsmith_pcb::Board;
 use netsmith_pipeline::{Built, Libraries, build_with};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
@@ -83,20 +82,20 @@ fn built(extra: &str) -> Built {
     build(extra).unwrap_or_else(|e| panic!("{e}"))
 }
 
-fn placed(b: &Built) -> Board {
+fn placed(b: &Built) -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
-    netsmith_placer::board_from_design_placed(
+    netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &b.design,
         &libraries.mapping,
         &libraries.footprints,
         &netsmith_pcb::place_options(&b.design, None),
     )
-    .unwrap_or_else(|e| panic!("{e}"))
-    .into_board()
+    .unwrap_or_else(|e| panic!("{e}")))
+    
 }
 
-fn part<'a>(board: &'a Board, path: &str) -> &'a netsmith_pcb::Placed {
-    board.parts.iter().find(|p| p.path == path).unwrap()
+fn part<'a>(board: &'a netsmith_pcb::stage::Routed, path: &str) -> &'a netsmith_pcb::Placed {
+    board.placed.designed.parts.iter().find(|p| p.path == path).unwrap()
 }
 
 #[test]
@@ -104,8 +103,8 @@ fn a_board_with_no_rule_keeps_no_distance() {
     let b = built("");
     assert_eq!(b.design.features.keep_apart, []);
     let board = placed(&b);
-    assert!(board.parts.iter().all(|p| p.apart.is_empty()));
-    assert_eq!(board.kept_apart_broken(), []);
+    assert!(board.placed.designed.parts.iter().all(|p| p.apart.is_empty()));
+    assert_eq!(board.placed().kept_apart_broken(), []);
 }
 
 #[test]
@@ -139,10 +138,10 @@ fn the_placer_keeps_the_distance() {
         .iter()
         .filter(|r| part(&plain, r).courtyard_distance(part(&plain, "c1")) < 6.0)
         .count();
-    assert!(near > 0, "{:?}", plain.parts);
+    assert!(near > 0, "{:?}", plain.placed.designed.parts);
     let board = placed(&built(RULE));
-    assert_eq!(board.kept_apart_broken(), []);
-    assert_eq!(board.check_placement(), vec![]);
+    assert_eq!(board.placed().kept_apart_broken(), []);
+    assert_eq!(board.placed().check_placement(), vec![]);
     for r in ["r1", "r2"] {
         let gap = part(&board, r).courtyard_distance(part(&board, "c1"));
         assert!(gap >= 6.0 - 1e-6, "{r} is {gap} mm from c1");
@@ -153,7 +152,7 @@ fn the_placer_keeps_the_distance() {
 fn a_kind_kept_from_itself_keeps_each_pair_of_its_parts_apart() {
     let b = built("    keep 5mm between Resistor and Resistor\n");
     let board = placed(&b);
-    assert_eq!(board.kept_apart_broken(), []);
+    assert_eq!(board.placed().kept_apart_broken(), []);
     let gap = part(&board, "r1").courtyard_distance(part(&board, "r2"));
     assert!(gap >= 5.0 - 1e-6, "{gap}");
     // A part is not kept from itself.
@@ -164,7 +163,7 @@ fn a_kind_kept_from_itself_keeps_each_pair_of_its_parts_apart() {
 fn a_distance_the_board_cannot_keep_is_listed_with_both_parts_the_numbers_and_the_line() {
     // 40 mm on a 30 by 20 mm board: no two parts can be that far apart.
     let board = placed(&built("    keep 40mm between Resistor and Capacitor\n"));
-    let broken = board.kept_apart_broken();
+    let broken = board.placed().kept_apart_broken();
     assert_eq!(broken.len(), 2, "{broken:?}");
     let first = &broken[0];
     assert_eq!(first.distance, 40.0);

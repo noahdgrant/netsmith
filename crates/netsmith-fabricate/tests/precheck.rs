@@ -13,7 +13,7 @@ use std::cell::Cell;
 use netsmith_fabricate::fab::{FabOptions, Fabricated, fab_with_options};
 use netsmith_pipeline::{Libraries, build_with};
 use netsmith_check::Loader;
-use netsmith_pcb::{Board, BoardError, Precheck, place_options};
+use netsmith_pcb::{BoardError, Precheck, place_options};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
@@ -95,7 +95,7 @@ fn precheck(parts: usize, headers: &str, size: (u32, u32), extra: &str) -> Prech
 }
 
 /// Place the board with the placer, as `fab` does after the pre-check.
-fn place(parts: usize, headers: &str, size: (u32, u32), extra: &str) -> Result<Board, BoardError> {
+fn place(parts: usize, headers: &str, size: (u32, u32), extra: &str) -> Result<netsmith_pcb::stage::Routed, BoardError> {
     let libraries = Libraries::sample();
     let built = build_with(
         "widget.nsm",
@@ -112,7 +112,7 @@ fn place(parts: usize, headers: &str, size: (u32, u32), extra: &str) -> Result<B
         &libraries.footprints,
         &place_options(design, None),
     )
-    .map(netsmith_pcb::stage::Placed::into_board)
+    .map(netsmith_pcb::stage::Routed::unrouted)
 }
 
 thread_local! {

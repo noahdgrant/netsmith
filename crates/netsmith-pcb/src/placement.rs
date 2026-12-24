@@ -62,7 +62,7 @@ pub struct PlaceOptions {
     pub fixed: BTreeMap<String, Fixed>,
     /// The parts of `fixed` that the layout file locks where an imported KiCad board has them
     /// (`source = "import"`): two of them that share courtyard area are not a conflict the
-    /// check before placing proves ([`crate::Board::imported`]).
+    /// check before placing proves ([`Placed::imported`](crate::stage::Placed::imported)).
     pub imported: std::collections::BTreeSet<String>,
     /// Which arrangement the placer finds: the same seed always gives the same one, another
     /// seed gives another (the layout file's `seed`). 0 is the default.
@@ -85,7 +85,7 @@ pub struct PlaceOptions {
     /// as its courtyard clipped to the outline, and the others keep their copper inside.
     pub overhang: BTreeMap<String, Overhang>,
     /// The space kept between a courtyard and the board edge: `Rules::edge_wall` of the
-    /// board's process, which `Board::load` fills in. `None`: 2.0 mm
+    /// board's process, which `LoadedBoard::of` fills in. `None`: 2.0 mm
     /// ([`Rules::DEFAULT_EDGE_WALL`]).
     pub wall: Option<f64>,
     /// The areas that limit how tall a part may stand, in the board's coordinates (ADR 0045,
@@ -100,7 +100,7 @@ pub struct PlaceOptions {
     pub face_keepouts: Vec<FaceKeepout>,
     /// The keepouts that a part carries (ADR 0029, ADR 0045 section 11): each moves and turns
     /// with its part, so the annealer keeps the other parts out of it where the part is, as
-    /// the check does (`Board::check_placement`).
+    /// the check does (`Placed::check_placement`).
     pub carried: Vec<CarriedZone>,
     /// Constraints are warnings for this run (`--constraints warn`, ADR 0045): lines that the
     /// check before placing proves cannot all hold are listed as warnings and the placer runs
@@ -119,7 +119,7 @@ pub struct PlaceOptions {
     /// built.
     pub escape_room: f64,
     /// The current each net carries where the design knows it, in amperes (issue #431), by
-    /// net name: what `routing_objective` weighs a power net's length by. `Board::load` fills
+    /// net name: what `routing_objective` weighs a power net's length by. `LoadedBoard::of` fills
     /// it from the design; it changes nothing while `routing_objective` is 0.
     pub net_currents: Vec<(String, f64)>,
     /// The weight of the placement objective for routing (issue #1534): 0, the default, leaves

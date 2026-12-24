@@ -25,7 +25,7 @@ fn target(nets: &[&str], ohms: f64, spacing: Option<f64>) -> ImpedanceTarget {
 
 /// `route any_layer` of `net` (issue #1274): an RF net that may change layers.
 pub(crate) fn any_layer(board: &mut Routed, net: &str) {
-    board.intent_mut().net_routes.push(netsmith_core::NetRoute {
+    board.placed.designed.intent_mut().net_routes.push(netsmith_core::NetRoute {
         net: net.into(),
         pin: "r1.b".into(),
         one_layer: false,
@@ -37,7 +37,7 @@ pub(crate) fn any_layer(board: &mut Routed, net: &str) {
 /// errors and its `track_impedance` findings.
 fn findings(board: &Routed) -> Vec<String> {
     let extras = netsmith_geom::DrcExtras {
-        target_widths: board.target_track_widths(),
+        target_widths: board.designed().target_track_widths(),
         neck_reach: netsmith_router::route::NECK_REACH,
         ..Default::default()
     };
@@ -63,29 +63,29 @@ fn a_net_with_a_target_is_drawn_at_the_width_that_gives_it_on_each_layer() {
     // The walled board: `S` crosses the wall on the inner signal layer, a stripline, which is
     // narrower for 50 ohm than the microstrip outside.
     let mut board = walled(common::four_layer_signal_process());
-    board.set_impedance_targets(vec![target(&["S"], 50.0, None)]);
+    board.placed.designed.set_impedance_targets(vec![target(&["S"], 50.0, None)]);
     // An RF net stays on one layer unless it says otherwise (issue #1274): this one crosses the
     // wall on the inner layer.
     any_layer(&mut board, "S");
-    let front = board.target_width("S", LayerId::Top).unwrap();
-    let inner = board.target_width("S", LayerId::Inner(2)).unwrap();
+    let front = board.designed().target_width("S", LayerId::Top).unwrap();
+    let inner = board.designed().target_width("S", LayerId::Inner(2)).unwrap();
     assert!(inner < front - 1e-9, "{front} mm outside, {inner} mm inside");
-    assert_eq!(board.track_width_on("S", LayerId::Top), front);
-    assert_eq!(board.track_width_on("S", LayerId::Inner(2)), inner);
-    assert_eq!(board.impedance_findings(), Vec::<String>::new());
+    assert_eq!(board.designed().track_width_on("S", LayerId::Top), front);
+    assert_eq!(board.designed().track_width_on("S", LayerId::Inner(2)), inner);
+    assert_eq!(board.designed().impedance_findings(), Vec::<String>::new());
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     println!("{} tries", routing.tries);
     let s: Vec<_> = board.tracks.iter().filter(|t| t.net == "S").collect();
     assert!(s.iter().any(|t| t.layer == LayerId::Inner(2)), "{s:?}");
     for t in &s {
-        let want = board.track_width_on("S", t.layer);
+        let want = board.designed().track_width_on("S", t.layer);
         assert!((t.width - want).abs() < 1e-9, "{t:?} is not {want} mm wide");
     }
     assert_eq!(findings(&board), Vec::<String>::new());
     // Each layer's track is within JLCPCB's test tolerance of the target.
     for (layer, width) in [("F.Cu", front), ("In2.Cu", inner)] {
-        let z = netsmith_pcb::impedance_at(&board.process.stackup, layer, width, None).unwrap();
+        let z = netsmith_pcb::impedance_at(&board.placed.designed.process.stackup, layer, width, None).unwrap();
         assert!((z - 50.0).abs() < 5.0, "{layer}: {width} mm is {z} ohm");
     }
 }
@@ -93,7 +93,7 @@ fn a_net_with_a_target_is_drawn_at_the_width_that_gives_it_on_each_layer() {
 #[test]
 fn the_check_names_a_track_of_a_target_net_drawn_at_another_width() {
     let mut board = walled(common::four_layer_signal_process());
-    board.set_impedance_targets(vec![target(&["S"], 50.0, None)]);
+    board.placed.designed.set_impedance_targets(vec![target(&["S"], 50.0, None)]);
     // An RF net stays on one layer unless it says otherwise (issue #1274): this one crosses the
     // wall on the inner layer.
     any_layer(&mut board, "S");
@@ -162,12 +162,12 @@ pub(crate) fn pair_board(apart: f64, out: f64) -> Routed {
         &common::fixtures(),
     )
     .unwrap();
-    for (placed, (_, x, y)) in board.parts.iter_mut().zip(places) {
+    for (placed, (_, x, y)) in board.designed.parts.iter_mut().zip(places) {
         placed.at = Pt::new(x, y);
         placed.rotation = 0.0;
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
-    board.outline = Rect::new(Pt::new(1.0, 3.0), Pt::new(23.0, 11.0));
+    board.designed.outline = Rect::new(Pt::new(1.0, 3.0), Pt::new(23.0, 11.0));
     board.seeded()
 }
 
@@ -178,11 +178,11 @@ fn a_pair_with_a_target_is_drawn_at_its_width_and_never_nearer_than_its_spacing(
     // together to the spacing (issue #1054), and the notes say how much of the pair keeps a gap
     // that gives its impedance.
     let mut board = pair_board(1.2, 0.0);
-    board.set_impedance_targets(vec![target(&["A", "B"], 90.0, Some(0.2))]);
-    let width = board.target_width("A", LayerId::Top).unwrap();
-    assert_eq!(board.target_width("B", LayerId::Top), Some(width));
-    assert!(board.clearance("A") >= 0.2 && board.clearance("B") >= 0.2);
-    assert_eq!(board.impedance_findings(), Vec::<String>::new());
+    board.placed.designed.set_impedance_targets(vec![target(&["A", "B"], 90.0, Some(0.2))]);
+    let width = board.designed().target_width("A", LayerId::Top).unwrap();
+    assert_eq!(board.designed().target_width("B", LayerId::Top), Some(width));
+    assert!(board.designed().clearance("A") >= 0.2 && board.designed().clearance("B") >= 0.2);
+    assert_eq!(board.designed().impedance_findings(), Vec::<String>::new());
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     println!("{} tries", routing.tries);
@@ -197,7 +197,7 @@ fn a_pair_with_a_target_is_drawn_at_its_width_and_never_nearer_than_its_spacing(
     };
     let (a, b) = (tracks("A"), tracks("B"));
     for t in a.iter().chain(&b) {
-        let want = board.track_width_on(&t.net, t.layer);
+        let want = board.designed().track_width_on(&t.net, t.layer);
         assert!((t.width - want).abs() < 1e-9, "{t:?} is not {want} mm wide");
     }
     // No piece of A comes nearer B than the spacing, edge to edge.
@@ -234,7 +234,7 @@ fn a_pair_whose_pads_are_far_apart_is_pulled_together_to_its_spacing() {
     // The second pair of parts 3 mm below the first and 1 mm further out to each side: the
     // pair funnels from its pads to the spacing and runs coupled between (issue #1054).
     let mut board = pair_board(3.0, 1.0);
-    board.set_impedance_targets(vec![target(&["A", "B"], 90.0, Some(0.2))]);
+    board.placed.designed.set_impedance_targets(vec![target(&["A", "B"], 90.0, Some(0.2))]);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     println!("{} tries", routing.tries);

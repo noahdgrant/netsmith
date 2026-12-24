@@ -8,9 +8,11 @@ impl<'a> Router<'a> {
     /// other outer layer is free of other nets' pours (where both are poured, either way cuts
     /// one). An inner signal layer has no pour and costs nothing (issue #833).
     pub(super) fn pour_costs(&self, net: usize) -> Vec<i64> {
-        let name = &self.board.nets[net].name;
+        let name = &self.board.placed.designed.nets[net].name;
         let poured = |layer: LayerId| {
             self.board
+                .placed
+                .designed
                 .pours
                 .iter()
                 .any(|p| p.layer == layer && &p.net != name)
@@ -56,7 +58,9 @@ impl<'a> Router<'a> {
     /// unchanged. The nets of a diff pair ([`diff_pair_partners`]) are left as they are: moving
     /// one alone pulls it off its partner.
     pub(super) fn off_the_pours(&self, state: &mut State, attempt: usize, attempts: usize) {
-        if (0..self.board.nets.len()).all(|n| self.pour_costs(n).iter().all(|&c| c == 0)) {
+        if (0..self.board.placed.designed.nets.len())
+            .all(|n| self.pour_costs(n).iter().all(|&c| c == 0))
+        {
             return;
         }
         let stage = self.stage.get();

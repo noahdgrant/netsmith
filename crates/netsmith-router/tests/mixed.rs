@@ -479,16 +479,16 @@ pub fn drc_errors(board: &Routed) -> Vec<String> {
 #[test]
 fn the_mixed_board_is_placed_in_35_by_60_mm_with_parts_on_both_faces() {
     let board = mixed_board(0, AREA, Mix::DEFAULT).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(board.check_placement(), vec![]);
-    assert!(board.parts.len() >= 100, "{} parts", board.parts.len());
+    assert_eq!(board.placed().check_placement(), vec![]);
+    assert!(board.placed.designed.parts.len() >= 100, "{} parts", board.placed.designed.parts.len());
     assert!(
         board
-            .parts
+            .placed.designed.parts
             .iter()
             .any(|p| p.footprint.name.starts_with("QFN"))
     );
-    assert!(board.parts.iter().any(|p| p.side == Side::Back));
-    let (w, h) = (board.outline.width(), board.outline.height());
+    assert!(board.placed.designed.parts.iter().any(|p| p.side == Side::Back));
+    let (w, h) = (board.placed.designed.outline.width(), board.placed.designed.outline.height());
     assert!(
         (w - AREA.0).abs() < 1e-6 && (h - AREA.1).abs() < 1e-6,
         "{w} x {h}"
@@ -498,8 +498,8 @@ fn the_mixed_board_is_placed_in_35_by_60_mm_with_parts_on_both_faces() {
 /// The least distance between two parts' courtyards (0 if they touch), in mm.
 fn courtyard_gap(board: &Routed, a: &str, b: &str) -> f64 {
     let (a, b) = (
-        board.part(a).unwrap().courtyard(),
-        board.part(b).unwrap().courtyard(),
+        board.designed().part(a).unwrap().courtyard(),
+        board.designed().part(b).unwrap().courtyard(),
     );
     let dx = (a.min.x - b.max.x).max(b.min.x - a.max.x).max(0.0);
     let dy = (a.min.y - b.max.y).max(b.min.y - a.max.y).max(0.0);
@@ -515,7 +515,7 @@ fn two_busy_packages_that_a_dozen_nets_join_are_not_pulled_together_past_the_roo
     // and the placer keeps them (3.5 mm on seeds 0 to 3).
     for seed in 0..4 {
         let board = mixed_board(seed, AREA, Mix::DEFAULT).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(board.check_placement(), vec![], "seed {seed}");
+        assert_eq!(board.placed().check_placement(), vec![], "seed {seed}");
         let gap = courtyard_gap(&board, "U1", "U2");
         eprintln!("seed {seed}: {gap:.2} mm between U1 and U2");
         assert!(gap >= 2.0, "seed {seed}: {gap:.2} mm between U1 and U2");
@@ -692,7 +692,7 @@ fn measured() {
             }
         };
         let placed = started.elapsed();
-        let problems = board.check_placement();
+        let problems = board.placed().check_placement();
         let started = Instant::now();
         let routing = route_with(
             &mut board,
@@ -712,7 +712,7 @@ fn measured() {
             .count();
         eprintln!(
             "seed {seed}: {} parts, placed in {placed:.1?} (problems {}), left {} lines, tries {}, vias {}, rules broken {broken}, routed in {took:.1?}",
-            board.parts.len(),
+            board.placed.designed.parts.len(),
             problems.len(),
             routing.left.len(),
             routing.tries,
@@ -723,7 +723,7 @@ fn measured() {
             eprintln!("    {l}");
             for (pad, at) in [(&l.from, l.from_at), (&l.to, l.to_at)] {
                 if pad.refdes.starts_with('U') {
-                    let part = board.part(&pad.refdes).unwrap();
+                    let part = board.designed().part(&pad.refdes).unwrap();
                     eprintln!(
                         "        {}.{} at ({:.2}, {:.2}) = part {:?} turned {} on {:?}, offset ({:.3}, {:.3})",
                         pad.refdes,

@@ -17,8 +17,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::LayerId;
-use crate::board::Board;
-use crate::copper::{CopperError, artwork};
+use crate::copper::CopperError;
 use crate::fill_report::{FillPolygon, FillSource, fill_source, pad_name};
 use crate::geometry::{Pt, Rect};
 
@@ -139,9 +138,9 @@ pub struct IslandsReport {
 
 impl IslandsReport {
     /// The report of `board` as it is, with whatever copper is on it.
-    pub fn of(board: &Board) -> Result<IslandsReport, CopperError> {
-        let art = artwork(board)?;
-        let rules = crate::stage::Designed::of_board(board).plot_rules();
+    pub fn of(board: &crate::stage::Routed) -> Result<IslandsReport, CopperError> {
+        let art = board.artwork()?;
+        let rules = board.designed().plot_rules();
         let edge = netsmith_geom::edge_outline(&art).map_err(CopperError)?;
         let joins = netsmith_geom::pad_joins(&art, &edge, &rules).map_err(CopperError)?;
         let regions = netsmith_geom::fill_regions(&art, &rules, &joins);
@@ -155,12 +154,7 @@ impl IslandsReport {
             for z in zones {
                 let zone = &art.zones[z.zone];
                 let net = zone.net.clone().unwrap_or_default();
-                let source = fill_source(
-                    crate::stage::Routed::of_board(board),
-                    &layer,
-                    &net,
-                    zone.priority,
-                );
+                let source = fill_source(board, &layer, &net, zone.priority);
                 let regions = z
                     .regions
                     .into_iter()
@@ -223,8 +217,8 @@ impl IslandsReport {
             .filter(|r| !r.main)
             .count() as u32;
         Ok(IslandsReport {
-            board: board.name.clone(),
-            outline_at: board.outline.min,
+            board: board.placed.designed.name.clone(),
+            outline_at: board.placed.designed.outline.min,
             fills,
             cut_off,
         })
@@ -416,9 +410,9 @@ mod tests {
     use crate::board::{BoardPour, LayerId, Track};
 
     /// The LED board with a GND pour on the top, which joins both GND pads (D1.1 and J1.2).
-    fn poured_top() -> Board {
+    fn poured_top() -> crate::stage::Routed {
         let mut board = crate::board::tests::led_board();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,

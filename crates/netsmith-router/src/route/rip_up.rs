@@ -31,7 +31,7 @@ impl<'a> Router<'a> {
         let mut failed = state.failed.clone();
         failed.sort_unstable();
         failed.dedup();
-        let name = |n: usize| self.board.nets[n].name.clone();
+        let name = |n: usize| self.board.placed.designed.nets[n].name.clone();
         failed
             .into_iter()
             .enumerate()
@@ -128,7 +128,7 @@ impl<'a> Router<'a> {
         let locked = &locked[..];
         let (_, path) = self.try_line_locked(line, state, &[], room, true, locked)?;
         self.count_crowding(&path);
-        let rules = &self.board.rules;
+        let rules = &self.board.placed.designed.rules;
         // The cells the masks keep a track, or a via, from, for copper of this width.
         let track_reach = self.clearance_of(line) + self.widest_of(line) / 2.0 + room;
         let via_reach = self.clearance_of(line) + rules.via_diameter / 2.0 + room;

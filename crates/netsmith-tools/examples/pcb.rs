@@ -6,7 +6,7 @@ use std::{env, fs, path::PathBuf, process::ExitCode};
 
 use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{FootprintLibrary, render_svg};
-use netsmith_router::{RouteOptions, route_seed};
+use netsmith_router::{RouteOptions, route_with};
 use netsmith_solve::Catalogs;
 
 const USAGE: &str = "usage: pcb <file.nsm> [--out <dir>] [--route]";
@@ -66,7 +66,7 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        let problems = board.check_placement();
+        let problems = board.placed().check_placement();
         for p in &problems {
             eprintln!("error: {}: {p}", b.label());
         }
@@ -74,7 +74,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
         let ratsnest = if routing {
-            route_seed(&mut board, RouteOptions::default()).left
+            route_with(&mut board, RouteOptions::default()).left
         } else {
             board.ratsnest()
         };
@@ -95,12 +95,12 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
 
-        println!("board {}", board.name);
-        println!("  parts:    {}", board.parts.len());
+        println!("board {}", board.placed.designed.name);
+        println!("  parts:    {}", board.placed.designed.parts.len());
         println!(
             "  outline:  {} x {} mm",
-            board.outline.width(),
-            board.outline.height()
+            board.placed.designed.outline.width(),
+            board.placed.designed.outline.height()
         );
         if routing {
             println!(
@@ -119,7 +119,7 @@ fn main() -> ExitCode {
         if routing && !ratsnest.is_empty() {
             eprintln!(
                 "ERROR: {}: {} of the connections could not be routed:",
-                board.name,
+                board.placed.designed.name,
                 ratsnest.len()
             );
             for line in &ratsnest.lines {

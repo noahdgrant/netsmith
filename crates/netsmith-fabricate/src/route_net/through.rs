@@ -84,7 +84,10 @@ impl Runs<'_> {
         let mut vias: Vec<netsmith_pcb::Via> = Vec::new();
         for asked in asked {
             let said = at_said(asked.at);
-            let record = state.boards.get(&board.name).and_then(|t| t.nets.get(net));
+            let record = state
+                .boards
+                .get(&board.placed.designed.name)
+                .and_then(|t| t.nets.get(net));
             let found = record.and_then(|r| {
                 r.vias
                     .iter()
@@ -98,10 +101,10 @@ impl Runs<'_> {
                         added: false,
                         pads: Vec::new(),
                     });
-                    v.on(board, net)
+                    v.on(board.designed(), net)
                 }
                 None => {
-                    let offer = match via_offer(board, asked.layers.as_ref()) {
+                    let offer = match via_offer(board.designed(), asked.layers.as_ref()) {
                         Ok(o) => o,
                         Err(Refusal::Refused(e)) => {
                             return Ok(Err(format!("the via {said} of net {net}: {e}")));
@@ -125,7 +128,7 @@ impl Runs<'_> {
                         lock: false,
                     };
                     let mut next = state.clone();
-                    match edit_all(board, &mut next, &[add]) {
+                    match edit_all(board.placed(), &mut next, &[add]) {
                         Ok(_) => {}
                         Err(Refusal::Refused(e)) => {
                             return Ok(Err(format!("the via {said} of net {net}: {e}")));
@@ -133,7 +136,7 @@ impl Runs<'_> {
                         Err(e) => return Err(e),
                     }
                     state = next;
-                    let r = &state.boards[&board.name].nets[net];
+                    let r = &state.boards[&board.placed.designed.name].nets[net];
                     let v = r.vias.last().expect("the via was added");
                     out.through.push(Through {
                         at: v.at,
@@ -141,11 +144,11 @@ impl Runs<'_> {
                         added: true,
                         pads: Vec::new(),
                     });
-                    v.on(board, net)
+                    v.on(board.designed(), net)
                 }
             };
-            let (real, _) = with_routes(board, &state)?;
-            let on = real.via_layers(&via);
+            let (real, _) = with_routes(board.placed(), &state)?;
+            let on = real.designed().via_layers(&via);
             out.through.last_mut().expect("pushed").layers =
                 on.iter().map(|l| l.word().to_string()).collect();
             if let Some(layer) = self.ask.layer
@@ -168,7 +171,7 @@ impl Runs<'_> {
             Some(layer) => self
                 .pads()
                 .into_iter()
-                .filter(|(p, _)| !super::layer::pad_on(board, p, layer))
+                .filter(|(p, _)| !super::layer::pad_on(board.placed(), p, layer))
                 .collect(),
             None => self.pads(),
         };
@@ -194,21 +197,21 @@ impl Runs<'_> {
             .collect();
         goes.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         for (k, _, pad) in goes {
-            let (mut b, _) = with_routes(board, &state)?;
+            let (mut b, _) = with_routes(board.placed(), &state)?;
             let stand_in = stand_in(b.designed(), &vias[k], k);
             let stand_pad = PadRef {
                 refdes: stand_in.refdes.clone(),
                 number: "1".to_string(),
             };
-            b.parts.push(stand_in);
-            if let Some(n) = b.nets.iter_mut().find(|n| n.name == net) {
+            b.placed.designed.parts.push(stand_in);
+            if let Some(n) = b.placed.designed.nets.iter_mut().find(|n| n.name == net) {
                 n.pads = vec![pad.clone(), stand_pad.clone()];
             }
             let to = out
                 .through
                 .iter()
                 .position(|t| {
-                    let at = board.outline.min + Pt::new(t.at[0], t.at[1]);
+                    let at = board.placed.designed.outline.min + Pt::new(t.at[0], t.at[1]);
                     at.distance(vias[k].at) < SAME_PLACE
                 })
                 .expect("each via is said");
@@ -239,9 +242,9 @@ impl Runs<'_> {
                     "pad {pad} of net {net} has no way to the via {via_said}, so nothing is written"
                 )));
             }
-            add(board, &mut state, net, &way);
+            add(board.placed(), &mut state, net, &way);
         }
-        let (after, _) = with_routes(board, &state)?;
+        let (after, _) = with_routes(board.placed(), &state)?;
         if let Some(layer) = self.ask.layer {
             if let Err(why) = self.on_layer(&mut state, &vias, layer, out)? {
                 return Ok(Err(why));
@@ -254,7 +257,7 @@ impl Runs<'_> {
                     "net {net} was joined through the via(s) asked for, but the rest of it has no way round the copper there, so nothing is written"
                 )));
             }
-            add(board, &mut state, net, &rest);
+            add(board.placed(), &mut state, net, &rest);
         }
         if state == *routes {
             out.joined = true;
@@ -266,13 +269,19 @@ impl Runs<'_> {
     /// The pads of the net asked for (of its connection alone, when one is asked) and the centre
     /// of each.
     pub(super) fn pads(&self) -> Vec<(PadRef, Pt)> {
-        let net = self.board.nets.iter().find(|n| n.name == self.ask.net);
+        let net = self
+            .board
+            .placed
+            .designed
+            .nets
+            .iter()
+            .find(|n| n.name == self.ask.net);
         net.map(|n| n.pads.clone())
             .unwrap_or_default()
             .into_iter()
             .filter(|p| self.ask.connection.as_ref().is_none_or(|c| c.contains(p)))
             .filter_map(|p| {
-                let part = self.board.part(&p.refdes)?;
+                let part = self.board.designed().part(&p.refdes)?;
                 let pad = part.footprint.pads_numbered(&p.number).next()?;
                 let at = part.pad_centre(pad);
                 Some((p, at))

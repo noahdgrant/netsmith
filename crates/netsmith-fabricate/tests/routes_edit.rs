@@ -12,37 +12,35 @@
 
 use netsmith_fabricate::join_pad;
 use netsmith_fabricate::routes::{self, Edit, Refusal, batch};
-use netsmith_pcb::{
-    Board, BoardNet, LayerId, NetRoutes, PadRef, Pt, RouteVia, Routes, ZonePads,
-};
+use netsmith_pcb::{BoardNet, LayerId, NetRoutes, PadRef, Pt, RouteVia, Routes, ZonePads};
 
 /// The four-layer fixture of `netsmith-pcb`: its process, rules and planes (GND on the first
 /// inner layer, 3V3 on the second).
-fn four_layer() -> Board {
+fn four_layer() -> netsmith_pcb::stage::Routed {
     serde_json::from_str(include_str!(
         "../../netsmith-pcb/tests/fixtures/four_layer.board.json"
     ))
-    .expect("a fixture is the JSON of a Board")
+    .expect("a fixture is the JSON of a routed board")
 }
 
 /// The LED board on the four-layer process with its planes.
-fn led_on_four_layers() -> Board {
-    let mut led: Board = serde_json::from_str(include_str!(
+fn led_on_four_layers() -> netsmith_pcb::stage::Routed {
+    let mut led: netsmith_pcb::stage::Routed = serde_json::from_str(include_str!(
         "../../netsmith-pcb/tests/fixtures/led.board.json"
     ))
-    .expect("a fixture is the JSON of a Board");
+    .expect("a fixture is the JSON of a routed board");
     let four = four_layer();
-    led.process = four.process;
-    led.rules = four.rules;
-    led.planes = four.planes;
+    led.placed.designed.process = four.placed.designed.process;
+    led.placed.designed.rules = four.placed.designed.rules;
+    led.placed.designed.planes = four.placed.designed.planes;
     led
 }
 
 /// A board of `columns` by `rows` cells on four layers and its routes file.
-fn board(columns: usize, rows: usize) -> (Board, Routes) {
+fn board(columns: usize, rows: usize) -> (netsmith_pcb::stage::Routed, Routes) {
     let (mut board, routes) = super::routes_tidy::grid_on(led_on_four_layers(), columns, rows);
-    for plane in board.planes.clone() {
-        board.nets.push(BoardNet {
+    for plane in board.placed.designed.planes.clone() {
+        board.placed.designed.nets.push(BoardNet {
             name: plane.net,
             pads: Vec::new(),
         });
@@ -55,17 +53,17 @@ fn board(columns: usize, rows: usize) -> (Board, Routes) {
 /// nothing: `routes join-pad` joins pad 1 to the plane with a track and a via. A via of GND at
 /// the cell's right edge keeps the plane's fill (a fill that touches no copper of its net is an
 /// island, and removed).
-fn lonely_pad(columns: usize, rows: usize, n: usize) -> (Board, Routes) {
+fn lonely_pad(columns: usize, rows: usize, n: usize) -> (netsmith_pcb::stage::Routed, Routes) {
     let (mut board, mut routes) = board(columns, rows);
     let [x, y] = cell(n, columns);
-    let min = board.outline.min;
-    let mut part = board.parts[0].clone();
+    let min = board.placed.designed.outline.min;
+    let mut part = board.placed.designed.parts[0].clone();
     part.refdes = format!("RC{n}");
     part.path = part.refdes.to_lowercase();
     part.at = min + Pt::new(x + 5.0, y + 4.3);
-    board.parts.push(part);
+    board.placed.designed.parts.push(part);
     let gnd = board
-        .nets
+        .placed.designed.nets
         .iter_mut()
         .find(|net| net.name == "GND")
         .expect("the plane's net");
@@ -75,10 +73,10 @@ fn lonely_pad(columns: usize, rows: usize, n: usize) -> (Board, Routes) {
             number: number.to_string(),
         });
     }
-    let pads = netsmith_pcb::pad_hash(&board, "GND").expect("a net of the board");
+    let pads = netsmith_pcb::pad_hash(&board.placed, "GND").expect("a net of the board");
     routes
         .boards
-        .get_mut(&board.name)
+        .get_mut(&board.placed.designed.name)
         .expect("the grid's record")
         .nets
         .insert(
@@ -181,7 +179,7 @@ fn checked(columns: usize, rows: usize) -> Vec<(&'static str, usize)> {
     let mut out = Vec::new();
     for (what, edit, allowed) in edits(n, columns) {
         let mut next = routes.clone();
-        let (result, counts) = routes::edit_all_counted(&board, &mut next, &[edit]);
+        let (result, counts) = routes::edit_all_counted(&board.placed, &mut next, &[edit]);
         match (&result, allowed) {
             (Ok(_), true) | (Err(Refusal::Refused(_)), false) => {}
             _ => panic!("{what}: {result:?}"),
@@ -224,14 +222,14 @@ fn measured() {
         .sum();
     eprintln!(
         "{} parts, {} nets, {shapes} shapes, {} layers",
-        board.parts.len(),
-        board.nets.len(),
-        board.process.stackup.layers
+        board.placed.designed.parts.len(),
+        board.placed.designed.nets.len(),
+        board.placed.designed.process.stackup.layers
     );
     for (what, edit, _) in edits(columns * 3 + 5, columns) {
         let mut next = routes.clone();
         let began = std::time::Instant::now();
-        let (result, counts) = routes::edit_all_counted(&board, &mut next, &[edit]);
+        let (result, counts) = routes::edit_all_counted(&board.placed, &mut next, &[edit]);
         let time = began.elapsed();
         eprintln!(
             "{what}: {} in {time:.2?}, {} checks of {} items",
@@ -246,7 +244,7 @@ fn measured() {
     let n = columns * 3 + 5;
     let (board, routes) = lonely_pad(columns, rows, n);
     let began = std::time::Instant::now();
-    let joined = join_pad::join_pad(&board, &routes, &format!("RC{n}.1")).unwrap();
+    let joined = join_pad::join_pad(&board.placed, &routes, &format!("RC{n}.1")).unwrap();
     eprintln!(
         "join-pad: {} in {:.2?}, {} tries refused or not joining, {} fills, connectivity and checks of {} items",
         if joined.join.is_some() { "joined" } else { "not joined" },
@@ -260,7 +258,7 @@ fn measured() {
 #[test]
 fn join_pad_joins_a_pad_to_its_plane_with_a_track_and_a_via() {
     let (board, routes) = lonely_pad(3, 2, 4);
-    let joined = join_pad::join_pad(&board, &routes, "RC4.1").unwrap();
+    let joined = join_pad::join_pad(&board.placed, &routes, "RC4.1").unwrap();
     let text = joined.text();
     let join = joined
         .join
@@ -277,9 +275,9 @@ fn join_pad_looks_at_the_pads_neighbourhood_and_net_and_not_at_the_board() {
     let looked = |columns: usize, rows: usize| {
         let n = columns * (rows / 2) + columns / 2;
         let (board, routes) = lonely_pad(columns, rows, n);
-        let joined = join_pad::join_pad(&board, &routes, &format!("RC{n}.1")).unwrap();
+        let joined = join_pad::join_pad(&board.placed, &routes, &format!("RC{n}.1")).unwrap();
         assert!(joined.join.is_some(), "{}{:?}", joined.text(), joined.refused);
-        let shapes: usize = board.parts.iter().map(|p| p.footprint.pads.len()).sum::<usize>()
+        let shapes: usize = board.placed.designed.parts.iter().map(|p| p.footprint.pads.len()).sum::<usize>()
             + routes
                 .boards
                 .values()
@@ -377,7 +375,7 @@ fn a_batch_makes_each_shape_skips_a_refused_one_and_says_why_with_its_place() {
         ..doc.track[0].clone()
     });
     let mut next = routes.clone();
-    let done = batch::add(&board, &mut next, &doc, false).unwrap();
+    let done = batch::add(&board.placed, &mut next, &doc, false).unwrap();
     let results: Vec<(&str, usize, &str)> = done
         .shapes
         .iter()
@@ -411,8 +409,8 @@ fn a_batch_makes_each_shape_skips_a_refused_one_and_says_why_with_its_place() {
     );
     assert!(done.shapes[4].said.contains("`middle`"), "{:?}", done.shapes[4]);
     assert_eq!((done.made, done.refused, done.not_tried), (5, 2, 0));
-    let record = &next.boards[&board.name].nets["s4"];
-    let before = &routes.boards[&board.name].nets["s4"];
+    let record = &next.boards[&board.placed.designed.name].nets["s4"];
+    let before = &routes.boards[&board.placed.designed.name].nets["s4"];
     assert_eq!(record.tracks.len(), before.tracks.len() + 3);
     assert_eq!(record.vias.len(), before.vias.len() + 1);
     assert_eq!(record.zones.len(), before.zones.len() + 1);
@@ -423,11 +421,11 @@ fn a_batch_makes_each_shape_skips_a_refused_one_and_says_why_with_its_place() {
 
     // With `stop_on_refusal` the rest are not tried, and what was made before is kept.
     let mut next = routes.clone();
-    let done = batch::add(&board, &mut next, &doc, true).unwrap();
+    let done = batch::add(&board.placed, &mut next, &doc, true).unwrap();
     assert!(done.stopped);
     assert_eq!((done.made, done.refused, done.not_tried), (1, 1, 5));
     assert_eq!(
-        next.boards[&board.name].nets["s4"].tracks.len(),
+        next.boards[&board.placed.designed.name].nets["s4"].tracks.len(),
         before.tracks.len() + 1
     );
 }
@@ -478,7 +476,7 @@ fn batch_work_per_shape(columns: usize, rows: usize) -> (f64, f64) {
     let (board, mut routes) = board(columns, rows);
     let block = [0, 1, columns, columns + 1];
     let doc = batch_of(block.into_iter(), columns, 6);
-    let done = batch::add(&board, &mut routes, &doc, false).unwrap();
+    let done = batch::add(&board.placed, &mut routes, &doc, false).unwrap();
     assert_eq!(done.refused, 0, "{}", done.text());
     let shapes = doc.shapes() as f64;
     (
@@ -517,11 +515,11 @@ fn measured_batch() {
     let (board, mut routes) = board(columns, rows);
     let doc = batch_of(0..columns * rows, columns, 24);
     let began = std::time::Instant::now();
-    let done = batch::add(&board, &mut routes, &doc, false).unwrap();
+    let done = batch::add(&board.placed, &mut routes, &doc, false).unwrap();
     let time = began.elapsed();
     eprintln!(
         "{} parts, {} shapes: {} made, {} refused in {time:.2?} ({:.1?} a shape), {} checks of {} items",
-        board.parts.len(),
+        board.placed.designed.parts.len(),
         doc.shapes(),
         done.made,
         done.refused,

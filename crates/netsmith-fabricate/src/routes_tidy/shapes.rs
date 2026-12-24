@@ -72,9 +72,9 @@ impl Spot {
 /// The pads of each net of `board`.
 pub(super) fn spots(board: &netsmith_pcb::stage::Placed) -> BTreeMap<String, Vec<Spot>> {
     let mut out: BTreeMap<String, Vec<Spot>> = BTreeMap::new();
-    for net in &board.nets {
+    for net in &board.designed.nets {
         for r in &net.pads {
-            let Some(part) = board.parts.iter().find(|p| p.refdes == r.refdes) else {
+            let Some(part) = board.designed.parts.iter().find(|p| p.refdes == r.refdes) else {
                 continue;
             };
             for pad in part.footprint.pads_numbered(&r.number) {
@@ -400,7 +400,7 @@ impl Work<'_> {
 
     /// `p` to the micrometre of the routes file's frame.
     fn snap(&self, p: Pt) -> Pt {
-        let min = self.board.outline.min;
+        let min = self.board.designed.outline.min;
         let d = p - min;
         min + Pt::new(super::to_um(d.x), super::to_um(d.y))
     }
@@ -880,9 +880,13 @@ mod tests {
             "{:?}",
             lines(&board, &routes)
         );
-        let again = tidy(&board, &tidied.routes, None).unwrap();
+        let again = tidy(&board.placed, &tidied.routes, None).unwrap();
         assert_eq!(again.changes, Vec::new(), "{}", again.text());
-        let tracks = |r: &Routes| r.boards[&board.name].nets[ANODE].tracks.clone();
+        let tracks = |r: &Routes| {
+            r.boards[&board.placed.designed.name].nets[ANODE]
+                .tracks
+                .clone()
+        };
         (tidied.counts, tracks(&tidied.routes), vec![said])
     }
 
@@ -1052,7 +1056,7 @@ mod tests {
 
     /// The quality of the anode (issue #1481) of the board with `routes` on it.
     fn quality(routes: &Routes) -> crate::net_quality::Counts {
-        let board = crate::routes::with_routes(&led(), routes).unwrap().0;
+        let board = crate::routes::with_routes(&led().placed, routes).unwrap().0;
         let q = crate::net_quality::Quality::of_board(&board);
         q.nets
             .iter()
@@ -1143,7 +1147,7 @@ mod tests {
             let routes = routes_of(&board, vec![(ANODE, false, tracks, Vec::new())]);
             assert_eq!(quality(&routes), want, "{name}");
             if name == "duplicate" || name == "nudge" {
-                let tidied = tidy(&board, &routes, None).unwrap();
+                let tidied = tidy(&board.placed, &routes, None).unwrap();
                 assert_eq!(
                     quality(&tidied.routes),
                     Q::default(),

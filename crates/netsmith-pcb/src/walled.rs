@@ -1,5 +1,5 @@
 //! Pads that other parts wall in, found where the parts are, before anything is routed (issue
-//! #1313): [`Board::walled_pads`].
+//! #1313): [`Placed::walled_pads`](crate::stage::Placed::walled_pads).
 //!
 //! The router says `walled in by pad(s) ...` of a line it could not route
 //! (`netsmith_router`'s `walls`), after it has tried. Here the same fault is looked for on the
@@ -46,7 +46,7 @@ pub struct WallPart {
     pub pads: Vec<String>,
 }
 
-/// A pad with no way out on its layer ([`Board::walled_pads`]).
+/// A pad with no way out on its layer ([`Placed::walled_pads`](crate::stage::Placed::walled_pads)).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct WalledPad {
     /// The part the pad is on.
@@ -115,13 +115,13 @@ impl crate::stage::Placed {
     /// module's rule, in the order of the parts and their pads. Empty when every pad has a
     /// way out. Reads the placement only; places and routes nothing.
     pub fn walled_pads(&self) -> Vec<WalledPad> {
-        let rules = &self.rules;
+        let rules = &self.designed.rules;
         let half_track = rules.track_width / 2.0;
         let via_r = rules.via_diameter / 2.0;
         // The net of each pad, by part and number.
         let mut net_of: BTreeMap<(&str, &str), &str> = BTreeMap::new();
         let mut parts_of: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-        for n in &self.nets {
+        for n in &self.designed.nets {
             for p in &n.pads {
                 net_of.insert((p.refdes.as_str(), p.number.as_str()), n.name.as_str());
                 parts_of
@@ -141,7 +141,7 @@ impl crate::stage::Placed {
             hole: bool,
         }
         let mut copper: Vec<Copper> = Vec::new();
-        for (i, part) in self.parts.iter().enumerate() {
+        for (i, part) in self.designed.parts.iter().enumerate() {
             for pad in &part.footprint.pads {
                 let (front, back) = part.pad_layers(pad);
                 if !front && !back {
@@ -160,7 +160,7 @@ impl crate::stage::Placed {
                 });
             }
         }
-        let outline = self.outline;
+        let outline = self.designed.outline;
         let mut found = Vec::new();
         for (k, pad) in copper.iter().enumerate() {
             netsmith_core::job::checkpoint();
@@ -168,7 +168,7 @@ impl crate::stage::Placed {
             if pad.hole || pad.front == pad.back {
                 continue;
             }
-            let refdes = self.parts[pad.part].refdes.as_str();
+            let refdes = self.designed.parts[pad.part].refdes.as_str();
             // A pad whose net ends on its own part alone has no line to leave by.
             if parts_of
                 .get(net)
@@ -308,12 +308,12 @@ impl crate::stage::Placed {
             if by.keys().all(|&p| p == pad.part) {
                 continue;
             }
-            let own = self.parts[pad.part].clone();
+            let own = self.designed.parts[pad.part].clone();
             let mut by: Vec<WallPart> = by
                 .into_iter()
                 .map(|(p, pads)| WallPart {
-                    refdes: self.parts[p].refdes.clone(),
-                    path: self.parts[p].path.clone(),
+                    refdes: self.designed.parts[p].refdes.clone(),
+                    path: self.designed.parts[p].path.clone(),
                     pads: pads.into_iter().map(str::to_string).collect(),
                 })
                 .collect();
@@ -337,18 +337,23 @@ impl crate::stage::Placed {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::Board;
     use crate::board::tests::led_board;
 
     /// The LED board with four one-pad copies of the part `refdes` (pads with no net) put
     /// round pad `number` of that part, left of it, above, below and right of it, `gap` mm of
     /// space from the pad's copper to theirs.
-    fn walled(refdes: &str, number: &str, gap: f64) -> (Board, Rect) {
+    fn walled(refdes: &str, number: &str, gap: f64) -> (crate::stage::Routed, Rect) {
         let mut board = led_board();
         // A process with no via in a pad: a via in it is the router's last way out.
-        board.rules.via_in_pad = false;
-        let i = board.parts.iter().position(|p| p.refdes == refdes).unwrap();
-        let part = board.parts[i].clone();
+        board.placed.designed.rules.via_in_pad = false;
+        let i = board
+            .placed
+            .designed
+            .parts
+            .iter()
+            .position(|p| p.refdes == refdes)
+            .unwrap();
+        let part = board.placed.designed.parts[i].clone();
         let pad = part
             .footprint
             .pads
@@ -372,14 +377,14 @@ mod tests {
                 dir.1 * (target.height() / 2.0 + first.height() / 2.0 + gap),
             );
             copy.at = copy.at + (target.centre() + shift - first.centre());
-            board.parts.push(copy);
+            board.placed.designed.parts.push(copy);
         }
         (board, target)
     }
 
     #[test]
     fn the_placed_led_board_has_no_pad_walled_in() {
-        assert_eq!(led_board().walled_pads(), vec![]);
+        assert_eq!(led_board().placed().walled_pads(), vec![]);
     }
 
     #[test]
@@ -387,15 +392,17 @@ mod tests {
         let board = led_board();
         // A part with two pads on nets that reach other parts.
         let r = board
+            .placed
+            .designed
             .parts
             .iter()
             .find(|p| p.refdes.starts_with('R'))
             .unwrap()
             .refdes
             .clone();
-        let gap = board.rules.clearance + 0.01;
+        let gap = board.placed.designed.rules.clearance + 0.01;
         let (board, _) = walled(&r, "1", gap);
-        let walled = board.walled_pads();
+        let walled = board.placed().walled_pads();
         let found = walled
             .iter()
             .find(|w| w.refdes == r && w.pad == "1")
@@ -411,33 +418,48 @@ mod tests {
     #[test]
     fn a_walled_pad_a_via_in_it_reaches_is_not_said_where_the_process_allows_one() {
         let board = led_board();
-        let gap = board.rules.clearance + 0.01;
+        let gap = board.placed.designed.rules.clearance + 0.01;
         let (mut board, _) = walled("R1", "1", gap);
-        assert!(board.walled_pads().iter().any(|w| w.refdes == "R1"));
-        board.rules.via_in_pad = true;
-        assert!(!board.walled_pads().iter().any(|w| w.refdes == "R1"));
+        assert!(
+            board
+                .placed()
+                .walled_pads()
+                .iter()
+                .any(|w| w.refdes == "R1")
+        );
+        board.placed.designed.rules.via_in_pad = true;
+        assert!(
+            !board
+                .placed()
+                .walled_pads()
+                .iter()
+                .any(|w| w.refdes == "R1")
+        );
     }
 
     #[test]
     fn the_same_parts_with_room_for_a_track_between_them_wall_nothing_in() {
         let board = led_board();
         let r = board
+            .placed
+            .designed
             .parts
             .iter()
             .find(|p| p.refdes.starts_with('R'))
             .unwrap()
             .refdes
             .clone();
-        let rules = &board.rules;
+        let rules = &board.placed.designed.rules;
         let gap = 2.0 * rules.clearance + rules.track_width + 4.0 * CELL;
         let (board, _) = walled(&r, "1", gap);
         assert!(
             !board
+                .placed()
                 .walled_pads()
                 .iter()
                 .any(|w| w.refdes == r && w.pad == "1"),
             "{:?}",
-            board.walled_pads()
+            board.placed().walled_pads()
         );
     }
 }

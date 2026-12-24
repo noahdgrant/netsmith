@@ -7,25 +7,21 @@
 use netsmith_fab::resistance::{self, Ask, Copper, Resistance};
 use netsmith_pcb::stage::Routed;
 
-use crate::staged::AsStage;
-
 /// The resistance of `net` between `from` and `to` on `board` as it stands, at `amps`, or at the
 /// net's current when `amps` is `None` (no current when the net has none known), its heat at
 /// the net's rms current where it has one.
 pub fn of_board(
-    board: &dyn AsStage<Routed>,
+    board: &Routed,
     net: &str,
     from: &[String],
     to: &[String],
     amps: Option<f64>,
 ) -> Result<Resistance, String> {
-    let board = board.as_stage();
-    let board: &Routed = &board;
-    if !board.nets.iter().any(|n| n.name == net) {
+    if !board.placed.designed.nets.iter().any(|n| n.name == net) {
         return Err(format!("the board has no net {net}"));
     }
     let art = board.artwork().map_err(|e| e.to_string())?;
-    let process = &board.process;
+    let process = &board.placed.designed.process;
     let outer = process.stackup.copper_weight * netsmith_core::OUNCE_OF_COPPER;
     let copper = Copper {
         outer,
@@ -40,6 +36,7 @@ pub fn of_board(
     // The net's one current (issue #1584), its peak for the drop and its rms for the heat
     // (issue #1690); a current given is both.
     let known = board
+        .designed()
         .intent()
         .net_currents
         .iter()

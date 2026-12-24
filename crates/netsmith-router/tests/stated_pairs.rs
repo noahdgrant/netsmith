@@ -31,13 +31,13 @@ fn skewed() -> Routed {
 #[test]
 fn two_plainly_named_nets_stated_a_pair_are_routed_with_their_lengths_matched() {
     let mut board = skewed();
-    board.intent_mut().pairs = vec![NetPair {
+    board.placed.designed.intent_mut().pairs = vec![NetPair {
         path: "pair".into(),
         p: "A".into(),
         n: "B".into(),
         skew: None,
     }];
-    assert_eq!(board.diff_pairs(), [("A".to_string(), "B".to_string())]);
+    assert_eq!(board.designed().diff_pairs(), [("A".to_string(), "B".to_string())]);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     assert_eq!(routing.pairs.len(), 1, "{:?}", routing.pairs);
@@ -54,7 +54,7 @@ fn two_plainly_named_nets_stated_a_pair_are_routed_with_their_lengths_matched() 
 #[test]
 fn the_same_nets_stated_no_pair_keep_their_skew() {
     let mut board = skewed();
-    assert!(board.diff_pairs().is_empty());
+    assert!(board.designed().diff_pairs().is_empty());
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     assert!(routing.pairs.is_empty(), "{:?}", routing.pairs);
@@ -65,7 +65,7 @@ fn the_same_nets_stated_no_pair_keep_their_skew() {
 /// `A` and `B` of [`skewed`] stated a pair whose skew may be `skew` mm.
 fn pair_with_skew(skew: f64) -> Routed {
     let mut board = skewed();
-    board.intent_mut().pairs = vec![NetPair {
+    board.placed.designed.intent_mut().pairs = vec![NetPair {
         path: "pair".into(),
         p: "A".into(),
         n: "B".into(),
@@ -77,7 +77,7 @@ fn pair_with_skew(skew: f64) -> Routed {
 #[test]
 fn a_pair_is_matched_to_its_own_skew() {
     let mut board = pair_with_skew(0.03);
-    assert_eq!(board.pair_skew("B", "A"), 0.03);
+    assert_eq!(board.designed().pair_skew("B", "A"), 0.03);
     let routing = route_with(&mut board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     let matched = &routing.pairs[0];
@@ -105,7 +105,7 @@ fn a_pair_whose_skew_is_within_its_own_limit_gets_no_meander() {
 #[test]
 fn the_shorter_nets_of_a_length_group_are_lengthened_to_the_longest() {
     let mut board = skewed();
-    board.intent_mut().length_groups = vec![LengthGroup {
+    board.placed.designed.intent_mut().length_groups = vec![LengthGroup {
         path: "lanes".into(),
         nets: vec!["A".into(), "B".into()],
         tolerance: 0.2,
@@ -123,7 +123,7 @@ fn the_shorter_nets_of_a_length_group_are_lengthened_to_the_longest() {
     assert!((a - b).abs() <= 0.2, "A {a} mm, B {b} mm");
     // `board nets` measures the group as the router does.
     let art = netsmith_geom::Artwork::parse(&board.kicad_pcb()).unwrap();
-    let table = netsmith_fab::NetTable::of(&art, &[], &board.intent().length_groups);
+    let table = netsmith_fab::NetTable::of(&art, &[], &board.designed().intent().length_groups);
     println!("{}", table.text());
     let row = &table.groups[0];
     assert!(!row.over && (row.spread - group.after).abs() < 1e-3, "{row:?}");

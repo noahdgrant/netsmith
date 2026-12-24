@@ -22,7 +22,7 @@ const COUPLED_SHARE: f64 = 0.55;
 /// `A` and `B` of [`pair_board`], stated a pair with no spacing (a `DiffPair`).
 fn stated(apart: f64, out: f64) -> Routed {
     let mut board = pair_board(apart, out);
-    board.intent_mut().pairs = vec![NetPair {
+    board.placed.designed.intent_mut().pairs = vec![NetPair {
         path: "pair".into(),
         p: "A".into(),
         n: "B".into(),
@@ -36,7 +36,7 @@ fn route_and_measure(board: &mut Routed) -> (Routing, PairRow) {
     let routing = route_with(board, RouteOptions::default());
     assert!(routing.left.is_empty(), "{:?}", routing.left.lines);
     let art = Artwork::parse(&board.kicad_pcb()).unwrap();
-    let table = NetTable::of(&art, &board.diff_pairs_with_skew(), &[]);
+    let table = NetTable::of(&art, &board.designed().diff_pairs_with_skew(), &[]);
     assert_eq!(table.pairs.len(), 1, "{table:?}");
     let pair = table.pairs[0].clone();
     println!("{}", table.text());
@@ -95,7 +95,7 @@ fn a_stated_pair_whose_pads_are_apart_runs_coupled_at_one_gap_with_its_lengths_m
     // At its pitch: the least gap where the pair runs coupled is its nets' clearance with the
     // router's margin (0.02 mm), rounded up to its grid (0.1 mm), never under the clearance. (The
     // largest is where the two lines part for their pads or the meander.)
-    let clearance = board.clearance("A");
+    let clearance = board.designed().clearance("A");
     let (least, _) = pair.gaps.unwrap();
     assert!(
         least >= clearance - 1e-6 && least <= clearance + 0.12 + 1e-6,
@@ -120,7 +120,7 @@ fn a_pair_walled_off_on_the_top_changes_layer_through_vias_side_by_side() {
     // A wall across the board on the top: the pair goes under it, and each via of one net has a
     // via of the other beside it.
     let mut board = stated(1.2, 0.0);
-    board.keepouts.push(BoardKeepout {
+    board.placed.designed.keepouts.push(BoardKeepout {
         name: "wall".into(),
         part: None,
         at: Some(netsmith_pcb::Pt::new(10.7, 0.0)),

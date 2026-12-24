@@ -1517,7 +1517,7 @@ pub struct PcbScene {
     pub via_offers: Vec<PcbViaOffer>,
 }
 
-/// One kind of via a board's process makes (`netsmith_pcb::Board::via_offers`).
+/// One kind of via a board's process makes (`netsmith_pcb::stage::Designed::via_offers`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct PcbViaOffer {
     /// The two layers a blind or a buried via ends on, the upper first (`top`, `inner1`); empty
@@ -2069,7 +2069,7 @@ pub struct PcbRegenerated {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum FindingSource {
-    /// netsmith's own check of where the parts are (`Board::check_placement`).
+    /// netsmith's own check of where the parts are (`netsmith_pcb::stage::Placed::check_placement`).
     Placement,
     /// A connection the router left (the ratsnest of the routed board).
     Unrouted,

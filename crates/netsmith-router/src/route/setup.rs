@@ -4,14 +4,18 @@ use super::*;
 
 impl<'a> Router<'a> {
     pub(super) fn new(board: &'a stage::Routed, options: &RouteOptions) -> Self {
-        let grid = Grid::over(&board.outline);
+        let grid = Grid::over(&board.placed.designed.outline);
         let stack = Stack::of(board);
         let outer_only: Vec<bool> = board
+            .placed
+            .designed
             .nets
             .iter()
-            .map(|n| board.keeps_outside(&n.name))
+            .map(|n| board.designed().keeps_outside(&n.name))
             .collect();
         let net_index: HashMap<&str, usize> = board
+            .placed
+            .designed
             .nets
             .iter()
             .enumerate()
@@ -20,7 +24,7 @@ impl<'a> Router<'a> {
         let mut one_layer = one_layer_of(board);
         // A net `routes route --layer` pins to a layer (issue #1656) is on that one alone.
         if let Some(layer) = options.on_layer {
-            for (k, net) in board.nets.iter().enumerate() {
+            for (k, net) in board.placed.designed.nets.iter().enumerate() {
                 if !board.fixed.is_locked(&net.name) {
                     one_layer[k] = stack.index(layer);
                 }
@@ -95,7 +99,9 @@ impl<'a> Router<'a> {
             .iter()
             .map(|l| {
                 // A net on one layer has no via, in a pad or anywhere (issue #1274).
-                if board.line_vias(l) > 1 || one_layer[net_index[l.net.as_str()]].is_some() {
+                if board.designed().line_vias(l) > 1
+                    || one_layer[net_index[l.net.as_str()]].is_some()
+                {
                     return (None, None);
                 }
                 // A via in a pad leads to the far outer layer and to every signal layer the
@@ -117,9 +123,9 @@ impl<'a> Router<'a> {
             .iter()
             .map(|l| {
                 [
-                    board.neck_box(&l.from.refdes),
+                    board.placed().neck_box(&l.from.refdes),
                     (!l.to_plane)
-                        .then(|| board.neck_box(&l.to.refdes))
+                        .then(|| board.placed().neck_box(&l.to.refdes))
                         .flatten(),
                 ]
             })
@@ -138,7 +144,7 @@ impl<'a> Router<'a> {
         let class = classes(board, &lines, &depth, true);
         let mut fixed = initial_obstacles(board, &stack);
         fixed_copper(board, &stack, &net_index, &mut fixed);
-        let mut fixed_by_net = vec![Vec::new(); board.nets.len()];
+        let mut fixed_by_net = vec![Vec::new(); board.placed.designed.nets.len()];
         for (k, o) in fixed.list.iter().enumerate() {
             if let Some(n) = o.net {
                 fixed_by_net[n].push(k);
@@ -148,26 +154,33 @@ impl<'a> Router<'a> {
         let lanes = escape_lanes(board, &grid);
         // The farthest any copper reaches into a mask or a check: half the widest track or
         // a via, its space and the room, or a via's hole and its space, with a millimetre over.
-        let rules = &board.rules;
+        let rules = &board.placed.designed.rules;
         let widest = board
+            .placed
+            .designed
             .nets
             .iter()
             .flat_map(|n| {
                 stack
                     .copper
                     .iter()
-                    .map(|&l| board.track_width_on(&n.name, l))
+                    .map(|&l| board.designed().track_width_on(&n.name, l))
             })
             .chain(
                 lines
                     .iter()
-                    .filter(|l| board.line_branch(l).is_some())
-                    .flat_map(|l| stack.copper.iter().map(|&c| board.line_width_on(l, c))),
+                    .filter(|l| board.designed().line_branch(l).is_some())
+                    .flat_map(|l| {
+                        stack
+                            .copper
+                            .iter()
+                            .map(|&c| board.designed().line_width_on(l, c))
+                    }),
             )
             .fold(rules.via_diameter, f64::max);
         let print_reach = 1.0
             + widest
-            + board.widest_clearance()
+            + board.designed().widest_clearance()
             + MARGIN
             + (rules.via_hole_to_hole + rules.via_drill).max(rules.hole_clearance);
         Router {
@@ -273,7 +286,13 @@ impl<'a> Router<'a> {
             // The cells only the soft copper keeps tracks and vias from.
             let mut counts = Counts::new(window, self.stack.len());
             for o in soft.iter().filter(|o| o.net != Some(net)) {
-                counts.stamp(&self.grid, &self.board.rules, o, reach, true);
+                counts.stamp(
+                    &self.grid,
+                    &self.board.placed.designed.rules,
+                    o,
+                    reach,
+                    true,
+                );
             }
             for (form, keep) in soft_keepouts {
                 counts.stamp_keepout(&self.grid, form, *keep);
@@ -315,7 +334,7 @@ impl<'a> Router<'a> {
     /// The space a line's copper keeps from copper of other nets, with the router's margin:
     /// its net's clearance (issue #758).
     pub(super) fn clearance_of(&self, line: usize) -> f64 {
-        self.board.clearance(&self.lines[line].net) + MARGIN
+        self.board.designed().clearance(&self.lines[line].net) + MARGIN
     }
 
     /// The width a line's tracks are drawn at on the outer layers: its net's (ADR 0020), or its
@@ -328,6 +347,7 @@ impl<'a> Router<'a> {
     /// layer, a net with a known current is drawn for the inner copper (issue #833).
     pub(super) fn width_on(&self, line: usize, layer: usize) -> f64 {
         self.board
+            .designed()
             .line_width_on(&self.lines[line], self.stack.layer(layer))
     }
 
@@ -349,6 +369,7 @@ impl<'a> Router<'a> {
     /// in the inner copper (issue #833).
     pub(super) fn neck_width_on(&self, line: usize, layer: usize) -> f64 {
         self.board
+            .designed()
             .line_least_width_on(&self.lines[line], self.stack.layer(layer))
             .min(self.width_on(line, layer))
     }
@@ -393,7 +414,7 @@ impl<'a> Router<'a> {
         masks.free_turn = free;
     }
 
-    /// Whether `net` is a net of a diff pair ([`netsmith_pcb::Board::diff_pairs`]).
+    /// Whether `net` is a net of a diff pair ([`netsmith_pcb::stage::Routed::diff_pairs`]).
     pub(super) fn paired(&self, net: usize) -> bool {
         self.partners.get(net).is_some_and(Option::is_some)
     }
@@ -404,13 +425,15 @@ impl<'a> Router<'a> {
     /// `DiffPair` make a pair) the net's clearance, the nearest the rules allow, so that every
     /// pair runs at one pitch: its two widths' halves and this gap.
     pub(super) fn pair_gap(&self, net: usize) -> f64 {
-        self.board.clearance(&self.board.nets[net].name)
+        self.board
+            .designed()
+            .clearance(&self.board.placed.designed.nets[net].name)
     }
 
     /// The centre distances from a track of a pair's partner at which a track of `net` runs
     /// beside it, for tracks `width` and `partner_width` wide: from half of each width and the
     /// pair's gap ([`Router::pair_gap`]: a stated spacing, which the net's clearance holds,
-    /// [`netsmith_pcb::Board::clearance`], or the clearance) out to a cell past the nearest a
+    /// [`netsmith_pcb::stage::Routed::clearance`], or the clearance) out to a cell past the nearest a
     /// track searched at [`ROOM_TIGHT`] comes ([`MARGIN`] and that room past the gap), where the
     /// drawn gap is the pair's gap rounded up to the grid (issue #1054). Since issue #1223 every
     /// pair keeps one pitch: before it, a pair with no stated spacing counted anything within
@@ -429,8 +452,8 @@ impl<'a> Router<'a> {
             .filter_map(|n| self.partners[n].filter(|&p| p > n).map(|p| (n, p)))
             .map(|(n, p)| {
                 (
-                    self.board.nets[n].name.clone(),
-                    self.board.nets[p].name.clone(),
+                    self.board.placed.designed.nets[n].name.clone(),
+                    self.board.placed.designed.nets[p].name.clone(),
                 )
             })
             .collect()
@@ -456,7 +479,7 @@ impl<'a> Router<'a> {
         routed: impl IntoIterator<Item = &'s Routed>,
         partner: usize,
     ) -> Vec<&'s Track> {
-        let name = &self.board.nets[partner].name;
+        let name = &self.board.placed.designed.nets[partner].name;
         routed
             .into_iter()
             .filter(|r| self.nets[r.line] == partner)
@@ -516,7 +539,7 @@ impl<'a> Router<'a> {
 
     /// How many vias side by side the line's net needs where it changes layer.
     pub(super) fn vias_needed(&self, line: usize) -> usize {
-        self.board.line_vias(&self.lines[line])
+        self.board.designed().line_vias(&self.lines[line])
     }
 
     /// Where the other vias of the line's cluster stand round a via at cell (i, j): a cluster's
@@ -531,7 +554,7 @@ impl<'a> Router<'a> {
         j: usize,
     ) -> Option<Vec<Pt>> {
         let want = self.vias_needed(line).saturating_sub(1).min(4);
-        let rules = &self.board.rules;
+        let rules = &self.board.placed.designed.rules;
         let step = rules.via_hole_to_hole + rules.via_drill + crate::parallel::MARGIN;
         let w = masks.window;
         let centre = self.grid.centre(i, j);
@@ -734,7 +757,7 @@ impl<'a> Router<'a> {
 
     /// The obstacles that routed copper makes, and the places it keeps vias from.
     pub(super) fn copper_of(&self, routed: &[&Routed]) -> (Vec<Obstacle>, Vec<(Form, f64)>) {
-        let rules = &self.board.rules;
+        let rules = &self.board.placed.designed.rules;
         let mut list = Vec::new();
         let mut keepouts = Vec::new();
         for r in routed {
@@ -769,12 +792,14 @@ impl<'a> Router<'a> {
 }
 
 /// For each net of the board, the one layer of the stack it is routed on with no via (issue
-/// #1274, [`Board::one_layer_nets`]): the front when every pad of the net has copper there,
+/// #1274, [`Designed::one_layer_nets`](netsmith_pcb::stage::Designed::one_layer_nets)): the front when every pad of the net has copper there,
 /// else the back when every pad has copper there, else `None` (a net with pads on both faces
 /// and no hole has no one layer, and is routed as any net; the check reports it).
-fn one_layer_of(board: &Board) -> Vec<Option<usize>> {
-    let wanted = board.one_layer_nets();
+fn one_layer_of(board: &netsmith_pcb::stage::Routed) -> Vec<Option<usize>> {
+    let wanted = board.designed().one_layer_nets();
     board
+        .placed
+        .designed
         .nets
         .iter()
         .map(|net| {
@@ -783,7 +808,7 @@ fn one_layer_of(board: &Board) -> Vec<Option<usize>> {
             }
             let mut faces = (true, true);
             for pad in &net.pads {
-                let Some(part) = board.part(&pad.refdes) else {
+                let Some(part) = board.designed().part(&pad.refdes) else {
                     continue;
                 };
                 for found in part.footprint.pads_numbered(&pad.number) {

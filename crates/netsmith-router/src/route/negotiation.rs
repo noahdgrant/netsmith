@@ -405,7 +405,7 @@ impl<'a> Router<'a> {
         let protected = self.protected(line, state);
         let (_, path) = self.try_line_locked(line, state, &[], room, true, &protected)?;
         self.count_crowding(&path);
-        let rules = &self.board.rules;
+        let rules = &self.board.placed.designed.rules;
         let track_reach = self.clearance_of(line) + self.widest_of(line) / 2.0 + room;
         let via_reach = self.clearance_of(line) + rules.via_diameter / 2.0 + room;
         // A via of the path stands where it changes layer, on both layers.

@@ -12,10 +12,10 @@
 //! An outer pour of a plane's net joins such a pad too, through a via it reaches (issue #834):
 //! where a pad of the net is still cut off and the net has a via, the pour is filled as the
 //! Gerbers fill it, less the copper narrower than its minimum width that KiCad's fill trims
-//! ([`crate::plane_pour_fills`]), and each piece joins what it reaches as a zone's piece does
+//! ([`Routed::plane_pour_fills`](crate::stage::Routed::plane_pour_fills)), and each piece joins what it reaches as a zone's piece does
 //! (below). The router drops the via beside a pad where this joins the pad without it. A board
 //! whose plane nets have no via (one not routed yet) is not filled, and its pads keep their
-//! lines as before; [`Ratsnest::router_start`] never fills a plane's pours.
+//! lines as before; [`Routed::router_ratsnest`](crate::stage::Routed::router_ratsnest) never fills a plane's pours.
 //!
 //! Pads of one net whose copper lies one on the other, on a layer both have, are one piece with no
 //! copper added (the plated holes a QFN footprint draws inside its exposed pad, as KiCad and the
@@ -43,7 +43,7 @@
 //! poured with ground on both faces, ground needs no line where the fills join its pads.
 //!
 //! A zone of a routes file ([`crate::BoardZone`]) joins what of its net its fill reaches, on
-//! every net, locked or not: the fill is computed ([`crate::zone_fills`], the Gerbers' fill, each
+//! every net, locked or not: the fill is computed ([`Routed::zone_fills`](crate::stage::Routed::zone_fills), the Gerbers' fill, each
 //! zone less its clearances round other nets' copper), and each piece of it joins the pads of
 //! its net with copper on its layer whose centre it covers or whose box holds a corner of it
 //! (a thermal relief's spokes reach the pad's centre; a pad the zone does not join keeps its
@@ -54,21 +54,19 @@
 //! own there.
 //!
 //! **The connectivity model (issues #1768, #1769).** Once a board has routed copper or a fill,
-//! [`Ratsnest::of`] joins its tracks, vias, teardrops, pads and the fills above by the board's one
+//! [`Routed::ratsnest`](crate::stage::Routed::ratsnest) joins its tracks, vias, teardrops, pads and the fills above by the board's one
 //! connectivity model ([`netsmith_geom::Connectivity`], built from the board file in memory):
 //! exact shapes that run into each other, as the design rules check and KiCad join them, so a pad
 //! under a wider track of its net is joined, and a fill joins a pad whose copper it runs into,
 //! its centre or not. The rules above for a plane and for a locked net's pour still add their
-//! joins. The router starts from [`Ratsnest::router_start`], the same list but for a plane net's
+//! joins. The router starts from [`Routed::router_ratsnest`](crate::stage::Routed::router_ratsnest), the same list but for a plane net's
 //! outer pours, which join nothing there (`netsmith_router`'s `pour_pads` takes out the ways to
 //! the plane they make needless once the board is routed); on a board with no plane it is
-//! [`Ratsnest::of`]. [`Ratsnest::without_pour_fills`], the boxes and centre lines with no fill, is
+//! [`Routed::ratsnest`](crate::stage::Routed::ratsnest). [`Routed::ratsnest_without_pour_fills`](crate::stage::Routed::ratsnest_without_pour_fills), the boxes and centre lines with no fill, is
 //! only the cheap first pass.
 
 use crate::board::rect_distance;
-use crate::board::{
-    Board, BoardNet, BoardPour, FixedCopper, LayerId, PadRef, Placed, Plane, Track, Via,
-};
+use crate::board::{BoardNet, BoardPour, FixedCopper, LayerId, PadRef, Placed, Plane, Track, Via};
 use crate::copper::{Area, ZoneFill};
 use crate::geometry::{Pt, Rect};
 
@@ -132,7 +130,7 @@ pub struct Ratsnest {
 
 /// A pad of a net that has lines, and the piece of the net it is on: two pads of one net with
 /// the same `piece` are joined already, by copper, a plane or a fill
-/// ([`Ratsnest::of_with_pieces`]). The number means nothing across nets.
+/// ([`Routed::ratsnest_with_pieces`](crate::stage::Routed::ratsnest_with_pieces)). The number means nothing across nets.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PadPiece {
     pub net: String,
@@ -145,7 +143,7 @@ pub struct PadPiece {
 /// The outer pours whose fill joins what it reaches (issue #1770), of the nets `first` (the
 /// ratsnest's cheap first pass) still has lines of: a net no routes file locks (a locked net's
 /// pour joins its layer whole, the module's header) and with no plane (a plane's outer pours
-/// are filled only to reach a via, [`Ratsnest::of`]), on a layer no zone of a routes file is on
+/// are filled only to reach a via, [`Routed::ratsnest`](crate::stage::Routed::ratsnest)), on a layer no zone of a routes file is on
 /// (there the zone's fill is the pour's). A fill that cannot be made joins nothing.
 fn net_pours(board: &crate::stage::Routed, first: &Ratsnest) -> crate::copper::PourFills {
     let mut nets: Vec<&str> = first
@@ -154,8 +152,10 @@ fn net_pours(board: &crate::stage::Routed, first: &Ratsnest) -> crate::copper::P
         .map(|l| l.net.as_str())
         .filter(|&net| {
             !board.fixed.is_locked(net)
-                && !board.planes.iter().any(|p| p.net == net)
+                && !board.placed.designed.planes.iter().any(|p| p.net == net)
                 && board
+                    .placed
+                    .designed
                     .pours
                     .iter()
                     .any(|p| p.net == net && !board.zoned(p.layer))
@@ -334,7 +334,7 @@ impl crate::stage::Routed {
         self.ratsnest_with_pieces().0
     }
 
-    /// [`Ratsnest::of`], with the piece of each pad of a net that has lines: which pads its copper
+    /// [`Routed::ratsnest`](crate::stage::Routed::ratsnest), with the piece of each pad of a net that has lines: which pads its copper
     /// and fills already join ([`PadPiece`]).
     pub fn ratsnest_with_pieces(&self) -> (Ratsnest, Vec<PadPiece>) {
         let first = self.ratsnest_without_pour_fills();
@@ -346,10 +346,10 @@ impl crate::stage::Routed {
         let poured = |l: &Ratline| {
             l.to_plane
                 && self.vias.iter().any(|v| v.net == l.net)
-                && self.pours.iter().any(|p| {
+                && self.placed.designed.pours.iter().any(|p| {
                     p.net == l.net
                         && !self.zoned(p.layer)
-                        && self.part(&l.from.refdes).is_some_and(|part| {
+                        && self.designed().part(&l.from.refdes).is_some_and(|part| {
                             part.footprint.pads_numbered(&l.from.number).any(|pad| {
                                 match (p.layer, part.pad_layers(pad)) {
                                     (LayerId::Top, (front, _)) => front,
@@ -369,12 +369,12 @@ impl crate::stage::Routed {
         Ratsnest::with_fills(self, fills, &net_pours(self, &first), true)
     }
 
-    /// The ratsnest the router starts from: [`Ratsnest::of`] but for the outer pours of a plane's
+    /// The ratsnest the router starts from: [`Routed::ratsnest`](crate::stage::Routed::ratsnest) but for the outer pours of a plane's
     /// net, which join nothing but what every pour of a locked net joins, so that the router
     /// gives each pad of a plane net a way to its plane of its own before it knows where the
     /// other copper goes (`netsmith_router`'s `pour_pads` takes the ways the pour makes
     /// redundant out again). The pours of any other net join what their fill reaches, as in
-    /// [`Ratsnest::of`] (issue #1770): on a board with no plane the two are the same.
+    /// [`Routed::ratsnest`](crate::stage::Routed::ratsnest) (issue #1770): on a board with no plane the two are the same.
     pub fn router_ratsnest(&self) -> Ratsnest {
         let first = self.ratsnest_without_pour_fills();
         if first.is_empty() {
@@ -385,8 +385,8 @@ impl crate::stage::Routed {
 
     /// The ratsnest of a board with the routed copper joined by boxes and centre lines, and the
     /// outer pours joining nothing but what every pour of a locked net joins: the cheap first
-    /// pass of [`Ratsnest::of`], which fills nothing; a net with no line in it has none in
-    /// [`Ratsnest::of`] either.
+    /// pass of [`Routed::ratsnest`](crate::stage::Routed::ratsnest), which fills nothing; a net with no line in it has none in
+    /// [`Routed::ratsnest`](crate::stage::Routed::ratsnest) either.
     pub fn ratsnest_without_pour_fills(&self) -> Ratsnest {
         Ratsnest::with_fills(
             self,
@@ -395,28 +395,6 @@ impl crate::stage::Routed {
             false,
         )
         .0
-    }
-}
-
-impl Ratsnest {
-    /// [`Routed::ratsnest`](crate::stage::Routed::ratsnest), of a whole board.
-    pub fn of(board: &Board) -> Ratsnest {
-        crate::stage::Routed::of_board(board).ratsnest()
-    }
-
-    /// [`Routed::ratsnest_with_pieces`](crate::stage::Routed::ratsnest_with_pieces), of a whole board.
-    pub fn of_with_pieces(board: &Board) -> (Ratsnest, Vec<PadPiece>) {
-        crate::stage::Routed::of_board(board).ratsnest_with_pieces()
-    }
-
-    /// [`Routed::router_ratsnest`](crate::stage::Routed::router_ratsnest), of a whole board.
-    pub fn router_start(board: &Board) -> Ratsnest {
-        crate::stage::Routed::of_board(board).router_ratsnest()
-    }
-
-    /// [`Routed::ratsnest_without_pour_fills`](crate::stage::Routed::ratsnest_without_pour_fills), of a whole board.
-    pub fn without_pour_fills(board: &Board) -> Ratsnest {
-        crate::stage::Routed::of_board(board).ratsnest_without_pour_fills()
     }
 }
 
@@ -448,15 +426,15 @@ impl Ratsnest {
         // or plane.
         let carved = crate::kelvin::sense_carves(board);
         Self::from_parts(
-            board.copper_count(),
-            &board.parts,
-            &board.nets,
-            (&board.planes, &board.pours),
+            board.designed().copper_count(),
+            &board.placed.designed.parts,
+            &board.placed.designed.nets,
+            (&board.placed.designed.planes, &board.placed.designed.pours),
             &board.tracks,
             &board.vias,
             &board.fixed,
             (&zoned, &fills),
-            &board.intent().branch_currents,
+            &board.designed().intent().branch_currents,
             &carved,
             exact.as_ref(),
         )
@@ -594,8 +572,8 @@ impl Ratsnest {
 /// The joins of a board's routed copper and fills as the board's one connectivity model has
 /// them ([`netsmith_geom::Connectivity`]): exact shapes that run into each other, as KiCad and the
 /// design rules check join them, and each fill joined to what its copper runs into (issues #1768,
-/// #1769), and the fills of a net's pours (issue #1770). [`Ratsnest::of`] and the router's start
-/// ([`Ratsnest::router_start`]) read it.
+/// #1769), and the fills of a net's pours (issue #1770). [`Routed::ratsnest`](crate::stage::Routed::ratsnest) and the router's start
+/// ([`Routed::router_ratsnest`](crate::stage::Routed::router_ratsnest)) read it.
 pub(crate) struct Exact {
     art: netsmith_geom::Artwork,
     conn: netsmith_geom::Connectivity,
@@ -1105,10 +1083,10 @@ fn spanning_tree(
     (lines, piece)
 }
 
-/// A track end or a via of a net that runs into nothing of its net: [`open_ends`].
+/// A track end or a via of a net that runs into nothing of its net: [`Routed::open_ends`](crate::stage::Routed::open_ends).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpenEnd {
-    /// The track or via, as the index of the list [`open_ends`] was given.
+    /// The track or via, as the index of the list [`Routed::open_ends`](crate::stage::Routed::open_ends) was given.
     pub copper: OpenCopper,
     /// The track's end, or the via's centre, on the sheet.
     pub at: Pt,
@@ -1124,7 +1102,7 @@ pub enum OpenCopper {
 }
 
 impl crate::stage::Routed {
-    /// The ends of `tracks` and the `vias` (indices into [`Board::tracks`] and [`Board::vias`], all
+    /// The ends of `tracks` and the `vias` (indices into [`Routed::tracks`](crate::stage::Routed::tracks) and [`Routed::vias`](crate::stage::Routed::vias), all
     /// of `net`) that run into nothing of the net on the board: no pad, no other track or via, no
     /// pour, plane or zone of the net on their layer. A routes file's record whose pads moved keeps
     /// its copper, and these are where it is open (issue #1328): the copper that ran to a pad that
@@ -1132,11 +1110,11 @@ impl crate::stage::Routed {
     /// plane of the net on the layer joins anything (its fill is not computed), a zone what its
     /// outline holds.
     pub fn open_ends(&self, net: &str, tracks: &[usize], vias: &[usize]) -> Vec<OpenEnd> {
-        let layers = self.copper_count();
-        let Some(board_net) = self.nets.iter().find(|n| n.name == net) else {
+        let layers = self.designed().copper_count();
+        let Some(board_net) = self.placed.designed.nets.iter().find(|n| n.name == net) else {
             return Vec::new();
         };
-        let nodes = nodes_of(&self.parts, board_net);
+        let nodes = nodes_of(&self.placed.designed.parts, board_net);
         let all_tracks: Vec<(usize, &Track)> = self
             .tracks
             .iter()
@@ -1150,8 +1128,17 @@ impl crate::stage::Routed {
             .filter(|(_, v)| v.net == net)
             .collect();
         let poured = |layer: LayerId, at: Pt| {
-            self.pours.iter().any(|p| p.net == net && p.layer == layer)
-                || self.planes.iter().any(|p| p.net == net && p.layer == layer)
+            self.placed
+                .designed
+                .pours
+                .iter()
+                .any(|p| p.net == net && p.layer == layer)
+                || self
+                    .placed
+                    .designed
+                    .planes
+                    .iter()
+                    .any(|p| p.net == net && p.layer == layer)
                 || self
                     .zones
                     .iter()
@@ -1287,11 +1274,6 @@ impl crate::stage::Routed {
     }
 }
 
-/// [`Routed::open_ends`](crate::stage::Routed::open_ends), of a whole board.
-pub fn open_ends(board: &Board, net: &str, tracks: &[usize], vias: &[usize]) -> Vec<OpenEnd> {
-    crate::stage::Routed::of_board(board).open_ends(net, tracks, vias)
-}
-
 #[cfg(test)]
 mod tests {
     use netsmith_core::{Design, Net, Part, PinRef};
@@ -1304,18 +1286,20 @@ mod tests {
     #[test]
     fn the_led_board_has_one_line_per_two_pad_net() {
         let board = crate::board::tests::led_board();
-        let rats = Ratsnest::of(&board);
+        let rats = board.ratsnest();
         assert_eq!(rats.len(), 3);
         let nets: Vec<&str> = rats.lines.iter().map(|l| l.net.as_str()).collect();
         assert_eq!(nets, ["GND", "VCC", "net-led.anode"]);
         let direct: f64 = board
+            .placed
+            .designed
             .nets
             .iter()
             .map(|n| {
                 let a = &n.pads[0];
                 let b = &n.pads[1];
                 let at = |p: &PadRef| {
-                    let part = board.part(&p.refdes).unwrap();
+                    let part = board.designed().part(&p.refdes).unwrap();
                     part.pad_centre(part.footprint.pads_numbered(&p.number).next().unwrap())
                 };
                 at(a).distance(at(b))
@@ -1329,9 +1313,9 @@ mod tests {
     fn a_track_whose_pad_moved_is_open_at_that_pad_and_one_on_its_pads_is_not() {
         // Issue #1328: a track from pad to pad of a net, then one part moved.
         let mut board = crate::board::tests::led_board();
-        let net = board.nets[0].clone();
-        let centre = |board: &Board, p: &PadRef| {
-            let part = board.part(&p.refdes).unwrap();
+        let net = board.placed.designed.nets[0].clone();
+        let centre = |board: &crate::stage::Routed, p: &PadRef| {
+            let part = board.designed().part(&p.refdes).unwrap();
             part.pad_centre(part.footprint.pads_numbered(&p.number).next().unwrap())
         };
         let (a, b) = (centre(&board, &net.pads[0]), centre(&board, &net.pads[1]));
@@ -1340,10 +1324,12 @@ mod tests {
         board
             .tracks
             .push(Track::straight(&net.name, LayerId::Top, a, b, 0.25));
-        assert_eq!(open_ends(&board, &net.name, &[0], &[]), []);
+        assert_eq!(board.open_ends(&net.name, &[0], &[]), []);
 
         let moved = net.pads[1].clone();
         let part = board
+            .placed
+            .designed
             .parts
             .iter_mut()
             .find(|p| p.refdes == moved.refdes)
@@ -1351,7 +1337,7 @@ mod tests {
         // Across the track, so that the pad does not land on its line.
         let len = a.distance(b);
         part.at = part.at + Pt::new(-(b.y - a.y) / len * 3.0, (b.x - a.x) / len * 3.0);
-        let open = open_ends(&board, &net.name, &[0], &[]);
+        let open = board.open_ends(&net.name, &[0], &[]);
         assert_eq!(
             open,
             [OpenEnd {
@@ -1371,7 +1357,7 @@ mod tests {
             span: None,
         });
         assert_eq!(
-            open_ends(&board, &net.name, &[0], &[0]),
+            board.open_ends(&net.name, &[0], &[0]),
             [OpenEnd {
                 copper: OpenCopper::Via(0),
                 at: b,
@@ -1414,18 +1400,20 @@ mod tests {
             }],
         };
         let mut board = crate::board::tests::unplaced_board(&design);
-        for (i, p) in board.parts.iter_mut().enumerate() {
+        for (i, p) in board.placed.designed.parts.iter_mut().enumerate() {
             p.at = Pt::new(i as f64 * 10.0, 0.0);
             p.rotation = 0.0;
         }
-        let rats = Ratsnest::of(&board);
+        let rats = board.ratsnest();
         assert_eq!(rats.len(), 3);
         assert!((rats.total_length() - 30.0).abs() < 1e-9);
 
         // Issue #1113: R2's pad states the current of its branch. It is a leaf, joined by one
         // line to the nearest of the others, and R1 and R3 are joined past it.
-        let net = board.nets[0].name.clone();
+        let net = board.placed.designed.nets[0].name.clone();
         board
+            .placed
+            .designed
             .intent_mut()
             .branch_currents
             .push(netsmith_core::BranchCurrent {
@@ -1442,12 +1430,12 @@ mod tests {
                 vias: 1,
                 rms: None,
             });
-        let rats = Ratsnest::of(&board);
+        let rats = board.ratsnest();
         assert_eq!(rats.len(), 3);
         let at_r2 = |l: &&Ratline| l.from.refdes == "R2" || l.to.refdes == "R2";
         let r2: Vec<&Ratline> = rats.lines.iter().filter(at_r2).collect();
         assert_eq!(r2.len(), 1, "{:?}", rats.lines);
-        assert!(board.line_branch(r2[0]).is_some());
+        assert!(board.designed().line_branch(r2[0]).is_some());
         assert!(
             rats.lines
                 .iter()
@@ -1457,7 +1445,11 @@ mod tests {
         );
         assert!((rats.total_length() - 40.0).abs() < 1e-9);
         let others: Vec<&Ratline> = rats.lines.iter().filter(|l| !at_r2(l)).collect();
-        assert!(others.iter().all(|l| board.line_branch(l).is_none()));
+        assert!(
+            others
+                .iter()
+                .all(|l| board.designed().line_branch(l).is_none())
+        );
     }
 
     #[test]
@@ -1511,11 +1503,11 @@ mod tests {
             }],
         };
         let mut board = crate::board::tests::unplaced_board(&design);
-        board.parts[0].at = Pt::new(0.0, 0.0);
-        board.parts[1].at = Pt::new(10.0, 0.0);
-        board.parts[0].rotation = 0.0;
-        board.parts[1].rotation = 0.0;
-        let rats = Ratsnest::of(&board);
+        board.placed.designed.parts[0].at = Pt::new(0.0, 0.0);
+        board.placed.designed.parts[1].at = Pt::new(10.0, 0.0);
+        board.placed.designed.parts[0].rotation = 0.0;
+        board.placed.designed.parts[1].rotation = 0.0;
+        let rats = board.ratsnest();
         assert_eq!(rats.len(), 2);
         // The pad and the tab are 6.3 mm apart, and the tab is the nearer to R1.
         let expected = 6.3 + (10.0 - 0.51 - 3.15);
@@ -1525,9 +1517,9 @@ mod tests {
     #[test]
     fn copper_that_joins_two_pads_removes_their_line() {
         let mut board = crate::board::tests::led_board();
-        assert_eq!(Ratsnest::of(&board).len(), 3);
-        let ends = |board: &Board, refdes: &str, pad: &str| {
-            let part = board.part(refdes).unwrap();
+        assert_eq!(board.ratsnest().len(), 3);
+        let ends = |board: &crate::stage::Routed, refdes: &str, pad: &str| {
+            let part = board.designed().part(refdes).unwrap();
             part.pad_centre(part.footprint.pads_numbered(pad).next().unwrap())
         };
         // R1.1 to J1.1, on the front: the VCC net is done, the others are not.
@@ -1539,20 +1531,20 @@ mod tests {
             width: 0.2,
             mid: None,
         });
-        let rats = Ratsnest::of(&board);
+        let rats = board.ratsnest();
         assert_eq!(rats.len(), 2);
         assert!(rats.lines.iter().all(|l| l.net != "VCC"));
         // The same copper on the back misses the surface mount pad.
         board.tracks[0].layer = LayerId::Bottom;
-        assert_eq!(Ratsnest::of(&board).len(), 3);
+        assert_eq!(board.ratsnest().len(), 3);
     }
 
     #[test]
     fn a_via_joins_copper_on_both_layers() {
         let mut board = crate::board::tests::led_board();
-        let part = board.part("J1").unwrap();
+        let part = board.designed().part("J1").unwrap();
         let j1_1 = part.pad_centre(part.footprint.pads_numbered("1").next().unwrap());
-        let part = board.part("R1").unwrap();
+        let part = board.designed().part("R1").unwrap();
         let r1_1 = part.pad_centre(part.footprint.pads_numbered("1").next().unwrap());
         let via_at = Pt::new(j1_1.x + 4.0, j1_1.y);
         let track = |layer, from, to| Track {
@@ -1567,7 +1559,7 @@ mod tests {
         // the resistor.
         board.tracks.push(track(LayerId::Bottom, j1_1, via_at));
         board.tracks.push(track(LayerId::Top, via_at, r1_1));
-        assert_eq!(Ratsnest::of(&board).len(), 3, "no via yet, so no join");
+        assert_eq!(board.ratsnest().len(), 3, "no via yet, so no join");
         board.vias.push(Via {
             net: "VCC".into(),
             at: via_at,
@@ -1575,11 +1567,11 @@ mod tests {
             drill: 0.3,
             span: None,
         });
-        assert_eq!(Ratsnest::of(&board).len(), 2);
+        assert_eq!(board.ratsnest().len(), 2);
     }
 
-    fn pad_at(board: &Board, refdes: &str, pad: &str) -> Pt {
-        let part = board.part(refdes).unwrap();
+    fn pad_at(board: &crate::stage::Routed, refdes: &str, pad: &str) -> Pt {
+        let part = board.designed().part(refdes).unwrap();
         part.pad_centre(part.footprint.pads_numbered(pad).next().unwrap())
     }
 
@@ -1587,7 +1579,7 @@ mod tests {
     fn a_plane_joins_its_nets_through_hole_pads_and_leaves_each_surface_mount_pad_a_line() {
         // GND is D1.1 (surface mount) and J1.2 (through hole); 3V3 is J1.1 and R1.1.
         let board = crate::board::tests::four_layer_board();
-        let rats = Ratsnest::of(&board);
+        let rats = board.ratsnest();
         let summary: Vec<(&str, String, bool)> = rats
             .lines
             .iter()
@@ -1605,7 +1597,7 @@ mod tests {
         assert_eq!(plane_line.from, plane_line.to);
         assert_eq!(plane_line.length(), 0.0);
         // The same nets on two layers want a line between pads.
-        assert_eq!(Ratsnest::of(&crate::board::tests::led_board()).len(), 3);
+        assert_eq!((crate::board::tests::led_board()).ratsnest().len(), 3);
     }
 
     #[test]
@@ -1622,7 +1614,7 @@ mod tests {
         };
         // A via of the net alone is on the plane but not on the pad.
         board.vias.push(via("GND", via_at));
-        assert_eq!(Ratsnest::of(&board).len(), 3);
+        assert_eq!(board.ratsnest().len(), 3);
         board.tracks.push(Track {
             net: "GND".into(),
             layer: LayerId::Top,
@@ -1631,21 +1623,27 @@ mod tests {
             width: 0.09,
             mid: None,
         });
-        let rats = Ratsnest::of(&board);
+        let rats = board.ratsnest();
         assert_eq!(rats.len(), 2);
         assert!(rats.lines.iter().all(|l| l.net != "GND"));
         // A via of another net does not reach this plane.
         board.tracks.clear();
         board.vias[0].net = "net-led.anode".into();
-        assert_eq!(Ratsnest::of(&board).len(), 3);
+        assert_eq!(board.ratsnest().len(), 3);
     }
 
     /// A pad of R1's pad 1 (the VCC net) that stands in the pad: a plated hole drawn over the
     /// surface mount pad's copper, as a QFN's exposed pad has its vias.
-    fn board_with_a_via_pad_in_r1_1() -> Board {
+    fn board_with_a_via_pad_in_r1_1() -> crate::stage::Routed {
         use crate::footprint::{Drill, Pad, PadKind, PadShape};
         let mut board = crate::board::tests::led_board();
-        let part = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+        let part = board
+            .placed
+            .designed
+            .parts
+            .iter_mut()
+            .find(|p| p.refdes == "R1")
+            .unwrap();
         let pad = part.footprint.pads_numbered("1").next().unwrap().clone();
         part.footprint.pads.push(Pad {
             kind: PadKind::ThruHole,
@@ -1666,7 +1664,8 @@ mod tests {
         // design rules check count them as one piece (`drc::connect`): the router draws no
         // track between them, only the one line that the net needs.
         let board = board_with_a_via_pad_in_r1_1();
-        let vcc: Vec<String> = Ratsnest::of(&board)
+        let vcc: Vec<String> = board
+            .ratsnest()
             .lines
             .iter()
             .filter(|l| l.net == "VCC")
@@ -1679,9 +1678,16 @@ mod tests {
     fn pads_of_one_net_that_do_not_touch_still_need_a_line() {
         // The same pad moved clear of the surface mount pad: two pieces, so two lines.
         let mut board = board_with_a_via_pad_in_r1_1();
-        let part = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+        let part = board
+            .placed
+            .designed
+            .parts
+            .iter_mut()
+            .find(|p| p.refdes == "R1")
+            .unwrap();
         part.footprint.pads.last_mut().unwrap().at.y += 3.0;
-        let vcc = Ratsnest::of(&board)
+        let vcc = board
+            .ratsnest()
             .lines
             .iter()
             .filter(|l| l.net == "VCC")
@@ -1692,7 +1698,8 @@ mod tests {
     #[test]
     fn a_line_says_what_it_joins() {
         let board = crate::board::tests::four_layer_board();
-        let lines: Vec<String> = Ratsnest::of(&board)
+        let lines: Vec<String> = board
+            .ratsnest()
             .lines
             .iter()
             .map(ToString::to_string)
@@ -1718,7 +1725,7 @@ mod tests {
             drill: 0.15,
             span: None,
         });
-        assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "3V3"));
+        assert!(board.ratsnest().lines.iter().all(|l| l.net != "3V3"));
     }
 
     #[test]
@@ -1750,19 +1757,25 @@ mod tests {
             }],
         };
         let board = crate::board::tests::unplaced_board(&design);
-        assert!(Ratsnest::of(&board).is_empty());
+        assert!(board.ratsnest().is_empty());
     }
 
     #[test]
     fn the_ratsnest_is_the_same_every_time() {
         let board = crate::board::tests::led_board();
-        assert_eq!(Ratsnest::of(&board), Ratsnest::of(&board));
+        assert_eq!(board.ratsnest(), board.ratsnest());
     }
 
     /// The two pads' centres of the LED board's net `net`.
-    fn pad_centres(board: &Board, net: &str) -> (Pt, Pt) {
-        let n = board.nets.iter().find(|n| n.name == net).unwrap();
-        let nodes = nodes_of(&board.parts, n);
+    fn pad_centres(board: &crate::stage::Routed, net: &str) -> (Pt, Pt) {
+        let n = board
+            .placed
+            .designed
+            .nets
+            .iter()
+            .find(|n| n.name == net)
+            .unwrap();
+        let nodes = nodes_of(&board.placed.designed.parts, n);
         (nodes[0].centre, nodes[1].centre)
     }
 
@@ -1780,10 +1793,10 @@ mod tests {
         board
             .tracks
             .push(Track::straight("VCC", LayerId::Top, b, middle, 0.2));
-        assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "VCC"));
+        assert!(board.ratsnest().lines.iter().all(|l| l.net != "VCC"));
         // On the other layer it does not.
         board.tracks[1].layer = LayerId::Bottom;
-        assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "VCC"));
+        assert!(board.ratsnest().lines.iter().any(|l| l.net == "VCC"));
     }
 
     #[test]
@@ -1808,7 +1821,7 @@ mod tests {
             board
                 .tracks
                 .push(Track::straight("VCC", LayerId::Top, b, end, end_w));
-            Ratsnest::of(&board).lines.iter().any(|l| l.net == "VCC")
+            board.ratsnest().lines.iter().any(|l| l.net == "VCC")
         };
         for (run_w, end_w) in [(0.5, 0.2), (0.2, 0.5)] {
             let run = Track::straight("VCC", LayerId::Top, a, off, run_w);
@@ -1861,8 +1874,14 @@ mod tests {
         // Issue #1334: KiCad joins a track's end to a pad nearer than half the track's width.
         let board = crate::board::tests::led_board();
         let (a, b) = pad_centres(&board, "VCC");
-        let n = board.nets.iter().find(|n| n.name == "VCC").unwrap();
-        let far = nodes_of(&board.parts, n)
+        let n = board
+            .placed
+            .designed
+            .nets
+            .iter()
+            .find(|n| n.name == "VCC")
+            .unwrap();
+        let far = nodes_of(&board.placed.designed.parts, n)
             .into_iter()
             .find(|node| node.centre == b)
             .unwrap()
@@ -1881,7 +1900,7 @@ mod tests {
             board
                 .tracks
                 .push(Track::straight("VCC", LayerId::Top, a, end(beyond), width));
-            Ratsnest::of(&board).lines.iter().any(|l| l.net == "VCC")
+            board.ratsnest().lines.iter().any(|l| l.net == "VCC")
         };
         assert!(!open(-0.3), "an end inside the pad");
         assert!(!open(0.0), "an end on the pad's edge");
@@ -1904,16 +1923,16 @@ mod tests {
         board
             .tracks
             .push(Track::straight("VCC", LayerId::Top, before, b, 0.2));
-        assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "VCC"));
+        assert!(board.ratsnest().lines.iter().all(|l| l.net != "VCC"));
         // On the other layer it does not.
         board.tracks[0].layer = LayerId::Bottom;
-        assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "VCC"));
+        assert!(board.ratsnest().lines.iter().any(|l| l.net == "VCC"));
     }
 
     #[test]
     fn a_pour_joins_the_pads_its_fill_reaches_and_a_locked_nets_pour_its_pads_on_its_layer() {
         let mut board = crate::board::tests::led_board();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -1925,30 +1944,31 @@ mod tests {
         });
         // Not locked: its fill joins the pads it reaches (issue #1770), and the router starts
         // from the same list.
-        assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "GND"));
-        assert_eq!(Ratsnest::router_start(&board), Ratsnest::of(&board));
+        assert!(board.ratsnest().lines.iter().all(|l| l.net != "GND"));
+        assert_eq!(board.router_ratsnest(), board.ratsnest());
         assert!(
-            Ratsnest::without_pour_fills(&board)
+            board
+                .ratsnest_without_pour_fills()
                 .lines
                 .iter()
                 .any(|l| l.net == "GND")
         );
         // On the back its fill reaches the connector's through-hole pad, not the LED's surface
         // pad.
-        board.pours[0].layer = LayerId::Bottom;
-        assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
-        board.pours[0].layer = LayerId::Top;
+        board.placed.designed.pours[0].layer = LayerId::Bottom;
+        assert!(board.ratsnest().lines.iter().any(|l| l.net == "GND"));
+        board.placed.designed.pours[0].layer = LayerId::Top;
         board.fixed.locked.insert("GND".into());
-        assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "GND"));
+        assert!(board.ratsnest().lines.iter().all(|l| l.net != "GND"));
         // A pour on the back does not reach the pads on the front.
-        board.pours[0].layer = LayerId::Bottom;
-        assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
+        board.placed.designed.pours[0].layer = LayerId::Bottom;
+        assert!(board.ratsnest().lines.iter().any(|l| l.net == "GND"));
     }
 
     #[test]
     fn a_pad_the_pours_fill_starves_keeps_its_line() {
         let mut board = crate::board::tests::led_board();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -1958,29 +1978,22 @@ mod tests {
             min_width: None,
             pads: None,
         });
-        let mut pours =
-            crate::copper::net_pour_fills(crate::stage::Routed::of_board(&board), &["GND"])
-                .unwrap();
+        let mut pours = crate::copper::net_pour_fills(&board, &["GND"]).unwrap();
         assert!(!pours.fills.is_empty());
         assert_eq!(pours.starved, Vec::new());
         let gnd = |pours: &crate::copper::PourFills| {
-            Ratsnest::with_fills(
-                crate::stage::Routed::of_board(&board),
-                Vec::new(),
-                pours,
-                true,
-            )
-            .0
-            .lines
-            .into_iter()
-            .filter(|l| l.net == "GND")
-            .map(|l| l.to_string())
-            .collect::<Vec<_>>()
+            Ratsnest::with_fills(&board, Vec::new(), pours, true)
+                .0
+                .lines
+                .into_iter()
+                .filter(|l| l.net == "GND")
+                .map(|l| l.to_string())
+                .collect::<Vec<_>>()
         };
         assert_eq!(gnd(&pours), Vec::<String>::new());
         // Were the fill to join the LED's pad by one spoke (KiCad's `starved_thermal`), the pad
         // would keep its line: the router routes it a join of its own.
-        let led = board.part("D1").unwrap();
+        let led = board.designed().part("D1").unwrap();
         let pad = led.footprint.pads_numbered("1").next().unwrap();
         let at = led.pad_centre(pad);
         pours
@@ -1989,8 +2002,12 @@ mod tests {
         assert_eq!(gnd(&pours), ["net GND: D1.1 to J1.2"]);
     }
 
-    fn whole_board_zone(board: &Board, net: &str, layer: LayerId) -> crate::board::BoardZone {
-        let r = board.outline.expanded(-0.3);
+    fn whole_board_zone(
+        board: &crate::stage::Routed,
+        net: &str,
+        layer: LayerId,
+    ) -> crate::board::BoardZone {
+        let r = board.placed.designed.outline.expanded(-0.3);
         crate::board::BoardZone {
             patch: false,
             net: net.into(),
@@ -2011,26 +2028,26 @@ mod tests {
     #[test]
     fn a_zone_joins_the_pads_its_fill_reaches_on_its_layer_locked_or_not() {
         let mut board = crate::board::tests::led_board();
-        assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
+        assert!(board.ratsnest().lines.iter().any(|l| l.net == "GND"));
         board
             .zones
             .push(whole_board_zone(&board, "GND", LayerId::Top));
-        let lines = Ratsnest::of(&board).lines;
+        let lines = board.ratsnest().lines;
         assert!(lines.iter().all(|l| l.net != "GND"), "{lines:?}");
         assert!(lines.iter().any(|l| l.net == "VCC"));
         // On the back it reaches the connector's through-hole pad, not the LED's surface pad.
         board.zones[0].layers = vec![LayerId::Bottom];
-        assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
+        assert!(board.ratsnest().lines.iter().any(|l| l.net == "GND"));
         // A zone that does not join pads keeps its clearance from them.
         board.zones[0].layers = vec![LayerId::Top];
         board.zones[0].pads = crate::board::ZonePads::None;
-        assert!(Ratsnest::of(&board).lines.iter().any(|l| l.net == "GND"));
+        assert!(board.ratsnest().lines.iter().any(|l| l.net == "GND"));
     }
 
     #[test]
     fn a_zoned_layer_takes_no_join_from_the_designs_pour() {
         let mut board = crate::board::tests::led_board();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -2041,13 +2058,13 @@ mod tests {
             pads: None,
         });
         board.fixed.locked.insert("GND".into());
-        assert!(Ratsnest::of(&board).lines.iter().all(|l| l.net != "GND"));
+        assert!(board.ratsnest().lines.iter().all(|l| l.net != "GND"));
         // A VCC zone of the whole front has all of it: the GND pour, drawn under it, has no
         // copper, and GND is left.
         board
             .zones
             .push(whole_board_zone(&board, "VCC", LayerId::Top));
-        let lines = Ratsnest::of(&board).lines;
+        let lines = board.ratsnest().lines;
         assert!(lines.iter().any(|l| l.net == "GND"), "{lines:?}");
         assert!(lines.iter().all(|l| l.net != "VCC"), "{lines:?}");
     }
@@ -2057,7 +2074,7 @@ mod tests {
         // Issue #1314: a small VCC zone in a corner of the front, away from every pad, leaves
         // the GND pour round it, and its fill joins GND's pads as it did with no zone.
         let mut board = crate::board::tests::led_board();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -2067,7 +2084,7 @@ mod tests {
             min_width: None,
             pads: None,
         });
-        let o = board.outline;
+        let o = board.placed.designed.outline;
         let corner = |x: f64, y: f64| o.min + Pt::new(x, y);
         let mut zone = whole_board_zone(&board, "VCC", LayerId::Top);
         zone.outline = vec![
@@ -2077,7 +2094,7 @@ mod tests {
             corner(0.5, 2.0),
         ];
         board.zones.push(zone);
-        let fills = crate::copper::zone_fills(&board).unwrap();
+        let fills = board.zone_fills().unwrap();
         let gnd: f64 = fills
             .iter()
             .filter(|f| f.net == "GND" && f.layer == "F.Cu")
@@ -2088,20 +2105,26 @@ mod tests {
             gnd > 0.5 * o.width() * o.height(),
             "the GND pour: {gnd} mm²"
         );
-        let lines = Ratsnest::of(&board).lines;
+        let lines = board.ratsnest().lines;
         assert!(lines.iter().all(|l| l.net != "GND"), "{lines:?}");
         // A GND zone there instead restates the pour: only the corner is GND's, and GND is left.
         board.zones[0].net = "GND".into();
         assert!(board.replaced(LayerId::Top, "GND"));
-        let lines = Ratsnest::of(&board).lines;
+        let lines = board.ratsnest().lines;
         assert!(lines.iter().any(|l| l.net == "GND"), "{lines:?}");
     }
 
     /// The two GND pads of the LED board: its surface pad, then the connector's through-hole
     /// pad.
-    fn gnd_pads(board: &Board) -> (Node, Node) {
-        let net = board.nets.iter().find(|n| n.name == "GND").unwrap();
-        let mut nodes = nodes_of(&board.parts, net);
+    fn gnd_pads(board: &crate::stage::Routed) -> (Node, Node) {
+        let net = board
+            .placed
+            .designed
+            .nets
+            .iter()
+            .find(|n| n.name == "GND")
+            .unwrap();
+        let mut nodes = nodes_of(&board.placed.designed.parts, net);
         assert_eq!(nodes.len(), 2);
         nodes.sort_by_key(|n| n.front && n.back);
         let th = nodes.pop().unwrap();
@@ -2136,7 +2159,7 @@ mod tests {
         board
             .tracks
             .push(Track::straight("GND", LayerId::Top, near, th.centre, 0.25));
-        let lines = Ratsnest::of(&board).lines;
+        let lines = board.ratsnest().lines;
         assert!(lines.iter().all(|l| l.net != "GND"), "{lines:?}");
     }
 
@@ -2167,7 +2190,7 @@ mod tests {
             at(th.centre, -2.0, w),
         ];
         board.zones.push(zone);
-        let lines = Ratsnest::of(&board).lines;
+        let lines = board.ratsnest().lines;
         assert!(lines.iter().all(|l| l.net != "GND"), "{lines:?}");
     }
 }

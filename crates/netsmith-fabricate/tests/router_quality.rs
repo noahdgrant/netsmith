@@ -3,20 +3,19 @@
 //! router's own tests count the same defects one by one (`netsmith-router`'s `tests/defects.rs`).
 
 use netsmith_fabricate::net_quality::{Counts, Quality};
-use netsmith_pcb::Board;
 
 // The placer's synthetic boards and the examples' design files, as the router's tests have them.
 #[path = "../../netsmith-placer/tests/common/mod.rs"]
 pub(crate) mod placer_common;
 
-fn routed(name: &str, mut board: Board) -> Board {
+fn routed(name: &str, mut board: netsmith_pcb::stage::Routed) -> netsmith_pcb::stage::Routed {
     assert!(netsmith_router::route(&mut board).is_empty(), "{name}");
     board
 }
 
 #[test]
 fn the_routed_examples_and_generated_boards_have_no_defect() {
-    let mut boards: Vec<(String, Board)> =
+    let mut boards: Vec<(String, netsmith_pcb::stage::Routed)> =
         ["led", "status_indicator", "linear_regulator", "four_layer", "six_layer"]
             .into_iter()
             .map(|name| {

@@ -134,7 +134,7 @@ fn left(board: &Routed, options: RouteOptions) -> usize {
 #[test]
 fn every_hard_board_is_placed_validly() {
     for (n, board) in crate::seeded::all(hard_boards(40)).iter().enumerate() {
-        assert_eq!(board.check_placement(), vec![], "board {n}");
+        assert_eq!(board.placed().check_placement(), vec![], "board {n}");
         assert_eq!(board.ratsnest().len(), 12, "board {n}: 4 nets of 4 pads");
     }
 }
@@ -175,7 +175,7 @@ fn negotiating_for_the_lines_left_resolves_nets_that_block_each_other() {
         );
         assert_eq!(routing.tries, 1);
         assert!(board.ratsnest().is_empty());
-        assert!(edge_gap(&board) >= board.rules.copper_to_edge - 1e-9);
+        assert!(edge_gap(&board) >= board.placed.designed.rules.copper_to_edge - 1e-9);
     }
     // It never makes a board worse than ripping up alone does.
     for (n, board) in boards.iter().enumerate() {
@@ -208,7 +208,7 @@ fn routed_hard_boards_keep_all_copper_off_the_edge() {
         route(&mut board);
         let gap = edge_gap(&board);
         assert!(
-            gap >= board.rules.copper_to_edge - 1e-9,
+            gap >= board.placed.designed.rules.copper_to_edge - 1e-9,
             "board {n}: copper is {gap:.3} mm from the edge"
         );
     }
@@ -221,13 +221,13 @@ fn stranded_board() -> Routed {
     // and too thin for a via. The first and last are on one net; the middle one's pad is in
     // the way.
     let mut board = hard_boards(1).remove(0).seeded();
-    board.parts.truncate(3);
-    board.nets.clear();
+    board.placed.designed.parts.truncate(3);
+    board.placed.designed.nets.clear();
     for (name, pads) in [
         ("A", [("R1", "2"), ("R3", "1")]),
         ("B", [("R2", "1"), ("R2", "2")]),
     ] {
-        board.nets.push(netsmith_pcb::BoardNet {
+        board.placed.designed.nets.push(netsmith_pcb::BoardNet {
             name: name.into(),
             pads: pads
                 .iter()
@@ -238,11 +238,11 @@ fn stranded_board() -> Routed {
                 .collect(),
         });
     }
-    for (k, p) in board.parts.iter_mut().enumerate() {
+    for (k, p) in board.placed.designed.parts.iter_mut().enumerate() {
         p.at = Pt::new(5.0 + k as f64 * 2.4, 5.0);
         p.rotation = 0.0;
     }
-    board.outline = Rect::new(Pt::new(2.0, 4.2), Pt::new(13.0, 5.8));
+    board.placed.designed.outline = Rect::new(Pt::new(2.0, 4.2), Pt::new(13.0, 5.8));
     board
 }
 
@@ -279,7 +279,7 @@ fn each_line_left_says_the_stage_it_failed_in_and_the_nets_in_its_way() {
         first.why[0]
             .blockers
             .iter()
-            .all(|b| b != &first.why[0].line.net && board.nets.iter().any(|n| &n.name == b)),
+            .all(|b| b != &first.why[0].line.net && board.placed.designed.nets.iter().any(|n| &n.name == b)),
         "{:?}",
         first.why
     );
@@ -310,10 +310,10 @@ fn the_crowding_map_counts_where_soft_paths_went_and_covers_the_board() {
     let routing = route_with(&mut board, RouteOptions::default());
     let crowding = &routing.crowding;
     assert_eq!(crowding.cell, 1.0);
-    assert_eq!(crowding.origin, board.outline.min);
+    assert_eq!(crowding.origin, board.placed.designed.outline.min);
     assert_eq!(crowding.counts.len(), crowding.nx * crowding.ny);
-    assert!(crowding.nx as f64 >= board.outline.width());
-    assert!(crowding.ny as f64 >= board.outline.height());
+    assert!(crowding.nx as f64 >= board.placed.designed.outline.width());
+    assert!(crowding.ny as f64 >= board.placed.designed.outline.height());
     assert!(crowding.counts.iter().any(|&c| c > 0), "{crowding:?}");
     // The first pass alone searches for no nets in the way.
     let first = route_with(&mut boards[44].clone(), FIRST_ONLY);
@@ -473,12 +473,12 @@ fn two_nets_named_as_a_diff_pair_route_as_before_and_are_no_less_coupled() {
     // where more of it runs coupled.
     for (n, board) in hard_boards(12).into_iter().map(Seeded::seeded).enumerate() {
         let mut plain = board.clone();
-        for net in &mut plain.nets {
+        for net in &mut plain.placed.designed.nets {
             net.name = format!("{}.a", net.name);
         }
         let mut paired = board.clone();
-        paired.nets[0].name = "P.p".into();
-        paired.nets[1].name = "P.n".into();
+        paired.placed.designed.nets[0].name = "P.p".into();
+        paired.placed.designed.nets[1].name = "P.n".into();
         let plain_left = route(&mut plain).len();
         let mut again = paired.clone();
         assert_eq!(route(&mut paired).len(), plain_left, "board {n}");

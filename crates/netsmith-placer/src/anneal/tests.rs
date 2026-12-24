@@ -3,7 +3,8 @@
 use netsmith_core::{Design, Net, Part, PinRef};
 
 use crate::testlib::fixtures;
-use netsmith_pcb::{Board, BoardNet};
+use netsmith_pcb::BoardNet;
+use netsmith_pcb::stage::Placed as PlacedBoard;
 
 use super::*;
 
@@ -41,7 +42,7 @@ fn the_random_numbers_and_the_exponential_are_the_same_on_every_machine() {
     assert_eq!(exp_neg(41.0), 0.0);
 }
 
-fn resistors(paths: &[&str]) -> Board {
+fn resistors(paths: &[&str]) -> PlacedBoard {
     let parts = paths
         .iter()
         .enumerate()
@@ -73,9 +74,7 @@ fn resistors(paths: &[&str]) -> Board {
             }],
         }],
     };
-    crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures())
-        .unwrap()
-        .into_board()
+    crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures()).unwrap()
 }
 
 #[test]
@@ -84,11 +83,11 @@ fn a_nested_module_is_in_its_outer_modules_group_and_has_none_of_its_own() {
     let mut board = resistors(&["a.inner.x", "a.inner.y", "a.z", "b.x", "b.y"]);
     let fixed = [false; 5];
     let problem = Problem {
-        nets: &board.nets.clone(),
-        rules: &board.rules.clone(),
+        nets: &board.designed.nets.clone(),
+        rules: &board.designed.rules.clone(),
         planes: &[],
         signal_layers: 2,
-        region: board.outline,
+        region: board.designed.outline,
         corner_radius: 0.0,
         fixed: &fixed,
         keepouts: &[],
@@ -109,9 +108,9 @@ fn a_nested_module_is_in_its_outer_modules_group_and_has_none_of_its_own() {
         wants: &[],
         offsets: &[],
         overhangs: &[],
-        outline: board.outline,
+        outline: board.designed.outline,
     };
-    let e = Engine::new(&mut board.parts, &problem);
+    let e = Engine::new(&mut board.designed.parts, &problem);
     assert_eq!(e.groups, vec![vec![0, 1, 2], vec![3, 4]]);
 }
 
@@ -120,11 +119,11 @@ fn a_module_costs_more_the_further_apart_its_parts_are() {
     let mut board = resistors(&["a.x", "a.y", "b.x", "b.y"]);
     let fixed = [false; 4];
     let problem = Problem {
-        nets: &board.nets.clone(),
-        rules: &board.rules.clone(),
+        nets: &board.designed.nets.clone(),
+        rules: &board.designed.rules.clone(),
         planes: &[],
         signal_layers: 2,
-        region: board.outline,
+        region: board.designed.outline,
         corner_radius: 0.0,
         fixed: &fixed,
         keepouts: &[],
@@ -145,9 +144,9 @@ fn a_module_costs_more_the_further_apart_its_parts_are() {
         wants: &[],
         offsets: &[],
         overhangs: &[],
-        outline: board.outline,
+        outline: board.designed.outline,
     };
-    let mut e = Engine::new(&mut board.parts, &problem);
+    let mut e = Engine::new(&mut board.designed.parts, &problem);
     assert_eq!(e.groups.len(), 2, "one module instance for a and one for b");
     let at = |x: i64, y: i64| Pose {
         x,
@@ -178,14 +177,14 @@ fn a_module_costs_more_the_further_apart_its_parts_are() {
 #[test]
 fn parts_that_stay_are_never_moved_and_the_others_end_clear_of_them() {
     let mut board = resistors(&["", "", "", "", "", ""]);
-    let before: Vec<Pt> = board.parts.iter().map(|p| p.at).collect();
+    let before: Vec<Pt> = board.designed.parts.iter().map(|p| p.at).collect();
     let fixed = [true, true, false, false, false, false];
     let problem = Problem {
-        nets: &board.nets.clone(),
-        rules: &board.rules.clone(),
+        nets: &board.designed.nets.clone(),
+        rules: &board.designed.rules.clone(),
         planes: &[],
         signal_layers: 2,
-        region: board.outline,
+        region: board.designed.outline,
         corner_radius: 0.0,
         fixed: &fixed,
         keepouts: &[],
@@ -206,12 +205,12 @@ fn parts_that_stay_are_never_moved_and_the_others_end_clear_of_them() {
         wants: &[],
         offsets: &[],
         overhangs: &[],
-        outline: board.outline,
+        outline: board.designed.outline,
     };
-    let outcome = anneal(&mut board.parts, &problem, 1.0);
+    let outcome = anneal(&mut board.designed.parts, &problem, 1.0);
     assert!(outcome.feasible);
-    assert_eq!(board.parts[0].at, before[0]);
-    assert_eq!(board.parts[1].at, before[1]);
+    assert_eq!(board.designed.parts[0].at, before[0]);
+    assert_eq!(board.designed.parts[1].at, before[1]);
     assert_eq!(board.check_placement(), vec![]);
 }
 
@@ -226,10 +225,10 @@ fn two_parts_that_hang_over_the_same_edge_may_overlap_beyond_it() {
     let fixed = [false; 2];
     let mut bottom = Edges::default();
     bottom.set(netsmith_pcb::Edge::Bottom);
-    let run = |board: &mut Board, overhangs: &[Edges]| {
+    let run = |board: &mut PlacedBoard, overhangs: &[Edges]| {
         let problem = Problem {
-            nets: &board.nets.clone(),
-            rules: &board.rules.clone(),
+            nets: &board.designed.nets.clone(),
+            rules: &board.designed.rules.clone(),
             planes: &[],
             signal_layers: 2,
             region: outline,
@@ -255,7 +254,7 @@ fn two_parts_that_hang_over_the_same_edge_may_overlap_beyond_it() {
             overhangs,
             outline,
         };
-        let mut e = Engine::new(&mut board.parts, &problem);
+        let mut e = Engine::new(&mut board.designed.parts, &problem);
         let court = e.shape(0).court;
         let pose = |top: f64| Pose {
             x: (10.0 / UNIT).round() as i64,
@@ -290,13 +289,13 @@ fn a_part_that_stays_off_the_grid_is_measured_where_the_check_measures_it() {
     // and in no relation was measured at the grid's nearest point, 0.005 mm off, so the
     // placer put a neighbour against a courtyard the check found 0.005 mm wider.
     let mut board = resistors(&["", ""]);
-    board.parts[0].at = Pt::new(10.025, 7.0);
-    board.parts[0].rotation = 90.0;
+    board.designed.parts[0].at = Pt::new(10.025, 7.0);
+    board.designed.parts[0].rotation = 90.0;
     let outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 20.0));
     let fixed = [true, false];
     let problem = Problem {
-        nets: &board.nets.clone(),
-        rules: &board.rules.clone(),
+        nets: &board.designed.nets.clone(),
+        rules: &board.designed.rules.clone(),
         planes: &[],
         signal_layers: 2,
         region: outline,
@@ -322,8 +321,8 @@ fn a_part_that_stays_off_the_grid_is_measured_where_the_check_measures_it() {
         overhangs: &[],
         outline,
     };
-    let checked = board.parts[0].courtyard();
-    let e = Engine::new(&mut board.parts, &problem);
+    let checked = board.designed.parts[0].courtyard();
+    let e = Engine::new(&mut board.designed.parts, &problem);
     let placer = e.court(0);
     for (a, b) in [
         (placer.min.x, checked.min.x),
@@ -343,34 +342,34 @@ fn a_part_that_stays_off_the_grid_is_measured_where_the_check_measures_it() {
 /// the body on one side (an edge connector's shell), so that the whole courtyard needs
 /// 10.5 mm and the strip, less the board's 2 mm wall, has 8 mm. `R2` to `R4` are small.
 /// Returns the board and the zone.
-fn lid_beside_a_strip() -> (Board, Rect) {
+fn lid_beside_a_strip() -> (PlacedBoard, Rect) {
     let mut board = resistors(&["", "", "", ""]);
     let body = Rect::new(Pt::new(-3.0, -2.0), Pt::new(3.0, 2.0));
-    let tall = &mut board.parts[0];
+    let tall = &mut board.designed.parts[0];
     tall.footprint.body = body;
     tall.footprint.body_is_courtyard = false;
     tall.footprint
         .set_courtyard(Rect::new(Pt::new(-7.5, -2.5), Pt::new(3.5, 2.5)));
     tall.height = Some(14.0);
-    for small in &mut board.parts[1..] {
+    for small in &mut board.designed.parts[1..] {
         small.height = Some(1.0);
     }
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, 10.0));
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, 10.0));
     (board, Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 10.0)))
 }
 
 fn run_beside_strip(
-    board: &mut Board,
+    board: &mut PlacedBoard,
     zones: &[netsmith_pcb::HeightZone],
     keepouts: &[Rect],
 ) -> bool {
     let fixed = [false; 4];
     let problem = Problem {
-        nets: &board.nets.clone(),
-        rules: &board.rules.clone(),
+        nets: &board.designed.nets.clone(),
+        rules: &board.designed.rules.clone(),
         planes: &[],
         signal_layers: 2,
-        region: board.outline,
+        region: board.designed.outline,
         corner_radius: 0.0,
         fixed: &fixed,
         keepouts,
@@ -382,7 +381,7 @@ fn run_beside_strip(
         wants: &[],
         offsets: &[],
         overhangs: &[],
-        outline: board.outline,
+        outline: board.designed.outline,
         carried: &[],
         face_keepouts: &[],
         pairs: &[],
@@ -393,7 +392,7 @@ fn run_beside_strip(
         net_currents: &[],
         routing: 0.0,
     };
-    anneal(&mut board.parts, &problem, 1.0).feasible
+    anneal(&mut board.designed.parts, &problem, 1.0).feasible
 }
 
 fn lid(rect: Rect) -> netsmith_pcb::HeightZone {
@@ -413,7 +412,7 @@ fn a_part_is_kept_out_of_a_height_limit_by_its_body_and_a_margin_not_by_its_cour
     // courtyard does not.
     let (mut board, zone) = lid_beside_a_strip();
     assert!(run_beside_strip(&mut board, &[lid(zone)], &[]));
-    let tall = &board.parts[0];
+    let tall = &board.designed.parts[0];
     let body = tall.body();
     assert!(
         body.min.x >= zone.max.x + HEIGHT_ZONE_MARGIN - 1e-6,
@@ -427,14 +426,19 @@ fn a_part_is_kept_out_of_a_height_limit_by_its_body_and_a_margin_not_by_its_cour
     );
     // What the check measures: no part of the body is in the zone.
     assert!(!body.overlaps(&zone));
-    for small in &board.parts[1..] {
+    for small in &board.designed.parts[1..] {
         assert!(!small.courtyard().overlaps(&tall.courtyard()));
     }
     // The same inputs give the same board.
     let (mut again, zone) = lid_beside_a_strip();
     assert!(run_beside_strip(&mut again, &[lid(zone)], &[]));
-    let poses =
-        |b: &Board| -> Vec<(Pt, f64)> { b.parts.iter().map(|p| (p.at, p.rotation)).collect() };
+    let poses = |b: &PlacedBoard| -> Vec<(Pt, f64)> {
+        b.designed
+            .parts
+            .iter()
+            .map(|p| (p.at, p.rotation))
+            .collect()
+    };
     assert_eq!(poses(&board), poses(&again));
 }
 
@@ -442,9 +446,9 @@ fn a_part_is_kept_out_of_a_height_limit_by_its_body_and_a_margin_not_by_its_cour
 fn a_part_that_draws_no_fabrication_outline_is_kept_out_by_its_courtyard() {
     // Its courtyard is its body, as the check reads it: no margin is added to that.
     let (mut board, zone) = lid_beside_a_strip();
-    let court = board.parts[0].footprint.courtyard;
-    board.parts[0].footprint.body = court;
-    board.parts[0].footprint.body_is_courtyard = true;
+    let court = board.designed.parts[0].footprint.courtyard;
+    board.designed.parts[0].footprint.body = court;
+    board.designed.parts[0].footprint.body_is_courtyard = true;
     assert!(!run_beside_strip(&mut board, &[lid(zone)], &[]));
 }
 
@@ -459,8 +463,8 @@ fn a_keepout_for_parts_still_keeps_the_whole_courtyard_out() {
 /// courtyard clear.
 fn run_with_a_face_keepout(side: netsmith_pcb::Side, front: bool, back: bool) -> bool {
     let mut board = resistors(&["", "", "", ""]);
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, 10.0));
-    for part in &mut board.parts {
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, 10.0));
+    for part in &mut board.designed.parts {
         part.side = side;
     }
     let keepout = netsmith_pcb::FaceKeepout {
@@ -471,11 +475,11 @@ fn run_with_a_face_keepout(side: netsmith_pcb::Side, front: bool, back: bool) ->
     };
     let fixed = [false; 4];
     let problem = Problem {
-        nets: &board.nets.clone(),
-        rules: &board.rules.clone(),
+        nets: &board.designed.nets.clone(),
+        rules: &board.designed.rules.clone(),
         planes: &[],
         signal_layers: 2,
-        region: board.outline,
+        region: board.designed.outline,
         corner_radius: 0.0,
         fixed: &fixed,
         keepouts: &[],
@@ -487,7 +491,7 @@ fn run_with_a_face_keepout(side: netsmith_pcb::Side, front: bool, back: bool) ->
         wants: &[],
         offsets: &[],
         overhangs: &[],
-        outline: board.outline,
+        outline: board.designed.outline,
         carried: &[],
         face_keepouts: &[keepout],
         pairs: &[],
@@ -498,7 +502,7 @@ fn run_with_a_face_keepout(side: netsmith_pcb::Side, front: bool, back: bool) ->
         net_currents: &[],
         routing: 0.0,
     };
-    anneal(&mut board.parts, &problem, 1.0).feasible
+    anneal(&mut board.designed.parts, &problem, 1.0).feasible
 }
 
 #[test]
@@ -515,9 +519,12 @@ fn a_keepout_for_the_parts_on_one_face_keeps_out_only_the_parts_on_that_face() {
 /// Four resistors on a 26 by 12 mm board, the first (`a`) carrying a keepout of
 /// 12 by 10 mm in its own frame, from 2 mm right of its origin; the others are named `b`,
 /// `c` and `d`. Returns the board and the zone, as the annealer is told.
-fn carrier_with_a_zone(parts: bool, limit: Option<f64>) -> (Board, netsmith_pcb::CarriedZone) {
+fn carrier_with_a_zone(
+    parts: bool,
+    limit: Option<f64>,
+) -> (PlacedBoard, netsmith_pcb::CarriedZone) {
     let mut board = resistors(&["a", "b", "c", "d"]);
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(26.0, 12.0));
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(26.0, 12.0));
     let zone = netsmith_pcb::CarriedZone {
         name: "shadow".into(),
         part: "a".into(),
@@ -528,7 +535,7 @@ fn carrier_with_a_zone(parts: bool, limit: Option<f64>) -> (Board, netsmith_pcb:
         limit,
         on_carrier_face: false,
     };
-    board.keepouts.push(netsmith_pcb::BoardKeepout {
+    board.designed.keepouts.push(netsmith_pcb::BoardKeepout {
         name: zone.name.clone(),
         part: Some("a".into()),
         at: Some(zone.local.min),
@@ -545,14 +552,14 @@ fn carrier_with_a_zone(parts: bool, limit: Option<f64>) -> (Board, netsmith_pcb:
     (board, zone)
 }
 
-fn run_with_carried(board: &mut Board, carried: &[netsmith_pcb::CarriedZone]) -> bool {
+fn run_with_carried(board: &mut PlacedBoard, carried: &[netsmith_pcb::CarriedZone]) -> bool {
     let fixed = [false; 4];
     let problem = Problem {
-        nets: &board.nets.clone(),
-        rules: &board.rules.clone(),
+        nets: &board.designed.nets.clone(),
+        rules: &board.designed.rules.clone(),
         planes: &[],
         signal_layers: 2,
-        region: board.outline,
+        region: board.designed.outline,
         corner_radius: 0.0,
         fixed: &fixed,
         keepouts: &[],
@@ -573,9 +580,9 @@ fn run_with_carried(board: &mut Board, carried: &[netsmith_pcb::CarriedZone]) ->
         wants: &[],
         offsets: &[],
         overhangs: &[],
-        outline: board.outline,
+        outline: board.designed.outline,
     };
-    anneal(&mut board.parts, &problem, 1.0).feasible
+    anneal(&mut board.designed.parts, &problem, 1.0).feasible
 }
 
 #[test]
@@ -600,21 +607,21 @@ fn a_keepout_for_parts_that_a_part_carries_keeps_the_other_parts_out_where_the_p
 #[test]
 fn a_keepout_that_a_part_on_the_back_carries_is_kept_clear_of_mirrored() {
     let (mut board, zone) = carrier_with_a_zone(true, None);
-    board.parts[0].side = Side::Back;
+    board.designed.parts[0].side = Side::Back;
     assert!(run_with_carried(&mut board, &[zone]));
     assert_eq!(board.check_placement(), vec![]);
 }
 
 #[test]
 fn a_height_limit_that_a_part_carries_keeps_out_the_parts_too_tall_for_it() {
-    let tall_in_the_zone = |board: &Board| {
+    let tall_in_the_zone = |board: &PlacedBoard| {
         board
             .check_placement()
             .iter()
             .any(|p| matches!(p, netsmith_pcb::PlacementProblem::TooTall { .. }))
     };
     let (mut blind, _) = carrier_with_a_zone(false, Some(3.0));
-    for part in &mut blind.parts[1..] {
+    for part in &mut blind.designed.parts[1..] {
         part.height = Some(5.0);
     }
     assert!(run_with_carried(&mut blind, &[]));
@@ -623,13 +630,13 @@ fn a_height_limit_that_a_part_carries_keeps_out_the_parts_too_tall_for_it() {
         "without the zone told to the placer a 5 mm part stands in it"
     );
     let (mut board, zone) = carrier_with_a_zone(false, Some(3.0));
-    for part in &mut board.parts[1..] {
+    for part in &mut board.designed.parts[1..] {
         part.height = Some(5.0);
     }
     assert!(run_with_carried(&mut board, &[zone]));
     assert!(!tall_in_the_zone(&board), "{:?}", board.check_placement());
     let area = board.keepout_areas()[0].rect;
-    for tall in &board.parts[1..] {
+    for tall in &board.designed.parts[1..] {
         assert!(!tall.body().overlaps(&area), "{} stands clear", tall.refdes);
     }
 }
@@ -641,11 +648,11 @@ fn a_keepout_a_part_carries_is_no_reason_to_refuse_the_part_itself() {
     let fixed = [false; 4];
     let carried = [zone];
     let problem = Problem {
-        nets: &board.nets.clone(),
-        rules: &board.rules.clone(),
+        nets: &board.designed.nets.clone(),
+        rules: &board.designed.rules.clone(),
         planes: &[],
         signal_layers: 2,
-        region: board.outline,
+        region: board.designed.outline,
         corner_radius: 0.0,
         fixed: &fixed,
         keepouts: &[],
@@ -666,9 +673,9 @@ fn a_keepout_a_part_carries_is_no_reason_to_refuse_the_part_itself() {
         wants: &[],
         offsets: &[],
         overhangs: &[],
-        outline: board.outline,
+        outline: board.designed.outline,
     };
-    let e = Engine::new(&mut board.parts, &problem);
+    let e = Engine::new(&mut board.designed.parts, &problem);
     assert!(e.carried_depths(0, 0, 0.0).is_empty());
     assert_eq!(e.carried_cost(0, 0).hard, 0.0);
 }
@@ -690,16 +697,16 @@ fn two_strips() -> netsmith_pcb::Footprint {
 /// A module that stays at x = 5 in a board 29.5 mm wide and 8 mm tall, and four 2.5 x 2.5 mm
 /// parts to place: beside the strips there is room for two of them at most (left of the first
 /// strip), so the others must stand between the strips.
-fn module_with_four_small_parts(shapes: bool) -> Board {
+fn module_with_four_small_parts(shapes: bool) -> PlacedBoard {
     let mut board = resistors(&["", "", "", "", ""]);
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(29.5, 8.0));
-    let module = &mut board.parts[0];
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(29.5, 8.0));
+    let module = &mut board.designed.parts[0];
     module.footprint = two_strips();
     if !shapes {
         module.footprint.set_courtyard(module.footprint.courtyard);
     }
     module.at = Pt::new(5.0, 4.0);
-    for small in &mut board.parts[1..] {
+    for small in &mut board.designed.parts[1..] {
         small
             .footprint
             .set_courtyard(Rect::new(Pt::new(-1.25, -1.25), Pt::new(1.25, 1.25)));
@@ -707,14 +714,14 @@ fn module_with_four_small_parts(shapes: bool) -> Board {
     board
 }
 
-fn run_with_module_fixed(board: &mut Board) -> bool {
+fn run_with_module_fixed(board: &mut PlacedBoard) -> bool {
     let fixed = [true, false, false, false, false];
     let problem = Problem {
-        nets: &board.nets.clone(),
-        rules: &board.rules.clone(),
+        nets: &board.designed.nets.clone(),
+        rules: &board.designed.rules.clone(),
         planes: &[],
         signal_layers: 2,
-        region: board.outline,
+        region: board.designed.outline,
         corner_radius: 0.0,
         fixed: &fixed,
         keepouts: &[],
@@ -735,9 +742,9 @@ fn run_with_module_fixed(board: &mut Board) -> bool {
         wants: &[],
         offsets: &[],
         overhangs: &[],
-        outline: board.outline,
+        outline: board.designed.outline,
     };
-    anneal(&mut board.parts, &problem, 1.0).feasible
+    anneal(&mut board.designed.parts, &problem, 1.0).feasible
 }
 
 #[test]
@@ -747,7 +754,7 @@ fn parts_are_placed_between_the_courtyard_shapes_of_a_part() {
     assert_eq!(board.check_placement(), vec![]);
     // The module's strips are x 3.8 to 6.2 and 25.8 to 28.2: at least two of the four parts
     // are between them.
-    let between = board.parts[1..]
+    let between = board.designed.parts[1..]
         .iter()
         .filter(|p| p.courtyard().min.x >= 6.2 - 1e-6 && p.courtyard().max.x <= 25.8 + 1e-6)
         .count();
@@ -808,33 +815,33 @@ fn ring_of(part: &Placed) -> Rect {
 #[test]
 fn a_qfn_at_half_a_millimetre_is_fine_pitch_and_one_at_0_65_mm_or_a_resistor_is_not() {
     let mut board = resistors(&["", ""]);
-    assert!(!fine_pitch(&board.parts[1]));
-    board.parts[0].footprint = qfn(0.5);
-    assert!(fine_pitch(&board.parts[0]));
-    board.parts[0].footprint = qfn(0.65);
-    assert!(!fine_pitch(&board.parts[0]));
+    assert!(!fine_pitch(&board.designed.parts[1]));
+    board.designed.parts[0].footprint = qfn(0.5);
+    assert!(fine_pitch(&board.designed.parts[0]));
+    board.designed.parts[0].footprint = qfn(0.65);
+    assert!(!fine_pitch(&board.designed.parts[0]));
 }
 
 /// A board of a QFN at 0.5 mm in the middle of a square of `side` mm and `others` resistors,
 /// and a problem that keeps the QFN where it is.
-fn qfn_board(side: f64, others: usize) -> Board {
+fn qfn_board(side: f64, others: usize) -> PlacedBoard {
     let names = vec![""; others + 1];
     let mut board = resistors(&names);
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(side, side));
-    board.parts[0].footprint = qfn(0.5);
-    board.parts[0].at = Pt::new(side / 2.0, side / 2.0);
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(side, side));
+    board.designed.parts[0].footprint = qfn(0.5);
+    board.designed.parts[0].at = Pt::new(side / 2.0, side / 2.0);
     board
 }
 
-fn run_with_the_qfn_fixed(board: &mut Board, seed: u64) -> Outcome {
-    let mut fixed = vec![false; board.parts.len()];
+fn run_with_the_qfn_fixed(board: &mut PlacedBoard, seed: u64) -> Outcome {
+    let mut fixed = vec![false; board.designed.parts.len()];
     fixed[0] = true;
     let problem = Problem {
-        nets: &board.nets.clone(),
-        rules: &board.rules.clone(),
+        nets: &board.designed.nets.clone(),
+        rules: &board.designed.rules.clone(),
         planes: &[],
         signal_layers: 2,
-        region: board.outline,
+        region: board.designed.outline,
         corner_radius: 0.0,
         fixed: &fixed,
         keepouts: &[],
@@ -855,9 +862,9 @@ fn run_with_the_qfn_fixed(board: &mut Board, seed: u64) -> Outcome {
         wants: &[],
         offsets: &[],
         overhangs: &[],
-        outline: board.outline,
+        outline: board.designed.outline,
     };
-    anneal(&mut board.parts, &problem, 1.0)
+    anneal(&mut board.designed.parts, &problem, 1.0)
 }
 
 #[test]
@@ -866,11 +873,11 @@ fn a_part_in_the_escape_ring_of_a_fine_pitch_part_is_a_hard_cost_but_its_decoupl
     let mut board = qfn_board(30.0, 1);
     let fixed = [true, false];
     let problem = Problem {
-        nets: &board.nets.clone(),
-        rules: &board.rules.clone(),
+        nets: &board.designed.nets.clone(),
+        rules: &board.designed.rules.clone(),
         planes: &[],
         signal_layers: 2,
-        region: board.outline,
+        region: board.designed.outline,
         corner_radius: 0.0,
         fixed: &fixed,
         keepouts: &[],
@@ -891,11 +898,11 @@ fn a_part_in_the_escape_ring_of_a_fine_pitch_part_is_a_hard_cost_but_its_decoupl
         wants: &[],
         offsets: &[],
         overhangs: &[],
-        outline: board.outline,
+        outline: board.designed.outline,
     };
-    let ring = ring_of(&board.parts[0]);
-    let court = board.parts[0].courtyard();
-    let mut e = Engine::new(&mut board.parts, &problem);
+    let ring = ring_of(&board.designed.parts[0]);
+    let court = board.designed.parts[0].courtyard();
+    let mut e = Engine::new(&mut board.designed.parts, &problem);
     // The resistor's courtyard is 1.65 mm from its origin along x: stood with its left end
     // 0.5 mm past the QFN's courtyard it is in the ring, and 0.5 mm past the ring it is not.
     let reach = e.court(1).max.x - e.pos(1).x;
@@ -931,8 +938,8 @@ fn the_placer_leaves_the_escape_ring_of_a_fine_pitch_part_free_of_other_parts() 
         let mut board = qfn_board(20.0, 8);
         let outcome = run_with_the_qfn_fixed(&mut board, seed);
         assert!(outcome.feasible, "seed {seed}: {:?}", outcome.ended);
-        let ring = ring_of(&board.parts[0]);
-        let inside = board.parts[1..]
+        let ring = ring_of(&board.designed.parts[0]);
+        let inside = board.designed.parts[1..]
             .iter()
             .filter(|p| penetration(&p.courtyard(), &ring, 0.0) > 1e-6)
             .count();
@@ -946,10 +953,13 @@ fn a_board_with_room_for_a_part_only_in_the_escape_ring_does_not_place_and_says_
     // Beside the ring there is less room to the edge wall than a resistor's narrow side; beside
     // the courtyard there is more, so it is the ring alone that leaves the resistor no place.
     let board = qfn_board(30.0, 1);
-    let (ring, court) = (ring_of(&board.parts[0]), board.parts[0].courtyard());
-    let resistor = board.parts[1].courtyard();
+    let (ring, court) = (
+        ring_of(&board.designed.parts[0]),
+        board.designed.parts[0].courtyard(),
+    );
+    let resistor = board.designed.parts[1].courtyard();
     let narrow = resistor.width().min(resistor.height());
-    let wall = board.rules.edge_wall();
+    let wall = board.designed.rules.edge_wall();
     // The square whose strip beside the ring is half the resistor's narrow side.
     let side = ring.width() + 2.0 * (wall + narrow / 2.0);
     assert!((side - court.width()) / 2.0 - wall > narrow + 0.5);
@@ -968,10 +978,10 @@ fn a_board_with_room_for_a_part_only_in_the_escape_ring_does_not_place_and_says_
 /// Twelve resistors on a 12 x 12 mm board, each pad on a net with the same pad of the resistor
 /// six further on, so that six nets of each pad run across the board; a problem that places
 /// them all.
-fn crossing_nets() -> Board {
+fn crossing_nets() -> PlacedBoard {
     let mut board = resistors(&[""; 12]);
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(12.0, 12.0));
-    board.nets = (0..6)
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(12.0, 12.0));
+    board.designed.nets = (0..6)
         .flat_map(|k| {
             ["1", "2"].map(|pin| BoardNet {
                 name: format!("N{k}_{pin}"),
@@ -988,22 +998,22 @@ fn crossing_nets() -> Board {
     board
 }
 
-fn problem_of<'a>(board: &'a Board, fixed: &'a [bool], rules: &'a Rules) -> Problem<'a> {
+fn problem_of<'a>(board: &'a PlacedBoard, fixed: &'a [bool], rules: &'a Rules) -> Problem<'a> {
     problem_weighing(board, fixed, rules, 1.0)
 }
 
 fn problem_weighing<'a>(
-    board: &'a Board,
+    board: &'a PlacedBoard,
     fixed: &'a [bool],
     rules: &'a Rules,
     overflow: f64,
 ) -> Problem<'a> {
     Problem {
-        nets: &board.nets,
+        nets: &board.designed.nets,
         rules,
         planes: &[],
         signal_layers: 2,
-        region: board.outline,
+        region: board.designed.outline,
         corner_radius: 0.0,
         fixed,
         keepouts: &[],
@@ -1018,7 +1028,7 @@ fn problem_weighing<'a>(
         wants: &[],
         offsets: &[],
         overhangs: &[],
-        outline: board.outline,
+        outline: board.designed.outline,
         overflow,
         escape_room: 0.0,
         pin_distances: &[],
@@ -1031,9 +1041,9 @@ fn problem_weighing<'a>(
 #[test]
 fn nets_and_pads_crowded_into_one_place_overflow_its_bins_and_spread_out_they_do_not() {
     let board = crossing_nets();
-    let mut parts = board.parts.clone();
+    let mut parts = board.designed.parts.clone();
     let fixed = vec![false; parts.len()];
-    let rules = board.rules.clone();
+    let rules = board.designed.rules.clone();
     let problem = problem_of(&board, &fixed, &rules);
     let mut e = Engine::new(&mut parts, &problem);
     let unit = |v: f64| (v / UNIT).round() as i64;
@@ -1077,9 +1087,9 @@ fn nets_and_pads_crowded_into_one_place_overflow_its_bins_and_spread_out_they_do
 #[test]
 fn the_overflow_kept_through_moves_is_the_overflow_counted_afresh_and_a_moves_cost_is_its_change() {
     let board = crossing_nets();
-    let mut parts = board.parts.clone();
+    let mut parts = board.designed.parts.clone();
     let fixed = vec![false; parts.len()];
-    let rules = board.rules.clone();
+    let rules = board.designed.rules.clone();
     let problem = problem_of(&board, &fixed, &rules);
     let mut e = Engine::new(&mut parts, &problem);
     let mut rng = Rng::new(7);
@@ -1118,16 +1128,12 @@ fn the_overflow_kept_through_moves_is_the_overflow_counted_afresh_and_a_moves_co
 }
 
 /// The overflow of the bins of a placed board, in mm of track.
-fn overflow_of(board: &mut Board) -> f64 {
-    let fixed = vec![true; board.parts.len()];
-    let rules = board.rules.clone();
-    let nets = board.nets.clone();
-    let probe = Board {
-        nets,
-        ..board.clone()
-    };
+fn overflow_of(board: &mut PlacedBoard) -> f64 {
+    let fixed = vec![true; board.designed.parts.len()];
+    let rules = board.designed.rules.clone();
+    let probe = board.clone();
     let problem = problem_of(&probe, &fixed, &rules);
-    Engine::new(&mut board.parts, &problem).overflow()
+    Engine::new(&mut board.designed.parts, &problem).overflow()
 }
 
 #[test]
@@ -1139,18 +1145,14 @@ fn weighing_track_overflow_leaves_the_bins_less_overflowed_than_not() {
     for seed in 0..4 {
         for (weight, total) in [(5.0, &mut weighed), (0.0, &mut not)] {
             let mut board = crossing_nets();
-            let fixed = vec![false; board.parts.len()];
-            let rules = board.rules.clone();
-            let nets = board.nets.clone();
-            let probe = Board {
-                nets,
-                ..board.clone()
-            };
+            let fixed = vec![false; board.designed.parts.len()];
+            let rules = board.designed.rules.clone();
+            let probe = board.clone();
             let problem = Problem {
                 seed,
                 ..problem_weighing(&probe, &fixed, &rules, weight)
             };
-            let outcome = anneal(&mut board.parts, &problem, 1.0);
+            let outcome = anneal(&mut board.designed.parts, &problem, 1.0);
             assert!(
                 outcome.feasible,
                 "seed {seed}, weight {weight}: {:?}",
@@ -1167,10 +1169,10 @@ fn weighing_track_overflow_leaves_the_bins_less_overflowed_than_not() {
 /// region of 30 mm by 6 mm for each row: half of them overlap another at the start, and a
 /// board of twice the parts is twice the area. With `away`, every part starts 130 mm right
 /// of the region instead.
-fn piled(n: usize, away: bool) -> (Board, Rect) {
+fn piled(n: usize, away: bool) -> (PlacedBoard, Rect) {
     let paths = vec![""; n];
     let mut board = resistors(&paths);
-    for (k, part) in board.parts.iter_mut().enumerate() {
+    for (k, part) in board.designed.parts.iter_mut().enumerate() {
         let spot = k / 2;
         part.at = Pt::new(
             3.0 + (spot % 6) as f64 * 4.5 + if away { 130.0 } else { 0.0 },
@@ -1185,9 +1187,9 @@ fn piled(n: usize, away: bool) -> (Board, Rect) {
 /// tried and the pairs of parts it costed.
 fn legalise_piled(n: usize, away: bool) -> (bool, u64, u64) {
     let (board, region) = piled(n, away);
-    let mut parts = board.parts.clone();
+    let mut parts = board.designed.parts.clone();
     let fixed = vec![false; n];
-    let rules = board.rules.clone();
+    let rules = board.designed.rules.clone();
     let mut problem = problem_of(&board, &fixed, &rules);
     problem.region = region;
     problem.outline = region;
@@ -1231,11 +1233,11 @@ fn a_part_that_starts_beyond_the_reach_of_legalising_tries_no_pose() {
 /// A QFN of 32 pads at 0.65 mm (busy, and not fine pitch, so it has no escape ring) and eight
 /// resistors on a board of `side` mm: each pad of the QFN's first two sides joins a pin of a
 /// resistor, on a net of its own.
-fn busy_board(side: f64) -> Board {
+fn busy_board(side: f64) -> PlacedBoard {
     let mut board = resistors(&[""; 9]);
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(side, side));
-    board.parts[0].footprint = qfn(0.65);
-    board.nets = (0..16)
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(side, side));
+    board.designed.parts[0].footprint = qfn(0.65);
+    board.designed.nets = (0..16)
         .map(|k| BoardNet {
             name: format!("N{k}"),
             pads: vec![
@@ -1254,7 +1256,7 @@ fn busy_board(side: f64) -> Board {
 }
 
 fn problem_with_escape<'a>(
-    board: &'a Board,
+    board: &'a PlacedBoard,
     fixed: &'a [bool],
     rules: &'a Rules,
     weight: f64,
@@ -1286,9 +1288,9 @@ fn put_at(e: &mut Engine, i: usize, at: Pt) {
 #[test]
 fn a_busy_part_whose_side_faces_the_edge_or_a_part_close_by_falls_short_of_escape_room() {
     let board = busy_board(30.0);
-    let mut parts = board.parts.clone();
+    let mut parts = board.designed.parts.clone();
     let fixed = vec![false; parts.len()];
-    let rules = board.rules.clone();
+    let rules = board.designed.rules.clone();
     let problem = problem_with_escape(&board, &fixed, &rules, 1.0);
     let mut e = Engine::new(&mut parts, &problem);
     assert_eq!(e.escapers, vec![0]);
@@ -1323,9 +1325,9 @@ fn a_busy_part_whose_side_faces_the_edge_or_a_part_close_by_falls_short_of_escap
 #[test]
 fn the_escape_shortfall_kept_through_moves_is_the_one_counted_afresh() {
     let board = busy_board(10.0);
-    let mut parts = board.parts.clone();
+    let mut parts = board.designed.parts.clone();
     let fixed = vec![false; parts.len()];
-    let rules = board.rules.clone();
+    let rules = board.designed.rules.clone();
     let problem = problem_with_escape(&board, &fixed, &rules, 1.0);
     let mut e = Engine::new(&mut parts, &problem);
     let mut rng = Rng::new(11);
@@ -1369,9 +1371,9 @@ fn a_push_takes_along_the_parts_a_busy_part_lands_on_and_no_others() {
     // which goes with it by the same step; it leaves the second behind, and the third is
     // nowhere near.
     let board = busy_board(30.0);
-    let mut parts = board.parts.clone();
+    let mut parts = board.designed.parts.clone();
     let fixed = vec![false; parts.len()];
-    let rules = board.rules.clone();
+    let rules = board.designed.rules.clone();
     let problem = problem_with_escape(&board, &fixed, &rules, 1.0);
     let mut e = Engine::new(&mut parts, &problem);
     put_at(&mut e, 0, Pt::new(15.0, 15.0));
@@ -1399,10 +1401,10 @@ fn only_a_run_that_weighs_escape_room_pushes() {
     // At weight 0 the moves are the ones from before the push was built (the same random
     // numbers drawn), so a placement that does not weigh escape room is unchanged.
     let board = busy_board(30.0);
-    let fixed = vec![false; board.parts.len()];
-    let rules = board.rules.clone();
+    let fixed = vec![false; board.designed.parts.len()];
+    let rules = board.designed.rules.clone();
     let pushes = |weight: f64| {
-        let mut parts = board.parts.clone();
+        let mut parts = board.designed.parts.clone();
         let problem = problem_with_escape(&board, &fixed, &rules, weight);
         let mut e = Engine::new(&mut parts, &problem);
         let mut rng = Rng::new(5);
@@ -1418,12 +1420,12 @@ fn only_a_run_that_weighs_escape_room_pushes() {
 }
 
 /// The escape shortfall of a placed board's busy parts.
-fn escape_of(board: &mut Board) -> f64 {
-    let fixed = vec![true; board.parts.len()];
-    let rules = board.rules.clone();
+fn escape_of(board: &mut PlacedBoard) -> f64 {
+    let fixed = vec![true; board.designed.parts.len()];
+    let rules = board.designed.rules.clone();
     let probe = board.clone();
     let problem = problem_with_escape(&probe, &fixed, &rules, 1.0);
-    Engine::new(&mut board.parts, &problem).escape_kept_total()
+    Engine::new(&mut board.designed.parts, &problem).escape_kept_total()
 }
 
 #[test]
@@ -1435,14 +1437,14 @@ fn weighing_escape_room_leaves_a_busy_part_less_short_of_it_than_not() {
     for seed in 0..4 {
         for (weight, total) in [(netsmith_pcb::ESCAPE_ROOM, &mut weighed), (0.0, &mut not)] {
             let mut board = busy_board(11.0);
-            let fixed = vec![false; board.parts.len()];
-            let rules = board.rules.clone();
+            let fixed = vec![false; board.designed.parts.len()];
+            let rules = board.designed.rules.clone();
             let probe = board.clone();
             let problem = Problem {
                 seed,
                 ..problem_with_escape(&probe, &fixed, &rules, weight)
             };
-            anneal(&mut board.parts, &problem, 1.0);
+            anneal(&mut board.designed.parts, &problem, 1.0);
             *total += escape_of(&mut board);
         }
     }
@@ -1455,10 +1457,10 @@ fn a_board_with_inner_signal_layers_overflows_less_than_one_with_the_outer_two_a
     // The resistors of `crossing_nets` crowded into one corner: on four signal layers each bin
     // holds twice the track, so less of it overflows.
     let board = crossing_nets();
-    let fixed = vec![false; board.parts.len()];
-    let rules = board.rules.clone();
+    let fixed = vec![false; board.designed.parts.len()];
+    let rules = board.designed.rules.clone();
     let overflow_on = |layers: usize| {
-        let mut parts = board.parts.clone();
+        let mut parts = board.designed.parts.clone();
         let problem = Problem {
             signal_layers: layers,
             ..problem_of(&board, &fixed, &rules)
@@ -1516,11 +1518,11 @@ fn problem_beside<'a>(
 
 /// A board of `n` resistors on a 20 mm square, each drawing a silkscreen line 2.5 mm to the
 /// right of its origin, further out than its courtyard reaches.
-fn resistors_with_a_far_silk_line(n: usize) -> Board {
+fn resistors_with_a_far_silk_line(n: usize) -> PlacedBoard {
     let names = vec![""; n];
     let mut board = resistors(&names);
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 20.0));
-    for part in &mut board.parts {
+    board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 20.0));
+    for part in &mut board.designed.parts {
         part.footprint.graphics.push(netsmith_pcb::Graphic {
             layer: netsmith_pcb::Layer::Silk,
             shape: netsmith_pcb::Shape::Line {
@@ -1538,10 +1540,10 @@ fn resistors_with_a_far_silk_line(n: usize) -> Board {
 #[test]
 fn silkscreen_beyond_a_courtyard_costs_a_little_where_it_is_nearer_the_edge_than_the_silk_space() {
     let mut board = resistors_with_a_far_silk_line(1);
-    let rules = board.rules.clone();
+    let rules = board.designed.rules.clone();
     let fixed = [false];
-    let problem = problem_beside(&board.nets, board.outline, &fixed, &rules);
-    let mut e = Engine::new(&mut board.parts, &problem);
+    let problem = problem_beside(&board.designed.nets, board.designed.outline, &fixed, &rules);
+    let mut e = Engine::new(&mut board.designed.parts, &problem);
     let to = |x: f64, y: f64| Pose {
         x: (x / UNIT).round() as i64,
         y: (y / UNIT).round() as i64,
@@ -1577,12 +1579,12 @@ fn silkscreen_beyond_a_courtyard_costs_a_little_where_it_is_nearer_the_edge_than
 #[test]
 fn silkscreen_is_kept_off_a_cutout_the_same_way() {
     let mut board = resistors_with_a_far_silk_line(1);
-    let rules = board.rules.clone();
+    let rules = board.designed.rules.clone();
     let fixed = [false];
     let cutouts = [Rect::new(Pt::new(11.0, 5.0), Pt::new(14.0, 15.0))];
-    let mut problem = problem_beside(&board.nets, board.outline, &fixed, &rules);
+    let mut problem = problem_beside(&board.designed.nets, board.designed.outline, &fixed, &rules);
     problem.cutouts = &cutouts;
-    let mut e = Engine::new(&mut board.parts, &problem);
+    let mut e = Engine::new(&mut board.designed.parts, &problem);
     let to = |x: f64| Pose {
         x: (x / UNIT).round() as i64,
         y: (10.0 / UNIT).round() as i64,
@@ -1601,13 +1603,13 @@ fn the_designator_is_kept_off_a_cutout_as_silkscreen_is() {
     // The check measures the text to the edge of a cutout as to the outline's, so a box of
     // text on a cutout costs, and one `silk_to_pad` away does not.
     let mut board = resistors_with_a_far_silk_line(1);
-    board.parts[0].footprint.graphics.clear();
-    let rules = board.rules.clone();
+    board.designed.parts[0].footprint.graphics.clear();
+    let rules = board.designed.rules.clone();
     let fixed = [false];
     let cutouts = [Rect::new(Pt::new(11.0, 5.0), Pt::new(14.0, 15.0))];
-    let mut problem = problem_beside(&board.nets, board.outline, &fixed, &rules);
+    let mut problem = problem_beside(&board.designed.nets, board.designed.outline, &fixed, &rules);
     problem.cutouts = &cutouts;
-    let mut e = Engine::new(&mut board.parts, &problem);
+    let mut e = Engine::new(&mut board.designed.parts, &problem);
     let at = |x: f64| Pose {
         x: (x / UNIT).round() as i64,
         y: (10.0 / UNIT).round() as i64,
@@ -1631,7 +1633,7 @@ fn a_connector_pulled_to_an_edge_stops_where_its_silkscreen_is_clear_of_it() {
     // no nearer than the silk space, and still at the edge: the term moves it in, no further.
     for seed in 0..3 {
         let mut board = resistors_with_a_far_silk_line(1);
-        let part = &mut board.parts[0];
+        let part = &mut board.designed.parts[0];
         part.declared_kind = Some(netsmith_core::PartKind::Connector);
         part.footprint.graphics.clear();
         let court = part.footprint.courtyard;
@@ -1644,17 +1646,18 @@ fn a_connector_pulled_to_an_edge_stops_where_its_silkscreen_is_clear_of_it() {
             stroke: 0.12,
             filled: false,
         });
-        let rules = board.rules.clone();
+        let rules = board.designed.rules.clone();
         let fixed = [false];
-        let mut problem = problem_beside(&board.nets, board.outline, &fixed, &rules);
+        let mut problem =
+            problem_beside(&board.designed.nets, board.designed.outline, &fixed, &rules);
         problem.seed = seed;
-        let out = anneal(&mut board.parts, &problem, 1.0);
+        let out = anneal(&mut board.designed.parts, &problem, 1.0);
         assert!(out.feasible, "seed {seed}");
-        let court = board.parts[0].courtyard();
-        let to_edge = (court.min.x - board.outline.min.x)
-            .min(court.min.y - board.outline.min.y)
-            .min(board.outline.max.x - court.max.x)
-            .min(board.outline.max.y - court.max.y);
+        let court = board.designed.parts[0].courtyard();
+        let to_edge = (court.min.x - board.designed.outline.min.x)
+            .min(court.min.y - board.designed.outline.min.y)
+            .min(board.designed.outline.max.x - court.max.x)
+            .min(board.designed.outline.max.y - court.max.y);
         // The frame is 1.5 mm out, its stroke 0.06 more: the silk space (0.15) beyond that.
         let kept = 1.5 + 0.06 + rules.silk_to_pad;
         assert!(
@@ -1671,12 +1674,12 @@ fn a_connector_pulled_to_an_edge_stops_where_its_silkscreen_is_clear_of_it() {
 /// A QFN at 0.5 mm in the middle of a 20 mm square, fixed, with pad 1 on VDD and its middle
 /// pad on GND (both power pins), a capacitor C2 between them that decouples it, and pad
 /// `signal` on a signal to resistor R3 (issue #1010).
-fn qfn_with_a_capacitor(signal: &str) -> Board {
+fn qfn_with_a_capacitor(signal: &str) -> PlacedBoard {
     let mut board = qfn_board(20.0, 2);
-    board.parts[0].power_pads = vec!["1".into(), "33".into()];
-    board.parts[1].refdes = "C2".into();
-    board.parts[1].kind = "Capacitor".into();
-    board.parts[1].declared_kind = Some(netsmith_core::PartKind::Capacitor);
+    board.designed.parts[0].power_pads = vec!["1".into(), "33".into()];
+    board.designed.parts[1].refdes = "C2".into();
+    board.designed.parts[1].kind = "Capacitor".into();
+    board.designed.parts[1].declared_kind = Some(netsmith_core::PartKind::Capacitor);
     let net = |name: &str, pads: &[(&str, &str)]| BoardNet {
         name: name.into(),
         pads: pads
@@ -1687,7 +1690,7 @@ fn qfn_with_a_capacitor(signal: &str) -> Board {
             })
             .collect(),
     };
-    board.nets = vec![
+    board.designed.nets = vec![
         net("VDD", &[("R1", "1"), ("C2", "1")]),
         net("GND", &[("R1", "33"), ("C2", "2")]),
         net("SIG", &[("R1", signal), ("R3", "1")]),
@@ -1700,19 +1703,19 @@ fn a_decoupling_capacitor_may_stand_by_the_pins_it_decouples_but_not_against_the
     // Pad 8 is at the far end of pad 1's side.
     let board = qfn_with_a_capacitor("8");
     let fixed = [true, false, false];
-    let rules = board.rules.clone();
+    let rules = board.designed.rules.clone();
     let problem = problem_of(&board, &fixed, &rules);
     let pad = |k: &str| {
-        let part = &board.parts[0];
+        let part = &board.designed.parts[0];
         part.pad_bounds(part.footprint.pads.iter().find(|p| p.number == k).unwrap())
     };
     let (one, eight) = (pad("1"), pad("8"));
-    let mut parts = board.parts.clone();
+    let mut parts = board.designed.parts.clone();
     let mut e = Engine::new(&mut parts, &problem);
     assert!(e.near_ok[1], "C2 decouples the QFN");
     // The signal pad is the only one C2 keeps clear of: pad 1 and the middle pad are on its
     // nets, and the QFN's other pads are on none.
-    let eight_index = board.parts[0]
+    let eight_index = board.designed.parts[0]
         .footprint
         .pads
         .iter()
@@ -1759,14 +1762,14 @@ fn the_placer_keeps_a_decoupling_capacitor_off_the_fine_pitch_parts_other_pins()
         let mut board = qfn_with_a_capacitor("2");
         let outcome = run_with_the_qfn_fixed(&mut board, seed);
         assert!(outcome.feasible, "seed {seed}: {:?}", outcome.ended);
-        let qfn = &board.parts[0];
+        let qfn = &board.designed.parts[0];
         let two = qfn.pad_bounds(qfn.footprint.pads.iter().find(|p| p.number == "2").unwrap());
-        let court = board.parts[1].courtyard();
+        let court = board.designed.parts[1].courtyard();
         assert_eq!(
             penetration(&court, &two.expanded(PIN_ROOM), 0.0),
             0.0,
             "seed {seed}: C2 at {:?}",
-            board.parts[1].at
+            board.designed.parts[1].at
         );
         assert!(
             penetration(&court, &ring_of(qfn), 0.0) > 0.0,
@@ -1783,7 +1786,7 @@ fn a_part_that_may_turn_by_45_degrees_is_offered_all_eight_turns_and_another_fou
     // 45 degrees, and R2 only to the right angles.
     let board = resistors(&["", ""]);
     let fixed = vec![false; 2];
-    let rules = board.rules.clone();
+    let rules = board.designed.rules.clone();
     let anywhere = netsmith_pcb::Reach {
         x: (f64::NEG_INFINITY, f64::INFINITY),
         y: (f64::NEG_INFINITY, f64::INFINITY),
@@ -1801,7 +1804,7 @@ fn a_part_that_may_turn_by_45_degrees_is_offered_all_eight_turns_and_another_fou
     ];
     let mut problem = problem_of(&board, &fixed, &rules);
     problem.wants = &wants;
-    let mut parts = board.parts.clone();
+    let mut parts = board.designed.parts.clone();
     let mut e = Engine::new(&mut parts, &problem);
     assert_eq!((e.models[0].turns(), e.models[1].turns()), (8, 4));
     let mut seen = [

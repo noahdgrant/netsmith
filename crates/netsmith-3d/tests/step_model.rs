@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use netsmith_3d::{ModelUse, Scene, StepModel, load_step};
-use netsmith_pcb::{Board, Pt, Side};
+use netsmith_pcb::{Pt, Side};
 
 use crate::scene3d::{board, scene};
 
@@ -90,8 +90,8 @@ fn kicad(
 
 /// A point of KiCad's 3D frame in the scene's: the same x and z, and y from the outline's
 /// bottom edge (KiCad's y is the board file's negated).
-fn kicad_to_scene(board: &Board, k: [f64; 3]) -> [f64; 3] {
-    [k[0] - board.outline.min.x, k[1] + board.outline.max.y, k[2]]
+fn kicad_to_scene(board: &netsmith_pcb::stage::Routed, k: [f64; 3]) -> [f64; 3] {
+    [k[0] - board.placed.designed.outline.min.x, k[1] + board.placed.designed.outline.max.y, k[2]]
 }
 
 /// A footprint pad's place as KiCad has it for a footprint on the bottom face: the library's
@@ -107,9 +107,9 @@ fn close(a: [f64; 3], b: [f64; 3]) -> bool {
 
 /// The model of `path` drawn with `offset` and `rotation` on a board where `path` is turned by
 /// `angle` degrees.
-fn drawn(path: &str, angle: f64, offset: [f64; 3], rotation: [f64; 3]) -> (Board, Scene) {
+fn drawn(path: &str, angle: f64, offset: [f64; 3], rotation: [f64; 3]) -> (netsmith_pcb::stage::Routed, Scene) {
     let mut b = board();
-    b.parts
+    b.placed.designed.parts
         .iter_mut()
         .find(|p| p.path == path)
         .unwrap()
@@ -123,7 +123,7 @@ fn drawn(path: &str, angle: f64, offset: [f64; 3], rotation: [f64; 3]) -> (Board
 fn a_model_lands_where_kicad_puts_it_on_the_top_face() {
     let (offset, rotation, angle) = ([1.0, 2.0, 0.3], [10.0, 20.0, 90.0], 30.0);
     let (b, s) = drawn("a", angle, offset, rotation);
-    let part = b.parts.iter().find(|p| p.path == "a").unwrap();
+    let part = b.placed.designed.parts.iter().find(|p| p.path == "a").unwrap();
     assert_eq!(part.side, Side::Front);
     let model = s.body("a").unwrap().model.as_ref().unwrap();
     let read = blocks();
@@ -144,7 +144,7 @@ fn a_model_lands_where_kicad_puts_it_on_the_bottom_face_by_the_same_pads() {
     // same pads: KiCad mirrors the library's pads in y, netsmith in x (`Placed::to_board`).
     let (offset, rotation, angle) = ([1.0, 2.0, 0.3], [10.0, 20.0, 90.0], 30.0);
     let (b, s) = drawn("under", angle, offset, rotation);
-    let part = b.parts.iter().find(|p| p.path == "under").unwrap();
+    let part = b.placed.designed.parts.iter().find(|p| p.path == "under").unwrap();
     assert_eq!(part.side, Side::Back);
     let kicad_angle = angle + 180.0;
     for pad in &part.footprint.pads {
@@ -186,10 +186,10 @@ fn the_y_of_a_model_runs_up_the_footprint() {
     // Unturned, no rotation: the model's +y (its 1 mm side) is toward the outline's top edge,
     // which is the scene's +y and the board file's -y.
     let (b, s) = drawn("a", 0.0, [0.0, 0.5, 0.0], [0.0; 3]);
-    let part = b.parts.iter().find(|p| p.path == "a").unwrap();
+    let part = b.placed.designed.parts.iter().find(|p| p.path == "a").unwrap();
     let origin = [
-        part.at.x - b.outline.min.x,
-        b.outline.max.y - part.at.y,
+        part.at.x - b.placed.designed.outline.min.x,
+        b.placed.designed.outline.max.y - part.at.y,
         0.0,
     ];
     let model = s.body("a").unwrap().model.as_ref().unwrap();

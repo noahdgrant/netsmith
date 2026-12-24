@@ -14,8 +14,20 @@ impl<'a> Router<'a> {
             && !self.lines[line].to_plane
             && (self.vias_needed(line) <= 1 || self.power_group(line).is_some())
             && self.partners[self.nets[line]].is_none()
-            && !self.board.pours.iter().any(|p| &p.net == net)
-            && !self.board.planes.iter().any(|p| &p.net == net)
+            && !self
+                .board
+                .placed
+                .designed
+                .pours
+                .iter()
+                .any(|p| &p.net == net)
+            && !self
+                .board
+                .placed
+                .designed
+                .planes
+                .iter()
+                .any(|p| &p.net == net)
     }
 
     /// Take vias out on a try that routed every line (issue #431, the "remove vias" of KiCad's

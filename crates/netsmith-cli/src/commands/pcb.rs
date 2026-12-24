@@ -219,7 +219,7 @@ pub fn run(args: Args) -> ExitCode {
             |placed| {
                 placed.with_board(|built, board| {
                     let label = built.label();
-                    let mut board = common::routed_stage(board);
+                    let mut board = board.clone();
                     // A mistake in the flags is said before the copper is put on, which may route.
                     if let Err(e) = pcb_picture::check(board.placed(), &request) {
                         return Ok(Err(e));

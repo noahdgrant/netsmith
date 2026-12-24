@@ -22,13 +22,12 @@
 
 use std::path::Path;
 
-use netsmith_pcb::stage::Placed;
+use netsmith_pcb::stage::{Placed, Routed};
 use netsmith_pcb::{Layout, LayoutFace as Face, PartPlace, Side};
 use netsmith_sexp::Sexp;
 use serde::Serialize;
 
 use crate::board3d::Placing;
-use crate::staged::AsStage;
 
 /// The text the exported board carries in its title block and above its outline.
 pub const NOT_FOR_FABRICATION: &str = "NOT FOR FABRICATION: placed by netsmith, not routed; `netsmith board fab` writes the board to order";
@@ -114,10 +113,8 @@ impl Exported {
 /// The text of the `.kicad_pcb` of a placed `board`, marked as not for fabrication: the mark and
 /// the number of findings in the title block's comments, and the mark as a text on `Cmts.User`
 /// above the outline's top left corner (a layer that no Gerber of a fab package plots).
-pub fn marked_kicad_pcb(board: &Placed, findings: usize) -> String {
-    // The export takes a routed board until a placed board is written apart from its copper
-    // (step f): a placed board holds no copper but what it was given.
-    let text = netsmith_pcb::kicad_pcb(board);
+pub fn marked_kicad_pcb(board: &netsmith_pcb::stage::Routed, findings: usize) -> String {
+    let text = board.kicad_pcb();
     let Ok(Sexp::List(mut items)) = Sexp::parse(&text) else {
         unreachable!("netsmith reads the boards it writes")
     };
@@ -139,7 +136,7 @@ pub fn marked_kicad_pcb(board: &Placed, findings: usize) -> String {
             ));
         }
     }
-    let corner = board.outline.min;
+    let corner = board.placed.designed.outline.min;
     items.push(Sexp::node(
         "gr_text",
         vec![
@@ -225,9 +222,7 @@ impl Package {
 
 /// The files of the placed `board` (named `label`) as [`export`] writes them to `out`, with
 /// nothing written.
-pub fn package(label: &str, board: &dyn AsStage<Placed>, placing: Placing, out: &Path) -> Package {
-    let board = board.as_stage();
-    let board: &Placed = &board;
+pub fn package(label: &str, board: &Routed, placing: Placing, out: &Path) -> Package {
     let project = out.with_extension("kicad_pro");
     let findings_file = out.with_extension("findings.txt");
     let exported = Exported {
@@ -235,8 +230,8 @@ pub fn package(label: &str, board: &dyn AsStage<Placed>, placing: Placing, out: 
         file: out.display().to_string(),
         project: project.display().to_string(),
         findings_file: findings_file.display().to_string(),
-        parts: board.parts.len(),
-        placement: board.placement_faults(),
+        parts: board.placed.designed.parts.len(),
+        placement: board.placed().placement_faults(),
         conflicts: placing.conflicts,
         placement_refused: placing.refused,
     };
@@ -260,7 +255,7 @@ pub fn package(label: &str, board: &dyn AsStage<Placed>, placing: Placing, out: 
 /// the list of the placement's findings (`<stem>.findings.txt`) beside it. The folder is made.
 pub fn export(
     label: &str,
-    board: &dyn AsStage<Placed>,
+    board: &Routed,
     placing: Placing,
     out: &Path,
 ) -> Result<Exported, String> {
@@ -469,21 +464,19 @@ fn round(v: f64) -> f64 {
 /// more than 0.001 degree, or its face. `lock` locks every entry it writes; without it, an
 /// entry keeps its lock and a new one is unlocked.
 pub fn import(
-    board: &dyn AsStage<Placed>,
+    board: &Placed,
     pcb: &str,
     name: &str,
     layout: Option<Layout>,
     file: &str,
     lock: bool,
 ) -> Result<(Imported, Layout), String> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
     let footprints = footprints(pcb).map_err(|e| format!("{name}: {e}"))?;
     let mut next = layout.unwrap_or_default();
-    let table = next.boards.entry(board.name.clone()).or_default();
-    let corner = board.outline.min;
+    let table = next.boards.entry(board.designed.name.clone()).or_default();
+    let corner = board.designed.outline.min;
     let mut imported = Imported {
-        board: board.name.clone(),
+        board: board.designed.name.clone(),
         file: file.to_string(),
         moved: Vec::new(),
         unchanged: 0,
@@ -504,7 +497,7 @@ pub fn import(
             ));
             continue;
         };
-        let Some(part) = board.parts.iter().find(|p| &p.path == path) else {
+        let Some(part) = board.designed.parts.iter().find(|p| &p.path == path) else {
             imported.notes.push(format!(
                 "footprint {} names `{path}`, which the board has no part at: left out",
                 fp.reference
@@ -598,6 +591,7 @@ pub fn import(
         }
     }
     imported.missing = board
+        .designed
         .parts
         .iter()
         .filter(|p| !seen.contains(&p.path))

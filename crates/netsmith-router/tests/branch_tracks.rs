@@ -31,13 +31,13 @@ const SIZING: TrackSizing = TrackSizing {
 fn with_a_branch(seed: u64) -> Option<(Routed, String, PinRef)> {
     let mut board = synthetic_board(seed, 40, 8, 8, 20, 20).seeded();
     let net = board
-        .nets
+        .placed.designed.nets
         .iter()
         .find(|n| n.name.starts_with('S') && n.pads.len() >= 3)?
         .clone();
     let least = SIZING.least_width(2.0);
-    board.intent_mut().net_widths.push((net.name.clone(), (least * 100.0).ceil() / 100.0));
-    board.intent_mut().net_currents.push(NetCurrent {
+    board.placed.designed.intent_mut().net_widths.push((net.name.clone(), (least * 100.0).ceil() / 100.0));
+    board.placed.designed.intent_mut().net_currents.push(NetCurrent {
         net: net.name.clone(),
         current: 2.0,
         least_width: least,
@@ -47,7 +47,7 @@ fn with_a_branch(seed: u64) -> Option<(Routed, String, PinRef)> {
         ..Default::default()
     });
     let centre = |p: &netsmith_pcb::PadRef| {
-        let part = board.part(&p.refdes).unwrap();
+        let part = board.designed().part(&p.refdes).unwrap();
         part.pad_centre(part.footprint.pads_numbered(&p.number).next().unwrap())
     };
     let far = net
@@ -63,8 +63,8 @@ fn with_a_branch(seed: u64) -> Option<(Routed, String, PinRef)> {
         refdes: far.refdes.clone(),
         pin: far.number.clone(),
     };
-    let width = board.rules.track_width;
-    board.intent_mut().branch_currents.push(BranchCurrent {
+    let width = board.placed.designed.rules.track_width;
+    board.placed.designed.intent_mut().branch_currents.push(BranchCurrent {
         net: net.name.clone(),
         path: "probe.p1".into(),
         pins: vec![pin.clone()],
@@ -80,11 +80,11 @@ fn with_a_branch(seed: u64) -> Option<(Routed, String, PinRef)> {
 
 fn extras(board: &Routed) -> DrcExtras {
     DrcExtras {
-        least_widths: board.least_widths(),
-        via_counts: board.via_counts(),
+        least_widths: board.designed().least_widths(),
+        via_counts: board.designed().via_counts(),
         neck_reach: netsmith_router::route::NECK_REACH,
         branches: board
-            .intent().branch_currents
+            .designed().intent().branch_currents
             .iter()
             .map(|b| DrcBranch {
                 net: b.net.clone(),
@@ -119,11 +119,11 @@ fn the_line_to_a_branch_s_pad_is_drawn_for_its_current_and_the_check_holds_it_to
             .collect();
         assert_eq!(lines.len(), 1, "{name}: {lines:?}");
         assert_eq!(
-            board.line_width_on(lines[0], netsmith_pcb::LayerId::Top),
-            board.rules.track_width
+            board.designed().line_width_on(lines[0], netsmith_pcb::LayerId::Top),
+            board.placed.designed.rules.track_width
         );
-        assert_eq!(board.line_vias(lines[0]), 1);
-        let trunk = board.track_width(&net);
+        assert_eq!(board.designed().line_vias(lines[0]), 1);
+        let trunk = board.designed().track_width(&net);
         assert!(trunk >= 0.98, "{name}: {trunk}");
 
         let routing = route_with(&mut board, RouteOptions::default());
@@ -156,7 +156,7 @@ fn the_line_to_a_branch_s_pad_is_drawn_for_its_current_and_the_check_holds_it_to
             "{name}\n{told}"
         );
         // Only the branch's copper reaches its pad: a narrow track ends on it, and no wide one.
-        let part = board.part(&pin.refdes).unwrap();
+        let part = board.designed().part(&pin.refdes).unwrap();
         let pad = part.pad_bounds(part.footprint.pads_numbered(&pin.pin).next().unwrap());
         let ends_on = |t: &&netsmith_pcb::Track| {
             t.net == net

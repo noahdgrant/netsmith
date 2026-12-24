@@ -1,7 +1,8 @@
 //! The router: the tracks and vias of the nets of a placed board.
 //!
 //! ```text
-//! Board (placed by netsmith-placer) --route--> Board (with tracks and vias)
+//! stage::Placed (by netsmith-placer) --Routed::seed--> stage::Routed --route--> stage::Routed
+//!   (with tracks and vias)
 //! ```
 //!
 //! [`route`] and [`route_with`] draw the tracks and vias on the two outer layers (ADR 0031, the
@@ -60,24 +61,6 @@ use netsmith_placer::board_from_design;
 pub use route::{
     CoarsePlan, Costs, Crowding, DEFAULT_HANG_GUARD, DEFAULT_WORK_BUDGET, LineClasses, LineReport,
     Negotiated, Negotiation, RIP_MOST, RIP_ROUNDS, Reroute, Rerouted, RipRounds, RouteOptions,
-    Routing, Separate, Snapshot, SnapshotStage, Stage, WallVia, Weights, route, route_seed,
-    route_with,
+    Routing, Separate, Snapshot, SnapshotStage, Stage, WallVia, Weights, route, route_with,
 };
 pub use stitch::{OnSpare, fence, stitch, stitching_vias};
-
-/// Run `f` on `board` read as routed, for the `&mut Board` functions this crate keeps for the
-/// callers in other crates until they hold a stage (step c3 of
-/// `docs/research/staged-board-design.md`). The stage is made from a clone, which `f` changes and
-/// which then replaces the board: a `Board` has no empty value to move it out with, and a stage
-/// is not read from a borrowed board outside `netsmith-pcb`. On a panic (a cancel that a caller
-/// catches) the board is left as it was given.
-pub(crate) fn on_routed<R>(
-    board: &mut netsmith_pcb::Board,
-    f: impl FnOnce(&mut netsmith_pcb::stage::Routed) -> R,
-) -> R {
-    use netsmith_pcb::stage::{Placed, Routed};
-    let mut routed = Routed::seed(Placed::from_board(board.clone()));
-    let out = f(&mut routed);
-    *board = routed.into_board();
-    out
-}

@@ -117,9 +117,15 @@ mod tests {
     use netsmith_pcb::{BoardNet, BoardPour, LayerId, Rect, ZonePads};
 
     /// What a via of the stitching keeps from a pad, as `crate::stitch` keeps it.
-    fn from_pads(board: &netsmith_pcb::Board) -> f64 {
-        let rules = &board.rules;
-        board.widest_clearance().max(rules.plane_clearance) + rules.via_diameter / 2.0 + 0.05 + 0.25
+    fn from_pads(board: &netsmith_pcb::stage::Routed) -> f64 {
+        let rules = &board.placed.designed.rules;
+        board
+            .designed()
+            .widest_clearance()
+            .max(rules.plane_clearance)
+            + rules.via_diameter / 2.0
+            + 0.05
+            + 0.25
     }
 
     /// The LED board on four layers with only D1 on it, its top poured on GND and stitched every
@@ -128,16 +134,18 @@ mod tests {
     /// so narrow that the only place for a stitching via there is the pad's own via, which
     /// stands on that point, joined to the pad by a track. The board and that via.
     fn island() -> (Routed, PadVia) {
-        let mut board = crate::board_from_design(
-            &crate::testlib::four_layer_design(),
-            &netsmith_kicad::Mapping::standard(),
-            &crate::testlib::fixtures(),
-        )
-        .unwrap();
-        board.parts.retain(|p| p.refdes == "D1");
+        let mut board = netsmith_pcb::stage::Routed::unrouted(
+            crate::board_from_design(
+                &crate::testlib::four_layer_design(),
+                &netsmith_kicad::Mapping::standard(),
+                &crate::testlib::fixtures(),
+            )
+            .unwrap(),
+        );
+        board.placed.designed.parts.retain(|p| p.refdes == "D1");
         board.tracks.clear();
         board.vias.clear();
-        board.pours = vec![BoardPour {
+        board.placed.designed.pours = vec![BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: Some(4.0),
@@ -147,9 +155,9 @@ mod tests {
             min_width: None,
             pads: None,
         }];
-        board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
-        board.parts[0].rotation = 0.0;
-        let g = netsmith_pcb::stitch_grid(&board, 4.0)
+        board.placed.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
+        board.placed.designed.parts[0].rotation = 0.0;
+        let g = netsmith_pcb::stitch_grid(&board.placed.designed, 4.0)
             .into_iter()
             .min_by(|a, b| {
                 let c = Pt::new(10.0, 6.0);
@@ -158,7 +166,7 @@ mod tests {
             .unwrap();
         // D1's GND pad straight above the grid point, its box as far from it as a stitching via
         // keeps from a pad, and a tenth of a millimetre more.
-        let part = &board.parts[0];
+        let part = &board.placed.designed.parts[0];
         let pad = part
             .footprint
             .pads
@@ -169,8 +177,8 @@ mod tests {
         let half = (r.max.y - r.min.y) / 2.0;
         let want = Pt::new(g.x, g.y - 0.1 - from_pads(&board) - half);
         let centre = Pt::new((r.min.x + r.max.x) / 2.0, (r.min.y + r.max.y) / 2.0);
-        board.parts[0].at = board.parts[0].at + (want - centre);
-        let part = &board.parts[0];
+        board.placed.designed.parts[0].at = board.placed.designed.parts[0].at + (want - centre);
+        let part = &board.placed.designed.parts[0];
         let pads = part
             .footprint
             .pads
@@ -188,8 +196,11 @@ mod tests {
         // point than a via there keeps from them, and wide enough that no place outside it is
         // within a third of the pitch of the point.
         let width = 0.8;
-        let s =
-            width / 2.0 + board.widest_clearance() + board.rules.via_diameter / 2.0 + 0.05 + 0.1;
+        let s = width / 2.0
+            + board.designed().widest_clearance()
+            + board.placed.designed.rules.via_diameter / 2.0
+            + 0.05
+            + 0.1;
         let neck = want.y + half + 0.3;
         let ring = [
             Pt::new(g.x - s, g.y + s),
@@ -201,7 +212,7 @@ mod tests {
             Pt::new(pads.min.x, neck),
             Pt::new(g.x - s, neck),
         ];
-        board.nets.push(BoardNet {
+        board.placed.designed.nets.push(BoardNet {
             name: "RING".into(),
             pads: Vec::new(),
         });
@@ -217,8 +228,8 @@ mod tests {
         let via = Via {
             net: "GND".into(),
             at: g,
-            diameter: board.rules.via_diameter,
-            drill: board.rules.via_drill,
+            diameter: board.placed.designed.rules.via_diameter,
+            drill: board.placed.designed.rules.via_drill,
             span: None,
         };
         let track = Track::straight("GND", LayerId::Top, want, g, 0.2);
@@ -229,7 +240,7 @@ mod tests {
             number: "1".into(),
         };
         (
-            Routed::seed(board),
+            board,
             PadVia {
                 pad,
                 at: want,
@@ -281,7 +292,7 @@ mod tests {
         // A pour that joins no pad leaves D1's pad its own via, and the stitching via over it
         // goes instead: no two vias stand on one place.
         let (mut board, drop) = island();
-        board.pours[0].pads = Some(ZonePads::None);
+        board.placed.designed.pours[0].pads = Some(ZonePads::None);
         let on_spare = crate::stitch::stitch(&mut board, std::slice::from_ref(&drop.via));
         assert_eq!(on_spare.len(), 1, "{on_spare:?}");
         assert_eq!(

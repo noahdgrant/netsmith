@@ -173,7 +173,11 @@ impl<'a> Router<'a> {
                 .collect()
         };
         let theirs = ends(partner);
-        let width = |n: usize| self.board.track_width(&self.board.nets[n].name);
+        let width = |n: usize| {
+            self.board
+                .designed()
+                .track_width(&self.board.placed.designed.nets[n].name)
+        };
         let pitch = width(net) / 2.0 + width(partner) / 2.0 + spacing;
         let far: f64 = ends(net)
             .iter()

@@ -7,7 +7,7 @@
 //! of `examples/` showed each kind; their pieces came from the clean-up of a line's ends, in
 //! `route/clean.rs`, and from the loops' pass, in `loops.rs`.)
 
-use netsmith_pcb::{Board, Pt, Track};
+use netsmith_pcb::{Pt, Track};
 use netsmith_router::{RouteOptions, Weights, route_with};
 
 use crate::common;
@@ -40,13 +40,13 @@ fn equal(a: &Track, b: &Track) -> bool {
 }
 
 /// Counts the crumbs of `board`'s copper, with where each is in `places`.
-pub fn count(board: &Board, places: &mut Vec<String>) -> Crumbs {
+pub fn count(board: &netsmith_pcb::stage::Routed, places: &mut Vec<String>) -> Crumbs {
     let mut c = Crumbs::default();
     // Each pad of a net: its net, centre, box and copper layers.
     let mut pads = Vec::new();
-    for part in &board.parts {
+    for part in &board.placed.designed.parts {
         for pad in &part.footprint.pads {
-            let Some(net) = board.net_of(&part.refdes, &pad.number) else {
+            let Some(net) = board.designed().net_of(&part.refdes, &pad.number) else {
                 continue;
             };
             pads.push((
@@ -108,8 +108,8 @@ pub fn count(board: &Board, places: &mut Vec<String>) -> Crumbs {
     c
 }
 
-fn boards() -> Vec<(String, Board)> {
-    let mut boards: Vec<(String, Board)> = [
+fn boards() -> Vec<(String, netsmith_pcb::stage::Routed)> {
+    let mut boards: Vec<(String, netsmith_pcb::stage::Routed)> = [
         "led",
         "status_indicator",
         "linear_regulator",
@@ -135,7 +135,7 @@ fn boards() -> Vec<(String, Board)> {
     boards
 }
 
-fn check(name: &str, board: &Board) {
+fn check(name: &str, board: &netsmith_pcb::stage::Routed) {
     let mut places = Vec::new();
     let c = count(board, &mut places);
     assert_eq!(c, Crumbs::default(), "{name}: {places:#?}");

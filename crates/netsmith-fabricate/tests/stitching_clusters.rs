@@ -4,19 +4,19 @@
 use netsmith_fabricate::net_quality::{
     Quality, STITCHING_MIN_VIAS, STITCHING_RADIUS, StitchingClusters,
 };
-use netsmith_pcb::{Board, BoardPour, LayerId, Pt, Rect, Track, Via};
+use netsmith_pcb::{BoardPour, LayerId, Pt, Rect, Track, Via};
 
 use crate::router_quality::placer_common;
 
 /// The four-layer example's board with no parts and no copper, 20 by 12 mm, its ground poured
 /// on both outer layers and stitched every `pitch` mm.
-fn poured(pitch: f64) -> Board {
+fn poured(pitch: f64) -> netsmith_pcb::stage::Routed {
     let mut board = placer_common::example_board("four_layer", &placer_common::fixtures());
-    board.parts.clear();
+    board.placed.designed.parts.clear();
     board.tracks.clear();
     board.vias.clear();
-    board.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
-    board.pours = [LayerId::Top, LayerId::Bottom]
+    board.placed.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
+    board.placed.designed.pours = [LayerId::Top, LayerId::Bottom]
         .into_iter()
         .map(|layer| BoardPour {
             layer,
@@ -32,17 +32,17 @@ fn poured(pitch: f64) -> Board {
     board
 }
 
-fn via(board: &Board, x: f64, y: f64) -> Via {
+fn via(board: &netsmith_pcb::stage::Routed, x: f64, y: f64) -> Via {
     Via {
         net: "GND".into(),
         at: Pt::new(x, y),
-        diameter: board.rules.via_diameter,
-        drill: board.rules.via_drill,
+        diameter: board.placed.designed.rules.via_diameter,
+        drill: board.placed.designed.rules.via_drill,
         span: None,
     }
 }
 
-fn clusters(board: &Board) -> StitchingClusters {
+fn clusters(board: &netsmith_pcb::stage::Routed) -> StitchingClusters {
     StitchingClusters::of_board(board, STITCHING_RADIUS, STITCHING_MIN_VIAS)
 }
 

@@ -2,7 +2,8 @@
 #![allow(dead_code)] // each test file uses some of these
 
 use netsmith_core::{Design, Net, Part, PinRef};
-use netsmith_pcb::{Board, FootprintLibrary, PlaceOptions, Pt, Rect};
+use netsmith_pcb::stage::Routed;
+use netsmith_pcb::{FootprintLibrary, PlaceOptions, Pt, Rect};
 use netsmith_testkit::TempDir;
 
 // The design files of the examples that the tests of the later stages start from (issue #609):
@@ -30,19 +31,20 @@ pub fn example_design(name: &str) -> Design {
 
 /// The example `name` as a board the placer laid out, with the standard mapping and the
 /// footprints of `library`.
-pub fn example_board(name: &str, library: &FootprintLibrary) -> Board {
-    netsmith_placer::board_from_design(
-        &example_design(name),
-        &netsmith_kicad::Mapping::standard(),
-        library,
+pub fn example_board(name: &str, library: &FootprintLibrary) -> netsmith_pcb::stage::Routed {
+    netsmith_pcb::stage::Routed::unrouted(
+        netsmith_placer::board_from_design(
+            &example_design(name),
+            &netsmith_kicad::Mapping::standard(),
+            library,
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}")),
     )
-    .unwrap_or_else(|e| panic!("{name}: {e}"))
-    .into_board()
 }
 
 /// The least distance from any pad, track or via to the board edge, from the board model.
-pub fn edge_gap(board: &Board) -> f64 {
-    let pads = board.parts.iter().flat_map(|part| {
+pub fn edge_gap(board: &netsmith_pcb::stage::Routed) -> f64 {
+    let pads = board.placed.designed.parts.iter().flat_map(|part| {
         part.footprint
             .pads
             .iter()
@@ -62,7 +64,7 @@ pub fn edge_gap(board: &Board) -> f64 {
         .map(|v| Rect::new(v.at, v.at).expanded(v.diameter / 2.0));
     pads.chain(tracks)
         .chain(vias)
-        .map(|r| board.edge_distance(&r))
+        .map(|r| board.designed().edge_distance(&r))
         .fold(f64::MAX, f64::min)
 }
 
@@ -122,8 +124,8 @@ pub fn fixtures() -> FootprintLibrary {
 /// The boards of a seeded series: eight 0402 resistors in two rows of four on a 13 by 7 mm
 /// outline, with their sixteen pads shuffled into four nets of four. Net by net they cross
 /// one another, so routing them in the wrong order, or without ripping anything up, strands
-/// some. Board `n` is the same on every machine.
-pub fn hard_boards(count: usize) -> Vec<Board> {
+/// some. netsmith_pcb::stage::Routed `n` is the same on every machine.
+pub fn hard_boards(count: usize) -> Vec<netsmith_pcb::stage::Routed> {
     let mut seed: u64 = 12345;
     let mut next = move || {
         seed = seed
@@ -177,12 +179,12 @@ pub fn hard_boards(count: usize) -> Vec<Board> {
                 &fixtures(),
             )
             .unwrap();
-            for (k, p) in board.parts.iter_mut().enumerate() {
+            for (k, p) in board.designed.parts.iter_mut().enumerate() {
                 p.at = Pt::new(5.0 + (k % 4) as f64 * 2.6, 5.0 + (k / 4) as f64 * 2.0);
                 p.rotation = 0.0;
             }
-            board.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(16.0, 10.0));
-            board.into_board()
+            board.designed.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(16.0, 10.0));
+            Routed::unrouted(board)
         })
         .collect()
 }
@@ -370,19 +372,28 @@ pub fn module_footprint(side: usize, rings: usize) -> String {
 /// 18 regulators in SOT-23, odd ones on the back; 60 of the module's pads join a signal, the
 /// others ground and the supply. `area` is the outline's size in mm, width and height.
 /// Seed `seed` decides the circuit and the placement.
-pub fn tight_board(seed: u64, area: (f64, f64)) -> Board {
+pub fn tight_board(seed: u64, area: (f64, f64)) -> netsmith_pcb::stage::Routed {
     tight_board_weighing_overflow(seed, area, 0.0)
 }
 
 /// [`tight_board`] placed with `overflow` as the weight of track overflow
 /// (`PlaceOptions::track_overflow`).
-pub fn tight_board_weighing_overflow(seed: u64, area: (f64, f64), overflow: f64) -> Board {
+pub fn tight_board_weighing_overflow(
+    seed: u64,
+    area: (f64, f64),
+    overflow: f64,
+) -> netsmith_pcb::stage::Routed {
     tight_board_weighing(seed, area, overflow, 0.0)
 }
 
 /// [`tight_board`] placed with `overflow` as the weight of track overflow and `escape` as the
 /// weight of escape room (`PlaceOptions::escape_room`).
-pub fn tight_board_weighing(seed: u64, area: (f64, f64), overflow: f64, escape: f64) -> Board {
+pub fn tight_board_weighing(
+    seed: u64,
+    area: (f64, f64),
+    overflow: f64,
+    escape: f64,
+) -> netsmith_pcb::stage::Routed {
     let mut sides = std::collections::BTreeMap::new();
     for k in (2..=80).step_by(2) {
         let refdes = format!("{}{k}", if (k - 1) % 3 == 0 { "C" } else { "R" });
@@ -425,7 +436,7 @@ pub fn synthetic_board(
     per_side: usize,
     ic_nets: usize,
     part_nets: usize,
-) -> Board {
+) -> netsmith_pcb::stage::Routed {
     synthetic_board_placed(
         seed,
         chips,
@@ -446,7 +457,7 @@ pub fn synthetic_board_placed(
     ic_nets: usize,
     part_nets: usize,
     placement: &PlaceOptions,
-) -> Board {
+) -> netsmith_pcb::stage::Routed {
     synthetic_board_with(
         false, seed, chips, regulators, per_side, ic_nets, part_nets, placement, None,
     )
@@ -464,7 +475,7 @@ pub fn synthetic_board_structured(
     ic_nets: usize,
     part_nets: usize,
     placement: &PlaceOptions,
-) -> Board {
+) -> netsmith_pcb::stage::Routed {
     synthetic_board_with(
         true, seed, chips, regulators, per_side, ic_nets, part_nets, placement, None,
     )
@@ -481,7 +492,7 @@ fn synthetic_board_with(
     part_nets: usize,
     placement: &PlaceOptions,
     module: Option<&str>,
-) -> Board {
+) -> netsmith_pcb::stage::Routed {
     let mut state = seed;
     let mut next = move |bound: usize| {
         state = state
@@ -683,14 +694,15 @@ fn synthetic_board_with(
     )
     .unwrap();
     let mapping = netsmith_kicad::Mapping::standard().merged(mapping).unwrap();
-    netsmith_placer::board_from_design_placed(
-        &design,
-        &mapping,
-        &fixtures().with_library("synth", folder.path()),
-        placement,
+    netsmith_pcb::stage::Routed::unrouted(
+        netsmith_placer::board_from_design_placed(
+            &design,
+            &mapping,
+            &fixtures().with_library("synth", folder.path()),
+            placement,
+        )
+        .unwrap_or_else(|e| panic!("{e}")),
     )
-    .unwrap_or_else(|e| panic!("{e}"))
-    .into_board()
 }
 
 /// A land grid package, `side` by `side` square pads of 0.9 mm on a 1.1 mm pitch numbered
@@ -740,12 +752,16 @@ fn land_grid_footprint(side: usize, pad: f64) -> String {
 /// A land grid package of `side` by `side` pads with a resistor on each of `nets` of its
 /// pads, taken in turn from the outer ring and from the inside, the resistors' other pads
 /// on GND. Returns the board and the numbers of the pads that are inside the ring.
-pub fn land_grid_board(side: usize, nets: usize) -> (Board, Vec<String>) {
+pub fn land_grid_board(side: usize, nets: usize) -> (netsmith_pcb::stage::Routed, Vec<String>) {
     land_grid_board_with(side, nets, &[])
 }
 
 /// [`land_grid_board`] on a process the board has narrowed (`.via_in_pad &= 0mm`).
-pub fn land_grid_board_with(side: usize, nets: usize, narrowings: &[&str]) -> (Board, Vec<String>) {
+pub fn land_grid_board_with(
+    side: usize,
+    nets: usize,
+    narrowings: &[&str],
+) -> (netsmith_pcb::stage::Routed, Vec<String>) {
     land_grid_board_sized(side, nets, 0.9, narrowings)
 }
 
@@ -761,7 +777,7 @@ pub fn land_grid_board_sized(
     nets: usize,
     pad_size: f64,
     narrowings: &[&str],
-) -> (Board, Vec<String>) {
+) -> (netsmith_pcb::stage::Routed, Vec<String>) {
     land_grid_board_on(side, nets, pad_size, four_layer_process_with(narrowings))
 }
 
@@ -772,7 +788,7 @@ pub fn land_grid_board_on(
     nets: usize,
     pad_size: f64,
     process: netsmith_core::Process,
-) -> (Board, Vec<String>) {
+) -> (netsmith_pcb::stage::Routed, Vec<String>) {
     let inside = |p: usize| {
         let (row, col) = ((p - 1) / side, (p - 1) % side);
         (1..side - 1).contains(&row) && (1..side - 1).contains(&col)
@@ -887,28 +903,24 @@ pub fn land_grid_board_on(
         &mapping,
         &fixtures().with_library("synth", folder.path()),
     )
-    .unwrap_or_else(|e| panic!("{e}"))
-    .into_board();
-    (board, walled)
+    .unwrap_or_else(|e| panic!("{e}"));
+    (netsmith_pcb::stage::Routed::unrouted(board), walled)
 }
 
 /// Writes a measured board's `.kicad_pcb` and `.kicad_pro` as `<name>.kicad_pcb` into the
 /// folder `NETSMITH_BOARD_OUT` names, if it names one, for the route scorecard
 /// (`scripts/route-scorecard`).
-pub fn write_measured(board: &Board, name: &str) {
+pub fn write_measured(board: &netsmith_pcb::stage::Routed, name: &str) {
     let Some(dir) = std::env::var_os("NETSMITH_BOARD_OUT") else {
         return;
     };
     let dir = std::path::PathBuf::from(dir);
     std::fs::create_dir_all(&dir).expect("the folder can be made");
-    std::fs::write(
-        dir.join(format!("{name}.kicad_pcb")),
-        netsmith_pcb::kicad_pcb(board),
-    )
-    .expect("the board file can be written");
+    std::fs::write(dir.join(format!("{name}.kicad_pcb")), board.kicad_pcb())
+        .expect("the board file can be written");
     std::fs::write(
         dir.join(format!("{name}.kicad_pro")),
-        netsmith_pcb::kicad_pro(board),
+        board.designed().kicad_pro(),
     )
     .expect("the project file can be written");
 }
@@ -920,7 +932,7 @@ pub fn write_measured(board: &Board, name: &str) {
 /// `extra` resistors on signal nets of U1, the odd ones on the back. GND and 3V3 are the inner
 /// planes. The seed decides which pads of U1 the nets take; `objective` is
 /// `PlaceOptions::routing_objective`.
-pub fn routing_board(seed: u64, extra: usize, objective: f64) -> Board {
+pub fn routing_board(seed: u64, extra: usize, objective: f64) -> netsmith_pcb::stage::Routed {
     let mut state = seed;
     let mut next = move |bound: usize| {
         state = state
@@ -1056,12 +1068,13 @@ pub fn routing_board(seed: u64, extra: usize, objective: f64) -> Board {
     )
     .unwrap();
     let mapping = netsmith_kicad::Mapping::standard().merged(mapping).unwrap();
-    netsmith_placer::board_from_design_placed(
-        &design,
-        &mapping,
-        &fixtures().with_library("synth", folder.path()),
-        &placement,
+    netsmith_pcb::stage::Routed::unrouted(
+        netsmith_placer::board_from_design_placed(
+            &design,
+            &mapping,
+            &fixtures().with_library("synth", folder.path()),
+            &placement,
+        )
+        .unwrap_or_else(|e| panic!("{e}")),
     )
-    .unwrap_or_else(|e| panic!("{e}"))
-    .into_board()
 }

@@ -53,7 +53,6 @@ use netsmith_router::one;
 
 use crate::route_net::{Total, add, total, um};
 use crate::routes::{Edit, Refusal, edit_all, with_routes};
-use crate::staged::AsStage;
 
 /// A piece shorter than this, in mm, is no copper: a cut that falls this near a track's end
 /// leaves nothing outside.
@@ -162,15 +161,13 @@ struct CutEnd {
 /// Rip up `ask`'s box of `routes` on `board` and route what it carried again: the module's
 /// header. The error is a failure to read the board or the file.
 pub fn route_region(
-    board: &dyn AsStage<Placed>,
+    board: &Routed,
     routes: &Routes,
     ask: &RegionAsk,
 ) -> Result<RegionRouted, String> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
     let region = Region::of(ask.rect);
     let mut out = RegionRouted {
-        board: board.name.clone(),
+        board: board.placed.designed.name.clone(),
         region,
         nets: Vec::new(),
         opened: Vec::new(),
@@ -190,10 +187,10 @@ pub fn route_region(
         ));
         return Ok(out);
     }
-    let (real, _) = with_routes(board, routes)?;
+    let (real, _) = with_routes(board.placed(), routes)?;
     let before = real.ratsnest();
-    let (cut, ends, counts) = cut(board, routes, &region);
-    let (cut_board, _) = with_routes(board, &cut)?;
+    let (cut, ends, counts) = cut(board.placed(), routes, &region);
+    let (cut_board, _) = with_routes(board.placed(), &cut)?;
     let after_cut = cut_board.ratsnest();
     let per_net = |r: &Ratsnest| {
         let mut m: BTreeMap<String, usize> = BTreeMap::new();
@@ -224,7 +221,7 @@ pub fn route_region(
         }
     }
     let file_at = |p: Pt| {
-        let q = p - board.outline.min;
+        let q = p - board.placed.designed.outline.min;
         [q.x, q.y]
     };
     for l in &before.lines {
@@ -250,18 +247,18 @@ pub fn route_region(
     let mut laid: BTreeMap<String, (Vec<RouteTrack>, Vec<RouteVia>)> = BTreeMap::new();
     if !routed.is_empty() {
         let ends: Vec<&CutEnd> = ends.iter().filter(|e| cut_open.contains(&e.net)).collect();
-        let (guided, given) = terminals(board, &cut_board, &ends);
+        let (guided, given) = terminals(board.placed(), &cut_board, &ends);
         out.cut_ends = given;
         let way = one::route_nets_on(&guided, &routed, ask.weights, None, ask.corner);
         out.tries = way.tries;
         let had = state.clone();
         for net in &routed {
-            add(board, &mut state, net, &way);
+            add(board.placed(), &mut state, net, &way);
         }
         for net in &routed {
             let record = |r: &Routes| {
                 r.boards
-                    .get(&board.name)
+                    .get(&board.placed.designed.name)
                     .and_then(|t| t.nets.get(net))
                     .cloned()
                     .unwrap_or_default()
@@ -277,8 +274,14 @@ pub fn route_region(
         }
     }
     smooth(&mut state, board.designed(), &cut_open, &ends, &laid);
-    let pruned = prune(board, &mut state, &cut_open, &ends, &mut out.checks)?;
-    let (after_board, _) = with_routes(board, &state)?;
+    let pruned = prune(
+        board.placed(),
+        &mut state,
+        &cut_open,
+        &ends,
+        &mut out.checks,
+    )?;
+    let (after_board, _) = with_routes(board.placed(), &state)?;
     let after = after_board.ratsnest();
     let open_after = per_net(&after);
     let worse: BTreeSet<&String> = open_after
@@ -332,7 +335,7 @@ pub fn route_region(
     }
     let record = |r: &Routes, net: &str| {
         r.boards
-            .get(&board.name)
+            .get(&board.placed.designed.name)
             .and_then(|t| t.nets.get(net))
             .cloned()
     };
@@ -349,7 +352,7 @@ pub fn route_region(
         return Ok(out);
     }
     let mut checked = routes.clone();
-    match edit_all(board, &mut checked, &edits) {
+    match edit_all(board.placed(), &mut checked, &edits) {
         Ok(_) => out.routes = Some(checked),
         Err(Refusal::Refused(e)) => out.refused = Some(e),
         Err(Refusal::Failed(e)) => return Err(e),
@@ -369,7 +372,7 @@ fn cut(
     let mut out = routes.clone();
     let mut ends = Vec::new();
     let mut counts: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
-    let Some(table) = out.boards.get_mut(&board.name) else {
+    let Some(table) = out.boards.get_mut(&board.designed.name) else {
         return (out, ends, counts);
     };
     for (net, record) in table.nets.iter_mut() {
@@ -426,7 +429,7 @@ fn cut(
     }
     table.nets.retain(|_, r| r.lock || r.shapes() > 0);
     if table.nets.is_empty() {
-        out.boards.remove(&board.name);
+        out.boards.remove(&board.designed.name);
     }
     (out, ends, counts)
 }
@@ -618,7 +621,7 @@ fn arc_cuts(curve: &Curve, region: &Region) -> Vec<f64> {
 /// on the track's face, with no mask opening and no courtyard to speak of.
 fn terminals(board: &Placed, cut: &Routed, ends: &[&CutEnd]) -> (Routed, usize) {
     let mut guided = cut.clone();
-    let Some(template) = board.parts.first() else {
+    let Some(template) = board.designed.parts.first() else {
         return (guided, 0);
     };
     let mut seen: Vec<(String, LayerId, [i64; 2])> = Vec::new();
@@ -641,7 +644,13 @@ fn terminals(board: &Placed, cut: &Routed, ends: &[&CutEnd]) -> (Routed, usize) 
             continue;
         }
         seen.push(key);
-        let Some(net) = guided.nets.iter_mut().find(|n| n.name == end.net) else {
+        let Some(net) = guided
+            .placed
+            .designed
+            .nets
+            .iter_mut()
+            .find(|n| n.name == end.net)
+        else {
             continue;
         };
         given += 1;
@@ -678,7 +687,7 @@ fn terminals(board: &Placed, cut: &Routed, ends: &[&CutEnd]) -> (Routed, usize) 
         part.value = String::new();
         part.library_id = String::new();
         part.power_pads.clear();
-        part.at = board.outline.min + Pt::new(end.at[0], end.at[1]);
+        part.at = board.designed.outline.min + Pt::new(end.at[0], end.at[1]);
         part.rotation = 0.0;
         part.side = side;
         part.designator = None;
@@ -692,7 +701,7 @@ fn terminals(board: &Placed, cut: &Routed, ends: &[&CutEnd]) -> (Routed, usize) 
             refdes: refdes.clone(),
             number: "1".to_string(),
         });
-        guided.parts.push(part);
+        guided.placed.designed.parts.push(part);
     }
     (guided, given)
 }
@@ -829,7 +838,7 @@ fn prune(
     for net in nets {
         let budget = routes
             .boards
-            .get(&board.name)
+            .get(&board.designed.name)
             .and_then(|t| t.nets.get(net))
             .map_or(0, NetRoutes::shapes);
         let mut frontier: Vec<[f64; 2]> = ends
@@ -842,16 +851,20 @@ fn prune(
             if spent >= budget {
                 break;
             }
-            let Some(record) = routes.boards.get(&board.name).and_then(|t| t.nets.get(net)) else {
+            let Some(record) = routes
+                .boards
+                .get(&board.designed.name)
+                .and_then(|t| t.nets.get(net))
+            else {
                 break;
             };
             let (real, _) = with_routes(board, routes)?;
             let track_index = |t: &RouteTrack| {
-                let on = t.on(board, net);
+                let on = t.on(board.designed(), net);
                 real.tracks.iter().position(|x| *x == on)
             };
             let via_index = |v: &RouteVia| {
-                let on = v.on(board, net);
+                let on = v.on(board.designed(), net);
                 real.vias.iter().position(|x| *x == on)
             };
             let mut dead: Option<(bool, usize)> = None;
@@ -862,7 +875,7 @@ fn prune(
                 let Some(i) = track_index(t) else { continue };
                 let open = real.open_ends(net, &[i], &[]);
                 if open.iter().any(|e| {
-                    let q = e.at - board.outline.min;
+                    let q = e.at - board.designed.outline.min;
                     near([q.x, q.y], at)
                 }) {
                     dead = Some((true, k));
@@ -888,7 +901,7 @@ fn prune(
             let mut trial = routes.clone();
             let r = trial
                 .boards
-                .get_mut(&board.name)
+                .get_mut(&board.designed.name)
                 .and_then(|t| t.nets.get_mut(net))
                 .expect("the record is there");
             let next = if is_track {
@@ -900,7 +913,7 @@ fn prune(
             };
             if r.shapes() == 0
                 && !r.lock
-                && let Some(t) = trial.boards.get_mut(&board.name)
+                && let Some(t) = trial.boards.get_mut(&board.designed.name)
             {
                 t.nets.remove(net);
             }

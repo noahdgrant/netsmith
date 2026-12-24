@@ -7,7 +7,7 @@
 use netsmith_check::Loader;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
 use netsmith_kicad::{Mapping, Search, SymbolLib};
-use netsmith_pcb::{Board, FootprintLibrary, PlacementProblem, Rect, kicad_pcb, place_options};
+use netsmith_pcb::{FootprintLibrary, PlacementProblem, Rect, place_options};
 use netsmith_pipeline::{Libraries, build_with};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
@@ -85,7 +85,7 @@ fn libraries() -> Libraries {
 }
 
 /// The board of `parts` resistors, placed by the placer on the sample libraries.
-fn place(parts: usize, head: &str, extra: &str) -> Board {
+fn place(parts: usize, head: &str, extra: &str) -> netsmith_pcb::stage::Routed {
     let libraries = libraries();
     let built = build_with(
         "widget.nsm",
@@ -97,21 +97,21 @@ fn place(parts: usize, head: &str, extra: &str) -> Board {
     .unwrap_or_else(|e| panic!("{e}"));
     let mut options = place_options(&built[0].design, None);
     options.lines_warn = true;
-    netsmith_placer::board_from_design_placed(
+    netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &built[0].design,
         &libraries.mapping,
         &libraries.footprints,
         &options,
     )
-    .unwrap_or_else(|e| panic!("{e}"))
-    .into_board()
+    .unwrap_or_else(|e| panic!("{e}")))
+    
 }
 
 #[test]
 fn the_head_is_a_keepout_the_hole_carries_round_its_centre() {
     let board = place(1, HEAD, "");
-    let hole = board.part("H1").expect("H1");
-    let areas = board.keepout_areas();
+    let hole = board.designed().part("H1").expect("H1");
+    let areas = board.placed().keepout_areas();
     assert_eq!(areas.len(), 1, "{areas:?}");
     let head = &areas[0];
     assert_eq!(head.name, "hole.head_diameter");
@@ -127,20 +127,20 @@ fn the_head_is_a_keepout_the_hole_carries_round_its_centre() {
 #[test]
 fn a_hole_with_no_head_keeps_nothing_out() {
     let board = place(1, "", "");
-    assert!(board.keepout_areas().is_empty());
+    assert!(board.placed().keepout_areas().is_empty());
 }
 
 #[test]
 fn the_placer_keeps_every_other_part_out_of_the_head() {
     let board = place(5, HEAD, "");
-    let problems = board.check_placement();
+    let problems = board.placed().check_placement();
     assert_eq!(problems, vec![], "a clean placement");
-    let hole = board.part("H1").expect("H1").at;
+    let hole = board.designed().part("H1").expect("H1").at;
     let head = Rect::new(
         netsmith_pcb::Pt::new(hole.x - 6.0, hole.y - 6.0),
         netsmith_pcb::Pt::new(hole.x + 6.0, hole.y + 6.0),
     );
-    for part in board.parts.iter().filter(|p| p.refdes != "H1") {
+    for part in board.placed.designed.parts.iter().filter(|p| p.refdes != "H1") {
         for room in part.courtyards() {
             let apart = room.max.x <= head.min.x
                 || room.min.x >= head.max.x
@@ -158,7 +158,7 @@ fn a_part_pinned_in_the_head_is_named_with_the_screw_head() {
         HEAD,
         "    .r1.place.x &= 25mm\n    .r1.place.y &= 15mm\n",
     );
-    let problems = board.check_placement();
+    let problems = board.placed().check_placement();
     let text: Vec<String> = problems.iter().map(ToString::to_string).collect();
     assert!(
         problems.iter().any(|p| matches!(
@@ -186,7 +186,7 @@ fn is_head(item: &netsmith_kicad::Sexp) -> bool {
 
 #[test]
 fn the_board_file_has_the_head_as_a_rule_area_of_the_holes_footprint() {
-    let text = kicad_pcb(&place(1, HEAD, ""));
+    let text = (place(1, HEAD, "")).kicad_pcb();
     let tree = netsmith_kicad::Sexp::parse(&text).unwrap();
     let hole = tree
         .find_all("footprint")
@@ -227,11 +227,11 @@ fn a_picture_draws_the_head_as_a_keepout_and_not_again_as_a_rule_area() {
 }
 
 /// The `items_not_allowed` findings of netsmith's design rules check on the board file.
-fn not_allowed(board: &Board) -> Vec<String> {
+fn not_allowed(board: &netsmith_pcb::stage::Routed) -> Vec<String> {
     let report = netsmith_geom::drc_check(
-        &kicad_pcb(board),
-        Some(&netsmith_pcb::kicad_pro(board)),
-        &netsmith_geom::DrcExtras::default().with_rules_file(&netsmith_pcb::kicad_dru(board)),
+        &board.kicad_pcb(),
+        Some(&board.designed().kicad_pro()),
+        &netsmith_geom::DrcExtras::default().with_rules_file(&board.designed().kicad_dru()),
     )
     .unwrap();
     report
@@ -252,8 +252,8 @@ fn the_design_rules_check_does_not_flag_the_hole_in_its_own_head() {
 #[test]
 fn the_design_rules_check_flags_another_part_in_the_head() {
     let mut board = place(1, HEAD, "");
-    let hole = board.part("H1").expect("H1").at;
-    let r1 = board.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
+    let hole = board.designed().part("H1").expect("H1").at;
+    let r1 = board.placed.designed.parts.iter_mut().find(|p| p.refdes == "R1").unwrap();
     r1.at = netsmith_pcb::Pt::new(hole.x + 2.0, hole.y);
     let found = not_allowed(&board);
     assert!(
@@ -311,10 +311,10 @@ fn the_router_lays_no_track_through_the_head() {
         HEAD,
         "    .r1.place.x &= 6mm\n    .r1.place.y &= 15mm\n    .r2.place.x &= 34mm\n    .r2.place.y &= 15mm\n",
     );
-    assert_eq!(board.check_placement(), vec![], "a clean placement");
+    assert_eq!(board.placed().check_placement(), vec![], "a clean placement");
     netsmith_router::route(&mut board);
     assert!(!board.tracks.is_empty(), "the router laid tracks");
-    let hole = board.part("H1").expect("H1").at;
+    let hole = board.designed().part("H1").expect("H1").at;
     for track in &board.tracks {
         for step in 0..=50 {
             let t = f64::from(step) / 50.0;

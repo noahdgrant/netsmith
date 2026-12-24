@@ -16,38 +16,35 @@ use netsmith_fab::decoupling_loop::{Decoupled, DecouplingLoop, Side};
 use netsmith_pcb::decoupling_pairs;
 use netsmith_pcb::stage::{Designed, Placed, Routed};
 
-use crate::staged::AsStage;
-
 /// Whether a pour or a plane carries `net`.
 fn poured(board: &Designed, net: &str) -> bool {
     board.planes.iter().any(|p| p.net == net) || board.pours.iter().any(|p| p.net == net)
 }
 
 /// The capacitors of `board`'s decoupling pairs, each with its supply and its return.
-pub fn decoupled(board: &dyn AsStage<Placed>) -> Vec<Decoupled> {
-    let board = board.as_stage();
-    let board: &Placed = &board;
+pub fn decoupled(board: &Placed) -> Vec<Decoupled> {
     let net_of = |refdes: &str, pad: &str| {
         board
+            .designed
             .nets
             .iter()
             .position(|n| n.pads.iter().any(|p| p.refdes == refdes && p.number == pad))
     };
-    decoupling_pairs(&board.parts, &board.nets)
+    decoupling_pairs(&board.designed.parts, &board.designed.nets)
         .into_iter()
         .filter_map(|pair| {
-            let cap = &board.parts[pair.cap];
+            let cap = &board.designed.parts[pair.cap];
             let sides = pair.nets.map(|side| {
                 let net = net_of(&cap.refdes, &side.cap_pad)?;
                 Some((
                     net,
                     Side {
-                        net: board.nets[net].name.clone(),
+                        net: board.designed.nets[net].name.clone(),
                         cap_pad: side.cap_pad,
                         pins: side
                             .pins
                             .into_iter()
-                            .map(|(i, pad)| (board.parts[i].refdes.clone(), pad))
+                            .map(|(i, pad)| (board.designed.parts[i].refdes.clone(), pad))
                             .collect(),
                     },
                 ))
@@ -55,7 +52,7 @@ pub fn decoupled(board: &dyn AsStage<Placed>) -> Vec<Decoupled> {
             let [Some((a, sa)), Some((b, sb))] = sides else {
                 return None;
             };
-            let (na, nb) = (&board.nets[a], &board.nets[b]);
+            let (na, nb) = (&board.designed.nets[a], &board.designed.nets[b]);
             let second_returns = match (
                 poured(board.designed(), &na.name),
                 poured(board.designed(), &nb.name),
@@ -76,9 +73,7 @@ pub fn decoupled(board: &dyn AsStage<Placed>) -> Vec<Decoupled> {
 }
 
 /// The decoupling loops of `board` on its copper as it stands.
-pub fn of_board(board: &dyn AsStage<Routed>) -> Result<Vec<DecouplingLoop>, String> {
-    let board = board.as_stage();
-    let board: &Routed = &board;
+pub fn of_board(board: &Routed) -> Result<Vec<DecouplingLoop>, String> {
     let caps = decoupled(board.placed());
     if caps.is_empty() {
         return Ok(Vec::new());

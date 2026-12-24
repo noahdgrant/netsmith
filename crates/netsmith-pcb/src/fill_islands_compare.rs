@@ -416,12 +416,12 @@ impl IslandsComparison {
 mod tests {
     use super::*;
     use crate::RegionBoundKind;
-    use crate::board::{Board, BoardPour, LayerId, Track};
+    use crate::board::{BoardPour, LayerId, Track};
 
     /// The LED board with a GND pour on the top, which joins both GND pads (D1.1 and J1.2).
-    fn poured_top() -> Board {
+    fn poured_top() -> crate::stage::Routed {
         let mut board = crate::board::tests::led_board();
-        board.pours.push(BoardPour {
+        board.placed.designed.pours.push(BoardPour {
             layer: LayerId::Top,
             net: "GND".into(),
             stitch_pitch: None,
@@ -435,7 +435,7 @@ mod tests {
     }
 
     /// A loop of VCC track round D1: the pour inside it is cut off.
-    fn pocketed() -> Board {
+    fn pocketed() -> crate::stage::Routed {
         let mut board = poured_top();
         let (x0, x1, y0, y1) = (30.6, 34.4, 22.2, 26.2);
         let corners = [

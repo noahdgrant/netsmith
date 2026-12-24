@@ -55,16 +55,16 @@ fn a_moved_part_rips_up_its_nets_and_keeps_the_rest() {
     let (placed, routed) = routed();
     let kept = Kept::of(&placed, &routed, SOURCE);
     let mut moved = placed.clone();
-    let part = &mut moved.parts[0];
+    let part = &mut moved.placed.designed.parts[0];
     part.at.x += 0.5;
     let refdes = part.refdes.clone();
     let (before, rip) = kept.before(&moved, SOURCE).unwrap();
     // The placement it was routed on, not the one now.
-    assert_eq!(before.part(&refdes).unwrap().at, placed.part(&refdes).unwrap().at);
+    assert_eq!(before.designed().part(&refdes).unwrap().at, placed.designed().part(&refdes).unwrap().at);
     let mut after = moved.clone();
     let carried = carry_copper(&before, &mut after, &rip);
     let on: BTreeSet<&str> = moved
-        .nets
+        .placed.designed.nets
         .iter()
         .filter(|n| n.pads.iter().any(|p| p.refdes == refdes))
         .map(|n| n.name.as_str())
@@ -82,11 +82,11 @@ fn a_keep_of_other_rules_other_routes_copper_or_another_source_is_not_used() {
     let (placed, routed) = routed();
     let kept = Kept::of(&placed, &routed, SOURCE);
     let mut rules = placed.clone();
-    rules.rules.clearance += 0.05;
+    rules.placed.designed.rules.clearance += 0.05;
     assert_eq!(kept.before(&rules, SOURCE).unwrap_err(), Stale::Rules);
     let mut drawn = placed.clone();
-    let net = drawn.nets[0].name.clone();
-    let at = drawn.outline.min;
+    let net = drawn.placed.designed.nets[0].name.clone();
+    let at = drawn.placed.designed.outline.min;
     drawn.tracks.insert(
         0,
         Track::straight(&net, netsmith_pcb::LayerId::Top, at, at, 0.2),

@@ -160,7 +160,7 @@ fn run_route(
         super::common::print_json(&serde_json::json!({
             "command": "route",
             "ok": routed.left.is_empty(),
-            "board": routed.board.name,
+            "board": routed.board.placed.designed.name,
             "left": routed.left,
             "connections_left": routed.left.len(),
             "tracks": routed.board.tracks.len(),
@@ -181,7 +181,7 @@ fn run_route(
         }
         println!(
             "{}: {} connections left, {} tracks, {} vias, routed in {:.1} s ({} tries, {} units of work{})",
-            routed.board.name,
+            routed.board.placed.designed.name,
             routed.left.len(),
             routed.board.tracks.len(),
             routed.board.vias.len(),

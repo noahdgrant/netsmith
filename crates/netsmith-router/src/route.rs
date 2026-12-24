@@ -9,7 +9,7 @@
 //! a keepout of the outer faces only on its own; every hole keeps the process's space between
 //! inner copper and a hole ([`netsmith_pcb::Rules::plane_clearance`]) from a track on a signal
 //! layer. A net with a known current (`intent().net_currents`) is drawn on an inner signal layer at
-//! the width its current needs there (`Board::track_width_on`: IPC-2221's inner constant in the
+//! the width its current needs there (`netsmith_pcb::stage::Designed::track_width_on`: IPC-2221's inner constant in the
 //! inner copper, ADR 0036), wider than on the outer layers, and is never necked there; one whose
 //! design gives no inner width (written before one was sized) keeps to the outer layers. The
 //! coarse plan and the escape lanes are of the outer layers and cost nothing on an inner one; a
@@ -26,7 +26,7 @@
 //! the clearance round it, stays off every pad, track and via of other nets and off the
 //! board edge. Every size and space comes from the board's [`Rules`].
 //!
-//! The board edge is [`Board::edge`]: the outline's rounded rectangle, or its polygon (issue
+//! The board edge is [`Designed::edge`](netsmith_pcb::stage::Designed::edge): the outline's rounded rectangle, or its polygon (issue
 //! #495). The grid lies over the outline's bounding box, and a cell outside a polygon (in a
 //! notch, past an arc) is closed to tracks and vias; the edge's lines and arcs, as short
 //! straight pieces, are obstacles at the copper to edge space, as each cutout's edge is. The
@@ -299,7 +299,7 @@
 //! Each change below leaves the copper of a board as it was, except the last, which leaves it
 //! on the boards measured:
 //!
-//! - **The neck boxes are kept** ([`Router::necks`]): asking [`Board::neck_box`] at every cell
+//! - **The neck boxes are kept** ([`Router::necks`]): asking [`Placed::neck_box`](netsmith_pcb::stage::Placed::neck_box) at every cell
 //!   made the margin trial (signals at 0.15 mm) spend 58 s on masks and checks.
 //! - **Stale entries of the search queue are skipped**: a state queued again at a lower cost
 //!   comes off the queue first, so its dearer entries relax nothing (12 to 17 % of states).
@@ -347,7 +347,7 @@
 //! under the owner's 2026-11-11 delegation: a marking would be a language choice, and the names
 //! already say it). The design may also state a pair, whatever its names: the two nets of a
 //! `PairImpedance` (issue #1025), and, with no impedance, of a `DiffPair` or the two lines of a
-//! `Can` (issue #1193; `netsmith_pcb::Board::diff_pairs` has them all).
+//! `Can` (issue #1193; `netsmith_pcb::stage::Routed::diff_pairs` has them all).
 //!
 //! **What is built** ([`Router::side_by_side`]). When a try has routed every line, the lines of
 //! each net of a pair, the second net and then the first, are routed again against all the other
@@ -711,7 +711,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use netsmith_pcb::stage;
-use netsmith_pcb::{Board, LayerId, Pt, Ratline, Ratsnest, Rect, Track, Via};
+use netsmith_pcb::{LayerId, Pt, Ratline, Ratsnest, Rect, Track, Via};
 
 mod clean;
 mod lines;
@@ -956,14 +956,14 @@ const DIRECTIONS: usize = 10;
 pub(crate) type SpanTable = std::rc::Rc<Vec<Vec<(Layers, netsmith_pcb::ViaOffer)>>>;
 
 /// The router's copper layers by index (issue #833): [`FRONT`], [`BACK`], then the board's
-/// inner signal layers from the top ([`Board::signal_layers`]). A board of two layers, or one
+/// inner signal layers from the top ([`Designed::signal_layers`](netsmith_pcb::stage::Designed::signal_layers)). A board of two layers, or one
 /// whose inner layers are all planes, has the two outer layers only and routes as before.
 #[derive(Clone, Debug)]
 pub(crate) struct Stack {
     pub(crate) copper: Vec<LayerId>,
     /// On a board whose process makes blind and buried vias (issue #1015), for each pair of
     /// layers of the stack the layers of the stack the via between them is on
-    /// ([`Board::via_between`]), and the via; `None` on any other board, where every via is a
+    /// ([`Designed::via_between`](netsmith_pcb::stage::Designed::via_between)), and the via; `None` on any other board, where every via is a
     /// through via.
     pub(crate) spans: Option<SpanTable>,
     /// How many copper layers the board has, planes too.
@@ -971,11 +971,11 @@ pub(crate) struct Stack {
 }
 
 impl Stack {
-    pub(crate) fn of(board: &Board) -> Stack {
+    pub(crate) fn of(board: &netsmith_pcb::stage::Routed) -> Stack {
         let mut copper = vec![LayerId::Top, LayerId::Bottom];
-        copper.extend(board.signal_layers());
-        let count = board.copper_count();
-        let spans = board.has_spans().then(|| {
+        copper.extend(board.designed().signal_layers());
+        let count = board.designed().copper_count();
+        let spans = board.designed().has_spans().then(|| {
             let on = |offer: &netsmith_pcb::ViaOffer| match offer.span {
                 None => Layers::ALL,
                 Some(s) => copper
@@ -991,7 +991,7 @@ impl Stack {
                         copper
                             .iter()
                             .map(|&b| {
-                                let offer = board.via_between(a, b);
+                                let offer = board.designed().via_between(a, b);
                                 (on(&offer), offer)
                             })
                             .collect()
@@ -1021,10 +1021,10 @@ impl Stack {
     }
 
     /// The via the router draws from layer `a` to layer `b` of the stack: the board's through
-    /// via, or of an HDI board the one [`Board::via_between`] picks.
+    /// via, or of an HDI board the one [`Designed::via_between`](netsmith_pcb::stage::Designed::via_between) picks.
     pub(crate) fn via_between(
         &self,
-        board: &Board,
+        board: &netsmith_pcb::stage::Routed,
         a: usize,
         b: usize,
     ) -> (f64, f64, Option<netsmith_pcb::ViaSpan>) {
@@ -1033,7 +1033,11 @@ impl Stack {
                 let o = spans[a][b].1;
                 (o.diameter, o.drill, o.span)
             }
-            None => (board.rules.via_diameter, board.rules.via_drill, None),
+            None => (
+                board.placed.designed.rules.via_diameter,
+                board.placed.designed.rules.via_drill,
+                None,
+            ),
         }
     }
 
@@ -1041,7 +1045,7 @@ impl Stack {
     /// as [`Stack::via_between`], with whether it is drilled by laser (issue #1071).
     pub(crate) fn offer_between(
         &self,
-        board: &Board,
+        board: &netsmith_pcb::stage::Routed,
         a: usize,
         b: usize,
     ) -> (Layers, netsmith_pcb::ViaOffer) {
@@ -1052,8 +1056,8 @@ impl Stack {
                 netsmith_pcb::ViaOffer {
                     span: None,
                     laser: false,
-                    drill: board.rules.via_drill,
-                    diameter: board.rules.via_diameter,
+                    drill: board.placed.designed.rules.via_drill,
+                    diameter: board.placed.designed.rules.via_diameter,
                 },
             ),
         }
@@ -1265,7 +1269,7 @@ struct Router<'a> {
     /// The pads at each end of a line that a via may stand in.
     in_pads: Vec<(Option<InPad>, Option<InPad>)>,
     /// The boxes round the pads of the parts at each end of a line, that a track may be necked
-    /// down near ([`Board::neck_box`]), the second `None` for a line to a plane. Asked for at
+    /// down near ([`Placed::neck_box`](netsmith_pcb::stage::Placed::neck_box)), the second `None` for a line to a plane. Asked for at
     /// every cell of a window, so kept.
     necks: Vec<[Option<Rect>; 2]>,
     /// How deep in a fine-pitch grid of pads the deeper end of each line is ([`pad_depth`]).
@@ -1292,7 +1296,7 @@ struct Router<'a> {
     outer_only: Vec<bool>,
     /// For each net, the one layer of the stack it is routed on with no via, if it is (issue
     /// #1274): an RF net, or a net the physical file says `route one_layer` of
-    /// ([`Board::one_layer_nets`]), on the outer layer every pad of the net has copper on (the
+    /// ([`Designed::one_layer_nets`](netsmith_pcb::stage::Designed::one_layer_nets)), on the outer layer every pad of the net has copper on (the
     /// front first). `None` for every other net, and for a one-layer net whose pads share no
     /// outer layer, which is routed as any net and which the check then reports.
     one_layer: Vec<Option<usize>>,
@@ -1931,24 +1935,17 @@ pub struct Separate {
 
 /// Route as much of the ratsnest as the router can, adding tracks and vias to the board.
 /// Returns what is still unrouted, which is empty when the board is done.
-pub fn route(board: &mut Board) -> Ratsnest {
+pub fn route(board: &mut stage::Routed) -> Ratsnest {
     route_with(board, RouteOptions::default()).left
-}
-
-/// [`route`], with a choice of how hard to try, on the board itself: [`route_seed`] for the
-/// callers that hold a `&mut Board` until they take the stage (step c3 of
-/// `docs/research/staged-board-design.md`).
-pub fn route_with(board: &mut Board, options: RouteOptions) -> Routing {
-    crate::on_routed(board, |seed| route_seed(seed, options))
 }
 
 /// [`route`], with a choice of how hard to try, where the placed stage hands on to the routed
 /// one: route `board`, a placed board with the routes file's copper on it
 /// ([`stage::Routed::seed`]),
 /// adding the copper it leaves.
-pub fn route_seed(board: &mut stage::Routed, options: RouteOptions) -> Routing {
+pub fn route_with(board: &mut stage::Routed, options: RouteOptions) -> Routing {
     if let Some(width) = options.track_width {
-        board.rules.track_width = width;
+        board.placed.designed.rules.track_width = width;
     }
     // A sense pin's tap is cut in two while the board is routed, so its track keeps apart from
     // the rest of its net (`crate::kelvin`, issue #1148); the board is put back at the end.
@@ -1983,8 +1980,8 @@ pub fn route_seed(board: &mut stage::Routed, options: RouteOptions) -> Routing {
             format!(
                 "routing {} connections on a {} by {} mm board",
                 router.routed_lines,
-                board.outline.width(),
-                board.outline.height()
+                board.placed.designed.outline.width(),
+                board.placed.designed.outline.height()
             )
         });
         // The best state, with the stage each line last failed in on its try, its snapshots and
@@ -2148,7 +2145,7 @@ pub fn route_seed(board: &mut stage::Routed, options: RouteOptions) -> Routing {
     crate::pour_pads::drop_vias(board, &drops, &on_spare);
     // Teardrops round the copper the search settled (issue #431, S11).
     if options.teardrops {
-        crate::teardrop::add_routed(board);
+        crate::teardrop::add(board);
     }
     // The bends become arcs where they keep the rules' space, clear of the teardrops.
     crate::arcs::round_bends(board, options.arcs, options.corner);

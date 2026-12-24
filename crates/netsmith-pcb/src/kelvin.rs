@@ -24,7 +24,7 @@
 
 use netsmith_core::{LayoutGuideline, LayoutRule};
 
-use crate::board::{Board, BoardNet, LayerId, PadRef, Placed};
+use crate::board::{BoardNet, LayerId, PadRef, Placed};
 use crate::copper::Area;
 use crate::geometry::{Pt, Rect};
 use crate::part_layout::{LayoutFinding, Nets, selects};
@@ -130,17 +130,17 @@ pub fn kelvin_senses(parts: &[Placed], nets: &[BoardNet]) -> Vec<KelvinSense> {
 
 /// Whether the net joins its copper by a pour, a plane or a zone of a routes file: the board file
 /// carves each round the sense copper of a Kelvin connection on the net ([`sense_carves`]).
-pub fn net_is_poured(board: &Board, net: &str) -> bool {
-    board.pours.iter().any(|p| p.net == net)
-        || board.planes.iter().any(|p| p.net == net)
+pub fn net_is_poured(board: &crate::stage::Routed, net: &str) -> bool {
+    board.placed.designed.pours.iter().any(|p| p.net == net)
+        || board.placed.designed.planes.iter().any(|p| p.net == net)
         || board.zones.iter().any(|z| z.net == net)
 }
 
 /// What the routed copper of a sense pin joins: the reach of its pads with the sensed pad taken
 /// away ([`SenseCopper`]). `None` for a statement with no sensed pad or no net.
-pub fn sense_copper(board: &Board, kelvin: &KelvinSense) -> Option<SenseCopper> {
-    let (net, t) = (&board.nets[kelvin.net?], kelvin.sensed?);
-    let parts = &board.parts;
+pub fn sense_copper(board: &crate::stage::Routed, kelvin: &KelvinSense) -> Option<SenseCopper> {
+    let (net, t) = (&board.placed.designed.nets[kelvin.net?], kelvin.sensed?);
+    let parts = &board.placed.designed.parts;
     let nodes = nodes_of(parts, net);
     let sensing = &parts[kelvin.part];
     let sensed = &parts[t.part];
@@ -166,7 +166,13 @@ pub fn sense_copper(board: &Board, kelvin: &KelvinSense) -> Option<SenseCopper> 
         .enumerate()
         .filter(|(_, x)| x.net == net.name)
         .unzip();
-    let reach = reach_without(board.copper_count(), &nodes, (&tracks, &vias), &from, cut);
+    let reach = reach_without(
+        board.designed().copper_count(),
+        &nodes,
+        (&tracks, &vias),
+        &from,
+        cut,
+    );
     Some(SenseCopper {
         pads: from.iter().map(|&k| nodes[k].pad.clone()).collect(),
         joins: reach.pads.iter().map(|&k| nodes[k].pad.clone()).collect(),
@@ -223,14 +229,17 @@ pub struct SenseCarve {
 /// the net besides the sensed one (the copper is not alone, and `kelvin_findings` says so): the
 /// pour joins it as before. A sense pin not routed yet is carved too, round its pads, so the
 /// ratsnest keeps its line to the sensed pad.
-pub fn sense_carves(board: &Board) -> Vec<SenseCarve> {
-    if board.pours.is_empty() && board.planes.is_empty() && board.zones.is_empty() {
+pub fn sense_carves(board: &crate::stage::Routed) -> Vec<SenseCarve> {
+    if board.placed.designed.pours.is_empty()
+        && board.placed.designed.planes.is_empty()
+        && board.zones.is_empty()
+    {
         return Vec::new();
     }
     let mut out = Vec::new();
-    for kelvin in kelvin_senses(&board.parts, &board.nets) {
+    for kelvin in kelvin_senses(&board.placed.designed.parts, &board.placed.designed.nets) {
         let Some(n) = kelvin.net else { continue };
-        let net = &board.nets[n].name;
+        let net = &board.placed.designed.nets[n].name;
         let poured = poured_layers(board, net);
         if poured.is_empty() {
             continue;
@@ -241,7 +250,7 @@ pub fn sense_carves(board: &Board) -> Vec<SenseCarve> {
         if !copper.joins.is_empty() {
             continue;
         }
-        let part = &board.parts[kelvin.part];
+        let part = &board.placed.designed.parts[kelvin.part];
         let mut layers = Vec::new();
         for (layer, space) in poured {
             let areas = carve_on(board, net, &copper, layer, space);
@@ -262,20 +271,24 @@ pub fn sense_carves(board: &Board) -> Vec<SenseCarve> {
 /// The layers a net is poured on (its outer pours and inner planes on layers with no zone of a
 /// routes file of the net, and the layers of its zones), each with the space the pour keeps from copper of
 /// other nets there, never less than the net's own clearance.
-fn poured_layers(board: &Board, net: &str) -> Vec<(LayerId, f64)> {
+fn poured_layers(board: &crate::stage::Routed, net: &str) -> Vec<(LayerId, f64)> {
     let mut out: Vec<(LayerId, f64)> = Vec::new();
     let mut add = |layer: LayerId, space: f64| match out.iter_mut().find(|(l, _)| *l == layer) {
         Some(e) => e.1 = e.1.max(space),
         None => out.push((layer, space)),
     };
-    for p in &board.pours {
+    for p in &board.placed.designed.pours {
         if p.net == net && !board.replaced(p.layer, net) {
-            add(p.layer, p.clearance.unwrap_or(board.rules.plane_clearance));
+            add(
+                p.layer,
+                p.clearance
+                    .unwrap_or(board.placed.designed.rules.plane_clearance),
+            );
         }
     }
-    for p in &board.planes {
+    for p in &board.placed.designed.planes {
         if p.net == net && !board.replaced(p.layer, net) {
-            add(p.layer, board.rules.plane_clearance);
+            add(p.layer, board.placed.designed.rules.plane_clearance);
         }
     }
     for z in board.zones.iter().filter(|z| z.net == net) {
@@ -283,7 +296,7 @@ fn poured_layers(board: &Board, net: &str) -> Vec<(LayerId, f64)> {
             add(layer, z.clearance);
         }
     }
-    let least = board.clearance(net);
+    let least = board.designed().clearance(net);
     for e in &mut out {
         e.1 = e.1.max(least);
     }
@@ -294,7 +307,7 @@ fn poured_layers(board: &Board, net: &str) -> Vec<(LayerId, f64)> {
 /// pin's pads), grown by `space` and by the error of the polygons that stand for its round ends,
 /// as one set of areas.
 fn carve_on(
-    board: &Board,
+    board: &crate::stage::Routed,
     net: &str,
     copper: &SenseCopper,
     layer: LayerId,
@@ -318,7 +331,7 @@ fn carve_on(
         }
         drawn = true;
     }
-    let layers = board.copper_count();
+    let layers = board.designed().copper_count();
     for &i in &copper.vias {
         let v = &board.vias[i];
         if v.on(layer, layers) {
@@ -354,7 +367,7 @@ fn carve_on(
         }
     }
     for pad_ref in &copper.pads {
-        let Some(part) = board.part(&pad_ref.refdes) else {
+        let Some(part) = board.designed().part(&pad_ref.refdes) else {
             continue;
         };
         for pad in part.footprint.pads_numbered(&pad_ref.number) {
@@ -390,18 +403,18 @@ fn carve_on(
 /// A sentence for each `kelvin` statement the board does not keep: no part found, several, a
 /// net that is poured, or routed copper that joins the sense pin to more than the sensed pad. A board
 /// with no copper is judged on what it finds alone.
-pub fn kelvin_findings(board: &Board) -> Vec<LayoutFinding> {
-    let parts = &board.parts;
+pub fn kelvin_findings(board: &crate::stage::Routed) -> Vec<LayoutFinding> {
+    let parts = &board.placed.designed.parts;
     let routed = !board.tracks.is_empty() || !board.vias.is_empty();
     let mut out = Vec::new();
-    for kelvin in kelvin_senses(parts, &board.nets) {
+    for kelvin in kelvin_senses(parts, &board.placed.designed.nets) {
         let Some(n) = kelvin.net else { continue };
         let g = kelvin.rule(parts);
         let LayoutRule::Kelvin { to, .. } = &g.rule else {
             continue;
         };
         let part = &parts[kelvin.part];
-        let net = &board.nets[n].name;
+        let net = &board.placed.designed.nets[n].name;
         let head = format!(
             "`{}` ({}) asks for `{}`: its pin `.{to}` (pads {}) routed alone (a Kelvin connection)",
             part.path,

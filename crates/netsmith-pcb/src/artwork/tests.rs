@@ -9,14 +9,14 @@ use crate::board::tests::{
     four_layer_board, hdi_board, led_board, six_layer_board, ten_layer_board,
 };
 use crate::board::{
-    Board, BoardCutout, BoardKeepout, BoardPour, BoardZone, DesignatorPlace, LayerId, Side, Silk,
+    BoardCutout, BoardKeepout, BoardPour, BoardZone, DesignatorPlace, LayerId, Side, Silk,
     Teardrop, Track, Via, ViaSpan, ZoneIslands, ZonePads,
 };
 use crate::geometry::Pt;
-use crate::stage::{Placed, Routed};
+use crate::stage::Routed;
 
-fn routed(board: Board) -> Routed {
-    Routed::unrouted(Placed::from_board(board))
+fn routed(board: Routed) -> Routed {
+    board
 }
 
 /// The first place where two lists differ, by index, for a message.
@@ -107,7 +107,7 @@ fn a_part_on_either_face_at_any_turn_has_the_artwork_of_its_tree() {
     for side in [Side::Front, Side::Back] {
         for (k, turn) in TURNS.iter().enumerate() {
             let mut board = four_layer_board();
-            for (i, part) in board.parts.iter_mut().enumerate() {
+            for (i, part) in board.placed.designed.parts.iter_mut().enumerate() {
                 part.side = side;
                 part.rotation = *turn + 17.0 * i as f64;
                 part.at = Pt::new(
@@ -154,16 +154,16 @@ const EVERY_CONSTRUCT: &[&str] = &[
 
 /// The LED board with [`EVERY_CONSTRUCT`] in its first part's footprint, and a keepout the part
 /// carries, which goes between the two zones of the footprint (before its model).
-fn every_construct_board() -> Board {
+fn every_construct_board() -> crate::stage::Routed {
     let mut board = led_board();
-    let Sexp::List(fields) = &mut board.parts[0].footprint.source else {
+    let Sexp::List(fields) = &mut board.placed.designed.parts[0].footprint.source else {
         panic!("a footprint is a list");
     };
     for item in EVERY_CONSTRUCT {
         fields.push(Sexp::parse(item).unwrap_or_else(|e| panic!("{item}: {e}")));
     }
-    board.parts[0].path = "led".into();
-    board.keepouts.push(BoardKeepout {
+    board.placed.designed.parts[0].path = "led".into();
+    board.placed.designed.keepouts.push(BoardKeepout {
         name: "led.screw".into(),
         part: Some("led".into()),
         at: Some(Pt::new(-0.5, -0.25)),
@@ -185,7 +185,7 @@ fn a_footprint_with_every_construct_has_the_artwork_of_its_tree_on_either_face()
     for side in [Side::Front, Side::Back] {
         for turn in TURNS {
             let mut board = every_construct_board();
-            let part = &mut board.parts[0];
+            let part = &mut board.placed.designed.parts[0];
             part.side = side;
             part.rotation = turn;
             part.at = Pt::new(26.000_049, 23.333_333_33);
@@ -206,14 +206,16 @@ fn what_the_model_says_of_a_part_has_the_artwork_of_its_tree() {
     for side in [Side::Front, Side::Back] {
         let mut board = led_board();
         // The library's `attr` gets `dnp` for a part not fitted.
-        let refdes = board.parts[0].refdes.clone();
+        let refdes = board.placed.designed.parts[0].refdes.clone();
         board
+            .placed
+            .designed
             .intent_mut()
             .not_fitted
             .push(netsmith_core::NotFitted { refdes, tune: None });
-        board.parts[1].silk = Silk::Text("PWR".into());
-        board.parts[2].silk = Silk::Nothing;
-        for part in &mut board.parts {
+        board.placed.designed.parts[1].silk = Silk::Text("PWR".into());
+        board.placed.designed.parts[2].silk = Silk::Nothing;
+        for part in &mut board.placed.designed.parts {
             part.side = side;
             part.rotation = 30.0;
             part.designator = Some(DesignatorPlace {
@@ -222,16 +224,21 @@ fn what_the_model_says_of_a_part_has_the_artwork_of_its_tree() {
             });
         }
         // A pin's own joint to a pour, written on its pad over the library's.
-        let refdes = board.parts[0].refdes.clone();
-        board.intent_mut().pad_pours.push(netsmith_core::PadPour {
-            path: "led.d1.k".into(),
-            pins: vec![netsmith_core::PinRef {
-                refdes,
-                pin: "1".into(),
-            }],
-            connection: Some(ZonePads::Solid),
-            spoke_width: Some(0.333_333_3),
-        });
+        let refdes = board.placed.designed.parts[0].refdes.clone();
+        board
+            .placed
+            .designed
+            .intent_mut()
+            .pad_pours
+            .push(netsmith_core::PadPour {
+                path: "led.d1.k".into(),
+                pins: vec![netsmith_core::PinRef {
+                    refdes,
+                    pin: "1".into(),
+                }],
+                connection: Some(ZonePads::Solid),
+                spoke_width: Some(0.333_333_3),
+            });
         assert_same(&routed(board));
     }
 }
@@ -244,7 +251,7 @@ fn what_the_model_says_of_a_part_has_the_artwork_of_its_tree() {
 fn what_the_package_reads_of_a_footprint_has_the_artwork_of_its_tree() {
     for side in [Side::Front, Side::Back] {
         let mut board = led_board();
-        let Sexp::List(fields) = &mut board.parts[0].footprint.source else {
+        let Sexp::List(fields) = &mut board.placed.designed.parts[0].footprint.source else {
             panic!("a footprint is a list");
         };
         fields.retain(|f| {
@@ -262,11 +269,11 @@ fn what_the_package_reads_of_a_footprint_has_the_artwork_of_its_tree() {
         ] {
             fields.push(Sexp::parse(item).unwrap());
         }
-        let Sexp::List(fields) = &mut board.parts[1].footprint.source else {
+        let Sexp::List(fields) = &mut board.placed.designed.parts[1].footprint.source else {
             panic!("a footprint is a list");
         };
         fields.retain(|f| f.head() != Some("attr"));
-        for part in &mut board.parts {
+        for part in &mut board.placed.designed.parts {
             part.side = side;
         }
         let routed = routed(board);
@@ -289,11 +296,11 @@ fn copper_of_every_kind_has_the_artwork_of_its_tree() {
 }
 
 /// The HDI board with copper of every kind, rule areas, a cutout and round corners.
-fn every_copper_board() -> Board {
+fn every_copper_board() -> crate::stage::Routed {
     let mut board = hdi_board();
-    let net = |i: usize| board.nets[i].name.clone();
+    let net = |i: usize| board.placed.designed.nets[i].name.clone();
     let (a, b) = (net(0), net(1));
-    let count = board.copper_count();
+    let count = board.designed().copper_count();
     board.tracks = vec![
         Track::straight(
             &a,
@@ -362,7 +369,7 @@ fn every_copper_board() -> Board {
         ],
     };
     board.teardrops = vec![drop(21.0), drop(21.2)];
-    board.pours.push(BoardPour {
+    board.placed.designed.pours.push(BoardPour {
         layer: LayerId::Top,
         net: a.clone(),
         stitch_pitch: None,
@@ -404,7 +411,7 @@ fn every_copper_board() -> Board {
             2,
         ),
     ];
-    board.keepouts.push(BoardKeepout {
+    board.placed.designed.keepouts.push(BoardKeepout {
         name: "board.keep".into(),
         part: None,
         at: Some(Pt::new(1.0, 1.0)),
@@ -418,13 +425,13 @@ fn every_copper_board() -> Board {
         on_carrier_face: false,
         polygon: None,
     });
-    board.cutouts.push(BoardCutout {
+    board.placed.designed.cutouts.push(BoardCutout {
         name: "slot".into(),
         at: Some(Pt::new(3.0, 4.0)),
         size: (2.0, 1.0),
         radius: 0.3,
     });
-    board.corner_radius = 1.5;
+    board.placed.designed.corner_radius = 1.5;
     board
 }
 
@@ -433,12 +440,18 @@ fn every_copper_board() -> Board {
 #[test]
 fn the_check_of_the_model_is_the_check_of_the_board_file() {
     let mut wide = led_board();
-    let net = wide.nets[0].name.clone();
-    let kept = wide.rules.clearance + 0.111_11;
-    wide.intent_mut()
+    let net = wide.placed.designed.nets[0].name.clone();
+    let kept = wide.placed.designed.rules.clearance + 0.111_11;
+    wide.placed
+        .designed
+        .intent_mut()
         .net_widths
         .push((net.clone(), 0.433_333_3));
-    wide.intent_mut().net_clearances.push((net, kept));
+    wide.placed
+        .designed
+        .intent_mut()
+        .net_clearances
+        .push((net, kept));
     for board in [
         led_board(),
         four_layer_board(),
@@ -455,7 +468,7 @@ fn the_check_of_the_model_is_the_check_of_the_board_file() {
             netsmith_geom::DrcExtras {
                 // The board's setup states the mask web, which comes before the caller's.
                 mask_web: Some(0.5),
-                ..board.rules.process_rules()
+                ..board.placed.designed.rules.process_rules()
             },
         ] {
             let model = board.drc(&rules, &extras).expect("the model's check");
@@ -465,7 +478,7 @@ fn the_check_of_the_model_is_the_check_of_the_board_file() {
                 &extras,
             )
             .expect("the text's check");
-            assert_eq!(model, text, "{}", board.name);
+            assert_eq!(model, text, "{}", board.placed.designed.name);
         }
     }
 }
