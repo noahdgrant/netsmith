@@ -110,7 +110,7 @@
         "pins": [
           {
             "name": "a",
-            "datasheet": "1",
+            "datasheet": "A",
             "kind": "passive",
             "pads": [
               "1"
@@ -120,7 +120,7 @@
           },
           {
             "name": "b",
-            "datasheet": "2",
+            "datasheet": "B",
             "kind": "passive",
             "pads": [
               "2"
@@ -132,8 +132,10 @@
       },
       {
         "refdes": "D1",
-        "kind": "Led",
-        "provides": [],
+        "kind": "CatalogLed",
+        "provides": [
+          "Led"
+        ],
         "declared_kind": "led",
         "value": "LTST-C190KGKT",
         "package": "0603",
@@ -394,7 +396,7 @@
         "text": "The board runs from a 3.3 V rail and exposes one logic input.",
         "at": {
           "file": "ports/status_indicator.nsm",
-          "line": 30
+          "line": 29
         },
         "anchors": [],
         "result": null
@@ -405,7 +407,7 @@
         "text": "The rail comes in through one header, and the enable signal through another.",
         "at": {
           "file": "ports/status_indicator.nsm",
-          "line": 35
+          "line": 34
         },
         "anchors": [
           "power_in"
@@ -418,7 +420,7 @@
         "text": "A reusable status light indicator with a logic input and local power filtering.",
         "at": {
           "file": "ports/status_indicator.nsm",
-          "line": 11
+          "line": 10
         },
         "anchors": [],
         "result": null

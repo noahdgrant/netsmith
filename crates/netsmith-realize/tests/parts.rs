@@ -74,7 +74,7 @@ fn the_led_example_has_its_parts() {
         [("led", "D1"), ("power_in", "J1"), ("r1", "R1")]
     );
     let led = part(&r, "led");
-    assert_eq!(led.kind, "Led");
+    assert_eq!(led.kind, "CatalogLed");
     assert_eq!(led.declared_kind, Some(PartKind::Led));
     assert_eq!(led.value, "KT-0603R");
     assert_eq!(led.package.as_deref(), Some("0603"));

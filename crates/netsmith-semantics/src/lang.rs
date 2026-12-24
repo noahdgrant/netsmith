@@ -28,8 +28,8 @@ impl ItemPath {
     }
 }
 
-/// Where `Part`, `Board` and `Mating` are. `None` until std has them; a test points them at
-/// the proof.
+/// Where `Part`, `Board` and `Mating` are: std's ([`LangItems::std`]), or the proof's in a
+/// test of the stages.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LangItems {
     pub part: Option<ItemPath>,
@@ -38,6 +38,17 @@ pub struct LangItems {
 }
 
 impl LangItems {
+    /// std's: `std::env::Part`, `std::env::Board` and `std::parts::connector::Mating`, the
+    /// paths the tool finds them by (`docs/research/std-interface-proposal.md` section 3). One
+    /// std has not written yet is not found, as `None` is.
+    pub fn std() -> LangItems {
+        LangItems {
+            part: Some(ItemPath::new("std::env", "Part")),
+            board: Some(ItemPath::new("std::env", "Board")),
+            mating: Some(ItemPath::new("std::parts::connector", "Mating")),
+        }
+    }
+
     /// The proof's: `proof::env::Part` and `proof::env::Board`, and no `Mating`.
     pub fn proof() -> LangItems {
         LangItems {

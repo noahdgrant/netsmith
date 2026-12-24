@@ -7,11 +7,10 @@
 //!   `--reset` flag of `board build` and `board fab` ([`choose`]), and `NETSMITH_RESET=1` for the
 //!   editor. [`crate::outcome_observed`] takes this road when it is on ([`chosen`]). It goes when
 //!   the old road goes.
-//! - **Its std** is the proof of the spec and the stages' fixtures, as `netsmith-realize`'s tests
-//!   read them ([`fixture_std`]), until the new std is written. The folder of the file built is a
-//!   module root named after the folder: `ports/led.nsm` is `ports::led`, beside `ports::parts`.
-//!   The project's catalogs are the `catalogs/` folder beside that folder, their rows added to
-//!   std's project files of the same family.
+//! - **Its std** is the new std, `std-next/` loaded as `std` with its catalogs
+//!   `std-next/catalogs` ([`std_set`]), which becomes `std/` at the switch. The folder of the
+//!   file built is a module root named after the folder: `ports/led.nsm` is `ports::led`, beside
+//!   `ports::parts`. The project's catalogs are the `catalogs/` folder beside that folder.
 //! - **The lock** is the new road's (`netsmith_resolve::read_lock`), beside the source as
 //!   `<stem>.lock.toml`, with the designators the design stage gave ([`Outcome::reset_lock`]).
 //! - **The process**: until the layout spec defines `Process`'s members, the caller gives one
@@ -34,8 +33,7 @@ use netsmith_resolve::{Preferences, Project, Resolved, WarningLevel, resolve};
 use netsmith_semantics::ir::DefKind;
 use netsmith_semantics::source::ModulePath;
 use netsmith_semantics::{
-    CatalogOrigin, Checked, Diagnostic, ItemPath, LangItems, Options, Severity, SourceFile,
-    SourceSet, check,
+    CatalogOrigin, Checked, Diagnostic, LangItems, Options, Severity, SourceFile, SourceSet, check,
 };
 use netsmith_solve::offers::Offer;
 use netsmith_solve::{Channel, Library};
@@ -98,54 +96,29 @@ pub fn std_root() -> PathBuf {
     }
 }
 
-/// The module roots of the reset road's std, below [`std_root`], by prefix.
-const STD_ROOTS: &[(&str, &str)] = &[
-    ("proof", "docs/spec/proof"),
-    ("src", "crates/netsmith-elaborate/tests/fixtures/src"),
-    ("fx", "crates/netsmith-resolve/tests/fixtures/fx"),
-];
+/// The folder of the new std below [`std_root`], loaded as the module root [`STD`].
+pub const STD_DIR: &str = "std-next";
 
-/// The reset road's std, until the new std is written: the proof as `proof`, elaboration's
-/// fixtures as `src` and resolve's as `fx`; as std's catalogs the semantics crate's and
-/// resolve's `std_catalogs`, and as the project's resolve's `catalogs` (the set
-/// `netsmith-realize`'s tests check against, `tests/common/mod.rs`).
-pub fn fixture_std(root: &Path) -> Result<SourceSet, String> {
-    let mut set = SourceSet::default();
-    for (prefix, dir) in STD_ROOTS {
-        let dir = root.join(dir);
-        set.add_dir(&dir, prefix)
-            .map_err(|e| format!("the reset road's std: {}: {e}", dir.display()))?;
-    }
-    let catalogs = [
-        (
-            "crates/netsmith-semantics/tests/fixtures/proof/catalogs",
-            CatalogOrigin::Std,
-        ),
-        (
-            "crates/netsmith-resolve/tests/fixtures/std_catalogs",
-            CatalogOrigin::Std,
-        ),
-        (
-            "crates/netsmith-resolve/tests/fixtures/catalogs",
-            CatalogOrigin::Project,
-        ),
-    ];
-    for (dir, origin) in catalogs {
-        let dir = root.join(dir);
-        set.add_catalogs(&dir, origin)
-            .map_err(|e| format!("the reset road's std: {}: {e}", dir.display()))?;
-    }
+/// The module root of std (13 4.1.1): `std::env`, `std::sources`, `std::parts::passive`.
+pub const STD: &str = "std";
+
+/// The reset road's std: the files of [`STD_DIR`] below `root` as `std`, and the catalogs of
+/// its `catalogs/` folder as std's (08 4.2.1).
+pub fn std_set(root: &Path) -> Result<SourceSet, String> {
+    let dir = root.join(STD_DIR);
+    let mut set = SourceSet::from_dir(&dir, STD)
+        .map_err(|e| format!("the reset road's std: {}: {e}", dir.display()))?;
+    let catalogs = dir.join("catalogs");
+    set.add_catalogs(&catalogs, CatalogOrigin::Std)
+        .map_err(|e| format!("the reset road's std: {}: {e}", catalogs.display()))?;
     Ok(set)
 }
 
-/// What a check of the reset road's std is run with: `Part` and `Board` the proof's, and
-/// `Mating` elaboration's fixture's (12 4.3.2), as the stages' tests have them.
+/// What a check of the reset road's std is run with: `Part`, `Board` and `Mating` std's
+/// ([`LangItems::std`]).
 pub fn options() -> Options {
     Options {
-        lang: LangItems {
-            mating: Some(ItemPath::new("src::mating", "Mating")),
-            ..LangItems::proof()
-        },
+        lang: LangItems::std(),
     }
 }
 
@@ -173,7 +146,7 @@ pub fn sources_of(
                 path.display()
             )
         })?;
-    if STD_ROOTS.iter().any(|(p, _)| *p == prefix) {
+    if prefix == STD {
         return Err(format!(
             "{}: the reset road reads a file's folder as the module root `{prefix}`, which its std already has",
             path.display()
@@ -382,7 +355,7 @@ pub struct Road<'a> {
 }
 
 /// The reset road for `name` (on disk at `path`, with `text`), as [`crate::outcome_observed`]
-/// takes it: the std of [`fixture_std`], the lock beside the file, the default preferences
+/// takes it: the std of [`std_set`], the lock beside the file, the default preferences
 /// with the warnings made errors when `strict`.
 pub fn outcome_at(
     name: &str,
@@ -400,7 +373,7 @@ pub fn outcome_at(
             format!("error: {message}\n"),
         )]
     };
-    let std = fixture_std(&std_root()).map_err(general)?;
+    let std = std_set(&std_root()).map_err(general)?;
     let (sources, module) = sources_of(path, text, std).map_err(general)?;
     let lock = read_lock_beside(path).map_err(general)?;
     let prefs = Preferences {

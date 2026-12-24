@@ -7,7 +7,7 @@ use netsmith_realize::{Held, Realized, realize};
 use netsmith_resolve::Resolved;
 use netsmith_semantics::{Checked, Diagnostic};
 
-use crate::common::{errors, fixtures, messages, resolve_port, resolve_with};
+use crate::common::{errors, messages, ports, resolve_port, resolve_with};
 
 
 /// The one design of a resolved board, which must resolve and realize with no error.
@@ -76,7 +76,7 @@ part Zcap {
 #[test]
 fn the_led_ports_nets_have_their_pads_and_names() {
     let done = resolve_port("ports::led", "LedExample", "led");
-    let r = realized(fixtures(), &done);
+    let r = realized(ports(), &done);
     let g = &r.design;
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     assert_eq!(

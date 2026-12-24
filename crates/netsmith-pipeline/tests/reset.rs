@@ -56,7 +56,7 @@ fn example_prefs(stem: &str) -> Preferences {
 /// The file at `path` on the reset road, with `prefs`, `lock` and the default settings, and no
 /// KiCad library.
 fn built(path: &Path, prefs: Preferences, lock: Option<&SourceLock>) -> Outcome {
-    let std = reset::fixture_std(&root()).expect("the reset road's std reads");
+    let std = reset::std_set(&root()).expect("the reset road's std reads");
     let text = std::fs::read_to_string(path).expect("the source reads");
     let (sources, module) = reset::sources_of(path, &text, std).expect("the sources read");
     let name = path.display().to_string();
@@ -107,7 +107,7 @@ fn the_ports_locks_are_the_picks_of_the_examples_locks() {
 fn parity_design(stem: &str) -> String {
     let path = port(stem);
     let text = std::fs::read_to_string(&path).expect("the port reads");
-    let std = reset::fixture_std(&root()).expect("the std reads");
+    let std = reset::std_set(&root()).expect("the std reads");
     let (sources, module) = reset::sources_of(&path, &text, std).expect("the sources read");
     let checked = check(&sources, &reset::options());
     assert!(checked.is_ok(), "{}", checked.render());
@@ -215,21 +215,15 @@ fn a_failing_warning_check_is_a_guideline_named_after_the_check() {
     let dir = netsmith_testkit::TempDir::new("reset-guideline");
     let folder = dir.path().join("extra");
     std::fs::create_dir_all(&folder).expect("a folder");
-    // The ports' parts, and their catalogs beside the folder, as the ports have them.
+    // The ports' parts, as the ports have them.
     let parts = std::fs::read_to_string(ports_dir().join("parts.nsm")).expect("parts.nsm");
     std::fs::write(folder.join("parts.nsm"), parts).expect("parts.nsm is written");
-    let catalogs = dir.path().join("catalogs");
-    std::fs::create_dir_all(&catalogs).expect("a folder");
-    for entry in std::fs::read_dir(ports_dir().join("../catalogs")).expect("the catalogs") {
-        let entry = entry.expect("an entry");
-        std::fs::copy(entry.path(), catalogs.join(entry.file_name())).expect("copied");
-    }
     let board = folder.join("warned.nsm");
     std::fs::write(
         &board,
-        r#"import proof::sources::Rail
-import proof::passive::Resistor
-import extra::parts::{Header1x2, Led}
+        r#"import std::sources::Rail
+import std::parts::passive::{Led, Resistor}
+import extra::parts::Header1x2
 
 board Warned {
     .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
@@ -247,31 +241,29 @@ board Warned {
     .expect("the board is written");
     let outcome = built(&board, example_prefs("led"), None);
     let guidelines = &outcome.boards[0].guidelines;
-    assert_eq!(guidelines.len(), 1, "{guidelines:?}");
-    assert_eq!(guidelines[0].rule, "too_high");
+    // std's own named warning is one too: the 0402 resistor is above half its rating.
+    let rules: Vec<&str> = guidelines.iter().map(|g| g.rule).collect();
+    assert_eq!(rules, ["too_high", "power_margin"], "{guidelines:?}");
     assert!(
         guidelines[0].message.starts_with("the supply is"),
         "{guidelines:?}"
     );
     assert_eq!(
-        outcome.boards[0].guideline_warnings(),
-        [format!(
-            "Warned: too_high guideline: {}",
-            guidelines[0].message
-        )]
+        outcome.boards[0].guideline_warnings()[0],
+        format!("Warned: too_high guideline: {}", guidelines[0].message)
     );
 }
 
 #[test]
 fn a_folder_named_as_a_root_of_the_std_is_refused() {
     let dir = netsmith_testkit::TempDir::new("reset-root");
-    let folder = dir.path().join("proof");
+    let folder = dir.path().join("std");
     std::fs::create_dir_all(&folder).expect("a folder");
     let file = folder.join("x.nsm");
     std::fs::write(&file, "").expect("written");
-    let std = reset::fixture_std(&root()).expect("the std reads");
+    let std = reset::std_set(&root()).expect("the std reads");
     let refused = reset::sources_of(&file, "", std).expect_err("refused");
-    assert!(refused.contains("module root `proof`"), "{refused}");
+    assert!(refused.contains("module root `std`"), "{refused}");
 }
 
 /// A catalog provider (`CatalogResistor provides Resistor`, every family a generic) has no row

@@ -291,10 +291,12 @@ while IFS= read -r path; do
         # The test helpers: never linked into the binary, and every test builds with them.
         crates/netsmith-testkit/*) rust=true kicad=true ;;
         # What the pipeline's reset road reads when it runs (#1781, `netsmith_pipeline::reset`): the
-        # stages' fixtures and the proof's catalogs as its std, and netsmith-realize's ports with
-        # their locks and design files, which the `designs` job builds on that road.
-        crates/netsmith-realize/tests/fixtures/* | crates/netsmith-resolve/tests/fixtures/* | crates/netsmith-elaborate/tests/fixtures/* | crates/netsmith-semantics/tests/fixtures/proof/catalogs/*)
+        # new std, std-next/ (with its catalogs), and netsmith-realize's ports with their locks and
+        # design files, which the `designs` job builds on that road. The stages' fixtures and the
+        # proof are their own crates' tests only.
+        crates/netsmith-realize/tests/fixtures/*)
             rust=true designs=true also="netsmith-pipeline" ;;
+        std-next/*) rust=true designs=true mapped="netsmith-realize netsmith-pipeline" ;;
         crates/*/tests/*) rust=true ;;
         crates/*) rust=true no_kicad=true locks=true designs=true ;;
         Cargo.toml | Cargo.lock | rust-toolchain* | .cargo/*) everything ;;

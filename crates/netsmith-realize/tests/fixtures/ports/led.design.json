@@ -4,8 +4,10 @@
     "parts": [
       {
         "refdes": "D1",
-        "kind": "Led",
-        "provides": [],
+        "kind": "CatalogLed",
+        "provides": [
+          "Led"
+        ],
         "declared_kind": "led",
         "value": "KT-0603R",
         "package": "0603",
@@ -77,7 +79,7 @@
         "pins": [
           {
             "name": "a",
-            "datasheet": "1",
+            "datasheet": "A",
             "kind": "passive",
             "pads": [
               "1"
@@ -87,7 +89,7 @@
           },
           {
             "name": "b",
-            "datasheet": "2",
+            "datasheet": "B",
             "kind": "passive",
             "pads": [
               "2"

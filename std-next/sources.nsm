@@ -1,0 +1,142 @@
+//! Power rails and the cells that give them.
+//!
+//! The copper members of today's `Rail` (`.min_track`, `.min_clearance`) and the track and pair
+//! interfaces wait for the layout spec. `Reverse` and `ReversePath` are cut: a part states its
+//! reverse path as the `reverse_drop:` and `reverse_max_current:` operands of its DC statement
+//! (page 14).
+
+/// A DC power rail: two terminals and the voltage between them. A rail on a board that nothing
+/// on the board drives is supplied from outside it.
+interface Rail {
+    .pos: Pin power
+    .neg: Pin power
+
+    /// The steady voltage between `pos` and `neg`. Shared by a join.
+    .voltage: Voltage
+    .voltage == voltage(.pos, .neg)
+
+    /// What this end draws through `pos`: positive when it draws, negative when it gives.
+    .current: Current own
+    .pos.current == .current
+    .neg.current == -.current
+
+    /// The highest voltage the rail reaches, transients included (a clamp's voltage, a load
+    /// dump). Shared.
+    .peak: Voltage
+    .peak ?= max(.voltage)
+    .peak >= max(.voltage)
+
+    /// The highest voltage the wrong way round, as a positive number (a vehicle's negative
+    /// transient, a miswired harness). Shared.
+    .reverse_peak: Voltage optional
+    // step 4: the first part of a chain from this rail that has a reverse rating is held to it,
+    // over `chain_start(Rail)` (page 10), with the diodes.
+
+    /// The most this end draws at an instant (an inrush, a burst), as a positive number.
+    .peak_current: Current own optional
+    /// The most the source behind the rail gives at an instant. Shared.
+    .max_peak_current: Current optional
+    if given(.peak_current) and given(.max_peak_current) {
+        .peak_current <= .max_peak_current
+    }
+    // gap (page 10): while one end bursts, today's check adds the other ends' steady current to
+    // its peak, takes the rest from the capacitance across the rail, and lets the rail fall to
+    // the highest least voltage a load on it states. No question gives that least voltage.
+
+    /// How long one burst of this end lasts, and the share of the time spent in bursts (one
+    /// 3 ms slot in every 100 ms is `0.03`). An end that bursts states `.current` as its
+    /// average, which cannot be less than the bursts' own share.
+    .burst: Time own optional
+    .duty: Number own optional
+    if given(.peak_current) and given(.duty) {
+        max(.current) >= max(.peak_current) * max(.duty)
+    }
+
+    /// The heating (rms) current of this end, as a positive number: what sizes its copper for
+    /// heat (IPC-2221). Never above its current, or above its peak for an end that bursts.
+    .rms_current: Current own optional
+    if given(.rms_current) {
+        .rms_current >= 0A
+        if given(.peak_current) {
+            .rms_current <= max(.peak_current)
+        } else {
+            .rms_current <= max(abs(.current))
+        }
+    }
+
+    /// The least the rail may fall to while the regulator behind it is in dropout, below the
+    /// least of `.voltage`. Shared.
+    .voltage_floor: Voltage optional
+    if given(.voltage_floor) {
+        .voltage_floor <= min(.voltage)
+    }
+    // gap (page 04): today a load's least supply voltage is judged from the floor up. A
+    // relation that reads `min(.voltage)` cannot be told to read the floor instead.
+
+    /// The longest a charge of the storage on this rail may take (a cell, a hold-up
+    /// capacitor). Shared.
+    .charge_time_limit: Time optional
+    // step 6: the charge-time check reads the charger and every storage part on the net; it is
+    // written with the charger.
+
+    /// `"none"`, or what keeps this rail's ground apart from the board's other grounds
+    /// (`"isolated DC-DC"`). A rail that states it states its own `.neg.net` too. Shared.
+    .isolated: Text
+    .isolated ?= "none"
+    // gap (page 10): today an isolated ground is refused on the net of a rail that is not
+    // isolated, and across a system's mates. No question gives the rails on a net.
+
+    .neg.net ?= "GND"
+}
+
+/// What a rechargeable cell is made of.
+enum Chemistry {
+    /// Lithium-ion, in a metal can (an 18650, a LIR2032 coin cell).
+    LiIon
+    /// Lithium-ion polymer, in a pouch.
+    LiPolymer
+    /// Lithium iron phosphate.
+    LiFePO4
+    /// Nickel-metal hydride.
+    NiMH
+}
+
+/// A rechargeable cell: a source whose terminals are the rail `.terminals`. Every value is its
+/// datasheet's, as its row gives it.
+generic Cell {
+    .designator ?= "BT"
+
+    .terminals: Rail
+    dc source(rail: .terminals)
+
+    .chemistry: Chemistry
+    /// The rated capacity, in coulombs (1 mAh is 3.6 C).
+    .capacity: Charge
+    /// The largest internal resistance the datasheet gives.
+    .internal_resistance: Resistance
+    /// The temperatures it may be charged in, and discharged in.
+    .charge_temperature: Temperature
+    .discharge_temperature: Temperature
+    /// The voltage it is charged to and held at, as the datasheet's range.
+    .float_voltage: Voltage
+    /// The largest charge current the datasheet allows.
+    .max_charge_current: Current
+    /// The most current it gives when it discharges.
+    .discharge_peak_current: Current optional
+    // step 6: the charger's float voltage, thermistor window and charge current are held to the
+    // cell's by the charger (`Charger`), over `ends(.out)` (page 10).
+}
+
+/// The `cell` catalog. It has no row yet: no cell has a recorded source
+/// (`data/jlcpcb/README.md`), and a project adds its rows in `catalogs/cell.csv`.
+part CatalogCell provides Cell {
+    pins {
+        .terminals.pos  power  "+"  "1"
+        .terminals.neg  power  "-"  "2"
+    }
+
+    order (.mpn, .manufacturer, .chemistry, .capacity, .internal_resistance,
+           .charge_temperature, .discharge_temperature, .float_voltage, .max_charge_current,
+           .package, .discharge_peak_current, .temp_min, .temp_max, .qualification)
+        from "cell"
+}

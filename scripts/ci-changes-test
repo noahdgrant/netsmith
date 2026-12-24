@@ -121,7 +121,10 @@ row "1 1 1 1 1 1" scripts/check-no-kicad.sh
 row "1 1 1 1 1 1" scripts/check-example-locks.sh
 # The ports of the reset road: their design files are the `designs` job's (#1781).
 row "1 0 0 0 0 1" crates/netsmith-realize/tests/fixtures/ports/led.design.json
-row "1 0 0 0 0 1" crates/netsmith-elaborate/tests/fixtures/src/parts.nsm
+row "1 0 0 0 0 0" crates/netsmith-elaborate/tests/fixtures/src/parts.nsm
+# The new std, which only the reset road and netsmith-realize's tests read until the switch.
+row "1 0 0 0 0 1" std-next/parts/passive.nsm
+row "1 0 0 0 0 1" std-next/catalogs/resistor.csv
 row "1 1 1 1 1 1" scripts/check-example-designs.sh scripts/check-example-designs-test
 row "1 1 1 1 1 1" scripts/editor-verify scripts/editor-verify-all scripts/editor-verify-weights scripts/ci-recipe-slices scripts/ci-rdeps scripts/web-bundle
 row "1 1 1 1 1 1" scripts/stress-kicad.sh scripts/adr-check scripts/ci-changes-test scripts/ci-apt-cache
@@ -338,9 +341,10 @@ crates_row "netsmith-router" crates/netsmith-router/src/route.rs
 crates_row "netsmith-fabricate" crates/netsmith-fabricate/src/fab.rs
 crates_row "netsmith-workspace" crates/netsmith-workspace/src/analysis.rs
 crates_row "netsmith-pipeline" crates/netsmith-pipeline/src/lib.rs
-# The reset road of the pipeline reads the stages' fixtures and netsmith-realize's ports (#1781).
+# The reset road of the pipeline reads the new std and netsmith-realize's ports (#1781).
 crates_row "netsmith-realize netsmith-pipeline" crates/netsmith-realize/tests/fixtures/ports/led.nsm
-crates_row "netsmith-resolve netsmith-pipeline" crates/netsmith-resolve/tests/fixtures/fx/parts.nsm
+crates_row "netsmith-realize netsmith-pipeline" std-next/env.nsm
+crates_row "netsmith-resolve" crates/netsmith-resolve/tests/fixtures/fx/parts.nsm
 crates_row "netsmith-realize" crates/netsmith-realize/tests/parity.rs
 crates_row "netsmith-placer" crates/netsmith-placer/src/place.rs
 crates_row "netsmith-placer netsmith-router" crates/netsmith-placer/src/place.rs crates/netsmith-router/src/route.rs
