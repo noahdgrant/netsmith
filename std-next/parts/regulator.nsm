@@ -5,13 +5,12 @@
 //! Then the real ICs (choice 4), each with its datasheet and its order rows, and the charger.
 //!
 //! A buck IC's catalog is its own (`catalogs/tps54202.csv`), with today's row and its source
-//! word for word; `catalogs/ldo.csv` is the LDO family's.
-//!
-//! after step 4: the LMR16006Y, whose application circuit has a Schottky catch diode, is ported
-//! with `std::parts::diode` (today's `Lmr16006y`, `data/jlcpcb/catalog/lmr16006y.csv`).
+//! word for word, but for the LMR16006Y, whose one row is its order table (page 07 4.3);
+//! `catalogs/ldo.csv` is the LDO family's.
 
 import std::sources::{Cell, Rail}
 import std::parts::passive::{Capacitor, Inductor, Resistor, Supercap}
+import std::parts::diode::Schottky
 
 /// How a stage's enable pin is driven (page 11).
 enum Enable {
@@ -301,6 +300,91 @@ module Buck<Ic: BuckIc> provides BuckConverter {
         .vin.voltage >= min(.vout.voltage_floor else .vout.voltage)
             + .inductor.current * (.ic.high_side_resistance + .inductor.dc_resistance)
     }
+}
+
+/// The LMR16006Y, Texas Instruments' 4 V to 60 V, 0.6 A buck regulator (SIMPLE SWITCHER), the
+/// 2.1 MHz version, in its 6-pin SOT (DDC). It is asynchronous: the low side is a Schottky diode
+/// outside the IC, which its `support` section carries. The 0.7 MHz LMR16006X is another part,
+/// and is not here. Its one order code is `LMR16006YDDCR` (LCSC C290195, Extended), today's row
+/// of `data/jlcpcb/catalog/lmr16006y.csv` with its source word for word.
+///
+/// Datasheet: TI SNVSA24 (October 2014, 26 pages), the file LCSC links for C290195; printed page
+/// numbers. Every number was read from the PDF text, but the efficiency, read off a curve, and
+/// the minimum on-time, whose column was read off the page image.
+///
+/// - Input 4 V to 60 V (p.4, p.5); VIN and SHDN 65 V absolute maximum from GND (p.4), in their
+///   rows (ADR 0124).
+/// - `.vref` 0.747 V to 0.782 V over -40 C to 125 C at VIN = 12 V (p.5, VFB); `.fsw` 1785 kHz to
+///   2415 kHz for the Y version (p.5). 0.6 A out (p.1, p.11).
+/// - The 80 ns minimum on-time and the 97 % maximum duty cycle are typical only (p.5), so neither
+///   `.min_on_time` nor `.high_side_resistance` is stated (issue #1301).
+/// - `.min_inductance` 6.8 uH, the smaller of Table 2's (6.8 uH at 5 V, 10 uH at 12 V; p.14); no
+///   saturation current or DC resistance is stated (p.12's 1.6 A is advice for a short).
+/// - `.min_input_capacitance` 1 uF, the low end of "Use a 1 uF-10 uF value" (p.13); no output
+///   minimum, so 10 uF by default, the design example's and Table 2's (p.13, p.14).
+/// - Efficiency: the row's 0.75 to 0.90, **read off the curves** of Figure 3 (p.6, VIN = 12 V,
+///   3.3 V and 5 V out, 10 mA to 600 mA); the datasheet states no minimum.
+/// - Divider: "Typically R2 will be given as 1k Ω - 100 kΩ for a starting value" (8.3.3, p.9; R2
+///   the bottom resistor), so `.recommended_divider_current` is 7.65 uA to 765 uA, the
+///   paragraph's 0.765 V over 100 kohm and 1 kohm.
+/// - Quiescent current 28 uA typical (p.5), no maximum; soft-start internal (p.1), no time. Neither
+///   is stated.
+///
+/// Pins (p.3): 1 CB, 2 GND, 3 FB, 4 SHDN, 5 VIN, 6 SW. SHDN, the enable, has an internal pull-up
+/// and may float to enable (p.3); Figure 9 (p.11) pulls it to VIN through 100 kohm, which the
+/// `support` section carries, so `Buck`'s `Enable::Tied` joins nothing to it (`AlwaysOn::Float`),
+/// and `Enable::External` joins the board's pin beside that pull-up. FB (7 V, p.4), SW and CB state
+/// no limit, for the `Lt8641`'s reason.
+///
+/// The `support` section is Figure 9 (p.11) and the selection rules of p.13 and p.14: the
+/// bootstrap capacitor, 100 nF from CB to SW rated 10 V or more (p.14); the catch diode, a
+/// Schottky from ground (anode) to SW (cathode), rated for 1.25 times the input ("25 % higher than
+/// the maximum input voltage", p.13) and for the output current ("equal or greater to the maximum
+/// output current", p.13); the 100 kohm from VIN to SHDN.
+part Lmr16006y provides BuckIc {
+    .vref &= 0.747V..0.782V
+    .fsw &= 1785kHz..2415kHz
+    .min_input_voltage &= 4V
+    .max_input_voltage &= 60V
+    .max_output_current &= 0.6A
+    .min_inductance &= 6.8uH
+    .min_input_capacitance &= 1uF
+    .min_output_capacitance ?= 10uF
+    .recommended_divider_current &= 7.65uA..765uA
+    .always_on &= AlwaysOn::Float
+
+    pins {
+        //  pin     kind     name    pads
+        .cb       passive  "CB"    "1"   must_join
+        .vin.neg  power    "GND"   "2"
+        .fb       input    "FB"    "3"
+        .en       input    "SHDN"  "4"   may_float abs_max 65V from .vin.neg
+        .vin.pos  power    "VIN"   "5"   abs_max 65V from .vin.neg
+        .sw.pos   power    "SW"    "6"
+    }
+
+    support {
+        .boost: Capacitor { .capacitance &= 100nF +/- 20% }
+        .cb ~> .boost ~> .sw.pos
+        .boost.max_voltage >= 10V
+        .catch: Schottky
+        .catch.anode ~ .vin.neg
+        .catch.cathode ~ .sw.pos
+        .catch.max_reverse_voltage >= max(.vin.voltage) * 1.25
+        .catch.max_forward_current >= -.sw.current
+        // gap (page 07): today the catch diode's `.current` is stated as what it carries on
+        // average while the switch is off, (1 - D) x IOUT (p.13), so its trial is judged with it.
+        // The DC analysis sees its cathode at the switch node's average, the output, so it
+        // blocks and carries none; its rating for the whole output current covers that share.
+        .shdn_pullup: Resistor { .resistance &= 100kohm +/- 1% }
+        .vin.pos ~> .shdn_pullup ~> .en
+    }
+
+    order (.mpn, .manufacturer, .package, .efficiency) {
+        "LMR16006YDDCR" "Texas Instruments" "SOT-23-6" 0.75..0.90 source "JLCPCB and LCSC part records, read 2026-11-13: LCSC https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C290195 (model LMR16006YDDCR, brand TI, package SOT-23-6, stock 19699); JLCPCB part page https://jlcpcb.com/partdetail/C290195 (LMR16006YDDCR, SOT-23-6, Extended, no stock figure shown) ; datasheet: TI SNVSA24 (October 2014), https://datasheet.lcsc.com/datasheet/pdf/a8b8d050b3beff8efe77c5a31280556b.pdf, the pdfUrl of the LCSC record ; efficiency: 0.75..0.90 is read off the curves of Figure 3 (p.6, VIN = 12 V, fSW = 2.1 MHz, 3.3 V and 5 V out, 10 mA to 600 mA) of TI SNVSA24: lowest point about 77 % rounded down, highest about 89 % rounded up; the datasheet states no minimum efficiency" lcsc "C290195" extended
+    }
+    // layout spec: today a `layout` block states SNVSA24's 11.1 Layout Guidelines (p.17), items 1
+    // to 3: the divider near FB, the input capacitor near VIN, the inductor near SW.
 }
 
 /// The LT8641, Analog Devices' 3 V to 65 V, 3.5 A synchronous step-down Silent Switcher, in its

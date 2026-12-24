@@ -8,7 +8,6 @@ Each is a `// gap (page N):` comment in the file and definition named.
 | `sources.nsm`, `Rail.voltage_floor` | A load's least supply voltage is judged from the floor up | Page 04: a relation that reads `min(.voltage)` cannot be told to read the floor |
 | `sources.nsm`, `Rail.isolated` | An isolated ground is refused on the net of a rail that is not isolated, and across a system's mates | Page 10: no question gives the rails on a net |
 | `parts/passive.nsm`, `Resistor.tune` | A part not fitted, with no value, gets no row and is judged over its `.tune` range | Page 08 4.3.5: every pick is a real row |
-| `parts/passive.nsm`, `Switch` | A chain passes through a closed switch, and its current is held to its rating | Page 07: no DC element for a closed contact |
 
 ## Not gaps: rules that come with a later step or spec
 
@@ -59,6 +58,21 @@ behind a fuse to the least `Fuse.limit_current` in front of it.
 
 Not gaps:
 
-- **Step 4 (diodes):** the LMR16006Y, whose application circuit has a Schottky catch diode, waits for `std::parts::diode`, with its row (`data/jlcpcb/catalog/lmr16006y.csv`) and its layout guidelines (the layout spec).
 - **Cut by choice 5:** `Buck.voltage_margin`. Each capacitor is rated for its rail's peak, and std's `Capacitor.voltage_margin` warns under 1.5 times.
 - **Reached from outside:** `Buck.max_input_voltage` and `.divider_current`, which a board read because a relation could not reach inside a module. Page 04 lets it: `.reg.ic.max_input_voltage`, `.reg.divider.current`.
+
+## New std, step 7
+
+`parts/switch.nsm` (`LoadSwitch`, `PmosLoadSwitch`), `parts/logic.nsm` (`Sn74lvc1g04`, `LevelTranslator`, `CatalogLevelTranslator`) and the LMR16006Y in `parts/regulator.nsm`. The `Switch` gap of the first table is closed: a closed contact is `dc resistor` over `.contact_resistance` (none by default), so a chain passes through it and the analysis gives it the chain's current.
+
+| Where | Today's rule | What the spec lacks |
+|---|---|---|
+| `parts/switch.nsm`, `LoadSwitch` | The switch's quiescent current is an operand of `dc load_switch`, added to what its input draws | Page 07: `load_switch` has no `quiescent:` operand |
+| `parts/switch.nsm`, `LoadSwitch` | The switch is on only when something can drive its enable high; otherwise the DC analysis leaves it open and the power tree says its output has no source | Page 07: `load_switch` is a resistance at DC whatever is on its enable, which only times its output (page 14) |
+| `parts/regulator.nsm`, `Lmr16006y` | The catch diode's `.current` is what it carries while the switch is off, (1 - D) x IOUT, so its trial is judged with it | Page 07: the analysis sees the diode's cathode at the switch node's average and gives it no current. Its rating for the whole output current covers the share |
+
+Not gaps:
+
+- **The layout spec:** the LMR16006Y's layout block (SNVSA24 11.1, items 1 to 3).
+- **Not checked today either:** a logic level's load (`.y.voh &= ... at 100uA`). The level is a plain voltage, and its doc comment names the load.
+- **Page 07 4.3.5:** a feature that only some of a load switch's order codes have is a `Bool` column of its provider's order table, not `.needs` and `.variants`.
