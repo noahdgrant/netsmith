@@ -8,7 +8,10 @@ language's and the old pipeline still reads it. At the switch this folder become
 `catalogs/` replaces `data/jlcpcb/catalog/`.
 
 It is ported in the order of `docs/research/std-interface-proposal.md` section 3. Written so far:
-`env.nsm`, `sources.nsm`, `parts/passive.nsm`, `logic.nsm` and `bus.nsm`. A rule the spec cannot say yet is a
+`env.nsm`, `sources.nsm`, `logic.nsm`, `bus.nsm`, `radio.nsm`, and in `parts/` `passive.nsm`,
+`diode.nsm`, `transistor.nsm`, `regulator.nsm`, `switch.nsm`, `logic.nsm`, `connector.nsm`,
+`mechanical.nsm` and `mcu.nsm` (steps 1 to 9). Step 10, `mfg`, waits for `Process` to have
+members, which comes with the physical file in the new language. A rule the spec cannot say yet is a
 `// gap (page N):` comment where it belongs, listed in [GAPS.md](GAPS.md).
 
 The catalogs are today's rows (`data/jlcpcb/catalog/<family>.csv`) in page 08's format: each
