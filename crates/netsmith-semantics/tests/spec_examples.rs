@@ -258,15 +258,15 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "08-catalogs.md",
-        line: 18,
-        reason: "the proof's own `Resistor` reads the `resistor` catalog too (passive.nsm, line 106)",
+        line: 20,
+        reason: "the block is the proof's own `Resistor` and `CatalogResistor`, so two parts read the `resistor` catalog (passive.nsm, line 125)",
         diagnostics: &[
-            ("08-catalog-two-parts", "the resistor catalog belongs to one part, and Resistor reads it at line 106; Resistor reads its own family"),
+            ("08-catalog-two-parts", "the resistor catalog belongs to one part, and CatalogResistor reads it at line 125; CatalogResistor reads its own family"),
         ],
     },
     Expected {
         page: "08-catalogs.md",
-        line: 50,
+        line: 56,
         reason: "names std's `Led` and page 03's `Color`, which the proof does not have",
         diagnostics: &[
             ("13-unknown-type", "there is no type `Led`"),

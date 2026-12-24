@@ -246,10 +246,10 @@ part Cell {
 fn the_proofs_tables() {
     let checked = check_proof();
     let p = &checked.program;
-    // `Capacitor` has `Part`'s members, and its pins from its pin table.
-    let cap = print::def(p, p.defs.iter().position(|d| d.name == "Capacitor").map(netsmith_semantics::ids::DefId::new).expect("Capacitor"));
+    // `CatalogCapacitor` has `Part`'s members, and its pins from the generic it provides.
+    let cap = print::def(p, p.defs.iter().position(|d| d.name == "CatalogCapacitor").map(netsmith_semantics::ids::DefId::new).expect("CatalogCapacitor"));
     assert!(cap.contains("(member .temp_min (q K^1 point) optional (from Part.temp_min))"), "{cap}");
-    assert!(cap.contains("(member .a Pin (pin passive) (from pins))"), "{cap}");
+    assert!(cap.contains("(member .a Pin (pin passive) (from Capacitor.a))"), "{cap}");
     // `Buck`'s `.vin` is inherited from `BuckConverter`.
     let buck = def(p, "Buck");
     let vin = buck.member(buck.member_named("vin").expect("vin"));

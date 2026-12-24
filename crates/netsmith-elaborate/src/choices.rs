@@ -8,6 +8,15 @@
 //! provider's own generic members open keys below it. A key left open is the contract view
 //! (open question 11): the member is its generic, and what needs its inside is `Pending`.
 //!
+//! **A lone part is no choice.** A key that `Choices` leaves out, whose generic has one
+//! provider and that provider is a part, is that part: the run builds it and leaves the key
+//! out of `Elaborated::open`, so there is nothing to search, to try or to lock. Every family is
+//! a generic whose provider is std's catalog part (`CatalogResistor provides Resistor`; the
+//! owner's decision of 2026-12-24), so a board's resistors are built at once, and its picks
+//! are the rows of that part. A second provider (a project's own part) makes the key a choice.
+//! A module or an interface is never lone: its type arguments and generic members below it
+//! are the search's.
+//!
 //! The candidates of a point are the generic's providers in the order std and the project
 //! list them; the project's preference (13 4.4.3, page 08) is the solver's, since elaboration
 //! reads no manifest.
@@ -18,6 +27,7 @@ use std::collections::BTreeMap;
 
 use netsmith_semantics::Diagnostic;
 use netsmith_semantics::ids::{DefId, ParamId};
+use netsmith_semantics::ir::DefKind;
 use netsmith_semantics::source::At;
 
 use crate::elab::Cx;
@@ -100,8 +110,8 @@ pub struct ChoicePoint {
 pub(crate) const NOT_A_PROVIDER: &str = "06-not-a-provider";
 
 /// The provider chosen at `key`, a member whose type is the generic `generic` (or a parameter
-/// bound by it). With none chosen, the key is recorded as open in `cx` and the member is its
-/// contract.
+/// bound by it). With none chosen, a lone part provider is the provider (the module's
+/// docs); otherwise the key is recorded as open in `cx` and the member is its contract.
 ///
 /// Every key looked up is noted in `cx.read`, which the cache keys the finished run by. A pick
 /// that does not provide `generic` is reported once (rule [`NOT_A_PROVIDER`]) and the key is
@@ -118,6 +128,13 @@ pub(crate) fn provider(cx: &mut Cx<'_>, key: ChoiceKey, generic: DefId, at: At) 
             let message = not_a_provider(cx, &key, generic, def);
             cx.report(Diagnostic::error(NOT_A_PROVIDER, at, message));
         }
+    }
+    // Noted as left out above, so the cache matches a run that leaves the key out too.
+    if picked.is_none()
+        && let [only] = candidates
+        && cx.program.def(*only).kind == DefKind::Part
+    {
+        return Some(*only);
     }
     if !cx.open.iter().any(|p| p.key == key) {
         cx.open.push(ChoicePoint {

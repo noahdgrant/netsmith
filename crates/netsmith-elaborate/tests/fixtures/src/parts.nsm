@@ -184,12 +184,13 @@ part Ldo9 {
     }
 }
 
-/// A generic with one pin that must be joined, and one part provider (row 4 of elaboration).
+/// A generic with one pin that must be joined, and two part providers (row 4 of elaboration),
+/// so that a use of it is a choice: a lone part provider is no choice (`choices.rs`).
 generic Zopen {
     .en: Pin input
 }
 
-/// The one provider of `Zopen`. Invented.
+/// A provider of `Zopen`. Invented.
 part Zopen1 provides Zopen {
     pins {
         .en  input  "EN"  "1"
@@ -197,6 +198,17 @@ part Zopen1 provides Zopen {
 
     order (.mpn, .package) {
         "ZOPEN-1" "SOT-23"  source "invented for netsmith's elaboration tests"
+    }
+}
+
+/// The other provider of `Zopen`. Invented.
+part Zopen2 provides Zopen {
+    pins {
+        .en  input  "EN"  "1"
+    }
+
+    order (.mpn, .package) {
+        "ZOPEN-2" "SOT-23"  source "invented for netsmith's elaboration tests"
     }
 }
 

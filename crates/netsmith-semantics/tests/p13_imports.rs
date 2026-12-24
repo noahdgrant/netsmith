@@ -384,8 +384,8 @@ fn every_module_and_item_is_in_the_program() {
         }
     }
     let capacitor = p
-        .def_named(&ModulePath::parse("proof::passive"), "Capacitor")
-        .expect("Capacitor is a definition");
+        .def_named(&ModulePath::parse("proof::passive"), "CatalogCapacitor")
+        .expect("CatalogCapacitor is a definition");
     let part = p
         .def_named(&ModulePath::parse("proof::env"), "Part")
         .expect("Part is a definition");

@@ -411,6 +411,25 @@ const EXCEPTIONS: &[Exception] = &[
         },
     },
     Exception {
+        name: "catalog provider kind",
+        reason: "every family is a generic, and std's catalog is its provider part (the owner's \
+                 decision of 2026-12-24): a catalog row's part is of the provider's definition \
+                 (`CatalogResistor`), and provides the family (`Resistor`), which a tool reads",
+        ports: ALL,
+        matches: |d| {
+            let family = |name: Option<&str>| {
+                name.is_some_and(|n| matches!(n, "Resistor" | "Capacitor" | "Inductor"))
+            };
+            (is_field(&d.at, "parts", "kind")
+                && family(text(&d.old))
+                && text(&d.new).and_then(|n| n.strip_prefix("Catalog")) == text(&d.old))
+                || (d.at.starts_with("parts[")
+                    && d.at.ends_with("].provides[0]")
+                    && d.old.is_none()
+                    && family(text(&d.new)))
+        },
+    },
+    Exception {
         name: "derived net names",
         reason: "a net no source names is named after its first part pin in declaration order \
                  (elaborate open question 6), not the old path's",

@@ -107,7 +107,7 @@ fn a_providers_generic_member_opens_a_key_below_it() {
     let unit = def(&checked, "src::t", "Nested");
     let done = netsmith_elaborate::elaborate(&checked, unit, &chosen);
     assert_eq!(open(&done), ["s.z/Provider"]);
-    assert_eq!(names(&checked, &done.open[0].candidates), ["Zopen1"]);
+    assert_eq!(names(&checked, &done.open[0].candidates), ["Zopen1", "Zopen2"]);
     assert_eq!(done.open[0].generic, def(&checked, "src::parts", "Zopen"));
 }
 
@@ -349,6 +349,14 @@ part P provides G {
     }
 }
 
+part P2 provides G {
+    .mode &= Enable::External
+    .x &= 1V
+    order (.mpn) {
+        \"P2\"  source \"invented for netsmith's elaboration tests\"
+    }
+}
+
 board T {
     .in: Rail
     .ic: BuckIc
@@ -382,5 +390,44 @@ board T {
     assert!(
         printed.contains("(relation @0 . (>= .y (pending w/Provider)))"),
         "{printed}"
+    );
+}
+
+/// A lone part provider is no choice (`choices.rs`; every family is a generic, the owner's
+/// decision of 2026-12-24): `.r: Resistor`, whose one provider is std's catalog part, is that
+/// part, with the generic's defaults, and no key is open. A project's own part that provides
+/// `Resistor` makes it a choice, with both candidates.
+#[test]
+fn a_lone_part_provider_is_no_choice() {
+    let lone = "import proof::passive::Resistor\n\nboard T {\n    .r: Resistor\n}\n";
+    let (checked, done) = board_with(lone, "T", &Choices::none());
+    assert!(done.open.is_empty(), "{:?}", open(&done));
+    let catalog = def(&checked, "proof::passive", "CatalogResistor");
+    let r = done.board.inst(done.board.inst_at("r").expect("r"));
+    assert_eq!((r.kind, r.def), (InstKind::Part, catalog));
+    assert_eq!(
+        design(&checked, &done, ".r.designator"),
+        Design::Known(netsmith_semantics::ir::Value::Text("R".into()))
+    );
+
+    let two = format!(
+        "{lone}
+/// A four-pad shunt. Invented.
+part Shunt provides Resistor {{
+    pins {{
+        .a  passive  \"1\"  \"1\"
+        .b  passive  \"2\"  \"2\"
+    }}
+    order (.mpn, .resistance, .max_power) {{
+        \"SHUNT-10M\" 10mohm +/- 1% 1W  source \"invented for netsmith's elaboration tests\"
+    }}
+}}
+"
+    );
+    let (checked, done) = board_with(&two, "T", &Choices::none());
+    assert_eq!(open(&done), ["r/Provider"]);
+    assert_eq!(
+        names(&checked, &done.open[0].candidates),
+        ["CatalogResistor", "Shunt"]
     );
 }

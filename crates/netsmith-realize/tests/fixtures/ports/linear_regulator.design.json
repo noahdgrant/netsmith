@@ -66,8 +66,10 @@
       },
       {
         "refdes": "C1",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
         "value": "10uF 10V",
         "package": "0402",
@@ -97,8 +99,10 @@
       },
       {
         "refdes": "C2",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
         "value": "22uF 6.3V",
         "package": "0603",

@@ -5,6 +5,9 @@
 //! (`messages::NO_PROVIDER`), nearest first.
 //!
 //! - **The contract view** is `Choices::none()`. A board with no open key is that one leaf.
+//!   A generic member whose one provider is a part opens no key (elaboration builds that part,
+//!   `netsmith_elaborate`'s `choices.rs`), so std's catalog part of a family is no trial and no
+//!   entry of the lock's providers, and its failures are its own, not S3's.
 //!   Otherwise, a static relation the contract view already breaks (the board against the
 //!   generic's own relations) fails every provider: S3 says so, with none tried.
 //! - **The order** of the keys: the first open key by instance path, then by the order the run

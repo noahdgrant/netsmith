@@ -172,6 +172,6 @@ fn a_system_is_two_designs_each_numbered_from_one_with_the_i2c_bus_on_two_nets()
             })
             .collect();
         assert_eq!(kinds.len(), 2, "{name}");
-        assert!(kinds.contains(&"Resistor"), "{name}: {kinds:?}");
+        assert!(kinds.contains(&"CatalogResistor"), "{name}: {kinds:?}");
     }
 }

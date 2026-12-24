@@ -6,11 +6,11 @@ The audit's plan (section 4.6) proves the spec by writing std's hardest definiti
 |---|---|---|
 | [env.nsm](env.nsm) | `Environment`, the named environments, `Qualification`, `Life`, the base `Part` and `Board` | The temperature and qualification rules of `environment.rs` (433 lines in `netsmith-check`, 604 in `netsmith-design`) |
 | [sources.nsm](sources.nsm) | `Rail` | Kirchhoff's law by role, and the peak a chain hands on |
-| [passive.nsm](passive.nsm) | `Dielectric`, `Capacitor`, `CapacitorBank`, `Resistor`, `Inductor` | The bias role and rule, the dielectric class ranges, `corners.rs` (662 lines), `#[series]`, `#[bank]` |
+| [passive.nsm](passive.nsm) | `Dielectric`, `Capacitor`, `CapacitorBank`, `Resistor`, `Inductor`: each family a generic with its rules, and std's catalog its provider part (`CatalogCapacitor`, `CatalogResistor`, `CatalogInductor`; the owner's decision of 2026-12-24) | The bias role and rule, the dielectric class ranges, `corners.rs` (662 lines), `#[series]`, `#[bank]` |
 | [bus.nsm](bus.nsm) | `Levels`, `I2c`, `I2cPullups` | The bus figures of `connect.rs`: capacitance, sink current and levels of every end |
 | [regulator.nsm](regulator.nsm) | `BuckIc`, `BuckConverter`, `FeedbackDivider`, `Buck` | The hand-written power balance, the inductor current and the bank's totals |
 
-The five files are 501 lines with their comments.
+The five files are 546 lines with their comments.
 
 ## What the spec could say
 

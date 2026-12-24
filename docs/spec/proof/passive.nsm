@@ -1,4 +1,8 @@
-//! Capacitors.
+//! Capacitors, resistors and inductors.
+//!
+//! Each family is a generic with its rules, and std's catalog is one provider part of it, which
+//! holds the pin table and the `order ... from` table (the owner's decision of 2026-12-24, page
+//! 06 4.1 rule 0 and page 08 2).
 //!
 //! Proof of the spec: today's `Capacitor` and `CapacitorBank` (`std/parts/passive.nsm`),
 //! the bias role, the dielectric class ranges in `environment.rs`, the corners of
@@ -20,16 +24,16 @@ enum Dielectric {
     X7R { .temp_min &= -55degC; .temp_max &= 125degC }
 }
 
-/// A capacitor, picked from the `capacitor` family catalog.
-part Capacitor {                                // provides Part without saying so (page 06)
+/// A capacitor: the family, with its rules once (page 06 4.3). Its providers are parts, so it
+/// states the built-in defaults; std's catalog is one provider, `CatalogCapacitor`, and a
+/// project's own part that provides it is a candidate beside the catalog's rows (page 08).
+generic Capacitor {
     .kind ?= PartKind::Capacitor
     .designator ?= "C"
     .label ?= "{nominal(.capacitance)} {.max_voltage}"
 
-    pins {
-        .a  passive  "A"  "1"
-        .b  passive  "B"  "2"
-    }
+    .a: Pin passive
+    .b: Pin passive
 
     dc open(a: .a, b: .b)                       // no current at DC; a chain passes through it
 
@@ -75,6 +79,14 @@ part Capacitor {                                // provides Part without saying 
         check given(.capacitance_at_end_of_life)
             else note "{self} states no capacitance at the end of its life; it is judged as losing none"
     }
+}
+
+/// The `capacitor` family catalog: every row is one capacitor that can be ordered.
+part CatalogCapacitor provides Capacitor {      // provides Part without saying so (page 06)
+    pins {
+        .a  passive  "A"  "1"
+        .b  passive  "B"  "2"
+    }
 
     order (.mpn, .manufacturer, .capacitance, .bias_ratio, .max_voltage, .package, .dielectric,
            .esr, .capacitance_at_end_of_life, .esr_growth) from "capacitor"
@@ -83,16 +95,15 @@ part Capacitor {                                // provides Part without saying 
 // Today's `CapacitorBank` is a group: `.bulk: 1..8 x Capacitor { ... }` (page 02), and its
 // `.total_effective_capacitance` is `sum(c in .bulk: c.effective_capacitance)` (page 10).
 
-/// A resistor, picked from the `resistor` family catalog.
-part Resistor {
+/// A resistor: the family, with its rules once. std's catalog is one provider,
+/// `CatalogResistor`.
+generic Resistor {
     .kind ?= PartKind::Resistor
     .designator ?= "R"
     .label ?= "{nominal(.resistance)}"
 
-    pins {
-        .a  passive  "1"  "1"
-        .b  passive  "2"  "2"
-    }
+    .a: Pin passive
+    .b: Pin passive
 
     .resistance: Resistance
     .max_power: Power
@@ -102,22 +113,28 @@ part Resistor {
 
     dc resistor(from: .a, to: .b, resistance: .resistance, current: .current, drop: .drop)
     .drop * .current <= .max_power
+}
+
+/// The `resistor` family catalog.
+part CatalogResistor provides Resistor {
+    pins {
+        .a  passive  "1"  "1"
+        .b  passive  "2"  "2"
+    }
 
     order (.mpn, .manufacturer, .resistance, .max_power, .package, .temperature_coefficient)
         from "resistor"
 }
 
-/// An inductor, picked from the `inductor` family catalog. At DC it is its winding's
-/// resistance, so it needs no element of its own.
-part Inductor {
+/// An inductor: the family. At DC it is its winding's resistance, so it needs no element of
+/// its own. std's catalog is one provider, `CatalogInductor`.
+generic Inductor {
     .kind ?= PartKind::Inductor
     .designator ?= "L"
     .label ?= "{nominal(.inductance)}"
 
-    pins {
-        .a  passive  "1"  "1"
-        .b  passive  "2"  "2"
-    }
+    .a: Pin passive
+    .b: Pin passive
 
     .inductance: Inductance
     .saturation_current: Current
@@ -126,6 +143,14 @@ part Inductor {
     .drop: Voltage
 
     dc resistor(from: .a, to: .b, resistance: .dc_resistance, current: .current, drop: .drop)
+}
+
+/// The `inductor` family catalog.
+part CatalogInductor provides Inductor {
+    pins {
+        .a  passive  "1"  "1"
+        .b  passive  "2"  "2"
+    }
 
     order (.mpn, .manufacturer, .inductance, .saturation_current, .dc_resistance, .package)
         from "inductor"

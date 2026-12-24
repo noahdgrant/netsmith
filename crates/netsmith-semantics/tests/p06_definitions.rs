@@ -618,7 +618,7 @@ fn every_part_of_the_proof_provides_part() {
         .iter()
         .map(|&d| p.def(d).name.as_str())
         .collect();
-    assert_eq!(names, vec!["Capacitor", "Resistor", "Inductor"]);
+    assert_eq!(names, vec!["CatalogCapacitor", "CatalogResistor", "CatalogInductor"]);
 }
 
 #[test]
