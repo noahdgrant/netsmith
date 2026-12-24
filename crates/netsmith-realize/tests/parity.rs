@@ -765,10 +765,11 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
     Exception {
         name: "the current through the mate",
         reason: "the regulator board states no 50 mA (the example's `.output.current`): the LED \
-                 board's draw comes through the mate, so 3V3 carries the LED's 16.8 mA; and the \
-                 analysis carries it through the joined rails, not the contacts (the open \
-                 question of std step 8), so GND has only the regulator's ground pin, the \
-                 difference of two ranges",
+                 board's draw comes through the mate's contacts, so 3V3 carries the LED's 16.8 mA \
+                 and GND its return, not the old sum's 50 mA and 66.8 mA. GND's is 26.4 mA, the \
+                 return and the regulator's ground pin, which the analysis bounds as the \
+                 difference of two ranges, +/-9.5 mA (checker-open-questions.md, DC analysis: \
+                 mates and fuses)",
         ports: &["two_boards"],
         matches: |d| {
             ["3V3", "GND"].iter().any(|n| {

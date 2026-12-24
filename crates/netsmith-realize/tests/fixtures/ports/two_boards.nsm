@@ -10,12 +10,15 @@
 //! - **The regulator board's 50 mA.** The example states `.output.current &= 0mA..50mA`, what
 //!   the board is built to give, and the old path sized its copper for it. A board's own rail
 //!   is where current enters it, and its current is what the parts on its nets draw (12 4.2),
-//!   here the LED board's, through the mate; a draw stated on the header's pins would come on
-//!   top of it. So the port states none, and the copper is sized for the LED.
-//! - **The current through the contacts.** The analysis carries the LED's current through the
-//!   joined rails, not through the headers' contacts, which carry none (the open question of
-//!   step 8 in `docs/research/checker-open-questions.md`). So the regulator board's ground,
-//!   whose return comes through a contact, is sized for less than the LED's current.
+//!   here the LED board's, through the mate; a current stated on a mated header's pin bounds
+//!   what its contact carries and draws nothing. So the port states none, and the copper is
+//!   sized for the LED.
+//! - **The regulator board's ground** carries the LED's return through the mate's second
+//!   contact, as its 3V3 carries the LED's current through the first: each contact carries
+//!   the current through it, judged against its 3 A rating. Its copper is sized for a little
+//!   more than the LED's 16.8 mA, since the regulator's ground pin's current is bounded as the
+//!   difference of two ranges (`docs/research/checker-open-questions.md`, "DC analysis: mates
+//!   and fuses").
 
 import std::sources::Rail
 import std::parts::connector::{Header1x2, Socket1x2}

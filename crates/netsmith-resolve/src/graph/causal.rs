@@ -9,8 +9,9 @@
 //!   row is a real part: it works out its columns, open question 2); each equation `==` whose
 //!   right side is not bare, in `RelId` order; the equations in arms the solver decides, as
 //!   one (each where its guard holds, not given elsewhere); a port's sum of the part pins on its net; and
-//!   the DC analysis (a physical pin's `.current` when an element names the pin, an element's
-//!   `current:` or `drop:`, a `voltage(a, b)` an alias names on a pair nothing holds).
+//!   the DC analysis (a physical pin's `.current` when an element or a mate names the pin, an
+//!   element's `current:` or `drop:`, a `voltage(a, b)` an alias names on a pair nothing
+//!   holds). A default on a mated contact's `.current` gives way to the mate (06 4.7.3).
 //! - **A physical pin that pins of no row are joined to** in its part (an IC's GND pin, the
 //!   `.neg` of two rails) takes the DC analysis's current first: it carries all of their
 //!   currents, and each one's equation is its share (`nodes.rs`).
@@ -36,9 +37,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use netsmith_elaborate::model::system::System;
 use netsmith_elaborate::model::{
-    Board, DcId, IExpr, IPiece, InstId, InstKind, NetId, OrderId, PinId, PinSource, RelId, SlotId,
-    Yields,
+    Board, ClassId, DcId, IExpr, IPiece, InstId, InstKind, NetId, OrderId, PinId, PinSource, RelId,
+    SlotId, Yields,
 };
 use netsmith_semantics::Diagnostic;
 use netsmith_semantics::ir::{DcElement, RelOp, Value};
@@ -117,13 +119,31 @@ struct Deps {
 }
 
 /// The definitions of `board`'s quantities. Reports the circles with no narrowing.
-pub(crate) fn define(cx: &mut Cx<'_>, board: &Board, pins: &Pins, aliases: &Aliases) -> Causal {
+pub(crate) fn define(
+    cx: &mut Cx<'_>,
+    board: &Board,
+    system: Option<&System>,
+    pins: &Pins,
+    aliases: &Aliases,
+) -> Causal {
     let nq = aliases.groups.len();
     let group_of_slot = |s: SlotId| aliases.of_class[board.slot(s).class.index()];
 
-    // The candidates.
+    // The candidates. A mate's link names its contacts' part pins, as an element does.
     let mut cands: Vec<BTreeSet<Cand>> = vec![BTreeSet::new(); nq];
-    let element_pins = element_pins(board);
+    let mated: Vec<(PinId, PinId)> = crate::dc::netlist::mated(board, system)
+        .into_iter()
+        .flatten()
+        .collect();
+    let mut element_pins = element_pins(board);
+    element_pins.extend(mated.iter().flat_map(|&(l, r)| [l, r]));
+    // A mated contact's `.current` is the current through it: a default on it (a header's
+    // `?= 0A`, what its wires carry when it has none) gives way, as to a narrowing (04 4.1.1).
+    let mated_classes: BTreeSet<ClassId> = mated
+        .iter()
+        .flat_map(|&(l, r)| [l, r])
+        .map(|p| board.slot(board.pin(p).current).class)
+        .collect();
     for &p in &element_pins {
         cands[group_of_slot(board.pin(p).current)].insert(Cand::Dc(DcQ::PinCurrent(p)));
     }
@@ -204,7 +224,8 @@ pub(crate) fn define(cx: &mut Cx<'_>, board: &Board, pins: &Pins, aliases: &Alia
             let mut rels: Vec<RelId> = class.narrowings.clone();
             if let Some(d) = class.default {
                 let r = &board.relations[d.index()];
-                let in_force = !matches!(r.default, Some(Yields::GaveWay));
+                let in_force =
+                    !matches!(r.default, Some(Yields::GaveWay)) && !mated_classes.contains(&c);
                 // A cell stands in for its column's default where it is not empty
                 // (elaborate Q10): the default is no requirement on the cell.
                 let cell_fallback = cell.is_some() && class.from_order == cell;

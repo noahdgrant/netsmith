@@ -320,8 +320,8 @@
         },
         {
           "net": "GND",
-          "current": 0.00954095409541909,
-          "least_width": 0.0006135084256107487,
+          "current": 0.026359135913617732,
+          "least_width": 0.002492094350101174,
           "vias": 1,
           "source": "the most the DC analysis finds into it over every value of its ranges",
           "from": "analysis"
@@ -473,7 +473,7 @@
         "text": "Turns the 5 V it is given into 3.3 V for the other board.",
         "at": {
           "file": "ports/two_boards.nsm",
-          "line": 48
+          "line": 51
         },
         "anchors": [],
         "result": null
@@ -484,7 +484,7 @@
         "text": "The input rail is supplied from outside the system.",
         "at": {
           "file": "ports/two_boards.nsm",
-          "line": 50
+          "line": 53
         },
         "anchors": [],
         "result": null
@@ -495,7 +495,7 @@
         "text": "A linear regulator with a capacitor on its input and on its output.",
         "at": {
           "file": "ports/two_boards.nsm",
-          "line": 26
+          "line": 29
         },
         "anchors": [],
         "result": null
@@ -741,8 +741,8 @@
       "net_currents": [
         {
           "net": "3V3",
-          "current": 0.01681818181819864,
-          "least_width": 0.0013408775950320515,
+          "current": 0.016818181818198642,
+          "least_width": 0.0013408775950320521,
           "vias": 1,
           "source": "the most the DC analysis finds into it over every value of its ranges",
           "from": "analysis"
@@ -817,7 +817,7 @@
         "text": "A status LED that runs from 3.3 V.",
         "at": {
           "file": "ports/two_boards.nsm",
-          "line": 69
+          "line": 72
         },
         "anchors": [],
         "result": null
@@ -828,7 +828,7 @@
         "text": "Supplied by the other board, through this socket.",
         "at": {
           "file": "ports/two_boards.nsm",
-          "line": 71
+          "line": 74
         },
         "anchors": [
           "led",

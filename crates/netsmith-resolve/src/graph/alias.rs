@@ -9,7 +9,8 @@
 //!   or switching regulator, by its two nets: the language's DC operands, never a std member
 //!   (gap 11). A pair of a rail the board declares itself, with both nets at its boundary,
 //!   that no element holds and no equation works out, is held from outside (open question 5,
-//!   as recommended: 04 3's `Panel`).
+//!   as recommended: 04 3's `Panel`), unless a chain feeds it ([`fed`]: a rail behind a fuse,
+//!   a card's rail behind its mate).
 //! - **One orientation per pair of nets.** `voltage(a, b)` and `voltage(b, a)` are one
 //!   quantity of opposite signs, which a union cannot say, so only one orientation is an
 //!   alias ([`orientations`]): the one an interface's member names (a rail's
@@ -23,8 +24,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use netsmith_elaborate::model::system::System;
 use netsmith_elaborate::model::{
-    Board, ClassId, DcId, IExpr, InstKind, NetId, Operand, PinSource, RelId, SlotId,
+    Board, ClassId, DcId, IExpr, InstKind, NetId, Operand, PinId, PinSource, RelId, SlotId,
 };
 use netsmith_semantics::Program;
 use netsmith_semantics::ir::{DcElement, RelOp};
@@ -103,6 +105,75 @@ pub(crate) fn element_held(board: &Board) -> BTreeMap<(NetId, NetId), DcId> {
     out
 }
 
+/// The pairs of `outside`, each a rail of the board's boundary that no element holds and no
+/// equation works out, with whether its voltage is stated, that a chain feeds (07 4.2.7): its
+/// positive net is joined, by elements a current runs through (a resistor, a fuse, a diode, a
+/// switch) and a system's links, to the positive net of a pair an element holds or of one in
+/// `outside` that states its voltage, without crossing a held pair's negative net. Such a rail
+/// is held by what feeds it, not from outside the board: its voltage is the DC analysis's (a
+/// rail behind a fuse; a card's rail behind its mate). One that states its voltage is held
+/// from outside still.
+fn fed(
+    board: &Board,
+    system: Option<&System>,
+    pins: &Pins,
+    held: &BTreeMap<(NetId, NetId), HeldBy>,
+    outside: &[((NetId, NetId), bool)],
+) -> BTreeSet<(NetId, NetId)> {
+    let cut: BTreeSet<NetId> = held
+        .keys()
+        .map(|&(_, neg)| neg)
+        .chain(outside.iter().map(|&((_, neg), _)| neg))
+        .collect();
+    let net = |p: PinId| board.pin(p).net;
+    let pos_of = |o: Option<&Operand>| match o {
+        Some(Operand::Pin(p)) | Some(Operand::Rail { pos: p, .. }) => Some(net(*p)),
+        _ => None,
+    };
+    let mut branches: Vec<(NetId, NetId)> = Vec::new();
+    for dc in &board.dc {
+        let get = |k: &str| pos_of(dc.operands.get(k));
+        let pair = match dc.element {
+            DcElement::Resistor => (get("from"), get("to")),
+            DcElement::Diode => (get("anode"), get("cathode")),
+            DcElement::Nmos | DcElement::Pmos => (get("drain"), get("source")),
+            DcElement::LoadSwitch => (get("input"), get("output")),
+            _ => continue,
+        };
+        if let (Some(a), Some(b)) = pair {
+            branches.push((a, b));
+        }
+    }
+    for (line, pin) in pins {
+        branches.push((net(board.lines[line.index()].node), net(*pin)));
+    }
+    if let Some(system) = system {
+        branches.extend(system.links.iter().map(|l| (net(l.left), net(l.right))));
+    }
+    let mut uf = Uf((0..board.nets.len()).collect());
+    for (a, b) in branches {
+        if !cut.contains(&a) && !cut.contains(&b) {
+            uf.union(a.index(), b.index());
+        }
+    }
+    let fed_from: BTreeSet<usize> = held
+        .keys()
+        .map(|&(pos, _)| pos)
+        .chain(
+            outside
+                .iter()
+                .filter(|&&(_, states)| states)
+                .map(|&((pos, _), _)| pos),
+        )
+        .map(|pos| uf.find(pos.index()))
+        .collect();
+    outside
+        .iter()
+        .filter(|&&((pos, _), states)| !states && fed_from.contains(&uf.find(pos.index())))
+        .map(|&(pair, _)| pair)
+        .collect()
+}
+
 /// The `x == voltage(a, b)` relations that may be aliases (no guard, no case), in order.
 fn voltage_equations(board: &Board) -> impl Iterator<Item = (RelId, SlotId, (NetId, NetId))> {
     board.relations.iter().enumerate().filter_map(|(i, r)| {
@@ -136,7 +207,12 @@ pub(crate) fn orientations(board: &Board) -> BTreeSet<(NetId, NetId)> {
 }
 
 /// The aliases of `board`'s relations, with its lines on `pins`.
-pub(crate) fn union(_program: &Program, board: &Board, pins: &Pins) -> Aliases {
+pub(crate) fn union(
+    _program: &Program,
+    board: &Board,
+    system: Option<&System>,
+    pins: &Pins,
+) -> Aliases {
     let n = board.classes.len();
     let class_of = |s: SlotId| board.slot(s).class.index();
 
@@ -233,12 +309,33 @@ pub(crate) fn union(_program: &Program, board: &Board, pins: &Pins) -> Aliases {
         .filter_map(|p| of_voltage.get(p))
         .copied()
         .collect();
-    for (pair, &g) in &of_voltage {
-        let group = &groups[g];
-        let by_element = by_element.contains(&g);
-        let boundary = board.net(pair.0).boundary && board.net(pair.1).boundary;
-        if boundary && !by_element && !equated.contains(&g) && !group.classes.is_empty() {
-            held.insert(*pair, HeldBy::Outside);
+    let outside: Vec<((NetId, NetId), bool)> = of_voltage
+        .iter()
+        .filter(|&(pair, &g)| {
+            let boundary = board.net(pair.0).boundary && board.net(pair.1).boundary;
+            boundary
+                && !by_element.contains(&g)
+                && !equated.contains(&g)
+                && !groups[g].classes.is_empty()
+        })
+        .map(|(pair, &g)| {
+            let states = groups[g].classes.iter().any(|&c| {
+                let class = board.class(c);
+                !class.narrowings.is_empty()
+                    || class.default.is_some_and(|d| {
+                        !matches!(
+                            board.relations[d.index()].default,
+                            Some(netsmith_elaborate::model::Yields::GaveWay)
+                        )
+                    })
+            });
+            (*pair, states)
+        })
+        .collect();
+    let fed = fed(board, system, pins, &held, &outside);
+    for (pair, _) in outside {
+        if !fed.contains(&pair) {
+            held.insert(pair, HeldBy::Outside);
         }
     }
 
