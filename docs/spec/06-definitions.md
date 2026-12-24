@@ -128,7 +128,7 @@ board Supply {
 
 1. **A board is a module that is one circuit board.** It holds everything a module holds, and also:
    - **it names its nets** (page 05);
-   - **it has a process,** a member whose type is or provides the built-in generic `Process` (the design rules and the stackup). A board without one has a schematic and no layout;
+   - **it has a process,** a member whose type is or provides the built-in generic `Process` (the design rules and the stackup, [P9](physical/09-the-process.md)). A board without one has a schematic and no layout;
    - **it may have an environment,** a member whose type provides `Environment` (its temperature range and qualification), that every part on it is checked against. A board has at most one process and one environment (page 10).
 2. **Which member is the process and which the environment is found by its type,** not by the member's name: the process provides the built-in generic `Process` (page 12), and the environment the std generic `Environment`, which only std's checks read (page 10).
 3. **A board is used only in a system,** never in a board or a module.

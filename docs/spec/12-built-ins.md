@@ -62,7 +62,7 @@ enum PartKind {
 
 ### The board's process
 
-A board's process (page 06) is a member whose type provides the built-in generic `Process`, whose members are the design rules and the stackup. Its members are defined with the layout spec, after the language.
+A board's process (page 06) is a member whose type provides the built-in generic `Process`, whose members are the design rules and the stackup. Its members are defined on their own page of the physical side, [P9](physical/09-the-process.md).
 
 ## 3. An example
 
@@ -135,7 +135,7 @@ interface Rail {
 ## 5. What is not here
 
 - **Which symbol and footprint draw a part.** There is no mapping: the symbol comes from `.kind` and the pin table, and the footprint from `.package` (page 13).
-- **The members of `Process`, and the physical file** (placement and silk). These come with the layout spec, after the language.
+- **The members of `Process`** (the design rules and the stackup). These are on [P9](physical/09-the-process.md). **The physical file** (placement and silk) is P2.
 - **The linter's `// lint: off rule`.** It is a comment for the linter, not part of the language, and stays as it is.
 
 ## 6. Changes from today's language
