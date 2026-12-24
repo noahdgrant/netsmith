@@ -1,8 +1,9 @@
 //! What the fill of a board's pours and planes does with its pads (issue #1187): for each pour,
 //! plane or zone of the routes file on each copper layer, how it joins each pad of its net
 //! (solid copper, a thermal relief with the spokes that reach the fill, or not at all), the pads
-//! of other nets it keeps clear of, the pads it starves (KiCad's `starved_thermal`: one or more
-//! spokes but fewer than two, with the tracks of the pad's net onto the fill), the pads it joins
+//! of other nets it keeps clear of, the pads it starves (`starved_thermal`: one or more spokes
+//! but fewer than two, with the tracks of the pad's net onto the fill, as KiCad counts them, and
+//! no other copper of the net that joins the pad to a fill, issue #1771), the pads it joins
 //! by nothing and why (`unjoinable_thermal`, issue #1222), and the copper islands it keeps
 //! and the ones it took out, with their places and areas. `netsmith board fill` prints it and
 //! the editor's PCB summary tab shows it, both from [`Routed::fill_report`](crate::stage::Routed::fill_report), so the two cannot
@@ -95,8 +96,11 @@ pub struct FillPad {
     /// Whether the fill reaches the pad at all: by a spoke or a track, or solid copper that
     /// touches it.
     pub joined: bool,
-    /// Whether the fill starves it (KiCad's `starved_thermal`, the design rules check's): a thermal
-    /// relief that one or more spokes, but fewer than two spokes and tracks, join to the fill.
+    /// Whether the fill starves it (the design rules check's `starved_thermal`): a thermal relief
+    /// that one or more spokes, but fewer than two spokes and tracks, join to the fill, as KiCad
+    /// counts them, and that no other copper of its net (a track, a teardrop, a patch, a via to
+    /// a plane, a fill on another layer of a pad with a hole) joins to a fill of the net (issue
+    /// #1771).
     pub starved: bool,
     /// Of a thermal relief that no spoke and no track joins to the fill (the design rules
     /// check's `unjoinable_thermal`, issue #1222): why the fill makes none of its spokes.
@@ -484,6 +488,19 @@ impl crate::stage::Routed {
                     .collect(),
             })
         };
+        // The connectivity the design rules check reads, so that a relief other copper of its
+        // net joins to a fill is not starved here either (issue #1771). Built only for a board
+        // with a relief KiCad's count calls starved.
+        let conn = std::cell::OnceCell::new();
+        let joined_besides = |part: &str, number: &str, zone: usize, layer: &str| {
+            art.pads
+                .iter()
+                .position(|q| q.part == part && q.number == number)
+                .is_some_and(|i| {
+                    conn.get_or_init(|| netsmith_geom::Connectivity::of(&art, &rules))
+                        .pad_joined_besides(i, zone, layer)
+                })
+        };
         let mut fills = Vec::new();
         // Every layer at once, as the design rules check judges them (issue #1292).
         for (layer, joins) in netsmith_geom::pad_joins(&art, &edge, &rules).map_err(CopperError)? {
@@ -503,6 +520,9 @@ impl crate::stage::Routed {
                     .map(|(p, join)| {
                         let own = self.designed().pad_pour(&p.part, &p.number);
                         let mut pad = fill_pad(p.part, p.number, pt(p.at), join);
+                        if pad.starved && joined_besides(&pad.part, &pad.pad, z.zone, layer) {
+                            pad.starved = false;
+                        }
                         pad.stated_by = own.map(|o| o.path.clone());
                         pad.spoke_width = own.and_then(|o| o.spoke_width);
                         counts.add(&pad);

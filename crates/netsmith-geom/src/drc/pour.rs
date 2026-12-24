@@ -21,10 +21,19 @@
 //! layer that runs from the pad onto the fill counts as a spoke, as KiCad counts it, since it
 //! carries the pad's current and heat to the pour as one does. So does a via of the net in the
 //! pad whose centre is on the fill, as KiCad's check takes a via for a track whose two ends are
-//! its centre. Nothing else counts, as KiCad counts nothing else: a pad that a teardrop, a patch
-//! of its net, or a track to a via of a plane off the fill joins to its net is starved all the
-//! same (issue #1771: KiCad 9's check of such boards still reports the pad). A pad is judged when
-//! the zone joins it with thermal spokes and its centre is in the zone's outline.
+//! its centre. A pad is judged when the zone joins it with thermal spokes and its centre is in
+//! the zone's outline.
+//!
+//! **A pad other copper joins is not starved (issue #1771).** The count above is KiCad's, and a
+//! relief it calls starved is not reported when other copper of the pad's net joins the pad to a
+//! fill of the net ([`crate::connectivity::Connectivity::pad_joined_besides`]): a teardrop or a
+//! patch of the net over it and the pour, a track to a via of a plane, a fill on another layer of
+//! a pad with a hole. That copper is a second way from the pad to its net's copper, which is
+//! what the two spokes ask for. KiCad 9's check counts none of it and reports such a pad, so on
+//! such a board netsmith's `starved_thermal` findings are fewer than KiCad's; the tests that
+//! compare the two compare KiCad's count ([`crate::fill::ThermalJoin::starved`]), which the
+//! router also reads to keep a pad's own via (if it took this rule, the via it keeps would make
+//! the pad not starved, and it would drop the via the pad needs).
 //!
 //! **A pad no spoke joins (issue #1222).** A relief with no spoke on the fill and no track is not
 //! starved, as KiCad's check skips it too (and reports the pad as unconnected instead, as the
@@ -115,8 +124,11 @@ pub(crate) fn run(out: &mut Out<'_>) {
             };
             for r in &j.reliefs {
                 let unjoined = r.unjoined();
-                if !(starved && fill::starved(r.reach, r.lone, r.tracks) || unjoinable && unjoined)
-                {
+                // KiCad's count, less a pad other copper of its net joins to a fill (#1771).
+                let starved_here = starved
+                    && fill::starved(r.reach, r.lone, r.tracks)
+                    && !m.connectivity().pad_joined_besides(r.pad, j.zone, layer);
+                if !(starved_here || unjoinable && unjoined) {
                     continue;
                 }
                 let Some(item) = m
@@ -511,6 +523,40 @@ mod tests {
             starved(&format!("{one} {back} {via}")),
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn a_pad_its_own_track_joins_to_the_pour_along_its_length_is_not_starved() {
+        // Issue #1771: one spoke reaches the fill, and a GND track from the pad runs 2 mm over
+        // the pour to an end in a rule area that keeps the pour off. KiCad's count leaves the
+        // track out (its far end is not on the fill), but the track and the pour are one
+        // copper, a second way from the pad to its net.
+        let one = format!("{PAD} {} {} {}", cut("right"), cut("left"), cut("down"));
+        let track = r#"(segment (start 10 10) (end 10 5) (width 0.5) (layer "F.Cu") (net 1))"#;
+        let keepout = r#"(zone (net 0) (net_name "") (layer "F.Cu") (name "K")
+            (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour not_allowed) (footprints allowed))
+            (polygon (pts (xy 8 4) (xy 12 4) (xy 12 6) (xy 8 6))))"#;
+        assert_eq!(starved(&one).len(), 1);
+        assert_eq!(
+            starved(&format!("{one} {track} {keepout}")),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_pad_with_a_hole_that_a_fill_on_the_other_side_joins_is_not_starved() {
+        // Issue #1771: the front pour joins the pad by one spoke, KiCad's starved thermal on
+        // F.Cu; a GND pour on B.Cu joins the same pad through its plated hole by four.
+        let tht = PAD.replace(
+            r#"smd rect (at 0 0) (size 1 1) (layers "F.Cu")"#,
+            r#"thru_hole rect (at 0 0) (size 1 1) (drill 0.4) (layers "*.Cu")"#,
+        );
+        let one = format!("{tht} {} {} {}", cut("right"), cut("left"), cut("down"));
+        let back = r#"(zone (net 1) (net_name "GND") (layer "B.Cu") (connect_pads (clearance 0.3)) (min_thickness 0.25)
+            (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))
+            (polygon (pts (xy 0.2 0.2) (xy 19.8 0.2) (xy 19.8 19.8) (xy 0.2 19.8))))"#;
+        assert_eq!(starved(&one).len(), 1);
+        assert_eq!(starved(&format!("{one} {back}")), Vec::<String>::new());
     }
 
     #[test]

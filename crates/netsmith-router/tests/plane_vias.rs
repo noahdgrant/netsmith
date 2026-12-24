@@ -189,10 +189,22 @@ fn the_ratsnest_counts_a_pad_joined_to_its_plane_by_the_pour_and_a_via_it_covers
 }
 
 /// The poured board with R1 in its top left corner (issue #1115), routed with the pour pass
-/// alone, and the same board with R1's GND pad's own track and via taken off. The
-/// board's edge takes the ends of that pad's spokes to the left and up, and its S1 pad's
-/// clearance the one to the right, so the pour joins the pad by the spoke down alone.
+/// alone, and the same board with R1's GND pad's own track and via, and their teardrops, taken
+/// off. The board's edge takes the ends of that pad's spokes to the left and up, and its S1
+/// pad's clearance the one to the right, so the pour joins the pad by the spoke down alone.
 pub(crate) fn corner() -> (Routed, Routed) {
+    let (b, mut bare) = corner_with_teardrops();
+    let r1 = gnd_pad(&b, "R1");
+    let near = |at: &Pt| at.distance(r1) < 1.0;
+    bare.teardrops
+        .retain(|t| t.net != "GND" || !t.points.iter().any(near));
+    (b, bare)
+}
+
+/// [`corner`], with the teardrops of the track and via taken off left on R1's GND pad: they
+/// join the pad to the pour beside its spoke, which netsmith's `starved_thermal` sees and KiCad's
+/// does not (issue #1771).
+pub(crate) fn corner_with_teardrops() -> (Routed, Routed) {
     let mut b = board(true);
     b.placed.poses[0].set_at_mm(Pt::new(4.3, 3.8));
     let options = RouteOptions {
