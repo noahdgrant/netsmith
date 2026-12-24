@@ -1,7 +1,7 @@
 # Glossary: R
 
 **Radio grant**:
-A radio's certification (a modular grant: an FCC ID, an ISED number, a RED certificate) and the conditions it holds under, which a radio part states as a `std::radio::Radio` (issue #1278): the most antenna gain in each band (`RadioBand`), the type of antenna it was tested with, and the optional reference design, exposure distance and co-location limits. The gain is checked against the antenna on the RF path; the rest is listed in `fab-notes.txt` for a person to verify.
+A radio's certification (a modular grant: an FCC ID, an ISED number, a RED certificate) and the conditions it holds under, which a radio part states as a `std::radio::Radio` (issue #1278): the most antenna gain in each band (`RadioBand`), the type of antenna it was tested with, and the optional reference design, exposure distance and co-location limits. The gain is checked against the antenna on the RF path; the rest is not checked.
 _Avoid_: Certificate (the document, not its conditions), approval, FCC data
 
 **Rail**:

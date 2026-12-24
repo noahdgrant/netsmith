@@ -1,9 +1,9 @@
 //! A radio's certification against the antenna the board connects (issue #1278):
 //! `std::radio::Radio` and `Antenna`, the antenna's gain held against the grant through the RF
-//! path, and the other conditions listed for a person. The parts are invented.
+//! path. The parts are invented.
 
 use netsmith_check::{Loader, check};
-use netsmith_solve::{Catalogs, Solution, radio::verify_lines, solve};
+use netsmith_solve::{Catalogs, Solution, solve};
 
 /// The parts: a radio whose grant allows 2 dBi in 2.4 GHz and 5 dBi in 5 GHz, a two-pin link,
 /// a shunt part to ground, an antenna of `gain` dBi in 2.4 GHz, and a coax connector.
@@ -58,12 +58,6 @@ fn solved(src: &str) -> Solution {
     let c = check("t.nsm", src, &Loader::std());
     assert!(c.is_ok(), "{}", c.render());
     solve(&c.boards[0], &Catalogs::jlcpcb())
-}
-
-fn checked(src: &str) -> netsmith_check::Model {
-    let c = check("t.nsm", src, &Loader::std());
-    assert!(c.is_ok(), "{}", c.render());
-    c.boards[0].model.clone()
 }
 
 fn radio_errors(s: &Solution) -> Vec<String> {
@@ -181,28 +175,10 @@ board B {{
             == "the antenna gain of the radio `u1.radio` is not judged: the RF path from `u1.radio.rf` ends at the connector `j1` and reaches no antenna part, so the antenna on its cable is a person's to verify"),
         "{notes:?}"
     );
-    let lines = verify_lines(&checked(&src));
-    assert!(
-        lines.contains(&"verify: radio `u1.radio` (FCC ID 2ABCD-EXAMPLE): a person must verify that the antenna (connected at `j1`) has no more than 2 dBi of gain in 2.4GHz to 2.4835GHz".to_string()),
-        "{lines:#?}"
-    );
 }
 
 #[test]
-fn the_notes_list_the_conditions_a_person_must_verify() {
-    let lines = verify_lines(&checked(&board("1.5")));
-    assert_eq!(
-        lines,
-        [
-            "verify: radio `u1.radio` (FCC ID 2ABCD-EXAMPLE): a person must verify that the antenna is of the type the grant was tested with, Chip (`ae1.antenna` is Chip)",
-            "verify: radio `u1.radio` (FCC ID 2ABCD-EXAMPLE): a person must verify that the product keeps a person at least 20mm from the antenna (the grant's exposure condition)",
-            "verify: radio `u1.radio` (FCC ID 2ABCD-EXAMPLE): a person must verify the limits on radios beside it (co-location): no other transmitter within 20 cm",
-        ]
-    );
-}
-
-#[test]
-fn a_module_with_its_own_antenna_has_only_its_conditions_listed() {
+fn a_module_with_its_own_antenna_is_not_judged() {
     let src = "import std::radio::{AntennaType, Radio}
 import std::sources::Rail
 
@@ -228,11 +204,4 @@ board B {
     let s = solved(src);
     assert!(radio_errors(&s).is_empty(), "{:?}", radio_errors(&s));
     assert!(radio_notes(&s).is_empty(), "{:?}", radio_notes(&s));
-    assert_eq!(
-        verify_lines(&checked(src)),
-        [
-            "verify: radio `u1.radio` (FCC ID 2ABCD-ONBOARD): a person must verify that the antenna is of the type the grant was tested with, PcbTrace",
-            "verify: radio `u1.radio` (FCC ID 2ABCD-ONBOARD): a person must verify that the trace to the antenna follows the reference design the grant requires: keep the copper clear of the antenna's end (datasheet 4.2)",
-        ]
-    );
 }

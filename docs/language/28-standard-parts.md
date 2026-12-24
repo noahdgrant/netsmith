@@ -5103,7 +5103,7 @@ error: the SIM host `radio.sim` supplies classes B and C (`radio.sim.classes`) a
 
 A radio module is sold with a certification, a modular grant (an FCC ID, an ISED number, a RED certificate), that holds only under conditions its maker lists: the most gain an antenna may have in each band, the type of antenna it was tested with, often a reference design of the trace to the antenna, a least distance between the antenna and a person (exposure) and limits on radios beside it (co-location). A radio part states them as data, a `std::radio::Radio` (issue #1278): its RF pin `.rf` (optional: a module with its antenna on it has none), `.grant` (what names it), `.antenna_type` (an `AntennaType`) and the optional `.reference_design`, `.exposure_distance` and `.colocation`, with a `RadioBand` nested in it for each band of the grant, its `.band` (a range of frequency) and `.max_antenna_gain`. An antenna part states a `std::radio::Antenna`: its pin `.feed` and its `.type`, with an `AntennaBand` nested in it for each band it works in, its `.band` and its peak `.gain`. Gains are in dBi, written as a plain number (`2` is 2 dBi), because the language has no unit for decibels.
 
-After the solve the checker follows the RF path from the radio's `.rf`: its net, and on through each part with two pins (a DC block, a 0 ohm link, a series part of a match) to the net of its other pin, never into a rail's net, so a shunt part of a match to ground ends the path there. Each antenna whose `.feed` is on the path is held against each band of the radio: its gain at its most, in its bands that overlap the radio's, must be no more than the radio's `.max_antenna_gain` there. A gain over it is an error. An antenna that states no gain in a band of the radio, and a path that reaches no antenna (one that ends at a connector, for an antenna on a cable), are listed as not evaluated. The other conditions are not judged: `fab-notes.txt` lists each one, and the gain where no antenna part is on the path, as a line `verify: radio ...: a person must verify ...`.
+After the solve the checker follows the RF path from the radio's `.rf`: its net, and on through each part with two pins (a DC block, a 0 ohm link, a series part of a match) to the net of its other pin, never into a rail's net, so a shunt part of a match to ground ends the path there. Each antenna whose `.feed` is on the path is held against each band of the radio: its gain at its most, in its bands that overlap the radio's, must be no more than the radio's `.max_antenna_gain` there. A gain over it is an error. An antenna that states no gain in a band of the radio, and a path that reaches no antenna (one that ends at a connector, for an antenna on a cable), are listed as not evaluated. The other conditions (the antenna's type, the reference design, the exposure and the co-location) are not judged: a person checks them against the grant.
 
 ```nsm module=src::wifi
 import std::radio::{Antenna, AntennaBand, AntennaType, Radio, RadioBand}
@@ -5186,13 +5186,6 @@ board Sensor {
     .r1.b ~ .ae1.antenna.feed
     .ae1.gnd ~ .u1.vdd.neg
 }
-```
-
-`fab-notes.txt` of it says:
-
-```text
-verify: radio `u1.radio` (FCC ID 2ABCD-EXAMPLE): a person must verify that the antenna is of the type the grant was tested with, Chip (`ae1.antenna` is Chip)
-verify: radio `u1.radio` (FCC ID 2ABCD-EXAMPLE): a person must verify that the product keeps a person at least 200mm from the antenna (the grant's exposure condition)
 ```
 
 An antenna with more gain than the grant allows in 2.4 GHz:
