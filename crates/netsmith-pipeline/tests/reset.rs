@@ -348,7 +348,7 @@ fn a_catalog_provider_maps_as_the_family_it_provides() {
 // The process (P9, `netsmith_pipeline::reset::process`)
 // ---------------------------------------------------------------------------------------------
 
-/// The seam's fixtures: JLCPCB's two-layer process written as P9 says, and the LED port on it.
+/// The seam's fixture: the LED port on std-next's `std::mfg::jlcpcb::TwoLayer`.
 fn process_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/process")
 }
@@ -376,24 +376,22 @@ fn built_on_its_own(path: &Path, text: &str) -> Result<Outcome, String> {
     .map_err(|problems| render_problems(&problems))
 }
 
-/// A board's own process, from its `.process: TwoLayer`, in a temporary copy of the fixtures
+/// A board's own process, from its `.process: TwoLayer`, in a temporary copy of the fixture
 /// with `led.nsm`'s board edited by `edit`.
 fn led_on(edit: impl Fn(&str) -> String) -> Result<Outcome, String> {
     let dir = netsmith_testkit::TempDir::new("reset-process");
     let folder = dir.path().join("process");
     std::fs::create_dir_all(&folder).expect("a folder");
-    for file in ["jlcpcb.nsm", "led.nsm"] {
-        let text = std::fs::read_to_string(process_dir().join(file)).expect("a fixture");
-        let text = if file == "led.nsm" { edit(&text) } else { text };
-        std::fs::write(folder.join(file), text).expect("written");
-    }
+    let text = std::fs::read_to_string(process_dir().join("led.nsm")).expect("a fixture");
+    std::fs::write(folder.join("led.nsm"), edit(&text)).expect("written");
     let path = folder.join("led.nsm");
     let text = std::fs::read_to_string(&path).expect("reads");
     built_on_its_own(&path, &text)
 }
 
-/// The members of JLCPCB's two-layer 1 oz process, written in the language, build the process
-/// `two_layer()` gives (the old std's, which the examples' design files hold), field by field.
+/// The members of JLCPCB's two-layer 1 oz process, std-next's `std::mfg::jlcpcb::TwoLayer` with
+/// the provider std lists first, build the process `two_layer()` gives (the old std's, which the
+/// examples' design files hold), field by field.
 #[test]
 fn a_two_layer_process_in_the_language_is_the_one_two_layer_gives() {
     let outcome = led_on(str::to_string).unwrap_or_else(|e| panic!("{e}"));
@@ -545,17 +543,17 @@ fn a_process_of_more_than_two_layers_waits_for_the_areas() {
 
 #[test]
 fn an_hdi_process_has_its_vias() {
-    let jlcpcb = std::fs::read_to_string(process_dir().join("jlcpcb.nsm")).expect("a fixture");
+    let jlcpcb = std::fs::read_to_string(root().join("std-next/mfg/jlcpcb.nsm")).expect("std");
     // The two-layer figures on an HDI generic: what matters is that its type provides
     // `HdiProcess`.
     let start = jlcpcb.find("generic TwoLayer").expect("TwoLayer");
-    let end = jlcpcb.find("/// The page's").expect("the provider");
+    let end = start + jlcpcb[start..].find("\n}\n").expect("its end") + 3;
     let hdi = jlcpcb[start..end]
         .replace("generic TwoLayer provides Process", "generic Hdi2 provides HdiProcess")
         + "    \n";
     let hdi = hdi.replacen(
         "{\n",
-        "{\n    .hdi_order &= 1\n    .buried_vias &= false\n    .laser_drill ?= 0.1mm\n    .laser_via_diameter ?= 0.25mm\n    .min_laser_drill &= 0.075mm..\n    .max_laser_drill &= 0mm..0.15mm\n    .min_hdi_via_ring &= 0.075mm..\n    .max_laser_aspect &= 0..1\n    .max_drill_aspect &= 0..16\n    .min_laser_dielectric &= 0.05mm..\n    .max_laser_dielectric &= 0mm..0.1mm\n    .min_buried_core &= 0.1mm..\n    .max_buried_drill &= 0mm..0.3mm\n    .min_track &= 0.1mm..\n    .min_clearance &= 0.1mm..\n    .min_annular_ring &= 0.18mm..\n    .min_mask_bridge &= 0.13mm..\n",
+        "{\n    .hdi_order &= 1\n    .buried_vias &= false\n    .laser_drill ?= 0.1mm\n    .laser_via_diameter ?= 0.25mm\n    .min_laser_drill &= 0.075mm..\n    .max_laser_drill &= 0mm..0.15mm\n    .min_hdi_via_ring &= 0.075mm..\n    .max_laser_aspect &= 0..1\n    .max_drill_aspect &= 0..16\n    .min_laser_dielectric &= 0.05mm..\n    .max_laser_dielectric &= 0mm..0.1mm\n    .min_buried_core &= 0.1mm..\n    .max_buried_drill &= 0mm..0.3mm\n    .min_track &= 0.1mm..\n    .min_clearance &= 0.1mm..\n    .min_annular_ring &= 0.18mm..\n    .min_mask_bridge &= 0.13mm..\n    .stackup.copper_weight &= 1\n",
         1,
     );
     let hdi = hdi + "interface Hdi2Jlc provides Hdi2 { }\n";
