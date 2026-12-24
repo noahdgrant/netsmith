@@ -1,0 +1,24 @@
+//! The ported `examples/led.nsm` (`crates/netsmith-realize/tests/fixtures/ports/led.nsm`) on
+//! the two-layer process of `jlcpcb.nsm`, which it states as P9 says: `.process: TwoLayer`.
+
+import std::sources::Rail
+import std::parts::passive::{Led, Resistor}
+import std::parts::connector::Header1x2
+import process::jlcpcb::TwoLayer
+
+board LedExample {
+    .process: TwoLayer
+
+    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
+
+    .led: Led { .current &= 5mA..15mA }
+
+    .r1: Resistor
+
+    /// The supply comes in through this header.
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    .supply.pos ~> .r1 ~> .led ~> .supply.neg
+}

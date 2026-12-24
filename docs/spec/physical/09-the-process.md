@@ -38,7 +38,9 @@ generic TwoLayer provides Process {
     .finishes &= Finish::{HaslLeaded, HaslLeadFree, Enig, Osp}
     .finish ?= Finish::HaslLeadFree         // a choice, with the house's default
     .stackup.layers &= 2
-    .stackup.thickness &= 0.4mm..2mm        // a choice: fab needs one value
+    .stackup.thickness >= 0.4mm             // a choice: bounds, so the default stays (page 04 4.4.2)
+    .stackup.thickness <= 2mm
+    .stackup.thickness ?= 1.6mm             // fab needs one value: this one, unless the board chooses
     .stackup.copper_weight ?= 1             // a board that says nothing is made with 1 oz
 }
 
@@ -378,7 +380,7 @@ The tables of §3 map each member to its field. These do not map one to one, wit
 | `stackup.mask_colour` (text) | A `MaskColour` variant, built in, where today it is std's `Color` | The seam writes the variant's name, as today |
 | `fiducial_round_angle`, `min_round_track_angle` | `Angle` members; the fields are degrees | The seam converts |
 | `max_temperature_rise` | `TemperatureDifference` here, `Temperature` in today's std | Kelvin, as today |
-| `rule_area_reach`, `via_hole_pad_reach`, `via_ring_pad_reach`, `switch_node_keepout` | Built-in defaults here; `Option`s or a serde default with constants in Rust (`DEFAULT_VIA_HOLE_PAD_REACH`, `DEFAULT_SWITCH_NODE_KEEPOUT`) | The seam always gives a value; the constants stay only to read design files written before, and go with the old road |
+| `rule_area_reach`, `via_hole_pad_reach`, `via_ring_pad_reach`, `switch_node_keepout` | Built-in defaults here; `Option`s or a serde default with constants in Rust (`DEFAULT_VIA_HOLE_PAD_REACH`, `DEFAULT_SWITCH_NODE_KEEPOUT`) | The seam reads the member, which always has a value; an `Option` it equals the constant of is `None`, the same number, so a design file is unchanged. The constants stay to read design files, and go with the old road |
 | `min_silk_to_silk` | Today a process that states none falls back to `min_silk_to_pad` | No fallback: every process states it. The serde default stays for old design files |
 | `hdi` | Present when the process's type provides `HdiProcess`, not when a member named `hdi_order` exists | The seam asks the type |
 | `buried` | `.buried_vias` is a `Bool`; today's std writes `"core"` or `"none"` | One to one |

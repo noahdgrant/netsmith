@@ -310,3 +310,230 @@ fn a_catalog_provider_maps_as_the_family_it_provides() {
         assert!(providers > 0, "{stem}: a catalog provider");
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// The process (P9, `netsmith_pipeline::reset::process`)
+// ---------------------------------------------------------------------------------------------
+
+/// The seam's fixtures: JLCPCB's two-layer process written as P9 says, and the LED port on it.
+fn process_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/process")
+}
+
+/// The file at `path` on the reset road with no process given for a board that states none.
+fn built_on_its_own(path: &Path, text: &str) -> Result<Outcome, String> {
+    let std = reset::std_set(&root()).expect("the reset road's std reads");
+    let (sources, module) = reset::sources_of(path, text, std).expect("the sources read");
+    let name = path.display().to_string();
+    reset::outcome(
+        &Road {
+            name: &name,
+            sources: &sources,
+            module: &module,
+            prefs: example_prefs("led"),
+            lock: None,
+            settings: &Settings {
+                process: None,
+                locked: false,
+            },
+        },
+        None,
+        &|_| {},
+    )
+    .map_err(|problems| render_problems(&problems))
+}
+
+/// A board's own process, from its `.process: TwoLayer`, in a temporary copy of the fixtures
+/// with `led.nsm`'s board edited by `edit`.
+fn led_on(edit: impl Fn(&str) -> String) -> Result<Outcome, String> {
+    let dir = netsmith_testkit::TempDir::new("reset-process");
+    let folder = dir.path().join("process");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    for file in ["jlcpcb.nsm", "led.nsm"] {
+        let text = std::fs::read_to_string(process_dir().join(file)).expect("a fixture");
+        let text = if file == "led.nsm" { edit(&text) } else { text };
+        std::fs::write(folder.join(file), text).expect("written");
+    }
+    let path = folder.join("led.nsm");
+    let text = std::fs::read_to_string(&path).expect("reads");
+    built_on_its_own(&path, &text)
+}
+
+/// The members of JLCPCB's two-layer 1 oz process, written in the language, build the process
+/// `two_layer()` gives (the old std's, which the examples' design files hold), field by field.
+#[test]
+fn a_two_layer_process_in_the_language_is_the_one_two_layer_gives() {
+    let outcome = led_on(str::to_string).unwrap_or_else(|e| panic!("{e}"));
+    let process = outcome.boards[0]
+        .design
+        .process
+        .clone()
+        .expect("the board's process");
+    let mine = serde_json::to_value(&process).expect("a process is JSON");
+    let theirs = serde_json::to_value(reset::two_layer()).expect("a process is JSON");
+    let (serde_json::Value::Object(mine), serde_json::Value::Object(theirs)) = (&mine, &theirs)
+    else {
+        panic!("a process is an object");
+    };
+    let fields: std::collections::BTreeSet<&String> = mine.keys().chain(theirs.keys()).collect();
+    let differ: Vec<String> = fields
+        .into_iter()
+        .filter(|f| mine.get(*f) != theirs.get(*f))
+        .map(|f| format!("{f}: {:?} != {:?}", mine.get(f), theirs.get(f)))
+        .collect();
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
+    assert_eq!(process, reset::two_layer());
+    assert!(!process.is_fictional());
+}
+
+#[test]
+fn a_board_s_narrowings_and_choices_reach_its_process() {
+    let outcome = led_on(|t| {
+        t.replace(
+            "    .process: TwoLayer\n",
+            "    .process: TwoLayer\n    .process.min_track &= 0.15mm..\n    .process.stackup.thickness &= 1.2mm\n    .process.finish &= Finish::Enig\n    .process.stackup.mask_colour &= MaskColour::Black\n    .process.via_drill &= 0.3mm\n    .process.via_hole_pad_reach &= 0.2mm\n    .process.fictional &= true\n",
+        )
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    let p = outcome.boards[0].design.process.clone().expect("a process");
+    assert_eq!(p.name, "TwoLayer");
+    assert_eq!(p.min_track, 0.15);
+    // A narrowing that asks for less than the house keeps the house's figure (P9 4.1 rule 2).
+    assert_eq!(p.min_clearance, 0.1);
+    assert_eq!(p.stackup.thickness, (1.2, 1.2));
+    assert_eq!(p.finish, "ENIG");
+    assert_eq!(p.stackup.mask_colour.as_deref(), Some("Black"));
+    assert_eq!(p.via_drill, 0.3);
+    assert_eq!(p.via_hole_pad_reach, Some(0.2));
+    assert!(p.fictional && p.is_fictional());
+}
+
+#[test]
+fn a_finish_the_house_does_not_offer_is_an_error() {
+    let Err(refused) = led_on(|t| {
+        t.replace(
+            "    .process: TwoLayer\n",
+            "    .process: TwoLayer\n    .process.finish &= Finish::Enepig\n",
+        )
+    }) else {
+        panic!("Enepig is not offered");
+    };
+    assert!(refused.contains("`.finish` is Finish::Enepig"), "{refused}");
+}
+
+#[test]
+fn a_board_with_no_process_gets_none() {
+    let outcome = led_on(|t| t.replace("    .process: TwoLayer\n", ""))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(outcome.boards[0].design.process, None);
+}
+
+/// `led.nsm` with its process replaced by `process`, a type `defs` define beside the board.
+fn led_with_process(defs: &str, process: &str) -> Result<Outcome, String> {
+    led_on(|t| {
+        format!(
+            "{}\n{defs}\n",
+            t.replace(
+                "    .process: TwoLayer\n",
+                &format!("    .process: {process}\n")
+            )
+        )
+    })
+}
+
+#[test]
+fn a_member_the_process_does_not_state_is_an_error_that_names_it() {
+    let refused = match led_with_process("interface Bare provides TwoLayer { }", "Bare") {
+        Ok(_) => panic!("Bare states no track"),
+        Err(e) => e,
+    };
+    for member in [
+        ".min_track",
+        ".min_clearance",
+        ".min_annular_ring",
+        ".min_mask_bridge",
+    ] {
+        assert!(
+            refused.contains(&format!("Bare states no `{member}`")),
+            "{member}: {refused}"
+        );
+    }
+}
+
+#[test]
+fn a_finish_left_several_variants_is_an_error() {
+    let refused = match led_on(|t| {
+        t.replace(
+            "    .process: TwoLayer\n",
+            "    .process: TwoLayer\n    .process.finish &= Finish::{Enig, Osp}\n",
+        )
+    }) {
+        Ok(_) => panic!("two finishes"),
+        Err(e) => e,
+    };
+    assert!(
+        refused.contains("`.process.finish` is several variants"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_process_of_more_than_two_layers_waits_for_the_areas() {
+    let four = "interface Four provides TwoLayer {\n    .min_track &= 0.1mm..\n    .min_clearance &= 0.1mm..\n    .min_annular_ring &= 0.18mm..\n    .min_mask_bridge &= 0.13mm..\n}";
+    // `TwoLayer` says 2 layers; a generic of its own says 4.
+    let defs = format!(
+        "{}\n",
+        four.replace("provides TwoLayer", "provides Four4")
+    ) + "generic Four4 provides Process {\n    .stackup.layers &= 4\n}\n";
+    // The built-in checks of P9 4.1 rule 7: more than two layers state the inner copper and
+    // the plane's hole clearance.
+    let refused = match led_with_process(&defs, "Four") {
+        Ok(_) => panic!("four layers"),
+        Err(e) => e,
+    };
+    assert!(
+        refused.contains("has 4 copper layers and states no `.stackup.inner_copper`")
+            && refused.contains("has 4 copper layers and states no `.min_plane_hole_clearance`"),
+        "{refused}"
+    );
+    let defs = defs.replace(
+        ".stackup.layers &= 4\n",
+        ".stackup.layers &= 4\n    .stackup.inner_copper &= 0.0152mm\n    .min_plane_hole_clearance &= 0.3mm..\n",
+    );
+    let refused = match led_with_process(&defs, "Four") {
+        Ok(_) => panic!("four layers"),
+        Err(e) => e,
+    };
+    assert!(
+        refused.contains("Four has 4 copper layers, and the reset road builds"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn an_hdi_process_has_its_vias() {
+    let jlcpcb = std::fs::read_to_string(process_dir().join("jlcpcb.nsm")).expect("a fixture");
+    // The two-layer figures on an HDI generic: what matters is that its type provides
+    // `HdiProcess`.
+    let start = jlcpcb.find("generic TwoLayer").expect("TwoLayer");
+    let end = jlcpcb.find("/// The page's").expect("the provider");
+    let hdi = jlcpcb[start..end]
+        .replace("generic TwoLayer provides Process", "generic Hdi2 provides HdiProcess")
+        + "    \n";
+    let hdi = hdi.replacen(
+        "{\n",
+        "{\n    .hdi_order &= 1\n    .buried_vias &= false\n    .laser_drill ?= 0.1mm\n    .laser_via_diameter ?= 0.25mm\n    .min_laser_drill &= 0.075mm..\n    .max_laser_drill &= 0mm..0.15mm\n    .min_hdi_via_ring &= 0.075mm..\n    .max_laser_aspect &= 0..1\n    .max_drill_aspect &= 0..16\n    .min_laser_dielectric &= 0.05mm..\n    .max_laser_dielectric &= 0mm..0.1mm\n    .min_buried_core &= 0.1mm..\n    .max_buried_drill &= 0mm..0.3mm\n    .min_track &= 0.1mm..\n    .min_clearance &= 0.1mm..\n    .min_annular_ring &= 0.18mm..\n    .min_mask_bridge &= 0.13mm..\n",
+        1,
+    );
+    let hdi = hdi + "interface Hdi2Jlc provides Hdi2 { }\n";
+    let outcome = led_with_process(&hdi, "Hdi2").unwrap_or_else(|e| panic!("{e}"));
+    let p = outcome.boards[0].design.process.clone().expect("a process");
+    let hdi = p.hdi.expect("an HDI process has its vias");
+    assert_eq!((hdi.order, hdi.buried), (1, false));
+    assert_eq!((hdi.laser_drill, hdi.max_laser_drill), (0.1, 0.15));
+    assert_eq!((hdi.max_laser_aspect, hdi.max_drill_aspect), (1.0, 16.0));
+    assert_eq!(p.name, "Hdi2");
+    // A process that does not provide `HdiProcess` has none.
+    let plain = led_on(str::to_string).unwrap_or_else(|e| panic!("{e}"));
+    assert!(plain.boards[0].design.process.as_ref().is_some_and(|p| p.hdi.is_none()));
+}

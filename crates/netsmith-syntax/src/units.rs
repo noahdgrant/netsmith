@@ -65,6 +65,8 @@ pub enum Unit {
     Metre,
     Percent,
     Ppm,
+    /// `deg`, the unit of an `Angle` (the physical side's question 3).
+    Degree,
 }
 
 impl Unit {
@@ -87,6 +89,7 @@ impl Unit {
             "m" => Unit::Metre,
             "%" => Unit::Percent,
             "ppm" => Unit::Ppm,
+            "deg" => Unit::Degree,
             _ => return None,
         })
     }
@@ -109,12 +112,13 @@ impl Unit {
             Unit::Metre => "m",
             Unit::Percent => "%",
             Unit::Ppm => "ppm",
+            Unit::Degree => "deg",
         }
     }
 
-    /// `degC`, `%` and `ppm` take no prefix (page 01).
+    /// `degC`, `%`, `ppm` and `deg` take no prefix (page 01).
     pub fn takes_prefix(self) -> bool {
-        !matches!(self, Unit::DegC | Unit::Percent | Unit::Ppm)
+        !matches!(self, Unit::DegC | Unit::Percent | Unit::Ppm | Unit::Degree)
     }
 }
 

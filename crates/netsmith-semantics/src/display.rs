@@ -31,6 +31,7 @@ const SYMBOLS: &[(&str, Dim, bool)] = &[
     ("Hz", Dim::HERTZ, true),
     ("m", Dim::METRE, true),
     ("K", Dim::KELVIN, false),
+    ("deg", Dim::DEGREE, false),
 ];
 
 /// The prefixes a printed value may take, from the largest.

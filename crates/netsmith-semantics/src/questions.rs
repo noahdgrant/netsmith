@@ -304,17 +304,13 @@ fn definition_named(lw: &mut Lower<'_>, name: &Ident) -> Option<Result<Ty, ()>> 
     let program = &lw.cx.program;
     if units::named_type(&name.name).is_some()
         || name.name == "Pin"
-        || imports::is_builtin_type(&name.name) && name.name != "Process"
+        || imports::is_builtin_type(&name.name)
+            && !matches!(
+                crate::builtins::prelude_named(lw.cx, &name.name),
+                Some(crate::imports::Named::Def(_))
+            )
     {
         return Some(Err(()));
-    }
-    if name.name == "Process" {
-        return program.builtins.process.map(|def| {
-            Ok(Ty::Inst {
-                def,
-                args: Vec::new(),
-            })
-        });
     }
     if let Some(p) = lw.def.and_then(|d| {
         program

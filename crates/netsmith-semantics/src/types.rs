@@ -192,10 +192,6 @@ fn named(
         match name.name.as_str() {
             "Bool" => Some(Ty::Bool),
             "Text" => Some(Ty::Text),
-            "Process" => cx.program.builtins.process.map(|def| Ty::Inst {
-                def,
-                args: Vec::new(),
-            }),
             n => builtin_enum(cx, n),
         }
     };

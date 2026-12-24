@@ -95,8 +95,8 @@ pub struct Work {
 
 /// Realizes the board or system of `resolved`, which has no error (`Resolved::is_ok`): one
 /// [`Realized`] per board, one per member board for a system, in the order the system declares
-/// them. `held` is the lock's designators, `process` the board's process, which the caller
-/// gives until the layout spec defines `Process`'s members (design, open question 2).
+/// them. `held` is the lock's designators, `process` every board's process ([`realize_each`]
+/// gives each board its own).
 ///
 /// A resolve with an error is not realized: its errors are given back. Otherwise every error
 /// the stage finds, on any board, is given, and no board is.
@@ -105,6 +105,18 @@ pub fn realize(
     resolved: &Resolved,
     held: &Held,
     process: Option<&Process>,
+) -> Result<Vec<Realized>, Vec<Diagnostic>> {
+    realize_each(checked, resolved, held, &|_| process.cloned())
+}
+
+/// [`realize`] with each board's process from `process_of`, given the board's instance
+/// (`InstId::BOARD` for a board, a member board's for a system): the caller reads it from the
+/// board's process member (P9 5).
+pub fn realize_each(
+    checked: &Checked,
+    resolved: &Resolved,
+    held: &Held,
+    process_of: &dyn Fn(InstId) -> Option<Process>,
 ) -> Result<Vec<Realized>, Vec<Diagnostic>> {
     if !resolved.is_ok() {
         return Err(resolved
@@ -123,12 +135,13 @@ pub fn realize(
     let mut done = Vec::new();
     let mut errors = Vec::new();
     for root in roots {
+        let process = process_of(root);
         let mut cx = Cx {
             checked,
             resolved,
             root,
             held,
-            process,
+            process: process.as_ref(),
             diagnostics: Vec::new(),
             notes: Vec::new(),
             work: Work::default(),

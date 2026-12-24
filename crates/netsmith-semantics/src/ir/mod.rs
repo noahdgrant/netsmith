@@ -91,8 +91,17 @@ pub struct Builtins {
     pub assembly_mode: Option<EnumId>,
     pub pin_kind: Option<EnumId>,
     pub part_kind: Option<EnumId>,
-    /// The built-in generic `Process` (open question 23).
+    /// The built-in generic `Process` (P9), and `HdiProcess`, which provides it.
     pub process: Option<DefId>,
+    pub hdi_process: Option<DefId>,
+    /// The built-in enums of the process (P9 2): a ply's kind, a surface finish, a solder
+    /// mask's colour.
+    pub ply_kind: Option<EnumId>,
+    pub finish: Option<EnumId>,
+    pub mask_colour: Option<EnumId>,
+    /// The module of the built-in definitions written in the language (`builtins.nsm`):
+    /// `Process` and the types under it. It has no file a project holds.
+    pub module: Option<ModuleId>,
     /// The built-in members of every pin (12 2.2), as a definition with no module: a path
     /// through a pin steps into its members (`.a.current` is `Step::Member(pin, current)`).
     pub pin: Option<DefId>,
@@ -113,7 +122,8 @@ pub struct Builtins {
 pub struct Def {
     pub name: String,
     pub kind: DefKind,
-    /// `None` for a built-in (`Process`).
+    /// `None` for a built-in made in Rust (`Pin`); the built-ins written in the language
+    /// (`Process`) are in `Builtins::module`.
     pub module: Option<ModuleId>,
     pub at: At,
     pub doc: Option<String>,

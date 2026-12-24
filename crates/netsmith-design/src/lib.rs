@@ -728,6 +728,7 @@ fn process_of(model: &Model, nets: &[String], errors: &mut Vec<String>) -> Optio
         name: kind.clone(),
         fabricator: text(find("fabricator")),
         source: text(find("source")),
+        fictional: false,
         min_track: mm("min_track"),
         min_clearance: mm("min_clearance"),
         min_drill: mm("min_drill"),

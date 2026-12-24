@@ -277,10 +277,12 @@ fn a_name_defined_twice_in_a_module() {
         ]
     );
     // Every item is still in the program, the second too (beside the built-ins, which have
-    // no module).
-    let defs = checked.program.defs.iter().filter(|d| d.module.is_some());
+    // no module or the built-in one).
+    let builtin = checked.program.builtins.module;
+    let mine = |m: Option<netsmith_semantics::ids::ModuleId>| m.is_some() && m != builtin;
+    let defs = checked.program.defs.iter().filter(|d| mine(d.module));
     assert_eq!(defs.count(), 2);
-    let enums = checked.program.enums.iter().filter(|e| e.module.is_some());
+    let enums = checked.program.enums.iter().filter(|e| mine(e.module));
     assert_eq!(enums.count(), 1);
     assert_eq!(checked.program.fns.len(), 1);
 }
@@ -356,7 +358,8 @@ fn every_module_and_item_is_in_the_program() {
             "proof::env",
             "proof::passive",
             "proof::regulator",
-            "proof::sources"
+            "proof::sources",
+            "<built-in>"
         ]
     );
     let env = &p.modules[1];

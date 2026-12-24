@@ -105,8 +105,11 @@ fn the_built_in_enums_and_definitions() {
     assert_eq!(names(p.builtins.pin_kind).len(), 8);
     assert_eq!(names(p.builtins.part_kind).len(), 18);
     assert!(names(p.builtins.part_kind).contains(&"BuckIc".to_string()));
+    // `Process` is written in the language, in the built-in module (P9; `p12_process.rs`).
     let process = p.def(p.builtins.process.expect("Process"));
-    assert_eq!((process.name.as_str(), process.members.len()), ("Process", 0));
+    assert_eq!(process.name, "Process");
+    assert_eq!(process.module, p.builtins.module);
+    assert!(process.module.is_some());
     let pin = p.def(p.builtins.pin.expect("Pin"));
     assert_eq!(
         print::def(p, p.builtins.pin.expect("Pin")),

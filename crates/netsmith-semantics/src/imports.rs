@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use netsmith_syntax::ast::{Definition, Ident, ItemKind};
 
+use crate::builtins;
 use crate::check::{Asts, Cx};
 use crate::diag::{self, Diagnostic};
 use crate::ids::{DefId, EnumId, FnId, ModuleId};
@@ -35,19 +36,15 @@ pub const UNKNOWN_TYPE: &str = "13-unknown-type";
 pub const NOT_A_DEFINITION: &str = "13-not-a-definition";
 
 /// The type names every file knows without an import that are not value types (13 4.3.1):
-/// the value types are `units::named_type`'s.
-const BUILTIN_TYPES: &[&str] = &[
-    "Bool",
-    "Text",
-    "AssemblyMode",
-    "PartKind",
-    "PinKind",
-    "Process",
-];
+/// the value types are `units::named_type`'s, and those written in the language
+/// `builtins::PRELUDE_NAMES`.
+const BUILTIN_TYPES: &[&str] = &["Bool", "Text", "AssemblyMode", "PartKind", "PinKind"];
 
 /// Whether `name` is a built-in type, known without an import.
 pub(crate) fn is_builtin_type(name: &str) -> bool {
-    BUILTIN_TYPES.contains(&name) || units::named_type(name).is_some()
+    BUILTIN_TYPES.contains(&name)
+        || builtins::PRELUDE_NAMES.contains(&name)
+        || units::named_type(name).is_some()
 }
 
 /// Every file's imported names, for the passes after them.
@@ -348,6 +345,10 @@ pub(crate) fn resolve_name(cx: &mut Cx, file: FileId, name: &Ident) -> Option<Na
         Some(Imported::Ok { named, .. }) => return Some(*named),
         Some(Imported::Poisoned { .. }) => return None,
         None => {}
+    }
+    // A built-in written in the language (P9), known without an import.
+    if let Some(named) = builtins::prelude_named(cx, &name.name) {
+        return Some(named);
     }
     let at = At::new(file, name.span);
     let homes: Vec<String> = cx
