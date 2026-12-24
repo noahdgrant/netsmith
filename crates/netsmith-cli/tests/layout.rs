@@ -713,3 +713,36 @@ fn compare_says_which_parts_moved_between_two_layout_files() {
     assert_eq!(code(&run), 2);
     assert!(stderr(&run).contains("nothing.pcb.toml"), "{}", stderr(&run));
 }
+
+#[test]
+fn seed_says_the_files_seed_and_writes_the_one_given() {
+    // P4 4.2.5 and question 21: no stage writes the seed; `layout seed` is how a person keeps it.
+    let dir = project("layout-seed", Some(HAND));
+    let run = netsmith(&dir, &["seed"]);
+    assert_eq!(code(&run), 0, "{}", stderr(&run));
+    assert!(stdout(&run).contains("states seed 3"), "{}", stdout(&run));
+    assert_eq!(layout_file(&dir), HAND, "saying the seed writes nothing");
+    // The same seed again writes nothing either.
+    let run = netsmith(&dir, &["seed", "3", "--format", "json"]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&run)).unwrap();
+    assert_eq!((json["seed"].clone(), json["written"].clone()), (3.into(), false.into()));
+    assert_eq!(layout_file(&dir), HAND);
+
+    let run = netsmith(&dir, &["seed", "5", "--format", "json"]);
+    assert_eq!(code(&run), 0, "{}", stderr(&run));
+    let json: serde_json::Value = serde_json::from_str(&stdout(&run)).unwrap();
+    assert_eq!(json["board"], "Widget");
+    assert_eq!((json["seed"].clone(), json["was"].clone()), (5.into(), 3.into()));
+    assert_eq!(json["written"], true);
+    let file = layout_file(&dir);
+    assert!(file.starts_with("version = 2\n") && file.contains("seed = 5"), "{file}");
+    // The entries are as they were.
+    assert!(file.contains("[Widget.parts.led]\nat = [30.0, 12.0]"), "{file}");
+
+    // No file: it is made with the seed alone.
+    let none = project("layout-seed-new", None);
+    let run = netsmith(&none, &["seed"]);
+    assert!(stdout(&run).contains("states no seed"), "{}", stdout(&run));
+    assert_eq!(code(&netsmith(&none, &["seed", "2"])), 0);
+    assert_eq!(layout_file(&none), "version = 2\n\n[Widget]\nseed = 2\n");
+}

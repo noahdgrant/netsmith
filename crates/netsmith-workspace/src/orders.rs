@@ -92,7 +92,6 @@ impl Workspace {
                     target.project.as_ref(),
                     None,
                 ),
-                seed_writes: netsmith_fabricate::fab::SeedWrites::Order,
                 offline: target.offline(),
                 // A board a plain `fab` made into the fab folder from the same inputs is copied.
                 reuse: netsmith_fabricate::fab::Reuse::From(target.fab_out.clone()),

@@ -74,6 +74,11 @@ pub enum Command {
         after_long_help = "The board is placed as `fab` places it (the layout file and the physical file read, the seeds after the file's tried as `fab` tries them) and the layout file is written with where every part is: an entry for each part, the seed that placed the board as the file's `seed`, and every other table kept (a comment in the file too, as `set` keeps it). A part that already has an entry keeps its place, its `lock` and its `source`; a part the placer placed gets an entry, unlocked. A build of the file then puts every part where it was captured, so the board stays as it is when the placer, a catalog or the circuit around it changes; run `layout regenerate` or `set` to change it. The places are written to the nanometre, as every entry is, so every part stands where it was.\n\nWith `--dry-run` nothing is written: the report says what would be, and the file is as it was. A board that no seed places is refused with the placer's report and nothing is written. Printed: the seed (and the one the file stated), the parts with a new entry and how many had one. `--format json` prints one JSON document on stdout: `board`, `seed`, `seed_was`, `parts`, `added` (paths), `kept`, `shapes`, `seed_note` (why the seed is not the file's, when it is not) and `written`. The exit code is 0 when it is printed (and written, unless `--dry-run`), 1 when the board does not build or no seed places it, and 2 when it could not run."
     )]
     Capture(CaptureArgs),
+    /// Say the board's seed in the layout file, or write `seed = N` there to keep the one `fab` found.
+    #[command(
+        after_long_help = "The seed of the placer chooses the arrangement of the parts that have no entry in the layout file (absent is 0). When the file's seed does not place the board, `fab` tries the seeds after it and says which one placed it; no stage writes the file (P4 of the physical spec), so this command is how a person keeps that seed: `netsmith layout seed 4` writes `seed = 4` in the board's table, keeping every other table, entry and comment, and the file is made if it does not exist. With no SEED it says the seed the file states and writes nothing. `--format json` prints one JSON document on stdout: `board`, `file`, `seed` (the file's after the command; null when it states none), `was` (before) and `written`. The exit code is 0 when it is printed (and written), 1 when the board does not build or the file is not a layout file, and 2 when it could not run."
+    )]
+    Seed(SeedArgs),
     /// Say where one part fits with the others held: the nearest place for each turn and face.
     ///
     /// Every other part stays where it is; where the part does not fit, it says what is in the way.
@@ -183,6 +188,18 @@ pub struct CaptureArgs {
     pub format: common::Format,
     #[command(flatten)]
     pub framing: crate::frame::Framing,
+}
+
+#[derive(Debug, PartialEq, ClapArgs)]
+pub struct SeedArgs {
+    /// The seed to write; with none, the file's seed is said and nothing is written.
+    #[arg(value_name = "SEED")]
+    pub seed: Option<u32>,
+    #[command(flatten)]
+    pub target: Target,
+    /// Text for a person, or one JSON document on stdout.
+    #[arg(long, value_enum, default_value = "text")]
+    pub format: common::Format,
 }
 
 #[derive(Debug, PartialEq, ClapArgs)]
@@ -424,6 +441,7 @@ pub fn run(args: Args) -> ExitCode {
         Command::Compare(a) => compare(&a),
         Command::Regenerate(a) => regenerate(&a),
         Command::Capture(a) => capture(&a),
+        Command::Seed(a) => seed(&a),
         Command::Fit(a) => fit(&a),
         Command::Parts(a) => parts(&a),
         Command::Export(a) => export(&a),
@@ -768,6 +786,56 @@ fn capture(args: &CaptureArgs) -> ExitCode {
 }
 
 /// `layout regenerate`: one module placed again, printed and written when asked.
+/// `layout seed`: the board's seed in the layout file, said or written.
+fn seed(args: &SeedArgs) -> ExitCode {
+    let done = with_design(&args.target, |design, file, _| {
+        let name = file.display().to_string();
+        let was = match std::fs::read_to_string(file) {
+            Ok(text) => netsmith_pcb::Layout::parse(&text, &name)
+                .map_err(|e| e.to_string())?
+                .boards
+                .get(&design.name)
+                .and_then(|b| b.seed),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("{name}: {e}")),
+        };
+        if let Some(seed) = args.seed.filter(|s| Some(*s) != was) {
+            netsmith_fabricate::layout::write_seed(file, &design.name, u64::from(seed))?;
+        }
+        Ok((design.name.clone(), name, was))
+    });
+    let (board, file, was) = match done {
+        Ok(done) => done,
+        Err(code) => return code,
+    };
+    let now = args.seed.or(was);
+    let written = args.seed.is_some_and(|s| Some(s) != was);
+    match args.format {
+        common::Format::Json => println!(
+            "{}",
+            serde_json::json!({
+                "board": board,
+                "file": file,
+                "seed": now,
+                "was": was,
+                "written": written,
+            })
+        ),
+        common::Format::Text => match (args.seed, was) {
+            (None, Some(seed)) => println!("{board}: {file} states seed {seed}"),
+            (None, None) => println!("{board}: {file} states no seed: the placer starts from 0"),
+            (Some(seed), _) if !written => {
+                println!("{board}: {file} states seed {seed} already: nothing written")
+            }
+            (Some(seed), Some(old)) => {
+                println!("{board}: wrote seed {seed} to {file} (it stated {old})")
+            }
+            (Some(seed), None) => println!("{board}: wrote seed {seed} to {file}"),
+        },
+    }
+    ExitCode::SUCCESS
+}
+
 fn regenerate(args: &RegenerateArgs) -> ExitCode {
     use netsmith_fabricate::regenerate as lib;
     if !args.margin.is_finite() || args.margin < 0.0 {

@@ -187,7 +187,7 @@ pub struct Manifest {
     pub layer_change_weight: Option<f64>,
     /// How many seeds the placer tries for a board before it gives up (`place_seeds = 8`, the
     /// default; 1 tries only the layout file's, and [`MAX_PLACE_SEEDS`] is the most): the layout
-    /// file's seed, or 0, then the ones after it. The seed that places the board is written to the layout file (issue #458).
+    /// file's seed, or 0, then the ones after it. The seed that places the board is said, and `netsmith layout seed` keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place_seeds: Option<u32>,
     /// The placer's work budget for a board before it gives the closest try, in its units of

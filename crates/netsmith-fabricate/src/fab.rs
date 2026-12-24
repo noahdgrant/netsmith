@@ -290,10 +290,6 @@ pub struct FabOptions {
     /// `routing_objective` in `netsmith.toml`, issue 1544). The default is 0: the objective is
     /// left out, and every board places as it did before.
     pub routing_objective: f64,
-    /// Whether a seed that places the board and is not the layout file's may be written to the
-    /// file (issue #458): `fab` writes it; an order and the editor's release never change a
-    /// choice by themselves, and stop instead.
-    pub seed_writes: SeedWrites,
     /// The run was given `--offline`: no supplier was asked, so the stock and price of the parts
     /// were not checked, and `fab-notes.txt` says so (issue #803). The default is `false`.
     pub offline: bool,
@@ -326,18 +322,6 @@ pub enum Reuse {
     /// no file of it has changed, and makes the board again when not. A board of a system and a
     /// panel are always made again.
     From(PathBuf),
-}
-
-/// What a run may do with a seed that places the board and is not the layout file's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SeedWrites {
-    /// Write it to the layout file (`fab`).
-    #[default]
-    Write,
-    /// Stop with an error that says the seed: an order (`project order`) is a release.
-    Order,
-    /// Stop with an error that says the seed: the editor's release is a release.
-    EditorRelease,
 }
 
 /// Whether `fab` may move pins by itself, and where the pin file is.
@@ -446,7 +430,6 @@ impl Default for FabOptions {
             place_seeds: crate::layout::DEFAULT_PLACE_SEEDS,
             place_budget: crate::layout::default_place_budget(),
             routing_objective: 0.0,
-            seed_writes: SeedWrites::Write,
             offline: false,
             reuse: Reuse::Off,
             reuse_routes: false,
@@ -1325,18 +1308,18 @@ fn placer_work(label: &str, seeds: &crate::layout::Seeds) -> String {
 }
 
 /// What a seed after the layout file's that placed the board does (issue #458): it is said,
-/// with the seed it replaces (stale, if the file states it) and what blocked each seed tried,
-/// and written to the layout file as the board's seed, so that the next run starts from it.
-/// With `--locked` nothing may be written, so a seed that changed is an error, as a pick lock
-/// that differs is. A run with no layout file to name (`FabOptions::layout`) only says it.
-fn settle_seed(
-    (label, board): (&str, &str),
+/// with the seed it replaces (stale, if the file states it), what blocked each seed tried, and
+/// the command that keeps it. No stage writes the layout file (P4 4.4.3, question 21 of the
+/// physical spec): the search gives the same seed on every run, and a person keeps it with
+/// `netsmith layout seed`. A run with no layout file to name (`FabOptions::layout`) says only the
+/// seed.
+fn say_seed(
+    label: &str,
     seeds: &crate::layout::Seeds,
     layout: &LayoutFile,
     options: &FabOptions,
     say: &dyn Fn(String),
-) -> Result<(), String> {
-    let fail = |what: String| format!("error: {label}: {what}\n");
+) {
     let file = options
         .layout
         .as_ref()
@@ -1346,41 +1329,14 @@ fn settle_seed(
         .clone()
         .unwrap_or_else(|| "the layout file".to_string());
     let Some(note) = seeds.note(&name) else {
-        return Ok(());
+        return;
     };
-    let locked = options.lock.as_ref().is_some_and(|l| l.locked);
-    let release = match options.seed_writes {
-        SeedWrites::Write => None,
-        SeedWrites::Order => Some("an order"),
-        SeedWrites::EditorRelease => Some("a release from the editor"),
-    };
-    if let (Some(what), Some(_)) = (release, &options.layout) {
-        return Err(fail(format!(
-            "{note}, and {what} is a release, which never changes a choice by itself: run `netsmith board fab` on the source to write `seed = {}` to {name}, review it and commit it, then make the release again",
+    match file {
+        Some(_) => say(format!(
+            "{label}: note: {note}; `fab` writes no file: keep it with `netsmith layout seed {}`",
             seeds.used
-        )));
-    }
-    match (&options.layout, locked) {
-        (Some(_), true) => Err(fail(format!(
-            "{note}, and --locked says {name} must not be written: run without --locked to write `seed = {}` to it, and commit it",
-            seeds.used
-        ))),
-        // `--all-refusals` writes nothing beside the source (issue #1707).
-        (Some(_), false) if options.all_refusals => {
-            say(format!(
-                "{label}: note: {note}; `fab` writes it to {name}, and `--all-refusals` does not"
-            ));
-            Ok(())
-        }
-        (Some(path), false) => {
-            crate::layout::write_seed(path, board, seeds.used).map_err(fail)?;
-            say(format!("{label}: note: {note}, and is written to {name}"));
-            Ok(())
-        }
-        (None, _) => {
-            say(format!("{label}: note: {note}"));
-            Ok(())
-        }
+        )),
+        None => say(format!("{label}: note: {note}")),
     }
 }
 
@@ -1712,15 +1668,7 @@ fn fab_board_tallied(
         } = placing;
         tally.reached = Reached::Placed;
         say(placer_work(&label, &seeds));
-        if let Err(e) = settle_seed(
-            (label.as_str(), name.as_str()),
-            &seeds,
-            layout,
-            options,
-            say,
-        ) {
-            refuse(tally, options, &label, "seed", e)?;
-        }
+        say_seed(&label, &seeds, layout, options, say);
         // `--for-review` waives the faults of the board's own limits (issue #1212): they are
         // listed under FOR REVIEW in the notes, and the rest still stop `fab`.
         let (waived_faults, faults): (Vec<_>, Vec<_>) = board
@@ -4426,100 +4374,49 @@ mod tests {
     }
 
     #[test]
-    fn a_seed_that_moved_is_written_to_the_layout_file_and_said() {
+    fn a_seed_that_moved_is_said_with_the_command_that_keeps_it_and_nothing_is_written() {
         let dir = netsmith_testkit::TempDir::new("settle-seed");
         let file = dir.path().join("main.pcb.toml");
         std::fs::write(&file, "version = 1\n\n[Board]\nseed = 3\n").unwrap();
-        let options = FabOptions {
-            layout: Some(file.clone()),
-            ..FabOptions::default()
-        };
-        let said = std::cell::RefCell::new(Vec::new());
-        settle_seed(
-            ("Board", "Board"),
-            &moved_seed(true),
-            &None,
-            &options,
-            &|m| said.borrow_mut().push(m),
-        )
-        .unwrap();
         let name = file.display();
-        assert_eq!(
-            said.into_inner(),
-            vec![format!(
-                "Board: note: the seed 3 that {name} states no longer places the board, so it is stale: the placer tried seed 3 (the courtyards of `usb` (J2) and `c37` (C37) overlap by 0.42 mm2); seed 4 places it, and is written to {name}"
-            )]
-        );
-        let layout =
-            netsmith_pcb::Layout::parse(&std::fs::read_to_string(&file).unwrap(), "f").unwrap();
-        assert_eq!(layout.boards["Board"].seed, Some(4));
-    }
-
-    #[test]
-    fn an_order_or_the_editors_release_stops_on_a_seed_that_moved_and_writes_nothing() {
-        let dir = netsmith_testkit::TempDir::new("settle-seed-order");
-        let file = dir.path().join("main.pcb.toml");
-        std::fs::write(&file, "version = 1\n\n[Board]\nseed = 3\n").unwrap();
-        let name = file.display();
-        for (writes, what) in [
-            (SeedWrites::Order, "an order"),
-            (SeedWrites::EditorRelease, "a release from the editor"),
-        ] {
+        // A plain `fab`, one with `--locked`, and the order's run all say it and write nothing.
+        for locked in [false, true] {
             let options = FabOptions {
                 layout: Some(file.clone()),
-                seed_writes: writes,
+                lock: Some(netsmith_pipeline::pick_lock::Use {
+                    file: dir.path().join("main.lock.toml"),
+                    locked,
+                    off: false,
+                }),
                 ..FabOptions::default()
             };
-            let e = settle_seed(
-                ("Board", "Board"),
-                &moved_seed(true),
-                &None,
-                &options,
-                &|_| {},
-            )
-            .unwrap_err();
+            let said = std::cell::RefCell::new(Vec::new());
+            say_seed("Board", &moved_seed(true), &None, &options, &|m| {
+                said.borrow_mut().push(m)
+            });
             assert_eq!(
-                e,
-                format!(
-                    "error: Board: the seed 3 that {name} states no longer places the board, so it is stale: the placer tried seed 3 (the courtyards of `usb` (J2) and `c37` (C37) overlap by 0.42 mm2); seed 4 places it, and {what} is a release, which never changes a choice by itself: run `netsmith board fab` on the source to write `seed = 4` to {name}, review it and commit it, then make the release again\n"
-                )
+                said.into_inner(),
+                vec![format!(
+                    "Board: note: the seed 3 that {name} states no longer places the board, so it is stale: the placer tried seed 3 (the courtyards of `usb` (J2) and `c37` (C37) overlap by 0.42 mm2); seed 4 places it; `fab` writes no file: keep it with `netsmith layout seed 4`"
+                )]
             );
             assert_eq!(
                 std::fs::read_to_string(&file).unwrap(),
                 "version = 1\n\n[Board]\nseed = 3\n"
             );
         }
-    }
-
-    #[test]
-    fn with_locked_a_seed_that_moved_is_an_error_and_nothing_is_written() {
-        let dir = netsmith_testkit::TempDir::new("settle-seed-locked");
-        let file = dir.path().join("main.pcb.toml");
-        let options = FabOptions {
-            layout: Some(file.clone()),
-            lock: Some(netsmith_pipeline::pick_lock::Use {
-                file: dir.path().join("main.lock.toml"),
-                locked: true,
-                off: false,
-            }),
-            ..FabOptions::default()
-        };
-        let e = settle_seed(
-            ("Board", "Board"),
+        // With no layout file to name, only the seed is said.
+        let said = std::cell::RefCell::new(Vec::new());
+        say_seed(
+            "Board",
             &moved_seed(false),
             &None,
-            &options,
-            &|_| {},
-        )
-        .unwrap_err();
-        let name = file.display();
-        assert_eq!(
-            e,
-            format!(
-                "error: Board: seed 3 (the default: {name} states no seed) does not place the board: the placer tried seed 3 (the courtyards of `usb` (J2) and `c37` (C37) overlap by 0.42 mm2); seed 4 places it, and --locked says {name} must not be written: run without --locked to write `seed = 4` to it, and commit it\n"
-            )
+            &FabOptions::default(),
+            &|m| said.borrow_mut().push(m),
         );
-        assert!(!file.exists());
+        let said = said.into_inner();
+        assert_eq!(said.len(), 1);
+        assert!(!said[0].contains("layout seed"), "{said:?}");
     }
 
     #[test]
