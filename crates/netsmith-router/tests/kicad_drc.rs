@@ -357,6 +357,64 @@ fn kicad_checks_the_fill_fab_writes_as_it_is_and_finds_the_starved_pads_netsmith
 }
 
 #[test]
+fn a_pad_its_teardrops_join_to_the_pour_is_starved_by_kicads_count_not_by_netsmiths_check() {
+    // Issue #1771: the corner board's R1 GND pad with its track and via taken off but their
+    // teardrops left. The pour joins the pad by one spoke, so KiCad's count calls it starved,
+    // and KiCad's check of the fill `fab` writes reports it; but the teardrop is copper of GND
+    // over the pad and the pour, a second way to the net, and netsmith's check does not report it.
+    use netsmith_geom::{DrcRule, Pt as GeomPt};
+    let (_, joined) = crate::plane_vias::corner_with_teardrops();
+    let r1 = joined
+        .artwork()
+        .unwrap()
+        .pads
+        .into_iter()
+        .find(|p| p.part == "R1" && p.number == "1")
+        .unwrap()
+        .at;
+    let kicads_count: Vec<String> = joined
+        .starved_pour_pads()
+        .unwrap()
+        .into_iter()
+        .map(|(r, n, _)| format!("{r}.{n}"))
+        .collect();
+    assert_eq!(kicads_count, ["R1.1"]);
+    let ours = netsmith_geom::drc_check(
+        &joined.kicad_pcb(),
+        Some(&joined.designed().kicad_pro()),
+        &Default::default(),
+    )
+    .unwrap();
+    let starved: Vec<GeomPt> = ours
+        .findings
+        .iter()
+        .filter(|f| f.rule == DrcRule::StarvedThermal)
+        .filter_map(|f| f.items.first().map(|i| i.at))
+        .collect();
+    assert_eq!(starved, Vec::<GeomPt>::new(), "{ours}");
+    let Some(cli) = KicadCliExe::locate_runnable() else {
+        eprintln!("skipped: no KiCad");
+        return;
+    };
+    let dir = TempDir::new("kicad-teardrop-starved");
+    let pcb = dir.join("corner.kicad_pcb");
+    std::fs::write(&pcb, joined.kicad_pcb_filled().unwrap().text).unwrap();
+    std::fs::write(pcb.with_extension("kicad_pro"), joined.designed().kicad_pro()).unwrap();
+    let theirs =
+        netsmith_fab::parse_kicad_drc(&cli.drc_json_as_filled(&pcb).unwrap()).unwrap();
+    let theirs_starved: Vec<GeomPt> = theirs
+        .iter()
+        .filter(|k| k.kind == "starved_thermal")
+        .flat_map(|k| k.items.iter().map(|(_, at)| *at))
+        .filter(|at| at.dist(r1) < 0.05)
+        .collect();
+    assert!(
+        !theirs_starved.is_empty(),
+        "KiCad's count: R1.1 at {r1:?} is starved: {theirs:#?}"
+    );
+}
+
+#[test]
 fn a_line_routed_on_an_inner_signal_layer_passes_kicads_check() {
     // Issue #833: the line of `inner_layers.rs`'s walled board crosses under the wall on In2.Cu;
     // KiCad fills the plane and finds no violation and nothing unconnected.
