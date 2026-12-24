@@ -612,7 +612,9 @@ fn pins_of(program: &Program, at: Key, ty: &Ty, out: &mut BTreeSet<Key>, depth: 
         }
         Ty::Inst { def, .. } if depth < 8 && program.def(*def).kind == DefKind::Interface => {
             for (i, m) in program.def(*def).members.iter().enumerate() {
-                if m.origin == Origin::BuiltIn {
+                // An `optional` pin of an interface is one a part may lack (04 4.2.2): with no
+                // row it is absent, and a whole join leaves it unjoined.
+                if m.origin == Origin::BuiltIn || (m.optional && m.ty == Ty::Pin) {
                     continue;
                 }
                 let mut k = at.clone();

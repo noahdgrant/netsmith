@@ -16,9 +16,10 @@ interface Rail {
     .voltage == voltage(.pos, .neg)
 
     /// What this end draws through `pos`: positive when it draws, negative when it gives.
+    /// What returns through `neg` is Kirchhoff's law's at its net: an end may return it by
+    /// another pin (a pull-up returns its current through the line it holds).
     .current: Current own
     .pos.current == .current
-    .neg.current == -.current
 
     /// The highest voltage the rail reaches, transients included (a clamp's voltage, a load
     /// dump). Shared.
