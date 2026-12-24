@@ -36,7 +36,7 @@ What each stage of the physical side takes, gives and promises, and the model th
 1. **A pose is a place, a turn and a face.** The model holds a place as whole nanometres in the board's frame and a turn as whole millionths of a degree, so that every machine computes the same place and the files write it exactly (P4 §4.1).
 2. **Nothing is rounded between stages.** A file writes the model's number; a printed message may round, and says the unit.
 3. **A copper layer has one id,** counted from the top face down. Files spell it `top`, `inner1` ... `innerN`, `bottom` (P1 §3.5), and only the KiCad edge (P8) knows KiCad's names. A face (`Side`) is not a layer: a part's face says which outer layer its pads are on.
-4. **One clearance resolver** answers what space two items need, from the process, the nets' intent and the areas; the placer, the router, the fill and the design rules check all ask it.
+4. **One clearance resolver** answers what space two items need, from the process, the nets' intent and the areas (P9 §4.5); the placer, the router, the fill and the design rules check all ask it.
 
 ## 5. One connectivity model
 

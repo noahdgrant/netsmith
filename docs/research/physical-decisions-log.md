@@ -597,3 +597,43 @@ Taken while building P5 §4's placed-board cache and the two items of #1821 that
 **The witness leaves the caches out and can start warm.** `scripts/fab-witness` copies `examples/` without its `.netsmith/` folders, so a cache of the checkout's own runs never reaches either binary, and leaves `.netsmith/` out of the compare of the files beside the sources: the caches hold the build that wrote them and differ between any two binaries. Before, the parts record showed as a difference there. `FAB_WITNESS_WARM=1` starts NEW's run with OLD's caches, so `FAB_WITNESS_WARM=1 scripts/fab-witness BIN BIN` fabs every example from a warm cache and compares it with the cold run. Within one run the `board drc` after `fab` reads the cache `fab` wrote, so `--rev origin/main` already compares a warm DRC with the old binary's cold one.
 
 **The witness found no difference, cold or warm.** `scripts/fab-witness --rev origin/main` gave `same` for all 14 examples and the files beside their sources. The cache makes no change to what fab writes, and every layout entry that is an obstacle moves no part of an example: the one example with entries has only a locked module, which was already fixed. `FAB_WITNESS_WARM=1 scripts/fab-witness BIN BIN` with this branch's binary, where the second run places every example from the caches of the first, also gave `same` for all 14. A second `board fab` of `led.nsm` says it placed the board from the cache and writes the same files.
+
+## The process (P9)
+
+Taken while writing `docs/spec/physical/09-the-process.md` (2026-12-24), the members of `Process`. Page 06 had decided the shape (a process found by its type, a house's family a generic that provides it, each offer an interface). The one point left to the owner is question 32, how an area is written.
+
+**Every member Rust reads is built in, and so are the types under it.** Page 12's rule makes `Process`'s members the language's own; the stackup's types (`Stackup`, `DielectricLayer`, `Ply`), the HDI generic and the enums of a ply's kind, a finish and a mask colour are read by Rust too, so they are built in with it. std's `stackup.nsm` is not ported.
+
+**The rules are flat, and the stackup is the one nested member.** `.process.min_track`, as today, and `.process.stackup.layers`. Grouping the rules into members of their own (`.copper`, `.silk`) would change every path in std and the examples for no reader; the stackup is nested because it holds groups.
+
+**n − 1 dielectric layers are a group whose count is a member.** Page 02 allows a number, a range or a member as a count, not an expression, so `Stackup` has `.dielectric_count` and the built-in equation `.dielectric_count == .layers - 1`, and `.dielectrics: .dielectric_count x DielectricLayer`. A literal index on the left into a group of interfaces is allowed (page 02 4.6), so a provider writes `.stackup.dielectrics[1].plies[0].thickness &= 1.065mm`. Every dielectric layer is a group of plies (`.ply_count ?= 1`), and its thickness and permittivity are equations over them, the sum and the series that `DielectricLayer::of_plies` works out. Today's "its own four fields, or `.plyN`, never both" goes: one way to write a layer.
+
+**Each member has a kind, and the kind says which end is read.** Limit, guideline, offer, choice, fact and threshold. A lower limit is read at its low end and an upper limit at its high end, as `process_of` does today; a choice must be one value at `fab` and may stay a range through `build`, as the thickness may today.
+
+**A board asking for less than a limit keeps the limit, with no error.** Narrowings intersect (page 04 4.1.1), so `.process.min_track &= 0.05mm..` on a 0.1 mm process is `0.1mm..`. The draft first called it a contradiction; it is not one by page 04, and it does no harm.
+
+**netsmith's own thresholds stay members of `Process` for now.** `.rule_area_reach`, `.via_hole_pad_reach`, `.via_ring_pad_reach`, `.switch_node_keepout`, `.via_group_gap`, `.min_round_track_angle` and `.max_temperature_rise` are no house's figures, and ADR 0153 says the process holds what the house can make. They are kept because the design rules check reads them and moving them is P7 §7's work (questions 15 and 16: circuit rules that read copper become std checks). They are marked as thresholds, and the ones with a figure in Rust get it as a built-in default (`?= 3mm`), so the figure is in one place.
+
+**An HDI process is found by its type.** `HdiProcess`, a built-in generic that provides `Process`, adds the laser and buried vias; a family that makes them provides it. Today Rust looks for a member named `hdi_order`. A member of interface type cannot be `optional` (page 04: only a value may be), so `.hdi: Hdi optional` was not an option.
+
+**`.fictional` replaces `FICTIONAL_FABRICATORS`.** The list names std's ACME in Rust, which page 12 forbids; `std::mfg::acme` states `.fictional &= true`.
+
+**A finish and a mask colour are built-in enums.** `Finish` takes the finishes of the industry's list (HASL leaded and lead-free, ENIG, ENEPIG, OSP, immersion silver and tin, hard gold), so a second house needs no change to the language for a common finish; `.finishes` is a set of them (page 03's own example of a set is "the finishes a fabricator offers"). `MaskColour` replaces std's `Color`, which Rust may not read, and keeps today's member name `.mask_colour`.
+
+**The copper weight stays a `Number` of ounces.** Page 01 has no unit of mass, and a board house sells copper by the ounce; the inner copper stays a `Length`, the finished thickness the house's table gives. One outer weight and one inner thickness per stackup, as in the core and every house in std.
+
+**A stackup has at least two copper layers.** A single-sided board has one copper layer on one dielectric, which `.layers - 1` does not give; no house in std offers one and the core does not draw one.
+
+**A two-layer process may leave its dielectric layer unstated.** JLCPCB publishes no two-layer core. The core keeps no dielectric for two layers and the board file's stackup keeps today's core, so nothing a board gets changes; P9 §5 says what to move when a two-layer process states its core.
+
+**The generic's defaults choose the offer a board that says nothing gets.** `.stackup.copper_weight ?= 1` and `.stackup.thickness ?= 1.6mm` in the generic, where today the first provider by name wins (ADR 0068, the `A` to `E` letters). A pick then follows from relations, as every other pick does.
+
+**A net's clearance under the process's floor gets the floor; an area's is an error.** A rail's `.min_clearance` is a least, so the larger applies, as the glossary's net class says; a pour's clearance or width under the process's is an error today, and an area keeps that.
+
+**A board with no process is refused by every stage after the design, once.** Page 06 gives it a schematic and no layout; P9 §4.7 says where that shows: `build` succeeds, and `place`, `route`, `fab`, `project order` and the commands that place to show or measure refuse with the line to add.
+
+**The area's spelling is left to the owner (question 32).** ADR 0153 left it to this page. Each way needs a rule the language pages lack: a pin no part backs (the recommendation), a net named as text that only a board could write, or a part with a designator and a footprint the size of a layer. That is a language construct, so it is the owner's.
+
+**The page uses `Angle` and `Layer`.** They are the physical side's (questions 3 and 27, decided), not pages 01 to 14. The physical pages' examples are not parsed by a test yet (P1 §6); this page's were parsed once by the syntax crate's `every_example_parses`, from a copy put in `docs/spec/` for the run, and pass. They are not checked by the semantics crate, which does not know the members yet.
+
+**The glossary waits for the port.** _Process_, _Stackup_, _Build-up_, _Ply_, _Plane_ and _Pour_ describe today's spelling (`.stackup.dielectric1`, `.process.top.net`); they change with step 10 and the areas, when that spelling goes.

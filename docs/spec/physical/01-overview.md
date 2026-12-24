@@ -18,6 +18,7 @@ It follows `docs/research/physical-what-is-needed.md` (the needs, and the owner'
 | [P6](06-module-layout.md) | A module's layout: the module frame and group placement. Specified now, built after regeneration works (owner decision 4) |
 | [P7](07-stage-contracts.md) | The stages place, route and fab: inputs, outputs, promises; the staged board types; one connectivity model |
 | [P8](08-kicad.md) | KiCad import and export: what survives a round trip |
+| [P9](09-the-process.md) | The process: the design rules and the stackup, the members of `Process` |
 | [questions](questions.md) | Every open point, numbered, with options and a recommendation |
 
 ## 2. The rule of the files
@@ -61,7 +62,7 @@ One frame serves every file and every stage, and this section is the one place i
 
 The board passes through three types, each the one before with more filled in (P7):
 
-- **`Designed`:** parts with footprints, nets with their intent, the outline, areas, the process.
+- **`Designed`:** parts with footprints, nets with their intent, the outline, areas, the process (P9).
 - **`Placed`:** `Designed` and a pose for every part.
 - **`Routed`:** `Placed` and copper on every net.
 
@@ -69,7 +70,6 @@ The layout file is an edit applied to a `Placed` board, and the routes file one 
 
 ## 5. What is not here
 
-- **The members of `Process`** (the design rules and the stackup; page 12 §2). They come with the board model's rework, on a page of their own.
 - **The commands.** They merge to about 30 after the board model's rework (owner decision 6). The pages name a command only where a file needs a writer.
 - **The editor's views.** P2 and P4 say what it may write.
 - **The 3D scene and the case-fit check** (ADR 0109). They are kept and reworked with the model (owner decision 5); this draft states only the case model's line in the physical file (P2).

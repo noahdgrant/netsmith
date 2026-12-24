@@ -1,6 +1,6 @@
 # The physical side: open questions
 
-Status: decided, 2026-12-23 (see the triage below).
+Status: decided, 2026-12-23 (see the triage below), but for question 32, added open on 2026-12-24 with P9.
 
 Every point the draft left open, in page order.
 
@@ -183,3 +183,12 @@ Read the rest of this file as a record of the options, not as open work. Each ha
     - (c) Separate counts for searches, rip-ups and polish passes.
 
     *Recommended: (a),* with (b) measured first to set the default; one number a person can raise.
+
+## The process (P9)
+
+32. **Areas on nets: how is an area written, and how is it joined to its net?** ADR 0153 puts a plane or a whole-layer pour in the board's circuit as an area member joined to its net, and leaves its spelling to the page on `Process` (P9 §4.8). An area holds its layer, its clearance, its least width, how it joins its net's pads (`PadConnection`), its thermal gap and spoke width, and the pitch of its stitching vias.
+    - (a) A built-in interface (`Plane` for an inner layer, `Pour` for an outer one) with one pin, `.copper`, joined to the net: `.ground: Plane { .layer &= Layer::Inner1 }` and `.ground.copper ~ .gnd.neg`. The pin is the area's copper: no part backs it, and it carries no current in the DC analysis, a rule page 12 4.2 does not have.
+    - (b) The same interfaces with the net named as text, `.ground: Plane { .layer &= Layer::Inner1; .net &= "GND" }`, a name the board's nets must have, as `.process.inner1.net` is today. Only a board names nets (page 05), so a module could state no area.
+    - (c) A part with no order codes and one pad (`AssemblyMode::None`, as a test pad is), whose pin is joined to the net. It would have a designator and a line of the bill of materials to leave out, and a footprint the size of a layer.
+
+    *Recommended: (a).* A join is how the language says what is on a net, so the area, the ratsnest and the router read one net model, and a module could state an area of its own (ADR 0153 left that open too). It needs one new rule: an area's pin carries no current.
