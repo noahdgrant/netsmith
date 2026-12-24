@@ -133,3 +133,12 @@ Not gaps:
 
 - **The panel** (`VCutPanel`) is ported as an interface of today's figures; P2 4.6 freezes the panel, and nothing on the reset road reads it.
 - **Every provider in std is a candidate** of `FourLayer` and `SixLayer` (page 13 4.4.1), the 96 build-ups too, where today only a file that imports `jlcpcb_buildups` reaches them. std lists `jlcpcb.nsm`'s defaults first, so a board that states nothing, or only a thickness, gets the same build-up as today.
+
+## Example ports, batch 4
+
+`enclosure_sensor` is ported to `crates/netsmith-realize/tests/fixtures/ports/` and `power_manifold_charger` to `tests/fixtures/projects/power_manifold_charger/`, a project folder. What they found that std-next lacks:
+
+| Where | Today's rule | What std-next lacks |
+|---|---|---|
+| `parts/passive.nsm`, `Switch` | A board places a `Switch` with no part number (the enclosure's write-protect switch) | `Switch` is a generic with no provider, and states no `.kind`: a board writes its own part that provides it (`enclosure_sensor`'s invented `TactSwitch`), which is an `Ic` by default (12 4.1.3) |
+| `parts/connector.nsm`, `ProgrammingPads6` | A project narrows `.package` to a footprint of its own `kicad.toml` (`TC2030-NL-connect`, the pads as `connect` pads) | `.package &= "TC2030-NL"` and its pin table are fixed: a project's variant is a part of its own, or the physical file's |

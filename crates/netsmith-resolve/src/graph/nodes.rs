@@ -1257,6 +1257,7 @@ impl Builder<'_> {
             of_slot,
             constraints,
             held,
+            fed: aliases.fed.iter().copied().collect(),
             voltages,
             circles,
             times: BTreeMap::new(),

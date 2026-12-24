@@ -191,6 +191,7 @@ impl<'a> Ranges<'a> {
             off_nets: BTreeSet::new(),
             held: Vec::new(),
             held_alike: Vec::new(),
+            fed: Vec::new(),
         }
     }
 

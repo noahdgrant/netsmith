@@ -1,0 +1,53 @@
+//! The TLV7022, Texas Instruments, a dual low-power comparator with open-drain outputs, in the
+//! 8-lead SOT-23-THIN package (DDF): the U4 of the Power Manifold charger module (LCSC C2862588,
+//! `catalogs/tlv7022.csv`). It has no reference: the module's reference voltages are resistor
+//! dividers on its inputs.
+//!
+//! The pin table was WRITTEN BY HAND from "TLV7011, TLV7021, TLV7012, TLV7022" (the Chinese
+//! edition the PDF of LCSC's link is, ZHCSGK4E, September 2017, revised November 2019, 50
+//! pages), section 5 "Pin Configuration and Functions" (page 4), the table for the TLV7012/22:
+//! pin 1 `OUTA`, 2 `INA-`, 3 `INA+`, 4 `VEE`, 5 `INB+`, 6 `INB-`, 7 `OUTB`, 8 `VCC`. The table
+//! is drawn for the 8-pin VSSOP (DGK); the datasheet does not print a pinout for the DDF
+//! package, and its orderable addendum lists the TLV7022DDFR in the 8-lead SOT-23-THIN (DDF)
+//! with the same 8 pins (PDF page 27; the DDF0008A drawings are on PDF pages 34 to 36). The reference board numbers its DDF pads the same
+//! way (its nets are `/TCPP_EN` on 1 and 7, `/VOUT_SENSE` on 2 and 6, `+3.3V` on 8, `GND` on 4),
+//! which matches this table: the DDF numbering is taken to be the DGK's. **The supply is a rail
+//! `.supply`** (`.supply.pos` the `VCC` pad and `.supply.neg` the `VEE` pad) with the dual
+//! parts' Table 6.5 window (page 6), 1.6 V to 6.5 V. The inputs are `input` pins, the outputs
+//! `open_drain` pins: the TLV702x output is open drain ("can be pulled above VCC", Table 6.2
+//! limits it to 7 V), so it only pulls the line low or lets it go (high impedance), and the
+//! reference board's two outputs share one net, `/TCPP_EN`, which the microcontroller's PA15
+//! takes high through a 4.7 kohm resistor. No level is stated.
+//!
+//! What is deliberately left out: every level, rating and timing (input offset 8 mV, hysteresis
+//! 1.2 mV, propagation delay 260 ns, supply current 5 uA, the absolute maximum ratings of
+//! Table 6.2), so the checks that need a number are listed as not evaluated, and the open-drain
+//! levels of the outputs.
+
+import std::sources::Rail
+
+/// The TLV7022: two comparators, `A` and `B`, with open-drain outputs.
+part Tlv7022 {
+    .designator &= "U"
+
+    .supply: Rail
+    // Table 6.5, Recommended Operating Conditions (Dual), page 6: VS = VCC - VEE, 1.6 V to 6.5 V.
+    .supply.voltage >= 1.6V
+    .supply.voltage <= 6.5V
+
+    pins "SOT-23-THIN-8" {
+        //  pin          kind    name    pads
+        .out_a      open_drain "OUTA" "1"
+        .in_a_neg   input      "INA-" "2"
+        .in_a_pos   input      "INA+" "3"
+        .supply.neg power      "VEE"  "4"
+        .in_b_pos   input      "INB+" "5"
+        .in_b_neg   input      "INB-" "6"
+        .out_b      open_drain "OUTB" "7"
+        .supply.pos power      "VCC"  "8"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "TLV7022DDFR" "Texas Instruments" "SOT-23-THIN-8" source "JLCPCB parts library page https://jlcpcb.com/partdetail/C2862588 read 2026-11-11 (Texas Instruments TLV7022DDFR, package TSOT-23-8, library type Extended) ; LCSC product record for C2862588 (the data behind https://www.lcsc.com/product-detail/C2862588.html, fetched from wmsc.lcsc.com/ftps/wm/product/detail?productCode=C2862588) read 2026-11-11 (TI TLV7022DDFR, TSOT-23-8, dual comparator, open-drain output, 1.6 V to 5.5 V single supply, 5 uA, 260 ns; listed stock 767) ; datasheet: TI TLV7011, TLV7021, TLV7012, TLV7022, ZHCSGK4E (Chinese edition, September 2017, revised November 2019; the PDF of https://datasheet.lcsc.com/datasheet/pdf/d955c7471084950f84e5242f5ec7a175.pdf, 50 pages, SHA-256 d42843468456): page 4 section 5 the pin functions of the TLV7012/22; page 6 Table 6.5 Recommended Operating Conditions (Dual): supply 1.6 V to 6.5 V, ambient -40 C to 125 C; PDF page 27 the orderable addendum (TLV7022DDFR, SOT-23-THIN, DDF, 8 leads); PDF pages 34 to 36 the DDF0008A package outline (1.1 mm max height), example board layout and stencil ; the number is the LCSC property of U4 of the charger module's board file (reference/charger-module.kicad_pcb) ; Texas Instruments TLV7022, dual comparator with open-drain outputs (TLV702x), and no internal reference (the task of a reference is done by the board's resistor dividers). JLCPCB and LCSC name the package TSOT-23-8; the datasheet calls it SOT-23-THIN, DDF, 8 leads. The pin table is the datasheet's TLV7012/22 table, which is drawn for the VSSOP-8 (DGK) package: the datasheet prints no DDF pinout and the DDF numbering is taken to be the same (the reference board's nets are consistent with it). The datasheet read is the Chinese edition (numbers and figures as the English one). height is the DDF0008A maximum. temp_min and temp_max are the recommended ambient range. Price not recorded. Pins: src/tlv7022.nsm. (examples/power_manifold_charger/catalogs/tlv7022.csv, its row moved into the part)" lcsc "C2862588" extended
+    }
+}

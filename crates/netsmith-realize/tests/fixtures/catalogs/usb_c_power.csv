@@ -1,0 +1,2 @@
+mpn,manufacturer,package,temp_min,temp_max,source,lcsc,lcsc_class
+USB-C-POWER-1,Invented,GCT_USB4125_6P,-40degC,85degC,"invented for the port of examples/enclosure_sensor, whose receptacle has no part number; not a real part",,

@@ -177,42 +177,6 @@
         ]
       },
       {
-        "name": "net-mcu.p02",
-        "pins": [
-          {
-            "refdes": "U1",
-            "pin": "4"
-          }
-        ]
-      },
-      {
-        "name": "net-mcu.p03",
-        "pins": [
-          {
-            "refdes": "U1",
-            "pin": "5"
-          }
-        ]
-      },
-      {
-        "name": "net-mcu.p04",
-        "pins": [
-          {
-            "refdes": "U1",
-            "pin": "6"
-          }
-        ]
-      },
-      {
-        "name": "net-mcu.p05",
-        "pins": [
-          {
-            "refdes": "U1",
-            "pin": "7"
-          }
-        ]
-      },
-      {
         "name": "net-mcu.vdd.pos",
         "pins": [
           {

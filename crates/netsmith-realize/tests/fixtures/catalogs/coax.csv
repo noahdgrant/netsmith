@@ -1,0 +1,2 @@
+mpn,manufacturer,package,impedance,max_frequency,temp_min,temp_max,source,lcsc,lcsc_class
+SMA-JACK-1,Invented,SMA_Amphenol_132134,50ohm,6GHz,-40degC,85degC,"invented for the port of examples/enclosure_sensor, whose coaxial jack has no part number; not a real part",,

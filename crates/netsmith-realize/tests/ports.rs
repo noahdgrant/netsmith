@@ -3,7 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::common::{PORTS, errors, example_picks, resolve_board, resolve_port};
+use crate::common::{PORTS, def, errors, example_picks, port_set, project, resolve_port};
+use netsmith_resolve::resolve;
 use netsmith_resolve::Resolved;
 
 /// Each part's picked part number, by its path.
@@ -20,8 +21,9 @@ fn picks(done: &Resolved) -> BTreeMap<String, String> {
 
 #[test]
 fn every_port_resolves_with_no_error() {
-    for &(module, name, _) in PORTS {
-        let done = resolve_board(module, name);
+    for &(module, name, stem) in PORTS {
+        let checked = port_set(stem);
+        let done = resolve(&project(checked), def(checked, module, name));
         assert!(done.elaborated.is_ok(), "{module}::{name} elaborates: {:?}", errors(&done));
         assert_eq!(errors(&done), Vec::new(), "{module}::{name} resolves");
     }
@@ -34,6 +36,15 @@ const INVENTED: &[(&str, &str)] = &[
     ("carrier.mcu", "CONTROLLER-1"),
     ("sensor.sensor", "SPI-SENSOR-1"),
     ("serial.chip", "SERIAL-CHIP-1"),
+    // enclosure_sensor's four parts, and the switch, coax jack and receptacle today's std had
+    // no part number for (the port's `TactSwitch`, `tests/fixtures/catalogs`).
+    ("antenna", "CHIP-ANTENNA-1"),
+    ("cell", "FLAT-CELL-1"),
+    ("mcu", "MEMORY-1"),
+    ("plug", "SENSOR-PLUG-16"),
+    ("wp_switch", "TACT-SWITCH-1"),
+    ("coax", "SMA-JACK-1"),
+    ("usb", "USB-C-POWER-1"),
 ];
 
 /// `picks` as the example's lock keys them, less [`INVENTED`]. A group of one keeps its index in the path

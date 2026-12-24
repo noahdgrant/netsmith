@@ -16,8 +16,9 @@
 //!   an interface's doc is. The DC elements' equations are written by no line, and no note is
 //!   `derived` (a chain writes no relation in the reset language).
 //! - What std writes is not the design's: a doc comment or a relation of a file of std's
-//!   package (the module root of the language's `Part`, open question 3) is left out, as the
-//!   old path left out the standard library's.
+//!   package (the module root of the language's `Part`, open question 3), or of the built-ins
+//!   written in the language (a process's stackup, P9), is left out, as the old path left out
+//!   the standard library's.
 //!
 //! A copy of a group tail gets its own note, at its own path. The notes are sorted as the old
 //! path sorts them: the doc comments first, then by path in natural order, then by text.
@@ -380,23 +381,30 @@ impl<'c, 'a> Notes<'c, 'a> {
 }
 
 /// The files of std's package: every module under the root of the module of the language's
-/// `Part` (`std`, and `proof` in the tests; open question 3). None when the program has no
-/// `Part`.
+/// `Part` (`std`, and `proof` in the tests; open question 3), and the file of the built-ins
+/// written in the language (P9's `Process` and its stackup), which is no project's either.
+/// Only the built-ins' file when the program has no `Part`.
 pub(crate) fn std_files(cx: &Cx<'_>) -> BTreeSet<FileId> {
     let program = cx.program();
+    let prelude = program
+        .builtins
+        .process
+        .and_then(|p| program.def(p).module)
+        .map(|m| program.module(m).file);
     let root = program
         .builtins
         .part
         .and_then(|p| program.def(p).module)
         .and_then(|m| program.module(m).path.segments().first().cloned());
     let Some(root) = root else {
-        return BTreeSet::new();
+        return prelude.into_iter().collect();
     };
     program
         .modules
         .iter()
         .filter(|m| m.path.segments().first() == Some(&root))
         .map(|m| m.file)
+        .chain(prelude)
         .collect()
 }
 

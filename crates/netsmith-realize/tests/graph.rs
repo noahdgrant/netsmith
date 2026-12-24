@@ -118,6 +118,44 @@ fn a_rail_a_mate_carries_is_a_rail_on_both_boards() {
     );
 }
 
+/// A board's rail behind a fuse is fed through it (07 4.2.7), not held, and is a rail: the
+/// old path listed every rail of the board (`power_manifold_charger`'s `VIN`, behind its fuse).
+#[test]
+fn a_rail_behind_a_fuse_is_a_rail() {
+    let src = format!(
+        "{CAP}
+/// A fuse at DC: a resistor. Invented.
+part Zfuse {{
+    .designator ?= \"F\"
+    pins {{
+        .a  passive  \"A\"  \"1\"
+        .b  passive  \"B\"  \"2\"
+    }}
+    .resistance: Resistance
+    .current: Current
+    .drop: Voltage
+    dc resistor(from: .a, to: .b, resistance: .resistance, current: .current, drop: .drop)
+    order (.mpn, .resistance) {{
+        \"ZFUSE-1\" 50mohm  source \"invented for netsmith's design-stage tests\"
+    }}
+}}
+
+board T {{
+    .supply: Rail {{ .voltage &= 5V; .pos.net &= \"VIN\" }}
+    .out: Rail {{ .pos.net &= \"VFUSED\" }}
+    .supply.neg ~ .out.neg
+    .supply.pos ~> .fuse ~> .out.pos
+    .fuse: Zfuse
+    .c1: Zcap
+    .out.pos ~> .c1 ~> .out.neg
+}}
+"
+    );
+    let (checked, done) = resolve_with(&src, "T");
+    let r = realized(&checked, &done);
+    assert_eq!(r.design.features.rail_nets, ["GND", "VFUSED", "VIN"]);
+}
+
 #[test]
 fn a_net_between_passive_parts_is_no_rail() {
     let src = format!(

@@ -836,6 +836,8 @@ fn a_rail_behind_a_fuse_is_fed_by_it_not_held_from_outside() {
     assert_eq!(outside.len(), 1, "{outside:?}");
     assert_eq!(outside[0].pos, fx.net(".supply.pos"));
     assert_eq!(fx.netlist.held.len(), 1);
+    // Not held, but a rail: the design stage lists its nets with the rails'.
+    assert_eq!(fx.graph.fed, [(fx.net(".out.pos"), fx.net(".out.neg"))]);
     fx.set(".supply.voltage", 5.0)
         .set(".fuse.resistance", 1.0)
         .set(".load.resistance", 99.0);
