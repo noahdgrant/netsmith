@@ -30,8 +30,8 @@
 //! radio's `.max_antenna_gain` there. A gain over it is an error of the build; an antenna that
 //! states no gain in a band of the radio, and a path that ends at a connector with no antenna on
 //! it (an antenna on a cable), are listed as not evaluated. The other conditions (the type of
-//! antenna, the reference design, the exposure, the co-location) are not judged: `fab-notes.txt`
-//! lists each of them as one a person must verify.
+//! antenna, the reference design, the exposure, the co-location) are stated as data and not
+//! judged: a person checks them against the grant.
 //!
 //! Gains are in dBi, written as a plain number (`2` is 2 dBi), because the language has no unit
 //! for a ratio in decibels.
@@ -59,10 +59,10 @@ interface Radio {
     /// The radio's RF pin, the start of the path to its antenna. A module with its antenna on
     /// it has none: its grant's gain is the module's own, and nothing on the board is judged.
     .rf: Pin optional
-    /// What names the grant (`"FCC ID 2ABCD-EXAMPLE"`), for the notes.
+    /// What names the grant (`"FCC ID 2ABCD-EXAMPLE"`).
     .grant: String
-    /// The type of antenna the grant was tested with. Listed in the notes for a person to
-    /// verify against the antenna the board connects.
+    /// The type of antenna the grant was tested with, for a person to check against the
+    /// antenna the board connects: netsmith does not check it.
     .antenna_type: AntennaType
     /// The reference design of the trace to the antenna that the grant requires, as its maker's
     /// document names it. Unset means the grant requires none.

@@ -48,7 +48,7 @@ A picture is a view of the design, not a check: the checks are `board build`, `l
 
 ## Read `fab-notes.txt` in a review
 
-A review needs `fab-notes.txt` (the radio conditions, the unverified rotations, the nets routed long, the design rules findings), and it is written only by `fab`. Running `fab` for a review is allowed when it leaves the project's files as they are:
+A review needs `fab-notes.txt` (the unverified rotations, the nets routed long, the design rules findings), and it is written only by `fab`. Running `fab` for a review is allowed when it leaves the project's files as they are:
 
 ```
 netsmith board fab --for-review --locked --offline --out <scratch>

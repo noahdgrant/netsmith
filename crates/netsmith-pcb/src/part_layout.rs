@@ -20,8 +20,6 @@
 //! - `route`: the length of every track of the pin's net, in all. At most `length`. Checked on
 //!   the routed board; the finding names the net, its length and the limit (issue #1194). Its `width` is not measured here: the design adds it to the net's least
 //!   width (`Features::net_widths`), which the router keeps to.
-//! - `kelvin`: no number; the sense pin is routed alone from its tap, and `crate::kelvin` says
-//!   when it is not (issue #1148).
 //!
 //! The placer pulls each part a `near` or a `loop` finds as it pulls a decoupling capacitor,
 //! pushes the parts an `away` finds out to its distance, and pulls a part with an `edge`
@@ -48,7 +46,7 @@ pub struct PartGuideline {
 }
 
 /// The pins a rule names, in a fixed order: the selector's (both pins of `bridging`, the one of
-/// `on`) and then the pin after `to` (of a `near` or a `kelvin`) or `from`; `.a` and `.b` of a `loop`; the one pin of
+/// `on`) and then the pin after `to` (of a `near`) or `from`; `.a` and `.b` of a `loop`; the one pin of
 /// `edge`, `vias` and `route`.
 pub fn pins_of(rule: &LayoutRule) -> Vec<&str> {
     fn select(s: &NearSelect) -> Vec<&str> {
@@ -58,7 +56,7 @@ pub fn pins_of(rule: &LayoutRule) -> Vec<&str> {
         }
     }
     match rule {
-        LayoutRule::Near { select: s, to, .. } | LayoutRule::Kelvin { select: s, to } => {
+        LayoutRule::Near { select: s, to, .. } => {
             let mut out = select(s);
             out.push(to);
             out
@@ -670,7 +668,6 @@ pub fn layout_findings(board: &crate::stage::Routed) -> Vec<LayoutFinding> {
             refdes,
         });
     }
-    out.extend(crate::kelvin::kelvin_findings(board));
     out
 }
 

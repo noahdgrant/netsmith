@@ -1947,9 +1947,6 @@ pub fn route_with(board: &mut stage::Routed, options: RouteOptions) -> Routing {
     if let Some(width) = options.track_width {
         board.placed.designed.rules.track_width = width;
     }
-    // A sense pin's tap is cut in two while the board is routed, so its track keeps apart from
-    // the rest of its net (`crate::kelvin`, issue #1148); the board is put back at the end.
-    let split = crate::kelvin::split(board);
     let (
         best,
         stopped,
@@ -2173,7 +2170,6 @@ pub fn route_with(board: &mut stage::Routed, options: RouteOptions) -> Routing {
             }
         }
     }
-    crate::kelvin::join(board, split);
     let mut stages = stages;
     if let Some(last) = stages.last_mut()
         && last.after == SnapshotStage::Final

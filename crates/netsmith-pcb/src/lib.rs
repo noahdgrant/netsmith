@@ -60,7 +60,6 @@ mod generate;
 mod geometry;
 mod impedance;
 mod keep_apart;
-mod kelvin;
 mod labels;
 mod laid_out;
 mod layout;
@@ -154,10 +153,6 @@ pub use impedance::{
     surface_resistance, target_layers, target_notes, target_widths, width_for,
 };
 pub use keep_apart::{ApartBroken, PartApart};
-pub use kelvin::{
-    KelvinSense, SenseCarve, SenseCopper, SensedPad, kelvin_findings, kelvin_senses, net_is_poured,
-    sense_carves, sense_copper,
-};
 pub use labels::{LabelPlace, labels_note, side_word};
 pub use layout::{
     BoardLayout, DesignatorEntry, Face as LayoutFace, IMPORT_SOURCE, KeepoutPlace, Layout,
@@ -201,7 +196,7 @@ pub use quality::{
     segments_cross, termination_pairs,
 };
 pub use ratsnest::{
-    Node as RatNode, OpenCopper, OpenEnd, PadPiece, Ratline, Ratsnest,
+    Node as RatNode, OpenCopper, OpenEnd, PadPiece, Ratline, Ratsnest, net_is_poured,
     nodes_of as ratsnest_nodes_of, on_pad as ratsnest_on_pad,
 };
 pub use room::{FreeRoom, NoRoom, RoomCheck, parts_without_room};

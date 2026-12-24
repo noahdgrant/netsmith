@@ -263,7 +263,6 @@ impl<'a> Builder<'a> {
         {
             zones.push(rule_area(area, String::new()));
         }
-        zones.extend(sense_rule_areas(board));
         // No two zones of one net that meet on a layer share a priority (the board file's
         // `distinct_priorities`).
         if zones.len() >= 2 {
@@ -1225,33 +1224,6 @@ fn rule_area_of(
         name: name.to_string(),
         teardrop: false,
     }
-}
-
-/// The rule areas that keep the pours of a sense pin's net off its sense copper.
-fn sense_rule_areas(board: &crate::stage::Routed) -> Vec<Zone> {
-    let mut out = Vec::new();
-    for carve in crate::kelvin::sense_carves(board) {
-        let name = format!("kelvin {}", carve.pin);
-        for (layer, areas) in &carve.layers {
-            for area in areas {
-                let mut rings = vec![area.outer.clone()];
-                rings.extend(area.holes.iter().cloned());
-                out.push(rule_area_of(
-                    &name,
-                    vec![layer.name().to_string()],
-                    Keepout {
-                        tracks: false,
-                        vias: false,
-                        pads: false,
-                        copperpour: true,
-                        footprints: false,
-                    },
-                    &rings,
-                ));
-            }
-        }
-    }
-    out
 }
 
 /// The board edge's drawings: a rectangle with square corners, or the lines and arcs round it.

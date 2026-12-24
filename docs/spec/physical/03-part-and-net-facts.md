@@ -71,7 +71,7 @@ A datasheet's layout section ("the input capacitor close to VIN") is a fact of t
 3. **A guideline is a finding, never an error of `build`:** the placer and the router work toward it, and `fab` reports one the board does not meet as a warning, an error with `guidelines = "error"`. A person waives one in the physical file with `accept` (P2 §4.7).
 4. **`layout "MPN" for G` is cut.** A catalog row's guidelines go in its part.
 
-**Open:** the block's spelling in the reset grammar (question 12), and whether `kelvin` stays (question 13).
+**Open:** the block's spelling in the reset grammar (question 12). `kelvin` is cut (question 13): no part or example stated it.
 
 ## 4. Net intent
 

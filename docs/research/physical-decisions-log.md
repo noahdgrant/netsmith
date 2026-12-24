@@ -480,6 +480,18 @@ Taken while splitting each board part into its facts and its place (2026-12-23):
 
 **A part made by copying another keeps the other's pose for what it does not set.** The stand-ins of vias (`route_net::through::stand_in`, the fanout's and the layer's), the cut ends of `route_region` and the footprint check's lone part copied a whole placed part and set its place; they now copy the part and take the first part's pose for the fields they leave, its reference side, so that nothing they print or measure moves.
 
+## Cuts: kelvin and the radio notes
+
+**`kelvin` is cut whole, as question 13 settles, with nothing kept for later.** `rg -n kelvin` over `examples/`, `std/` and `data/` finds only temperatures in kelvin, so no source that builds states it. Gone are the statement in the old language (`netsmith-lang`'s parser, syntax tree and printer, `netsmith-check`'s lowering and `GuidelineRule::Kelvin`, `netsmith-core`'s `LayoutRule::Kelvin` and the design's mapping), `netsmith-pcb`'s `kelvin.rs` (the senses, their findings, the carves of the pours) and `netsmith-router`'s `kelvin.rs` (the split of the sensed pad while routing), with their tests, the guide's two sections, the glossary's _Kelvin connection_ and _Sense pin_ and the skills' lines. The reset language (`netsmith-syntax`, `netsmith-semantics`) never had it, so nothing there changes.
+
+**The ratsnest loses its "alone" items rather than keeping an empty list of them.** `Ratsnest::from_parts` and `spanning_tree` took the sense copper that no pour joined; with no carve left there is nothing to mark, so the parameter and every `!alone[...]` test went with it, and so did `Reach` and `reach_without`, which only the sense copper used. `net_is_poured`, which `fabricate`'s `route_net` also reads, moved to `ratsnest.rs` and is exported from there as before.
+
+**The commit is `feat!`, with a `docs/MIGRATING.md` entry.** A user's part with a `kelvin` line now fails to parse (`expected ... a guideline statement (...) or }`), which AGENTS.md calls a breaking change even with no known user. The entry says to delete the line and draw the sense track in the routes file. The parse error is the generic one of a `layout` block; no `moved.rs`-style entry names the cut, because nothing replaces the statement.
+
+**The radio notes are the `verify:` lines of `fab-notes.txt`, `netsmith_solve::radio::verify_lines`, and only they are cut.** The audit lists "radio notes" among the fab's circuit reports beside the power stage and decoupling loop reports, and the notes are the one radio output that `fabricate` writes. The antenna gain check of the solve (`radio::check`, an error when an antenna's gain is over the grant, and its not-evaluated notes) is a check of the design and not a report, so it stays, with its tests. `verify_lines` and the helpers only it read (`text`, `variant`) went, with `fabricate`'s `tests/radio_notes.rs`, the solve tests of the lines and the guide's `fab-notes.txt` sample.
+
+**`std::radio`'s fields stay, though nothing reads `.antenna_type`, `.reference_design`, `.exposure_distance` and `.colocation` now.** Cutting them would make every part that states them an error, and changing std's interface is the owner's call, not a cut of code. Their doc comments now say netsmith does not check them, and `Antenna.type` with them. A later decision on std's radio interface can drop them or give them a check.
+
 ## Staged board step g
 
 Taken while doing step g of `docs/research/staged-board-design.md` (2026-12-23): a `Pose` holds its place in whole nanometres and its turn in whole millionths of a degree (1.4).

@@ -12,19 +12,19 @@
 //! ends at a connector, an antenna on a cable) are listed as not evaluated.
 //!
 //! The other conditions of the grant (the antenna's type, a reference design of the trace, the
-//! exposure distance, the co-location limits) are not judged: [`verify_lines`] gives the lines of
-//! `fab-notes.txt` that ask a person to verify each, and the gain a person must verify where the
-//! check could not judge it (the owner's decision on issue #1278).
+//! exposure distance, the co-location limits) are not judged, and no note lists them: the radio
+//! notes of `fab-notes.txt` were cut until a board needs them (question 16 of
+//! `docs/spec/physical/questions.md`).
 //!
 //! Gains are in dBi, plain numbers, because the language has no unit for decibels.
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
-use netsmith_check::{Diagnostic, Domain, InstId, InstKind, Member, Model};
+use netsmith_check::{Diagnostic, InstId, InstKind, Member, Model};
 use netsmith_core::Cause;
-use netsmith_quantity::{Dimension, Quantity};
+use netsmith_quantity::Quantity;
 
-use crate::charge::{known, range, statement_of};
+use crate::charge::{known, statement_of};
 use crate::levels::NotEvaluated;
 
 /// The type names of the standard library's interfaces.
@@ -139,83 +139,6 @@ pub(crate) fn check(model: &Model) -> (Vec<Diagnostic>, Vec<NotEvaluated>) {
     (faults, notes)
 }
 
-/// The lines of `fab-notes.txt` that ask a person to verify the conditions of each radio's grant
-/// the check does not judge: the antenna's type, the reference design, the exposure distance,
-/// the co-location limits, and the gain where no antenna part is on the RF path.
-pub fn verify_lines(model: &Model) -> Vec<String> {
-    let nets = Nets::of(model);
-    let mut lines = Vec::new();
-    for radio in radios(model) {
-        let r = model.path_of(radio);
-        let grant = text(model, radio, "grant").unwrap_or_else(|| "a grant not named".into());
-        let head = format!("verify: radio `{r}` ({grant}): a person must verify");
-        let path = nets.path(model, radio);
-        let antennas = match &path {
-            Path::Found(p) => p.antennas.clone(),
-            _ => Vec::new(),
-        };
-        if let Some(wanted) = variant(model, radio, "antenna_type") {
-            let stated: Vec<String> = antennas
-                .iter()
-                .map(|&a| {
-                    let ty = variant(model, a, "type").unwrap_or_else(|| "no type".into());
-                    format!("`{}` is {ty}", model.path_of(a))
-                })
-                .collect();
-            let board = if stated.is_empty() {
-                String::new()
-            } else {
-                format!(" ({})", stated.join(", "))
-            };
-            lines.push(format!(
-                "{head} that the antenna is of the type the grant was tested with, {wanted}{board}"
-            ));
-        }
-        if let Some(design) = text(model, radio, "reference_design") {
-            lines.push(format!(
-                "{head} that the trace to the antenna follows the reference design the grant requires: {design}"
-            ));
-        }
-        if let Some(d) = known(model, radio, "exposure_distance") {
-            lines.push(format!(
-                "{head} that the product keeps a person at least {} from the antenna (the grant's exposure condition)",
-                range(Dimension::LENGTH, d)
-            ));
-        }
-        if let Some(c) = text(model, radio, "colocation") {
-            lines.push(format!(
-                "{head} the limits on radios beside it (co-location): {c}"
-            ));
-        }
-        if matches!(path, Path::NoPin) {
-            continue;
-        }
-        if antennas.is_empty() {
-            let at = match &path {
-                Path::Found(p) => p
-                    .connectors
-                    .first()
-                    .map(|&c| format!(" (connected at `{}`)", model.path_of(c))),
-                _ => None,
-            }
-            .unwrap_or_default();
-            for band in children(model, radio, RADIO_BAND) {
-                if let (Some(freq), Some(limit)) = (
-                    known(model, band, "band"),
-                    known(model, band, "max_antenna_gain"),
-                ) {
-                    lines.push(format!(
-                        "{head} that the antenna{at} has no more than {} dBi of gain in {}",
-                        dbi(limit.lo()),
-                        frequencies(freq)
-                    ));
-                }
-            }
-        }
-    }
-    lines
-}
-
 /// The radios of a design: the `Radio` interfaces of parts.
 fn radios(model: &Model) -> Vec<InstId> {
     model
@@ -245,22 +168,6 @@ fn children(model: &Model, inst: InstId, type_name: &str) -> Vec<InstId> {
             _ => None,
         })
         .collect()
-}
-
-/// The text of a member of `String`, when it has one.
-fn text(model: &Model, inst: InstId, name: &str) -> Option<String> {
-    match model.member(inst, name)? {
-        Member::Field(f) => match &model.field(f).domain {
-            Domain::Text(t) => Some(t.clone()),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// The variant a member of an enum has, without its enum's name (`Chip` of `AntennaType::Chip`).
-fn variant(model: &Model, inst: InstId, name: &str) -> Option<String> {
-    text(model, inst, name).map(|v| v.rsplit("::").next().unwrap_or(&v).to_string())
 }
 
 /// Whether two ranges of frequency share more than an end (a single frequency overlaps a range
