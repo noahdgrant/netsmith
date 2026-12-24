@@ -13,7 +13,8 @@
 //!   `Line` for a pin of an offer or a taker (less those inside `own` members, open question
 //!   1), `Contract` inside an open generic, and `Port` otherwise; a part's pin with no row
 //!   stays `Port` here and `nets::build` makes it an `Alias` (07 4.1.4). An optional pin a
-//!   part's tables leave out, and that the part joins to nothing, is `Slotted::NotGiven`.
+//!   part's tables leave out, and that the part joins to nothing, is `Slotted::NotGiven`, the
+//!   part's own or one of an interface in it (`.uart.rts`).
 //! - **An interface, part or module** is an instance. A member whose type is a generic is its
 //!   provider when `Choices` has one (`ChoiceKey::provider(path)`), else a `Contract`, an
 //!   instance of the generic itself; a provider's type parameters left out are choices too
@@ -596,6 +597,9 @@ impl Builder<'_, '_> {
         if is_part && member.optional && ty.is_pin() && !self.listed(def, m) {
             return Slotted::NotGiven;
         }
+        if member.optional && ty.is_pin() && self.unlisted_in_part(owner, m) {
+            return Slotted::NotGiven;
+        }
         let decl = Decl {
             owner,
             member: m,
@@ -648,6 +652,51 @@ impl Builder<'_, '_> {
                 _ => false,
             });
         in_rows || joined
+    }
+
+    /// Whether the pin `m` of the interface `owner` is inside a part, through interfaces only,
+    /// whose tables do not list it and whose body joins neither it nor an interface it is in
+    /// (04 4.2.2: an end may lack an `optional` pin). An offer's or a taker's pins are lines,
+    /// and are not asked.
+    fn unlisted_in_part(&self, owner: InstId, m: MemberId) -> bool {
+        let program = self.program();
+        let b = &self.cx.board;
+        let mut path = vec![(b.inst(owner).def, m)];
+        let mut cur = owner;
+        while b.inst(cur).kind == InstKind::Interface {
+            let Some((parent, pm)) = b.inst(cur).parent else {
+                return false;
+            };
+            path.insert(0, (b.inst(parent).def, pm));
+            cur = parent;
+        }
+        if b.inst(cur).kind != InstKind::Part || path.len() < 2 {
+            return false;
+        }
+        let part = b.inst(cur).def;
+        let d = program.def(part);
+        // The place names the steps of `path` it has, from the part.
+        let prefix = |p: &Place| {
+            p.steps.len() <= path.len()
+                && p.steps.iter().zip(&path).all(|(step, &(def, want))| {
+                    matches!(step, Step::Member(from, x)
+                        if places::map_member(program, def, *from, *x) == Some(want))
+                })
+        };
+        let in_rows = d.pins.iter().any(|t| {
+            t.rows
+                .iter()
+                .any(|r| r.pin.steps.len() == path.len() && prefix(&r.pin))
+        });
+        let joined = d
+            .body
+            .iter()
+            .chain(d.support.iter().flatten())
+            .any(|s| match s {
+                Stmt::Join(j) => prefix(&j.left) || prefix(&j.right),
+                _ => false,
+            });
+        !in_rows && !joined
     }
 
     /// The offer a taker's place names: an offer's pin (a line) or its instance.

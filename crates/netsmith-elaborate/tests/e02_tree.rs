@@ -313,6 +313,51 @@ fn a_part_without_an_optional_pin_does_not_have_it() {
     assert!(lines(&checked, &done, "(pin .reg.ic.en").is_empty());
 }
 
+/// An optional pin of an interface inside a part, which the part's tables leave out and its
+/// body joins to nothing, is not given either (04 4.2.2): `.b.link.rts` here, while `.a`'s,
+/// which has a row, is a pin.
+#[test]
+fn a_parts_interface_without_an_optional_pin_does_not_have_it() {
+    let checked = with(
+        "interface Link {
+    .tx: Pin
+    .rts: Pin optional
+}
+
+part A {
+    .link: Link
+    pins {
+        .link.tx passive \"TX\" \"1\"
+        .link.rts passive \"RTS\" \"2\"
+    }
+    order (.mpn) { \"A-1\" source \"a part of this test\" }
+}
+
+part B {
+    .link: Link
+    pins {
+        .link.tx passive \"TX\" \"1\"
+    }
+    order (.mpn) { \"B-1\" source \"a part of this test\" }
+}
+
+board T {
+    .a: A
+    .b: B
+    .a.link ~ .b.link
+}
+",
+    );
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let done = tree(&checked, "src::t", "T", &Choices::none(), &NoFlow);
+    assert_eq!(
+        lines(&checked, &done, "(inst .b.link "),
+        ["(inst .b.link Link interface (not-given .rts))"]
+    );
+    assert_eq!(lines(&checked, &done, "(pin .a.link.rts").len(), 1);
+    assert!(lines(&checked, &done, "(pin .b.link.rts").is_empty());
+}
+
 const LDO: &str = "\
 import proof::sources::Rail
 import src::ldo::{Ldo, Enable, Zldo}

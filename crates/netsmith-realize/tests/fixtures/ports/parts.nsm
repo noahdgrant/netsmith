@@ -1,7 +1,7 @@
 //! The parts and interfaces the ported examples use that the new std (`std-next/`) has not
 //! written yet (design 6.1), ported from today's std: `Header1x2` waits for
-//! `std::parts::connector`, `LinearRegulator` for `std::parts::regulator` and `Logic` for
-//! `std::logic`. Each row is the old catalog's, with the source that row records.
+//! `std::parts::connector` and `LinearRegulator` for `std::parts::regulator`. Each row is the
+//! old catalog's, with the source that row records.
 //!
 //! - `Header1x2` is `std/parts/connector.nsm`'s, with the row of `data/jlcpcb/catalog/header.csv`
 //!   it was picked as. Its package is KiCad's name for the arrangement
@@ -10,7 +10,6 @@
 //!   no term to a net's balance.
 //! - `LinearRegulator` is `std/parts/regulator.nsm`'s, cut down to what the DC element and its
 //!   rules read; its one provider, `Xc6206p332`, has the row of `data/jlcpcb/catalog/ldo.csv`.
-//! - `Logic` is `std/logic.nsm`'s, which states levels and judges nothing.
 
 import std::sources::Rail
 
@@ -71,14 +70,4 @@ part Xc6206p332 provides LinearRegulator {
     order (.mpn, .manufacturer, .vout.voltage, .dropout, .max_current, .max_power, .package) {
         "XC6206P332MR-G" "Torex Semicon" 3.3V +/- 5% 0.68V 0.1A 0.25W "SOT-23" source "JLCPCB and LCSC part records; datasheet: https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Torex-Semicon-XC6206P332MR-G_C5446.pdf; vout.voltage: 3.3 V +/- 5% (the datasheet's +/- 2% holds only at 25 C; its +100 ppm/C and up to 60 mV of load regulation give about +/- 4.4%); dropout: 0.68 V, the datasheet maximum at 100 mA; max_current: 0.1 A (the SOT-23 package limits dissipation to 250 mW); max_power: 0.25 W, the datasheet Pd for SOT-23 (absolute maximum ratings, Ta = 25 C) (as data/jlcpcb/catalog/ldo.csv)" lcsc "C5446" basic
     }
-}
-
-/// A logic line and the levels a datasheet gives for it, relative to its reference rail.
-interface Logic {
-    .line: Pin
-    .reference: Rail
-    .vih: Voltage optional
-    .vil: Voltage optional
-    .voh: Voltage optional
-    .vol: Voltage optional
 }
