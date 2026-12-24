@@ -176,9 +176,6 @@ interface EightLayer provides Process {
     .finishes &= Finish::{Enig, Osp}
 
     .stackup.layers &= 8
-    // gap (elaborator): a group's count is taken from a narrowing and not from the built-in
-    // `.dielectric_count == .layers - 1` (page 02 rule 7), so the process states it.
-    .stackup.dielectric_count &= 7
     .stackup.thickness &= 1.6mm
     .stackup.copper_weight &= 1
     .stackup.build &= "ACME-8L-1.6"
@@ -369,9 +366,6 @@ interface TenLayer provides Process {
     .finishes &= Finish::{Enig, Osp}
 
     .stackup.layers &= 10
-    // gap (elaborator): a group's count is taken from a narrowing and not from the built-in
-    // `.dielectric_count == .layers - 1` (page 02 rule 7), so the process states it.
-    .stackup.dielectric_count &= 9
     .stackup.thickness &= 1.6mm
     .stackup.copper_weight &= 1
     .stackup.build &= "ACME-10L-1.6"

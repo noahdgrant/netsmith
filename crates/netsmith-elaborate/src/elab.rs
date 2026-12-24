@@ -107,6 +107,12 @@ pub trait Oracle {
 
     /// What the design says of a value slot: a group's count member, an index.
     fn value(&self, board: &Board, slot: SlotId) -> Design;
+
+    /// What the design says of a group's count member (02 rule 7): [`Oracle::value`], or what
+    /// an equation on it gives from values known before the solve (`Flow::count`).
+    fn count(&self, board: &Board, slot: SlotId) -> Design {
+        self.value(board, slot)
+    }
 }
 
 /// The oracle of the first build: nothing is decided and no value is known.

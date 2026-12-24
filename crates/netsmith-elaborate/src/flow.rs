@@ -17,6 +17,10 @@
 //!   when nothing states the class and its default is a constant; `Pending` when a slot of it
 //!   is inside an open contract that could still state it; `Either` otherwise. A default on a
 //!   column of an order is `Either`: a row's cell replaces it (open question 10).
+//! - **A group's count** (02 rule 7, the reading taken) is its design value when that is one
+//!   number, or else what the equations on it give, when each reads only design values the
+//!   round before knows: `.dielectric_count == .layers - 1` with `.layers &= 4` is 3
+//!   ([`Flow::count`]). Only an equation on a count that waits is worked out.
 //! - **`given(.x)`** is true once anything states, defaults or equates `.x`, false when nothing
 //!   can, and either while a guarded statement or an order column might.
 //!
@@ -43,7 +47,8 @@ use crate::choices::ChoiceKey;
 use crate::elab::{Cx, Oracle, Placed};
 use crate::messages;
 use crate::model::{
-    Board, BranchState, ClassId, Design, IExpr, InstId, InstKind, OrderId, RelId, SlotId, Yields,
+    Board, BranchState, ClassId, Design, IExpr, InstId, InstKind, OrderId, RelId, SlotId, Why,
+    Yields,
 };
 use crate::places::{self, Env, Resolved};
 use crate::tree::{self, ArmState};
@@ -92,6 +97,9 @@ struct Fact {
     op: RelOp,
     /// The right side, when it is a constant.
     value: Option<Value>,
+    /// An equation's right side, when it is on a group's count that waits (02 rule 7) and
+    /// every operand it reads is known to the round before (`Flow::count`).
+    worked: Option<Value>,
     /// The right side as written, to tell two defaults that read members apart.
     rhs: String,
     at: At,
@@ -177,6 +185,41 @@ impl Flow {
         self.class(slot).map_or(Design::Either, |c| c.given.clone())
     }
 
+    /// What the design says of `slot` as a group's count (02 rule 7): its design value when
+    /// that is one number, or else what the equations on its class give, when there is one
+    /// and each reads only values the design states before the solve (narrowings, defaults,
+    /// constants) and they meet. A count an equation does not settle so keeps its design
+    /// value, and its group waits.
+    pub(crate) fn count(&self, slot: SlotId) -> Design {
+        let design = self.design(slot);
+        if matches!(&design, Design::Known(Value::Range(r)) if r.lo == r.hi) {
+            return design;
+        }
+        let Some(class) = self.class_of.get(slot.index()) else {
+            return design;
+        };
+        let mut worked: Option<Value> = None;
+        for f in &self.facts {
+            if f.op != RelOp::Equate
+                || f.guarded
+                || self.class_of.get(f.slot.index()) != Some(class)
+            {
+                continue;
+            }
+            let Some(v) = &f.worked else {
+                return design;
+            };
+            worked = match &worked {
+                None => Some(v.clone()),
+                Some(w) => match intersect(w, v) {
+                    Some(x) => Some(x),
+                    None => return design,
+                },
+            };
+        }
+        worked.map_or(design, Design::Known)
+    }
+
     /// Where `slot`'s class is first narrowed, and whether a default gave way to it.
     pub(crate) fn stated_at(&self, slot: SlotId) -> Option<(At, bool)> {
         let c = self.class(slot)?;
@@ -195,6 +238,10 @@ impl Oracle for Flow {
 
     fn value(&self, _: &Board, slot: SlotId) -> Design {
         self.design(slot)
+    }
+
+    fn count(&self, _: &Board, slot: SlotId) -> Design {
+        Flow::count(self, slot)
     }
 }
 
@@ -263,6 +310,17 @@ fn pass(cx: &mut Cx<'_>, stmts: &[Placed<'_>], prev: &Flow) -> Flow {
 /// The facts of `stmts`: every `&=`, `?=` and `==` on a slot, outside cases.
 fn facts(cx: &mut Cx<'_>, stmts: &[Placed<'_>], prev: &Flow) -> Vec<Fact> {
     let empty = Flow::default();
+    // The classes of the counts that wait (02 rule 7): only an equation on one of them is
+    // worked out here.
+    let counts: BTreeSet<ClassId> = cx
+        .board
+        .not_evaluated
+        .iter()
+        .filter_map(|n| match n.why {
+            Why::Count(s) => Some(cx.board.slot(s).class),
+            _ => None,
+        })
+        .collect();
     let mut out = Vec::new();
     for p in stmts {
         let Stmt::Relation(r) = p.stmt else { continue };
@@ -288,10 +346,20 @@ fn facts(cx: &mut Cx<'_>, stmts: &[Placed<'_>], prev: &Flow) -> Vec<Fact> {
                 _ => None,
             },
         };
+        let worked = match r.op {
+            RelOp::Equate if counts.contains(&cx.board.slot(slot).class) => {
+                match eval(cx, prev, &p.env, &r.right) {
+                    Design::Known(v) => Some(v),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
         out.push(Fact {
             slot,
             op: r.op,
             value,
+            worked,
             rhs: cx.sources.snippet(r.right.at).trim().to_string(),
             at: r.at,
             guarded: g == Guard::Open,

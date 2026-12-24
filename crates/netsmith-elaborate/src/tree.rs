@@ -847,7 +847,7 @@ impl Builder<'_, '_> {
                 ) {
                     Resolved::Slot(s) => {
                         slot = Some(s);
-                        match self.oracle.value(&self.cx.board, s) {
+                        match self.oracle.count(&self.cx.board, s) {
                             Design::Known(Value::Range(r)) if r.lo == r.hi => r.lo,
                             _ => None,
                         }
