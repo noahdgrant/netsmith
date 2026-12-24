@@ -222,9 +222,9 @@ pub fn key(inputs: &Inputs) -> Option<String> {
             put(&mut hash, name, &file_or_absent(file));
         }
     }
-    // The options of the run that change what is written. `only`, `progress`, `lock`, `pins` and
-    // `seed_writes` are left out: they do not change a package that is made (a lock and the pins
-    // reach it through the design and the pin map, a seed through the layout file).
+    // The options of the run that change what is written. `only`, `progress`, `lock` and `pins`
+    // are left out: they do not change a package that is made (a lock and the pins reach it
+    // through the design and the pin map, a seed through the layout file).
     put(
         &mut hash,
         "options",

@@ -194,7 +194,6 @@ impl Workspace {
                     target.project.as_ref(),
                     None,
                 ),
-                seed_writes: netsmith_fabricate::fab::SeedWrites::EditorRelease,
                 offline: target.offline(),
                 ..FabOptions::default()
             },

@@ -1340,7 +1340,6 @@ pub fn fab_order(
             lock: using,
             pin_map_source: Some(source.stable_name(target.project.as_ref())),
             // An order is a release: a seed that would change stops it (issue #458).
-            seed_writes: crate::fab::SeedWrites::Order,
             ..options.clone()
         };
         match fab_with_options(

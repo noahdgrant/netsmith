@@ -73,13 +73,13 @@ pub struct Args {
     ///
     /// It runs the checks the package needs, as `--for-review` does, into a scratch folder it
     /// removes, and goes past each refusal a later check can still run after: the part refusals
-    /// (no row, no supplier number), the pick lock and the seed with `--locked`, the board's own
+    /// (no row, no supplier number), the pick lock with `--locked`, the board's own
     /// limits at placement (`too_tall`, `in_keepout`, `over_pins`, a case model), the
     /// requirements on where parts go, the strict guidelines and the errors of the design rules
     /// check. A refusal that leaves the stages after it nothing to check (the parts do not fit,
     /// connections not routed) says which checks were not reached. Nothing beside the source is
     /// written but what `fab` writes before it checks (a pick lock that does not exist yet); no
-    /// pin is moved and a seed is said, not written. Without a refusal it exits 0. `project
+    /// pin is moved. Without a refusal it exits 0. `project
     /// order --all-refusals` adds the order's own (a fictional fabricator, vias in pads).
     #[arg(long, conflicts_with_all = ["allow_drc_violations", "for_review", "save_placed", "reuse_routes"])]
     pub all_refusals: bool,
@@ -462,7 +462,6 @@ fn run_fab(
         place_seeds: placing.seeds(&target),
         place_budget: placing.budget(&target),
         routing_objective: placing.objective(&target),
-        seed_writes: netsmith_fabricate::fab::SeedWrites::Write,
         offline,
         portable,
         // What an order reuses a package by (issue #841); none of a scratch folder.
@@ -980,7 +979,6 @@ pub(super) fn run_order(
         place_budget: placing.budget(&target),
         routing_objective: placing.objective(&target),
         // An order is a release: a seed that would change stops it (issue #458).
-        seed_writes: netsmith_fabricate::fab::SeedWrites::Order,
         offline,
         portable: false,
         reuse: netsmith_fabricate::fab::Reuse::Off,

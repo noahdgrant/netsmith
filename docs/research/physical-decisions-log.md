@@ -532,6 +532,10 @@ Taken while writing version 2 of the layout file (P4; questions 18–21 decided 
 
 **A comment on a version-1 key follows its version-2 key.** `layout_notes::carry` maps `rotation` to `turn`, `text` to `label.side` and the `designator` table to `label`, so a comment on the line of a key of version 1 is on the line of the key that replaced it after the first write.
 
+**No stage writes the seed; `layout seed` keeps it** (question 21, second pull request). `fab` says the seed that placed the board with the command that keeps it, `netsmith layout seed N`, and writes nothing. The placed-board cache that question 21 keeps the seed in does not exist yet (P5 §4), so the seed is said only, and the next run searches again from the file's seed; the search is the same on every machine, so it finds the same seed. A new command, rather than a flag of `layout set` (which takes a part's path) or `layout capture` alone (which writes every part's entry too), is the smallest "layout command" the decision asks for. With no seed it says the file's.
+
+**`--locked`, an order and the editor's release no longer stop on a seed that moved.** They stopped because `fab` would have written the file, and a release never changes a choice by itself. With nothing written there is nothing to refuse: each run places the board with the seed the search finds, as plain `fab` does, so `SeedWrites` is gone. A board whose committed seed is stale is said as a note on every run until a person keeps the new one.
+
 ## Starved pads and connection.rs (#1771)
 
 Taken while closing #1771 and moving readers of `crates/netsmith-fab/src/connection.rs` onto the connectivity model (2026-12-23). The first paragraph replaces "`starved_thermal` stays KiCad's count" under _Copper connectivity_.
