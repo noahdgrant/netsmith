@@ -13,5 +13,5 @@ A sense pin routed from the pad it senses, alone: a part's `kelvin` statement na
 _Avoid_: Kelvin tap, sense tap
 
 **Kept copper**:
-The router's copper of a board kept on disk after a route, in `.netsmith/routes/<stem>.<board>.toml` in the project's folder, never committed (ADR 0138): what a later editor session, a `layout regenerate` proposal and `board fab --reuse-routes` carry the copper of every net a change left alone from. Carried copper is held as the routes file's is while the router routes the rest; the routes file holds a person's decisions, kept copper only the router's.
+The router's copper of a board kept on disk after a route, in `.netsmith/routes/<stem>.<board>.toml` in the project's folder, never committed (ADR 0155): what a later editor session, a `layout regenerate` proposal and `board fab --reuse-routes` carry the copper of every net a change left alone from. Carried copper is held as the routes file's is while the router routes the rest; the routes file holds a person's decisions, kept copper only the router's.
 _Avoid_: Saved routing (say kept copper; a person's copper is the routes file's)
