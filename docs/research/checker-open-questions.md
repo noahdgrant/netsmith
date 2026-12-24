@@ -437,3 +437,19 @@ Porting step 6 of `docs/research/std-interface-proposal.md` section 3 (`std::par
 - **The tests are `crates/netsmith-realize/tests/std_next_regulator.rs`:** a board for every definition, through all four stages. The LT8641's takes a project row in memory.
 - **Open: a search that stops at its budget is a note, not an error.** A buck whose divider no pair can hold (a 3.3 V output to 3 %) gives no error and a design whose parts have no row. Today's solver refuses it.
 - **Open: the divider's search.** With the per-resistor bounds it still pairs about 96 by 94 rows; a solver that narrows one row's partners by the ratio would make a buck's resolve a fraction of a second.
+
+## New std, step 9 (2026-12-24)
+
+Porting step 9 of `docs/research/std-interface-proposal.md` section 3 (`std::parts::mcu`, `std::radio`). Choices made:
+
+- **The ATtiny13A is a `part` with an inline order table,** not a catalog file: it is one real part (page 06 4.1 rule 0), and the proposal's section 3 makes a one-row file its part's table. `std_next_mcu::the_attiny13a_row_keeps_todays_source_and_offer` holds the row's source to `data/jlcpcb/catalog/attiny13a.csv` and its LCSC code and class to `data/offers/lcsc.csv` word for word. Its manufacturer is `Microchip`, its notes' word. There is no `Mcu` generic: today has none, and a microcontroller is not picked as a family.
+- **The ATtiny13A states -40 C to 85 C,** the range its ordering code is sold for (Order Information, section 22, quoted in the row's source). Today's file has no temperature columns, so today's part got the `no_temperature_range` note.
+- **Today's `fn` functions are pools and offers:** `Gpio` on PB0 to PB4 (`offer .gpio: Pin bidirectional`), `Adc` with ADC1 to ADC3, `Pcint`, and one pool of one pin for each dedicated function (`Ain0`, `Ain1`, `Oc0a`, `Oc0b`, `T0`, `Int0`, `Clki`), each offered as a `Pin` of the kind Table 10-3 gives. `PCINTn` carried no kind today; its offer is `bidirectional`, as the rows are.
+- **PB5 offers nothing** (a gap): the reset's `Logic` line is fixed. dW, ADC0 and PCINT5 are cut until page 07b lets a fixed pin offer a function. Modelling PB5 as a plain row with `.reset.line ~ .pb5` was tried: the pin is then joined inside its part, and the assignment gives the pool no pin.
+- **The programming pins are not an `Spi` offer** (a gap): `Spi.miso` is optional, so it is not a line of an offer, and the slave's own check fails on every board. A board joins its programmer to the pins, and `std_next_mcu::an_attiny13a_is_programmed_through_its_pins` does.
+- **The absolute maximum of PB0 to PB4, VCC + 0.5 V,** is the named check `io_abs_max` over the five pins, since a row's limit is a constant (the parser refuses `abs_max .vcc.voltage + 0.5V`). `.pb5.reference.current &= 0A` is cut, as step 5 cut `Levels.reference.current`.
+- **A radio's and an antenna's bands are members of the part beside its `Radio` or `Antenna`,** not nested in them: a use's block cannot declare members (page 02 4.2). `String` is `Text`. The gain check is a gap (page 10), and the RF rules are `// physical:` (P3).
+- **The tests are `crates/netsmith-realize/tests/std_next_mcu.rs`:** a board for the ATtiny13A (offers, programming, supply range, pin limit, its row) and for the radio interfaces.
+- **Open: the DC analysis gives no voltage to a line put on a pin.** An ADC input of the ATtiny13A pulled to 5 V through a resistor on a 3.3 V supply leaves `io_abs_max` not evaluated ("the operating point gives no value it reads"); the same resistor on the pin joined directly gives a voltage. `an_attiny13a_holds_its_pins_under_its_supply` records it.
+- **Open: a `bidirectional` pin joined to another part's `output` gives no operating point.** Both are sources rail to rail (07 4.2.8), so a microcontroller's GPIO driven by a gate is not judged at all.
+- **Open: `cm` is not a unit.** `Radio.exposure_distance` is written `200mm`; grants state 20 cm.
