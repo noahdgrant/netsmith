@@ -14,7 +14,13 @@ export async function run(tools) {
   await page.waitForSelector('[data-testid=findings-chip]');
   expect((await page.locator('[data-testid=findings-chip]').innerText()) === 'no findings', 'the chip says no findings');
 
-  step('drag a capacitor onto the regulator: findings appear, with coordinates');
+  step('lock the regulator and drag a capacitor onto it: findings appear, with coordinates');
+  // A part with no entry gives way to one dragged onto it (P4 4.2.1: every entry is an obstacle),
+  // so the regulator is locked first, and the two then overlap.
+  const held = await partAt(page, PART.regulator);
+  await page.mouse.click(held.centre.x, held.centre.y);
+  await page.keyboard.press('l');
+  await settled(page, held.scene.layoutStamp);
   const cap = await partAt(page, PART.inputCap);
   const reg = await partAt(page, PART.regulator);
   const stamp = cap.scene.layoutStamp;

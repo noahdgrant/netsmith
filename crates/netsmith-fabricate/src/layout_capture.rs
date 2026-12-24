@@ -108,8 +108,16 @@ pub fn capture(
     // (P4 4.2.3), and the capture keeps the new place.
     let (laid, again) = crate::layout::for_board(design, layout.as_ref(), libraries);
     notes.extend(again);
-    let placing = crate::layout::place(design, laid.as_ref(), libraries, lines_warn, seeds)
-        .map_err(|e| e.message())?;
+    let cache = crate::placed_cache::PlacedCache::beside_layout(layout_file);
+    let placing = crate::layout::place_cached(
+        design,
+        laid.as_ref(),
+        libraries,
+        lines_warn,
+        seeds,
+        Some(&cache),
+    )
+    .map_err(|e| e.message())?;
     if !placing.seeds.placed {
         return Err(placing.seeds.report());
     }

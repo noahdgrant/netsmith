@@ -1650,9 +1650,15 @@ fn fab_board_tallied(
                 }
             }
         });
+        // The placed-board cache beside the layout file (P5 §4): a hit is the board a placing
+        // gives, so it changes no output.
+        let cache = options
+            .layout
+            .as_deref()
+            .map(crate::placed_cache::PlacedCache::beside_layout);
         let placing = timings::stage("fab.place", &label, || {
             netsmith_core::job::reporting(sink, || {
-                crate::layout::place(
+                crate::layout::place_cached(
                     &built.design,
                     layout.as_ref(),
                     libraries,
@@ -1663,6 +1669,7 @@ fn fab_board_tallied(
                         routing_objective: options.routing_objective,
                         progress: None,
                     },
+                    cache.as_ref(),
                 )
             })
         })
@@ -1690,9 +1697,19 @@ fn fab_board_tallied(
             board,
             options: placement,
             seeds,
+            cache,
             ..
         } = placing;
         tally.reached = Reached::Placed;
+        if let Some(note) = cache.as_ref().and_then(crate::placed_cache::CacheUse::note) {
+            say(format!("{label}: note: {note}"));
+        }
+        if let Some(why) = cache.as_ref().and_then(|c| c.not_kept.as_ref())
+            && cache.as_ref().is_some_and(|c| !c.hit)
+            && seeds.placed
+        {
+            say(format!("{label}: note: the placement is not cached: {why}"));
+        }
         say(placer_work(&label, &seeds));
         say_seed(&label, &seeds, layout, options, say);
         // `--for-review` waives the faults of the board's own limits (issue #1212): they are

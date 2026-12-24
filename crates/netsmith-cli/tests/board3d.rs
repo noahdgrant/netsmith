@@ -105,13 +105,15 @@ fn the_lidded_board_reports_the_part_too_tall_the_unknown_one_and_the_margin() {
 #[test]
 fn the_same_board_gives_the_same_bytes_and_writes_nothing() {
     let examples = repo().join("examples");
-    let before = std::fs::read_dir(&examples).unwrap().count();
+    // The count leaves out `.netsmith/`: other tests that fab in `examples/` write their caches there
+    // while this one runs.
+    let before = files_beside(&examples);
     for file in ["led.nsm", "four_layer.nsm"] {
         let (_, first) = json(&examples, &[file, "--format", "json"]);
         let (_, second) = json(&examples, &[file, "--format", "json"]);
         assert_eq!(first, second, "{file}");
     }
-    assert_eq!(std::fs::read_dir(&examples).unwrap().count(), before);
+    assert_eq!(files_beside(&examples), before);
 }
 
 #[test]
@@ -502,6 +504,14 @@ fn a_limit_a_part_breaks_is_drawn_as_broken() {
     render(&scene, "lidded", dir.path());
 }
 
+/// The entries of a folder, leaving out the caches' folder `.netsmith`.
+fn files_beside(folder: &std::path::Path) -> usize {
+    std::fs::read_dir(folder)
+        .unwrap()
+        .filter(|e| e.as_ref().is_ok_and(|e| e.file_name() != ".netsmith"))
+        .count()
+}
+
 /// The JSON chunk of a `.glb` file.
 fn glb_json(glb: &[u8]) -> serde_json::Value {
     netsmith_3d::json_chunk(glb).expect("a GLB file")
@@ -519,7 +529,9 @@ fn glb_node<'a>(doc: &'a serde_json::Value, name: &str) -> &'a serde_json::Value
 #[test]
 fn glb_writes_the_scene_as_gltf_and_prints_nothing_else() {
     let examples = repo().join("examples");
-    let before = std::fs::read_dir(&examples).unwrap().count();
+    // The count leaves out `.netsmith/`: other tests that fab in `examples/` write their caches there
+    // while this one runs.
+    let before = files_beside(&examples);
     let out = netsmith_testkit::TempDir::new("board3d-glb");
     let (a, b) = (out.join("a.glb"), out.join("b.glb"));
     for file in [&a, &b] {
@@ -549,7 +561,7 @@ fn glb_writes_the_scene_as_gltf_and_prints_nothing_else() {
     let j1 = &glb_node(&doc, "J1")["extras"]["netsmith"];
     assert_eq!(j1["path"], "power_in");
     assert_eq!(j1["provenance"], "catalog");
-    assert_eq!(std::fs::read_dir(&examples).unwrap().count(), before);
+    assert_eq!(files_beside(&examples), before);
 
     // With `--format json` too, the report is printed and the same file written.
     let c = out.join("c.glb");

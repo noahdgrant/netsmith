@@ -64,6 +64,27 @@ pub fn board_from_design_placed(
     library: &FootprintLibrary,
     placement: &PlaceOptions,
 ) -> Result<netsmith_pcb::stage::Placed, BoardError> {
+    board_from_design_arranged(design, mapping, library, placement).map(|(board, _)| board)
+}
+
+/// What the placer gives a board before its designators are settled: the outline and the pose
+/// of each part, in the order of the design's parts. [`board_from_arranged`] makes the same board
+/// of it again with no placing, which is what the placed-board cache keeps
+/// (`docs/spec/physical/05-the-routes-file.md` §4).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Arranged {
+    pub outline: Rect,
+    pub corner_radius: f64,
+    pub poses: Vec<Pose>,
+}
+
+/// [`board_from_design_placed`], with what the placer gave before the designators were settled.
+pub fn board_from_design_arranged(
+    design: &Design,
+    mapping: &Mapping,
+    library: &FootprintLibrary,
+    placement: &PlaceOptions,
+) -> Result<(netsmith_pcb::stage::Placed, Arranged), BoardError> {
     let u = netsmith_pcb::stage::ToPlace::of(design, mapping, library, placement)?;
     // The parts the placer moves: each one's facts, and its pose from where it starts.
     let start = u.start();
@@ -132,6 +153,33 @@ pub fn board_from_design_placed(
             wanted.corner_radius,
         ),
     };
+    let arranged = Arranged {
+        outline,
+        corner_radius,
+        poses: parts.iter().map(|p| p.pose).collect(),
+    };
+    Ok((finish(u, arranged.clone()), arranged))
+}
+
+/// The board [`board_from_design_arranged`] gave with `arranged`, made again with no placing:
+/// the same design, libraries and options give the same board, byte for byte. `None` when
+/// `arranged` does not hold one pose for each part of the board.
+pub fn board_from_arranged(
+    design: &Design,
+    mapping: &Mapping,
+    library: &FootprintLibrary,
+    placement: &PlaceOptions,
+    arranged: &Arranged,
+) -> Result<Option<netsmith_pcb::stage::Placed>, BoardError> {
+    let u = netsmith_pcb::stage::ToPlace::of(design, mapping, library, placement)?;
+    if u.designed.parts.len() != arranged.poses.len() {
+        return Ok(None);
+    }
+    Ok(Some(finish(u, arranged.clone())))
+}
+
+/// The placed board of `u` with the placer's `arranged`, and its designators settled.
+fn finish(u: netsmith_pcb::stage::ToPlace, arranged: Arranged) -> netsmith_pcb::stage::Placed {
     // The texts the layout file does not place are placed from their own neighbourhood
     // (issue #1729): a part whose entry gives a label (a side or a place) keeps it; one whose
     // entry gives none (P4 4.5.2), and one a requirement pins, is the placer's.
@@ -144,10 +192,9 @@ pub fn board_from_design_placed(
         })
         .map(|(r, _)| r.clone())
         .collect();
-    let poses: Vec<Pose> = parts.iter().map(|p| p.pose).collect();
-    let mut board = u.into_placed(outline, corner_radius, poses);
+    let mut board = u.into_placed(arranged.outline, arranged.corner_radius, arranged.poses);
     crate::labels::settle_labels(&mut board, |p| !kept.contains(&p.refdes));
-    Ok(board)
+    board
 }
 
 /// The board as the placer ended with it when it refused with `error` (the parts do not fit,

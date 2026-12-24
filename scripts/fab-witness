@@ -30,6 +30,10 @@
 #   - the text that fab and drc print (stdout and stderr) is kept in the run's `logs/` and not
 #     compared: it holds the time each stage took. The exit codes are compared (`fab.exit`,
 #     `drc.exit`).
+#   - the caches in `.netsmith/` beside the sources (the placed board, the parts record): they
+#     hold the build of netsmith that wrote them, so they differ between two binaries whatever
+#     they place, and they are not output. They are left out of the compare, and the examples
+#     are copied without them, so a warm cache in the checkout's examples/ never reaches a run.
 # Nothing in a fab package holds a clock (the one `SystemTime::now` of the fab crates names a
 # lock file), and the router and the placer stop on counted work, so two runs of one binary give
 # the same bytes on any machine: `scripts/fab-witness BIN BIN` must say `same` for every example.
@@ -43,6 +47,9 @@
 # Set FAB_WITNESS_ONLY to a list of examples (names, space-separated, as the output names them)
 # to run only those, for a quick look while working; the proof is a run of all of them.
 # Set FAB_WITNESS_KEEP=1 to keep the work folder (printed) with both runs' files and logs.
+# Set FAB_WITNESS_WARM=1 to start NEW's run with the caches (`.netsmith/`) OLD's run left beside
+# the sources: `FAB_WITNESS_WARM=1 scripts/fab-witness BIN BIN` proves that a run from a warm
+# placed-board cache gives the bytes a run from none gives (P5 4.2).
 # Exit code: 0 when every file is the same, 1 when one differs, 2 on a usage or build error.
 # Cargo builds take turns through the lock file NETSMITH_LOCK (default /tmp/netsmith-heavy.lock).
 #
@@ -199,6 +206,15 @@ run() {
     rm -rf "$work/run"
     mkdir -p "$work/run/out" "$work/run/home" "$work/logs/$side"
     cp -R "$repo/examples" "$work/run/examples"
+    # No cache of the checkout's own runs: each binary starts from none (see the top of the file).
+    find "$work/run/examples" -name .netsmith -type d -prune -exec rm -rf {} +
+    if [ "$side" = new ] && [ "${FAB_WITNESS_WARM:-0}" = 1 ]; then
+        # OLD's caches, each where OLD's run left it.
+        (cd "$work/old/examples" && find . -name .netsmith -type d -prune -print) | while IFS= read -r cache; do
+            mkdir -p "$work/run/examples/$(dirname "$cache")"
+            cp -R "$work/old/examples/$cache" "$work/run/examples/$cache"
+        done
+    fi
     for entry in "${targets[@]}"; do
         IFS='|' read -r label sub file <<< "$entry"
         out="$work/run/out/$label"
@@ -249,7 +265,8 @@ find "$work/old" "$work/new" -type f -name .fab-record.json \
 differ=0
 compare() {
     local label="$1" a="$2" b="$3" files f report=""
-    files="$( (cd "$a" 2> /dev/null && find . -type f; cd "$b" 2> /dev/null && find . -type f) | sed 's|^\./||' | sort -u)"
+    # The caches are left out (see the top of the file).
+    files="$( (cd "$a" 2> /dev/null && find . -type f; cd "$b" 2> /dev/null && find . -type f) | sed 's|^\./||' | grep -v -E '(^|/)\.netsmith/' | sort -u)"
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         if [ ! -e "$a/$f" ]; then

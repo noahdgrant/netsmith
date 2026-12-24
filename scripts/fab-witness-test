@@ -34,10 +34,15 @@ stub() {
 #!$bash
 [ "\$1" = --version ] && { echo "netsmith $2"; exit 0; }
 if [ "\$2" = fab ]; then
+    # A cache beside the source, which holds the stub's own name, and which a warm run reads.
+    warm=""
+    [ -f .netsmith/placed/board.toml ] && warm=" warm"
+    mkdir -p .netsmith/placed
+    echo "$1" > .netsmith/placed/board.toml
     while [ "\$#" -gt 0 ]; do
         if [ "\$1" = --out ]; then
             mkdir -p "\$2"
-            printf 'made by netsmith $2\n$3\n' > "\$2/board.txt"
+            printf 'made by netsmith $2\n$3%s\n' "\$warm" > "\$2/board.txt"
             printf '\\x00$4' > "\$2/board.bin"
             printf '{\n  "key": "%s",\n  "format": 1\n}\n' "$key" > "\$2/.fab-record.json"
             shift
@@ -89,6 +94,10 @@ check "a binary file differs" 1 "differs: fab/board.bin (binary" "$tree/same" "$
 check "an exit code differs" 1 "differs: fab.exit" "$tree/same" "$tree/code"
 check "only the version differs" 0 "every output is the same" "$tree/same" "$tree/version"
 FAB_WITNESS_ONLY=led check "FAB_WITNESS_ONLY" 0 "(1 examples)" "$tree/same" "$tree/same"
+# The stubs' caches differ, and are left out; neither run starts from the other's.
+FAB_WITNESS_ONLY=led check "the caches are left out" 0 "every output is the same" "$tree/same" "$tree/version"
+# With FAB_WITNESS_WARM the second run starts from the first's cache, which the stub reads.
+FAB_WITNESS_ONLY=led FAB_WITNESS_WARM=1 check "FAB_WITNESS_WARM" 1 "+hello warm" "$tree/same" "$tree/same"
 check "one argument" 2 "usage" "$tree/same"
 check "an unknown flag" 2 "usage" --nope a
 check "a missing binary" 2 "is not an executable" "$tree/same" "$tree/none"

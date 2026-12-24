@@ -30,7 +30,10 @@ mod pcb_fixtures;
 #[cfg(test)]
 mod testlib;
 
-pub use board::{board_from_design, board_from_design_placed, board_where_ended, precheck};
+pub use board::{
+    Arranged, board_from_arranged, board_from_design, board_from_design_arranged,
+    board_from_design_placed, board_where_ended, precheck,
+};
 pub use counts::RoutingCounts;
 pub use counts::routing_counts;
 pub use labels::settle_labels;

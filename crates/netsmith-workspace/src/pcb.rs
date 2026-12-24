@@ -488,7 +488,14 @@ pub fn place_with(
             &libraries.mapping,
         );
     }
-    let placed = netsmith_fabricate::layout::place(
+    // The placed-board cache beside the layout file (P5 §4): a new session, or an edit that
+    // moved an entry, starts from the placement kept there, and a hit is the board a placing
+    // gives.
+    let cache = data
+        .layout
+        .as_ref()
+        .map(|(file, _)| netsmith_fabricate::placed_cache::PlacedCache::beside_layout(file));
+    let placed = netsmith_fabricate::layout::place_cached(
         &data.built.design,
         layout.as_ref(),
         libraries,
@@ -497,6 +504,7 @@ pub fn place_with(
             routing_objective: data.routing_objective,
             ..data.place_seeds.into()
         },
+        cache.as_ref(),
     );
     // A layout file the placer cannot keep (two locks that overlap, locks that leave the free
     // parts no room) is shown where the placer ended, with its findings, and not refused: the

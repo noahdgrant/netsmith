@@ -740,12 +740,23 @@ fn seed_says_the_files_seed_and_writes_the_one_given() {
     // The entries are as they were.
     assert!(file.contains("[Widget.parts.led]\nat = [30.0, 12.0]"), "{file}");
 
+    assert_eq!(json["found"], serde_json::Value::Null, "nothing placed yet");
+
     // No file: it is made with the seed alone.
     let none = project("layout-seed-new", None);
     let run = netsmith(&none, &["seed"]);
     assert!(stdout(&run).contains("states no seed"), "{}", stdout(&run));
     assert_eq!(code(&netsmith(&none, &["seed", "2"])), 0);
     assert_eq!(layout_file(&none), "version = 2\n\n[Widget]\nseed = 2\n");
+
+    // The seed the last placement found is the placed-board cache's (question 21 (a)): a run
+    // that places keeps it there, and `layout seed` says it beside the file's.
+    let run = netsmith(&none, &["capture", "--dry-run"]);
+    assert_eq!(code(&run), 0, "{}", stderr(&run));
+    assert!(none.join(".netsmith/placed/main.Widget.toml").is_file());
+    let run = netsmith(&none, &["seed", "--format", "json"]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&run)).unwrap();
+    assert!(json["found"].is_u64(), "{json}");
 }
 
 #[test]
