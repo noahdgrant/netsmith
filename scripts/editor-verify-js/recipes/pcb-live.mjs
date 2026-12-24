@@ -102,6 +102,8 @@ export async function run(tools) {
 
   step('a run in a terminal with --to-editor: the status bar shows it, and --progress json prints JSON lines');
   const port = new URL(url).port;
+  // With a warm placed-board cache the command reads the placement and runs no placer, so the cache goes first.
+  fs.rmSync(path.join(project, '.netsmith/placed'), { recursive: true, force: true });
   const run = await guarded('`netsmith dev board3d --to-editor` to exit', exec(binary, ['dev', 'board3d', '--board', BOARD, '--progress', 'json', `--to-editor=${port}`], { cwd: project, maxBuffer: 64 * 1024 * 1024 }));
   const lines = run.stderr.split('\n').filter((l) => l.startsWith('{'));
   const events = lines.map((l) => JSON.parse(l));
