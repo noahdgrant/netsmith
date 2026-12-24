@@ -9,8 +9,8 @@
 //!   other kinds need not, `no_connect` never; `must_join` makes a pin that may float by its
 //!   kind one that must, and `may_float` the other way.
 //! - **Joined** (07 4.1.5, open question 2): the pin's net holds a pin of another part (or of
-//!   an open generic), a line of another part's offer, or a port of a bundle the board
-//!   declares. A part's own pins count only through such a net, which is how page 07's
+//!   an open generic), a line of another part's offer, a port of a bundle the board
+//!   declares, or an area's copper (P9 4.8). A part's own pins count only through such a net, which is how page 07's
 //!   `.u.en ~ .u.vin.pos` is joined.
 //! - **`unused .x`** (05 4.6.3) names a pin, or an instance whose every pin, at any depth, is
 //!   meant to stay open.
@@ -171,7 +171,7 @@ fn must_join(kind: Option<PinKind>, facts: &PinFacts) -> bool {
 /// What a pin node counts for in its net when another pin of it asks whether it is joined.
 #[derive(Clone, Copy, PartialEq)]
 enum Counts {
-    /// Joins any other pin: a port of a bundle the board declares.
+    /// Joins any other pin: a port of a bundle the board declares, or an area's copper.
     Always,
     /// Joins a pin of any part but this one: a pin of the part, or a line of its offer.
     Part(InstId),
@@ -195,6 +195,8 @@ fn counts(board: &Board, q: PinId) -> Counts {
     match other.source {
         PinSource::Line(l) => Counts::Part(board.offers[board.lines[l.index()].offer.index()].part),
         PinSource::Port if nets::board_bundle(board, other.owner) => Counts::Always,
+        // An area's copper joins every pad of its net (P9 4.8).
+        PinSource::Area => Counts::Always,
         _ => part_of(board, other.owner).map_or(Counts::Never, Counts::Part),
     }
 }

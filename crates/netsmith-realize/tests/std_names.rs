@@ -1,7 +1,8 @@
 //! Rust knows electricity and graphs; std knows parts (design 2). No string of the crate's
 //! `src/` names a member, a definition or an enum variant of the std files these tests read
 //! (the proof, both stages' fixtures and the ports) by its spelling: only page 12's built-ins,
-//! the built-in enums' variants, and the DC elements' operands may be named.
+//! the built-in enums' variants, the members of the built-ins written in the language (P9's
+//! process and areas, `netsmith_semantics::PRELUDE`) and the DC elements' operands may be named.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -123,10 +124,15 @@ fn std_names() -> Names {
     for dir in std_dirs() {
         read_dir(&dir, &mut names);
     }
+    // The members of the built-ins written in the language (P9: the process, the areas) are
+    // the language's own names, not std's.
+    let mut builtins = Names::default();
+    read_names(netsmith_semantics::PRELUDE, &mut builtins);
     let allowed: BTreeSet<String> = BUILT_IN
         .iter()
         .map(|s| s.to_string())
         .chain(names.operands.iter().cloned())
+        .chain(builtins.members.iter().cloned())
         .collect();
     names.members.retain(|m| !allowed.contains(m));
     names

@@ -99,6 +99,12 @@ pub struct Builtins {
     pub ply_kind: Option<EnumId>,
     pub finish: Option<EnumId>,
     pub mask_colour: Option<EnumId>,
+    /// The copper layers and how an area joins its pads (P9 4.3 rule 4, 4.8).
+    pub layer: Option<EnumId>,
+    pub pad_connection: Option<EnumId>,
+    /// The built-in areas on nets (P9 4.8): a plane on an inner layer, a pour on an outer one.
+    pub plane: Option<DefId>,
+    pub pour: Option<DefId>,
     /// The module of the built-in definitions written in the language (`builtins.nsm`):
     /// `Process` and the types under it. It has no file a project holds.
     pub module: Option<ModuleId>,

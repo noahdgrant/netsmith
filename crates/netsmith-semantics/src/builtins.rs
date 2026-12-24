@@ -103,7 +103,8 @@ const PART_KIND: &[&str] = &[
 ];
 
 /// The built-ins written in the language (P9): `Process`, `HdiProcess`, `Stackup`,
-/// `DielectricLayer`, `Ply`, `PlyKind`, `Finish` and `MaskColour`.
+/// `DielectricLayer`, `Ply`, `PlyKind`, `Finish` and `MaskColour`; and the areas, `Plane` and
+/// `Pour`, with `Layer` and `PadConnection` (P9 4.8).
 pub const PRELUDE: &str = include_str!("builtins.nsm");
 
 /// The name a message gives the file of [`PRELUDE`].
@@ -112,6 +113,26 @@ pub const PRELUDE_FILE: &str = "<built-in>/process.nsm";
 /// The module of [`PRELUDE`]: a path no file and no import can spell.
 pub fn prelude_path() -> ModulePath {
     ModulePath(vec!["<built-in>".to_string()])
+}
+
+/// Which area a definition is (P9 4.8): a `Plane` or a `Pour`, or what provides one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Area {
+    Plane,
+    Pour,
+}
+
+/// The area the definition `def` is, if it is one: the built-in `Plane` or `Pour`, or a
+/// definition that provides one.
+pub fn area_of(p: &Program, def: DefId) -> Option<Area> {
+    let is = |b: Option<DefId>| b.is_some_and(|b| def == b || crate::provides::provides(p, def, b));
+    if is(p.builtins.plane) {
+        Some(Area::Plane)
+    } else if is(p.builtins.pour) {
+        Some(Area::Pour)
+    } else {
+        None
+    }
 }
 
 /// The names [`PRELUDE`] defines, which every file knows without an import (13 4.3.1).
@@ -124,6 +145,10 @@ pub(crate) const PRELUDE_NAMES: &[&str] = &[
     "PlyKind",
     "Finish",
     "MaskColour",
+    "Layer",
+    "PadConnection",
+    "Plane",
+    "Pour",
 ];
 
 /// What a built-in name of [`PRELUDE`] is, once the items are known.
@@ -151,6 +176,10 @@ pub(crate) fn find_prelude(cx: &mut Cx) {
         ply_kind: enum_(cx, "PlyKind"),
         finish: enum_(cx, "Finish"),
         mask_colour: enum_(cx, "MaskColour"),
+        layer: enum_(cx, "Layer"),
+        pad_connection: enum_(cx, "PadConnection"),
+        plane: def(cx, "Plane"),
+        pour: def(cx, "Pour"),
         module: cx.items.module(&prelude_path()),
         ..cx.program.builtins.clone()
     };

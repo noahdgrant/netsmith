@@ -1,0 +1,65 @@
+//! `examples/four_layer.nsm`, ported: the regulator stage on a four-layer board, whose inner
+//! layers are a ground plane and a 3.3 V plane, each an area on its net (P9 4.8), on the
+//! four-layer process of `jlcpcb_four.nsm`.
+
+import std::sources::Rail
+import std::parts::passive::Capacitor
+import std::parts::regulator::LdoIc
+import std::parts::connector::Header1x2
+import process::jlcpcb_four::FourLayer
+
+/// A linear regulator with a capacitor on its input and on its output.
+module LdoStage {
+    .vin: Rail
+    .vout: Rail
+
+    .regulator: LdoIc
+    // What each capacitor must still have in use, after the voltage across it and its tolerance
+    // have taken their share.
+    .input_cap: Capacitor { .effective_capacitance >= 1uF }
+    .output_cap: Capacitor { .effective_capacitance >= 4.7uF }
+
+    .vin ~ .regulator.vin
+    .regulator.vout ~ .vout
+
+    // A capacitor must be rated for at least one and a half times the rail it sits on.
+    .input_cap.max_voltage >= .vin.voltage * 1.5
+    .output_cap.max_voltage >= .vout.voltage * 1.5
+
+    .vin.pos ~> .input_cap ~> .vin.neg
+    .vout.pos ~> .output_cap ~> .vout.neg
+}
+
+board FourLayerExample {
+    /// Made by JLCPCB's four-layer process (1.6 mm).
+    .process: FourLayer
+
+    /// The first inner layer is the ground plane and the second the 3.3 V plane.
+    .ground: Plane { .layer &= Layer::Inner1 }
+    .supply: Plane { .layer &= Layer::Inner2 }
+    .ground.copper ~ .input.neg
+    .supply.copper ~ .output.pos
+
+    /// The input rail is supplied from outside the board.
+    .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN" }
+
+    .stage: LdoStage { .vout.voltage &= 3.3V +/- 5% }
+
+    .output: Rail { .pos.net &= "3V3" }
+
+    .input ~ .stage.vin
+    .stage.vout ~ .output
+
+    .power_in: Header1x2
+    .power_out: Header1x2
+    .input.pos ~ .power_in.p1
+    .input.neg ~ .power_in.p2
+    .output.pos ~ .power_out.p1
+    .output.neg ~ .power_out.p2
+
+    /// What the outside world draws from the output, through its header (as the regulator's
+    /// port states it).
+    .power_out.p1.current &= 0mA..50mA
+    .power_out.p2.current &= -50mA..0mA
+    .power_out.p2.current == -.power_out.p1.current
+}

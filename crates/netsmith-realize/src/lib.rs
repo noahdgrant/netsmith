@@ -13,9 +13,10 @@
 //! The driver is this file. Each area of the design has its files, filled by its work package
 //! (design 7): the expansion of group tails, the parts, their pins and their sourcing
 //! (`expand`, `parts`, `pins`, `sourcing`; W1), the nets and the graph (`nets`, `graph`; W2),
-//! the notes and the plain features (`notes`, `features`; W3) and the currents (`currents`;
-//! W4). What they share is [`model`]; the stage's messages are [`messages`].
+//! the notes and the plain features (`notes`, `features`; W3), the currents (`currents`;
+//! W4) and the areas on nets (`areas`; P9 4.8). What they share is [`model`]; the stage's messages are [`messages`].
 
+mod areas;
 mod currents;
 mod expand;
 mod features;
@@ -176,11 +177,13 @@ fn realize_board(cx: &mut Cx<'_>, name: String) -> Realized {
     };
     features::plain(cx, &table, &mut features);
     currents::currents(cx, &table, &nets, &mut features);
+    let mut process = cx.process.cloned();
+    areas::areas(cx, &table, &mut features, process.as_mut());
     let design = Design {
         name,
         parts,
         nets,
-        process: cx.process.cloned(),
+        process,
         features,
         interfaces,
         notes,

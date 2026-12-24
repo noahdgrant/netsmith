@@ -38,7 +38,8 @@
 //!   drives (07 4.2.8), and is otherwise unknown: what its island gives is not evaluated, and
 //!   the island names it. A module's port is the sum of the part pins on its net inside the
 //!   module; a board's boundary pin is minus the sum of the part pins on its net (the current
-//!   it gives), or the current of the system's link it is joined by.
+//!   it gives), or the current of the system's link it is joined by. An area's copper (P9 4.8)
+//!   is a port of no pins: it carries no current (12 4.2 rule 6).
 //!
 //! This file belongs to P4 (wave B).
 
@@ -1266,6 +1267,16 @@ impl<'a> Builder<'a> {
         }
         for (i, node) in board.pins.iter().enumerate() {
             let p = PinId::new(i);
+            // An area's copper carries no current (12 4.2 rule 6): a port of no pins and no
+            // links, whose current is 0, and no boundary of its net.
+            if node.source == PinSource::Area {
+                self.n.ports.push(Port {
+                    pin: p,
+                    pins: Vec::new(),
+                    links: Vec::new(),
+                });
+                continue;
+            }
             if node.source != PinSource::Port {
                 continue;
             }

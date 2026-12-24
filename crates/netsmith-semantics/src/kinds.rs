@@ -10,6 +10,9 @@
 //! - A generic has no pin table and no order codes (4.3.1).
 //! - Only a part has a `support` section (4.1.2).
 //! - A system holds boards (4.7.1), and a board has one process (4.6.1).
+//! - An area on a net (`Plane`, `Pour`, P9 4.8) is the board's copper, which no part backs: a
+//!   module or a board states one, and a part, an interface, a generic and a system do not
+//!   (12 4.2 rule 6).
 //!
 //! Awaiting the owner's wording (open question 22): an interface or a generic holding a part,
 //! a generic with a pin table or order codes, a support section outside a part, a system holding what
@@ -47,6 +50,8 @@ pub const SYSTEM_HOLDS: &str = "06-system-holds";
 pub const SUPPORT_NOT_AT_TOP: &str = "06-support-not-at-top";
 /// Two processes on one board (awaiting the owner's wording).
 pub const TWO_PROCESSES: &str = "06-two-processes";
+/// An area on a net (`Plane`, `Pour`) declared outside a module or a board (12 4.2 rule 6).
+pub const AREA_OUTSIDE_CIRCUIT: &str = "12-area-outside-circuit";
 
 /// `support { }` at the top of a definition's body: its statements into `Def::support`. Only
 /// a part has one.
@@ -224,6 +229,19 @@ fn members(cx: &mut Cx, def: DefId) {
         };
         let hd = program.def(h);
         let named = hd.name.clone();
+        if crate::builtins::area_of(program, h).is_some()
+            && !matches!(kind, DefKind::Module | DefKind::Board)
+        {
+            found.push(Diagnostic::error(
+                AREA_OUTSIDE_CIRCUIT,
+                at,
+                format!(
+                    "an area is copper of the board, which no part backs: state `.{}` in a module or a board",
+                    m.name
+                ),
+            ));
+            continue;
+        }
         if hd.kind == DefKind::Board && kind != DefKind::System {
             found.push(Diagnostic::error(
                 BOARD_IN_BOARD,

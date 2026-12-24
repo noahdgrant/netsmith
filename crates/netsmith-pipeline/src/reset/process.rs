@@ -15,10 +15,15 @@
 //!   `.switch_node_keepout`) are `None` when they are that figure, which the core reads as
 //!   the same number, so a design file of a board that says nothing of them is unchanged.
 //! - **An HDI process** is one whose type provides `HdiProcess` (P9 3.5).
-//! - **More than two layers** need the areas (P9 4.8) for the use of each inner layer, which
-//!   the reset road does not build yet: such a process is an error (P9 5).
+//! - **More than two layers** have their build-up: the inner copper, a dielectric layer from
+//!   the plies of each of `.stackup.dielectrics` (`DielectricLayer::of_plies`), the build's
+//!   name, `.min_plane_hole_clearance` and the impedance inputs. Each inner layer is a signal
+//!   layer here; the design stage makes one a plane where an area is on it (P9 4.8 rule 2,
+//!   `netsmith_realize`'s areas), since only it knows the area's net.
 
-use netsmith_core::{Hdi, Process, Stackup};
+use netsmith_core::{
+    DielectricLayer, DielectricPly, Hdi, InnerLayers, InnerUse, Process, SolderMask, Stackup,
+};
 use netsmith_elaborate::model::{InstId, Slotted};
 use netsmith_resolve::{Resolved, Settled};
 use netsmith_semantics::ids::DefId;
@@ -30,8 +35,8 @@ use netsmith_semantics::{At, Checked, Diagnostic};
 pub const NOT_STATED: &str = "P9-not-stated";
 /// A member the core holds one value of that is still several.
 pub const NOT_ONE: &str = "P9-not-one-value";
-/// A process the reset road cannot build yet (more than two layers, before the areas).
-pub const NOT_YET: &str = "P9-not-built";
+/// A stackup whose dielectric layers are not one fewer than its copper layers.
+pub const DIELECTRICS: &str = "P9-dielectrics";
 
 /// The board's process member: its member's index in the board's definition and the type it
 /// is declared with (`TwoLayer`), when the board has one.
@@ -109,7 +114,7 @@ impl Reader<'_> {
     fn process(&mut self, p: InstId) -> Process {
         let stackup = self.inst(p, "stackup");
         let stackup = match stackup {
-            Some(s) => self.stackup(s),
+            Some(s) => self.stackup(p, s),
             None => Stackup {
                 layers: 2,
                 thickness: (0.0, 0.0),
@@ -194,30 +199,110 @@ impl Reader<'_> {
         }
     }
 
-    fn stackup(&mut self, s: InstId) -> Stackup {
-        let layers = self.number(s, "layers", End::One);
+    fn stackup(&mut self, p: InstId, s: InstId) -> Stackup {
+        let layers = self.number(s, "layers", End::One).max(0.0) as u32;
         let thickness = match self.range(s, "thickness") {
             Some((lo, hi)) => (round_mm(lo * 1000.0), round_mm(hi * 1000.0)),
             None => (0.0, 0.0),
         };
-        if layers > 2.0 {
-            self.errors.push(Diagnostic::error(
-                NOT_YET,
-                self.at,
-                format!(
-                    "{} has {layers} copper layers, and the reset road builds a board of more than two only once it reads the board's areas (P9 4.8)",
-                    self.name
-                ),
-            ));
-        }
         Stackup {
-            layers: layers.max(0.0) as u32,
+            layers,
             thickness,
             copper_weight: self.number(s, "copper_weight", End::One),
-            inner: None,
+            inner: (layers > 2).then(|| self.inner(p, s, layers)),
             mask_colour: self
                 .variant(s, "mask_colour", false)
                 .map(|(_, v)| v.to_string()),
+        }
+    }
+
+    /// The build-up of a stackup of more than two layers (P9 3.4, 5), every inner layer a
+    /// signal layer until the design stage puts the areas on them.
+    fn inner(&mut self, p: InstId, s: InstId, layers: u32) -> InnerLayers {
+        let mut dielectrics = Vec::new();
+        let groups = self.group(s, "dielectrics");
+        if groups.len() != layers as usize - 1 {
+            self.errors.push(Diagnostic::error(
+                DIELECTRICS,
+                self.at,
+                format!(
+                    "{} has {layers} copper layers and states {} of its {} dielectric layers: state each of `.stackup.dielectrics[0]` to `[{}]`",
+                    self.name,
+                    groups.len(),
+                    layers - 1,
+                    layers - 2
+                ),
+            ));
+        }
+        for d in groups {
+            let plies: Vec<DielectricPly> = self
+                .group(d, "plies")
+                .into_iter()
+                .map(|ply| self.ply(ply))
+                .collect();
+            dielectrics.push(DielectricLayer::of_plies(plies));
+        }
+        let mask = match (
+            self.given_mm(s, "mask_thickness", End::One),
+            self.given_number(s, "mask_epsilon", End::One),
+        ) {
+            (Some(thickness), Some(epsilon)) => Some(SolderMask { thickness, epsilon }),
+            _ => None,
+        };
+        InnerLayers {
+            layers: vec![InnerUse::Signal; layers as usize - 2],
+            copper: self.mm(s, "inner_copper", End::One),
+            dielectrics,
+            build: self.text(s, "build").unwrap_or_default(),
+            hole_clearance: self.mm(p, "min_plane_hole_clearance", End::Low),
+            mask,
+            outer_copper: self.given_mm(s, "outer_copper_thickness", End::One),
+            loss_tangent: self.given_number(s, "loss_tangent", End::One),
+        }
+    }
+
+    /// One ply of a dielectric layer: a core has no glass.
+    fn ply(&mut self, ply: InstId) -> DielectricPly {
+        let core = match self.variant(ply, "kind", true) {
+            Some((_, kind)) => kind == "Core",
+            None => false,
+        };
+        DielectricPly {
+            core,
+            glass: if core {
+                String::new()
+            } else {
+                self.text(ply, "glass").unwrap_or_default()
+            },
+            thickness: self.mm(ply, "thickness", End::One),
+            epsilon: self.number(ply, "epsilon", End::One),
+        }
+    }
+
+    /// The instances of a group member of `inst` (`.stackup.dielectrics`), in order: the
+    /// members it always has.
+    fn group(&self, inst: InstId, name: &str) -> Vec<InstId> {
+        let tree = &self.resolved.elaborated.board;
+        let i = tree.inst(inst);
+        let Some(m) = self
+            .program
+            .def(i.def)
+            .members
+            .iter()
+            .position(|m| m.name == name)
+        else {
+            return Vec::new();
+        };
+        match i.members.get(m) {
+            Some(Slotted::Group(g)) => g
+                .explicit
+                .iter()
+                .filter_map(|e| match e {
+                    Slotted::Inst(child) => Some(*child),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
         }
     }
 

@@ -242,6 +242,7 @@ impl Printer<'_> {
                 PinSource::Port => "port".to_string(),
                 PinSource::Line(l) => format!("line {}", l.index()),
                 PinSource::Contract => "contract".to_string(),
+                PinSource::Area => "area".to_string(),
             };
             let path = self.pin(crate::model::PinId::new(i));
             let s = format!(

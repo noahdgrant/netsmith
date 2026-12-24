@@ -173,7 +173,10 @@ pub(crate) fn define(cx: &mut Cx<'_>, board: &Board, pins: &Pins, aliases: &Alia
     }
     let owners = PortOwners::new(board);
     for (i, pin) in board.pins.iter().enumerate() {
-        if matches!(pin.source, PinSource::Port) && owners.owner(board, pin.owner).is_some() {
+        // An area's copper is a sum of no pins: it carries no current (12 4.2 rule 6).
+        if matches!(pin.source, PinSource::Port | PinSource::Area)
+            && owners.owner(board, pin.owner).is_some()
+        {
             cands[group_of_slot(pin.current)].insert(Cand::PortSum(PinId::new(i)));
         }
         cands[group_of_slot(pin.net_name)].insert(Cand::Fixed(pin.net_name));
@@ -752,13 +755,16 @@ fn inside(board: &Board, mut inst: InstId, owner: InstId) -> bool {
 
 /// The part pins a port's current sums, each with how many it stands for as the port sees
 /// it: the physical pins on the port's net inside its owner, every one on the net for a
-/// board's own bundle (design 3.1). `pub(crate)` for the nodes.
+/// board's own bundle (design 3.1), and none for an area's copper (12 4.2 rule 6). `pub(crate)` for the nodes.
 pub(crate) fn port_terms(
     board: &Board,
     owners: &PortOwners,
     port: PinId,
 ) -> Vec<(PinId, netsmith_elaborate::model::Mult)> {
     let pin = board.pin(port);
+    if pin.source == PinSource::Area {
+        return Vec::new();
+    }
     let Some(owner) = owners.owner(board, pin.owner) else {
         return Vec::new();
     };

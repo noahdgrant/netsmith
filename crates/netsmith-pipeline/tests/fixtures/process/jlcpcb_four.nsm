@@ -1,0 +1,88 @@
+//! JLCPCB's four-layer process and its 1.6 mm build-up JLC04161H-7628, written as P9 says
+//! (`docs/spec/physical/09-the-process.md`): the members `std/mfg/jlcpcb.nsm`'s `FourLayer` and
+//! `JlcFourLayerA04161H7628` give, which `examples/four_layer.design.json` holds. The port of
+//! `std/mfg` to `std-next/mfg/` writes them in std; until then this fixture is the reset road's
+//! four-layer process for the seam's tests, with the one build-up a board that says nothing of
+//! its thickness gets.
+
+/// JLCPCB's four-layer rigid board.
+generic FourLayer provides Process {
+    .fabricator &= "JLCPCB"
+    .source &= "https://jlcpcb.com/capabilities/pcb-capabilities"
+    .min_drill &= 0.15mm..
+    .min_via_diameter &= 0.25mm..
+    .min_hole_to_hole &= 0.45mm..
+    .min_via_hole_to_hole &= 0.2mm..
+    .min_edge_clearance &= 0.2mm..
+    .min_silk_width &= 0.15mm..
+    .min_text_height &= 1mm..
+    .min_silk_to_pad &= 0.15mm..
+    .min_silk_to_silk &= 0.15mm..
+    .min_fiducials &= 2..
+    .fiducial_diameter ?= 1mm
+    .fiducial_mask_ratio &= 2..
+    .min_fiducial_edge &= 3.35mm..
+    .min_test_point_pad &= 0.8mm..
+    .min_test_point_pitch &= 1.27mm..
+    .min_test_point_body &= 0.5mm..
+    .min_test_point_edge &= 3.2mm..
+    .min_power_test_point_pad &= 1mm..
+    .tall_part_height ?= 6.4mm
+    .min_test_point_tall_body &= 2mm..
+    .fiducial_round_angle ?= 90deg
+    .fine_pitch ?= 0.4mm
+    .min_via_ring &= 0.05mm..
+    .min_hole_clearance &= 0.2mm..
+    .min_plated_hole_clearance &= 0.28mm..
+    .min_pad_to_pad &= 0.15mm..
+    .min_mask_to_track &= 0.09mm..
+    .min_npth_drill &= 0.5mm..
+    .min_plated_slot &= 0.35mm..
+    .min_track &= 0.09mm..
+    .min_clearance &= 0.1mm..
+    .min_annular_ring &= 0.15mm..
+    .min_mask_bridge &= 0.13mm..
+    .min_plane_hole_clearance &= 0.3mm..
+    .min_npth_slot &= 1mm..
+    .via_drill ?= 0.2mm
+    .via_diameter ?= 0.45mm
+    .via_in_pad &= 0mm..0.55mm
+    .min_single_sided_assembly_size &= 10mm..
+    .min_double_sided_assembly_size &= 70mm..
+    .assembly_size_source &= "https://jlcpcb.com/capabilities/pcb-assembly-capabilities, Economic PCBA (one face) and Standard PCBA (both faces), read 2026-11-19"
+    .min_v_cut_edge_clearance &= 0.4mm..
+    .v_cut_edge_clearance_source &= "https://jlcpcb.com/capabilities/pcb-capabilities, Outline, V-cut: copper clearance from V-cut board edges, read 2026-11-24"
+    .track_width_tolerance &= 20%
+    .hole_plating &= 0.018mm
+    .finishes &= Finish::{HaslLeaded, HaslLeadFree, Enig, Osp}
+    .finish ?= Finish::HaslLeadFree
+    .stackup.layers &= 4
+    // The count of `.stackup.dielectrics`, which `.dielectric_count == .layers - 1` holds: the
+    // elaboration knows a group's count from a narrowing, not from an equation, so the group
+    // waits for it until it is stated (page 02 rule 7).
+    .stackup.dielectric_count &= 3
+    .stackup.copper_weight &= 1
+    // JLCPCB's impedance calculator (issue #1007): external copper 1.6 mil, solder mask 1.2 mil
+    // over the substrate with a dielectric constant of 3.8.
+    .stackup.outer_copper_thickness &= 0.04064mm
+    .stackup.mask_thickness &= 0.03048mm
+    .stackup.mask_epsilon &= 3.8
+}
+
+/// JLCPCB's build-up JLC04161H-7628, 1.6 mm, https://jlcpcb.com/impedance (read 2026-11-16).
+interface JlcFourLayerA04161H7628 provides FourLayer {
+    .stackup.thickness &= 1.6mm
+    .stackup.build &= "JLC04161H-7628"
+    .stackup.inner_copper &= 0.0152mm
+    .stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[0].plies[0].glass &= "7628"
+    .stackup.dielectrics[0].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[0].plies[0].epsilon &= 4.4
+    .stackup.dielectrics[1].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[1].plies[0].thickness &= 1.065mm
+    .stackup.dielectrics[1].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[2].plies[0].glass &= "7628"
+    .stackup.dielectrics[2].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[2].plies[0].epsilon &= 4.4
+}

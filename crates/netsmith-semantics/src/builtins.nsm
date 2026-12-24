@@ -1,5 +1,6 @@
 //! The built-in process (docs/spec/physical/09-the-process.md, P9): `Process`, `HdiProcess`,
-//! the stackup's types and the enums they read. The checker reads this text before any
+//! the stackup's types and the enums they read; and the areas on nets, `Plane` and `Pour`, with
+//! the copper layers they are on (P9 4.8). The checker reads this text before any
 //! module, as the language's own definitions: every file knows them without an import, and
 //! no file holds them (page 12: what the tools read is built in).
 
@@ -175,4 +176,127 @@ enum MaskColour {
     Purple
     Black
     White
+}
+
+/// A copper layer, counted from the top (P1 3.5, question 27; P9 4.3 rule 4): the top, one
+/// for each inner layer, and the bottom.
+enum Layer {
+    Top
+    Inner1
+    Inner2
+    Inner3
+    Inner4
+    Inner5
+    Inner6
+    Inner7
+    Inner8
+    Inner9
+    Inner10
+    Inner11
+    Inner12
+    Inner13
+    Inner14
+    Inner15
+    Inner16
+    Inner17
+    Inner18
+    Inner19
+    Inner20
+    Inner21
+    Inner22
+    Inner23
+    Inner24
+    Inner25
+    Inner26
+    Inner27
+    Inner28
+    Inner29
+    Inner30
+    Bottom
+}
+
+/// How an area joins the pads of its net.
+enum PadConnection {
+    /// A gap round the pad (`.thermal_gap`), crossed by four spokes (`.spoke_width`).
+    Thermal
+    /// Solid copper up to the pad.
+    Solid
+    /// Not joined: the pad keeps the area's clearance, as another net's would.
+    None
+    /// A thermal relief round a through-hole pad, solid copper up to a surface pad.
+    ThruHoleOnly
+}
+
+/// A whole inner layer of copper on a net, a plane (P9 4.8; ADR 0153). Its one pin, `.copper`,
+/// is the area's copper, joined to its net as any pin is (`.ground.copper ~ .gnd.neg`): no
+/// part backs it, and it carries no current (page 12 4.2 rule 6). A board or a module states
+/// one, as it states a part.
+interface Plane {
+    .copper: Pin passive
+    .layer: Layer
+    /// The space to copper of other nets: read at its low end, and not under the process's
+    /// `.min_clearance` (P9 4.5 rule 2). Unstated: the process's space round a plane.
+    .clearance: Length optional
+    /// The narrowest copper the fill keeps: read at its low end, and not under `.min_track`.
+    /// Unstated: 0.25 mm.
+    .min_width: Length optional
+    /// How the area joins its net's pads. Unstated: a thermal relief.
+    .pads: PadConnection optional
+    /// A thermal relief's gap and the width of its spokes: read at their low ends. Unstated:
+    /// KiCad's 0.5 mm.
+    .thermal_gap: Length optional
+    .spoke_width: Length optional
+    /// The most space between the vias that stitch the area to its net's other layers: read
+    /// at its high end. Unstated: the pads' own vias only.
+    .stitch_pitch: Length optional
+
+    // P9 4.5 rule 2: an area raises the process's floor, never lowers it.
+    check min(.clearance) >= min(board(Process).min_clearance)
+        else error "{self}: the area's clearance is {min(.clearance)}, under .process.min_clearance {min(board(Process).min_clearance)}"
+    check min(.min_width) >= min(board(Process).min_track)
+        else error "{self}: the area's least width is {min(.min_width)}, under .process.min_track {min(board(Process).min_track)}"
+    check min(.thermal_gap) > 0mm
+        else error "{self}: a thermal relief's gap is more than 0mm, and this one is {min(.thermal_gap)}"
+    check min(.spoke_width) > 0mm
+        else error "{self}: a thermal relief's spokes are wider than 0mm, and these are {min(.spoke_width)}"
+    check max(.stitch_pitch) > 0mm
+        else error "{self}: the space between stitching vias is more than 0mm, and this is {max(.stitch_pitch)}"
+    check not (.layer in Layer::{Top, Bottom})
+        else error "{self} is a plane, on an inner layer, and {.layer} is an outer one: make it a `Pour`"
+}
+
+/// An outer layer poured on a net round its tracks, a pour (P9 4.8; ADR 0153), with the
+/// members and the pin of a `Plane`.
+interface Pour {
+    .copper: Pin passive
+    .layer: Layer
+    /// The space to copper of other nets: read at its low end, and not under the process's
+    /// `.min_clearance` (P9 4.5 rule 2). Unstated: the process's space round a plane.
+    .clearance: Length optional
+    /// The narrowest copper the fill keeps: read at its low end, and not under `.min_track`.
+    /// Unstated: 0.25 mm.
+    .min_width: Length optional
+    /// How the area joins its net's pads. Unstated: a thermal relief.
+    .pads: PadConnection optional
+    /// A thermal relief's gap and the width of its spokes: read at their low ends. Unstated:
+    /// KiCad's 0.5 mm.
+    .thermal_gap: Length optional
+    .spoke_width: Length optional
+    /// The most space between the vias that stitch the area to its net's other layers: read
+    /// at its high end. Unstated: the pads' own vias only.
+    .stitch_pitch: Length optional
+
+    // P9 4.5 rule 2: an area raises the process's floor, never lowers it.
+    check min(.clearance) >= min(board(Process).min_clearance)
+        else error "{self}: the area's clearance is {min(.clearance)}, under .process.min_clearance {min(board(Process).min_clearance)}"
+    check min(.min_width) >= min(board(Process).min_track)
+        else error "{self}: the area's least width is {min(.min_width)}, under .process.min_track {min(board(Process).min_track)}"
+    check min(.thermal_gap) > 0mm
+        else error "{self}: a thermal relief's gap is more than 0mm, and this one is {min(.thermal_gap)}"
+    check min(.spoke_width) > 0mm
+        else error "{self}: a thermal relief's spokes are wider than 0mm, and these are {min(.spoke_width)}"
+    check max(.stitch_pitch) > 0mm
+        else error "{self}: the space between stitching vias is more than 0mm, and this is {max(.stitch_pitch)}"
+    check .layer in Layer::{Top, Bottom}
+        else error "{self} is a pour, on an outer layer, and {.layer} is an inner one: make it a `Plane`"
 }
