@@ -8,10 +8,10 @@
 //!   [`is_port`] whether a member is one a join pairs.
 //! - [`provides`] says whether a definition provides a generic, directly or through another.
 //! - [`is_rail`] says whether a type is a rail, an interface with two pins.
-//! - [`dc_element`] and [`terminal_count`] give a DC element's operands and terminals.
+//! - [`dc_element`] and [`terminals`] give a DC element's operands and terminals.
 //! - [`solver_members`] lists the members whose values the solve gives.
 
-pub use crate::builtins::{DcOperand, dc_element, terminal_count};
+pub use crate::builtins::{DcOperand, dc_element, terminals};
 pub use crate::conditions::solver_members;
 pub use crate::dc::is_rail;
 pub use crate::joins::{Shape, is_port, shape};

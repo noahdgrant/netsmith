@@ -29,8 +29,8 @@ interface Rail {
     /// The highest voltage the wrong way round, as a positive number (a vehicle's negative
     /// transient, a miswired harness). Shared.
     .reverse_peak: Voltage optional
-    // step 4: the first part of a chain from this rail that has a reverse rating is held to it,
-    // over `chain_start(Rail)` (page 10), with the diodes.
+    // The first part of a chain from this rail that has a reverse rating is held to it, over
+    // `chain_start(Rail)` (page 10): `std::parts::diode`'s `Diode`, `Schottky` and `Tvs`.
 
     /// The most this end draws at an instant (an inrush, a burst), as a positive number.
     .peak_current: Current own optional
