@@ -144,7 +144,10 @@ fn sign(current: Bounds) -> Option<PowerFlow> {
 /// 2. a pair whose voltage is one value with a held pair's (`DcResult::held_alike`): a
 ///    module's own rail on the far side of an inductor, which the module equates to its IC's;
 /// 3. but a switching regulator's `output` with a pair of 2 is its switch node, held on the
-///    average only, and is no rail: the pair the board equates to it is.
+///    average only, and is no rail: the pair the board equates to it is;
+/// 4. in a system, a pair of nets a mate's contacts (or a join of the system's) link to a
+///    pair of 1 or 2 on the other board (`System::links`, 06 4.7.3): a card's rail is held
+///    where the carrier holds it.
 pub(crate) fn rail_nets(cx: &mut Cx<'_>, table: &PartTable) -> Vec<String> {
     let map = NetMap::new(cx, table);
     let board = cx.board();
@@ -161,19 +164,47 @@ pub(crate) fn rail_nets(cx: &mut Cx<'_>, table: &PartTable) -> Vec<String> {
         })
         .filter(|pair| alike.contains(pair))
         .collect();
-    let pairs = dc
+    let held: BTreeSet<(NetId, NetId)> = dc
         .held
         .iter()
         .filter(|pair| !switch.contains(pair))
-        .chain(dc.held_alike.iter().map(|(pair, _)| pair));
+        .chain(dc.held_alike.iter().map(|(pair, _)| pair))
+        .copied()
+        .collect();
+    let linked = linked_pairs(cx, &held);
     let mut out: Vec<String> = Vec::new();
-    for &(pos, neg) in pairs {
+    for &(pos, neg) in held.iter().chain(&linked) {
         for net in [pos, neg] {
             out.extend(map.names_of(net).into_iter().map(str::to_string));
         }
     }
     out.sort();
     out.dedup();
+    out
+}
+
+/// The pairs of nets a system links (`System::links`: a mate's contacts, a join of the
+/// system's) to a pair in `held` on the other board, each link's own end: the nets of the
+/// pins of two links whose other pins' nets `held` holds. None for a board.
+fn linked_pairs(cx: &Cx<'_>, held: &BTreeSet<(NetId, NetId)>) -> BTreeSet<(NetId, NetId)> {
+    let Some(system) = &cx.resolved.elaborated.system else {
+        return BTreeSet::new();
+    };
+    let board = cx.board();
+    let net = |p: PinId| board.pin(p).net;
+    let ends: Vec<(NetId, NetId)> = system
+        .links
+        .iter()
+        .flat_map(|l| [(net(l.left), net(l.right)), (net(l.right), net(l.left))])
+        .collect();
+    let mut out = BTreeSet::new();
+    for &(pos, far_pos) in &ends {
+        for &(neg, far_neg) in &ends {
+            if held.contains(&(far_pos, far_neg)) {
+                out.insert((pos, neg));
+            }
+        }
+    }
     out
 }
 

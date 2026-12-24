@@ -209,6 +209,18 @@ pub const PORTS: &[(&str, &str, &str)] = &[
         "IndicatorExample",
         "status_indicator",
     ),
+    (
+        "ports::buck_converter",
+        "BuckConverterExample",
+        "buck_converter",
+    ),
+    ("ports::led_panel", "LedTile", "led_panel"),
+    ("ports::two_boards", "TwoBoards", "two_boards"),
+    (
+        "ports::carrier_and_cards",
+        "CarrierAndCards",
+        "carrier_and_cards",
+    ),
 ];
 
 /// Every fixture board of the two stages (design 6.3): elaboration's and resolve's, each by
