@@ -19,7 +19,7 @@ use crate::board::{
     BoardCutout, BoardDesign, BoardKeepout, BoardNet, BoardPour, BoardZone, FixedCopper, Plane,
     Teardrop, Track, Via,
 };
-use crate::board::{Part, PartAt, Pose};
+use crate::board::{NmPt, Part, PartAt, Pose, micro_degrees};
 use crate::geometry::Rect;
 use crate::overhang::Overhang;
 use crate::placement::PlaceOptions;
@@ -432,8 +432,8 @@ mod serde_impl {
                 library_id: &part.library_id,
                 footprint: &part.footprint,
                 power_pads: &part.power_pads,
-                at: pose.at,
-                rotation: pose.rotation,
+                at: pose.at_mm(),
+                rotation: pose.rotation(),
                 side: pose.side,
                 reference_side: pose.reference_side,
                 designator: pose.designator,
@@ -501,8 +501,8 @@ mod serde_impl {
     impl PartIn {
         fn split(self) -> (Part, Pose) {
             let pose = Pose {
-                at: self.at,
-                rotation: self.rotation,
+                at: NmPt::of_mm(self.at),
+                turn: micro_degrees(self.rotation),
                 side: self.side,
                 reference_side: self.reference_side,
                 designator: self.designator,

@@ -302,13 +302,13 @@ fn a_via_keeps_the_masks_least_web_from_an_opening_the_footprint_draws_in_the_ma
     .map(stage::Routed::seed)
     .unwrap();
     // An opening in the mask the library draws beside R1, where its plane via would go.
-    board.placed.pose_mut("R1").unwrap().rotation = 0.0;
+    board.placed.pose_mut("R1").unwrap().set_rotation(0.0);
     let r1 = board.placed.part("R1").unwrap().courtyard();
     let opening = Rect::new(
         Pt::new(r1.max.x + 0.2, r1.min.y - 1.0),
         Pt::new(r1.max.x + 2.2, r1.max.y + 1.0),
     );
-    let at = board.placed.part("R1").unwrap().pose.at;
+    let at = board.placed.part("R1").unwrap().pose.at_mm();
     let r1 = board.placed.designed.part_mut("R1").unwrap();
     let local = opening.translated(Pt::new(-at.x, -at.y));
     r1.footprint.mask_openings.push(local);
@@ -352,7 +352,7 @@ fn an_opening_drawn_in_the_mask_is_an_obstacle_to_a_track_of_any_net_on_both_fac
         &fixtures(),
     )
     .unwrap();
-    board.pose_mut("R1").unwrap().rotation = 0.0;
+    board.pose_mut("R1").unwrap().set_rotation(0.0);
     // Well off the part's pads.
     board
         .designed
@@ -382,7 +382,7 @@ fn an_opening_drawn_over_pads_of_one_net_is_an_obstacle_to_other_nets_only_and_o
         &fixtures(),
     )
     .unwrap();
-    board.pose_mut("R1").unwrap().rotation = 0.0;
+    board.pose_mut("R1").unwrap().set_rotation(0.0);
     let r1 = board.part("R1").unwrap();
     let pads: Vec<Rect> = r1.footprint.pads.iter().map(|p| r1.pad_bounds(p)).collect();
     assert!(pads.len() >= 2);
@@ -399,7 +399,7 @@ fn an_opening_drawn_over_pads_of_one_net_is_an_obstacle_to_other_nets_only_and_o
         })
         .collect();
     assert_ne!(nets[0], nets[1], "the two pads are of different nets");
-    let at = r1.pose.at;
+    let at = r1.pose.at_mm();
     // Over the first pad alone, in the footprint's frame.
     let local = |r: Rect| r.translated(Pt::new(-at.x, -at.y)).expanded(-0.01);
     let first = local(pads[0]);
@@ -554,7 +554,7 @@ fn a_mask_opening_over_a_pad_is_not_a_pad_of_its_net_on_the_far_face() {
     };
     let local = pad_bounds
         .expanded(0.1)
-        .translated(Pt::new(-part.pose.at.x, -part.pose.at.y));
+        .translated(Pt::new(-part.pose.at_mm().x, -part.pose.at_mm().y));
     let part = board.placed.designed.part_mut("R1").unwrap();
     part.footprint.mask_openings.push(local);
     let router = Router::new(&board, &RouteOptions::default());

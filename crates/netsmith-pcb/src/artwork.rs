@@ -405,7 +405,7 @@ impl<'a> Builder<'a> {
         let orientation = crate::export::file_orientation(&part);
         let source = &part.part.footprint.source;
         let frame = Frame {
-            at: rp(part.pose.at),
+            at: rp(part.pose.at_mm()),
             angle: if orientation != 0.0 {
                 r(orientation)
             } else {
@@ -830,7 +830,7 @@ impl<'a> Builder<'a> {
             let angle = if part.mirrored() {
                 crate::export::file_orientation(part) - own
             } else {
-                own + part.pose.rotation
+                own + part.pose.rotation()
             };
             if angle != 0.0 { r(angle) } else { 0.0 }
         });
@@ -1095,7 +1095,7 @@ impl<'a> Builder<'a> {
 /// footprint's zones in board coordinates (issue #1237), turned by the footprint's orientation as
 /// the file writes it and moved to its place, then written to 0.1 µm.
 fn place_zone_point(p: Pt, part: &PartAt<'_>) -> Pt {
-    let q = part.pose.at
+    let q = part.pose.at_mm()
         + crate::geometry::Pt::new(p.x, p.y).rotate(crate::export::file_orientation(part));
     rp(q)
 }

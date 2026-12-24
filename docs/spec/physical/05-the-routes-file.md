@@ -80,7 +80,7 @@ outline = [[1.0, 1.0], [11.0, 1.0], [11.0, 7.0], [1.0, 7.0]]
 3. **A route that stopped short is not cached.** It is no board to start from.
 4. **`.netsmith/` ignores itself** with a `.gitignore` of its own, written with the first file.
 
-**Open:** whether ADR 0138 and the router's ADR 0133 are accepted as they are or rewritten with these rules and the contracts of P7 (question 23).
+ADR 0155 writes these rules for the cache of the router's copper, and ADR 0154 the router's contract of P7 (question 23).
 
 ### Errors
 

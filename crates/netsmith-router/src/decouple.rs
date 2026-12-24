@@ -463,8 +463,8 @@ pub(crate) mod tests {
         let place =
             |board: &mut netsmith_pcb::stage::Routed, refdes: &str, at: Pt, rotation: f64| {
                 let p = board.placed.pose_mut(refdes).unwrap();
-                p.at = at;
-                p.rotation = rotation;
+                p.set_at_mm(at);
+                p.set_rotation(rotation);
             };
         let o = board.placed.designed.outline.min;
         board.placed.designed.outline = netsmith_pcb::Rect::new(o, Pt::new(o.x + 24.0, o.y + 20.0));

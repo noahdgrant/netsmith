@@ -139,7 +139,7 @@ fn copper_that_a_moved_part_now_covers_is_ripped_up() {
         (track.from.x + track.to.x) / 2.0,
         (track.from.y + track.to.y) / 2.0,
     );
-    p.at = Pt::new(p.at.x + middle.x - centre.x, p.at.y + middle.y - centre.y);
+    p.move_mm(middle - centre);
     assert_eq!(moved_parts(&routed, &after).len(), 1);
     let carried = carry_copper(&routed, &mut after, &BTreeSet::new());
     assert!(

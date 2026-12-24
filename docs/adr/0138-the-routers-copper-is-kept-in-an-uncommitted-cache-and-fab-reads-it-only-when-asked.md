@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR-0155
 ---
 
 # The router's copper is kept in an uncommitted cache, and `fab` reads it only when asked

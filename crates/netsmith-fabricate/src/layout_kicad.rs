@@ -517,10 +517,10 @@ pub fn import(
                 fp.library_id, part.library_id
             ));
         }
-        let now = part.pose.at - corner;
+        let now = part.pose.at_mm() - corner;
         let from = Spot {
             at: [round(now.x), round(now.y)],
-            turn: normal_turn(part.pose.rotation),
+            turn: normal_turn(part.pose.rotation()),
             side: face_word(part.pose.side),
         };
         let to = Spot {
@@ -532,8 +532,8 @@ pub fn import(
             let d = (to.turn - from.turn).rem_euclid(360.0);
             d.min(360.0 - d) > 1e-3
         };
-        let shifted =
-            (fp.at[0] - part.pose.at.x).abs() > 0.005 || (fp.at[1] - part.pose.at.y).abs() > 0.005;
+        let shifted = (fp.at[0] - part.pose.at_mm().x).abs() > 0.005
+            || (fp.at[1] - part.pose.at_mm().y).abs() > 0.005;
         let side = match fp.side {
             Side::Back => Face::Bottom,
             Side::Front => Face::Top,

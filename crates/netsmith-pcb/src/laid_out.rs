@@ -190,8 +190,8 @@ fn put_decided(
     let mut poses = u.start();
     for (part, pose) in u.designed.parts.iter().zip(&mut poses) {
         if let Some(f) = u.placement.fixed.get(&part.refdes) {
-            pose.at = ORIGIN + f.at;
-            pose.rotation = f.rotation;
+            pose.set_at_mm(ORIGIN + f.at);
+            pose.set_rotation(f.rotation);
             pose.side = f.side;
             pose.reference_side = f.text;
         } else if !entries.is_some_and(|e| e.parts.contains_key(&part.path)) {
@@ -260,8 +260,8 @@ mod tests {
         );
         let at = |refdes: &str| {
             let p = board.part(refdes).unwrap();
-            let a = p.pose.at - board.designed.outline.min;
-            ((a.x, a.y), p.pose.rotation, p.pose.side)
+            let a = p.pose.at_mm() - board.designed.outline.min;
+            ((a.x, a.y), p.pose.rotation(), p.pose.side)
         };
         assert_eq!(at("D1"), ((6.0, 8.0), 0.0, crate::Side::Front));
         assert_eq!(at("J1"), ((30.0, 15.0), 0.0, crate::Side::Front));

@@ -100,8 +100,8 @@ fn arranged(b: &Built, low: (f64, f64), tall: (f64, f64)) -> netsmith_pcb::stage
     let o = board.placed.designed.outline.min;
     let path = |board: &mut netsmith_pcb::stage::Routed, path: &str, at: (f64, f64)| {
         let (_, p) = board.placed.poses_mut().find(|(p, _)| p.path == path).unwrap();
-        p.at = Pt::new(o.x + 20.0 + at.0, o.y + 15.0 + at.1);
-        p.rotation = 0.0;
+        p.set_at_mm(Pt::new(o.x + 20.0 + at.0, o.y + 15.0 + at.1));
+        p.set_rotation(0.0);
         p.side = Side::Front;
     };
     path(&mut board, "module", (0.0, 0.0));

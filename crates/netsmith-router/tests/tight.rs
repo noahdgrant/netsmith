@@ -215,7 +215,7 @@ pub fn picture_step(
 ) {
     use netsmith_pcb::{LayerId, Pt, Rect};
     let u1 = board.placed.part(refdes).unwrap();
-    let mut area = Rect::new(u1.pose.at, u1.pose.at);
+    let mut area = Rect::new(u1.pose.at_mm(), u1.pose.at_mm());
     for p in &u1.footprint.pads {
         let b = u1.pad_bounds(p);
         area = Rect::new(

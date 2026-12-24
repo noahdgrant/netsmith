@@ -78,8 +78,8 @@ fn board() -> Routed {
     .unwrap();
     for (part, placed) in board.poses_mut() {
         let (_, x, y) = places.iter().find(|(r, ..)| *r == part.refdes).unwrap();
-        placed.at = Pt::new(*x, *y);
-        placed.rotation = 0.0;
+        placed.set_at_mm(Pt::new(*x, *y));
+        placed.set_rotation(0.0);
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
     board.designed.outline = Rect::new(Pt::new(2.0, 3.0), Pt::new(22.0, 18.0));

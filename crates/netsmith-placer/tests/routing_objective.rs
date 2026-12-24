@@ -16,9 +16,9 @@ fn places(board: &netsmith_pcb::stage::Placed) -> Vec<(String, f64, f64, f64, bo
         .map(|p| {
             (
                 p.refdes.clone(),
-                p.pose.at.x,
-                p.pose.at.y,
-                p.pose.rotation,
+                p.pose.at_mm().x,
+                p.pose.at_mm().y,
+                p.pose.rotation(),
                 p.pose.side == netsmith_pcb::Side::Back,
             )
         })

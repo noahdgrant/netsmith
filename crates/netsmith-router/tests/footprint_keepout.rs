@@ -128,8 +128,8 @@ fn board_of(footprint: &str, rotation: f64, side: Side) -> Routed {
             "R1" => (Pt::new(6.0, 5.0), 0.0),
             _ => (Pt::new(24.0, 15.0), 0.0),
         };
-        placed.at = at;
-        placed.rotation = turn;
+        placed.set_at_mm(at);
+        placed.set_rotation(turn);
         placed.side = side;
         // The text sides the placer chose are for the outline it made, not this one.
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
@@ -414,12 +414,12 @@ fn walled_board(forbids: &str) -> Routed {
     };
     let mut board = netsmith_placer::board_from_design(&design, &mapping, &library).unwrap();
     for (part, placed) in board.poses_mut() {
-        placed.at = match part.refdes.as_str() {
+        placed.set_at_mm(match part.refdes.as_str() {
             "W1" => Pt::new(15.0, 10.0),
             "R1" => Pt::new(6.0, 10.0),
             _ => Pt::new(24.0, 10.0),
-        };
-        placed.rotation = 0.0;
+        });
+        placed.set_rotation(0.0);
         placed.side = Side::Front;
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }

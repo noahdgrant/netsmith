@@ -156,7 +156,7 @@ mod tests {
             pads: None,
         }];
         board.placed.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
-        board.placed.poses[0].rotation = 0.0;
+        board.placed.poses[0].set_rotation(0.0);
         let g = netsmith_pcb::stitch_grid(&board.placed.designed, 4.0)
             .into_iter()
             .min_by(|a, b| {
@@ -177,7 +177,7 @@ mod tests {
         let half = (r.max.y - r.min.y) / 2.0;
         let want = Pt::new(g.x, g.y - 0.1 - from_pads(&board) - half);
         let centre = Pt::new((r.min.x + r.max.x) / 2.0, (r.min.y + r.max.y) / 2.0);
-        board.placed.poses[0].at = board.placed.poses[0].at + (want - centre);
+        board.placed.poses[0].move_mm(want - centre);
         let part = board.placed.part_at(0);
         let pads = part
             .footprint

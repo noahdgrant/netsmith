@@ -189,8 +189,8 @@ impl Kept {
                     (
                         p.path.clone(),
                         KeptPlace {
-                            at: [p.pose.at.x, p.pose.at.y],
-                            turn: p.pose.rotation,
+                            at: [p.pose.at_mm().x, p.pose.at_mm().y],
+                            turn: p.pose.rotation(),
                             side: p.pose.side,
                         },
                     )
@@ -245,8 +245,8 @@ impl Kept {
         before.vias.truncate(placed.fixed.vias);
         for (p, pose) in before.placed.poses_mut() {
             if let Some(place) = self.parts.get(&p.path) {
-                pose.at = netsmith_pcb::Pt::new(place.at[0], place.at[1]);
-                pose.rotation = place.turn;
+                pose.set_at_mm(netsmith_pcb::Pt::new(place.at[0], place.at[1]));
+                pose.set_rotation(place.turn);
                 pose.side = place.side;
             }
         }

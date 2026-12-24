@@ -82,7 +82,7 @@ A datasheet's layout section ("the input capacitor close to VIN") is a fact of t
 2. **What a net carries is declared, never guessed from its name** (needs §3 requirement 3). A pin has a built-in `.carries`, a `Carries` that defaults to `Carries::Signal`; a net carries the strongest of its pins' (`Rf` over `Clock` over `Power` over `Signal`). A crystal's pins carry `Clock`, an antenna's `Rf`, a rail's `Power`. The router orders and spaces nets by it, and no code tests a net's name. **Open:** question 14.
 3. **A net that must stay on one layer** says so on a pin of it, `.ant.one_layer &= true` (today's `route one_layer`). **Open:** question 14.
 4. **Decoupling pairs and a power stage's loop are declared in std,** with the layout guidelines of 3.2 (`near ... bridging`, `loop`), and the reports read those declarations. **Open:** questions 15 and 16.
-5. **Areas on nets:** a plane or a pour that covers a layer is the board's, in the circuit, as an area on a net; the process says only what the board house can make (the audit's question 12). A local area of copper is a zone of the routes file (P5). **Open:** question 17.
+5. **Areas on nets:** a plane or a pour that covers a layer is the board's, in the circuit, as an area on a net; the process says only what the board house can make (the audit's question 12). A local area of copper is a zone of the routes file (P5; ADR 0153, question 17).
 
 ## Errors
 

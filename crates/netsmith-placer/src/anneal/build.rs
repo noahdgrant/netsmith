@@ -27,7 +27,7 @@ impl<'a> Engine<'a> {
         drop(index_of);
         let mut models: Vec<Model> = (0..n)
             .map(|i| {
-                let base = parts[i].pose.rotation;
+                let base = parts[i].pose.rotation();
                 // Its room for routing (issue #1313) widens what it interacts with.
                 let margin = parts[i].routing_margin;
                 // A soft margin (issue 1310) widens the reach too: a part within it costs.
@@ -147,8 +147,8 @@ impl<'a> Engine<'a> {
         let poses: Vec<Pose> = parts
             .iter()
             .map(|q| Pose {
-                x: (q.pose.at.x / UNIT).round() as i64,
-                y: (q.pose.at.y / UNIT).round() as i64,
+                x: (q.pose.at_mm().x / UNIT).round() as i64,
+                y: (q.pose.at_mm().y / UNIT).round() as i64,
                 turn: 0,
                 text: q.pose.reference_side as u8,
             })
@@ -274,7 +274,7 @@ impl<'a> Engine<'a> {
                 }
             }
             let angles = if p.fixed[i] {
-                vec![parts[i].pose.rotation]
+                vec![parts[i].pose.rotation()]
             } else {
                 models[i].angles.to_vec()
             };
@@ -587,8 +587,8 @@ impl<'a> Engine<'a> {
         for (i, q) in parts.iter().enumerate() {
             if p.fixed[i] {
                 sub[i] = Pt::new(
-                    q.pose.at.x - poses[i].x as f64 * UNIT,
-                    q.pose.at.y - poses[i].y as f64 * UNIT,
+                    q.pose.at_mm().x - poses[i].x as f64 * UNIT,
+                    q.pose.at_mm().y - poses[i].y as f64 * UNIT,
                 );
             }
         }

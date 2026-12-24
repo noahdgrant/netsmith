@@ -147,8 +147,8 @@ fn usb_board() -> netsmith_pcb::stage::Routed {
     board.placed.designed.outline = Rect::new(o, Pt::new(o.x + 20.0, o.y + 14.0));
     let place = |board: &mut netsmith_pcb::stage::Routed, refdes: &str, x: f64, y: f64, rotation: f64| {
         let p = board.placed.pose_mut(refdes).unwrap();
-        p.at = Pt::new(o.x + x, o.y + y);
-        p.rotation = rotation;
+        p.set_at_mm(Pt::new(o.x + x, o.y + y));
+        p.set_rotation(rotation);
     };
     place(&mut board, "U1", 11.0, 6.0, 0.0);
     place(&mut board, "J1", 3.0, 3.0, 0.0);

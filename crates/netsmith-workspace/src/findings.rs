@@ -1020,8 +1020,8 @@ mod tests {
     #[test]
     fn a_part_off_the_board_is_found_at_the_part_and_each_finding_has_its_own_id() {
         let mut board = placed("led");
-        board.poses[0].at.x += 500.0;
-        board.poses[1].at.x += 500.0;
+        board.poses[0].move_mm(netsmith_pcb::Pt::new(500.0, 0.0));
+        board.poses[1].move_mm(netsmith_pcb::Pt::new(500.0, 0.0));
         let found = placement_findings(&board);
         let outside: Vec<_> = found
             .iter()

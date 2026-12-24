@@ -313,7 +313,7 @@ fn the_same_inputs_give_the_same_board_for_relations_too() {
         board
             .placed
             .parts()
-            .map(|p| (p.refdes.clone(), p.pose.at.x, p.pose.at.y, p.pose.rotation))
+            .map(|p| (p.refdes.clone(), p.pose.at_mm().x, p.pose.at_mm().y, p.pose.rotation()))
             .collect()
     };
     let first = at(&placed(&physical_with(body)).unwrap());

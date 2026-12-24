@@ -1287,9 +1287,9 @@ fn requirement_failure(
             netsmith_pcb::board_member(&p.path, &p.refdes),
             p.kind,
             p.pose.side.word(),
-            p.pose.at.x - board.designed.outline.min.x,
-            p.pose.at.y - board.designed.outline.min.y,
-            p.pose.rotation
+            p.pose.at_mm().x - board.designed.outline.min.x,
+            p.pose.at_mm().y - board.designed.outline.min.y,
+            p.pose.rotation()
         ));
     }
     let file = out.join(PLACEMENT_FAILURE);

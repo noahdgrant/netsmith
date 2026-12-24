@@ -403,8 +403,9 @@ pub(super) fn escape_lanes(board: &netsmith_pcb::stage::Routed, grid: &Grid) -> 
                 ((0.0, -1.0), b.min.y - span.min.y),
                 ((0.0, 1.0), span.max.y - b.max.y),
             ];
-            let away =
-                |(dx, dy): (f64, f64)| dx * (c.x - part.pose.at.x) + dy * (c.y - part.pose.at.y);
+            let away = |(dx, dy): (f64, f64)| {
+                dx * (c.x - part.pose.at_mm().x) + dy * (c.y - part.pose.at_mm().y)
+            };
             let Some(&((dx, dy), _)) = sides
                 .iter()
                 .filter(|(_, gap)| *gap <= 1e-6)

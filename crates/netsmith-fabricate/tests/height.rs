@@ -207,7 +207,7 @@ fn the_same_inputs_give_the_same_board() {
     let poses = |b: &netsmith_pcb::stage::Routed| -> Vec<(String, Pt, f64, Side)> {
         b.placed
             .parts()
-            .map(|p| (p.refdes.clone(), p.pose.at, p.pose.rotation, p.pose.side))
+            .map(|p| (p.refdes.clone(), p.pose.at_mm(), p.pose.rotation(), p.pose.side))
             .collect()
     };
     assert_eq!(poses(&place(5, &extra, &[])), poses(&place(5, &extra, &[])));
@@ -220,7 +220,7 @@ fn a_tall_part_where_it_stands_under_the_lid_is_named_with_the_numbers() {
     // Put the tall part under the lid, as a person who moved it by hand would.
     let top = board.placed.designed.outline.min;
     board
-        .placed.pose_mut("R1").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R1").unwrap().set_at_mm(Pt::new(top.x + 20.0, top.y + 6.0));
     let found = too_tall(&board);
     assert_eq!(found.len(), 1, "{found:?}");
     let text = found[0].to_string();
@@ -235,7 +235,7 @@ fn a_tall_part_where_it_stands_under_the_lid_is_named_with_the_numbers() {
     // A part exactly as tall as the limit is not too tall.
     let mut board = place(5, &format!("{LID}    .r1.height &= 3mm\n"), &[]);
     board
-        .placed.pose_mut("R1").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R1").unwrap().set_at_mm(Pt::new(top.x + 20.0, top.y + 6.0));
     assert_eq!(too_tall(&board), vec![]);
 }
 
@@ -247,7 +247,7 @@ fn a_part_with_no_height_is_reported_by_name_and_not_as_too_tall() {
     // Put R2 under the lid.
     let top = board.placed.designed.outline.min;
     board
-        .placed.pose_mut("R2").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R2").unwrap().set_at_mm(Pt::new(top.x + 20.0, top.y + 6.0));
     assert_eq!(too_tall(&board), vec![]);
     let unchecked = board.placed().heights_unchecked();
     let r2 = unchecked
@@ -297,7 +297,7 @@ fn a_back_face_part_has_its_own_limit() {
     assert!(tall.body().min.y >= board.placed.designed.outline.min.y + 18.0 - 1e-6);
     let top = board.placed.designed.outline.min;
     board
-        .placed.pose_mut("R1").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R1").unwrap().set_at_mm(Pt::new(top.x + 20.0, top.y + 6.0));
     let found = too_tall(&board);
     assert_eq!(found.len(), 1, "{found:?}");
     let text = found[0].to_string();
@@ -308,7 +308,7 @@ fn a_back_face_part_has_its_own_limit() {
     // On the back, a limit on the top face alone does not apply.
     let mut board = place(5, &format!("{HEIGHTS}{LID}"), &[("R1", Side::Back)]);
     board
-        .placed.pose_mut("R1").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R1").unwrap().set_at_mm(Pt::new(top.x + 20.0, top.y + 6.0));
     assert_eq!(too_tall(&board), vec![]);
 }
 
@@ -522,7 +522,7 @@ fn under_the_body() -> netsmith_pcb::stage::Routed {
     let top = board.placed.designed.outline.min;
     let at = Pt::new(top.x + 20.0, top.y + 15.0);
     for p in &mut board.placed.poses {
-        p.at = at;
+        p.set_at_mm(at);
     }
     board
 }
@@ -574,7 +574,7 @@ fn a_part_of_no_height_under_a_body_that_stands_off_is_unchecked() {
     let top = board.placed.designed.outline.min;
     let at = Pt::new(top.x + 20.0, top.y + 15.0);
     for p in &mut board.placed.poses {
-        p.at = at;
+        p.set_at_mm(at);
     }
     let text = board
         .placed().heights_unchecked()

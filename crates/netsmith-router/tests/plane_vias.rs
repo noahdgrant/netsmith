@@ -64,8 +64,8 @@ pub(crate) fn board(poured: bool) -> Routed {
     )
     .unwrap();
     for (placed, (_, x, y)) in board.poses.iter_mut().zip(places) {
-        placed.at = Pt::new(x, y);
-        placed.rotation = 0.0;
+        placed.set_at_mm(Pt::new(x, y));
+        placed.set_rotation(0.0);
         // The text sides the placer chose are for the outline it made, not this one.
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
@@ -194,7 +194,7 @@ fn the_ratsnest_counts_a_pad_joined_to_its_plane_by_the_pour_and_a_via_it_covers
 /// clearance the one to the right, so the pour joins the pad by the spoke down alone.
 pub(crate) fn corner() -> (Routed, Routed) {
     let mut b = board(true);
-    b.placed.poses[0].at = Pt::new(4.3, 3.8);
+    b.placed.poses[0].set_at_mm(Pt::new(4.3, 3.8));
     let options = RouteOptions {
         share_vias: false,
         ..RouteOptions::default()
@@ -260,8 +260,8 @@ fn a_pad_the_pour_joins_with_one_spoke_keeps_its_via() {
 /// ring cuts an island of the pour round R1, and the island holds a point of the stitching grid.
 fn island() -> Routed {
     let mut b = board(true);
-    b.placed.poses[0].at = Pt::new(5.6, 8.8);
-    b.placed.poses[1].at = Pt::new(9.0, 7.2);
+    b.placed.poses[0].set_at_mm(Pt::new(5.6, 8.8));
+    b.placed.poses[1].set_at_mm(Pt::new(9.0, 7.2));
     b.placed.designed.nets.push(netsmith_pcb::BoardNet {
         name: "RING".into(),
         pads: Vec::new(),

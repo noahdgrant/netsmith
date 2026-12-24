@@ -237,9 +237,13 @@ fn pad_shape(out: &mut String, pad: &Pad, fill: &str) {
 type PadNet = (String, Option<String>);
 
 fn part(out: &mut String, placed: &PartAt<'_>, colours: &dyn Fn(&str, &str) -> PadNet) {
-    let mut transform = format!("translate({} {})", n(placed.pose.at.x), n(placed.pose.at.y));
-    if placed.pose.rotation != 0.0 {
-        let _ = write!(transform, " rotate({})", n(-placed.pose.rotation));
+    let mut transform = format!(
+        "translate({} {})",
+        n(placed.pose.at_mm().x),
+        n(placed.pose.at_mm().y)
+    );
+    if placed.pose.rotation() != 0.0 {
+        let _ = write!(transform, " rotate({})", n(-placed.pose.rotation()));
     }
     if placed.mirrored() {
         // A part on the back is the footprint mirrored in its own frame, then turned.

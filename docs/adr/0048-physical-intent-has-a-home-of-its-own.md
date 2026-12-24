@@ -4,6 +4,8 @@ status: accepted
 
 # Physical intent is written in a file of its own, apart from the circuit source
 
+ADR 0153 supersedes decision 5 for local pours: a local area of copper is a zone of the routes file, and a plane or a whole-layer pour is an area of the circuit.
+
 Meets tests 1 (a third file beside the `.nsm` source and the layout file, and a language form for it) and 3 (a `pcb { }` block and an editor panel over the same file are the obvious alternatives). I relied on the status line: "accepted (owner decisions 2026-11-04) for decisions 1 to 7 and 10 and for the syntax choices recorded under "Syntax decisions"". The status line also said that anchors, how a module file attaches, a physical file for a `system` or a `panel`, and the exact list of what leaves were open: the module layer is not built and they are under *Not built*. The text before the cut is `git show 3e54ce1:docs/adr/0048-physical-intent-has-a-home-of-its-own.md` (122 lines; it also has the migration list, the "Built" log and the provisional readings). Issue #52 builds it.
 
 **Decision** (owner, 2026-11-04, the answers to the ranked decisions of `docs/research/durable-home-for-pcb-intent.md`, section 8):

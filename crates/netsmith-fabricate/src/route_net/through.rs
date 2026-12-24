@@ -335,8 +335,8 @@ pub(crate) fn stand_in(
     part.contacts = Vec::new();
     part.symbol = None;
     let pose = netsmith_pcb::Pose {
-        at: via.at,
-        rotation: 0.0,
+        at: netsmith_pcb::NmPt::of_mm(via.at),
+        turn: 0,
         side: Side::Front,
         designator: None,
         ..placed.poses[0]

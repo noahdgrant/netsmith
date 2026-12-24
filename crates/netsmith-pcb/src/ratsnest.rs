@@ -1265,7 +1265,7 @@ mod tests {
         let part = &mut board.placed.poses[part];
         // Across the track, so that the pad does not land on its line.
         let len = a.distance(b);
-        part.at = part.at + Pt::new(-(b.y - a.y) / len * 3.0, (b.x - a.x) / len * 3.0);
+        part.move_mm(Pt::new(-(b.y - a.y) / len * 3.0, (b.x - a.x) / len * 3.0));
         let open = board.open_ends(&net.name, &[0], &[]);
         assert_eq!(
             open,
@@ -1330,8 +1330,8 @@ mod tests {
         };
         let mut board = crate::board::tests::unplaced_board(&design);
         for (i, p) in board.placed.poses.iter_mut().enumerate() {
-            p.at = Pt::new(i as f64 * 10.0, 0.0);
-            p.rotation = 0.0;
+            p.set_at_mm(Pt::new(i as f64 * 10.0, 0.0));
+            p.set_rotation(0.0);
         }
         let rats = board.ratsnest();
         assert_eq!(rats.len(), 3);
@@ -1432,10 +1432,10 @@ mod tests {
             }],
         };
         let mut board = crate::board::tests::unplaced_board(&design);
-        board.placed.poses[0].at = Pt::new(0.0, 0.0);
-        board.placed.poses[1].at = Pt::new(10.0, 0.0);
-        board.placed.poses[0].rotation = 0.0;
-        board.placed.poses[1].rotation = 0.0;
+        board.placed.poses[0].set_at_mm(Pt::new(0.0, 0.0));
+        board.placed.poses[1].set_at_mm(Pt::new(10.0, 0.0));
+        board.placed.poses[0].set_rotation(0.0);
+        board.placed.poses[1].set_rotation(0.0);
         let rats = board.ratsnest();
         assert_eq!(rats.len(), 2);
         // The pad and the tab are 6.3 mm apart, and the tab is the nearer to R1.

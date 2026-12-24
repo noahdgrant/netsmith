@@ -274,7 +274,7 @@ fn a_standard_height_is_counted_as_known_and_apart_and_named_in_the_notes() {
     let mut board = board;
     let origin = board.placed.designed.outline.min;
     board
-        .placed.pose_mut("R2").unwrap().at = origin + netsmith_pcb::Pt::new(20.0, 5.0);
+        .placed.pose_mut("R2").unwrap().set_at_mm(origin + netsmith_pcb::Pt::new(20.0, 5.0));
     let passes = board.placed().standard_passes();
     assert_eq!(passes.len(), 1, "{passes:?}");
     assert!(passes[0]
@@ -316,7 +316,7 @@ fn the_board3d_report_and_the_glb_label_a_standard_height_and_count_it_apart() {
     let mut board = on_soic(&b);
     let origin = board.placed.designed.outline.min;
     board
-        .placed.pose_mut("R2").unwrap().at = origin + netsmith_pcb::Pt::new(20.0, 5.0);
+        .placed.pose_mut("R2").unwrap().set_at_mm(origin + netsmith_pcb::Pt::new(20.0, 5.0));
     let scene = netsmith_fabricate::board3d::scene(&b, &board);
     let report = netsmith_fabricate::board3d::report(&b, &scene, &b.sourcing).unwrap();
     let json = serde_json::to_value(&report).unwrap();

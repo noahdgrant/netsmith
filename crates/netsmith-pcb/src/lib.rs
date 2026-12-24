@@ -20,8 +20,10 @@
 //!   `library_id` (the KiCad footprint, such as `Resistor_SMD:R_0402_1005Metric`), and
 //!   [`Part::mount`], which says [`Mount::Smd`] or [`Mount::ThroughHole`]. The pads are
 //!   `part.footprint.pads`.
-//! - [`stage::Placed::poses`], one [`Pose`] per part in the same order: `at` (the footprint
-//!   origin), `rotation` (degrees, counterclockwise on screen) and `side` ([`Side`]).
+//! - [`stage::Placed::poses`], one [`Pose`] per part in the same order: [`Pose::at_mm`] (the
+//!   footprint origin; `at` holds it in whole nanometres), [`Pose::rotation`] (degrees,
+//!   counterclockwise on screen; `turn` holds it in millionths of a degree) and `side`
+//!   ([`Side`]).
 //!   [`stage::Placed::parts`] gives each part with its pose ([`PartAt`]), and
 //!   [`PartAt::pad_centre`] puts a pad on the board.
 //! - [`stage::Designed::nets`]: each net's name and [`PadRef`]s (reference and pad number).
@@ -98,11 +100,11 @@ mod walled;
 pub use board::{
     BoardCutout, BoardDesign, BoardError, BoardKeepout, BoardNet, BoardPour, BoardZone,
     DEFAULT_SKEW, DesignatorPlace, FixedCopper, Hang, HeightUnchecked, HeightUnknown,
-    HoleNeighbour, KeepoutArea, LayerId, Loaded as LoadedBoard, PadRef, PairCoupling, Part, PartAt,
-    PlacementProblem, Plane, Pose, ReferenceSide, Side, Silk, StandardPass, TEXT_EDGE_PAD,
+    HoleNeighbour, KeepoutArea, LayerId, Loaded as LoadedBoard, NmPt, PadRef, PairCoupling, Part,
+    PartAt, PlacementProblem, Plane, Pose, ReferenceSide, Side, Silk, StandardPass, TEXT_EDGE_PAD,
     Teardrop, Track, Trim, UnknownUnder, Via, ViaOffer, ViaSpan, ViasInPads, ZoneIslands, ZonePads,
-    diff_pairs_of, heights_unknown_warning, member as board_member, outline_box, rect_distance,
-    span_depth, via_offers,
+    diff_pairs_of, heights_unknown_warning, member as board_member, micro_degrees, nm, outline_box,
+    rect_distance, span_depth, via_offers,
 };
 pub use body3d::{
     Axis as BodyAxis, Material as BodyMaterial, Primitive as BodyPrimitive, Solid as BodySolid,

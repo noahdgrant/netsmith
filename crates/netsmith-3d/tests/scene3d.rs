@@ -124,8 +124,8 @@ fn board_outlined(process: netsmith_core::Process, polygon: Option<Vec<OutlineVe
         ("row", 25.0, 12.0, Side::Front, None),
     ] {
         let (p, pose) = board.poses_mut().find(|(p, _)| p.path == path).unwrap();
-        pose.at = origin + Pt::new(x, y);
-        pose.rotation = 0.0;
+        pose.set_at_mm(origin + Pt::new(x, y));
+        pose.set_rotation(0.0);
         pose.side = side;
         let refdes = p.refdes.clone();
         board.designed.part_mut(&refdes).unwrap().height = height;
@@ -315,7 +315,7 @@ fn a_turned_part_has_its_turned_corners() {
         .find(|(p, _)| p.path == "a")
         .unwrap()
         .1
-        .rotation = 90.0;
+        .set_rotation(90.0);
     let a = scene(&board).body("a").unwrap().clone();
     // 2 mm along x and 4 mm along y once turned.
     assert_eq!(a.bounds.max.x - a.bounds.min.x, 2.0);
@@ -477,7 +477,7 @@ fn two_bodies_on_one_face_that_share_space_are_an_overlap_and_faces_apart_are_no
     assert!(scene(&board).findings.overlaps.is_empty());
     // `b` half over `a`, on the same face; `under` is right below `a` on the other face.
     let origin = board.placed.designed.outline.min;
-    board.placed.poses_mut().find(|(p, _)| p.path == "b").unwrap().1.at = origin + Pt::new(12.0, 5.0);
+    board.placed.poses_mut().find(|(p, _)| p.path == "b").unwrap().1.set_at_mm(origin + Pt::new(12.0, 5.0));
     let s = scene(&board);
     assert_eq!(s.findings.overlaps.len(), 1, "{:?}", s.findings.overlaps);
     let o = &s.findings.overlaps[0];
@@ -839,7 +839,7 @@ fn shaped(id: &str, height: Option<f64>) -> netsmith_pcb::stage::Routed {
     let mut board = board();
     for path in ["a", "under"] {
         let (_, pose) = board.placed.poses_mut().find(|(p, _)| p.path == path).unwrap();
-        pose.rotation = 90.0;
+        pose.set_rotation(90.0);
         let p = board.placed.designed.parts.iter_mut().find(|p| p.path == path).unwrap();
         p.footprint = netsmith_pcb::generated_footprint(id).unwrap();
         p.height = height;

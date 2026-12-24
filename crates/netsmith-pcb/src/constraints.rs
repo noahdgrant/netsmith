@@ -92,7 +92,7 @@ use std::collections::BTreeMap;
 
 use netsmith_core::{Design, PlaceField};
 
-use crate::board::{PartAt, Pose, Side};
+use crate::board::{NmPt, PartAt, Pose, Side, micro_degrees};
 use crate::geometry::{Pt, Rect};
 use crate::overhang::{self, Edge, Edges, Overhang};
 use crate::placement::{Fixed, ORIGIN, PlaceOptions};
@@ -931,8 +931,8 @@ pub fn plan(
             // with a hole may take only its pads on a face, `PartAt::room_on`).
             fn lies<'a>(p: &PartAt<'a>, at: Pt, rotation: f64, side: Side) -> PartAt<'a> {
                 p.with(Pose {
-                    at,
-                    rotation,
+                    at: NmPt::of_mm(at),
+                    turn: micro_degrees(rotation),
                     side,
                     ..p.pose
                 })

@@ -21,8 +21,8 @@ fn bga_board() -> netsmith_pcb::stage::Routed {
     part.footprint =
         netsmith_pcb::generated_footprint("Package_BGA:Analog_BGA-49_6.25x6.25mm_Layout7x7_P0.8mm")
             .expect("a generated BGA");
-    pose.at = Pt::new(44.0, 31.0);
-    pose.rotation = 0.0;
+    pose.set_at_mm(Pt::new(44.0, 31.0));
+    pose.set_rotation(0.0);
     for pad in &part.footprint.pads {
         board.placed.designed.nets.push(BoardNet {
             name: format!("N_{}", pad.number),

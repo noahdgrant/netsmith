@@ -193,7 +193,7 @@ fn a_module_costs_more_the_further_apart_its_parts_are() {
 #[test]
 fn parts_that_stay_are_never_moved_and_the_others_end_clear_of_them() {
     let mut board = resistors(&["", "", "", "", "", ""]);
-    let before: Vec<Pt> = board.poses.iter().map(|p| p.at).collect();
+    let before: Vec<Pt> = board.poses.iter().map(|p| p.at_mm()).collect();
     let fixed = [true, true, false, false, false, false];
     let problem = Problem {
         nets: &board.designed.nets.clone(),
@@ -225,8 +225,8 @@ fn parts_that_stay_are_never_moved_and_the_others_end_clear_of_them() {
     };
     let outcome = anneal_board(&mut board, &problem, 1.0);
     assert!(outcome.feasible);
-    assert_eq!(board.poses[0].at, before[0]);
-    assert_eq!(board.poses[1].at, before[1]);
+    assert_eq!(board.poses[0].at_mm(), before[0]);
+    assert_eq!(board.poses[1].at_mm(), before[1]);
     assert_eq!(board.check_placement(), vec![]);
 }
 
@@ -306,8 +306,8 @@ fn a_part_that_stays_off_the_grid_is_measured_where_the_check_measures_it() {
     // and in no relation was measured at the grid's nearest point, 0.005 mm off, so the
     // placer put a neighbour against a courtyard the check found 0.005 mm wider.
     let mut board = resistors(&["", ""]);
-    board.poses[0].at = Pt::new(10.025, 7.0);
-    board.poses[0].rotation = 90.0;
+    board.poses[0].set_at_mm(Pt::new(10.025, 7.0));
+    board.poses[0].set_rotation(90.0);
     let outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 20.0));
     let fixed = [true, false];
     let problem = Problem {
@@ -451,7 +451,7 @@ fn a_part_is_kept_out_of_a_height_limit_by_its_body_and_a_margin_not_by_its_cour
     let (mut again, zone) = lid_beside_a_strip();
     assert!(run_beside_strip(&mut again, &[lid(zone)], &[]));
     let poses = |b: &PlacedBoard| -> Vec<(Pt, f64)> {
-        b.poses.iter().map(|p| (p.at, p.rotation)).collect()
+        b.poses.iter().map(|p| (p.at_mm(), p.rotation())).collect()
     };
     assert_eq!(poses(&board), poses(&again));
 }
@@ -720,7 +720,7 @@ fn module_with_four_small_parts(shapes: bool) -> PlacedBoard {
     if !shapes {
         module.footprint.set_courtyard(module.footprint.courtyard);
     }
-    board.poses[0].at = Pt::new(5.0, 4.0);
+    board.poses[0].set_at_mm(Pt::new(5.0, 4.0));
     for small in &mut board.designed.parts[1..] {
         small
             .footprint
@@ -845,7 +845,7 @@ fn qfn_board(side: f64, others: usize) -> PlacedBoard {
     let mut board = resistors(&names);
     board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(side, side));
     board.designed.parts[0].footprint = qfn(0.5);
-    board.poses[0].at = Pt::new(side / 2.0, side / 2.0);
+    board.poses[0].set_at_mm(Pt::new(side / 2.0, side / 2.0));
     board
 }
 
@@ -1190,10 +1190,10 @@ fn piled(n: usize, away: bool) -> (PlacedBoard, Rect) {
     let mut board = resistors(&paths);
     for (k, part) in board.poses.iter_mut().enumerate() {
         let spot = k / 2;
-        part.at = Pt::new(
+        part.set_at_mm(Pt::new(
             3.0 + (spot % 6) as f64 * 4.5 + if away { 130.0 } else { 0.0 },
             3.0 + (spot / 6) as f64 * 6.0,
-        );
+        ));
     }
     let region = Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, (n / 12) as f64 * 6.0));
     (board, region)

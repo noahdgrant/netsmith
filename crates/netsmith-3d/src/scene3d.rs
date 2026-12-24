@@ -1396,10 +1396,10 @@ fn body(
         category: PartCategory::of(p.declared_kind, &p.refdes),
         side: p.pose.side,
         layout_at: (
-            clean(p.pose.at.x - frame.left),
-            clean(p.pose.at.y - frame.top),
+            clean(p.pose.at_mm().x - frame.left),
+            clean(p.pose.at_mm().y - frame.top),
         ),
-        rotation: p.pose.rotation,
+        rotation: p.pose.rotation(),
         corners,
         bounds: frame.rect(p.body()),
         body_is_courtyard: p.footprint.body_is_courtyard,
@@ -1565,11 +1565,11 @@ fn placement(p: &netsmith_pcb::PartAt<'_>, frame: &Frame, z_face: f64, out: f64)
         } else {
             local
         };
-        let d = local.rotate(p.pose.rotation);
+        let d = local.rotate(p.pose.rotation());
         Plan { x: d.x, y: -d.y }
     };
     Placement {
-        origin: frame.point(p.pose.at),
+        origin: frame.point(p.pose.at_mm()),
         ex: axis(Pt::new(1.0, 0.0)),
         ey: axis(Pt::new(0.0, 1.0)),
         z_face,

@@ -62,8 +62,8 @@ fn a_pad_moved_after_the_gerbers_were_written_is_named_with_its_place() {
         .poses_mut()
         .find(|(p, _)| p.refdes.starts_with('R'))
         .unwrap();
-    let was = resistor.at;
-    resistor.at = was + Pt::new(0.4, 0.0);
+    let was = resistor.at_mm();
+    resistor.set_at_mm(was + Pt::new(0.4, 0.0));
     let check = check_board(&board, &zip).unwrap_or_else(|e| panic!("{e}"));
     assert!(!check.ok(), "{check}");
     let text = check.to_string();
