@@ -110,6 +110,7 @@ module Decoupled {
    - **On the left of a relation, an index is a number written out,** never one worked out from a value. It is allowed into a group of values, pins or interfaces (`.rails[1].voltage &= 3.3V`) and into the lines of an offered group (`.u.serial[0].tx.pin &= .u.pa9` puts the first UART's TX on PA9, page 07b). On the right, an index is a read (`.output_cap[0].esr_here`).
    - **An index on the left into a group of parts is refused** (rule 5): its members are one part. What differs between them is where each goes, its joins.
 7. **A group whose count is a member waits for that member,** as a range whose end is a member does (page 01). Until the member has a value, the group has no members and the statements about them are not evaluated.
+   - **Reading taken (2026-12-24): an equation of known values gives the count.** When no narrowing or default gives the member one number, the equations on it do (page 04 4.2.1), if each reads only what the design states before the solve (constants, narrowings, defaults; not a member another equation works out) and together they give one whole number: `.dielectric_count == .layers - 1` with `.layers &= 4` makes a group of 3. Otherwise the group still waits. A condition still may not read the left side of an `==` (page 11 4.3 rule 6).
 8. **A path to the whole group where one member is wanted is an error,** for example `.decoupling.package`. The message names the members, and says the group's block or an aggregate is the way to speak of all of them.
 
 ### Errors

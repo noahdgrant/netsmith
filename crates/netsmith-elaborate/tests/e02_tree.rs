@@ -473,6 +473,88 @@ fn a_member_count_group_waits_then_refuses_an_index_past_its_end() {
     );
 }
 
+/// A stackup of `.layers` copper layers and one layer of dielectric fewer, as the built-in
+/// `Stackup` has them (P9 3.4).
+const LAYERS: &str = "\
+interface Dielectric {
+    .thickness: Length
+}
+
+interface Layers {
+    .layers: Number
+    .count: Number
+    .count == .layers - 1
+    .dielectrics: .count x Dielectric
+}
+
+board S {
+    .stackup: Layers
+    .stackup.layers &= 4
+    .stackup.dielectrics[2].thickness &= 0.2mm
+}
+";
+
+/// A count an equation works out from values the design states is known before the solve
+/// (02 rule 7, the reading taken): the group has its members, and the statements about them
+/// are evaluated.
+#[test]
+fn an_equation_of_known_values_gives_a_count() {
+    let (checked, done) = crate::common::board_with(LAYERS, "S", &Choices::none());
+    assert_eq!(
+        lines(&checked, &done, "(inst .stackup "),
+        ["(inst .stackup Layers interface (group .dielectrics 3 .stackup.count))"]
+    );
+    assert_eq!(lines(&checked, &done, "(inst .stackup.dielectrics[").len(), 3);
+    assert!(done.board.not_evaluated.is_empty(), "{:?}", done.board.not_evaluated);
+    assert!(mine(&done, RULES).is_empty(), "{:?}", mine(&done, RULES));
+}
+
+/// A count whose equation reads a member with no value, or one that another equation works
+/// out, still waits (02 rule 7), and a narrowing to one number still gives it as before.
+#[test]
+fn a_count_an_equation_does_not_settle_waits() {
+    let unstated = LAYERS.replace("    .stackup.layers &= 4\n", "");
+    let (checked, done) = crate::common::board_with(&unstated, "S", &Choices::none());
+    assert_eq!(
+        lines(&checked, &done, "(inst .stackup "),
+        ["(inst .stackup Layers interface (waiting .dielectrics))"]
+    );
+    assert_eq!(done.board.not_evaluated.len(), 2, "{:?}", done.board.not_evaluated);
+
+    let chained = LAYERS.replace(
+        "    .stackup.layers &= 4\n",
+        "    .copper: Number\n    .copper &= 4\n    .stackup.layers == .copper\n",
+    );
+    let (checked, done) = crate::common::board_with(&chained, "S", &Choices::none());
+    assert_eq!(
+        lines(&checked, &done, "(inst .stackup "),
+        ["(inst .stackup Layers interface (waiting .dielectrics))"]
+    );
+
+    let narrowed = LAYERS.replace(
+        "    .stackup.layers &= 4\n",
+        "    .stackup.count &= 5\n",
+    );
+    let (checked, done) = crate::common::board_with(&narrowed, "S", &Choices::none());
+    assert_eq!(
+        lines(&checked, &done, "(inst .stackup "),
+        ["(inst .stackup Layers interface (group .dielectrics 5 .stackup.count))"]
+    );
+}
+
+/// A count an equation works out to 0 is 02's error, as a narrowing's is.
+#[test]
+fn an_equation_that_gives_no_members_is_an_error() {
+    let one = LAYERS
+        .replace(".stackup.layers &= 4", ".stackup.layers &= 1")
+        .replace("    .stackup.dielectrics[2].thickness &= 0.2mm\n", "");
+    let (_, done) = crate::common::board_with(&one, "S", &Choices::none());
+    assert_eq!(
+        mine(&done, RULES),
+        [("a group's count is a whole number of at least 1".to_string(), "02-group-count")]
+    );
+}
+
 /// A run with no choices and with the first round's oracle reaches every choice point each
 /// fixture board has, and counts its instances.
 #[test]

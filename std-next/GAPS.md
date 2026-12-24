@@ -128,7 +128,6 @@ Not gaps:
 | Where | Today's rule | What the spec or the tools lack |
 |---|---|---|
 | `mfg/jlcpcb.nsm`, `mfg/acme.nsm`, every process of more than two layers | Each inner layer is a plane on a net or a signal layer, and each outer layer may have a pour (`.inner1.net`, `.inner2.use`, `.top.net`) | The areas (`Plane`, `Pour`, P9 4.8), which are being built: until then a board on one of these processes has no layout on the reset road (`P9-not-built`), and `reset::process::read_process` reads its build-up with no inner layer's use |
-| `mfg/jlcpcb.nsm`, `mfg/acme.nsm`, every process of more than two layers | The dielectric layers' count follows from the layers | The elaborator takes a group's count from a narrowing only, not from the built-in `.dielectric_count == .layers - 1` (page 02 rule 7: the group waits for its count's value), so each process states `.stackup.dielectric_count` beside `.stackup.layers` (a `// gap (elaborator):` comment) |
 
 Not gaps:
 

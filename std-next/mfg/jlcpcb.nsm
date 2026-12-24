@@ -703,9 +703,6 @@ generic FourLayer provides Process {
     .finishes &= Finish::{HaslLeaded, HaslLeadFree, Enig, Osp}
 
     .stackup.layers &= 4
-    // gap (elaborator): a group's count is taken from a narrowing and not from the built-in
-    // `.dielectric_count == .layers - 1` (page 02 rule 7), so the process states it.
-    .stackup.dielectric_count &= 3
     .stackup.copper_weight &= 1
     // The numbers of JLCPCB's impedance calculator (issue #1007), from "Calculation Parameters
     // Used" in https://jlcpcb.com/help/article/User-Guide-to-the-JLCPCB-Impedance-Calculator
@@ -1081,9 +1078,6 @@ generic SixLayer provides Process {
     .finishes &= Finish::{Enig, Osp}
 
     .stackup.layers &= 6
-    // gap (elaborator): a group's count is taken from a narrowing and not from the built-in
-    // `.dielectric_count == .layers - 1` (page 02 rule 7), so the process states it.
-    .stackup.dielectric_count &= 5
     .stackup.copper_weight &= 1
     // The numbers of JLCPCB's impedance calculator (issue #1007), from "Calculation Parameters
     // Used" in https://jlcpcb.com/help/article/User-Guide-to-the-JLCPCB-Impedance-Calculator
@@ -1473,9 +1467,6 @@ generic HdiFourLayer provides HdiProcess {
     // this file). The thickness is at most 2.4 mm ("we can process HDI boards up to 2.4 mm
     // thick"), and at least 0.5 mm ("0.5 mm is limited to 4-layer boards").
     .stackup.layers &= 4
-    // gap (elaborator): a group's count is taken from a narrowing and not from the built-in
-    // `.dielectric_count == .layers - 1` (page 02 rule 7), so the process states it.
-    .stackup.dielectric_count &= 3
     .stackup.thickness &= 0.5mm..2.4mm
 
     // The blind and buried vias (issue #1015), each from the HDI pages named in the header of
@@ -1740,9 +1731,6 @@ generic HdiSixLayer provides HdiProcess {
     // this file). The thickness is at most 2.4 mm ("we can process HDI boards up to 2.4 mm
     // thick"); the pages give a least thickness only for four layers.
     .stackup.layers &= 6
-    // gap (elaborator): a group's count is taken from a narrowing and not from the built-in
-    // `.dielectric_count == .layers - 1` (page 02 rule 7), so the process states it.
-    .stackup.dielectric_count &= 5
     .stackup.thickness &= 0mm..2.4mm
 
     // The blind and buried vias (issue #1015), each from the HDI pages named in the header of
@@ -2005,9 +1993,6 @@ generic HdiEightLayer provides HdiProcess {
     // this file). The thickness is at most 2.4 mm ("we can process HDI boards up to 2.4 mm
     // thick"); the pages give a least thickness only for four layers.
     .stackup.layers &= 8
-    // gap (elaborator): a group's count is taken from a narrowing and not from the built-in
-    // `.dielectric_count == .layers - 1` (page 02 rule 7), so the process states it.
-    .stackup.dielectric_count &= 7
     .stackup.thickness &= 0mm..2.4mm
 
     // The blind and buried vias (issue #1015), each from the HDI pages named in the header of
