@@ -1,6 +1,6 @@
 # P9 The process: the design rules and the stackup
 
-Status: draft for the owner's review, 2026-12-24 (see P1). Its one open point is question 32 of [questions.md](questions.md); every point it settles on its own is logged in `docs/research/physical-decisions-log.md`.
+Status: draft for the owner's review, 2026-12-24 (see P1). Its one owner question, question 32 of [questions.md](questions.md), is decided (§4.8 rule 4); every point it settles on its own is logged in `docs/research/physical-decisions-log.md`.
 
 ## 1. What this page is
 
@@ -359,7 +359,7 @@ generic RadioModule {
 2. **An inner layer with a whole-layer area on it is a plane; one with none is a signal layer** that the router draws on. The seam reads this from the areas (§5).
 3. **An area holds what a pour held:** its layer, its clearance, its least width, how it joins its net's pads, its thermal gap and spoke width, and the pitch of its stitching vias. Each is held to the process's floor (§4.5 rule 2): an area's least width under `.min_track` is an error.
 
-**Open:** how an area is written, and how it is joined to its net (question 32). ADR 0153 left the spelling to this page, and each way needs a rule the language pages do not have: (a) a built-in interface with one pin joined to the net, `.ground: Plane { .layer &= Layer::Inner1 }` and `.ground.copper ~ .gnd.neg`; (b) a built-in interface that names its net as text, `.ground: Plane { .layer &= Layer::Inner1; .net &= "GND" }`; (c) a part with no order codes and one pad, as a test pad is. *Recommended: (a).* A join is how the language says what is on a net, and a module could state an area too.
+4. **An area is a built-in interface joined to its net** (question 32, decided by the owner, 2026-12-24): `Plane` for an inner layer and `Pour` for an outer one, each with one pin, `.copper`, joined to the net as any pin is: `.ground: Plane { .layer &= Layer::Inner1 }` and `.ground.copper ~ .gnd.neg`. The pin is the area's copper: no part backs it, and it carries no current in the DC analysis (a rule page 12 4.2 gains with the seam). A module may state an area of its own, as it states a part.
 
 ## 5. The map to `netsmith_core::Process`
 
@@ -369,7 +369,7 @@ The tables of §3 map each member to its field. These do not map one to one, wit
 |---|---|---|
 | `name` | No member: it is the type the board wrote (`TwoLayer`), whichever provider was picked, as today | The seam takes the member's type |
 | `is_fictional()`, `FICTIONAL_FABRICATORS` | Rust names std's ACME by its spelling, which page 12 forbids | Read `.fictional`; drop the list. `std::mfg::acme` states `.fictional &= true` |
-| `stackup.inner.layers` (`InnerUse`) | No member: the use of an inner layer comes from the board's areas (§4.8) | The seam builds it from the areas, once question 32 settles their spelling; until then a board of more than two layers has no layout on the reset road |
+| `stackup.inner.layers` (`InnerUse`) | No member: the use of an inner layer comes from the board's areas (§4.8) | The seam builds it from the areas (§4.8 rule 4); until the areas are built in, a board of more than two layers has no layout on the reset road |
 | `stackup.inner.mask`, `outer_copper`, `loss_tangent` | Under `inner` in the core, though they describe the outer layers and the laminate; members of `Stackup` here | The seam fills them only for more than two layers, as today; move them to `Stackup` in the core when a two-layer process states one |
 | `stackup.inner.dielectrics` for two layers | The core has no dielectric for a two-layer board and `netsmith_pcb::stackup` guesses an FR4 core of 4.5; `.dielectrics` has one | The seam keeps `inner` empty for two layers; when a two-layer process states its core, move `dielectrics` to `Stackup` in the core and drop the guess |
 | `stackup.inner.hole_clearance` | A member of the design rules, `.min_plane_hole_clearance`, not of the stackup | The seam reads it there |

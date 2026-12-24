@@ -1,6 +1,6 @@
 # The physical side: open questions
 
-Status: decided, 2026-12-23 (see the triage below), but for question 32, added open on 2026-12-24 with P9.
+Status: decided, 2026-12-23 (see the triage below); question 32, added with P9, decided by the owner on 2026-12-24.
 
 Every point the draft left open, in page order.
 
@@ -192,3 +192,5 @@ Read the rest of this file as a record of the options, not as open work. Each ha
     - (c) A part with no order codes and one pad (`AssemblyMode::None`, as a test pad is), whose pin is joined to the net. It would have a designator and a line of the bill of materials to leave out, and a footprint the size of a layer.
 
     *Recommended: (a).* A join is how the language says what is on a net, so the area, the ratsnest and the router read one net model, and a module could state an area of its own (ADR 0153 left that open too). It needs one new rule: an area's pin carries no current.
+
+    **Decided by the owner, 2026-12-24: (a).**
