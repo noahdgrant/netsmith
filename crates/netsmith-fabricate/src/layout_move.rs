@@ -348,7 +348,7 @@ fn pad_ends(
             .iter()
             .find(|n| n.name == net)
             .map(|n| {
-                netsmith_pcb::ratsnest_nodes_of(&board.designed.parts, n)
+                netsmith_pcb::ratsnest_nodes_of(board, n)
                     .into_iter()
                     .filter(|node| node.pad.refdes == refdes)
                     .collect()

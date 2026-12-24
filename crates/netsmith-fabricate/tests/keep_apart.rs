@@ -94,8 +94,8 @@ fn placed(b: &Built) -> netsmith_pcb::stage::Routed {
     
 }
 
-fn part<'a>(board: &'a netsmith_pcb::stage::Routed, path: &str) -> &'a netsmith_pcb::Placed {
-    board.placed.designed.parts.iter().find(|p| p.path == path).unwrap()
+fn part<'a>(board: &'a netsmith_pcb::stage::Routed, path: &str) -> netsmith_pcb::PartAt<'a> {
+    board.placed.parts().find(|p| p.path == path).unwrap()
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn a_board_with_no_rule_keeps_no_distance() {
     let b = built("");
     assert_eq!(b.design.features.keep_apart, []);
     let board = placed(&b);
-    assert!(board.placed.designed.parts.iter().all(|p| p.apart.is_empty()));
+    assert!(board.placed.parts().all(|p| p.apart.is_empty()));
     assert_eq!(board.placed().kept_apart_broken(), []);
 }
 
@@ -136,14 +136,14 @@ fn the_placer_keeps_the_distance() {
     let plain = placed(&built(""));
     let near = ["r1", "r2"]
         .iter()
-        .filter(|r| part(&plain, r).courtyard_distance(part(&plain, "c1")) < 6.0)
+        .filter(|r| part(&plain, r).courtyard_distance(&part(&plain, "c1")) < 6.0)
         .count();
     assert!(near > 0, "{:?}", plain.placed.designed.parts);
     let board = placed(&built(RULE));
     assert_eq!(board.placed().kept_apart_broken(), []);
     assert_eq!(board.placed().check_placement(), vec![]);
     for r in ["r1", "r2"] {
-        let gap = part(&board, r).courtyard_distance(part(&board, "c1"));
+        let gap = part(&board, r).courtyard_distance(&part(&board, "c1"));
         assert!(gap >= 6.0 - 1e-6, "{r} is {gap} mm from c1");
     }
 }
@@ -153,7 +153,7 @@ fn a_kind_kept_from_itself_keeps_each_pair_of_its_parts_apart() {
     let b = built("    keep 5mm between Resistor and Resistor\n");
     let board = placed(&b);
     assert_eq!(board.placed().kept_apart_broken(), []);
-    let gap = part(&board, "r1").courtyard_distance(part(&board, "r2"));
+    let gap = part(&board, "r1").courtyard_distance(&part(&board, "r2"));
     assert!(gap >= 5.0 - 1e-6, "{gap}");
     // A part is not kept from itself.
     assert!(part(&board, "r1").apart.iter().all(|a| a.path != "r1"));

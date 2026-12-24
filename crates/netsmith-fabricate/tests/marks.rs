@@ -97,7 +97,7 @@ fn the_nets_of_a_rail_are_supply_and_ground_nets_though_only_passive_parts_are_o
     let board = board();
     // The resistors' pins are passive, and the rail's two nets have nothing but resistors and
     // test points on them: the design's rails (issue #1006) are what makes them supply nets.
-    assert!(board.placed.designed.parts.iter().all(|p| p.power_pads.is_empty()));
+    assert!(board.placed.parts().all(|p| p.power_pads.is_empty()));
     let marks = netsmith_fabricate::fab::marks_of(&board.placed);
     // The test points are numbered by their paths: `tp_gnd`, `tp_mid`, `tp_vcc`.
     let (gnd, mid, vcc) = (net_of(&board, "TP1"), net_of(&board, "TP2"), net_of(&board, "TP3"));

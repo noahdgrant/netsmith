@@ -184,16 +184,14 @@ impl Kept {
             rules: rules_hash(start),
             parts: routed
                 .placed
-                .designed
-                .parts
-                .iter()
+                .parts()
                 .map(|p| {
                     (
                         p.path.clone(),
                         KeptPlace {
-                            at: [p.at.x, p.at.y],
-                            turn: p.rotation,
-                            side: p.side,
+                            at: [p.pose.at.x, p.pose.at.y],
+                            turn: p.pose.rotation,
+                            side: p.pose.side,
                         },
                     )
                 })
@@ -245,19 +243,16 @@ impl Kept {
         let mut before = placed.clone();
         before.tracks.truncate(placed.fixed.tracks);
         before.vias.truncate(placed.fixed.vias);
+        for (p, pose) in before.placed.poses_mut() {
+            if let Some(place) = self.parts.get(&p.path) {
+                pose.at = netsmith_pcb::Pt::new(place.at[0], place.at[1]);
+                pose.rotation = place.turn;
+                pose.side = place.side;
+            }
+        }
         before
             .placed
-            .designed
-            .parts
-            .retain_mut(|p| match self.parts.get(&p.path) {
-                Some(place) => {
-                    p.at = netsmith_pcb::Pt::new(place.at[0], place.at[1]);
-                    p.rotation = place.turn;
-                    p.side = place.side;
-                    true
-                }
-                None => false,
-            });
+            .retain_parts(|p| self.parts.contains_key(&p.path));
         let mut stale = BTreeSet::new();
         for (net, record) in &self.nets {
             if pad_hash(&before.placed, net).as_deref() != Some(record.pads.as_str()) {

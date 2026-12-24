@@ -34,7 +34,7 @@ pub(crate) fn initial_obstacles(board: &netsmith_pcb::stage::Routed, stack: &Sta
         .collect();
     let mut list = Vec::new();
     let mut via_keepouts = Vec::new();
-    for part in &board.placed.designed.parts {
+    for part in board.placed.parts() {
         for pad in &part.footprint.pads {
             let (front, back) = part.pad_layers(pad);
             if !front && !back {
@@ -59,7 +59,7 @@ pub(crate) fn initial_obstacles(board: &netsmith_pcb::stage::Routed, stack: &Sta
                 }
                 // Its opening in the solder mask, which may be wider than the hole, exposes
                 // copper: a track keeps the process's space from it (issue #431).
-                let mask = mask_sides(part, pad);
+                let mask = mask_sides(&part, pad);
                 if !mask.is_empty() && pad.width > 0.0 && pad.height > 0.0 {
                     let form = match pad.shape {
                         netsmith_pcb::PadShape::Circle => {
@@ -103,7 +103,7 @@ pub(crate) fn initial_obstacles(board: &netsmith_pcb::stage::Routed, stack: &Sta
             // its own keeps a track of another net the process's mask to track space from
             // the opening.
             let mask_keep = match pad.mask_margin {
-                Some(margin) if margin > 0.0 && !mask_sides(part, pad).is_empty() => {
+                Some(margin) if margin > 0.0 && !mask_sides(&part, pad).is_empty() => {
                     margin + rules.mask_to_track
                 }
                 _ => 0.0,
@@ -149,7 +149,7 @@ pub(crate) fn initial_obstacles(board: &netsmith_pcb::stage::Routed, stack: &Sta
     // (whose own hole the mask may not cover) keeps the mask's least web from it, and a
     // track keeps the process's mask to track space from it, as from a pad's opening. The
     // footprint does not say which face the opening is on, so it keeps both faces clear.
-    for part in &board.placed.designed.parts {
+    for part in board.placed.parts() {
         for opening in part.mask_openings() {
             // A drawn opening over the part's own pads (to widen theirs) is no space for
             // another net's copper but is the pads' own: a track of their net reaches them.

@@ -66,6 +66,7 @@ fn the_rounds_are_off_with_zero_rounds_and_count_their_work() {
 fn stranded_board() -> netsmith_pcb::stage::Routed {
     let mut board = hard_boards(1).remove(0);
     board.placed.designed.parts.truncate(3);
+    board.placed.poses.truncate(3);
     board.placed.designed.nets.clear();
     for (name, pads) in [
         ("A", [("R1", "2"), ("R3", "1")]),
@@ -82,7 +83,7 @@ fn stranded_board() -> netsmith_pcb::stage::Routed {
                 .collect(),
         });
     }
-    for (k, p) in board.placed.designed.parts.iter_mut().enumerate() {
+    for (k, p) in board.placed.poses.iter_mut().enumerate() {
         p.at = Pt::new(5.0 + k as f64 * 2.4, 5.0);
         p.rotation = 0.0;
     }

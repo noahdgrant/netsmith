@@ -115,7 +115,7 @@ pub fn poured_board() -> netsmith_pcb::stage::Routed {
     let mut board =
         crate::board_from_design(&design, &netsmith_kicad::Mapping::standard(), &fixtures())
             .unwrap();
-    for (placed, x) in board.designed.parts.iter_mut().zip([8.0, 15.0]) {
+    for (placed, x) in board.poses.iter_mut().zip([8.0, 15.0]) {
         placed.at = netsmith_pcb::Pt::new(x, 8.0);
         placed.rotation = 0.0;
         placed.reference_side = netsmith_pcb::ReferenceSide::default();

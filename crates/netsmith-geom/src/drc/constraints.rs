@@ -231,7 +231,7 @@ pub const PAD_COURTYARD_MARGIN: f64 = 0.15;
 /// layer, else on the courtyard layer, else the pads and [`BARE_COURTYARD_MARGIN`]; a box
 /// made from a courtyard takes in every hole and every pad that reaches past it. It is found in the
 /// footprint's own frame and then turned onto the board, as the placer finds it
-/// (`netsmith_pcb::Placed::body`), so that the two measure one box (#457).
+/// (`netsmith_pcb::PartAt::body`), so that the two measure one box (#457).
 pub fn body_of(art: &Artwork, part: &str, back: bool) -> Option<(Bounds, String)> {
     let (at, angle) = art
         .footprints

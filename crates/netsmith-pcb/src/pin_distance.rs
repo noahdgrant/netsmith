@@ -11,7 +11,7 @@
 
 use netsmith_core::Design;
 
-use crate::board::Placed;
+use crate::board::PartAt;
 use crate::part_layout::{centres, nearest};
 
 /// A `within` statement on the board: the parts by designator, with the pads it measures.
@@ -96,7 +96,7 @@ impl PinNear {
 
     /// The distance on the placed board, in mm: `None` when a part is not on it or a pad is not
     /// on its footprint.
-    pub fn distance(&self, parts: &[Placed]) -> Option<f64> {
+    pub fn distance(&self, parts: &[PartAt<'_>]) -> Option<f64> {
         let part = parts.iter().find(|p| p.refdes == self.part)?;
         let to = parts.iter().find(|p| p.refdes == self.to)?;
         nearest(&centres(part, &self.pads), &centres(to, &self.to_pads))

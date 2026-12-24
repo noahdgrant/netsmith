@@ -98,7 +98,9 @@ use std::path::{Path, PathBuf};
 
 use netsmith_core::job;
 use netsmith_pcb::stage::{Designed, Placed as PlacedBoard, Routed};
-use netsmith_pcb::{LayerId, Placed, Pt, Rect, RouteTrack, RouteVia, Routes, Track, Via};
+use netsmith_pcb::{
+    LayerId, Part, PartAt, Pose, Pt, Rect, RouteTrack, RouteVia, Routes, Track, Via,
+};
 use netsmith_router::kept::Kept;
 use serde::Serialize;
 
@@ -929,7 +931,8 @@ struct Work<'a> {
     /// The board with the routes file's zones and none of its copper or parts: what each check
     /// puts the copper and the parts it looks at on.
     shell: Routed,
-    parts: Vec<Placed>,
+    /// The board's parts, each with its pose.
+    parts: Vec<(Part, Pose)>,
     part_boxes: Vec<Rect>,
     /// The zones of the board, its planes and pours as the routes file would hold them too:
     /// what the check of a neighbourhood cuts to it ([`near::clipped`]).
@@ -1126,8 +1129,14 @@ impl<'a> Work<'a> {
         let mut shell = with_routes(board, routes)?.0;
         shell.tracks.clear();
         shell.vias.clear();
-        let parts = std::mem::take(&mut shell.placed.designed.parts);
-        let part_boxes: Vec<Rect> = parts.iter().map(near::part_box).collect();
+        let parts: Vec<(Part, Pose)> = std::mem::take(&mut shell.placed.designed.parts)
+            .into_iter()
+            .zip(std::mem::take(&mut shell.placed.poses))
+            .collect();
+        let part_boxes: Vec<Rect> = parts
+            .iter()
+            .map(|(p, pose)| near::part_box(&PartAt::new(p, *pose)))
+            .collect();
         let reach = near::reach(&shell);
         let mut area = board.designed.outline;
         for r in &part_boxes {
@@ -1144,7 +1153,8 @@ impl<'a> Work<'a> {
             grid.put(near::Item::Hole(i), &near::via_box(&h.via));
         }
         let mut whole = shell.clone();
-        whole.placed.designed.parts = parts.clone();
+        whole.placed.designed.parts = parts.iter().map(|(p, _)| p.clone()).collect();
+        whole.placed.poses = parts.iter().map(|(_, pose)| *pose).collect();
         let zones = near::zones_of(&whole);
         Ok(Work {
             board,
@@ -1269,10 +1279,9 @@ impl<'a> Work<'a> {
         part: impl Fn(usize) -> bool,
     ) -> Routed {
         let mut board = self.shell.clone();
-        board.placed.designed.parts = (0..self.parts.len())
-            .filter(|&i| part(i))
-            .map(|i| self.parts[i].clone())
-            .collect();
+        let kept: Vec<usize> = (0..self.parts.len()).filter(|&i| part(i)).collect();
+        board.placed.designed.parts = kept.iter().map(|&i| self.parts[i].0.clone()).collect();
+        board.placed.poses = kept.iter().map(|&i| self.parts[i].1).collect();
         board.tracks = wire_order(copper, wire)
             .into_iter()
             .map(|i| copper.wires[i].drawn.clone())

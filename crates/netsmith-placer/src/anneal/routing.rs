@@ -156,7 +156,7 @@ pub(crate) fn chain_nets(
 
 /// For each part, whether it has a pad on a net of the power chain ([`chain_nets`]).
 pub(crate) fn chain_parts(
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     nets: &[BoardNet],
     currents: &[(String, f64)],
     planes: &[String],

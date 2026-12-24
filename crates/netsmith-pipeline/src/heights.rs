@@ -7,7 +7,7 @@
 //! unchecked. The design stage lists only the first; this module adds the second, once the
 //! generic parts have their rows, and keeps what it added so that a report can say where each
 //! number came from. The third is never written into the design: the board reads it from the
-//! footprint where a part has no height of its own (`Placed::standard_height`), so a check can
+//! footprint where a part has no height of its own (`Part::standard_height`), so a check can
 //! say that a pass rests on a standard and not on the part.
 //!
 //! **A standard height under a limit** (ADR 0106). Where the standard's maximum fits the limit,
@@ -29,7 +29,7 @@
 //! - *A growth.* `.height_growth` is a built-in `Length` member of every part (issue #1263): how
 //!   much its body may grow in height over its life (a cell, a supercapacitor), one value, zero
 //!   or more. The check adds it to the height from whichever source above, before it compares
-//!   the height with a limit (`Placed::grown_height`), and the `TooTall` finding says so; the
+//!   the height with a limit (`Part::grown_height`), and the `TooTall` finding says so; the
 //!   placer and the rule of protruding pins read the grown height too. A part with a growth and
 //!   no height is still unknown. The 3D scene draws the height as built.
 //! - *A limit.* `Keepout` has `.max_height`, one value above zero. A keepout that states it and
@@ -269,7 +269,7 @@ pub fn notes(
             c.refdes, c.path, c.height, c.row()
         )
     }));
-    let mut standard: Vec<&netsmith_pcb::Placed> = board
+    let mut standard: Vec<&netsmith_pcb::Part> = board
         .designed
         .parts
         .iter()

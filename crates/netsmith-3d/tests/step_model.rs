@@ -109,10 +109,11 @@ fn close(a: [f64; 3], b: [f64; 3]) -> bool {
 /// `angle` degrees.
 fn drawn(path: &str, angle: f64, offset: [f64; 3], rotation: [f64; 3]) -> (netsmith_pcb::stage::Routed, Scene) {
     let mut b = board();
-    b.placed.designed.parts
-        .iter_mut()
-        .find(|p| p.path == path)
+    b.placed
+        .poses_mut()
+        .find(|(p, _)| p.path == path)
         .unwrap()
+        .1
         .rotation = angle;
     let mut s = scene(&b);
     s.draw_models(&[model_use(path, offset, rotation)]);
@@ -123,13 +124,13 @@ fn drawn(path: &str, angle: f64, offset: [f64; 3], rotation: [f64; 3]) -> (netsm
 fn a_model_lands_where_kicad_puts_it_on_the_top_face() {
     let (offset, rotation, angle) = ([1.0, 2.0, 0.3], [10.0, 20.0, 90.0], 30.0);
     let (b, s) = drawn("a", angle, offset, rotation);
-    let part = b.placed.designed.parts.iter().find(|p| p.path == "a").unwrap();
-    assert_eq!(part.side, Side::Front);
+    let part = b.placed.parts().find(|p| p.path == "a").unwrap();
+    assert_eq!(part.pose.side, Side::Front);
     let model = s.body("a").unwrap().model.as_ref().unwrap();
     let read = blocks();
     for (piece, mesh) in read.mesh.pieces.iter().zip(&model.meshes) {
         for (p, q) in piece.mesh.positions.iter().zip(&mesh.positions) {
-            let want = kicad_to_scene(&b, kicad(part.at, angle, false, 1.6, offset, rotation, *p));
+            let want = kicad_to_scene(&b, kicad(part.pose.at, angle, false, 1.6, offset, rotation, *p));
             assert!(
                 close(*q, want),
                 "{p:?} is drawn at {q:?}, KiCad has {want:?}"
@@ -141,16 +142,16 @@ fn a_model_lands_where_kicad_puts_it_on_the_top_face() {
 #[test]
 fn a_model_lands_where_kicad_puts_it_on_the_bottom_face_by_the_same_pads() {
     // KiCad turns a footprint on the bottom face by 180 degrees more than netsmith does for the
-    // same pads: KiCad mirrors the library's pads in y, netsmith in x (`Placed::to_board`).
+    // same pads: KiCad mirrors the library's pads in y, netsmith in x (`PartAt::to_board`).
     let (offset, rotation, angle) = ([1.0, 2.0, 0.3], [10.0, 20.0, 90.0], 30.0);
     let (b, s) = drawn("under", angle, offset, rotation);
-    let part = b.placed.designed.parts.iter().find(|p| p.path == "under").unwrap();
-    assert_eq!(part.side, Side::Back);
+    let part = b.placed.parts().find(|p| p.path == "under").unwrap();
+    assert_eq!(part.pose.side, Side::Back);
     let kicad_angle = angle + 180.0;
     for pad in &part.footprint.pads {
         let (ours, theirs) = (
             part.to_board(pad.at),
-            kicad_pad(part.at, kicad_angle, pad.at),
+            kicad_pad(part.pose.at, kicad_angle, pad.at),
         );
         assert!((ours.x - theirs.x).abs() < 1e-9 && (ours.y - theirs.y).abs() < 1e-9);
     }
@@ -161,7 +162,7 @@ fn a_model_lands_where_kicad_puts_it_on_the_bottom_face_by_the_same_pads() {
         for (p, q) in piece.mesh.positions.iter().zip(&mesh.positions) {
             let want = kicad_to_scene(
                 &b,
-                kicad(part.at, kicad_angle, true, 1.6, offset, rotation, *p),
+                kicad(part.pose.at, kicad_angle, true, 1.6, offset, rotation, *p),
             );
             assert!(
                 close(*q, want),
@@ -186,10 +187,10 @@ fn the_y_of_a_model_runs_up_the_footprint() {
     // Unturned, no rotation: the model's +y (its 1 mm side) is toward the outline's top edge,
     // which is the scene's +y and the board file's -y.
     let (b, s) = drawn("a", 0.0, [0.0, 0.5, 0.0], [0.0; 3]);
-    let part = b.placed.designed.parts.iter().find(|p| p.path == "a").unwrap();
+    let part = b.placed.parts().find(|p| p.path == "a").unwrap();
     let origin = [
-        part.at.x - b.placed.designed.outline.min.x,
-        b.placed.designed.outline.max.y - part.at.y,
+        part.pose.at.x - b.placed.designed.outline.min.x,
+        b.placed.designed.outline.max.y - part.pose.at.y,
         0.0,
     ];
     let model = s.body("a").unwrap().model.as_ref().unwrap();

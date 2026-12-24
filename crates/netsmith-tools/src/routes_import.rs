@@ -370,7 +370,7 @@ impl Fitted {
 /// `origin` is the KiCad board's outline corner. Places are from the outline's top left corner.
 fn fit(
     board: &Designed,
-    ours: &netsmith_pcb::Placed,
+    ours: &netsmith_pcb::PartAt<'_>,
     theirs: &crate::reference_table::Part,
     origin: (f64, f64),
     crossed: Option<&(String, String)>,
@@ -398,8 +398,8 @@ fn fit(
             (number, [x - origin.0, y - origin.1])
         })
         .collect();
-    let mut part = ours.clone();
-    part.side = if theirs.layer == "B.Cu" {
+    let mut part = *ours;
+    part.pose.side = if theirs.layer == "B.Cu" {
         netsmith_pcb::Side::Back
     } else {
         netsmith_pcb::Side::Front
@@ -407,8 +407,8 @@ fn fit(
     // For each KiCad pad, the offset to the nearest pad of its number of `part` placed at `at`
     // turned `rotation`: KiCad's pad less ours.
     let mut offsets = |at: [f64; 2], rotation: f64| {
-        part.at = corner + netsmith_pcb::Pt::new(at[0], at[1]);
-        part.rotation = rotation;
+        part.pose.at = corner + netsmith_pcb::Pt::new(at[0], at[1]);
+        part.pose.rotation = rotation;
         let mut found = Vec::new();
         for (number, want) in &pads {
             let nearest = part
@@ -546,7 +546,7 @@ pub fn import_with(
     for part in &kicad.parts {
         let Some(ours) = ours_of
             .get(&part.reference)
-            .and_then(|r| board.designed.parts.iter().find(|p| &p.refdes == r))
+            .and_then(|r| board.parts().find(|p| &p.refdes == r))
         else {
             out.skipped.push(format!(
                 "part {} of the KiCad board is none of the design's: not placed",
@@ -554,7 +554,7 @@ pub fn import_with(
             ));
             continue;
         };
-        let fitted = fit(designed, ours, part, origin, crossed.get(&part.reference));
+        let fitted = fit(designed, &ours, part, origin, crossed.get(&part.reference));
         if let Some(why) = fitted.why(part.rotation) {
             out.refitted.push(format!("part {} {why}", ours.path));
         }
@@ -656,11 +656,11 @@ pub fn import_with(
     let mut kept = 0;
     // The pads stand where the KiCad board has them, for the check that a via is in none.
     let mut placed = board.clone();
-    for part in &mut placed.designed.parts {
+    for (part, pose) in placed.poses_mut() {
         if let Some(place) = out.places.get(&part.path) {
-            part.at = board.designed.outline.min + netsmith_pcb::Pt::new(place.at[0], place.at[1]);
-            part.rotation = place.rotation;
-            part.side = match place.side {
+            pose.at = board.designed.outline.min + netsmith_pcb::Pt::new(place.at[0], place.at[1]);
+            pose.rotation = place.rotation;
+            pose.side = match place.side {
                 Face::Bottom => netsmith_pcb::Side::Back,
                 Face::Top => netsmith_pcb::Side::Front,
             };

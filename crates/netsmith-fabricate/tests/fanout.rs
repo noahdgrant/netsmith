@@ -21,12 +21,13 @@ fn board() -> netsmith_pcb::stage::Routed {
             .expect("a generated BGA");
     for (refdes, x) in [("U1", 44.0), ("U2", 56.0)] {
         let mut part = board.placed.designed.parts[0].clone();
+        let mut pose = board.placed.poses[0];
         part.refdes = refdes.to_string();
         part.path = refdes.to_lowercase();
         part.footprint = footprint.clone();
-        part.at = Pt::new(x, 31.0);
-        part.rotation = 0.0;
-        board.placed.designed.parts.push(part);
+        pose.at = Pt::new(x, 31.0);
+        pose.rotation = 0.0;
+        board.placed.push_part(part, pose);
     }
     for pad in &footprint.pads {
         board.placed.designed.nets.push(BoardNet {
@@ -45,7 +46,7 @@ fn board() -> netsmith_pcb::stage::Routed {
 
 /// The place of ball `number` of U1, in the routes file's frame.
 fn ball(board: &netsmith_pcb::stage::Routed, number: &str) -> Pt {
-    let part = board.designed().part("U1").unwrap();
+    let part = board.placed.part("U1").unwrap();
     let pad = part.footprint.pads_numbered(number).next().unwrap();
     part.pad_centre(pad) - board.placed.designed.outline.min
 }

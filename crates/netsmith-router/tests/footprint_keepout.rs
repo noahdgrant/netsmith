@@ -122,8 +122,8 @@ fn board_of(footprint: &str, rotation: f64, side: Side) -> Routed {
         ],
     };
     let mut board = netsmith_placer::board_from_design(&design, &mapping, &library).unwrap();
-    for placed in &mut board.designed.parts {
-        let (at, turn) = match placed.refdes.as_str() {
+    for (part, placed) in board.poses_mut() {
+        let (at, turn) = match part.refdes.as_str() {
             "K1" => (AT, rotation),
             "R1" => (Pt::new(6.0, 5.0), 0.0),
             _ => (Pt::new(24.0, 15.0), 0.0),
@@ -153,10 +153,10 @@ fn board_of(footprint: &str, rotation: f64, side: Side) -> Routed {
 }
 
 /// The keepout where K1 is: the box of its two corners of the library, as the part's own frame
-/// puts them on the board (`Placed::to_board`, which its pads follow). At a right angle it is
+/// puts them on the board (`PartAt::to_board`, which its pads follow). At a right angle it is
 /// still a box with sides along the axes.
 fn keepout_box(board: &Routed) -> Rect {
-    let k1 = board.placed.designed.parts.iter().find(|p| p.refdes == "K1").unwrap();
+    let k1 = board.placed.parts().find(|p| p.refdes == "K1").unwrap();
     let a = k1.to_board(Pt::new(LIBRARY[0].0, LIBRARY[0].1));
     let b = k1.to_board(Pt::new(LIBRARY[1].0, LIBRARY[1].1));
     Rect::new(
@@ -233,7 +233,7 @@ fn the_pour_keeps_out_of_a_footprints_keepout_where_the_footprint_is_in_netsmith
             assert_eq!(read[0].layers, [side.copper()], "{who}");
             assert!(read[0].vias && read[0].copper && !read[0].tracks, "{who}");
             // The keepout is over the pads: where the board puts each of K1's pads.
-            let k1 = board.placed.designed.parts.iter().find(|p| p.refdes == "K1").unwrap();
+            let k1 = board.placed.parts().find(|p| p.refdes == "K1").unwrap();
             for pad in [Pt::new(0.0, 0.0), Pt::new(1.5, 0.5)] {
                 let p = k1.to_board(pad);
                 assert!(
@@ -310,7 +310,7 @@ fn the_pour_keeps_out_of_a_footprints_round_keepout_drawn_as_an_arc_in_netsmiths
         for rotation in [0.0, 90.0] {
             let who = format!("{rotation} degrees on the {side:?}");
             let board = board_of(&round_keep(), rotation, side);
-            let k1 = board.placed.designed.parts.iter().find(|p| p.refdes == "K1").unwrap();
+            let k1 = board.placed.parts().find(|p| p.refdes == "K1").unwrap();
             let centre = k1.to_board(Pt::new(0.75, 0.25));
             // The board's own reading: the box round the circle.
             let read = board.placed().footprint_keepouts();
@@ -413,8 +413,8 @@ fn walled_board(forbids: &str) -> Routed {
         ],
     };
     let mut board = netsmith_placer::board_from_design(&design, &mapping, &library).unwrap();
-    for placed in &mut board.designed.parts {
-        placed.at = match placed.refdes.as_str() {
+    for (part, placed) in board.poses_mut() {
+        placed.at = match part.refdes.as_str() {
             "W1" => Pt::new(15.0, 10.0),
             "R1" => Pt::new(6.0, 10.0),
             _ => Pt::new(24.0, 10.0),

@@ -116,9 +116,8 @@ fn nets_by_path(design: &Design) -> Vec<(String, Vec<(String, String)>)> {
 /// Where each part is, by path, and the copper, in an order of their own.
 fn placement_and_copper(board: &netsmith_pcb::stage::Routed) -> (Vec<String>, Vec<String>) {
     let mut places: Vec<String> = board
-        .placed.designed.parts
-        .iter()
-        .map(|p| format!("{} {:?} {} {:?}", p.path, p.at, p.rotation, p.side))
+        .placed.parts()
+        .map(|p| format!("{} {:?} {} {:?}", p.path, p.pose.at, p.pose.rotation, p.pose.side))
         .collect();
     places.sort();
     let mut copper: Vec<String> = board

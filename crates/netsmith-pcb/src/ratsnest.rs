@@ -66,7 +66,7 @@
 //! only the cheap first pass.
 
 use crate::board::rect_distance;
-use crate::board::{BoardNet, BoardPour, FixedCopper, LayerId, PadRef, Placed, Plane, Track, Via};
+use crate::board::{BoardNet, BoardPour, FixedCopper, LayerId, PadRef, Plane, Track, Via};
 use crate::copper::{Area, ZoneFill};
 use crate::geometry::{Pt, Rect};
 
@@ -181,10 +181,10 @@ pub struct Node {
 /// The pads a net reaches. A net that names a pad number reaches every pad of that
 /// footprint with the number, and KiCad does not count them as joined to each other, so
 /// each is a node of its own.
-pub fn nodes_of(parts: &[Placed], net: &BoardNet) -> Vec<Node> {
+pub fn nodes_of(board: &crate::stage::Placed, net: &BoardNet) -> Vec<Node> {
     let mut nodes = Vec::new();
     for pad in &net.pads {
-        let Some(part) = parts.iter().find(|p| p.refdes == pad.refdes) else {
+        let Some(part) = board.part(&pad.refdes) else {
             continue;
         };
         nodes.extend(part.footprint.pads_numbered(&pad.number).map(|p| {
@@ -349,7 +349,7 @@ impl crate::stage::Routed {
                 && self.placed.designed.pours.iter().any(|p| {
                     p.net == l.net
                         && !self.zoned(p.layer)
-                        && self.designed().part(&l.from.refdes).is_some_and(|part| {
+                        && self.placed.part(&l.from.refdes).is_some_and(|part| {
                             part.footprint.pads_numbered(&l.from.number).any(|pad| {
                                 match (p.layer, part.pad_layers(pad)) {
                                     (LayerId::Top, (front, _)) => front,
@@ -427,7 +427,7 @@ impl Ratsnest {
         let carved = crate::kelvin::sense_carves(board);
         Self::from_parts(
             board.designed().copper_count(),
-            &board.placed.designed.parts,
+            &board.placed,
             &board.placed.designed.nets,
             (&board.placed.designed.planes, &board.placed.designed.pours),
             &board.tracks,
@@ -443,7 +443,7 @@ impl Ratsnest {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_parts(
         layers: u32,
-        parts: &[Placed],
+        placed: &crate::stage::Placed,
         nets: &[BoardNet],
         (planes, pours): (&[Plane], &[BoardPour]),
         tracks: &[Track],
@@ -457,7 +457,7 @@ impl Ratsnest {
         let mut lines = Vec::new();
         let mut pieces_out = Vec::new();
         for net in nets {
-            let nodes = nodes_of(parts, net);
+            let nodes = nodes_of(placed, net);
             // The pads of the pins that state the current of their branch (issue #1113).
             let branch: Vec<bool> = nodes
                 .iter()
@@ -1114,7 +1114,7 @@ impl crate::stage::Routed {
         let Some(board_net) = self.placed.designed.nets.iter().find(|n| n.name == net) else {
             return Vec::new();
         };
-        let nodes = nodes_of(&self.placed.designed.parts, board_net);
+        let nodes = nodes_of(&self.placed, board_net);
         let all_tracks: Vec<(usize, &Track)> = self
             .tracks
             .iter()
@@ -1299,7 +1299,7 @@ mod tests {
                 let a = &n.pads[0];
                 let b = &n.pads[1];
                 let at = |p: &PadRef| {
-                    let part = board.designed().part(&p.refdes).unwrap();
+                    let part = board.placed().part(&p.refdes).unwrap();
                     part.pad_centre(part.footprint.pads_numbered(&p.number).next().unwrap())
                 };
                 at(a).distance(at(b))
@@ -1315,7 +1315,7 @@ mod tests {
         let mut board = crate::board::tests::led_board();
         let net = board.placed.designed.nets[0].clone();
         let centre = |board: &crate::stage::Routed, p: &PadRef| {
-            let part = board.designed().part(&p.refdes).unwrap();
+            let part = board.placed().part(&p.refdes).unwrap();
             part.pad_centre(part.footprint.pads_numbered(&p.number).next().unwrap())
         };
         let (a, b) = (centre(&board, &net.pads[0]), centre(&board, &net.pads[1]));
@@ -1331,9 +1331,10 @@ mod tests {
             .placed
             .designed
             .parts
-            .iter_mut()
-            .find(|p| p.refdes == moved.refdes)
+            .iter()
+            .position(|p| p.refdes == moved.refdes)
             .unwrap();
+        let part = &mut board.placed.poses[part];
         // Across the track, so that the pad does not land on its line.
         let len = a.distance(b);
         part.at = part.at + Pt::new(-(b.y - a.y) / len * 3.0, (b.x - a.x) / len * 3.0);
@@ -1400,7 +1401,7 @@ mod tests {
             }],
         };
         let mut board = crate::board::tests::unplaced_board(&design);
-        for (i, p) in board.placed.designed.parts.iter_mut().enumerate() {
+        for (i, p) in board.placed.poses.iter_mut().enumerate() {
             p.at = Pt::new(i as f64 * 10.0, 0.0);
             p.rotation = 0.0;
         }
@@ -1503,10 +1504,10 @@ mod tests {
             }],
         };
         let mut board = crate::board::tests::unplaced_board(&design);
-        board.placed.designed.parts[0].at = Pt::new(0.0, 0.0);
-        board.placed.designed.parts[1].at = Pt::new(10.0, 0.0);
-        board.placed.designed.parts[0].rotation = 0.0;
-        board.placed.designed.parts[1].rotation = 0.0;
+        board.placed.poses[0].at = Pt::new(0.0, 0.0);
+        board.placed.poses[1].at = Pt::new(10.0, 0.0);
+        board.placed.poses[0].rotation = 0.0;
+        board.placed.poses[1].rotation = 0.0;
         let rats = board.ratsnest();
         assert_eq!(rats.len(), 2);
         // The pad and the tab are 6.3 mm apart, and the tab is the nearer to R1.
@@ -1519,7 +1520,7 @@ mod tests {
         let mut board = crate::board::tests::led_board();
         assert_eq!(board.ratsnest().len(), 3);
         let ends = |board: &crate::stage::Routed, refdes: &str, pad: &str| {
-            let part = board.designed().part(refdes).unwrap();
+            let part = board.placed().part(refdes).unwrap();
             part.pad_centre(part.footprint.pads_numbered(pad).next().unwrap())
         };
         // R1.1 to J1.1, on the front: the VCC net is done, the others are not.
@@ -1542,9 +1543,9 @@ mod tests {
     #[test]
     fn a_via_joins_copper_on_both_layers() {
         let mut board = crate::board::tests::led_board();
-        let part = board.designed().part("J1").unwrap();
+        let part = board.placed().part("J1").unwrap();
         let j1_1 = part.pad_centre(part.footprint.pads_numbered("1").next().unwrap());
-        let part = board.designed().part("R1").unwrap();
+        let part = board.placed().part("R1").unwrap();
         let r1_1 = part.pad_centre(part.footprint.pads_numbered("1").next().unwrap());
         let via_at = Pt::new(j1_1.x + 4.0, j1_1.y);
         let track = |layer, from, to| Track {
@@ -1571,7 +1572,7 @@ mod tests {
     }
 
     fn pad_at(board: &crate::stage::Routed, refdes: &str, pad: &str) -> Pt {
-        let part = board.designed().part(refdes).unwrap();
+        let part = board.placed().part(refdes).unwrap();
         part.pad_centre(part.footprint.pads_numbered(pad).next().unwrap())
     }
 
@@ -1637,13 +1638,7 @@ mod tests {
     fn board_with_a_via_pad_in_r1_1() -> crate::stage::Routed {
         use crate::footprint::{Drill, Pad, PadKind, PadShape};
         let mut board = crate::board::tests::led_board();
-        let part = board
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap();
+        let part = board.placed.designed.part_mut("R1").unwrap();
         let pad = part.footprint.pads_numbered("1").next().unwrap().clone();
         part.footprint.pads.push(Pad {
             kind: PadKind::ThruHole,
@@ -1678,13 +1673,7 @@ mod tests {
     fn pads_of_one_net_that_do_not_touch_still_need_a_line() {
         // The same pad moved clear of the surface mount pad: two pieces, so two lines.
         let mut board = board_with_a_via_pad_in_r1_1();
-        let part = board
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap();
+        let part = board.placed.designed.part_mut("R1").unwrap();
         part.footprint.pads.last_mut().unwrap().at.y += 3.0;
         let vcc = board
             .ratsnest()
@@ -1775,7 +1764,7 @@ mod tests {
             .iter()
             .find(|n| n.name == net)
             .unwrap();
-        let nodes = nodes_of(&board.placed.designed.parts, n);
+        let nodes = nodes_of(&board.placed, n);
         (nodes[0].centre, nodes[1].centre)
     }
 
@@ -1881,7 +1870,7 @@ mod tests {
             .iter()
             .find(|n| n.name == "VCC")
             .unwrap();
-        let far = nodes_of(&board.placed.designed.parts, n)
+        let far = nodes_of(&board.placed, n)
             .into_iter()
             .find(|node| node.centre == b)
             .unwrap()
@@ -1993,7 +1982,7 @@ mod tests {
         assert_eq!(gnd(&pours), Vec::<String>::new());
         // Were the fill to join the LED's pad by one spoke (KiCad's `starved_thermal`), the pad
         // would keep its line: the router routes it a join of its own.
-        let led = board.designed().part("D1").unwrap();
+        let led = board.placed().part("D1").unwrap();
         let pad = led.footprint.pads_numbered("1").next().unwrap();
         let at = led.pad_centre(pad);
         pours
@@ -2124,7 +2113,7 @@ mod tests {
             .iter()
             .find(|n| n.name == "GND")
             .unwrap();
-        let mut nodes = nodes_of(&board.placed.designed.parts, net);
+        let mut nodes = nodes_of(&board.placed, net);
         assert_eq!(nodes.len(), 2);
         nodes.sort_by_key(|n| n.front && n.back);
         let th = nodes.pop().unwrap();

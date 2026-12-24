@@ -8,7 +8,7 @@
 //! once from it: `x - dx` and `y - dy`. `fab` lists it for every part, and `netsmith dev parity`
 //! for every part that must match.
 
-use crate::board::{Placed, Side};
+use crate::board::{PartAt, Side};
 
 /// One part: its footprint's origin and its body's centre, in mm from the outline's top left
 /// corner (y down), the frame of the requirements.
@@ -37,19 +37,22 @@ pub fn mm(v: f64) -> String {
 }
 
 impl PartOrigin {
-    pub fn of(part: &Placed, frame: crate::geometry::Pt) -> PartOrigin {
+    pub fn of(part: &PartAt<'_>, frame: crate::geometry::Pt) -> PartOrigin {
         let tidy = |v: f64| (v * 1e4).round() / 1e4;
         let centre = part.body().centre();
-        let origin = [tidy(part.at.x - frame.x), tidy(part.at.y - frame.y)];
+        let origin = [
+            tidy(part.pose.at.x - frame.x),
+            tidy(part.pose.at.y - frame.y),
+        ];
         let body_centre = [tidy(centre.x - frame.x), tidy(centre.y - frame.y)];
         PartOrigin {
             refdes: part.refdes.clone(),
             path: part.path.clone(),
-            side: match part.side {
+            side: match part.pose.side {
                 Side::Front => "top",
                 Side::Back => "bottom",
             },
-            rotation: tidy(part.rotation.rem_euclid(360.0)),
+            rotation: tidy(part.pose.rotation.rem_euclid(360.0)),
             origin,
             body_centre,
             offset: [
@@ -87,10 +90,8 @@ impl PartOrigin {
 impl crate::stage::Placed {
     /// Every part's [`PartOrigin`], in the order of the parts.
     pub fn origins(&self) -> Vec<PartOrigin> {
-        self.designed
-            .parts
-            .iter()
-            .map(|p| PartOrigin::of(p, self.designed.outline.min))
+        self.parts()
+            .map(|p| PartOrigin::of(&p, self.designed.outline.min))
             .collect()
     }
 }
@@ -139,13 +140,7 @@ mod tests {
         // 0.5 mm above it.
         let mut board = crate::board::tests::led_board();
         let o = board.placed.designed.outline.min;
-        let r1 = board
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap();
+        let r1 = board.placed.designed.part_mut("R1").unwrap();
         r1.footprint = crate::footprint::Footprint::parse(
             "T:Fingers",
             r#"(footprint "Fingers"
@@ -153,10 +148,11 @@ mod tests {
                 (pad "2" connect rect (at -1 0) (size 0.7 4.3) (layers "F.Cu" "F.Mask")))"#,
         )
         .unwrap();
+        r1.path = "slot".into();
+        let r1 = board.placed.pose_mut("R1").unwrap();
         r1.side = Side::Back;
         r1.rotation = 90.0;
         r1.at = o + Pt::new(3.45, 19.65);
-        r1.path = "slot".into();
         let found = board.placed().origins();
         let r1 = found.iter().find(|p| p.refdes == "R1").unwrap();
         assert_eq!(

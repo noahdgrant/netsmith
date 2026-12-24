@@ -176,7 +176,7 @@ impl StitchingClusters {
     pub fn of_board(board: &Routed, radius: f64, min_vias: usize) -> StitchingClusters {
         let poured = poured_nets(board);
         let in_pad = |at: Pt| {
-            board.placed.designed.parts.iter().any(|part| {
+            board.placed.parts().any(|part| {
                 part.footprint.pads.iter().any(|pad| {
                     part.pad_bounds(pad)
                         .contains(&netsmith_pcb::Rect::new(at, at))

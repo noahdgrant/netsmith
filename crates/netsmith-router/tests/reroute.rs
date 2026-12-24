@@ -62,7 +62,7 @@ fn crossing() -> netsmith_pcb::stage::Routed {
         &common::fixtures(),
     )
     .unwrap();
-    for (placed, (_, x, y, rotation)) in board.designed.parts.iter_mut().zip(places) {
+    for (placed, (_, x, y, rotation)) in board.poses.iter_mut().zip(places) {
         placed.at = Pt::new(x, y);
         placed.rotation = rotation;
         placed.reference_side = netsmith_pcb::ReferenceSide::default();

@@ -510,7 +510,7 @@ fn locked_breaks(
             .map_err(|e| e.to_string())?;
     Ok(netsmith_pcb::constraint_locked_breaks(
         design,
-        &loaded.parts,
+        &loaded.parts_at(),
         &loaded.placement,
     ))
 }

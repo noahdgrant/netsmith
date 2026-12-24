@@ -403,7 +403,7 @@ mod tests {
             &crate::testlib::fixtures(),
         )
         .unwrap();
-        board.designed.parts.clear();
+        board.retain_parts(|_| false);
         Routed::seed(board)
     }
 

@@ -36,7 +36,7 @@ fn routed_and_regenerated() -> (Routed, Routed, Vec<String>) {
             let mut again = placed.clone();
             let done = netsmith_placer::regenerate(&mut again.placed, &module, &BTreeSet::new(), seed, 3.0)
                 .unwrap();
-            (again.placed.designed.parts != placed.placed.designed.parts).then_some((again, done.nets))
+            (again.placed.poses != placed.placed.poses).then_some((again, done.nets))
         })
         .expect("a seed moves a part");
     (routed, again, nets)
@@ -115,8 +115,7 @@ fn copper_that_a_moved_part_now_covers_is_ripped_up() {
     assert_eq!(route(&mut routed).len(), 0);
     // Move one part so that the middle of a track of a net it is not on is under its first pad.
     let (part, track) = routed
-        .placed.designed.parts
-        .iter()
+        .placed.parts()
         .find_map(|p| {
             let on: Vec<&str> = routed
                 .placed.designed.nets
@@ -132,9 +131,10 @@ fn copper_that_a_moved_part_now_covers_is_ripped_up() {
         })
         .expect("a track of another net");
     let mut after = placed.clone();
-    let p = after.placed.designed.parts.iter_mut().find(|p| p.refdes == part).unwrap();
+    let p = after.placed.part(&part).unwrap();
     let pad = p.footprint.pads[0].clone();
     let centre = p.pad_centre(&pad);
+    let p = after.placed.pose_mut(&part).unwrap();
     let middle = Pt::new(
         (track.from.x + track.to.x) / 2.0,
         (track.from.y + track.to.y) / 2.0,

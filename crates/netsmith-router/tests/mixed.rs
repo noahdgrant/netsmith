@@ -483,11 +483,10 @@ fn the_mixed_board_is_placed_in_35_by_60_mm_with_parts_on_both_faces() {
     assert!(board.placed.designed.parts.len() >= 100, "{} parts", board.placed.designed.parts.len());
     assert!(
         board
-            .placed.designed.parts
-            .iter()
+            .placed.parts()
             .any(|p| p.footprint.name.starts_with("QFN"))
     );
-    assert!(board.placed.designed.parts.iter().any(|p| p.side == Side::Back));
+    assert!(board.placed.parts().any(|p| p.pose.side == Side::Back));
     let (w, h) = (board.placed.designed.outline.width(), board.placed.designed.outline.height());
     assert!(
         (w - AREA.0).abs() < 1e-6 && (h - AREA.1).abs() < 1e-6,
@@ -498,8 +497,8 @@ fn the_mixed_board_is_placed_in_35_by_60_mm_with_parts_on_both_faces() {
 /// The least distance between two parts' courtyards (0 if they touch), in mm.
 fn courtyard_gap(board: &Routed, a: &str, b: &str) -> f64 {
     let (a, b) = (
-        board.designed().part(a).unwrap().courtyard(),
-        board.designed().part(b).unwrap().courtyard(),
+        board.placed.part(a).unwrap().courtyard(),
+        board.placed.part(b).unwrap().courtyard(),
     );
     let dx = (a.min.x - b.max.x).max(b.min.x - a.max.x).max(0.0);
     let dy = (a.min.y - b.max.y).max(b.min.y - a.max.y).max(0.0);
@@ -723,18 +722,18 @@ fn measured() {
             eprintln!("    {l}");
             for (pad, at) in [(&l.from, l.from_at), (&l.to, l.to_at)] {
                 if pad.refdes.starts_with('U') {
-                    let part = board.designed().part(&pad.refdes).unwrap();
+                    let part = board.placed.part(&pad.refdes).unwrap();
                     eprintln!(
                         "        {}.{} at ({:.2}, {:.2}) = part {:?} turned {} on {:?}, offset ({:.3}, {:.3})",
                         pad.refdes,
                         pad.number,
                         at.x,
                         at.y,
-                        (part.at.x, part.at.y),
-                        part.rotation,
-                        part.side,
-                        at.x - part.at.x,
-                        at.y - part.at.y
+                        (part.pose.at.x, part.pose.at.y),
+                        part.pose.rotation,
+                        part.pose.side,
+                        at.x - part.pose.at.x,
+                        at.y - part.pose.at.y
                     );
                 }
             }

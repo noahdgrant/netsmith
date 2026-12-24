@@ -114,13 +114,13 @@ fn overlaps(board: &Placed) -> Vec<String> {
 fn stacked(header: &str, down: f64) -> Placed {
     let mut b = board(header, (30.0, 30.0), &PlaceOptions::default()).unwrap();
     let origin = b.designed.outline.min;
-    for p in &mut b.designed.parts {
-        p.rotation = 0.0;
+    for (p, pose) in b.poses_mut() {
+        pose.rotation = 0.0;
         match p.refdes.as_str() {
-            "J1" => p.at = origin + Pt::new(10.0, 8.0),
+            "J1" => pose.at = origin + Pt::new(10.0, 8.0),
             _ => {
-                p.side = Side::Back;
-                p.at = origin + Pt::new(10.0, 8.0 + down);
+                pose.side = Side::Back;
+                pose.at = origin + Pt::new(10.0, 8.0 + down);
             }
         }
     }
@@ -174,9 +174,9 @@ fn a_part_over_the_pads_of_the_header_on_the_other_face_is_still_an_error() {
     let origin = b.designed.outline.min;
     let mut b = b;
     let pad_edge = 0.85 + b.designed.rules.clearance;
-    b.designed.parts[1].at = origin + Pt::new(10.0, 8.0 + pad_edge + 4.0 + 0.01);
+    b.poses[1].at = origin + Pt::new(10.0, 8.0 + pad_edge + 4.0 + 0.01);
     assert_eq!(overlaps(&b), Vec::<String>::new());
-    b.designed.parts[1].at = origin + Pt::new(10.0, 8.0 + pad_edge + 4.0 - 0.05);
+    b.poses[1].at = origin + Pt::new(10.0, 8.0 + pad_edge + 4.0 - 0.05);
     assert_eq!(overlaps(&b).len(), 1);
 }
 
@@ -191,7 +191,7 @@ fn the_placer_puts_the_big_part_under_the_body_where_the_old_rule_had_no_room() 
     };
     let b = board(&angle(&["F.CrtYd"]), (14.0, 22.0), &options).unwrap();
     assert_eq!(b.check_placement(), vec![]);
-    let (j, u) = (b.designed().part("J1").unwrap(), b.designed().part("U1").unwrap());
+    let (j, u) = (b.part("J1").unwrap(), b.part("U1").unwrap());
     assert!(
         j.courtyard().overlaps(&u.courtyard()),
         "they share area: {:?} {:?}",
@@ -264,7 +264,7 @@ fn kicad_courtyard_findings(b: &Placed) -> Option<(bool, bool)> {
 /// `down - 4` mm below the pads' centres.
 fn two_parts(layers: &[&str], side: Side, down: f64) -> Placed {
     let mut b = stacked(&angle(layers), down);
-    b.designed.parts[1].side = side;
+    b.poses[1].side = side;
     b
 }
 

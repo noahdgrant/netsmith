@@ -186,7 +186,7 @@ impl<'a> Router<'a> {
 
     /// The pad whose copper, or whose hole, is `form`.
     fn pad_of(&self, form: &Form) -> Option<netsmith_pcb::PadRef> {
-        self.board.placed.designed.parts.iter().find_map(|part| {
+        self.board.placed.parts().find_map(|part| {
             part.footprint.pads.iter().find_map(|pad| {
                 let hit = match *form {
                     Form::Rect(r) => part.pad_bounds(pad) == r,

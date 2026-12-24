@@ -44,7 +44,7 @@ pub fn count(board: &netsmith_pcb::stage::Routed, places: &mut Vec<String>) -> C
     let mut c = Crumbs::default();
     // Each pad of a net: its net, centre, box and copper layers.
     let mut pads = Vec::new();
-    for part in &board.placed.designed.parts {
+    for part in board.placed.parts() {
         for pad in &part.footprint.pads {
             let Some(net) = board.designed().net_of(&part.refdes, &pad.number) else {
                 continue;

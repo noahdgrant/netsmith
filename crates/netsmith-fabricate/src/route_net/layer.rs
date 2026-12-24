@@ -192,10 +192,10 @@ impl Runs<'_> {
                 (mid.y - at.y).atan2(mid.x - at.x)
             };
             let half = board
-                .designed()
+                .placed
                 .part(&pad.refdes)
                 .and_then(|part| {
-                    let p = part.footprint.pads_numbered(&pad.number).next()?;
+                    let p = part.part.footprint.pads_numbered(&pad.number).next()?;
                     let b = part.pad_bounds(p);
                     Some((b.max.x - b.min.x).hypot(b.max.y - b.min.y) / 2.0)
                 })
@@ -296,14 +296,14 @@ impl Runs<'_> {
                 span: None,
                 ..via.clone()
             };
-            let part = through::stand_in(b.designed(), &through, k);
+            let (part, pose) = through::stand_in(&b.placed, &through, k);
             let at = via.at - board.placed.designed.outline.min;
             stands.push((format!("{}.1", part.refdes), [um(at.x), um(at.y)]));
             ends.push(PadRef {
                 refdes: part.refdes.clone(),
                 number: "1".to_string(),
             });
-            b.placed.designed.parts.push(part);
+            b.placed.push_part(part, pose);
         }
         if let Some(n) = b.placed.designed.nets.iter_mut().find(|n| n.name == net) {
             n.pads = ends;

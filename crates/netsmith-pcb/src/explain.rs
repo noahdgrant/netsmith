@@ -72,7 +72,7 @@ use std::collections::BTreeSet;
 
 use netsmith_core::{Design, PlaceField};
 
-use crate::board::{Placed, Side, outside_text};
+use crate::board::{PartAt, Side, outside_text};
 use crate::conflict::{
     Conflict, ConflictArea, ConflictLine, ConflictOutline, EdgePast, PartBox, Turn, face_word,
     span_from_origin,
@@ -266,7 +266,7 @@ impl Precheck {
 /// true where its size is a range (so `outline` is the most it allows).
 pub fn before_placing(
     design: &Design,
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     base: &PlaceOptions,
     plan: &Plan,
     rules: &Rules,
@@ -312,7 +312,7 @@ pub fn before_placing(
 
 impl Context<'_> {
     /// The edges the part may hang over, and how the design says so.
-    fn stated(&self, part: &Placed) -> (Edges, String) {
+    fn stated(&self, part: &PartAt<'_>) -> (Edges, String) {
         let stated = self
             .plan
             .overhang
@@ -510,7 +510,7 @@ fn side_source(design: &Design, path: &str) -> Option<(String, String)> {
 /// or all are met.
 pub fn explain(
     design: &Design,
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     outline: Rect,
     options: &PlaceOptions,
     rules: &Rules,
@@ -550,7 +550,7 @@ pub fn explain(
 /// that part: its own, its modules', and the relations it is an end of.
 pub(crate) fn unmet(
     design: &Design,
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     only: Option<&str>,
 ) -> Vec<(String, RequirementMiss)> {
     let mut found = Vec::new();
@@ -559,7 +559,11 @@ pub(crate) fn unmet(
         let body = part.body();
         let drawing = format!(
             "{}.{}",
-            if part.side == Side::Back { "B" } else { "F" },
+            if part.pose.side == Side::Back {
+                "B"
+            } else {
+                "F"
+            },
             if part.footprint.body_is_courtyard {
                 "CrtYd"
             } else {
@@ -569,14 +573,14 @@ pub(crate) fn unmet(
         let name = crate::board::member(&part.path, &part.refdes);
         let drawn = format!("{name} ({drawing})");
         for r in &reqs {
-            let m = miss(r, body, part.rotation);
+            let m = miss(r, body, part.pose.rotation);
             if m <= TOLERANCE {
                 continue;
             }
             let line = quote(design, &r.source, &r.id);
             let window = range_text(r.lo, r.hi, r.field.unit());
             let (value, text) = if r.field == PlaceField::Rotation {
-                let turn = part.rotation.rem_euclid(360.0);
+                let turn = part.pose.rotation.rem_euclid(360.0);
                 (
                     turn,
                     format!(
@@ -613,17 +617,24 @@ pub(crate) fn unmet(
             ));
         }
         if let Some((side, _)) = &side_req
-            && (side == "bottom") != (part.side == Side::Back)
+            && (side == "bottom") != (part.pose.side == Side::Back)
         {
             let (source, id) = side_source(design, &part.path).unwrap_or_default();
             let text = format!(
                 "{}: {name} is on the {} face, and it allows \"{side}\"",
                 quote(design, &source, &id),
-                part.side.word()
+                part.pose.side.word()
             );
             found.push((
                 text.clone(),
-                RequirementMiss::face(&id, &source, &part.refdes, part.side.word(), side, text),
+                RequirementMiss::face(
+                    &id,
+                    &source,
+                    &part.refdes,
+                    part.pose.side.word(),
+                    side,
+                    text,
+                ),
             ));
         }
     }
@@ -703,7 +714,7 @@ struct Quarter {
 
 /// What the requirements leave of the places of one part.
 struct Win<'a> {
-    part: &'a Placed,
+    part: &'a PartAt<'a>,
     side: Side,
     quarters: Vec<Quarter>,
     /// The lines that bound its place or turn, and the layout file's lock if any.
@@ -718,7 +729,7 @@ struct Win<'a> {
 
 struct Context<'a> {
     design: &'a Design,
-    parts: &'a [Placed],
+    parts: &'a [PartAt<'a>],
     options: &'a PlaceOptions,
     plan: &'a Plan,
     outline: Rect,
@@ -974,8 +985,9 @@ impl<'a> Context<'a> {
                     .rotated_for(side == Side::Back, angle),
                 body: body_at(part, angle, side),
                 pads: {
-                    let mut at_zero = part.clone();
-                    (at_zero.at, at_zero.rotation, at_zero.side) = (Pt::default(), angle, side);
+                    let mut at_zero = *part;
+                    (at_zero.pose.at, at_zero.pose.rotation, at_zero.pose.side) =
+                        (Pt::default(), angle, side);
                     at_zero
                         .footprint
                         .pads
@@ -1095,7 +1107,7 @@ impl<'a> Context<'a> {
         }
     }
 
-    fn part_ref(part: &Placed) -> PartRef {
+    fn part_ref(part: &PartAt<'_>) -> PartRef {
         PartRef {
             refdes: part.refdes.clone(),
             path: part.path.clone(),
@@ -1138,7 +1150,7 @@ impl<'a> Context<'a> {
         Self::name_of(w.part)
     }
 
-    fn name_of(part: &Placed) -> String {
+    fn name_of(part: &PartAt<'_>) -> String {
         crate::board::member(&part.path, &part.refdes)
     }
 
@@ -1340,8 +1352,8 @@ impl<'a> Context<'a> {
         }
         [Side::Front, Side::Back].into_iter().any(|face| {
             let room = |w: &Win, q: &Quarter| {
-                let mut p = w.part.clone();
-                p.side = w.side;
+                let mut p = *w.part;
+                p.pose.side = w.side;
                 let r = p.room_on(face, 0.0, &[q.court]);
                 r.len() == 1 && r[0] == q.court
             };
@@ -1351,7 +1363,7 @@ impl<'a> Context<'a> {
 
     /// Whether the box round the part's courtyard is all room: its footprint draws one shape
     /// (or none). A proof that two courtyards overlap wherever the parts are put needs it.
-    fn solid(part: &Placed) -> bool {
+    fn solid(part: &PartAt<'_>) -> bool {
         part.footprint.courtyard_shapes.len() <= 1
     }
 

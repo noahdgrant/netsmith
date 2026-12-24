@@ -183,7 +183,7 @@ fn a_fixed_outline_is_the_boards_size_with_the_parts_centred_in_it() {
     assert_eq!((b.placed.designed.outline.width(), b.placed.designed.outline.height()), (60.0, 40.0));
     assert_eq!(problems(&b), Vec::<String>::new());
     // Centred: as much space on the left as on the right.
-    let courtyards: Vec<_> = b.placed.designed.parts.iter().map(|p| p.courtyard()).collect();
+    let courtyards: Vec<_> = b.placed.parts().map(|p| p.courtyard()).collect();
     let left = courtyards.iter().map(|c| c.min.x).fold(f64::MAX, f64::min) - b.placed.designed.outline.min.x;
     let right = b.placed.designed.outline.max.x - courtyards.iter().map(|c| c.max.x).fold(0.0, f64::max);
     // (The margin on each side is the wall or, where the reference text sticks out of the
@@ -275,9 +275,8 @@ fn a_part_in_a_rounded_corner_is_outside_the_outline() {
     let mut b = regulator_with(ROUNDED);
     // The courtyard's corner is within 2 mm of both edges at the corner: inside the sharp
     // rectangle and outside the arc.
-    let part = &mut b.placed.designed.parts[0];
-    let c = part.footprint.courtyard;
-    part.at = Pt::new(
+    let c = b.placed.designed.parts[0].footprint.courtyard;
+    b.placed.poses[0].at = Pt::new(
         b.placed.designed.outline.min.x + 1.0 - c.min.x,
         b.placed.designed.outline.min.y + 1.0 - c.min.y,
     );
@@ -320,9 +319,9 @@ fn a_cutout_is_edge_cuts_and_the_router_keeps_clear_of_it() {
 fn a_part_over_a_cutout_and_a_cutout_off_the_board_are_found_and_named() {
     let mut b = regulator_with(CUTOUT);
     let hole = b.designed().cutout_shapes()[0].1.rect;
-    let part = &mut b.placed.designed.parts[0];
-    let c = part.footprint.courtyard;
-    part.at = Pt::new(hole.min.x - c.min.x, hole.min.y - c.min.y);
+    let c = b.placed.designed.parts[0].footprint.courtyard;
+    b.placed.poses[0].at = Pt::new(hole.min.x - c.min.x, hole.min.y - c.min.y);
+    let part = &b.placed.designed.parts[0];
     let r = netsmith_pcb::board_member(&part.path, &part.refdes);
     let found = problems(&b);
     assert!(
@@ -357,8 +356,8 @@ fn holes_and_fiducials_go_in_the_corners_of_a_fixed_outline() {
     ));
     assert_eq!(problems(&b), Vec::<String>::new());
     let holes: Vec<_> = b
-        .placed.designed.parts
-        .iter()
+        .placed
+        .parts()
         .filter(|p| p.kind == "MountingHole")
         .collect();
     assert_eq!(holes.len(), 4);
@@ -513,7 +512,7 @@ fn a_pours_clearance_min_width_and_pads_are_in_its_zone_and_the_planes_keep_the_
 
 /// The pad `number` of the footprint of the part at `path`, as the board file writes it.
 fn written_pad(pcb: &str, b: &netsmith_pcb::stage::Routed, path: &str, number: &str) -> String {
-    let refdes = &b.placed.designed.parts.iter().find(|p| p.path == path).unwrap().refdes;
+    let refdes = &b.placed.parts().find(|p| p.path == path).unwrap().refdes;
     let footprint = pcb
         .split("\n\t(footprint")
         .skip(1)
@@ -548,7 +547,7 @@ fn a_pins_own_pour_connection_is_on_its_pads_in_the_board_file_and_the_fill() {
     // The fill joins them so, and the fill report names the pin that says it.
     assert!(route(&mut b).is_empty());
     let report = b.fill_report().unwrap();
-    let refdes = |path: &str| b.placed.designed.parts.iter().find(|p| p.path == path).unwrap().refdes.clone();
+    let refdes = |path: &str| b.placed.parts().find(|p| p.path == path).unwrap().refdes.clone();
     let top = report.fills.iter().find(|f| f.layer_name == "F.Cu").unwrap();
     let pad = |path: &str| {
         let r = refdes(path);
@@ -705,9 +704,8 @@ fn kicad_reads_a_keepout_as_a_rule_area_and_flags_what_it_forbids() {
                 span: None,
             }),
             _ => {
-                let p = &mut b.placed.designed.parts[0];
-                let cy = p.footprint.courtyard.centre();
-                p.at = Pt::new(c.x - cy.x, c.y - cy.y);
+                let cy = b.placed.designed.parts[0].footprint.courtyard.centre();
+                b.placed.poses[0].at = Pt::new(c.x - cy.x, c.y - cy.y);
             }
         }
         let Some(report) = check(forbids, &b) else {
@@ -723,7 +721,7 @@ fn kicad_reads_a_keepout_as_a_rule_area_and_flags_what_it_forbids() {
         ok.tracks = b.tracks.clone();
         ok.vias = b.vias.clone();
         if intruder == "part" {
-            ok.placed.designed.parts[0].at = b.placed.designed.parts[0].at;
+            ok.placed.poses[0].at = b.placed.poses[0].at;
         }
         let report = check(&format!("{forbids}-allowed"), &ok).unwrap();
         assert_eq!(count(&report, "items_not_allowed"), 0, "{intruder}");
@@ -735,9 +733,9 @@ fn a_part_or_a_pad_in_a_keepout_is_found_and_named() {
     let mut b = regulator_with(&keepout_source(""));
     assert_eq!(problems(&b), Vec::<String>::new());
     let c = b.placed().keepout_areas()[0].rect.centre();
-    let p = &mut b.placed.designed.parts[0];
-    let cy = p.footprint.courtyard.centre();
-    p.at = Pt::new(c.x - cy.x, c.y - cy.y);
+    let cy = b.placed.designed.parts[0].footprint.courtyard.centre();
+    b.placed.poses[0].at = Pt::new(c.x - cy.x, c.y - cy.y);
+    let p = &b.placed.designed.parts[0];
     let r = netsmith_pcb::board_member(&p.path, &p.refdes);
     let found = problems(&b);
     assert!(
@@ -768,7 +766,7 @@ fn a_keepout_a_part_carries_moves_with_it() {
     b.placed.designed.keepouts[0].part = Some(path);
     b.placed.designed.keepouts[0].at = Some(Pt::new(-12.0, -4.0));
     let first = b.placed().keepout_areas()[0].rect;
-    b.placed.designed.parts[1].at.x += 10.0;
+    b.placed.poses[1].at.x += 10.0;
     let second = b.placed().keepout_areas()[0].rect;
     assert!((second.min.x - first.min.x - 10.0).abs() < 1e-9);
     assert!((first.width() - second.width()).abs() < 1e-9);
@@ -810,15 +808,15 @@ fn both_checks_excuse_a_mounting_hole_in_its_own_screw_head_and_flag_another_par
     if let Some(report) = check("screw_head", &b) {
         assert_eq!(count(&report, "items_not_allowed"), 0, "{:?}", report.violations);
     }
-    let hole = b.placed.designed.parts.iter().find(|p| p.kind == "MountingHole").unwrap().at;
+    let hole = b.placed.parts().find(|p| p.kind == "MountingHole").unwrap().pose.at;
     // A capacitor, its pads clear of the hole's drill and its courtyard in the head.
-    let other = b
-        .placed.designed.parts
-        .iter_mut()
-        .find(|p| p.refdes.starts_with('C'))
+    let (other, pose) = b
+        .placed
+        .poses_mut()
+        .find(|(p, _)| p.refdes.starts_with('C'))
         .unwrap();
     let cy = other.footprint.courtyard.centre();
-    other.at = Pt::new(hole.x + 3.5 - cy.x, hole.y - cy.y);
+    pose.at = Pt::new(hole.x + 3.5 - cy.x, hole.y - cy.y);
     let refdes = other.refdes.clone();
     let ours = ours_not_allowed(&b);
     assert!(
@@ -958,7 +956,7 @@ fn apply(b: &mut netsmith_pcb::stage::Routed, text: &str) -> Result<(), String> 
 #[test]
 fn a_layout_entry_places_its_part_from_the_outlines_corner_and_the_rest_stay() {
     let mut b = regulator_with(FIXED);
-    let before: Vec<Pt> = b.placed.designed.parts.iter().map(|p| p.at).collect();
+    let before: Vec<Pt> = b.placed.parts().map(|p| p.pose.at).collect();
     let path = b.placed.designed.parts[1].path.clone();
     apply(
         &mut b,
@@ -967,10 +965,10 @@ fn a_layout_entry_places_its_part_from_the_outlines_corner_and_the_rest_stay() {
         ),
     )
     .unwrap();
-    assert_eq!(b.placed.designed.parts[1].at, b.placed.designed.outline.min + Pt::new(10.0, 12.5));
-    assert_eq!(b.placed.designed.parts[1].rotation, 90.0);
-    for (i, p) in b.placed.designed.parts.iter().enumerate().filter(|(i, _)| *i != 1) {
-        assert_eq!(p.at, before[i], "{}", p.refdes);
+    assert_eq!(b.placed.poses[1].at, b.placed.designed.outline.min + Pt::new(10.0, 12.5));
+    assert_eq!(b.placed.poses[1].rotation, 90.0);
+    for (i, p) in b.placed.parts().enumerate().filter(|(i, _)| *i != 1) {
+        assert_eq!(p.pose.at, before[i], "{}", p.refdes);
     }
 }
 
@@ -1000,8 +998,8 @@ fn a_layout_entry_still_places_its_part_when_the_designator_letters_change() {
         )
         .unwrap_or_else(|e| panic!("{e}"));
         apply_layout(&mut b, &layout, "demo.pcb.toml").unwrap_or_else(|e| panic!("{e}"));
-        let part = b.designed.parts.iter().find(|p| p.path == path).unwrap().clone();
-        (part.at - b.designed.outline.min, part.rotation, part.refdes)
+        let part = b.parts().find(|p| p.path == path).unwrap();
+        (part.pose.at - b.designed.outline.min, part.pose.rotation, part.refdes.clone())
     };
     let before = at(design);
     let mut renamed = design.clone();
@@ -1069,10 +1067,11 @@ fn a_part_the_layout_puts_on_the_bottom_is_on_the_back_and_nothing_else_moves_th
         FIXED,
         &format!("version = 1\n[@.parts.\"{path}\"]\nat = [5, 5]\nside = \"bottom\"\n"),
     );
-    assert_eq!(b.placed.designed.parts[i].side, netsmith_pcb::Side::Back);
-    assert_eq!(b.placed.designed.parts[i].at, b.placed.designed.outline.min + Pt::new(5.0, 5.0));
+    assert_eq!(b.placed.poses[i].side, netsmith_pcb::Side::Back);
+    assert_eq!(b.placed.poses[i].at, b.placed.designed.outline.min + Pt::new(5.0, 5.0));
     assert!(
-        b.placed.designed.parts
+        b.placed
+            .poses
             .iter()
             .enumerate()
             .filter(|(k, _)| *k != i)
@@ -1137,8 +1136,8 @@ fn a_place_stated_in_the_source_and_in_the_file_is_refused() {
 fn a_captured_layout_puts_the_board_back_as_it_was() {
     let mut b = regulator_with(FIXED);
     let mut moved = b.clone();
-    moved.placed.designed.parts[0].at.x += 3.0;
-    moved.placed.designed.parts[0].rotation = 90.0;
+    moved.placed.poses[0].at.x += 3.0;
+    moved.placed.poses[0].rotation = 90.0;
     let mut layout = Layout::default();
     layout
         .boards
@@ -1146,15 +1145,15 @@ fn a_captured_layout_puts_the_board_back_as_it_was() {
     let text = layout.to_text();
     let again = Layout::parse(&text, "x").unwrap();
     apply_layout(&mut b.placed, &again, "x").unwrap();
-    for (a, c) in b.placed.designed.parts.iter().zip(&moved.placed.designed.parts) {
+    for (a, c) in b.placed.parts().zip(&moved.placed.poses) {
         assert!(
-            a.at.distance(c.at) < 0.006,
+            a.pose.at.distance(c.at) < 0.006,
             "{} {:?} {:?}",
             a.refdes,
-            a.at,
+            a.pose.at,
             c.at
         );
-        assert_eq!(a.rotation, c.rotation);
+        assert_eq!(a.pose.rotation, c.rotation);
     }
     assert!(text.contains("source = \"auto\""), "{text}");
 }
@@ -1192,7 +1191,7 @@ fn a_label_is_silkscreen_text_that_passes_kicads_check() {
         &text[first_import..end]
     );
     let mut b = board_from(&path, &text);
-    let label = b.placed.designed.parts.iter().find(|p| p.kind == "Label").unwrap();
+    let label = b.placed.parts().find(|p| p.kind == "Label").unwrap();
     assert_eq!(label.value, "REV A");
     assert!(label.footprint.pads.is_empty());
     assert_eq!(problems(&b), Vec::<String>::new());
@@ -1261,7 +1260,7 @@ fn the_member_the_error_gives_is_the_keepout_the_layout_file_drew() {
     assert_eq!((area.width(), area.height()), (10.0, 6.0));
     // The placer kept the parts out of it, since it forbids parts.
     assert_eq!(problems(&b), Vec::<String>::new());
-    for p in &b.placed.designed.parts {
+    for p in b.placed.parts() {
         assert!(!p.courtyard().overlaps(&area), "{} is in it", p.refdes);
     }
 }
@@ -1357,13 +1356,13 @@ fn kicad_counts_the_silkscreen_findings_of_the_led_example_as_netsmith_does() {
     let mut b = board("led");
     let top = b.placed.designed.outline.min.y;
     let x = (b.placed.designed.outline.min.x + b.placed.designed.outline.max.x) / 2.0;
-    let r1 = b.placed.designed.parts.iter().position(|p| p.refdes == "R1").unwrap();
-    let d1 = b.placed.designed.parts.iter().position(|p| p.refdes == "D1").unwrap();
+    let r1 = b.placed.parts().position(|p| p.refdes == "R1").unwrap();
+    let d1 = b.placed.parts().position(|p| p.refdes == "D1").unwrap();
     for (i, y, side) in [
         (r1, 0.54, ReferenceSide::Below),
         (d1, 2.6, ReferenceSide::Above),
     ] {
-        let p = &mut b.placed.designed.parts[i];
+        let p = &mut b.placed.poses[i];
         p.at = Pt::new(x, top + y);
         p.rotation = 0.0;
         p.reference_side = side;

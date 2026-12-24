@@ -171,7 +171,7 @@ pub fn key(inputs: &Inputs) -> Option<String> {
     put(
         &mut hash,
         "footprints",
-        &serde_json::to_vec(&loaded.parts).ok()?,
+        &serde_json::to_vec(&loaded.parts_at()).ok()?,
     );
     put(&mut hash, "pin map", pin_map.as_bytes());
     // The files beside the source, as they are now (a seed `fab` wrote is in the layout file).

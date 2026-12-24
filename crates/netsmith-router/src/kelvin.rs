@@ -56,8 +56,7 @@ impl Split {
 /// Cut the sensed pad of each sense pin the board has in two and make the sense pin and its half a
 /// net of their own (see the module header). [`join`] puts the board back.
 pub(crate) fn split(board: &mut Routed) -> Split {
-    let senses =
-        netsmith_pcb::kelvin_senses(&board.placed.designed.parts, &board.placed.designed.nets);
+    let senses = netsmith_pcb::kelvin_senses(&board.placed);
     let mut out = Split::default();
     if senses.is_empty() {
         return out;
@@ -75,7 +74,7 @@ pub(crate) fn split(board: &mut Routed) -> Split {
         if has_copper || board.fixed.is_locked(&net) || cut.contains(&(t.part, t.pad)) {
             continue;
         }
-        let sensing = &board.placed.designed.parts[kelvin.part];
+        let sensing = board.placed.part_at(kelvin.part);
         let sense_at: Vec<Pt> = kelvin
             .sense
             .iter()
@@ -89,6 +88,7 @@ pub(crate) fn split(board: &mut Routed) -> Split {
             .max(board.placed.designed.rules.track_width);
         let clearance = board.designed().clearance(&net);
         let least = board.placed.designed.rules.min_track_width;
+        let pose = board.placed.poses[t.part];
         let part = &mut board.placed.designed.parts[t.part];
         let pad = part.footprint.pads[t.pad].clone();
         if pad.drill.is_some() || pad.extent.is_some() {
@@ -127,7 +127,7 @@ pub(crate) fn split(board: &mut Routed) -> Split {
             halve(-1.0, pad.number.clone()),
         );
         let nearer = |p: &netsmith_pcb::Pad| {
-            let c = part.pad_centre(p);
+            let c = netsmith_pcb::PartAt::new(part, pose).pad_centre(p);
             sense_at
                 .iter()
                 .map(|s| s.distance(c))

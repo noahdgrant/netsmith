@@ -16,7 +16,7 @@ fn settle_beside_a_foreign_pad(gap: f64, width: f64) -> (Option<Track>, f64) {
     .map(stage::Routed::seed)
     .unwrap();
     let router = Router::new(&board, &RouteOptions::default());
-    let part = board.designed().part("D1").unwrap();
+    let part = board.placed.part("D1").unwrap();
     let pad = part.footprint.pads_numbered("1").next().unwrap();
     let bounds = part.pad_bounds(pad);
     let net = board
@@ -267,7 +267,7 @@ fn a_via_to_a_plane_keeps_the_rules_clear_of_other_copper() {
     let rules = board.placed.designed.rules.clone();
     for via in &board.vias {
         // Off every pad of another net by the clearance.
-        for part in &board.placed.designed.parts {
+        for part in board.placed.parts() {
             for pad in &part.footprint.pads {
                 let own = board
                     .designed()
@@ -302,27 +302,15 @@ fn a_via_keeps_the_masks_least_web_from_an_opening_the_footprint_draws_in_the_ma
     .map(stage::Routed::seed)
     .unwrap();
     // An opening in the mask the library draws beside R1, where its plane via would go.
-    board
-        .placed
-        .designed
-        .parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap()
-        .rotation = 0.0;
-    let r1 = board.designed().part("R1").unwrap().courtyard();
+    board.placed.pose_mut("R1").unwrap().rotation = 0.0;
+    let r1 = board.placed.part("R1").unwrap().courtyard();
     let opening = Rect::new(
         Pt::new(r1.max.x + 0.2, r1.min.y - 1.0),
         Pt::new(r1.max.x + 2.2, r1.max.y + 1.0),
     );
-    let r1 = board
-        .placed
-        .designed
-        .parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap();
-    let local = opening.translated(Pt::new(-r1.at.x, -r1.at.y));
+    let at = board.placed.part("R1").unwrap().pose.at;
+    let r1 = board.placed.designed.part_mut("R1").unwrap();
+    let local = opening.translated(Pt::new(-at.x, -at.y));
     r1.footprint.mask_openings.push(local);
     route(&mut board);
     let rules = board.placed.designed.rules.clone();
@@ -364,18 +352,16 @@ fn an_opening_drawn_in_the_mask_is_an_obstacle_to_a_track_of_any_net_on_both_fac
         &fixtures(),
     )
     .unwrap();
-    let r1 = board
-        .designed
-        .parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap();
-    r1.rotation = 0.0;
+    board.pose_mut("R1").unwrap().rotation = 0.0;
     // Well off the part's pads.
-    r1.footprint
+    board
+        .designed
+        .part_mut("R1")
+        .unwrap()
+        .footprint
         .mask_openings
         .push(Rect::new(Pt::new(-1.0, 5.0), Pt::new(1.0, 7.0)));
-    let opening = r1.mask_openings()[0];
+    let opening = board.part("R1").unwrap().mask_openings()[0];
     let found = opening_obstacles(
         &netsmith_pcb::stage::Routed::unrouted(board.clone()),
         opening,
@@ -396,13 +382,8 @@ fn an_opening_drawn_over_pads_of_one_net_is_an_obstacle_to_other_nets_only_and_o
         &fixtures(),
     )
     .unwrap();
-    let r1 = board
-        .designed
-        .parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap();
-    r1.rotation = 0.0;
+    board.pose_mut("R1").unwrap().rotation = 0.0;
+    let r1 = board.part("R1").unwrap();
     let pads: Vec<Rect> = r1.footprint.pads.iter().map(|p| r1.pad_bounds(p)).collect();
     assert!(pads.len() >= 2);
     let nets: Vec<Option<usize>> = r1
@@ -418,19 +399,14 @@ fn an_opening_drawn_over_pads_of_one_net_is_an_obstacle_to_other_nets_only_and_o
         })
         .collect();
     assert_ne!(nets[0], nets[1], "the two pads are of different nets");
-    let at = r1.at;
+    let at = r1.pose.at;
     // Over the first pad alone, in the footprint's frame.
     let local = |r: Rect| r.translated(Pt::new(-at.x, -at.y)).expanded(-0.01);
     let first = local(pads[0]);
     let both = local(pads[0].union(&pads[1]));
-    let r1 = board
-        .designed
-        .parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap();
+    let r1 = board.designed.part_mut("R1").unwrap();
     r1.footprint.mask_openings.push(first);
-    let opening = r1.mask_openings()[0];
+    let opening = board.part("R1").unwrap().mask_openings()[0];
     let found = opening_obstacles(
         &netsmith_pcb::stage::Routed::unrouted(board.clone()),
         opening,
@@ -438,14 +414,9 @@ fn an_opening_drawn_over_pads_of_one_net_is_an_obstacle_to_other_nets_only_and_o
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].net, nets[0]);
     // Over both: the pads' own clearances rule, so no obstacle of the opening.
-    let r1 = board
-        .designed
-        .parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap();
+    let r1 = board.designed.part_mut("R1").unwrap();
     r1.footprint.mask_openings = vec![both];
-    let opening = r1.mask_openings()[0];
+    let opening = board.part("R1").unwrap().mask_openings()[0];
     assert!(
         opening_obstacles(
             &netsmith_pcb::stage::Routed::unrouted(board.clone()),
@@ -526,7 +497,7 @@ fn masks_made_from_the_cached_fixed_copper_leave_a_nets_own_pads_open() {
     // For every net, a cell on its own pad is open to it, and shut to every other net.
     for (n, net) in board.placed.designed.nets.iter().enumerate() {
         let own = net.pads.first().expect("a net has pads");
-        let part = board.designed().part(&own.refdes).unwrap();
+        let part = board.placed.part(&own.refdes).unwrap();
         let pad = part.footprint.pads_numbered(&own.number).next().unwrap();
         let (i, j) = router.grid.cell(part.pad_centre(pad));
         let (front, _) = part.pad_layers(pad);
@@ -576,25 +547,20 @@ fn a_mask_opening_over_a_pad_is_not_a_pad_of_its_net_on_the_far_face() {
         .find(|p| p.refdes == "R1")
         .unwrap()
         .clone();
-    let part = board
-        .placed
-        .designed
-        .parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap();
+    let part = board.placed.part("R1").unwrap();
     let pad_bounds = {
         let pad = part.footprint.pads_numbered(&pad.number).next().unwrap();
         part.pad_bounds(pad)
     };
     let local = pad_bounds
         .expanded(0.1)
-        .translated(Pt::new(-part.at.x, -part.at.y));
+        .translated(Pt::new(-part.pose.at.x, -part.pose.at.y));
+    let part = board.placed.designed.part_mut("R1").unwrap();
     part.footprint.mask_openings.push(local);
     let router = Router::new(&board, &RouteOptions::default());
     let squares = router.own_pad_squares(net);
     assert!(!squares.is_empty());
-    let part = board.designed().part("R1").unwrap();
+    let part = board.placed.part("R1").unwrap();
     let (front, back) = part
         .footprint
         .pads_numbered(&pad.number)

@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::board::{Placed, ReferenceSide, Side};
+use crate::board::{PartAt, ReferenceSide, Side};
 use crate::constraints::Want;
 use crate::geometry::{Pt, Rect};
 use crate::overhang::Overhang;
@@ -713,7 +713,7 @@ pub fn inside(fit: (f64, f64), options: &PlaceOptions) -> (f64, f64) {
 /// requirements leave all four turns (a requirement on a position or a face does not limit
 /// them; one on the rotation does, and the annealer keeps to it) and it may not hang over an
 /// edge (its courtyard is allowed past it, so it is not turned to fit).
-pub(crate) fn turn_is_free(part: &Placed, fixed: bool, options: &PlaceOptions) -> bool {
+pub(crate) fn turn_is_free(part: &PartAt<'_>, fixed: bool, options: &PlaceOptions) -> bool {
     !fixed
         && !options.overhang.contains_key(&part.refdes)
         && options
@@ -725,7 +725,7 @@ pub(crate) fn turn_is_free(part: &Placed, fixed: bool, options: &PlaceOptions) -
 /// The parts that do not fit `fit` in any turn they may take, with every turn tried and the
 /// courtyard's size in it. A part that may hang over an edge is not one.
 pub fn oversize(
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     fixed: &[bool],
     options: &PlaceOptions,
     fit: (f64, f64),
@@ -737,7 +737,7 @@ pub fn oversize(
             continue;
         }
         let turns: Vec<f64> = if fixed[i] {
-            vec![part.rotation]
+            vec![part.pose.rotation]
         } else if let Some(want) = options.wants.get(&part.refdes) {
             (0..want.turns())
                 .filter(|&q| want.reach[q].is_some())
@@ -745,7 +745,7 @@ pub fn oversize(
                 .collect()
         } else {
             (0..4)
-                .map(|k| (part.rotation + 90.0 * f64::from(k)).rem_euclid(360.0))
+                .map(|k| (part.pose.rotation + 90.0 * f64::from(k)).rem_euclid(360.0))
                 .collect()
         };
         // A requirement's turns are absolute; the size in a turn is the box of the courtyard
@@ -779,21 +779,21 @@ pub fn oversize(
 /// layout file leave them. `options` must already hold the plan of the requirements (the pins,
 /// the wants and the overhangs). The mechanical parts are left out: they go to the corners.
 pub(crate) fn oversize_before_placing(
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     options: &PlaceOptions,
     fit: (f64, f64),
 ) -> Vec<Oversize> {
-    let mut parts: Vec<Placed> = parts
+    let mut parts: Vec<PartAt> = parts
         .iter()
         .filter(|p| !crate::placement::is_mechanical(p.declared_kind))
-        .cloned()
+        .copied()
         .collect();
     let fixed: Vec<bool> = parts
         .iter_mut()
         .map(|p| match options.fixed.get(&p.refdes) {
             Some(f) => {
-                p.rotation = f.rotation;
-                p.side = f.side;
+                p.pose.rotation = f.rotation;
+                p.pose.side = f.side;
                 true
             }
             None => false,

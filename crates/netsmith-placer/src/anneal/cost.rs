@@ -229,7 +229,7 @@ impl<'a> Engine<'a> {
                 }
             }
         } else {
-            // A part with a hole takes room on each face by `Placed::room_on`: its courtyard,
+            // A part with a hole takes room on each face by `PartAt::room_on`: its courtyard,
             // or on a face its footprint draws no courtyard for, its pads. Pads are only kept
             // apart, not spaced.
             for (x, y, pads) in self.room_pairs(i, j) {

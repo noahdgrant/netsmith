@@ -19,6 +19,7 @@ mod features;
 mod load;
 mod pairs;
 mod placed;
+mod pose;
 mod problems;
 mod process;
 mod queries;
@@ -32,6 +33,7 @@ mod to_place;
 pub use features::*;
 pub use pairs::{DEFAULT_SKEW, diff_pairs_of};
 pub use placed::*;
+pub use pose::*;
 pub use problems::*;
 pub use process::ViasInPads;
 pub use spans::{ViaOffer, span_depth, via_offers};
@@ -150,8 +152,10 @@ pub struct Loaded {
     pub rules: Rules,
     /// The options with the design's keepouts, cutouts and height limits added.
     pub placement: PlaceOptions,
-    /// The footprints, on the faces the options gave them, not yet placed.
-    pub parts: Vec<Placed>,
+    /// The footprints, not yet placed.
+    pub parts: Vec<Part>,
+    /// Where each of `parts` is before placing: at the origin, on the face the options gave it.
+    pub poses: Vec<Pose>,
 }
 
 impl From<DesignError> for BoardError {
@@ -293,12 +297,12 @@ impl crate::stage::Placed {
         self.drc_waivers
             .iter()
             .filter_map(|w| {
-                let part = self.designed.parts.iter().find(|p| p.path == w.part)?;
+                let part = self.parts().find(|p| p.path == w.part)?;
                 Some(netsmith_geom::DrcWaiver {
                     key: format!("{}.{}", w.part, w.rule),
                     rule: netsmith_geom::DrcRule::from_id(&w.rule)?,
                     part: part.refdes.clone(),
-                    part_at: netsmith_geom::Pt::new(part.at.x, part.at.y),
+                    part_at: netsmith_geom::Pt::new(part.pose.at.x, part.pose.at.y),
                     pads: w.pads.clone(),
                     at: w.at.map(|[x, y]| {
                         netsmith_geom::Pt::new(

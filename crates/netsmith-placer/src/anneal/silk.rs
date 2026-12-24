@@ -157,7 +157,7 @@ fn crosses(a: Pt, b: Pt, r: &Rect) -> bool {
 /// origin: each drawing on the silkscreen layer as its line (an arc and a circle as chords
 /// within [`SAGITTA`] of the curve), a filled rectangle, circle or polygon as an area, and the
 /// text the footprint prints besides the designator as boxes.
-pub(crate) fn pieces(part: &Placed, rules: &Rules) -> Vec<Piece> {
+pub(crate) fn pieces(part: &PartAt<'_>, rules: &Rules) -> Vec<Piece> {
     let mut found: Vec<Piece> = part
         .footprint
         .graphics
@@ -324,32 +324,35 @@ mod tests {
         )
         .unwrap();
         let rules = board.designed.rules.clone();
-        let mut part = board.designed.parts[0].clone();
-        part.at = Pt::default();
-        part.rotation = 0.0;
-        let drawn = part
+        let mut board = board;
+        board.poses[0].at = Pt::default();
+        board.poses[0].rotation = 0.0;
+        let drawn = board.designed.parts[0]
             .footprint
             .graphics
             .iter()
             .filter(|g| g.layer == netsmith_pcb::Layer::Silk)
             .count();
-        part.footprint.silk_texts.clear();
-        assert_eq!(pieces(&part, &rules).len(), drawn);
-        part.footprint.silk_texts.push(netsmith_pcb::SilkText {
-            text: "VALUE".into(),
-            at: Pt::new(0.0, 3.0),
-            angle: 0.0,
-            height: 1.0,
-            thickness: 0.15,
-        });
-        let found = pieces(&part, &rules);
+        board.designed.parts[0].footprint.silk_texts.clear();
+        assert_eq!(pieces(&board.part_at(0), &rules).len(), drawn);
+        board.designed.parts[0]
+            .footprint
+            .silk_texts
+            .push(netsmith_pcb::SilkText {
+                text: "VALUE".into(),
+                at: Pt::new(0.0, 3.0),
+                angle: 0.0,
+                height: 1.0,
+                thickness: 0.15,
+            });
+        let found = pieces(&board.part_at(0), &rules);
         assert_eq!(found.len(), drawn + 1);
         let text = found.last().unwrap().bounds();
         assert!((text.centre().y - 3.0).abs() < 1e-9);
         assert!(text.width() > text.height());
         // Turned a quarter, the text stays as wide: its place turns, its letters do not.
-        part.rotation = 90.0;
-        let turned = pieces(&part, &rules).pop().unwrap().bounds();
+        board.poses[0].rotation = 90.0;
+        let turned = pieces(&board.part_at(0), &rules).pop().unwrap().bounds();
         assert!((turned.width() - text.width()).abs() < 1e-9);
         assert!((turned.centre().x - 3.0).abs() < 1e-9 || (turned.centre().x + 3.0).abs() < 1e-9);
     }

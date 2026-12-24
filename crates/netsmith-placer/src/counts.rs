@@ -3,7 +3,7 @@
 //! them beside the router's objective.
 
 use netsmith_pcb::stage::Placed;
-use netsmith_pcb::{Rect, Side};
+use netsmith_pcb::{PartAt, Rect, Side};
 
 use crate::anneal::routing::{chain_nets, find_buses};
 use crate::anneal::{fine_pitch, terminals};
@@ -36,13 +36,14 @@ fn overlaps(a: &Rect, b: &Rect) -> bool {
         && a.max.y.min(b.max.y) - a.min.y.max(b.min.y) > 1e-9
 }
 
-fn has_hole(part: &netsmith_pcb::Placed) -> bool {
+fn has_hole(part: &netsmith_pcb::Part) -> bool {
     part.footprint.pads.iter().any(|p| p.drill.is_some())
 }
 
 /// The objective for routing's counts of `board` as it is placed.
 pub fn routing_counts(board: &Placed) -> RoutingCounts {
-    let parts = &board.designed.parts;
+    let parts: Vec<PartAt<'_>> = board.parts().collect();
+    let parts = &parts;
     let n = parts.len();
     let index = |refdes: &str| parts.iter().position(|p| p.refdes == refdes);
     // The pairs a decoupling capacitor and its part make, which neither measure counts.
@@ -77,7 +78,7 @@ pub fn routing_counts(board: &Placed) -> RoutingCounts {
             .enumerate()
             .filter(|&(j, other)| {
                 j != c
-                    && other.side != part.side
+                    && other.pose.side != part.pose.side
                     && !has_hole(other)
                     && !near_ok[c * n + j]
                     && other
@@ -116,7 +117,7 @@ pub fn routing_counts(board: &Placed) -> RoutingCounts {
     let pads_of: Vec<usize> = parts.iter().map(terminals).collect();
     for (part, host, ids) in find_buses(&pads, &pads_of) {
         counts.buses += 1;
-        if parts[part].side != parts[host].side {
+        if parts[part].pose.side != parts[host].pose.side {
             continue;
         }
         let mut on = vec![false; n];
@@ -139,7 +140,7 @@ pub fn routing_counts(board: &Placed) -> RoutingCounts {
                 !on[j]
                     && !near_ok[part * n + j]
                     && !near_ok[host * n + j]
-                    && (other.side == parts[part].side || has_hole(other))
+                    && (other.pose.side == parts[part].pose.side || has_hole(other))
                     && other
                         .courtyards()
                         .iter()
@@ -163,7 +164,7 @@ pub fn routing_counts(board: &Placed) -> RoutingCounts {
             let at = parts[i].pad_centre(&parts[i].footprint.pads[q]);
             let dot = Rect::new(at, at);
             box_ = Some(box_.map_or(dot, |r| r.union(&dot)));
-            faces[usize::from(parts[i].side == Side::Back)] = true;
+            faces[usize::from(parts[i].pose.side == Side::Back)] = true;
         }
         if let Some(r) = box_ {
             counts.chain_length += r.width() + r.height();

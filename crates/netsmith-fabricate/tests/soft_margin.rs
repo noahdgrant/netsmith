@@ -87,7 +87,7 @@ fn a_board_with_no_soft_margin_lists_none() {
     let b = built("");
     assert_eq!(b.design.features.soft_margins, []);
     let board = placed(&b);
-    assert!(board.placed.designed.parts.iter().all(|p| p.soft_margin == 0.0));
+    assert!(board.placed.parts().all(|p| p.soft_margin == 0.0));
     assert_eq!(board.placed().soft_margins_broken(), []);
 }
 
@@ -99,7 +99,7 @@ fn the_statement_gives_the_part_its_distance_and_its_line() {
     assert_eq!((margins[0].path.as_str(), margins[0].margin), ("r1", 3.0));
     assert_eq!(margins[0].source, "widget.physical.nsm:10");
     let board = placed(&b);
-    let margin = |r: &str| board.placed.designed.parts.iter().find(|p| p.path == r).unwrap().soft_margin;
+    let margin = |r: &str| board.placed.parts().find(|p| p.path == r).unwrap().soft_margin;
     assert_eq!((margin("r1"), margin("r2"), margin("r3")), (3.0, 0.0, 0.0));
 }
 
@@ -115,9 +115,9 @@ fn the_placer_keeps_other_parts_out_of_the_margin_where_it_can() {
     let board = placed(&built("    soft margin 3mm round .r1\n"));
     assert_eq!(board.placed().soft_margins_broken(), []);
     assert_eq!(board.placed().check_placement(), vec![]);
-    let r1 = board.placed.designed.parts.iter().find(|p| p.path == "r1").unwrap();
-    for other in board.placed.designed.parts.iter().filter(|p| p.path != "r1") {
-        assert_eq!(r1.soft_short(other), None, "{}", other.refdes);
+    let r1 = board.placed.parts().find(|p| p.path == "r1").unwrap();
+    for other in board.placed.parts().filter(|p| p.path != "r1") {
+        assert_eq!(r1.soft_short(&other), None, "{}", other.refdes);
     }
 }
 

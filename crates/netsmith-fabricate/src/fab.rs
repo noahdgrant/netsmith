@@ -1281,15 +1281,15 @@ fn requirement_failure(
     text.push_str(
         "\nEvery part where the placer ended (the origin of each footprint is in mm from the outline's top left corner, y down):\n",
     );
-    for p in &board.designed.parts {
+    for p in board.parts() {
         text.push_str(&format!(
             "{} ({}) {} at ({:.2}, {:.2}) turned {}\n",
             netsmith_pcb::board_member(&p.path, &p.refdes),
             p.kind,
-            p.side.word(),
-            p.at.x - board.designed.outline.min.x,
-            p.at.y - board.designed.outline.min.y,
-            p.rotation
+            p.pose.side.word(),
+            p.pose.at.x - board.designed.outline.min.x,
+            p.pose.at.y - board.designed.outline.min.y,
+            p.pose.rotation
         ));
     }
     let file = out.join(PLACEMENT_FAILURE);
@@ -4298,8 +4298,8 @@ pub fn marks_of(board: &Placed) -> netsmith_geom::DrcMarks {
             .collect()
     };
     let assembled = |side: Side| {
-        board.designed.parts.iter().any(|part| {
-            part.side == side
+        board.parts().any(|part| {
+            part.pose.side == side
                 && !part.hand_fitted
                 && part.footprint.mount == Mount::Smd
                 && !part.declared_kind.is_some_and(|k| {

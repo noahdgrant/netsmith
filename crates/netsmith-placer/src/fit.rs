@@ -10,7 +10,7 @@ use netsmith_core::{Outline, PartKind};
 
 use crate::place::{self, Context};
 use netsmith_pcb::{
-    BoardEdge, BoardNet, DoesNotFit, Fixed, ORIGIN, PlaceOptions, Placed, Polygon, Pt, Rect,
+    BoardEdge, BoardNet, DoesNotFit, Fixed, ORIGIN, PartAt, PlaceOptions, Polygon, Pt, Rect,
     RoundRect, Rules, is_mechanical,
 };
 
@@ -49,7 +49,7 @@ fn axis(range: (f64, f64), need: f64, arranged: f64, floor: f64) -> Result<f64, 
 /// How wide and tall a board with no stated size is at least, for its fiducials: the copper of
 /// a fiducial keeps `fiducial_edge` from every edge (issue #761), so the board is twice that and
 /// the copper across. 0 without a fiducial, or where the process states no such space.
-fn fiducial_floor(parts: &[Placed], mechanical: &[usize], rules: &Rules) -> f64 {
+fn fiducial_floor(parts: &[PartAt<'_>], mechanical: &[usize], rules: &Rules) -> f64 {
     if rules.fiducial_edge <= 0.0 {
         return 0.0;
     }
@@ -79,7 +79,7 @@ fn fiducial_floor(parts: &[Placed], mechanical: &[usize], rules: &Rules) -> f64 
 /// among its cutouts), and the corners and the pads are measured against the polygon.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn fit(
-    parts: &mut [Placed],
+    parts: &mut [PartAt<'_>],
     nets: &[BoardNet],
     outline: &Outline,
     polygon: Option<&Polygon>,
@@ -113,7 +113,7 @@ pub(crate) fn fit(
     };
     let (mechanical, movable): (Vec<usize>, Vec<usize>) =
         (0..parts.len()).partition(|&i| is_mechanical(parts[i].declared_kind));
-    let originals: Vec<Placed> = movable.iter().map(|&i| parts[i].clone()).collect();
+    let originals: Vec<PartAt> = movable.iter().map(|&i| parts[i]).collect();
     let group = || originals.clone();
 
     // Courtyards that are more than both faces of the outline's top hold are refused here,
@@ -173,18 +173,18 @@ pub(crate) fn fit(
     // A mechanical part the layout file places is where it says.
     for &i in &mechanical {
         if let Some(f) = placement.fixed.get(&parts[i].refdes) {
-            parts[i].at = ORIGIN + f.at;
-            parts[i].rotation = f.rotation;
-            parts[i].side = f.side;
-            parts[i].reference_side = f.text;
-            parts[i].designator = f.designator;
+            parts[i].pose.at = ORIGIN + f.at;
+            parts[i].pose.rotation = f.rotation;
+            parts[i].pose.side = f.side;
+            parts[i].pose.reference_side = f.text;
+            parts[i].pose.designator = f.designator;
         }
     }
     // A mechanical part the design's requirements govern is put in the corner and then moved
     // to where they allow.
     for &i in &mechanical {
         if let Some(want) = placement.wants.get(&parts[i].refdes) {
-            parts[i].at = want.clamp(parts[i].rotation, parts[i].at);
+            parts[i].pose.at = want.clamp(parts[i].pose.rotation, parts[i].pose.at);
         }
     }
     let mut keepouts = placement.keepouts.clone();
@@ -219,9 +219,9 @@ pub(crate) fn fit(
             .iter_mut()
             .filter(|p| !placement.fixed.contains_key(&p.refdes))
         {
-            p.at = Pt::new(
-                tidy(p.at.x + (spare.x / 2.0 / 0.05).round() * 0.05),
-                tidy(p.at.y + (spare.y / 2.0 / 0.05).round() * 0.05),
+            p.pose.at = Pt::new(
+                tidy(p.pose.at.x + (spare.x / 2.0 / 0.05).round() * 0.05),
+                tidy(p.pose.at.y + (spare.y / 2.0 / 0.05).round() * 0.05),
             );
         }
         // The rows keep the courtyards off the edge; a pad that sticks out of its courtyard
@@ -252,15 +252,15 @@ pub(crate) fn fit(
                     let count = placed.len();
                     let mut options = placement.clone();
                     for &i in &mechanical {
-                        placed.push(parts[i].clone());
+                        placed.push(parts[i]);
                         options.fixed.insert(
                             parts[i].refdes.clone(),
                             Fixed {
-                                at: parts[i].at - ORIGIN,
-                                rotation: parts[i].rotation,
-                                side: parts[i].side,
-                                text: parts[i].reference_side,
-                                designator: parts[i].designator,
+                                at: parts[i].pose.at - ORIGIN,
+                                rotation: parts[i].pose.rotation,
+                                side: parts[i].pose.side,
+                                text: parts[i].pose.reference_side,
+                                designator: parts[i].pose.designator,
                             },
                         );
                     }
@@ -288,10 +288,10 @@ pub(crate) fn fit(
         rect = place::arrange_best(&mut placed, nets, &fixed, &context)?;
     }
     for (k, &i) in movable.iter().enumerate() {
-        parts[i].at = placed[k].at;
-        parts[i].rotation = placed[k].rotation;
-        parts[i].reference_side = placed[k].reference_side;
-        parts[i].side = placed[k].side;
+        parts[i].pose.at = placed[k].pose.at;
+        parts[i].pose.rotation = placed[k].pose.rotation;
+        parts[i].pose.reference_side = placed[k].pose.reference_side;
+        parts[i].pose.side = placed[k].pose.side;
     }
     Ok(rect)
 }
@@ -301,7 +301,13 @@ pub(crate) fn fit(
 /// of the outline's box `r`; a part is moved in along the corner's diagonal until it is far
 /// enough inside the edge, which for a polygon whose box corner is cut away (an L) is the
 /// inner corner nearest it.
-fn corners(parts: &mut [Placed], mechanical: &[usize], r: Rect, shape: &BoardEdge, rules: &Rules) {
+fn corners(
+    parts: &mut [PartAt<'_>],
+    mechanical: &[usize],
+    r: Rect,
+    shape: &BoardEdge,
+    rules: &Rules,
+) {
     let mut order = mechanical.to_vec();
     let rank = |declared_kind: Option<PartKind>| match declared_kind {
         Some(PartKind::MountingHole) => 0,
@@ -380,7 +386,7 @@ fn corners(parts: &mut [Placed], mechanical: &[usize], r: Rect, shape: &BoardEdg
             }
             inset += 0.1;
         };
-        parts[i].at = Pt::new(tidy(origin.x - c.min.x), tidy(origin.y - c.min.y));
+        parts[i].pose.at = Pt::new(tidy(origin.x - c.min.x), tidy(origin.y - c.min.y));
         let along = if left {
             origin.x - r.min.x
         } else {
@@ -391,9 +397,9 @@ fn corners(parts: &mut [Placed], mechanical: &[usize], r: Rect, shape: &BoardEdg
 }
 
 /// The options with the text side of each part they fix moved to the one that keeps its text
-/// off `edge` ([`Placed::text_side_off_edge`]) where that is another; `None` when none moves.
+/// off `edge` ([`PartAt::text_side_off_edge`]) where that is another; `None` when none moves.
 fn texts_off_edge(
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     placement: &PlaceOptions,
     edge: &BoardEdge,
     rules: &Rules,
@@ -402,12 +408,12 @@ fn texts_off_edge(
         .iter()
         .filter_map(|p| {
             let f = placement.fixed.get(&p.refdes)?;
-            let mut probe = p.clone();
-            probe.at = ORIGIN + f.at;
-            probe.rotation = f.rotation;
-            probe.side = f.side;
-            probe.reference_side = f.text;
-            probe.designator = f.designator;
+            let mut probe = *p;
+            probe.pose.at = ORIGIN + f.at;
+            probe.pose.rotation = f.rotation;
+            probe.pose.side = f.side;
+            probe.pose.reference_side = f.text;
+            probe.pose.designator = f.designator;
             let side = probe.text_side_off_edge(edge, rules);
             (side != f.text).then(|| (p.refdes.clone(), side))
         })

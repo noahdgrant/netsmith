@@ -944,7 +944,8 @@ pub fn where_ended(
         PlaceFailure::Board(netsmith_pcb::BoardError::Constraints(_)) => {
             let loaded =
                 netsmith_pcb::LoadedBoard::of(design, mapping, footprints, &options).ok()?;
-            let broken = netsmith_pcb::constraint_locked_breaks(design, &loaded.parts, &options);
+            let broken =
+                netsmith_pcb::constraint_locked_breaks(design, &loaded.parts_at(), &options);
             if broken.is_empty() {
                 return None;
             }

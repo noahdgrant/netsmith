@@ -7,7 +7,7 @@ use crate::stage::Designed;
 pub(super) struct Before {
     pub process: Process,
     pub rules: Rules,
-    pub parts: Vec<Placed>,
+    pub parts: Vec<Part>,
     pub nets: Vec<BoardNet>,
     pub planes: Vec<Plane>,
     pub overhang: BTreeMap<String, Overhang>,

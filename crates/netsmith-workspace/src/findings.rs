@@ -123,7 +123,7 @@ pub fn case_findings(board: &Placed, case: &netsmith_3d::CaseScene) -> Vec<PcbFi
             );
             let area = refdes
                 .as_deref()
-                .and_then(|r| board.designed().part(r))
+                .and_then(|r| board.part(r))
                 .map(|p| p.courtyard())
                 .unwrap_or_else(|| Rect::new(at, at));
             let subject = refdes
@@ -169,14 +169,14 @@ pub fn case_findings(board: &Placed, case: &netsmith_3d::CaseScene) -> Vec<PcbFi
 /// measure), or the box round the two where no shapes of theirs meet.
 fn shared_area(board: &Placed, a: &str, b: &str) -> Option<Rect> {
     board.shared_courtyard(a, b).or_else(|| {
-        let (pa, pb) = (board.designed().part(a)?, board.designed().part(b)?);
+        let (pa, pb) = (board.part(a)?, board.part(b)?);
         Some(pa.courtyard().union(&pb.courtyard()))
     })
 }
 
 /// The problems with where the parts are, each with the box it is about.
 pub fn placement_findings(board: &Placed) -> Vec<PcbFinding> {
-    let courtyard = |refdes: &str| board.designed().part(refdes).map(|p| p.courtyard());
+    let courtyard = |refdes: &str| board.part(refdes).map(|p| p.courtyard());
     let cutout = |name: &str| {
         board
             .designed()
@@ -322,7 +322,7 @@ pub fn placement_findings(board: &Placed) -> Vec<PcbFinding> {
                 _ => None,
             }
             // The standoff of a body is not a keepout of the board, so the page has none to light.
-            .filter(|k| !k.starts_with(netsmith_pcb::Placed::STANDOFF_ZONE));
+            .filter(|k| !k.starts_with(netsmith_pcb::Part::STANDOFF_ZONE));
             finding
         })
         .chain(unchecked)
@@ -345,7 +345,7 @@ pub fn layout_findings(
             let area = f
                 .refdes
                 .iter()
-                .filter_map(|r| board.designed().part(r).map(|p| p.courtyard()))
+                .filter_map(|r| board.placed.part(r).map(|p| p.courtyard()))
                 .reduce(|a, b| a.union(&b))
                 .unwrap_or(board.placed.designed.outline);
             make(
@@ -411,11 +411,7 @@ pub fn routes_findings(board: &Placed, file: &str, notes: &[RoutesNote]) -> Vec<
                 .filter(|n| &n.name == net)
                 .flat_map(|n| &n.pads)
                 .filter_map(|pad| {
-                    let part = board
-                        .designed
-                        .parts
-                        .iter()
-                        .find(|p| p.refdes == pad.refdes)?;
+                    let part = board.parts().find(|p| p.refdes == pad.refdes)?;
                     let at = part
                         .footprint
                         .pads_numbered(&pad.number)
@@ -603,7 +599,7 @@ pub fn refusal_findings(
         let parts = conflict_parts(c);
         let area = parts
             .iter()
-            .filter_map(|r| board.designed().part(r).map(|p| p.courtyard()))
+            .filter_map(|r| board.part(r).map(|p| p.courtyard()))
             .reduce(|a, b| a.union(&b))
             .unwrap_or(board.designed.outline);
         let mut finding = make(
@@ -999,7 +995,7 @@ mod tests {
             )
         };
         let (name_a, name_b) = (named(0), named(1));
-        board.designed.parts[1].at = board.designed.parts[0].at;
+        board.poses[1].at = board.poses[0].at;
         let found = placement_findings(&board);
         let overlap = found
             .iter()
@@ -1015,7 +1011,7 @@ mod tests {
             overlap.message
         );
         for refdes in [&a, &b] {
-            let c = board.designed().part(refdes).unwrap().courtyard();
+            let c = board.part(refdes).unwrap().courtyard();
             assert!(c.min.x <= overlap.x && overlap.x <= c.max.x);
             assert!(c.min.y <= overlap.y && overlap.y <= c.max.y);
         }
@@ -1024,8 +1020,8 @@ mod tests {
     #[test]
     fn a_part_off_the_board_is_found_at_the_part_and_each_finding_has_its_own_id() {
         let mut board = placed("led");
-        board.designed.parts[0].at.x += 500.0;
-        board.designed.parts[1].at.x += 500.0;
+        board.poses[0].at.x += 500.0;
+        board.poses[1].at.x += 500.0;
         let found = placement_findings(&board);
         let outside: Vec<_> = found
             .iter()
@@ -1169,8 +1165,8 @@ mod tests {
             "{clean:?}"
         );
         // A track of another net laid 0.05 mm from a pad: a clearance finding at the pad.
-        let part = board.placed.designed.parts[0].clone();
-        let pad = &part.footprint.pads[0];
+        let part = board.placed.part_at(0);
+        let pad = &part.part.footprint.pads[0];
         let at = part.pad_bounds(pad);
         let net = board
             .placed

@@ -38,7 +38,7 @@
 
 use serde::Serialize;
 
-use crate::board::{Placed, Side};
+use crate::board::{Part, PartAt, Side};
 use crate::conflict::PlacementFault;
 use crate::constraints::requirements;
 use crate::explain::unmet;
@@ -360,7 +360,7 @@ impl crate::stage::Placed {
             return Err(format!("the grid step must be above 0 mm, not {step}"));
         }
         let index = self.find_part(name)?;
-        let part = &self.designed.parts[index];
+        let part = self.part_at(index);
         let origin = self.designed.outline.min;
         let target = match near {
             FitNear::Itself => {
@@ -414,7 +414,7 @@ impl crate::stage::Placed {
                         .any(|t| *t >= r.lo - 1e-6 && *t <= r.hi + 1e-6)
                 })
         };
-        let base = part.rotation.rem_euclid(90.0);
+        let base = part.pose.rotation.rem_euclid(90.0);
         let mut poses = Vec::new();
         let mut ranked = Vec::new();
         let ask = count.unwrap_or(0);
@@ -464,17 +464,17 @@ impl crate::stage::Placed {
     /// not have with its pads.
     fn near_target(&self, name: &str) -> Result<FitTarget, String> {
         let origin = self.designed.outline.min;
-        let part_ref = |p: &Placed| PartRef {
+        let part_ref = |p: &Part| PartRef {
             refdes: p.refdes.clone(),
             path: p.path.clone(),
         };
         if let Ok(i) = self.find_part(name) {
-            let other = &self.designed.parts[i];
+            let other = self.part_at(i);
             let c = other.courtyard().centre();
             return Ok(FitTarget {
                 x: round(c.x - origin.x),
                 y: round(c.y - origin.y),
-                part: Some(part_ref(other)),
+                part: Some(part_ref(&other)),
                 pad: None,
                 itself: false,
             });
@@ -487,11 +487,11 @@ impl crate::stage::Placed {
         }
         let (refdes, number, pads) = crate::summary::find_pads(self, name)?;
         let c = pads[0].0;
-        let other = &self.designed.parts[self.find_part(&refdes)?];
+        let other = self.part_at(self.find_part(&refdes)?);
         Ok(FitTarget {
             x: round(c.x - origin.x),
             y: round(c.y - origin.y),
-            part: Some(part_ref(other)),
+            part: Some(part_ref(&other)),
             pad: Some(format!("{refdes}.{number}")),
             itself: false,
         })
@@ -500,9 +500,7 @@ impl crate::stage::Placed {
     /// The index of the part `name`, a path or a designator, or the refusal with the nearest
     /// names.
     fn find_part(&self, name: &str) -> Result<usize, String> {
-        self.designed
-            .parts
-            .iter()
+        self.parts()
             .position(|p| p.path == name || p.refdes == name)
             .ok_or_else(|| crate::summary::no_part(self.designed(), name))
     }
@@ -510,14 +508,14 @@ impl crate::stage::Placed {
     /// What is found about the part at `index` where it is, its distance measured from
     /// `point`.
     fn measure(&self, design: &Design, index: usize, point: Pt) -> FitPlace {
-        let part = &self.designed.parts[index];
+        let part = self.part_at(index);
         let placement: Vec<PlacementFault> = self
             .placement_problems_of(&part.refdes)
             .iter()
             .map(|p| self.fault_of(p))
             .collect();
         let requirements: Vec<RequirementMiss> =
-            unmet(design, &self.designed.parts, Some(&part.path))
+            unmet(design, &self.parts().collect::<Vec<_>>(), Some(&part.path))
                 .into_iter()
                 .map(|(_, m)| m)
                 .collect();
@@ -534,12 +532,12 @@ impl crate::stage::Placed {
             .filter(|u| u.refdes == part.refdes)
             .map(ToString::to_string)
             .collect();
-        let at = part.at - self.designed.outline.min;
+        let at = part.pose.at - self.designed.outline.min;
         FitPlace {
-            turn: round(part.rotation),
-            side: part.side.word(),
+            turn: round(part.pose.rotation),
+            side: part.pose.side.word(),
             at: [round(at.x), round(at.y)],
-            distance: round(distance(part, point)),
+            distance: round(distance(&part, point)),
             fits: placement.is_empty() && requirements.is_empty() && margins.is_empty(),
             placement,
             requirements,
@@ -551,16 +549,15 @@ impl crate::stage::Placed {
     }
 
     /// The parts nearer the part at `index` than their routing margins ask for, as
-    /// [`Placed::margin_short`] measures them: the placer's rule, which `fab`'s placement check
+    /// [`PartAt::margin_short`] measures them: the placer's rule, which `fab`'s placement check
     /// does not hold (issue #1313).
     fn margins_of(&self, index: usize) -> Vec<MarginShort> {
-        let part = &self.designed.parts[index];
-        self.designed.parts
-            .iter()
+        let part = self.part_at(index);
+        self.parts()
             .enumerate()
             .filter(|&(j, _)| j != index)
             .filter_map(|(_, other)| {
-                let (gap, need) = part.margin_short(other)?;
+                let (gap, need) = part.margin_short(&other)?;
                 Some(MarginShort {
                     part: PartRef {
                         refdes: other.refdes.clone(),
@@ -598,20 +595,20 @@ impl crate::stage::Placed {
         count: usize,
     ) -> (FitPlace, Vec<FitPlace>) {
         let was = (
-            self.designed.parts[index].at,
-            self.designed.parts[index].rotation,
-            self.designed.parts[index].side,
+            self.poses[index].at,
+            self.poses[index].rotation,
+            self.poses[index].side,
         );
         let o = self.designed.outline;
         {
-            let p = &mut self.designed.parts[index];
+            let p = &mut self.poses[index];
             p.rotation = turn;
             p.side = side;
             p.at = o.min;
         }
         // The origins that keep the courtyard inside the outline (or, for a part that may hang
         // over an edge, within its own size of it), on the grid from the outline's corner.
-        let court = self.designed.parts[index].courtyard();
+        let court = self.part_at(index).courtyard();
         let (lo, hi) = (court.min - o.min, court.max - o.min);
         let hang = if self
             .designed
@@ -666,12 +663,12 @@ impl crate::stage::Placed {
             }),
         };
         for &(d, at) in &grid {
-            self.designed.parts[index].at = o.min + at;
+            self.poses[index].at = o.min + at;
             let refdes = &self.designed.parts[index].refdes;
             let problems = self.placement_problems_of(refdes);
             let unmet = unmet(
                 design,
-                &self.designed.parts,
+                &self.parts().collect::<Vec<_>>(),
                 Some(&self.designed.parts[index].path),
             );
             let margins = self.margins_of(index);
@@ -705,7 +702,7 @@ impl crate::stage::Placed {
             }
         }
         let at = found.or(best.map(|b| b.2)).expect("one try at least");
-        self.designed.parts[index].at = o.min + at;
+        self.poses[index].at = o.min + at;
         let mut place = self.measure(design, index, point);
         place.refusals = refusals;
         let more = if count == 0 {
@@ -714,19 +711,19 @@ impl crate::stage::Placed {
             fitting
                 .into_iter()
                 .map(|at| {
-                    self.designed.parts[index].at = o.min + at;
+                    self.poses[index].at = o.min + at;
                     self.measure(design, index, point)
                 })
                 .collect()
         };
-        let p = &mut self.designed.parts[index];
+        let p = &mut self.poses[index];
         (p.at, p.rotation, p.side) = was;
         (place, more)
     }
 }
 
 /// From `point` to the centre of the part's courtyard, in mm.
-fn distance(part: &Placed, point: Pt) -> f64 {
+fn distance(part: &PartAt<'_>, point: Pt) -> f64 {
     let c = part.courtyard().centre();
     (c.x - point.x).hypot(c.y - point.y)
 }
@@ -749,47 +746,25 @@ mod tests {
     #[test]
     fn two_parts_nearer_than_their_routing_margins_are_short_and_say_by_how_much() {
         let board = with_margins(0.75);
-        let d1 = board
-            .placed
-            .designed
-            .parts
-            .iter()
-            .find(|p| p.refdes == "D1")
-            .unwrap();
-        let r1 = board
-            .placed
-            .designed
-            .parts
-            .iter()
-            .find(|p| p.refdes == "R1")
-            .unwrap();
+        let d1 = board.placed.parts().find(|p| p.refdes == "D1").unwrap();
+        let r1 = board.placed.parts().find(|p| p.refdes == "R1").unwrap();
         // 1.09 mm apart, courtyard to courtyard, and 1.5 mm asked for.
-        let (gap, need) = d1.margin_short(r1).unwrap();
+        let (gap, need) = d1.margin_short(&r1).unwrap();
         assert!((gap - 1.09).abs() < 1e-6, "{gap}");
         assert!((need - 1.5).abs() < 1e-9, "{need}");
-        assert_eq!(r1.margin_short(d1), d1.margin_short(r1));
+        assert_eq!(r1.margin_short(&d1), d1.margin_short(&r1));
         // With no margin, or margins they keep, nothing is short.
         assert_eq!(
-            led_board().placed.designed.parts[0]
-                .margin_short(&led_board().placed.designed.parts[2]),
+            led_board()
+                .placed
+                .part_at(0)
+                .margin_short(&led_board().placed.part_at(2)),
             None
         );
         let board = with_margins(0.5);
-        let d1 = board
-            .placed
-            .designed
-            .parts
-            .iter()
-            .find(|p| p.refdes == "D1")
-            .unwrap();
-        let r1 = board
-            .placed
-            .designed
-            .parts
-            .iter()
-            .find(|p| p.refdes == "R1")
-            .unwrap();
-        assert_eq!(d1.margin_short(r1), None);
+        let d1 = board.placed.parts().find(|p| p.refdes == "D1").unwrap();
+        let r1 = board.placed.parts().find(|p| p.refdes == "R1").unwrap();
+        assert_eq!(d1.margin_short(&r1), None);
     }
 
     #[test]
@@ -812,30 +787,13 @@ mod tests {
         // The place it gives keeps 1.5 mm from every other part.
         let first = fit.poses.iter().find(|p| p.fits).expect("a place");
         let mut moved = board.clone();
-        let d1 = moved
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == "D1")
-            .unwrap();
-        d1.at = moved.placed.designed.outline.min + Pt::new(first.at[0], first.at[1]);
+        let min = moved.placed.designed.outline.min;
+        let d1 = moved.placed.pose_mut("D1").unwrap();
+        d1.at = min + Pt::new(first.at[0], first.at[1]);
         d1.rotation = first.turn;
-        let d1 = moved
-            .placed
-            .designed
-            .parts
-            .iter()
-            .find(|p| p.refdes == "D1")
-            .unwrap();
-        for other in moved
-            .placed
-            .designed
-            .parts
-            .iter()
-            .filter(|p| p.refdes != "D1")
-        {
-            assert_eq!(d1.margin_short(other), None, "{}", other.refdes);
+        let d1 = moved.placed.parts().find(|p| p.refdes == "D1").unwrap();
+        for other in moved.placed.parts().filter(|p| p.refdes != "D1") {
+            assert_eq!(d1.margin_short(&other), None, "{}", other.refdes);
         }
     }
 
@@ -849,8 +807,8 @@ mod tests {
             board.placed.designed.parts[2].refdes.clone(),
         );
         // `b` and `c` on the same spot: they overlap, and `a` is not in it.
-        board.placed.designed.parts[2].at = board.placed.designed.parts[1].at;
-        board.placed.designed.parts[2].side = board.placed.designed.parts[1].side;
+        board.placed.poses[2].at = board.placed.poses[1].at;
+        board.placed.poses[2].side = board.placed.poses[1].side;
         let fit = board
             .placed()
             .fit_part(&design, &a, &FitNear::Itself, 0.5, Some(Side::Front))
@@ -880,7 +838,10 @@ mod tests {
     fn a_part_that_fits_where_it_is_is_said_to_fit_there_first() {
         let board = led_board();
         let design = led_design();
-        let part = board.placed.designed.parts[0].clone();
+        let (part, pose) = (
+            board.placed.designed.parts[0].clone(),
+            board.placed.poses[0],
+        );
         let fit = board
             .placed()
             .fit_part(
@@ -898,7 +859,7 @@ mod tests {
         let same = fit
             .poses
             .iter()
-            .find(|p| p.turn == round(part.rotation))
+            .find(|p| p.turn == round(pose.rotation))
             .unwrap();
         assert!(
             same.fits && same.distance <= 0.5 * 2f64.sqrt() + 1e-6,
@@ -906,16 +867,14 @@ mod tests {
         );
         // The board is as it was.
         assert_eq!(board.placed.designed.parts[0], part);
+        assert_eq!(board.placed.poses[0], pose);
     }
 
     #[test]
     fn a_place_that_fits_has_no_finding_and_one_on_another_part_does() {
         let board = led_board();
         let design = led_design();
-        let (a, b) = (
-            board.placed.designed.parts[0].clone(),
-            board.placed.designed.parts[1].clone(),
-        );
+        let (a, b) = (board.placed.part_at(0), board.placed.part_at(1));
         // Near the other part: the place found is clear of it.
         let fit = board
             .placed()
@@ -930,14 +889,9 @@ mod tests {
         let first = fit.poses.first().unwrap();
         assert!(first.fits, "{}", fit.text());
         let mut moved = board.clone();
-        let p = moved
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == a.refdes)
-            .unwrap();
-        p.at = moved.placed.designed.outline.min + Pt::new(first.at[0], first.at[1]);
+        let min = moved.placed.designed.outline.min;
+        let p = moved.placed.pose_mut(&a.refdes).unwrap();
+        p.at = min + Pt::new(first.at[0], first.at[1]);
         p.rotation = first.turn;
         p.side = if first.side == "bottom" {
             Side::Back
@@ -946,15 +900,9 @@ mod tests {
         };
         assert_eq!(moved.placed().placement_problems_of(&a.refdes), vec![]);
         // On top of it, the check names both.
-        let p = moved
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == a.refdes)
-            .unwrap();
-        p.at = b.at;
-        p.side = b.side;
+        let p = moved.placed.pose_mut(&a.refdes).unwrap();
+        p.at = b.pose.at;
+        p.side = b.pose.side;
         let problems = moved.placed().placement_problems_of(&a.refdes);
         assert!(
             problems
@@ -1014,7 +962,7 @@ mod tests {
         let mut board = led_board();
         let design = led_design();
         let first = board.placed.designed.parts[0].refdes.clone();
-        let court = board.placed.designed.parts[0].courtyard();
+        let court = board.placed.part_at(0).courtyard();
         board.placed.designed.outline = Rect::new(
             board.placed.designed.outline.min,
             board.placed.designed.outline.min + Pt::new(court.width() / 2.0, court.height() / 2.0),

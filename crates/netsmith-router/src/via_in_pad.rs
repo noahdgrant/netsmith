@@ -43,7 +43,7 @@ pub fn closed_by_via_in_pad(board: &netsmith_pcb::stage::Routed, left: &Ratsnest
 
 /// Whether a via of the router's could stand in this pad, were vias in pads allowed.
 fn takes_via(board: &netsmith_pcb::stage::Routed, pad: &PadRef, at: Pt) -> bool {
-    let Some(part) = board.designed().part(&pad.refdes) else {
+    let Some(part) = board.placed.part(&pad.refdes) else {
         return false;
     };
     let numbered: Vec<_> = part.footprint.pads_numbered(&pad.number).collect();

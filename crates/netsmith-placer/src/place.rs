@@ -32,7 +32,7 @@
 //! a line on the layers a pad has, so lines between faces use vias as lines between layers do.
 //! Two courtyards on opposite faces may overlap unless one part has a hole through the board.
 //! A courtyard is a list of shapes (`Footprint::courtyard_shapes`), each its own room against
-//! other parts, keepouts and cutouts (`Placed::courtyards`, `Engine::rooms`): a part may stand
+//! other parts, keepouts and cutouts (`PartAt::courtyards`, `Engine::rooms`): a part may stand
 //! between two of them. The outline, the rows' first arrangement and the walls use the box
 //! round them, and a footprint with one shape is the box, as ever.
 //! A part with a hole takes its courtyard on both faces only if its footprint draws the
@@ -41,7 +41,7 @@
 //! part's pad boxes (every pad, copper or not) each grown by the process's clearance: another
 //! part's courtyard on that face may cover the rest of its body, and a pad of the one under a
 //! pad box is still an error. The same sentence holds for the annealer's overlap cost
-//! (`Placed::room_on` and `Engine::rooms_on`), the placement check and the fit test
+//! (`PartAt::room_on` and `Engine::rooms_on`), the placement check and the fit test
 //! (`could_fit` counts the pads' area on that face). The hole-to-hole and hole-to-copper rules
 //! are unchanged. A through-hole part whose board states how far its pins protrude may let a
 //! hand-fitted part stand over them (`protrusion.rs`, ADR 0045 section 15). The fabrication
@@ -135,8 +135,8 @@ use std::collections::VecDeque;
 
 use crate::anneal::{self, Outcome, Problem};
 use netsmith_pcb::{
-    BoardNet, DoesNotFit, Edges, Ended, ORIGIN, Overhang, PartState, PlaceOptions, Placed, Pt,
-    Rect, ReferenceSide, Rules, Side, Want, check_oversize, fit_inside, overhang_needs,
+    BoardNet, DoesNotFit, Edges, Ended, ORIGIN, Overhang, PartAt, PartState, PlaceOptions, Pose,
+    Pt, Rect, ReferenceSide, Rules, Side, Want, check_oversize, fit_inside, overhang_needs,
 };
 
 /// Space kept between courtyards side by side.
@@ -166,7 +166,7 @@ pub(crate) struct Context<'a> {
 }
 
 /// A connector is a part of the kind `connector` (ADR 0125), whatever its name.
-pub(crate) fn is_connector(part: &Placed) -> bool {
+pub(crate) fn is_connector(part: &PartAt<'_>) -> bool {
     part.declared_kind == Some(netsmith_core::PartKind::Connector)
 }
 
@@ -181,14 +181,14 @@ struct Block {
 /// The size a part takes in the rows: its courtyard grown by its routing margin (issue #1313)
 /// and its soft margin (issue 1310) on each side, so that the rows the annealer starts from
 /// already keep the margins.
-fn size_of(parts: &[Placed], index: usize) -> (f64, f64) {
+fn size_of(parts: &[PartAt<'_>], index: usize) -> (f64, f64) {
     let c = parts[index].courtyard();
     let m = 2.0 * (parts[index].routing_margin + parts[index].soft_margin);
     (c.width() + m, c.height() + m)
 }
 
 /// Parts one above the other, centred on a common line.
-fn column(parts: &[Placed], members: &[usize]) -> Block {
+fn column(parts: &[PartAt<'_>], members: &[usize]) -> Block {
     let width = members
         .iter()
         .map(|&i| size_of(parts, i).0)
@@ -209,7 +209,7 @@ fn column(parts: &[Placed], members: &[usize]) -> Block {
 
 /// The width a row of `members` is filled up to: `ROW_WIDTH`, or the side of a square with
 /// the area of all the parts if that is more.
-fn row_width_for(parts: &[Placed], members: &[usize]) -> f64 {
+fn row_width_for(parts: &[PartAt<'_>], members: &[usize]) -> f64 {
     let area: f64 = members
         .iter()
         .map(|&i| {
@@ -221,7 +221,7 @@ fn row_width_for(parts: &[Placed], members: &[usize]) -> f64 {
 }
 
 /// Parts side by side in rows of at most `row_width`, each part centred on its row.
-fn rows(parts: &[Placed], members: &[usize], row_width: f64) -> Block {
+fn rows(parts: &[PartAt<'_>], members: &[usize], row_width: f64) -> Block {
     let mut lines: Vec<Vec<usize>> = Vec::new();
     let mut used = 0.0;
     for &i in members {
@@ -266,7 +266,7 @@ fn rows(parts: &[Placed], members: &[usize], row_width: f64) -> Block {
 /// would touch one is moved along the row to its far side, and one that then does not fit in
 /// the row begins the next. A part wider than the row, or a row filled with boxes, stands
 /// alone on a row of its own.
-fn rows_around(parts: &[Placed], members: &[usize], row_width: f64, avoid: &[Rect]) -> Block {
+fn rows_around(parts: &[PartAt<'_>], members: &[usize], row_width: f64, avoid: &[Rect]) -> Block {
     let mut queue: VecDeque<usize> = members.iter().copied().collect();
     let clear = |at: Rect| {
         avoid
@@ -330,24 +330,24 @@ fn tidy(v: f64) -> f64 {
 }
 
 /// Whether the part has a hole through the board, which puts it on both faces.
-fn is_through(part: &Placed) -> bool {
+fn is_through(part: &PartAt<'_>) -> bool {
     part.has_hole()
 }
 
 /// The box of a part's courtyard with its top left corner at `corner`.
-fn own_box(parts: &[Placed], index: usize, corner: Pt) -> Rect {
+fn own_box(parts: &[PartAt<'_>], index: usize, corner: Pt) -> Rect {
     let (w, h) = size_of(parts, index);
     Rect::new(corner, Pt::new(corner.x + w, corner.y + h))
 }
 
 /// What a part with a hole takes on the face it is not on, with its courtyard's top left
 /// corner at `corner`: its courtyard, or only its pads where the footprint draws the courtyard
-/// on its own face alone ([`Placed::room_on`], ADR 0031). A part with no hole takes nothing.
-fn other_face_rooms(part: &Placed, corner: Pt) -> Vec<Rect> {
+/// on its own face alone ([`PartAt::room_on`], ADR 0031). A part with no hole takes nothing.
+fn other_face_rooms(part: &PartAt<'_>, corner: Pt) -> Vec<Rect> {
     if !is_through(part) {
         return Vec::new();
     }
-    let other = match part.side {
+    let other = match part.pose.side {
         Side::Front => Side::Back,
         Side::Back => Side::Front,
     };
@@ -368,7 +368,7 @@ struct Arrangement {
 
 /// Set every part's position, taking the parts in `order`, and return the board outline.
 /// The parts' sides are as they are in `parts`.
-fn arrange(parts: &mut [Placed], order: &[usize], options: &PlaceOptions) -> Arrangement {
+fn arrange(parts: &mut [PartAt<'_>], order: &[usize], options: &PlaceOptions) -> Arrangement {
     let mut left = Vec::new();
     let mut right = Vec::new();
     let mut front = Vec::new();
@@ -383,7 +383,7 @@ fn arrange(parts: &mut [Placed], order: &[usize], options: &PlaceOptions) -> Arr
                 right.push(i);
             }
             connectors += 1;
-        } else if parts[i].side == Side::Back {
+        } else if parts[i].pose.side == Side::Back {
             // A part with a hole is counted once, in the rows of the face it is on (issue
             // #818); the other face's rows keep clear of what it takes there only.
             if is_through(&parts[i]) {
@@ -554,11 +554,11 @@ fn arrange(parts: &mut [Placed], order: &[usize], options: &PlaceOptions) -> Arr
         for &(i, corner) in &block.slots {
             // The footprint's courtyard where it would be with the part at the origin, which
             // is mirrored for a part on the back.
-            parts[i].at = Pt::default();
+            parts[i].pose.at = Pt::default();
             let courtyard = parts[i].courtyard();
             // The slot holds the courtyard grown by its routing margin ([`size_of`]).
             let margin = parts[i].routing_margin + parts[i].soft_margin;
-            parts[i].at = Pt::new(
+            parts[i].pose.at = Pt::new(
                 tidy(block_x + corner.x + margin - courtyard.min.x),
                 tidy(top + corner.y + margin - courtyard.min.y),
             );
@@ -570,7 +570,7 @@ fn arrange(parts: &mut [Placed], order: &[usize], options: &PlaceOptions) -> Arr
 
 /// The parts that are not fixed, taken in the order of their instance paths, so that the
 /// rows keep the parts of a module together.
-fn initial_order(parts: &[Placed], fixed: &[bool]) -> Vec<usize> {
+fn initial_order(parts: &[PartAt<'_>], fixed: &[bool]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..parts.len()).filter(|&i| !fixed[i]).collect();
     order.sort_by(|&a, &b| parts[a].path.cmp(&parts[b].path));
     order
@@ -578,7 +578,7 @@ fn initial_order(parts: &[Placed], fixed: &[bool]) -> Vec<usize> {
 
 /// The box round the courtyards of the parts, and the box round them and their reference
 /// text, on the board.
-pub(crate) fn boxes(parts: &[Placed], rules: &Rules) -> Option<(Rect, Rect)> {
+pub(crate) fn boxes(parts: &[PartAt<'_>], rules: &Rules) -> Option<(Rect, Rect)> {
     let mut court: Option<Rect> = None;
     let mut all: Option<Rect> = None;
     for part in parts {
@@ -618,7 +618,7 @@ pub(crate) fn needs_with_fiducials(
     court: Rect,
     all: Rect,
     wall: f64,
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     rules: &Rules,
 ) -> ((f64, f64), (f64, f64), (f64, f64)) {
     let (needs, mut lo, mut hi) = needs_of(court, all, wall);
@@ -646,24 +646,24 @@ pub(crate) fn needs_with_fiducials(
 }
 
 /// Where the parts are, to put them back if a try fails.
-fn snapshot(parts: &[Placed]) -> Vec<(Pt, f64, ReferenceSide)> {
+fn snapshot(parts: &[PartAt<'_>]) -> Vec<(Pt, f64, ReferenceSide)> {
     parts
         .iter()
-        .map(|p| (p.at, p.rotation, p.reference_side))
+        .map(|p| (p.pose.at, p.pose.rotation, p.pose.reference_side))
         .collect()
 }
 
-fn restore(parts: &mut [Placed], saved: Vec<(Pt, f64, ReferenceSide)>) {
+fn restore(parts: &mut [PartAt<'_>], saved: Vec<(Pt, f64, ReferenceSide)>) {
     for (p, (at, rotation, text)) in parts.iter_mut().zip(saved) {
-        p.at = at;
-        p.rotation = rotation;
-        p.reference_side = text;
+        p.pose.at = at;
+        p.pose.rotation = rotation;
+        p.pose.reference_side = text;
     }
 }
 
 /// The want of each part, in the order of `parts`.
 /// The edges each part's requirements say it may hang over.
-fn overhangs_of(parts: &[Placed], options: &PlaceOptions) -> Vec<Edges> {
+fn overhangs_of(parts: &[PartAt<'_>], options: &PlaceOptions) -> Vec<Edges> {
     parts
         .iter()
         .map(|p| {
@@ -676,7 +676,7 @@ fn overhangs_of(parts: &[Placed], options: &PlaceOptions) -> Vec<Edges> {
         .collect()
 }
 
-fn wants_of(parts: &[Placed], options: &PlaceOptions) -> Vec<Option<Want>> {
+fn wants_of(parts: &[PartAt<'_>], options: &PlaceOptions) -> Vec<Option<Want>> {
     parts
         .iter()
         .map(|p| options.wants.get(&p.refdes).cloned())
@@ -687,24 +687,24 @@ fn wants_of(parts: &[Placed], options: &PlaceOptions) -> Vec<Option<Want>> {
 /// every turn its requirements allow to the first they do: the annealer turns a part by right
 /// angles from the turn it starts at, so one whose requirements state a turn off the right
 /// angles (45 degrees, issue #822) starts at it.
-fn apply_fixed(parts: &mut [Placed], options: &PlaceOptions) -> Vec<bool> {
+fn apply_fixed(parts: &mut [PartAt<'_>], options: &PlaceOptions) -> Vec<bool> {
     parts
         .iter_mut()
         .map(|p| match options.fixed.get(&p.refdes) {
             Some(f) => {
-                p.at = ORIGIN + f.at;
-                p.rotation = f.rotation;
-                p.side = f.side;
-                p.reference_side = f.text;
-                p.designator = f.designator;
+                p.pose.at = ORIGIN + f.at;
+                p.pose.rotation = f.rotation;
+                p.pose.side = f.side;
+                p.pose.reference_side = f.text;
+                p.pose.designator = f.designator;
                 true
             }
             None => {
                 if let Some(want) = options.wants.get(&p.refdes)
-                    && want.turn(p.rotation).is_none()
+                    && want.turn(p.pose.rotation).is_none()
                     && let Some(q) = (0..want.turns()).find(|&q| want.reach[q].is_some())
                 {
-                    p.rotation = want.angle(q);
+                    p.pose.rotation = want.angle(q);
                 }
                 false
             }
@@ -718,7 +718,7 @@ fn apply_fixed(parts: &mut [Placed], options: &PlaceOptions) -> Vec<bool> {
 /// margin) is clear of them, in either turn. A part with no stated height is never forbidden
 /// a face: nobody knows whether it needs one. Only a given size is judged (without one the
 /// board grows to hold what is asked of it).
-fn face_forbidden(part: &Placed, face: Side, options: &PlaceOptions) -> bool {
+fn face_forbidden(part: &PartAt<'_>, face: Side, options: &PlaceOptions) -> bool {
     let (Some(height), Some(fit)) = (part.grown_height(), options.fit) else {
         return false;
     };
@@ -777,18 +777,18 @@ fn face_forbidden(part: &Placed, face: Side, options: &PlaceOptions) -> bool {
 /// Put a part that nobody placed on the face its height allows, when the height limits rule
 /// out the face it is on and not the other (B1, PROVISIONAL): the face split would otherwise
 /// leave a tall part under a lid that cannot hold it while the other face is free.
-fn keep_tall_parts_off_low_faces(parts: &mut [Placed], fixed: &[bool], options: &PlaceOptions) {
+fn keep_tall_parts_off_low_faces(parts: &mut [PartAt<'_>], fixed: &[bool], options: &PlaceOptions) {
     for (i, part) in parts.iter_mut().enumerate() {
         if fixed[i] || options.sides.contains_key(&part.refdes) || is_through(part) {
             continue;
         }
-        let other = if part.side == Side::Back {
+        let other = if part.pose.side == Side::Back {
             Side::Front
         } else {
             Side::Back
         };
-        if face_forbidden(part, part.side, options) && !face_forbidden(part, other, options) {
-            part.side = other;
+        if face_forbidden(part, part.pose.side, options) && !face_forbidden(part, other, options) {
+            part.pose.side = other;
         }
     }
 }
@@ -804,7 +804,7 @@ fn keep_tall_parts_off_low_faces(parts: &mut [Placed], fixed: &[bool], options: 
 /// have, then, if that fails, with the free parts shared between the faces. The parts do not
 /// fit only if it ends with courtyards over each other or parts outside.
 pub(crate) fn arrange_best(
-    parts: &mut [Placed],
+    parts: &mut [PartAt<'_>],
     nets: &[BoardNet],
     options: &PlaceOptions,
     context: &Context,
@@ -852,8 +852,8 @@ pub(crate) fn arrange_best(
     // Share the parts that nobody placed between the faces, the largest first, each to the
     // face with the least area so far. Connectors, parts with holes and parts the layout
     // fixes stay as they are.
-    let area = |i: usize, p: &Placed| face_load(p, fixed[i], fit, options);
-    let free = |i: usize, p: &Placed| {
+    let area = |i: usize, p: &PartAt<'_>| face_load(p, fixed[i], fit, options);
+    let free = |i: usize, p: &PartAt<'_>| {
         !fixed[i] && !options.sides.contains_key(&p.refdes) && !is_connector(p) && !is_through(p)
     };
     let mut movable: Vec<usize> = (0..parts.len()).filter(|&i| free(i, &parts[i])).collect();
@@ -887,7 +887,7 @@ pub(crate) fn arrange_best(
     restore(parts, start);
     let mut load = [0.0f64; 2];
     for (i, p) in parts.iter().enumerate().filter(|(i, p)| !free(*i, p)) {
-        load[usize::from(p.side == Side::Back)] += area(i, p);
+        load[usize::from(p.pose.side == Side::Back)] += area(i, p);
     }
     movable.sort_by(|&a, &b| area(b, &parts[b]).total_cmp(&area(a, &parts[a])));
     // With the objective for routing (issue #1534) the power chain keeps to one face: the face
@@ -901,7 +901,7 @@ pub(crate) fn arrange_best(
     let faces = [Side::Front, Side::Back];
     let mut chain_face: Option<usize> = (0..parts.len())
         .find(|&i| chain[i] && !free(i, &parts[i]))
-        .map(|i| usize::from(parts[i].side == Side::Back));
+        .map(|i| usize::from(parts[i].pose.side == Side::Back));
     let (_, inside) = face_loads(parts, fit, options);
     for i in movable {
         let mut face = usize::from(load[1] < load[0]);
@@ -920,7 +920,7 @@ pub(crate) fn arrange_best(
             face = 1 - face;
         }
         load[face] += area(i, &parts[i]);
-        parts[i].side = faces[face];
+        parts[i].pose.side = faces[face];
     }
     arrangement = arrange_free(parts, &fixed, options);
     let rows_fit = fits(&arrangement);
@@ -943,7 +943,7 @@ pub(crate) fn arrange_best(
 /// over an edge counts only as its courtyard clipped to the outline of the size `fit`, the
 /// part of it that takes room on the board, as [`fixed_needs`] counts it. A part that is not
 /// fixed has no known place against the outline, so it counts whole.
-fn face_load(part: &Placed, fixed: bool, fit: (f64, f64), options: &PlaceOptions) -> f64 {
+fn face_load(part: &PartAt<'_>, fixed: bool, fit: (f64, f64), options: &PlaceOptions) -> f64 {
     let mut court = part.courtyard();
     if fixed && options.overhang.contains_key(&part.refdes) {
         let outline = Rect::new(ORIGIN, Pt::new(ORIGIN.x + fit.0, ORIGIN.y + fit.1));
@@ -964,7 +964,7 @@ fn face_load(part: &Placed, fixed: bool, fit: (f64, f64), options: &PlaceOptions
 /// over an edge stay as they are. A part whose `.place.turn_step` is 45 (issue #1046) and
 /// that fits in no right angle is turned to the first step of 45 degrees from its turn that
 /// fits, if one does.
-fn turn_to_fit(parts: &mut [Placed], fixed: &[bool], options: &PlaceOptions) {
+fn turn_to_fit(parts: &mut [PartAt<'_>], fixed: &[bool], options: &PlaceOptions) {
     let Some(fit) = options.fit else { return };
     let (width, height) = fit_inside(fit, options);
     for (i, part) in parts.iter_mut().enumerate() {
@@ -982,7 +982,7 @@ fn turn_to_fit(parts: &mut [Placed], fixed: &[bool], options: &PlaceOptions) {
             .then(|| {
                 [90.0, 270.0]
                     .into_iter()
-                    .map(|extra| (part.rotation + extra).rem_euclid(360.0))
+                    .map(|extra| (part.pose.rotation + extra).rem_euclid(360.0))
                     .find(|&angle| allowed(angle))
             })
             .flatten();
@@ -991,20 +991,20 @@ fn turn_to_fit(parts: &mut [Placed], fixed: &[bool], options: &PlaceOptions) {
         let between = || {
             let w = want.filter(|w| w.step != netsmith_pcb::RIGHT)?;
             (1..w.turns())
-                .map(|k| (part.rotation + w.step * k as f64).rem_euclid(360.0))
+                .map(|k| (part.pose.rotation + w.step * k as f64).rem_euclid(360.0))
                 .find(|&angle| {
                     let c = part.footprint.courtyard.rotated_for(part.mirrored(), angle);
                     allowed(angle) && fits(c.width(), c.height())
                 })
         };
         if let Some(angle) = quarter.or_else(between) {
-            part.rotation = angle;
+            part.pose.rotation = angle;
         }
     }
 }
 
 /// Where every part is and in what state, from what the annealer ended with.
-fn part_states(parts: &[Placed], fixed: &[bool], ended: &Ended) -> Vec<PartState> {
+fn part_states(parts: &[PartAt<'_>], fixed: &[bool], ended: &Ended) -> Vec<PartState> {
     parts
         .iter()
         .enumerate()
@@ -1037,9 +1037,9 @@ fn part_states(parts: &[Placed], fixed: &[bool], ended: &Ended) -> Vec<PartState
                 part: p.refdes.clone(),
                 path: p.path.clone(),
                 kind: p.kind.clone(),
-                side: p.side,
-                at: (p.at.x - ORIGIN.x, p.at.y - ORIGIN.y),
-                rotation: p.rotation,
+                side: p.pose.side,
+                at: (p.pose.at.x - ORIGIN.x, p.pose.at.y - ORIGIN.y),
+                rotation: p.pose.rotation,
                 size: (court.width(), court.height()),
                 fixed: fixed[i],
                 state,
@@ -1052,14 +1052,14 @@ fn part_states(parts: &[Placed], fixed: &[bool], ended: &Ended) -> Vec<PartState
 /// face, with a hole on both, must not be more than what is left inside the margin. Parts
 /// that may hang over the edge are not counted, for it is not known how much of them is
 /// inside.
-fn could_fit(parts: &[Placed], fit: (f64, f64), options: &PlaceOptions) -> bool {
+fn could_fit(parts: &[PartAt<'_>], fit: (f64, f64), options: &PlaceOptions) -> bool {
     let (load, inside) = face_loads(parts, fit, options);
     load[0] <= inside + 1e-9 && load[1] <= inside + 1e-9
 }
 
 /// What the courtyards certainly take on the front and on the back, on the faces the parts are
 /// on now, and what one face holds inside the margin, in mm2: [`could_fit`]'s numbers.
-fn face_loads(parts: &[Placed], fit: (f64, f64), options: &PlaceOptions) -> ([f64; 2], f64) {
+fn face_loads(parts: &[PartAt<'_>], fit: (f64, f64), options: &PlaceOptions) -> ([f64; 2], f64) {
     let inside = (fit.0 - 2.0 * options.wall()).max(0.0) * (fit.1 - 2.0 * options.wall()).max(0.0);
     let mut load = [0.0f64; 2];
     for p in parts
@@ -1072,7 +1072,7 @@ fn face_loads(parts: &[Placed], fit: (f64, f64), options: &PlaceOptions) -> ([f6
         let area = Rect::union_area(&shapes);
         if is_through(p) {
             // On a face the footprint draws no courtyard for, the part takes only its pads
-            // (`Placed::room_on`; the pads' own area is what is certainly taken).
+            // (`PartAt::room_on`; the pads' own area is what is certainly taken).
             for (k, face) in [Side::Front, Side::Back].into_iter().enumerate() {
                 // Pins with a stated protrusion may be stood over: nothing is certainly taken
                 // there (`netsmith_pcb::judge_protrusion`).
@@ -1086,14 +1086,14 @@ fn face_loads(parts: &[Placed], fit: (f64, f64), options: &PlaceOptions) -> ([f6
                     .sum::<f64>();
             }
         } else {
-            load[usize::from(p.side == Side::Back)] += area;
+            load[usize::from(p.pose.side == Side::Back)] += area;
         }
     }
     (load, inside)
 }
 
 /// The rows arrangement of the parts that are not fixed, with the fixed ones where they stay.
-fn arrange_free(parts: &mut [Placed], fixed: &[bool], options: &PlaceOptions) -> Arrangement {
+fn arrange_free(parts: &mut [PartAt<'_>], fixed: &[bool], options: &PlaceOptions) -> Arrangement {
     let order = initial_order(parts, fixed);
     let mut arrangement = arrange(parts, &order, options);
     // The fixed parts are where the layout put them; the outline must hold them too.
@@ -1117,7 +1117,7 @@ fn arrange_free(parts: &mut [Placed], fixed: &[bool], options: &PlaceOptions) ->
 /// What the fixed parts need of the outline, with the margin beyond them. A fixed part that
 /// the person said hangs over an edge of a given size counts only as its courtyard clipped to
 /// the outline, and needs no margin on the side it hangs over.
-fn fixed_needs(parts: &[Placed], fixed: &[bool], options: &PlaceOptions) -> Option<(f64, f64)> {
+fn fixed_needs(parts: &[PartAt<'_>], fixed: &[bool], options: &PlaceOptions) -> Option<(f64, f64)> {
     let outline = options
         .fit
         .map(|(w, h)| Rect::new(ORIGIN, Pt::new(ORIGIN.x + w, ORIGIN.y + h)));
@@ -1161,14 +1161,14 @@ fn derived_seed(seed: u64, k: u64) -> u64 {
 /// The parts the annealer has trouble bringing inside, largest first: free parts whose
 /// courtyard is a tenth of a face or more.
 fn large_parts(
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     fixed: &[bool],
     options: &PlaceOptions,
     region: Rect,
 ) -> Vec<usize> {
     let face = (region.width() - 2.0 * options.wall()).max(0.0)
         * (region.height() - 2.0 * options.wall()).max(0.0);
-    let area = |p: &Placed| p.courtyard().width() * p.courtyard().height();
+    let area = |p: &PartAt| p.courtyard().width() * p.courtyard().height();
     let mut large: Vec<usize> = (0..parts.len())
         .filter(|&i| {
             !fixed[i]
@@ -1188,7 +1188,7 @@ fn large_parts(
 /// with no clear corner is left to the annealer. Deterministic: the corners are taken in
 /// the order top left, top right, bottom left, bottom right.
 fn put_large_in_corners(
-    parts: &mut [Placed],
+    parts: &mut [PartAt<'_>],
     frozen: &mut [bool],
     large: &[usize],
     options: &PlaceOptions,
@@ -1204,7 +1204,7 @@ fn put_large_in_corners(
             * (a.max.y.min(b.max.y) - a.min.y.max(b.min.y)).max(0.0)
     };
     for &i in large {
-        parts[i].at = Pt::default();
+        parts[i].pose.at = Pt::default();
         let court = parts[i].courtyard();
         let up = |v: f64| (v / 0.05 - 1e-9).ceil() * 0.05;
         let down = |v: f64| (v / 0.05 + 1e-9).floor() * 0.05;
@@ -1234,24 +1234,26 @@ fn put_large_in_corners(
         for (x, y, text) in corners {
             let mut at = Pt::new(tidy(x), tidy(y));
             if let Some(want) = options.wants.get(&parts[i].refdes) {
-                at = want.clamp(parts[i].rotation, at);
+                at = want.clamp(parts[i].pose.rotation, at);
             }
-            parts[i].at = at;
+            parts[i].pose.at = at;
             let room = parts[i].courtyard();
             let clear = inner.contains(&room)
                 && options.keepouts.iter().all(|k| share(&room, k) < 1e-6)
                 && parts.iter().enumerate().all(|(j, q)| {
                     j == i
                         || !(frozen[j] || options.fixed.contains_key(&q.refdes))
-                        || (q.side != parts[i].side && !is_through(q) && !is_through(&parts[i]))
+                        || (q.pose.side != parts[i].pose.side
+                            && !is_through(q)
+                            && !is_through(&parts[i]))
                         || share(&room, &q.courtyard()) < 1e-6
                 });
             if clear {
-                parts[i].reference_side = text;
+                parts[i].pose.reference_side = text;
                 frozen[i] = true;
                 break;
             }
-            parts[i].at = Pt::default();
+            parts[i].pose.at = Pt::default();
         }
     }
 }
@@ -1262,7 +1264,7 @@ fn put_large_in_corners(
 /// the first included. The same input gives the same result: nothing here reads a clock or a
 /// random source.
 fn retry(
-    parts: &mut [Placed],
+    parts: &mut [PartAt<'_>],
     problem: &Problem,
     rows_at: &[(Pt, f64, ReferenceSide)],
     first: Outcome,
@@ -1326,7 +1328,7 @@ fn report_run(run: usize, fit: Option<(f64, f64)>, outcome: &Outcome) {
 /// Tells the job's progress, before the placer tries a fixed size, what the courtyards need on
 /// each face and what a face holds inside the margin (issue #764), as [`could_fit`] counts
 /// them, so that a board that cannot fit says so before the search and not after it.
-fn report_area(parts: &[Placed], fit: (f64, f64), options: &PlaceOptions) {
+fn report_area(parts: &[PartAt<'_>], fit: (f64, f64), options: &PlaceOptions) {
     netsmith_core::job::report_detail("placer runs", 0, None, || {
         let (load, inside) = face_loads(parts, fit, options);
         let verdict = if load[0] + load[1] > 2.0 * inside + 1e-9 {
@@ -1353,7 +1355,7 @@ fn report_area(parts: &[Placed], fit: (f64, f64), options: &PlaceOptions) {
 /// and the parts bigger than the outline are given as after a run, and there is no run to
 /// list the overlaps of (`ended` is `None`, `parts` is empty), which makes
 /// [`DoesNotFit::seed_may_help`] false, so no other seed is tried.
-pub(crate) fn refuse_dense(parts: &[Placed], options: &PlaceOptions) -> Option<DoesNotFit> {
+pub(crate) fn refuse_dense(parts: &[PartAt<'_>], options: &PlaceOptions) -> Option<DoesNotFit> {
     let fit = options.fit?;
     let (load, inside) = face_loads(parts, fit, options);
     let (taken, held) = (load[0] + load[1], 2.0 * inside);
@@ -1392,7 +1394,7 @@ struct Stage {
 /// (`rows_fit` is false) the parts do not fit the size, and the error says what the annealer
 /// ended with.
 fn refine(
-    parts: &mut [Placed],
+    parts: &mut [PartAt<'_>],
     nets: &[BoardNet],
     options: &PlaceOptions,
     context: &Context,
@@ -1516,7 +1518,7 @@ fn refine(
         // The rows do not know the requirements: put the parts they govern in them.
         for (part, want) in parts.iter_mut().zip(&wants) {
             if let Some(want) = want {
-                part.at = want.clamp(part.rotation, part.at);
+                part.pose.at = want.clamp(part.pose.rotation, part.pose.at);
             }
         }
         return Ok(rows.outline.union(&region));
@@ -1549,7 +1551,7 @@ fn refine(
         ((ORIGIN.y + lo.1 + (size.1 - needs.1) / 2.0 - court.min.y) / 0.05).round() * 0.05,
     );
     for p in parts.iter_mut() {
-        p.at = Pt::new(tidy(p.at.x + shift.x), tidy(p.at.y + shift.y));
+        p.pose.at = Pt::new(tidy(p.pose.at.x + shift.x), tidy(p.pose.at.y + shift.y));
     }
     Ok(Rect::new(
         ORIGIN,
@@ -1560,7 +1562,7 @@ fn refine(
 /// Anneal the parts that are not fixed where they are, inside `region`, clear of `keepouts`.
 /// Returns whether every part was placed clear of the others; if not, nothing is changed.
 pub(crate) fn anneal_within(
-    parts: &mut [Placed],
+    parts: &mut [PartAt<'_>],
     nets: &[BoardNet],
     options: &PlaceOptions,
     context: &Context,
@@ -1719,7 +1721,7 @@ pub fn place_subset(
         .map(|p| p.net.clone())
         .collect();
     let zones = board.height_zones();
-    let carried = board.designed().carried_zones();
+    let carried = board.carried_zones();
     let faces = board.face_keepouts();
     let pairs = board.designed().diff_pairs();
     let overhangs: Vec<Edges> = board
@@ -1800,13 +1802,24 @@ pub fn place_subset(
         keepouts: &walls,
         ..problem
     };
-    let before = snapshot(&board.designed.parts);
-    let outcome = anneal::anneal(&mut board.designed.parts, &problem, 1.0);
+    // The parts the annealer moves: each one's facts, with its pose; the poses go back to the
+    // board after.
+    let mut work: Vec<PartAt<'_>> = board
+        .designed
+        .parts
+        .iter()
+        .zip(&board.poses)
+        .map(|(p, pose)| PartAt::new(p, *pose))
+        .collect();
+    let before = snapshot(&work);
+    let outcome = anneal::anneal(&mut work, &problem, 1.0);
     if !outcome.feasible {
-        restore(&mut board.designed.parts, before);
-        let moved: Vec<&Placed> = board
-            .designed
-            .parts
+        restore(&mut work, before);
+    }
+    let poses: Vec<Pose> = work.iter().map(|p| p.pose).collect();
+    let feasible = outcome.feasible;
+    if !feasible {
+        let moved: Vec<&PartAt<'_>> = work
             .iter()
             .filter(|p| parts.contains(&p.refdes.as_str()))
             .collect();
@@ -1818,9 +1831,7 @@ pub fn place_subset(
             (a.max.x.min(b.max.x) - a.min.x.max(b.min.x)).max(0.0)
                 * (a.max.y.min(b.max.y) - a.min.y.max(b.min.y)).max(0.0)
         };
-        let used: f64 = board
-            .designed
-            .parts
+        let used: f64 = work
             .iter()
             .filter(|p| !parts.contains(&p.refdes.as_str()))
             .map(|p| overlap(&p.courtyard(), &region))
@@ -1833,14 +1844,17 @@ pub fn place_subset(
                 .find(|p| p.refdes == r)
                 .map_or(String::new(), |p| p.path.clone())
         };
-        return Err(PlaceError::Crowded {
+        let error = PlaceError::Crowded {
             region,
             parts: parts.iter().map(|s| s.to_string()).collect(),
             paths: parts.iter().map(|s| path_of(s)).collect(),
             needs,
             free: (region.width() * region.height() - used).max(0.0),
-        });
+        };
+        board.poses = poses;
+        return Err(error);
     }
+    board.poses = poses;
     Ok(())
 }
 
@@ -2051,15 +2065,13 @@ mod tests {
                 margin: 0.0,
             }],
             paths: board
-                .designed
-                .parts
-                .iter()
+                .parts()
                 .map(|p| (p.refdes.clone(), p.path.clone()))
                 .collect(),
             ..Ended::default()
         };
         let states = part_states(
-            &board.designed.parts,
+            &board.parts().collect::<Vec<_>>(),
             &vec![false; board.designed.parts.len()],
             &ended,
         );
@@ -2126,7 +2138,7 @@ mod tests {
 
     /// The distance from a part's courtyard to the nearest side of the outline.
     fn edge_gap(board: &stage::Placed, refdes: &str) -> f64 {
-        let c = board.designed().part(refdes).unwrap().courtyard();
+        let c = board.part(refdes).unwrap().courtyard();
         let o = board.designed.outline;
         (c.min.x - o.min.x)
             .min(o.max.x - c.max.x)
@@ -2157,13 +2169,13 @@ mod tests {
             part("J1", "Header1x2", None),
             part("R1", "Resistor", Some("0402")),
         ]);
-        assert!(is_connector(&board.designed.parts[0]));
+        assert!(is_connector(&board.part_at(0)));
         board.designed.parts[0].kind = "MolexPicoBlade".into();
-        assert!(is_connector(&board.designed.parts[0]));
+        assert!(is_connector(&board.part_at(0)));
         board.designed.parts[0].declared_kind = None;
-        assert!(!is_connector(&board.designed.parts[0]));
+        assert!(!is_connector(&board.part_at(0)));
         board.designed.parts[0].kind = "HeaderBuffer".into();
-        assert!(!is_connector(&board.designed.parts[0]));
+        assert!(!is_connector(&board.part_at(0)));
     }
 
     #[test]
@@ -2261,9 +2273,9 @@ mod tests {
     fn parts_the_placement_puts_on_the_back_are_there_and_the_two_faces_each_have_no_overlap() {
         let board = placed_with(resistors(40, "0603"), &back(&["R1", "R2", "R3", "R4"])).unwrap();
         for r in ["R1", "R2", "R3", "R4"] {
-            assert_eq!(board.designed().part(r).unwrap().side, Side::Back, "{r}");
+            assert_eq!(board.part(r).unwrap().pose.side, Side::Back, "{r}");
         }
-        assert_eq!(board.designed().part("R5").unwrap().side, Side::Front);
+        assert_eq!(board.part("R5").unwrap().pose.side, Side::Front);
         assert_eq!(board.check_placement(), vec![]);
     }
 
@@ -2297,7 +2309,7 @@ mod tests {
         let refs: Vec<&str> = names.iter().map(String::as_str).collect();
         let board = placed_with(parts, &back(&refs)).unwrap();
         for j in ["J1", "J2"] {
-            let header = board.designed().part(j).unwrap();
+            let header = board.part(j).unwrap();
             assert_eq!(header.footprint.courtyard_faces, (true, false));
             for r in &refs {
                 for pad in &header.footprint.pads {
@@ -2305,12 +2317,7 @@ mod tests {
                         .pad_bounds(pad)
                         .expanded(board.designed.rules.clearance);
                     assert!(
-                        !board
-                            .designed()
-                            .part(r)
-                            .unwrap()
-                            .courtyard()
-                            .overlaps(&near),
+                        !board.part(r).unwrap().courtyard().overlaps(&near),
                         "{r} over a pad of {j}"
                     );
                 }
@@ -2319,27 +2326,26 @@ mod tests {
         assert_eq!(board.check_placement(), vec![]);
     }
 
-    /// The parts of `resistors(1 + others)` with R1 made a big part with a hole on `face`
+    /// The board of `resistors(1 + others)` with R1 made a big part with a hole on `face`
     /// whose footprint draws its courtyard (20 x 20 mm) on the layers `faces` says, and the
     /// others on the other face.
-    fn big_hole_part_with_others(face: Side, faces: (bool, bool), others: usize) -> Vec<Placed> {
-        let board = board_of(resistors(1 + others, "0603"));
-        let mut parts = board.designed.parts.clone();
+    fn big_hole_part_with_others(face: Side, faces: (bool, bool), others: usize) -> stage::Placed {
+        let mut board = board_of(resistors(1 + others, "0603"));
         let court = Rect::new(Pt::new(-10.0, -10.0), Pt::new(10.0, 10.0));
-        let hole = &mut parts[0];
-        hole.side = face;
+        board.poses[0].side = face;
+        let hole = &mut board.designed.parts[0];
         hole.footprint.pads[0].drill = Some(netsmith_pcb::Drill::round(0.8));
         hole.footprint.courtyard = court;
         hole.footprint.courtyard_shapes = vec![court];
         hole.footprint.courtyard_faces = faces;
-        for p in &mut parts[1..] {
+        for p in &mut board.poses[1..] {
             p.side = if face == Side::Front {
                 Side::Back
             } else {
                 Side::Front
             };
         }
-        parts
+        board
     }
 
     /// The rows' start counts a part with a hole once, on its own face (issue #818): the
@@ -2350,7 +2356,8 @@ mod tests {
     fn the_rows_count_a_hole_part_once_and_the_other_face_starts_under_its_body() {
         let options = PlaceOptions::default();
         for face in [Side::Front, Side::Back] {
-            let mut parts = big_hole_part_with_others(face, (true, false), 10);
+            let board = big_hole_part_with_others(face, (true, false), 10);
+            let mut parts: Vec<PartAt> = board.parts().collect();
             let fixed = vec![false; parts.len()];
             let rows = arrange_free(&mut parts, &fixed, &options);
             // Nothing the other face has is taller than the part's own face: the rows need
@@ -2380,7 +2387,8 @@ mod tests {
     fn the_rows_keep_the_other_face_off_the_whole_body_when_both_courtyards_are_drawn() {
         let options = PlaceOptions::default();
         for face in [Side::Front, Side::Back] {
-            let mut parts = big_hole_part_with_others(face, (true, true), 10);
+            let board = big_hole_part_with_others(face, (true, true), 10);
+            let mut parts: Vec<PartAt> = board.parts().collect();
             let fixed = vec![false; parts.len()];
             let rows = arrange_free(&mut parts, &fixed, &options);
             let body = parts[0].courtyard();
@@ -2438,10 +2446,8 @@ mod tests {
     /// The places of the parts of a board, to compare two placings.
     fn poses(board: &stage::Placed) -> Vec<(String, Pt, f64, Side)> {
         board
-            .designed
-            .parts
-            .iter()
-            .map(|p| (p.refdes.clone(), p.at, p.rotation, p.side))
+            .parts()
+            .map(|p| (p.refdes.clone(), p.pose.at, p.pose.rotation, p.pose.side))
             .collect()
     }
 
@@ -2480,10 +2486,10 @@ mod tests {
             )
         };
         // The glimpses only read: the board is the same.
-        for (a, b) in quiet.designed.parts.iter().zip(&watched.designed.parts) {
+        for (a, b) in quiet.parts().zip(watched.parts()) {
             assert_eq!(
-                (&a.refdes, a.at, a.rotation, a.side),
-                (&b.refdes, b.at, b.rotation, b.side)
+                (&a.refdes, a.pose.at, a.pose.rotation, a.pose.side),
+                (&b.refdes, b.pose.at, b.pose.rotation, b.pose.side)
             );
         }
         let seen = seen.borrow();
@@ -2711,9 +2717,9 @@ mod tests {
     fn shortest(board: &stage::Placed) -> (usize, f64) {
         let mut short = 0;
         let mut nearest = f64::INFINITY;
-        for (i, a) in board.designed.parts.iter().enumerate() {
-            for b in &board.designed.parts[i + 1..] {
-                short += usize::from(a.margin_short(b).is_some());
+        for (i, a) in board.parts().enumerate() {
+            for b in board.parts().skip(i + 1) {
+                short += usize::from(a.margin_short(&b).is_some());
                 let (ca, cb) = (a.courtyard(), b.courtyard());
                 let dx = (ca.min.x - cb.max.x).max(cb.min.x - ca.max.x);
                 let dy = (ca.min.y - cb.max.y).max(cb.min.y - ca.max.y);
@@ -2733,7 +2739,7 @@ mod tests {
         // With 1 mm round each, every two keep 2 mm, and the check finds nothing.
         let board = spaced(1.0);
         assert_eq!(board.check_placement(), vec![]);
-        assert!(board.designed.parts.iter().all(|p| p.routing_margin == 1.0));
+        assert!(board.parts().all(|p| p.routing_margin == 1.0));
         let (short, nearest) = shortest(&board);
         assert_eq!(short, 0, "the nearest two are {nearest} mm apart");
         assert!(nearest >= 2.0 - 1e-6, "{nearest}");
@@ -2772,14 +2778,9 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(alone.designed.parts.iter().all(|p| p.side == Side::Front));
+        assert!(alone.parts().all(|p| p.pose.side == Side::Front));
         let board = placed_with(resistors(100, "0603"), &options).unwrap();
-        let on_back = board
-            .designed
-            .parts
-            .iter()
-            .filter(|p| p.side == Side::Back)
-            .count();
+        let on_back = board.parts().filter(|p| p.pose.side == Side::Back).count();
         assert!(on_back > 20 && on_back < 60, "{on_back} on the back");
         assert_eq!(board.check_placement(), vec![]);
         assert_eq!(board.designed.outline.height(), 20.0);
@@ -2818,10 +2819,8 @@ mod tests {
         let board = placed_with(resistors(4, "0603"), &options).unwrap();
         assert!(
             board
-                .designed
-                .parts
-                .iter()
-                .all(|p| p.rotation.rem_euclid(180.0) == 90.0)
+                .parts()
+                .all(|p| p.pose.rotation.rem_euclid(180.0) == 90.0)
         );
         assert_eq!(board.check_placement(), vec![]);
         // A board narrower than a part in every turn names the part and its courtyard in
@@ -2842,41 +2841,38 @@ mod tests {
     fn a_part_too_long_for_the_outline_starts_turned_and_one_that_may_not_turn_does_not() {
         let board = placed_with(resistors(3, "0603"), &PlaceOptions::default()).unwrap();
         let mut board = board;
-        board
-            .designed
-            .parts
-            .iter_mut()
-            .for_each(|p| p.rotation = 0.0);
-        let mut parts = board.designed.parts.clone();
+        board.poses.iter_mut().for_each(|p| p.rotation = 0.0);
+        let mut fresh = board.clone();
         // R1 is 40 mm long, R2 as well but locked, R3 small.
-        for p in &mut parts[..2] {
+        for p in &mut board.designed.parts[..2] {
             p.footprint
                 .set_courtyard(Rect::new(Pt::new(-20.0, -2.0), Pt::new(20.0, 2.0)));
         }
+        let mut parts = board.parts().collect::<Vec<_>>();
         let mut options = PlaceOptions {
             fit: Some((20.0, 60.0)),
             ..PlaceOptions::default()
         };
         let fixed = [false, true, false];
         turn_to_fit(&mut parts, &fixed, &options);
-        let turns: Vec<f64> = parts.iter().map(|p| p.rotation).collect();
+        let turns: Vec<f64> = parts.iter().map(|p| p.pose.rotation).collect();
         assert_eq!(turns, vec![90.0, 0.0, 0.0]);
         assert!((parts[0].courtyard().height() - 40.0).abs() < 1e-9);
         // Turned again it is not turned further, and in an outline it fits as it is nothing
         // changes.
         turn_to_fit(&mut parts, &fixed, &options);
-        assert_eq!(parts[0].rotation, 90.0);
+        assert_eq!(parts[0].pose.rotation, 90.0);
         options.fit = Some((60.0, 20.0));
-        let mut again = board.designed.parts.clone();
-        again[0]
+        fresh.designed.parts[0]
             .footprint
             .set_courtyard(Rect::new(Pt::new(-20.0, -2.0), Pt::new(20.0, 2.0)));
+        let mut again = fresh.parts().collect::<Vec<_>>();
         turn_to_fit(&mut again, &[false; 3], &options);
-        assert_eq!(again[0].rotation, 0.0);
+        assert_eq!(again[0].pose.rotation, 0.0);
         // A part that fits no turn is left alone: the error names it (see `oversize`).
         options.fit = Some((20.0, 30.0));
         turn_to_fit(&mut again, &[false; 3], &options);
-        assert_eq!(again[0].rotation, 0.0);
+        assert_eq!(again[0].pose.rotation, 0.0);
         let found = check_oversize(&again, &[false; 3], &options, (20.0, 30.0));
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].part, "R1");
@@ -2892,10 +2888,10 @@ mod tests {
             ..PlaceOptions::default()
         };
         let board = placed_with(resistors(44, "0603"), &options).unwrap_or_else(|e| panic!("{e}"));
-        assert!(board.designed.parts.iter().all(|p| p.side == Side::Front));
+        assert!(board.parts().all(|p| p.pose.side == Side::Front));
         assert_eq!(board.check_placement(), vec![]);
         // The rows alone are too big for it.
-        let mut parts = board.designed.parts.clone();
+        let mut parts = board.parts().collect::<Vec<_>>();
         let rows = arrange_free(&mut parts, &[false; 44], &options);
         assert!(rows.needs.1 > 20.0, "the rows need {:?} mm", rows.needs);
     }
@@ -2906,17 +2902,11 @@ mod tests {
             part("J1", "Header1x2", None),
             part("R1", "Resistor", Some("0402")),
         ]);
-        let mut parts: Vec<Placed> = board
-            .designed
-            .parts
-            .iter()
-            .filter(|p| p.refdes == "J1")
-            .cloned()
-            .collect();
+        let mut parts: Vec<PartAt> = board.parts().filter(|p| p.refdes == "J1").collect();
         // The courtyard's bottom is 3 mm past the bottom edge of a 35 x 60 mm outline.
         let c = parts[0].courtyard();
-        let at = parts[0].at;
-        parts[0].at = Pt::new(
+        let at = parts[0].pose.at;
+        parts[0].pose.at = Pt::new(
             at.x + ORIGIN.x + 5.0 - c.min.x,
             at.y + ORIGIN.y + 63.0 - c.max.y,
         );
@@ -2972,11 +2962,11 @@ mod tests {
             part("J1", "Header1x2", None),
             part("R1", "Resistor", Some("0402")),
         ]);
-        let mut j1 = board.designed.parts[0].clone();
+        let mut j1 = board.part_at(0);
         let c = j1.courtyard();
-        let at = j1.at;
+        let at = j1.pose.at;
         // The courtyard's bottom is 3 mm past the bottom edge of a 35 x 60 mm outline.
-        j1.at = Pt::new(
+        j1.pose.at = Pt::new(
             at.x + ORIGIN.x + 5.0 - c.min.x,
             at.y + ORIGIN.y + 63.0 - c.max.y,
         );
@@ -3012,7 +3002,7 @@ mod tests {
             ..PlaceOptions::default()
         };
         let board = placed_with(resistors(40, "0603"), &options).unwrap();
-        assert_eq!(board.designed().part("R1").unwrap().side, Side::Front);
+        assert_eq!(board.part("R1").unwrap().pose.side, Side::Front);
     }
 
     #[test]
@@ -3085,7 +3075,7 @@ mod tests {
             ..PlaceOptions::default()
         };
         let board = placed_with(resistors(30, "0805"), &options).unwrap();
-        for p in &board.designed.parts {
+        for p in board.parts() {
             assert!(
                 !p.courtyard().overlaps(&keepout),
                 "{} is over the hole",
@@ -3110,6 +3100,7 @@ mod tests {
         let plain = board_of(resistors(30, "0603"));
         let with = placed_with(resistors(30, "0603"), &PlaceOptions::default()).unwrap();
         assert_eq!(plain.designed.parts, with.designed.parts);
+        assert_eq!(plain.poses, with.poses);
         assert_eq!(plain.designed.outline, with.designed.outline);
     }
 
@@ -3212,8 +3203,8 @@ mod tests {
         assert_eq!(board(5), board(5));
         let (a, b) = (board(0), board(5));
         assert_ne!(
-            a.designed.parts.iter().map(|p| p.at).collect::<Vec<_>>(),
-            b.designed.parts.iter().map(|p| p.at).collect::<Vec<_>>()
+            a.parts().map(|p| p.pose.at).collect::<Vec<_>>(),
+            b.parts().map(|p| p.pose.at).collect::<Vec<_>>()
         );
         assert_eq!(a.check_placement(), vec![]);
         assert_eq!(b.check_placement(), vec![]);
@@ -3234,8 +3225,14 @@ mod tests {
     fn parts_turn_in_right_angles_only() {
         let (parts, nets) = chain("R", "m", 20);
         let board = board_from(parts, nets, &PlaceOptions::default());
-        for p in &board.designed.parts {
-            assert_eq!(p.rotation % 90.0, 0.0, "{} at {}", p.refdes, p.rotation);
+        for p in board.parts() {
+            assert_eq!(
+                p.pose.rotation % 90.0,
+                0.0,
+                "{} at {}",
+                p.refdes,
+                p.pose.rotation
+            );
         }
     }
 
@@ -3251,11 +3248,9 @@ mod tests {
         let board = board_from(parts, nets, &PlaceOptions::default());
         let hull = |prefix: &str| {
             board
-                .designed
-                .parts
-                .iter()
+                .parts()
                 .filter(|p| p.refdes.starts_with(prefix))
-                .map(Placed::courtyard)
+                .map(|p| p.courtyard())
                 .reduce(|a, b| a.union(&b))
                 .unwrap()
         };
@@ -3392,7 +3387,7 @@ mod tests {
             ),
         ];
         let board = board_with_layout(parts, nets, layout);
-        let u1 = &board.designed.parts[0];
+        let u1 = board.part_at(0);
         assert_eq!(u1.layout.len(), 2);
         assert_eq!(
             u1.layout[0].pads,
@@ -3450,7 +3445,7 @@ mod tests {
         let board = board_with_layout(parts, nets, layout);
         let pairs = netsmith_pcb::near_pairs(&board.designed.parts, &board.designed.nets);
         assert_eq!(pairs.len(), 1);
-        let d = pairs[0].distance(&board.designed.parts).unwrap();
+        let d = pairs[0].distance(&board).unwrap();
         // Without the guideline the placer puts it 3.3 mm away.
         assert!(d < 2.5, "the resistor is {d:.2} mm from the pin");
         assert_eq!(board.check_placement(), vec![]);
@@ -3512,14 +3507,14 @@ mod tests {
             .unwrap();
         assert_eq!(near.pads, ["1"]);
         assert_eq!(near.to_pads, ["3"]);
-        let d = near.distance(&board.designed.parts).unwrap();
+        let d = near.distance(&board.parts().collect::<Vec<_>>()).unwrap();
         assert!(d <= 2.0 + 1e-6, "the resistor is {d:.2} mm from the pin");
         assert_eq!(board.check_placement(), vec![]);
         // Without the requirement, as measured.
         let (_, free) = board_with_features(parts, nets, Default::default());
         println!(
             "{d:.2} mm with the requirement, {:.2} mm without",
-            near.distance(&free.designed.parts).unwrap()
+            near.distance(&free.parts().collect::<Vec<_>>()).unwrap()
         );
     }
 
@@ -3552,7 +3547,7 @@ mod tests {
         };
         let length = |board: &stage::Placed| {
             let at = |r: &str| {
-                let p = board.designed.parts.iter().find(|p| p.refdes == r).unwrap();
+                let p = board.parts().find(|p| p.refdes == r).unwrap();
                 let pad = p.footprint.pads_numbered("1").next().unwrap();
                 p.pad_centre(pad)
             };
@@ -3587,23 +3582,15 @@ mod tests {
         }
         let layout = vec![rule];
         let mut board = board_with_layout(parts, nets, layout);
-        assert_eq!(
-            netsmith_pcb::near_findings(&board.designed.parts, &board.designed.nets),
-            Vec::<String>::new()
-        );
+        assert_eq!(netsmith_pcb::near_findings(&board), Vec::<String>::new());
         // Moved 20 mm along x, away from the pin.
-        let rf = board
-            .designed
-            .parts
-            .iter()
-            .position(|p| p.refdes == "RF")
-            .unwrap();
-        let away = board.designed.parts[rf].at.x + 20.0;
-        board.designed.parts[rf].at.x = away;
+        let rf = board.parts().position(|p| p.refdes == "RF").unwrap();
+        let away = board.poses[rf].at.x + 20.0;
+        board.poses[rf].at.x = away;
         let d = netsmith_pcb::near_pairs(&board.designed.parts, &board.designed.nets)[0]
-            .distance(&board.designed.parts)
+            .distance(&board)
             .unwrap();
-        let found = netsmith_pcb::near_findings(&board.designed.parts, &board.designed.nets);
+        let found = netsmith_pcb::near_findings(&board);
         let [line] = found.as_slice() else {
             panic!("{found:?}")
         };
@@ -4007,10 +3994,13 @@ mod tests {
             },
         );
         let board = board_from(parts, nets, &options);
-        let r3 = board.designed().part("R3").unwrap();
-        assert_eq!((r3.at, r3.rotation), (ORIGIN + Pt::new(20.0, 15.0), 90.0));
+        let r3 = board.part("R3").unwrap();
         assert_eq!(
-            board.designed().part("R4").unwrap().at,
+            (r3.pose.at, r3.pose.rotation),
+            (ORIGIN + Pt::new(20.0, 15.0), 90.0)
+        );
+        assert_eq!(
+            board.part("R4").unwrap().pose.at,
             ORIGIN + Pt::new(23.0, 15.0)
         );
         assert!(board.designed.outline.contains(&r3.courtyard()));
@@ -4030,16 +4020,21 @@ mod tests {
             .collect();
         let hull = names
             .iter()
-            .map(|r| board.designed().part(r).unwrap().courtyard())
+            .map(|r| board.part(r).unwrap().courtyard())
             .reduce(|a, b| a.union(&b))
             .unwrap();
         let region = hull.expanded(6.0);
         let mut again = board.clone();
         place_subset(&mut again, &names, region, 1).unwrap();
-        for p in &board.designed.parts {
-            let q = again.designed().part(&p.refdes).unwrap();
+        for p in board.parts() {
+            let q = again.part(&p.refdes).unwrap();
             if p.refdes.starts_with('A') {
-                assert_eq!((p.at, p.rotation), (q.at, q.rotation), "{}", p.refdes);
+                assert_eq!(
+                    (p.pose.at, p.pose.rotation),
+                    (q.pose.at, q.pose.rotation),
+                    "{}",
+                    p.refdes
+                );
             } else {
                 assert!(
                     region.contains(&q.courtyard()),
@@ -4064,7 +4059,7 @@ mod tests {
         let (parts, nets) = chain("R", "m", 12);
         let board = board_from(parts, nets, &PlaceOptions::default());
         let names = ["R1", "R2", "R3", "R4", "R5", "R6"];
-        let c = board.designed().part("R1").unwrap().courtyard();
+        let c = board.part("R1").unwrap().courtyard();
         let region = Rect::new(c.min, Pt::new(c.max.x + 0.5, c.max.y + 0.5));
         let mut tried = board.clone();
         let message = place_subset(&mut tried, &names, region, 0)
@@ -4086,9 +4081,9 @@ mod tests {
         let (parts, nets) = chain("R", "m", 30);
         let board = board_from(parts, nets, &PlaceOptions::default());
         let least = board.designed.rules.silk_to_pad;
-        for a in &board.designed.parts {
-            let text = anneal::text_box(a, &board.designed.rules).unwrap();
-            for b in board.designed.parts.iter().filter(|b| b.refdes != a.refdes) {
+        for a in board.parts() {
+            let text = anneal::text_box(&a, &board.designed.rules).unwrap();
+            for b in board.parts().filter(|b| b.refdes != a.refdes) {
                 for pad in &b.footprint.pads {
                     assert!(
                         !text.overlaps(&b.pad_bounds(pad).expanded(least)),
@@ -4097,7 +4092,7 @@ mod tests {
                         b.refdes
                     );
                 }
-                let other = anneal::text_box(b, &board.designed.rules).unwrap();
+                let other = anneal::text_box(&b, &board.designed.rules).unwrap();
                 assert!(
                     !text.overlaps(&other),
                     "the text of {} is over the text of {}",
@@ -4147,11 +4142,11 @@ mod tests {
         )
         .unwrap_or_else(|e| panic!("{e}"));
         let least = board.designed.rules.silk_to_pad;
-        for a in &board.designed.parts {
-            let text = anneal::text_box(a, &board.designed.rules);
+        for a in board.parts() {
+            let text = anneal::text_box(&a, &board.designed.rules);
             assert_eq!(text.is_none(), a.silk == netsmith_pcb::Silk::Nothing);
             let Some(text) = text else { continue };
-            for b in board.designed.parts.iter().filter(|b| b.refdes != a.refdes) {
+            for b in board.parts().filter(|b| b.refdes != a.refdes) {
                 for pad in &b.footprint.pads {
                     assert!(
                         !text.overlaps(&b.pad_bounds(pad).expanded(least)),
@@ -4160,7 +4155,7 @@ mod tests {
                         b.refdes
                     );
                 }
-                if let Some(other) = anneal::text_box(b, &board.designed.rules) {
+                if let Some(other) = anneal::text_box(&b, &board.designed.rules) {
                     assert!(
                         !text.overlaps(&other),
                         "the text of {} is over the text of {}",
@@ -4180,10 +4175,8 @@ mod tests {
         let (parts, nets) = chain("R", "m", 6);
         let board = board_from(parts, nets, &PlaceOptions::default());
         let got: Vec<(f64, f64, f64)> = board
-            .designed
-            .parts
-            .iter()
-            .map(|p| (p.at.x, p.at.y, p.rotation))
+            .parts()
+            .map(|p| (p.pose.at.x, p.pose.at.y, p.pose.rotation))
             .collect();
         assert_eq!(
             got,
@@ -4246,10 +4239,7 @@ mod tests {
 
     /// The least distance from a pad of `a` to a pad of `b`, centre to centre, in mm.
     fn pad_distance(board: &stage::Placed, a: &str, b: &str) -> f64 {
-        let (a, b) = (
-            board.designed().part(a).unwrap(),
-            board.designed().part(b).unwrap(),
-        );
+        let (a, b) = (board.part(a).unwrap(), board.part(b).unwrap());
         let mut least = f64::MAX;
         for p in &a.footprint.pads {
             for q in &b.footprint.pads {

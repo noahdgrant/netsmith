@@ -7,7 +7,7 @@
 //! [`Quality`]'s, the decoupling pairs [`crate::decoupling_pairs`], a module's spread and its
 //! intruders the placer's cohesion term (the half perimeter of the box round its parts'
 //! courtyard centres, and the parts of other modules whose courtyard centre is inside that
-//! box), the room a part takes on a face [`Placed::room_on`], the space kept from the edge
+//! box), the room a part takes on a face [`PartAt::room_on`], the space kept from the edge
 //! [`Rules::edge_wall`](crate::Rules::edge_wall), and the findings [`Placed::check_placement`](crate::stage::Placed::check_placement)'s.
 //!
 //! Every place is in the layout file's frame: mm from the outline's top left corner, x to the
@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use crate::board::{Placed, Side};
+use crate::board::{PartAt, Side};
 use crate::geometry::{Pt, Rect};
 use crate::quality::{crossings, decoupling_pairs};
 
@@ -284,7 +284,7 @@ impl Summary {
             .nets
             .iter()
             .filter_map(|net| {
-                let nodes = crate::ratsnest::nodes_of(&board.placed.designed.parts, net);
+                let nodes = crate::ratsnest::nodes_of(&board.placed, net);
                 if nodes.len() < 2 {
                     return None;
                 }
@@ -382,25 +382,21 @@ impl Summary {
         for name in parts {
             let Some(part) = board
                 .placed
-                .designed
-                .parts
-                .iter()
+                .parts()
                 .find(|p| &p.path == name || &p.refdes == name)
             else {
                 return Err(no_part(board.designed(), name));
             };
             let mut near: Vec<Neighbour> = board
                 .placed
-                .designed
-                .parts
-                .iter()
+                .parts()
                 .filter(|q| q.refdes != part.refdes)
                 .filter_map(|q| {
-                    let gap = courtyard_gap(part, q);
+                    let gap = courtyard_gap(&part, &q);
                     (gap <= within).then(|| Neighbour {
                         part: q.refdes.clone(),
                         path: q.path.clone(),
-                        face: face_word(q.side),
+                        face: face_word(q.pose.side),
                         gap: round(gap),
                     })
                 })
@@ -409,7 +405,7 @@ impl Summary {
             self.neighbours.push(Neighbours {
                 part: part.refdes.clone(),
                 path: part.path.clone(),
-                face: face_word(part.side),
+                face: face_word(part.pose.side),
                 within,
                 near,
             });
@@ -596,12 +592,7 @@ pub(crate) fn find_pads(board: &crate::stage::Placed, name: &str) -> Result<Foun
             "`{name}` is not a pad: name it `PART.PAD`, the part's path or designator, a dot and the pad's number (`R1.2`)"
         ));
     };
-    let Some(placed) = board
-        .designed
-        .parts
-        .iter()
-        .find(|p| p.path == part || p.refdes == part)
-    else {
+    let Some(placed) = board.parts().find(|p| p.path == part || p.refdes == part) else {
         return Err(no_part(board.designed(), part));
     };
     let pads: Vec<(Pt, Rect)> = placed
@@ -662,7 +653,7 @@ fn rect_gap(a: &Rect, b: &Rect) -> f64 {
 }
 
 /// The space between the courtyards of two parts, shape to shape.
-fn courtyard_gap(a: &Placed, b: &Placed) -> f64 {
+fn courtyard_gap(a: &PartAt<'_>, b: &PartAt<'_>) -> f64 {
     let (ca, cb) = (a.courtyards(), b.courtyards());
     let ca = if ca.is_empty() {
         vec![a.courtyard()]
@@ -680,7 +671,7 @@ fn courtyard_gap(a: &Placed, b: &Placed) -> f64 {
 }
 
 /// The courtyard shapes of a part, or its courtyard box when the footprint lists none.
-fn courts(p: &Placed) -> Vec<Rect> {
+fn courts(p: &PartAt<'_>) -> Vec<Rect> {
     let c = p.courtyards();
     if c.is_empty() { vec![p.courtyard()] } else { c }
 }
@@ -688,10 +679,8 @@ fn courts(p: &Placed) -> Vec<Rect> {
 /// The room every part takes on a face.
 pub(crate) fn rooms(board: &crate::stage::Placed, side: Side) -> Vec<Rect> {
     board
-        .designed
-        .parts
-        .iter()
-        .flat_map(|p| p.room_on(side, board.designed.rules.clearance, &courts(p)))
+        .parts()
+        .flat_map(|p| p.room_on(side, board.designed.rules.clearance, &courts(&p)))
         .filter(|r| r.width() > 0.0 && r.height() > 0.0)
         .collect()
 }
@@ -866,13 +855,7 @@ fn face(
     let courtyards = Rect::union_area(&rooms);
     FaceSummary {
         face: face_word(side),
-        parts: board
-            .placed
-            .designed
-            .parts
-            .iter()
-            .filter(|p| p.side == side)
-            .count(),
+        parts: board.placed.parts().filter(|p| p.pose.side == side).count(),
         usable: round(usable),
         courtyards: round(courtyards),
         fill: if usable > 0.0 {
@@ -893,7 +876,7 @@ fn modules(
     frame: &dyn Fn(&Rect) -> SummaryBox,
 ) -> Vec<ModuleSummary> {
     let mut members: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for (i, p) in board.placed.designed.parts.iter().enumerate() {
+    for (i, p) in board.placed.parts().enumerate() {
         let segments: Vec<&str> = p.path.split('.').collect();
         for n in 1..segments.len() {
             members.entry(segments[..n].join(".")).or_default().push(i);
@@ -906,19 +889,17 @@ fn modules(
             let inside: BTreeSet<usize> = m.iter().copied().collect();
             let shapes: Vec<Rect> = m
                 .iter()
-                .flat_map(|&i| courts(&board.placed.designed.parts[i]))
+                .flat_map(|&i| courts(&board.placed.part_at(i)))
                 .collect();
             let bounds = shapes.iter().skip(1).fold(shapes[0], |b, r| b.union(r));
             let centres = Rect::around(
                 m.iter()
-                    .map(|&i| board.placed.designed.parts[i].courtyard().centre()),
+                    .map(|&i| board.placed.part_at(i).courtyard().centre()),
             )
             .expect("a module has parts");
             let intruders = board
                 .placed
-                .designed
-                .parts
-                .iter()
+                .parts()
                 .enumerate()
                 .filter(|(j, _)| !inside.contains(j))
                 .filter(|(_, q)| {
@@ -991,14 +972,14 @@ impl PlacementComparison {
         before: &crate::stage::Routed,
         after: &crate::stage::Routed,
     ) -> PlacementComparison {
-        let place = |b: &crate::stage::Routed, p: &Placed| Place {
-            x: round(p.at.x - b.placed.designed.outline.min.x),
-            y: round(p.at.y - b.placed.designed.outline.min.y),
-            turn: p.rotation,
-            side: face_word(p.side),
+        let place = |b: &crate::stage::Routed, p: &PartAt<'_>| Place {
+            x: round(p.pose.at.x - b.placed.designed.outline.min.x),
+            y: round(p.pose.at.y - b.placed.designed.outline.min.y),
+            turn: p.pose.rotation,
+            side: face_word(p.pose.side),
         };
         // A part is the same part by its path, or by its designator where it has no path.
-        let key = |p: &Placed| {
+        let key = |p: &PartAt<'_>| {
             if p.path.is_empty() {
                 p.refdes.clone()
             } else {
@@ -1007,49 +988,37 @@ impl PlacementComparison {
         };
         let mut moved = Vec::new();
         let mut only_before = Vec::new();
-        for p in &before.placed.designed.parts {
-            match after
-                .placed
-                .designed
-                .parts
-                .iter()
-                .find(|q| key(q) == key(p))
-            {
+        for p in before.placed.parts() {
+            match after.placed.parts().find(|q| key(q) == key(&p)) {
                 Some(q) => {
                     let (from, to) = (
-                        p.at - before.placed.designed.outline.min,
-                        q.at - after.placed.designed.outline.min,
+                        p.pose.at - before.placed.designed.outline.min,
+                        q.pose.at - after.placed.designed.outline.min,
                     );
                     let distance = from.distance(to);
-                    if distance >= 1e-3 || p.rotation != q.rotation || p.side != q.side {
+                    if distance >= 1e-3
+                        || p.pose.rotation != q.pose.rotation
+                        || p.pose.side != q.pose.side
+                    {
                         moved.push(Moved {
-                            path: key(p),
+                            path: key(&p),
                             refdes: q.refdes.clone(),
-                            from: place(before, p),
-                            to: place(after, q),
+                            from: place(before, &p),
+                            to: place(after, &q),
                             distance: round(distance),
                         });
                     }
                 }
-                None => only_before.push(key(p)),
+                None => only_before.push(key(&p)),
             }
         }
         moved.sort_by(|a, b| a.path.cmp(&b.path));
         only_before.sort();
         let mut only_after: Vec<String> = after
             .placed
-            .designed
-            .parts
-            .iter()
-            .filter(|q| {
-                !before
-                    .placed
-                    .designed
-                    .parts
-                    .iter()
-                    .any(|p| key(p) == key(q))
-            })
-            .map(key)
+            .parts()
+            .filter(|q| !before.placed.parts().any(|p| key(&p) == key(q)))
+            .map(|q| key(&q))
             .collect();
         only_after.sort();
         let findings = |b: &crate::stage::Routed| -> Vec<String> {
@@ -1133,7 +1102,7 @@ mod tests {
     #[test]
     fn a_grid_finds_the_largest_free_rectangle() {
         let mut board = led_board();
-        board.placed.designed.parts.clear();
+        board.placed.retain_parts(|_| false);
         board.placed.designed.cutouts.clear();
         board.placed.designed.keepouts.clear();
         board.placed.designed.polygon = None;
@@ -1195,7 +1164,7 @@ mod tests {
     fn a_difference_lists_the_parts_that_moved_and_how_far() {
         let before = led_board();
         let mut after = before.clone();
-        after.placed.designed.parts[0].at = after.placed.designed.parts[0].at + Pt::new(3.0, 4.0);
+        after.placed.poses[0].at = after.placed.poses[0].at + Pt::new(3.0, 4.0);
         let d = PlacementComparison::between(&before, &after);
         assert_eq!(d.moved.len(), 1);
         assert_eq!(d.moved[0].refdes, before.placed.designed.parts[0].refdes);
@@ -1246,7 +1215,7 @@ mod tests {
     #[test]
     fn a_pad_is_named_by_path_or_designator_and_a_wrong_name_is_refused() {
         let board = led_board();
-        let part = &board.placed.designed.parts[0];
+        let part = board.placed.part_at(0);
         let number = part.footprint.pad_numbers()[0].to_string();
         let by_path = format!("{}.{number}", part.path);
         let by_refdes = format!("{}.{number}", part.refdes);

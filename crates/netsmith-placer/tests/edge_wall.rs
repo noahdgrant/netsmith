@@ -97,7 +97,7 @@ fn parts_stand_at_the_wall_from_the_edge_where_two_millimetres_would_not_fit_the
     let b = board(2, (6.0, 7.0)).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(b.check_placement(), vec![]);
     let wall = b.designed.rules.edge_wall();
-    for p in &b.designed.parts {
+    for p in b.parts() {
         let c = p.courtyard();
         let gap = (c.min.x - b.designed.outline.min.x)
             .min(b.designed.outline.max.x - c.max.x)
@@ -118,7 +118,7 @@ fn a_pad_outside_its_courtyard_still_keeps_the_copper_to_edge_space() {
     let b = board(2, (6.0, 7.0)).unwrap_or_else(|e| panic!("{e}"));
     let want = b.designed.rules.copper_to_edge;
     let outline: Rect = b.designed.outline;
-    for p in &b.designed.parts {
+    for p in b.parts() {
         for pad in &p.footprint.pads {
             let r = p.pad_bounds(pad);
             let gap = (r.min.x - outline.min.x)
@@ -164,7 +164,7 @@ fn a_board_the_courtyards_fit_but_the_pads_do_not_is_refused_not_placed_with_pad
                 [PlacementProblem::PadNearEdge { .. }]
             );
             let want = b.designed.rules.copper_to_edge;
-            let kept = b.designed.parts.iter().all(|p| {
+            let kept = b.parts().all(|p| {
                 p.footprint.pads.iter().all(|pad| {
                     let r = p.pad_bounds(pad);
                     (r.min.x - b.designed.outline.min.x)

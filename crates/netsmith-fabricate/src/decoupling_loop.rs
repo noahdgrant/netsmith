@@ -33,7 +33,7 @@ pub fn decoupled(board: &Placed) -> Vec<Decoupled> {
     decoupling_pairs(&board.designed.parts, &board.designed.nets)
         .into_iter()
         .filter_map(|pair| {
-            let cap = &board.designed.parts[pair.cap];
+            let cap = board.part_at(pair.cap);
             let sides = pair.nets.map(|side| {
                 let net = net_of(&cap.refdes, &side.cap_pad)?;
                 Some((

@@ -1925,7 +1925,7 @@ mod tests {
                 .find(|n| n.name == net)
                 .unwrap()
                 .pads[k];
-            let part = board.designed().part(&r.refdes).unwrap();
+            let part = board.placed.part(&r.refdes).unwrap();
             let c = part.pad_centre(part.footprint.pads_numbered(&r.number).next().unwrap());
             [c.x - o.x, c.y - o.y]
         };
@@ -2004,7 +2004,7 @@ mod tests {
                 .find(|n| n.name == net)
                 .unwrap()
                 .pads[k];
-            let part = board.designed().part(&r.refdes).unwrap();
+            let part = board.placed.part(&r.refdes).unwrap();
             let c = part.pad_centre(part.footprint.pads_numbered(&r.number).next().unwrap());
             [c.x - o.x, c.y - o.y]
         };

@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use netsmith_kicad::Sexp;
 use uuid::Uuid;
 
-use crate::board::{KeepoutArea, LayerId, Placed, Plane, Silk};
+use crate::board::{KeepoutArea, LayerId, PartAt, Plane, Silk};
 use crate::geometry::{Pt, Rect};
 use crate::placement::ORIGIN;
 use crate::polygon::BoardEdge;
@@ -293,9 +293,9 @@ pub(crate) const NEWER_THAN_9_0: [&str; 3] = [
     "jumper_pad_groups",
 ];
 
-fn footprint(board: &crate::stage::Placed, part: &Placed, nets: &NetNumbers) -> Sexp {
+fn footprint(board: &crate::stage::Placed, part: &PartAt<'_>, nets: &NetNumbers) -> Sexp {
     let key = format!("{}/{}", board.designed.name, part.refdes);
-    let mut at = vec![Sexp::num(part.at.x), Sexp::num(part.at.y)];
+    let mut at = vec![Sexp::num(part.pose.at.x), Sexp::num(part.pose.at.y)];
     let orientation = file_orientation(part);
     if orientation != 0.0 {
         at.push(Sexp::num(orientation));
@@ -303,7 +303,7 @@ fn footprint(board: &crate::stage::Placed, part: &Placed, nets: &NetNumbers) -> 
     let mut items = vec![
         Sexp::atom("footprint"),
         Sexp::string(part.library_id.clone()),
-        Sexp::node("layer", vec![Sexp::string(part.side.copper().name())]),
+        Sexp::node("layer", vec![Sexp::string(part.pose.side.copper().name())]),
         uuid_for(&key),
         Sexp::node("at", at),
     ];
@@ -374,7 +374,7 @@ fn footprint(board: &crate::stage::Placed, part: &Placed, nets: &NetNumbers) -> 
             written.clone()
         };
         if child.head() == Some("zone") {
-            pushed = zone_in_board(&pushed, part.at, file_orientation(part));
+            pushed = zone_in_board(&pushed, part.pose.at, file_orientation(part));
         }
         items.push(pushed);
         if let Some(text) = own_text {
@@ -464,7 +464,7 @@ pub const PATH_PROPERTY: &str = "netsmith_path";
 
 /// `(property "netsmith_path" "<path>" ...)`, hidden, on the fabrication layer of the front (a
 /// part on the back has it flipped with the rest).
-fn path_property(part: &Placed, key: &str) -> Sexp {
+fn path_property(part: &PartAt<'_>, key: &str) -> Sexp {
     Sexp::node(
         "property",
         vec![
@@ -500,21 +500,21 @@ fn other_face(layer: &str) -> String {
 
 /// The footprint's orientation as the file writes it. On the front it is the part's
 /// rotation. On the back it is the rotation plus a half turn: netsmith mirrors a back part in
-/// x in its own frame (`Placed::to_board`), and KiCad's flip mirrors it in y (`FOOTPRINT::Flip`
+/// x in its own frame (`PartAt::to_board`), and KiCad's flip mirrors it in y (`FOOTPRINT::Flip`
 /// mirrors around the x axis, and its 3D viewer and STEP exporter place a back footprint's
 /// model by its orientation and a mirror in y). A mirror in x is a mirror in y turned by a
 /// half, so the file says the turn plus 180 with every point of the footprint's frame mirrored
 /// in y: the pads and drawings land where netsmith puts them, and so does the 3D model (#553).
-pub(crate) fn file_orientation(part: &Placed) -> f64 {
+pub(crate) fn file_orientation(part: &PartAt<'_>) -> f64 {
     if part.mirrored() {
-        let a = (part.rotation + 180.0).rem_euclid(360.0);
+        let a = (part.pose.rotation + 180.0).rem_euclid(360.0);
         if a.abs() < 1e-9 || (a - 360.0).abs() < 1e-9 {
             0.0
         } else {
             a
         }
     } else {
-        part.rotation
+        part.pose.rotation
     }
 }
 
@@ -585,7 +585,7 @@ pub(crate) fn flipped(node: &Sexp, parent: Option<&str>) -> Sexp {
 /// over its pads) is in the board's, as KiCad saves it; a `.kicad_mod`, whose footprint is at the
 /// origin, has it in the footprint's (issue #1237). `zone` is already as the footprint's side
 /// leaves it (flipped on the back), so a point is turned by the orientation written in the
-/// footprint's `at` and moved to its position, as `Placed::to_board` does for a point of the
+/// footprint's `at` and moved to its position, as `PartAt::to_board` does for a point of the
 /// library's frame.
 ///
 /// A zone's outline can hold arcs, `(arc (start ..) (mid ..) (end ..))` (a keepout round a
@@ -640,7 +640,7 @@ fn retag(items: &[Sexp], head: &str) -> Vec<Sexp> {
 
 /// `(fp_text user "UART" ...)` in the place of the written reference `property`, for a part
 /// whose silkscreen prints a text of the design's in place of its designator.
-fn silk_text(property: &Sexp, part: &Placed, key: &str) -> Option<Sexp> {
+fn silk_text(property: &Sexp, part: &PartAt<'_>, key: &str) -> Option<Sexp> {
     let Silk::Text(text) = &part.silk else {
         return None;
     };
@@ -667,7 +667,7 @@ fn silk_text(property: &Sexp, part: &Placed, key: &str) -> Option<Sexp> {
 }
 
 /// The reference and value are the part's; every other property is the library's.
-fn property(child: &Sexp, part: &Placed, rules: &Rules, key: &str) -> Sexp {
+fn property(child: &Sexp, part: &PartAt<'_>, rules: &Rules, key: &str) -> Sexp {
     let mut items = without_uuid(child);
     match child.args().first().and_then(Sexp::text) {
         Some("Reference") => {
@@ -745,7 +745,7 @@ fn text_no_smaller(node: &Sexp, rules: &Rules) -> Sexp {
 fn pad(
     board: &crate::stage::Designed,
     child: &Sexp,
-    part: &Placed,
+    part: &PartAt<'_>,
     nets: &NetNumbers,
     key: &str,
 ) -> Sexp {
@@ -770,7 +770,7 @@ fn pad(
             let angle = if part.mirrored() {
                 file_orientation(part) - own
             } else {
-                own + part.rotation
+                own + part.pose.rotation
             };
             if angle != 0.0 {
                 at.push(Sexp::num(angle));
@@ -1588,8 +1588,8 @@ pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
             vec![Sexp::num((i + 1) as f64), Sexp::string(net.name.clone())],
         ));
     }
-    for part in &board.placed.designed.parts {
-        items.push(footprint(board.placed(), part, &nets));
+    for part in board.placed.parts() {
+        items.push(footprint(board.placed(), &part, &nets));
     }
     let net_number = |name: &str| {
         let i = board
@@ -1905,18 +1905,13 @@ mod tests {
     #[test]
     fn every_footprint_is_placed_with_its_reference_and_value() {
         let mut board = led();
-        board
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .for_each(|p| p.rotation = 0.0);
+        board.placed.poses.iter_mut().for_each(|p| p.rotation = 0.0);
         let pcb = parsed(&board);
         assert_eq!(pcb.find_all("footprint").count(), 3);
         let r1 = footprint_of(&pcb, "R1");
         assert_eq!(r1.args()[0].text(), Some("Resistor_SMD:R_0402_1005Metric"));
         let at = r1.find("at").unwrap();
-        let placed = board.designed().part("R1").unwrap().at;
+        let placed = board.placed().part("R1").unwrap().pose.at;
         assert_eq!(at.args()[0].text(), Some(fmt(placed.x).as_str()));
         assert_eq!(at.args()[1].text(), Some(fmt(placed.y).as_str()));
         assert_eq!(at.args().len(), 2, "no angle when it is zero");
@@ -1932,17 +1927,13 @@ mod tests {
     fn a_part_on_the_back_is_written_flipped_on_the_back_layers() {
         let mut board = led();
         let (r1_at, r1_pad2) = {
-            let r1 = board.designed().part("R1").unwrap();
-            (r1.at, r1.footprint.pads_numbered("2").next().unwrap().at)
+            let r1 = board.placed().part("R1").unwrap();
+            (
+                r1.pose.at,
+                r1.footprint.pads_numbered("2").next().unwrap().at,
+            )
         };
-        board
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap()
-            .side = crate::board::Side::Back;
+        board.placed.pose_mut("R1").unwrap().side = crate::board::Side::Back;
         let pcb = parsed(&board);
         let r1 = footprint_of(&pcb, "R1");
         assert_eq!(r1.find("layer").unwrap().args()[0].text(), Some("B.Cu"));
@@ -2002,18 +1993,12 @@ mod tests {
     /// as its `at`, its orientation and points of its frame mirrored in y (`FOOTPRINT::Flip`),
     /// and places the 3D model with the same mirror (`RENDER_3D_OPENGL`, `STEP_PCB_MODEL::
     /// getModelLocation`). Read that way, the pads, the drawings and the model
-    /// are where netsmith puts them (`Placed::to_board`), which a mirror in x at the same
+    /// are where netsmith puts them (`PartAt::to_board`), which a mirror in x at the same
     /// angle puts a half turn away (#553).
     #[test]
     fn kicad_reads_a_back_footprint_where_netsmith_places_it() {
         let mut board = led();
-        let r1 = board
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap();
+        let r1 = board.placed.designed.part_mut("R1").unwrap();
         r1.footprint = crate::footprint::Footprint::parse(
             "T:Lopsided",
             r#"(footprint "Lopsided"
@@ -2027,9 +2012,10 @@ mod tests {
                     (rotate (xyz 0 0 0))))"#,
         )
         .unwrap();
+        let r1 = board.placed.pose_mut("R1").unwrap();
         r1.side = crate::board::Side::Back;
         r1.rotation = 30.0;
-        let part = board.designed().part("R1").unwrap().clone();
+        let part = board.placed().part("R1").unwrap();
         let pcb = parsed(&board);
         let r1 = footprint_of(&pcb, "R1");
         let at = r1.find("at").unwrap();
@@ -2068,15 +2054,8 @@ mod tests {
     #[test]
     fn a_front_footprint_keeps_its_rotation_and_its_points() {
         let mut board = led();
-        board
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap()
-            .rotation = 30.0;
-        let part = board.designed().part("R1").unwrap().clone();
+        board.placed.pose_mut("R1").unwrap().rotation = 30.0;
+        let part = board.placed().part("R1").unwrap();
         let pcb = parsed(&board);
         let r1 = footprint_of(&pcb, "R1");
         let at = r1.find("at").unwrap();
@@ -2184,7 +2163,7 @@ mod tests {
     #[test]
     fn a_text_on_a_part_on_the_back_is_on_the_back_silkscreen() {
         let mut board = led();
-        board.placed.designed.parts[0].side = crate::board::Side::Back;
+        board.placed.poses[0].side = crate::board::Side::Back;
         board.placed.designed.parts[0].silk = Silk::Text("5V".into());
         let refdes = board.placed.designed.parts[0].refdes.clone();
         let pcb = parsed(&board);
@@ -2372,14 +2351,7 @@ mod tests {
     #[test]
     fn a_rotated_part_writes_its_angle_on_the_footprint_and_its_pads() {
         let mut board = led();
-        board
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap()
-            .rotation = 90.0;
+        board.placed.pose_mut("R1").unwrap().rotation = 90.0;
         let pcb = parsed(&board);
         let r1 = footprint_of(&pcb, "R1");
         assert_eq!(r1.find("at").unwrap().args()[2].text(), Some("90"));
@@ -2452,10 +2424,11 @@ mod tests {
         points: &str,
     ) -> crate::stage::Routed {
         let mut board = led();
+        let pose = &mut board.placed.poses[0];
+        pose.at = Pt::new(10.0, 20.0);
+        pose.rotation = rotation;
+        pose.side = side;
         let part = &mut board.placed.designed.parts[0];
-        part.at = Pt::new(10.0, 20.0);
-        part.rotation = rotation;
-        part.side = side;
         let zone = format!(
             r#"(zone (net 0) (net_name "") (layers "F.Cu") (hatch full 0.508)
                 (connect_pads (clearance 0)) (min_thickness 0.254)
@@ -2554,12 +2527,12 @@ mod tests {
     #[test]
     fn a_footprints_keepout_lies_where_its_pads_are_and_is_read_back_as_written() {
         // Issue #1237: the points of the zone are where the part's own frame puts them
-        // (`Placed::to_board`, which the pads follow), at any angle and on either face, and
+        // (`PartAt::to_board`, which the pads follow), at any angle and on either face, and
         // the reader keeps them as they are: a round trip gives the same points.
         for side in [crate::board::Side::Front, crate::board::Side::Back] {
             for rotation in [0.0, 30.0, 90.0, 215.0] {
                 let board = keep_zone_board(rotation, side);
-                let part = &board.placed.designed.parts[0];
+                let part = board.placed.part_at(0);
                 let (points, _) = written_keep_zone(&board);
                 let expected: Vec<Pt> = LIBRARY_KEEPOUT
                     .iter()
@@ -2602,7 +2575,7 @@ mod tests {
             for rotation in [0.0, 30.0, 90.0, 215.0] {
                 let who = format!("{rotation} degrees on {side:?}");
                 let board = keep_zone_board_with(rotation, side, arc);
-                let part = &board.placed.designed.parts[0];
+                let part = board.placed.part_at(0);
                 let centre = part.to_board(Pt::new(CENTRE.0, CENTRE.1));
                 // The written arc: each of its points where the frame puts it.
                 let pcb = parsed(&board);

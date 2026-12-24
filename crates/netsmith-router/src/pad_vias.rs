@@ -55,7 +55,7 @@ pub fn add(board: &mut Routed) -> usize {
             })
             .collect();
         for (numbers, count) in wants {
-            let part = &board.placed.designed.parts[i];
+            let part = board.placed.part_at(i);
             let Some(net) = board
                 .placed
                 .designed
@@ -81,7 +81,7 @@ pub fn add(board: &mut Routed) -> usize {
                 if front == back || pad.drill.is_some() || pad.extent.is_some() {
                     continue;
                 }
-                if !square(part.rotation) || !square(pad.angle) {
+                if !square(part.pose.rotation) || !square(pad.angle) {
                     continue;
                 }
                 boxes.push(part.pad_bounds(pad));
@@ -237,7 +237,7 @@ mod tests {
 
     /// The vias of GND whose centre is on the tab.
     fn on_tab(board: &netsmith_pcb::stage::Routed) -> Vec<Pt> {
-        let part = &board.placed.designed.parts[0];
+        let part = board.placed.part_at(0);
         let tab: Vec<Rect> = part
             .footprint
             .pads_numbered("2")

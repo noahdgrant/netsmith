@@ -44,12 +44,13 @@ pub fn example_board(name: &str, library: &FootprintLibrary) -> netsmith_pcb::st
 
 /// The least distance from any pad, track or via to the board edge, from the board model.
 pub fn edge_gap(board: &netsmith_pcb::stage::Routed) -> f64 {
-    let pads = board.placed.designed.parts.iter().flat_map(|part| {
-        part.footprint
+    let pads = board.placed.parts().flat_map(|part| {
+        part.part
+            .footprint
             .pads
             .iter()
-            .filter(|p| part.pad_layers(p) != (false, false))
-            .map(|p| part.pad_bounds(p))
+            .filter(move |p| part.pad_layers(p) != (false, false))
+            .map(move |p| part.pad_bounds(p))
     });
     let tracks = board.tracks.iter().map(|t| {
         Rect::new(
@@ -179,7 +180,7 @@ pub fn hard_boards(count: usize) -> Vec<netsmith_pcb::stage::Routed> {
                 &fixtures(),
             )
             .unwrap();
-            for (k, p) in board.designed.parts.iter_mut().enumerate() {
+            for (k, p) in board.poses.iter_mut().enumerate() {
                 p.at = Pt::new(5.0 + (k % 4) as f64 * 2.6, 5.0 + (k / 4) as f64 * 2.0);
                 p.rotation = 0.0;
             }

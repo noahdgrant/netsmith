@@ -216,8 +216,8 @@ fn placed(physical: &str) -> Result<netsmith_pcb::stage::Routed, String> {
 /// The centre of the body of the part at `path`, on the sheet.
 fn centre(board: &netsmith_pcb::stage::Routed, path: &str) -> (f64, f64) {
     let part = board
-        .placed.designed.parts
-        .iter()
+        .placed
+        .parts()
         .find(|p| p.path == path)
         .unwrap_or_else(|| panic!("no part {path}"));
     let c = part.body().centre();
@@ -311,9 +311,9 @@ fn the_same_inputs_give_the_same_board_for_relations_too() {
     let body = "    .gnss.antenna.place.y == .radio.row_a.place.y\n    .radio.row_b.place.x - .radio.row_a.place.x == 17.5mm +/- 0.05mm\n";
     let at = |board: &netsmith_pcb::stage::Routed| -> Vec<(String, f64, f64, f64)> {
         board
-            .placed.designed.parts
-            .iter()
-            .map(|p| (p.refdes.clone(), p.at.x, p.at.y, p.rotation))
+            .placed
+            .parts()
+            .map(|p| (p.refdes.clone(), p.pose.at.x, p.pose.at.y, p.pose.rotation))
             .collect()
     };
     let first = at(&placed(&physical_with(body)).unwrap());

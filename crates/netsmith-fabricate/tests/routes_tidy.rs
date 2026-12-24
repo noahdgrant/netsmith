@@ -62,15 +62,10 @@ fn grid(columns: usize, rows: usize) -> (netsmith_pcb::stage::Routed, Routes) {
 /// grid's; its resistor `R1` is the part of each cell, its parts and nets are dropped): what
 /// `routes_edit` builds its four-layer board on.
 pub fn grid_on(led: netsmith_pcb::stage::Routed, columns: usize, rows: usize) -> (netsmith_pcb::stage::Routed, Routes) {
-    let resistor = led
-        .placed.designed.parts
-        .iter()
-        .find(|p| p.refdes == "R1")
-        .expect("the LED board's resistor")
-        .clone();
+    let resistor = led.placed.part("R1").expect("the LED board's resistor");
     let mut board = led.clone();
     board.placed.designed.name = "grid".to_string();
-    board.placed.designed.parts.clear();
+    board.placed.retain_parts(|_| false);
     board.placed.designed.nets.clear();
     let min = led.placed.designed.outline.min;
     board.placed.designed.outline = Rect::new(
@@ -89,11 +84,12 @@ pub fn grid_on(led: netsmith_pcb::stage::Routed, columns: usize, rows: usize) ->
         let (a, b) = (format!("RA{n}"), format!("RB{n}"));
         // Pads 1 and 2 of a resistor are 0.51 mm to the left and right of its place.
         for (refdes, at) in [(&a, [x + 1.0, y + 1.0]), (&b, [x + 10.0, y + 3.0])] {
-            let mut part = resistor.clone();
+            let mut part = resistor.part.clone();
+            let mut pose = resistor.pose;
             part.refdes = refdes.clone();
             part.path = refdes.to_lowercase();
-            part.at = min + Pt::new(at[0], at[1]);
-            board.placed.designed.parts.push(part);
+            pose.at = min + Pt::new(at[0], at[1]);
+            board.placed.push_part(part, pose);
         }
         let pad = |refdes: &str, number: &str| PadRef {
             refdes: refdes.to_string(),
@@ -320,24 +316,20 @@ fn measured() {
 /// clearance from the locked track, has room for 0.33 mm.
 fn narrow() -> (netsmith_pcb::stage::Routed, Routes) {
     let led = led();
-    let resistor = led
-        .placed.designed.parts
-        .iter()
-        .find(|p| p.refdes == "R1")
-        .expect("the LED board's resistor")
-        .clone();
+    let resistor = led.placed.part("R1").expect("the LED board's resistor");
     let mut board = led.clone();
     board.placed.designed.name = "narrow".to_string();
-    board.placed.designed.parts.clear();
+    board.placed.retain_parts(|_| false);
     board.placed.designed.nets.clear();
     let min = led.placed.designed.outline.min;
     board.placed.designed.outline = Rect::new(min, min + Pt::new(15.0, 5.0));
     for (refdes, x) in [("RA", 2.0), ("RB", 12.0)] {
-        let mut part = resistor.clone();
+        let mut part = resistor.part.clone();
+        let mut pose = resistor.pose;
         part.refdes = refdes.to_string();
         part.path = refdes.to_lowercase();
-        part.at = min + Pt::new(x, 2.0);
-        board.placed.designed.parts.push(part);
+        pose.at = min + Pt::new(x, 2.0);
+        board.placed.push_part(part, pose);
     }
     let pad = |refdes: &str, number: &str| PadRef {
         refdes: refdes.to_string(),
@@ -488,25 +480,21 @@ fn widen_to_fit_widens_each_track_to_the_widest_that_fits_and_names_what_holds_i
 /// one, which the overlap pass removes (issue 1492).
 fn long(n: usize) -> (netsmith_pcb::stage::Routed, Routes) {
     let led = led();
-    let resistor = led
-        .placed.designed.parts
-        .iter()
-        .find(|p| p.refdes == "R1")
-        .expect("the LED board's resistor")
-        .clone();
+    let resistor = led.placed.part("R1").expect("the LED board's resistor");
     let mut board = led.clone();
     board.placed.designed.name = "long".to_string();
-    board.placed.designed.parts.clear();
+    board.placed.retain_parts(|_| false);
     board.placed.designed.nets.clear();
     let min = led.placed.designed.outline.min;
     let end = n as f64 + 3.02;
     board.placed.designed.outline = Rect::new(min, min + Pt::new(end + 3.0, 5.0));
     for (refdes, x) in [("RA", 2.0), ("RB", end)] {
-        let mut part = resistor.clone();
+        let mut part = resistor.part.clone();
+        let mut pose = resistor.pose;
         part.refdes = refdes.to_string();
         part.path = refdes.to_lowercase();
-        part.at = min + Pt::new(x, 2.0);
-        board.placed.designed.parts.push(part);
+        pose.at = min + Pt::new(x, 2.0);
+        board.placed.push_part(part, pose);
     }
     let pad = |refdes: &str, number: &str| PadRef {
         refdes: refdes.to_string(),

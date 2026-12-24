@@ -10,9 +10,6 @@
 //! [`Routed::placed`], and a [`Designed`] method cannot read a pose or copper. Each method of the
 //! board is on the least stage it reads: a design fact on [`Designed`], a pose on [`Placed`],
 //! copper on [`Routed`].
-//!
-//! The stages are in this module because the crate's root already has a
-//! [`Placed`](crate::Placed), a placed part.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,15 +19,14 @@ use crate::board::{
     BoardCutout, BoardDesign, BoardKeepout, BoardNet, BoardPour, BoardZone, FixedCopper, Plane,
     Teardrop, Track, Via,
 };
+use crate::board::{Part, PartAt, Pose};
 use crate::geometry::Rect;
 use crate::overhang::Overhang;
 use crate::placement::PlaceOptions;
 use crate::rules::Rules;
 
-/// A board as the design stage gives it: its parts, nets, process and edge.
-///
-/// Its parts still hold the place the placer gave them (`crate::Placed`), until they are split
-/// into a part and its pose.
+/// A board as the design stage gives it: its parts, nets, process and edge. Its parts have no
+/// place: a [`Placed`] holds one [`Pose`] for each.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Designed {
     /// The design the board was made from, shared and never copied (step d of
@@ -54,7 +50,8 @@ pub struct Designed {
     pub pours: Vec<BoardPour>,
     /// Areas where tracks, vias, copper or parts are not allowed.
     pub keepouts: Vec<BoardKeepout>,
-    pub parts: Vec<crate::Placed>,
+    /// The parts, in the design's order, with no pose.
+    pub parts: Vec<Part>,
     pub nets: Vec<BoardNet>,
     /// What the board is to be made to, derived from its process ([`Rules::for_process`]) when
     /// the board is made or read, and not written. On a routed board the signal track width is
@@ -83,6 +80,9 @@ pub struct Designed {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placed {
     pub designed: Designed,
+    /// Where each part is, one for each of [`Designed::parts`] and in the same order:
+    /// [`Placed::part_at`], [`Placed::part`] and [`Placed::parts`] give a part with its pose.
+    pub poses: Vec<Pose>,
     /// The parts the layout file puts where an imported KiCad board has them (an entry with
     /// `source = "import"`, which `netsmith routes import` writes), by reference designator:
     /// [`Placed::check_placement`] lets two of them share courtyard area
@@ -123,8 +123,8 @@ pub struct Routed {
 /// [`ToPlace::of`] makes of a design, and what the placer places.
 #[derive(Debug, Clone)]
 pub struct ToPlace {
-    /// The board, its parts on the faces they were given where the placer is to place them, in
-    /// an outline of no size: the placer gives it its outline ([`ToPlace::into_placed`]).
+    /// The board, in an outline of no size, its parts with no pose: the placer gives it its
+    /// outline and the poses ([`ToPlace::into_placed`]).
     pub designed: Designed,
     /// What the layout file and the caller said, before the requirements were turned into
     /// places.
@@ -135,25 +135,105 @@ pub struct ToPlace {
 }
 
 impl ToPlace {
-    /// The board, with the parts where the placer left them in an outline of `outline`: the
-    /// placed stage, which the placer hands on.
-    pub fn into_placed(self, outline: Rect, corner_radius: f64) -> Placed {
+    /// Where each part is before the placer moves it: at the origin, unturned, on the face
+    /// the options and the requirements gave it ([`PlaceOptions::sides`]), the front if none
+    /// did.
+    pub fn start(&self) -> Vec<Pose> {
+        start_poses(&self.designed.parts, &self.placement)
+    }
+
+    /// The board with the parts at `poses` (one for each part, as [`ToPlace::start`] gives
+    /// them) in an outline of `outline`: the placed stage, which the placer hands on.
+    pub fn into_placed(self, outline: Rect, corner_radius: f64, poses: Vec<Pose>) -> Placed {
         let mut designed = self.designed;
         designed.outline = outline;
         designed.corner_radius = corner_radius;
-        Placed::new(designed)
+        Placed::new(designed, poses)
     }
 }
 
+/// The poses of `parts` before any is placed: each at the origin on the face `placement` gives
+/// it ([`ToPlace::start`]).
+pub(crate) fn start_poses(parts: &[Part], placement: &PlaceOptions) -> Vec<Pose> {
+    parts
+        .iter()
+        .map(|p| Pose::on(placement.sides.get(&p.refdes).copied().unwrap_or_default()))
+        .collect()
+}
+
 impl Placed {
-    /// The board of `designed`, its parts where they are: what the placer gives.
-    pub fn new(designed: Designed) -> Placed {
+    /// The board of `designed` with its parts at `poses`, one for each part and in the same
+    /// order: what the placer gives.
+    pub fn new(designed: Designed, poses: Vec<Pose>) -> Placed {
+        assert_eq!(
+            designed.parts.len(),
+            poses.len(),
+            "a placed board has one pose for each part"
+        );
         Placed {
             designed,
+            poses,
             imported: BTreeSet::new(),
             drc_waivers: Vec::new(),
             labels: Vec::new(),
         }
+    }
+
+    /// Part `i` of [`Designed::parts`] with its pose.
+    pub fn part_at(&self, i: usize) -> PartAt<'_> {
+        PartAt::new(&self.designed.parts[i], self.poses[i])
+    }
+
+    /// Every part with its pose, in the order of [`Designed::parts`].
+    pub fn parts(&self) -> impl ExactSizeIterator<Item = PartAt<'_>> + DoubleEndedIterator + Clone {
+        debug_assert_eq!(
+            self.designed.parts.len(),
+            self.poses.len(),
+            "a pose for each part"
+        );
+        self.designed
+            .parts
+            .iter()
+            .zip(&self.poses)
+            .map(|(part, pose)| PartAt::new(part, *pose))
+    }
+
+    /// The part `refdes` with its pose, if the board has it ([`Designed::part`] without the
+    /// pose).
+    pub fn part(&self, refdes: &str) -> Option<PartAt<'_>> {
+        self.parts().find(|p| p.refdes == refdes)
+    }
+
+    /// Keep the parts (and their poses) for which `keep` is true, in their order.
+    pub fn retain_parts(&mut self, mut keep: impl FnMut(&Part) -> bool) {
+        let kept: Vec<bool> = self.designed.parts.iter().map(&mut keep).collect();
+        let mut k = kept.iter();
+        self.designed
+            .parts
+            .retain(|_| *k.next().expect("one for each part"));
+        let mut k = kept.iter();
+        self.poses.retain(|_| *k.next().expect("one for each pose"));
+    }
+
+    /// Add `part` at `pose`, after the others.
+    pub fn push_part(&mut self, part: Part, pose: Pose) {
+        self.designed.parts.push(part);
+        self.poses.push(pose);
+    }
+
+    /// The pose of the part `refdes` to change, if the board has it.
+    pub fn pose_mut(&mut self, refdes: &str) -> Option<&mut Pose> {
+        let i = self
+            .designed
+            .parts
+            .iter()
+            .position(|p| p.refdes == refdes)?;
+        Some(&mut self.poses[i])
+    }
+
+    /// Each part with its pose to change.
+    pub fn poses_mut(&mut self) -> impl Iterator<Item = (&Part, &mut Pose)> {
+        self.designed.parts.iter().zip(&mut self.poses)
     }
 
     pub fn designed(&self) -> &Designed {
@@ -231,7 +311,7 @@ mod serde_impl {
         cutouts: &'a [BoardCutout],
         pours: &'a [BoardPour],
         keepouts: &'a [BoardKeepout],
-        parts: &'a [crate::Placed],
+        parts: Vec<PartOut<'a>>,
         nets: &'a [BoardNet],
         process: &'a Process,
         planes: &'a [Plane],
@@ -263,7 +343,7 @@ mod serde_impl {
         cutouts: Vec<BoardCutout>,
         pours: Vec<BoardPour>,
         keepouts: Vec<BoardKeepout>,
-        parts: Vec<crate::Placed>,
+        parts: Vec<PartIn>,
         nets: Vec<BoardNet>,
         process: Process,
         planes: Vec<Plane>,
@@ -287,6 +367,174 @@ mod serde_impl {
         labels: Vec<crate::LabelPlace>,
     }
 
+    /// A part as the board's JSON writes it: its facts with its pose between them, in the order
+    /// the one part type wrote them before the part and its pose were split.
+    #[derive(Serialize)]
+    struct PartOut<'a> {
+        refdes: &'a str,
+        path: &'a str,
+        kind: &'a str,
+        provides: &'a [String],
+        #[serde(skip_serializing_if = "Option::is_none")]
+        declared_kind: Option<netsmith_core::PartKind>,
+        value: &'a str,
+        library_id: &'a str,
+        footprint: &'a crate::Footprint,
+        power_pads: &'a [String],
+        at: crate::geometry::Pt,
+        rotation: f64,
+        side: crate::Side,
+        reference_side: crate::ReferenceSide,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        designator: Option<crate::DesignatorPlace>,
+        #[serde(skip_serializing_if = "plain_silk")]
+        silk: &'a crate::Silk,
+        height: Option<f64>,
+        #[serde(skip_serializing_if = "zero")]
+        standoff: f64,
+        #[serde(skip_serializing_if = "zero")]
+        height_growth: f64,
+        #[serde(skip_serializing_if = "zero")]
+        routing_margin: f64,
+        #[serde(skip_serializing_if = "zero")]
+        soft_margin: f64,
+        #[serde(skip_serializing_if = "str::is_empty")]
+        soft_margin_source: &'a str,
+        #[serde(skip_serializing_if = "empty")]
+        apart: &'a [crate::PartApart],
+        protrusion: &'a Option<crate::protrusion::Protrusion>,
+        hand_fitted: bool,
+        symbol: &'a Option<netsmith_kicad::SymbolLink>,
+        #[serde(skip_serializing_if = "empty")]
+        layout: &'a [crate::part_layout::PartGuideline],
+        #[serde(skip_serializing_if = "empty")]
+        contacts: &'a [(String, crate::geometry::Pt)],
+    }
+
+    fn zero(v: &f64) -> bool {
+        *v == 0.0
+    }
+
+    fn plain_silk(v: &&crate::Silk) -> bool {
+        v.is_designator()
+    }
+
+    impl<'a> PartOut<'a> {
+        fn of(p: PartAt<'a>) -> PartOut<'a> {
+            let (part, pose) = (p.part, p.pose);
+            PartOut {
+                refdes: &part.refdes,
+                path: &part.path,
+                kind: &part.kind,
+                provides: &part.provides,
+                declared_kind: part.declared_kind,
+                value: &part.value,
+                library_id: &part.library_id,
+                footprint: &part.footprint,
+                power_pads: &part.power_pads,
+                at: pose.at,
+                rotation: pose.rotation,
+                side: pose.side,
+                reference_side: pose.reference_side,
+                designator: pose.designator,
+                silk: &part.silk,
+                height: part.height,
+                standoff: part.standoff,
+                height_growth: part.height_growth,
+                routing_margin: part.routing_margin,
+                soft_margin: part.soft_margin,
+                soft_margin_source: &part.soft_margin_source,
+                apart: &part.apart,
+                protrusion: &part.protrusion,
+                hand_fitted: part.hand_fitted,
+                symbol: &part.symbol,
+                layout: &part.layout,
+                contacts: &part.contacts,
+            }
+        }
+    }
+
+    /// A part as the board's JSON holds it, read back and split into the part and its pose.
+    #[derive(Deserialize)]
+    struct PartIn {
+        refdes: String,
+        path: String,
+        kind: String,
+        provides: Vec<String>,
+        #[serde(default)]
+        declared_kind: Option<netsmith_core::PartKind>,
+        value: String,
+        library_id: String,
+        footprint: crate::Footprint,
+        power_pads: Vec<String>,
+        at: crate::geometry::Pt,
+        rotation: f64,
+        side: crate::Side,
+        reference_side: crate::ReferenceSide,
+        #[serde(default)]
+        designator: Option<crate::DesignatorPlace>,
+        #[serde(default)]
+        silk: crate::Silk,
+        height: Option<f64>,
+        #[serde(default)]
+        standoff: f64,
+        #[serde(default)]
+        height_growth: f64,
+        #[serde(default)]
+        routing_margin: f64,
+        #[serde(default)]
+        soft_margin: f64,
+        #[serde(default)]
+        soft_margin_source: String,
+        #[serde(default)]
+        apart: Vec<crate::PartApart>,
+        protrusion: Option<crate::protrusion::Protrusion>,
+        hand_fitted: bool,
+        #[serde(default)]
+        symbol: Option<netsmith_kicad::SymbolLink>,
+        #[serde(default)]
+        layout: Vec<crate::part_layout::PartGuideline>,
+        #[serde(default)]
+        contacts: Vec<(String, crate::geometry::Pt)>,
+    }
+
+    impl PartIn {
+        fn split(self) -> (Part, Pose) {
+            let pose = Pose {
+                at: self.at,
+                rotation: self.rotation,
+                side: self.side,
+                reference_side: self.reference_side,
+                designator: self.designator,
+            };
+            let part = Part {
+                refdes: self.refdes,
+                path: self.path,
+                kind: self.kind,
+                provides: self.provides,
+                declared_kind: self.declared_kind,
+                value: self.value,
+                library_id: self.library_id,
+                footprint: self.footprint,
+                power_pads: self.power_pads,
+                silk: self.silk,
+                height: self.height,
+                standoff: self.standoff,
+                height_growth: self.height_growth,
+                routing_margin: self.routing_margin,
+                soft_margin: self.soft_margin,
+                soft_margin_source: self.soft_margin_source,
+                apart: self.apart,
+                protrusion: self.protrusion,
+                hand_fitted: self.hand_fitted,
+                symbol: self.symbol,
+                layout: self.layout,
+                contacts: self.contacts,
+            };
+            (part, pose)
+        }
+    }
+
     static NO_FIXED: FixedCopper = FixedCopper {
         tracks: 0,
         vias: 0,
@@ -303,7 +551,7 @@ mod serde_impl {
             cutouts: &d.cutouts,
             pours: &d.pours,
             keepouts: &d.keepouts,
-            parts: &d.parts,
+            parts: placed.parts().map(PartOut::of).collect(),
             nets: &d.nets,
             process: &d.process,
             planes: &d.planes,
@@ -318,6 +566,13 @@ mod serde_impl {
             zones: copper.map_or(&[], |r| &r.zones),
             drc_waivers: &placed.drc_waivers,
             labels: &placed.labels,
+        }
+    }
+
+    /// A part with its pose is written as it is in a board's `parts`.
+    impl Serialize for PartAt<'_> {
+        fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+            PartOut::of(*self).serialize(s)
         }
     }
 
@@ -340,6 +595,7 @@ mod serde_impl {
         fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Routed, D::Error> {
             let b = In::deserialize(d)?;
             let rules = Rules::for_process(&b.process).map_err(serde::de::Error::custom)?;
+            let (parts, poses) = b.parts.into_iter().map(PartIn::split).unzip();
             Ok(Routed {
                 placed: Placed {
                     designed: Designed {
@@ -351,7 +607,7 @@ mod serde_impl {
                         cutouts: b.cutouts,
                         pours: b.pours,
                         keepouts: b.keepouts,
-                        parts: b.parts,
+                        parts,
                         nets: b.nets,
                         rules,
                         process: b.process,
@@ -360,6 +616,7 @@ mod serde_impl {
                         overhang: b.overhang,
                         pinned: b.pinned,
                     },
+                    poses,
                     imported: b.imported,
                     drc_waivers: b.drc_waivers,
                     labels: b.labels,

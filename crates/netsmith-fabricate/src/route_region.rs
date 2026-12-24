@@ -621,7 +621,7 @@ fn arc_cuts(curve: &Curve, region: &Region) -> Vec<f64> {
 /// on the track's face, with no mask opening and no courtyard to speak of.
 fn terminals(board: &Placed, cut: &Routed, ends: &[&CutEnd]) -> (Routed, usize) {
     let mut guided = cut.clone();
-    let Some(template) = board.designed.parts.first() else {
+    let Some(template) = board.parts().next() else {
         return (guided, 0);
     };
     let mut seen: Vec<(String, LayerId, [i64; 2])> = Vec::new();
@@ -657,7 +657,7 @@ fn terminals(board: &Placed, cut: &Routed, ends: &[&CutEnd]) -> (Routed, usize) 
         let refdes = format!("~cut{given}");
         let half = end.width / 2.0;
         let r = Rect::new(Pt::new(-half, -half), Pt::new(half, half));
-        let mut part = template.clone();
+        let mut part = template.part.clone();
         let fp = &mut part.footprint;
         fp.name = "region-cut".to_string();
         fp.pads = vec![netsmith_pcb::Pad {
@@ -687,10 +687,13 @@ fn terminals(board: &Placed, cut: &Routed, ends: &[&CutEnd]) -> (Routed, usize) 
         part.value = String::new();
         part.library_id = String::new();
         part.power_pads.clear();
-        part.at = board.designed.outline.min + Pt::new(end.at[0], end.at[1]);
-        part.rotation = 0.0;
-        part.side = side;
-        part.designator = None;
+        let pose = netsmith_pcb::Pose {
+            at: board.designed.outline.min + Pt::new(end.at[0], end.at[1]),
+            rotation: 0.0,
+            side,
+            designator: None,
+            ..template.pose
+        };
         part.layout.clear();
         part.apart.clear();
         part.contacts.clear();
@@ -701,7 +704,7 @@ fn terminals(board: &Placed, cut: &Routed, ends: &[&CutEnd]) -> (Routed, usize) 
             refdes: refdes.clone(),
             number: "1".to_string(),
         });
-        guided.placed.designed.parts.push(part);
+        guided.placed.push_part(part, pose);
     }
     (guided, given)
 }

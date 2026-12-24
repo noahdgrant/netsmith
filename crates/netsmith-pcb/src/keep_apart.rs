@@ -13,7 +13,7 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::board::{Placed, member};
+use crate::board::{PartAt, member};
 use crate::miss::RequirementMiss;
 
 /// One other part a part keeps a distance from, as a `keep` statement asks (issue 1277).
@@ -60,11 +60,11 @@ pub(crate) fn apart_of(features: &netsmith_core::Features, path: &str) -> Vec<Pa
     found
 }
 
-impl Placed {
+impl PartAt<'_> {
     /// The distance between this part's courtyard and `other`'s in the plane of the board, in
     /// mm, whatever faces they are on: the least between any two of their shapes, 0 where they
     /// overlap or touch.
-    pub fn courtyard_distance(&self, other: &Placed) -> f64 {
+    pub fn courtyard_distance(&self, other: &PartAt<'_>) -> f64 {
         let mut least = f64::INFINITY;
         for a in self.courtyards() {
             for b in other.courtyards() {
@@ -132,21 +132,16 @@ impl crate::stage::Placed {
     /// now, each pair once, in the order of the parts. Reads the placement only.
     pub fn kept_apart_broken(&self) -> Vec<ApartBroken> {
         let mut found = Vec::new();
-        for (i, part) in self.designed.parts.iter().enumerate() {
+        for (i, part) in self.parts().enumerate() {
             for apart in &part.apart {
-                let Some((j, other)) = self
-                    .designed
-                    .parts
-                    .iter()
-                    .enumerate()
-                    .find(|(_, p)| p.path == apart.path)
+                let Some((j, other)) = self.parts().enumerate().find(|(_, p)| p.path == apart.path)
                 else {
                     continue;
                 };
                 if j <= i {
                     continue;
                 }
-                let gap = part.courtyard_distance(other);
+                let gap = part.courtyard_distance(&other);
                 if gap < apart.distance - 1e-6 {
                     found.push(ApartBroken {
                         refdes: part.refdes.clone(),

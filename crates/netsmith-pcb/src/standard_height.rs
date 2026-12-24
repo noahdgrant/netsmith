@@ -5,7 +5,7 @@
 //! provenance_): the design states `.height`, else the `height` cell of the catalog row it was
 //! picked as (ADR 0094), else the standard height of its footprint from the table below, else
 //! none. A standard height is never written into the design's heights: [`crate::board::Placed`]
-//! keeps the part's own height in `height`, and [`crate::board::Placed::standard_height`] gives
+//! keeps the part's own height in `height`, and [`crate::board::Part::standard_height`] gives
 //! this table's figure only where that is `None`. So a stated or a catalog height always wins,
 //! and every reader can tell the two apart.
 //!

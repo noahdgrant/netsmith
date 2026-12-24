@@ -19,7 +19,7 @@ use std::fmt::Write as _;
 
 use netsmith_kicad::fmt_num;
 
-use crate::board::{LayerId, Placed};
+use crate::board::{LayerId, PartAt};
 use crate::footprint::{Graphic, Layer, Pad, PadShape, Shape};
 use crate::geometry::Pt;
 
@@ -236,10 +236,10 @@ fn pad_shape(out: &mut String, pad: &Pad, fill: &str) {
 /// The colour of a pad and the name of its net, if it has one.
 type PadNet = (String, Option<String>);
 
-fn part(out: &mut String, placed: &Placed, colours: &dyn Fn(&str, &str) -> PadNet) {
-    let mut transform = format!("translate({} {})", n(placed.at.x), n(placed.at.y));
-    if placed.rotation != 0.0 {
-        let _ = write!(transform, " rotate({})", n(-placed.rotation));
+fn part(out: &mut String, placed: &PartAt<'_>, colours: &dyn Fn(&str, &str) -> PadNet) {
+    let mut transform = format!("translate({} {})", n(placed.pose.at.x), n(placed.pose.at.y));
+    if placed.pose.rotation != 0.0 {
+        let _ = write!(transform, " rotate({})", n(-placed.pose.rotation));
     }
     if placed.mirrored() {
         // A part on the back is the footprint mirrored in its own frame, then turned.
@@ -573,8 +573,8 @@ fn draw(board: &crate::stage::Routed, with_key: bool) -> String {
         );
     }
     let _ = writeln!(out, "</g>");
-    for placed in &board.placed.designed.parts {
-        part(&mut out, placed, &colours);
+    for placed in board.placed.parts() {
+        part(&mut out, &placed, &colours);
     }
     // The back, the inner signal layers from the bottom up (only those with tracks, so a board
     // with none draws as before), and the front.
@@ -679,7 +679,7 @@ fn draw(board: &crate::stage::Routed, with_key: bool) -> String {
     }
     let _ = writeln!(out, "</g>");
     let _ = writeln!(out, r#"<g class="l-refs">"#);
-    for placed in &board.placed.designed.parts {
+    for placed in board.placed.parts() {
         // The silkscreen's text: the designator, or what the design prints in its place.
         let Some(text) = placed.silk_text() else {
             continue;
@@ -817,14 +817,7 @@ mod tests {
     #[test]
     fn a_part_on_the_back_is_drawn_mirrored_and_one_on_the_front_is_not() {
         let mut board = led();
-        board
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap()
-            .side = crate::board::Side::Back;
+        board.placed.pose_mut("R1").unwrap().side = crate::board::Side::Back;
         let svg = render(&board);
         let group = |id: &str| {
             let at = svg.find(&format!(r#"<g id="{id}""#)).unwrap();
@@ -920,7 +913,7 @@ mod tests {
     fn a_page_can_pick_parts_pads_and_ratsnest_lines_out() {
         let board = led();
         let view = render_view(&board);
-        for part in &board.placed.designed.parts {
+        for part in board.placed.parts() {
             assert!(
                 view.contains(&format!(
                     r#"data-ref="{}" data-path="{}""#,
@@ -941,7 +934,7 @@ mod tests {
             line[at..].split('"').next().unwrap().to_string()
         };
         let (from, to) = (attr("data-from=\""), attr("data-to=\""));
-        assert!(board.designed().part(&from).is_some() && board.designed().part(&to).is_some());
+        assert!(board.placed().part(&from).is_some() && board.placed().part(&to).is_some());
         assert_ne!(from, to);
     }
 

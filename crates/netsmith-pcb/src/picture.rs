@@ -53,7 +53,7 @@ use std::fmt::Write as _;
 
 use netsmith_kicad::fmt_num;
 
-use crate::board::{LayerId, Placed};
+use crate::board::{LayerId, PartAt};
 use crate::copper::Area;
 use crate::footprint::{Graphic, Layer, Shape};
 use crate::geometry::{Pt, Rect};
@@ -563,15 +563,15 @@ pub fn picture(
     let _ = writeln!(out, "</g>");
 
     // The parts of the face seen: on one outer layer, those on its face; otherwise every part.
-    let face = |p: &Placed| match options.layers {
+    let face = |p: &PartAt<'_>| match options.layers {
         Layers::One(LayerId::Top) => !p.mirrored(),
         Layers::One(LayerId::Bottom) => p.mirrored(),
         _ => true,
     };
     if options.courtyards {
         let _ = writeln!(out, r#"<g class="courtyards">"#);
-        for p in board.placed.designed.parts.iter().filter(|p| face(p)) {
-            courtyard(&mut out, &f, p);
+        for p in board.placed.parts().filter(|p| face(p)) {
+            courtyard(&mut out, &f, &p);
         }
         let _ = writeln!(out, "</g>");
     }
@@ -615,7 +615,7 @@ pub fn picture(
     if options.designators {
         let size = f.px(11.0).max(0.5);
         let _ = writeln!(out, r#"<g class="designators">"#);
-        for p in board.placed.designed.parts.iter().filter(|p| face(p)) {
+        for p in board.placed.parts().filter(|p| face(p)) {
             let Some(text) = p.silk_text() else {
                 continue;
             };
@@ -905,16 +905,14 @@ fn modules(
     f: &Frame,
     board: &crate::stage::Routed,
     lit: &Lit,
-    face: &dyn Fn(&Placed) -> bool,
+    face: &dyn Fn(&PartAt<'_>) -> bool,
 ) {
     let _ = writeln!(out, r#"<g class="modules">"#);
     for (k, (module, paths)) in lit.modules.iter().enumerate() {
         let colour = crate::module_colour(k, true);
         let boxes: Vec<Rect> = board
             .placed
-            .designed
-            .parts
-            .iter()
+            .parts()
             .filter(|p| paths.contains(&p.path) && face(p))
             .map(|p| f.rect(p.courtyard()))
             .collect();
@@ -955,7 +953,7 @@ fn modules(
 
 /// A part's courtyard: the drawings of its footprint's courtyard, or the boxes the placer keeps
 /// other parts out of when it draws none.
-fn courtyard(out: &mut String, f: &Frame, p: &Placed) {
+fn courtyard(out: &mut String, f: &Frame, p: &PartAt<'_>) {
     let stroke = format!(
         r#" fill="none" stroke="{COURTYARD}" stroke-width="{}" stroke-linejoin="round"{}"#,
         n(f.px(1.5)),

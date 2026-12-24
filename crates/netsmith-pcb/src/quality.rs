@@ -13,7 +13,9 @@
 
 use std::collections::HashMap;
 
-use crate::board::{BoardNet, Placed};
+use std::borrow::Borrow;
+
+use crate::board::{BoardNet, Part};
 use crate::geometry::Pt;
 use crate::ratsnest::Ratline;
 
@@ -39,7 +41,7 @@ pub struct DecouplingPair {
 }
 
 /// A capacitor by its kind (ADR 0125), whatever its own name.
-fn is_capacitor(part: &Placed) -> bool {
+fn is_capacitor(part: &Part) -> bool {
     part.declared_kind == Some(netsmith_core::PartKind::Capacitor)
 }
 
@@ -61,7 +63,7 @@ fn shared_segments(a: &str, b: &str) -> usize {
 /// Whether a part that is none of the part kinds the placer knows to hang on a rail
 /// (`None` is a part whose definitions state no kind) may be decoupled by a pin of any kind:
 /// an IC or a connector. A resistor, a diode or an LED on a rail is not decoupled by its pin.
-fn decoupled_by_any_pin(part: &Placed) -> bool {
+fn decoupled_by_any_pin(part: &Part) -> bool {
     matches!(
         part.declared_kind,
         None | Some(
@@ -80,7 +82,8 @@ fn decoupled_by_any_pin(part: &Placed) -> bool {
 /// ones that share the most of the capacitor's instance path are kept (the capacitor of a
 /// module belongs to the module's own part), then all of them. Parts are in board order, so
 /// the result does not depend on anything else.
-pub fn decoupling_pairs(parts: &[Placed], nets: &[BoardNet]) -> Vec<DecouplingPair> {
+pub fn decoupling_pairs<P: Borrow<Part>>(parts: &[P], nets: &[BoardNet]) -> Vec<DecouplingPair> {
+    let parts: Vec<&Part> = parts.iter().map(Borrow::borrow).collect();
     let index: HashMap<&str, usize> = parts
         .iter()
         .enumerate()
@@ -97,7 +100,7 @@ pub fn decoupling_pairs(parts: &[Placed], nets: &[BoardNet]) -> Vec<DecouplingPa
                 continue;
             };
             net_of.insert((i, pad.number.as_str()), n);
-            if is_capacitor(&parts[i]) {
+            if is_capacitor(parts[i]) {
                 continue;
             }
             any[n].push((i, pad.number.clone()));
@@ -142,7 +145,7 @@ pub fn decoupling_pairs(parts: &[Placed], nets: &[BoardNet]) -> Vec<DecouplingPa
             by_net = any[rail]
                 .iter()
                 .map(|&(i, _)| i)
-                .filter(|&i| decoupled_by_any_pin(&parts[i]) && !targets.contains(&i))
+                .filter(|&i| decoupled_by_any_pin(parts[i]) && !targets.contains(&i))
                 .collect();
             by_net.sort_unstable();
             by_net.dedup();
@@ -186,15 +189,16 @@ pub fn decoupling_pairs(parts: &[Placed], nets: &[BoardNet]) -> Vec<DecouplingPa
 /// line leaves the board, so the placer pulls it to the connector as it pulls a decoupling
 /// capacitor to its part (a `std::bus::CanTermination`'s resistor to the bus's connector). A
 /// pair with no connector on both its nets has none. Parts are in board order.
-pub fn termination_pairs(
-    parts: &[Placed],
+pub fn termination_pairs<P: Borrow<Part>>(
+    parts: &[P],
     nets: &[BoardNet],
     pairs: &[(String, String)],
 ) -> Vec<DecouplingPair> {
+    let parts: Vec<&Part> = parts.iter().map(Borrow::borrow).collect();
     if pairs.is_empty() {
         return Vec::new();
     }
-    let connector = |part: &Placed| part.declared_kind == Some(netsmith_core::PartKind::Connector);
+    let connector = |part: &Part| part.declared_kind == Some(netsmith_core::PartKind::Connector);
     let index: HashMap<&str, usize> = parts
         .iter()
         .enumerate()
@@ -213,7 +217,7 @@ pub fn termination_pairs(
                 continue;
             };
             net_of.insert((i, pad.number.as_str()), n);
-            if connector(&parts[i]) {
+            if connector(parts[i]) {
                 connectors[n].push((i, pad.number.clone()));
             }
         }
@@ -292,7 +296,7 @@ impl crate::stage::Routed {
     pub fn quality(&self) -> Quality {
         let mut hpwl = 0.0;
         for net in &self.placed.designed.nets {
-            let points: Vec<Pt> = crate::ratsnest::nodes_of(&self.placed.designed.parts, net)
+            let points: Vec<Pt> = crate::ratsnest::nodes_of(&self.placed, net)
                 .iter()
                 .map(|n| n.centre)
                 .collect();
@@ -304,7 +308,7 @@ impl crate::stage::Routed {
         let decoupling = decoupling_pairs(&self.placed.designed.parts, &self.placed.designed.nets)
             .iter()
             .map(|pair| {
-                let cap = &self.placed.designed.parts[pair.cap];
+                let cap = self.placed.part_at(pair.cap);
                 let mut total = 0.0;
                 let mut sides = 0.0;
                 let mut part = String::new();
@@ -314,7 +318,7 @@ impl crate::stage::Routed {
                     for pad in cap.footprint.pads_numbered(&side.cap_pad) {
                         let at = cap.pad_centre(pad);
                         for (i, number) in &side.pins {
-                            let other = &self.placed.designed.parts[*i];
+                            let other = self.placed.part_at(*i);
                             for q in other.footprint.pads_numbered(number) {
                                 let d = at.distance(other.pad_centre(q));
                                 nearest = nearest.min(d);

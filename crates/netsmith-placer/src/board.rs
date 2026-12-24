@@ -7,8 +7,8 @@
 use netsmith_core::Design;
 use netsmith_kicad::Mapping;
 use netsmith_pcb::{
-    BoardError, DoesNotFit, FootprintLibrary, LoadedBoard, ORIGIN, PlaceOptions, Placed, Precheck,
-    Pt, Rect, Rules,
+    BoardError, DoesNotFit, FootprintLibrary, ORIGIN, PartAt, PlaceOptions, Pose, Precheck, Pt,
+    Rect, Rules,
 };
 
 use crate::{fit, place};
@@ -35,20 +35,16 @@ pub fn precheck(
     library: &FootprintLibrary,
     placement: &PlaceOptions,
 ) -> Result<Precheck, BoardError> {
-    let LoadedBoard {
-        rules,
-        placement,
-        parts,
-        ..
-    } = netsmith_pcb::LoadedBoard::of(design, mapping, library, placement)?;
-    let plan = netsmith_pcb::constraint_plan(design, &parts, &placement, rules.clearance)
+    let loaded = netsmith_pcb::LoadedBoard::of(design, mapping, library, placement)?;
+    let (rules, placement, parts) = (&loaded.rules, &loaded.placement, loaded.parts_at());
+    let plan = netsmith_pcb::constraint_plan(design, &parts, placement, rules.clearance)
         .map_err(BoardError::Constraints)?;
     let found = netsmith_pcb::before_placing(
         design,
         &parts,
-        &placement,
+        placement,
         &plan,
-        &rules,
+        rules,
         netsmith_pcb::outline_box(design),
     );
     Ok(if placement.lines_warn {
@@ -68,7 +64,16 @@ pub fn board_from_design_placed(
     library: &FootprintLibrary,
     placement: &PlaceOptions,
 ) -> Result<netsmith_pcb::stage::Placed, BoardError> {
-    let mut u = netsmith_pcb::stage::ToPlace::of(design, mapping, library, placement)?;
+    let u = netsmith_pcb::stage::ToPlace::of(design, mapping, library, placement)?;
+    // The parts the placer moves: each one's facts, and its pose from where it starts.
+    let start = u.start();
+    let mut parts: Vec<PartAt<'_>> = u
+        .designed
+        .parts
+        .iter()
+        .zip(start)
+        .map(|(p, pose)| PartAt::new(p, pose))
+        .collect();
     // A board that states no outline is as big as its parts need, as ever.
     let plane_nets: Vec<String> = u.designed.planes.iter().map(|p| p.net.clone()).collect();
     // The outer layers and each inner layer that no plane takes.
@@ -91,7 +96,7 @@ pub fn board_from_design_placed(
     let (outline, corner_radius) = match &design.features.outline {
         None => (
             place::arrange_best(
-                &mut u.designed.parts,
+                &mut parts,
                 &u.designed.nets,
                 &u.placement,
                 &place::Context {
@@ -104,19 +109,13 @@ pub fn board_from_design_placed(
                 },
             )
             .map_err(|e| {
-                BoardError::DoesNotFit(explained(
-                    e,
-                    design,
-                    &u.designed.parts,
-                    &u.base,
-                    &u.designed.rules,
-                ))
+                BoardError::DoesNotFit(explained(e, design, &parts, &u.base, &u.designed.rules))
             })?,
             0.0,
         ),
         Some(wanted) => (
             fit::fit(
-                &mut u.designed.parts,
+                &mut parts,
                 &u.designed.nets,
                 wanted,
                 u.designed.polygon.as_ref(),
@@ -128,13 +127,7 @@ pub fn board_from_design_placed(
                 &pairs,
             )
             .map_err(|e| {
-                BoardError::DoesNotFit(explained(
-                    e,
-                    design,
-                    &u.designed.parts,
-                    &u.base,
-                    &u.designed.rules,
-                ))
+                BoardError::DoesNotFit(explained(e, design, &parts, &u.base, &u.designed.rules))
             })?,
             wanted.corner_radius,
         ),
@@ -149,7 +142,8 @@ pub fn board_from_design_placed(
         .filter(|r| !u.designed.pinned.contains(*r))
         .cloned()
         .collect();
-    let mut board = u.into_placed(outline, corner_radius);
+    let poses: Vec<Pose> = parts.iter().map(|p| p.pose).collect();
+    let mut board = u.into_placed(outline, corner_radius, poses);
     crate::labels::settle_labels(&mut board, |p| !kept.contains(&p.refdes));
     Ok(board)
 }
@@ -166,12 +160,13 @@ pub fn board_where_ended(
     placement: &PlaceOptions,
     error: &DoesNotFit,
 ) -> Result<netsmith_pcb::stage::Placed, BoardError> {
-    let mut u = netsmith_pcb::stage::ToPlace::of(design, mapping, library, placement)?;
-    for p in &mut u.designed.parts {
+    let u = netsmith_pcb::stage::ToPlace::of(design, mapping, library, placement)?;
+    let mut poses = u.start();
+    for (p, pose) in u.designed.parts.iter().zip(&mut poses) {
         if let Some(state) = error.parts.iter().find(|s| s.part == p.refdes) {
-            p.at = ORIGIN + Pt::new(state.at.0, state.at.1);
-            p.rotation = state.rotation;
-            p.side = state.side;
+            pose.at = ORIGIN + Pt::new(state.at.0, state.at.1);
+            pose.rotation = state.rotation;
+            pose.side = state.side;
         }
     }
     let outline = Rect::new(
@@ -183,7 +178,7 @@ pub fn board_where_ended(
         .outline
         .as_ref()
         .map_or(0.0, |o| o.corner_radius);
-    Ok(u.into_placed(outline, corner_radius))
+    Ok(u.into_placed(outline, corner_radius, poses))
 }
 
 /// The refusal with the requirements of the physical file that are not met where the placer
@@ -193,19 +188,19 @@ pub fn board_where_ended(
 fn explained(
     mut error: DoesNotFit,
     design: &Design,
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     base: &PlaceOptions,
     rules: &Rules,
 ) -> DoesNotFit {
     // The parts as the refusal lists them: where the placer ended, not where they started.
-    let ended: Vec<Placed> = parts
+    let ended: Vec<PartAt> = parts
         .iter()
         .map(|p| {
-            let mut q = p.clone();
+            let mut q = *p;
             if let Some(state) = error.parts.iter().find(|s| s.part == p.refdes) {
-                q.at = ORIGIN + Pt::new(state.at.0, state.at.1);
-                q.rotation = state.rotation;
-                q.side = state.side;
+                q.pose.at = ORIGIN + Pt::new(state.at.0, state.at.1);
+                q.pose.rotation = state.rotation;
+                q.pose.side = state.side;
             }
             q
         })
@@ -257,9 +252,12 @@ mod tests {
         let options = place_options(&design, Some(&layout));
         let board =
             board_from_design_placed(&design, &Mapping::standard(), &fixtures(), &options).unwrap();
-        let r1 = board.designed().part("R1").unwrap();
-        assert_eq!((r1.at, r1.rotation), (ORIGIN + Pt::new(5.0, 4.0), 90.0));
-        assert_eq!(board.designed().part("D1").unwrap().side, Side::Back);
+        let r1 = board.part("R1").unwrap();
+        assert_eq!(
+            (r1.pose.at, r1.pose.rotation),
+            (ORIGIN + Pt::new(5.0, 4.0), 90.0)
+        );
+        assert_eq!(board.part("D1").unwrap().pose.side, Side::Back);
         assert_eq!(board.check_placement(), vec![]);
     }
 }

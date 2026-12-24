@@ -92,7 +92,7 @@ impl Loaded {
                             "Label",
                         )
                     };
-                parts.push(Placed {
+                parts.push(Part {
                     refdes: part.refdes.clone(),
                     path: part.path.clone(),
                     kind: part.kind.clone(),
@@ -102,15 +102,6 @@ impl Loaded {
                     footprint,
                     power_pads: Vec::new(),
                     library_id: library_id.to_string(),
-                    at: Pt::default(),
-                    rotation: 0.0,
-                    side: placement
-                        .sides
-                        .get(&part.refdes)
-                        .copied()
-                        .unwrap_or_default(),
-                    reference_side: ReferenceSide::default(),
-                    designator: None,
                     silk: Silk::default(),
                     height: None,
                     standoff: 0.0,
@@ -143,7 +134,7 @@ impl Loaded {
                         })?;
                 loaded.insert(mapped.footprint.clone(), footprint);
             }
-            parts.push(Placed {
+            parts.push(Part {
                 refdes: part.refdes.clone(),
                 path: part.path.clone(),
                 kind: part.kind.clone(),
@@ -158,15 +149,6 @@ impl Loaded {
                     .flat_map(|pin| pin.pads.iter().cloned())
                     .collect(),
                 library_id: mapped.footprint,
-                at: Pt::default(),
-                rotation: 0.0,
-                side: placement
-                    .sides
-                    .get(&part.refdes)
-                    .copied()
-                    .unwrap_or_default(),
-                reference_side: ReferenceSide::default(),
-                designator: None,
                 silk: design
                     .features
                     .silks
@@ -243,7 +225,12 @@ impl Loaded {
             });
         }
         // The body of a part that stands off the board limits the height of the parts under it.
-        for zone in parts.iter().filter_map(Placed::standoff_zone) {
+        let poses = crate::stage::start_poses(&parts, &placement);
+        for zone in parts
+            .iter()
+            .zip(&poses)
+            .filter_map(|(p, pose)| PartAt::new(p, *pose).standoff_zone())
+        {
             if !placement.carried.contains(&zone) {
                 placement.carried.push(zone);
             }
@@ -253,7 +240,17 @@ impl Loaded {
             rules,
             placement,
             parts,
+            poses,
         })
+    }
+
+    /// Each part with its pose before placing.
+    pub fn parts_at(&self) -> Vec<PartAt<'_>> {
+        self.parts
+            .iter()
+            .zip(&self.poses)
+            .map(|(p, pose)| PartAt::new(p, *pose))
+            .collect()
     }
 }
 
@@ -274,7 +271,8 @@ impl ToPlace {
             process,
             rules,
             placement,
-            mut parts,
+            parts,
+            poses,
         } = Loaded::of(design, mapping, library, placement)?;
 
         // What the design requires of where the parts go (ADR 0045): pinned parts are fixed
@@ -282,19 +280,18 @@ impl ToPlace {
         // part keeps the face it was given.
         let base = placement.clone();
         let mut placement = placement.clone();
-        let plan = crate::constraints::plan(design, &parts, &placement, rules.clearance)
+        let at: Vec<PartAt> = parts
+            .iter()
+            .zip(&poses)
+            .map(|(p, pose)| PartAt::new(p, *pose))
+            .collect();
+        let plan = crate::constraints::plan(design, &at, &placement, rules.clearance)
             .map_err(BoardError::Constraints)?;
         // What the lines prove before any placing, in milliseconds: lines that cannot all
         // hold, a courtyard past an edge nobody stated, a part bigger than the outline. The
         // placer is not started for a board that cannot be placed.
-        let pre = crate::explain::before_placing(
-            design,
-            &parts,
-            &base,
-            &plan,
-            &rules,
-            outline_box(design),
-        );
+        let pre =
+            crate::explain::before_placing(design, &at, &base, &plan, &rules, outline_box(design));
         let pre = if base.lines_warn {
             pre.lines_as_warnings()
         } else {
@@ -320,9 +317,9 @@ impl ToPlace {
             .iter()
             .map(|c| (c.net.clone(), c.current))
             .collect();
-        for part in &mut parts {
+        // The face each part starts on is the options' ([`ToPlace::start`]).
+        for part in &parts {
             if let Some(&side) = plan.sides.get(&part.refdes) {
-                part.side = side;
                 placement.sides.insert(part.refdes.clone(), side);
             }
         }

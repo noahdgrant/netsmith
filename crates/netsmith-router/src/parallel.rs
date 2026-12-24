@@ -79,7 +79,7 @@ fn allows(board: &netsmith_pcb::stage::Routed, net: &str, p: Pt) -> bool {
             })
             .map(|n| n.name.as_str())
     };
-    for part in &board.placed.designed.parts {
+    for part in board.placed.parts() {
         for pad in &part.footprint.pads {
             // No via stands in a pad, of any net: its hole would take the solder.
             if pad.copper_layers() != (false, false) {

@@ -7,12 +7,13 @@ pub(super) fn pad_of<'a>(
     board: &'a netsmith_pcb::stage::Routed,
     pad: &'a netsmith_pcb::PadRef,
     at: Pt,
-) -> (&'a netsmith_pcb::Placed, &'a netsmith_pcb::Pad) {
+) -> (netsmith_pcb::PartAt<'a>, &'a netsmith_pcb::Pad) {
     let part = board
-        .designed()
+        .placed
         .part(&pad.refdes)
         .expect("a ratsnest line names a part");
     let found = part
+        .part
         .footprint
         .pads_numbered(&pad.number)
         .find(|p| part.pad_centre(p) == at)
@@ -331,7 +332,7 @@ impl Lanes {
 /// paste aperture is none), two of them
 /// 0.55 mm apart or nearer (pads at one centre, the pieces of an exposed pad, are not counted
 /// apart), facing at least three sides. A connector's single row is not ringed by other parts.
-pub(super) fn fine_pitch(part: &netsmith_pcb::Placed, faces: usize) -> bool {
+pub(super) fn fine_pitch(part: &netsmith_pcb::PartAt<'_>, faces: usize) -> bool {
     let pads: Vec<&netsmith_pcb::Pad> = part
         .footprint
         .pads
@@ -371,7 +372,7 @@ pub(super) fn escape_lanes(board: &netsmith_pcb::stage::Routed, grid: &Grid) -> 
     let via_block = rules.via_diameter / 2.0 + rules.clearance + rules.min_track_width / 2.0;
     let reach = LANE_LENGTH;
     let mut any = false;
-    for part in &board.placed.designed.parts {
+    for part in board.placed.parts() {
         let pads: Vec<&netsmith_pcb::Pad> = part
             .footprint
             .pads
@@ -402,7 +403,8 @@ pub(super) fn escape_lanes(board: &netsmith_pcb::stage::Routed, grid: &Grid) -> 
                 ((0.0, -1.0), b.min.y - span.min.y),
                 ((0.0, 1.0), span.max.y - b.max.y),
             ];
-            let away = |(dx, dy): (f64, f64)| dx * (c.x - part.at.x) + dy * (c.y - part.at.y);
+            let away =
+                |(dx, dy): (f64, f64)| dx * (c.x - part.pose.at.x) + dy * (c.y - part.pose.at.y);
             let Some(&((dx, dy), _)) = sides
                 .iter()
                 .filter(|(_, gap)| *gap <= 1e-6)
@@ -441,7 +443,7 @@ pub(super) fn escape_lanes(board: &netsmith_pcb::stage::Routed, grid: &Grid) -> 
         let mut faces: Vec<(i8, i8)> = claims.iter().map(|c| c.0).collect();
         faces.sort_unstable();
         faces.dedup();
-        if !fine_pitch(part, faces.len()) {
+        if !fine_pitch(&part, faces.len()) {
             continue;
         }
         for (_, net, layers, track, end, inner) in claims {
@@ -528,7 +530,7 @@ pub(super) fn classes(
         .collect();
     let pair = |net: &str| index.get(net).is_some_and(|&n| partners[n].is_some());
     let crystal =
-        |part: &netsmith_pcb::Placed| part.declared_kind == Some(netsmith_core::PartKind::Crystal);
+        |part: &netsmith_pcb::Part| part.declared_kind == Some(netsmith_core::PartKind::Crystal);
     let clock_nets: Vec<&str> = board
         .placed
         .designed

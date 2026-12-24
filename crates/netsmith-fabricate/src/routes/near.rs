@@ -90,7 +90,10 @@ pub fn local(board: &Routed, zones: &[netsmith_pcb::BoardZone], wides: &[Rect]) 
     let mut out = board.clone();
     out.tracks.retain(|t| near(&track_box(t)));
     out.vias.retain(|v| near(&via_box(v)));
-    out.placed.designed.parts.retain(|p| near(&part_box(p)));
+    let keep: Vec<bool> = board.placed.parts().map(|p| near(&part_box(&p))).collect();
+    let mut keep = keep.into_iter();
+    out.placed
+        .retain_parts(|_| keep.next().expect("one for each part"));
     out.zones = clipped(zones, wides);
     out.placed.designed.planes.clear();
     out.placed.designed.pours.clear();
@@ -110,7 +113,7 @@ pub fn via_box(v: &Via) -> Rect {
 
 /// The box round a part: its courtyard, body, pads, mask openings and the keepouts its
 /// footprint carries (whose copper the check judges, issue #1291).
-pub fn part_box(part: &netsmith_pcb::Placed) -> Rect {
+pub fn part_box(part: &netsmith_pcb::PartAt<'_>) -> Rect {
     let mut r = part.courtyard().union(&part.body());
     for p in &part.footprint.pads {
         r = r.union(&part.pad_bounds(p));

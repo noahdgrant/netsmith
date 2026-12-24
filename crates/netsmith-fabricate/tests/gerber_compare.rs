@@ -57,10 +57,10 @@ fn the_gerbers_of_the_board_agree_with_it_on_every_layer() {
 #[test]
 fn a_pad_moved_after_the_gerbers_were_written_is_named_with_its_place() {
     let (_dir, mut board, zip) = made();
-    let resistor = board
-        .placed.designed.parts
-        .iter_mut()
-        .find(|p| p.refdes.starts_with('R'))
+    let (_, resistor) = board
+        .placed
+        .poses_mut()
+        .find(|(p, _)| p.refdes.starts_with('R'))
         .unwrap();
     let was = resistor.at;
     resistor.at = was + Pt::new(0.4, 0.0);

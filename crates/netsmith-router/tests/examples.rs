@@ -81,7 +81,7 @@ fn each_example_routes_completely_and_cleanly() {
                 );
             }
             // Clear of every pad of another net on the same layer.
-            for part in &board.placed.designed.parts {
+            for part in board.placed.parts() {
                 for pad in &part.footprint.pads {
                     let (front, back) = part.pad_layers(pad);
                     let own = board

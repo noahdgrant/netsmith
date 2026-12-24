@@ -162,7 +162,7 @@ pub(crate) fn pair_board(apart: f64, out: f64) -> Routed {
         &common::fixtures(),
     )
     .unwrap();
-    for (placed, (_, x, y)) in board.designed.parts.iter_mut().zip(places) {
+    for (placed, (_, x, y)) in board.poses.iter_mut().zip(places) {
         placed.at = Pt::new(x, y);
         placed.rotation = 0.0;
         placed.reference_side = netsmith_pcb::ReferenceSide::default();

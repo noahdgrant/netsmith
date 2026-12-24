@@ -7,8 +7,9 @@ use super::*;
 /// The faces whose copper a pad has, front first, found by its pad and its centre: `None` for
 /// a pad the board does not have.
 fn faces(board: &netsmith_pcb::stage::Routed, pad: &PadRef, at: Pt) -> Option<(bool, bool)> {
-    let part = board.designed().part(&pad.refdes)?;
-    part.footprint
+    let part = board.placed.part(&pad.refdes)?;
+    part.part
+        .footprint
         .pads_numbered(&pad.number)
         .find(|p| part.pad_centre(p).distance(at) < 1e-6)
         .map(|p| part.pad_layers(p))

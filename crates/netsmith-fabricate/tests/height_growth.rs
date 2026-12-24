@@ -111,11 +111,7 @@ fn r1_under_the_lid(b: &Built) -> netsmith_pcb::stage::Routed {
     let mut board = placed(b);
     let top = board.placed.designed.outline.min;
     board
-        .placed.designed.parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap()
-        .at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R1").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
     board
 }
 
@@ -193,7 +189,7 @@ fn the_placer_keeps_a_part_out_from_under_a_limit_its_grown_height_is_over() {
     let b = built("    .r1.height_growth &= 0.8mm\n");
     let board = placed(&b);
     assert_eq!(board.placed().check_placement(), vec![], "a clean placement");
-    let r1 = board.designed().part("R1").expect("R1");
+    let r1 = board.placed.part("R1").expect("R1");
     let lid_bottom = board.placed.designed.outline.min.y + 18.0;
     assert!(
         r1.body().min.y >= lid_bottom - 1e-6,
@@ -209,9 +205,8 @@ fn a_growth_on_a_part_of_no_height_leaves_it_unchecked() {
     let mut board = placed(&built("    .r2.height_growth &= 0.5mm
 "));
     let top = board.placed.designed.outline.min;
-    let r2 = board.placed.designed.parts.iter_mut().find(|p| p.refdes == "R2").unwrap();
-    r2.height = None;
-    r2.at = Pt::new(top.x + 20.0, top.y + 6.0);
+    board.placed.designed.part_mut("R2").unwrap().height = None;
+    board.placed.pose_mut("R2").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
     assert_eq!(board.designed().part("R2").unwrap().grown_height(), None);
     assert_eq!(too_tall(&board), vec![]);
     assert!(

@@ -198,12 +198,12 @@ impl Runs<'_> {
         goes.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         for (k, _, pad) in goes {
             let (mut b, _) = with_routes(board.placed(), &state)?;
-            let stand_in = stand_in(b.designed(), &vias[k], k);
+            let (stand_in, pose) = stand_in(&b.placed, &vias[k], k);
             let stand_pad = PadRef {
                 refdes: stand_in.refdes.clone(),
                 number: "1".to_string(),
             };
-            b.placed.designed.parts.push(stand_in);
+            b.placed.push_part(stand_in, pose);
             if let Some(n) = b.placed.designed.nets.iter_mut().find(|n| n.name == net) {
                 n.pads = vec![pad.clone(), stand_pad.clone()];
             }
@@ -281,8 +281,8 @@ impl Runs<'_> {
             .into_iter()
             .filter(|p| self.ask.connection.as_ref().is_none_or(|c| c.contains(p)))
             .filter_map(|p| {
-                let part = self.board.designed().part(&p.refdes)?;
-                let pad = part.footprint.pads_numbered(&p.number).next()?;
+                let part = self.board.placed.part(&p.refdes)?;
+                let pad = part.part.footprint.pads_numbered(&p.number).next()?;
                 let at = part.pad_centre(pad);
                 Some((p, at))
             })
@@ -298,10 +298,11 @@ fn at_said(at: [f64; 2]) -> String {
 /// The part that stands in for `via` (the `k`th asked for) in a run of the router: one plated
 /// pad of the via's size and drill, on its layers, where it is (the module's header).
 pub(crate) fn stand_in(
-    board: &Designed,
+    placed: &netsmith_pcb::stage::Placed,
     via: &netsmith_pcb::Via,
     k: usize,
-) -> netsmith_pcb::Placed {
+) -> (netsmith_pcb::Part, netsmith_pcb::Pose) {
+    let board = placed.designed();
     let layers: Vec<String> = board
         .via_layers(via)
         .iter()
@@ -329,13 +330,16 @@ pub(crate) fn stand_in(
         ..footprint
     };
     part.power_pads = Vec::new();
-    part.at = via.at;
-    part.rotation = 0.0;
-    part.side = Side::Front;
-    part.designator = None;
     part.apart = Vec::new();
     part.layout = Vec::new();
     part.contacts = Vec::new();
     part.symbol = None;
-    part
+    let pose = netsmith_pcb::Pose {
+        at: via.at,
+        rotation: 0.0,
+        side: Side::Front,
+        designator: None,
+        ..placed.poses[0]
+    };
+    (part, pose)
 }

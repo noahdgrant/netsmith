@@ -323,7 +323,7 @@ pub fn sites(
     net: Option<&str>,
 ) -> Result<Sites, Refusal> {
     let refuse = |e: String| Refusal::Refused(e);
-    let part = board.designed().part(refdes).ok_or_else(|| {
+    let part = board.part(refdes).ok_or_else(|| {
         refuse(format!(
             "the board {} has no part {refdes}",
             board.designed.name
@@ -356,7 +356,7 @@ pub fn sites(
     // The board with no copper of the routes file, as the checks read it.
     let unrouted = Routed::unrouted(board.clone());
     let reach = near::reach(&unrouted).max(near::reach(&routed));
-    let hood = near::part_box(part).expanded(2.0 * reach);
+    let hood = near::part_box(&part).expanded(2.0 * reach);
     let cut = |whole: &Routed| {
         let mut b = near::local(whole, &[], &[hood.expanded(reach)]);
         b.zones.clear();
@@ -485,13 +485,11 @@ pub fn sites(
 
     // The pads of the board near the part: the neighbours of a site.
     let pads: Vec<(String, Option<String>, Pt)> = board
-        .designed
-        .parts
-        .iter()
+        .parts()
         .filter(|p| near::meets(&near::part_box(p), &hood))
         .flat_map(|p| {
             let net_of = &net_of;
-            let terminals = p.footprint.pads.iter().filter(|pad| pad.is_terminal());
+            let terminals = p.part.footprint.pads.iter().filter(|pad| pad.is_terminal());
             terminals.map(move |pad| {
                 (
                     format!("{}.{}", p.refdes, pad.number),
