@@ -7,7 +7,7 @@ use netsmith_realize::{Held, Realized, realize};
 use netsmith_resolve::Resolved;
 use netsmith_semantics::{Checked, Diagnostic};
 
-use crate::common::{errors, messages, ports, resolve_port, resolve_with};
+use crate::common::{errors, messages, ports, resolve_port, resolve_with, resolve_with_std};
 
 
 /// The one design of a resolved board, which must resolve and realize with no error.
@@ -89,6 +89,32 @@ fn the_led_ports_nets_have_their_pads_and_names() {
     );
     assert_eq!(r.work.nets, 3);
     assert_eq!(r.work.copies, 0);
+}
+
+/// A net nobody names on a system's board is named after its first pin's path on that board,
+/// once: `net-led.anode` on the board `.led`, whose part is `.led` too (elaborate's
+/// `system::rename` gives the board's path, and the design keeps it).
+#[test]
+fn a_derived_net_on_a_systems_board_is_named_from_that_board_once() {
+    let src = r#"
+import std::sources::Rail
+import std::parts::passive::{Led, Resistor}
+
+board Lamp {
+    .s: Rail { .voltage &= 3.3V +/- 5% }
+    .led: Led { .current &= 5mA..15mA }
+    .r1: Resistor
+    .s.pos ~> .r1 ~> .led ~> .s.neg
+}
+
+system S {
+    .led: Lamp
+}
+"#;
+    let (checked, done) = resolve_with_std(src, "S");
+    let r = realized(&checked, &done);
+    let names: Vec<String> = r.design.nets.iter().map(|n| n.name.clone()).collect();
+    assert!(names.contains(&"net-led.anode".to_string()), "{names:?}");
 }
 
 #[test]

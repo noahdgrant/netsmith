@@ -27,11 +27,41 @@ fn every_port_resolves_with_no_error() {
     }
 }
 
+/// The order codes the ports invent for the example's invented parts, which the example's
+/// lock does not record: its parts had no order table, and a fitted part needs one (06 4.1
+/// rule 0).
+const INVENTED: &[(&str, &str)] = &[
+    ("carrier.mcu", "CONTROLLER-1"),
+    ("sensor.sensor", "SPI-SENSOR-1"),
+    ("serial.chip", "SERIAL-CHIP-1"),
+];
+
+/// `picks` as the example's lock keys them, less [`INVENTED`]. A group of one keeps its index in the path
+/// (`reg.input_cap[0]`, the design seam's open question 7), where the old path's bank of one
+/// was the bare member (`reg.input_cap`); the group's tail (`reg.input_cap[1..]`) stands for
+/// the members past its count, of the head's order, and is no part of its own.
+fn as_examples(
+    picks: BTreeMap<String, String>,
+    example: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    picks
+        .into_iter()
+        .filter(|(path, mpn)| {
+            !path.ends_with("..]") && !INVENTED.contains(&(path.as_str(), mpn.as_str()))
+        })
+        .map(|(path, mpn)| match path.strip_suffix("[0]") {
+            Some(bare) if example.contains_key(bare) => (bare.to_string(), mpn),
+            _ => (path, mpn),
+        })
+        .collect()
+}
+
 #[test]
 fn every_port_can_pick_what_its_example_locks() {
     for &(module, name, stem) in PORTS {
         let done = resolve_port(module, name, stem);
         assert_eq!(errors(&done), Vec::new(), "{module}::{name} resolves");
-        assert_eq!(picks(&done), example_picks(stem), "{module}::{name}");
+        let example = example_picks(stem);
+        assert_eq!(as_examples(picks(&done), &example), example, "{module}::{name}");
     }
 }

@@ -1,0 +1,314 @@
+[
+  {
+    "name": "LedTile",
+    "parts": [
+      {
+        "refdes": "D1",
+        "kind": "CatalogLed",
+        "provides": [
+          "Led"
+        ],
+        "declared_kind": "led",
+        "value": "KT-0603R",
+        "package": "0603",
+        "path": "led",
+        "pins": [
+          {
+            "name": "anode",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "cathode",
+            "datasheet": "K",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "J1",
+        "kind": "Header1x2",
+        "provides": [
+          "MatingConnector",
+          "Connector"
+        ],
+        "declared_kind": "connector",
+        "value": "Conn_01x02",
+        "package": "PinHeader_1x02_P2.54mm",
+        "path": "power_in",
+        "pins": [
+          {
+            "name": "p1",
+            "datasheet": "P1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p2",
+            "datasheet": "P2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R1",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "330ohm",
+        "package": "0402",
+        "path": "r1",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      }
+    ],
+    "nets": [
+      {
+        "name": "GND",
+        "pins": [
+          {
+            "refdes": "D1",
+            "pin": "1"
+          },
+          {
+            "refdes": "J1",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "VCC",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "1"
+          },
+          {
+            "refdes": "R1",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-led.anode",
+        "pins": [
+          {
+            "refdes": "D1",
+            "pin": "2"
+          },
+          {
+            "refdes": "R1",
+            "pin": "2"
+          }
+        ]
+      }
+    ],
+    "process": {
+      "name": "TwoLayer",
+      "fabricator": "JLCPCB",
+      "source": "https://jlcpcb.com/capabilities/pcb-capabilities",
+      "min_track": 0.1,
+      "min_clearance": 0.1,
+      "min_drill": 0.15,
+      "min_via_diameter": 0.25,
+      "min_annular_ring": 0.18,
+      "min_via_ring": 0.05,
+      "min_hole_clearance": 0.2,
+      "min_plated_hole_clearance": 0.28,
+      "min_pad_to_pad": 0.15,
+      "min_mask_to_track": 0.09,
+      "min_npth_drill": 0.5,
+      "min_plated_slot": 0.5,
+      "min_npth_slot": 1.0,
+      "via_drill": 0.2,
+      "via_diameter": 0.45,
+      "min_hole_to_hole": 0.45,
+      "min_via_hole_to_hole": 0.2,
+      "min_edge_clearance": 0.2,
+      "min_silk_width": 0.15,
+      "min_text_height": 1.0,
+      "min_silk_to_pad": 0.15,
+      "min_silk_to_silk": 0.15,
+      "min_mask_bridge": 0.13,
+      "min_fiducials": 2.0,
+      "fiducial_diameter": 1.0,
+      "fiducial_mask_ratio": 2.0,
+      "min_fiducial_edge": 3.35,
+      "min_test_point_pad": 0.8,
+      "min_test_point_pitch": 1.27,
+      "min_test_point_body": 0.5,
+      "min_test_point_edge": 3.2,
+      "min_power_test_point_pad": 1.0,
+      "tall_part_height": 6.4,
+      "min_test_point_tall_body": 2.0,
+      "fiducial_round_angle": 90.0,
+      "rule_area_reach": 3.0,
+      "fine_pitch": 0.4,
+      "via_in_pad": 0.55,
+      "max_temperature_rise": null,
+      "min_single_sided_assembly_size": 10.0,
+      "min_double_sided_assembly_size": 70.0,
+      "assembly_size_source": "https://jlcpcb.com/capabilities/pcb-assembly-capabilities, Economic PCBA (one face) and Standard PCBA (both faces), read 2026-11-19",
+      "min_v_cut_edge_clearance": 0.4,
+      "v_cut_edge_clearance_source": "https://jlcpcb.com/capabilities/pcb-capabilities, Outline, V-cut: copper clearance from V-cut board edges, read 2026-11-24",
+      "track_width_tolerance": 0.2,
+      "hole_plating": 0.018,
+      "finish": "HASL lead-free",
+      "stackup": {
+        "layers": 2,
+        "thickness": [
+          1.6,
+          1.6
+        ],
+        "copper_weight": 1.0,
+        "inner": null
+      }
+    },
+    "features": {
+      "net_widths": [],
+      "rail_nets": [
+        "GND",
+        "VCC"
+      ],
+      "net_currents": [
+        {
+          "net": "GND",
+          "current": 0.01056014692379385,
+          "least_width": 0.0007056965360043513,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "VCC",
+          "current": 0.01056014692379385,
+          "least_width": 0.0007056965360043513,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-led.anode",
+          "current": 0.01056014692379385,
+          "least_width": 0.0007056965360043513,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        }
+      ],
+      "outline": null,
+      "cutouts": [],
+      "pours": [],
+      "keepouts": [],
+      "heights": [],
+      "protrusions": [],
+      "models": [],
+      "case_models": [],
+      "hand_fitted": [
+        "power_in"
+      ],
+      "labels": [],
+      "constraints": [],
+      "offsets": [],
+      "line_texts": {}
+    },
+    "interfaces": [
+      {
+        "path": "power_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "VCC"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "supply",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "VCC"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      }
+    ],
+    "notes": [
+      {
+        "path": "",
+        "kind": "doc",
+        "text": "A status LED on a 40 x 30 mm board.",
+        "at": {
+          "file": "ports/led_panel.nsm",
+          "line": 17
+        },
+        "anchors": [],
+        "result": null
+      },
+      {
+        "path": "power_in",
+        "kind": "doc",
+        "text": "The supply comes in through this header.",
+        "at": {
+          "file": "ports/led_panel.nsm",
+          "line": 25
+        },
+        "anchors": [
+          "power_in"
+        ],
+        "result": null
+      }
+    ],
+    "modules": []
+  }
+]

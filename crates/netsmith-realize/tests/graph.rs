@@ -97,6 +97,27 @@ fn a_bucks_rail_is_its_output_and_not_its_switch_node() {
     assert_eq!(r.design.features.rail_nets, ["3V3", "GND", "VIN"]);
 }
 
+/// A board's pair of nets that a mate's contacts link to the regulator board's output (06
+/// 4.7.3) is held where that output is: the LED board of `two_boards` lists its 3V3 and GND,
+/// as the old path did.
+#[test]
+fn a_rail_a_mate_carries_is_a_rail_on_both_boards() {
+    let done = resolve_port("ports::two_boards", "TwoBoards", "two_boards");
+    let r = crate::nets::realized_or_not(ports(), &done).unwrap_or_else(|e| panic!("{e:?}"));
+    let rails: Vec<(&str, &[String])> = r
+        .iter()
+        .map(|r| (r.design.name.as_str(), r.design.features.rail_nets.as_slice()))
+        .collect();
+    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        rails,
+        [
+            ("PowerBoard", s(&["3V3", "GND", "VIN"]).as_slice()),
+            ("LedBoard", s(&["3V3", "GND"]).as_slice()),
+        ]
+    );
+}
+
 #[test]
 fn a_net_between_passive_parts_is_no_rail() {
     let src = format!(

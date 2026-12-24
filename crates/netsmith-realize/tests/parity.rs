@@ -10,6 +10,7 @@
 //! The currents and their widths (W4's `currents.rs`) are compared by a test of their own,
 //! [`the_currents_are_the_old_paths`], so that the rest is held while they land.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use netsmith_core::design_file;
@@ -121,26 +122,40 @@ fn diff(at: &str, old: &Value, new: &Value, out: &mut Vec<Diff>) {
     }
 }
 
-/// The old design of the example `stem`, as JSON, and the new one, realized with the old one's
-/// process, as `design_file` writes it: each file's one board.
-fn designs(module: &str, name: &str, stem: &str) -> (Value, Value) {
+/// The old designs of the example `stem`, as JSON, and the new ones, realized with the old
+/// ones' process, as `design_file` writes them: each board's by its name, a system's boards in
+/// the order of the old file. Every board of the old file is one of the new, and no more.
+fn designs(module: &str, name: &str, stem: &str) -> Vec<(String, Value, Value)> {
     let path = manifest_dir().join(format!("../../examples/{stem}.design.json"));
     let text =
         std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{} reads: {e}", path.display()));
     let old_designs = design_file::from_json(&text).expect("the committed design reads");
-    assert_eq!(old_designs.len(), 1, "{stem}: one board");
     let process = old_designs[0].process.clone();
+    assert!(
+        old_designs.iter().all(|d| d.process == process),
+        "{stem}: one process for every board"
+    );
     let done = resolve_port(module, name, stem);
     let realized = realize(ports(), &done, &Held::new(), process.as_ref())
         .unwrap_or_else(|e| panic!("{stem}: {:?}", messages(&e)));
     let designs: Vec<_> = realized.into_iter().map(|r| r.design).collect();
     let new = design_file::to_json(&designs);
-    let parse = |t: &str| {
-        let mut v = serde_json::from_str::<Value>(t).expect("a design file is JSON");
-        assert_eq!(v.as_array().map(Vec::len), Some(1), "{stem}: one board");
-        v[0].take()
+    let parse = |t: &str| match serde_json::from_str::<Value>(t).expect("a design file is JSON") {
+        Value::Array(boards) => boards,
+        _ => panic!("{stem}: a design file is a list of boards"),
     };
-    (parse(&text), parse(&new))
+    let (old, mut new) = (parse(&text), parse(&new));
+    assert_eq!(old.len(), new.len(), "{stem}: as many boards");
+    old.into_iter()
+        .map(|o| {
+            let board = o["name"].as_str().unwrap_or_default().to_string();
+            let at = new
+                .iter()
+                .position(|n| n["name"] == o["name"])
+                .unwrap_or_else(|| panic!("{stem}: no board {board} in the new design"));
+            (board, o, new.remove(at))
+        })
+        .collect()
 }
 
 /// The pins of a net, `refdes.pad`, sorted.
@@ -216,24 +231,87 @@ fn rename_nets(old: &mut Value, new: &Value, out: &mut Vec<Diff>) {
     }
 }
 
-/// Takes the connectors' `Mating` interfaces out of `new`'s list, each as a difference
-/// `interfaces[<path>]`: the old path's `Mating` had no contacts, so it listed none, and the
-/// rest of the list is compared as it was.
-fn matings(new: &mut Value, out: &mut Vec<Diff>) {
-    let Some(list) = new["interfaces"].as_array_mut() else {
-        return;
+/// The lists compared element by element by a key, not by index (`interfaces[stage.vin]`):
+/// their path in the design, and the field of an element that is its key (`0`, an element's
+/// first item). Where both sides have the list, it is taken out of each once compared, so the
+/// rest of the design is compared as it was.
+const KEYED: &[(&str, &str)] = &[
+    ("/interfaces", "path"),
+    ("/modules", "path"),
+    ("/features/net_currents", "net"),
+    ("/features/pin_currents", "path"),
+    ("/features/branch_currents", "path"),
+    ("/features/net_widths", "0"),
+];
+
+/// The key of `element` by `field`, as [`KEYED`] names it.
+fn key_of(element: &Value, field: &str) -> String {
+    let v = match field {
+        "0" => &element[0],
+        f => &element[f],
     };
-    list.retain(|i| {
-        if i["type_name"] != "Mating" {
-            return true;
+    v.as_str().unwrap_or_default().to_string()
+}
+
+/// The differences of the lists of [`KEYED`] both sides have, each at `<list>[<key>]`, the
+/// element of one side alone as a whole (a connector's `Mating`, which the old path's did not
+/// list, is `interfaces[power_in.mating]`). A module's ports are compared by name.
+fn diff_keyed(old: &mut Value, new: &mut Value, out: &mut Vec<Diff>) {
+    diff_keyed_under("/", old, new, out);
+}
+
+/// [`diff_keyed`] for the lists of [`KEYED`] under `under` (`/features/` for the currents).
+fn diff_keyed_under(under: &str, old: &mut Value, new: &mut Value, out: &mut Vec<Diff>) {
+    for v in [&mut *old, &mut *new] {
+        for m in v["modules"].as_array_mut().into_iter().flatten() {
+            if let Some(ports) = m["ports"].as_array() {
+                let by_name: serde_json::Map<String, Value> = ports
+                    .iter()
+                    .map(|p| {
+                        let name = p["name"].as_str().unwrap_or_default().to_string();
+                        (name, p["net"].clone())
+                    })
+                    .collect();
+                m["ports"] = Value::Object(by_name);
+            }
         }
-        out.push(Diff {
-            at: format!("interfaces[{}]", i["path"].as_str().unwrap_or_default()),
-            old: None,
-            new: Some(i.clone()),
-        });
-        false
-    });
+    }
+    for &(pointer, field) in KEYED.iter().filter(|(p, _)| p.starts_with(under)) {
+        let (Some(Value::Array(a)), Some(Value::Array(b))) =
+            (old.pointer(pointer).cloned(), new.pointer(pointer).cloned())
+        else {
+            continue;
+        };
+        let at = pointer.trim_start_matches('/').replace('/', ".");
+        let key = |v: &Value| key_of(v, field);
+        let find = |l: &[Value], k: &str| l.iter().find(|x| key(x) == k).cloned();
+        for o in &a {
+            let k = key(o);
+            match find(&b, &k) {
+                Some(n) => diff(&format!("{at}[{k}]"), o, &n, out),
+                None => out.push(Diff {
+                    at: format!("{at}[{k}]"),
+                    old: Some(o.clone()),
+                    new: None,
+                }),
+            }
+        }
+        for n in &b {
+            let k = key(n);
+            if find(&a, &k).is_none() {
+                out.push(Diff {
+                    at: format!("{at}[{k}]"),
+                    old: None,
+                    new: Some(n.clone()),
+                });
+            }
+        }
+        for v in [&mut *old, &mut *new] {
+            if let Some(x) = v.pointer_mut(pointer) {
+                *x = Value::Null;
+            }
+        }
+    }
 }
 
 /// A note's key: its kind, its path and its text. Notes are compared by key, and the notes both
@@ -288,11 +366,18 @@ fn diff_notes(old: &Value, new: &Value, out: &mut Vec<Diff>) {
     assert_eq!(shared(&old, &new), shared(&new, &old), "the notes' order");
 }
 
-/// The differences of the example `stem`: with the currents left out (`currents` false) or
-/// the currents alone.
+/// The differences of the example `stem`, of every board: with the currents left out
+/// (`currents` false) or the currents alone. Each board's are printed under its name.
 fn differences(module: &str, name: &str, stem: &str, currents: bool) -> Vec<Diff> {
-    let (old, new) = designs(module, name, stem);
-    differences_of(old, new, currents)
+    let mut out = Vec::new();
+    for (board, old, new) in designs(module, name, stem) {
+        let diffs = differences_of(old, new, currents);
+        for d in &diffs {
+            println!("{stem} {board}: {d}");
+        }
+        out.extend(diffs);
+    }
+    out
 }
 
 /// The differences of `new` from `old`, as [`differences`] finds them.
@@ -311,10 +396,11 @@ fn differences_of(mut old: Value, mut new: Value, currents: bool) -> Vec<Diff> {
     }
     if currents {
         out.clear();
+        diff_keyed_under("/features/", &mut old, &mut new, &mut out);
         diff("features", &old["features"], &new["features"], &mut out);
         return out;
     }
-    matings(&mut new, &mut out);
+    diff_keyed(&mut old, &mut new, &mut out);
     diff_notes(&old["notes"], &new["notes"], &mut out);
     for v in [&mut old, &mut new] {
         v.as_object_mut().expect("a design").remove("notes");
@@ -332,19 +418,32 @@ struct Exception {
     matches: fn(&Diff) -> bool,
 }
 
-const ALL: &[&str] = &["led", "linear_regulator", "status_indicator"];
+/// The ports whose example has no committed design file, so no design to compare: its parts
+/// are invented and have no KiCad symbol, so the old path checks and solves it but never builds
+/// it (`scripts/check-example-designs.sh`'s `no_design`). Its picks are held by `ports.rs`, and
+/// its designators by [`the_designators_are_the_old_locks`].
+const NO_DESIGN: &[&str] = &["carrier_and_cards"];
+
+const ALL: &[&str] = &[
+    "led",
+    "linear_regulator",
+    "status_indicator",
+    "buck_converter",
+    "led_panel",
+    "two_boards",
+];
 
 fn text(v: &Option<Value>) -> Option<&str> {
     v.as_ref().and_then(Value::as_str)
 }
 
-/// Whether `at` is `<array>[<i>].<field>` for some index (`parts[2].value` is `parts`,
-/// `value`).
+/// Whether `at` is `<array>[<i>].<field>` for some index or key (`parts[2].value` is `parts`,
+/// `value`; `features.net_currents[GND].source` is `features.net_currents`, `source`).
 fn is_field(at: &str, array: &str, field: &str) -> bool {
     at.strip_prefix(array)
         .and_then(|r| r.strip_prefix('['))
         .and_then(|r| r.split_once("]."))
-        .is_some_and(|(i, f)| i.parse::<usize>().is_ok() && f == field)
+        .is_some_and(|(i, f)| !i.is_empty() && f == field)
 }
 
 /// What a note difference is about: the note's whole object (`notes[<key>]`), or a field of it.
@@ -376,13 +475,15 @@ const EXCEPTIONS: &[Exception] = &[
     },
     Exception {
         name: "header package",
-        reason: "a header states its package (`PinHeader_1x02_P2.54mm`), where the old one took \
-                 its kind's default row (07 4.1.2)",
+        reason: "a header or a socket states its package (`PinHeader_1x02_P2.54mm`, \
+                 `PinSocket_1x02_P2.54mm`), where the old one took its kind's default row \
+                 (07 4.1.2)",
         ports: ALL,
         matches: |d| {
             is_field(&d.at, "parts", "package")
                 && d.old == Some(Value::Null)
-                && text(&d.new).is_some_and(|p| p.starts_with("PinHeader_"))
+                && text(&d.new)
+                    .is_some_and(|p| p.starts_with("PinHeader_") || p.starts_with("PinSocket_"))
         },
     },
     Exception {
@@ -416,7 +517,7 @@ const EXCEPTIONS: &[Exception] = &[
         reason: "today's bare-IC `LinearRegulator` is std's `LdoIc` (choice 3 of the std \
                  proposal), and its catalog's part is `CatalogLdo`, which provides it: the part \
                  is of the provider's definition (open question 4), and lists the std generic",
-        ports: &["linear_regulator"],
+        ports: &["linear_regulator", "two_boards"],
         matches: |d| {
             (is_field(&d.at, "parts", "kind")
                 && text(&d.old) == Some("LinearRegulator")
@@ -430,13 +531,15 @@ const EXCEPTIONS: &[Exception] = &[
     Exception {
         name: "catalog provider kind",
         reason: "every family is a generic, and std's catalog is its provider part (the owner's \
-                 decision of 2026-12-24): a catalog row's part is of the provider's definition \
-                 (`CatalogResistor`, `CatalogLed`), and provides the family (`Resistor`, `Led`), \
-                 which a tool reads",
+                 decision of 2026-12-24; std step 4 for the diodes): a catalog row's part is of \
+                 the provider's definition (`CatalogResistor`, `CatalogSchottky`), and provides \
+                 the family (`Resistor`, `Schottky`), which a tool reads",
         ports: ALL,
         matches: |d| {
             let family = |name: Option<&str>| {
-                name.is_some_and(|n| matches!(n, "Resistor" | "Capacitor" | "Inductor" | "Led"))
+                name.is_some_and(|n| {
+                    matches!(n, "Resistor" | "Capacitor" | "Inductor" | "Led" | "Schottky")
+                })
             };
             (is_field(&d.at, "parts", "kind")
                 && family(text(&d.old))
@@ -450,8 +553,11 @@ const EXCEPTIONS: &[Exception] = &[
     Exception {
         name: "derived net names",
         reason: "a net no source names is named after its first part pin in declaration order \
-                 (elaborate open question 6), not the old path's",
-        ports: &["status_indicator"],
+                 (elaborate open question 6), not the old path's: a buck's feedback net after \
+                 its IC's FB, and SHDN's after the LMR16006Y's pull-up, since a part's `support` \
+                 parts come before its own pins, as its bootstrap capacitor names CB's net on \
+                 both paths",
+        ports: &["status_indicator", "buck_converter"],
         matches: |d| text(&d.old).is_some_and(|o| d.at == format!("nets[{o}]")),
     },
     Exception {
@@ -475,7 +581,7 @@ const EXCEPTIONS: &[Exception] = &[
         name: "derived relation",
         reason: "a chain writes no relation: the DC analysis does the work the old checker's \
                  derived KVL relation did (design 4.6)",
-        ports: &["led"],
+        ports: &["led", "led_panel", "two_boards"],
         matches: |d| {
             is_note(&d.at, None)
                 && d.new.is_none()
@@ -486,8 +592,10 @@ const EXCEPTIONS: &[Exception] = &[
         name: "the output's draw",
         reason: "the port states the output's draw on its header's pins, with a `==` that is a \
                  relation note, and its doc comment on that statement, which declares nothing \
-                 and so gives no doc note; the example states `.output.current` on its rail",
-        ports: &["linear_regulator"],
+                 and so gives no doc note; the example states `.output.current` on its rail. \
+                 two_boards states no draw (the LED board's comes through the mate) and keeps \
+                 no doc comment that names one",
+        ports: &["linear_regulator", "buck_converter", "two_boards"],
         matches: |d| {
             is_note(&d.at, None)
                 && match (&d.old, &d.new) {
@@ -501,6 +609,69 @@ const EXCEPTIONS: &[Exception] = &[
                 }
         },
     },
+    Exception {
+        name: "group of one",
+        reason: "a group of one keeps its index in the path (`reg.input_cap[0]`, the design \
+                 seam's open question 7, logged under the seam in checker-open-questions.md), \
+                 where the old path's bank of one was the bare member",
+        ports: &["buck_converter"],
+        matches: |d| {
+            is_field(&d.at, "parts", "path")
+                && matches!((text(&d.old), text(&d.new)),
+                    (Some(o), Some(n)) if n.strip_suffix("[0]") == Some(o))
+        },
+    },
+    Exception {
+        name: "enable pin",
+        reason: "the LMR16006Y's SHDN is `BuckIc.en` (std step 7), so its pin is `en`",
+        ports: &["buck_converter"],
+        matches: |d| {
+            d.at.starts_with("parts[")
+                && d.at.ends_with("].name")
+                && text(&d.old) == Some("shdn")
+                && text(&d.new) == Some("en")
+        },
+    },
+    Exception {
+        name: "divider supply",
+        reason: "std-next's `FeedbackDivider` has no `.supply` rail: today's let `Buck` read the \
+                 divider's current from outside (ADR 0116), which page 04 reaches inside the \
+                 module for, and the DC analysis gives each resistor its current (std step 6; \
+                 logged in checker-open-questions.md, example ports batch 2)",
+        ports: &["buck_converter"],
+        matches: |d| {
+            d.new.is_none()
+                && (d.at == "interfaces[reg.divider.supply]"
+                    || d.at.starts_with("modules[reg.divider].ports.supply."))
+        },
+    },
+    Exception {
+        name: "switch node",
+        reason: "a switching regulator's output that another pair is one value with is its \
+                 switch node, held on the average only, and no rail (the seam's choice, logged \
+                 under the seam in checker-open-questions.md; `graph::a_bucks_rail_is_its_\
+                 output_and_not_its_switch_node`); the old path listed it",
+        ports: &["buck_converter"],
+        matches: |d| {
+            d.at.starts_with("features.rail_nets[")
+                && text(&d.old) == Some("net-reg.ic.boost.b")
+                && d.new.is_none()
+        },
+    },
+    Exception {
+        name: "layout statements",
+        reason: "the LMR16006Y's layout block (SNVSA24 11.1) waits for the layout spec \
+                 (std-next/GAPS.md, step 7, Not gaps)",
+        ports: &["buck_converter"],
+        matches: |d| d.at == "features.layout" && d.new.is_none(),
+    },
+    Exception {
+        name: "outline",
+        reason: "a board's outline is in its physical file (`led_panel.physical.nsm`), which \
+                 comes with the physical file in the new language",
+        ports: &["led_panel"],
+        matches: |d| d.at == "features.outline" && d.new == Some(Value::Null),
+    },
 ];
 
 /// The differences the currents are expected to have (design 6.2).
@@ -509,29 +680,103 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
         name: "current source",
         reason: "a net's current is the DC analysis's, said in its own words, not the old \
                  solver's sum of the rails' draws (design 4.7)",
-        ports: &["led", "linear_regulator"],
+        ports: &[
+            "led",
+            "linear_regulator",
+            "buck_converter",
+            "led_panel",
+            "two_boards",
+        ],
         matches: |d| is_field(&d.at, "features.net_currents", "source"),
     },
     Exception {
         name: "current from",
         reason: "every net's current comes from the DC analysis (`analysis`), none from a sum of \
                  stated draws (design 4.7)",
-        ports: &["led", "linear_regulator"],
+        ports: &[
+            "led",
+            "linear_regulator",
+            "buck_converter",
+            "led_panel",
+            "two_boards",
+        ],
         matches: |d| is_field(&d.at, "features.net_currents", "from"),
     },
     Exception {
         name: "pin currents equal to their net's",
         reason: "a pin's current is listed only when it is below its net's; led's two pins each \
                  carry the whole net's current, which adds nothing (design 4.7)",
-        ports: &["led"],
+        ports: &["led", "led_panel", "two_boards"],
         matches: |d| d.at == "features.pin_currents" && d.new.is_none(),
     },
     Exception {
         name: "the header's branch",
         reason: "the port states the output's draw on the header's pins, not on its rail (Z0), \
-                 so the analysis finds the header's ground pin below GND's current and lists it",
-        ports: &["linear_regulator"],
+                 so the analysis finds the header's ground pin below GND's current and lists it \
+                 (and buck_converter's 3V3 pin, which the inductor's current comes in beside)",
+        ports: &["linear_regulator", "buck_converter"],
         matches: |d| d.at == "features.branch_currents" && d.old.is_none(),
+    },
+    Exception {
+        name: "the catch diode's share",
+        reason: "std-next states no current for the LMR16006Y's catch diode (std-next/GAPS.md, \
+                 step 7: the analysis sees its cathode at the switch node's average and gives it \
+                 none), where the old sum added its (1 - D) x IOUT, 376 mA, to GND and the \
+                 switch node: their currents are the inductor's, and their copper narrower",
+        ports: &["buck_converter"],
+        matches: |d| {
+            let net = |n: &str| {
+                ["current", "least_width", "vias"]
+                    .iter()
+                    .any(|f| d.at == format!("features.net_currents[{n}].{f}"))
+                    || d.at == format!("features.net_widths[{n}][1]")
+            };
+            net("GND") || net("net-reg.ic.boost.b")
+        },
+    },
+    Exception {
+        name: "the divider's output",
+        reason: "the DC analysis works the input's and the divider's current out at the output \
+                 the divider sets (3.436 V at most), where the old sum took the rail's stated \
+                 3.465 V: within 1 %",
+        ports: &["buck_converter"],
+        matches: |d| {
+            ["12V", "3V3", "net-reg.ic.fb"].iter().any(|n| {
+                ["current", "least_width"]
+                    .iter()
+                    .any(|f| d.at == format!("features.net_currents[{n}].{f}"))
+            })
+        },
+    },
+    Exception {
+        name: "the buck's pin currents",
+        reason: "a pin is listed below its net's current, on a net no current enters from \
+                 outside (the seam's rule, currents.rs): with the catch diode's share gone the \
+                 inductor carries all of the switch node's current and the bootstrap capacitor \
+                 and the diode none; the bottom resistor carries the feedback net's; 3V3 is the \
+                 board's rail; and SHDN's net, which carries nothing, lists no current",
+        ports: &["buck_converter"],
+        matches: |d| {
+            d.at.starts_with("features.pin_currents[")
+                || (d.at == "features.net_currents[net-reg.ic.shdn_pullup.b]"
+                    && d.new.is_none())
+        },
+    },
+    Exception {
+        name: "the current through the mate",
+        reason: "the regulator board states no 50 mA (the example's `.output.current`): the LED \
+                 board's draw comes through the mate, so 3V3 carries the LED's 16.8 mA; and the \
+                 analysis carries it through the joined rails, not the contacts (the open \
+                 question of std step 8), so GND has only the regulator's ground pin, the \
+                 difference of two ranges",
+        ports: &["two_boards"],
+        matches: |d| {
+            ["3V3", "GND"].iter().any(|n| {
+                ["current", "least_width"]
+                    .iter()
+                    .any(|f| d.at == format!("features.net_currents[{n}].{f}"))
+            })
+        },
     },
 ];
 
@@ -540,6 +785,9 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
 fn holds(currents: bool, exceptions: &[Exception]) {
     let mut failures = Vec::new();
     for &(module, name, stem) in PORTS {
+        if NO_DESIGN.contains(&stem) {
+            continue;
+        }
         let diffs = differences(module, name, stem, currents);
         failures.extend(unexpected(stem, &diffs, exceptions));
     }
@@ -551,7 +799,9 @@ fn holds(currents: bool, exceptions: &[Exception]) {
 fn unexpected(stem: &str, diffs: &[Diff], exceptions: &[Exception]) -> Vec<String> {
     let mut failures = Vec::new();
     for d in diffs {
-        match exceptions.iter().find(|e| (e.matches)(d)) {
+        // The first exception of this port that it is, else the first of any port.
+        let mut of = exceptions.iter().filter(|e| (e.matches)(d));
+        match of.clone().find(|e| e.ports.contains(&stem)).or_else(|| of.next()) {
             Some(e) if e.ports.contains(&stem) => {}
             Some(e) => failures.push(format!("{stem}: {d} is `{}`, not expected here", e.name)),
             None => failures.push(format!("{stem}: a new difference: {d}")),
@@ -580,10 +830,55 @@ fn the_currents_are_the_old_paths() {
     holds(true, CURRENT_EXCEPTIONS);
 }
 
+/// The designators of `examples/<stem>.lock.toml`, by path: the `"<path>" = "<refdes>"` lines
+/// under its `[<unit>.designators]` header.
+fn example_designators(stem: &str) -> BTreeMap<String, String> {
+    let path = manifest_dir().join(format!("../../examples/{stem}.lock.toml"));
+    let text =
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{} reads: {e}", path.display()));
+    let mut out = BTreeMap::new();
+    let mut inside = false;
+    for line in text.lines() {
+        if line.starts_with('[') {
+            inside = line.ends_with(".designators]");
+        } else if let (true, Some((path, refdes))) = (inside, line.split_once(" = ")) {
+            out.insert(path.trim_matches('"').to_string(), refdes.trim_matches('"').to_string());
+        }
+    }
+    out
+}
+
+/// Every port's designators, with none held, are its example's lock's, a system's included and
+/// a port with no design file to compare (`NO_DESIGN`). A group of one keeps its index in the
+/// path (`reg.input_cap[0]`, the design seam's open question 7), where the old lock's bank of
+/// one was the bare member.
+#[test]
+fn the_designators_are_the_old_locks() {
+    let mut failures = Vec::new();
+    for &(module, name, stem) in PORTS {
+        let example = example_designators(stem);
+        let done = resolve_port(module, name, stem);
+        let realized = realize(ports(), &done, &Held::new(), None)
+            .unwrap_or_else(|e| panic!("{stem}: {:?}", messages(&e)));
+        let new: BTreeMap<String, String> = realized
+            .into_iter()
+            .flat_map(|r| r.designators)
+            .map(|(path, refdes)| match path.strip_suffix("[0]") {
+                Some(bare) if example.contains_key(bare) => (bare.to_string(), refdes),
+                _ => (path, refdes),
+            })
+            .collect();
+        if new != example {
+            failures.push(format!("{stem}: old {example:?}\n new {new:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
 #[test]
 fn a_new_difference_and_a_stale_exception_fail() {
     let (module, name, stem) = PORTS[0];
-    let (old, new) = designs(module, name, stem);
+    let (_, old, new) = designs(module, name, stem).remove(0);
     // A designator changed is a difference no exception names.
     let mut moved = new.clone();
     moved["parts"][0]["refdes"] = Value::from("D9");

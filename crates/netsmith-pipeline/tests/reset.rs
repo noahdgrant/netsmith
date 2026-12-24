@@ -18,12 +18,27 @@ use netsmith_resolve::model::SourceLock;
 use netsmith_resolve::{Preferences, Project, resolve};
 use netsmith_semantics::check;
 
-/// The ported examples: each by its stem and its board.
+/// The ported examples with a lock beside them, which `board build --reset` builds: each by its
+/// stem and its board. `carrier_and_cards` is not one: its parts are invented and have no KiCad
+/// symbol, so it is checked and solved but never built, as its example
+/// (`scripts/check-example-designs.sh`'s `no_design`); realize's tests hold its picks and its
+/// designators.
 const PORTS: &[(&str, &str)] = &[
     ("led", "LedExample"),
     ("linear_regulator", "RegulatorExample"),
     ("status_indicator", "IndicatorExample"),
+    ("buck_converter", "BuckConverterExample"),
+    ("led_panel", "LedTile"),
+    ("two_boards", "TwoBoards"),
 ];
+
+/// The ports whose example's process is not the default two-layer one, each with the reason:
+/// the parity test realizes them with the example's, and the reset road with the default,
+/// since the port cannot state its own until `std-next/mfg` gives `TwoLayer`.
+const OWN_PROCESS: &[(&str, &str)] = &[(
+    "led_panel",
+    "copper 0.4 mm from the edge, as a V-cut needs (`.min_edge_clearance &= 0.4mm..`)",
+)];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -103,7 +118,8 @@ fn the_ports_locks_are_the_picks_of_the_examples_locks() {
 }
 
 /// What the parity test realizes for a port: the port resolved preferring its example's part
-/// numbers, realized with no designators held and the committed design file's process.
+/// numbers, realized with no designators held and the committed design file's process, or the
+/// default one for a port of [`OWN_PROCESS`], as the reset road builds it.
 fn parity_design(stem: &str) -> String {
     let path = port(stem);
     let text = std::fs::read_to_string(&path).expect("the port reads");
@@ -111,9 +127,13 @@ fn parity_design(stem: &str) -> String {
     let (sources, module) = reset::sources_of(&path, &text, std).expect("the sources read");
     let checked = check(&sources, &reset::options());
     assert!(checked.is_ok(), "{}", checked.render());
-    let committed = design_file::read(root().join(format!("examples/{stem}.design.json")))
-        .expect("the committed design reads");
-    let process = committed[0].process.clone();
+    let process = if OWN_PROCESS.iter().any(|p| p.0 == stem) {
+        Some(reset::two_layer())
+    } else {
+        let committed = design_file::read(root().join(format!("examples/{stem}.design.json")))
+            .expect("the committed design reads");
+        committed[0].process.clone()
+    };
     let board = PORTS.iter().find(|p| p.0 == stem).expect("a port").1;
     let unit = checked
         .program
@@ -141,9 +161,10 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
         // As `board build --reset` builds it: the lock beside it and no preferences.
         let outcome = built(&port(stem), Preferences::default(), Some(&lock));
         let designs: Vec<_> = outcome.boards.iter().map(|b| b.design.clone()).collect();
+        let parity = parity_design(stem);
         assert_eq!(
             design_file::to_json(&designs),
-            parity_design(stem),
+            parity,
             "{stem}: the reset road's design is not the one the parity test holds"
         );
         // `board build --reset --emit-design` wrote it beside the port, and
@@ -151,7 +172,7 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
         let committed = ports_dir().join(format!("{stem}.design.json"));
         assert_eq!(
             std::fs::read_to_string(&committed).ok(),
-            Some(parity_design(stem)),
+            Some(parity),
             "{}: run scripts/check-example-designs.sh --update",
             committed.display()
         );
@@ -169,7 +190,19 @@ fn the_default_process_is_the_one_the_examples_design_files_hold() {
     for &(stem, _) in PORTS {
         let committed = design_file::read(root().join(format!("examples/{stem}.design.json")))
             .expect("the committed design reads");
-        assert_eq!(committed[0].process, Some(reset::two_layer()), "{stem}");
+        for board in &committed {
+            match OWN_PROCESS.iter().find(|p| p.0 == stem) {
+                // It differs from the default, and only where the reason says.
+                Some((_, reason)) => {
+                    let process = board.process.clone().expect("a process");
+                    assert_ne!(process, reset::two_layer(), "{stem}: {reason}");
+                    let mut default = reset::two_layer();
+                    default.min_edge_clearance = process.min_edge_clearance;
+                    assert_eq!(process, default, "{stem}: {reason}");
+                }
+                None => assert_eq!(board.process, Some(reset::two_layer()), "{stem}"),
+            }
+        }
     }
 }
 

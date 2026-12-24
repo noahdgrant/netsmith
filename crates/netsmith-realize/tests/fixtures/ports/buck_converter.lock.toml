@@ -1,0 +1,29 @@
+[BuckConverterExample.designators]
+power_in = "J1"
+power_out = "J2"
+"reg.divider.rbottom" = "R1"
+"reg.divider.rtop" = "R2"
+"reg.ic" = "U1"
+"reg.ic.boost" = "C1"
+"reg.ic.catch" = "D1"
+"reg.ic.shdn_pullup" = "R3"
+"reg.inductor" = "L1"
+"reg.input_cap[0]" = "C2"
+"reg.output_cap[0]" = "C3"
+
+[BuckConverterExample.picks]
+power_in = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+power_out = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+"reg.divider.rbottom" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1502TCE" }
+"reg.divider.rtop" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF4992T5E" }
+"reg.ic" = { manufacturer = "Texas Instruments", mpn = "LMR16006YDDCR" }
+"reg.ic.boost" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"reg.ic.catch" = { manufacturer = "Guangdong Hottech", mpn = "1N5819WS" }
+"reg.ic.shdn_pullup" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+"reg.inductor" = { manufacturer = "Murata Electronics", mpn = "LQH32PN100MN0L" }
+"reg.input_cap" = { count = 1, manufacturer = "Samsung Electro-Mechanics", mpn = "CL32B225KCJSNNE" }
+"reg.output_cap" = { count = 1, manufacturer = "Samsung Electro-Mechanics", mpn = "CL21A476MQYNNNE" }
+
+[BuckConverterExample.providers]
+reg = "std::parts::regulator::Buck"
+"reg<Ic>" = "std::parts::regulator::Lmr16006y"

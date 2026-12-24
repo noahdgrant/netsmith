@@ -1,0 +1,90 @@
+//! `examples/two_boards.nsm`, ported: a 3.3 V regulator board that powers a small LED board,
+//! two boards of one system whose connectors a mate joins. Each board leaves out
+//! `.process: TwoLayer`, which the caller gives (design, open question 2): std-next has no
+//! `mfg` yet.
+//!
+//! The mate carries the two boards' rails (12 4.3.2: `.output` and `.input` have every pin on
+//! a net the mate links), so the LED board's rail takes the regulator's 3.3 V and the
+//! regulator gives what the LED draws, as in the example. Two things differ:
+//!
+//! - **The regulator board's 50 mA.** The example states `.output.current &= 0mA..50mA`, what
+//!   the board is built to give, and the old path sized its copper for it. A board's own rail
+//!   is where current enters it, and its current is what the parts on its nets draw (12 4.2),
+//!   here the LED board's, through the mate; a draw stated on the header's pins would come on
+//!   top of it. So the port states none, and the copper is sized for the LED.
+//! - **The current through the contacts.** The analysis carries the LED's current through the
+//!   joined rails, not through the headers' contacts, which carry none (the open question of
+//!   step 8 in `docs/research/checker-open-questions.md`). So the regulator board's ground,
+//!   whose return comes through a contact, is sized for less than the LED's current.
+
+import std::sources::Rail
+import std::parts::connector::{Header1x2, Socket1x2}
+import std::parts::passive::{Capacitor, Led, Resistor}
+import std::parts::regulator::LdoIc
+
+/// A linear regulator with a capacitor on its input and on its output.
+module LdoStage {
+    .vin: Rail
+    .vout: Rail
+
+    .regulator: LdoIc
+    // What each capacitor must still have in use, after the voltage across it and its tolerance
+    // have taken their share.
+    .input_cap: Capacitor { .effective_capacitance >= 1uF }
+    .output_cap: Capacitor { .effective_capacitance >= 4.7uF }
+
+    .vin ~ .regulator.vin
+    .regulator.vout ~ .vout
+
+    // A capacitor must be rated for at least one and a half times the rail it sits on.
+    .input_cap.max_voltage >= .vin.voltage * 1.5
+    .output_cap.max_voltage >= .vout.voltage * 1.5
+
+    .vin.pos ~> .input_cap ~> .vin.neg
+    .vout.pos ~> .output_cap ~> .vout.neg
+}
+
+/// Turns the 5 V it is given into 3.3 V for the other board.
+board PowerBoard {
+    /// The input rail is supplied from outside the system.
+    .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN" }
+
+    .stage: LdoStage { .vout.voltage &= 3.3V +/- 5% }
+
+    .output: Rail { .pos.net &= "3V3" }
+
+    .input ~ .stage.vin
+    .stage.vout ~ .output
+
+    .power_in: Header1x2
+    .power_out: Header1x2
+    .input.pos ~ .power_in.p1
+    .input.neg ~ .power_in.p2
+    .output.pos ~ .power_out.p1
+    .output.neg ~ .power_out.p2
+
+}
+
+/// A status LED that runs from 3.3 V.
+board LedBoard {
+    /// Supplied by the other board, through this socket.
+    .input: Rail { .pos.net &= "3V3" }
+
+    .led: Led { .current &= 5mA..20mA }
+    .r1: Resistor
+
+    .power_in: Socket1x2
+    .input.pos ~ .power_in.p1
+    .input.neg ~ .power_in.p2
+
+    .input.pos ~> .r1 ~> .led ~> .input.neg
+}
+
+system TwoBoards {
+    .power: PowerBoard
+    .led: LedBoard
+
+    // The regulator board's output header goes into the LED board's socket: the mate pairs
+    // contact 1 with contact 1 and contact 2 with contact 2.
+    .power.power_out.mating ~ .led.power_in.mating
+}
