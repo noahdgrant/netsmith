@@ -325,3 +325,40 @@ The owner decided that a `part` is a real thing that can be ordered, so every fa
 - **Two fixtures got a second provider.** `Zopen2` in elaboration's `src::parts` and `P2` in one `e06_choices` test, so that the tests of an open key still have one.
 - **Open: the order of candidates.** A project's own provider of a family comes before std's catalog part when its module sorts first (`fx::t::Shunt` before `proof::passive::CatalogResistor`). Each resistor then tries the project's part first. Nothing pins std's part as the first candidate yet.
 - **Open: the S3 message hides the row failure.** With two providers, a failure of the whole board (an LED with no row that fits) is reported under the first open key, as `no provider of Resistor works for .r1: ...`. Only a lone provider avoids it.
+
+## New std, step 1 (2026-12-24)
+
+Porting steps 1 to 3 of `docs/research/std-interface-proposal.md` section 3 (`std::env`, `std::sources`, `std::parts::passive`). Choices made:
+
+- **The folder is `std-next/`,** loaded by the reset road as the module root `std`, with `std-next/catalogs/` as std's catalogs (`reset::std_set`); `NETSMITH_RESET_STD` still names the checkout. It becomes `std/` at the switch, and its catalogs replace `data/jlcpcb/catalog/`.
+- **The reset road reads only the new std.** The proof stays the spec examples' std, and the stages' fixtures stay their own tests'; neither is the road's any more.
+- **`LangItems::std()`** finds `Part` and `Board` in `std::env` and `Mating` in `std::parts::connector`, which is not written yet and so is not found.
+- **The ports build on the new std.** `Header1x2`, `LinearRegulator` and `Logic` stay in `ports::parts` until steps 8, 6 and 5 write them; `ports::parts::Led` is gone for std's `Led`.
+- **netsmith-realize's tests read two sets:** the fixtures (proof, `src`, `fx`) and the new std with the ports, chosen by the module's root (`set_of`). The inline tests that used the ports' parts moved to the second.
+- **`tests/fixtures/catalogs` of netsmith-realize is gone.** std's catalogs have its two rows, and the reset road would have read them as project rows twice.
+- **The linear regulator port has no environment,** as its example has none: effective capacitance is now judged on a board with none.
+- **The catalogs are today's rows in page 08's format:** the order's columns, `Part`'s `temp_min` and `temp_max` (and `qualification` where today's file has it), then `source`, `lcsc` and `lcsc_class`. Height, label, price, stock and notes are left out. A test holds each row to today's file.
+- **A row's manufacturer is the brand its notes name,** cut before a parenthesis (`UNI-ROYAL`, `FH`), as the fixtures' rows write it. Today's files have no manufacturer column.
+- **Temperatures are written in degC:** a `K` literal is a temperature difference (open question 5), so `218.15K` is `-55degC`.
+- **A derating is a curve:** `derate capacitance by bias: 0:1 2.5:0.99` is `linear { 0V: 1, 2.5V: 0.99 }`, and an empty one an empty cell.
+- **A capacitor row with no bias curve keeps no capacitance that can be counted on.** `.bias_ratio` is `optional` and read as `else 0`, so a design that asks for effective capacitance never picks the row, as today. The proof's `?= 1` would count it whole.
+- **A board with no environment is judged new,** `board(Environment).life else Life::New`, as today. The proof left effective capacitance not evaluated there.
+- **The dielectric's range is a default written bare into the optional `.temp_min`** (page 04 allows it). Written inside `if given(.dielectric)`, resolve did not apply it.
+- **`no_temperature_range` is a note only on a board with an environment,** as today's finding was. A board with none gets `Board`'s one note.
+- **A part that states no qualification counts as `Qualification::None`,** so an AEC board refuses it, as today. The proof's check was not evaluated there.
+- **The margins are named warnings:** `Capacitor.voltage_margin` (1.5 times) and `Resistor.power_margin` (one half). They cite page 09 4.2.2 and the owner's choice 5, since no maker's document for either factor has been read.
+- **Errors are datasheet limits and physics only:** ratings, temperature ranges, a supercapacitor's polarity and soldering. The AEC check stays an error, as today's refusal was.
+- **Ratings are on `abs(.current)`** for `Inductor`, `FerriteBead`, `Fuse` and `Switch`, since current the other way heats the same; today's were one-sided.
+- **`Inductor` keeps today's `.current <= .saturation_current`** and its `rms_current` column, which the proof left out.
+- **`Led` drops `.current >= 0mA`,** which its DC diode states (`07-dc-equation`). Its label is the built-in `{.mpn}`, as today's catalog label is the part number. `.max_forward_current` is optional, held by an error check.
+- **Pin names are today's** (`A` and `B`), so the parity exception `resistor datasheet names` is gone.
+- **`Switch` is a generic in `std::parts::passive`,** where today's part is, with no provider. `Soldering` sits beside `Supercap`, whose checks hold the assembly rule.
+- **`NtcThermistor` and `Switch` have no std provider.** `Supercap` and `Cell` have catalog providers with header-only files, so a project can add rows.
+- **`Reverse` and `ReversePath` are cut** (page 14). The track and pair interfaces wait for the layout spec.
+- **`Rail.rms_current` keeps today's rule as relations:** never above the current, or above the peak for an end that bursts. `.isolated` is `Text ?= "none"`.
+- **CI:** a change to `std-next/` runs netsmith-realize's and the pipeline's tests and the `designs` job (`scripts/ci-changes`). A change to the stages' fixtures no longer runs the pipeline's.
+- **The linter does not read the new std:** netsmith-lint reads the old language. The checker holds std clean instead (`std_next::the_new_std_checks_clean`).
+- **The tests are `crates/netsmith-realize/tests/std_next.rs`:** a board for every definition, through all four stages.
+- **Open: a no-row message names the rows nearest by value,** not the relation that fails every row (a burst's `.duty`, `.rms_current`).
+- **Open: a cell of the wrong temperature kind** reads "`.temp_min` holds K, but `218.15K` is K".
+- **Open: an environment that leaves `.life` judges every capacitor at the end of life too,** so each std row (none states an end-of-life figure) gives a `no_end_of_life` note.

@@ -2,9 +2,8 @@
 //! capacitor on each side of the regulator. It leaves out `.process: TwoLayer`, which the
 //! caller gives (design, open question 2).
 
-import proof::env::Commercial
-import proof::sources::Rail
-import proof::passive::Capacitor
+import std::sources::Rail
+import std::parts::passive::Capacitor
 import ports::parts::{Header1x2, LinearRegulator}
 
 /// A linear regulator with a capacitor on its input and on its output.
@@ -30,11 +29,6 @@ module LdoStage {
 }
 
 board RegulatorExample {
-    // Not in the example. The proof's `Capacitor` reads the environment in its
-    // `.effective_capacitance`, which is not evaluated on a board that states none, and the
-    // capacitors would be picked without their rules.
-    .env: Commercial
-
     /// The input rail is supplied from outside the board.
     .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN" }
 

@@ -15,7 +15,7 @@ use std::fmt;
 use netsmith_core::design_file;
 use serde_json::Value;
 
-use crate::common::{PORTS, fixtures, manifest_dir, messages, resolve_port};
+use crate::common::{PORTS, manifest_dir, messages, ports, resolve_port};
 use netsmith_realize::{Held, realize};
 
 /// The features the currents fill (design 4.7, W4), compared by
@@ -131,7 +131,7 @@ fn designs(module: &str, name: &str, stem: &str) -> (Value, Value) {
     assert_eq!(old_designs.len(), 1, "{stem}: one board");
     let process = old_designs[0].process.clone();
     let done = resolve_port(module, name, stem);
-    let realized = realize(fixtures(), &done, &Held::new(), process.as_ref())
+    let realized = realize(ports(), &done, &Held::new(), process.as_ref())
         .unwrap_or_else(|e| panic!("{stem}: {:?}", messages(&e)));
     let designs: Vec<_> = realized.into_iter().map(|r| r.design).collect();
     let new = design_file::to_json(&designs);
@@ -326,16 +326,6 @@ fn is_field(at: &str, array: &str, field: &str) -> bool {
         .is_some_and(|(i, f)| i.parse::<usize>().is_ok() && f == field)
 }
 
-/// Whether `at` is a pin's field of a part: `parts[<i>].pins[<j>].<field>`.
-fn is_pin_field(at: &str, field: &str) -> bool {
-    at.strip_prefix("parts[")
-        .and_then(|r| r.split_once("].pins["))
-        .and_then(|(i, r)| Some((i, r.split_once("].")?)))
-        .is_some_and(|(i, (j, f))| {
-            i.parse::<usize>().is_ok() && j.parse::<usize>().is_ok() && f == field
-        })
-}
-
 /// What a note difference is about: the note's whole object (`notes[<key>]`), or a field of it.
 fn is_note(at: &str, field: Option<&str>) -> bool {
     let Some(rest) = at.strip_prefix("notes[") else {
@@ -387,19 +377,6 @@ const EXCEPTIONS: &[Exception] = &[
         },
     },
     Exception {
-        name: "resistor datasheet names",
-        reason: "the proof's `Resistor` names its pins `1` and `2` in its pin table, where the \
-                 old std named them `A` and `B`",
-        ports: &["led", "status_indicator"],
-        matches: |d| {
-            is_pin_field(&d.at, "datasheet")
-                && matches!(
-                    (text(&d.old), text(&d.new)),
-                    (Some("A"), Some("1")) | (Some("B"), Some("2"))
-                )
-        },
-    },
-    Exception {
         name: "provider kind",
         reason: "a chosen provider's part is of the provider's definition (`Xc6206p332`), not \
                  the generic's (open question 4)",
@@ -414,11 +391,12 @@ const EXCEPTIONS: &[Exception] = &[
         name: "catalog provider kind",
         reason: "every family is a generic, and std's catalog is its provider part (the owner's \
                  decision of 2026-12-24): a catalog row's part is of the provider's definition \
-                 (`CatalogResistor`), and provides the family (`Resistor`), which a tool reads",
+                 (`CatalogResistor`, `CatalogLed`), and provides the family (`Resistor`, `Led`), \
+                 which a tool reads",
         ports: ALL,
         matches: |d| {
             let family = |name: Option<&str>| {
-                name.is_some_and(|n| matches!(n, "Resistor" | "Capacitor" | "Inductor"))
+                name.is_some_and(|n| matches!(n, "Resistor" | "Capacitor" | "Inductor" | "Led"))
             };
             (is_field(&d.at, "parts", "kind")
                 && family(text(&d.old))

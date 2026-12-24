@@ -1,2 +1,0 @@
-mpn,manufacturer,resistance,max_power,package,temperature_coefficient,source,lcsc,lcsc_class
-0402WGF1001TCE,UNI-ROYAL,1kohm +/- 1%,62.5mW,0402,,"JLCPCB and LCSC part records, read 2026-11-01; max_power: Power(Watts) of the JLCPCB record and of the LCSC record, both read 2026-11-01 (as data/jlcpcb/catalog/resistor.csv)",C11702,basic

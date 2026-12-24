@@ -5,11 +5,11 @@
 use netsmith_core::NotFitted;
 use netsmith_realize::{Held, Realized};
 
-use crate::common::{messages, realize_port, realize_with};
+use crate::common::{messages, realize_port, realize_with_std};
 
 fn inline(src: &str) -> Realized {
     let mut realized =
-        realize_with(src, "T", &Held::new()).unwrap_or_else(|e| panic!("{:?}", messages(&e)));
+        realize_with_std(src, "T", &Held::new()).unwrap_or_else(|e| panic!("{:?}", messages(&e)));
     realized.remove(0)
 }
 

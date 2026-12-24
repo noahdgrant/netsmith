@@ -4,7 +4,7 @@
 use netsmith_core::{Note, NoteKind};
 use netsmith_realize::{Held, Realized};
 
-use crate::common::{messages, realize_port, realize_with};
+use crate::common::{messages, realize_port, realize_with_std};
 
 fn port(module: &str, name: &str, stem: &str) -> Realized {
     let (_, realized) = realize_port(module, name, stem);
@@ -14,7 +14,7 @@ fn port(module: &str, name: &str, stem: &str) -> Realized {
 }
 
 fn inline(src: &str, name: &str) -> Realized {
-    let mut realized = realize_with(src, name, &Held::new())
+    let mut realized = realize_with_std(src, name, &Held::new())
         .unwrap_or_else(|e| panic!("{name}: {:?}", messages(&e)));
     realized.remove(0)
 }
@@ -72,7 +72,7 @@ fn a_module_an_interface_and_a_relation() {
                 NoteKind::Doc,
                 "input",
                 "The input rail is supplied from outside the board.",
-                "ports/linear_regulator.nsm:39".to_string(),
+                "ports/linear_regulator.nsm:33".to_string(),
                 vec![],
                 None,
             ),
@@ -81,7 +81,7 @@ fn a_module_an_interface_and_a_relation() {
                 NoteKind::Doc,
                 "stage",
                 "A linear regulator with a capacitor on its input and on its output.",
-                "ports/linear_regulator.nsm:11".to_string(),
+                "ports/linear_regulator.nsm:10".to_string(),
                 vec![],
                 None,
             ),
@@ -90,7 +90,7 @@ fn a_module_an_interface_and_a_relation() {
                 NoteKind::Relation,
                 "",
                 ".power_out.p2.current == -.power_out.p1.current",
-                "ports/linear_regulator.nsm:60".to_string(),
+                "ports/linear_regulator.nsm:54".to_string(),
                 vec!["power_out"],
                 Some("power_out.p2.current = -50mA..0A"),
             ),
@@ -112,7 +112,7 @@ fn a_module_declared_inside_the_board_and_a_boards_interface() {
                 NoteKind::Doc,
                 "power_3v3",
                 "The board runs from a 3.3 V rail and exposes one logic input.",
-                "ports/status_indicator.nsm:30".to_string(),
+                "ports/status_indicator.nsm:29".to_string(),
                 vec![],
                 None,
             ),
@@ -120,7 +120,7 @@ fn a_module_declared_inside_the_board_and_a_boards_interface() {
                 NoteKind::Doc,
                 "power_in",
                 "The rail comes in through one header, and the enable signal through another.",
-                "ports/status_indicator.nsm:35".to_string(),
+                "ports/status_indicator.nsm:34".to_string(),
                 vec!["power_in"],
                 None,
             ),
@@ -128,7 +128,7 @@ fn a_module_declared_inside_the_board_and_a_boards_interface() {
                 NoteKind::Doc,
                 "status_indicator",
                 "A reusable status light indicator with a logic input and local power filtering.",
-                "ports/status_indicator.nsm:11".to_string(),
+                "ports/status_indicator.nsm:10".to_string(),
                 vec![],
                 None,
             ),
@@ -213,7 +213,7 @@ fn each_member_of_a_group_has_its_note_and_an_empty_module_none() {
 }
 
 const RAILS: &str = r#"
-import proof::sources::Rail
+import std::sources::Rail
 import ports::parts::Header1x2
 
 board T {

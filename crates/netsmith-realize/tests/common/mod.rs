@@ -1,9 +1,13 @@
-//! Helpers of the tests (design 6.4): the proof (`proof::...`), elaboration's fixtures (`src::...`)
-//! and resolve's (`fx::...`), read where those crates keep them so there is one copy, and this
-//! crate's ported examples (`ports::...`, `tests/fixtures/ports`) as one source set; the
-//! catalogs as resolve's tests have them, and the rows the ports add (`tests/fixtures/catalogs`)
-//! as the project's; checking it, with an inline test module `ports::t` beside it; resolving
-//! one board; and realizing it.
+//! Helpers of the tests (design 6.4), over two source sets:
+//!
+//! - **the fixtures:** the proof (`proof::...`), elaboration's fixtures (`src::...`) and
+//!   resolve's (`fx::...`), read where those crates keep them so there is one copy, with the
+//!   catalogs as resolve's tests have them;
+//! - **the new std and the ports:** `std-next/` as `std` with its catalogs, as the reset road
+//!   loads it, and this crate's ported examples (`ports::...`, `tests/fixtures/ports`).
+//!
+//! Each is checked once, with an inline test module beside it (`ports::t`); a board is
+//! resolved and realized from either.
 
 #![allow(dead_code)] // each test file uses some of the helpers
 
@@ -49,10 +53,16 @@ pub fn ports_dir() -> PathBuf {
     fixtures_dir().join("ports")
 }
 
-/// The source files that are std in these tests, which `tests/std_names.rs` reads: the proof,
-/// both stages' fixtures and the ports.
+/// The new std, `std-next/`, which the reset road loads as `std`.
+pub fn std_next_dir() -> PathBuf {
+    manifest_dir().join("../../std-next")
+}
+
+/// The source files that are std in these tests, which `tests/std_names.rs` reads: the new std,
+/// the proof, both stages' fixtures and the ports.
 pub fn std_dirs() -> Vec<PathBuf> {
     vec![
+        std_next_dir(),
         proof_dir(),
         elaborate_fixtures_dir(),
         resolve_fixtures_dir().join("fx"),
@@ -69,17 +79,15 @@ fn add_catalogs(set: &mut SourceSet, dir: &Path, origin: CatalogOrigin) {
         .unwrap_or_else(|e| panic!("{} reads: {e}", dir.display()));
 }
 
-/// The proof as `proof`, elaboration's fixtures as `src`, resolve's as `fx` and the ports as
-/// `ports`; as std's catalogs the semantics crate's (`capacitor`, `inductor`, `resistor`, one
-/// row each) and resolve's `led`, and as the project's resolve's `catalogs/` with this crate's
-/// rows added (`tests/fixtures/catalogs`: the rows the ports were picked as that those lack).
+/// The proof as `proof`, elaboration's fixtures as `src` and resolve's as `fx`; as std's
+/// catalogs the semantics crate's (`capacitor`, `inductor`, `resistor`, one row each) and
+/// resolve's `led`, and as the project's resolve's `catalogs/`.
 pub fn sources() -> SourceSet {
     let mut set = from_dir(&proof_dir(), "proof");
     set.modules
         .extend(from_dir(&elaborate_fixtures_dir(), "src").modules);
     set.modules
         .extend(from_dir(&resolve_fixtures_dir().join("fx"), "fx").modules);
-    set.modules.extend(from_dir(&ports_dir(), "ports").modules);
     let std = manifest_dir().join("../netsmith-semantics/tests/fixtures/proof/catalogs");
     add_catalogs(&mut set, &std, CatalogOrigin::Std);
     add_catalogs(
@@ -92,28 +100,51 @@ pub fn sources() -> SourceSet {
         &resolve_fixtures_dir().join("catalogs"),
         CatalogOrigin::Project,
     );
-    add_rows(&mut set, &fixtures_dir().join("catalogs"));
     set
 }
 
-/// Adds the rows of each file of `dir` to the project's file of its family, which must have
-/// the same header: a family has one project file (13), and resolve's rows stay where they are.
-fn add_rows(set: &mut SourceSet, dir: &Path) {
-    let mut mine = SourceSet::default();
-    add_catalogs(&mut mine, dir, CatalogOrigin::Project);
-    for file in mine.catalogs {
-        let into = set
-            .catalogs
-            .iter_mut()
-            .find(|c| c.family == file.family && c.origin == CatalogOrigin::Project)
-            .unwrap_or_else(|| panic!("no project file of the {} family", file.family));
-        let (header, rows) = file.text.split_once('\n').expect("a header line");
-        assert_eq!(into.text.lines().next(), Some(header), "{}", file.family);
-        if !into.text.ends_with('\n') {
-            into.text.push('\n');
-        }
-        into.text.push_str(rows);
+/// The new std as `std` with its catalogs (`std-next/catalogs`), as the reset road loads it
+/// (`netsmith_pipeline::reset::std_set`), and the ports as `ports`.
+pub fn std_sources() -> SourceSet {
+    let mut set = from_dir(&std_next_dir(), "std");
+    add_catalogs(
+        &mut set,
+        &std_next_dir().join("catalogs"),
+        CatalogOrigin::Std,
+    );
+    set.modules.extend(from_dir(&ports_dir(), "ports").modules);
+    set
+}
+
+/// The options of a check against the new std: `Part`, `Board` and `Mating` std's.
+pub fn std_options() -> Options {
+    Options {
+        lang: LangItems::std(),
     }
+}
+
+/// The new std and the ports, checked once for the whole suite (they must check clean).
+pub fn ports() -> &'static Checked {
+    static CHECKED: OnceLock<Checked> = OnceLock::new();
+    CHECKED.get_or_init(|| {
+        let checked = check(&std_sources(), &std_options());
+        assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+        checked
+    })
+}
+
+/// Checks the new std and the ports with `src` beside them as the module `ports::t`
+/// (`ports/t.nsm`), so a test's line numbers are its own.
+pub fn with_std(src: &str) -> Checked {
+    let mut set = std_sources();
+    set.modules.insert(
+        ModulePath::parse("ports::t"),
+        SourceFile {
+            name: "ports/t.nsm".to_string(),
+            text: src.to_string(),
+        },
+    );
+    check(&set, &std_options())
 }
 
 /// The options of a check against the proof: `Part` is `proof::env::Part`, and `Mating`
@@ -206,10 +237,20 @@ pub fn project(checked: &Checked) -> Project<'_> {
     }
 }
 
-/// Resolves the board `name` of `module` in the fixtures, with no lock and the default
+/// The checked set a module is in: the ports' (`ports::...`) are checked with the new std, every
+/// other with the fixtures.
+pub fn set_of(module: &str) -> &'static Checked {
+    if module.starts_with("ports::") {
+        ports()
+    } else {
+        fixtures()
+    }
+}
+
+/// Resolves the board `name` of `module` in its set ([`set_of`]), with no lock and the default
 /// preferences.
 pub fn resolve_board(module: &str, name: &str) -> Resolved {
-    let checked = fixtures();
+    let checked = set_of(module);
     resolve(&project(checked), def(checked, module, name))
 }
 
@@ -238,7 +279,7 @@ pub fn example_picks(stem: &str) -> BTreeMap<String, String> {
 /// Resolves the ported example `name` of `module` preferring the part numbers its example's
 /// lock records (`stem`, one of [`PORTS`]; 08 4.4.1).
 pub fn resolve_port(module: &str, name: &str, stem: &str) -> Resolved {
-    let checked = fixtures();
+    let checked = ports();
     let project = Project {
         prefs: Preferences {
             preferred: example_picks(stem)
@@ -260,13 +301,23 @@ pub fn realize_port(
     stem: &str,
 ) -> (Resolved, Result<Vec<Realized>, Vec<Diagnostic>>) {
     let done = resolve_port(module, name, stem);
-    let realized = realize(fixtures(), &done, &Held::new(), None);
+    let realized = realize(ports(), &done, &Held::new(), None);
     (done, realized)
 }
 
-/// Resolves the board `name` of the inline module `ports::t`, which must check clean.
+/// Resolves the board `name` of the inline module `ports::t` beside the fixtures, which must
+/// check clean.
 pub fn resolve_with(src: &str, name: &str) -> (Checked, Resolved) {
-    let checked = with(src);
+    resolve_checked(with(src), name)
+}
+
+/// Resolves the board `name` of the inline module `ports::t` beside the new std and the ports,
+/// which must check clean.
+pub fn resolve_with_std(src: &str, name: &str) -> (Checked, Resolved) {
+    resolve_checked(with_std(src), name)
+}
+
+fn resolve_checked(checked: Checked, name: &str) -> (Checked, Resolved) {
     assert!(checked.diagnostics.is_empty(), "{}", checked.render());
     let unit = def(&checked, "ports::t", name);
     let done = resolve(&project(&checked), unit);
@@ -293,7 +344,7 @@ pub fn errors(done: &Resolved) -> Vec<(String, &'static str)> {
     )
 }
 
-/// Resolves and realizes the board `name` of `module` in the fixtures, with no designators
+/// Resolves and realizes the board `name` of `module` in its set, with no designators
 /// held and no process.
 pub fn realize_board(
     module: &str,
@@ -302,7 +353,7 @@ pub fn realize_board(
     realize_board_with(module, name, &Held::new(), None)
 }
 
-/// Resolves and realizes the board `name` of `module` in the fixtures with `held` and
+/// Resolves and realizes the board `name` of `module` in its set with `held` and
 /// `process`.
 pub fn realize_board_with(
     module: &str,
@@ -311,7 +362,7 @@ pub fn realize_board_with(
     process: Option<&Process>,
 ) -> (Resolved, Result<Vec<Realized>, Vec<Diagnostic>>) {
     let done = resolve_board(module, name);
-    let realized = realize(fixtures(), &done, held, process);
+    let realized = realize(set_of(module), &done, held, process);
     (done, realized)
 }
 
@@ -319,6 +370,18 @@ pub fn realize_board_with(
 /// clean and resolve with no error, with `held` and no process.
 pub fn realize_with(src: &str, name: &str, held: &Held) -> Result<Vec<Realized>, Vec<Diagnostic>> {
     let (checked, done) = resolve_with(src, name);
+    assert!(done.is_ok(), "{:?}", errors(&done));
+    realize(&checked, &done, held, None)
+}
+
+/// Resolves and realizes the board `name` of the inline module `ports::t` beside the new std
+/// and the ports, which must check clean and resolve with no error, with `held` and no process.
+pub fn realize_with_std(
+    src: &str,
+    name: &str,
+    held: &Held,
+) -> Result<Vec<Realized>, Vec<Diagnostic>> {
+    let (checked, done) = resolve_with_std(src, name);
     assert!(done.is_ok(), "{:?}", errors(&done));
     realize(&checked, &done, held, None)
 }

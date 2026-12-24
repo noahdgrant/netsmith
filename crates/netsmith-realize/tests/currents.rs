@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use netsmith_core::{CurrentFrom, Design, Process};
 use netsmith_realize::{Held, Realized, realize};
 
-use crate::common::{errors, fixtures, messages, resolve_port, resolve_with};
+use crate::common::{errors, messages, ports, resolve_port, resolve_with_std};
 
 /// The committed design file of `examples/<stem>.design.json`, as JSON.
 fn committed(stem: &str) -> serde_json::Value {
@@ -29,14 +29,14 @@ fn process_of(stem: &str) -> Process {
 fn port(module: &str, name: &str, stem: &str) -> Realized {
     let done = resolve_port(module, name, stem);
     let process = process_of(stem);
-    let mut realized = realize(fixtures(), &done, &Held::new(), Some(&process))
+    let mut realized = realize(ports(), &done, &Held::new(), Some(&process))
         .unwrap_or_else(|e| panic!("{:?}", messages(&e)));
     realized.remove(0)
 }
 
 /// Realizes the inline board `T` with the led example's process.
 fn inline(src: &str) -> Realized {
-    let (checked, done) = resolve_with(src, "T");
+    let (checked, done) = resolve_with_std(src, "T");
     assert!(done.is_ok(), "{:?}", errors(&done));
     let mut realized = realize(&checked, &done, &Held::new(), Some(&process_of("led")))
         .unwrap_or_else(|e| panic!("{:?}", messages(&e)));
@@ -167,7 +167,7 @@ fn the_regulator_example_has_the_committed_currents() {
 #[test]
 fn with_no_process_nothing_is_sized() {
     let done = resolve_port("ports::led", "LedExample", "led");
-    let r = realize(fixtures(), &done, &Held::new(), None).unwrap();
+    let r = realize(ports(), &done, &Held::new(), None).unwrap();
     let f = &r[0].design.features;
     assert_eq!(f.net_currents, []);
     assert_eq!(f.net_widths, []);
@@ -179,9 +179,9 @@ fn with_no_process_nothing_is_sized() {
 /// not split the resistor's current between the two, so it bounds their net by both at their
 /// largest at once, and each pin carries less than that.
 const TWO_LEDS: &str = r#"
-import proof::sources::Rail
-import proof::passive::Resistor
-import ports::parts::Led
+import std::sources::Rail
+import std::parts::passive::Resistor
+import std::parts::passive::Led
 
 board T {
     .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
@@ -216,9 +216,10 @@ fn a_pin_below_its_net_is_listed_on_a_net_no_current_enters_from_outside() {
 #[test]
 fn a_stated_branch_below_its_net_is_sized_for_its_own_current() {
     let src = r#"
-import proof::sources::Rail
-import proof::passive::Resistor
-import ports::parts::{Header1x2, Led}
+import std::sources::Rail
+import std::parts::passive::Resistor
+import std::parts::passive::Led
+import ports::parts::Header1x2
 
 board T {
     .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
@@ -259,7 +260,7 @@ board T {
 fn a_large_current_widens_its_nets_tracks() {
     // A load of 2.5 A on the board's wires.
     let src = r#"
-import proof::sources::Rail
+import std::sources::Rail
 import ports::parts::Header1x2
 
 board T {
@@ -297,9 +298,9 @@ fn a_net_with_a_pin_not_evaluated_gets_a_note() {
     // A probe's passive pin that nothing states a current of and no DC statement names: the
     // analysis cannot say what it carries.
     let src = r#"
-import proof::sources::Rail
-import proof::passive::Resistor
-import ports::parts::Led
+import std::sources::Rail
+import std::parts::passive::Resistor
+import std::parts::passive::Led
 
 part Probe {
     .designator ?= "TP"
