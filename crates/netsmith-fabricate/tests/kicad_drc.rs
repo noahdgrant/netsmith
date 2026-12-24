@@ -1155,7 +1155,7 @@ fn a_captured_layout_puts_the_board_back_as_it_was() {
         );
         assert_eq!(a.pose.rotation(), c.rotation());
     }
-    assert!(text.contains("source = \"auto\""), "{text}");
+    assert!(text.starts_with("version = 2\n"), "{text}");
 }
 
 #[test]

@@ -92,7 +92,7 @@ use netsmith_editor::{
 use netsmith_pcb::stage::{Designed, Placed, Routed};
 use netsmith_pcb::{
     BoardLayout, KeepoutPlace, LayerId, Layout, LayoutFace, PartPlace, Rect, Routes, RoutesNote,
-    Side, copper_layers, render_svg_view,
+    Side, copper_layers, file_mm, file_turn, render_svg_view,
 };
 use netsmith_router::{RouteOptions, route_with};
 use std::path::{Path, PathBuf};
@@ -2228,7 +2228,7 @@ fn placement_of(place: &PartPlace) -> PartPlacement {
     PartPlacement {
         x: place.at[0],
         y: place.at[1],
-        rotation: place.rotation,
+        rotation: place.turn,
         side: if place.side == LayoutFace::Bottom {
             PcbSide::Bottom
         } else {
@@ -2320,14 +2320,14 @@ pub fn regenerate(
 }
 
 /// `before` is what the page last saw of an entry and `now` what the file has: the same, to
-/// the hundredth of a millimetre the file keeps.
+/// within 0.006 mm and 0.006 degrees.
 fn same_part(before: Option<&PartPlacement>, now: Option<&PartPlace>) -> bool {
     match (before, now) {
         (None, None) => true,
         (Some(b), Some(n)) => {
             (b.x - n.at[0]).abs() < 0.006
                 && (b.y - n.at[1]).abs() < 0.006
-                && turn_between(b.rotation, n.rotation) < 0.006
+                && turn_between(b.rotation, n.turn) < 0.006
                 && (b.side == PcbSide::Bottom) == (n.side == LayoutFace::Bottom)
                 && b.locked == n.lock
         }
@@ -2353,8 +2353,8 @@ fn part_place(after: &PartPlacement, old: Option<&PartPlace>) -> Result<PartPlac
         ));
     }
     Ok(PartPlace {
-        at: [round(after.x), round(after.y)],
-        rotation: round(after.rotation.rem_euclid(360.0)),
+        at: [file_mm(after.x), file_mm(after.y)],
+        turn: file_turn(after.rotation.rem_euclid(360.0)),
         side: if after.side == PcbSide::Bottom {
             LayoutFace::Bottom
         } else {
@@ -2365,10 +2365,6 @@ fn part_place(after: &PartPlacement, old: Option<&PartPlace>) -> Result<PartPlac
         lock: after.locked,
         source: after.source.clone().or_else(|| Some("hand".to_string())),
     })
-}
-
-fn round(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
 }
 
 /// A keepout's entry as the page describes it, with the layers the board has.
@@ -2426,14 +2422,14 @@ pub(crate) fn keepout_place(
     after: &KeepoutPlacement,
     layers: &[String],
 ) -> Result<KeepoutPlace, ApiError> {
-    let mut place = KeepoutPlace::at(round(after.x), round(after.y));
+    let mut place = KeepoutPlace::at(file_mm(after.x), file_mm(after.y));
     if !after.x.is_finite() || !after.y.is_finite() {
         return Err(ApiError::bad_request(
             "a keepout at a position that is not a number",
         ));
     }
     if let Some(d) = &after.drawn {
-        place.size = Some([round(d.width), round(d.height)]);
+        place.size = Some([file_mm(d.width), file_mm(d.height)]);
         // In board order, whatever order the page listed them in.
         let chosen: Vec<&String> = layers.iter().filter(|l| d.layers.contains(l)).collect();
         if let Some(unknown) = d.layers.iter().find(|l| !layers.contains(l)) {
@@ -2540,7 +2536,8 @@ pub fn digest(entry: &Entry, data: &BoardData) -> PcbDigest {
     let board = &entry.board;
     let entries = entry.entries();
     let o = board.placed.designed.outline.min;
-    // The layout file keeps the hundredth of a millimetre; so does a comparison.
+    // A comparison keeps the hundredth of a millimetre, so that a part the placer left a
+    // fraction of a micrometre off is not a change.
     let round = |v: f64| (v * 100.0).round() / 100.0;
     let rel = |r: Rect| PcbBox {
         x: round(r.min.x - o.x),

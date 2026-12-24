@@ -97,7 +97,7 @@ export async function run(tools) {
     expect(JSON.stringify(await ask(page, 'camera')) === still, 'the camera did not orbit');
     const text = fs.readFileSync(layout, 'utf8');
     const section = text.split('\n[').find((x) => /^Lidded\.parts\.("flat"|flat)\]/.test(x)) ?? '';
-    expect(section.includes('at = [11.0, 16.0]') && section.includes('source = "hand"'), `the layout file has the hand placement: ${section.replace(/\n/g, ' ')}`);
+    expect(section.includes('at = [11.0, 16.0]') && !section.includes('source ='), `the layout file has the hand placement: ${section.replace(/\n/g, ' ')}`);
     await redrawn(page, s.layoutStamp);
     expect((await ask(page, 'offset')) === false, 'the scene drawn is the one placed again, with nothing drawn moved');
     await shot('moved');

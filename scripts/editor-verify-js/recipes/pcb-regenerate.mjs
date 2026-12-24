@@ -58,7 +58,10 @@ export async function run(tools) {
   await whenIdle(page);
   await shot('another');
 
-  step('Accept writes it as one edit: two entries with source = "regen"');
+  step('Accept writes it as one edit: two more part entries in the layout file');
+  // Version 2 of the layout file keeps no `source` of a regenerated entry, so the entries are counted.
+  const entries = (text) => (text.match(/^\[[^\]]*\.parts\./gm) ?? []).length;
+  const had = fs.existsSync(layout) ? entries(fs.readFileSync(layout, 'utf8')) : 0;
   const stamp = (await scene(page, BOARD)).layoutStamp;
   await page.locator('[data-testid=regen-accept]').click();
   const edited = await settled(page, stamp, BOARD);
@@ -66,7 +69,7 @@ export async function run(tools) {
   expect((await page.locator('[data-testid=regen-card]').count()) === 0, 'the proposal is gone');
   expect((await page.locator('[data-testid=regen-proposal]').count()) === 0, 'and its drawing');
   const file = fs.readFileSync(layout, 'utf8');
-  expect(file.split('source = "regen"').length - 1 === 2, `two regen entries:\n${file}`);
+  expect(entries(file) - had === 2 && file.includes('parts."a.led"]') && file.includes('parts."a.r"]'), `two more entries, for a.led and a.r (${had} before):\n${file}`);
   // Unrouted, unless the server routed this very placement before (a run of this recipe before): then its copper is back at once.
   console.log(`after the edit the board is ${edited.routed ? 'routed (this placement was routed before)' : 'unrouted'}`);
 

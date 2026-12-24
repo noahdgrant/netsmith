@@ -78,14 +78,14 @@ fn regenerate_proposes_without_writing_and_writes_with_write() {
     let again = proposal(&dir, &["--seed", &seed.to_string()]);
     assert_eq!(again["parts"], json["parts"]);
 
-    // Written: an entry for each part placed again, unlocked, `source = "regen"`.
+    // Written: an entry for each part placed again, unlocked.
     let written = proposal(&dir, &["--seed", &seed.to_string(), "--write"]);
     assert_eq!(written["written"], true);
     let file = fs::read_to_string(dir.join("main.pcb.toml")).unwrap();
     for part in &parts {
         assert!(file.contains(&format!("[RegulatorExample.parts.\"{part}\"]")) || file.contains(&format!("[RegulatorExample.parts.{part}]")), "{part} has no entry:\n{file}");
     }
-    assert_eq!(file.matches("source = \"regen\"").count(), 3, "{file}");
+    assert!(!file.contains("lock = true") && !file.contains("source"), "{file}");
     // The board placed with the file has the parts where the proposal put them.
     let show = netsmith(&dir, &["show", "stage", "--format", "json"]);
     assert_eq!(show.status.code(), Some(0), "{}", text(&show.stderr));

@@ -508,6 +508,30 @@ Taken while doing step g of `docs/research/staged-board-design.md` (2026-12-23):
 
 **The witness found no difference.** `scripts/fab-witness --rev origin/main` gave `same` for all 14 examples and for the files beside their sources: every `.kicad_pcb`, Gerber, drill file, BOM, CPL, `fab-notes.txt`, `routing-report.json`, placed board and DRC document is byte for byte the one main writes. So no coordinate moved by enough to change a printed digit, the DRC counts and the routing reports are the same, and the placer's `pcb_fixtures` test passes with the committed fixtures unchanged. The half a nanometre that 1.4 allowed for was not used by any example.
 
+## Layout file version 2
+
+Taken while writing version 2 of the layout file (P4; questions 18–21 decided by their recommendations, 2026-12-23). The first pull request is the reader and the writer; the seed, the stale entries, the renames and the illegal unlocked entries follow.
+
+**A version-1 file is read as long as it is found, not once.** P4 and the "Physical spec draft" section say a file of version 1 is read once; the task says it is still read, as today. A file that a tool never writes again (the four examples, which nothing rewrites now that no stage writes the file) would otherwise stop building. So `Layout::parse` reads both, and the first tool write turns a file into version 2. A write that changes nothing keeps the file's text, of either version, as `to_text_over` already did, so a command that writes the layout it read leaves a version-1 file alone.
+
+**The examples stay at version 1.** No tool rewrites them: their files hold a seed and, for one, a locked entry, and neither `build` nor `fab` writes them once the seed is out of the file. A test reads the same layout in both versions and asserts the same poses, which is the proof a rewrite would move nothing.
+
+**`keepouts`, `cutouts` and `waive` stay in version 2 for now.** P4 moves them to the physical file, with an error for each in a file of version 2. The physical file that the build reads today (`physical for B { }`) has no `accept` for a guideline or a footprint's design rule, and the editor writes a keepout's place to the layout file, so the move belongs to the physical file's work. Version 2 reads and writes these tables as version 1 did, and the follow-up issue holds the move.
+
+**`source` stays only as `source = "import"`.** P4 cuts `source` because the import's overlap "is a waiver now", and that waiver does not exist yet: two parts the KiCad import placed may share courtyard area only because their entries say `import` (ORBIT's LQFP-48 over two capacitors). Version 2 reads `source = "import"` and refuses any other value with an error that says to remove it; version 1's `hand`, `auto` and `regen` are dropped when the file is read, since they changed nothing. `layout show` and the editor then show no source for such an entry. The key goes when the physical file can accept the overlap.
+
+**A key that says the default is not written.** P4 gives each key its value when absent (a turn of 0, the top face, no lock, the text above the part) and its examples leave them out. The writer leaves them out too, so a fresh entry is `at` and what differs; version 1 wrote `rotation` and `side` always.
+
+**`label` is written inline, and `{ hidden = true }` is refused for now.** P4's example writes `label = { side = "below" }` on the entry's line, so the writer formats it inline rather than as a `[...label]` table (both read). A hidden designator has no place in the board model or the KiCad writer yet, so the form is an error that says it is not read yet, and the follow-up issue holds it. A label that gives a `turn` and no `at`, or two forms, is P4's "a label is a side, a place, or hidden: give one". With no `label`, the text is above the part and kept off the edge as before; the placer's own choice of side for a part with an entry (P4 4.5.2) changes placement output and waits for the re-placement work.
+
+**The in-memory entry keeps `text` and `designator` apart.** `PartPlace` keeps its two fields (a side, and a place that wins over it) and only `rotation` is renamed `turn`: the editor, `layout set --designator`, the import and regenerate set them, and a `label` enum would have changed each for no difference in output. The reader and writer map them to `label`. The flag `layout set --designator` keeps its name; the commands are not renamed by question 18.
+
+**Every writer of a place writes to the nanometre.** `file_mm` and `file_turn` in `netsmith-pcb` round to 1 nm and a millionth of a degree, and replace the four 0.01 mm rounding functions of the staged board design 1.4 (`capture`, `layout move`, `regenerate`, the editor's keepouts in the physical file) and the two the list missed: the editor's part entry (`workspace/pcb.rs`) and `layout import` from KiCad (`layout_kicad.rs`). `layout move --turn` keeps its sum to the millionth, not the ten thousandth. The editor's comparison digest (`digest`, ADR 0059) keeps the hundredth: it is not a writer, and a finer digit would show a part the placer left a fraction of a micrometre off as moved.
+
+**An unknown key of version 2 is reported at its line.** The reader finds the key's line in the file and says which keys the table has, as P4's table of errors writes it, with the new spelling of a version-1 key (`rotation`, `text`, `designator`). Version 1 keeps its messages.
+
+**A comment on a version-1 key follows its version-2 key.** `layout_notes::carry` maps `rotation` to `turn`, `text` to `label.side` and the `designator` table to `label`, so a comment on the line of a key of version 1 is on the line of the key that replaced it after the first write.
+
 ## Starved pads and connection.rs (#1771)
 
 Taken while closing #1771 and moving readers of `crates/netsmith-fab/src/connection.rs` onto the connectivity model (2026-12-23). The first paragraph replaces "`starved_thermal` stays KiCad's count" under _Copper connectivity_.

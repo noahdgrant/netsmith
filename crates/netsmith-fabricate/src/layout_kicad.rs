@@ -420,7 +420,7 @@ impl Imported {
         }
         if !self.held.is_empty() {
             out.push_str(&format!(
-                "note: {} part(s) the placer placed get an entry where they are (`source = \"auto\"`, unlocked), so that the board stays as it is on the KiCad board\n",
+                "note: {} part(s) the placer placed get an entry where they are (unlocked), so that the board stays as it is on the KiCad board\n",
                 self.held.len()
             ));
         }
@@ -453,9 +453,9 @@ fn face_word(side: Side) -> &'static str {
     }
 }
 
-/// To 0.01 mm, as every entry of the layout file is; `+ 0.0` turns -0.0 into 0.0.
+/// To the nanometre, as every entry of the layout file is; -0.0 is 0.0.
 fn round(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0 + 0.0
+    netsmith_pcb::file_mm(v)
 }
 
 /// What the KiCad board `pcb` (its text; `name` for the messages) changes of the placed `board`,
@@ -545,7 +545,7 @@ pub fn import(
                     path.clone(),
                     PartPlace {
                         at: to.at,
-                        rotation: to.turn,
+                        turn: to.turn,
                         side,
                         text: part.pose.reference_side.into(),
                         designator: part.pose.designator.map(Into::into),
@@ -560,14 +560,14 @@ pub fn import(
         let place = match old {
             Some(old) => PartPlace {
                 at: to.at,
-                rotation: to.turn,
+                turn: to.turn,
                 side,
                 lock: lock || old.lock,
                 ..old.clone()
             },
             None => PartPlace {
                 at: to.at,
-                rotation: to.turn,
+                turn: to.turn,
                 side,
                 text: Default::default(),
                 designator: None,

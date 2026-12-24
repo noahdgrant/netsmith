@@ -563,7 +563,7 @@ pub fn import_with(
             ours.path.clone(),
             PartPlace {
                 at: [nm(fitted.at[0]), nm(fitted.at[1])],
-                rotation: fitted.rotation,
+                turn: fitted.rotation,
                 side: if part.layer == "B.Cu" {
                     Face::Bottom
                 } else {
@@ -662,7 +662,7 @@ pub fn import_with(
             pose.set_at_mm(
                 board.designed.outline.min + netsmith_pcb::Pt::new(place.at[0], place.at[1]),
             );
-            pose.set_rotation(place.rotation);
+            pose.set_rotation(place.turn);
             pose.side = match place.side {
                 Face::Bottom => netsmith_pcb::Side::Back,
                 Face::Top => netsmith_pcb::Side::Front,

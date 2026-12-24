@@ -45,7 +45,8 @@ export async function run(tools) {
   step(`R rotates 90 degrees (${turn} to ${quarter})`);
   s = await key('r');
   expect(entry(s, CAP).rotation === quarter, `rotation ${quarter}`);
-  expect(text().includes(`rotation = ${quarter}.0`), `the file says rotation ${quarter}`);
+  // Version 2 of the layout file writes `turn`, and leaves out a turn of 0.
+  expect(quarter === 0 ? !text().includes('turn =') : text().includes(`turn = ${quarter}.0`), `the file says turn ${quarter}`);
   await shot('rotated');
 
   step('the inspector turns it to any angle: 45 degrees typed is 45 in the file (issue #996)');
@@ -55,7 +56,7 @@ export async function run(tools) {
   await field.press('Enter');
   s = await settled(page, stampTurn);
   expect(entry(s, CAP).rotation === 45, `rotation ${entry(s, CAP).rotation}`);
-  expect(text().includes('rotation = 45.0'), 'the file says rotation 45');
+  expect(text().includes('turn = 45.0'), 'the file says turn 45');
   await field.blur();
   await shot('turned-45');
 

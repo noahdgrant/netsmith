@@ -186,7 +186,7 @@ fn place_text(p: &PartPlace, by: [f64; 2]) -> String {
         "{:.2},{:.2} {}° {}",
         p.at[0] + by[0],
         p.at[1] + by[1],
-        p.rotation,
+        p.turn,
         match p.side {
             LayoutFace::Top => "top",
             LayoutFace::Bottom => "bottom",
@@ -202,10 +202,9 @@ fn entry_of(
     source: Option<String>,
 ) -> PartPlace {
     let at = part.pose.at_mm() - board.outline.min;
-    let round = |v: f64| (v * 100.0).round() / 100.0;
     PartPlace {
-        at: [round(at.x) + 0.0, round(at.y) + 0.0],
-        rotation: part.pose.rotation(),
+        at: [netsmith_pcb::file_mm(at.x), netsmith_pcb::file_mm(at.y)],
+        turn: netsmith_pcb::file_turn(part.pose.rotation()),
         side: if part.pose.side == Side::Back {
             LayoutFace::Bottom
         } else {

@@ -17,7 +17,7 @@
 //! via's radius) runs into the pad's box on the track's layer.
 //!
 //! The places are in the layout file's frame: mm from the outline's top left corner, y down. A
-//! turn is the entry's `rotation`: degrees counterclockwise on screen, from 0 up to 360.
+//! turn is the entry's `turn`: degrees counterclockwise on screen, from 0 up to 360.
 
 use std::path::Path;
 
@@ -72,7 +72,7 @@ pub struct Moved {
     pub to: [f64; 2],
     /// The turn asked for, degrees counterclockwise on screen; 0 with none.
     pub turn_by: f64,
-    /// The entry's `rotation` before and after.
+    /// The entry's `turn` before and after.
     pub turn_from: f64,
     pub turn_to: f64,
     /// Whether the move makes no fault; when it does not, nothing is written.
@@ -172,19 +172,19 @@ fn identity(fault: &PlacementFault) -> (&'static str, Vec<String>) {
     (fault.kind, parts)
 }
 
-/// `from` turned by `by`, both degrees: from 0 up to 360, to a ten thousandth. With no turn,
+/// `from` turned by `by`, both degrees: from 0 up to 360, to the millionth the layout file writes. With no turn,
 /// `from` as the file has it.
 fn turned(from: f64, by: f64) -> f64 {
     if by == 0.0 {
         return from;
     }
-    let to = ((from + by).rem_euclid(360.0) * 1e4).round() / 1e4;
+    let to = netsmith_pcb::file_turn((from + by).rem_euclid(360.0));
     if to < 360.0 { to } else { 0.0 }
 }
 
 /// The entry of the part at `path` (its path in the design or its designator) in the layout
 /// file at `file`, moved by `by` (mm) and turned by `turn` (degrees counterclockwise, from 0 up
-/// to 360, added to its `rotation`), as a proposal: what it makes of the placement check and of
+/// to 360, added to its `turn`), as a proposal: what it makes of the placement check and of
 /// the copper of the routes file `routes` (the one beside the layout file), with the file's
 /// layout moved, to write when the proposal is `ok`. With an offset of zero the entry's place is
 /// kept as it is. Refused: a part the board has no part at (the nearest names), a part with no
@@ -225,13 +225,15 @@ pub fn propose(
         .and_then(|t| t.parts.get(&part.path))
         .ok_or_else(no_entry)?
         .clone();
-    let round = |v: f64| (v * 100.0).round() / 100.0;
     let to = if by == [0.0, 0.0] {
         old.at
     } else {
-        [round(old.at[0] + by[0]), round(old.at[1] + by[1])]
+        [
+            netsmith_pcb::file_mm(old.at[0] + by[0]),
+            netsmith_pcb::file_mm(old.at[1] + by[1]),
+        ]
     };
-    let turn_to = turned(old.rotation, turn);
+    let turn_to = turned(old.turn, turn);
     let mut next = layout.clone();
     let entry = next
         .boards
@@ -239,7 +241,7 @@ pub fn propose(
         .and_then(|t| t.parts.get_mut(&part.path))
         .expect("the entry read above");
     entry.at = to;
-    entry.rotation = turn_to;
+    entry.turn = turn_to;
 
     // Each board has the options of its own layout: a locked entry is a fixed part of them.
     let board_of = |layout: &Layout| {
@@ -317,7 +319,7 @@ pub fn propose(
             from: old.at,
             to,
             turn_by: turn,
-            turn_from: old.rotation,
+            turn_from: old.turn,
             turn_to,
             ok,
             findings,
@@ -414,7 +416,8 @@ mod tests {
         assert_eq!(turned(270.0, 180.0), 90.0);
         assert_eq!(turned(180.0, 180.0), 0.0);
         assert_eq!(turned(359.9, 0.2), 0.1);
-        assert_eq!(turned(359.99999, 0.000001), 0.0);
+        assert_eq!(turned(359.99999, 0.000001), 359.999991);
+        assert_eq!(turned(359.9999995, 0.0000001), 0.0);
         // With no turn the file's spelling stays.
         assert_eq!(turned(33.333333, 0.0), 33.333333);
     }

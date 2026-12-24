@@ -158,7 +158,7 @@ impl Entry {
     fn of(place: &PartPlace, line: Option<usize>) -> Self {
         Self {
             at: place.at,
-            turn: place.rotation,
+            turn: place.turn,
             side: face_word(place.side),
             lock: place.lock,
             designator: place.designator,
@@ -386,7 +386,7 @@ pub fn set(design: &Design, file: &Path, path: &str, change: &Change) -> Result<
     let place = match table.parts.get(path) {
         Some(old) => PartPlace {
             at: change.at.unwrap_or(old.at),
-            rotation: change.turn.unwrap_or(old.rotation),
+            turn: change.turn.unwrap_or(old.turn),
             side: change.side.unwrap_or(old.side),
             lock: change.lock.unwrap_or(old.lock),
             designator: change.designator.unwrap_or(old.designator),
@@ -398,7 +398,7 @@ pub fn set(design: &Design, file: &Path, path: &str, change: &Change) -> Result<
                     "`{path}` has no entry in {name}, so there is no place to start from: say where it goes with `--at X,Y` (mm from the outline's top left corner, y down)"
                 )
             })?,
-            rotation: change.turn.unwrap_or(0.0),
+            turn: change.turn.unwrap_or(0.0),
             side: change.side.unwrap_or_default(),
             text: Default::default(),
             designator: change.designator.unwrap_or(None),
@@ -683,7 +683,7 @@ pub fn check(
                     fault: None,
                 },
             );
-        } else if let Some(why) = turn_error(place.rotation) {
+        } else if let Some(why) = turn_error(place.turn) {
             findings.push(Finding {
                 severity: Severity::Error,
                 kind: "bad_turn",

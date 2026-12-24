@@ -122,7 +122,8 @@ fn show_says_each_part_and_the_line_of_its_entry() {
     let text = stdout(&run);
     assert!(text.contains("led (D1)") || text.contains("led ("), "{text}");
     assert!(
-        text.contains("at 30, 12 mm  turn 0  top  source auto  (line 6)"),
+        // Version 1's `source = "auto"` is read and not kept: only an import's is.
+        text.contains("at 30, 12 mm  turn 0  top  (line 6)"),
         "{text}"
     );
     assert!(
@@ -142,7 +143,7 @@ fn show_says_each_part_and_the_line_of_its_entry() {
     assert_eq!(parts[0]["entry"]["turn"], 0.0);
     assert_eq!(parts[0]["entry"]["side"], "top");
     assert_eq!(parts[0]["entry"]["lock"], false);
-    assert_eq!(parts[0]["entry"]["source"], "auto");
+    assert!(parts[0]["entry"]["source"].is_null());
     assert_eq!(parts[0]["entry"]["line"], 6);
 
     // A part with no entry has none in the data, and the file need not exist.
@@ -180,7 +181,8 @@ fn set_writes_one_entry_and_keeps_the_other_tables() {
     assert!(file.contains("[Widget.parts.power_in]"), "{file}");
     assert!(file.contains("side = \"bottom\""), "{file}");
     assert!(file.contains("lock = true"), "{file}");
-    assert!(file.contains("source = \"hand\""), "{file}");
+    // Version 2 writes no `source` but an import's.
+    assert!(!file.contains("source"), "{file}");
     // The seed, the other part and the keepout are as they were.
     assert!(file.contains("seed = 3"), "{file}");
     assert!(file.contains("[Widget.parts.led]"), "{file}");
@@ -214,7 +216,7 @@ fn set_makes_the_file_when_there_is_none() {
     let run = netsmith(&dir, &["set", "r1", "--at", "10,5"]);
     assert_eq!(code(&run), 0, "{}", stderr(&run));
     let file = layout_file(&dir);
-    assert!(file.starts_with("version = 1\n"), "{file}");
+    assert!(file.starts_with("version = 2\n"), "{file}");
     assert!(file.contains("[Widget.parts.r1]"), "{file}");
 }
 
@@ -260,8 +262,10 @@ fn set_places_the_designator_and_auto_takes_the_place_away_again() {
         stdout(&run)
     );
     let file = layout_file(&dir);
-    assert!(file.contains("[Widget.parts.led.designator]"), "{file}");
-    assert!(file.contains("at = [-2.5, 0.0]") && file.contains("turn = 90.0"), "{file}");
+    assert!(
+        file.contains("label = { at = [-2.5, 0.0], turn = 90.0 }"),
+        "{file}"
+    );
     // A turn of the part keeps the designator's place.
     let run = netsmith(&dir, &["set", "led", "--turn", "180"]);
     assert_eq!(code(&run), 0, "{}", stderr(&run));
@@ -281,7 +285,7 @@ fn set_places_the_designator_and_auto_takes_the_place_away_again() {
     // `auto` removes it: the text is placed by itself again.
     let run = netsmith(&dir, &["set", "led", "--designator", "auto"]);
     assert_eq!(code(&run), 0, "{}", stderr(&run));
-    assert!(!layout_file(&dir).contains("designator"), "{}", layout_file(&dir));
+    assert!(!layout_file(&dir).contains("label"), "{}", layout_file(&dir));
     // A turn of the text that is not from 0 up to 360, or a value that is not one, is a usage
     // mistake, and the file is as it was.
     let before = layout_file(&dir);
