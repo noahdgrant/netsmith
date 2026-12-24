@@ -220,6 +220,22 @@ part Cell {
     .rail: Rail
     dc source(rail: .rail)
 }
+part Low {
+    .g: Pin input
+    .d: Pin passive
+    .s: Pin passive
+    .th: Voltage
+    .r: Resistance
+    dc nmos(gate: .g, drain: .d, source: .s, threshold: .th, on_resistance: .r)
+}
+part High {
+    .g: Pin input
+    .d: Pin passive
+    .s: Pin passive
+    .th: Voltage
+    .r: Resistance
+    dc pmos(gate: .g, drain: .d, source: .s, threshold: .th, on_resistance: .r)
+}
 ";
     let checked = clean(&format!("{RAIL}{src}"));
     let p = &checked.program;
@@ -239,6 +255,9 @@ part Cell {
     );
     assert_eq!(terminals("Bat54").0, "Diode");
     assert_eq!(terminals("Cell").2, [".rail"]);
+    // A MOS switch's gate is in no chain: it is entered where its current comes in.
+    assert_eq!(terminals("Low").2, [".d", ".s"]);
+    assert_eq!(terminals("High").2, [".s", ".d"]);
     assert!(def(p, "Rail").dc_terminals.is_none());
 }
 

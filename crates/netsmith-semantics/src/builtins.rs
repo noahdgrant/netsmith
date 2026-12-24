@@ -263,8 +263,7 @@ const SOURCE: &[DcOperand] = &[("rail", false), ("on", true), ("rise", true)];
 const OPEN: &[DcOperand] = &[("a", false), ("b", false)];
 
 /// The DC element of a name, and its operands in order: each name, and whether it is optional
-/// (open question 3; 14 2). The first two operands (one for `source`) are the terminals a
-/// chain passes through.
+/// (open question 3; 14 2). [`terminals`] names those a chain passes through.
 pub fn dc_element(name: &str) -> Option<(DcElement, &'static [DcOperand])> {
     Some(match name {
         "resistor" => (DcElement::Resistor, RESISTOR),
@@ -280,11 +279,20 @@ pub fn dc_element(name: &str) -> Option<(DcElement, &'static [DcOperand])> {
     })
 }
 
-/// How many of an element's first operands are its terminals: one for a source, two for the
-/// rest.
-pub fn terminal_count(element: DcElement) -> usize {
+/// The operands a chain enters and leaves an element by (07 4.2.2), in that order: a source's
+/// rail; a MOS switch's drain and source the way its current runs, `drain` then `source` for
+/// `nmos` and `source` then `drain` for `pmos` (its gate is in no chain); and the first two
+/// operands of the rest.
+pub fn terminals(element: DcElement) -> &'static [&'static str] {
     match element {
-        DcElement::Source => 1,
-        _ => 2,
+        DcElement::Source => &["rail"],
+        DcElement::Nmos => &["drain", "source"],
+        DcElement::Pmos => &["source", "drain"],
+        DcElement::Resistor => &["from", "to"],
+        DcElement::Diode => &["anode", "cathode"],
+        DcElement::Open => &["a", "b"],
+        DcElement::LinearRegulator | DcElement::SwitchingRegulator | DcElement::LoadSwitch => {
+            &["input", "output"]
+        }
     }
 }

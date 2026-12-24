@@ -676,18 +676,25 @@ impl<'a> Builder<'a> {
             *slot = ix;
         }
         let mut voltages = BTreeMap::new();
-        for r in &board.relations {
-            if r.op != RelOp::Equate || r.case.is_some() || r.guard.is_some() {
-                continue;
-            }
-            let (slot, a, b) = match (&r.left, &r.right) {
-                (IExpr::Slot(s), IExpr::Voltage(a, b)) | (IExpr::Voltage(a, b), IExpr::Slot(s)) => {
-                    (*s, *a, *b)
+        // The orientation the aliases chose first (`alias::orientations`), so a held pair's
+        // value is the slot its alias names; then the rest.
+        let oriented = crate::graph::alias::orientations(board);
+        for first in [true, false] {
+            for r in &board.relations {
+                if r.op != RelOp::Equate || r.case.is_some() || r.guard.is_some() {
+                    continue;
                 }
-                _ => continue,
-            };
-            voltages.entry((a, b)).or_insert((slot, 1.0));
-            voltages.entry((b, a)).or_insert((slot, -1.0));
+                let (slot, a, b) = match (&r.left, &r.right) {
+                    (IExpr::Slot(s), IExpr::Voltage(a, b))
+                    | (IExpr::Voltage(a, b), IExpr::Slot(s)) => (*s, *a, *b),
+                    _ => continue,
+                };
+                if oriented.contains(&(a, b)) != first {
+                    continue;
+                }
+                voltages.entry((a, b)).or_insert((slot, 1.0));
+                voltages.entry((b, a)).or_insert((slot, -1.0));
+            }
         }
         Builder {
             program,

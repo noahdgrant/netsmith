@@ -34,3 +34,16 @@ Each is a `// gap (page N):` comment in the file and definition named.
 | `bus.nsm`, `PullUp`, `PullDown` | A pull-up on a line no part drives draws 0 to `supply.voltage / resistance`, and a board narrows the share of the time the line is low or high (`.line_low`, `.line_high`), how far a driver holds it above the supply (`.overdrive`) and the voltage the draw is worked at (`.supply_top`, `.line_top`); `I2cPullups` the same for its two lines | Page 07: the analysis gives a line no part drives no voltage, and judges each state of a driver with no share of time |
 
 Not gaps: the skew of `Usb2` and `Can`, their lines as differential pairs, and the placement of a CAN termination by its connector come with the layout spec.
+
+## New std, step 4
+
+`parts/diode.nsm` and `parts/transistor.nsm`. Step 4's two rules of the list above are written:
+the first part of a chain with a reverse rating is held to `Rail.reverse_peak`, and a diode
+behind a fuse to the least `Fuse.limit_current` in front of it.
+
+| Where | Today's rule | What the spec lacks |
+|---|---|---|
+| `parts/diode.nsm`, `Diode`, `Schottky` | A diode wired to conduct across a rail is refused, `.bias >= -.forward_voltage` (ADR 0088) | Page 01: a conducting diode's bias is the analysis's forward drop, which the judge, widening the arithmetic, finds a picovolt past the bound, so it would fail every diode in a chain. Page 07: the analysis finds no state for a diode that shorts a rail and reports nothing |
+| `parts/diode.nsm`, `Zener` | A Zener is in a `~>` chain (its `bridge`), and the board states its current | Page 07: no DC element for a Zener in breakdown (today's ADR 0076 left it to the owner), so it is a boundary, joined with `~` |
+| `parts/diode.nsm`, `Tvs`, `TvsBidirectional` | Across a rail, it bounds the rail's `.peak` by its clamping voltage (ADR 0146) | Page 10: no question gives the rail a part is across |
+| `parts/transistor.nsm`, `NMosfet`, `PMosfet` | `.body_diode_voltage` puts the body diode in the circuit the levels check reads | Pages 07 and 14: `nmos` and `pmos` take no `reverse_drop:` |
