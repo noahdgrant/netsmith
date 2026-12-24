@@ -16,9 +16,13 @@
 //!   the same number, so a design file of a board that says nothing of them is unchanged.
 //! - **An HDI process** is one whose type provides `HdiProcess` (P9 3.5).
 //! - **More than two layers** need the areas (P9 4.8) for the use of each inner layer, which
-//!   the reset road does not build yet: such a process is an error (P9 5).
+//!   the reset road does not build yet: such a process is an error (P9 5). [`read_process`]
+//!   reads it all the same, with its build-up and no inner layer's use, for the tests that hold
+//!   std's processes to the old road's.
 
-use netsmith_core::{Hdi, Process, Stackup};
+use netsmith_core::{
+    DielectricLayer, DielectricPly, Hdi, InnerLayers, Process, SolderMask, Stackup,
+};
 use netsmith_elaborate::model::{InstId, Slotted};
 use netsmith_resolve::{Resolved, Settled};
 use netsmith_semantics::ids::DefId;
@@ -57,6 +61,26 @@ pub fn process_of(
     resolved: &Resolved,
     root: InstId,
 ) -> Result<Option<Process>, Vec<Diagnostic>> {
+    read(checked, resolved, root, false)
+}
+
+/// The process of the board `root` as [`process_of`] reads it, but a process of more than two
+/// layers too: its build-up is read, and its inner layers have no use (`InnerLayers::layers` is
+/// empty) until the seam reads the board's areas (P9 4.8).
+pub fn read_process(
+    checked: &Checked,
+    resolved: &Resolved,
+    root: InstId,
+) -> Result<Option<Process>, Vec<Diagnostic>> {
+    read(checked, resolved, root, true)
+}
+
+fn read(
+    checked: &Checked,
+    resolved: &Resolved,
+    root: InstId,
+    inner: bool,
+) -> Result<Option<Process>, Vec<Diagnostic>> {
     let program = &checked.program;
     let tree = &resolved.elaborated.board;
     let board = tree.inst(root);
@@ -78,6 +102,7 @@ pub fn process_of(
         resolved,
         name: program.def(ty).name.clone(),
         at: tree.inst(*inst).declared,
+        inner,
         errors: Vec::new(),
     };
     let process = r.process(*inst);
@@ -95,6 +120,8 @@ struct Reader<'a> {
     /// The type the board wrote (`TwoLayer`): `Process::name`, and what a message names.
     name: String,
     at: At,
+    /// Whether a process of more than two layers is read ([`read_process`]), not refused.
+    inner: bool,
     errors: Vec<Diagnostic>,
 }
 
@@ -109,7 +136,13 @@ impl Reader<'_> {
     fn process(&mut self, p: InstId) -> Process {
         let stackup = self.inst(p, "stackup");
         let stackup = match stackup {
-            Some(s) => self.stackup(s),
+            Some(s) => {
+                let mut stackup = self.stackup(s);
+                if stackup.layers > 2 {
+                    stackup.inner = Some(self.inner(p, s));
+                }
+                stackup
+            }
             None => Stackup {
                 layers: 2,
                 thickness: (0.0, 0.0),
@@ -200,7 +233,7 @@ impl Reader<'_> {
             Some((lo, hi)) => (round_mm(lo * 1000.0), round_mm(hi * 1000.0)),
             None => (0.0, 0.0),
         };
-        if layers > 2.0 {
+        if layers > 2.0 && !self.inner {
             self.errors.push(Diagnostic::error(
                 NOT_YET,
                 self.at,
@@ -237,6 +270,74 @@ impl Reader<'_> {
             max_laser_dielectric: mm(self, "max_laser_dielectric", End::High),
             min_buried_core: mm(self, "min_buried_core", End::Low),
             max_buried_drill: mm(self, "max_buried_drill", End::High),
+        }
+    }
+
+    /// The build-up of a process of more than two layers (P9 3.4, 5), with no inner layer's use.
+    fn inner(&mut self, p: InstId, s: InstId) -> InnerLayers {
+        let dielectrics = self
+            .members(s, "dielectrics")
+            .into_iter()
+            .map(|d| {
+                let plies = self
+                    .members(d, "plies")
+                    .into_iter()
+                    .map(|ply| DielectricPly {
+                        core: self.variant(ply, "kind", true).map(|(_, v)| v) == Some("Core"),
+                        glass: self.text(ply, "glass").unwrap_or_default(),
+                        thickness: self.mm(ply, "thickness", End::One),
+                        epsilon: self.number(ply, "epsilon", End::One),
+                    })
+                    .collect();
+                DielectricLayer::of_plies(plies)
+            })
+            .collect();
+        let mask = match (
+            self.given_mm(s, "mask_thickness", End::One),
+            self.given_number(s, "mask_epsilon", End::One),
+        ) {
+            (Some(thickness), Some(epsilon)) => Some(SolderMask { thickness, epsilon }),
+            _ => None,
+        };
+        InnerLayers {
+            layers: Vec::new(),
+            copper: self
+                .given_mm(s, "inner_copper", End::One)
+                .unwrap_or_default(),
+            dielectrics,
+            build: self.text(s, "build").unwrap_or_default(),
+            hole_clearance: self
+                .given_mm(p, "min_plane_hole_clearance", End::Low)
+                .unwrap_or_default(),
+            mask,
+            outer_copper: self.given_mm(s, "outer_copper_thickness", End::One),
+            loss_tangent: self.given_number(s, "loss_tangent", End::One),
+        }
+    }
+
+    /// The instances of a group of interfaces of `inst` (`.stackup.dielectrics`), in order.
+    fn members(&self, inst: InstId, name: &str) -> Vec<InstId> {
+        let tree = &self.resolved.elaborated.board;
+        let i = tree.inst(inst);
+        let Some(m) = self
+            .program
+            .def(i.def)
+            .members
+            .iter()
+            .position(|m| m.name == name)
+        else {
+            return Vec::new();
+        };
+        match i.members.get(m) {
+            Some(Slotted::Group(g)) => g
+                .explicit
+                .iter()
+                .filter_map(|s| match s {
+                    Slotted::Inst(child) => Some(*child),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
         }
     }
 

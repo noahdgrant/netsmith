@@ -120,3 +120,17 @@ Not gaps:
 
 - **The physical file:** every part's height (today's `.height &= 0mm`), the room a screw's head keeps clear (`MountingHole.head_diameter`), a label's least text and a logo's drawing, where the system scene puts the boards by their seats, the face of each mate of a stack-through connector, and `pin1_unmarked`.
 - **No part number:** the coaxial jack, the USB Type-C receptacles and the OBD-II plug have std's pin table and a catalog with no row (`catalogs/coax.csv`, `usb_c_power.csv`, `usb_c2.csv`, `usb_c_receptacle_16p.csv`, `obd2_m.csv`), since no row of theirs has a recorded source. A project adds the part it buys.
+
+## New std, step 10
+
+`mfg/jlcpcb.nsm`, `mfg/jlcpcb_buildups.nsm` and `mfg/acme.nsm` are written: `TwoLayer`, `FourLayer` and `SixLayer` (providing `Process`) with JLCPCB's 12 default offers and its 96 other build-ups, `HdiFourLayer`, `HdiSixLayer` and `HdiEightLayer` (providing `HdiProcess`, with no provider: the board states its build-up), ACME's `EightLayer` and `TenLayer` (`.fictional &= true`), and `VCutPanel`. `stackup.nsm` is not ported: its types are built in (P9).
+
+| Where | Today's rule | What the spec or the tools lack |
+|---|---|---|
+| `mfg/jlcpcb.nsm`, `mfg/acme.nsm`, every process of more than two layers | Each inner layer is a plane on a net or a signal layer, and each outer layer may have a pour (`.inner1.net`, `.inner2.use`, `.top.net`) | The areas (`Plane`, `Pour`, P9 4.8), which are being built: until then a board on one of these processes has no layout on the reset road (`P9-not-built`), and `reset::process::read_process` reads its build-up with no inner layer's use |
+| `mfg/jlcpcb.nsm`, `mfg/acme.nsm`, every process of more than two layers | The dielectric layers' count follows from the layers | The elaborator takes a group's count from a narrowing only, not from the built-in `.dielectric_count == .layers - 1` (page 02 rule 7: the group waits for its count's value), so each process states `.stackup.dielectric_count` beside `.stackup.layers` (a `// gap (elaborator):` comment) |
+
+Not gaps:
+
+- **The panel** (`VCutPanel`) is ported as an interface of today's figures; P2 4.6 freezes the panel, and nothing on the reset road reads it.
+- **Every provider in std is a candidate** of `FourLayer` and `SixLayer` (page 13 4.4.1), the 96 build-ups too, where today only a file that imports `jlcpcb_buildups` reaches them. std lists `jlcpcb.nsm`'s defaults first, so a board that states nothing, or only a thickness, gets the same build-up as today.
