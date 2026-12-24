@@ -5,7 +5,7 @@
 //!
 //! Every place is in the layout file's frame: mm from the outline's top left corner, x to the
 //! right and y down. A part also gives its courtyard shapes and its pads in the footprint's own
-//! frame (`local`), with the rule that takes one to the other ([`Placed::to_board`]), so that a
+//! frame (`local`), with the rule that takes one to the other ([`PartAt::to_board`]), so that a
 //! script can compute where the pads go for a place it has not tried: the footprint's point
 //! `(x, y)` is mirrored left to right first, `(-x, y)`, on the bottom face, then turned by `turn`
 //! degrees counterclockwise on screen (`x' = x cos t + y sin t`, `y' = -x sin t + y cos t`, as y
@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-use crate::board::Placed;
+use crate::board::{Part, PartAt};
 use crate::conflict::{Conflict, PlacementFault};
 use crate::copper::areas;
 use crate::footprint::{Pad, PadKind, PadShape};
@@ -182,19 +182,17 @@ impl PartGeometries {
                 .iter()
                 .any(|(refdes, path)| path_names(path, refdes, name))
         };
-        let wanted: Vec<&Placed> = if which.is_empty() {
-            board.placed.designed.parts.iter().collect()
+        let wanted: Vec<PartAt> = if which.is_empty() {
+            board.placed.parts().collect()
         } else {
             for name in which {
-                if !board.placed.designed.parts.iter().any(|p| names(p, name)) && !absent_by(name) {
+                if !board.placed.parts().any(|p| names(&p, name)) && !absent_by(name) {
                     return Err(no_part(board.designed(), name));
                 }
             }
             board
                 .placed
-                .designed
-                .parts
-                .iter()
+                .parts()
                 .filter(|p| which.iter().any(|name| names(p, name)))
                 .collect()
         };
@@ -259,9 +257,9 @@ impl PartGeometries {
                     value: p.value.clone(),
                     footprint: p.footprint.name.clone(),
                     frame: PartFrame {
-                        at: [round(p.at.x - origin.x), round(p.at.y - origin.y)],
-                        turn: round(p.rotation),
-                        side: p.side.word(),
+                        at: [round(p.pose.at.x - origin.x), round(p.pose.at.y - origin.y)],
+                        turn: round(p.pose.rotation),
+                        side: p.pose.side.word(),
                         mirrored: p.mirrored(),
                         width: round(court.max.x - court.min.x),
                         height: round(court.max.y - court.min.y),
@@ -295,7 +293,7 @@ impl PartGeometries {
                                 })
                                 .flatten();
                             *nth += 1;
-                            pad_geometry(p, pad, &net_of, origin, polygons)
+                            pad_geometry(&p, pad, &net_of, origin, polygons)
                         })
                         .collect(),
                 }
@@ -400,7 +398,7 @@ impl PartGeometries {
 }
 
 /// Whether `name` names the part: its path, its designator, or a module the part is in.
-fn names(p: &Placed, name: &str) -> bool {
+fn names(p: &Part, name: &str) -> bool {
     path_names(&p.path, &p.refdes, name)
 }
 
@@ -441,7 +439,7 @@ fn round6(v: f64) -> f64 {
 }
 
 fn pad_geometry(
-    p: &Placed,
+    p: &PartAt<'_>,
     pad: &Pad,
     net_of: &HashMap<(&str, &str), &str>,
     origin: Pt,
@@ -512,14 +510,14 @@ mod tests {
         let all = PartGeometries::of(&board, &[]).unwrap();
         assert_eq!(all.parts.len(), board.placed.designed.parts.len());
         let part = &all.parts[0];
-        let placed = &board.placed.designed.parts[0];
+        let placed = board.placed.part_at(0);
         assert_eq!(part.refdes, placed.refdes);
         assert_eq!(part.pads.len(), placed.footprint.pads.len());
         assert_eq!(
             part.courtyards.len(),
             placed.footprint.courtyard_shapes.len()
         );
-        assert_eq!(part.frame.side, placed.side.word());
+        assert_eq!(part.frame.side, placed.pose.side.word());
         // A pad's place is the footprint's point taken to the board by the part's frame.
         let pad = &placed.footprint.pads[0];
         let at = placed.to_board(pad.at);
@@ -533,7 +531,7 @@ mod tests {
     #[test]
     fn a_name_picks_a_part_by_path_designator_or_module_and_a_wrong_one_is_refused() {
         let board = board();
-        let first = &board.placed.designed.parts[0];
+        let first = board.placed.part_at(0);
         for name in [&first.path, &first.refdes] {
             let one = PartGeometries::of(&board, std::slice::from_ref(name)).unwrap();
             assert!(one.parts.iter().any(|p| p.refdes == first.refdes));
@@ -545,10 +543,10 @@ mod tests {
     #[test]
     fn a_part_on_the_bottom_face_is_mirrored_and_its_pads_follow_the_rule_in_the_docs() {
         let mut board = board();
-        board.placed.designed.parts[0].side = Side::Back;
-        board.placed.designed.parts[0].rotation = 90.0;
+        board.placed.poses[0].side = Side::Back;
+        board.placed.poses[0].rotation = 90.0;
         let part = &PartGeometries::of(&board, &[]).unwrap().parts[0];
-        assert!(part.frame.mirrored && board.placed.designed.parts[0].mirrored());
+        assert!(part.frame.mirrored && board.placed.part_at(0).mirrored());
         assert_eq!(part.frame.side, "bottom");
         // The rule of the module's text: mirror x, turn counterclockwise on screen (y down),
         // then move by the origin.
@@ -561,8 +559,8 @@ mod tests {
             let (x, y) = (-own.at.x, own.at.y);
             let (rx, ry) = (x * t.cos() + y * t.sin(), -x * t.sin() + y * t.cos());
             let want = [
-                round(board.placed.designed.parts[0].at.x + rx - origin.x),
-                round(board.placed.designed.parts[0].at.y + ry - origin.y),
+                round(board.placed.poses[0].at.x + rx - origin.x),
+                round(board.placed.poses[0].at.y + ry - origin.y),
             ];
             assert_eq!(pad.at, want, "pad {}", pad.number);
             assert_eq!(pad.local, [round(own.at.x), round(own.at.y)]);
@@ -596,9 +594,9 @@ mod custom_pad_tests {
     fn board_with_corner_pad(turn: f64, side: crate::board::Side) -> crate::stage::Routed {
         let mut board = crate::board::tests::led_board();
         board.placed.designed.parts[0].footprint = corner_footprint();
-        board.placed.designed.parts[0].at = Pt::new(20.0, 20.0);
-        board.placed.designed.parts[0].rotation = turn;
-        board.placed.designed.parts[0].side = side;
+        board.placed.poses[0].at = Pt::new(20.0, 20.0);
+        board.placed.poses[0].rotation = turn;
+        board.placed.poses[0].side = side;
         board
     }
 
@@ -667,7 +665,7 @@ mod custom_pad_tests {
             let polygon = &part.pads[0].polygons.as_ref().unwrap()[0];
             // Each corner is the footprint's point taken to the board by the part's frame
             // (the rule in the module's text), and the box of the corners is the pad's bounds.
-            let placed = &board.placed.designed.parts[0];
+            let placed = board.placed.part_at(0);
             let mut want: Vec<[f64; 2]> = [
                 (-0.2, -0.2),
                 (1.5, -0.2),

@@ -63,7 +63,7 @@ pub fn is_stitching_via(board: &crate::stage::Placed, via: &Via) -> bool {
     if !sized {
         return false;
     }
-    let in_pad = board.designed.parts.iter().any(|part| {
+    let in_pad = board.parts().any(|part| {
         part.footprint.pads.iter().any(|pad| {
             part.pad_bounds(pad)
                 .contains(&crate::Rect::new(via.at, via.at))

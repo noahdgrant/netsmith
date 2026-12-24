@@ -96,7 +96,7 @@ fn placed(b: &Built) -> netsmith_pcb::stage::Routed {
 fn a_board_with_no_margin_has_none() {
     let b = build("", "").unwrap();
     assert_eq!(margins(&b), []);
-    assert!(placed(&b).placed.designed.parts.iter().all(|p| p.routing_margin == 0.0));
+    assert!(placed(&b).placed.parts().all(|p| p.routing_margin == 0.0));
 }
 
 #[test]
@@ -108,12 +108,12 @@ fn every_part_keeps_the_boards_margin_and_a_parts_own_beats_it() {
     .unwrap();
     assert_eq!(margins(&b), [("r1", 0.6), ("r2", 1.0)]);
     let board = placed(&b);
-    let margin = |r: &str| board.placed.designed.parts.iter().find(|p| p.path == r).unwrap().routing_margin;
+    let margin = |r: &str| board.placed.parts().find(|p| p.path == r).unwrap().routing_margin;
     assert_eq!((margin("r1"), margin("r2"), margin("r3")), (0.6, 1.0, 0.0));
     // The placer kept the sum of the two margins between every two courtyards.
-    for (i, a) in board.placed.designed.parts.iter().enumerate() {
-        for other in &board.placed.designed.parts[i + 1..] {
-            assert_eq!(a.margin_short(other), None, "{} and {}", a.refdes, other.refdes);
+    for (i, a) in board.placed.parts().enumerate() {
+        for other in board.placed.parts().skip(i + 1) {
+            assert_eq!(a.margin_short(&other), None, "{} and {}", a.refdes, other.refdes);
         }
     }
     assert_eq!(board.placed().check_placement(), vec![]);

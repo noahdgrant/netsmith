@@ -92,7 +92,7 @@ impl<'a> Free<'a> {
     fn of(board: &'a netsmith_pcb::stage::Routed, net: &'a str) -> Self {
         let mut pads = Vec::new();
         let mut holes = Vec::new();
-        for part in &board.placed.designed.parts {
+        for part in board.placed.parts() {
             for pad in &part.footprint.pads {
                 if pad.copper_layers() != (false, false) {
                     pads.push(part.pad_bounds(pad));
@@ -478,7 +478,7 @@ mod tests {
             )
             .unwrap(),
         );
-        board.placed.designed.parts.clear();
+        board.placed.retain_parts(|_| false);
         board.vias.clear();
         board.placed.designed.pours.clear();
         board.placed.designed.planes.clear();

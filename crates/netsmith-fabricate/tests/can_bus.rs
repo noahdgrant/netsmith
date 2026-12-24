@@ -119,7 +119,7 @@ fn placed() -> netsmith_pcb::stage::Routed {
 
 /// The least distance from a pad of `a` to a pad of `b`, centre to centre, in mm.
 fn pad_distance(board: &netsmith_pcb::stage::Routed, a: &str, b: &str) -> f64 {
-    let (a, b) = (board.designed().part(a).unwrap(), board.designed().part(b).unwrap());
+    let (a, b) = (board.placed.part(a).unwrap(), board.placed.part(b).unwrap());
     let mut least = f64::MAX;
     for p in &a.footprint.pads {
         for q in &b.footprint.pads {
@@ -200,8 +200,8 @@ fn spread() -> netsmith_pcb::stage::Routed {
         .iter()
         .position(|p| p.path == "term.resistor")
         .unwrap();
-    for (i, part) in board.placed.designed.parts.iter_mut().enumerate() {
-        part.at = match part.refdes.as_str() {
+    for (i, (part, pose)) in board.placed.poses_mut().enumerate() {
+        pose.at = match part.refdes.as_str() {
             "J1" => netsmith_pcb::Pt::new(5.0, 8.0),
             "U1" => netsmith_pcb::Pt::new(65.0, 8.0),
             _ if i == term => netsmith_pcb::Pt::new(9.0, 8.0),

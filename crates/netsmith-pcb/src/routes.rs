@@ -492,7 +492,7 @@ pub fn pad_hash(board: &crate::stage::Placed, net: &str) -> Option<String> {
     let net = board.designed.nets.iter().find(|n| n.name == net)?;
     let mut lines: Vec<String> = Vec::new();
     for pad in &net.pads {
-        let Some(part) = board.designed.parts.iter().find(|p| p.refdes == pad.refdes) else {
+        let Some(part) = board.parts().find(|p| p.refdes == pad.refdes) else {
             continue;
         };
         for p in part.footprint.pads_numbered(&pad.number) {
@@ -1256,15 +1256,7 @@ mod tests {
         // routes what the kept copper leaves.
         let mut board = led_board();
         let refdes = board.placed.designed.nets[0].pads[0].refdes.clone();
-        board
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == refdes)
-            .unwrap()
-            .at
-            .x += 0.5;
+        board.placed.pose_mut(&refdes).unwrap().at.x += 0.5;
         let notes = apply_routes(&mut board, &routes, "f").unwrap();
         let [
             RoutesNote::Moved {

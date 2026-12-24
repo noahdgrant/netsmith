@@ -61,8 +61,13 @@ impl crate::stage::Routed {
 }
 
 impl crate::stage::Designed {
-    pub fn part(&self, refdes: &str) -> Option<&Placed> {
+    pub fn part(&self, refdes: &str) -> Option<&Part> {
         self.parts.iter().find(|p| p.refdes == refdes)
+    }
+
+    /// The part `refdes` to change, if the board has it.
+    pub fn part_mut(&mut self, refdes: &str) -> Option<&mut Part> {
+        self.parts.iter_mut().find(|p| p.refdes == refdes)
     }
 
     /// The outline's box with its rounded corners: the board edge, unless the board has a
@@ -132,10 +137,10 @@ impl crate::stage::Placed {
                         }),
                     ),
                     Some(path) => {
-                        let part = self.designed.parts.iter().find(|p| &p.path == path)?;
+                        let part = self.parts().find(|p| &p.path == path)?;
                         // One whose faces turn over with its carrier (issue 1331) is on the
                         // other face for a carrier on the back.
-                        if k.on_carrier_face && part.side == Side::Back {
+                        if k.on_carrier_face && part.pose.side == Side::Back {
                             layers = turned_over(&layers);
                         }
                         (
@@ -174,7 +179,7 @@ impl crate::stage::Placed {
     pub fn footprint_keepouts(&self) -> Vec<KeepoutArea> {
         let all = self.designed().copper_layers();
         let mut out = Vec::new();
-        for part in &self.designed.parts {
+        for part in self.parts() {
             for (n, k) in part.footprint.keepouts().into_iter().enumerate() {
                 let Some(rect) = Rect::around(k.polygon.iter().map(|p| part.to_board(*p))) else {
                     continue;
@@ -186,7 +191,7 @@ impl crate::stage::Placed {
                     } else {
                         // A part on the back has the library's front copper on the back, as the
                         // board file has it.
-                        let name = match (part.side, name.as_str()) {
+                        let name = match (part.pose.side, name.as_str()) {
                             (Side::Back, "F.Cu") => "B.Cu",
                             (Side::Back, "B.Cu") => "F.Cu",
                             (_, other) => other,
@@ -237,16 +242,14 @@ impl crate::stage::Placed {
     /// the board and are not among [`Placed::keepout_areas`](crate::stage::Placed::keepout_areas); the checks that compare a part's
     /// height with a limit read both.
     pub fn standoff_areas(&self) -> Vec<KeepoutArea> {
-        self.designed
-            .parts
-            .iter()
+        self.parts()
             .filter_map(|p| {
                 let zone = p.standoff_zone()?;
                 Some(KeepoutArea {
                     name: zone.name,
                     carrier: Some(p.path.clone()),
                     rect: p.body(),
-                    layers: vec![p.side.copper()],
+                    layers: vec![p.pose.side.copper()],
                     tracks: false,
                     vias: false,
                     copper: false,
@@ -305,11 +308,12 @@ impl crate::stage::Placed {
     }
 }
 
-impl crate::stage::Designed {
+impl crate::stage::Placed {
     /// The keepouts that parts carry, each in its part's own frame, for the placer.
     pub fn carried_zones(&self) -> Vec<crate::placement::CarriedZone> {
-        let standoffs = self.parts.iter().filter_map(Placed::standoff_zone);
-        self.keepouts
+        let standoffs = self.parts().filter_map(|p| p.standoff_zone());
+        self.designed
+            .keepouts
             .iter()
             .filter_map(|k| {
                 let at = k.at?;
@@ -328,7 +332,9 @@ impl crate::stage::Designed {
             .chain(standoffs)
             .collect()
     }
+}
 
+impl crate::stage::Designed {
     /// How far a box is from the board edge: negative if any of it is outside.
     pub fn edge_distance(&self, r: &Rect) -> f64 {
         if let Some(p) = &self.polygon {
@@ -354,7 +360,7 @@ impl crate::stage::Designed {
     /// pad is measured as the circle it is, so that a plated mounting hole near a rounded
     /// corner is not taken for a pad whose box corner nearly touches the edge; any other pad is
     /// measured by its box.
-    pub(super) fn pad_edge_distance(&self, a: &Placed, pad: &Pad) -> f64 {
+    pub(super) fn pad_edge_distance(&self, a: &PartAt<'_>, pad: &Pad) -> f64 {
         let round = pad.shape == crate::footprint::PadShape::Circle
             && pad.extent.is_none()
             && (pad.width - pad.height).abs() < 1e-9;
@@ -380,8 +386,8 @@ impl crate::stage::Designed {
     /// the other part's copper is not the same both ways.
     pub(super) fn check_holes(
         &self,
-        a: &Placed,
-        b: &Placed,
+        a: &PartAt<'_>,
+        b: &PartAt<'_>,
         holes: bool,
         problems: &mut Vec<PlacementProblem>,
     ) {

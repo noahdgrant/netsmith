@@ -405,11 +405,17 @@ fn area_of(
             partner.name
         ));
     }
-    let mut at = p.clone();
-    at.at = netsmith_pcb::ORIGIN + fixed.at;
-    at.rotation = fixed.rotation;
-    at.side = fixed.side;
-    let local = |placed: &netsmith_pcb::Placed| -> Vec<(String, Pt)> {
+    // Only where the partner's connector is matters here, not its text.
+    let at = netsmith_pcb::PartAt::new(
+        p,
+        netsmith_pcb::Pose {
+            at: netsmith_pcb::ORIGIN + fixed.at,
+            rotation: fixed.rotation,
+            side: fixed.side,
+            ..netsmith_pcb::Pose::default()
+        },
+    );
+    let local = |placed: &netsmith_pcb::Part| -> Vec<(String, Pt)> {
         placed
             .footprint
             .pads

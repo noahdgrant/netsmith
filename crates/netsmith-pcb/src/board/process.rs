@@ -308,7 +308,7 @@ impl crate::stage::Placed {
     /// The box round the centres of a part's pads, which a track of a net that carries current
     /// may be necked down near (issue #431).
     pub fn neck_box(&self, refdes: &str) -> Option<Rect> {
-        let part = self.designed().part(refdes)?;
+        let part = self.part(refdes)?;
         let mut pts = part.footprint.pads.iter().map(|p| part.pad_centre(p));
         let first = pts.next()?;
         Some(pts.fold(Rect::new(first, first), |r, p| {
@@ -564,7 +564,7 @@ impl crate::stage::Designed {
 
 impl crate::stage::Routed {
     /// Each via that stands in a surface-mount pad: its centre is on the pad's copper (its
-    /// shape, not its box: [`Placed::pad_copper_distance`], issue #1578), the edge included,
+    /// shape, not its box: [`PartAt::pad_copper_distance`], issue #1578), the edge included,
     /// and the via is on the pad's face. The via's place in [`Routed::vias`](crate::stage::Routed::vias) and the pad. A via in
     /// a pad has to be filled and capped by the fabricator, or the solder runs down the hole.
     pub fn vias_in_pads(&self) -> Vec<(usize, PadRef)> {
@@ -604,7 +604,7 @@ impl crate::stage::Routed {
             }
             let mut near: Vec<PadRef> = Vec::new();
             let mut on_pad = false;
-            for part in &self.placed.designed.parts {
+            for part in self.placed.parts() {
                 for pad in &part.footprint.pads {
                     let (front, back) = part.pad_layers(pad);
                     let met = (front && via.on(LayerId::Top, n))
@@ -642,7 +642,7 @@ impl crate::stage::Routed {
         let n = self.designed().copper_count();
         let mut found = Vec::new();
         for (k, via) in self.vias.iter().enumerate() {
-            for part in &self.placed.designed.parts {
+            for part in self.placed.parts() {
                 for pad in &part.footprint.pads {
                     let (front, back) = part.pad_layers(pad);
                     let surface = pad.drill.is_none() && (front || back);

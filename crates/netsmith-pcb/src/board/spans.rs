@@ -289,7 +289,7 @@ mod tests {
         let mut board = hdi_board();
         let net = "net-led.anode";
         let pad = |board: &crate::stage::Routed, r: &str, n: &str| {
-            let part = board.designed().part(r).unwrap();
+            let part = board.placed().part(r).unwrap();
             part.pad_centre(part.footprint.pads_numbered(n).next().unwrap())
         };
         // R1.2 and D1.2, surface-mount pads on the top, joined by a run on the second inner

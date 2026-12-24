@@ -141,8 +141,8 @@ impl crate::stage::Placed {
             hole: bool,
         }
         let mut copper: Vec<Copper> = Vec::new();
-        for (i, part) in self.designed.parts.iter().enumerate() {
-            for pad in &part.footprint.pads {
+        for (i, part) in self.parts().enumerate() {
+            for pad in &part.part.footprint.pads {
                 let (front, back) = part.pad_layers(pad);
                 if !front && !back {
                     continue;
@@ -151,7 +151,7 @@ impl crate::stage::Placed {
                     part: i,
                     number: pad.number.as_str(),
                     net: net_of
-                        .get(&(part.refdes.as_str(), pad.number.as_str()))
+                        .get(&(part.part.refdes.as_str(), pad.number.as_str()))
                         .copied(),
                     bounds: part.pad_bounds(pad),
                     front,
@@ -348,12 +348,14 @@ mod tests {
         board.placed.designed.rules.via_in_pad = false;
         let i = board
             .placed
-            .designed
-            .parts
-            .iter()
+            .parts()
             .position(|p| p.refdes == refdes)
             .unwrap();
-        let part = board.placed.designed.parts[i].clone();
+        let (part, at) = (
+            board.placed.designed.parts[i].clone(),
+            board.placed.poses[i],
+        );
+        let part = crate::PartAt::new(&part, at);
         let pad = part
             .footprint
             .pads
@@ -366,18 +368,19 @@ mod tests {
             .enumerate()
         {
             // The copy's pad 1 is put beside the target, `gap` from it along `dir`.
-            let mut copy = part.clone();
+            let mut copy = part.part.clone();
+            let mut pose = part.pose;
             copy.refdes = format!("X{n}");
             copy.path = format!("wall{n}");
             // Its first pad alone, so that the rest of it is nowhere near the target.
             copy.footprint.pads.truncate(1);
-            let first = copy.pad_bounds(&copy.footprint.pads[0]);
+            let first = crate::PartAt::new(&copy, pose).pad_bounds(&copy.footprint.pads[0]);
             let shift = Pt::new(
                 dir.0 * (target.width() / 2.0 + first.width() / 2.0 + gap),
                 dir.1 * (target.height() / 2.0 + first.height() / 2.0 + gap),
             );
-            copy.at = copy.at + (target.centre() + shift - first.centre());
-            board.placed.designed.parts.push(copy);
+            pose.at = pose.at + (target.centre() + shift - first.centre());
+            board.placed.push_part(copy, pose);
         }
         (board, target)
     }
@@ -393,9 +396,7 @@ mod tests {
         // A part with two pads on nets that reach other parts.
         let r = board
             .placed
-            .designed
-            .parts
-            .iter()
+            .parts()
             .find(|p| p.refdes.starts_with('R'))
             .unwrap()
             .refdes
@@ -442,9 +443,7 @@ mod tests {
         let board = led_board();
         let r = board
             .placed
-            .designed
-            .parts
-            .iter()
+            .parts()
             .find(|p| p.refdes.starts_with('R'))
             .unwrap()
             .refdes

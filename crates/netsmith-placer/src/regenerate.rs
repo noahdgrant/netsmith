@@ -109,10 +109,8 @@ pub fn regenerate(
     seed: u64,
     margin: f64,
 ) -> Result<Regenerated, RegenerateError> {
-    let members: Vec<&netsmith_pcb::Placed> = board
-        .designed
-        .parts
-        .iter()
+    let members: Vec<netsmith_pcb::PartAt<'_>> = board
+        .parts()
         .filter(|p| in_module(&p.path, module))
         .collect();
     if members.is_empty() {

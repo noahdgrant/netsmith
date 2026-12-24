@@ -160,7 +160,7 @@ fn pads_walled_in_by_their_neighbours_are_reached_by_a_via_in_the_pad_when_the_p
         .vias
         .iter()
         .filter_map(|v| {
-            let u1 = board.designed().part("U1").unwrap();
+            let u1 = board.placed.part("U1").unwrap();
             u1.footprint
                 .pads
                 .iter()
@@ -241,7 +241,7 @@ fn a_walled_in_pad_on_a_plane_net_gets_a_via_in_the_pad() {
     join(&mut with);
     let left = netsmith_router::route(&mut with);
     assert!(left.is_empty(), "{:?}", left.lines);
-    let u1 = with.designed().part("U1").unwrap();
+    let u1 = with.placed.part("U1").unwrap();
     let pad = u1.footprint.pads_numbered("11").next().unwrap();
     let inside = |v: &netsmith_pcb::Via| {
         u1.pad_bounds(pad)

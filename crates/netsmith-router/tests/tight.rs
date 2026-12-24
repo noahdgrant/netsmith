@@ -33,7 +33,7 @@ fn the_tight_board_has_a_module_of_eighty_fine_pitch_pads_and_parts_on_both_face
     let board = tight_board(0, AREA_TIGHT).seeded();
     assert_eq!(board.placed.designed.parts.len(), 99);
     assert_eq!(board.placed().check_placement(), vec![]);
-    let u1 = board.designed().part("U1").unwrap();
+    let u1 = board.placed.part("U1").unwrap();
     assert_eq!(u1.footprint.pads.len(), 80);
     let pads = &u1.footprint.pads;
     assert!(pads.iter().all(|p| (p.width, p.height) == (0.6, 0.6)));
@@ -47,9 +47,8 @@ fn the_tight_board_has_a_module_of_eighty_fine_pitch_pads_and_parts_on_both_face
         assert!((near - 1.1).abs() < 1e-3, "pad {}: {near}", p.number);
     }
     let back = board
-        .placed.designed.parts
-        .iter()
-        .filter(|p| p.side == netsmith_pcb::Side::Back)
+        .placed.parts()
+        .filter(|p| p.pose.side == netsmith_pcb::Side::Back)
         .count();
     assert!((40..=60).contains(&back), "{back} parts on the back");
     let (w, h) = (board.placed.designed.outline.width(), board.placed.designed.outline.height());
@@ -215,8 +214,8 @@ pub fn picture_step(
     step: f64,
 ) {
     use netsmith_pcb::{LayerId, Pt, Rect};
-    let u1 = board.designed().part(refdes).unwrap();
-    let mut area = Rect::new(u1.at, u1.at);
+    let u1 = board.placed.part(refdes).unwrap();
+    let mut area = Rect::new(u1.pose.at, u1.pose.at);
     for p in &u1.footprint.pads {
         let b = u1.pad_bounds(p);
         area = Rect::new(
@@ -247,7 +246,7 @@ pub fn picture_step(
                 grid[y as usize][x as usize] = c;
             }
         };
-        for part in &board.placed.designed.parts {
+        for part in board.placed.parts() {
             for pad in &part.footprint.pads {
                 let (f, b) = part.pad_layers(pad);
                 if !(if layer == LayerId::Top { f } else { b }) {

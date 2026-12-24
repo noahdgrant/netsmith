@@ -276,10 +276,8 @@ impl crate::stage::Routed {
         let outline = edge_outline(&art).map_err(CopperError)?;
         let paths: HashMap<&str, &str> = self
             .placed
-            .designed
-            .parts
-            .iter()
-            .map(|p| (p.refdes.as_str(), p.path.as_str()))
+            .parts()
+            .map(|p| (p.part.refdes.as_str(), p.part.path.as_str()))
             .collect();
         let path_of = |refdes: &str| paths.get(refdes).copied().unwrap_or_default().to_string();
         // What the fab writers note about the drawings (a glyph the font lacks); the Gerbers'
@@ -676,20 +674,14 @@ fn net_of(art: &Artwork, tag: Option<&str>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{BoardPour, LayerId, Placed, Side, Track, Via};
+    use crate::board::{BoardPour, LayerId, Side, Track, Via};
 
     fn four() -> crate::stage::Routed {
         crate::board::tests::four_layer_board()
     }
 
-    fn part<'a>(board: &'a mut crate::stage::Routed, refdes: &str) -> &'a mut Placed {
-        board
-            .placed
-            .designed
-            .parts
-            .iter_mut()
-            .find(|p| p.refdes == refdes)
-            .unwrap()
+    fn part<'a>(board: &'a mut crate::stage::Routed, refdes: &str) -> &'a mut crate::Pose {
+        board.placed.pose_mut(refdes).unwrap()
     }
 
     fn layer<'a>(c: &'a Copper, name: &str) -> &'a LayerCopper {
@@ -721,7 +713,7 @@ mod tests {
     /// A point of the footprint's frame where the SVG view draws it: the part's
     /// `translate(at) rotate(-rotation) scale(-1 1)` (the mirror only on the back), then the
     /// pad's `translate(pad.at) rotate(-pad.angle)`, as `svg.rs` writes them.
-    fn svg_point(placed: &Placed, pad: &crate::Pad, local: Pt) -> Pt {
+    fn svg_point(placed: &crate::PartAt, pad: &crate::Pad, local: Pt) -> Pt {
         let rot = |p: Pt, deg: f64| {
             let (s, c) = deg.to_radians().sin_cos();
             Pt::new(p.x * c - p.y * s, p.x * s + p.y * c)
@@ -733,8 +725,8 @@ mod tests {
         } else {
             q
         };
-        let q = rot(q, -placed.rotation);
-        Pt::new(q.x + placed.at.x, q.y + placed.at.y)
+        let q = rot(q, -placed.pose.rotation);
+        Pt::new(q.x + placed.pose.at.x, q.y + placed.pose.at.y)
     }
 
     fn bounds(points: impl Iterator<Item = Pt>) -> (Pt, Pt) {
@@ -761,7 +753,7 @@ mod tests {
         part(&mut board, "J1").rotation = 30.0;
         let c = board.copper().unwrap();
         let mut checked = 0;
-        for placed in &board.placed.designed.parts {
+        for placed in board.placed.parts() {
             for pad in &placed.footprint.pads {
                 let face = match (placed.mirrored(), pad.kind) {
                     (_, PadKind::ThruHole) => "F.Cu",
@@ -774,7 +766,7 @@ mod tests {
                     .find(|p| p.refdes == placed.refdes && p.number == pad.number)
                     .unwrap_or_else(|| panic!("{}.{} on {face}", placed.refdes, pad.number));
                 assert_eq!(found.part, placed.path);
-                let centre = svg_point(placed, pad, Pt::new(0.0, 0.0));
+                let centre = svg_point(&placed, pad, Pt::new(0.0, 0.0));
                 assert!(
                     found.at.distance(centre) < 1e-6,
                     "{}.{}: {:?} and the view's {centre:?}",
@@ -783,12 +775,12 @@ mod tests {
                     found.at
                 );
                 // At a right angle, the copper spans the box the view draws the pad in.
-                if placed.rotation % 90.0 == 0.0 {
+                if placed.pose.rotation % 90.0 == 0.0 {
                     let (w, h) = (pad.width / 2.0, pad.height / 2.0);
                     let drawn = bounds(
                         [(-w, -h), (w, -h), (w, h), (-w, h)]
                             .into_iter()
-                            .map(|(x, y)| svg_point(placed, pad, Pt::new(x, y))),
+                            .map(|(x, y)| svg_point(&placed, pad, Pt::new(x, y))),
                     );
                     let copper = bounds(found.areas.iter().flat_map(|a| a.outer.iter().copied()));
                     for (a, b) in [(drawn.0, copper.0), (drawn.1, copper.1)] {
@@ -813,10 +805,14 @@ mod tests {
         let o = board.placed.designed.outline;
         let centres: Vec<Pt> = board
             .placed
-            .designed
-            .parts
-            .iter()
-            .flat_map(|p| p.footprint.pads.iter().map(|pad| p.pad_centre(pad)))
+            .parts()
+            .flat_map(|p| {
+                p.part
+                    .footprint
+                    .pads
+                    .iter()
+                    .map(move |pad| p.pad_centre(pad))
+            })
             .collect();
         let mut best = (Pt::new(0.0, 0.0), 0.0);
         for i in 1..40 {

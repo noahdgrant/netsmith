@@ -55,15 +55,15 @@ impl crate::stage::Placed {
     /// that state a margin, then of the parts inside it. Reads the placement only.
     pub fn soft_margins_broken(&self) -> Vec<SoftMarginBroken> {
         let mut found = Vec::new();
-        for (i, part) in self.designed.parts.iter().enumerate() {
+        for (i, part) in self.parts().enumerate() {
             if part.soft_margin <= 0.0 {
                 continue;
             }
-            for (j, other) in self.designed.parts.iter().enumerate() {
+            for (j, other) in self.parts().enumerate() {
                 if i == j {
                     continue;
                 }
-                if let Some((gap, margin)) = part.soft_short(other) {
+                if let Some((gap, margin)) = part.soft_short(&other) {
                     found.push(SoftMarginBroken {
                         refdes: part.refdes.clone(),
                         path: part.path.clone(),

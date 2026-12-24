@@ -6,7 +6,7 @@
 //! (one with no entry in the layout file, or an unlocked entry) is measured against the free
 //! space the outline leaves inside the edge wall ([`crate::Rules::edge_wall`]), less the
 //! cutouts, the keepouts that keep parts off the face, and the room the locked parts and the
-//! parts a requirement pins take on it ([`crate::Placed::room_on`]): if no free rectangle of a
+//! parts a requirement pins take on it ([`crate::PartAt::room_on`]): if no free rectangle of a
 //! face holds the box of the part's courtyard at any turn the placer may give it (the right
 //! angles, and 45 degrees for a part whose `.place.turn_step` is 45, as the box round the turned
 //! courtyard), on any face it may go on (its requirement's face, else both), the part has no
@@ -127,17 +127,18 @@ pub fn parts_without_room(
     if !finite {
         return Ok(RoomCheck::default());
     }
-    let mut u =
+    let u =
         crate::stage::ToPlace::of(design, mapping, library, options).map_err(|e| e.to_string())?;
     let fixed = u.placement.fixed.clone();
     let sides = u.placement.sides.clone();
     let overhang = u.designed.overhang.clone();
-    for part in &mut u.designed.parts {
+    let mut poses = u.start();
+    for (part, pose) in u.designed.parts.iter().zip(&mut poses) {
         if let Some(f) = fixed.get(&part.refdes) {
-            part.at = ORIGIN + f.at;
-            part.rotation = f.rotation;
-            part.side = f.side;
-            part.reference_side = f.text;
+            pose.at = ORIGIN + f.at;
+            pose.rotation = f.rotation;
+            pose.side = f.side;
+            pose.reference_side = f.text;
         }
     }
     let free: Vec<_> = u
@@ -152,11 +153,8 @@ pub fn parts_without_room(
         .outline
         .as_ref()
         .map_or(0.0, |o| o.corner_radius);
-    let mut board = u.into_placed(outline, corner_radius);
-    board
-        .designed
-        .parts
-        .retain(|p| fixed.contains_key(&p.refdes));
+    let mut board = u.into_placed(outline, corner_radius, poses);
+    board.retain_parts(|p| fixed.contains_key(&p.refdes));
     // The free cells of each face, the face's own obstacles taken.
     let grids: Vec<(Side, Grid)> = [Side::Front, Side::Back]
         .into_iter()

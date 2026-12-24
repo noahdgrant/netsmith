@@ -34,7 +34,9 @@ use std::collections::HashMap;
 
 use netsmith_core::{LayoutGuideline, LayoutRule, NearSelect};
 
-use crate::board::{BoardNet, Placed};
+use std::borrow::Borrow;
+
+use crate::board::{BoardNet, Part, PartAt};
 use crate::geometry::Pt;
 
 /// One guideline of a part, with the pads of the pins it names, as the board's part carries it.
@@ -109,7 +111,7 @@ impl PartGuideline {
 #[derive(Debug, Clone, PartialEq)]
 pub struct NearPair {
     /// The index of the part that states the guideline, and of the guideline in its
-    /// [`Placed::layout`].
+    /// [`Part::layout`].
     pub part: usize,
     pub rule: usize,
     /// The index of the part found.
@@ -122,16 +124,16 @@ pub struct NearPair {
 
 impl NearPair {
     /// The guideline, as the part states it.
-    pub fn rule<'a>(&self, parts: &'a [Placed]) -> &'a LayoutGuideline {
-        &parts[self.part].layout[self.rule].rule
+    pub fn rule<'a, P: Borrow<Part>>(&self, parts: &'a [P]) -> &'a LayoutGuideline {
+        &parts[self.part].borrow().layout[self.rule].rule
     }
 
     /// The distance from the nearest pad of the part found to the nearest pad of the pin, centre
     /// to centre, in mm; `None` when either has no pad on the footprint.
-    pub fn distance(&self, parts: &[Placed]) -> Option<f64> {
+    pub fn distance(&self, board: &crate::stage::Placed) -> Option<f64> {
         nearest(
-            &centres(&parts[self.other], &self.other_pads),
-            &centres(&parts[self.part], &self.to_pads),
+            &centres(&board.part_at(self.other), &self.other_pads),
+            &centres(&board.part_at(self.part), &self.to_pads),
         )
     }
 }
@@ -140,7 +142,7 @@ impl NearPair {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoopPair {
     /// The index of the part that states the guideline, and of the guideline in its
-    /// [`Placed::layout`].
+    /// [`Part::layout`].
     pub part: usize,
     pub rule: usize,
     /// The index of the part found.
@@ -153,13 +155,13 @@ pub struct LoopPair {
 
 impl LoopPair {
     /// The guideline, as the part states it.
-    pub fn rule<'a>(&self, parts: &'a [Placed]) -> &'a LayoutGuideline {
-        &parts[self.part].layout[self.rule].rule
+    pub fn rule<'a, P: Borrow<Part>>(&self, parts: &'a [P]) -> &'a LayoutGuideline {
+        &parts[self.part].borrow().layout[self.rule].rule
     }
 
     /// The length of the shortest such loop, in mm; `None` when a pad is not on the footprint.
-    pub fn length(&self, parts: &[Placed]) -> Option<f64> {
-        let (part, other) = (&parts[self.part], &parts[self.other]);
+    pub fn length(&self, board: &crate::stage::Placed) -> Option<f64> {
+        let (part, other) = (&board.part_at(self.part), &board.part_at(self.other));
         let ca = centres(other, std::slice::from_ref(&self.a.0));
         let cb = centres(other, std::slice::from_ref(&self.b.0));
         let (pa, pb) = (centres(part, &self.a.1), centres(part, &self.b.1));
@@ -179,7 +181,7 @@ impl LoopPair {
 }
 
 /// The centres on the board of the pads of `part` with these numbers.
-pub(crate) fn centres(part: &Placed, numbers: &[String]) -> Vec<Pt> {
+pub(crate) fn centres(part: &PartAt<'_>, numbers: &[String]) -> Vec<Pt> {
     numbers
         .iter()
         .flat_map(|n| part.footprint.pads_numbered(n))
@@ -200,11 +202,11 @@ pub(crate) struct Nets<'a> {
 }
 
 impl<'a> Nets<'a> {
-    pub(crate) fn new(parts: &[Placed], nets: &'a [BoardNet]) -> Self {
+    pub(crate) fn new<P: Borrow<Part>>(parts: &[P], nets: &'a [BoardNet]) -> Self {
         let index: HashMap<&str, usize> = parts
             .iter()
             .enumerate()
-            .map(|(i, p)| (p.refdes.as_str(), i))
+            .map(|(i, p)| (p.borrow().refdes.as_str(), i))
             .collect();
         let mut of = HashMap::new();
         for (n, net) in nets.iter().enumerate() {
@@ -235,7 +237,7 @@ impl<'a> Nets<'a> {
 pub(crate) fn selects(
     select: &NearSelect,
     sides: &[Vec<usize>],
-    other: &Placed,
+    other: &Part,
     j: usize,
     nets: &Nets,
 ) -> bool {
@@ -272,11 +274,12 @@ fn bridges<'n>(
 
 /// Every part that a `near` (or, with `away`, an `away`) statement of a part of the board
 /// finds, in the order of the parts that state them, their guidelines, and the parts found.
-fn pairs_of(parts: &[Placed], nets: &[BoardNet], away: bool) -> Vec<NearPair> {
+fn pairs_of<P: Borrow<Part>>(parts: &[P], nets: &[BoardNet], away: bool) -> Vec<NearPair> {
+    let parts: Vec<&Part> = parts.iter().map(Borrow::borrow).collect();
     if parts.iter().all(|p| p.layout.is_empty()) {
         return Vec::new();
     }
-    let index = Nets::new(parts, nets);
+    let index = Nets::new(&parts, nets);
     let mut pairs = Vec::new();
     for (i, part) in parts.iter().enumerate() {
         for (r, g) in part.layout.iter().enumerate() {
@@ -319,21 +322,22 @@ fn pairs_of(parts: &[Placed], nets: &[BoardNet], away: bool) -> Vec<NearPair> {
 
 /// Every part that a `near` statement of a part of the board finds, in the order of the parts
 /// that state them, their guidelines, and the parts found.
-pub fn near_pairs(parts: &[Placed], nets: &[BoardNet]) -> Vec<NearPair> {
+pub fn near_pairs<P: Borrow<Part>>(parts: &[P], nets: &[BoardNet]) -> Vec<NearPair> {
     pairs_of(parts, nets, false)
 }
 
 /// Every part that an `away` statement of a part of the board finds, in the same order.
-pub fn away_pairs(parts: &[Placed], nets: &[BoardNet]) -> Vec<NearPair> {
+pub fn away_pairs<P: Borrow<Part>>(parts: &[P], nets: &[BoardNet]) -> Vec<NearPair> {
     pairs_of(parts, nets, true)
 }
 
 /// Every part that a `loop` statement of a part of the board finds, in the same order.
-pub fn loop_pairs(parts: &[Placed], nets: &[BoardNet]) -> Vec<LoopPair> {
+pub fn loop_pairs<P: Borrow<Part>>(parts: &[P], nets: &[BoardNet]) -> Vec<LoopPair> {
+    let parts: Vec<&Part> = parts.iter().map(Borrow::borrow).collect();
     if parts.iter().all(|p| p.layout.is_empty()) {
         return Vec::new();
     }
-    let index = Nets::new(parts, nets);
+    let index = Nets::new(&parts, nets);
     let mut pairs = Vec::new();
     for (i, part) in parts.iter().enumerate() {
         for (r, g) in part.layout.iter().enumerate() {
@@ -363,7 +367,8 @@ pub fn loop_pairs(parts: &[Placed], nets: &[BoardNet]) -> Vec<LoopPair> {
 }
 
 /// The parts with an `edge` statement, by index, each once.
-pub fn edge_parts(parts: &[Placed]) -> Vec<usize> {
+pub fn edge_parts<P: Borrow<Part>>(parts: &[P]) -> Vec<usize> {
+    let parts: Vec<&Part> = parts.iter().map(Borrow::borrow).collect();
     parts
         .iter()
         .enumerate()
@@ -403,7 +408,7 @@ pub fn measures(board: &crate::stage::Routed) -> Vec<Measure> {
         out.push(Measure {
             guideline: rule.clone(),
             other: Some(parts[pair.other].refdes.clone()),
-            measured: pair.distance(parts),
+            measured: pair.distance(&board.placed),
             limit: within.map(Limit::AtMost),
         });
     }
@@ -415,7 +420,7 @@ pub fn measures(board: &crate::stage::Routed) -> Vec<Measure> {
         out.push(Measure {
             guideline: rule.clone(),
             other: Some(parts[pair.other].refdes.clone()),
-            measured: pair.distance(parts),
+            measured: pair.distance(&board.placed),
             limit: Some(Limit::AtLeast(beyond)),
         });
     }
@@ -427,12 +432,13 @@ pub fn measures(board: &crate::stage::Routed) -> Vec<Measure> {
         out.push(Measure {
             guideline: rule.clone(),
             other: Some(parts[pair.other].refdes.clone()),
-            measured: pair.length(parts),
+            measured: pair.length(&board.placed),
             limit: within.map(Limit::AtMost),
         });
     }
     let routed = !board.tracks.is_empty() || !board.vias.is_empty();
-    for part in parts {
+    for part in board.placed.parts() {
+        let part = &part;
         for g in &part.layout {
             let pads = &g.pads[0];
             let (measured, limit) = match &g.rule.rule {
@@ -502,7 +508,7 @@ pub enum Limit {
 
 /// The distance from the nearest of these pads of a part to the board's edge, in mm: zero for
 /// a pad centre outside it.
-fn to_edge(board: &crate::stage::Placed, part: &Placed, pads: &[String]) -> Option<f64> {
+fn to_edge(board: &crate::stage::Placed, part: &PartAt<'_>, pads: &[String]) -> Option<f64> {
     centres(part, pads)
         .into_iter()
         .map(|p| match &board.designed.polygon {
@@ -520,7 +526,7 @@ fn to_edge(board: &crate::stage::Placed, part: &Placed, pads: &[String]) -> Opti
 }
 
 /// The vias of the net of these pads whose centre is on one of them.
-fn vias_on(board: &crate::stage::Routed, part: &Placed, pads: &[String]) -> usize {
+fn vias_on(board: &crate::stage::Routed, part: &PartAt<'_>, pads: &[String]) -> usize {
     let Some(net) = net_of(board.designed(), part, pads) else {
         return 0;
     };
@@ -542,7 +548,7 @@ fn vias_on(board: &crate::stage::Routed, part: &Placed, pads: &[String]) -> usiz
 }
 
 /// The net of the first of these pads of a part that is on one.
-fn net_of(board: &crate::stage::Designed, part: &Placed, pads: &[String]) -> Option<String> {
+fn net_of(board: &crate::stage::Designed, part: &Part, pads: &[String]) -> Option<String> {
     board
         .nets
         .iter()
@@ -670,8 +676,9 @@ pub fn layout_findings(board: &crate::stage::Routed) -> Vec<LayoutFinding> {
 
 /// The sentences of [`layout_findings`] for a placed board's `near` guidelines alone, as
 /// before the routed checks: what the placer's tests read.
-pub fn near_findings(parts: &[Placed], nets: &[BoardNet]) -> Vec<String> {
-    near_pairs(parts, nets)
+pub fn near_findings(board: &crate::stage::Placed) -> Vec<String> {
+    let parts = &board.designed.parts;
+    near_pairs(parts, &board.designed.nets)
         .iter()
         .filter_map(|pair| {
             let rule = pair.rule(parts);
@@ -679,7 +686,7 @@ pub fn near_findings(parts: &[Placed], nets: &[BoardNet]) -> Vec<String> {
                 return None;
             };
             let within = (*within)?;
-            let distance = pair.distance(parts)?;
+            let distance = pair.distance(board)?;
             if distance <= within + 1e-6 {
                 return None;
             }

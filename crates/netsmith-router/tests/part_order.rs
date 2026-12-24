@@ -146,7 +146,7 @@ fn usb_board() -> netsmith_pcb::stage::Routed {
     let o = board.placed.designed.outline.min;
     board.placed.designed.outline = Rect::new(o, Pt::new(o.x + 20.0, o.y + 14.0));
     let place = |board: &mut netsmith_pcb::stage::Routed, refdes: &str, x: f64, y: f64, rotation: f64| {
-        let p = board.placed.designed.parts.iter_mut().find(|p| p.refdes == refdes).unwrap();
+        let p = board.placed.pose_mut(refdes).unwrap();
         p.at = Pt::new(o.x + x, o.y + y);
         p.rotation = rotation;
     };
@@ -192,7 +192,8 @@ fn a_usb_pair_gets_the_same_copper_whatever_order_the_parts_come_in() {
     for order in orders {
         let mut b = board.clone();
         b.placed.designed.parts = order.iter().map(|&i| board.placed.designed.parts[i].clone()).collect();
-        let names: Vec<String> = b.placed.designed.parts.iter().map(|p| p.refdes.clone()).collect();
+        b.placed.poses = order.iter().map(|&i| board.placed.poses[i]).collect();
+        let names: Vec<String> = b.placed.parts().map(|p| p.refdes.clone()).collect();
         let routing = route_with(
             &mut b,
             RouteOptions {

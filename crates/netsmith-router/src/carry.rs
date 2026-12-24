@@ -27,7 +27,7 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_pcb::{LayerId, Placed, Pt, Rect, Track, Via, pad_hash};
+use netsmith_pcb::{LayerId, PartAt, Pt, Rect, Track, Via, pad_hash};
 
 use crate::route::{RouteOptions, Routing, route_with};
 
@@ -64,18 +64,16 @@ pub struct Rerouted {
 pub fn moved_parts<'a>(
     before: &netsmith_pcb::stage::Routed,
     after: &'a netsmith_pcb::stage::Routed,
-) -> Vec<&'a Placed> {
+) -> Vec<PartAt<'a>> {
     after
         .placed
-        .designed
-        .parts
-        .iter()
+        .parts()
         .filter(|p| {
-            before.designed().part(&p.refdes).is_none_or(|q| {
-                (q.at.x - p.at.x).abs() > 1e-6
-                    || (q.at.y - p.at.y).abs() > 1e-6
-                    || (q.rotation - p.rotation).abs() > 1e-6
-                    || q.side != p.side
+            before.placed.part(&p.refdes).is_none_or(|q| {
+                (q.pose.at.x - p.pose.at.x).abs() > 1e-6
+                    || (q.pose.at.y - p.pose.at.y).abs() > 1e-6
+                    || (q.pose.rotation - p.pose.rotation).abs() > 1e-6
+                    || q.pose.side != p.pose.side
             })
         })
         .collect()
@@ -185,7 +183,7 @@ fn reroute_held(
         .chain(
             moved
                 .iter()
-                .filter_map(|p| before.designed().part(&p.refdes).map(Placed::courtyard)),
+                .filter_map(|p| before.placed.part(&p.refdes).map(|q| q.courtyard())),
         )
         .reduce(|a, b| a.union(&b))
         .map(|r| r.expanded(CROSSING_MARGIN))
@@ -254,7 +252,7 @@ struct MovedPad {
 }
 
 /// The pads of `moved`, with their nets as `board` has them.
-fn moved_pads(board: &netsmith_pcb::stage::Routed, moved: &[&Placed]) -> Vec<MovedPad> {
+fn moved_pads(board: &netsmith_pcb::stage::Routed, moved: &[PartAt<'_>]) -> Vec<MovedPad> {
     let mut pads = Vec::new();
     for part in moved {
         // A paste aperture is no pad of the part's copper, and in nothing's way.

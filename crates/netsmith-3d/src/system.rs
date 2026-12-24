@@ -664,7 +664,7 @@ fn pin1_unmarked(
     other: &str,
     member: &str,
 ) -> Option<Finding> {
-    let found = board.designed.parts.iter().find(|p| p.path == part)?;
+    let found = board.parts().find(|p| p.path == part)?;
     let pads: Vec<&Pad> = found
         .footprint
         .pads

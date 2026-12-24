@@ -172,7 +172,7 @@ fn the_annealer_keeps_a_tall_part_out_from_under_the_low_lid() {
     let extra = format!("{HEIGHTS}{LID}");
     let board = place(5, &extra, &[]);
     assert_eq!(board.placed().check_placement(), vec![], "a clean placement");
-    let tall = board.designed().part("R1").expect("R1");
+    let tall = board.placed.part("R1").expect("R1");
     assert_eq!(tall.height, Some(9.0));
     // The lid covers y from 0 to 18 mm of the board; the tall part is below it.
     let lid_bottom = board.placed.designed.outline.min.y + 18.0;
@@ -184,8 +184,8 @@ fn the_annealer_keeps_a_tall_part_out_from_under_the_low_lid() {
     // The lid does not keep the low parts out: some of them are under it.
     assert!(
         board
-            .placed.designed.parts
-            .iter()
+            .placed
+            .parts()
             .filter(|p| p.refdes != "R1")
             .any(|p| p.body().min.y < lid_bottom),
         "no low part stands under the lid"
@@ -197,7 +197,7 @@ fn without_the_limit_the_same_tall_part_is_placed_under_where_the_lid_would_be()
     // The same board without the lid puts the tall part in the top rows, so the test above
     // is the limit's doing and not an accident of the rows.
     let board = place(5, HEIGHTS, &[]);
-    let tall = board.designed().part("R1").expect("R1");
+    let tall = board.placed.part("R1").expect("R1");
     assert!(tall.body().min.y < board.placed.designed.outline.min.y + 18.0);
 }
 
@@ -205,9 +205,9 @@ fn without_the_limit_the_same_tall_part_is_placed_under_where_the_lid_would_be()
 fn the_same_inputs_give_the_same_board() {
     let extra = format!("{HEIGHTS}{LID}");
     let poses = |b: &netsmith_pcb::stage::Routed| -> Vec<(String, Pt, f64, Side)> {
-        b.placed.designed.parts
-            .iter()
-            .map(|p| (p.refdes.clone(), p.at, p.rotation, p.side))
+        b.placed
+            .parts()
+            .map(|p| (p.refdes.clone(), p.pose.at, p.pose.rotation, p.pose.side))
             .collect()
     };
     assert_eq!(poses(&place(5, &extra, &[])), poses(&place(5, &extra, &[])));
@@ -220,11 +220,7 @@ fn a_tall_part_where_it_stands_under_the_lid_is_named_with_the_numbers() {
     // Put the tall part under the lid, as a person who moved it by hand would.
     let top = board.placed.designed.outline.min;
     board
-        .placed.designed.parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap()
-        .at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R1").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
     let found = too_tall(&board);
     assert_eq!(found.len(), 1, "{found:?}");
     let text = found[0].to_string();
@@ -239,11 +235,7 @@ fn a_tall_part_where_it_stands_under_the_lid_is_named_with_the_numbers() {
     // A part exactly as tall as the limit is not too tall.
     let mut board = place(5, &format!("{LID}    .r1.height &= 3mm\n"), &[]);
     board
-        .placed.designed.parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap()
-        .at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R1").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
     assert_eq!(too_tall(&board), vec![]);
 }
 
@@ -255,11 +247,7 @@ fn a_part_with_no_height_is_reported_by_name_and_not_as_too_tall() {
     // Put R2 under the lid.
     let top = board.placed.designed.outline.min;
     board
-        .placed.designed.parts
-        .iter_mut()
-        .find(|p| p.refdes == "R2")
-        .unwrap()
-        .at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R2").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
     assert_eq!(too_tall(&board), vec![]);
     let unchecked = board.placed().heights_unchecked();
     let r2 = unchecked
@@ -304,16 +292,12 @@ fn a_back_face_part_has_its_own_limit() {
         vec![],
         "the annealer keeps clear of it"
     );
-    let tall = board.designed().part("R1").unwrap();
-    assert_eq!(tall.side, Side::Back);
+    let tall = board.placed.part("R1").unwrap();
+    assert_eq!(tall.pose.side, Side::Back);
     assert!(tall.body().min.y >= board.placed.designed.outline.min.y + 18.0 - 1e-6);
     let top = board.placed.designed.outline.min;
     board
-        .placed.designed.parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap()
-        .at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R1").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
     let found = too_tall(&board);
     assert_eq!(found.len(), 1, "{found:?}");
     let text = found[0].to_string();
@@ -324,11 +308,7 @@ fn a_back_face_part_has_its_own_limit() {
     // On the back, a limit on the top face alone does not apply.
     let mut board = place(5, &format!("{HEIGHTS}{LID}"), &[("R1", Side::Back)]);
     board
-        .placed.designed.parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap()
-        .at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R1").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
     assert_eq!(too_tall(&board), vec![]);
 }
 
@@ -541,7 +521,7 @@ fn under_the_body() -> netsmith_pcb::stage::Routed {
     let mut board = place(3, STANDOFF, &[]);
     let top = board.placed.designed.outline.min;
     let at = Pt::new(top.x + 20.0, top.y + 15.0);
-    for p in &mut board.placed.designed.parts {
+    for p in &mut board.placed.poses {
         p.at = at;
     }
     board
@@ -593,7 +573,7 @@ fn a_part_of_no_height_under_a_body_that_stands_off_is_unchecked() {
     let mut board = place(3, "    .r1.height &= 6mm\n    .r1.standoff &= 2mm\n", &[]);
     let top = board.placed.designed.outline.min;
     let at = Pt::new(top.x + 20.0, top.y + 15.0);
-    for p in &mut board.placed.designed.parts {
+    for p in &mut board.placed.poses {
         p.at = at;
     }
     let text = board
@@ -641,8 +621,8 @@ fn the_scene_draws_the_body_at_its_standoff_and_a_low_part_under_it_is_no_overla
 fn the_annealer_keeps_a_part_too_tall_for_the_standoff_out_from_under_the_body() {
     let board = place(3, STANDOFF, &[]);
     assert_eq!(too_tall(&board), vec![], "{:?}", board.placed().check_placement());
-    let holder = board.designed().part("R1").expect("R1").body();
-    let tall = board.designed().part("R2").expect("R2").body();
+    let holder = board.placed.part("R1").expect("R1").body();
+    let tall = board.placed.part("R2").expect("R2").body();
     assert!(
         !holder.overlaps(&tall),
         "R2 (3 mm) stands under R1's body, which stands off 2 mm: R1 {holder:?}, R2 {tall:?}"

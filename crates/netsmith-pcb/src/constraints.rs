@@ -92,7 +92,7 @@ use std::collections::BTreeMap;
 
 use netsmith_core::{Design, PlaceField};
 
-use crate::board::{Placed, Side};
+use crate::board::{PartAt, Pose, Side};
 use crate::geometry::{Pt, Rect};
 use crate::overhang::{self, Edge, Edges, Overhang};
 use crate::placement::{Fixed, ORIGIN, PlaceOptions};
@@ -384,7 +384,7 @@ pub fn part_windows(design: &Design, path: &str) -> Vec<PartWindow> {
 }
 
 /// The body of a footprint with origin at 0, turned `angle`, on the face `side`.
-pub(crate) fn body_at(part: &Placed, angle: f64, side: Side) -> Rect {
+pub(crate) fn body_at(part: &PartAt<'_>, angle: f64, side: Side) -> Rect {
     part.footprint.body.rotated_for(side == Side::Back, angle)
 }
 
@@ -586,7 +586,7 @@ fn outline_extent(design: &Design) -> (Option<f64>, Option<f64>) {
 /// What a part that the layout file locks at `f` breaks of its requirements, as the error
 /// [`plan`] gives, or `None` if the locked place meets them all.
 fn locked_break(
-    part: &Placed,
+    part: &PartAt<'_>,
     f: &Fixed,
     reqs: &[Req],
     side_req: Option<&(String, String)>,
@@ -636,7 +636,7 @@ fn locked_break(
 /// check` says them without placing anything.
 pub fn locked_breaks(
     design: &Design,
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     options: &PlaceOptions,
 ) -> Vec<(String, String)> {
     parts
@@ -656,7 +656,7 @@ pub fn locked_breaks(
 /// be met. `parts` are the footprints as loaded, with the faces `options` gave them.
 pub fn plan(
     design: &Design,
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     options: &PlaceOptions,
     clearance: f64,
 ) -> Result<Plan, Vec<String>> {
@@ -928,20 +928,23 @@ pub fn plan(
                 continue;
             };
             // The parts as they would lie, to find the room each takes on each face (a part
-            // with a hole may take only its pads on a face, `Placed::room_on`).
-            let lies = |p: &Placed, at: Pt, rotation: f64, side: Side| {
-                let mut q = p.clone();
-                (q.at, q.rotation, q.side) = (at, rotation, side);
-                q
-            };
+            // with a hole may take only its pads on a face, `PartAt::room_on`).
+            fn lies<'a>(p: &PartAt<'a>, at: Pt, rotation: f64, side: Side) -> PartAt<'a> {
+                p.with(Pose {
+                    at,
+                    rotation,
+                    side,
+                    ..p.pose
+                })
+            }
             // The box round a courtyard and its shapes, each a room of its own.
-            let court = |p: &Placed, at: Pt, rotation: f64, side: Side| {
+            let court = |p: &PartAt<'_>, at: Pt, rotation: f64, side: Side| {
                 p.footprint
                     .courtyard
                     .rotated_for(side == Side::Back, rotation)
                     .translated(at)
             };
-            let shapes = |p: &Placed, at: Pt, rotation: f64, side: Side| -> Vec<Rect> {
+            let shapes = |p: &PartAt<'_>, at: Pt, rotation: f64, side: Side| -> Vec<Rect> {
                 p.footprint
                     .courtyard_shapes
                     .iter()
@@ -960,12 +963,13 @@ pub fn plan(
                 on_board(court(pa, a.1, a.2, a.3), a.5),
                 on_board(court(pb, b.1, b.2, b.3), b.5),
             );
-            let rooms_of = |p: &Placed, w: &(String, Pt, f64, Side, String, Edges)| -> Vec<Rect> {
-                shapes(p, w.1, w.2, w.3)
-                    .into_iter()
-                    .map(|s| on_board(s, w.5))
-                    .collect()
-            };
+            let rooms_of =
+                |p: &PartAt<'_>, w: &(String, Pt, f64, Side, String, Edges)| -> Vec<Rect> {
+                    shapes(p, w.1, w.2, w.3)
+                        .into_iter()
+                        .map(|s| on_board(s, w.5))
+                        .collect()
+                };
             let (ra, rb) = (rooms_of(pa, a), rooms_of(pb, b));
             let (qa, qb) = (lies(pa, a.1, a.2, a.3), lies(pb, b.1, b.2, b.3));
             if qa.rooms_overlap(&ra, &qb, &rb, clearance, &options.height_zones) {
@@ -1032,7 +1036,7 @@ type Decided = (String, Pt, f64, Side, String, Edges);
 /// leave no turn and no place where it holds. `None` when it can be met, or the search may.
 fn offset_cannot_be_met(
     o: &PlanOffset,
-    parts: &[Placed],
+    parts: &[PartAt<'_>],
     decided: &[Decided],
     plan: &Plan,
 ) -> Option<String> {
@@ -1040,8 +1044,8 @@ fn offset_cannot_be_met(
     let fixed = |refdes: &str| decided.iter().find(|d| d.0 == refdes);
     let (pa, pb) = (find(&o.a)?, find(&o.b)?);
     let axis = o.axis();
-    let name = |p: &Placed| crate::board::member(&p.path, &p.refdes);
-    let value = |d: &Decided, p: &Placed, field: PlaceField| {
+    let name = |p: &PartAt<'_>| crate::board::member(&p.path, &p.refdes);
+    let value = |d: &Decided, p: &PartAt<'_>, field: PlaceField| {
         offset(field, body_at(p, d.2, d.3).translated(d.1))
     };
     let along = |at: Pt| if axis == 0 { at.x } else { at.y };
@@ -1090,7 +1094,7 @@ fn offset_cannot_be_met(
                 .sides
                 .get(&free_part.refdes)
                 .copied()
-                .unwrap_or(free_part.side);
+                .unwrap_or(free_part.pose.side);
             let mut allowed: Vec<String> = Vec::new();
             for (q, reach) in want.reach.iter().enumerate() {
                 let Some(r) = reach else { continue };

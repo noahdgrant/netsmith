@@ -27,7 +27,7 @@ impl crate::stage::Placed {
     /// so that asking where one part fits ([`Placed::fit_part`](crate::stage::Placed::fit_part)) costs one pass over the parts.
     /// Empty when the board has no such part.
     pub fn placement_problems_of(&self, refdes: &str) -> Vec<PlacementProblem> {
-        match self.designed.parts.iter().position(|p| p.refdes == refdes) {
+        match self.parts().position(|p| p.refdes == refdes) {
             Some(i) => self.placement_findings(Some(i)).0,
             None => Vec::new(),
         }
@@ -45,12 +45,10 @@ impl crate::stage::Placed {
         &self,
         only: Option<usize>,
     ) -> (Vec<PlacementProblem>, Vec<PlacementProblem>) {
-        let courtyards: Vec<Rect> = self.designed.parts.iter().map(Placed::courtyard).collect();
+        let courtyards: Vec<Rect> = self.parts().map(|p| p.courtyard()).collect();
         // Where a part's room is: its courtyard, clipped to the outline if it may hang over.
         let may: Vec<crate::overhang::Edges> = self
-            .designed
-            .parts
-            .iter()
+            .parts()
             .map(|p| {
                 self.designed
                     .overhang
@@ -73,9 +71,7 @@ impl crate::stage::Placed {
         // Each shape of the courtyard is a room of its own against other courtyards,
         // keepouts and cutouts, clipped the same way. The outline is judged on the box.
         let shapes: Vec<Vec<Rect>> = self
-            .designed
-            .parts
-            .iter()
+            .parts()
             .zip(&may)
             .map(|(p, m)| {
                 let mut shapes = p.courtyards();
@@ -122,7 +118,7 @@ impl crate::stage::Placed {
                 });
             }
         }
-        for (i, a) in self.designed.parts.iter().enumerate() {
+        for (i, a) in self.parts().enumerate() {
             // With `only`, a part other than that one is measured only against it.
             let own = only.is_none_or(|k| k == i);
             if own {
@@ -137,21 +133,21 @@ impl crate::stage::Placed {
                     &mut problems,
                 );
             }
-            for (j, b) in self.designed.parts.iter().enumerate().skip(i + 1) {
+            for (j, b) in self.parts().enumerate().skip(i + 1) {
                 if !own && only != Some(j) {
                     continue;
                 }
                 // Parts on opposite faces may share the board's area, unless one has a hole
-                // through the board that takes room there (`Placed::room_on`).
+                // through the board that takes room there (`PartAt::room_on`).
                 if a.rooms_overlap(
                     &shapes[i],
-                    b,
+                    &b,
                     &shapes[j],
                     self.designed.rules.clearance,
                     &zones,
                 ) {
                     let problem =
-                        PlacementProblem::overlap_of(a, b, self.designed.rules.clearance, &zones);
+                        PlacementProblem::overlap_of(&a, &b, self.designed.rules.clearance, &zones);
                     let imported =
                         self.imported.contains(&a.refdes) && self.imported.contains(&b.refdes);
                     if imported && matches!(problem, PlacementProblem::Overlap { .. }) {
@@ -160,8 +156,8 @@ impl crate::stage::Placed {
                         problems.push(problem);
                     }
                 }
-                self.designed().check_holes(a, b, true, &mut problems);
-                self.designed().check_holes(b, a, false, &mut problems);
+                self.designed().check_holes(&a, &b, true, &mut problems);
+                self.designed().check_holes(&b, &a, false, &mut problems);
             }
         }
         (problems, excused)
@@ -181,7 +177,7 @@ impl crate::stage::Placed {
         keepouts: &[KeepoutArea],
         problems: &mut Vec<PlacementProblem>,
     ) {
-        let a = &self.designed.parts[i];
+        let a = self.part_at(i);
         {
             let declared = may[i];
             let past: Vec<(Edge, f64)> = overhang::past(&courtyards[i], &self.designed.outline)
@@ -239,7 +235,8 @@ impl crate::stage::Placed {
                 .iter()
                 .filter(|k| k.carrier.as_deref() != Some(a.path.as_str()))
             {
-                if k.forbids_parts_on(a.side) && shapes[i].iter().any(|s| s.overlaps(&k.rect)) {
+                if k.forbids_parts_on(a.pose.side) && shapes[i].iter().any(|s| s.overlaps(&k.rect))
+                {
                     problems.push(PlacementProblem::InKeepout {
                         refdes: a.refdes.clone(),
                         path: a.path.clone(),
@@ -270,7 +267,7 @@ impl crate::stage::Placed {
                     .filter(|k| k.carrier.as_deref() != Some(a.path.as_str()))
                 {
                     let Some(limit) = k.max_height else { continue };
-                    if k.limits_height_on(a.side)
+                    if k.limits_height_on(a.pose.side)
                         && k.covers(&body)
                         && height > limit + HEIGHT_TOLERANCE
                     {
@@ -282,7 +279,7 @@ impl crate::stage::Placed {
                             height,
                             limit,
                             growth: a.height_growth,
-                            side: a.side,
+                            side: a.pose.side,
                             at: (
                                 centre.x - self.designed.outline.min.x,
                                 centre.y - self.designed.outline.min.y,
@@ -321,7 +318,7 @@ impl crate::stage::Placed {
                 .pads
                 .iter()
                 .filter(|p| a.pad_layers(p) != (false, false))
-                .map(|p| self.designed().pad_edge_distance(a, p))
+                .map(|p| self.designed().pad_edge_distance(&a, p))
                 .fold(f64::MAX, f64::min);
             if nearest < self.designed.rules.copper_to_edge - 1e-9 {
                 problems.push(PlacementProblem::PadNearEdge {

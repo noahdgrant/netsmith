@@ -14,16 +14,15 @@ fn regulator() -> Placed {
 }
 
 fn place_of(board: &Placed, refdes: &str) -> (f64, f64, f64) {
-    let p = board.designed().part(refdes).unwrap();
-    (p.at.x, p.at.y, p.rotation)
+    let p = board.part(refdes).unwrap();
+    (p.pose.at.x, p.pose.at.y, p.pose.rotation)
 }
 
 #[test]
 fn a_module_is_placed_again_and_the_rest_stays() {
     let board = regulator();
     let stage: Vec<String> = board
-        .designed.parts
-        .iter()
+        .parts()
         .filter(|p| p.path.starts_with("stage."))
         .map(|p| p.refdes.clone())
         .collect();
@@ -33,13 +32,13 @@ fn a_module_is_placed_again_and_the_rest_stays() {
         .find_map(|seed| {
             let mut again = board.clone();
             let done = regenerate(&mut again, "stage", &BTreeSet::new(), seed, 3.0).unwrap();
-            (again.designed.parts != board.designed.parts).then_some((seed, again, done))
+            (again.poses != board.poses).then_some((seed, again, done))
         })
         .expect("some seed moves a part of the module");
     assert_eq!(done.parts, stage);
     assert!(done.held.is_empty());
-    for p in &board.designed.parts {
-        let q = again.designed().part(&p.refdes).unwrap();
+    for p in board.parts() {
+        let q = again.part(&p.refdes).unwrap();
         if stage.contains(&p.refdes) {
             assert!(done.region.contains(&q.courtyard()), "{} left", p.refdes);
         } else {
@@ -62,8 +61,7 @@ fn a_module_is_placed_again_and_the_rest_stays() {
 fn a_held_part_of_the_module_stays() {
     let board = regulator();
     let held_one = board
-        .designed.parts
-        .iter()
+        .parts()
         .find(|p| p.path == "stage.regulator")
         .unwrap()
         .refdes
@@ -88,8 +86,7 @@ fn a_module_the_board_lacks_or_holds_whole_is_refused_and_changes_nothing() {
         "the board has no part in `stag`; its modules include `stage`"
     );
     let all: BTreeSet<String> = board
-        .designed.parts
-        .iter()
+        .parts()
         .filter(|p| p.path.starts_with("stage."))
         .map(|p| p.refdes.clone())
         .collect();

@@ -7,21 +7,21 @@ use super::*;
 /// The text is upright whatever the part's turn: its place turns with the part, and its
 /// letters do not (KiCad takes the angle of a footprint's text as the board's); a layout file
 /// entry may place and turn it (issue #1506).
-pub(crate) fn text_box(part: &Placed, rules: &Rules) -> Option<Rect> {
+pub(crate) fn text_box(part: &PartAt<'_>, rules: &Rules) -> Option<Rect> {
     part.text_rect(rules).map(|r| r.expanded(TEXT_PAD))
 }
 
 pub(super) fn shape_of(
-    part: &mut Placed,
+    part: &mut PartAt<'_>,
     angle: f64,
     text_side: ReferenceSide,
     rules: &Rules,
     reach_pad: f64,
 ) -> Shape {
-    let (at, rotation, side) = (part.at, part.rotation, part.reference_side);
-    part.at = Pt::default();
-    part.rotation = angle;
-    part.reference_side = text_side;
+    let (at, rotation, side) = (part.pose.at, part.pose.rotation, part.pose.reference_side);
+    part.pose.at = Pt::default();
+    part.pose.rotation = angle;
+    part.pose.reference_side = text_side;
     let court = part.courtyard();
     let courts = part.courtyards();
     let body = part.body();
@@ -73,9 +73,9 @@ pub(super) fn shape_of(
             .reduce(|a, b| a.union(&b))
             .map(|span| span.expanded(RING))
     });
-    part.at = at;
-    part.rotation = rotation;
-    part.reference_side = side;
+    part.pose.at = at;
+    part.pose.rotation = rotation;
+    part.pose.reference_side = side;
     let mut reach = court;
     for r in text
         .iter()
@@ -104,7 +104,7 @@ pub(super) fn shape_of(
 
 /// How many terminal pads a part has: what its escape room and a bus's host are judged by. A
 /// paste aperture is none ([`netsmith_pcb::Pad::is_terminal`]).
-pub(crate) fn terminals(part: &Placed) -> usize {
+pub(crate) fn terminals(part: &PartAt<'_>) -> usize {
     part.footprint
         .pads
         .iter()
@@ -117,7 +117,7 @@ pub(crate) fn terminals(part: &Placed) -> usize {
 /// aperture is none) and not only the pads on a net. At least 16 surface-mount pads, two of them 0.55 mm apart or nearer (pads at
 /// one centre, the pieces of an exposed pad, are not counted apart), facing at least three
 /// sides of the box round them: a QFN or a QFP, not a connector's single row.
-pub(crate) fn fine_pitch(part: &Placed) -> bool {
+pub(crate) fn fine_pitch(part: &PartAt<'_>) -> bool {
     let pads: Vec<&netsmith_pcb::Pad> = part
         .footprint
         .pads
@@ -156,7 +156,7 @@ pub(crate) fn fine_pitch(part: &Placed) -> bool {
             ((0, 1), span.max.y - b.max.y),
         ];
         let away = |(dx, dy): (i8, i8)| {
-            f64::from(dx) * (c.x - part.at.x) + f64::from(dy) * (c.y - part.at.y)
+            f64::from(dx) * (c.x - part.pose.at.x) + f64::from(dy) * (c.y - part.pose.at.y)
         };
         if let Some(&(face, _)) = sides
             .iter()
@@ -172,13 +172,13 @@ pub(crate) fn fine_pitch(part: &Placed) -> bool {
 
 /// The box of a keepout in a part's own frame, relative to the part's origin, with the part
 /// turned to `angle`: the box that holds it, as `netsmith_pcb::stage::Placed::keepout_areas` finds it on the board.
-pub(super) fn carried_box(part: &mut Placed, angle: f64, local: Rect) -> Rect {
-    let (at, rotation) = (part.at, part.rotation);
-    part.at = Pt::default();
-    part.rotation = angle;
+pub(super) fn carried_box(part: &mut PartAt<'_>, angle: f64, local: Rect) -> Rect {
+    let (at, rotation) = (part.pose.at, part.pose.rotation);
+    part.pose.at = Pt::default();
+    part.pose.rotation = angle;
     let found = Rect::around(local.corners().map(|c| part.to_board(c))).unwrap_or(local);
-    part.at = at;
-    part.rotation = rotation;
+    part.pose.at = at;
+    part.pose.rotation = rotation;
     found
 }
 

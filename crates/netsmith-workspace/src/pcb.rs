@@ -1226,9 +1226,7 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
     let mut required = crate::required::scan(&physical_text, &design.name, &physical_name);
     let parts = board
         .placed
-        .designed
-        .parts
-        .iter()
+        .parts()
         .map(|p| {
             let place = entries.and_then(|e| e.parts.get(&p.path));
             let stated = required.remove(&p.path).unwrap_or_default();
@@ -1276,10 +1274,10 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
                     .iter()
                     .find(|d| d.refdes == p.refdes)
                     .and_then(|d| d.package.clone()),
-                x: p.at.x,
-                y: p.at.y,
-                rotation: p.rotation,
-                side: side_of(p.side),
+                x: p.pose.at.x,
+                y: p.pose.at.y,
+                rotation: p.pose.rotation,
+                side: side_of(p.pose.side),
                 locked: place.is_some_and(|e| e.lock),
                 placement: place.map_or("derived".to_string(), |e| {
                     e.source.clone().unwrap_or_else(|| "hand".to_string())
@@ -2287,14 +2285,11 @@ pub fn regenerate(
         .parts
         .iter()
         .filter_map(|m| {
-            after
-                .designed()
-                .part(&m.refdes)
-                .map(|p| PcbRegeneratedPart {
-                    path: m.path.clone(),
-                    refdes: m.refdes.clone(),
-                    courtyard: sheet_box(p.courtyard()),
-                })
+            after.part(&m.refdes).map(|p| PcbRegeneratedPart {
+                path: m.path.clone(),
+                refdes: m.refdes.clone(),
+                courtyard: sheet_box(p.courtyard()),
+            })
         })
         .collect();
     let totals = |t: &netsmith_pcb::Totals| PcbTotals {
@@ -2555,19 +2550,17 @@ pub fn digest(entry: &Entry, data: &BoardData) -> PcbDigest {
     };
     let parts = board
         .placed
-        .designed
-        .parts
-        .iter()
+        .parts()
         .map(|p| {
             let place = entries.and_then(|e| e.parts.get(&p.path));
             PcbPartDigest {
                 path: p.path.clone(),
                 designator: p.refdes.clone(),
                 place: ComparePcbPlace {
-                    x: round(p.at.x - o.x),
-                    y: round(p.at.y - o.y),
-                    rotation: round(p.rotation),
-                    side: side_of(p.side),
+                    x: round(p.pose.at.x - o.x),
+                    y: round(p.pose.at.y - o.y),
+                    rotation: round(p.pose.rotation),
+                    side: side_of(p.pose.side),
                     locked: place.is_some_and(|e| e.lock),
                     placement: place.map_or("derived".to_string(), |e| {
                         e.source.clone().unwrap_or_else(|| "hand".to_string())

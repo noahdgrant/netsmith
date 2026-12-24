@@ -15,7 +15,7 @@ impl crate::stage::Placed {
     ) -> Option<crate::explain::RequirementReport> {
         crate::explain::explain(
             design,
-            &self.designed.parts,
+            &self.parts().collect::<Vec<_>>(),
             self.designed.outline,
             options,
             &self.designed.rules,
@@ -27,7 +27,7 @@ impl crate::stage::Placed {
     /// overhang, so that a person or a fabrication note can still read it.
     pub fn hangs(&self) -> Vec<Hang> {
         let mut found = Vec::new();
-        for part in &self.designed.parts {
+        for part in self.parts() {
             let Some(stated) = self.designed.overhang.get(&part.refdes) else {
                 continue;
             };
@@ -53,7 +53,7 @@ impl crate::stage::Placed {
     pub fn trims(&self) -> Vec<Trim> {
         let zones = self.height_zones();
         let mut found = Vec::new();
-        for t in &self.designed.parts {
+        for t in self.parts() {
             let Some(protrusion) = &t.protrusion else {
                 continue;
             };
@@ -68,8 +68,8 @@ impl crate::stage::Placed {
                 .collect();
             let mut covers = Vec::new();
             let mut unlimited = Vec::new();
-            for c in &self.designed.parts {
-                if crate::protrusion::pins_under(t, c).is_none() {
+            for c in self.parts() {
+                if crate::protrusion::pins_under(&t, &c).is_none() {
                     continue;
                 }
                 let courts = c.courtyards();
@@ -81,7 +81,7 @@ impl crate::stage::Placed {
                     (),
                     crate::protrusion::judge(
                         protrusion.length,
-                        &crate::protrusion::cover_of(c),
+                        &crate::protrusion::cover_of(&c),
                         &zones,
                     ),
                 ) {
@@ -93,7 +93,7 @@ impl crate::stage::Placed {
                 path: t.path.clone(),
                 length: protrusion.length,
                 source: protrusion.source.clone(),
-                face: if t.side == Side::Front {
+                face: if t.pose.side == Side::Front {
                     Side::Back
                 } else {
                     Side::Front
@@ -112,14 +112,14 @@ impl crate::stage::Placed {
         let zones = self.height_zones();
         let mut pairs = Vec::new();
         for trim in self.trims() {
-            let Some(t) = self.designed().part(&trim.refdes) else {
+            let Some(t) = self.part(&trim.refdes) else {
                 continue;
             };
             for (cover, _) in &trim.covers {
-                let Some(c) = self.designed().part(cover) else {
+                let Some(c) = self.part(cover) else {
                     continue;
                 };
-                if crate::protrusion::excused(t, c, &zones).is_some() {
+                if crate::protrusion::excused(&t, &c, &zones).is_some() {
                     pairs.push((trim.refdes.clone(), cover.clone()));
                 }
             }
@@ -174,20 +174,21 @@ impl crate::stage::Placed {
             });
         }
         for a in self
-            .designed
-            .parts
-            .iter()
+            .parts()
             .filter(|a| a.height.is_none() && a.standard_height().is_none() && !a.is_artwork())
         {
             let body = a.body();
-            for q in self.designed.parts.iter().filter(|q| {
-                q.path != a.path && q.side == a.side && q.standoff <= 0.0 && !q.is_artwork()
+            for q in self.parts().filter(|q| {
+                q.path != a.path
+                    && q.pose.side == a.pose.side
+                    && q.standoff <= 0.0
+                    && !q.is_artwork()
             }) {
                 let height = q.height.or(q.standard_height().map(|s| s.max));
                 if let Some(height) = height.filter(|h| *h > HEIGHT_TOLERANCE)
                     && body.overlaps(&q.body())
                 {
-                    let i = unknown_entry(self, &mut found, &a.refdes, &a.path, a.side);
+                    let i = unknown_entry(self, &mut found, &a.refdes, &a.path, a.pose.side);
                     found[i].under.push(UnknownUnder::Body {
                         refdes: q.refdes.clone(),
                         path: q.path.clone(),
@@ -254,9 +255,7 @@ impl crate::stage::Placed {
         let keepouts = self.height_areas();
         let mut found = Vec::new();
         for a in self
-            .designed
-            .parts
-            .iter()
+            .parts()
             .filter(|a| a.height.is_none() && !a.is_artwork())
         {
             let body = a.body();
@@ -265,7 +264,7 @@ impl crate::stage::Placed {
                 .filter(|k| k.carrier.as_deref() != Some(a.path.as_str()))
             {
                 if let Some(limit) = k.max_height
-                    && k.limits_height_on(a.side)
+                    && k.limits_height_on(a.pose.side)
                     && k.covers(&body)
                 {
                     found.push((
@@ -273,7 +272,7 @@ impl crate::stage::Placed {
                             refdes: a.refdes.clone(),
                             path: a.path.clone(),
                             keepout: k.name.clone(),
-                            side: a.side,
+                            side: a.pose.side,
                             growth: a.height_growth,
                         },
                         limit,
@@ -297,7 +296,7 @@ fn unknown_entry(
     if let Some(i) = found.iter().position(|h| h.path == path) {
         return i;
     }
-    let part = board.designed.parts.iter().find(|p| p.path == path);
+    let part = board.parts().find(|p| p.path == path);
     found.push(HeightUnknown {
         refdes: refdes.to_string(),
         path: path.to_string(),

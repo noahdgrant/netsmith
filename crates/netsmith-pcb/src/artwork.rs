@@ -32,7 +32,7 @@ use netsmith_geom::{
 };
 use netsmith_kicad::Sexp;
 
-use crate::board::{KeepoutArea, LayerId, Placed, Silk, ZoneIslands, ZonePads};
+use crate::board::{KeepoutArea, LayerId, PartAt, Silk, ZoneIslands, ZonePads};
 use crate::copper::CopperError;
 use crate::polygon::BoardEdge;
 use crate::shape::Edge;
@@ -85,7 +85,7 @@ impl crate::stage::Routed {
 /// exporter writes them: a `Reference` and a `Value` its library lacks first, then the library's
 /// own (the designator and the value the part's), then the member path. The last of a name
 /// stands, as the board file's reader keeps it.
-fn properties(source: &Sexp, part: &Placed) -> BTreeMap<String, String> {
+fn properties(source: &Sexp, part: &PartAt<'_>) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     let own: Vec<&Sexp> = source
         .args()
@@ -204,7 +204,7 @@ impl<'a> Builder<'a> {
 
     fn build(mut self) -> Built<Artwork> {
         let board = self.board;
-        for part in &board.placed.designed.parts {
+        for part in board.placed.parts() {
             self.footprint(part)?;
         }
         for track in &board.tracks {
@@ -400,21 +400,21 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn footprint(&mut self, part: &'a Placed) -> Built<()> {
+    fn footprint(&mut self, part: PartAt<'a>) -> Built<()> {
         let designed = self.board.designed();
         let mirrored = part.mirrored();
-        let orientation = crate::export::file_orientation(part);
-        let source = &part.footprint.source;
+        let orientation = crate::export::file_orientation(&part);
+        let source = &part.part.footprint.source;
         let frame = Frame {
-            at: rp(part.at),
+            at: rp(part.pose.at),
             angle: if orientation != 0.0 {
                 r(orientation)
             } else {
                 0.0
             },
-            part: part.refdes.clone(),
-            value: part.value.clone(),
-            footprint: part.library_id.clone(),
+            part: part.part.refdes.clone(),
+            value: part.part.value.clone(),
+            footprint: part.part.library_id.clone(),
             mask_margin: child_num(source, "solder_mask_margin"),
             paste_margin: child_num(source, "solder_paste_margin"),
             paste_ratio: child_num(source, "solder_paste_ratio"),
@@ -431,9 +431,9 @@ impl<'a> Builder<'a> {
             footprint: frame.footprint.clone(),
             at: frame.at,
             angle: frame.angle,
-            back: part.side.copper() == LayerId::Bottom,
-            not_fitted: attr.is_some() && (has("dnp") || designed.not_fitted(&part.refdes)),
-            properties: properties(source, part),
+            back: part.pose.side.copper() == LayerId::Bottom,
+            not_fitted: attr.is_some() && (has("dnp") || designed.not_fitted(&part.part.refdes)),
+            properties: properties(source, &part),
             exclude_from_bom: has("exclude_from_bom"),
             board_only: has("board_only"),
             smd: has("smd"),
@@ -461,7 +461,7 @@ impl<'a> Builder<'a> {
                 } else {
                     made.clone()
                 };
-                self.property(&made, &faced, part, &frame)?;
+                self.property(&made, &faced, &part, &frame)?;
             }
         }
         // The keepouts the part carries are rule areas of its footprint, before its 3D models.
@@ -470,8 +470,10 @@ impl<'a> Builder<'a> {
             .placed()
             .keepout_areas()
             .iter()
-            .filter(|a| a.carrier.as_deref() == Some(part.path.as_str()) && a.forbids_anything())
-            .map(|a| rule_area(a, part.refdes.clone()))
+            .filter(|a| {
+                a.carrier.as_deref() == Some(part.part.path.as_str()) && a.forbids_anything()
+            })
+            .map(|a| rule_area(a, part.part.refdes.clone()))
             .collect();
         for child in source.args().iter().skip(1) {
             let head = child.head();
@@ -486,10 +488,10 @@ impl<'a> Builder<'a> {
                 self.out.zones.append(&mut carried);
             }
             match head {
-                Some("property") => self.property(child, &face(child), part, &frame)?,
-                Some("pad") => self.pad(&face(child), part, &frame)?,
+                Some("property") => self.property(child, &face(child), &part, &frame)?,
+                Some("pad") => self.pad(&face(child), &part, &frame)?,
                 Some("zone") => {
-                    let mut zone = self.zone(&face(child), &|p| place_zone_point(p, part))?;
+                    let mut zone = self.zone(&face(child), &|p| place_zone_point(p, &part))?;
                     zone.owner = frame.part.clone();
                     self.out.zones.push(zone);
                 }
@@ -505,7 +507,13 @@ impl<'a> Builder<'a> {
     /// The reference and the value are the part's, and the reference is where the model puts
     /// it, at least as large as the process prints, and hidden when the silkscreen prints
     /// something else; with a text in its place, that text follows it.
-    fn property(&mut self, node: &Sexp, faced: &Sexp, part: &Placed, frame: &Frame) -> Built<()> {
+    fn property(
+        &mut self,
+        node: &Sexp,
+        faced: &Sexp,
+        part: &PartAt<'_>,
+        frame: &Frame,
+    ) -> Built<()> {
         let rules = &self.board.placed.designed.rules;
         let mirrored = part.mirrored();
         let side = |v: f64| if mirrored { r(-v) } else { v };
@@ -781,7 +789,7 @@ impl<'a> Builder<'a> {
 
     /// A pad of a footprint, on the part's face (`item`): turned with the part, on the net the
     /// model gives it, joined to a pour as its pin states.
-    fn pad(&mut self, item: &Sexp, part: &Placed, frame: &Frame) -> Built<()> {
+    fn pad(&mut self, item: &Sexp, part: &PartAt<'_>, frame: &Frame) -> Built<()> {
         let items = item.items();
         let number = items.get(1).and_then(Sexp::text).unwrap_or("").to_string();
         let where_ = format!("pad {}.{}", frame.part, number);
@@ -823,7 +831,7 @@ impl<'a> Builder<'a> {
             let angle = if part.mirrored() {
                 crate::export::file_orientation(part) - own
             } else {
-                own + part.rotation
+                own + part.pose.rotation
             };
             if angle != 0.0 { r(angle) } else { 0.0 }
         });
@@ -1087,9 +1095,9 @@ impl<'a> Builder<'a> {
 /// A point of a zone of a footprint's source on the board: KiCad's board file holds a
 /// footprint's zones in board coordinates (issue #1237), turned by the footprint's orientation as
 /// the file writes it and moved to its place, then written to 0.1 µm.
-fn place_zone_point(p: Pt, part: &Placed) -> Pt {
-    let q =
-        part.at + crate::geometry::Pt::new(p.x, p.y).rotate(crate::export::file_orientation(part));
+fn place_zone_point(p: Pt, part: &PartAt<'_>) -> Pt {
+    let q = part.pose.at
+        + crate::geometry::Pt::new(p.x, p.y).rotate(crate::export::file_orientation(part));
     rp(q)
 }
 

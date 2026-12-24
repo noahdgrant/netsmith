@@ -142,7 +142,7 @@ mod tests {
             )
             .unwrap(),
         );
-        board.placed.designed.parts.retain(|p| p.refdes == "D1");
+        board.placed.retain_parts(|p| p.refdes == "D1");
         board.tracks.clear();
         board.vias.clear();
         board.placed.designed.pours = vec![BoardPour {
@@ -156,7 +156,7 @@ mod tests {
             pads: None,
         }];
         board.placed.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
-        board.placed.designed.parts[0].rotation = 0.0;
+        board.placed.poses[0].rotation = 0.0;
         let g = netsmith_pcb::stitch_grid(&board.placed.designed, 4.0)
             .into_iter()
             .min_by(|a, b| {
@@ -166,7 +166,7 @@ mod tests {
             .unwrap();
         // D1's GND pad straight above the grid point, its box as far from it as a stitching via
         // keeps from a pad, and a tenth of a millimetre more.
-        let part = &board.placed.designed.parts[0];
+        let part = board.placed.part_at(0);
         let pad = part
             .footprint
             .pads
@@ -177,8 +177,8 @@ mod tests {
         let half = (r.max.y - r.min.y) / 2.0;
         let want = Pt::new(g.x, g.y - 0.1 - from_pads(&board) - half);
         let centre = Pt::new((r.min.x + r.max.x) / 2.0, (r.min.y + r.max.y) / 2.0);
-        board.placed.designed.parts[0].at = board.placed.designed.parts[0].at + (want - centre);
-        let part = &board.placed.designed.parts[0];
+        board.placed.poses[0].at = board.placed.poses[0].at + (want - centre);
+        let part = board.placed.part_at(0);
         let pads = part
             .footprint
             .pads

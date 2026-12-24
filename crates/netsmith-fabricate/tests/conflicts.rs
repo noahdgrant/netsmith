@@ -330,11 +330,7 @@ fn an_unmet_line_is_listed_without_a_cause_when_no_conflict_is_proved() {
     assert_eq!(board.placed().explain_requirements(&design, &options), None);
     let origin = board.placed.designed.outline.min;
     board
-        .placed.designed.parts
-        .iter_mut()
-        .find(|p| p.refdes == "R1")
-        .unwrap()
-        .at = Pt::new(origin.x + 5.0, origin.y + 5.0);
+        .placed.pose_mut("R1").unwrap().at = Pt::new(origin.x + 5.0, origin.y + 5.0);
     let report = board
         .placed().explain_requirements(&design, &options)
         .expect("a report");
@@ -451,11 +447,7 @@ fn each_pair_of_holes_and_each_pair_of_courtyards_is_reported_once() {
     let origin = board.placed.designed.outline.min;
     for (refdes, at) in [("J1", (10.0, 10.0)), ("J2", (11.0, 10.5))] {
         board
-            .placed.designed.parts
-            .iter_mut()
-            .find(|p| p.refdes == refdes)
-            .unwrap()
-            .at = Pt::new(origin.x + at.0, origin.y + at.1);
+            .placed.pose_mut(refdes).unwrap().at = Pt::new(origin.x + at.0, origin.y + at.1);
     }
     let _ = design;
     let lines: Vec<String> = board
@@ -640,11 +632,7 @@ fn a_field_of_a_part_not_met_carries_the_measure_the_window_and_the_miss() {
     let report = moved("    .r1.place.x >= 20mm\n    .r1.place.x <= 30mm\n", |board| {
         let origin = board.placed.designed.outline.min;
         board
-            .placed.designed.parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap()
-            .at = Pt::new(origin.x + 5.0, origin.y + 5.0);
+            .placed.pose_mut("R1").unwrap().at = Pt::new(origin.x + 5.0, origin.y + 5.0);
     });
     assert_eq!(report.misses.len(), report.unmet.len());
     let miss = &report.misses[0];
@@ -672,11 +660,7 @@ fn an_open_end_of_a_window_is_left_out() {
     let report = moved("    .r1.place.right <= 30mm\n", |board| {
         let origin = board.placed.designed.outline.min;
         board
-            .placed.designed.parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap()
-            .at = Pt::new(origin.x + 38.0, origin.y + 5.0);
+            .placed.pose_mut("R1").unwrap().at = Pt::new(origin.x + 38.0, origin.y + 5.0);
     });
     let json = json(&report.misses[0]);
     assert_eq!(json["measure"], "right");
@@ -689,11 +673,7 @@ fn an_open_end_of_a_window_is_left_out() {
 fn a_turn_not_met_is_in_degrees() {
     let report = moved("    .r1.place.rotation &= 90\n", |board| {
         board
-            .placed.designed.parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap()
-            .rotation = 0.0;
+            .placed.pose_mut("R1").unwrap().rotation = 0.0;
     });
     assert_eq!(
         json(&report.misses[0]),
@@ -715,11 +695,7 @@ fn a_turn_not_met_is_in_degrees() {
 fn a_face_not_met_says_both_faces() {
     let report = moved("    .r1.place.side &= \"bottom\"\n", |board| {
         board
-            .placed.designed.parts
-            .iter_mut()
-            .find(|p| p.refdes == "R1")
-            .unwrap()
-            .side = netsmith_pcb::Side::Front;
+            .placed.pose_mut("R1").unwrap().side = netsmith_pcb::Side::Front;
     });
     assert_eq!(
         json(&report.misses[0]),
@@ -912,8 +888,8 @@ fn locks_of_the_layout_file_that_overlap_are_a_conflict_with_the_locks_and_the_b
     let size = overlap.overlap.as_ref().expect("the overlap");
     assert!(size.width > 0.0 && size.height > 0.0, "{size:?}");
     // The board has the layout file's places and the overlap the placement check finds.
-    let j1 = board.designed().part("J1").unwrap();
-    assert_eq!(j1.at - board.designed.outline.min, Pt::new(7.0, 4.0));
+    let j1 = board.part("J1").unwrap();
+    assert_eq!(j1.pose.at - board.designed.outline.min, Pt::new(7.0, 4.0));
     let faults = board.placement_faults();
     let pair = faults
         .iter()
@@ -961,7 +937,7 @@ fn locks_that_break_a_requirement_give_the_board_with_the_locks_and_the_misses()
         netsmith_fabricate::layout::where_ended(design, Some(&layout), &libraries, true, &failure)
             .expect("the board with the layout file's places");
     let at = |r: &str| {
-        let at = ended.board.designed().part(r).unwrap().at - ended.board.designed.outline.min;
+        let at = ended.board.part(r).unwrap().pose.at - ended.board.designed.outline.min;
         ((at.x * 1e6).round() / 1e6, (at.y * 1e6).round() / 1e6)
     };
     assert_eq!((at("J1"), at("J2")), ((7.0, 4.0), (7.0, 4.3)));

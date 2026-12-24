@@ -497,7 +497,7 @@ pub fn import(
             ));
             continue;
         };
-        let Some(part) = board.designed.parts.iter().find(|p| &p.path == path) else {
+        let Some(part) = board.parts().find(|p| &p.path == path) else {
             imported.notes.push(format!(
                 "footprint {} names `{path}`, which the board has no part at: left out",
                 fp.reference
@@ -517,11 +517,11 @@ pub fn import(
                 fp.library_id, part.library_id
             ));
         }
-        let now = part.at - corner;
+        let now = part.pose.at - corner;
         let from = Spot {
             at: [round(now.x), round(now.y)],
-            turn: normal_turn(part.rotation),
-            side: face_word(part.side),
+            turn: normal_turn(part.pose.rotation),
+            side: face_word(part.pose.side),
         };
         let to = Spot {
             at: [round(fp.at[0] - corner.x), round(fp.at[1] - corner.y)],
@@ -532,12 +532,13 @@ pub fn import(
             let d = (to.turn - from.turn).rem_euclid(360.0);
             d.min(360.0 - d) > 1e-3
         };
-        let shifted = (fp.at[0] - part.at.x).abs() > 0.005 || (fp.at[1] - part.at.y).abs() > 0.005;
+        let shifted =
+            (fp.at[0] - part.pose.at.x).abs() > 0.005 || (fp.at[1] - part.pose.at.y).abs() > 0.005;
         let side = match fp.side {
             Side::Back => Face::Bottom,
             Side::Front => Face::Top,
         };
-        if !turned && !shifted && fp.side == part.side {
+        if !turned && !shifted && fp.side == part.pose.side {
             imported.unchanged += 1;
             if !table.parts.contains_key(path) {
                 unplaced.push((
@@ -546,8 +547,8 @@ pub fn import(
                         at: to.at,
                         rotation: to.turn,
                         side,
-                        text: part.reference_side.into(),
-                        designator: part.designator.map(Into::into),
+                        text: part.pose.reference_side.into(),
+                        designator: part.pose.designator.map(Into::into),
                         lock: false,
                         source: Some("auto".to_string()),
                     },

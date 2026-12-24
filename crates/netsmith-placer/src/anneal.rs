@@ -124,7 +124,7 @@
 //! text sides (four, not one) recovered little of that, the ramp most. The text box is the
 //! library's text size (or the process's, if more) by about one text height for each letter,
 //! grown by [`TEXT_PAD`], and sits where the part's `ReferenceSide` says. The text is upright
-//! whatever the part's turn, so `Placed::reference_at` finds the place above (or beside) the
+//! whatever the part's turn, so `PartAt::reference_at` finds the place above (or beside) the
 //! part as it lies on the board and turns it back to the footprint's frame.
 //!
 //! **The silkscreen's shapes** (`silk.rs`). A footprint's silkscreen is measured as the lines it
@@ -274,7 +274,7 @@
 
 use netsmith_core::PlaceField;
 use netsmith_pcb::{
-    BoardNet, Placed, PlanOffset, ReferenceSide, Side, Want, constraint_axis_of, constraint_offset,
+    BoardNet, PartAt, PlanOffset, ReferenceSide, Side, Want, constraint_axis_of, constraint_offset,
     rect_distance,
 };
 
@@ -627,7 +627,7 @@ struct Shape {
     /// The box round the courtyard.
     court: Rect,
     /// The courtyard's shapes, each its own room against other parts, keepouts and cutouts
-    /// (`Placed::courtyards`); `court` is the box round them.
+    /// (`PartAt::courtyards`); `court` is the box round them.
     courts: Vec<Rect>,
     /// The body (what a requirement on the place measures), relative to the origin.
     body: Rect,
@@ -647,7 +647,7 @@ struct Shape {
     /// Every pad's box, copper or not, by its index in the footprint.
     pad_rects: Vec<Rect>,
     /// Every pad's box, copper or not, grown by the clearance: what a part with a hole takes
-    /// on the face its footprint draws no courtyard for (`Placed::room_on`).
+    /// on the face its footprint draws no courtyard for (`PartAt::room_on`).
     rooms: Vec<Rect>,
     /// The escape ring of a fine-pitch part ([`fine_pitch`]), relative to the origin: the box
     /// round its surface-mount pads grown by [`RING`], which no other part's room may reach
@@ -951,7 +951,7 @@ struct Engine<'a> {
 
 /// Place the parts that are not fixed so that the cost is least the search finds, and write
 /// the result into `parts` (`at` and `rotation`). `effort` scales the number of moves tried.
-pub(crate) fn anneal(parts: &mut [Placed], p: &Problem, effort: f64) -> Outcome {
+pub(crate) fn anneal(parts: &mut [PartAt<'_>], p: &Problem, effort: f64) -> Outcome {
     let names: Vec<String> = parts.iter().map(|part| part.refdes.clone()).collect();
     let shown: Vec<String> = parts
         .iter()
@@ -1132,12 +1132,12 @@ pub(crate) fn anneal(parts: &mut [Placed], p: &Problem, effort: f64) -> Outcome 
         // A part in a relation is where the relation puts it, which may be off the grid.
         if !e.links_of[i].is_empty() {
             let at = e.pos(i);
-            part.at = Pt::new(exact(at.x), exact(at.y));
-            part.rotation = e.models[i].angle(pose.turn);
-            part.reference_side = ReferenceSide::ALL[usize::from(pose.text)];
+            part.pose.at = Pt::new(exact(at.x), exact(at.y));
+            part.pose.rotation = e.models[i].angle(pose.turn);
+            part.pose.reference_side = ReferenceSide::ALL[usize::from(pose.text)];
             continue;
         }
-        part.at = Pt::new(
+        part.pose.at = Pt::new(
             pinned
                 .and_then(|t| t.pin_x)
                 .map_or((pose.x as f64 * 5.0).round() / 100.0, exact),
@@ -1145,8 +1145,8 @@ pub(crate) fn anneal(parts: &mut [Placed], p: &Problem, effort: f64) -> Outcome 
                 .and_then(|t| t.pin_y)
                 .map_or((pose.y as f64 * 5.0).round() / 100.0, exact),
         );
-        part.rotation = e.models[i].angle(pose.turn);
-        part.reference_side = ReferenceSide::ALL[usize::from(pose.text)];
+        part.pose.rotation = e.models[i].angle(pose.turn);
+        part.pose.reference_side = ReferenceSide::ALL[usize::from(pose.text)];
     }
     Outcome { feasible, ended }
 }

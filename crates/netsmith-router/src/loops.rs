@@ -181,7 +181,7 @@ fn drop_in(
     keep: &[&Track],
 ) -> usize {
     let mut places: Vec<Place> = Vec::new();
-    for part in &board.placed.designed.parts {
+    for part in board.placed.parts() {
         for pad in &part.footprint.pads {
             if board
                 .designed()

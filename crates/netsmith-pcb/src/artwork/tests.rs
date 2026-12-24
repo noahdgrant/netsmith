@@ -107,7 +107,7 @@ fn a_part_on_either_face_at_any_turn_has_the_artwork_of_its_tree() {
     for side in [Side::Front, Side::Back] {
         for (k, turn) in TURNS.iter().enumerate() {
             let mut board = four_layer_board();
-            for (i, part) in board.placed.designed.parts.iter_mut().enumerate() {
+            for (i, part) in board.placed.poses.iter_mut().enumerate() {
                 part.side = side;
                 part.rotation = *turn + 17.0 * i as f64;
                 part.at = Pt::new(
@@ -185,7 +185,7 @@ fn a_footprint_with_every_construct_has_the_artwork_of_its_tree_on_either_face()
     for side in [Side::Front, Side::Back] {
         for turn in TURNS {
             let mut board = every_construct_board();
-            let part = &mut board.placed.designed.parts[0];
+            let part = &mut board.placed.poses[0];
             part.side = side;
             part.rotation = turn;
             part.at = Pt::new(26.000_049, 23.333_333_33);
@@ -215,7 +215,7 @@ fn what_the_model_says_of_a_part_has_the_artwork_of_its_tree() {
             .push(netsmith_core::NotFitted { refdes, tune: None });
         board.placed.designed.parts[1].silk = Silk::Text("PWR".into());
         board.placed.designed.parts[2].silk = Silk::Nothing;
-        for part in &mut board.placed.designed.parts {
+        for part in &mut board.placed.poses {
             part.side = side;
             part.rotation = 30.0;
             part.designator = Some(DesignatorPlace {
@@ -273,7 +273,7 @@ fn what_the_package_reads_of_a_footprint_has_the_artwork_of_its_tree() {
             panic!("a footprint is a list");
         };
         fields.retain(|f| f.head() != Some("attr"));
-        for part in &mut board.placed.designed.parts {
+        for part in &mut board.placed.poses {
             part.side = side;
         }
         let routed = routed(board);

@@ -119,7 +119,7 @@ fn board(pad: &str, whole: &str) -> (Routed, f64) {
         .with_library("t", folder.path());
     let mut board = netsmith_placer::board_from_design(&design, &mapping, &library).unwrap();
     let at = [(4.0, 6.0), (10.0, 6.0), (16.0, 6.0), (10.0, 10.0)];
-    for (p, (x, y)) in board.designed.parts.iter_mut().zip(at) {
+    for (p, (x, y)) in board.poses.iter_mut().zip(at) {
         p.at = Pt::new(x, y);
         p.rotation = 0.0;
     }
@@ -130,7 +130,7 @@ fn board(pad: &str, whole: &str) -> (Routed, f64) {
 
 /// The least gap between a track of net `A` and the pads of `R2`.
 fn least_gap(board: &Routed) -> f64 {
-    let middle = board.placed.designed.parts.iter().find(|p| p.refdes == "R2").unwrap();
+    let middle = board.placed.parts().find(|p| p.refdes == "R2").unwrap();
     let pads: Vec<Rect> = middle
         .footprint
         .pads
@@ -269,10 +269,10 @@ fn an_opening_the_footprint_draws_in_the_mask_keeps_a_track_the_mask_to_track_sp
     // (nothing of the opening is a pad): the route keeps the process's space from it.
     let (mut board, _) = board("", "");
     let keep = board.placed.designed.rules.mask_to_track;
-    let middle = board.placed.designed.parts.iter_mut().find(|p| p.refdes == "R2").unwrap();
+    let middle = board.placed.designed.part_mut("R2").unwrap();
     let local = Rect::new(Pt::new(-3.0, -1.6), Pt::new(3.0, -0.6));
     middle.footprint.mask_openings.push(local);
-    let opening = middle.mask_openings()[0];
+    let opening = board.placed.part("R2").unwrap().mask_openings()[0];
     let left = route(&mut board);
     assert!(left.is_empty(), "{left:?}");
     let gap = least_gap_to(&board, opening);

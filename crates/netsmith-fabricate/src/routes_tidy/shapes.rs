@@ -74,7 +74,7 @@ pub(super) fn spots(board: &netsmith_pcb::stage::Placed) -> BTreeMap<String, Vec
     let mut out: BTreeMap<String, Vec<Spot>> = BTreeMap::new();
     for net in &board.designed.nets {
         for r in &net.pads {
-            let Some(part) = board.designed.parts.iter().find(|p| p.refdes == r.refdes) else {
+            let Some(part) = board.parts().find(|p| p.refdes == r.refdes) else {
                 continue;
             };
             for pad in part.footprint.pads_numbered(&r.number) {

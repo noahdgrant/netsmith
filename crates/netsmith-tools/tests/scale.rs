@@ -141,7 +141,7 @@ fn libraries(empty: &TempDir) -> Libraries {
 
 /// The board of `built` with its parts in rows by their courtyards, and no placer.
 fn board_in_rows(built: &Built, libraries: &Libraries) -> netsmith_pcb::stage::Routed {
-    let mut u = netsmith_pcb::stage::ToPlace::of(
+    let u = netsmith_pcb::stage::ToPlace::of(
         &built.design,
         &libraries.mapping,
         &libraries.footprints,
@@ -160,7 +160,8 @@ fn board_in_rows(built: &Built, libraries: &Libraries) -> netsmith_pcb::stage::R
     let width = area.sqrt() * 1.2;
     let (mut x, mut y, mut row) = (gap, gap, 0.0_f64);
     let mut right = 0.0_f64;
-    for p in &mut u.designed.parts {
+    let mut poses = u.start();
+    for (p, pose) in u.designed.parts.iter().zip(&mut poses) {
         let c = p.footprint.courtyard;
         let (w, h) = (c.max.x - c.min.x, c.max.y - c.min.y);
         if x + w > width {
@@ -168,14 +169,14 @@ fn board_in_rows(built: &Built, libraries: &Libraries) -> netsmith_pcb::stage::R
             y += row + gap;
             row = 0.0;
         }
-        p.at = Pt::new(x - c.min.x, y - c.min.y);
-        p.rotation = 0.0;
+        pose.at = Pt::new(x - c.min.x, y - c.min.y);
+        pose.rotation = 0.0;
         x += w + gap;
         right = right.max(x);
         row = row.max(h);
     }
     let outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(right, y + row + gap));
-    netsmith_pcb::stage::Routed::unrouted(u.into_placed(outline, 0.0))
+    netsmith_pcb::stage::Routed::unrouted(u.into_placed(outline, 0.0, poses))
 }
 
 /// How long each stage took, in order, and what it made.
@@ -256,7 +257,7 @@ pub fn run(channels: usize, editor: bool) -> Times {
         "board in rows (no placer)",
         || board_in_rows(built, &libraries),
         |b| {
-            let pads: usize = b.placed.designed.parts.iter().map(|p| p.footprint.pads.len()).sum();
+            let pads: usize = b.placed.parts().map(|p| p.footprint.pads.len()).sum();
             format!("{} footprints, {pads} pads", b.placed.designed.parts.len())
         },
     );

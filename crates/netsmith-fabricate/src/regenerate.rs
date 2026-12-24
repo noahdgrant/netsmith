@@ -197,22 +197,22 @@ fn place_text(p: &PartPlace, by: [f64; 2]) -> String {
 /// Where `part` of `board` is, as an entry of the layout file says it.
 fn entry_of(
     board: &Designed,
-    part: &netsmith_pcb::Placed,
+    part: &netsmith_pcb::PartAt<'_>,
     lock: bool,
     source: Option<String>,
 ) -> PartPlace {
-    let at = part.at - board.outline.min;
+    let at = part.pose.at - board.outline.min;
     let round = |v: f64| (v * 100.0).round() / 100.0;
     PartPlace {
         at: [round(at.x) + 0.0, round(at.y) + 0.0],
-        rotation: part.rotation,
-        side: if part.side == Side::Back {
+        rotation: part.pose.rotation,
+        side: if part.pose.side == Side::Back {
             LayoutFace::Bottom
         } else {
             LayoutFace::Top
         },
-        text: part.reference_side.into(),
-        designator: part.designator.map(Into::into),
+        text: part.pose.reference_side.into(),
+        designator: part.pose.designator.map(Into::into),
         lock,
         source,
     }
@@ -254,22 +254,17 @@ pub fn propose_on(
     let mut next = layout.cloned().unwrap_or_default();
     let next_table = next.boards.entry(board.designed.name.clone()).or_default();
     let mut parts = Vec::new();
-    for p in after
-        .designed
-        .parts
-        .iter()
-        .filter(|p| done.parts.contains(&p.refdes))
-    {
-        let old = board.designed().part(&p.refdes).expect("the same parts");
+    for p in after.parts().filter(|p| done.parts.contains(&p.refdes)) {
+        let old = board.part(&p.refdes).expect("the same parts");
         let before = table.and_then(|t| t.parts.get(&p.path)).cloned();
-        let entry = entry_of(after.designed(), p, false, Some(SOURCE.to_string()));
+        let entry = entry_of(after.designed(), &p, false, Some(SOURCE.to_string()));
         next_table.parts.insert(p.path.clone(), entry.clone());
         parts.push(Moved {
             path: p.path.clone(),
             refdes: p.refdes.clone(),
             was: entry_of(
                 board.designed(),
-                old,
+                &old,
                 false,
                 before.as_ref().and_then(|b| b.source.clone()),
             ),

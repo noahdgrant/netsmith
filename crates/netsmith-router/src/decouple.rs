@@ -177,7 +177,7 @@ pub(crate) fn return_lines(board: &netsmith_pcb::stage::Routed) -> Vec<Ratline> 
         let Some(n) = board.placed.designed.nets.iter().find(|n| n.name == net) else {
             continue;
         };
-        for node in ratsnest_nodes_of(&board.placed.designed.parts, n)
+        for node in ratsnest_nodes_of(&board.placed, n)
             .iter()
             .filter(|n| n.pad == pad)
         {
@@ -259,7 +259,7 @@ pub(crate) fn lines(board: &netsmith_pcb::stage::Routed, lines: Vec<Ratline>) ->
             .collect();
         // A net whose pour's fill already joins some of its pads (issue #1770) keeps the lines
         // the ratsnest gave it: a tree made again over every pad would route what the fill joins.
-        let nodes = ratsnest_nodes_of(&board.placed.designed.parts, net);
+        let nodes = ratsnest_nodes_of(&board.placed, net);
         if !plane
             && board
                 .placed
@@ -462,13 +462,7 @@ pub(crate) mod tests {
         );
         let place =
             |board: &mut netsmith_pcb::stage::Routed, refdes: &str, at: Pt, rotation: f64| {
-                let p = board
-                    .placed
-                    .designed
-                    .parts
-                    .iter_mut()
-                    .find(|p| p.refdes == refdes)
-                    .unwrap();
+                let p = board.placed.pose_mut(refdes).unwrap();
                 p.at = at;
                 p.rotation = rotation;
             };
@@ -541,8 +535,8 @@ pub(crate) mod tests {
         let left = routing.left;
         assert!(left.is_empty(), "{:?}", left.lines);
         let centre = |refdes: &str, pad: &str| {
-            let part = board.designed().part(refdes).unwrap();
-            part.pad_centre(part.footprint.pads_numbered(pad).next().unwrap())
+            let part = board.placed.part(refdes).unwrap();
+            part.pad_centre(part.part.footprint.pads_numbered(pad).next().unwrap())
         };
         let touches = |net: &str, p: Pt| {
             board.tracks.iter().any(|t| {

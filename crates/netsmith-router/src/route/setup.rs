@@ -808,10 +808,10 @@ fn one_layer_of(board: &netsmith_pcb::stage::Routed) -> Vec<Option<usize>> {
             }
             let mut faces = (true, true);
             for pad in &net.pads {
-                let Some(part) = board.designed().part(&pad.refdes) else {
+                let Some(part) = board.placed.part(&pad.refdes) else {
                     continue;
                 };
-                for found in part.footprint.pads_numbered(&pad.number) {
+                for found in part.part.footprint.pads_numbered(&pad.number) {
                     let (front, back) = part.pad_layers(found);
                     faces = (faces.0 && front, faces.1 && back);
                 }

@@ -37,7 +37,7 @@ fn pads_of(board: &netsmith_pcb::stage::Routed, net: &str) -> Vec<Pt> {
     n.pads
         .iter()
         .flat_map(|p| {
-            let part = board.designed().part(&p.refdes).unwrap();
+            let part = board.placed.part(&p.refdes).unwrap();
             part.footprint
                 .pads_numbered(&p.number)
                 .map(|pad| part.pad_centre(pad))

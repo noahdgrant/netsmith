@@ -163,8 +163,8 @@ impl PlacementProblem {
     /// the pins of a through-hole part come out under the other and are not stated as cut
     /// short, or, when they are, why the trim does not excuse it (ADR 0045 section 15).
     pub(crate) fn overlap_of(
-        a: &Placed,
-        b: &Placed,
+        a: &PartAt<'_>,
+        b: &PartAt<'_>,
         clearance: f64,
         zones: &[crate::placement::HeightZone],
     ) -> PlacementProblem {
@@ -186,7 +186,7 @@ impl PlacementProblem {
                     source: stated.source,
                     cover: cover.refdes.clone(),
                     cover_path: cover.path.clone(),
-                    side: cover.side,
+                    side: cover.pose.side,
                     why,
                 }
             }
@@ -250,11 +250,11 @@ fn growth_added(growth: f64) -> String {
 }
 
 /// What a message calls the thing that limits a height: a keepout by its name, the standoff
-/// of a body (`standoff of J1`, [`Placed::STANDOFF_ZONE`](super::Placed::STANDOFF_ZONE)), or the
+/// of a body (`standoff of J1`, [`Part::STANDOFF_ZONE`](super::Part::STANDOFF_ZONE)), or the
 /// area under a part's body (`m1.underside_keepout`, issue #1335, or one of several,
 /// `m1.underside_keepout_sim`, issue #1726), by the part it is under.
 pub(super) fn limit_word(name: &str) -> String {
-    if let Some(holder) = name.strip_prefix(Placed::STANDOFF_ZONE) {
+    if let Some(holder) = name.strip_prefix(Part::STANDOFF_ZONE) {
         return format!("the standoff of {holder}");
     }
     match netsmith_core::underside_of(name) {

@@ -610,7 +610,8 @@ fn a_crowded_board_places_and_reports_how_long_it_took() {
         let board = board.unwrap_or_else(|e| panic!("{n} parts: {e}"));
         assert_eq!(board.placed().check_placement(), vec![], "{n} parts");
         let back = board
-            .placed.designed.parts
+            .placed
+            .poses
             .iter()
             .filter(|p| p.side == netsmith_pcb::Side::Back)
             .count();

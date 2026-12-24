@@ -12,15 +12,14 @@ use crate::common::{routing_board, synthetic_board_placed};
 
 fn places(board: &netsmith_pcb::stage::Placed) -> Vec<(String, f64, f64, f64, bool)> {
     board
-        .designed.parts
-        .iter()
+        .parts()
         .map(|p| {
             (
                 p.refdes.clone(),
-                p.at.x,
-                p.at.y,
-                p.rotation,
-                p.side == netsmith_pcb::Side::Back,
+                p.pose.at.x,
+                p.pose.at.y,
+                p.pose.rotation,
+                p.pose.side == netsmith_pcb::Side::Back,
             )
         })
         .collect()

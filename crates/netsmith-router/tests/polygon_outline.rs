@@ -114,7 +114,7 @@ fn the_parts_of_an_l_board_are_placed_inside_the_l_and_none_in_its_notch() {
     assert!(b.placed.designed.polygon.is_some());
     assert_eq!(b.placed().check_placement(), vec![]);
     let notch = notch(&b);
-    for p in &b.placed.designed.parts {
+    for p in b.placed.parts() {
         let c = p.courtyard();
         assert!(!c.overlaps(&notch), "{} is in the notch: {c:?}", p.refdes);
         assert!(b.designed().edge_distance(&c) >= 0.0, "{} is outside the L", p.refdes);
@@ -135,8 +135,8 @@ fn a_part_moved_into_the_notch_is_outside_the_outline_by_how_far() {
     let mut b = board(1, ell(), (30.0, 20.0)).unwrap_or_else(|e| panic!("{e}"));
     // The courtyard's centre 1 mm above the notch's floor, well inside the box.
     let o = b.placed.designed.outline.min;
-    b.placed.designed.parts[0].at = Pt::new(o.x + 20.0, o.y + 11.0);
-    b.placed.designed.parts[0].rotation = 0.0;
+    b.placed.poses[0].at = Pt::new(o.x + 20.0, o.y + 11.0);
+    b.placed.poses[0].rotation = 0.0;
     let problems = b.placed().check_placement();
     let found = problems
         .iter()
@@ -227,7 +227,7 @@ fn an_outline_that_crosses_itself_is_refused_with_where() {
 /// unturned, so their one line runs from R1's pad 2 to R2's pad 1 across the board.
 fn place_two(b: &mut Routed, left: (f64, f64), right: (f64, f64)) {
     let o = b.placed.designed.outline.min;
-    for (part, at) in b.placed.designed.parts.iter_mut().zip([left, right]) {
+    for (part, at) in b.placed.poses.iter_mut().zip([left, right]) {
         part.at = Pt::new(o.x + at.0, o.y + at.1);
         part.rotation = 0.0;
     }

@@ -120,7 +120,7 @@ fn a_board_that_breaks_the_rules_is_caught() {
         span: None,
     });
     // A pad 0.1 mm from the board edge, under the process's 0.2 mm.
-    let j1 = b.designed().part("J1").unwrap();
+    let j1 = b.placed.part("J1").unwrap();
     let left = j1.pad_bounds(&j1.footprint.pads[0]).min.x;
     b.placed.designed.outline.min.x = left - 0.1;
 
@@ -475,7 +475,7 @@ fn board_of(parts: &[(&str, &str, f64, f64)], nets: Vec<Net>) -> Routed {
         nets,
     };
     let mut board = netsmith_placer::board_from_design(&design, &mapping, &library).unwrap();
-    for (placed, (_, _, x, y)) in board.designed.parts.iter_mut().zip(parts) {
+    for (placed, (_, _, x, y)) in board.poses.iter_mut().zip(parts) {
         placed.at = Pt::new(*x, *y);
         placed.rotation = 0.0;
         // The text sides the placer chose are for the outline it made, not this one.
@@ -514,7 +514,7 @@ fn hole_spaces(b: &Routed) -> (f64, f64) {
         let t = (((p.x - a.x) * d.x + (p.y - a.y) * d.y) / len2).clamp(0.0, 1.0);
         p.distance(Pt::new(a.x + d.x * t, a.y + d.y * t))
     };
-    for part in &b.placed.designed.parts {
+    for part in b.placed.parts() {
         for pad in &part.footprint.pads {
             let Some((p, q, radius)) = part.hole(pad) else {
                 continue;
@@ -752,7 +752,7 @@ fn a_board_with_parts_on_both_faces_routes_and_passes_kicads_check() {
             ..PlaceOptions::default()
         },
     ).seeded();
-    assert!(b.placed.designed.parts.iter().any(|p| p.side == Side::Back));
+    assert!(b.placed.parts().any(|p| p.pose.side == Side::Back));
     assert_eq!(b.placed().check_placement(), vec![]);
     let left = route(&mut b);
     assert!(left.is_empty(), "unrouted: {:?}", left.lines);
@@ -792,7 +792,7 @@ fn tracks_between_the_pads_of_a_land_grid_route_it_and_pass_kicads_check() {
     let left = route(&mut b);
     assert!(left.is_empty(), "unrouted: {:?}", left.lines);
     // The track passes between pads: a pad inside the ring has a track on the front.
-    let u1 = b.designed().part("U1").unwrap();
+    let u1 = b.placed.part("U1").unwrap();
     for number in &walled {
         let pad = u1.footprint.pads_numbered(number).next().unwrap();
         let at = u1.pad_centre(pad);
@@ -1088,7 +1088,7 @@ fn stl_box(text: &str, keep: impl Fn([f64; 3]) -> bool) -> Option<Rect> {
 
 /// A footprint with nothing symmetric about it, on the back and turned a quarter, read by KiCad:
 /// its 3D model (a box of our own, as the stock models are not installed everywhere) and its
-/// pad are where netsmith puts them (`Placed::to_board`). KiCad mirrors a back footprint in y and
+/// pad are where netsmith puts them (`PartAt::to_board`). KiCad mirrors a back footprint in y and
 /// netsmith in x, so the file turns the footprint a half more; written at netsmith's own angle,
 /// KiCad drew the model a half turn away from the pads (#553).
 #[test]
@@ -1098,7 +1098,7 @@ fn kicad_draws_a_back_footprints_model_and_pads_where_netsmith_puts_them() {
         return;
     };
     let mut b = board("led");
-    let j1 = b.placed.designed.parts.iter_mut().find(|p| p.refdes == "J1").unwrap();
+    let j1 = b.placed.designed.part_mut("J1").unwrap();
     j1.footprint = netsmith_pcb::Footprint::parse(
         "T:Lopsided",
         r#"(footprint "Lopsided"
@@ -1112,9 +1112,10 @@ fn kicad_draws_a_back_footprints_model_and_pads_where_netsmith_puts_them() {
             (model "${KIPRJMOD}/lopsided.step"))"#,
     )
     .unwrap();
-    j1.side = netsmith_pcb::Side::Back;
-    j1.rotation = 90.0;
-    let part = b.designed().part("J1").unwrap().clone();
+    let pose = b.placed.pose_mut("J1").unwrap();
+    pose.side = netsmith_pcb::Side::Back;
+    pose.rotation = 90.0;
+    let part = b.placed.part("J1").unwrap();
 
     let base = cli.scratch_base().unwrap_or_else(|e| panic!("{e}"));
     let dir = TempDir::new_in(&base, "pcb-back-face");
@@ -1203,7 +1204,7 @@ fn perforated() -> Routed {
         .map(|n| n.name.clone())
         .find(|n| b.placed.designed.planes.iter().all(|p| &p.net != n))
         .unwrap();
-    let keep: Vec<Rect> = b.placed.designed.parts.iter().map(|p| p.courtyard().expanded(1.0)).collect();
+    let keep: Vec<Rect> = b.placed.parts().map(|p| p.courtyard().expanded(1.0)).collect();
     let inner = b.placed.designed.outline.expanded(-1.5);
     let (columns, rows) = (
         (inner.width() / 1.6) as usize,

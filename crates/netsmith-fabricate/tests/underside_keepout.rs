@@ -99,7 +99,7 @@ fn arranged(b: &Built, low: (f64, f64), tall: (f64, f64)) -> netsmith_pcb::stage
     let mut board = placed(b);
     let o = board.placed.designed.outline.min;
     let path = |board: &mut netsmith_pcb::stage::Routed, path: &str, at: (f64, f64)| {
-        let p = board.placed.designed.parts.iter_mut().find(|p| p.path == path).unwrap();
+        let (_, p) = board.placed.poses_mut().find(|(p, _)| p.path == path).unwrap();
         p.at = Pt::new(o.x + 20.0 + at.0, o.y + 15.0 + at.1);
         p.rotation = 0.0;
         p.side = Side::Front;
@@ -163,14 +163,14 @@ fn a_part_beside_the_body_or_on_the_other_face_is_not_under_it() {
     assert!(too_tall(&arranged(&b, (-6.0, 0.0), (14.0, 0.0))).is_empty());
     // Under the body but on the bottom face.
     let mut board = arranged(&b, (-6.0, 0.0), (6.0, 0.0));
-    board.placed.designed.parts.iter_mut().find(|p| p.path == "tall").unwrap().side = Side::Back;
+    board.placed.poses_mut().find(|(p, _)| p.path == "tall").unwrap().1.side = Side::Back;
     assert!(too_tall(&board).is_empty());
 }
 
 #[test]
 fn the_keepout_turns_over_with_a_part_on_the_bottom_face() {
     let mut board = arranged(&built(RECT), (-6.0, 0.0), (6.0, 0.0));
-    for p in board.placed.designed.parts.iter_mut() {
+    for p in board.placed.poses.iter_mut() {
         p.side = Side::Back;
     }
     let found = too_tall(&board);

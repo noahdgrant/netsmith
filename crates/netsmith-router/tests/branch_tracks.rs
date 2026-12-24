@@ -47,7 +47,7 @@ fn with_a_branch(seed: u64) -> Option<(Routed, String, PinRef)> {
         ..Default::default()
     });
     let centre = |p: &netsmith_pcb::PadRef| {
-        let part = board.designed().part(&p.refdes).unwrap();
+        let part = board.placed.part(&p.refdes).unwrap();
         part.pad_centre(part.footprint.pads_numbered(&p.number).next().unwrap())
     };
     let far = net
@@ -156,7 +156,7 @@ fn the_line_to_a_branch_s_pad_is_drawn_for_its_current_and_the_check_holds_it_to
             "{name}\n{told}"
         );
         // Only the branch's copper reaches its pad: a narrow track ends on it, and no wide one.
-        let part = board.designed().part(&pin.refdes).unwrap();
+        let part = board.placed.part(&pin.refdes).unwrap();
         let pad = part.pad_bounds(part.footprint.pads_numbered(&pin.pin).next().unwrap());
         let ends_on = |t: &&netsmith_pcb::Track| {
             t.net == net

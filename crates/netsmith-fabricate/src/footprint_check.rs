@@ -16,7 +16,7 @@
 //! are one net, as a board joins them, and a pad with no number has no net.
 
 use netsmith_geom::{DrcFinding, DrcRule, DrcSeverity};
-use netsmith_pcb::{BoardNet, Footprint, PadRef, Placed, Pt, Rect, Side};
+use netsmith_pcb::{BoardNet, Footprint, PadRef, Part, Pose, Pt, Rect, Side};
 
 /// How far the outline of the one-part board is from the footprint's courtyard, mm: beyond any
 /// rule's reach of the outline.
@@ -145,7 +145,12 @@ pub fn board_of(
         &options,
     )
     .map_err(|e| e.to_string())?;
-    Ok(unplaced.into_placed(Rect::new(Pt::new(0.0, 0.0), Pt::new(100.0, 100.0)), 0.0))
+    let poses = unplaced.start();
+    Ok(unplaced.into_placed(
+        Rect::new(Pt::new(0.0, 0.0), Pt::new(100.0, 100.0)),
+        0.0,
+        poses,
+    ))
 }
 
 /// The part `reference` (a designator or a path of the design) of `board` (the design's board,
@@ -154,18 +159,16 @@ pub fn of_part(
     board: &netsmith_pcb::stage::Placed,
     reference: &str,
 ) -> Result<FootprintCheck, String> {
-    let part = board
-        .designed
-        .parts
-        .iter()
+    let found = board
+        .parts()
         .find(|p| p.refdes == reference || p.path == reference)
         .ok_or_else(|| {
             format!(
                 "the board {} has no part `{reference}` (a designator such as `U1`, or a path)",
                 board.designed.name
             )
-        })?
-        .clone();
+        })?;
+    let (part, pose) = (found.part.clone(), found.pose);
     let nets = board
         .designed
         .nets
@@ -184,7 +187,7 @@ pub fn of_part(
         })
         .collect();
     let footprint = part.library_id.clone();
-    check(board.designed(), part, nets, Some(footprint), "part")
+    check(board.designed(), part, pose, nets, Some(footprint), "part")
 }
 
 /// The footprint `footprint` (read from `shown`) checked alone on the process of `board`, each
@@ -194,17 +197,13 @@ pub fn of_footprint(
     footprint: Footprint,
     shown: &str,
 ) -> Result<FootprintCheck, String> {
-    let mut part = board
-        .designed
-        .parts
-        .first()
-        .ok_or_else(|| {
-            format!(
-                "the board {} has no part to stand a footprint in for",
-                board.designed.name
-            )
-        })?
-        .clone();
+    let first = board.parts().next().ok_or_else(|| {
+        format!(
+            "the board {} has no part to stand a footprint in for",
+            board.designed.name
+        )
+    })?;
+    let (mut part, mut pose) = (first.part.clone(), first.pose);
     let mut numbers: Vec<String> = Vec::new();
     for p in &footprint.pads {
         if !p.number.is_empty() && !numbers.contains(&p.number) {
@@ -227,14 +226,14 @@ pub fn of_footprint(
     part.library_id = footprint.name.clone();
     part.footprint = footprint;
     part.power_pads.clear();
-    part.designator = None;
+    pose.designator = None;
     part.silk = Default::default();
     part.apart.clear();
     part.protrusion = None;
     part.layout.clear();
     part.contacts.clear();
     part.symbol = None;
-    let mut checked = check(board.designed(), part, nets, None, "pad")?;
+    let mut checked = check(board.designed(), part, pose, nets, None, "pad")?;
     checked.footprint = shown.to_string();
     Ok(checked)
 }
@@ -242,13 +241,14 @@ pub fn of_footprint(
 /// `part` alone on a board of `template`'s process, with `nets`, checked.
 fn check(
     template: &netsmith_pcb::stage::Designed,
-    mut part: Placed,
+    part: Part,
+    mut pose: Pose,
     nets: Vec<BoardNet>,
     footprint: Option<String>,
     nets_from: &str,
 ) -> Result<FootprintCheck, String> {
-    part.rotation = 0.0;
-    part.side = Side::Front;
+    pose.rotation = 0.0;
+    pose.side = Side::Front;
     let reach = part
         .footprint
         .courtyard
@@ -256,8 +256,8 @@ fn check(
         .expanded(ROOM);
     let size = reach.max - reach.min;
     let outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(size.x, size.y));
-    part.at = Pt::new(-reach.min.x, -reach.min.y);
-    let origin = part.at;
+    pose.at = Pt::new(-reach.min.x, -reach.min.y);
+    let origin = pose.at;
     let refdes = part.refdes.clone();
     let pads = part
         .footprint
@@ -282,7 +282,8 @@ fn check(
     board.nets = nets;
     board.parts = vec![part];
     // Unrouted, with no copper, no zones and no waivers of a layout file.
-    let board = netsmith_pcb::stage::Routed::unrouted(netsmith_pcb::stage::Placed::new(board));
+    let board =
+        netsmith_pcb::stage::Routed::unrouted(netsmith_pcb::stage::Placed::new(board, vec![pose]));
     let checked = crate::drc::of_board(&board, None, false)?;
     let mut errors = Vec::new();
     let mut warnings = Vec::new();

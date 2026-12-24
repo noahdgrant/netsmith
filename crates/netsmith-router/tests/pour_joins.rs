@@ -76,8 +76,8 @@ fn board() -> Routed {
         &common::fixtures(),
     )
     .unwrap();
-    for placed in &mut board.designed.parts {
-        let (_, x, y) = places.iter().find(|(r, ..)| *r == placed.refdes).unwrap();
+    for (part, placed) in board.poses_mut() {
+        let (_, x, y) = places.iter().find(|(r, ..)| *r == part.refdes).unwrap();
         placed.at = Pt::new(*x, *y);
         placed.rotation = 0.0;
         placed.reference_side = netsmith_pcb::ReferenceSide::default();

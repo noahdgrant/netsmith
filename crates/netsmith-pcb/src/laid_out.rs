@@ -50,9 +50,9 @@ impl crate::stage::Placed {
                 design.name
             ));
         }
-        let mut u = crate::stage::ToPlace::of(design, mapping, library, options)
+        let u = crate::stage::ToPlace::of(design, mapping, library, options)
             .map_err(|e| e.to_string())?;
-        let lacking = put_decided(&mut u, design, layout);
+        let (lacking, poses) = put_decided(&u, design, layout);
         if !lacking.is_empty() {
             let shown: Vec<String> = lacking
                 .iter()
@@ -74,7 +74,7 @@ impl crate::stage::Placed {
             .outline
             .as_ref()
             .map_or(0.0, |o| o.corner_radius);
-        let mut board = u.into_placed(rect, corner_radius);
+        let mut board = u.into_placed(rect, corner_radius, poses);
         if let Some((layout, file)) = layout {
             apply_layout(&mut board, layout, file).map_err(|e| e.to_string())?;
         }
@@ -102,16 +102,16 @@ impl crate::stage::Placed {
                 design.name
             ));
         }
-        let mut u = crate::stage::ToPlace::of(design, mapping, library, options)
+        let u = crate::stage::ToPlace::of(design, mapping, library, options)
             .map_err(|e| e.to_string())?;
-        let lacking = put_decided(&mut u, design, layout);
-        u.designed.parts.retain(|p| !lacking.contains(&p.path));
+        let (lacking, poses) = put_decided(&u, design, layout);
         let corner_radius = design
             .features
             .outline
             .as_ref()
             .map_or(0.0, |o| o.corner_radius);
-        let mut board = u.into_placed(rect, corner_radius);
+        let mut board = u.into_placed(rect, corner_radius, poses);
+        board.retain_parts(|p| !lacking.contains(&p.path));
         if let Some((layout, file)) = layout {
             apply_layout(&mut board, layout, file).map_err(|e| e.to_string())?;
         }
@@ -157,16 +157,16 @@ impl crate::stage::Placed {
             rect.min,
             crate::geometry::Pt::new(open(rect.max.x), open(rect.max.y)),
         );
-        let mut u = crate::stage::ToPlace::of(design, mapping, library, options)
+        let u = crate::stage::ToPlace::of(design, mapping, library, options)
             .map_err(|e| e.to_string())?;
-        let lacking = put_decided(&mut u, design, layout);
-        u.designed.parts.retain(|p| !lacking.contains(&p.path));
+        let (lacking, poses) = put_decided(&u, design, layout);
         let corner_radius = design
             .features
             .outline
             .as_ref()
             .map_or(0.0, |o| o.corner_radius);
-        let mut board = u.into_placed(rect, corner_radius);
+        let mut board = u.into_placed(rect, corner_radius, poses);
+        board.retain_parts(|p| !lacking.contains(&p.path));
         if let Some((layout, file)) = layout {
             apply_layout(&mut board, layout, file).map_err(|e| e.to_string())?;
         }
@@ -181,23 +181,24 @@ const OPEN_SIZE: f64 = 1000.0;
 /// other entries are put on the board afterwards, as for a placed board), and give the paths of
 /// the parts that have no place: no entry and no requirement that pins them.
 fn put_decided(
-    u: &mut crate::stage::ToPlace,
+    u: &crate::stage::ToPlace,
     design: &Design,
     layout: Option<&(Layout, String)>,
-) -> Vec<String> {
+) -> (Vec<String>, Vec<crate::board::Pose>) {
     let entries = layout.and_then(|(l, _)| l.boards.get(&design.name));
     let mut lacking = Vec::new();
-    for part in &mut u.designed.parts {
+    let mut poses = u.start();
+    for (part, pose) in u.designed.parts.iter().zip(&mut poses) {
         if let Some(f) = u.placement.fixed.get(&part.refdes) {
-            part.at = ORIGIN + f.at;
-            part.rotation = f.rotation;
-            part.side = f.side;
-            part.reference_side = f.text;
+            pose.at = ORIGIN + f.at;
+            pose.rotation = f.rotation;
+            pose.side = f.side;
+            pose.reference_side = f.text;
         } else if !entries.is_some_and(|e| e.parts.contains_key(&part.path)) {
             lacking.push(part.path.clone());
         }
     }
-    lacking
+    (lacking, poses)
 }
 
 #[cfg(test)]
@@ -258,9 +259,9 @@ mod tests {
             (40.0, 30.0)
         );
         let at = |refdes: &str| {
-            let p = board.designed().part(refdes).unwrap();
-            let a = p.at - board.designed.outline.min;
-            ((a.x, a.y), p.rotation, p.side)
+            let p = board.part(refdes).unwrap();
+            let a = p.pose.at - board.designed.outline.min;
+            ((a.x, a.y), p.pose.rotation, p.pose.side)
         };
         assert_eq!(at("D1"), ((6.0, 8.0), 0.0, crate::Side::Front));
         assert_eq!(at("J1"), ((30.0, 15.0), 0.0, crate::Side::Front));
@@ -312,12 +313,7 @@ mod tests {
             Some(&layout),
         )
         .unwrap_or_else(|e| panic!("{e}"));
-        let on: Vec<&str> = board
-            .designed
-            .parts
-            .iter()
-            .map(|p| p.path.as_str())
-            .collect();
+        let on: Vec<&str> = board.parts().map(|p| p.part.path.as_str()).collect();
         assert_eq!(on, ["d1"]);
         let paths: Vec<&str> = without.iter().map(|(_, p)| p.as_str()).collect();
         assert_eq!(paths, ["j1", "r1"]);

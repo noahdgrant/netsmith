@@ -156,17 +156,12 @@ pub fn join_pad(board: &Placed, routes: &Routes, name: &str) -> Result<Joined, R
     let (refdes, number) = name
         .split_once('.')
         .ok_or_else(|| refuse(format!("`{name}` is not a pad, `REF.PAD` (`C1.2`)")))?;
-    let part = board
-        .designed
-        .parts
-        .iter()
-        .find(|p| p.refdes == refdes)
-        .ok_or_else(|| {
-            refuse(format!(
-                "the board {} has no part {refdes}",
-                board.designed.name
-            ))
-        })?;
+    let part = board.parts().find(|p| p.refdes == refdes).ok_or_else(|| {
+        refuse(format!(
+            "the board {} has no part {refdes}",
+            board.designed.name
+        ))
+    })?;
     let pad = part.footprint.pads_numbered(number).next().ok_or_else(|| {
         refuse(format!(
             "{refdes} has no pad {number}: its pads are {}",
@@ -451,9 +446,7 @@ fn reaches(
         .find(|n| n.name == net)
         .map(|n| &n.pads);
     own.placed
-        .designed
-        .parts
-        .retain(|p| pads.is_some_and(|pads| pads.iter().any(|r| r.refdes == p.refdes)));
+        .retain_parts(|p| pads.is_some_and(|pads| pads.iter().any(|r| r.refdes == p.refdes)));
     counts.count(&own);
     let art = own.artwork().map_err(|e| Refusal::Failed(e.to_string()))?;
     // A zone whose fill cannot be worked out joins by its outline, as the check takes it.

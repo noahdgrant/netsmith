@@ -55,12 +55,11 @@ fn a_moved_part_rips_up_its_nets_and_keeps_the_rest() {
     let (placed, routed) = routed();
     let kept = Kept::of(&placed, &routed, SOURCE);
     let mut moved = placed.clone();
-    let part = &mut moved.placed.designed.parts[0];
-    part.at.x += 0.5;
-    let refdes = part.refdes.clone();
+    moved.placed.poses[0].at.x += 0.5;
+    let refdes = moved.placed.designed.parts[0].refdes.clone();
     let (before, rip) = kept.before(&moved, SOURCE).unwrap();
     // The placement it was routed on, not the one now.
-    assert_eq!(before.designed().part(&refdes).unwrap().at, placed.designed().part(&refdes).unwrap().at);
+    assert_eq!(before.placed.part(&refdes).unwrap().pose.at, placed.placed.part(&refdes).unwrap().pose.at);
     let mut after = moved.clone();
     let carried = carry_copper(&before, &mut after, &rip);
     let on: BTreeSet<&str> = moved

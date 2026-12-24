@@ -262,18 +262,15 @@ impl PlacementProblem {
 
 impl crate::stage::Placed {
     /// The box two parts' courtyards share, on the sheet: where the most of any two of their
-    /// shapes (each a room of its own, [`Placed::courtyards`]) overlap, so that for a part of
+    /// shapes (each a room of its own, [`PartAt::courtyards`]) overlap, so that for a part of
     /// several shapes it is where the overlap is and not a piece of the box round a shape and
     /// its far neighbour. `None` where no two shapes overlap or touch, or the board has no such
     /// part. The one measure of the placement check's data ([`PlacementFault::shared`]) and of
     /// the editor's findings (issue #1224).
     ///
-    /// [`Placed::courtyards`]: crate::Placed::courtyards
+    /// [`PartAt::courtyards`]: crate::PartAt::courtyards
     pub fn shared_courtyard(&self, a: &str, b: &str) -> Option<Rect> {
-        let (ra, rb) = (
-            self.designed().part(a)?.courtyards(),
-            self.designed().part(b)?.courtyards(),
-        );
+        let (ra, rb) = (self.part(a)?.courtyards(), self.part(b)?.courtyards());
         let share = |x: &Rect, y: &Rect| {
             Rect::new(
                 Pt::new(x.min.x.max(y.min.x), x.min.y.max(y.min.y)),
@@ -304,7 +301,7 @@ impl crate::stage::Placed {
         let num = |v: f64| finite(v).unwrap_or_default();
         let origin = self.designed.outline.min;
         let part = |refdes: &str| {
-            let placed = self.designed().part(refdes);
+            let placed = self.part(refdes);
             PartBox {
                 part: PartRef {
                     refdes: refdes.to_string(),

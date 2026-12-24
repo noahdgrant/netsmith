@@ -12,7 +12,7 @@ use crate::router_quality::placer_common;
 /// on both outer layers and stitched every `pitch` mm.
 fn poured(pitch: f64) -> netsmith_pcb::stage::Routed {
     let mut board = placer_common::example_board("four_layer", &placer_common::fixtures());
-    board.placed.designed.parts.clear();
+    board.placed.retain_parts(|_| false);
     board.tracks.clear();
     board.vias.clear();
     board.placed.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));

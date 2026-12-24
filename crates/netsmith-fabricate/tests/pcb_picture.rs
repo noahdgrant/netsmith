@@ -40,7 +40,7 @@ board Picture {
 
 /// The centre of the pad `number` of the part `refdes`.
 fn pad(board: &netsmith_pcb::stage::Routed, refdes: &str, number: &str) -> Pt {
-    let part = board.designed().part(refdes).unwrap_or_else(|| panic!("no {refdes}"));
+    let part = board.placed.part(refdes).unwrap_or_else(|| panic!("no {refdes}"));
     let pad = part
         .footprint
         .pads_numbered(number)
@@ -72,10 +72,10 @@ pub(crate) fn board() -> netsmith_pcb::stage::Routed {
     board.placed.designed.outline = Rect::new(min, min + Pt::new(20.0, 12.0));
     let at = |x: f64, y: f64| min + Pt::new(x, y);
     // The designators the design stage gives: the header, the resistor and the LED.
-    let names: Vec<String> = board.placed.designed.parts.iter().map(|p| p.refdes.clone()).collect();
+    let names: Vec<String> = board.placed.parts().map(|p| p.refdes.clone()).collect();
     assert_eq!(names.len(), 3, "{names:?}");
-    for p in &mut board.placed.designed.parts {
-        p.at = match p.refdes.chars().next() {
+    for (part, p) in board.placed.poses_mut() {
+        p.at = match part.refdes.chars().next() {
             Some('J') => at(3.5, 6.0),
             Some('R') => at(10.0, 3.5),
             _ => at(15.5, 7.0),

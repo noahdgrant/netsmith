@@ -104,7 +104,7 @@ impl<'a> Engine<'a> {
         cost
     }
 
-    /// The boxes part `i` takes on `face`, as `Placed::room_on` finds them, and whether they
+    /// The boxes part `i` takes on `face`, as `PartAt::room_on` finds them, and whether they
     /// are its pads.
     pub(super) fn rooms_on(&self, i: usize, face: Side) -> Vec<(Rect, bool)> {
         let m = &self.models[i];

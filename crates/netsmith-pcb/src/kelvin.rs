@@ -24,7 +24,7 @@
 
 use netsmith_core::{LayoutGuideline, LayoutRule};
 
-use crate::board::{BoardNet, LayerId, PadRef, Placed};
+use crate::board::{LayerId, PadRef, Part};
 use crate::copper::Area;
 use crate::geometry::{Pt, Rect};
 use crate::part_layout::{LayoutFinding, Nets, selects};
@@ -33,7 +33,7 @@ use crate::ratsnest::{nodes_of, reach_without};
 /// A `kelvin` statement of a part of the board, with what it finds.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KelvinSense {
-    /// The index of the part that states it, and of the statement in its [`Placed::layout`].
+    /// The index of the part that states it, and of the statement in its [`Part::layout`].
     pub part: usize,
     pub rule: usize,
     /// The net of the sense pin, by index of the board's nets; `None` for a pin on no net.
@@ -56,12 +56,12 @@ pub struct SensedPad {
 
 impl KelvinSense {
     /// The statement, as the part states it.
-    pub fn rule<'a>(&self, parts: &'a [Placed]) -> &'a LayoutGuideline {
-        &parts[self.part].layout[self.rule].rule
+    pub fn rule<'a, P: std::borrow::Borrow<Part>>(&self, parts: &'a [P]) -> &'a LayoutGuideline {
+        &parts[self.part].borrow().layout[self.rule].rule
     }
 
     /// The sensed pad as a net names it: its part's designator and its pad's number.
-    pub fn sensed_ref(&self, parts: &[Placed]) -> Option<PadRef> {
+    pub fn sensed_ref(&self, parts: &[Part]) -> Option<PadRef> {
         let sensed = self.sensed?;
         let part = &parts[sensed.part];
         Some(PadRef {
@@ -73,7 +73,8 @@ impl KelvinSense {
 
 /// Every `kelvin` statement of the board's parts, in the order of the parts that state them
 /// and of their statements.
-pub fn kelvin_senses(parts: &[Placed], nets: &[BoardNet]) -> Vec<KelvinSense> {
+pub fn kelvin_senses(board: &crate::stage::Placed) -> Vec<KelvinSense> {
+    let (parts, nets) = (&board.designed.parts, &board.designed.nets);
     if parts.iter().all(|p| p.layout.is_empty()) {
         return Vec::new();
     }
@@ -96,9 +97,9 @@ pub fn kelvin_senses(parts: &[Placed], nets: &[BoardNet]) -> Vec<KelvinSense> {
                     let at: Vec<_> = sense
                         .iter()
                         .flat_map(|n| part.footprint.pads_numbered(n))
-                        .map(|p| part.pad_centre(p))
+                        .map(|p| board.part_at(i).pad_centre(p))
                         .collect();
-                    let other = &parts[j];
+                    let other = board.part_at(j);
                     other
                         .footprint
                         .pads
@@ -140,10 +141,9 @@ pub fn net_is_poured(board: &crate::stage::Routed, net: &str) -> bool {
 /// away ([`SenseCopper`]). `None` for a statement with no sensed pad or no net.
 pub fn sense_copper(board: &crate::stage::Routed, kelvin: &KelvinSense) -> Option<SenseCopper> {
     let (net, t) = (&board.placed.designed.nets[kelvin.net?], kelvin.sensed?);
-    let parts = &board.placed.designed.parts;
-    let nodes = nodes_of(parts, net);
-    let sensing = &parts[kelvin.part];
-    let sensed = &parts[t.part];
+    let nodes = nodes_of(&board.placed, net);
+    let sensing = board.placed.part_at(kelvin.part);
+    let sensed = board.placed.part_at(t.part);
     let sensed_centre = sensed.pad_centre(&sensed.footprint.pads[t.pad]);
     let cut = nodes
         .iter()
@@ -237,7 +237,7 @@ pub fn sense_carves(board: &crate::stage::Routed) -> Vec<SenseCarve> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    for kelvin in kelvin_senses(&board.placed.designed.parts, &board.placed.designed.nets) {
+    for kelvin in kelvin_senses(&board.placed) {
         let Some(n) = kelvin.net else { continue };
         let net = &board.placed.designed.nets[n].name;
         let poured = poured_layers(board, net);
@@ -250,7 +250,7 @@ pub fn sense_carves(board: &crate::stage::Routed) -> Vec<SenseCarve> {
         if !copper.joins.is_empty() {
             continue;
         }
-        let part = &board.placed.designed.parts[kelvin.part];
+        let part = board.placed.part_at(kelvin.part);
         let mut layers = Vec::new();
         for (layer, space) in poured {
             let areas = carve_on(board, net, &copper, layer, space);
@@ -367,7 +367,7 @@ fn carve_on(
         }
     }
     for pad_ref in &copper.pads {
-        let Some(part) = board.designed().part(&pad_ref.refdes) else {
+        let Some(part) = board.placed.part(&pad_ref.refdes) else {
             continue;
         };
         for pad in part.footprint.pads_numbered(&pad_ref.number) {
@@ -407,7 +407,7 @@ pub fn kelvin_findings(board: &crate::stage::Routed) -> Vec<LayoutFinding> {
     let parts = &board.placed.designed.parts;
     let routed = !board.tracks.is_empty() || !board.vias.is_empty();
     let mut out = Vec::new();
-    for kelvin in kelvin_senses(parts, &board.placed.designed.nets) {
+    for kelvin in kelvin_senses(&board.placed) {
         let Some(n) = kelvin.net else { continue };
         let g = kelvin.rule(parts);
         let LayoutRule::Kelvin { to, .. } = &g.rule else {

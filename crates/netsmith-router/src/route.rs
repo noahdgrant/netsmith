@@ -1148,7 +1148,7 @@ fn keeps_fewer_vias(before: (f64, usize, f64), after: (f64, usize, f64)) -> bool
 }
 
 /// The faces whose solder mask a pad opens, on the board: front first.
-fn mask_sides(part: &netsmith_pcb::Placed, pad: &netsmith_pcb::Pad) -> Layers {
+fn mask_sides(part: &netsmith_pcb::PartAt<'_>, pad: &netsmith_pcb::Pad) -> Layers {
     let has = |name: &str| pad.layers.iter().any(|l| l == name || l == "*.Mask");
     let (front, back) = (has("F.Mask"), has("B.Mask"));
     if part.mirrored() {

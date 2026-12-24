@@ -352,7 +352,7 @@ pub struct Body {
     /// Whether the box is the courtyard, because the footprint draws no fabrication outline.
     pub body_is_courtyard: bool,
     /// The courtyard's shapes in plan, each the box round one drawing turned with the part
-    /// (`netsmith_pcb::Placed::courtyards`): what the placement check keeps other parts out
+    /// (`netsmith_pcb::PartAt::courtyards`): what the placement check keeps other parts out
     /// of. A part may stand between two of them.
     pub courtyards: Vec<PlanBox>,
     /// The face it stands on: `0` for the top face, `-thickness` for the bottom.
@@ -842,13 +842,8 @@ impl Scene {
         let copper = board
             .copper()
             .and_then(|c| scene_copper(&c, &solid.layers, &frame));
-        let mut parts: Vec<&netsmith_pcb::Placed> = board
-            .placed
-            .designed
-            .parts
-            .iter()
-            .filter(|p| !p.is_artwork())
-            .collect();
+        let mut parts: Vec<netsmith_pcb::PartAt<'_>> =
+            board.placed.parts().filter(|p| !p.is_artwork()).collect();
         parts.sort_by(|a, b| a.path.cmp(&b.path));
         let bodies: Vec<Body> = parts
             .iter()
@@ -978,9 +973,7 @@ impl Scene {
 pub(crate) fn pad_contacts(board: &netsmith_pcb::stage::Placed, path: &str) -> Vec<(String, Plan)> {
     let frame = Frame::of(board.designed());
     board
-        .designed
-        .parts
-        .iter()
+        .parts()
         .find(|p| p.path == path)
         .map(|p| {
             p.footprint
@@ -1097,7 +1090,7 @@ fn solid(board: &netsmith_pcb::stage::Routed, frame: &Frame, thickness: f64) -> 
             radius: c.radius,
         })
         .collect::<Vec<_>>();
-    let mut parts: Vec<&netsmith_pcb::Placed> = board.placed.designed.parts.iter().collect();
+    let mut parts: Vec<netsmith_pcb::PartAt<'_>> = board.placed.parts().collect();
     parts.sort_by(|a, b| a.path.cmp(&b.path));
     let mut holes = Vec::new();
     for p in parts {
@@ -1320,7 +1313,7 @@ fn scene_copper(
 }
 
 fn body(
-    p: &netsmith_pcb::Placed,
+    p: &netsmith_pcb::PartAt<'_>,
     frame: &Frame,
     thickness: f64,
     provenance: &BTreeMap<String, HeightProvenance>,
@@ -1345,7 +1338,7 @@ fn body(
             _ => HeightProvenance::Stated,
         },
     };
-    let (z_face, out) = match p.side {
+    let (z_face, out) = match p.pose.side {
         Side::Back => (-thickness, -1.0),
         _ => (0.0, 1.0),
     };
@@ -1364,7 +1357,7 @@ fn body(
                 None => Pins::Unknown { at },
                 Some(t) => {
                     // The pins come out of the face opposite the part.
-                    let (near, toward) = match p.side {
+                    let (near, toward) = match p.pose.side {
                         Side::Back => (0.0, 1.0),
                         _ => (-thickness, -1.0),
                     };
@@ -1401,9 +1394,12 @@ fn body(
         kind: p.kind.clone(),
         declared_kind: p.declared_kind,
         category: PartCategory::of(p.declared_kind, &p.refdes),
-        side: p.side,
-        layout_at: (clean(p.at.x - frame.left), clean(p.at.y - frame.top)),
-        rotation: p.rotation,
+        side: p.pose.side,
+        layout_at: (
+            clean(p.pose.at.x - frame.left),
+            clean(p.pose.at.y - frame.top),
+        ),
+        rotation: p.pose.rotation,
         corners,
         bounds: frame.rect(p.body()),
         body_is_courtyard: p.footprint.body_is_courtyard,
@@ -1560,8 +1556,8 @@ fn rigid(m: &[[f64; 3]; 3]) -> bool {
 }
 
 /// Where the footprint's frame of `p` is in the scene: its origin, and its axes as
-/// [`netsmith_pcb::Placed::to_board`] turns and mirrors them, with the sheet's y flipped.
-fn placement(p: &netsmith_pcb::Placed, frame: &Frame, z_face: f64, out: f64) -> Placement {
+/// [`netsmith_pcb::PartAt::to_board`] turns and mirrors them, with the sheet's y flipped.
+fn placement(p: &netsmith_pcb::PartAt<'_>, frame: &Frame, z_face: f64, out: f64) -> Placement {
     // `to_board` less the move, without the rounding of adding and taking away `p.at`.
     let axis = |local: Pt| {
         let local = if p.mirrored() {
@@ -1569,11 +1565,11 @@ fn placement(p: &netsmith_pcb::Placed, frame: &Frame, z_face: f64, out: f64) -> 
         } else {
             local
         };
-        let d = local.rotate(p.rotation);
+        let d = local.rotate(p.pose.rotation);
         Plan { x: d.x, y: -d.y }
     };
     Placement {
-        origin: frame.point(p.at),
+        origin: frame.point(p.pose.at),
         ex: axis(Pt::new(1.0, 0.0)),
         ey: axis(Pt::new(0.0, 1.0)),
         z_face,
@@ -1587,12 +1583,10 @@ fn limits(
     thickness: f64,
     bodies: &[Body],
 ) -> Vec<HeightLimit> {
-    let parts: BTreeMap<&str, &netsmith_pcb::Placed> = board
+    let parts: BTreeMap<&str, netsmith_pcb::PartAt<'_>> = board
         .placed
-        .designed
-        .parts
-        .iter()
-        .map(|p| (p.path.as_str(), p))
+        .parts()
+        .map(|p| (p.part.path.as_str(), p))
         .collect();
     let mut limits: Vec<HeightLimit> = board
         .placed()

@@ -58,10 +58,11 @@ fn lonely_pad(columns: usize, rows: usize, n: usize) -> (netsmith_pcb::stage::Ro
     let [x, y] = cell(n, columns);
     let min = board.placed.designed.outline.min;
     let mut part = board.placed.designed.parts[0].clone();
+    let mut pose = board.placed.poses[0];
     part.refdes = format!("RC{n}");
     part.path = part.refdes.to_lowercase();
-    part.at = min + Pt::new(x + 5.0, y + 4.3);
-    board.placed.designed.parts.push(part);
+    pose.at = min + Pt::new(x + 5.0, y + 4.3);
+    board.placed.push_part(part, pose);
     let gnd = board
         .placed.designed.nets
         .iter_mut()
@@ -277,7 +278,7 @@ fn join_pad_looks_at_the_pads_neighbourhood_and_net_and_not_at_the_board() {
         let (board, routes) = lonely_pad(columns, rows, n);
         let joined = join_pad::join_pad(&board.placed, &routes, &format!("RC{n}.1")).unwrap();
         assert!(joined.join.is_some(), "{}{:?}", joined.text(), joined.refused);
-        let shapes: usize = board.placed.designed.parts.iter().map(|p| p.footprint.pads.len()).sum::<usize>()
+        let shapes: usize = board.placed.parts().map(|p| p.footprint.pads.len()).sum::<usize>()
             + routes
                 .boards
                 .values()

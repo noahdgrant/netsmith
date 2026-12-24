@@ -79,7 +79,7 @@ use serde::{Deserialize, Serialize};
 
 use netsmith_core::Design;
 
-use crate::board::{BoardKeepout, LayerId, ReferenceSide, Side};
+use crate::board::{BoardKeepout, LayerId, PartAt, ReferenceSide, Side};
 use crate::geometry::{Pt, Rect};
 use crate::placement::{CarriedZone, FaceKeepout, Fixed, HeightZone, ORIGIN, PlaceOptions};
 
@@ -653,21 +653,21 @@ impl Layout {
             waivers: keep.map(|k| k.waivers.clone()).unwrap_or_default(),
             ..BoardLayout::default()
         };
-        for part in &board.designed.parts {
-            let at = part.at - board.designed.outline.min;
+        for part in board.parts() {
+            let at = part.pose.at - board.designed.outline.min;
             let old = keep.and_then(|k| k.parts.get(&part.path));
             out.parts.insert(
                 part.path.clone(),
                 PartPlace {
                     // `+ 0.0` turns a -0.0 into 0.0, which the file would write as `-0.0`.
                     at: [round(at.x) + 0.0, round(at.y) + 0.0],
-                    rotation: part.rotation,
-                    side: if part.side == Side::Back {
+                    rotation: part.pose.rotation,
+                    side: if part.pose.side == Side::Back {
                         Face::Bottom
                     } else {
                         Face::Top
                     },
-                    text: part.reference_side.into(),
+                    text: part.pose.reference_side.into(),
                     designator: old.and_then(|o| o.designator),
                     lock: old.is_some_and(|o| o.lock),
                     source: old
@@ -1068,12 +1068,7 @@ pub fn apply_layout(
             .cloned()
             .collect()
     };
-    let parts: Vec<String> = board
-        .designed
-        .parts
-        .iter()
-        .map(|p| p.path.clone())
-        .collect();
+    let parts: Vec<String> = board.parts().map(|p| p.path.clone()).collect();
     let keepouts: Vec<String> = board
         .designed
         .keepouts
@@ -1088,11 +1083,10 @@ pub fn apply_layout(
         .map(|c| c.name.clone())
         .collect();
     let guidelines: Vec<String> = board
-        .designed
-        .parts
-        .iter()
+        .parts()
         .flat_map(|p| {
-            p.layout
+            p.part
+                .layout
                 .iter()
                 .map(move |g| format!("{}.{}", p.path, g.rule.name))
         })
@@ -1216,9 +1210,7 @@ pub fn apply_layout(
             return Err(LayoutError::NotFinite { part: name.clone() });
         }
         let placed = board
-            .designed
-            .parts
-            .iter()
+            .parts()
             .find(|p| p.path == part)
             .expect("a waiver's part is one of the board's");
         let known: Vec<&str> = placed
@@ -1302,16 +1294,16 @@ pub fn apply_layout(
     let origin = board.designed.outline.min;
     board.drc_waivers = drc_waivers;
     board.imported.clear();
-    for part in &mut board.designed.parts {
+    for (part, pose) in board.designed.parts.iter().zip(&mut board.poses) {
         if let Some(place) = entries.parts.get(&part.path) {
             if place.is_imported() {
                 board.imported.insert(part.refdes.clone());
             }
-            part.at = origin + Pt::new(place.at[0], place.at[1]);
-            part.rotation = place.rotation;
-            part.reference_side = place.text.into();
-            part.designator = place.designator.map(Into::into);
-            part.side = match place.side {
+            pose.at = origin + Pt::new(place.at[0], place.at[1]);
+            pose.rotation = place.rotation;
+            pose.reference_side = place.text.into();
+            pose.designator = place.designator.map(Into::into);
+            pose.side = match place.side {
                 Face::Top => Side::Front,
                 Face::Bottom => Side::Back,
             };
@@ -1320,9 +1312,9 @@ pub fn apply_layout(
     // A text the entry does not place keeps off the edge, also after the entry turned the
     // part (issue #1506).
     let (edge, rules) = (board.designed().edge(), board.designed.rules.clone());
-    for part in &mut board.designed.parts {
+    for (part, pose) in board.designed.parts.iter().zip(&mut board.poses) {
         if entries.parts.contains_key(&part.path) {
-            part.reference_side = part.text_side_off_edge(&edge, &rules);
+            pose.reference_side = PartAt::new(part, *pose).text_side_off_edge(&edge, &rules);
         }
     }
     for k in board
@@ -1747,27 +1739,28 @@ side = "bottom"
 
     /// The LED board with its first part laid out by `place`: its path, and the board after.
     fn laid_out(
-        place: impl Fn(&crate::stage::Routed, &crate::Placed) -> PartPlace,
+        place: impl Fn(&crate::stage::Routed, &crate::PartAt) -> PartPlace,
     ) -> (String, crate::stage::Routed) {
         let mut board = crate::board::tests::led_board();
-        let part = board.placed.designed.parts[0].clone();
+        let part = board.placed.part_at(0);
+        let path = part.path.clone();
         let mut layout = Layout::default();
         layout
             .boards
             .entry(board.placed.designed.name.clone())
             .or_default()
             .parts
-            .insert(part.path.clone(), place(&board, &part));
+            .insert(path.clone(), place(&board, &part));
         apply_layout(&mut board.placed, &layout, "led.pcb.toml").unwrap();
-        (part.path, board)
+        (path, board)
     }
 
     /// An entry that puts the part's courtyard 0.1 mm below the top edge, in the middle, with
     /// the text above it (the default) and the part turned `turn`.
-    fn at_the_top(board: &crate::stage::Routed, part: &crate::Placed, turn: f64) -> PartPlace {
-        let mut probe = part.clone();
-        probe.at = Pt::new(0.0, 0.0);
-        probe.rotation = turn;
+    fn at_the_top(board: &crate::stage::Routed, part: &crate::PartAt, turn: f64) -> PartPlace {
+        let mut probe = *part;
+        probe.pose.at = Pt::new(0.0, 0.0);
+        probe.pose.rotation = turn;
         let court = probe.courtyard();
         PartPlace {
             at: [
@@ -1788,14 +1781,12 @@ side = "bottom"
      {
         for turn in [0.0, 90.0, 180.0, 270.0] {
             let (path, board) = laid_out(|b, p| at_the_top(b, p, turn));
-            let part = board
-                .placed
-                .designed
-                .parts
-                .iter()
-                .find(|p| p.path == path)
-                .unwrap();
-            assert_ne!(part.reference_side, ReferenceSide::Above, "turn {turn}");
+            let part = board.placed.parts().find(|p| p.path == path).unwrap();
+            assert_ne!(
+                part.pose.reference_side,
+                ReferenceSide::Above,
+                "turn {turn}"
+            );
             let text = part.text_rect(&board.placed.designed.rules).unwrap();
             let depth = board.designed().edge().box_depth(&text);
             assert!(
@@ -1806,7 +1797,7 @@ side = "bottom"
             let captured = Layout::capture(&board.placed, None);
             assert_eq!(
                 ReferenceSide::from(captured.parts[&path].text),
-                part.reference_side
+                part.pose.reference_side
             );
         }
     }
@@ -1821,23 +1812,17 @@ side = "bottom"
                 }),
                 ..at_the_top(b, p, turn)
             });
-            let part = board
-                .placed
-                .designed
-                .parts
-                .iter()
-                .find(|p| p.path == path)
-                .unwrap();
+            let part = board.placed.parts().find(|p| p.path == path).unwrap();
             // The entry's place stands, even off the board: it is the entry's to say.
-            assert_eq!(part.reference_side, ReferenceSide::Above);
+            assert_eq!(part.pose.reference_side, ReferenceSide::Above);
             let text = part.text_rect(&board.placed.designed.rules).unwrap();
             let centre = text.centre();
             assert!(
-                (centre.x - part.at.x).abs() < 1e-9,
+                (centre.x - part.pose.at.x).abs() < 1e-9,
                 "turn {turn}: {centre:?}"
             );
             assert!(
-                (centre.y - (part.at.y - 2.0)).abs() < 1e-9,
+                (centre.y - (part.pose.at.y - 2.0)).abs() < 1e-9,
                 "turn {turn}: {centre:?}"
             );
             // Turned a quarter, the text is taller than it is wide.
@@ -1847,7 +1832,7 @@ side = "bottom"
             let captured = Layout::capture(
                 &board.placed,
                 Some(&BoardLayout {
-                    parts: [(path.clone(), at_the_top(&board, part, turn))]
+                    parts: [(path.clone(), at_the_top(&board, &part, turn))]
                         .into_iter()
                         .map(|(k, mut v)| {
                             v.designator = Some(DesignatorEntry {

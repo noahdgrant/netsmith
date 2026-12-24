@@ -225,7 +225,7 @@ struct Site {
 pub fn fanout(board: &Placed, routes: &Routes, ask: &FanoutAsk) -> Result<Fanout, Refusal> {
     let refuse = |e: String| Refusal::Refused(e);
     let refdes = ask.part.as_str();
-    let part = board.designed().part(refdes).ok_or_else(|| {
+    let part = board.part(refdes).ok_or_else(|| {
         refuse(format!(
             "the board {} has no part {refdes}",
             board.designed.name
@@ -655,7 +655,7 @@ pub fn fanout(board: &Placed, routes: &Routes, ask: &FanoutAsk) -> Result<Fanout
                 drill: offer.drill,
                 span: None,
             };
-            let s = stand_in(b.designed(), &via, n);
+            let (s, pose) = stand_in(&b.placed, &via, n);
             stand.push((format!("{}.1", s.refdes), k, at));
             let refs = group.entry(p.net.clone()).or_default();
             refs.push(PadRef {
@@ -666,7 +666,7 @@ pub fn fanout(board: &Placed, routes: &Routes, ask: &FanoutAsk) -> Result<Fanout
                 refdes: s.refdes.clone(),
                 number: "1".to_string(),
             });
-            b.placed.designed.parts.push(s);
+            b.placed.push_part(s, pose);
         }
         for net in b.placed.designed.nets.iter_mut() {
             if let Some(refs) = group.get(&net.name) {

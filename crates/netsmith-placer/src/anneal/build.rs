@@ -3,7 +3,7 @@
 use super::*;
 
 impl<'a> Engine<'a> {
-    pub(super) fn new(parts: &mut [Placed], p: &'a Problem<'a>) -> Engine<'a> {
+    pub(super) fn new(parts: &mut [PartAt<'_>], p: &'a Problem<'a>) -> Engine<'a> {
         let n = parts.len();
         let rules = p.rules;
         let gap = GAP + if p.pours { POUR_GAP } else { 0.0 };
@@ -27,7 +27,7 @@ impl<'a> Engine<'a> {
         drop(index_of);
         let mut models: Vec<Model> = (0..n)
             .map(|i| {
-                let base = parts[i].rotation;
+                let base = parts[i].pose.rotation;
                 // Its room for routing (issue #1313) widens what it interacts with.
                 let margin = parts[i].routing_margin;
                 // A soft margin (issue 1310) widens the reach too: a part within it costs.
@@ -48,7 +48,7 @@ impl<'a> Engine<'a> {
                 // text on every side.
                 let mut shapes: Vec<Shape> = Vec::new();
                 if p.fixed[i] {
-                    let side = parts[i].reference_side;
+                    let side = parts[i].pose.reference_side;
                     shapes.push(shape_of(
                         &mut parts[i],
                         base,
@@ -91,7 +91,7 @@ impl<'a> Engine<'a> {
                 Model {
                     shapes,
                     angles: angles.clone(),
-                    side: parts[i].side,
+                    side: parts[i].pose.side,
                     hole: parts[i].has_hole(),
                     protrusion: parts[i].protrusion.as_ref().map(|t| t.length),
                     // Grown by its `.height_growth` (issue #1263): read only against limits.
@@ -127,7 +127,7 @@ impl<'a> Engine<'a> {
                         Some(h) => p
                             .zones
                             .iter()
-                            .filter(|z| z.rules_out(h, parts[i].side))
+                            .filter(|z| z.rules_out(h, parts[i].pose.side))
                             .map(|z| z.rect)
                             .collect(),
                         None => Vec::new(),
@@ -135,7 +135,7 @@ impl<'a> Engine<'a> {
                     barred: p
                         .face_keepouts
                         .iter()
-                        .filter(|k| k.keeps_out(parts[i].side))
+                        .filter(|k| k.keeps_out(parts[i].pose.side))
                         .map(|k| k.rect)
                         .collect(),
                     body_is_courtyard: parts[i].footprint.body_is_courtyard,
@@ -147,10 +147,10 @@ impl<'a> Engine<'a> {
         let poses: Vec<Pose> = parts
             .iter()
             .map(|q| Pose {
-                x: (q.at.x / UNIT).round() as i64,
-                y: (q.at.y / UNIT).round() as i64,
+                x: (q.pose.at.x / UNIT).round() as i64,
+                y: (q.pose.at.y / UNIT).round() as i64,
                 turn: 0,
-                text: q.reference_side as u8,
+                text: q.pose.reference_side as u8,
             })
             .collect();
 
@@ -274,7 +274,7 @@ impl<'a> Engine<'a> {
                 }
             }
             let angles = if p.fixed[i] {
-                vec![parts[i].rotation]
+                vec![parts[i].pose.rotation]
             } else {
                 models[i].angles.to_vec()
             };
@@ -587,8 +587,8 @@ impl<'a> Engine<'a> {
         for (i, q) in parts.iter().enumerate() {
             if p.fixed[i] {
                 sub[i] = Pt::new(
-                    q.at.x - poses[i].x as f64 * UNIT,
-                    q.at.y - poses[i].y as f64 * UNIT,
+                    q.pose.at.x - poses[i].x as f64 * UNIT,
+                    q.pose.at.y - poses[i].y as f64 * UNIT,
                 );
             }
         }
@@ -666,7 +666,7 @@ impl<'a> Engine<'a> {
 
 /// The pads of a part that its datasheet puts at the board's edge (`edge`, issue #994), by
 /// their index in the footprint.
-fn edge_pads(part: &Placed) -> Vec<usize> {
+fn edge_pads(part: &PartAt<'_>) -> Vec<usize> {
     let numbers: Vec<&String> = part
         .layout
         .iter()

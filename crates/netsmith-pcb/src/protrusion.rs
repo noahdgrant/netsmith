@@ -1,7 +1,7 @@
 //! Pin protrusion: a flat part over the cut pins of a through-hole part (ADR 0031 amendment,
 //! ADR 0045 section 15; owner decisions of 2026-11-04).
 //!
-//! A through-hole part takes room on both faces (`Placed::room_on`). The board's physical
+//! A through-hole part takes room on both faces (`PartAt::room_on`). The board's physical
 //! file may state how far its pins protrude out of the far side of the board
 //! (`.pin_protrusion`, a length), whether they are cut after soldering or bought short. Then
 //! a part on the face the pins come out of may stand over them, if
@@ -17,7 +17,7 @@
 //! copper clearance between their pads is not: the covering part's own pads keep the
 //! process's clearance from the pads of the through-hole part.
 //!
-//! This is the only place that judges it. `Placed::rooms_overlap` (so `Placed::check_placement`
+//! This is the only place that judges it. `PartAt::rooms_overlap` (so `Placed::check_placement`
 //! and the placer's pre-check), the annealer's `Engine::room_pairs`, `could_fit`, the
 //! conflict explanation and the design rules check's courtyard rule all ask it.
 //!
@@ -73,7 +73,7 @@
 //! ADR 0048 (decision 12) adds that `.pin_protrusion`, like `.height`, may also be narrowed in
 //! the board's circuit source: both places stay, as built.
 
-use crate::board::{Placed, Side};
+use crate::board::{PartAt, Side};
 use crate::geometry::Rect;
 use crate::placement::HeightZone;
 
@@ -121,7 +121,7 @@ pub enum Verdict {
 /// The facts about a covering part that the rule needs, as the judge has them.
 #[derive(Debug, Clone, Copy)]
 pub struct Cover {
-    /// Its height, grown by its `.height_growth` (issue #1263, [`Placed::grown_height`]).
+    /// Its height, grown by its `.height_growth` (issue #1263, [`crate::Part::grown_height`]).
     pub height: Option<f64>,
     pub hand_fitted: bool,
     /// Its body where it is.
@@ -173,40 +173,45 @@ pub fn judge(protrusion: f64, cover: &Cover, zones: &[HeightZone]) -> Verdict {
 /// Whether `cover` can stand over the pins of `pin_part`: the part with the pins has stated
 /// how far they protrude and has holes, the other is on the face the pins come out of and has no
 /// holes of its own (a through-hole cover is judged by the rule without a protrusion). Returns how far they protrude.
-pub(crate) fn pins_under(pin_part: &Placed, cover: &Placed) -> Option<f64> {
+pub(crate) fn pins_under(pin_part: &PartAt<'_>, cover: &PartAt<'_>) -> Option<f64> {
     let t = pin_part.protrusion.as_ref()?.length;
-    (pin_part.has_hole() && !cover.has_hole() && cover.side != pin_part.side).then_some(t)
+    (pin_part.has_hole() && !cover.has_hole() && cover.pose.side != pin_part.pose.side).then_some(t)
 }
 
 /// The part whose pins stand under the other, when how far they protrude is not stated (so that a
 /// message can say how to state them): it has holes, the other has none and is on the face
 /// the pins come out of.
-pub(crate) fn unstated_under<'a>(a: &'a Placed, b: &'a Placed) -> Option<&'a Placed> {
-    let under = |t: &'a Placed, c: &Placed| {
+pub(crate) fn unstated_under<'a>(a: &'a PartAt<'a>, b: &'a PartAt<'a>) -> Option<&'a PartAt<'a>> {
+    let under = |t: &'a PartAt<'a>, c: &PartAt<'_>| {
         let plated = t
             .footprint
             .pads
             .iter()
             .any(|p| p.drill.is_some() && p.copper_layers() != (false, false));
-        (t.protrusion.is_none() && plated && !c.has_hole() && c.side != t.side).then_some(t)
+        (t.protrusion.is_none() && plated && !c.has_hole() && c.pose.side != t.pose.side)
+            .then_some(t)
     };
     under(a, b).or_else(|| under(b, a))
 }
 
 /// The facts of `p` as a covering part, at the place it has.
-pub(crate) fn cover_of(p: &Placed) -> Cover {
+pub(crate) fn cover_of(p: &PartAt<'_>) -> Cover {
     Cover {
         height: p.grown_height(),
         hand_fitted: p.hand_fitted,
         body: p.body(),
-        side: p.side,
+        side: p.pose.side,
     }
 }
 
 /// The relation between two parts that the rule is about: whether the first has the pins
 /// and the other covers them (`true`), or the other way round (`false`), and the verdict.
 /// `None` if neither stands over the other's pins.
-pub(crate) fn relation(a: &Placed, b: &Placed, zones: &[HeightZone]) -> Option<(bool, Verdict)> {
+pub(crate) fn relation(
+    a: &PartAt<'_>,
+    b: &PartAt<'_>,
+    zones: &[HeightZone],
+) -> Option<(bool, Verdict)> {
     if let Some(t) = pins_under(a, b) {
         return Some((true, judge(t, &cover_of(b), zones)));
     }
@@ -214,7 +219,7 @@ pub(crate) fn relation(a: &Placed, b: &Placed, zones: &[HeightZone]) -> Option<(
 }
 
 /// The pair `(pins first?)` when one stands excused over the other's pins.
-pub(crate) fn excused(a: &Placed, b: &Placed, zones: &[HeightZone]) -> Option<bool> {
+pub(crate) fn excused(a: &PartAt<'_>, b: &PartAt<'_>, zones: &[HeightZone]) -> Option<bool> {
     match relation(a, b, zones)? {
         (first, Verdict::Excused { .. }) => Some(first),
         _ => None,
@@ -224,8 +229,8 @@ pub(crate) fn excused(a: &Placed, b: &Placed, zones: &[HeightZone]) -> Option<bo
 /// The rooms two parts take on the face the pins come out of when the cover is excused: the
 /// pads of the through-hole part, each grown by `clearance`, against the pads of the cover.
 pub(crate) fn excused_rooms(
-    pin_part: &Placed,
-    cover: &Placed,
+    pin_part: &PartAt<'_>,
+    cover: &PartAt<'_>,
     clearance: f64,
 ) -> (Vec<Rect>, Vec<Rect>) {
     let protrusions = pin_part
@@ -245,8 +250,8 @@ pub(crate) fn excused_rooms(
 
 /// Whether a part with a stated protrusion may be stood over on `face`: what it takes there is not
 /// certain, so a count of what is certainly taken leaves it out.
-pub fn may_be_covered(p: &Placed, face: Side) -> bool {
-    p.protrusion.is_some() && p.has_hole() && face != p.side
+pub fn may_be_covered(p: &PartAt<'_>, face: Side) -> bool {
+    p.protrusion.is_some() && p.has_hole() && face != p.pose.side
 }
 
 impl Refusal {

@@ -15,13 +15,14 @@ fn bga_board() -> netsmith_pcb::stage::Routed {
     .expect("a fixture is the JSON of a routed board");
     board.placed.designed.outline = Rect::new(Pt::new(20.0, 20.0), Pt::new(52.0, 40.0));
     let mut part = board.placed.designed.parts[0].clone();
+    let mut pose = board.placed.poses[0];
     part.refdes = "U1".to_string();
     part.path = "u1".to_string();
     part.footprint =
         netsmith_pcb::generated_footprint("Package_BGA:Analog_BGA-49_6.25x6.25mm_Layout7x7_P0.8mm")
             .expect("a generated BGA");
-    part.at = Pt::new(44.0, 31.0);
-    part.rotation = 0.0;
+    pose.at = Pt::new(44.0, 31.0);
+    pose.rotation = 0.0;
     for pad in &part.footprint.pads {
         board.placed.designed.nets.push(BoardNet {
             name: format!("N_{}", pad.number),
@@ -31,13 +32,13 @@ fn bga_board() -> netsmith_pcb::stage::Routed {
             }],
         });
     }
-    board.placed.designed.parts.push(part);
+    board.placed.push_part(part, pose);
     board
 }
 
 /// The place of ball `number` of U1, in the routes file's frame.
 fn ball(board: &netsmith_pcb::stage::Routed, number: &str) -> Pt {
-    let part = board.designed().part("U1").unwrap();
+    let part = board.placed.part("U1").unwrap();
     let pad = part.footprint.pads_numbered(number).next().unwrap();
     part.pad_centre(pad) - board.placed.designed.outline.min
 }
