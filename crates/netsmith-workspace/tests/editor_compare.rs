@@ -1722,13 +1722,11 @@ fn a_layout_file_that_cannot_be_placed_says_so_instead_of_comparing_half_a_board
     let r = Repo::new("pcb-error", "");
     fs::write(r.project.join("src/main.pcb.toml"), layout("5.0, 2.0", "")).unwrap();
     let first = r.commit("a layout");
-    // A part the board does not have: the layout does not fit the board.
+    // A place with one number: the layout file cannot be read. (A part the board does not
+    // have is read past, with a note, P4 4.3.1.)
     fs::write(
         r.project.join("src/main.pcb.toml"),
-        layout(
-            "5.0, 2.0",
-            "\n[LedBoard.parts.\"nothing\"]\nat = [1.0, 1.0]\n",
-        ),
+        layout("5.0, 2.0", "\n[LedBoard.parts.\"led\"]\nat = [1.0]\n"),
     )
     .unwrap();
     let c = compare(&r.workspace(), &first).unwrap();

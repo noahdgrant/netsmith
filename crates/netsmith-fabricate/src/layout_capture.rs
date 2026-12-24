@@ -36,6 +36,11 @@ pub struct Captured {
     pub shapes: usize,
     /// Why the seed is not the file's, when it is not: the file's seed no longer places the board.
     pub seed_note: Option<String>,
+    /// What the capture read past or changed in the file (P4 4.2.3, 4.3): an entry for a part
+    /// the board does not have, left out; a rename carried; an unlocked entry that was no longer
+    /// legal, placed again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 impl Captured {
@@ -82,7 +87,28 @@ pub fn capture(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(format!("{name}: {e}")),
     };
-    let placing = crate::layout::place(design, layout.as_ref(), libraries, lines_warn, seeds)
+    // What this run knows of the parts, so that a part renamed later is known again (P4
+    // 4.3.2): a cache, which changes no board.
+    if let Some((read, _)) = &layout {
+        crate::parts_record::write(layout_file, read, design, &libraries.mapping)?;
+    }
+    // A capture is a write of the file: a certain rename is carried, so the part stays where
+    // its entry had it, and an entry the board does not have is left out (P4 4.3).
+    let mut notes = Vec::new();
+    let layout = layout.map(|(mut read, name)| {
+        notes.extend(crate::layout::tidy(
+            &mut read,
+            design,
+            layout_file,
+            &libraries.mapping,
+        ));
+        (read, name)
+    });
+    // Placed as `fab` places it: an unlocked entry that is no longer legal is placed again
+    // (P4 4.2.3), and the capture keeps the new place.
+    let (laid, again) = crate::layout::for_board(design, layout.as_ref(), libraries);
+    notes.extend(again);
+    let placing = crate::layout::place(design, laid.as_ref(), libraries, lines_warn, seeds)
         .map_err(|e| e.message())?;
     if !placing.seeds.placed {
         return Err(placing.seeds.report());
@@ -123,6 +149,7 @@ pub fn capture(
         added,
         shapes: captured.keepouts.len() + captured.cutouts.len(),
         seed_note: placing.seeds.note(&name),
+        notes,
     };
     let mut next = layout;
     next.boards.insert(board.designed.name.clone(), captured);

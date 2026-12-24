@@ -156,8 +156,9 @@ pub use keep_apart::{ApartBroken, PartApart};
 pub use labels::{LabelPlace, labels_note, side_word};
 pub use layout::{
     BoardLayout, DesignatorEntry, Face as LayoutFace, IMPORT_SOURCE, KeepoutPlace, Layout,
-    LayoutError, PartPlace, RuleWaiver, Waiver, apply_layout, check_drawn_keepout, copper_layers,
-    file_mm, file_turn, keepout_declaration, place_options,
+    LayoutError, PartFacts, PartPlace, PartsRecord, RuleWaiver, Waiver, apply_layout,
+    check_drawn_keepout, copper_layers, file_mm, file_turn, keepout_declaration, part_facts,
+    place_options, rename_in_text,
 };
 pub use live::{Glimpse, GlimpsePart, glimpses_watched, show_glimpse, watching_glimpses};
 pub use miss::RequirementMiss;

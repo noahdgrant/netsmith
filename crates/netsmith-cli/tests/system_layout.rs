@@ -216,22 +216,21 @@ fn fab_of_the_system_reads_each_members_own_file() {
     // The power board's table is still in the system's file, as an older project has it.
     fs::write(dir.join("src/power.pcb.toml"), REGULATOR_AT_10_8).unwrap();
     fs::write(dir.join("src/kit.pcb.toml"), REGULATOR_AT_10_8).unwrap();
-    // A wrong entry in the lamp board's own file stops `fab` of the system, naming that file:
-    // it is the file `fab` reads for it.
+    // A stale entry in the lamp board's own file is said as a note naming that file (P4
+    // 4.3.1): it is the file `fab` reads for it.
     fs::write(
         dir.join("src/lamp.pcb.toml"),
         "version = 1\n\n[LampBoard.parts.nothing]\nat = [4.0, 4.0]\n",
     )
     .unwrap();
     let run = netsmith(&dir, &["board", "fab", "src/kit.nsm", "--out", "fab"]);
-    assert_ne!(code(&run), 0, "{}", said(&run));
     let text = said(&run);
     assert!(
         text.contains("Kit/power: note: src/kit.pcb.toml: the table `PowerBoard` is read"),
         "{text}"
     );
     assert!(
-        text.contains("error: Kit/lamp: src/lamp.pcb.toml: the board `LampBoard` has no part `nothing`"),
+        text.contains("Kit/lamp: note: src/lamp.pcb.toml: the board `LampBoard` has no part `nothing`"),
         "{text}"
     );
 }

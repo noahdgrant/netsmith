@@ -695,7 +695,7 @@ fn apply_fixed(parts: &mut [PartAt<'_>], options: &PlaceOptions) -> Vec<bool> {
                 p.pose.set_at_mm(ORIGIN + f.at);
                 p.pose.set_rotation(f.rotation);
                 p.pose.side = f.side;
-                p.pose.reference_side = f.text;
+                p.pose.reference_side = f.text.unwrap_or_default();
                 p.pose.designator = f.designator;
                 true
             }
@@ -3989,7 +3989,7 @@ mod tests {
                 at: Pt::new(20.0, 15.0),
                 rotation: 90.0,
                 side: Side::Front,
-                text: ReferenceSide::Above,
+                text: Some(ReferenceSide::Above),
                 designator: None,
             },
         );
@@ -3999,7 +3999,7 @@ mod tests {
                 at: Pt::new(23.0, 15.0),
                 rotation: 0.0,
                 side: Side::Front,
-                text: ReferenceSide::Above,
+                text: Some(ReferenceSide::Above),
                 designator: None,
             },
         );

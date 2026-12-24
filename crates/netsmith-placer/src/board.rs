@@ -133,14 +133,16 @@ pub fn board_from_design_placed(
         ),
     };
     // The texts the layout file does not place are placed from their own neighbourhood
-    // (issue #1729): a part the file locks keeps the side its entry gives; one a requirement
-    // pins is the placer's.
+    // (issue #1729): a part whose entry gives a label (a side or a place) keeps it; one whose
+    // entry gives none (P4 4.5.2), and one a requirement pins, is the placer's.
     let kept: std::collections::BTreeSet<String> = u
         .placement
         .fixed
-        .keys()
-        .filter(|r| !u.designed.pinned.contains(*r))
-        .cloned()
+        .iter()
+        .filter(|(r, f)| {
+            (f.text.is_some() || f.designator.is_some()) && !u.designed.pinned.contains(*r)
+        })
+        .map(|(r, _)| r.clone())
         .collect();
     let poses: Vec<Pose> = parts.iter().map(|p| p.pose).collect();
     let mut board = u.into_placed(outline, corner_radius, poses);

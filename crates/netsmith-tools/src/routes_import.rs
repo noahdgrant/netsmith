@@ -569,10 +569,12 @@ pub fn import_with(
                 } else {
                     Face::Top
                 },
-                // The reference text above the part, whatever side the placer gave it before:
-                // the import's places do not depend on an earlier arrangement.
-                text: Default::default(),
+                // No label: the placer chooses the text's side round the imported parts (P4
+                // 4.5.2), whatever side it gave it before, so the import's places do not depend
+                // on an earlier arrangement.
+                text: None,
                 designator: None,
+                hidden: false,
                 lock: true,
                 source: Some(netsmith_pcb::IMPORT_SOURCE.to_string()),
             },

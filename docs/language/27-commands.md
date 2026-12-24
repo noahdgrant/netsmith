@@ -69,6 +69,7 @@ Each command, what it was before, and its flags (a test walks `--help` of every 
 | `netsmith layout regenerate` | the same | `--file` (was `--into`), `--board`, `--seed`, `--margin`, `--write`, `--place-seeds`, `--place-budget`, `--routing-objective`, `--format`, `--frame` |
 | `netsmith layout capture` | the same | `--file` (was `--into`), `--board`, `--dry-run`, `--place-seeds`, `--place-budget`, `--routing-objective`, `--format`, `--frame` |
 | `netsmith layout seed` | new | `--file`, `--board`, `--format` |
+| `netsmith layout rename` | new | `--file`, `--board`, `--format` |
 | `netsmith layout fit` | the same | `--file` (was `--into`), `--board`, `--near`, `--count`, `--step`, `--side`, `--as-laid-out`, `--place-seeds`, `--place-budget`, `--routing-objective`, `--progress`, `--to-editor`, `--format`, `--frame` |
 | `netsmith layout parts` | the same | `--file` (was `--into`), `--board`, `--as-laid-out`, `--place-seeds`, `--place-budget`, `--routing-objective`, `--format`, `--frame` |
 | `netsmith layout export` | the same | `--file` (was `--into`), `--board`, `--kicad-pcb` (was `--out`), `--place-seeds`, `--place-budget`, `--routing-objective`, `--format`, `--frame` |

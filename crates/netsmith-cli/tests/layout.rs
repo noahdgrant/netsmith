@@ -359,8 +359,9 @@ lock = true
     let text = stdout(&run);
     let lines: Vec<&str> = text.lines().collect();
     assert!(
-        lines.iter().any(|l| l.contains("main.pcb.toml:3: error:")
+        lines.iter().any(|l| l.contains("main.pcb.toml:3: note:")
             && l.contains("names no part")
+            && l.contains("a build reads past it")
             && l.contains("`led`")),
         "{text}"
     );
@@ -745,4 +746,98 @@ fn seed_says_the_files_seed_and_writes_the_one_given() {
     assert!(stdout(&run).contains("states no seed"), "{}", stdout(&run));
     assert_eq!(code(&netsmith(&none, &["seed", "2"])), 0);
     assert_eq!(layout_file(&none), "version = 2\n\n[Widget]\nseed = 2\n");
+}
+
+#[test]
+fn rename_moves_the_entry_of_a_part_the_board_no_longer_has_and_refuses_the_rest() {
+    // Question 19 (c) of the physical spec: a command for the renames a build is not certain of.
+    let file = "version = 2\n\n# the resistor, by the LED\n[Widget.parts.old_r]\nat = [10.0, 5.0]\nlock = true\n\n[Widget.parts.gone]\nat = [1.0, 1.0]\n";
+    let dir = project("layout-rename", Some(file));
+    // Refused, with the file as it was.
+    for (args, said) in [
+        (["rename", "old_r", "r9"], "has no part `r9`"),
+        (["rename", "led", "r1"], "`led` is a part of the board"),
+        (["rename", "nothing", "r1"], "no entry of `nothing`"),
+    ] {
+        let run = netsmith(&dir, &args);
+        assert_eq!(code(&run), 1, "{args:?}: {}", stderr(&run));
+        assert!(stderr(&run).contains(said), "{args:?}: {}", stderr(&run));
+        assert_eq!(layout_file(&dir), file);
+    }
+    let run = netsmith(&dir, &["rename", "old_r", "r1", "--format", "json"]);
+    assert_eq!(code(&run), 0, "{}", stderr(&run));
+    let json: serde_json::Value = serde_json::from_str(&stdout(&run)).unwrap();
+    assert_eq!((json["from"].clone(), json["to"].clone()), ("old_r".into(), "r1".into()));
+    assert_eq!(json["refdes"], "R1");
+    // The write leaves out the other entry the board does not have, and says so.
+    assert!(json["notes"][0].as_str().unwrap().contains("`gone`"), "{json}");
+    let text = layout_file(&dir);
+    assert!(
+        text.contains("# the resistor, by the LED\n[Widget.parts.r1]\nat = [10.0, 5.0]\nlock = true\n"),
+        "{text}"
+    );
+    assert!(!text.contains("old_r") && !text.contains("gone"), "{text}");
+}
+
+#[test]
+fn a_renamed_part_is_known_from_the_last_placement_and_its_entry_carried_by_the_next_write() {
+    // P4 4.3.2: the same footprint and each pin on the same net, as the last placement knew it.
+    let file = "version = 2\n\n[Widget.parts.r1]\nat = [12.0, 14.0]\nlock = true\n";
+    let dir = project("layout-renamed", Some(file));
+    let run = netsmith(&dir, &["capture", "--dry-run"]);
+    assert_eq!(code(&run), 0, "{}", stderr(&run));
+    assert_eq!(layout_file(&dir), file, "a dry run writes no layout file");
+    // The resistor is renamed in the source.
+    let renamed = BOARD.replace(".r1", ".limit");
+    fs::write(dir.join("main.nsm"), renamed).unwrap();
+    let run = netsmith(&dir, &["check", "--format", "json"]);
+    let json: serde_json::Value = serde_json::from_str(&stdout(&run))
+        .unwrap_or_else(|e| panic!("{e}: {}{}", stdout(&run), stderr(&run)));
+    let found = json["findings"].as_array().unwrap();
+    let renamed = found
+        .iter()
+        .find(|f| f["kind"] == "renamed")
+        .unwrap_or_else(|| panic!("{json}"));
+    assert_eq!(renamed["path"], "r1");
+    assert!(
+        renamed["message"]
+            .as_str()
+            .unwrap()
+            .contains("netsmith layout rename r1 limit"),
+        "{renamed}"
+    );
+    assert!(found.iter().any(|f| f["kind"] == "no_part" && f["severity"] == "note"));
+    // The next write by a tool carries it, lock and all.
+    let run = netsmith(&dir, &["set", "led", "--at", "30,12"]);
+    assert_eq!(code(&run), 0, "{}", stderr(&run));
+    assert!(stderr(&run).contains("carried to `limit`"), "{}", stderr(&run));
+    let text = layout_file(&dir);
+    assert!(
+        text.contains("[Widget.parts.limit]\nat = [12.0, 14.0]\nlock = true\n") && !text.contains("r1"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_unlocked_entry_that_is_no_longer_legal_is_placed_again_with_a_note() {
+    // P4 4.2.3, question 20 (a): an unlocked entry is output; only a lock is a promise.
+    let file = "version = 2\n\n[Widget.parts.led]\nat = [20.0, 12.0]\nlock = true\n\n[Widget.parts.r1]\nat = [20.0, 12.0]\n";
+    let dir = project("layout-again", Some(file));
+    let run = netsmith(&dir, &["check", "--format", "json"]);
+    assert_eq!(code(&run), 0, "{}{}", stdout(&run), stderr(&run));
+    let json: serde_json::Value = serde_json::from_str(&stdout(&run)).unwrap();
+    let again = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["kind"] == "placed_again")
+        .unwrap_or_else(|| panic!("{json}"));
+    assert_eq!((again["path"].clone(), again["severity"].clone()), ("r1".into(), "note".into()));
+    assert!(again["message"].as_str().unwrap().contains("`led`"), "{again}");
+    // A capture places it again, clear of the locked LED, and keeps the LED.
+    let run = netsmith(&dir, &["capture"]);
+    assert_eq!(code(&run), 0, "{}", stderr(&run));
+    let text = layout_file(&dir);
+    assert!(text.contains("[Widget.parts.led]\nat = [20.0, 12.0]\nlock = true\n"), "{text}");
+    assert!(!text.contains("[Widget.parts.r1]\nat = [20.0, 12.0]\n"), "{text}");
 }

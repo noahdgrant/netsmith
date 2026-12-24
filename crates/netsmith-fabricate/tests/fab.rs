@@ -1150,23 +1150,22 @@ fn the_outline_and_pours_example_passes_kicads_check_with_its_layout_file() {
 }
 
 #[test]
-fn a_layout_file_entry_for_a_part_that_is_gone_stops_fab_naming_it() {
+fn a_layout_file_entry_for_a_part_that_is_gone_is_read_past_and_fab_goes_on() {
+    // P4 4.3.1: a stale entry is a note, not an error; `fab` writes no layout file.
     if kicad().is_none() {
         return;
     }
-    let (dir, made) = fab_with_layout(
-        "stale-layout",
-        &format!(
-            "{OUTLINE_AND_POURS_LAYOUT}\n[OutlineAndPours.parts.\"stage.old_cap\"]\nat = [10.0, 10.0]\n"
-        ),
+    let layout = format!(
+        "{OUTLINE_AND_POURS_LAYOUT}\n[OutlineAndPours.parts.\"stage.old_cap\"]\nat = [10.0, 10.0]\n"
     );
-    let err = made.expect_err("the layout is out of date");
-    assert!(
-        err.contains("the board `OutlineAndPours` has no part `stage.old_cap` (its parts: ")
-            && err.contains("outline_and_pours.pcb.toml"),
-        "{err}"
+    let (dir, made) = fab_with_layout("stale-layout", &layout);
+    made.unwrap_or_else(|e| panic!("{e}"));
+    assert!(dir.join("fab").exists());
+    assert_eq!(
+        fs::read_to_string(dir.join("source").join("outline_and_pours.pcb.toml")).unwrap(),
+        layout,
+        "fab writes no layout file"
     );
-    assert!(!dir.join("fab").exists(), "nothing is written");
 }
 
 #[test]
