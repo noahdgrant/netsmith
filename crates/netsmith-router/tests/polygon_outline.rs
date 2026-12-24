@@ -135,8 +135,8 @@ fn a_part_moved_into_the_notch_is_outside_the_outline_by_how_far() {
     let mut b = board(1, ell(), (30.0, 20.0)).unwrap_or_else(|e| panic!("{e}"));
     // The courtyard's centre 1 mm above the notch's floor, well inside the box.
     let o = b.placed.designed.outline.min;
-    b.placed.poses[0].at = Pt::new(o.x + 20.0, o.y + 11.0);
-    b.placed.poses[0].rotation = 0.0;
+    b.placed.poses[0].set_at_mm(Pt::new(o.x + 20.0, o.y + 11.0));
+    b.placed.poses[0].set_rotation(0.0);
     let problems = b.placed().check_placement();
     let found = problems
         .iter()
@@ -228,8 +228,8 @@ fn an_outline_that_crosses_itself_is_refused_with_where() {
 fn place_two(b: &mut Routed, left: (f64, f64), right: (f64, f64)) {
     let o = b.placed.designed.outline.min;
     for (part, at) in b.placed.poses.iter_mut().zip([left, right]) {
-        part.at = Pt::new(o.x + at.0, o.y + at.1);
-        part.rotation = 0.0;
+        part.set_at_mm(Pt::new(o.x + at.0, o.y + at.1));
+        part.set_rotation(0.0);
     }
     assert_eq!(b.placed().check_placement(), vec![]);
     b.tracks.clear();

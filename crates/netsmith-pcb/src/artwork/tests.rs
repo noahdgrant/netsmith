@@ -109,11 +109,11 @@ fn a_part_on_either_face_at_any_turn_has_the_artwork_of_its_tree() {
             let mut board = four_layer_board();
             for (i, part) in board.placed.poses.iter_mut().enumerate() {
                 part.side = side;
-                part.rotation = *turn + 17.0 * i as f64;
-                part.at = Pt::new(
+                part.set_rotation(*turn + 17.0 * i as f64);
+                part.set_at_mm(Pt::new(
                     25.123_456_789 + 3.0 * i as f64 + k as f64 * 0.000_07,
                     22.987_654_321 - 0.000_049_9 * k as f64,
-                );
+                ));
             }
             assert_same(&routed(board));
         }
@@ -187,8 +187,8 @@ fn a_footprint_with_every_construct_has_the_artwork_of_its_tree_on_either_face()
             let mut board = every_construct_board();
             let part = &mut board.placed.poses[0];
             part.side = side;
-            part.rotation = turn;
-            part.at = Pt::new(26.000_049, 23.333_333_33);
+            part.set_rotation(turn);
+            part.set_at_mm(Pt::new(26.000_049, 23.333_333_33));
             let routed = routed(board);
             assert_same(&routed);
             let art = routed.artwork().unwrap();
@@ -217,7 +217,7 @@ fn what_the_model_says_of_a_part_has_the_artwork_of_its_tree() {
         board.placed.designed.parts[2].silk = Silk::Nothing;
         for part in &mut board.placed.poses {
             part.side = side;
-            part.rotation = 30.0;
+            part.set_rotation(30.0);
             part.designator = Some(DesignatorPlace {
                 at: Pt::new(0.333_333, -1.777_777),
                 turn: 12.5,

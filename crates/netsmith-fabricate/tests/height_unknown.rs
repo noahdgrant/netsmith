@@ -112,7 +112,7 @@ fn placed(built: &Built, stack: Option<(f64, f64)>) -> netsmith_pcb::stage::Rout
     if let Some((x, y)) = stack {
         let top = board.designed.outline.min;
         for p in &mut board.poses {
-            p.at = Pt::new(top.x + x, top.y + y);
+            p.set_at_mm(Pt::new(top.x + x, top.y + y));
         }
     }
     netsmith_pcb::stage::Routed::unrouted(board)
@@ -125,8 +125,7 @@ fn a_part_of_unknown_height_under_a_limit_is_one_height_unknown_warning_with_the
     let mut board = placed(&b, None);
     // R2 is put under the lid; the other two are placed where they are.
     let top = board.placed.designed.outline.min;
-    board.placed.pose_mut("R2").unwrap().at =
-        Pt::new(top.x + 20.0, top.y + 6.0);
+    board.placed.pose_mut("R2").unwrap().set_at_mm(Pt::new(top.x + 20.0, top.y + 6.0));
     let unknown = board.placed().heights_unknown();
     let r2 = unknown.iter().find(|u| u.refdes == "R2").expect("R2");
     assert_eq!(
@@ -343,9 +342,9 @@ fn the_parts_of_unknown_height_are_ranked_by_the_room_under_their_limit() {
     let mut board = placed(&b, None);
     let top = board.placed.designed.outline.min;
     for (path, x) in [("r1", 5.0), ("r2", 20.0), ("r3", 35.0)] {
-        board.placed.poses_mut().find(|(p, _)| p.path == path).unwrap().1.at = Pt::new(top.x + x, top.y + 6.0);
+        board.placed.poses_mut().find(|(p, _)| p.path == path).unwrap().1.set_at_mm(Pt::new(top.x + x, top.y + 6.0));
     }
-    board.placed.poses_mut().find(|(p, _)| p.path == "module").unwrap().1.at = Pt::new(top.x + 35.0, top.y + 25.0);
+    board.placed.poses_mut().find(|(p, _)| p.path == "module").unwrap().1.set_at_mm(Pt::new(top.x + 35.0, top.y + 25.0));
     let unknown = board.placed().heights_unknown();
     // R3 is under nothing, so it is not listed; the 1.2 mm one comes first, though R1 sorts first by name.
     let order: Vec<&str> = unknown.iter().map(|u| u.refdes.as_str()).collect();

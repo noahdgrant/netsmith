@@ -15,7 +15,7 @@ fn regulator() -> Placed {
 
 fn place_of(board: &Placed, refdes: &str) -> (f64, f64, f64) {
     let p = board.part(refdes).unwrap();
-    (p.pose.at.x, p.pose.at.y, p.pose.rotation)
+    (p.pose.at_mm().x, p.pose.at_mm().y, p.pose.rotation())
 }
 
 #[test]

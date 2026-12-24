@@ -164,8 +164,8 @@ pub fn board_where_ended(
     let mut poses = u.start();
     for (p, pose) in u.designed.parts.iter().zip(&mut poses) {
         if let Some(state) = error.parts.iter().find(|s| s.part == p.refdes) {
-            pose.at = ORIGIN + Pt::new(state.at.0, state.at.1);
-            pose.rotation = state.rotation;
+            pose.set_at_mm(ORIGIN + Pt::new(state.at.0, state.at.1));
+            pose.set_rotation(state.rotation);
             pose.side = state.side;
         }
     }
@@ -198,8 +198,8 @@ fn explained(
         .map(|p| {
             let mut q = *p;
             if let Some(state) = error.parts.iter().find(|s| s.part == p.refdes) {
-                q.pose.at = ORIGIN + Pt::new(state.at.0, state.at.1);
-                q.pose.rotation = state.rotation;
+                q.pose.set_at_mm(ORIGIN + Pt::new(state.at.0, state.at.1));
+                q.pose.set_rotation(state.rotation);
                 q.pose.side = state.side;
             }
             q
@@ -254,7 +254,7 @@ mod tests {
             board_from_design_placed(&design, &Mapping::standard(), &fixtures(), &options).unwrap();
         let r1 = board.part("R1").unwrap();
         assert_eq!(
-            (r1.pose.at, r1.pose.rotation),
+            (r1.pose.at_mm(), r1.pose.rotation()),
             (ORIGIN + Pt::new(5.0, 4.0), 90.0)
         );
         assert_eq!(board.part("D1").unwrap().pose.side, Side::Back);

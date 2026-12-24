@@ -325,8 +325,8 @@ mod tests {
         .unwrap();
         let rules = board.designed.rules.clone();
         let mut board = board;
-        board.poses[0].at = Pt::default();
-        board.poses[0].rotation = 0.0;
+        board.poses[0].set_at_mm(Pt::default());
+        board.poses[0].set_rotation(0.0);
         let drawn = board.designed.parts[0]
             .footprint
             .graphics
@@ -351,7 +351,7 @@ mod tests {
         assert!((text.centre().y - 3.0).abs() < 1e-9);
         assert!(text.width() > text.height());
         // Turned a quarter, the text stays as wide: its place turns, its letters do not.
-        board.poses[0].rotation = 90.0;
+        board.poses[0].set_rotation(90.0);
         let turned = pieces(&board.part_at(0), &rules).pop().unwrap().bounds();
         assert!((turned.width() - text.width()).abs() < 1e-9);
         assert!((turned.centre().x - 3.0).abs() < 1e-9 || (turned.centre().x + 3.0).abs() < 1e-9);

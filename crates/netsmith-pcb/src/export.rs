@@ -295,7 +295,10 @@ pub(crate) const NEWER_THAN_9_0: [&str; 3] = [
 
 fn footprint(board: &crate::stage::Placed, part: &PartAt<'_>, nets: &NetNumbers) -> Sexp {
     let key = format!("{}/{}", board.designed.name, part.refdes);
-    let mut at = vec![Sexp::num(part.pose.at.x), Sexp::num(part.pose.at.y)];
+    let mut at = vec![
+        Sexp::num(part.pose.at_mm().x),
+        Sexp::num(part.pose.at_mm().y),
+    ];
     let orientation = file_orientation(part);
     if orientation != 0.0 {
         at.push(Sexp::num(orientation));
@@ -374,7 +377,7 @@ fn footprint(board: &crate::stage::Placed, part: &PartAt<'_>, nets: &NetNumbers)
             written.clone()
         };
         if child.head() == Some("zone") {
-            pushed = zone_in_board(&pushed, part.pose.at, file_orientation(part));
+            pushed = zone_in_board(&pushed, part.pose.at_mm(), file_orientation(part));
         }
         items.push(pushed);
         if let Some(text) = own_text {
@@ -507,14 +510,14 @@ fn other_face(layer: &str) -> String {
 /// in y: the pads and drawings land where netsmith puts them, and so does the 3D model (#553).
 pub(crate) fn file_orientation(part: &PartAt<'_>) -> f64 {
     if part.mirrored() {
-        let a = (part.pose.rotation + 180.0).rem_euclid(360.0);
+        let a = (part.pose.rotation() + 180.0).rem_euclid(360.0);
         if a.abs() < 1e-9 || (a - 360.0).abs() < 1e-9 {
             0.0
         } else {
             a
         }
     } else {
-        part.pose.rotation
+        part.pose.rotation()
     }
 }
 
@@ -770,7 +773,7 @@ fn pad(
             let angle = if part.mirrored() {
                 file_orientation(part) - own
             } else {
-                own + part.pose.rotation
+                own + part.pose.rotation()
             };
             if angle != 0.0 {
                 at.push(Sexp::num(angle));
@@ -1905,13 +1908,17 @@ mod tests {
     #[test]
     fn every_footprint_is_placed_with_its_reference_and_value() {
         let mut board = led();
-        board.placed.poses.iter_mut().for_each(|p| p.rotation = 0.0);
+        board
+            .placed
+            .poses
+            .iter_mut()
+            .for_each(|p| p.set_rotation(0.0));
         let pcb = parsed(&board);
         assert_eq!(pcb.find_all("footprint").count(), 3);
         let r1 = footprint_of(&pcb, "R1");
         assert_eq!(r1.args()[0].text(), Some("Resistor_SMD:R_0402_1005Metric"));
         let at = r1.find("at").unwrap();
-        let placed = board.placed().part("R1").unwrap().pose.at;
+        let placed = board.placed().part("R1").unwrap().pose.at_mm();
         assert_eq!(at.args()[0].text(), Some(fmt(placed.x).as_str()));
         assert_eq!(at.args()[1].text(), Some(fmt(placed.y).as_str()));
         assert_eq!(at.args().len(), 2, "no angle when it is zero");
@@ -1929,7 +1936,7 @@ mod tests {
         let (r1_at, r1_pad2) = {
             let r1 = board.placed().part("R1").unwrap();
             (
-                r1.pose.at,
+                r1.pose.at_mm(),
                 r1.footprint.pads_numbered("2").next().unwrap().at,
             )
         };
@@ -2014,7 +2021,7 @@ mod tests {
         .unwrap();
         let r1 = board.placed.pose_mut("R1").unwrap();
         r1.side = crate::board::Side::Back;
-        r1.rotation = 30.0;
+        r1.set_rotation(30.0);
         let part = board.placed().part("R1").unwrap();
         let pcb = parsed(&board);
         let r1 = footprint_of(&pcb, "R1");
@@ -2054,7 +2061,7 @@ mod tests {
     #[test]
     fn a_front_footprint_keeps_its_rotation_and_its_points() {
         let mut board = led();
-        board.placed.pose_mut("R1").unwrap().rotation = 30.0;
+        board.placed.pose_mut("R1").unwrap().set_rotation(30.0);
         let part = board.placed().part("R1").unwrap();
         let pcb = parsed(&board);
         let r1 = footprint_of(&pcb, "R1");
@@ -2351,7 +2358,7 @@ mod tests {
     #[test]
     fn a_rotated_part_writes_its_angle_on_the_footprint_and_its_pads() {
         let mut board = led();
-        board.placed.pose_mut("R1").unwrap().rotation = 90.0;
+        board.placed.pose_mut("R1").unwrap().set_rotation(90.0);
         let pcb = parsed(&board);
         let r1 = footprint_of(&pcb, "R1");
         assert_eq!(r1.find("at").unwrap().args()[2].text(), Some("90"));
@@ -2425,8 +2432,8 @@ mod tests {
     ) -> crate::stage::Routed {
         let mut board = led();
         let pose = &mut board.placed.poses[0];
-        pose.at = Pt::new(10.0, 20.0);
-        pose.rotation = rotation;
+        pose.set_at_mm(Pt::new(10.0, 20.0));
+        pose.set_rotation(rotation);
         pose.side = side;
         let part = &mut board.placed.designed.parts[0];
         let zone = format!(

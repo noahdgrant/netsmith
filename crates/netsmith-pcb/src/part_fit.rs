@@ -414,7 +414,7 @@ impl crate::stage::Placed {
                         .any(|t| *t >= r.lo - 1e-6 && *t <= r.hi + 1e-6)
                 })
         };
-        let base = part.pose.rotation.rem_euclid(90.0);
+        let base = part.pose.rotation().rem_euclid(90.0);
         let mut poses = Vec::new();
         let mut ranked = Vec::new();
         let ask = count.unwrap_or(0);
@@ -532,9 +532,9 @@ impl crate::stage::Placed {
             .filter(|u| u.refdes == part.refdes)
             .map(ToString::to_string)
             .collect();
-        let at = part.pose.at - self.designed.outline.min;
+        let at = part.pose.at_mm() - self.designed.outline.min;
         FitPlace {
-            turn: round(part.pose.rotation),
+            turn: round(part.pose.rotation()),
             side: part.pose.side.word(),
             at: [round(at.x), round(at.y)],
             distance: round(distance(&part, point)),
@@ -596,15 +596,15 @@ impl crate::stage::Placed {
     ) -> (FitPlace, Vec<FitPlace>) {
         let was = (
             self.poses[index].at,
-            self.poses[index].rotation,
+            self.poses[index].turn,
             self.poses[index].side,
         );
         let o = self.designed.outline;
         {
             let p = &mut self.poses[index];
-            p.rotation = turn;
+            p.set_rotation(turn);
             p.side = side;
-            p.at = o.min;
+            p.set_at_mm(o.min);
         }
         // The origins that keep the courtyard inside the outline (or, for a part that may hang
         // over an edge, within its own size of it), on the grid from the outline's corner.
@@ -663,7 +663,7 @@ impl crate::stage::Placed {
             }),
         };
         for &(d, at) in &grid {
-            self.poses[index].at = o.min + at;
+            self.poses[index].set_at_mm(o.min + at);
             let refdes = &self.designed.parts[index].refdes;
             let problems = self.placement_problems_of(refdes);
             let unmet = unmet(
@@ -702,7 +702,7 @@ impl crate::stage::Placed {
             }
         }
         let at = found.or(best.map(|b| b.2)).expect("one try at least");
-        self.poses[index].at = o.min + at;
+        self.poses[index].set_at_mm(o.min + at);
         let mut place = self.measure(design, index, point);
         place.refusals = refusals;
         let more = if count == 0 {
@@ -711,13 +711,13 @@ impl crate::stage::Placed {
             fitting
                 .into_iter()
                 .map(|at| {
-                    self.poses[index].at = o.min + at;
+                    self.poses[index].set_at_mm(o.min + at);
                     self.measure(design, index, point)
                 })
                 .collect()
         };
         let p = &mut self.poses[index];
-        (p.at, p.rotation, p.side) = was;
+        (p.at, p.turn, p.side) = was;
         (place, more)
     }
 }
@@ -789,8 +789,8 @@ mod tests {
         let mut moved = board.clone();
         let min = moved.placed.designed.outline.min;
         let d1 = moved.placed.pose_mut("D1").unwrap();
-        d1.at = min + Pt::new(first.at[0], first.at[1]);
-        d1.rotation = first.turn;
+        d1.set_at_mm(min + Pt::new(first.at[0], first.at[1]));
+        d1.set_rotation(first.turn);
         let d1 = moved.placed.parts().find(|p| p.refdes == "D1").unwrap();
         for other in moved.placed.parts().filter(|p| p.refdes != "D1") {
             assert_eq!(d1.margin_short(&other), None, "{}", other.refdes);
@@ -859,7 +859,7 @@ mod tests {
         let same = fit
             .poses
             .iter()
-            .find(|p| p.turn == round(pose.rotation))
+            .find(|p| p.turn == round(pose.rotation()))
             .unwrap();
         assert!(
             same.fits && same.distance <= 0.5 * 2f64.sqrt() + 1e-6,
@@ -891,8 +891,8 @@ mod tests {
         let mut moved = board.clone();
         let min = moved.placed.designed.outline.min;
         let p = moved.placed.pose_mut(&a.refdes).unwrap();
-        p.at = min + Pt::new(first.at[0], first.at[1]);
-        p.rotation = first.turn;
+        p.set_at_mm(min + Pt::new(first.at[0], first.at[1]));
+        p.set_rotation(first.turn);
         p.side = if first.side == "bottom" {
             Side::Back
         } else {
@@ -901,7 +901,7 @@ mod tests {
         assert_eq!(moved.placed().placement_problems_of(&a.refdes), vec![]);
         // On top of it, the check names both.
         let p = moved.placed.pose_mut(&a.refdes).unwrap();
-        p.at = b.pose.at;
+        p.set_at_mm(b.pose.at_mm());
         p.side = b.pose.side;
         let problems = moved.placed().placement_problems_of(&a.refdes);
         assert!(

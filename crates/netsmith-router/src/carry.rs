@@ -70,9 +70,9 @@ pub fn moved_parts<'a>(
         .parts()
         .filter(|p| {
             before.placed.part(&p.refdes).is_none_or(|q| {
-                (q.pose.at.x - p.pose.at.x).abs() > 1e-6
-                    || (q.pose.at.y - p.pose.at.y).abs() > 1e-6
-                    || (q.pose.rotation - p.pose.rotation).abs() > 1e-6
+                (q.pose.at_mm().x - p.pose.at_mm().x).abs() > 1e-6
+                    || (q.pose.at_mm().y - p.pose.at_mm().y).abs() > 1e-6
+                    || (q.pose.rotation() - p.pose.rotation()).abs() > 1e-6
                     || q.pose.side != p.pose.side
             })
         })

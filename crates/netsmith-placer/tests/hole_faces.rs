@@ -115,12 +115,12 @@ fn stacked(header: &str, down: f64) -> Placed {
     let mut b = board(header, (30.0, 30.0), &PlaceOptions::default()).unwrap();
     let origin = b.designed.outline.min;
     for (p, pose) in b.poses_mut() {
-        pose.rotation = 0.0;
+        pose.set_rotation(0.0);
         match p.refdes.as_str() {
-            "J1" => pose.at = origin + Pt::new(10.0, 8.0),
+            "J1" => pose.set_at_mm(origin + Pt::new(10.0, 8.0)),
             _ => {
                 pose.side = Side::Back;
-                pose.at = origin + Pt::new(10.0, 8.0 + down);
+                pose.set_at_mm(origin + Pt::new(10.0, 8.0 + down));
             }
         }
     }
@@ -174,9 +174,9 @@ fn a_part_over_the_pads_of_the_header_on_the_other_face_is_still_an_error() {
     let origin = b.designed.outline.min;
     let mut b = b;
     let pad_edge = 0.85 + b.designed.rules.clearance;
-    b.poses[1].at = origin + Pt::new(10.0, 8.0 + pad_edge + 4.0 + 0.01);
+    b.poses[1].set_at_mm(origin + Pt::new(10.0, 8.0 + pad_edge + 4.0 + 0.01));
     assert_eq!(overlaps(&b), Vec::<String>::new());
-    b.poses[1].at = origin + Pt::new(10.0, 8.0 + pad_edge + 4.0 - 0.05);
+    b.poses[1].set_at_mm(origin + Pt::new(10.0, 8.0 + pad_edge + 4.0 - 0.05));
     assert_eq!(overlaps(&b).len(), 1);
 }
 

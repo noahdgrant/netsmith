@@ -181,8 +181,11 @@ pub fn hard_boards(count: usize) -> Vec<netsmith_pcb::stage::Routed> {
             )
             .unwrap();
             for (k, p) in board.poses.iter_mut().enumerate() {
-                p.at = Pt::new(5.0 + (k % 4) as f64 * 2.6, 5.0 + (k / 4) as f64 * 2.0);
-                p.rotation = 0.0;
+                p.set_at_mm(Pt::new(
+                    5.0 + (k % 4) as f64 * 2.6,
+                    5.0 + (k / 4) as f64 * 2.0,
+                ));
+                p.set_rotation(0.0);
             }
             board.designed.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(16.0, 10.0));
             Routed::unrouted(board)

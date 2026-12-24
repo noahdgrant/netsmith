@@ -973,9 +973,9 @@ impl PlacementComparison {
         after: &crate::stage::Routed,
     ) -> PlacementComparison {
         let place = |b: &crate::stage::Routed, p: &PartAt<'_>| Place {
-            x: round(p.pose.at.x - b.placed.designed.outline.min.x),
-            y: round(p.pose.at.y - b.placed.designed.outline.min.y),
-            turn: p.pose.rotation,
+            x: round(p.pose.at_mm().x - b.placed.designed.outline.min.x),
+            y: round(p.pose.at_mm().y - b.placed.designed.outline.min.y),
+            turn: p.pose.rotation(),
             side: face_word(p.pose.side),
         };
         // A part is the same part by its path, or by its designator where it has no path.
@@ -992,12 +992,12 @@ impl PlacementComparison {
             match after.placed.parts().find(|q| key(q) == key(&p)) {
                 Some(q) => {
                     let (from, to) = (
-                        p.pose.at - before.placed.designed.outline.min,
-                        q.pose.at - after.placed.designed.outline.min,
+                        p.pose.at_mm() - before.placed.designed.outline.min,
+                        q.pose.at_mm() - after.placed.designed.outline.min,
                     );
                     let distance = from.distance(to);
                     if distance >= 1e-3
-                        || p.pose.rotation != q.pose.rotation
+                        || p.pose.rotation() != q.pose.rotation()
                         || p.pose.side != q.pose.side
                     {
                         moved.push(Moved {
@@ -1164,7 +1164,8 @@ mod tests {
     fn a_difference_lists_the_parts_that_moved_and_how_far() {
         let before = led_board();
         let mut after = before.clone();
-        after.placed.poses[0].at = after.placed.poses[0].at + Pt::new(3.0, 4.0);
+        let at = after.placed.poses[0].at_mm();
+        after.placed.poses[0].set_at_mm(at + Pt::new(3.0, 4.0));
         let d = PlacementComparison::between(&before, &after);
         assert_eq!(d.moved.len(), 1);
         assert_eq!(d.moved[0].refdes, before.placed.designed.parts[0].refdes);

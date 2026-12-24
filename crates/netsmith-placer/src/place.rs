@@ -554,14 +554,14 @@ fn arrange(parts: &mut [PartAt<'_>], order: &[usize], options: &PlaceOptions) ->
         for &(i, corner) in &block.slots {
             // The footprint's courtyard where it would be with the part at the origin, which
             // is mirrored for a part on the back.
-            parts[i].pose.at = Pt::default();
+            parts[i].pose.set_at_mm(Pt::default());
             let courtyard = parts[i].courtyard();
             // The slot holds the courtyard grown by its routing margin ([`size_of`]).
             let margin = parts[i].routing_margin + parts[i].soft_margin;
-            parts[i].pose.at = Pt::new(
+            parts[i].pose.set_at_mm(Pt::new(
                 tidy(block_x + corner.x + margin - courtyard.min.x),
                 tidy(top + corner.y + margin - courtyard.min.y),
-            );
+            ));
         }
         x += block.width + BLOCK_GAP;
     }
@@ -649,14 +649,14 @@ pub(crate) fn needs_with_fiducials(
 fn snapshot(parts: &[PartAt<'_>]) -> Vec<(Pt, f64, ReferenceSide)> {
     parts
         .iter()
-        .map(|p| (p.pose.at, p.pose.rotation, p.pose.reference_side))
+        .map(|p| (p.pose.at_mm(), p.pose.rotation(), p.pose.reference_side))
         .collect()
 }
 
 fn restore(parts: &mut [PartAt<'_>], saved: Vec<(Pt, f64, ReferenceSide)>) {
     for (p, (at, rotation, text)) in parts.iter_mut().zip(saved) {
-        p.pose.at = at;
-        p.pose.rotation = rotation;
+        p.pose.set_at_mm(at);
+        p.pose.set_rotation(rotation);
         p.pose.reference_side = text;
     }
 }
@@ -692,8 +692,8 @@ fn apply_fixed(parts: &mut [PartAt<'_>], options: &PlaceOptions) -> Vec<bool> {
         .iter_mut()
         .map(|p| match options.fixed.get(&p.refdes) {
             Some(f) => {
-                p.pose.at = ORIGIN + f.at;
-                p.pose.rotation = f.rotation;
+                p.pose.set_at_mm(ORIGIN + f.at);
+                p.pose.set_rotation(f.rotation);
                 p.pose.side = f.side;
                 p.pose.reference_side = f.text;
                 p.pose.designator = f.designator;
@@ -701,10 +701,10 @@ fn apply_fixed(parts: &mut [PartAt<'_>], options: &PlaceOptions) -> Vec<bool> {
             }
             None => {
                 if let Some(want) = options.wants.get(&p.refdes)
-                    && want.turn(p.pose.rotation).is_none()
+                    && want.turn(p.pose.rotation()).is_none()
                     && let Some(q) = (0..want.turns()).find(|&q| want.reach[q].is_some())
                 {
-                    p.pose.rotation = want.angle(q);
+                    p.pose.set_rotation(want.angle(q));
                 }
                 false
             }
@@ -982,7 +982,7 @@ fn turn_to_fit(parts: &mut [PartAt<'_>], fixed: &[bool], options: &PlaceOptions)
             .then(|| {
                 [90.0, 270.0]
                     .into_iter()
-                    .map(|extra| (part.pose.rotation + extra).rem_euclid(360.0))
+                    .map(|extra| (part.pose.rotation() + extra).rem_euclid(360.0))
                     .find(|&angle| allowed(angle))
             })
             .flatten();
@@ -991,14 +991,14 @@ fn turn_to_fit(parts: &mut [PartAt<'_>], fixed: &[bool], options: &PlaceOptions)
         let between = || {
             let w = want.filter(|w| w.step != netsmith_pcb::RIGHT)?;
             (1..w.turns())
-                .map(|k| (part.pose.rotation + w.step * k as f64).rem_euclid(360.0))
+                .map(|k| (part.pose.rotation() + w.step * k as f64).rem_euclid(360.0))
                 .find(|&angle| {
                     let c = part.footprint.courtyard.rotated_for(part.mirrored(), angle);
                     allowed(angle) && fits(c.width(), c.height())
                 })
         };
         if let Some(angle) = quarter.or_else(between) {
-            part.pose.rotation = angle;
+            part.pose.set_rotation(angle);
         }
     }
 }
@@ -1038,8 +1038,8 @@ fn part_states(parts: &[PartAt<'_>], fixed: &[bool], ended: &Ended) -> Vec<PartS
                 path: p.path.clone(),
                 kind: p.kind.clone(),
                 side: p.pose.side,
-                at: (p.pose.at.x - ORIGIN.x, p.pose.at.y - ORIGIN.y),
-                rotation: p.pose.rotation,
+                at: (p.pose.at_mm().x - ORIGIN.x, p.pose.at_mm().y - ORIGIN.y),
+                rotation: p.pose.rotation(),
                 size: (court.width(), court.height()),
                 fixed: fixed[i],
                 state,
@@ -1204,7 +1204,7 @@ fn put_large_in_corners(
             * (a.max.y.min(b.max.y) - a.min.y.max(b.min.y)).max(0.0)
     };
     for &i in large {
-        parts[i].pose.at = Pt::default();
+        parts[i].pose.set_at_mm(Pt::default());
         let court = parts[i].courtyard();
         let up = |v: f64| (v / 0.05 - 1e-9).ceil() * 0.05;
         let down = |v: f64| (v / 0.05 + 1e-9).floor() * 0.05;
@@ -1234,9 +1234,9 @@ fn put_large_in_corners(
         for (x, y, text) in corners {
             let mut at = Pt::new(tidy(x), tidy(y));
             if let Some(want) = options.wants.get(&parts[i].refdes) {
-                at = want.clamp(parts[i].pose.rotation, at);
+                at = want.clamp(parts[i].pose.rotation(), at);
             }
-            parts[i].pose.at = at;
+            parts[i].pose.set_at_mm(at);
             let room = parts[i].courtyard();
             let clear = inner.contains(&room)
                 && options.keepouts.iter().all(|k| share(&room, k) < 1e-6)
@@ -1253,7 +1253,7 @@ fn put_large_in_corners(
                 frozen[i] = true;
                 break;
             }
-            parts[i].pose.at = Pt::default();
+            parts[i].pose.set_at_mm(Pt::default());
         }
     }
 }
@@ -1518,7 +1518,8 @@ fn refine(
         // The rows do not know the requirements: put the parts they govern in them.
         for (part, want) in parts.iter_mut().zip(&wants) {
             if let Some(want) = want {
-                part.pose.at = want.clamp(part.pose.rotation, part.pose.at);
+                part.pose
+                    .set_at_mm(want.clamp(part.pose.rotation(), part.pose.at_mm()));
             }
         }
         return Ok(rows.outline.union(&region));
@@ -1551,7 +1552,10 @@ fn refine(
         ((ORIGIN.y + lo.1 + (size.1 - needs.1) / 2.0 - court.min.y) / 0.05).round() * 0.05,
     );
     for p in parts.iter_mut() {
-        p.pose.at = Pt::new(tidy(p.pose.at.x + shift.x), tidy(p.pose.at.y + shift.y));
+        p.pose.set_at_mm(Pt::new(
+            tidy(p.pose.at_mm().x + shift.x),
+            tidy(p.pose.at_mm().y + shift.y),
+        ));
     }
     Ok(Rect::new(
         ORIGIN,
@@ -2447,7 +2451,14 @@ mod tests {
     fn poses(board: &stage::Placed) -> Vec<(String, Pt, f64, Side)> {
         board
             .parts()
-            .map(|p| (p.refdes.clone(), p.pose.at, p.pose.rotation, p.pose.side))
+            .map(|p| {
+                (
+                    p.refdes.clone(),
+                    p.pose.at_mm(),
+                    p.pose.rotation(),
+                    p.pose.side,
+                )
+            })
             .collect()
     }
 
@@ -2488,8 +2499,8 @@ mod tests {
         // The glimpses only read: the board is the same.
         for (a, b) in quiet.parts().zip(watched.parts()) {
             assert_eq!(
-                (&a.refdes, a.pose.at, a.pose.rotation, a.pose.side),
-                (&b.refdes, b.pose.at, b.pose.rotation, b.pose.side)
+                (&a.refdes, a.pose.at_mm(), a.pose.rotation(), a.pose.side),
+                (&b.refdes, b.pose.at_mm(), b.pose.rotation(), b.pose.side)
             );
         }
         let seen = seen.borrow();
@@ -2820,7 +2831,7 @@ mod tests {
         assert!(
             board
                 .parts()
-                .all(|p| p.pose.rotation.rem_euclid(180.0) == 90.0)
+                .all(|p| p.pose.rotation().rem_euclid(180.0) == 90.0)
         );
         assert_eq!(board.check_placement(), vec![]);
         // A board narrower than a part in every turn names the part and its courtyard in
@@ -2841,7 +2852,7 @@ mod tests {
     fn a_part_too_long_for_the_outline_starts_turned_and_one_that_may_not_turn_does_not() {
         let board = placed_with(resistors(3, "0603"), &PlaceOptions::default()).unwrap();
         let mut board = board;
-        board.poses.iter_mut().for_each(|p| p.rotation = 0.0);
+        board.poses.iter_mut().for_each(|p| p.set_rotation(0.0));
         let mut fresh = board.clone();
         // R1 is 40 mm long, R2 as well but locked, R3 small.
         for p in &mut board.designed.parts[..2] {
@@ -2855,24 +2866,24 @@ mod tests {
         };
         let fixed = [false, true, false];
         turn_to_fit(&mut parts, &fixed, &options);
-        let turns: Vec<f64> = parts.iter().map(|p| p.pose.rotation).collect();
+        let turns: Vec<f64> = parts.iter().map(|p| p.pose.rotation()).collect();
         assert_eq!(turns, vec![90.0, 0.0, 0.0]);
         assert!((parts[0].courtyard().height() - 40.0).abs() < 1e-9);
         // Turned again it is not turned further, and in an outline it fits as it is nothing
         // changes.
         turn_to_fit(&mut parts, &fixed, &options);
-        assert_eq!(parts[0].pose.rotation, 90.0);
+        assert_eq!(parts[0].pose.rotation(), 90.0);
         options.fit = Some((60.0, 20.0));
         fresh.designed.parts[0]
             .footprint
             .set_courtyard(Rect::new(Pt::new(-20.0, -2.0), Pt::new(20.0, 2.0)));
         let mut again = fresh.parts().collect::<Vec<_>>();
         turn_to_fit(&mut again, &[false; 3], &options);
-        assert_eq!(again[0].pose.rotation, 0.0);
+        assert_eq!(again[0].pose.rotation(), 0.0);
         // A part that fits no turn is left alone: the error names it (see `oversize`).
         options.fit = Some((20.0, 30.0));
         turn_to_fit(&mut again, &[false; 3], &options);
-        assert_eq!(again[0].pose.rotation, 0.0);
+        assert_eq!(again[0].pose.rotation(), 0.0);
         let found = check_oversize(&again, &[false; 3], &options, (20.0, 30.0));
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].part, "R1");
@@ -2905,11 +2916,11 @@ mod tests {
         let mut parts: Vec<PartAt> = board.parts().filter(|p| p.refdes == "J1").collect();
         // The courtyard's bottom is 3 mm past the bottom edge of a 35 x 60 mm outline.
         let c = parts[0].courtyard();
-        let at = parts[0].pose.at;
-        parts[0].pose.at = Pt::new(
+        let at = parts[0].pose.at_mm();
+        parts[0].pose.set_at_mm(Pt::new(
             at.x + ORIGIN.x + 5.0 - c.min.x,
             at.y + ORIGIN.y + 63.0 - c.max.y,
-        );
+        ));
         let court = parts[0].courtyard();
         let mut options = PlaceOptions {
             fit: Some((35.0, 60.0)),
@@ -2964,12 +2975,12 @@ mod tests {
         ]);
         let mut j1 = board.part_at(0);
         let c = j1.courtyard();
-        let at = j1.pose.at;
+        let at = j1.pose.at_mm();
         // The courtyard's bottom is 3 mm past the bottom edge of a 35 x 60 mm outline.
-        j1.pose.at = Pt::new(
+        j1.pose.set_at_mm(Pt::new(
             at.x + ORIGIN.x + 5.0 - c.min.x,
             at.y + ORIGIN.y + 63.0 - c.max.y,
-        );
+        ));
         let court = j1.courtyard();
         let fit = (35.0, 60.0);
         let whole = (court.width() + GAP_X) * (court.height() + GAP_Y);
@@ -3203,8 +3214,8 @@ mod tests {
         assert_eq!(board(5), board(5));
         let (a, b) = (board(0), board(5));
         assert_ne!(
-            a.parts().map(|p| p.pose.at).collect::<Vec<_>>(),
-            b.parts().map(|p| p.pose.at).collect::<Vec<_>>()
+            a.parts().map(|p| p.pose.at_mm()).collect::<Vec<_>>(),
+            b.parts().map(|p| p.pose.at_mm()).collect::<Vec<_>>()
         );
         assert_eq!(a.check_placement(), vec![]);
         assert_eq!(b.check_placement(), vec![]);
@@ -3227,11 +3238,11 @@ mod tests {
         let board = board_from(parts, nets, &PlaceOptions::default());
         for p in board.parts() {
             assert_eq!(
-                p.pose.rotation % 90.0,
+                p.pose.rotation() % 90.0,
                 0.0,
                 "{} at {}",
                 p.refdes,
-                p.pose.rotation
+                p.pose.rotation()
             );
         }
     }
@@ -3585,8 +3596,7 @@ mod tests {
         assert_eq!(netsmith_pcb::near_findings(&board), Vec::<String>::new());
         // Moved 20 mm along x, away from the pin.
         let rf = board.parts().position(|p| p.refdes == "RF").unwrap();
-        let away = board.poses[rf].at.x + 20.0;
-        board.poses[rf].at.x = away;
+        board.poses[rf].move_mm(Pt::new(20.0, 0.0));
         let d = netsmith_pcb::near_pairs(&board.designed.parts, &board.designed.nets)[0]
             .distance(&board)
             .unwrap();
@@ -3996,11 +4006,11 @@ mod tests {
         let board = board_from(parts, nets, &options);
         let r3 = board.part("R3").unwrap();
         assert_eq!(
-            (r3.pose.at, r3.pose.rotation),
+            (r3.pose.at_mm(), r3.pose.rotation()),
             (ORIGIN + Pt::new(20.0, 15.0), 90.0)
         );
         assert_eq!(
-            board.part("R4").unwrap().pose.at,
+            board.part("R4").unwrap().pose.at_mm(),
             ORIGIN + Pt::new(23.0, 15.0)
         );
         assert!(board.designed.outline.contains(&r3.courtyard()));
@@ -4030,8 +4040,8 @@ mod tests {
             let q = again.part(&p.refdes).unwrap();
             if p.refdes.starts_with('A') {
                 assert_eq!(
-                    (p.pose.at, p.pose.rotation),
-                    (q.pose.at, q.pose.rotation),
+                    (p.pose.at_mm(), p.pose.rotation()),
+                    (q.pose.at_mm(), q.pose.rotation()),
                     "{}",
                     p.refdes
                 );
@@ -4176,7 +4186,7 @@ mod tests {
         let board = board_from(parts, nets, &PlaceOptions::default());
         let got: Vec<(f64, f64, f64)> = board
             .parts()
-            .map(|p| (p.pose.at.x, p.pose.at.y, p.pose.rotation))
+            .map(|p| (p.pose.at_mm().x, p.pose.at_mm().y, p.pose.rotation()))
             .collect();
         assert_eq!(
             got,

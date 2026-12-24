@@ -111,7 +111,7 @@ fn r1_under_the_lid(b: &Built) -> netsmith_pcb::stage::Routed {
     let mut board = placed(b);
     let top = board.placed.designed.outline.min;
     board
-        .placed.pose_mut("R1").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
+        .placed.pose_mut("R1").unwrap().set_at_mm(Pt::new(top.x + 20.0, top.y + 6.0));
     board
 }
 
@@ -206,7 +206,7 @@ fn a_growth_on_a_part_of_no_height_leaves_it_unchecked() {
 "));
     let top = board.placed.designed.outline.min;
     board.placed.designed.part_mut("R2").unwrap().height = None;
-    board.placed.pose_mut("R2").unwrap().at = Pt::new(top.x + 20.0, top.y + 6.0);
+    board.placed.pose_mut("R2").unwrap().set_at_mm(Pt::new(top.x + 20.0, top.y + 6.0));
     assert_eq!(board.designed().part("R2").unwrap().grown_height(), None);
     assert_eq!(too_tall(&board), vec![]);
     assert!(

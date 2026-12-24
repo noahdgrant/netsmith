@@ -654,14 +654,14 @@ impl Layout {
             ..BoardLayout::default()
         };
         for part in board.parts() {
-            let at = part.pose.at - board.designed.outline.min;
+            let at = part.pose.at_mm() - board.designed.outline.min;
             let old = keep.and_then(|k| k.parts.get(&part.path));
             out.parts.insert(
                 part.path.clone(),
                 PartPlace {
                     // `+ 0.0` turns a -0.0 into 0.0, which the file would write as `-0.0`.
                     at: [round(at.x) + 0.0, round(at.y) + 0.0],
-                    rotation: part.pose.rotation,
+                    rotation: part.pose.rotation(),
                     side: if part.pose.side == Side::Back {
                         Face::Bottom
                     } else {
@@ -1299,8 +1299,8 @@ pub fn apply_layout(
             if place.is_imported() {
                 board.imported.insert(part.refdes.clone());
             }
-            pose.at = origin + Pt::new(place.at[0], place.at[1]);
-            pose.rotation = place.rotation;
+            pose.set_at_mm(origin + Pt::new(place.at[0], place.at[1]));
+            pose.set_rotation(place.rotation);
             pose.reference_side = place.text.into();
             pose.designator = place.designator.map(Into::into);
             pose.side = match place.side {
@@ -1759,8 +1759,8 @@ side = "bottom"
     /// the text above it (the default) and the part turned `turn`.
     fn at_the_top(board: &crate::stage::Routed, part: &crate::PartAt, turn: f64) -> PartPlace {
         let mut probe = *part;
-        probe.pose.at = Pt::new(0.0, 0.0);
-        probe.pose.rotation = turn;
+        probe.pose.set_at_mm(Pt::new(0.0, 0.0));
+        probe.pose.set_rotation(turn);
         let court = probe.courtyard();
         PartPlace {
             at: [
@@ -1818,11 +1818,11 @@ side = "bottom"
             let text = part.text_rect(&board.placed.designed.rules).unwrap();
             let centre = text.centre();
             assert!(
-                (centre.x - part.pose.at.x).abs() < 1e-9,
+                (centre.x - part.pose.at_mm().x).abs() < 1e-9,
                 "turn {turn}: {centre:?}"
             );
             assert!(
-                (centre.y - (part.pose.at.y - 2.0)).abs() < 1e-9,
+                (centre.y - (part.pose.at_mm().y - 2.0)).abs() < 1e-9,
                 "turn {turn}: {centre:?}"
             );
             // Turned a quarter, the text is taller than it is wide.

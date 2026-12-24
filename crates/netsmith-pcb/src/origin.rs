@@ -41,8 +41,8 @@ impl PartOrigin {
         let tidy = |v: f64| (v * 1e4).round() / 1e4;
         let centre = part.body().centre();
         let origin = [
-            tidy(part.pose.at.x - frame.x),
-            tidy(part.pose.at.y - frame.y),
+            tidy(part.pose.at_mm().x - frame.x),
+            tidy(part.pose.at_mm().y - frame.y),
         ];
         let body_centre = [tidy(centre.x - frame.x), tidy(centre.y - frame.y)];
         PartOrigin {
@@ -52,7 +52,7 @@ impl PartOrigin {
                 Side::Front => "top",
                 Side::Back => "bottom",
             },
-            rotation: tidy(part.pose.rotation.rem_euclid(360.0)),
+            rotation: tidy(part.pose.rotation().rem_euclid(360.0)),
             origin,
             body_centre,
             offset: [
@@ -151,8 +151,8 @@ mod tests {
         r1.path = "slot".into();
         let r1 = board.placed.pose_mut("R1").unwrap();
         r1.side = Side::Back;
-        r1.rotation = 90.0;
-        r1.at = o + Pt::new(3.45, 19.65);
+        r1.set_rotation(90.0);
+        r1.set_at_mm(o + Pt::new(3.45, 19.65));
         let found = board.placed().origins();
         let r1 = found.iter().find(|p| p.refdes == "R1").unwrap();
         assert_eq!(

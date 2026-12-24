@@ -148,7 +148,7 @@ fn a_header_longer_than_the_short_side_is_turned_to_fit() {
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(b.check_placement(), vec![]);
     let j = b.part("J1").unwrap();
-    assert_eq!(j.pose.rotation.rem_euclid(180.0), 90.0, "turned {}", j.pose.rotation);
+    assert_eq!(j.pose.rotation().rem_euclid(180.0), 90.0, "turned {}", j.pose.rotation());
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn a_header_longer_than_the_short_side_is_turned_to_fit_with_a_crowd_of_small_pa
     let b = board_with((60.0, 5.0), (40.0, 62.0), 40, &PlaceOptions::default())
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(b.check_placement(), vec![]);
-    assert_eq!(b.part("J1").unwrap().pose.rotation.rem_euclid(180.0), 90.0);
+    assert_eq!(b.part("J1").unwrap().pose.rotation().rem_euclid(180.0), 90.0);
 }
 
 #[test]
@@ -165,7 +165,7 @@ fn a_header_that_fits_the_outline_as_it_is_keeps_its_turn() {
     let b = board((60.0, 5.0), (70.0, 40.0), &PlaceOptions::default())
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(b.check_placement(), vec![]);
-    assert_eq!(b.part("J1").unwrap().pose.rotation.rem_euclid(180.0), 0.0);
+    assert_eq!(b.part("J1").unwrap().pose.rotation().rem_euclid(180.0), 0.0);
 }
 
 #[test]
@@ -213,7 +213,7 @@ fn a_header_whose_turn_is_locked_keeps_it_as_before() {
     // On a 40 x 80 mm outline the header would fit turned 90 degrees, but the layout file
     // locks it at 0 degrees: the stated turn wins, and the placement check says it is outside.
     let b = board((60.0, 5.0), (40.0, 80.0), &locked()).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(b.part("J1").unwrap().pose.rotation, 0.0);
+    assert_eq!(b.part("J1").unwrap().pose.rotation(), 0.0);
     let problems: Vec<String> = b.check_placement().iter().map(|p| p.to_string()).collect();
     assert!(
         problems.iter().any(|p| p.contains("J1")),
@@ -312,7 +312,7 @@ fn a_part_that_states_only_a_face_is_turned_to_fit() {
     assert_eq!(b.check_placement(), vec![]);
     let j = b.part("J1").unwrap();
     assert_eq!(j.pose.side, Side::Back);
-    assert_eq!(j.pose.rotation.rem_euclid(180.0), 90.0, "turned {}", j.pose.rotation);
+    assert_eq!(j.pose.rotation().rem_euclid(180.0), 90.0, "turned {}", j.pose.rotation());
 }
 
 #[test]
@@ -324,10 +324,10 @@ fn a_part_that_states_only_a_window_on_its_edge_is_turned_to_fit_and_keeps_the_w
         assert_eq!(b.check_placement(), vec![], "{side:?}");
         let j = b.part("J1").unwrap();
         assert_eq!(
-            j.pose.rotation.rem_euclid(180.0),
+            j.pose.rotation().rem_euclid(180.0),
             90.0,
             "{side:?}: {}",
-            j.pose.rotation
+            j.pose.rotation()
         );
         let left = j.body().min.x - b.designed.outline.min.x;
         assert!(
@@ -342,7 +342,7 @@ fn a_part_that_states_a_window_on_its_centre_is_turned_to_fit() {
     let b =
         long_part(states(None, &[(PlaceField::X, 10.0, 25.0)])).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(b.check_placement(), vec![]);
-    assert_eq!(b.part("J1").unwrap().pose.rotation.rem_euclid(180.0), 90.0);
+    assert_eq!(b.part("J1").unwrap().pose.rotation().rem_euclid(180.0), 90.0);
 }
 
 #[test]
@@ -354,7 +354,7 @@ fn a_part_with_a_stated_rotation_keeps_it() {
     ))
     .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(b.check_placement(), vec![]);
-    assert_eq!(b.part("J1").unwrap().pose.rotation, 90.0);
+    assert_eq!(b.part("J1").unwrap().pose.rotation(), 90.0);
     // Stated 0: 37 mm across a 35 mm board. It is not turned against the requirement, and
     // the refusal names it with the one turn it may take.
     let message = long_part(states(Some("bottom"), &[(PlaceField::Rotation, 0.0, 0.0)]))
@@ -401,9 +401,9 @@ fn a_part_with_a_stated_turn_off_the_right_angles_is_placed_and_checked_at_it() 
         assert_eq!(b.check_placement(), vec![], "{bounds:?}");
         let j = b.part("J1").unwrap();
         assert!(
-            (j.pose.rotation - turn).abs() < 1e-9,
+            (j.pose.rotation() - turn).abs() < 1e-9,
             "{bounds:?}: turned {}",
-            j.pose.rotation
+            j.pose.rotation()
         );
     }
 }
@@ -417,7 +417,7 @@ fn a_part_pinned_at_a_turn_off_the_right_angles_is_where_its_requirements_say() 
     ]);
     assert_eq!(b.check_placement(), vec![]);
     let j = b.part("J1").unwrap();
-    assert_eq!(j.pose.rotation, 45.0);
+    assert_eq!(j.pose.rotation(), 45.0);
     let centre = j.body().centre() - b.designed.outline.min;
     assert!(
         (centre.x - 20.0).abs() < 1e-6 && (centre.y - 12.0).abs() < 1e-6,
@@ -593,7 +593,7 @@ fn parts_pack_round_a_part_turned_off_the_right_angles_by_its_turned_courtyard()
     .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(b.check_placement(), vec![]);
     let j = b.part("J1").unwrap();
-    assert_eq!(j.pose.rotation, 45.0);
+    assert_eq!(j.pose.rotation(), 45.0);
     let around = j.courtyard();
     let small: f64 = b
         .parts()
@@ -637,9 +637,9 @@ fn a_part_that_may_turn_by_45_degrees_is_turned_across_the_outline_when_no_right
     assert_eq!(b.check_placement(), vec![]);
     let j = b.part("J1").unwrap();
     assert!(
-        (j.pose.rotation.rem_euclid(90.0) - 45.0).abs() < 1e-9,
+        (j.pose.rotation().rem_euclid(90.0) - 45.0).abs() < 1e-9,
         "turned {}",
-        j.pose.rotation
+        j.pose.rotation()
     );
     // The default step, 90 degrees, has no turn that fits: the refusal names the four.
     let message = diagonal(None)

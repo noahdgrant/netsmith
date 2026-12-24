@@ -126,8 +126,8 @@ fn placed_with(design: &Design, amp: &str) -> Routed {
             .poses_mut()
             .find(|(p, _)| p.path == path)
             .unwrap_or_else(|| panic!("no part `{path}`"));
-        part.at = Pt::new(at.0, at.1);
-        part.rotation = rotation;
+        part.set_at_mm(Pt::new(at.0, at.1));
+        part.set_rotation(rotation);
     }
     board.seeded()
 }
@@ -219,7 +219,7 @@ fn a_statement_that_finds_two_parts_senses_no_pad_and_says_which() {
         ".spare: Chip\n    .spare.a ~ .amp.in_p\n    .spare.b ~ .amp.in_n",
     ));
     let spare = board.placed.parts().position(|p| p.path == "spare").unwrap();
-    board.placed.poses[spare].at = Pt::new(10.0, 4.0);
+    board.placed.poses[spare].set_at_mm(Pt::new(10.0, 4.0));
     let senses = kelvin_senses(&board.placed);
     assert!(senses.iter().all(|t| t.found.len() == 2 && t.sensed.is_none()));
     let findings = kelvin_findings(&board);
@@ -471,7 +471,7 @@ fn on_a_net_with_a_plane_the_plane_is_carved_round_the_sense_pins_through_hole_p
     // The header's pads are 2.54 mm apart, from `IN+` at the amplifier's place to the right:
     // the feed moves right by as much.
     let amp = board.placed.parts().position(|p| p.path == "amp").unwrap();
-    board.placed.poses[amp].rotation = 90.0;
+    board.placed.poses[amp].set_rotation(90.0);
     let pads: Vec<Pt> = board.placed.designed.parts[amp]
         .footprint
         .pads
@@ -483,7 +483,7 @@ fn on_a_net_with_a_plane_the_plane_is_carved_round_the_sense_pins_through_hole_p
         "{pads:?}"
     );
     let feed = board.placed.parts().position(|p| p.path == "feed").unwrap();
-    board.placed.poses[feed].at = Pt::new(17.0, 10.0);
+    board.placed.poses[feed].set_at_mm(Pt::new(17.0, 10.0));
     assert_eq!(board.placed.designed.planes.len(), 1, "{:?}", board.placed.designed.planes);
     route(&mut board);
     let inner = LayerId::of_name("In1.Cu").unwrap();

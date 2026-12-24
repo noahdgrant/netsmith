@@ -75,12 +75,12 @@ pub(crate) fn board() -> netsmith_pcb::stage::Routed {
     let names: Vec<String> = board.placed.parts().map(|p| p.refdes.clone()).collect();
     assert_eq!(names.len(), 3, "{names:?}");
     for (part, p) in board.placed.poses_mut() {
-        p.at = match part.refdes.chars().next() {
+        p.set_at_mm(match part.refdes.chars().next() {
             Some('J') => at(3.5, 6.0),
             Some('R') => at(10.0, 3.5),
             _ => at(15.5, 7.0),
-        };
-        p.rotation = 0.0;
+        });
+        p.set_rotation(0.0);
     }
     let (j, r, d) = (refdes(&board, 'J'), refdes(&board, 'R'), refdes(&board, 'D'));
     let net_of = |board: &netsmith_pcb::stage::Routed, refdes: &str, number: &str| -> String {

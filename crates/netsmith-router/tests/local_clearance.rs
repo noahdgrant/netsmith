@@ -120,8 +120,8 @@ fn board(pad: &str, whole: &str) -> (Routed, f64) {
     let mut board = netsmith_placer::board_from_design(&design, &mapping, &library).unwrap();
     let at = [(4.0, 6.0), (10.0, 6.0), (16.0, 6.0), (10.0, 10.0)];
     for (p, (x, y)) in board.poses.iter_mut().zip(at) {
-        p.at = Pt::new(x, y);
-        p.rotation = 0.0;
+        p.set_at_mm(Pt::new(x, y));
+        p.set_rotation(0.0);
     }
     board.designed.outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(20.0, 12.0));
     let clearance = board.designed.rules.clearance;

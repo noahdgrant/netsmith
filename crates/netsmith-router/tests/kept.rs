@@ -55,11 +55,11 @@ fn a_moved_part_rips_up_its_nets_and_keeps_the_rest() {
     let (placed, routed) = routed();
     let kept = Kept::of(&placed, &routed, SOURCE);
     let mut moved = placed.clone();
-    moved.placed.poses[0].at.x += 0.5;
+    moved.placed.poses[0].move_mm(netsmith_pcb::Pt::new(0.5, 0.0));
     let refdes = moved.placed.designed.parts[0].refdes.clone();
     let (before, rip) = kept.before(&moved, SOURCE).unwrap();
     // The placement it was routed on, not the one now.
-    assert_eq!(before.placed.part(&refdes).unwrap().pose.at, placed.placed.part(&refdes).unwrap().pose.at);
+    assert_eq!(before.placed.part(&refdes).unwrap().pose.at_mm(), placed.placed.part(&refdes).unwrap().pose.at_mm());
     let mut after = moved.clone();
     let carried = carry_copper(&before, &mut after, &rip);
     let on: BTreeSet<&str> = moved
