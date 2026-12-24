@@ -422,9 +422,6 @@ impl Ratsnest {
             .iter()
             .flat_map(|z| z.layers.iter().copied())
             .collect();
-        // The sense copper the board file carves the pours round (issue #1174) joins no pour
-        // or plane.
-        let carved = crate::kelvin::sense_carves(board);
         Self::from_parts(
             board.designed().copper_count(),
             &board.placed,
@@ -435,7 +432,6 @@ impl Ratsnest {
             &board.fixed,
             (&zoned, &fills),
             &board.designed().intent().branch_currents,
-            &carved,
             exact.as_ref(),
         )
     }
@@ -451,7 +447,6 @@ impl Ratsnest {
         fixed: &FixedCopper,
         (zoned, fills): (&[LayerId], &[ZoneFill]),
         branches: &[netsmith_core::BranchCurrent],
-        carved: &[crate::kelvin::SenseCarve],
         exact: Option<&Exact>,
     ) -> (Ratsnest, Vec<PadPiece>) {
         let mut lines = Vec::new();
@@ -480,20 +475,6 @@ impl Ratsnest {
                 .enumerate()
                 .filter(|(_, v)| v.net == net.name)
                 .unzip();
-            // Items (pads, then tracks, then vias) that no pour or plane joins: a sense pin's
-            // copper, which the pours are carved round.
-            let mut alone = vec![false; nodes.len() + tracks.len() + vias.len()];
-            for c in carved.iter().filter(|c| c.net == net.name) {
-                for (k, node) in nodes.iter().enumerate() {
-                    alone[k] |= c.copper.pads.contains(&node.pad);
-                }
-                for (k, at) in track_at.iter().enumerate() {
-                    alone[nodes.len() + k] |= c.copper.tracks.contains(at);
-                }
-                for (k, at) in via_at.iter().enumerate() {
-                    alone[nodes.len() + tracks.len() + k] |= c.copper.vias.contains(at);
-                }
-            }
             // The layers of the net's planes, which a via reaches if it has copper on one: every
             // via but a blind or a buried one that ends short of them (issue #1015).
             let plane_layers: Vec<LayerId> = planes
@@ -537,7 +518,6 @@ impl Ratsnest {
                 &poured,
                 (&joined, by_copper),
                 &branch,
-                &alone,
             );
             if !net_lines.is_empty() {
                 pieces_out.extend(nodes.iter().zip(piece).map(|(node, piece)| PadPiece {
@@ -910,58 +890,11 @@ fn copper_joins(
     out
 }
 
-/// What the copper of a net joins to the pads `from` when the pad `cut` is taken away: a sense
-/// pin's copper, without the pad it senses (issue #1148). Pours and planes are not counted: the
-/// board file carves them round the sense copper (`crate::kelvin`, issue #1174).
-#[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) struct Reach {
-    /// The other pads of the net it joins, by index of `nodes`.
-    pub pads: Vec<usize>,
-    /// The tracks and the vias it holds, by index of the slices it was given.
-    pub tracks: Vec<usize>,
-    pub vias: Vec<usize>,
-    /// Whether a track or a via of it touches the pad `cut`.
-    pub touches_cut: bool,
-}
-
-/// [`Reach`] of the pads `from` of a net without its pad `cut`, by index of `nodes`.
-pub(crate) fn reach_without(
-    layers: u32,
-    nodes: &[Node],
-    (tracks, vias): (&[&Track], &[&Via]),
-    from: &[usize],
-    cut: usize,
-) -> Reach {
-    let (n, t) = (nodes.len(), tracks.len());
-    let joins = copper_joins(layers, nodes, tracks, vias);
-    let mut sets = Sets::new(n + t + vias.len());
-    for &(a, b) in &joins {
-        if a != cut && b != cut {
-            sets.join(a, b);
-        }
-    }
-    if let Some((&first, rest)) = from.split_first() {
-        for &other in rest {
-            sets.join(first, other);
-        }
-    }
-    let Some(&first) = from.first() else {
-        return Reach::default();
-    };
-    let root = sets.find(first);
-    let mut held = vec![false; n + t + vias.len()];
-    for (i, h) in held.iter_mut().enumerate() {
-        *h = i != cut && sets.find(i) == root;
-    }
-    let touches_cut = joins
-        .iter()
-        .any(|&(a, b)| (a == cut && b >= n && held[b]) || (b == cut && a >= n && held[a]));
-    Reach {
-        pads: (0..n).filter(|&i| held[i] && !from.contains(&i)).collect(),
-        tracks: (0..t).filter(|&i| held[n + i]).collect(),
-        vias: (0..vias.len()).filter(|&i| held[n + t + i]).collect(),
-        touches_cut,
-    }
+/// Whether the net joins its copper by a pour, a plane or a zone of a routes file.
+pub fn net_is_poured(board: &crate::stage::Routed, net: &str) -> bool {
+    board.placed.designed.pours.iter().any(|p| p.net == net)
+        || board.placed.designed.planes.iter().any(|p| p.net == net)
+        || board.zones.iter().any(|z| z.net == net)
 }
 
 /// Kruskal's algorithm, starting with everything the routed copper already joins (`joined`:
@@ -983,7 +916,6 @@ fn spanning_tree(
     poured: &[(LayerId, bool)],
     (joined, by_copper): (&[(usize, usize)], bool),
     branch: &[bool],
-    alone: &[bool],
 ) -> (Vec<Ratline>, Vec<usize>) {
     let (n, t) = (nodes.len(), tracks.len());
     // Items 0..n are pads, then tracks, then vias, then the net's plane, then its pours on the
@@ -1000,20 +932,16 @@ fn spanning_tree(
         }
     }
     for (ti, track) in tracks.iter().enumerate() {
-        if !alone[n + ti] && poured.iter().any(|&(l, _)| l == track.layer) {
+        if poured.iter().any(|&(l, _)| l == track.layer) {
             sets.join(n + ti, pour_item(track.layer));
         }
     }
-    for (vi, via) in vias
-        .iter()
-        .enumerate()
-        .filter(|&(vi, _)| !alone[n + t + vi])
-    {
+    for (vi, via) in vias.iter().enumerate() {
         for &(layer, _) in poured.iter().filter(|&&(l, _)| via.on(l, layers)) {
             sets.join(n + t + vi, pour_item(layer));
         }
     }
-    for (ni, node) in nodes.iter().enumerate().filter(|&(ni, _)| !alone[ni]) {
+    for (ni, node) in nodes.iter().enumerate() {
         for &(layer, pads) in poured {
             if pads && has_layer(node, layer) {
                 sets.join(ni, pour_item(layer));
@@ -1024,11 +952,11 @@ fn spanning_tree(
     if plane {
         // A through-hole pad has copper on every layer, and so has a via.
         for (ni, node) in nodes.iter().enumerate() {
-            if node.front && node.back && !alone[ni] {
+            if node.front && node.back {
                 sets.join(ni, plane_item);
             }
         }
-        for vi in (0..vias.len()).filter(|&vi| reaches_plane[vi] && !alone[n + t + vi]) {
+        for vi in (0..vias.len()).filter(|&vi| reaches_plane[vi]) {
             sets.join(n + t + vi, plane_item);
         }
         // The plane joins every pad that reaches it, so the pads that do not need a line

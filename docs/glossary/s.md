@@ -35,10 +35,6 @@ _Avoid_: Stack height (that is the _Mated height_), seating plane, insertion dep
 **Seed**:
 A whole number in the layout file (`seed = 3` in a board's table) that picks which arrangement the placer finds: the same seed always gives the same board, another seed another one (ADR 0033). When it does not place the board, the placer tries the seeds after it, up to `place_seeds` in `netsmith.toml` (8 by default), and `fab` writes the seed that places it to the file; a seed the file states that no longer places the board is stale, and is told as a stale pick lock is (#458). `--place-seeds` sets how many for one run, and a _Place budget_ may end the search before the last.
 
-**Sense pin**:
-A pin a part's `kelvin` statement names: it measures the voltage of the pad it senses, the sensed pad, and is routed from that pad alone (_Kelvin connection_, issue #1148).
-_Avoid_: Tap pin, Kelvin pin
-
 **Sequence**:
 A board's statement of the order in which its rails come up and its enable pins go high at power-up, with the least delay between two events: `sequence { .core.vout; then 2ms; .io.vout; after .radio.en }` (issue #1267). The solver gives each event a window from power-on, from a regulator's `.enable_delay` and `.soft_start_time` and an RC on an enable pin, and refuses an order whose margin is negative, naming the two events.
 _Avoid_: Power sequencing (the general practice; the statement is a sequence), timing constraint

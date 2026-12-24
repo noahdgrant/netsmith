@@ -1286,41 +1286,6 @@ fn rule_area_of(
     Sexp::node("zone", items)
 }
 
-/// The rule areas that keep the pours of a sense pin's net off its sense copper
-/// ([`crate::sense_carves`], issue #1174): one for each piece of the carve on each layer, named
-/// `kelvin U1.1`, that forbids pours alone.
-fn sense_rule_areas(board: &crate::stage::Routed) -> Vec<Sexp> {
-    let mut out = Vec::new();
-    for carve in crate::kelvin::sense_carves(board) {
-        let name = format!("kelvin {}", carve.pin);
-        for (layer, areas) in &carve.layers {
-            for (i, area) in areas.iter().enumerate() {
-                let mut rings = vec![area.outer.clone()];
-                rings.extend(area.holes.iter().cloned());
-                out.push(rule_area_of(
-                    &format!(
-                        "{}/kelvin/{}/{}/{i}",
-                        board.placed.designed.name,
-                        carve.pin,
-                        layer.name()
-                    ),
-                    &name,
-                    &[layer.name().to_string()],
-                    Forbids {
-                        tracks: false,
-                        vias: false,
-                        pads: false,
-                        copperpour: true,
-                        footprints: false,
-                    },
-                    &rings,
-                ));
-            }
-        }
-    }
-    out
-}
-
 impl crate::stage::Routed {
     /// The text of a `.kicad_pcb` for the board, its pours and planes unfilled: what netsmith's own
     /// stages read the board from in memory (the check, the copper as data, the editor) and what
@@ -1335,8 +1300,7 @@ impl crate::stage::Routed {
     /// own fill in each zone of the board that pours copper, the planes, the outer pours and the
     /// zones of the routes file. The fill is the one the Gerbers get ([`netsmith_geom::zone_fills`]:
     /// the clearances round other nets' copper, the thermal reliefs with the spokes KiCad's filler
-    /// makes, the copper under the zone's minimum thickness and the copper islands taken out, the
-    /// rule areas of a Kelvin sense pin kept clear), each piece of each layer one `filled_polygon`
+    /// makes, the copper under the zone's minimum thickness and the copper islands taken out), each piece of each layer one `filled_polygon`
     /// with its holes joined to its outline by bridges of no width, as KiCad keeps a fill
     /// ([`netsmith_geom::PolygonArea::fractured`]). The zones already say `(fill yes ...)`, so
     /// KiCad 9 reads them as filled: the board opens poured, and `kicad-cli pcb drc` checks this
@@ -1690,8 +1654,6 @@ pub(crate) fn board_tree(board: &crate::stage::Routed) -> Sexp {
     {
         items.push(rule_area(board.designed(), area));
     }
-    // The pours of a sense pin's net keep off its sense copper (issue #1174).
-    items.extend(sense_rule_areas(board));
     items.extend(edge_cuts(
         &board.designed().edge(),
         &format!("{}/outline", board.placed.designed.name),
