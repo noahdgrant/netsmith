@@ -688,8 +688,10 @@ fn terminals(board: &Placed, cut: &Routed, ends: &[&CutEnd]) -> (Routed, usize) 
         part.library_id = String::new();
         part.power_pads.clear();
         let pose = netsmith_pcb::Pose {
-            at: board.designed.outline.min + Pt::new(end.at[0], end.at[1]),
-            rotation: 0.0,
+            at: netsmith_pcb::NmPt::of_mm(
+                board.designed.outline.min + Pt::new(end.at[0], end.at[1]),
+            ),
+            turn: 0,
             side,
             designator: None,
             ..template.pose

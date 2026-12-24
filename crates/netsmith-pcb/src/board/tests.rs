@@ -385,11 +385,11 @@ fn the_placed_led_board_is_a_valid_placement() {
 fn a_part_on_the_back_is_the_footprint_in_a_mirror_with_its_pads_on_the_back_layer() {
     let board = led_board();
     let mut front = board.placed().part("R1").unwrap();
-    front.pose.rotation = 0.0;
+    front.pose.set_rotation(0.0);
     let pad2 = front.footprint.pads_numbered("2").next().unwrap().clone();
     let mut r1 = front;
-    r1.pose.at = Pt::new(10.0, 10.0);
-    r1.pose.rotation = 0.0;
+    r1.pose.set_at_mm(Pt::new(10.0, 10.0));
+    r1.pose.set_rotation(0.0);
     let before = r1.pad_centre(&pad2);
     r1.pose.side = Side::Back;
     let after = r1.pad_centre(&pad2);
@@ -401,7 +401,7 @@ fn a_part_on_the_back_is_the_footprint_in_a_mirror_with_its_pads_on_the_back_lay
     assert_eq!(r1.pad_bounds(&pad2).centre().x, after.x);
     assert_eq!(r1.courtyard().width(), front.courtyard().width());
     // Turned by 90 degrees, the mirrored pad is where the mirror and the turn put it.
-    r1.pose.rotation = 90.0;
+    r1.pose.set_rotation(90.0);
     let turned = r1.pad_centre(&pad2);
     assert!(close(
         turned,
@@ -413,10 +413,10 @@ fn a_part_on_the_back_is_the_footprint_in_a_mirror_with_its_pads_on_the_back_lay
 #[test]
 fn courtyards_of_opposite_faces_may_overlap_unless_one_part_has_a_hole() {
     let mut board = led_board();
-    let d1 = board.placed().part("D1").unwrap().pose.at;
+    let d1 = board.placed().part("D1").unwrap().pose.at_mm();
     {
         let r1 = board.placed.pose_mut("R1").unwrap();
-        r1.at = d1;
+        r1.set_at_mm(d1);
         r1.side = Side::Back;
     }
     assert_eq!(board.placed().check_placement(), vec![]);
@@ -427,9 +427,9 @@ fn courtyards_of_opposite_faces_may_overlap_unless_one_part_has_a_hole() {
         PlacementProblem::Overlap { a, b, pins: None, .. } if a == "D1" && b == "R1"
     )));
     // A header has holes through the board, so a part on the other face under it clashes.
-    let j1 = board.placed().part("J1").unwrap().pose.at;
+    let j1 = board.placed().part("J1").unwrap().pose.at_mm();
     let r1 = board.placed.pose_mut("R1").unwrap();
-    r1.at = j1;
+    r1.set_at_mm(j1);
     r1.side = Side::Back;
     assert!(board.placed().check_placement().iter().any(|p| matches!(
         p, PlacementProblem::Overlap { a, b, .. } if (a == "J1" && b == "R1") || (a == "R1" && b == "J1")
@@ -482,13 +482,13 @@ fn module_and_test_point(module: crate::footprint::Footprint, at: Pt) -> crate::
         match p.refdes.as_str() {
             "D1" => {
                 p.footprint = module.clone();
-                pose.at = Pt::new(30.0, 40.0);
+                pose.set_at_mm(Pt::new(30.0, 40.0));
             }
             "R1" => {
                 p.footprint = test_point();
-                pose.at = at;
+                pose.set_at_mm(at);
             }
-            _ => pose.at = Pt::new(70.0, 30.0),
+            _ => pose.set_at_mm(Pt::new(70.0, 30.0)),
         }
     }
     board
@@ -547,9 +547,9 @@ fn a_pad_outside_every_courtyard_shape_is_kept_clear_as_copper() {
 #[test]
 fn two_parts_placed_by_an_import_may_share_courtyard_area_and_are_said_apart() {
     let mut board = led_board();
-    let d1 = board.placed().part("D1").unwrap().pose.at;
+    let d1 = board.placed().part("D1").unwrap().pose.at_mm();
     let shifted = Pt::new(d1.x + 0.3, d1.y);
-    board.placed.pose_mut("R1").unwrap().at = shifted;
+    board.placed.pose_mut("R1").unwrap().set_at_mm(shifted);
     let overlap = |p: &PlacementProblem| matches!(p, PlacementProblem::Overlap { a, b, .. } if a == "D1" && b == "R1");
     assert!(board.placed().check_placement().iter().any(overlap));
     // One of them where an imported board has it is not enough.
@@ -572,9 +572,9 @@ fn an_overlap_names_both_members_by_path_with_the_designator_and_by_how_much() {
             _ => String::new(),
         };
     }
-    let r1 = board.placed().part("R1").unwrap().pose.at;
+    let r1 = board.placed().part("R1").unwrap().pose.at_mm();
     let d1 = board.placed.pose_mut("D1").unwrap();
-    d1.at = r1;
+    d1.set_at_mm(r1);
     let (a, b) = (
         board.placed().part("D1").unwrap(),
         board.placed().part("R1").unwrap(),
@@ -800,11 +800,11 @@ fn every_placement_check_message_names_the_member_by_path_with_the_designator() 
 #[test]
 fn the_check_finds_overlaps_and_parts_off_the_board() {
     let mut board = led_board();
-    let r1 = board.placed().part("R1").unwrap().pose.at;
+    let r1 = board.placed().part("R1").unwrap().pose.at_mm();
     let d1 = board.placed.pose_mut("D1").unwrap();
-    d1.at = r1 + Pt::new(0.5, 0.0);
+    d1.set_at_mm(r1 + Pt::new(0.5, 0.0));
     let j1 = board.placed.pose_mut("J1").unwrap();
-    j1.at = Pt::new(1000.0, 0.0);
+    j1.set_at_mm(Pt::new(1000.0, 0.0));
     let problems = board.placed().check_placement();
     assert!(problems.iter().any(|p| matches!(
         p,
@@ -828,7 +828,7 @@ fn moved_past_the_right_edge(refdes: &str, past: f64) -> crate::stage::Routed {
     let edge = board.placed.designed.outline.max.x;
     let right = board.placed.part(refdes).unwrap().courtyard().max.x;
     let part = board.placed.pose_mut(refdes).unwrap();
-    part.at.x += edge + past - right;
+    part.move_mm(Pt::new(edge + past - right, 0.0));
     board
 }
 
@@ -953,11 +953,12 @@ fn a_stated_overhang_overlaps_other_parts_only_inside_the_outline() {
     let r1 = board.placed().part("R1").unwrap().courtyard();
     let c = board.placed.part("D1").unwrap().courtyard();
     let d1 = board.placed.pose_mut("D1").unwrap();
-    d1.at = Pt::new(d1.at.x + edge - c.min.x, d1.at.y + r1.min.y - c.min.y);
+    let at = d1.at_mm();
+    d1.set_at_mm(Pt::new(at.x + edge - c.min.x, at.y + r1.min.y - c.min.y));
     assert_eq!(overlaps(&board), 0, "the shared area is beyond the edge");
     // One that reaches into the board overlaps there.
     let d1 = board.placed.pose_mut("D1").unwrap();
-    d1.at.x -= 0.4;
+    d1.set_at_mm(d1.at_mm() - Pt::new(0.4, 0.0));
     assert_eq!(overlaps(&board), 1);
 }
 
@@ -1030,7 +1031,7 @@ fn a_round_pad_near_a_rounded_corner_is_measured_as_a_circle() {
     let part = PartAt::new(
         &part,
         Pose {
-            at: Pt::new(4.0, 4.0),
+            at: crate::board::NmPt::of_mm(Pt::new(4.0, 4.0)),
             ..board.placed.poses[0]
         },
     );
@@ -1052,12 +1053,12 @@ fn close(a: Pt, b: Pt) -> bool {
 fn a_rotated_part_moves_its_pads_and_courtyard() {
     let board = led_board();
     let mut r1 = board.placed().part("R1").unwrap();
-    r1.pose.at = Pt::new(10.0, 10.0);
-    r1.pose.rotation = 0.0;
+    r1.pose.set_at_mm(Pt::new(10.0, 10.0));
+    r1.pose.set_rotation(0.0);
     let pad2 = r1.footprint.pads[1].clone();
     assert!(close(r1.pad_centre(&pad2), Pt::new(10.51, 10.0)));
     assert!((r1.courtyard().width() - 1.86).abs() < 1e-9);
-    r1.pose.rotation = 90.0;
+    r1.pose.set_rotation(90.0);
     assert!(close(r1.pad_centre(&pad2), Pt::new(10.0, 9.49)));
     assert_eq!(r1.pad_angle(&pad2), 90.0);
     assert!((r1.courtyard().height() - 1.86).abs() < 1e-9);
@@ -1085,8 +1086,8 @@ fn the_placer_and_the_fab_check_measure_one_body_for_a_footprint_with_no_courtya
         r1.footprint = bare.clone();
         let r1 = board.placed.pose_mut("R1").unwrap();
         r1.side = Side::Back;
-        r1.at = Pt::new(15.0, 12.0);
-        r1.rotation = rotation;
+        r1.set_at_mm(Pt::new(15.0, 12.0));
+        r1.set_rotation(rotation);
         let placer = board.placed.part("R1").unwrap().body();
         let o = board.placed.designed.outline.min;
         let want = |measure| Constraint {
@@ -1227,8 +1228,8 @@ fn a_slot_lies_at_its_pads_and_parts_turn_and_its_hole_is_off_the_copper_by_the_
     let mut part = PartAt::new(
         &fp,
         Pose {
-            at: Pt::new(10.0, 10.0),
-            rotation: 45.0,
+            at: crate::board::NmPt::of_mm(Pt::new(10.0, 10.0)),
+            turn: crate::board::micro_degrees(45.0),
             ..board.placed.poses[0]
         },
     );
@@ -1456,9 +1457,9 @@ fn parts_turned_off_the_right_angles_are_measured_by_their_turned_courtyards() {
     let mut board = led_board();
     let r1_part = board.placed().part("R1").unwrap().part.clone();
     let r1_pose = Pose {
-        rotation: 45.0,
+        turn: crate::board::micro_degrees(45.0),
         side: Side::Front,
-        at: board.placed.designed.outline.centre(),
+        at: crate::board::NmPt::of_mm(board.placed.designed.outline.centre()),
         ..*board.placed.pose_mut("R1").unwrap()
     };
     let r1 = PartAt::new(&r1_part, r1_pose);
@@ -1467,8 +1468,8 @@ fn parts_turned_off_the_right_angles_are_measured_by_their_turned_courtyards() {
         let mut r9 = r1_part.clone();
         r9.refdes = "R9".into();
         let mut pose = r1_pose;
-        pose.at = r1.to_board(Pt::new(court.centre().x, court.max.y + by - court.min.y));
-        pose.at = pose.at - r1.to_board(court.centre()) + r1.pose.at;
+        pose.set_at_mm(r1.to_board(Pt::new(court.centre().x, court.max.y + by - court.min.y)));
+        pose.set_at_mm(pose.at_mm() - r1.to_board(court.centre()) + r1.pose.at_mm());
         (r9, pose)
     };
     let push = |board: &mut crate::stage::Routed, (part, pose): (crate::Part, Pose)| {
@@ -1755,11 +1756,11 @@ fn two_pad_board() -> crate::stage::Routed {
     let mut board = led_board();
     board.vias.clear();
     for pose in &mut board.placed.poses {
-        pose.at = Pt::new(-100.0, -100.0);
+        pose.set_at_mm(Pt::new(-100.0, -100.0));
     }
     let r1 = board.placed.pose_mut("R1").unwrap();
-    r1.at = Pt::new(30.0, 20.0);
-    r1.rotation = 0.0;
+    r1.set_at_mm(Pt::new(30.0, 20.0));
+    r1.set_rotation(0.0);
     r1.side = Side::Front;
     let r1 = board.placed.designed.part_mut("R1").unwrap();
     let template = r1.footprint.pads[0].clone();
@@ -1846,7 +1847,7 @@ fn a_via_is_in_a_pad_when_its_centre_is_on_the_copper_and_touches_it_when_its_ho
 
     // Turned by 45 degrees with its part, pad 1's box grows past its copper: a via in the
     // box's corner is on neither.
-    board.placed.pose_mut("R1").unwrap().rotation = 45.0;
+    board.placed.pose_mut("R1").unwrap().set_rotation(45.0);
     let r1_part = board.placed.part("R1").unwrap();
     let pad1 = r1_part.footprint.pads[0].clone();
     let corner = r1_part.pad_bounds(&pad1).max;
@@ -1965,4 +1966,23 @@ fn a_via_whose_hole_comes_near_a_pad_of_any_net_and_face_is_counted_once() {
     // A board that states its reach is counted with it.
     board.placed.designed.process.via_hole_pad_reach = Some(0.35);
     assert_eq!(board.drilled_vias_touching_pads().count, 2);
+}
+
+#[test]
+fn a_pose_holds_whole_nanometres_and_millionths_of_a_degree() {
+    let mut pose = Pose::default();
+    // A place the annealer left off a whole nanometre is rounded to the nearest one.
+    pose.set_at_mm(Pt::new(23.450_000_4, -1.000_000_6));
+    assert_eq!(pose.at, NmPt::new(23_450_000, -1_000_001));
+    // Read back, it is the nearest f64 of the decimal, as a literal is.
+    assert_eq!(pose.at_mm(), Pt::new(23.45, -1.000_001));
+    // A sum that is an ulp off the decimal reads back as the decimal.
+    pose.set_at_mm(Pt::new(20.0 + 3.45, 0.1 + 0.2));
+    assert_eq!(pose.at_mm(), Pt::new(23.45, 0.3));
+    pose.set_rotation(90.000_000_4);
+    assert_eq!((pose.turn, pose.rotation()), (90_000_000, 90.0));
+    pose.set_rotation(-12.345_678_9);
+    assert_eq!((pose.turn, pose.rotation()), (-12_345_679, -12.345_679));
+    pose.move_mm(Pt::new(0.000_000_6, 0.0));
+    assert_eq!(pose.at.x, 23_450_001);
 }

@@ -81,7 +81,7 @@ pub fn add(board: &mut Routed) -> usize {
                 if front == back || pad.drill.is_some() || pad.extent.is_some() {
                     continue;
                 }
-                if !square(part.pose.rotation) || !square(pad.angle) {
+                if !square(part.pose.rotation()) || !square(pad.angle) {
                     continue;
                 }
                 boxes.push(part.pad_bounds(pad));

@@ -476,8 +476,8 @@ fn board_of(parts: &[(&str, &str, f64, f64)], nets: Vec<Net>) -> Routed {
     };
     let mut board = netsmith_placer::board_from_design(&design, &mapping, &library).unwrap();
     for (placed, (_, _, x, y)) in board.poses.iter_mut().zip(parts) {
-        placed.at = Pt::new(*x, *y);
-        placed.rotation = 0.0;
+        placed.set_at_mm(Pt::new(*x, *y));
+        placed.set_rotation(0.0);
         // The text sides the placer chose are for the outline it made, not this one.
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
@@ -1114,7 +1114,7 @@ fn kicad_draws_a_back_footprints_model_and_pads_where_netsmith_puts_them() {
     .unwrap();
     let pose = b.placed.pose_mut("J1").unwrap();
     pose.side = netsmith_pcb::Side::Back;
-    pose.rotation = 90.0;
+    pose.set_rotation(90.0);
     let part = b.placed.part("J1").unwrap();
 
     let base = cli.scratch_base().unwrap_or_else(|e| panic!("{e}"));

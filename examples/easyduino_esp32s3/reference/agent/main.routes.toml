@@ -1,7 +1,7 @@
 version = 1
 
 [EasyduinoEsp32s3.nets."+3.3V"]
-pads = "b44473b55aa969fe"
+pads = "90539189c6fc5e25"
 lock = true
 tracks = [
   { layer = "top", width = 0.5, from = [1.5, 2.5626], to = [1.5, 1.13672] },
@@ -51,7 +51,7 @@ islands = "remove"
 outline = [[27.895, -2.6514], [27.895, 68.3486], [-2.105, 68.3486], [-2.105, -2.6514]]
 
 [EasyduinoEsp32s3.nets.GND]
-pads = "08acdce9e813db9e"
+pads = "0de7d8df0da1ab97"
 lock = true
 tracks = [
   { layer = "top", width = 0.2, from = [2.775, 57.1286], to = [2.195, 56.5486] },

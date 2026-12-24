@@ -257,8 +257,11 @@ impl PartGeometries {
                     value: p.value.clone(),
                     footprint: p.footprint.name.clone(),
                     frame: PartFrame {
-                        at: [round(p.pose.at.x - origin.x), round(p.pose.at.y - origin.y)],
-                        turn: round(p.pose.rotation),
+                        at: [
+                            round(p.pose.at_mm().x - origin.x),
+                            round(p.pose.at_mm().y - origin.y),
+                        ],
+                        turn: round(p.pose.rotation()),
                         side: p.pose.side.word(),
                         mirrored: p.mirrored(),
                         width: round(court.max.x - court.min.x),
@@ -544,7 +547,7 @@ mod tests {
     fn a_part_on_the_bottom_face_is_mirrored_and_its_pads_follow_the_rule_in_the_docs() {
         let mut board = board();
         board.placed.poses[0].side = Side::Back;
-        board.placed.poses[0].rotation = 90.0;
+        board.placed.poses[0].set_rotation(90.0);
         let part = &PartGeometries::of(&board, &[]).unwrap().parts[0];
         assert!(part.frame.mirrored && board.placed.part_at(0).mirrored());
         assert_eq!(part.frame.side, "bottom");
@@ -559,8 +562,8 @@ mod tests {
             let (x, y) = (-own.at.x, own.at.y);
             let (rx, ry) = (x * t.cos() + y * t.sin(), -x * t.sin() + y * t.cos());
             let want = [
-                round(board.placed.poses[0].at.x + rx - origin.x),
-                round(board.placed.poses[0].at.y + ry - origin.y),
+                round(board.placed.poses[0].at_mm().x + rx - origin.x),
+                round(board.placed.poses[0].at_mm().y + ry - origin.y),
             ];
             assert_eq!(pad.at, want, "pad {}", pad.number);
             assert_eq!(pad.local, [round(own.at.x), round(own.at.y)]);
@@ -594,8 +597,8 @@ mod custom_pad_tests {
     fn board_with_corner_pad(turn: f64, side: crate::board::Side) -> crate::stage::Routed {
         let mut board = crate::board::tests::led_board();
         board.placed.designed.parts[0].footprint = corner_footprint();
-        board.placed.poses[0].at = Pt::new(20.0, 20.0);
-        board.placed.poses[0].rotation = turn;
+        board.placed.poses[0].set_at_mm(Pt::new(20.0, 20.0));
+        board.placed.poses[0].set_rotation(turn);
         board.placed.poses[0].side = side;
         board
     }

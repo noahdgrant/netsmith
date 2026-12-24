@@ -390,7 +390,7 @@ fn brings_the_large_part_inside(seed: u64) {
     assert_eq!(b.check_placement(), vec![], "seed {seed}");
     let u = b.part("U1").unwrap();
     assert_eq!(u.pose.side, netsmith_pcb::Side::Back, "seed {seed}");
-    assert_eq!(u.pose.rotation, 0.0, "seed {seed}");
+    assert_eq!(u.pose.rotation(), 0.0, "seed {seed}");
 }
 
 #[test]
@@ -462,7 +462,7 @@ fn the_same_input_gives_the_same_board_after_a_retry() {
     });
     let at = |b: &Placed| -> Vec<_> {
         b.parts()
-            .map(|p| (p.pose.at.x.to_bits(), p.pose.at.y.to_bits(), p.pose.rotation.to_bits()))
+            .map(|p| (p.pose.at_mm().x.to_bits(), p.pose.at_mm().y.to_bits(), p.pose.rotation().to_bits()))
             .collect()
     };
     assert_eq!(at(a), at(&b));

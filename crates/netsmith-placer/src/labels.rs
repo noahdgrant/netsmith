@@ -396,7 +396,7 @@ mod tests {
         let shift = text.centre() - r1_box.centre();
         let mut crowded = board.clone();
         if let Some(r) = crowded.pose_mut("R1") {
-            r.at = r.at + shift;
+            r.move_mm(shift);
         }
         settle_labels(&mut crowded, |_| true);
         let d1_text = crowded.part("D1").unwrap().pose.reference_side;
@@ -445,7 +445,7 @@ mod tests {
         // A part far from the others, removed, moves no other text.
         let mut far = board.clone();
         if let Some(r) = far.pose_mut("R1") {
-            r.at = r.at + Pt::new(50.0, 0.0);
+            r.move_mm(Pt::new(50.0, 0.0));
         }
         settle_labels(&mut far, |_| true);
         let mut gone = far.clone();

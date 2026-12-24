@@ -169,8 +169,8 @@ fn board_in_rows(built: &Built, libraries: &Libraries) -> netsmith_pcb::stage::R
             y += row + gap;
             row = 0.0;
         }
-        pose.at = Pt::new(x - c.min.x, y - c.min.y);
-        pose.rotation = 0.0;
+        pose.set_at_mm(Pt::new(x - c.min.x, y - c.min.y));
+        pose.set_rotation(0.0);
         x += w + gap;
         right = right.max(x);
         row = row.max(h);

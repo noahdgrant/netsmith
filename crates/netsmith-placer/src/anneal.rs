@@ -1132,20 +1132,20 @@ pub(crate) fn anneal(parts: &mut [PartAt<'_>], p: &Problem, effort: f64) -> Outc
         // A part in a relation is where the relation puts it, which may be off the grid.
         if !e.links_of[i].is_empty() {
             let at = e.pos(i);
-            part.pose.at = Pt::new(exact(at.x), exact(at.y));
-            part.pose.rotation = e.models[i].angle(pose.turn);
+            part.pose.set_at_mm(Pt::new(exact(at.x), exact(at.y)));
+            part.pose.set_rotation(e.models[i].angle(pose.turn));
             part.pose.reference_side = ReferenceSide::ALL[usize::from(pose.text)];
             continue;
         }
-        part.pose.at = Pt::new(
+        part.pose.set_at_mm(Pt::new(
             pinned
                 .and_then(|t| t.pin_x)
                 .map_or((pose.x as f64 * 5.0).round() / 100.0, exact),
             pinned
                 .and_then(|t| t.pin_y)
                 .map_or((pose.y as f64 * 5.0).round() / 100.0, exact),
-        );
-        part.pose.rotation = e.models[i].angle(pose.turn);
+        ));
+        part.pose.set_rotation(e.models[i].angle(pose.turn));
         part.pose.reference_side = ReferenceSide::ALL[usize::from(pose.text)];
     }
     Outcome { feasible, ended }

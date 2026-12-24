@@ -135,8 +135,8 @@ pub fn parts_without_room(
     let mut poses = u.start();
     for (part, pose) in u.designed.parts.iter().zip(&mut poses) {
         if let Some(f) = fixed.get(&part.refdes) {
-            pose.at = ORIGIN + f.at;
-            pose.rotation = f.rotation;
+            pose.set_at_mm(ORIGIN + f.at);
+            pose.set_rotation(f.rotation);
             pose.side = f.side;
             pose.reference_side = f.text;
         }

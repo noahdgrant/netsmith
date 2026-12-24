@@ -573,14 +573,14 @@ pub(crate) fn unmet(
         let name = crate::board::member(&part.path, &part.refdes);
         let drawn = format!("{name} ({drawing})");
         for r in &reqs {
-            let m = miss(r, body, part.pose.rotation);
+            let m = miss(r, body, part.pose.rotation());
             if m <= TOLERANCE {
                 continue;
             }
             let line = quote(design, &r.source, &r.id);
             let window = range_text(r.lo, r.hi, r.field.unit());
             let (value, text) = if r.field == PlaceField::Rotation {
-                let turn = part.pose.rotation.rem_euclid(360.0);
+                let turn = part.pose.rotation().rem_euclid(360.0);
                 (
                     turn,
                     format!(
@@ -986,8 +986,9 @@ impl<'a> Context<'a> {
                 body: body_at(part, angle, side),
                 pads: {
                     let mut at_zero = *part;
-                    (at_zero.pose.at, at_zero.pose.rotation, at_zero.pose.side) =
-                        (Pt::default(), angle, side);
+                    at_zero.pose.set_at_mm(Pt::default());
+                    at_zero.pose.set_rotation(angle);
+                    at_zero.pose.side = side;
                     at_zero
                         .footprint
                         .pads

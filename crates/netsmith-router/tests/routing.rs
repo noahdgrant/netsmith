@@ -240,8 +240,8 @@ fn stranded_board() -> Routed {
         });
     }
     for (k, p) in board.placed.poses.iter_mut().enumerate() {
-        p.at = Pt::new(5.0 + k as f64 * 2.4, 5.0);
-        p.rotation = 0.0;
+        p.set_at_mm(Pt::new(5.0 + k as f64 * 2.4, 5.0));
+        p.set_rotation(0.0);
     }
     board.placed.designed.outline = Rect::new(Pt::new(2.0, 4.2), Pt::new(13.0, 5.8));
     board

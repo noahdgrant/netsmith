@@ -729,11 +729,11 @@ fn measured() {
                         pad.number,
                         at.x,
                         at.y,
-                        (part.pose.at.x, part.pose.at.y),
-                        part.pose.rotation,
+                        (part.pose.at_mm().x, part.pose.at_mm().y),
+                        part.pose.rotation(),
                         part.pose.side,
-                        at.x - part.pose.at.x,
-                        at.y - part.pose.at.y
+                        at.x - part.pose.at_mm().x,
+                        at.y - part.pose.at_mm().y
                     );
                 }
             }

@@ -59,8 +59,8 @@ pub(crate) fn walled(process: netsmith_core::Process) -> Routed {
     )
     .unwrap();
     for (placed, (_, x, y)) in board.poses.iter_mut().zip(places) {
-        placed.at = Pt::new(x, y);
-        placed.rotation = 0.0;
+        placed.set_at_mm(Pt::new(x, y));
+        placed.set_rotation(0.0);
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
     board.designed.outline = Rect::new(Pt::new(3.0, 3.0), Pt::new(19.0, 11.0));

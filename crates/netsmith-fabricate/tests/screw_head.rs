@@ -117,7 +117,7 @@ fn the_head_is_a_keepout_the_hole_carries_round_its_centre() {
     assert_eq!(head.name, "hole.head_diameter");
     assert_eq!(head.carrier.as_deref(), Some("hole"));
     assert!(head.tracks && head.vias && head.copper && head.parts);
-    let c = hole.pose.at;
+    let c = hole.pose.at_mm();
     assert_eq!(
         (head.rect.min.x, head.rect.min.y, head.rect.max.x, head.rect.max.y),
         (c.x - 6.0, c.y - 6.0, c.x + 6.0, c.y + 6.0)
@@ -135,7 +135,7 @@ fn the_placer_keeps_every_other_part_out_of_the_head() {
     let board = place(5, HEAD, "");
     let problems = board.placed().check_placement();
     assert_eq!(problems, vec![], "a clean placement");
-    let hole = board.placed.part("H1").expect("H1").pose.at;
+    let hole = board.placed.part("H1").expect("H1").pose.at_mm();
     let head = Rect::new(
         netsmith_pcb::Pt::new(hole.x - 6.0, hole.y - 6.0),
         netsmith_pcb::Pt::new(hole.x + 6.0, hole.y + 6.0),
@@ -252,9 +252,9 @@ fn the_design_rules_check_does_not_flag_the_hole_in_its_own_head() {
 #[test]
 fn the_design_rules_check_flags_another_part_in_the_head() {
     let mut board = place(1, HEAD, "");
-    let hole = board.placed.part("H1").expect("H1").pose.at;
+    let hole = board.placed.part("H1").expect("H1").pose.at_mm();
     let r1 = board.placed.pose_mut("R1").unwrap();
-    r1.at = netsmith_pcb::Pt::new(hole.x + 2.0, hole.y);
+    r1.set_at_mm(netsmith_pcb::Pt::new(hole.x + 2.0, hole.y));
     let found = not_allowed(&board);
     assert!(
         found
@@ -314,7 +314,7 @@ fn the_router_lays_no_track_through_the_head() {
     assert_eq!(board.placed().check_placement(), vec![], "a clean placement");
     netsmith_router::route(&mut board);
     assert!(!board.tracks.is_empty(), "the router laid tracks");
-    let hole = board.placed.part("H1").expect("H1").pose.at;
+    let hole = board.placed.part("H1").expect("H1").pose.at_mm();
     for track in &board.tracks {
         for step in 0..=50 {
             let t = f64::from(step) / 50.0;

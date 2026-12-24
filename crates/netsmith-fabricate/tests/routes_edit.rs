@@ -61,7 +61,7 @@ fn lonely_pad(columns: usize, rows: usize, n: usize) -> (netsmith_pcb::stage::Ro
     let mut pose = board.placed.poses[0];
     part.refdes = format!("RC{n}");
     part.path = part.refdes.to_lowercase();
-    pose.at = min + Pt::new(x + 5.0, y + 4.3);
+    pose.set_at_mm(min + Pt::new(x + 5.0, y + 4.3));
     board.placed.push_part(part, pose);
     let gnd = board
         .placed.designed.nets

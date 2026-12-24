@@ -201,12 +201,12 @@ fn spread() -> netsmith_pcb::stage::Routed {
         .position(|p| p.path == "term.resistor")
         .unwrap();
     for (i, (part, pose)) in board.placed.poses_mut().enumerate() {
-        pose.at = match part.refdes.as_str() {
+        pose.set_at_mm(match part.refdes.as_str() {
             "J1" => netsmith_pcb::Pt::new(5.0, 8.0),
             "U1" => netsmith_pcb::Pt::new(65.0, 8.0),
             _ if i == term => netsmith_pcb::Pt::new(9.0, 8.0),
             _ => netsmith_pcb::Pt::new(69.5, 4.0),
-        };
+        });
     }
     board
 }

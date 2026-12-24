@@ -25,8 +25,8 @@ fn board() -> netsmith_pcb::stage::Routed {
         part.refdes = refdes.to_string();
         part.path = refdes.to_lowercase();
         part.footprint = footprint.clone();
-        pose.at = Pt::new(x, 31.0);
-        pose.rotation = 0.0;
+        pose.set_at_mm(Pt::new(x, 31.0));
+        pose.set_rotation(0.0);
         board.placed.push_part(part, pose);
     }
     for pad in &footprint.pads {

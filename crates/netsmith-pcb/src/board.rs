@@ -302,7 +302,7 @@ impl crate::stage::Placed {
                     key: format!("{}.{}", w.part, w.rule),
                     rule: netsmith_geom::DrcRule::from_id(&w.rule)?,
                     part: part.refdes.clone(),
-                    part_at: netsmith_geom::Pt::new(part.pose.at.x, part.pose.at.y),
+                    part_at: netsmith_geom::Pt::new(part.pose.at_mm().x, part.pose.at_mm().y),
                     pads: w.pads.clone(),
                     at: w.at.map(|[x, y]| {
                         netsmith_geom::Pt::new(

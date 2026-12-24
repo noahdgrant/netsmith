@@ -163,8 +163,8 @@ pub(crate) fn pair_board(apart: f64, out: f64) -> Routed {
     )
     .unwrap();
     for (placed, (_, x, y)) in board.poses.iter_mut().zip(places) {
-        placed.at = Pt::new(x, y);
-        placed.rotation = 0.0;
+        placed.set_at_mm(Pt::new(x, y));
+        placed.set_rotation(0.0);
         placed.reference_side = netsmith_pcb::ReferenceSide::default();
     }
     board.designed.outline = Rect::new(Pt::new(1.0, 3.0), Pt::new(23.0, 11.0));

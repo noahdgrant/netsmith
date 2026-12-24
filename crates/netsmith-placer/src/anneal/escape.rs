@@ -75,9 +75,9 @@ impl Rim {
     /// The rim of a part as it lies at angle `angle` about its origin; `leaves` says which of
     /// its pads (by their index in the footprint) leave it. `None` if no pad leaves.
     pub(super) fn of(part: &mut PartAt<'_>, angle: f64, leaves: &[bool]) -> Option<Rim> {
-        let (at, rotation) = (part.pose.at, part.pose.rotation);
-        part.pose.at = Pt::default();
-        part.pose.rotation = angle;
+        let (at, rotation) = (part.pose.at_mm(), part.pose.rotation());
+        part.pose.set_at_mm(Pt::default());
+        part.pose.set_rotation(angle);
         let boxes: Vec<(Rect, bool)> = part
             .footprint
             .pads
@@ -86,8 +86,8 @@ impl Rim {
             .filter(|(_, p)| part.pad_layers(p) != (false, false))
             .map(|(k, p)| (part.pad_bounds(p), leaves.get(k).copied().unwrap_or(false)))
             .collect();
-        part.pose.at = at;
-        part.pose.rotation = rotation;
+        part.pose.set_at_mm(at);
+        part.pose.set_rotation(rotation);
         let pads = boxes.iter().map(|(b, _)| *b).reduce(|a, b| a.union(&b))?;
         let mut leaving: [Vec<f64>; 4] = Default::default();
         for (b, _) in boxes.iter().filter(|(_, l)| *l) {

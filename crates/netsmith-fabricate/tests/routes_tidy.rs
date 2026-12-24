@@ -88,7 +88,7 @@ pub fn grid_on(led: netsmith_pcb::stage::Routed, columns: usize, rows: usize) ->
             let mut pose = resistor.pose;
             part.refdes = refdes.clone();
             part.path = refdes.to_lowercase();
-            pose.at = min + Pt::new(at[0], at[1]);
+            pose.set_at_mm(min + Pt::new(at[0], at[1]));
             board.placed.push_part(part, pose);
         }
         let pad = |refdes: &str, number: &str| PadRef {
@@ -328,7 +328,7 @@ fn narrow() -> (netsmith_pcb::stage::Routed, Routes) {
         let mut pose = resistor.pose;
         part.refdes = refdes.to_string();
         part.path = refdes.to_lowercase();
-        pose.at = min + Pt::new(x, 2.0);
+        pose.set_at_mm(min + Pt::new(x, 2.0));
         board.placed.push_part(part, pose);
     }
     let pad = |refdes: &str, number: &str| PadRef {
@@ -493,7 +493,7 @@ fn long(n: usize) -> (netsmith_pcb::stage::Routed, Routes) {
         let mut pose = resistor.pose;
         part.refdes = refdes.to_string();
         part.path = refdes.to_lowercase();
-        pose.at = min + Pt::new(x, 2.0);
+        pose.set_at_mm(min + Pt::new(x, 2.0));
         board.placed.push_part(part, pose);
     }
     let pad = |refdes: &str, number: &str| PadRef {

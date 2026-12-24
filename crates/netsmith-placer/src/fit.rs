@@ -173,8 +173,8 @@ pub(crate) fn fit(
     // A mechanical part the layout file places is where it says.
     for &i in &mechanical {
         if let Some(f) = placement.fixed.get(&parts[i].refdes) {
-            parts[i].pose.at = ORIGIN + f.at;
-            parts[i].pose.rotation = f.rotation;
+            parts[i].pose.set_at_mm(ORIGIN + f.at);
+            parts[i].pose.set_rotation(f.rotation);
             parts[i].pose.side = f.side;
             parts[i].pose.reference_side = f.text;
             parts[i].pose.designator = f.designator;
@@ -184,7 +184,9 @@ pub(crate) fn fit(
     // to where they allow.
     for &i in &mechanical {
         if let Some(want) = placement.wants.get(&parts[i].refdes) {
-            parts[i].pose.at = want.clamp(parts[i].pose.rotation, parts[i].pose.at);
+            parts[i]
+                .pose
+                .set_at_mm(want.clamp(parts[i].pose.rotation(), parts[i].pose.at_mm()));
         }
     }
     let mut keepouts = placement.keepouts.clone();
@@ -219,10 +221,10 @@ pub(crate) fn fit(
             .iter_mut()
             .filter(|p| !placement.fixed.contains_key(&p.refdes))
         {
-            p.pose.at = Pt::new(
-                tidy(p.pose.at.x + (spare.x / 2.0 / 0.05).round() * 0.05),
-                tidy(p.pose.at.y + (spare.y / 2.0 / 0.05).round() * 0.05),
-            );
+            p.pose.set_at_mm(Pt::new(
+                tidy(p.pose.at_mm().x + (spare.x / 2.0 / 0.05).round() * 0.05),
+                tidy(p.pose.at_mm().y + (spare.y / 2.0 / 0.05).round() * 0.05),
+            ));
         }
         // The rows keep the courtyards off the edge; a pad that sticks out of its courtyard
         // may still be nearer than the process allows, which only the annealer sees to.
@@ -256,8 +258,8 @@ pub(crate) fn fit(
                         options.fixed.insert(
                             parts[i].refdes.clone(),
                             Fixed {
-                                at: parts[i].pose.at - ORIGIN,
-                                rotation: parts[i].pose.rotation,
+                                at: parts[i].pose.at_mm() - ORIGIN,
+                                rotation: parts[i].pose.rotation(),
                                 side: parts[i].pose.side,
                                 text: parts[i].pose.reference_side,
                                 designator: parts[i].pose.designator,
@@ -288,8 +290,8 @@ pub(crate) fn fit(
         rect = place::arrange_best(&mut placed, nets, &fixed, &context)?;
     }
     for (k, &i) in movable.iter().enumerate() {
-        parts[i].pose.at = placed[k].pose.at;
-        parts[i].pose.rotation = placed[k].pose.rotation;
+        parts[i].pose.set_at_mm(placed[k].pose.at_mm());
+        parts[i].pose.set_rotation(placed[k].pose.rotation());
         parts[i].pose.reference_side = placed[k].pose.reference_side;
         parts[i].pose.side = placed[k].pose.side;
     }
@@ -386,7 +388,9 @@ fn corners(
             }
             inset += 0.1;
         };
-        parts[i].pose.at = Pt::new(tidy(origin.x - c.min.x), tidy(origin.y - c.min.y));
+        parts[i]
+            .pose
+            .set_at_mm(Pt::new(tidy(origin.x - c.min.x), tidy(origin.y - c.min.y)));
         let along = if left {
             origin.x - r.min.x
         } else {
@@ -409,8 +413,8 @@ fn texts_off_edge(
         .filter_map(|p| {
             let f = placement.fixed.get(&p.refdes)?;
             let mut probe = *p;
-            probe.pose.at = ORIGIN + f.at;
-            probe.pose.rotation = f.rotation;
+            probe.pose.set_at_mm(ORIGIN + f.at);
+            probe.pose.set_rotation(f.rotation);
             probe.pose.side = f.side;
             probe.pose.reference_side = f.text;
             probe.pose.designator = f.designator;

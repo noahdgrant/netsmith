@@ -379,7 +379,7 @@ mod tests {
                 dir.0 * (target.width() / 2.0 + first.width() / 2.0 + gap),
                 dir.1 * (target.height() / 2.0 + first.height() / 2.0 + gap),
             );
-            pose.at = pose.at + (target.centre() + shift - first.centre());
+            pose.move_mm(target.centre() + shift - first.centre());
             board.placed.push_part(copy, pose);
         }
         (board, target)

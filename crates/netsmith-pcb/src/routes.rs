@@ -1256,7 +1256,8 @@ mod tests {
         // routes what the kept copper leaves.
         let mut board = led_board();
         let refdes = board.placed.designed.nets[0].pads[0].refdes.clone();
-        board.placed.pose_mut(&refdes).unwrap().at.x += 0.5;
+        let pose = board.placed.pose_mut(&refdes).unwrap();
+        pose.move_mm(Pt::new(0.5, 0.0));
         let notes = apply_routes(&mut board, &routes, "f").unwrap();
         let [
             RoutesNote::Moved {

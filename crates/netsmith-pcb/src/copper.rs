@@ -725,8 +725,8 @@ mod tests {
         } else {
             q
         };
-        let q = rot(q, -placed.pose.rotation);
-        Pt::new(q.x + placed.pose.at.x, q.y + placed.pose.at.y)
+        let q = rot(q, -placed.pose.rotation());
+        Pt::new(q.x + placed.pose.at_mm().x, q.y + placed.pose.at_mm().y)
     }
 
     fn bounds(points: impl Iterator<Item = Pt>) -> (Pt, Pt) {
@@ -744,13 +744,13 @@ mod tests {
     #[test]
     fn pads_are_where_the_svg_view_draws_them_turned_and_on_the_back() {
         let mut board = four();
-        part(&mut board, "R1").rotation = 90.0;
+        part(&mut board, "R1").set_rotation(90.0);
         {
             let d1 = part(&mut board, "D1");
             d1.side = Side::Back;
-            d1.rotation = 270.0;
+            d1.set_rotation(270.0);
         }
-        part(&mut board, "J1").rotation = 30.0;
+        part(&mut board, "J1").set_rotation(30.0);
         let c = board.copper().unwrap();
         let mut checked = 0;
         for placed in board.placed.parts() {
@@ -775,7 +775,7 @@ mod tests {
                     found.at
                 );
                 // At a right angle, the copper spans the box the view draws the pad in.
-                if placed.pose.rotation % 90.0 == 0.0 {
+                if placed.pose.rotation() % 90.0 == 0.0 {
                     let (w, h) = (pad.width / 2.0, pad.height / 2.0);
                     let drawn = bounds(
                         [(-w, -h), (w, -h), (w, h), (-w, h)]

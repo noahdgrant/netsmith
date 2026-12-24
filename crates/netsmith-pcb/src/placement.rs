@@ -737,7 +737,7 @@ pub fn oversize(
             continue;
         }
         let turns: Vec<f64> = if fixed[i] {
-            vec![part.pose.rotation]
+            vec![part.pose.rotation()]
         } else if let Some(want) = options.wants.get(&part.refdes) {
             (0..want.turns())
                 .filter(|&q| want.reach[q].is_some())
@@ -745,7 +745,7 @@ pub fn oversize(
                 .collect()
         } else {
             (0..4)
-                .map(|k| (part.pose.rotation + 90.0 * f64::from(k)).rem_euclid(360.0))
+                .map(|k| (part.pose.rotation() + 90.0 * f64::from(k)).rem_euclid(360.0))
                 .collect()
         };
         // A requirement's turns are absolute; the size in a turn is the box of the courtyard
@@ -792,7 +792,7 @@ pub(crate) fn oversize_before_placing(
         .iter_mut()
         .map(|p| match options.fixed.get(&p.refdes) {
             Some(f) => {
-                p.pose.rotation = f.rotation;
+                p.pose.set_rotation(f.rotation);
                 p.pose.side = f.side;
                 true
             }

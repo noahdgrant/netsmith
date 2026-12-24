@@ -247,7 +247,7 @@ fn check(
     footprint: Option<String>,
     nets_from: &str,
 ) -> Result<FootprintCheck, String> {
-    pose.rotation = 0.0;
+    pose.set_rotation(0.0);
     pose.side = Side::Front;
     let reach = part
         .footprint
@@ -256,8 +256,8 @@ fn check(
         .expanded(ROOM);
     let size = reach.max - reach.min;
     let outline = Rect::new(Pt::new(0.0, 0.0), Pt::new(size.x, size.y));
-    pose.at = Pt::new(-reach.min.x, -reach.min.y);
-    let origin = pose.at;
+    pose.set_at_mm(Pt::new(-reach.min.x, -reach.min.y));
+    let origin = pose.at_mm();
     let refdes = part.refdes.clone();
     let pads = part
         .footprint

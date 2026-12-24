@@ -201,11 +201,11 @@ fn entry_of(
     lock: bool,
     source: Option<String>,
 ) -> PartPlace {
-    let at = part.pose.at - board.outline.min;
+    let at = part.pose.at_mm() - board.outline.min;
     let round = |v: f64| (v * 100.0).round() / 100.0;
     PartPlace {
         at: [round(at.x) + 0.0, round(at.y) + 0.0],
-        rotation: part.pose.rotation,
+        rotation: part.pose.rotation(),
         side: if part.pose.side == Side::Back {
             LayoutFace::Bottom
         } else {

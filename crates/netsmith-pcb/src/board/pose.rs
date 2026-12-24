@@ -75,15 +75,56 @@ fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }
 
+/// How many nanometres a length in mm is, to the nearest: how a pose holds a place.
+pub fn nm(mm: f64) -> i64 {
+    (mm * 1e6).round() as i64
+}
+
+/// How many millionths of a degree a turn in degrees is, to the nearest: how a pose holds a
+/// turn.
+pub fn micro_degrees(degrees: f64) -> i64 {
+    (degrees * 1e6).round() as i64
+}
+
+/// A place on the board in whole nanometres, x right and y down, in KiCad's sheet frame (the
+/// frame of [`Pt`]). A count of nanometres below 2^53 is exact as an `f64`, so
+/// [`NmPt::mm`] gives the nearest `f64` of the place in mm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct NmPt {
+    pub x: i64,
+    pub y: i64,
+}
+
+impl NmPt {
+    pub const fn new(x: i64, y: i64) -> NmPt {
+        NmPt { x, y }
+    }
+
+    /// The nearest whole nanometres to a place in mm.
+    pub fn of_mm(p: Pt) -> NmPt {
+        NmPt::new(nm(p.x), nm(p.y))
+    }
+
+    /// The place in mm.
+    pub fn mm(self) -> Pt {
+        Pt::new(self.x as f64 / 1e6, self.y as f64 / 1e6)
+    }
+}
+
 /// Where a part is on the board: the place of its footprint's origin, its turn, its face and
 /// where its designator text is. A board's parts get their poses from the placer, the layout
 /// file or the requirements; before placing there are none ([`crate::stage::ToPlace`]).
+///
+/// The place is whole nanometres and the turn whole millionths of a degree
+/// (`docs/research/staged-board-design.md` 1.4), so a pose written and read back is the same
+/// pose. Geometry reads them in `f64` through [`Pose::at_mm`] and [`Pose::rotation`]; a pose
+/// set from `f64` ([`Pose::set_at_mm`], [`Pose::set_rotation`]) is rounded there.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Pose {
-    /// Where the footprint's origin is on the board, in mm.
-    pub at: Pt,
-    /// Degrees, counterclockwise on screen.
-    pub rotation: f64,
+    /// Where the footprint's origin is on the board, in nanometres.
+    pub at: NmPt,
+    /// The turn, counterclockwise on screen, in millionths of a degree.
+    pub turn: i64,
     pub side: Side,
     /// Which side of the part its reference text is on.
     pub reference_side: ReferenceSide,
@@ -100,6 +141,43 @@ impl Pose {
             side,
             ..Pose::default()
         }
+    }
+
+    /// A part at `at` (mm), turned `rotation` degrees, on `side`, each rounded to the pose's
+    /// units, with its text where libraries put it.
+    pub fn at_mm_turned(at: Pt, rotation: f64, side: Side) -> Pose {
+        Pose {
+            at: NmPt::of_mm(at),
+            turn: micro_degrees(rotation),
+            side,
+            ..Pose::default()
+        }
+    }
+
+    /// Where the footprint's origin is on the board, in mm.
+    pub fn at_mm(&self) -> Pt {
+        self.at.mm()
+    }
+
+    /// Put the footprint's origin at `at`, in mm, rounded to the nearest nanometre.
+    pub fn set_at_mm(&mut self, at: Pt) {
+        self.at = NmPt::of_mm(at);
+    }
+
+    /// Move the footprint's origin by `by`, in mm, and round the place to the nearest
+    /// nanometre.
+    pub fn move_mm(&mut self, by: Pt) {
+        self.set_at_mm(self.at_mm() + by);
+    }
+
+    /// The turn in degrees, counterclockwise on screen.
+    pub fn rotation(&self) -> f64 {
+        self.turn as f64 / 1e6
+    }
+
+    /// Turn the part to `degrees`, rounded to the nearest millionth of a degree.
+    pub fn set_rotation(&mut self, degrees: f64) {
+        self.turn = micro_degrees(degrees);
     }
 }
 
@@ -410,7 +488,7 @@ impl PartAt<'_> {
         let fp = &self.footprint;
         // The layout file's place, on the board, turned back to the footprint's frame.
         if let Some(d) = self.pose.designator {
-            let local = d.at.rotate(-self.pose.rotation);
+            let local = d.at.rotate(-self.pose.rotation());
             return if self.mirrored() {
                 Pt::new(-local.x, local.y)
             } else {
@@ -424,12 +502,12 @@ impl PartAt<'_> {
             } else {
                 p
             };
-            p.rotate(self.pose.rotation)
+            p.rotate(self.pose.rotation())
         };
         // The box of the courtyard and the silkscreen as the part lies.
         let court = fp
             .courtyard
-            .rotated_for(self.mirrored(), self.pose.rotation);
+            .rotated_for(self.mirrored(), self.pose.rotation());
         let silk = fp
             .graphics
             .iter()
@@ -470,7 +548,7 @@ impl PartAt<'_> {
                 silk.centre().y,
             ),
         };
-        let local = on_board.rotate(-self.pose.rotation);
+        let local = on_board.rotate(-self.pose.rotation());
         if self.mirrored() {
             Pt::new(-local.x, local.y)
         } else {
@@ -490,13 +568,14 @@ impl PartAt<'_> {
         } else {
             local
         };
-        self.pose.at + local.rotate(self.pose.rotation)
+        self.pose.at_mm() + local.rotate(self.pose.rotation())
     }
 
     /// A box of the footprint's own frame, on the board.
     pub fn rect_to_board(&self, r: Rect) -> Rect {
         let r = if self.mirrored() { r.mirrored_x() } else { r };
-        r.rotated(self.pose.rotation).translated(self.pose.at)
+        r.rotated(self.pose.rotation())
+            .translated(self.pose.at_mm())
     }
 
     /// Whether the pad has copper on the front and on the back of the board. A through-hole
@@ -521,7 +600,7 @@ impl PartAt<'_> {
 
     /// A point of the board in the footprint's own frame: [`PartAt::to_board`] undone.
     pub fn from_board(&self, at: Pt) -> Pt {
-        let local = (at - self.pose.at).rotate(-self.pose.rotation);
+        let local = (at - self.pose.at_mm()).rotate(-self.pose.rotation());
         if self.mirrored() {
             Pt::new(-local.x, local.y)
         } else {
@@ -557,9 +636,9 @@ impl PartAt<'_> {
     /// The pad's total turn on the board.
     pub fn pad_angle(&self, pad: &Pad) -> f64 {
         if self.mirrored() {
-            self.pose.rotation - pad.angle
+            self.pose.rotation() - pad.angle
         } else {
-            pad.angle + self.pose.rotation
+            pad.angle + self.pose.rotation()
         }
     }
 
@@ -585,8 +664,8 @@ impl PartAt<'_> {
         self.footprint
             .courtyard_shapes
             .iter()
-            .flat_map(|r| r.turned_cover(self.mirrored(), self.pose.rotation))
-            .map(|r| r.translated(self.pose.at))
+            .flat_map(|r| r.turned_cover(self.mirrored(), self.pose.rotation()))
+            .map(|r| r.translated(self.pose.at_mm()))
             .collect()
     }
 

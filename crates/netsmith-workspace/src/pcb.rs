@@ -1274,9 +1274,9 @@ pub fn scene(entry: &Entry, data: &BoardData, name: &str) -> PcbScene {
                     .iter()
                     .find(|d| d.refdes == p.refdes)
                     .and_then(|d| d.package.clone()),
-                x: p.pose.at.x,
-                y: p.pose.at.y,
-                rotation: p.pose.rotation,
+                x: p.pose.at_mm().x,
+                y: p.pose.at_mm().y,
+                rotation: p.pose.rotation(),
                 side: side_of(p.pose.side),
                 locked: place.is_some_and(|e| e.lock),
                 placement: place.map_or("derived".to_string(), |e| {
@@ -2557,9 +2557,9 @@ pub fn digest(entry: &Entry, data: &BoardData) -> PcbDigest {
                 path: p.path.clone(),
                 designator: p.refdes.clone(),
                 place: ComparePcbPlace {
-                    x: round(p.pose.at.x - o.x),
-                    y: round(p.pose.at.y - o.y),
-                    rotation: round(p.pose.rotation),
+                    x: round(p.pose.at_mm().x - o.x),
+                    y: round(p.pose.at_mm().y - o.y),
+                    rotation: round(p.pose.rotation()),
                     side: side_of(p.pose.side),
                     locked: place.is_some_and(|e| e.lock),
                     placement: place.map_or("derived".to_string(), |e| {

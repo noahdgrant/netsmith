@@ -407,8 +407,9 @@ fn fit(
     // For each KiCad pad, the offset to the nearest pad of its number of `part` placed at `at`
     // turned `rotation`: KiCad's pad less ours.
     let mut offsets = |at: [f64; 2], rotation: f64| {
-        part.pose.at = corner + netsmith_pcb::Pt::new(at[0], at[1]);
-        part.pose.rotation = rotation;
+        part.pose
+            .set_at_mm(corner + netsmith_pcb::Pt::new(at[0], at[1]));
+        part.pose.set_rotation(rotation);
         let mut found = Vec::new();
         for (number, want) in &pads {
             let nearest = part
@@ -658,8 +659,10 @@ pub fn import_with(
     let mut placed = board.clone();
     for (part, pose) in placed.poses_mut() {
         if let Some(place) = out.places.get(&part.path) {
-            pose.at = board.designed.outline.min + netsmith_pcb::Pt::new(place.at[0], place.at[1]);
-            pose.rotation = place.rotation;
+            pose.set_at_mm(
+                board.designed.outline.min + netsmith_pcb::Pt::new(place.at[0], place.at[1]),
+            );
+            pose.set_rotation(place.rotation);
             pose.side = match place.side {
                 Face::Bottom => netsmith_pcb::Side::Back,
                 Face::Top => netsmith_pcb::Side::Front,

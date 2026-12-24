@@ -409,8 +409,8 @@ fn area_of(
     let at = netsmith_pcb::PartAt::new(
         p,
         netsmith_pcb::Pose {
-            at: netsmith_pcb::ORIGIN + fixed.at,
-            rotation: fixed.rotation,
+            at: netsmith_pcb::NmPt::of_mm(netsmith_pcb::ORIGIN + fixed.at),
+            turn: netsmith_pcb::micro_degrees(fixed.rotation),
             side: fixed.side,
             ..netsmith_pcb::Pose::default()
         },

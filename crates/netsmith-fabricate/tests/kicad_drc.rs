@@ -276,10 +276,10 @@ fn a_part_in_a_rounded_corner_is_outside_the_outline() {
     // The courtyard's corner is within 2 mm of both edges at the corner: inside the sharp
     // rectangle and outside the arc.
     let c = b.placed.designed.parts[0].footprint.courtyard;
-    b.placed.poses[0].at = Pt::new(
+    b.placed.poses[0].set_at_mm(Pt::new(
         b.placed.designed.outline.min.x + 1.0 - c.min.x,
         b.placed.designed.outline.min.y + 1.0 - c.min.y,
-    );
+    ));
     let found = problems(&b);
     assert!(
         found
@@ -320,7 +320,7 @@ fn a_part_over_a_cutout_and_a_cutout_off_the_board_are_found_and_named() {
     let mut b = regulator_with(CUTOUT);
     let hole = b.designed().cutout_shapes()[0].1.rect;
     let c = b.placed.designed.parts[0].footprint.courtyard;
-    b.placed.poses[0].at = Pt::new(hole.min.x - c.min.x, hole.min.y - c.min.y);
+    b.placed.poses[0].set_at_mm(Pt::new(hole.min.x - c.min.x, hole.min.y - c.min.y));
     let part = &b.placed.designed.parts[0];
     let r = netsmith_pcb::board_member(&part.path, &part.refdes);
     let found = problems(&b);
@@ -705,7 +705,7 @@ fn kicad_reads_a_keepout_as_a_rule_area_and_flags_what_it_forbids() {
             }),
             _ => {
                 let cy = b.placed.designed.parts[0].footprint.courtyard.centre();
-                b.placed.poses[0].at = Pt::new(c.x - cy.x, c.y - cy.y);
+                b.placed.poses[0].set_at_mm(Pt::new(c.x - cy.x, c.y - cy.y));
             }
         }
         let Some(report) = check(forbids, &b) else {
@@ -734,7 +734,7 @@ fn a_part_or_a_pad_in_a_keepout_is_found_and_named() {
     assert_eq!(problems(&b), Vec::<String>::new());
     let c = b.placed().keepout_areas()[0].rect.centre();
     let cy = b.placed.designed.parts[0].footprint.courtyard.centre();
-    b.placed.poses[0].at = Pt::new(c.x - cy.x, c.y - cy.y);
+    b.placed.poses[0].set_at_mm(Pt::new(c.x - cy.x, c.y - cy.y));
     let p = &b.placed.designed.parts[0];
     let r = netsmith_pcb::board_member(&p.path, &p.refdes);
     let found = problems(&b);
@@ -766,7 +766,7 @@ fn a_keepout_a_part_carries_moves_with_it() {
     b.placed.designed.keepouts[0].part = Some(path);
     b.placed.designed.keepouts[0].at = Some(Pt::new(-12.0, -4.0));
     let first = b.placed().keepout_areas()[0].rect;
-    b.placed.poses[1].at.x += 10.0;
+    b.placed.poses[1].move_mm(Pt::new(10.0, 0.0));
     let second = b.placed().keepout_areas()[0].rect;
     assert!((second.min.x - first.min.x - 10.0).abs() < 1e-9);
     assert!((first.width() - second.width()).abs() < 1e-9);
@@ -808,7 +808,7 @@ fn both_checks_excuse_a_mounting_hole_in_its_own_screw_head_and_flag_another_par
     if let Some(report) = check("screw_head", &b) {
         assert_eq!(count(&report, "items_not_allowed"), 0, "{:?}", report.violations);
     }
-    let hole = b.placed.parts().find(|p| p.kind == "MountingHole").unwrap().pose.at;
+    let hole = b.placed.parts().find(|p| p.kind == "MountingHole").unwrap().pose.at_mm();
     // A capacitor, its pads clear of the hole's drill and its courtyard in the head.
     let (other, pose) = b
         .placed
@@ -816,7 +816,7 @@ fn both_checks_excuse_a_mounting_hole_in_its_own_screw_head_and_flag_another_par
         .find(|(p, _)| p.refdes.starts_with('C'))
         .unwrap();
     let cy = other.footprint.courtyard.centre();
-    pose.at = Pt::new(hole.x + 3.5 - cy.x, hole.y - cy.y);
+    pose.set_at_mm(Pt::new(hole.x + 3.5 - cy.x, hole.y - cy.y));
     let refdes = other.refdes.clone();
     let ours = ours_not_allowed(&b);
     assert!(
@@ -956,7 +956,7 @@ fn apply(b: &mut netsmith_pcb::stage::Routed, text: &str) -> Result<(), String> 
 #[test]
 fn a_layout_entry_places_its_part_from_the_outlines_corner_and_the_rest_stay() {
     let mut b = regulator_with(FIXED);
-    let before: Vec<Pt> = b.placed.parts().map(|p| p.pose.at).collect();
+    let before: Vec<Pt> = b.placed.parts().map(|p| p.pose.at_mm()).collect();
     let path = b.placed.designed.parts[1].path.clone();
     apply(
         &mut b,
@@ -965,10 +965,10 @@ fn a_layout_entry_places_its_part_from_the_outlines_corner_and_the_rest_stay() {
         ),
     )
     .unwrap();
-    assert_eq!(b.placed.poses[1].at, b.placed.designed.outline.min + Pt::new(10.0, 12.5));
-    assert_eq!(b.placed.poses[1].rotation, 90.0);
+    assert_eq!(b.placed.poses[1].at_mm(), b.placed.designed.outline.min + Pt::new(10.0, 12.5));
+    assert_eq!(b.placed.poses[1].rotation(), 90.0);
     for (i, p) in b.placed.parts().enumerate().filter(|(i, _)| *i != 1) {
-        assert_eq!(p.pose.at, before[i], "{}", p.refdes);
+        assert_eq!(p.pose.at_mm(), before[i], "{}", p.refdes);
     }
 }
 
@@ -999,7 +999,7 @@ fn a_layout_entry_still_places_its_part_when_the_designator_letters_change() {
         .unwrap_or_else(|e| panic!("{e}"));
         apply_layout(&mut b, &layout, "demo.pcb.toml").unwrap_or_else(|e| panic!("{e}"));
         let part = b.parts().find(|p| p.path == path).unwrap();
-        (part.pose.at - b.designed.outline.min, part.pose.rotation, part.refdes.clone())
+        (part.pose.at_mm() - b.designed.outline.min, part.pose.rotation(), part.refdes.clone())
     };
     let before = at(design);
     let mut renamed = design.clone();
@@ -1068,7 +1068,7 @@ fn a_part_the_layout_puts_on_the_bottom_is_on_the_back_and_nothing_else_moves_th
         &format!("version = 1\n[@.parts.\"{path}\"]\nat = [5, 5]\nside = \"bottom\"\n"),
     );
     assert_eq!(b.placed.poses[i].side, netsmith_pcb::Side::Back);
-    assert_eq!(b.placed.poses[i].at, b.placed.designed.outline.min + Pt::new(5.0, 5.0));
+    assert_eq!(b.placed.poses[i].at_mm(), b.placed.designed.outline.min + Pt::new(5.0, 5.0));
     assert!(
         b.placed
             .poses
@@ -1136,8 +1136,8 @@ fn a_place_stated_in_the_source_and_in_the_file_is_refused() {
 fn a_captured_layout_puts_the_board_back_as_it_was() {
     let mut b = regulator_with(FIXED);
     let mut moved = b.clone();
-    moved.placed.poses[0].at.x += 3.0;
-    moved.placed.poses[0].rotation = 90.0;
+    moved.placed.poses[0].move_mm(Pt::new(3.0, 0.0));
+    moved.placed.poses[0].set_rotation(90.0);
     let mut layout = Layout::default();
     layout
         .boards
@@ -1147,13 +1147,13 @@ fn a_captured_layout_puts_the_board_back_as_it_was() {
     apply_layout(&mut b.placed, &again, "x").unwrap();
     for (a, c) in b.placed.parts().zip(&moved.placed.poses) {
         assert!(
-            a.pose.at.distance(c.at) < 0.006,
+            a.pose.at_mm().distance(c.at_mm()) < 0.006,
             "{} {:?} {:?}",
             a.refdes,
-            a.pose.at,
+            a.pose.at_mm(),
             c.at
         );
-        assert_eq!(a.pose.rotation, c.rotation);
+        assert_eq!(a.pose.rotation(), c.rotation());
     }
     assert!(text.contains("source = \"auto\""), "{text}");
 }
@@ -1363,8 +1363,8 @@ fn kicad_counts_the_silkscreen_findings_of_the_led_example_as_netsmith_does() {
         (d1, 2.6, ReferenceSide::Above),
     ] {
         let p = &mut b.placed.poses[i];
-        p.at = Pt::new(x, top + y);
-        p.rotation = 0.0;
+        p.set_at_mm(Pt::new(x, top + y));
+        p.set_rotation(0.0);
         p.reference_side = side;
     }
     let ours = netsmith_geom::drc_check(

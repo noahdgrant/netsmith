@@ -18,9 +18,13 @@ pub(super) fn shape_of(
     rules: &Rules,
     reach_pad: f64,
 ) -> Shape {
-    let (at, rotation, side) = (part.pose.at, part.pose.rotation, part.pose.reference_side);
-    part.pose.at = Pt::default();
-    part.pose.rotation = angle;
+    let (at, rotation, side) = (
+        part.pose.at_mm(),
+        part.pose.rotation(),
+        part.pose.reference_side,
+    );
+    part.pose.set_at_mm(Pt::default());
+    part.pose.set_rotation(angle);
     part.pose.reference_side = text_side;
     let court = part.courtyard();
     let courts = part.courtyards();
@@ -73,8 +77,8 @@ pub(super) fn shape_of(
             .reduce(|a, b| a.union(&b))
             .map(|span| span.expanded(RING))
     });
-    part.pose.at = at;
-    part.pose.rotation = rotation;
+    part.pose.set_at_mm(at);
+    part.pose.set_rotation(rotation);
     part.pose.reference_side = side;
     let mut reach = court;
     for r in text
@@ -156,7 +160,8 @@ pub(crate) fn fine_pitch(part: &PartAt<'_>) -> bool {
             ((0, 1), span.max.y - b.max.y),
         ];
         let away = |(dx, dy): (i8, i8)| {
-            f64::from(dx) * (c.x - part.pose.at.x) + f64::from(dy) * (c.y - part.pose.at.y)
+            f64::from(dx) * (c.x - part.pose.at_mm().x)
+                + f64::from(dy) * (c.y - part.pose.at_mm().y)
         };
         if let Some(&(face, _)) = sides
             .iter()
@@ -173,12 +178,12 @@ pub(crate) fn fine_pitch(part: &PartAt<'_>) -> bool {
 /// The box of a keepout in a part's own frame, relative to the part's origin, with the part
 /// turned to `angle`: the box that holds it, as `netsmith_pcb::stage::Placed::keepout_areas` finds it on the board.
 pub(super) fn carried_box(part: &mut PartAt<'_>, angle: f64, local: Rect) -> Rect {
-    let (at, rotation) = (part.pose.at, part.pose.rotation);
-    part.pose.at = Pt::default();
-    part.pose.rotation = angle;
+    let (at, rotation) = (part.pose.at_mm(), part.pose.rotation());
+    part.pose.set_at_mm(Pt::default());
+    part.pose.set_rotation(angle);
     let found = Rect::around(local.corners().map(|c| part.to_board(c))).unwrap_or(local);
-    part.pose.at = at;
-    part.pose.rotation = rotation;
+    part.pose.set_at_mm(at);
+    part.pose.set_rotation(rotation);
     found
 }
 
