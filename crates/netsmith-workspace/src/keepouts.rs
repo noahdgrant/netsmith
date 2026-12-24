@@ -282,12 +282,10 @@ pub(crate) fn millimetres(expr: &Expr) -> Option<f64> {
     }
 }
 
-/// A length as the declaration states it: `2mm`, `2.5mm`, `-1mm`.
+/// A length as the declaration states it, to the nanometre a pose holds: `2mm`, `2.5mm`,
+/// `-1mm`.
 fn length(v: f64) -> String {
-    let v = (v * 100.0).round() / 100.0;
-    // No `-0mm`.
-    let v = if v == 0.0 { 0.0 } else { v };
-    format!("{v}mm")
+    format!("{}mm", netsmith_pcb::file_mm(v))
 }
 
 /// The physical file after `changes`, each a keepout's name and what it becomes (`None`:

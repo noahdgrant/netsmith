@@ -44,10 +44,18 @@ struct Notes {
 ///
 /// `new` and `old` are layout files. When `old` is not TOML there is nothing to carry.
 pub fn carry(old: &str, new: &str) -> String {
-    let (Some(old_items), Some(new_items)) = (items(old), items(new)) else {
+    let (Some(mut old_items), Some(new_items)) = (items(old), items(new)) else {
         return new.to_string();
     };
-    let (mut notes, tail) = gather(old, &old_items);
+    let (notes, tail) = gather(old, &old_items);
+    // A key of version 1 is the key of version 2 that says the same (`rotation` is `turn`).
+    let mut notes: HashMap<Path, Notes> = notes
+        .into_iter()
+        .map(|(path, n)| (version_2(path), n))
+        .collect();
+    for item in &mut old_items {
+        item.path = version_2(std::mem::take(&mut item.path));
+    }
     let index: HashMap<&Path, usize> = new_items
         .iter()
         .enumerate()
@@ -112,6 +120,25 @@ pub fn carry(old: &str, new: &str) -> String {
         }
     }
     out
+}
+
+/// The path of an item of a part's entry of version 1 as version 2 names it: `rotation` is
+/// `turn`, `text` is `label.side`, and the `designator` table is `label`. Any other path is
+/// itself.
+fn version_2(mut path: Path) -> Path {
+    if path.len() >= 4 && path[1] == "parts" {
+        match path[3].as_str() {
+            "rotation" => path[3] = "turn".to_string(),
+            "text" => {
+                path[3] = "label".to_string();
+                path.truncate(4);
+                path.push("side".to_string());
+            }
+            "designator" => path[3] = "label".to_string(),
+            _ => {}
+        }
+    }
+    path
 }
 
 /// The items of `text`, in the order of their lines; `None` for a text that is not TOML.

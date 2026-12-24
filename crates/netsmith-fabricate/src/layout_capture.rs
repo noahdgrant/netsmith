@@ -9,8 +9,8 @@
 //! catalog or the circuit around it does later: that is what freezes a result. [`accept`]
 //! writes it over the file, keeping the file's comments.
 //!
-//! The places are rounded to 0.01 mm, as every entry of the file is, so a part the placer placed
-//! is up to 0.005 mm from where it was in each coordinate once the file is read.
+//! The places are written to the nanometre, as every entry of the file is, the precision of a
+//! pose, so a part the placer placed stands where it was once the file is read.
 
 use std::path::Path;
 

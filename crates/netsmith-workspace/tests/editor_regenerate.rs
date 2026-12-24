@@ -130,7 +130,10 @@ fn a_regenerated_module_is_one_edit_and_a_route_after_it_keeps_the_rest_of_the_c
         })
         .unwrap();
     let file = fs::read_to_string(&layout).unwrap();
-    assert_eq!(file.matches("source = \"regen\"").count(), 2, "{file}");
+    assert_eq!(proposal.parts.len(), 2);
+    for part in &proposal.parts {
+        assert!(file.contains(&format!("parts.\"{}\"]", part.path)), "{}: {file}", part.path);
+    }
     assert!(!edited.scene.routed, "the edit's board is placed again, unrouted");
     for part in &proposal.parts {
         let now = edited.scene.parts.iter().find(|p| p.path == part.path).unwrap();

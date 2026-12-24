@@ -1,22 +1,26 @@
 //! The layout file: where a person or a placer put things, kept apart from the source
-//! (ADR 0020 item 7, ADR 0030 section f).
+//! (ADR 0020 item 7, ADR 0030 section f; the physical spec's P4).
 //!
 //! `<stem>.pcb.toml` sits beside the top-level `.nsm` file. It is optional, never needed to
-//! build, and written by the editor or the placer, not by the language: the source holds no
-//! geometry. One table for each board of the file, keyed by the board's name; inside it,
-//! the parts are keyed by their path in the design (`stage.output_cap`), which a renumbered
-//! reference designator does not change. A board of a system defined in another file has its
-//! table in the layout file beside that file (issue #1327, `netsmith_fabricate::layout::board_file`).
+//! build, and written by the layout commands, the editor and the KiCad import, not by the
+//! language: the source holds no geometry. One table for each board of the file, keyed by the
+//! board's name; inside it, the parts are keyed by their path in the design
+//! (`stage.output_cap`), which a renumbered reference designator does not change. A board of a
+//! system defined in another file has its table in the layout file beside that file (issue
+//! #1327, `netsmith_fabricate::layout::board_file`).
 //!
 //! ```toml
-//! version = 1
+//! version = 2
+//!
+//! [RegulatorExample]
+//! seed = 3                  # the arrangement of the parts that have no entry; absent is 0
 //!
 //! [RegulatorExample.parts."stage.output_cap"]
-//! at = [31.5, 22.0]        # mm from the outline's top left corner, y down
-//! rotation = 90            # degrees, counterclockwise on screen
-//! side = "top"             # "top" or "bottom"
-//! lock = true              # the placer leaves it where it is
-//! source = "hand"          # "hand", "auto" or "regen": who wrote it
+//! at = [31.5, 22.0]         # mm from the outline's top left corner, y down
+//! turn = 90.0               # degrees, counterclockwise on screen; absent is 0
+//! side = "bottom"           # "top" or "bottom"; absent is "top"
+//! lock = true               # the placer leaves it where it is; absent is false
+//! label = { side = "below" }  # or { at = [dx, dy], turn = 90.0 }: the designator's text
 //!
 //! [RegulatorExample.keepouts.antenna]   # a keepout or cutout that states no `.x`, `.y`
 //! at = [40.0, 0.0]
@@ -24,6 +28,15 @@
 //! [RegulatorExample.cutouts.slot]
 //! at = [5.0, 4.0]
 //! ```
+//!
+//! **Versions.** [`Layout::to_text`] writes version 2, its places to the nanometre and its turns
+//! to the millionth of a degree ([`file_mm`], [`file_turn`]), the precision of a pose, so what
+//! is read back is exactly what was written. [`Layout::parse`] reads version 2 and version 1,
+//! whose keys were `rotation` (now `turn`), `text` and a `designator` table (now one `label`),
+//! and `source`, which version 2 keeps only as `source = "import"` ([`IMPORT_SOURCE`]): the
+//! other values said who wrote an entry and changed nothing. A file a tool writes again is
+//! written as version 2; one whose layout it does not change keeps its text, version 1 or 2
+//! ([`Layout::to_text_over`]).
 //!
 //! A keepout entry gives only `at`: it places a keepout whose physical file states its size and
 //! not its place. A keepout of its own, which an earlier editor drew here whole (a `size`, and
@@ -67,7 +80,7 @@
 //! and reports one that covers none. The routes ADR 0030 sketched are a file of their own beside this
 //! one, the routes file `<stem>.routes.toml` ([`crate::Routes`], issue #599), which whatever
 //! reads this file reads too. Regenerating one module (`netsmith layout regenerate`, issue #825)
-//! writes the entries of the parts it placed again with `source = "regen"`.
+//! writes the entries of the parts it placed again.
 //!
 //! [`apply_layout`] is the one place a layout reaches a board. A part with no entry stays
 //! where the placer put it. An entry for a part, keepout or cutout that the board does not
@@ -83,8 +96,26 @@ use crate::board::{BoardKeepout, LayerId, PartAt, ReferenceSide, Side};
 use crate::geometry::{Pt, Rect};
 use crate::placement::{CarriedZone, FaceKeepout, Fixed, HeightZone, ORIGIN, PlaceOptions};
 
-/// The version of the file format this reads and writes.
-pub(crate) const VERSION: u32 = 1;
+mod v2;
+
+/// The version of the file format this writes. It reads this and [`VERSION_1`].
+pub(crate) const VERSION: u32 = 2;
+
+/// The first version of the file, which this still reads (`rotation`, `text`, `designator`,
+/// `source`).
+const VERSION_1: u32 = 1;
+
+/// A length in mm as the layout file writes it: to the nanometre, the precision of a pose, so
+/// that reading it back gives the same pose (P4 4.1.3). A -0 is 0.
+pub fn file_mm(v: f64) -> f64 {
+    (v * 1e6).round() / 1e6 + 0.0
+}
+
+/// A turn in degrees as the layout file writes it: to the millionth of a degree, the precision
+/// of a pose. A -0 is 0.
+pub fn file_turn(v: f64) -> f64 {
+    (v * 1e6).round() / 1e6 + 0.0
+}
 
 /// Which face of the board a part is on.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,9 +171,9 @@ impl TextSide {
 pub struct PartPlace {
     /// The footprint's origin, in mm from the outline's top left corner, y down.
     pub at: [f64; 2],
-    /// Degrees, counterclockwise on screen.
-    #[serde(default)]
-    pub rotation: f64,
+    /// Degrees, counterclockwise on screen: `turn` in version 2, `rotation` in version 1.
+    #[serde(default, rename = "rotation")]
+    pub turn: f64,
     #[serde(default)]
     pub side: Face,
     /// Which side of the part its reference designator is written on.
@@ -156,8 +187,10 @@ pub struct PartPlace {
     /// The placer leaves a locked part where it is.
     #[serde(default)]
     pub lock: bool,
-    /// Who wrote the entry: `hand`, `auto`, `regen` or `import` ([`IMPORT_SOURCE`]: two
-    /// parts placed by an import may share courtyard area). Kept as written.
+    /// `import` ([`IMPORT_SOURCE`]) when `netsmith routes import` wrote the entry: two parts
+    /// placed by an import may share courtyard area. Version 1 also said `hand`, `auto` and
+    /// `regen`, which changed nothing and are not kept when the file is read; a writer may set
+    /// one, and it is not written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
 }
@@ -272,12 +305,10 @@ impl KeepoutPlace {
     }
 }
 
-/// A length as a declaration of the physical file states it: `2mm`, `2.5mm`, `-1mm`.
+/// A length as a declaration of the physical file states it, to the nanometre: `2mm`,
+/// `2.5mm`, `-1mm`.
 fn length(v: f64) -> String {
-    let v = (v * 100.0).round() / 100.0;
-    // No `-0mm`.
-    let v = if v == 0.0 { 0.0 } else { v };
-    format!("{v}mm")
+    format!("{}mm", file_mm(v))
 }
 
 /// The `Keepout` member of a board's physical file that states the keepout `place` describes
@@ -469,7 +500,7 @@ impl std::fmt::Display for LayoutError {
             Self::Parse { file, message } => write!(f, "{file}: {message}"),
             Self::Version { file, found } => write!(
                 f,
-                "{file}: `version` is {found}, and this reads only version {VERSION}"
+                "{file}: `version` is {found}, and this reads versions {VERSION_1} and {VERSION}"
             ),
             Self::Stale {
                 file,
@@ -539,7 +570,7 @@ impl std::fmt::Display for LayoutError {
 impl std::error::Error for LayoutError {}
 
 impl Layout {
-    /// Read a layout file's text. `file` names it in messages.
+    /// Read a layout file's text, of version 2 or 1. `file` names it in messages.
     pub fn parse(text: &str, file: &str) -> Result<Layout, LayoutError> {
         let parse_error = |message: String| LayoutError::Parse {
             file: file.to_string(),
@@ -548,8 +579,9 @@ impl Layout {
         let mut table: toml::Table = text
             .parse()
             .map_err(|e: toml::de::Error| parse_error(e.message().to_string()))?;
-        match table.remove("version") {
-            Some(toml::Value::Integer(v)) if v == i64::from(VERSION) => {}
+        let version = match table.remove("version") {
+            Some(toml::Value::Integer(v)) if v == i64::from(VERSION) => VERSION,
+            Some(toml::Value::Integer(v)) if v == i64::from(VERSION_1) => VERSION_1,
             Some(other) => {
                 return Err(LayoutError::Version {
                     file: file.to_string(),
@@ -557,11 +589,11 @@ impl Layout {
                 });
             }
             None => {
-                return Err(parse_error(
-                    "it has no `version`; write `version = 1`".into(),
-                ));
+                return Err(parse_error(format!(
+                    "it has no `version`; write `version = {VERSION}`"
+                )));
             }
-        }
+        };
         let mut boards = BTreeMap::new();
         for (name, value) in table {
             let bad_seed = value.get("seed").filter(
@@ -573,23 +605,36 @@ impl Layout {
                     u32::MAX
                 )));
             }
-            let board: BoardLayout = value
-                .try_into()
-                .map_err(|e: toml::de::Error| parse_error(format!("[{name}]: {}", e.message())))?;
+            let board: BoardLayout = if version == VERSION_1 {
+                let mut board: BoardLayout = value.try_into().map_err(|e: toml::de::Error| {
+                    parse_error(format!("[{name}]: {}", e.message()))
+                })?;
+                // Who wrote an entry changed nothing but an import's overlap, so only that is
+                // kept.
+                for place in board.parts.values_mut() {
+                    if !place.is_imported() {
+                        place.source = None;
+                    }
+                }
+                board
+            } else {
+                let read: v2::Board = value
+                    .try_into()
+                    .map_err(|e: toml::de::Error| v2::error(text, file, &name, e.message()))?;
+                read.into_layout(text, file, &name)?
+            };
             boards.insert(name, board);
         }
         Ok(Layout { boards })
     }
 
-    /// The file's text: `version`, then a table for each board, in name order, so the same
-    /// layout is always the same text.
+    /// The file's text, of version 2: `version`, then a table for each board, in name order,
+    /// so the same layout is always the same text. A key that says what is meant when it is
+    /// left out is left out (a turn of 0, the top face, no lock, the text above the part).
     pub fn to_text(&self) -> String {
         let mut out = format!("version = {VERSION}\n");
         for (name, board) in &self.boards {
-            let mut wrapper = BTreeMap::new();
-            wrapper.insert(name.clone(), board);
-            out.push('\n');
-            out.push_str(&toml::to_string(&wrapper).expect("a layout is plain tables"));
+            out.push_str(&v2::board_text(name, board));
         }
         out
     }
@@ -644,9 +689,9 @@ impl Layout {
         })
     }
 
-    /// Where every part of a board is now, as a layout that [`apply_layout`] puts back. The
-    /// entries are written by a placer (`source = "auto"`); a part already in `keep` stays as
-    /// it is there (its lock, its source), with the position the board has.
+    /// Where every part of a board is now, as a layout that [`apply_layout`] puts back, to the
+    /// nanometre. A part already in `keep` stays as it is there (its lock, its label's place,
+    /// an import's source), with the position the board has.
     pub fn capture(board: &crate::stage::Placed, keep: Option<&BoardLayout>) -> BoardLayout {
         let mut out = BoardLayout {
             seed: keep.and_then(|k| k.seed),
@@ -659,9 +704,8 @@ impl Layout {
             out.parts.insert(
                 part.path.clone(),
                 PartPlace {
-                    // `+ 0.0` turns a -0.0 into 0.0, which the file would write as `-0.0`.
-                    at: [round(at.x) + 0.0, round(at.y) + 0.0],
-                    rotation: part.pose.rotation(),
+                    at: [file_mm(at.x), file_mm(at.y)],
+                    turn: file_turn(part.pose.rotation()),
                     side: if part.pose.side == Side::Back {
                         Face::Bottom
                     } else {
@@ -670,16 +714,16 @@ impl Layout {
                     text: part.pose.reference_side.into(),
                     designator: old.and_then(|o| o.designator),
                     lock: old.is_some_and(|o| o.lock),
-                    source: old
-                        .and_then(|o| o.source.clone())
-                        .or_else(|| Some("auto".to_string())),
+                    source: old.and_then(|o| o.source.clone()),
                 },
             );
         }
         for k in board.designed.keepouts.iter().filter(|k| k.part.is_none()) {
             if let Some(at) = k.at {
-                out.keepouts
-                    .insert(k.name.clone(), KeepoutPlace::at(round(at.x), round(at.y)));
+                out.keepouts.insert(
+                    k.name.clone(),
+                    KeepoutPlace::at(file_mm(at.x), file_mm(at.y)),
+                );
             }
         }
         for c in &board.designed.cutouts {
@@ -687,7 +731,7 @@ impl Layout {
                 out.cutouts.insert(
                     c.name.clone(),
                     ShapePlace {
-                        at: [round(at.x), round(at.y)],
+                        at: [file_mm(at.x), file_mm(at.y)],
                     },
                 );
             }
@@ -904,7 +948,7 @@ pub fn place_options(design: &Design, layout: Option<&Layout>) -> PlaceOptions {
                         part.refdes.clone(),
                         Fixed {
                             at: Pt::new(place.at[0], place.at[1]),
-                            rotation: place.rotation,
+                            rotation: place.turn,
                             side,
                             text: place.text.into(),
                             designator: place.designator.map(Into::into),
@@ -915,11 +959,6 @@ pub fn place_options(design: &Design, layout: Option<&Layout>) -> PlaceOptions {
         }
     }
     options
-}
-
-/// A position to a hundredth of a millimetre, so the file holds short numbers.
-fn round(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
 }
 
 /// The copper layers of a board by name, top first: `top`, `inner1`..., `bottom`.
@@ -1283,7 +1322,7 @@ pub fn apply_layout(
         if !place
             .at
             .iter()
-            .chain([&place.rotation])
+            .chain([&place.turn])
             .chain(designator.iter().flatten())
             .all(|v| v.is_finite())
         {
@@ -1300,7 +1339,7 @@ pub fn apply_layout(
                 board.imported.insert(part.refdes.clone());
             }
             pose.set_at_mm(origin + Pt::new(place.at[0], place.at[1]));
-            pose.set_rotation(place.rotation);
+            pose.set_rotation(place.turn);
             pose.reference_side = place.text.into();
             pose.designator = place.designator.map(Into::into);
             pose.side = match place.side {
@@ -1424,18 +1463,25 @@ at = [5.0, 4.0]
         let board = &layout.boards["Demo"];
         let place = &board.parts["stage.output_cap"];
         assert_eq!(place.at, [31.5, 22.0]);
-        assert_eq!(place.rotation, 90.0);
+        assert_eq!(place.turn, 90.0);
         assert!(place.lock);
-        assert_eq!(place.source.as_deref(), Some("hand"));
+        // Who wrote an entry is kept only for an import.
+        assert_eq!(place.source, None);
         assert_eq!(board.keepouts["antenna"].at, [40.0, 0.0]);
         assert_eq!(board.cutouts["slot"].at, [5.0, 4.0]);
         let text = layout.to_text();
         assert_eq!(Layout::parse(&text, "x").unwrap(), layout);
-        assert!(text.starts_with("version = 1\n"), "{text}");
+        assert!(text.starts_with("version = 2\n"), "{text}");
+        assert!(
+            text.contains("turn = 90.0") && !text.contains("rotation"),
+            "{text}"
+        );
+        // Version 2 keeps `source` only as "import".
+        assert!(!text.contains("source"), "{text}");
     }
 
     /// A layout file a person has commented.
-    const COMMENTED: &str = "# The demo board's layout: kept by hand.\nversion = 1\n\n# the board\n[Demo]\nseed = 3   # tried a few\n\n# the bulk capacitor, near the connector\n[Demo.parts.bulk]\nat = [1.0, 2.0]   # mm from the corner\nlock = true   # do not move\n\n# the LED stays\n[Demo.parts.led]\nat = [3.0, 4.0]\nsource = \"hand#1\"   # a # in a string is no comment\n\n# last words\n";
+    const COMMENTED: &str = "# The demo board's layout: kept by hand.\nversion = 1\n\n# the board\n[Demo]\nseed = 3   # tried a few\n\n# the bulk capacitor, near the connector\n[Demo.parts.bulk]\nat = [1.0, 2.0]   # mm from the corner\nlock = true   # do not move\n\n# the LED stays\n[Demo.parts.led]\nat = [3.0, 4.0]\n\n[Demo.waive.\"led.input_cap\"]\nreason = \"hand#1\"   # a # in a string is no comment\n\n# last words\n";
 
     fn moved(text: &str, part: &str, at: [f64; 2]) -> String {
         let mut layout = Layout::parse(text, "demo.pcb.toml").unwrap();
@@ -1454,12 +1500,12 @@ at = [5.0, 4.0]
     fn the_comments_of_a_file_stay_when_a_part_is_moved() {
         let out = moved(COMMENTED, "led", [9.0, 8.0]);
         for kept in [
-            "# The demo board's layout: kept by hand.\nversion = 1",
+            "# The demo board's layout: kept by hand.\nversion = 2",
             "# the board\n[Demo]\nseed = 3   # tried a few",
             "# the bulk capacitor, near the connector\n[Demo.parts.bulk]\nat = [1.0, 2.0]   # mm from the corner",
             "lock = true   # do not move",
             "# the LED stays\n[Demo.parts.led]\nat = [9.0, 8.0]",
-            "source = \"hand#1\"   # a # in a string is no comment",
+            "reason = \"hand#1\"   # a # in a string is no comment",
         ] {
             assert!(out.contains(kept), "{kept:?} is gone from\n{out}");
         }
@@ -1497,12 +1543,14 @@ at = [5.0, 4.0]
             .get_mut("Demo")
             .unwrap()
             .parts
-            .get_mut("led")
+            .get_mut("bulk")
             .unwrap()
-            .source = None;
+            .lock = false;
         let out = layout.to_text_over(COMMENTED);
         assert!(
-            out.contains("# the LED stays\n# a # in a string is no comment\n[Demo.parts.led]"),
+            out.contains(
+                "# the bulk capacitor, near the connector\n# do not move\n[Demo.parts.bulk]"
+            ),
             "{out}"
         );
     }
@@ -1562,7 +1610,7 @@ at = [5.0, 4.0]
         .unwrap();
         let place = &layout.boards["Demo"].parts["r1"];
         assert_eq!(
-            (place.rotation, place.side, place.lock, place.source.clone()),
+            (place.turn, place.side, place.lock, place.source.clone()),
             (0.0, Face::Top, false, None)
         );
     }
@@ -1575,8 +1623,8 @@ at = [5.0, 4.0]
                 .to_string()
         };
         assert_eq!(
-            e("version = 2\n"),
-            "demo.pcb.toml: `version` is 2, and this reads only version 1"
+            e("version = 3\n"),
+            "demo.pcb.toml: `version` is 3, and this reads versions 1 and 2"
         );
         assert!(e("[Demo.parts.r1]\nat = [1, 2]\n").contains("it has no `version`"));
         let unknown = e("version = 1\n[Demo.parts.r1]\nat = [1, 2]\nspin = 3\n");
@@ -1585,6 +1633,7 @@ at = [5.0, 4.0]
             "{unknown}"
         );
         assert!(e("version = 1\n[Demo.parts.r1]\nrotation = 3\n").contains("missing field `at`"));
+        assert!(e("version = 2\n[Demo.parts.r1]\nturn = 3\n").contains("missing field `at`"));
         assert!(e("not toml [").starts_with("demo.pcb.toml: "));
     }
 
@@ -1693,7 +1742,7 @@ side = "bottom"
             layout.to_text()
         );
         assert!(
-            layout.to_text().contains("text = \"left\""),
+            layout.to_text().contains("label = { side = \"left\" }"),
             "{}",
             layout.to_text()
         );
@@ -1711,7 +1760,10 @@ side = "bottom"
             })
         );
         let out = layout.to_text();
-        assert!(out.contains("[Demo.parts.r1.designator]"), "{out}");
+        assert!(
+            out.contains("label = { at = [-1.5, 0.0], turn = 90.0 }"),
+            "{out}"
+        );
         assert_eq!(Layout::parse(&out, "x").unwrap(), layout);
         // A turn of 0 is left out, and an unknown key is refused.
         let mut moved = layout.clone();
@@ -1767,7 +1819,7 @@ side = "bottom"
                 board.placed.designed.outline.width() / 2.0,
                 0.1 - court.min.y,
             ],
-            rotation: turn,
+            turn,
             side: Face::Top,
             text: TextSide::Above,
             designator: None,
@@ -1853,5 +1905,169 @@ side = "bottom"
                 })
             );
         }
+    }
+
+    /// The same layout in both versions: the parts' places, turns, faces, locks and labels.
+    const BOTH_V1: &str = "version = 1\n\n[Demo]\nseed = 2\n\n[Demo.parts.r1]\nat = [1.25, 2.0]\nrotation = 90.0\nside = \"bottom\"\nlock = true\nsource = \"hand\"\ntext = \"left\"\n\n[Demo.parts.\"bulk[0]\"]\nat = [3.0, 4.000001]\nrotation = 0\nsource = \"import\"\n\n[Demo.parts.\"bulk[0]\".designator]\nat = [-1.5, 0.0]\nturn = 90.0\n\n[Demo.parts.led]\nat = [5.0, 6.0]\nsource = \"auto\"\n";
+    const BOTH_V2: &str = "version = 2\n\n[Demo]\nseed = 2\n\n[Demo.parts.\"bulk[0]\"]\nat = [3.0, 4.000001]\nlabel = { at = [-1.5, 0.0], turn = 90.0 }\nsource = \"import\"\n\n[Demo.parts.led]\nat = [5.0, 6.0]\n\n[Demo.parts.r1]\nat = [1.25, 2.0]\nturn = 90.0\nside = \"bottom\"\nlock = true\nlabel = { side = \"left\" }\n";
+
+    /// What an entry says of where a part stands: its path, place, turn, face, lock, label
+    /// side and label place, and whether an import wrote it.
+    type Pose = (
+        String,
+        [f64; 2],
+        f64,
+        Face,
+        bool,
+        TextSide,
+        Option<DesignatorEntry>,
+        bool,
+    );
+
+    fn poses(layout: &Layout) -> Vec<Pose> {
+        layout.boards["Demo"]
+            .parts
+            .iter()
+            .map(|(k, p)| {
+                (
+                    k.clone(),
+                    p.at,
+                    p.turn,
+                    p.side,
+                    p.lock,
+                    p.text,
+                    p.designator,
+                    p.is_imported(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_file_of_version_1_reads_as_the_same_file_of_version_2_and_is_written_as_it() {
+        let one = Layout::parse(BOTH_V1, "demo.pcb.toml").unwrap();
+        let two = Layout::parse(BOTH_V2, "demo.pcb.toml").unwrap();
+        assert_eq!(poses(&one), poses(&two));
+        assert_eq!(one.boards["Demo"].seed, two.boards["Demo"].seed);
+        // A tool's write of the version 1 file is the version 2 file, and moves no part.
+        assert_eq!(one.to_text(), BOTH_V2);
+        assert_eq!(two.to_text(), BOTH_V2);
+        let again = Layout::parse(&one.to_text(), "demo.pcb.toml").unwrap();
+        assert_eq!(poses(&again), poses(&one));
+        // A file whose layout a write does not change keeps its text, of either version.
+        assert_eq!(one.to_text_over(BOTH_V1), BOTH_V1);
+        assert_eq!(two.to_text_over(BOTH_V2), BOTH_V2);
+    }
+
+    #[test]
+    fn a_place_is_written_to_the_nanometre_and_read_back_as_written() {
+        let mut board = crate::board::tests::led_board();
+        for p in &mut board.placed.designed.parts {
+            p.path = p.refdes.to_lowercase();
+        }
+        let origin = board.placed.designed.outline.min;
+        board.placed.poses[0].set_at_mm(origin + Pt::new(12.345_678_9, 3.000_000_4));
+        board.placed.poses[0].set_rotation(12.345_678_9);
+        let captured = Layout::capture(&board.placed, None);
+        let path = board.placed.part_at(0).path.clone();
+        let entry = &captured.parts[&path];
+        assert_eq!(entry.at, [12.345_679, 3.0]);
+        assert_eq!(entry.turn, 12.345_679);
+        let mut layout = Layout::default();
+        layout
+            .boards
+            .insert(board.placed.designed.name.clone(), captured);
+        let text = layout.to_text();
+        assert!(
+            text.contains("at = [12.345679, 3.0]") && text.contains("turn = 12.345679"),
+            "{text}"
+        );
+        let read = Layout::parse(&text, "led.pcb.toml").unwrap();
+        assert_eq!(read, layout);
+        // Put back on the board, the pose is the one captured.
+        let before = board.placed.poses[0];
+        apply_layout(&mut board.placed, &read, "led.pcb.toml").unwrap();
+        assert_eq!(board.placed.poses[0].at, before.at);
+        assert_eq!(board.placed.poses[0].turn, before.turn);
+        assert_eq!(file_mm(-0.0).to_bits(), 0.0f64.to_bits());
+        assert_eq!(file_mm(-1e-12).to_bits(), 0.0f64.to_bits());
+    }
+
+    #[test]
+    fn version_2_refuses_an_unknown_key_by_its_line_and_names_the_keys() {
+        let e = |text: &str| {
+            Layout::parse(text, "main.pcb.toml")
+                .unwrap_err()
+                .to_string()
+        };
+        assert_eq!(
+            e("version = 2\n\n[Node.parts.usb]\nat = [1.0, 2.0]\n\n\nrotate = 90\n"),
+            "main.pcb.toml:7: unknown key `rotate`; an entry has at, turn, side, lock, label"
+        );
+        assert_eq!(
+            e("version = 2\n[Node.parts.usb]\nat = [1.0, 2.0]\nrotation = 90\n"),
+            "main.pcb.toml:4: unknown key `rotation`; an entry has at, turn, side, lock, label; version 2 calls `rotation` `turn`"
+        );
+        assert!(
+            e("version = 2\n[Node.parts.usb]\nat = [1.0, 2.0]\ntext = \"left\"\n")
+                .contains("`label = { side = \"left\" }`")
+        );
+        assert_eq!(
+            e("version = 2\n[Node]\nseeds = 1\n"),
+            "main.pcb.toml:3: unknown key `seeds`; a board's table has seed, parts, keepouts, cutouts, waive"
+        );
+        assert_eq!(
+            e(
+                "version = 2\n[Node.parts.usb]\nat = [1.0, 2.0]\nlabel = { side = \"below\", at = [1, 0] }\n"
+            ),
+            "main.pcb.toml:2: [Node.parts.usb]: a label is a side, a place, or hidden: give one"
+        );
+        assert!(
+            e("version = 2\n[Node.parts.usb]\nat = [1.0, 2.0]\nlabel = { hidden = true }\n")
+                .contains("is not read yet")
+        );
+        assert!(
+            e("version = 2\n[Node.parts.usb]\nat = [1.0, 2.0]\nlabel = { turn = 90 }\n")
+                .contains("a `turn` and no `at`")
+        );
+        assert!(
+            e("version = 2\n[Node.parts.usb]\nat = [1.0, 2.0]\nlabel = { size = 1 }\n")
+                .contains("unknown key `size`; a label has")
+        );
+        assert_eq!(
+            e("version = 2\n[Node.parts.usb]\nat = [1.0, 2.0]\nsource = \"hand\"\n"),
+            "main.pcb.toml:2: [Node.parts.usb]: `source` is \"hand\", and version 2 keeps `source` only as \"import\", which `netsmith routes import` writes: remove it"
+        );
+    }
+
+    #[test]
+    fn the_spec_example_is_read() {
+        let text = "version = 2\n\n[Node]\nseed = 0\n\n[Node.parts.usb]\nat = [25.0, 5.0]\nturn = 180\nlock = true\n\n[Node.parts.\"power.reg\"]\nat = [40.12, 18.5]\nturn = 90\n\n[Node.parts.\"decoupling[2]\"]\nat = [12.25, 8.0]\nlabel = { side = \"below\" }\n";
+        let layout = Layout::parse(text, "main.pcb.toml").unwrap();
+        let node = &layout.boards["Node"];
+        assert_eq!(node.seed, Some(0));
+        assert_eq!(
+            (node.parts["usb"].turn, node.parts["usb"].lock),
+            (180.0, true)
+        );
+        assert_eq!(node.parts["decoupling[2]"].text, TextSide::Below);
+        assert!(!node.parts["power.reg"].lock);
+    }
+
+    #[test]
+    fn the_comment_of_a_version_1_key_stays_with_its_version_2_key() {
+        let text =
+            "version = 1\n\n[Demo.parts.r1]\nat = [1.0, 2.0]\nrotation = 90.0   # faces the edge\n";
+        let mut layout = Layout::parse(text, "demo.pcb.toml").unwrap();
+        layout
+            .boards
+            .get_mut("Demo")
+            .unwrap()
+            .parts
+            .get_mut("r1")
+            .unwrap()
+            .at = [1.5, 2.0];
+        let out = layout.to_text_over(text);
+        assert!(out.contains("turn = 90.0   # faces the edge"), "{out}");
     }
 }

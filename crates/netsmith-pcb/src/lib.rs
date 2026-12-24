@@ -162,7 +162,7 @@ pub use labels::{LabelPlace, labels_note, side_word};
 pub use layout::{
     BoardLayout, DesignatorEntry, Face as LayoutFace, IMPORT_SOURCE, KeepoutPlace, Layout,
     LayoutError, PartPlace, RuleWaiver, Waiver, apply_layout, check_drawn_keepout, copper_layers,
-    keepout_declaration, place_options,
+    file_mm, file_turn, keepout_declaration, place_options,
 };
 pub use live::{Glimpse, GlimpsePart, glimpses_watched, show_glimpse, watching_glimpses};
 pub use miss::RequirementMiss;

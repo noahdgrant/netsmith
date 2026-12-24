@@ -241,7 +241,7 @@ fn a_turn_of_180_in_place_changes_the_rotation_and_lists_the_ends_that_miss_thei
     }
     assert!(!out.contains("still on their pad"), "{out}");
     let file = layout_file(&dir);
-    assert_eq!(file.matches("rotation = 180.0").count(), 1, "{file}");
+    assert_eq!(file.matches("turn = 180.0").count(), 1, "{file}");
     assert!(file.contains("at = [20.0, 12.0]"), "{file}");
     assert!(file.contains("at = [30.0, 12.0]"), "{file}");
     assert!(file.contains("# The resistor, placed by hand."), "{file}");
@@ -267,7 +267,7 @@ fn a_turn_of_180_in_place_changes_the_rotation_and_lists_the_ends_that_miss_thei
     assert_eq!(doc["to"], serde_json::json!([40.0, 33.0]));
     assert_eq!(doc["written"], true);
     let file = layout_file(&dir);
-    assert!(file.contains("rotation = 90.0"), "{file}");
+    assert!(file.contains("turn = 90.0"), "{file}");
     assert!(file.contains("at = [20.0, 13.0]"), "{file}");
 }
 

@@ -1420,7 +1420,7 @@ mod tests {
         write_seed(&file, "Board", 4).unwrap();
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
-            "version = 1\n\n[Board]\nseed = 4\n"
+            "version = 2\n\n[Board]\nseed = 4\n"
         );
         // A file with entries keeps them.
         std::fs::write(
@@ -1447,7 +1447,7 @@ mod tests {
         write_seed(&file, "Board", 6).unwrap();
         let text = std::fs::read_to_string(&file).unwrap();
         for kept in [
-            "# my board\nversion = 1",
+            "# my board\nversion = 2",
             "# the seed\n[Board]\nseed = 6  # tried",
             "# the resistor\n[Board.parts.r1]",
         ] {

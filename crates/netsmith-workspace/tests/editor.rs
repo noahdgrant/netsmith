@@ -1818,7 +1818,7 @@ fn a_move_is_written_to_the_layout_file_and_parts_not_touched_stay_derived() {
     let text = fs::read_to_string(layout_file(&root)).unwrap();
     assert_eq!(
         text,
-        "version = 1\n\n[LedBoard.parts.r1]\nat = [7.25, 5.5]\nrotation = 0.0\nside = \"top\"\nlock = false\nsource = \"hand\"\n"
+        "version = 2\n\n[LedBoard.parts.r1]\nat = [7.25, 5.5]\n"
     );
     for (refdes, x, y) in &others {
         let p = part(&moved, refdes);
@@ -1836,7 +1836,7 @@ fn a_move_is_written_to_the_layout_file_and_parts_not_touched_stay_derived() {
     assert_eq!(part(&undone, "R1"), part(&scene, "R1"));
     assert_eq!(
         fs::read_to_string(layout_file(&root)).unwrap(),
-        "version = 1\n"
+        "version = 2\n"
     );
 }
 
@@ -1858,7 +1858,7 @@ fn a_move_keeps_the_comments_of_the_layout_file() {
         .unwrap();
     assert_eq!(
         fs::read_to_string(layout_file(&root)).unwrap(),
-        "# my layout\nversion = 1\n\n# the resistor\n[LedBoard.parts.r1]\nat = [7.25, 5.5]   # by the edge\nrotation = 0.0\nside = \"top\"\nlock = false\nsource = \"hand\"\n"
+        "# my layout\nversion = 2\n\n# the resistor\n[LedBoard.parts.r1]\nat = [7.25, 5.5]   # by the edge\n"
     );
 }
 
@@ -1891,7 +1891,7 @@ fn rotate_flip_and_lock_are_kept_in_the_file() {
     );
     let text = fs::read_to_string(layout_file(&root)).unwrap();
     assert!(
-        text.contains("rotation = 270.0")
+        text.contains("turn = 270.0")
             && text.contains("side = \"bottom\"")
             && text.contains("lock = true"),
         "{text}"
@@ -1967,8 +1967,7 @@ fn an_edit_keeps_the_tables_of_the_other_boards_and_a_broken_file_is_reported() 
         .unwrap();
     let text = fs::read_to_string(&file).unwrap();
     assert!(
-        text.contains("[PowerBoard.parts.\"stage.regulator\"]")
-            && text.contains("source = \"auto\"")
+        text.contains("[PowerBoard.parts.\"stage.regulator\"]\nat = [10.0, 10.0]\nturn = 90.0\nlock = true\n")
             && text.contains("[LedBoard.parts.r1]"),
         "{text}"
     );

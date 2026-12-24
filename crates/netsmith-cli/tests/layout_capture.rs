@@ -78,7 +78,7 @@ fn capture_writes_an_entry_for_every_part_and_the_seed() {
     assert!(!entries.is_empty());
     for (path, entry) in &entries {
         assert!(entry["at"].is_array(), "{path} has no entry:\n{file}");
-        assert_eq!(entry["source"], "auto", "{path}");
+        assert!(entry["source"].is_null(), "{path}");
         assert_eq!(entry["lock"], false, "{path}");
     }
     // The file is the placement: the board it gives is the one `fab` places with it.
@@ -100,7 +100,7 @@ fn capture_writes_an_entry_for_every_part_and_the_seed() {
 }
 
 #[test]
-fn an_entry_a_person_wrote_keeps_its_lock_its_source_and_its_comment() {
+fn an_entry_a_person_wrote_keeps_its_lock_and_its_comment() {
     let dir = project("layout-capture-kept");
     let set = netsmith(&dir, &["set", "stage.output_cap", "--at", "20,12", "--lock"]);
     assert_eq!(set.status.code(), Some(0), "{}", text(&set.stderr));
@@ -113,10 +113,12 @@ fn an_entry_a_person_wrote_keeps_its_lock_its_source_and_its_comment() {
     let entries = shown(&dir);
     let cap = &entries.iter().find(|(p, _)| p == "stage.output_cap").unwrap().1;
     assert_eq!(cap["at"], serde_json::json!([20.0, 12.0]));
-    assert_eq!((cap["lock"].clone(), cap["source"].clone()), (true.into(), "hand".into()));
+    assert_eq!(cap["lock"], true);
     let written = fs::read_to_string(&path).unwrap();
     assert!(written.starts_with("# placed by hand, kept\n"), "{written}");
-    assert_eq!(written.matches("source = \"hand\"").count(), 1, "{written}");
+    // Version 2 writes no `source` but an import's.
+    assert!(!written.contains("source"), "{written}");
+    assert_eq!(written.matches("lock = true").count(), 1, "{written}");
 }
 
 #[test]
