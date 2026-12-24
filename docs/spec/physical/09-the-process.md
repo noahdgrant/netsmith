@@ -285,7 +285,7 @@ A `DielectricLayer`'s `.plies`, `.thickness` and `.epsilon` become a `netsmith_c
 
 ### 4.3 The layers
 
-1. **A board of n copper layers has n − 1 dielectric layers,** `.stackup.dielectrics`, a group whose count is the member `.dielectric_count` (page 02: a count is a number, a range or a member), and `.dielectric_count == .layers - 1` holds in every stackup. `.dielectrics[0]` lies under the top copper.
+1. **A board of n copper layers has n − 1 dielectric layers,** `.stackup.dielectrics`, a group whose count is the member `.dielectric_count` (page 02: a count is a number, a range or a member), and `.dielectric_count == .layers - 1` holds in every stackup. A process states `.layers` only: the equation gives the count before the solve (page 02 rule 7). `.dielectrics[0]` lies under the top copper.
 2. **Each dielectric layer is said by its index** (page 02 4.6: a literal index on the left into a group of interfaces): `.stackup.dielectrics[1].plies[0].thickness &= 1.065mm`. The members of a group of interfaces may differ in their values; only a group of parts is one part.
 3. **A dielectric layer is one ply or several,** `.plies`, counted by `.ply_count` (default 1) from the top. Its `.thickness` is the plies' sum and its `.epsilon` theirs in series, by the equations of `DielectricLayer`, so a reader of a layer's figures gets them from the language, and the seam builds the same layer as `DielectricLayer::of_plies` does.
 4. **The copper layers are counted from the top:** `Layer::Top`, then `Layer::Inner1` and on, one for each inner layer, then `Layer::Bottom` (P1 §3.5, question 27). A `Layer` past the process's count, in an area or a keepout, is an error at its line.
