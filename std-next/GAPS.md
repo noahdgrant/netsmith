@@ -76,3 +76,28 @@ Not gaps:
 - **The layout spec:** the LMR16006Y's layout block (SNVSA24 11.1, items 1 to 3).
 - **Not checked today either:** a logic level's load (`.y.voh &= ... at 100uA`). The level is a plain voltage, and its doc comment names the load.
 - **Page 07 4.3.5:** a feature that only some of a load switch's order codes have is a `Bool` column of its provider's order table, not `.needs` and `.variants`.
+
+## New std, step 9
+
+`parts/mcu.nsm` (the ATtiny13A) and `radio.nsm` are written.
+
+| Where | Today's rule | What the spec lacks |
+|---|---|---|
+| `parts/mcu.nsm`, `Attiny13a.levels` | The levels of a part's plain pins (issue #1190) are judged against what drives and reads the net of each pin it uses as GPIO | Page 07b: an offered `Pin` has no levels, and an offered `Logic` would make its reference rail's pins lines (4.1.2) |
+| `parts/mcu.nsm`, `Attiny13a.pb5` | PB5 is the reset and offers dW, ADC0 and PCINT5 | Page 07b: the reset's line is an interface's pin, which is fixed (4.1.5), and a pin joined inside its part carries no line (4.2.3) |
+| `parts/mcu.nsm`, `Attiny13a`, the programming pins | `SCK` is an input function of PB2, and `MOSI` and `MISO` functions of PB0 and PB1 (Table 17-7), for an SPI slave end with `.levels` | Page 07b: an offer's optional pin is not a line (4.1.2), and `Spi.miso` and `.cs` are optional, so an offered SPI slave has no MISO and fails its own check on every board. A board joins its programmer to the pins |
+| `radio.nsm`, `Radio`, `Antenna` | The check after the solve follows the RF path from `.rf` through two-pin parts, never through a rail's net, and holds each antenna's gain in each overlapping band to the radio's `.max_antenna_gain` | Page 10: no question follows a path through parts, and none gives the members of a type a part declares (its bands) |
+
+Physical, for the layout spec (`// physical:` in `radio.nsm`):
+
+| Where | Today's rule | Where it goes |
+|---|---|---|
+| `radio.nsm`, the feed net | A radio's RF net is spaced and kept short as RF | P3 4.2 (`.carries &= Carries::Rf`) and 4.3 (`.one_layer`) |
+| `radio.nsm`, the feed's impedance | The trace to the antenna has the grant's impedance on the stackup | P3 4.1 (`TrackImpedance`) |
+| `radio.nsm`, `Radio.reference_design`, a chip antenna's clearance | The grant's reference design and the antenna's keep-out | P3 3.2 (the part's `layout` block, `keepout ... forbid copper`), and a board's own antenna area P2 4.3 |
+
+Not gaps:
+
+- **Today's std has no decoupling, strapping or boot rule for the ATtiny13A,** and no radio part with a matching network: none is invented here. A microcontroller whose datasheet asks for them states them in its `support` section when it is ported.
+- **`std/kicad.toml`'s footprint for the ATtiny13A** is cut by page 13.
+- **The VCC + 0.5 V limit of PB0 to PB4** is a check of the pins' voltages, `io_abs_max`, since a row's limit is a constant.
