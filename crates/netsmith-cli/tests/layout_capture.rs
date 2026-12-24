@@ -122,13 +122,26 @@ fn an_entry_a_person_wrote_keeps_its_lock_and_its_comment() {
 }
 
 #[test]
+fn an_entry_for_a_part_the_board_lacks_is_left_out_with_a_note() {
+    // A stale entry is read past, and a capture, a write of the file, leaves it out (P4 4.3.1).
+    let dir = project("layout-capture-stale");
+    let path = dir.join("main.pcb.toml");
+    fs::write(&path, "version = 1\n\n[RegulatorExample.parts.nothing]\nat = [1.0, 2.0]\n").unwrap();
+    let run = netsmith(&dir, &["capture"]);
+    assert_eq!(run.status.code(), Some(0), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("has no part `nothing`"), "{}", text(&run.stderr));
+    let written = fs::read_to_string(&path).unwrap();
+    assert!(!written.contains("nothing") && written.contains("[RegulatorExample.parts."), "{written}");
+}
+
+#[test]
 fn a_file_with_an_error_is_refused_and_left_as_it_was() {
     let dir = project("layout-capture-refused");
     let path = dir.join("main.pcb.toml");
-    let bad = "version = 1\n\n[RegulatorExample.parts.nothing]\nat = [1.0, 2.0]\n";
+    let bad = "version = 1\n\n[RegulatorExample.parts.nothing]\nat = [1.0]\n";
     fs::write(&path, bad).unwrap();
     let run = netsmith(&dir, &["capture"]);
     assert_eq!(run.status.code(), Some(1), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("nothing"), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("main.pcb.toml") && text(&run.stderr).contains("expected an array of length 2"), "{}", text(&run.stderr));
     assert_eq!(fs::read_to_string(&path).unwrap(), bad);
 }

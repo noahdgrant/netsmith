@@ -153,6 +153,7 @@ fn a_requirement_on_the_banks_part_is_checked_for_every_capacitor_and_names_the_
             Some(&cli),
             &FabOptions {
                 layout: layout.map(|_| layout_file),
+                progress: Some(said),
                 ..FabOptions::default()
             },
         )
@@ -181,10 +182,21 @@ fn a_requirement_on_the_banks_part_is_checked_for_every_capacitor_and_names_the_
         "{e}"
     );
     assert!(!e.contains("constraint bulk[0].place.top"), "{e}");
-    // The old form is refused with the new one named.
-    let e = run(Some(
+    // The old form is no part any more: its entry is read past, and the note names the new one.
+    SAID.lock().unwrap().clear();
+    run(Some(
         "version = 1\n[Banked.parts.\"bulk#2\"]\nat = [30.0, 15.0]\n",
     ))
-    .expect_err("`bulk#2` is no part any more");
-    assert!(e.contains("`bulk#2` is now `bulk[1]`"), "{e}");
+    .unwrap_or_else(|e| panic!("{e}"));
+    let said = SAID.lock().unwrap().clone();
+    assert!(said.contains("`bulk#2` is now `bulk[1]`"), "{said}");
+}
+
+/// What fab said of the last run of the test above.
+static SAID: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn said(line: &str) {
+    let mut said = SAID.lock().unwrap();
+    said.push_str(line);
+    said.push('\n');
 }

@@ -649,7 +649,30 @@ impl Workspace {
             .map_err(|e| ApiError::internal(format!("{name}: {e}")))?
             .map_or_else(netsmith_pcb::Layout::default, |(layout, _)| layout);
         let before = layout.clone();
+        // A write of the file carries a certain rename and leaves out an entry for a part the
+        // board does not have (P4 4.3).
+        if let Ok(libraries) = data.libraries() {
+            netsmith_fabricate::layout::tidy(
+                &mut layout,
+                &data.built.design,
+                file,
+                &libraries.mapping,
+            );
+        }
         let board = &data.built.design.name;
+        // An entry for a part the board does not have would be read past (P4 4.3.1): refused.
+        for change in &edit.changes {
+            if let PcbChange::Part {
+                path,
+                after: Some(_),
+                ..
+            } = change
+                && let Some(e) =
+                    netsmith_fabricate::layout_edit::unknown_part(&data.built.design, path)
+            {
+                return Err(ApiError::bad_request(e));
+            }
+        }
         let physical = self.physical_change(&data, &layers, &edit.changes)?;
         let to_layout: Vec<PcbChange> = edit
             .changes

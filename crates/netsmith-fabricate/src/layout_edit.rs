@@ -106,6 +106,14 @@ pub(crate) fn part_paths(design: &Design) -> Vec<String> {
     paths
 }
 
+/// The error for an entry the editor or a command would write for `path`, when the board of
+/// `design` has no such part (with the nearest names): a build reads such an entry past
+/// (P4 4.3.1), so a writer refuses to make one.
+pub fn unknown_part(design: &Design, path: &str) -> Option<String> {
+    (!design.parts.iter().any(|p| p.path == path))
+        .then(|| no_such_part(design, path, &part_paths(design)))
+}
+
 /// The error for `path`, which is no part of the board.
 pub(crate) fn no_such_part(design: &Design, path: &str, names: &[String]) -> String {
     let near = nearest(names, path, 5)
@@ -146,6 +154,9 @@ pub struct Entry {
     /// the footprint's origin on the board in mm, and `turn`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub designator: Option<DesignatorEntry>,
+    /// The entry hides the designator (`label = { hidden = true }`, P4 4.5.1).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     /// Who wrote it (`hand`, `auto`, `regen`, `import`), as written.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
@@ -162,6 +173,7 @@ impl Entry {
             side: face_word(place.side),
             lock: place.lock,
             designator: place.designator,
+            hidden: place.hidden,
             source: place.source.clone(),
             line,
         }
@@ -171,12 +183,17 @@ impl Entry {
     /// from the footprint's origin: it does not move).
     fn text_moved(&self, by: [f64; 2]) -> String {
         format!(
-            "at {}, {} mm  turn {}  {}{}{}{}{}",
+            "at {}, {} mm  turn {}  {}{}{}{}{}{}",
             number(self.at[0] + by[0]),
             number(self.at[1] + by[1]),
             number(self.turn),
             self.side,
             if self.lock { "  locked" } else { "" },
+            if self.hidden {
+                "  designator hidden"
+            } else {
+                ""
+            },
             self.designator
                 .map(|d| format!(
                     "  designator at {}, {} mm turn {}",
@@ -322,6 +339,10 @@ pub struct Written {
     /// Whether the file had an entry for the part before.
     pub existed: bool,
     pub entry: Entry,
+    /// What the write changed beside the entry (P4 4.3, [`crate::layout::tidy`]): an entry of a
+    /// renamed part carried, an entry for a part the board does not have left out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 impl Written {
@@ -357,8 +378,16 @@ pub fn designator_error(d: DesignatorEntry) -> Option<String> {
 /// board has no part at, a turn that is not from 0 up to 360, a position that is not a number,
 /// and, for a part with no entry yet, a change that gives no `at` (there is no place to start
 /// from); the file is then as it was. A new entry is written `source = "hand"`; an entry that
-/// exists keeps its `source`.
-pub fn set(design: &Design, file: &Path, path: &str, change: &Change) -> Result<Written, String> {
+/// exists keeps its `source`. The write carries the entry of a part renamed for certain and
+/// leaves out the entries of parts the board does not have ([`crate::layout::tidy`],
+/// [`Written::notes`]); `mapping` gives the parts' footprints for that.
+pub fn set(
+    design: &Design,
+    mapping: &netsmith_kicad::Mapping,
+    file: &Path,
+    path: &str,
+    change: &Change,
+) -> Result<Written, String> {
     let part = design
         .parts
         .iter()
@@ -381,6 +410,8 @@ pub fn set(design: &Design, file: &Path, path: &str, change: &Change) -> Result<
     }
     let name = file.display().to_string();
     let mut layout = read(file)?.map_or_else(Layout::default, |(_, layout)| layout);
+    // A write leaves out what the board no longer has, and carries a certain rename (P4 4.3).
+    let notes = crate::layout::tidy(&mut layout, design, file, mapping);
     let table = layout.boards.entry(design.name.clone()).or_default();
     let existed = table.parts.contains_key(path);
     let place = match table.parts.get(path) {
@@ -400,8 +431,9 @@ pub fn set(design: &Design, file: &Path, path: &str, change: &Change) -> Result<
             })?,
             turn: change.turn.unwrap_or(0.0),
             side: change.side.unwrap_or_default(),
-            text: Default::default(),
+            text: None,
             designator: change.designator.unwrap_or(None),
+            hidden: false,
             lock: change.lock.unwrap_or(false),
             source: Some("hand".to_string()),
         },
@@ -418,6 +450,78 @@ pub fn set(design: &Design, file: &Path, path: &str, change: &Change) -> Result<
         refdes: part.refdes.clone(),
         existed,
         entry: Entry::of(place, line),
+        notes,
+    })
+}
+
+/// What [`rename`] wrote.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Renamed {
+    pub board: String,
+    pub file: String,
+    /// The path the entry had.
+    pub from: String,
+    /// The path it has now, a part of the board.
+    pub to: String,
+    pub refdes: String,
+    /// What the write changed beside it ([`crate::layout::tidy`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
+impl Renamed {
+    /// The line the command prints.
+    pub fn text(&self) -> String {
+        format!(
+            "moved the entry of `{}` to `{}` ({}) in {}",
+            self.from, self.to, self.refdes, self.file
+        )
+    }
+}
+
+/// Move the entry of `old`, a part the board of `design` no longer has, to `new`, a part it has
+/// with no entry, in the layout file at `file` (question 19 (c) of the physical spec: the
+/// renames a build is not certain of). The entry keeps all it says; the write keeps every other
+/// table and comment, and leaves out the other entries for parts the board does not have, as
+/// every write does ([`crate::layout::tidy`]). Refused, with the file as it was: no file, a
+/// `new` that is no part of the board (with the nearest names), an `old` that still is one, no
+/// entry at `old`, and an entry at `new` already.
+pub fn rename(
+    design: &Design,
+    mapping: &netsmith_kicad::Mapping,
+    file: &Path,
+    old: &str,
+    new: &str,
+) -> Result<Renamed, String> {
+    let names = part_paths(design);
+    let part = design
+        .parts
+        .iter()
+        .find(|p| p.path == new)
+        .ok_or_else(|| no_such_part(design, new, &names))?;
+    if names.iter().any(|n| n == old) {
+        return Err(format!(
+            "`{old}` is a part of the board `{}`: a rename moves the entry of a part the board no longer has (`netsmith layout set` changes the entry of one it has)",
+            design.name
+        ));
+    }
+    let name = file.display().to_string();
+    let (was, mut layout) =
+        read(file)?.ok_or_else(|| format!("{name}: there is no layout file"))?;
+    layout
+        .rename(&design.name, old, new)
+        .map_err(|e| format!("{name}: {e}"))?;
+    let notes = crate::layout::tidy(&mut layout, design, file, mapping);
+    // The comments of the entry go with it to its new name.
+    let text = layout.to_text_over(&netsmith_pcb::rename_in_text(&was, &design.name, old, new));
+    std::fs::write(file, &text).map_err(|e| format!("{name}: {e}"))?;
+    Ok(Renamed {
+        board: design.name.clone(),
+        file: name,
+        from: old.to_string(),
+        to: new.to_string(),
+        refdes: part.refdes.clone(),
+        notes,
     })
 }
 
@@ -439,7 +543,7 @@ pub enum Severity {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Finding {
     pub severity: Severity,
-    /// `no_entry`, `no_part`, `bad_turn`, `bad_place`, `bad_designator`, `requirement`, `placement`,
+    /// `no_entry`, `no_part`, `renamed`, `placed_again`, `bad_turn`, `bad_place`, `bad_designator`, `requirement`, `placement`,
     /// `walled_in`, `soft_margin`, `no_room`, `height_unchecked` or `unmeasured`.
     pub kind: &'static str,
     /// The part's path.
@@ -635,7 +739,10 @@ struct PlacementChecks {
 }
 
 /// What the layout file at `file` has wrong against `design`: a part with no entry (a note: the
-/// placer places it), an entry that names no part (with the nearest names), an entry with a
+/// placer places it), an entry that names no part (a note, with the nearest names: a build
+/// reads past it, P4 4.3.1), a rename the record of the last placement is certain of (a note,
+/// `renamed`), an unlocked entry that is no longer legal (a note, `placed_again`: the placer
+/// places the part again, P4 4.2.3, and the checks below measure the others), an entry with a
 /// turn that is not from 0 up to 360 or a position that is not a number, a locked entry that
 /// breaks a requirement of the physical file, and each fault the placement check `fab` runs finds
 /// among the parts the file places (`placement`, issue #1224): two courtyards that overlap, a
@@ -670,14 +777,15 @@ pub fn check(
                 .map(|n| format!("`{n}`"))
                 .collect::<Vec<_>>()
                 .join(", ");
+            // A stale entry is read past (P4 4.3.1): a note, as `fab` says it.
             findings.push(
                 Finding {
-                    severity: Severity::Error,
+                    severity: Severity::Note,
                     kind: "no_part",
                     path: Some(path.clone()),
                     line,
                     message: format!(
-                        "the entry of `{path}` names no part of the board `{}`; the nearest names are {near}: rename the entry or remove it",
+                        "the entry of `{path}` names no part of the board `{}`, so a build reads past it and the next write of the file leaves it out; the nearest names are {near}: `netsmith layout rename {path} NEW` carries it to a part",
                         design.name
                     ),
                     fault: None,
@@ -712,6 +820,42 @@ pub fn check(
             });
         }
     }
+    // A rename the record of the last placement is certain of (P4 4.3.2): the next write of
+    // the file carries it.
+    let mut probe = layout.clone();
+    for (old, new) in probe.carry_renames(
+        design,
+        &crate::parts_record::facts(design, &libraries.mapping),
+        &crate::parts_record::read(file, &design.name),
+    ) {
+        findings.push(Finding {
+            severity: Severity::Note,
+            kind: "renamed",
+            line: lines.get(&old).copied(),
+            path: Some(old.clone()),
+            message: format!(
+                "`{new}` is `{old}` renamed (the same footprint, each pin on the net it was on): `netsmith layout rename {old} {new}`, or the next write of the file by a tool, carries the entry"
+            ),
+            fault: None,
+        });
+    }
+    // The entries a build measures: those of the board's parts, less each unlocked entry that
+    // is no longer legal, which the placer places again (P4 4.2.3).
+    let mut working = (layout.clone(), file.display().to_string());
+    working.0.drop_stale_parts(design, &working.1);
+    if !findings.iter().any(|f| f.severity == Severity::Error) {
+        for (path, message) in crate::layout::illegal_unlocked(design, &mut working, libraries) {
+            findings.push(Finding {
+                severity: Severity::Note,
+                kind: "placed_again",
+                line: lines.get(&path).copied(),
+                path: Some(path),
+                message,
+                fault: None,
+            });
+        }
+    }
+    let layout = working.0;
     let mut unmeasured = None;
     match locked_breaks(design, &layout, libraries) {
         Ok(breaks) => {
@@ -731,7 +875,7 @@ pub fn check(
     // The placement check `fab` runs, on the parts the file places (issue #1224). A wrong
     // entry is said above, and the board is not made of it.
     let mut unplaced = None;
-    if findings.is_empty() {
+    if !findings.iter().any(|f| f.severity == Severity::Error) {
         match placement_faults(design, &layout, file, libraries) {
             Ok(PlacementChecks {
                 faults,
@@ -928,6 +1072,7 @@ mod tests {
             path: "stage.c1".into(),
             refdes: "C1".into(),
             existed: true,
+            notes: Vec::new(),
             entry: Entry {
                 at: [3.0, 4.5],
                 turn: 90.0,
@@ -937,6 +1082,7 @@ mod tests {
                     at: [0.0, -1.0],
                     turn: 0.0,
                 }),
+                hidden: false,
                 source: None,
                 line: None,
             },

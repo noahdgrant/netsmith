@@ -83,8 +83,11 @@
 //! writes the entries of the parts it placed again.
 //!
 //! [`apply_layout`] is the one place a layout reaches a board. A part with no entry stays
-//! where the placer put it. An entry for a part, keepout or cutout that the board does not
-//! have is an error that names it.
+//! where the placer put it. An entry for a part the board does not have, and a table for a
+//! board the source does not have, are read past with a note (P4 4.3, [`Layout::drop_stale_parts`],
+//! [`Layout::drop_stale_boards`]); a renamed part whose match is certain takes its old entry
+//! ([`Layout::carry_renames`]). An entry for a keepout or cutout that the board does not have
+//! is an error that names it.
 
 use std::collections::BTreeMap;
 
@@ -96,7 +99,10 @@ use crate::board::{BoardKeepout, LayerId, PartAt, ReferenceSide, Side};
 use crate::geometry::{Pt, Rect};
 use crate::placement::{CarriedZone, FaceKeepout, Fixed, HeightZone, ORIGIN, PlaceOptions};
 
+mod stale;
 mod v2;
+
+pub use stale::{PartFacts, PartsRecord, part_facts, rename_in_text};
 
 /// The version of the file format this writes. It reads this and [`VERSION_1`].
 pub(crate) const VERSION: u32 = 2;
@@ -159,12 +165,6 @@ impl From<ReferenceSide> for TextSide {
     }
 }
 
-impl TextSide {
-    fn is_above(&self) -> bool {
-        *self == TextSide::Above
-    }
-}
-
 /// Where one part is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -176,14 +176,20 @@ pub struct PartPlace {
     pub turn: f64,
     #[serde(default)]
     pub side: Face,
-    /// Which side of the part its reference designator is written on.
-    #[serde(default, skip_serializing_if = "TextSide::is_above")]
-    pub text: TextSide,
+    /// Which side of the part its reference designator is written on, when the entry says
+    /// (`label = { side = "left" }`). With none, the placer chooses the side from what lies
+    /// round the part (P4 4.5.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<TextSide>,
     /// Where its designator text is, when the entry says (issue #1506): `text` is then not
     /// read. With none, the text is on its `text` side, or on another side when that one would
     /// put it nearer the board edge than the silk to edge space.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub designator: Option<DesignatorEntry>,
+    /// `label = { hidden = true }` (P4 4.5.1): no designator text is printed, and none takes
+    /// room. Version 1 has no such key.
+    #[serde(skip)]
+    pub hidden: bool,
     /// The placer leaves a locked part where it is.
     #[serde(default)]
     pub lock: bool,
@@ -237,6 +243,12 @@ impl PartPlace {
     /// Whether the entry puts the part where an imported KiCad board has it.
     pub fn is_imported(&self) -> bool {
         self.source.as_deref() == Some(IMPORT_SOURCE)
+    }
+
+    /// Whether the entry says where the designator's text goes (a side, a place, or hidden):
+    /// with none, the placer chooses its side (P4 4.5.2).
+    pub fn has_label(&self) -> bool {
+        self.text.is_some() || self.designator.is_some() || self.hidden
     }
 }
 
@@ -433,7 +445,8 @@ pub enum LayoutError {
     Stale {
         file: String,
         board: String,
-        /// `part`, `keepout`, `cutout`, `guideline` (a waiver's) or `board`.
+        /// `keepout`, `cutout` or `guideline` (a waiver's). A part's entry and a board's table
+        /// that are stale are notes ([`Layout::drop_stale_parts`], [`Layout::drop_stale_boards`]).
         what: &'static str,
         names: Vec<String>,
         /// What the board has, for the message.
@@ -515,35 +528,24 @@ impl std::fmt::Display for LayoutError {
                         .collect::<Vec<_>>()
                         .join(", ")
                 };
-                if *what == "board" {
-                    write!(
-                        f,
-                        "{file}: has a table for the board {}, which this source does not have (its boards: {}); remove it or rename it",
-                        list(names),
+                write!(
+                    f,
+                    "{file}: the board `{board}` has no {what} {} (its {what}s: {}); the layout is out of date, remove the entr{} or rename {}{}",
+                    list(names),
+                    if known.is_empty() {
+                        "none".to_string()
+                    } else {
                         list(known)
-                    )
-                } else {
-                    write!(
-                        f,
-                        "{file}: the board `{board}` has no {what} {} (its {what}s: {}); the layout is out of date, remove the entr{} or rename {}{}",
-                        list(names),
-                        if known.is_empty() {
-                            "none".to_string()
-                        } else {
-                            list(known)
-                        },
-                        if names.len() == 1 { "y" } else { "ies" },
-                        if names.len() == 1 { "it" } else { "them" },
-                        if *what == "part" {
-                            bank_renames(names, known)
-                        } else if *what == "guideline" {
-                            // Issue #1196.
-                            "; a waiver of a finding of the design rules check names a part's path and the rule, `part.pad_to_pad`".to_string()
-                        } else {
-                            String::new()
-                        },
-                    )
-                }
+                    },
+                    if names.len() == 1 { "y" } else { "ies" },
+                    if names.len() == 1 { "it" } else { "them" },
+                    if *what == "guideline" {
+                        // Issue #1196.
+                        "; a waiver of a finding of the design rules check names a part's path and the rule, `part.pad_to_pad`"
+                    } else {
+                        ""
+                    },
+                )
             }
             Self::Twice { file, what, name } => write!(
                 f,
@@ -668,30 +670,10 @@ impl Layout {
             .collect()
     }
 
-    /// An error for every table of the file that is not a board of the source, so that a
-    /// board renamed or removed is found.
-    pub fn check_boards(&self, file: &str, boards: &[&str]) -> Result<(), LayoutError> {
-        let stale: Vec<String> = self
-            .boards
-            .keys()
-            .filter(|k| !boards.contains(&k.as_str()))
-            .cloned()
-            .collect();
-        if stale.is_empty() {
-            return Ok(());
-        }
-        Err(LayoutError::Stale {
-            file: file.to_string(),
-            board: String::new(),
-            what: "board",
-            names: stale,
-            known: boards.iter().map(ToString::to_string).collect(),
-        })
-    }
-
     /// Where every part of a board is now, as a layout that [`apply_layout`] puts back, to the
-    /// nanometre. A part already in `keep` stays as it is there (its lock, its label's place,
-    /// an import's source), with the position the board has.
+    /// nanometre. A part already in `keep` stays as it is there (its lock, its label, an
+    /// import's source), with the position the board has; a part with no entry there gets no
+    /// label, so the placer chooses its side again round the same parts.
     pub fn capture(board: &crate::stage::Placed, keep: Option<&BoardLayout>) -> BoardLayout {
         let mut out = BoardLayout {
             seed: keep.and_then(|k| k.seed),
@@ -711,8 +693,11 @@ impl Layout {
                     } else {
                         Face::Top
                     },
-                    text: part.pose.reference_side.into(),
+                    // A label is kept as the entry had it; with none, the side stays the
+                    // placer's to choose (P4 4.5.2), from the same neighbours.
+                    text: old.and_then(|o| o.text),
                     designator: old.and_then(|o| o.designator),
+                    hidden: old.is_some_and(|o| o.hidden),
                     lock: old.is_some_and(|o| o.lock),
                     source: old.and_then(|o| o.source.clone()),
                 },
@@ -916,9 +901,9 @@ fn forbids(word: Option<&str>) -> Result<bool, String> {
 }
 
 /// What the placer is told by the design and the layout file: the face of every part the
-/// layout puts on one, the parts it locks (placed round) and its seed, and the boxes to keep clear of. The size comes from the design's
-/// outline, which the board reads itself. The layout's positions are put on the board
-/// afterwards by [`apply_layout`].
+/// layout puts on one, the parts it locks (placed round), the designators it hides, its seed, and the boxes to keep clear of. The size comes from the
+/// design's outline, which the board reads itself. The layout's positions are put on the board
+/// afterwards by [`apply_layout`] as well, with the labels.
 pub fn place_options(design: &Design, layout: Option<&Layout>) -> PlaceOptions {
     let mut options = PlaceOptions {
         keepouts: clear_of(design, layout),
@@ -939,9 +924,14 @@ pub fn place_options(design: &Design, layout: Option<&Layout>) -> PlaceOptions {
                 };
                 options.sides.insert(part.refdes.clone(), side);
                 // A part moved by hand is put where it was moved afterwards, and the
-                // findings say what it overlaps; only a locked part is placed round.
+                // findings say what it overlaps; only a locked part is placed round. That every
+                // entry is an obstacle (P4 4.2.1) waits for the placed-board cache (P5 §4),
+                // without which the parts with no entry would move at every move of another.
                 if place.lock && place.is_imported() {
                     options.imported.insert(part.refdes.clone());
+                }
+                if place.hidden {
+                    options.hidden.insert(part.refdes.clone());
                 }
                 if place.lock {
                     options.fixed.insert(
@@ -950,7 +940,7 @@ pub fn place_options(design: &Design, layout: Option<&Layout>) -> PlaceOptions {
                             at: Pt::new(place.at[0], place.at[1]),
                             rotation: place.turn,
                             side,
-                            text: place.text.into(),
+                            text: place.text.map(Into::into),
                             designator: place.designator.map(Into::into),
                         },
                     );
@@ -1076,9 +1066,10 @@ fn rule_waiver_of<'k>(
 /// cutout that the source gives no position takes the file's. The board's own table is
 /// `layout.boards[board.name]`; a layout with none changes nothing.
 ///
-/// Nothing is changed if an entry is wrong: a part, keepout or cutout that the board does not
-/// have, or a position that is not a number. `file` names the layout
-/// file in the messages.
+/// An entry for a part the board does not have is read past (P4 4.3.1): the build says it as a
+/// note ([`Layout::drop_stale_parts`]). Nothing is changed if an entry is wrong: a keepout or
+/// cutout that the board does not have, or a position that is not a number. `file` names the
+/// layout file in the messages.
 pub fn apply_layout(
     board: &mut crate::stage::Placed,
     layout: &Layout,
@@ -1162,11 +1153,6 @@ pub fn apply_layout(
     }
     let placed_keepouts: Vec<&String> = entries.keepouts.keys().collect();
     let errors = [
-        stale(
-            "part",
-            missing(entries.parts.keys().collect(), parts.clone()),
-            parts.clone(),
-        ),
         stale(
             "keepout",
             missing(placed_keepouts.clone(), keepouts.clone()),
@@ -1340,12 +1326,24 @@ pub fn apply_layout(
             }
             pose.set_at_mm(origin + Pt::new(place.at[0], place.at[1]));
             pose.set_rotation(place.turn);
-            pose.reference_side = place.text.into();
+            // With no label, the side is the placer's (P4 4.5.2): what it chose stays.
+            if let Some(text) = place.text {
+                pose.reference_side = text.into();
+            }
             pose.designator = place.designator.map(Into::into);
             pose.side = match place.side {
                 Face::Top => Side::Front,
                 Face::Bottom => Side::Back,
             };
+        }
+    }
+    // A designator the entry hides is not printed (P4 4.5.1), as on the board the placer
+    // was given ([`PlaceOptions::hidden`]).
+    for part in &mut board.designed.parts {
+        if entries.parts.get(&part.path).is_some_and(|p| p.hidden)
+            && part.silk == crate::board::Silk::Designator
+        {
+            part.silk = crate::board::Silk::Nothing;
         }
     }
     // A text the entry does not place keeps off the edge, also after the entry turned the
@@ -1573,7 +1571,7 @@ at = [5.0, 4.0]
     }
 
     #[test]
-    fn a_banks_capacitors_are_keyed_by_their_index_and_the_old_form_is_refused_with_the_new_one() {
+    fn a_banks_capacitors_are_keyed_by_their_index_and_the_old_form_is_said_with_the_new_one() {
         // The capacitors of a bank of two or more are `bulk[0]`, `bulk[1]` (issue #685); TOML
         // quotes the key.
         let layout = Layout::parse(
@@ -1583,22 +1581,14 @@ at = [5.0, 4.0]
         .unwrap();
         assert!(layout.boards["Demo"].parts.contains_key("bulk[1]"));
         assert!(layout.to_text().contains("[Demo.parts.\"bulk[1]\"]"));
-        let stale = |names: &[&str]| {
-            LayoutError::Stale {
-                file: "demo.pcb.toml".into(),
-                board: "Demo".into(),
-                what: "part",
-                names: names.iter().map(ToString::to_string).collect(),
-                known: vec!["bulk[0]".into(), "bulk[1]".into(), "r1".into()],
-            }
-            .to_string()
-        };
-        let text = stale(&["bulk#2", "bulk"]);
+        // A stale entry in the old form is said with its new one (`Layout::drop_stale_parts`).
+        let known: Vec<String> = vec!["bulk[0]".into(), "bulk[1]".into(), "r1".into()];
+        let text = bank_renames(&["bulk#2".into(), "bulk".into()], &known);
         assert!(
             text.contains("`bulk#2` is now `bulk[1]`") && text.contains("`bulk` is now `bulk[0]`"),
             "{text}"
         );
-        assert!(!stale(&["r2"]).contains("is now"));
+        assert!(bank_renames(&["r2".into()], &known).is_empty());
     }
 
     #[test]
@@ -1638,17 +1628,64 @@ at = [5.0, 4.0]
     }
 
     #[test]
-    fn a_table_for_a_board_the_source_lacks_is_found() {
-        let layout =
+    fn a_table_for_a_board_the_source_lacks_is_a_note_and_is_left_out() {
+        let mut layout =
             Layout::parse("version = 1\n[Old.parts.r1]\nat = [1, 2]\n", "d.pcb.toml").unwrap();
-        let err = layout
-            .check_boards("d.pcb.toml", &["Demo", "Other"])
-            .unwrap_err();
         assert_eq!(
-            err.to_string(),
-            "d.pcb.toml: has a table for the board `Old`, which this source does not have (its boards: `Demo`, `Other`); remove it or rename it"
+            layout.clone().drop_stale_boards(&["Old"], "d.pcb.toml"),
+            None
         );
-        assert!(layout.check_boards("d.pcb.toml", &["Old"]).is_ok());
+        let note = layout
+            .drop_stale_boards(&["Demo", "Other"], "d.pcb.toml")
+            .unwrap();
+        assert!(
+            note.contains("`Old`, which this source does not have"),
+            "{note}"
+        );
+        assert!(layout.boards.is_empty());
+    }
+
+    #[test]
+    fn a_hidden_label_prints_no_designator() {
+        let mut board = crate::board::tests::led_board();
+        let path = board.placed.designed.parts[0].path.clone();
+        let name = board.placed.designed.name.clone();
+        let text = format!(
+            "version = 2\n[{name}.parts.\"{path}\"]\nat = [5.0, 5.0]\nlabel = {{ hidden = true }}\n"
+        );
+        let layout = Layout::parse(&text, "led.pcb.toml").unwrap();
+        apply_layout(&mut board.placed, &layout, "led.pcb.toml").unwrap();
+        let part = board.placed.parts().find(|p| p.path == path).unwrap();
+        assert_eq!(part.silk, crate::board::Silk::Nothing);
+        assert!(part.text_rect(&board.placed.designed.rules).is_none());
+    }
+
+    #[test]
+    fn a_hidden_label_is_read_and_written_and_no_label_is_the_placers() {
+        let text = "version = 2\n\n[Demo.parts.a]\nat = [1.0, 2.0]\nlabel = { hidden = true }\n\n[Demo.parts.b]\nat = [3.0, 4.0]\nlabel = { side = \"above\" }\n\n[Demo.parts.c]\nat = [5.0, 6.0]\n";
+        let layout = Layout::parse(text, "demo.pcb.toml").unwrap();
+        let parts = &layout.boards["Demo"].parts;
+        assert!(parts["a"].hidden && parts["a"].has_label());
+        // A side given as above is kept as given, and none is none.
+        assert_eq!(parts["b"].text, Some(TextSide::Above));
+        assert!(!parts["c"].has_label());
+        assert_eq!(layout.to_text(), text);
+        // `hidden = false` is no label.
+        let shown = Layout::parse(
+            "version = 2\n[Demo.parts.a]\nat = [1.0, 2.0]\nlabel = { hidden = false }\n",
+            "demo.pcb.toml",
+        )
+        .unwrap();
+        assert!(!shown.boards["Demo"].parts["a"].has_label());
+        // The placer is told which designators are hidden; no entry is locked, so none is fixed.
+        let mut design = led_with_paths();
+        design.name = "Demo".into();
+        for (part, path) in design.parts.iter_mut().zip(["a", "b", "c"]) {
+            part.path = path.into();
+        }
+        let options = place_options(&design, Some(&layout));
+        assert_eq!(options.fixed.len(), 0);
+        assert_eq!(options.hidden.len(), 1);
     }
 
     fn led_with_paths() -> Design {
@@ -1703,7 +1740,7 @@ side = "bottom"
     }
 
     #[test]
-    fn the_placer_is_told_the_seed_the_faces_and_the_parts_the_layout_locks() {
+    fn the_placer_is_told_the_seed_the_faces_and_every_part_the_layout_places() {
         let layout = Layout::parse(SEEDED, "led.pcb.toml").unwrap();
         let design = led_with_paths();
         let options = place_options(&design, Some(&layout));
@@ -1714,7 +1751,7 @@ side = "bottom"
                 at: Pt::new(5.0, 4.0),
                 rotation: 90.0,
                 side: Side::Front,
-                text: ReferenceSide::Above,
+                text: None,
                 designator: None,
             }
         );
@@ -1733,7 +1770,7 @@ side = "bottom"
         let text = "version = 1\n[Demo]\nseed = 9\n[Demo.parts.r1]\nat = [1.0, 2.0]\ntext = \"left\"\nlock = true\n";
         let layout = Layout::parse(text, "demo.pcb.toml").unwrap();
         assert_eq!(layout.boards["Demo"].seed, Some(9));
-        assert_eq!(layout.boards["Demo"].parts["r1"].text, TextSide::Left);
+        assert_eq!(layout.boards["Demo"].parts["r1"].text, Some(TextSide::Left));
         let again = Layout::parse(&layout.to_text(), "demo.pcb.toml").unwrap();
         assert_eq!(again, layout);
         assert!(
@@ -1821,8 +1858,9 @@ side = "bottom"
             ],
             turn,
             side: Face::Top,
-            text: TextSide::Above,
+            text: Some(TextSide::Above),
             designator: None,
+            hidden: false,
             lock: false,
             source: Some("hand".to_string()),
         }
@@ -1845,12 +1883,9 @@ side = "bottom"
                 depth >= board.placed.designed.rules.silk_to_silk,
                 "turn {turn}: the text is {depth} mm inside the edge"
             );
-            // The side it took is the one the layout file is written with.
+            // A capture leaves the side of a part with no entry to the placer (P4 4.5.2).
             let captured = Layout::capture(&board.placed, None);
-            assert_eq!(
-                ReferenceSide::from(captured.parts[&path].text),
-                part.pose.reference_side
-            );
+            assert_eq!(captured.parts[&path].text, None);
         }
     }
 
@@ -1919,7 +1954,7 @@ side = "bottom"
         f64,
         Face,
         bool,
-        TextSide,
+        Option<TextSide>,
         Option<DesignatorEntry>,
         bool,
     );
@@ -2023,8 +2058,8 @@ side = "bottom"
             "main.pcb.toml:2: [Node.parts.usb]: a label is a side, a place, or hidden: give one"
         );
         assert!(
-            e("version = 2\n[Node.parts.usb]\nat = [1.0, 2.0]\nlabel = { hidden = true }\n")
-                .contains("is not read yet")
+            e("version = 2\n[Node.parts.usb]\nat = [1.0, 2.0]\nlabel = { hidden = true, side = \"left\" }\n")
+                .contains("a label is a side, a place, or hidden: give one")
         );
         assert!(
             e("version = 2\n[Node.parts.usb]\nat = [1.0, 2.0]\nlabel = { turn = 90 }\n")
@@ -2050,7 +2085,7 @@ side = "bottom"
             (node.parts["usb"].turn, node.parts["usb"].lock),
             (180.0, true)
         );
-        assert_eq!(node.parts["decoupling[2]"].text, TextSide::Below);
+        assert_eq!(node.parts["decoupling[2]"].text, Some(TextSide::Below));
         assert!(!node.parts["power.reg"].lock);
     }
 

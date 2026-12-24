@@ -216,6 +216,7 @@ fn fab_with_footprint(
         &FabOptions {
             layout: Some(file),
             cross_check: cli.is_some(),
+            progress: Some(said),
             ..FabOptions::default()
         },
     );
@@ -522,14 +523,34 @@ fn a_locked_plug_past_an_edge_nobody_stated_is_an_undeclared_overhang() {
 }
 
 #[test]
-fn a_plug_moved_by_hand_without_a_lock_is_an_undeclared_overhang() {
+fn a_plug_moved_by_hand_past_the_edge_without_a_lock_is_placed_again_with_a_note() {
+    // An unlocked entry is output someone kept: no longer legal, the placer places the part
+    // again, and a note names the entry and the fault (P4 4.2.3).
     let layout = "version = 1\n[Widget.parts.plug]\nat = [17.5, 55.0]\nrotation = 90.0\n";
     let run = fab("moved", &source(35, 60, 30, ""), layout);
-    let e = failure(&run);
+    let made = run.made.as_ref().unwrap_or_else(|e| panic!("{e}"));
     assert!(
-        e.contains("`plug` (J1) is not wholly inside the board outline: its courtyard is 16.00 mm past the bottom edge"),
-        "{e}"
+        made[0].notes.contains("design rules check: passed")
+            && !made[0].notes.contains("hangs over"),
+        "{}",
+        made[0].notes
     );
+    let said = SAID.lock().unwrap().clone();
+    assert!(
+        said.contains("the unlocked entry of `plug` is no longer legal (`plug` (J1) is not wholly inside the board outline: its courtyard is 16.00 mm past the bottom edge")
+            && said.contains("so the placer places the part again"),
+        "{said}"
+    );
+}
+
+/// What the runs of fab said (every test's, as the tests run at once: a test looks for its
+/// own words).
+static SAID: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn said(line: &str) {
+    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    said.push_str(line);
+    said.push('\n');
 }
 
 #[test]

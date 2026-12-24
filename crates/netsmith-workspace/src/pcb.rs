@@ -478,6 +478,16 @@ pub fn place_with(
 ) -> Result<Entry, PlaceError> {
     let other = |e: ApiError| PlaceError::Other(e);
     let libraries = data.libraries().map_err(other)?;
+    // What this placement knows of the parts, so that a part renamed later is known again (P4
+    // 4.3.2): a cache, which changes no board, so a failure to keep it is no error.
+    if let (Some((file, _)), Some((read, _))) = (&data.layout, &layout) {
+        let _ = netsmith_fabricate::parts_record::write(
+            file,
+            read,
+            &data.built.design,
+            &libraries.mapping,
+        );
+    }
     let placed = netsmith_fabricate::layout::place(
         &data.built.design,
         layout.as_ref(),
@@ -2341,8 +2351,8 @@ fn turn_between(a: f64, b: f64) -> f64 {
     d.min(360.0 - d)
 }
 
-/// The entry for a part as the page describes it. What the page does not show (which side
-/// the reference text is on, and the designator's place) is kept from the entry it replaces.
+/// The entry for a part as the page describes it. What the page does not show (the label: its
+/// side, its place, or hidden) is kept from the entry it replaces.
 fn part_place(after: &PartPlacement, old: Option<&PartPlace>) -> Result<PartPlace, ApiError> {
     if ![after.x, after.y, after.rotation]
         .iter()
@@ -2360,8 +2370,9 @@ fn part_place(after: &PartPlacement, old: Option<&PartPlace>) -> Result<PartPlac
         } else {
             LayoutFace::Top
         },
-        text: old.map(|o| o.text).unwrap_or_default(),
+        text: old.and_then(|o| o.text),
         designator: old.and_then(|o| o.designator),
+        hidden: old.is_some_and(|o| o.hidden),
         lock: after.locked,
         source: after.source.clone().or_else(|| Some("hand".to_string())),
     })

@@ -210,8 +210,10 @@ fn entry_of(
         } else {
             LayoutFace::Top
         },
-        text: part.pose.reference_side.into(),
+        // The side of the text is the placer's to choose again (P4 4.5.2).
+        text: None,
         designator: part.pose.designator.map(Into::into),
+        hidden: false,
         lock,
         source,
     }

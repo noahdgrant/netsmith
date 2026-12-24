@@ -828,7 +828,12 @@ pub fn fab_detailed(
     // and where things are, and a wrong entry stops fab before anything is placed.
     let layout = match &options.layout {
         Some(file) => {
-            crate::layout::read(file, &board_names).map_err(|e| format!("error: {name}: {e}\n"))?
+            let (read, note) = crate::layout::read_noted(file, Some(&board_names))
+                .map_err(|e| format!("error: {name}: {e}\n"))?;
+            if let Some(note) = note {
+                say(format!("{name}: note: {note}"));
+            }
+            read
         }
         None => None,
     };
@@ -1515,6 +1520,26 @@ fn fab_board_tallied(
     {
         let fail = |what: String| format!("error: {}: {what}\n", built.label());
         let name = &built.design.name;
+        // What the build reads of the layout file (P4 4.2, 4.3): an entry for a part the board
+        // does not have and an unlocked entry that is no longer legal are read past, each with a
+        // note; the file is not written.
+        let (laid, layout_notes) =
+            crate::layout::for_board(&built.design, layout.as_ref(), libraries);
+        for note in layout_notes {
+            say(format!("{}: note: {note}", built.label()));
+        }
+        // What this build knows of the parts, so that a later build knows a renamed one (P4
+        // 4.3.2): a cache, which changes no board.
+        if let (Some(file), Some((read, _))) = (options.layout.as_deref(), layout.as_ref())
+            && let Err(e) =
+                crate::parts_record::write(file, read, &built.design, &libraries.mapping)
+        {
+            say(format!(
+                "{}: note: the record of the parts is not kept: {e}",
+                built.label()
+            ));
+        }
+        let layout = &laid;
         // The pin map for firmware is of the pins THIS pass was made with, which are the pins
         // of the board it writes, so a pass whose files are kept or put back (see
         // `fab_board_pinned`) leaves the map of its own board beside it. A signal name that
@@ -1665,6 +1690,7 @@ fn fab_board_tallied(
             board,
             options: placement,
             seeds,
+            ..
         } = placing;
         tally.reached = Reached::Placed;
         say(placer_work(&label, &seeds));

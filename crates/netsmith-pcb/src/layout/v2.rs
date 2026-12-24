@@ -1,7 +1,7 @@
 //! Version 2 of the layout file (P4 of the physical spec): its keys as read, and its text as
 //! written. Version 1 is read by the serde shape of [`super::BoardLayout`] itself.
 //!
-//! An entry's keys are `at`, `turn`, `side`, `lock` and `label`; `source` is kept only as
+//! An entry's keys are `at`, `turn`, `side`, `lock` and `label` (a side, a place, or hidden); `source` is kept only as
 //! `source = "import"` ([`super::IMPORT_SOURCE`]), which lets two parts the KiCad import placed
 //! share courtyard area, until a waiver in the physical file says that instead. A board's table
 //! has `seed`, `parts`, and the `keepouts`, `cutouts` and `waive` tables of version 1, which stay
@@ -77,37 +77,34 @@ impl Board {
                     .map_or_else(|| file.to_string(), |line| format!("{file}:{line}")),
                 message: format!("[{board}.parts.{}]: {message}", key(&path)),
             };
-            let (text, designator) = match entry.label {
-                None => (TextSide::Above, None),
+            let (text, designator, hidden) = match entry.label {
+                None => (None, None, false),
                 Some(Label {
                     side: Some(side),
                     at: None,
                     turn: None,
                     hidden: None,
-                }) => (side, None),
+                }) => (Some(side), None, false),
                 Some(Label {
                     side: None,
                     at: Some(at),
                     turn,
                     hidden: None,
                 }) => (
-                    TextSide::Above,
+                    None,
                     Some(DesignatorEntry {
                         at,
                         turn: turn.unwrap_or(0.0),
                     }),
+                    false,
                 ),
+                // `hidden = false` says what no label says.
                 Some(Label {
                     side: None,
                     at: None,
                     turn: None,
-                    hidden: Some(_),
-                }) => {
-                    return Err(at_line(
-                        "`label = { hidden = true }` is not read yet: give the label a side or a place, or leave it out"
-                            .to_string(),
-                    ));
-                }
+                    hidden: Some(hidden),
+                }) => (None, None, hidden),
                 Some(Label {
                     side: None,
                     at: None,
@@ -137,6 +134,7 @@ impl Board {
                     side: entry.side,
                     text,
                     designator,
+                    hidden,
                     lock: entry.lock,
                     source: entry.source,
                 },
@@ -211,7 +209,7 @@ fn key_line(text: &str, board: &str, name: &str) -> Option<usize> {
 }
 
 /// A key as TOML writes it: bare where it may be, else quoted.
-fn key(name: &str) -> String {
+pub(super) fn key(name: &str) -> String {
     let bare = !name.is_empty()
         && name
             .chars()
@@ -264,20 +262,21 @@ pub(super) fn board_text(name: &str, board: &BoardLayout) -> String {
         if p.lock {
             out.push_str("lock = true\n");
         }
-        match (p.designator, p.text) {
-            (Some(d), _) if d.turn != 0.0 => out.push_str(&format!(
+        match (p.hidden, p.designator, p.text) {
+            (true, _, _) => out.push_str("label = { hidden = true }\n"),
+            (false, Some(d), _) if d.turn != 0.0 => out.push_str(&format!(
                 "label = {{ at = [{}, {}], turn = {} }}\n",
                 number(d.at[0]),
                 number(d.at[1]),
                 number(d.turn)
             )),
-            (Some(d), _) => out.push_str(&format!(
+            (false, Some(d), _) => out.push_str(&format!(
                 "label = {{ at = [{}, {}] }}\n",
                 number(d.at[0]),
                 number(d.at[1])
             )),
-            (None, TextSide::Above) => {}
-            (None, side) => out.push_str(&format!(
+            (false, None, None) => {}
+            (false, None, Some(side)) => out.push_str(&format!(
                 "label = {{ side = \"{}\" }}\n",
                 match side {
                     TextSide::Above => "above",

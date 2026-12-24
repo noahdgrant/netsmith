@@ -34,6 +34,7 @@ pub mod no_supplier;
 pub mod order;
 pub mod package_check;
 pub mod part_layout;
+pub mod parts_record;
 pub mod pcb_picture;
 pub mod physical;
 pub mod picture;

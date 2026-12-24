@@ -1975,29 +1975,18 @@ fn an_edit_keeps_the_tables_of_the_other_boards_and_a_broken_file_is_reported() 
     let version = editor.analysis().version;
     assert_eq!(editor.analysis().version, version);
 
-    // A table for a board the source lacks is the layout's mistake, named.
+    // A table for a board the source lacks is read past (P4 4.3.3): the board is shown.
     fs::write(&file, "version = 1\n[Old.parts.r1]\nat = [1, 1]\n").unwrap();
-    let err = editor.pcb_scene(LED).unwrap_err();
-    assert!(
-        err.message.contains("has a table for the board `Old`"),
-        "{}",
-        err.message
-    );
+    editor.pcb_scene(LED).unwrap();
 
-    // An entry for a part that is gone is found, named, and not edited around: the page shows
-    // the message, and an edit says the same and writes nothing.
+    // An entry for a part that is gone is read past too (P4 4.3.1), and the next write of the
+    // file leaves it out.
     fs::write(
         &file,
         "version = 1\n[LedBoard.parts.\"gone.part\"]\nat = [1, 1]\n",
     )
     .unwrap();
-    let err = editor.pcb_scene(LED).unwrap_err();
-    assert!(
-        err.message.contains("has no part `gone.part`")
-            && err.message.contains("remove the entry or rename it"),
-        "{}",
-        err.message
-    );
+    let fresh = editor.pcb_scene(LED).unwrap();
     // (An edit made from the board as it was before the file changed is refused as stale.)
     let err = editor
         .pcb_edit(&moves(&scene, "r1", None, Some(placement(1.0, 1.0))))
@@ -2007,6 +1996,14 @@ fn an_edit_keeps_the_tables_of_the_other_boards_and_a_broken_file_is_reported() 
         !fs::read_to_string(&file)
             .unwrap()
             .contains("[LedBoard.parts.r1]")
+    );
+    editor
+        .pcb_edit(&moves(&fresh, "r1", None, Some(placement(4.0, 4.0))))
+        .unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(
+        text.contains("[LedBoard.parts.r1]") && !text.contains("gone.part"),
+        "{text}"
     );
 }
 

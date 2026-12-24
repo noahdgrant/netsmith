@@ -819,7 +819,8 @@ pub fn plan(
                     at: Pt::new(r.x.0, r.y.0) - ORIGIN,
                     rotation,
                     side,
-                    text: crate::board::ReferenceSide::Above,
+                    // Kept off the edge while placing; the placer settles it after.
+                    text: Some(crate::board::ReferenceSide::Above),
                     designator: None,
                 },
             );

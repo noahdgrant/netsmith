@@ -57,13 +57,17 @@ pub struct PlaceOptions {
     /// #783): a part that may hang over one of those sides, and whose courtyard reaches it,
     /// is not kept out of the piece, as a rounded corner of a rectangle is not kept out of.
     pub outside: Vec<(Rect, crate::Edges)>,
-    /// Parts that stay where they are, by reference designator: the entries of a layout file
-    /// (ADR 0032). The others are placed round them.
+    /// Parts that stay where they are, by reference designator: the locked entries of a layout
+    /// file (ADR 0032) and the parts a requirement pins. The others are placed round them.
     pub fixed: BTreeMap<String, Fixed>,
     /// The parts of `fixed` that the layout file locks where an imported KiCad board has them
     /// (`source = "import"`): two of them that share courtyard area are not a conflict the
     /// check before placing proves ([`Placed::imported`](crate::stage::Placed::imported)).
     pub imported: std::collections::BTreeSet<String>,
+    /// The parts whose layout file entry hides the designator (`label = { hidden = true }`,
+    /// P4 4.5.1), by reference designator: their silkscreen prints nothing, and no text takes
+    /// room ([`crate::Silk::Nothing`]).
+    pub hidden: std::collections::BTreeSet<String>,
     /// Which arrangement the placer finds: the same seed always gives the same one, another
     /// seed gives another (the layout file's `seed`). 0 is the default.
     pub seed: u64,
@@ -142,6 +146,7 @@ impl Default for PlaceOptions {
             outside: Vec::new(),
             fixed: BTreeMap::new(),
             imported: std::collections::BTreeSet::new(),
+            hidden: std::collections::BTreeSet::new(),
             seed: 0,
             wants: BTreeMap::new(),
             offsets: Vec::new(),
@@ -290,8 +295,9 @@ pub struct Fixed {
     /// Degrees, counterclockwise on screen.
     pub rotation: f64,
     pub side: Side,
-    /// Which side of the part its reference designator is written on.
-    pub text: ReferenceSide,
+    /// Which side of the part its reference designator is written on, when the layout file
+    /// says; with none (and no `designator`), the placer chooses it (P4 4.5.2).
+    pub text: Option<ReferenceSide>,
     /// Where its designator text is, when the layout file says (issue #1506).
     pub designator: Option<crate::board::DesignatorPlace>,
 }

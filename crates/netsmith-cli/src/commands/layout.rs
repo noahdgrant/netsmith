@@ -51,7 +51,7 @@ pub enum Command {
     Move(MoveArgs),
     /// Say which parts have no entry, which entries name no part, and which locked entries break a requirement.
     #[command(
-        after_long_help = "One line for each finding, with the line of the entry in the file: an entry that names no part of the board (with the nearest names), an entry with a turn that is not from 0 up to 360 or a position that is not a number, a `designator` table whose offset is not a number or whose turn is not from 0 up to 360 (`bad_designator`), a locked entry that breaks a requirement of the physical file, two parts the file places nearer each other than a `keep 10mm between BuckIc and Crystal` of the physical file asks (a `requirement`), and each fault of the placement check among the parts the file places, together as one list (`placement`: courtyards that overlap, a part past the edge or in a keepout or cutout, too tall, a hole too near), all in the same words `fab` uses (the footprints are loaded and nothing is placed; `fab` runs the same check before its placer starts). A part with no entry is a note: the placer places it. A pad that other parts the file places wall in (no track or via of the process leaves it) is a warning, `walled_in`, which names those parts. A part the file places inside the `soft margin` of another part the file places (`soft margin 3mm round .u1` in the physical file) is a warning, `soft_margin`, which names both; `--strict` makes it an error. A part the placer places (no entry, or an unlocked one) whose courtyard no free rectangle of a face it may go on holds, at any turn the placer may give it, among the locked parts, the edge wall, the cutouts and the keepouts, is a warning, `no_room`, which names the part and the largest free rectangle of each face; `--strict` makes it an error, and `board check` and `fab` say it too, before placing. A part the file places that states no height and stands under a height limit is a warning, `height_unchecked`, in `fab`'s words. The exit code is 1 when there is an error, and a note does not make it so. `--format json` prints one JSON document on stdout: the `board`, the `file`, `ok` and the `findings`, each with a `severity` (`error`, `warning` or `note`), a `kind` (`no_entry`, `no_part`, `bad_turn`, `bad_place`, `bad_designator`, `requirement`, `placement`, `walled_in`, `soft_margin`, `no_room`, `height_unchecked`, `unmeasured`), the part's `path`, the `line` and the `message`."
+        after_long_help = "One line for each finding, with the line of the entry in the file: an entry with a turn that is not from 0 up to 360 or a position that is not a number, a `designator` table whose offset is not a number or whose turn is not from 0 up to 360 (`bad_designator`), a locked entry that breaks a requirement of the physical file, two parts the file places nearer each other than a `keep 10mm between BuckIc and Crystal` of the physical file asks (a `requirement`), and each fault of the placement check among the parts the file places, together as one list (`placement`: courtyards that overlap, a part past the edge or in a keepout or cutout, too tall, a hole too near), all in the same words `fab` uses (the footprints are loaded and nothing is placed; `fab` runs the same check before its placer starts). A part with no entry is a note: the placer places it. An entry that names no part of the board is a note too (`no_part`, with the nearest names): a build reads past it; a rename the last placement shows for certain names the new path (`renamed`); an unlocked entry that is no longer legal says why (`placed_again`): `fab` places that part again. A pad that other parts the file places wall in (no track or via of the process leaves it) is a warning, `walled_in`, which names those parts. A part the file places inside the `soft margin` of another part the file places (`soft margin 3mm round .u1` in the physical file) is a warning, `soft_margin`, which names both; `--strict` makes it an error. A part the placer places (no entry, or an unlocked one) whose courtyard no free rectangle of a face it may go on holds, at any turn the placer may give it, among the locked parts, the edge wall, the cutouts and the keepouts, is a warning, `no_room`, which names the part and the largest free rectangle of each face; `--strict` makes it an error, and `board check` and `fab` say it too, before placing. A part the file places that states no height and stands under a height limit is a warning, `height_unchecked`, in `fab`'s words. The exit code is 1 when there is an error, and a note does not make it so. `--format json` prints one JSON document on stdout: the `board`, the `file`, `ok` and the `findings`, each with a `severity` (`error`, `warning` or `note`), a `kind` (`no_entry`, `no_part`, `renamed`, `placed_again`, `bad_turn`, `bad_place`, `bad_designator`, `requirement`, `placement`, `walled_in`, `soft_margin`, `no_room`, `height_unchecked`, `unmeasured`), the part's `path`, the `line` and the `message`."
     )]
     Check(CheckArgs),
     /// Place the board and sum up the placement: wire, decoupling, modules, area per face, nets, free space.
@@ -79,6 +79,11 @@ pub enum Command {
         after_long_help = "The seed of the placer chooses the arrangement of the parts that have no entry in the layout file (absent is 0). When the file's seed does not place the board, `fab` tries the seeds after it and says which one placed it; no stage writes the file (P4 of the physical spec), so this command is how a person keeps that seed: `netsmith layout seed 4` writes `seed = 4` in the board's table, keeping every other table, entry and comment, and the file is made if it does not exist. With no SEED it says the seed the file states and writes nothing. `--format json` prints one JSON document on stdout: `board`, `file`, `seed` (the file's after the command; null when it states none), `was` (before) and `written`. The exit code is 0 when it is printed (and written), 1 when the board does not build or the file is not a layout file, and 2 when it could not run."
     )]
     Seed(SeedArgs),
+    /// Move the entry of a part the board no longer has (OLD) to the part it is now (NEW).
+    #[command(
+        after_long_help = "An entry is keyed by the part's path, so a part renamed in the source leaves its entry stale: a build reads past it with a note and places the part as one with no entry. A rename it is certain of (one stale entry and one part with no entry, of the same footprint, each pin on the net it was on, as the last `fab` or editor placement knew the old part) is named in that note, and the next write of the file by a tool carries it; this command carries any other. The entry keeps its place, turn, face, lock and label, and the file keeps every other table and comment; the other entries for parts the board does not have are left out, as every write leaves them. Refused, with the file as it was: no layout file, a NEW the board has no part at (the nearest names are listed), an OLD that is still a part of the board, no entry at OLD, and an entry at NEW already. `--format json` prints one JSON document on stdout: `board`, `file`, `from`, `to`, `refdes` and `notes` (what else the write changed; left out when nothing). The exit code is 0 when it is written, 1 when it is refused or the board does not build, and 2 when it could not run."
+    )]
+    Rename(RenameArgs),
     /// Say where one part fits with the others held: the nearest place for each turn and face.
     ///
     /// Every other part stays where it is; where the part does not fit, it says what is in the way.
@@ -188,6 +193,21 @@ pub struct CaptureArgs {
     pub format: common::Format,
     #[command(flatten)]
     pub framing: crate::frame::Framing,
+}
+
+#[derive(Debug, PartialEq, ClapArgs)]
+pub struct RenameArgs {
+    /// The path the entry has, which the board no longer has (`stage.c1`).
+    #[arg(value_name = "OLD")]
+    pub old: String,
+    /// The part's path now (`stage.input_cap`).
+    #[arg(value_name = "NEW")]
+    pub new: String,
+    #[command(flatten)]
+    pub target: Target,
+    /// Text for a person, or one JSON document on stdout.
+    #[arg(long, value_enum, default_value = "text")]
+    pub format: common::Format,
 }
 
 #[derive(Debug, PartialEq, ClapArgs)]
@@ -442,6 +462,7 @@ pub fn run(args: Args) -> ExitCode {
         Command::Regenerate(a) => regenerate(&a),
         Command::Capture(a) => capture(&a),
         Command::Seed(a) => seed(&a),
+        Command::Rename(a) => rename(&a),
         Command::Fit(a) => fit(&a),
         Command::Parts(a) => parts(&a),
         Command::Export(a) => export(&a),
@@ -755,6 +776,9 @@ fn capture(args: &CaptureArgs) -> ExitCode {
         Ok(made) => made,
         Err(code) => return code,
     };
+    for note in &captured.notes {
+        eprintln!("note: {note}");
+    }
     let write = !args.dry_run;
     if write && let Err(e) = lib::accept(&file, &layout) {
         eprintln!("error: {e}");
@@ -785,7 +809,33 @@ fn capture(args: &CaptureArgs) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// `layout regenerate`: one module placed again, printed and written when asked.
+/// `layout rename`: the entry of a part the board no longer has moved to its new path.
+fn rename(args: &RenameArgs) -> ExitCode {
+    let done = with_design(&args.target, |design, file, libraries| {
+        lib::rename(design, &libraries.mapping, file, &args.old, &args.new)
+    });
+    let renamed = match done {
+        Ok(renamed) => renamed,
+        Err(code) => return code,
+    };
+    match args.format {
+        common::Format::Json => match serde_json::to_string(&renamed) {
+            Ok(json) => println!("{json}"),
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
+            }
+        },
+        common::Format::Text => {
+            println!("{}", renamed.text());
+            for note in &renamed.notes {
+                eprintln!("note: {note}");
+            }
+        }
+    }
+    ExitCode::SUCCESS
+}
+
 /// `layout seed`: the board's seed in the layout file, said or written.
 fn seed(args: &SeedArgs) -> ExitCode {
     let done = with_design(&args.target, |design, file, _| {
@@ -836,6 +886,7 @@ fn seed(args: &SeedArgs) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `layout regenerate`: one module placed again, printed and written when asked.
 fn regenerate(args: &RegenerateArgs) -> ExitCode {
     use netsmith_fabricate::regenerate as lib;
     if !args.margin.is_finite() || args.margin < 0.0 {
@@ -1100,7 +1151,7 @@ fn set(args: &SetArgs) -> ExitCode {
         designator: args.designator.map(|d| d.0),
     };
     let written = with_design(&args.target, |design, file, libraries| {
-        let written = lib::set(design, file, &args.path, &change)?;
+        let written = lib::set(design, &libraries.mapping, file, &args.path, &change)?;
         // A locked entry that breaks a requirement is written, and said; so is an entry the
         // placement check `fab` runs finds a fault of (issue #1224).
         let path = written.path.clone();
@@ -1145,6 +1196,9 @@ fn set(args: &SetArgs) -> ExitCode {
                     };
                     println!("{}", written.text_moved(by));
                 }
+            }
+            for note in &written.notes {
+                eprintln!("note: {note}");
             }
             for warning in warnings {
                 eprintln!("warning: {}", args.framing.placer(&warning));

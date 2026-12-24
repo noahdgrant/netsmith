@@ -199,7 +199,7 @@ fn locked() -> PlaceOptions {
                 at: Pt::new(20.0, 10.0),
                 rotation: 0.0,
                 side: Side::Front,
-                text: ReferenceSide::Above,
+                text: Some(ReferenceSide::Above),
                 designator: None,
             },
         )]

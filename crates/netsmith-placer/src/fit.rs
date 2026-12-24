@@ -176,7 +176,7 @@ pub(crate) fn fit(
             parts[i].pose.set_at_mm(ORIGIN + f.at);
             parts[i].pose.set_rotation(f.rotation);
             parts[i].pose.side = f.side;
-            parts[i].pose.reference_side = f.text;
+            parts[i].pose.reference_side = f.text.unwrap_or_default();
             parts[i].pose.designator = f.designator;
         }
     }
@@ -261,7 +261,7 @@ pub(crate) fn fit(
                                 at: parts[i].pose.at_mm() - ORIGIN,
                                 rotation: parts[i].pose.rotation(),
                                 side: parts[i].pose.side,
-                                text: parts[i].pose.reference_side,
+                                text: Some(parts[i].pose.reference_side),
                                 designator: parts[i].pose.designator,
                             },
                         );
@@ -412,14 +412,16 @@ fn texts_off_edge(
         .iter()
         .filter_map(|p| {
             let f = placement.fixed.get(&p.refdes)?;
+            // A text with no side of its own is the labels' to place, after placing.
+            let text = f.text?;
             let mut probe = *p;
             probe.pose.set_at_mm(ORIGIN + f.at);
             probe.pose.set_rotation(f.rotation);
             probe.pose.side = f.side;
-            probe.pose.reference_side = f.text;
+            probe.pose.reference_side = text;
             probe.pose.designator = f.designator;
             let side = probe.text_side_off_edge(edge, rules);
-            (side != f.text).then(|| (p.refdes.clone(), side))
+            (side != text).then(|| (p.refdes.clone(), side))
         })
         .collect();
     if moved.is_empty() {
@@ -428,7 +430,7 @@ fn texts_off_edge(
     let mut out = placement.clone();
     for (refdes, side) in moved {
         if let Some(f) = out.fixed.get_mut(&refdes) {
-            f.text = side;
+            f.text = Some(side);
         }
     }
     Some(out)

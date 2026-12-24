@@ -1031,27 +1031,28 @@ fn a_layout_for_another_board_changes_nothing() {
 }
 
 #[test]
-fn an_entry_for_a_part_that_is_gone_is_an_error_naming_it_and_changes_nothing() {
+fn an_entry_for_a_part_that_is_gone_is_read_past_and_the_rest_are_put_where_they_say() {
+    // A stale entry is a note, which the build says (P4 4.3.1): the board is the board of the
+    // entries that are not stale.
     let mut b = regulator_with(FIXED);
-    let before = b.clone();
     let path = b.placed.designed.parts[0].path.clone();
-    let err = apply(
+    apply(
         &mut b,
         &format!("version = 1\n[@.parts.\"{path}\"]\nat = [5, 5]\n[@.parts.\"stage.gone\"]\nat = [1, 1]\n[@.parts.\"also.gone\"]\nat = [2, 2]\n"),
     )
-    .unwrap_err();
-    assert!(
-        err.starts_with("demo.pcb.toml: the board `RegulatorExample` has no part `also.gone`, `stage.gone` (its parts: ")
-            && err.contains(&format!("`{path}`"))
-            && err.contains("remove the entries or rename them"),
-        "{err}"
-    );
-    assert_eq!(b, before, "nothing was moved");
+    .unwrap();
+    let mut only = regulator_with(FIXED);
+    apply(&mut only, &format!("version = 1\n[@.parts.\"{path}\"]\nat = [5, 5]\n")).unwrap();
+    assert_eq!(b, only);
+    // A keepout the board does not have is still an error, and changes nothing.
+    let mut b = regulator_with(FIXED);
+    let before = b.clone();
     let err = apply(&mut b, "version = 1\n[@.keepouts.nope]\nat = [1, 1]\n").unwrap_err();
     assert!(
         err.contains("has no keepout `nope` (its keepouts: none)"),
         "{err}"
     );
+    assert_eq!(b, before, "nothing was moved");
 }
 
 #[test]

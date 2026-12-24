@@ -193,7 +193,7 @@ fn put_decided(
             pose.set_at_mm(ORIGIN + f.at);
             pose.set_rotation(f.rotation);
             pose.side = f.side;
-            pose.reference_side = f.text;
+            pose.reference_side = f.text.unwrap_or_default();
         } else if !entries.is_some_and(|e| e.parts.contains_key(&part.path)) {
             lacking.push(part.path.clone());
         }
@@ -354,10 +354,11 @@ mod tests {
     }
 
     #[test]
-    fn a_layout_entry_for_a_part_the_board_lacks_is_the_layout_errors() {
+    fn a_layout_entry_for_a_part_the_board_lacks_is_read_past() {
+        // P4 4.3.1: a stale entry is a note, said where the layout is read for a build.
         let design = design();
         let text = format!("{ALL}[LedExample.parts.u9]\nat = [1.0, 1.0]\n");
-        let e = made(&design, Some(&layout(&text))).unwrap_err();
-        assert!(e.contains("u9"), "{e}");
+        let board = made(&design, Some(&layout(&text))).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(board.parts().count(), 3);
     }
 }

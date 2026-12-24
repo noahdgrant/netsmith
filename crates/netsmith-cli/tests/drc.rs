@@ -131,10 +131,13 @@ fn its_findings_are_fabs_for_the_same_board_and_it_routes_and_writes_nothing() {
         assert!(found["place"]["x"].is_f64() && found["place"]["y"].is_f64());
         assert!(line.contains(found["message"].as_str().unwrap().split(": ").next().unwrap()));
     }
-    let silk = findings.iter().find(|f| f["rule"] == "silk_over_copper").unwrap();
-    assert_eq!(silk["place"]["layer"], "F.SilkS");
-    assert_eq!(silk["nets"], serde_json::json!(["VCC"]));
-    assert_eq!(silk["parts"], serde_json::json!(["D1", "R1"]));
+    // (The imported entries give no label, so the placer chooses each designator's side, as on
+    // the board imported, and no designator lies on copper: P4 4.5.2.)
+    assert!(!findings.iter().any(|f| f["rule"] == "silk_over_copper"), "{findings:#?}");
+    let trap = findings.iter().find(|f| f["rule"] == "acid_trap").unwrap();
+    assert_eq!(trap["place"]["layer"], "F.Cu");
+    assert_eq!(trap["nets"], serde_json::json!(["VCC"]));
+    assert_eq!(trap["parts"], serde_json::json!(["J1"]));
     assert_eq!(report["boards"][0]["board"], "LedExample");
     assert_eq!(report["boards"][0]["outline_at"]["x"], 20.0);
 }

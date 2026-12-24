@@ -402,6 +402,10 @@ fn captured_with_r2_over_r3(tag: &str) -> TempDir {
     let at = format!("{},{}", at[0].as_f64().unwrap(), at[1].as_f64().unwrap());
     let set = netsmith(&dir, &["layout", "set", "r2", "--at", &at, "--lock"]);
     assert!(set.status.success(), "{}", String::from_utf8_lossy(&set.stderr));
+    // Both locked: an unlocked `r3` under a locked part is placed again by `fab` (P4 4.2.3),
+    // and the overlap is the file's fault only between two promises.
+    let set = netsmith(&dir, &["layout", "set", "r3", "--lock"]);
+    assert!(set.status.success(), "{}", String::from_utf8_lossy(&set.stderr));
     dir
 }
 

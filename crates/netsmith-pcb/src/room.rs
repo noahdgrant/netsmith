@@ -138,7 +138,7 @@ pub fn parts_without_room(
             pose.set_at_mm(ORIGIN + f.at);
             pose.set_rotation(f.rotation);
             pose.side = f.side;
-            pose.reference_side = f.text;
+            pose.reference_side = f.text.unwrap_or_default();
         }
     }
     let free: Vec<_> = u
@@ -232,7 +232,7 @@ mod tests {
     use super::*;
     use crate::board::tests::{fixtures, led_design};
     use crate::placement::Fixed;
-    use crate::{Pt, ReferenceSide, place_options};
+    use crate::{Pt, place_options};
 
     /// The LED board on an outline of `width` x `height` mm.
     fn design(width: f64, height: f64) -> Design {
@@ -258,7 +258,7 @@ mod tests {
                 at: Pt::new(x, y),
                 rotation: 0.0,
                 side: Side::Front,
-                text: ReferenceSide::default(),
+                text: None,
                 designator: None,
             },
         );

@@ -154,10 +154,20 @@ impl Loaded {
                     .silks
                     .iter()
                     .find(|s| s.path == part.path)
-                    .map_or(Silk::Designator, |s| match &s.print {
-                        netsmith_core::SilkPrint::Nothing => Silk::Nothing,
-                        netsmith_core::SilkPrint::Text(t) => Silk::Text(t.clone()),
-                    }),
+                    .map_or_else(
+                        // A designator the layout file hides is not printed (P4 4.5.1).
+                        || {
+                            if placement.hidden.contains(&part.refdes) {
+                                Silk::Nothing
+                            } else {
+                                Silk::Designator
+                            }
+                        },
+                        |s| match &s.print {
+                            netsmith_core::SilkPrint::Nothing => Silk::Nothing,
+                            netsmith_core::SilkPrint::Text(t) => Silk::Text(t.clone()),
+                        },
+                    ),
                 height: design
                     .features
                     .heights

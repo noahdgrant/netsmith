@@ -32,33 +32,228 @@ pub fn layout_path(source: &Path) -> PathBuf {
 }
 
 /// The layout in the file at `file`, with the name to quote it by, or `None` if there is no
-/// such file. `boards` are the names of all the boards of the source file, so that a table
-/// for a board that is gone is found. A file that cannot be read or has a wrong table is an
-/// error naming it.
+/// such file. `boards` are the names of all the boards of the source file: a table for a board
+/// that is gone is read past (P4 4.3.3), and [`read_noted`] says it. A file that cannot be read
+/// or has a wrong table is an error naming it.
 pub fn read(file: &Path, boards: &[String]) -> Result<Option<(Layout, String)>, String> {
     read_checked(file, Some(boards))
 }
 
-/// [`read`], with the tables checked against `boards` when it is given: none for a board's own
-/// layout file read by a build of a system ([`BoardFile::own`]).
+/// [`read`], with the tables of the boards that are not among `boards` left out when it is
+/// given: none for a board's own layout file read by a build of a system ([`BoardFile::own`]).
 pub fn read_checked(
     file: &Path,
     boards: Option<&[String]>,
 ) -> Result<Option<(Layout, String)>, String> {
+    read_noted(file, boards).map(|(layout, _)| layout)
+}
+
+/// A note of what a read left out, if it left something out.
+type Note = Option<String>;
+
+/// [`read_checked`], with the note that names the tables it left out (a board the source no
+/// longer has, P4 4.3.3): the next tool write of the file leaves them out too.
+pub fn read_noted(
+    file: &Path,
+    boards: Option<&[String]>,
+) -> Result<(Option<(Layout, String)>, Note), String> {
     let name = file.display().to_string();
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((None, None)),
         Err(e) => return Err(format!("{name}: {e}")),
     };
-    let layout = Layout::parse(&text, &name).map_err(|e| e.to_string())?;
-    if let Some(boards) = boards {
+    let mut layout = Layout::parse(&text, &name).map_err(|e| e.to_string())?;
+    let note = boards.and_then(|boards| {
         let known: Vec<&str> = boards.iter().map(String::as_str).collect();
-        layout
-            .check_boards(&name, &known)
-            .map_err(|e| e.to_string())?;
+        layout.drop_stale_boards(&known, &name)
+    });
+    Ok((Some((layout, name)), note))
+}
+
+/// What a build reads of the layout file for the board of `design` (P4 4.2, 4.3), with the
+/// notes that say what it read past: `layout` with
+///
+/// - each entry for a part the board does not have left out (P4 4.3.1); when the record of the
+///   last placement ([`crate::parts_record`]) shows that the part was renamed and the match is
+///   certain (P4 4.3.2), the note names the new path and `netsmith layout rename`, which carries
+///   the entry, and so does the next write of the file by a tool ([`tidy`]): a build gives the
+///   board a clean checkout gives;
+/// - each unlocked entry that is no longer legal left out, so that the placer places the part
+///   again (P4 4.2.3, question 20 (a)): what the placement check finds of the entries before
+///   anything is placed among the parts and on the outline (its courtyard overlaps a part the
+///   file places or a requirement pins, or lies on another's pins; it is past the outline or in
+///   a cutout, or a pad is too near either; its hole is too near another). Of two unlocked
+///   entries that overlap, the first by path stays. A keepout, a height limit or a requirement
+///   of the physical file that an entry breaks is a finding with its numbers, as before: the
+///   person who moved the part sees the two statements that disagree.
+///
+/// The file is not written. A locked entry in a fault stays, and the placer refuses it as
+/// before.
+pub fn for_board(
+    design: &netsmith_core::Design,
+    layout: Option<&(Layout, String)>,
+    libraries: &netsmith_pipeline::Libraries,
+) -> (Option<(Layout, String)>, Vec<String>) {
+    read_for(design, layout, libraries, true)
+}
+
+/// [`for_board`], with the unlocked entries that are no longer legal left in when `again` is
+/// false: the editor's board, where a part the person just moved into a fault stays where it
+/// was put and the fault is a finding on it.
+fn read_for(
+    design: &netsmith_core::Design,
+    layout: Option<&(Layout, String)>,
+    libraries: &netsmith_pipeline::Libraries,
+    again: bool,
+) -> (Option<(Layout, String)>, Vec<String>) {
+    let Some((read, file)) = layout else {
+        return (None, Vec::new());
+    };
+    let mut notes = Vec::new();
+    let mut laid = (read.clone(), file.clone());
+    if laid
+        .0
+        .boards
+        .get(&design.name)
+        .is_some_and(|t| !t.parts.is_empty())
+    {
+        let mut probe = laid.0.clone();
+        let carried = probe.carry_renames(
+            design,
+            &crate::parts_record::facts(design, &libraries.mapping),
+            &crate::parts_record::read(Path::new(file), &design.name),
+        );
+        notes.extend(laid.0.drop_stale_parts(design, file));
+        for (old, new) in carried {
+            notes.push(format!(
+                "{file}: `{new}` is `{old}` renamed (the same footprint, each pin on the net it was on), and the board places it as a part with no entry: keep its entry with `netsmith layout rename {old} {new}`"
+            ));
+        }
+        if again {
+            notes.extend(
+                illegal_unlocked(design, &mut laid, libraries)
+                    .into_iter()
+                    .map(|(_, note)| note),
+            );
+        }
     }
-    Ok(Some((layout, name)))
+    (Some(laid), notes)
+}
+
+/// The placement check's faults ([`netsmith_pcb::PlacementFault::kind`]) that make an unlocked
+/// entry no longer legal, so that the placer places its part again ([`illegal_unlocked`]).
+const AGAIN: [&str; 7] = [
+    "overlap",
+    "over_pins",
+    "outside_outline",
+    "pad_near_edge",
+    "in_cutout",
+    "pad_near_cutout",
+    "hole_too_near",
+];
+
+/// Take out of `layout` each unlocked entry of the board of `design` that is no longer legal
+/// ([`for_board`]), and give the path and a note for each, naming the entry and the fault.
+/// Nothing is placed.
+pub fn illegal_unlocked(
+    design: &netsmith_core::Design,
+    layout: &mut (Layout, String),
+    libraries: &netsmith_pipeline::Libraries,
+) -> Vec<(String, String)> {
+    let mut notes = Vec::new();
+    // Each round takes out at least one entry, so it ends.
+    while let Some(table) = layout.0.boards.get(&design.name) {
+        // A file of locked entries alone has nothing to place again.
+        if table.parts.values().all(|p| p.lock) {
+            break;
+        }
+        let unlocked = |path: &str| table.parts.get(path).is_some_and(|p| !p.lock);
+        let options = netsmith_pcb::place_options(design, Some(&layout.0));
+        let mut out: Vec<(String, String)> = Vec::new();
+        let take = |out: &mut Vec<(String, String)>, path: &str, why: String| {
+            if !out.iter().any(|(p, _)| p == path) {
+                out.push((path.to_string(), why));
+            }
+        };
+        if let Ok(board) = netsmith_pcb::stage::Placed::laid_out_entries(
+            design,
+            &libraries.mapping,
+            &libraries.footprints,
+            &options,
+            Some(layout),
+        ) {
+            // The faults of where the entries stand among the parts and on the outline (P4
+            // 4.2.3: the footprint grew, the outline shrank, it overlaps another entry). A
+            // keepout or a height limit is a statement of the physical file, as a requirement
+            // is: a part the person put in one is a finding with the numbers, not moved.
+            for fault in board
+                .placement_faults()
+                .into_iter()
+                .filter(|f| AGAIN.contains(&f.kind))
+            {
+                let paths: Vec<&str> = fault.parts.iter().map(|p| p.part.path.as_str()).collect();
+                let free: Vec<&str> = paths.iter().copied().filter(|p| unlocked(p)).collect();
+                // Among unlocked entries alone, the first by path stays where it is.
+                let moved: Vec<&str> = if free.len() == paths.len() && free.len() > 1 {
+                    let mut sorted = free.clone();
+                    sorted.sort_unstable();
+                    sorted[1..].to_vec()
+                } else {
+                    free
+                };
+                for path in moved {
+                    take(&mut out, path, fault.text.clone());
+                }
+            }
+        }
+        if out.is_empty() {
+            break;
+        }
+        let table = layout
+            .0
+            .boards
+            .get_mut(&design.name)
+            .expect("looked for above");
+        for (path, why) in out {
+            table.parts.remove(&path);
+            let note = format!(
+                "{}: the unlocked entry of `{path}` is no longer legal ({why}), so the placer places the part again; the file keeps the entry as it is (`netsmith layout capture` keeps the new place)",
+                layout.1
+            );
+            notes.push((path, note));
+        }
+    }
+    notes
+}
+
+/// The layout file's `layout` as a tool that writes it reads it for the board of `design` (P4
+/// 4.3), with a note for each change: an entry the record of the last placement shows was
+/// renamed, certainly ([`Layout::carry_renames`]), carried to its new path, and each other entry
+/// for a part the board does not have left out. `file` is the layout file, whose record is
+/// read.
+pub fn tidy(
+    layout: &mut Layout,
+    design: &netsmith_core::Design,
+    file: &Path,
+    mapping: &netsmith_kicad::Mapping,
+) -> Vec<String> {
+    let name = file.display().to_string();
+    let carried = layout.carry_renames(
+        design,
+        &crate::parts_record::facts(design, mapping),
+        &crate::parts_record::read(file, &design.name),
+    );
+    let mut notes: Vec<String> = carried
+        .into_iter()
+        .map(|(old, new)| {
+            format!(
+                "{name}: the entry of `{old}` is carried to `{new}`: the board has no `{old}`, and `{new}` has its footprint and each pin on the net it was on"
+            )
+        })
+        .collect();
+    notes.extend(layout.drop_stale_parts(design, &name));
+    notes
 }
 
 /// The layout file a board of a build reads its table from and writes it to (issue #1327).
@@ -512,6 +707,8 @@ pub struct Placing {
     pub board: netsmith_pcb::stage::Placed,
     pub options: netsmith_pcb::PlaceOptions,
     pub seeds: Seeds,
+    /// What [`for_board`] said of the layout file: the entries it read past.
+    pub notes: Vec<String>,
 }
 
 /// The seeds [`place`] tried for a board, and which one the board it gives is of.
@@ -841,6 +1038,13 @@ pub fn place(
     seeds: impl Into<Seeding>,
 ) -> Result<Placing, PlaceFailure> {
     let seeds = seeds.into();
+    // What a build reads of the layout file: an entry for a part the board does not have is left
+    // out. An unlocked entry that is no longer legal stays where the file puts it, and the
+    // placement check's finding says what is wrong there: the editor, `dev board3d` and
+    // `layout fit` show it so. `fab` and `layout capture` take such entries out first
+    // ([`for_board`]), so that the placer places those parts again.
+    let (read, notes) = read_for(design, layout, libraries, false);
+    let layout = read.as_ref();
     let mut base = netsmith_pcb::place_options(design, layout.map(|l| &l.0));
     base.lines_warn = lines_warn;
     base.routing_objective = seeds.routing_objective;
@@ -881,17 +1085,20 @@ pub fn place(
         board,
         options,
         seeds,
+        notes,
     })
 }
 
-/// Place again the designators of the parts the layout file has no entry for, now that its
-/// entries stand where it says (issue #1729): an unlocked entry is put there after placing,
-/// so a text the placer placed round where the part was is placed round where it is.
+/// Place again the designators the layout file does not place, now that its entries stand
+/// where it says (issue #1729): those of the parts it has no entry for, and of the parts whose
+/// entry gives no label, whose side the placer chooses (P4 4.5.2).
 fn settle_labels(board: &mut netsmith_pcb::stage::Placed, layout: &Layout, name: &str) {
     let Some(entries) = layout.boards.get(name).filter(|b| !b.parts.is_empty()) else {
         return;
     };
-    netsmith_placer::settle_labels(board, |p| !entries.parts.contains_key(&p.path));
+    netsmith_placer::settle_labels(board, |p| {
+        entries.parts.get(&p.path).is_none_or(|e| !e.has_label())
+    });
 }
 
 /// The board of a placement the layout file makes the placer refuse, with the layout file's
@@ -915,7 +1122,8 @@ pub fn where_ended(
     lines_warn: bool,
     failure: &PlaceFailure,
 ) -> Option<Ended> {
-    let (file_layout, file) = layout?;
+    let (read, _) = read_for(design, layout, libraries, false);
+    let (file_layout, file) = read.as_ref()?;
     if file_layout
         .boards
         .get(&design.name)
