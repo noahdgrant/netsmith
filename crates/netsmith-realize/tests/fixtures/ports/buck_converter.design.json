@@ -1,0 +1,951 @@
+[
+  {
+    "name": "BuckConverterExample",
+    "parts": [
+      {
+        "refdes": "J1",
+        "kind": "Header1x2",
+        "provides": [
+          "MatingConnector",
+          "Connector"
+        ],
+        "declared_kind": "connector",
+        "value": "Conn_01x02",
+        "package": "PinHeader_1x02_P2.54mm",
+        "path": "power_in",
+        "pins": [
+          {
+            "name": "p1",
+            "datasheet": "P1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p2",
+            "datasheet": "P2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "J2",
+        "kind": "Header1x2",
+        "provides": [
+          "MatingConnector",
+          "Connector"
+        ],
+        "declared_kind": "connector",
+        "value": "Conn_01x02",
+        "package": "PinHeader_1x02_P2.54mm",
+        "path": "power_out",
+        "pins": [
+          {
+            "name": "p1",
+            "datasheet": "P1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p2",
+            "datasheet": "P2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R1",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "15kohm",
+        "package": "0402",
+        "path": "reg.divider.rbottom",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R2",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "49.9kohm",
+        "package": "0603",
+        "path": "reg.divider.rtop",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "U1",
+        "kind": "Lmr16006y",
+        "provides": [
+          "BuckIc"
+        ],
+        "declared_kind": "buck_ic",
+        "value": "LMR16006YDDCR",
+        "package": "SOT-23-6",
+        "path": "reg.ic",
+        "pins": [
+          {
+            "name": "cb",
+            "datasheet": "CB",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vin.neg",
+            "datasheet": "GND",
+            "kind": "power",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "fb",
+            "datasheet": "FB",
+            "kind": "input",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "en",
+            "datasheet": "SHDN",
+            "kind": "input",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vin.pos",
+            "datasheet": "VIN",
+            "kind": "power",
+            "pads": [
+              "5"
+            ],
+            "function": null,
+            "power_flow": "takes"
+          },
+          {
+            "name": "sw.pos",
+            "datasheet": "SW",
+            "kind": "power",
+            "pads": [
+              "6"
+            ],
+            "function": null,
+            "power_flow": "gives"
+          }
+        ]
+      },
+      {
+        "refdes": "C1",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "reg.ic.boost",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "D1",
+        "kind": "CatalogSchottky",
+        "provides": [
+          "Schottky"
+        ],
+        "declared_kind": "diode",
+        "value": "1N5819WS",
+        "package": "SOD-323",
+        "path": "reg.ic.catch",
+        "pins": [
+          {
+            "name": "anode",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "cathode",
+            "datasheet": "K",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R3",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "100kohm",
+        "package": "0402",
+        "path": "reg.ic.shdn_pullup",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "L1",
+        "kind": "CatalogInductor",
+        "provides": [
+          "Inductor"
+        ],
+        "declared_kind": "inductor",
+        "value": "10uH",
+        "package": "1210",
+        "path": "reg.inductor",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C2",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "2.2uF 100V",
+        "package": "1210",
+        "path": "reg.input_cap[0]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C3",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "47uF 6.3V",
+        "package": "0805",
+        "path": "reg.output_cap[0]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      }
+    ],
+    "nets": [
+      {
+        "name": "12V",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "1"
+          },
+          {
+            "refdes": "U1",
+            "pin": "5"
+          },
+          {
+            "refdes": "R3",
+            "pin": "1"
+          },
+          {
+            "refdes": "C2",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "3V3",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "1"
+          },
+          {
+            "refdes": "R2",
+            "pin": "1"
+          },
+          {
+            "refdes": "L1",
+            "pin": "2"
+          },
+          {
+            "refdes": "C3",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "GND",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "2"
+          },
+          {
+            "refdes": "J2",
+            "pin": "2"
+          },
+          {
+            "refdes": "R1",
+            "pin": "2"
+          },
+          {
+            "refdes": "U1",
+            "pin": "2"
+          },
+          {
+            "refdes": "D1",
+            "pin": "2"
+          },
+          {
+            "refdes": "C2",
+            "pin": "2"
+          },
+          {
+            "refdes": "C3",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-reg.ic.boost.a",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "1"
+          },
+          {
+            "refdes": "C1",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-reg.ic.boost.b",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "6"
+          },
+          {
+            "refdes": "C1",
+            "pin": "2"
+          },
+          {
+            "refdes": "D1",
+            "pin": "1"
+          },
+          {
+            "refdes": "L1",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-reg.ic.fb",
+        "pins": [
+          {
+            "refdes": "R1",
+            "pin": "1"
+          },
+          {
+            "refdes": "R2",
+            "pin": "2"
+          },
+          {
+            "refdes": "U1",
+            "pin": "3"
+          }
+        ]
+      },
+      {
+        "name": "net-reg.ic.shdn_pullup.b",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "4"
+          },
+          {
+            "refdes": "R3",
+            "pin": "2"
+          }
+        ]
+      }
+    ],
+    "process": {
+      "name": "TwoLayer",
+      "fabricator": "JLCPCB",
+      "source": "https://jlcpcb.com/capabilities/pcb-capabilities",
+      "min_track": 0.1,
+      "min_clearance": 0.1,
+      "min_drill": 0.15,
+      "min_via_diameter": 0.25,
+      "min_annular_ring": 0.18,
+      "min_via_ring": 0.05,
+      "min_hole_clearance": 0.2,
+      "min_plated_hole_clearance": 0.28,
+      "min_pad_to_pad": 0.15,
+      "min_mask_to_track": 0.09,
+      "min_npth_drill": 0.5,
+      "min_plated_slot": 0.5,
+      "min_npth_slot": 1.0,
+      "via_drill": 0.2,
+      "via_diameter": 0.45,
+      "min_hole_to_hole": 0.45,
+      "min_via_hole_to_hole": 0.2,
+      "min_edge_clearance": 0.2,
+      "min_silk_width": 0.15,
+      "min_text_height": 1.0,
+      "min_silk_to_pad": 0.15,
+      "min_silk_to_silk": 0.15,
+      "min_mask_bridge": 0.13,
+      "min_fiducials": 2.0,
+      "fiducial_diameter": 1.0,
+      "fiducial_mask_ratio": 2.0,
+      "min_fiducial_edge": 3.35,
+      "min_test_point_pad": 0.8,
+      "min_test_point_pitch": 1.27,
+      "min_test_point_body": 0.5,
+      "min_test_point_edge": 3.2,
+      "min_power_test_point_pad": 1.0,
+      "tall_part_height": 6.4,
+      "min_test_point_tall_body": 2.0,
+      "fiducial_round_angle": 90.0,
+      "rule_area_reach": 3.0,
+      "fine_pitch": 0.4,
+      "via_in_pad": 0.55,
+      "max_temperature_rise": null,
+      "min_single_sided_assembly_size": 10.0,
+      "min_double_sided_assembly_size": 70.0,
+      "assembly_size_source": "https://jlcpcb.com/capabilities/pcb-assembly-capabilities, Economic PCBA (one face) and Standard PCBA (both faces), read 2026-11-19",
+      "min_v_cut_edge_clearance": 0.4,
+      "v_cut_edge_clearance_source": "https://jlcpcb.com/capabilities/pcb-capabilities, Outline, V-cut: copper clearance from V-cut board edges, read 2026-11-24",
+      "track_width_tolerance": 0.2,
+      "hole_plating": 0.018,
+      "finish": "HASL lead-free",
+      "stackup": {
+        "layers": 2,
+        "thickness": [
+          1.6,
+          1.6
+        ],
+        "copper_weight": 1.0,
+        "inner": null
+      }
+    },
+    "features": {
+      "net_widths": [
+        [
+          "3V3",
+          0.15
+        ],
+        [
+          "GND",
+          0.24
+        ],
+        [
+          "net-reg.ic.boost.b",
+          0.15
+        ]
+      ],
+      "rail_nets": [
+        "12V",
+        "3V3",
+        "GND"
+      ],
+      "net_currents": [
+        {
+          "net": "12V",
+          "current": 0.20095620246464405,
+          "least_width": 0.041053579191539825,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "3V3",
+          "current": 0.5000534775115175,
+          "least_width": 0.14435795866897191,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "GND",
+          "current": 0.7009611240939646,
+          "least_width": 0.23001412064973423,
+          "vias": 2,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-reg.ic.boost.b",
+          "current": 0.5000499289538026,
+          "least_width": 0.14435654568393635,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-reg.ic.fb",
+          "current": 0.00005347751101751506,
+          "least_width": 4.812965838220074e-7,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        }
+      ],
+      "branch_currents": [
+        {
+          "net": "3V3",
+          "path": "power_out.p1",
+          "pins": [
+            {
+              "refdes": "J2",
+              "pin": "1"
+            }
+          ],
+          "current": 0.5,
+          "width": 0.15,
+          "least_width": 0.14433666509038384,
+          "vias": 1
+        },
+        {
+          "net": "GND",
+          "path": "power_out.p2",
+          "pins": [
+            {
+              "refdes": "J2",
+              "pin": "2"
+            }
+          ],
+          "current": 0.5,
+          "width": 0.15,
+          "least_width": 0.14433666509038384,
+          "vias": 1
+        }
+      ],
+      "pin_currents": [
+        {
+          "net": "net-reg.ic.boost.b",
+          "path": "reg.ic.boost.b",
+          "pins": [
+            {
+              "refdes": "C1",
+              "pin": "2"
+            }
+          ],
+          "current": 0.0
+        },
+        {
+          "net": "net-reg.ic.boost.b",
+          "path": "reg.ic.catch.cathode",
+          "pins": [
+            {
+              "refdes": "D1",
+              "pin": "1"
+            }
+          ],
+          "current": 0.0
+        },
+        {
+          "net": "net-reg.ic.fb",
+          "path": "reg.ic.fb",
+          "pins": [
+            {
+              "refdes": "U1",
+              "pin": "3"
+            }
+          ],
+          "current": 0.0
+        }
+      ],
+      "outline": null,
+      "cutouts": [],
+      "pours": [],
+      "keepouts": [],
+      "heights": [],
+      "protrusions": [],
+      "models": [],
+      "case_models": [],
+      "hand_fitted": [
+        "power_in",
+        "power_out"
+      ],
+      "labels": [],
+      "constraints": [],
+      "offsets": [],
+      "line_texts": {}
+    },
+    "interfaces": [
+      {
+        "path": "power_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "12V"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "power_out.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "3V3"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "reg.ic.sw",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "net-reg.ic.boost.b"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "reg.ic.vin",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "12V"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "reg.vin",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "12V"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "reg.vout",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "3V3"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "v12",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "12V"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "v3v3",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "3V3"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      }
+    ],
+    "notes": [
+      {
+        "path": "v12",
+        "kind": "doc",
+        "text": "The 12 V input, supplied from outside the board.",
+        "at": {
+          "file": "ports/buck_converter.nsm",
+          "line": 17
+        },
+        "anchors": [],
+        "result": null
+      },
+      {
+        "path": "v3v3",
+        "kind": "doc",
+        "text": "The 3.3 V output and the load it carries.",
+        "at": {
+          "file": "ports/buck_converter.nsm",
+          "line": 19
+        },
+        "anchors": [],
+        "result": null
+      },
+      {
+        "path": "",
+        "kind": "relation",
+        "text": ".power_out.p2.current == -.power_out.p1.current",
+        "at": {
+          "file": "ports/buck_converter.nsm",
+          "line": 37
+        },
+        "anchors": [
+          "power_out"
+        ],
+        "result": "power_out.p2.current = -500mA..0A"
+      }
+    ],
+    "modules": [
+      {
+        "path": "reg",
+        "type_name": "Buck<Lmr16006y>",
+        "ports": [
+          {
+            "name": "vin.neg",
+            "net": "GND"
+          },
+          {
+            "name": "vin.pos",
+            "net": "12V"
+          },
+          {
+            "name": "vout.neg",
+            "net": "GND"
+          },
+          {
+            "name": "vout.pos",
+            "net": "3V3"
+          }
+        ]
+      },
+      {
+        "path": "reg.divider",
+        "type_name": "FeedbackDivider",
+        "ports": [
+          {
+            "name": "bottom",
+            "net": "GND"
+          },
+          {
+            "name": "fb",
+            "net": "net-reg.ic.fb"
+          },
+          {
+            "name": "top",
+            "net": "3V3"
+          }
+        ]
+      }
+    ]
+  }
+]

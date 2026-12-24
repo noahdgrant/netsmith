@@ -581,7 +581,7 @@ pub fn order_domains(
 ) -> (Domains, Graph, Vec<Diagnostic>, crate::Work) {
     let board = &elaborated.board;
     let mut cx = Cx::new(project, crate::Work::default());
-    let mut graph = crate::graph::build(&mut cx, board, pins);
+    let mut graph = crate::graph::build(&mut cx, board, elaborated.system.as_ref(), pins);
     let found = domains(&mut cx, board, &graph);
     found.fill(&mut graph);
     (found, graph, cx.diagnostics, cx.work)

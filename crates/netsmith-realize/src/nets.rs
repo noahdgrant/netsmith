@@ -242,16 +242,11 @@ fn name_of(cx: &Cx<'_>, keys: &[&Key]) -> (String, Option<At>) {
             return (text.clone(), Some(*at));
         }
     }
+    // A derived name is already its own board's path (`net-led.anode` on a system's board
+    // `.led`, elaborate's `system::rename`), so only a tail's index is filled in.
     let (net, index) = keys[0];
     let text = board.net(*net).name.text();
-    let derived = match text.strip_prefix("net-") {
-        Some(path) => format!(
-            "net-{}",
-            cx.design_path(&crate::model::fill_path(path, index))
-        ),
-        None => crate::model::fill_path(text, index),
-    };
-    (derived, None)
+    (crate::model::fill_path(text, index), None)
 }
 
 /// The errors of the board's nets: a `Given` or `Default` name on a net a tail makes several

@@ -141,7 +141,7 @@ board Supply {
 2. **`.a.out ~ .b.in` joins two ports of the same kind on two boards.** It makes their shared values equal and balances their currents, as any join does (page 05). Each board keeps its own nets, so no net crosses.
    **A system may join two whole boards,** `.a ~ .b`, when every pair the join makes by name (page 05) is a pair of ports. A port with no partner is an error, as in any join by name.
    **A system's body holds no chain:** a chain makes nets, and a system makes none.
-3. **Two connectors mate** when a system joins their `Mating` interfaces: `.carrier.slot.mating ~ .card.j1.mating`. That's the one thing inside a board, besides its ports, that a system reaches. The mate joins contact N to contact N. The ports the connectors carry are joined as if the system had joined them. A connector carries an interface only when the mate pairs every one of its pins.
+3. **Two connectors mate** when a system joins their `Mating` interfaces: `.carrier.slot.mating ~ .card.j1.mating`. That's the one thing inside a board, besides its ports, that a system reaches. The mate joins contact N to contact N. The ports the connectors carry are joined as if the system had joined them. Each pair of contacts carries the current through it: the DC analysis joins their two nets through the mate, and the current goes into one connector's pin and out of the other's, so a contact's pin's `.current` is the current through the contact, and a default on it (what a header's wires carry) gives way. A connector carries an interface only when the mate pairs every one of its pins.
 4. **A system names no nets** and narrows a board through its ports and its declared values, as page 04 allows any block to.
 
 ### Errors

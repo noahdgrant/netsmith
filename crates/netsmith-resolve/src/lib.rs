@@ -255,7 +255,7 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
     let board = &elaborated.board;
     search::domains::check_mpn(cx, board);
     let pins = search::lines::assign(cx, board);
-    let mut graph = graph::build(cx, board, &pins);
+    let mut graph = graph::build(cx, board, elaborated.system.as_ref(), &pins);
     let domains = search::domains::domains(cx, board, &graph);
     domains.fill(&mut graph);
     let netlist = dc::netlist::build(cx, board, elaborated.system.as_ref(), &graph, &pins);

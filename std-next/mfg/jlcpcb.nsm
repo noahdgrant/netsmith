@@ -1,0 +1,2128 @@
+//! JLCPCB's standard processes, which provide the built-in `Process` (P9,
+//! `docs/spec/physical/09-the-process.md`): each family is a generic, and each offer of it an
+//! interface that provides it.
+//!
+//! Every number is from JLCPCB's published capabilities page,
+//! https://jlcpcb.com/capabilities/pcb-capabilities (fetched 2026-11-01). Nothing is from
+//! memory. They are the numbers the page gives for 1 and 2 layer boards with 1 oz outer
+//! copper:
+//!
+//! - minimum track width and spacing: 0.10 / 0.10 mm (4 / 4 mil)
+//! - minimum via hole and diameter: 0.15 / 0.25 mm (0.10 / 0.20 mm only for boards up to
+//!   1 mm thick with an ENIG or OSP finish, so not stated here)
+//! - minimum drill diameter, 2 layers: 0.15 mm
+//! - plated annular ring, 2 layers, 1 oz: 0.25 mm recommended, 0.18 mm absolute minimum
+//! - hole to hole spacing: 0.20 mm via to via, 0.45 mm pad to pad
+//! - copper to a routed board edge: 0.2 mm
+//! - silkscreen: 0.15 mm least line width, 1.0 mm (40 mil) least text height, 0.15 mm
+//!   between a pad and silkscreen
+//! - the space between pieces of silkscreen, added on 2026-11-18 (issue #1186): 0.15 mm, from
+//!   https://jlcpcb.com/help/article/instructions-for-ordering (last updated 2026-11-10, read with
+//!   WebFetch that day): "the width of the texts ( filled lines) and the space between letters
+//!   need to be no less than 0.15 mm"; the same in
+//!   https://jlcpcb.com/blog/character-design-specifications (updated 2026-11-16): "a gap of more
+//!   than 0.15mm between character lines", "Character Gap > 0.15 mm" (the absolute minimum;
+//!   0.2 mm is its recommendation). That page also says what happens to silkscreen near a pad,
+//!   the reason the space from a pad is a rule of the check: "characters overlapping with solder
+//!   pads or copper areas within 0.15mm will be removed". Neither page, nor the capabilities
+//!   page, gives a space from silkscreen to the board edge; KiCad's check holds silkscreen to the
+//!   edge by the space between silkscreen, so `.min_silk_to_silk` is that too
+//! - solder mask bridge, 1 oz: 0.10 mm for green, red, yellow, blue and purple, 0.13 mm for
+//!   black and white
+//! - FR-4 thickness: 0.4, 0.6, 0.8, 1.0, 1.2, 1.6 and 2.0 mm
+//! - outer copper on 2 layers: 1, 2, 2.5, 3.5 or 4.5 oz. The track, space, annular ring and
+//!   mask bridge limits are given per weight, so `TwoLayer` is a generic with a provider for
+//!   each weight the page gives every one of them for (`JlcTwoLayer1oz`, `JlcTwoLayer2oz`).
+//!
+//! - the rules added on 2026-11-11 from the same page, re-read that day (issue #431): a via 0.1 mm
+//!   (0.15 mm preferred) wider than its hole; via hole to track 0.2 mm, NPTH to track 0.2 mm, PTH
+//!   to track 0.28 mm (0.35 mm recommended); SMD pad to pad, different nets, 0.15 mm; 0.09 mm
+//!   between a soldermask opening and a neighbouring trace; non-plated holes at least 0.5 mm,
+//!   plated slots 0.5 mm on 2 layers and 0.35 mm on more, non-plated slots 1.0 mm; and that a
+//!   hole of 0.1 or 0.15 mm, or of 0.2 or 0.25 mm in a via under 0.45 mm, "will cost more"
+//!   (the via the router draws, `.via_drill` and `.via_diameter`)
+//!
+//! Rules of the page that no field states, and why (issue #431): "BGA pad to trace 0.09 mm"
+//! (local; the 0.1 mm space is stated); "minimum SMD pad 0.25 x 0.25 mm" (a footprint is the
+//! part's land pattern, and parts JLCPCB assembles have narrower pads, such as 0.4 mm pitch
+//! QFNs, so a refusal would refuse boards JLCPCB makes); "same-net track spacing 0.25 mm" (the
+//! page does not say what it measures); coils, hatched grids, castellated holes, plugged vias
+//! and blind slots (netsmith draws none of them); the hole size, hole position and track width
+//! tolerances (not a distance on the board: the width tolerance is a margin for the current,
+//! issue #431).
+//!
+//! - vias in pads: the page lists "epoxy filled and capped" vias of 0.15 mm to 0.55 mm, which
+//!   is what lets a via sit in a pad ("vias can be placed within BGA pads using filled and
+//!   plated-over vias"); a soldermask-plugged via is not one, because it needs no mask
+//!   opening on either side. The page calls the range "via diameters"; it is taken as the
+//!   limit of the via's size, and the router uses a via in a pad only if the via's copper
+//!   disc is no wider than it.
+//!
+//! The fiducial and test point rules (issue #761), read from three more pages on 2026-11-16, each
+//! classified by its wording as the owner decided on 2026-11-15: what the page says JLCPCB cannot
+//! make or place is a limit (an error that stops `fab`), its advice is a guideline (a warning),
+//! and wording that is not clear is a guideline. The pages' text was read with WebFetch (a
+//! summary of the page by a tool, each figure asked for by name and quoted below):
+//!
+//! - https://jlcpcb.com/help/article/how-to-add-edge-rails-fiducials-for-pcb-assembly-order
+//!   (last updated 2026-09-09): "Edge rails and fiducials are required for standard PCB
+//!   assembly at JLCPCB"; rails at least 5 mm wide, added to an assembled board by default;
+//!   fiducials are un-drilled circular copper pads, "the recommended diameter of a fiducial
+//!   marker is 1 mm", "the solder mask opening should be twice the diameter of the exposed
+//!   copper pad", "three to four fiducial markers should be placed along the board edges", and
+//!   "fiducial markers must maintain a minimum clearance of 3.35 mm from the board edge,
+//!   including the fiducial keep-out area".
+//! - https://jlcpcb.com/blog/fiducial-marks (published 2025-11-21, updated 2026-09-09): "a
+//!   minimum of two, but three fiducial marks are strongly recommended"; "a copper pad with a
+//!   diameter of approximately 1.0 mm"; "the solder mask opening should be at least twice the
+//!   diameter of the fiducial pad"; "the fiducial must be exposed copper and free of any solder
+//!   mask"; "a clear zone free of other copper features (traces, planes, vias, text) is
+//!   necessary"; "a clearance of at least 3.35 mm is necessary between the board edge and the
+//!   fiducial mark"; double-sided assembly needs a set on each side.
+//! - https://jlcpcb.com/blog/pcb-test-points-and-smart-dft (published and updated 2026-10-08):
+//!   pad of a signal net, "absolute minimum" 0.8 mm and "recommended production value" 1.0 to
+//!   1.27 mm (a power or ground net 1.0 and 1.5 to 2.0 mm); probe pitch 1.27 mm and 2.54 mm;
+//!   clearance to the component body 0.5 mm and 1.0 mm (to a part above 6.4 mm tall, 2.0 mm and
+//!   5.0 mm); clearance to the board edge 3.2 mm and 3.8 mm.
+//!
+//! The size of a board for assembly (issue 1285), read 2026-11-19 from
+//! https://jlcpcb.com/capabilities/pcb-assembly-capabilities with WebFetch (a summary of the
+//! page by a tool, each figure asked for by name and quoted): the Economic service, "Single
+//! sided placement (SMT/Thru-hole)", "Single PCB Size: 10x10mm - 470x500mm", "PCB Panel Size:
+//! 10x10mm - 250x250mm", edge rails "not necessary"; the Standard service, "Single & double
+//! sided placement (SMT/Thru-hole)", "Single PCB Size: 70x70mm - 460x500mm", "PCB Panel Size:
+//! 70x70mm - 250x250mm", edge rails "necessary". The page gives no minimum by face, so the
+//! smallest single board for parts on one face is the Economic service's 10 mm and for parts on
+//! both faces the Standard service's 70 mm (`.min_single_sided_assembly_size` and
+//! `.min_double_sided_assembly_size`). The assembly FAQ (`https://jlcpcb.com/help/article/pcb-assembly-faqs`)
+//! states no minimum. A smaller board is ordered as a panel, which the design rules check's
+//! `assembly_size` says; it is a guideline because the check judges one board and cannot see
+//! the panel it is ordered in.
+//!
+//! Classified: the fiducial edge space is a limit ("must maintain a minimum clearance"), as are
+//! exposed copper ("must be exposed copper") and the clear zone ("is necessary", taken to be the
+//! mask opening, which the page makes equal to the mask clearance); the count ("a minimum of two"
+//! on each assembled side, but the help article has JLCPCB add rails with fiducials to an
+//! assembled board, so a board with fewer is one it can assemble), the diameter and the mask
+//! opening ("recommended", "should") and every test point row (a blog about the fixture of an
+//! in-circuit test, which JLCPCB's service does not run: its "absolute minimum" is advice, so it
+//! is a guideline, and the "recommended production value" is named in the finding and not
+//! enforced) are guidelines. The page's edge space reads "including the keep-out area" and its
+//! own panel puts a 1 mm fiducial 3.85 mm from the edge (3.35 mm of copper), so the space is
+//! measured to the copper. The two rows that depend on the board (the 1.0 mm pad on a power or
+//! ground net, the 2.0 mm space to a part above 6.4 mm tall) are the same rules as the pad and
+//! the body, guidelines, with the larger figure where the net is a supply or a ground (a pin the
+//! part's pin table calls `power` is on it) or the part stands taller
+//! than 6.4 mm by its stated or catalog height; a part of unknown height is judged as any other.
+//! Not stated, and why: the "no silkscreen over a fiducial" advice (the check of silkscreen over a
+//! pad's mask opening already covers it).
+//!
+//! The rest of the fiducial blog, read again on 2026-11-16 (issue #1006), each a guideline by its
+//! wording ("should", "is ideal", "recommended"):
+//!
+//! - round boards, the FAQ "Where should I place fiducials on a round or oddly-shaped PCB?":
+//!   "three global fiducials should be positioned on the board's outer edge. These should be
+//!   spaced approximately 90 degrees apart (e.g., 0, 90, and 180 degrees) in a non-symmetrical,
+//!   non-linear "L" pattern." The 90 is `fiducial_round_angle`; "approximately" has no figure in
+//!   the page, so the check allows 10 degrees either way, netsmith's own tolerance
+//!   (`fiducial_angle`, `marks.rs`).
+//! - the surface finish: "a flat, less-reflective finish like ENIG (Electroless Nickel Immersion
+//!   Gold) or OSP is ideal", "the recommended choice for designs with ultra-fine-pitch
+//!   components (e.g., 0.4mm pitch BGAs)"; HASL "is a very common and reliable choice", it "leaves
+//!   a slightly uneven, domed, and reflective solder surface on the pad", "perfectly acceptable for
+//!   most standard SMT designs". So HASL is advised against only for a board with a part of
+//!   ultra-fine pitch, and the page's one example, 0.4 mm, is `fine_pitch` (`finish_fine_pitch`).
+//! - a panel's fiducials: "they are placed on the "tooling rails" or "waste strips" that surround
+//!   the array". The page gives no count, size or space of its own for them, so the rails'
+//!   fiducials are held to the same rules as a board's (the fiducial rules above); where `fab`
+//!   puts them, 3.85 mm from the edge, is `VCutPanel`'s figure of the help article on panelization.
+//!
+//! The HDI processes (`HdiFourLayer`, `HdiSixLayer`, `HdiEightLayer`, issue #1015), from
+//! JLCPCB's two HDI pages, read with WebFetch on 2026-11-16 (a summary of the page by a tool,
+//! each figure asked for by name and quoted below):
+//!
+//! - https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq (last updated 2026-11-09):
+//!   "currently supports 4-24 layer blind/buried-via boards (1st-, 2nd-, and 3rd-order HDI)";
+//!   "1st-order means one lamination cycle and one laser drilling operation; 2nd-order means
+//!   two"; a blind via "is formed by laser drilling", a buried via "connects only traces between
+//!   inner layers"; blind via diameter "0.075-0.15 mm", "the default laser-drilled hole diameter
+//!   is 0.1 mm", "the corresponding pad diameter should be at least 0.15 mm larger than the
+//!   blind-via diameter"; buried via diameter "0.15-0.55 mm" (mechanical drilling, the pad at
+//!   least 0.15 mm larger); through-hole "≥ 0.15 mm", the pad at least 0.10 mm larger; "the
+//!   aspect ratio for mechanical buried vias and through vias must be <= 16:1"; "the blind-via
+//!   thickness-to-diameter ratio must be <= 1:1"; "the annular ring for blind and buried vias
+//!   should be at least 0.075 mm"; hole spacing "≥ 0.13 mm" on the same net and "≥ 0.24 mm" on
+//!   different nets; hole to board edge "≥ 0.35 mm"; hole to trace "≥ 0.15 mm"; "3 mil / 3 mil"
+//!   least trace width and spacing ("the limit can reach 2.7 / 2.7 mil", at more cost); blind-via
+//!   dielectric thickness "0.05-0.127 mm"; buried-via core thickness "≥ 0.30 mm"; "blind vias
+//!   are filled and planarized by electroplating, while buried vias are resin plugged and capped
+//!   with plating"; a skip via "is split into stacked blind and buried vias"; finished board
+//!   thickness "0.5-2.4 mm" ("0.5 mm is limited to 4-layer boards"; "we can process HDI boards up
+//!   to 2.4 mm thick").
+//! - https://jlcpcb.com/pcb-fabrication/hdi-pcb (no date on the page): "supports 4-24 layer
+//!   boards, up to 3rd-order HDI structures"; the same laser and buried-via diameters and aspect
+//!   ratios; "supports structures with or without mechanically drilled buried vias";
+//!   "cross-layer laser-via structures, such as L1-L3 or L6-L4, are supported as skip-via
+//!   designs; they are manufactured as stacked blind/buried-via structures"; "staggered
+//!   microvias are generally preferred because they are easier to manufacture"; prepregs
+//!   "1078/1080 RC69, 86 μm", "106 × 2 RC72, 50 μm × 2", "2313 RC58, 103 μm", "2116 RC57, 150 μm",
+//!   "final PP selection is stack-up dependent and requires DFM confirmation"; board thickness
+//!   "0.5-3.0 mm".
+//!
+//! Where the pages differ, the stricter number is stated: the thickness is at most 2.4 mm. Not
+//! stated, and why: the HDI pages' build-ups. The FAQ names one by example ("JLCH081611Y2-1078A")
+//! and draws its naming rule and the cross-sections as images, which give no table to read, and
+//! the service behind https://jlcpcb.com/impedance (read 2026-11-16, as
+//! `std::mfg::jlcpcb_buildups` reads it) returns the standard build-ups only, for 8 layers too
+//! (`JLC08161H-2116` and the like), and no HDI one. So an HDI board states its own build-up. Not
+//! stated either: the same-net blind via spacing of 0.13 mm (one space between vias holds for
+//! every net, the 0.24 mm), the 0.15 mm hole to trace (the multilayer rows' 0.2 mm via hole to
+//! track is stated and holds), the 2.7 mil extreme track and the 0.10 mm extreme buried hole
+//! (each at extra cost, as the 0.10 mm drill of the standard rows).
+//!
+//! Where the page lists more than one number, the one stated here is the one that holds
+//! everywhere on the board: the pad to pad hole spacing, the mask bridge for any colour.
+//! A limit is a lower bound, so it is written `lo..`, a range with an open end: no upper
+//! limit.
+
+/// JLCPCB's standard two-layer rigid board. Each `min_` field is the least the process can
+/// make; a board narrows it up to be made with more margin (`.process.min_track &= 0.15mm..`),
+/// never below, and the rules the board is routed and checked to are the bottom of what is
+/// left. The thickness is any the process offers, 1.6 mm unless the board says another.
+///
+/// The copper weight is the board's choice too: `TwoLayer` is a generic (ADR 0113), and each
+/// weight is a provider that states the rules the page gives for it, the track, the space, the
+/// annular ring of a plated hole and the mask bridge. A board that says nothing is made with
+/// 1 oz copper, the provider std lists first (page 13 4.4.3); one that narrows the weight
+/// (`.process.stackup.copper_weight &= 2`) is made by the provider that has it, and its rules
+/// follow, with the current a track and a via carry (IPC-2221 with the copper's thickness).
+///
+/// The page offers 2.5, 3.5 and 4.5 oz on two layers too, and gives their track and space
+/// (0.2 / 0.2 mm, 0.25 / 0.25 mm and 0.3 / 0.3 mm) but no annular ring or mask bridge, so they
+/// have no provider: a process states every rule (issue #431), and a board that asks for one is
+/// told that no provider has it. A figure of a lighter weight would be a guess, and too small.
+generic TwoLayer provides Process {
+    // Who makes it, and where the numbers are published.
+    .fabricator &= "JLCPCB"
+    .source &= "https://jlcpcb.com/capabilities/pcb-capabilities"
+
+    // The narrowest track, by weight.
+    // The least space between copper of different nets, by weight.
+    // The smallest drilled hole, which is a via's drill.
+    .min_drill &= 0.15mm..
+    // The smallest copper disc of a via.
+    .min_via_diameter &= 0.25mm..
+    // The least copper left round a plated pad's hole ("PTH annular ring"), by weight. A via's
+    // is `.min_via_ring`.
+    // The least space between the edges of two holes when one is a pad's ("pad hole-to-hole
+    // spacing"), and between two vias' holes ("via hole-to-hole spacing").
+    .min_hole_to_hole &= 0.45mm..
+    .min_via_hole_to_hole &= 0.2mm..
+    // The least space between copper and a routed board edge.
+    .min_edge_clearance &= 0.2mm..
+    // The thinnest silkscreen stroke.
+    .min_silk_width &= 0.15mm..
+    // The smallest silkscreen text.
+    .min_text_height &= 1mm..
+    // The least space between silkscreen and a pad.
+    .min_silk_to_pad &= 0.15mm..
+    // The least space between two pieces of silkscreen, which KiCad's check holds silkscreen
+    // to the board edge to as well.
+    .min_silk_to_silk &= 0.15mm..
+    // The least solder mask left between two pads, by weight.
+    // What the process asks of fiducials and test points (issue #761), each from the page
+    // named in the header of this file. A limit stops `fab` and a guideline warns, by the
+    // wording of the page: the fewest fiducials on each side that has assembled parts
+    // ("a minimum of two, but three fiducial marks are strongly recommended") is a count and a
+    // guideline; the diameter of the copper ("approximately 1.0 mm") and how many times it the
+    // mask opening is at least ("at least twice the diameter of the fiducial pad") are
+    // guidelines; the space from a fiducial's copper to the board edge ("must maintain a
+    // minimum clearance of 3.35 mm") is a limit. The test point rules are the "absolute
+    // minimum" column of the DFT blog's tables, advice for a probe fixture and so guidelines:
+    // the pad 0.8 mm (a signal net), the pitch 1.27 mm, the space to a component body 0.5 mm
+    // and to the board edge 3.2 mm; and the two rows that depend on the board: the pad of a
+    // test point on a power or ground net, 1.0 mm, and the space to the body of a part above
+    // 6.4 mm tall, 2.0 mm (`tall_part_height` is the 6.4 mm, an offer of the process like the
+    // fiducial's diameter). Two more guidelines from the fiducial blog (issue #1006): the angle
+    // between neighbouring fiducials about the centre of a round board (`fiducial_round_angle`,
+    // degrees: "approximately 90 degrees apart", in an L of three), and the pitch at or under
+    // which a part is ultra-fine-pitch to the finish advice (`fine_pitch`, "0.4mm pitch BGAs":
+    // ENIG or OSP is ideal for it, the uneven surface HASL leaves is harder for the vision system).
+    .min_fiducials &= 2..
+    .fiducial_diameter ?= 1mm
+    .fiducial_mask_ratio &= 2..
+    .min_fiducial_edge &= 3.35mm..
+    .min_test_point_pad &= 0.8mm..
+    .min_test_point_pitch &= 1.27mm..
+    .min_test_point_body &= 0.5mm..
+    .min_test_point_edge &= 3.2mm..
+    .min_power_test_point_pad &= 1mm..
+    .tall_part_height ?= 6.4mm
+    .min_test_point_tall_body &= 2mm..
+    .fiducial_round_angle ?= 90deg
+    .fine_pitch ?= 0.4mm
+    // How far from a rule area that forbids copper or parts (a module's antenna keep-out, a
+    // footprint's keep-out zone, an RF keep-out of the board) the design rules check notes the
+    // parts, tracks, vias and pours of the board near it: under it on a layer it is not on, and
+    // beside it (`near_rule_area`, issue #1591). A note, which fails nothing: copper and parts
+    // near an antenna can detune it, and the person decides. Not a fabricator's figure: 3 mm is
+    // a default of this tool's, a few track pitches round the area; a board offers another
+    // (`.process.rule_area_reach &= 5mm`), and `0mm` lists only what is under or inside it.
+    .rule_area_reach ?= 3mm
+    // The least copper round a via's hole: the page's "via diameter should be 0.1 mm (0.15
+    // mm preferred) larger than via hole size", half of it on each side (issue #431).
+    .min_via_ring &= 0.05mm..
+    // The least space from the edge of a via's hole or a non-plated hole to a track of another
+    // net: the page's "via hole to track" and "NPTH to track", 0.2 mm each.
+    .min_hole_clearance &= 0.2mm..
+    // The least space from a plated pad's hole to a track of another net: "PTH to track
+    // 0.28 mm, 0.35 mm is recommended".
+    .min_plated_hole_clearance &= 0.28mm..
+    // The least space between surface-mount pads of different nets: "SMD pad to pad
+    // clearance (different nets) 0.15 mm".
+    .min_pad_to_pad &= 0.15mm..
+    // The least space between a solder mask opening and a track of another net: "keep at
+    // least 0.09 mm clearance between soldermask openings and neighboring traces".
+    .min_mask_to_track &= 0.09mm..
+    // The smallest non-plated hole ("min. non-plated holes 0.50 mm"), the narrowest plated
+    // slot ("2-layer: 0.5 mm, multi-layer: 0.35 mm") and the narrowest non-plated slot
+    // ("1.0 mm").
+    .min_npth_drill &= 0.5mm..
+    .min_plated_slot &= 0.5mm..
+    .min_npth_slot &= 1mm..
+    // The via the router draws, its hole and its copper: an offer the board may replace
+    // (`.process.via_drill &= 0.3mm`), checked against the rules above. 0.2 mm in a 0.45 mm
+    // via is the smallest via at the standard price: the page says that "0.1 mm or 0.15 mm
+    // hole size with any size via diameter, and 0.2 mm or 0.25 mm hole size with via diameter
+    // less than 0.45 mm, will cost more", and 0.2 mm is its "preferred min. via hole size";
+    // the copper is 0.25 mm wider than the hole, more than the 0.15 mm the page prefers.
+    .via_drill ?= 0.2mm
+    .via_diameter ?= 0.45mm
+    // The largest via JLCPCB fills with epoxy and caps with copper, which a via may be to
+    // stand in a pad: 0.55 mm, the top of its range for filled and capped vias. This is an
+    // upper bound, unlike the `min_` fields, and the router may use a via in a pad up to
+    // it; the board narrows it to `0mm` where it does not want the extra process step
+    // (`.process.via_in_pad &= 0mm`). A via in a pad that is not filled and capped
+    // draws solder away from the joint, so a board that has one needs the fabricator to
+    // fill and cap it, an option of the order form that costs extra: `fab` says so in a line
+    // of its own of `fab-notes.txt`, `N vias in pads: the board house's filled and capped
+    // option is needed (extra cost)`, with the parts and pads that carry them (the Gerbers do
+    // not say it), and `project order` stops until the cost is accepted (issue #1118). With
+    // `0mm` the router takes every track out between the pads, and `fab` says how many of the connections it
+    // left end at a pad a via could stand in. The number is from JLCPCB's
+    // capabilities page ("epoxy filled and capped" vias of 0.15 mm to 0.55 mm; "vias can be
+    // placed within BGA pads using filled and plated-over vias"). The page calls the range
+    // "via diameters", and the router uses a via in a pad only if the copper of its via is no
+    // wider than the number. A soldermask-plugged via is not one: it needs no mask opening, so
+    // it cannot stand in a pad (ADR 0031). Unverified: that JLCPCB's order form for the
+    // two-layer process offers it, and its price.
+    .via_in_pad &= 0mm..0.55mm
+
+    // How far above the board's temperature a loaded track may heat: the rise the
+    // IPC-2221 track width check (ADR 0036) designs to. Not a number JLCPCB publishes, so
+    // the process leaves it unstated; a board that states none is checked at 10 K, a
+    // conservative default of this tool's and not a sourced figure, and the finding says
+    // so.
+    // It is an upper bound, like `via_in_pad`: `.process.max_temperature_rise &= 20K`
+    // allows 20 K.
+    // The least angle, in degrees, between a track's centre line and the tangent of a round
+    // copper edge at the point where the track leaves it, for netsmith's `acid_trap` rule: a
+    // track that leaves a round pad, a via, an oval's end, a rounded corner or a custom pad's
+    // circle or arc at less than this traps etchant in the wedge beside it (a warning). A
+    // track that leaves along the radius is at 90. There is no JLCPCB figure, as for the
+    // straight edges (which are judged against any acute angle): the process leaves it
+    // unstated, and a board that wants round copper judged states one
+    // (`.process.min_round_track_angle &= 60deg..`). It is a lower bound: `&= 60deg..` allows 60
+    // and over. Unstated, round copper is not judged.
+    // The most space between the copper of two vias of one net, edge to edge, at which they
+    // still stand side by side as one group (issue #1505): the group `via_current` counts,
+    // the via pairs of the quality report and the groups the router lays. Not a number the
+    // fabricator publishes: unstated, it is the process's `.min_clearance`, so a row laid at
+    // the least clearance is one group. A board states another as an upper bound
+    // (`.process.via_group_gap &= 0.15mm`); `0mm` asks that the copper touch.
+    // How near copper of another net may come to a switching regulator's switch node (its
+    // pads and tracks), edge to edge, before `board drc` notes it (`switch_node_copper`, issue
+    // #1585): a via or a track of a signal beside the node picks up its edges. Not a number the
+    // fabricator publishes: unstated, it is 1 mm. A board states another
+    // (`.process.switch_node_keepout &= 2mm`). A note, which fails no check.
+    // How near a via's hole may come to a pad's copper (a pad of any net, on any layer the via
+    // is on), edge to edge, before `board drc` notes it (`via_hole_near_pad`, issue #1579): a
+    // hole on or near a pad's edge can open in the pad's mask opening and draw solder down it.
+    // Not a number the fabricator publishes: unstated, it is 0.1 mm. A board states another
+    // (`.process.via_hole_pad_reach &= 0.2mm`). A note, which fails no check.
+    // How near a via's ring may come to a pad's copper before `board drc` notes it
+    // (`via_ring_near_pad`, issue #1579). Not a number the fabricator publishes: unstated, it
+    // is 0 mm, a ring that reaches into a pad's copper. A note, which fails no check.
+    // The least side of a single board that JLCPCB assembles with parts on one face
+    // (`.min_single_sided_assembly_size`, issue 1285): the assembly capabilities page's
+    // "Single PCB Size: 10x10mm - 470x500mm" of the Economic service (single sided
+    // placement). A smaller board is ordered as a panel; the design rules check's
+    // `assembly_size` says so (a warning, as the check cannot see the panel). A lower
+    // bound: `&= 100mm..` asks for more. Source: https://jlcpcb.com/capabilities/pcb-assembly-capabilities
+    // (read 2026-11-19, `data/jlcpcb/README.md`).
+    .min_single_sided_assembly_size &= 10mm..
+    // The same for a board with parts on both faces: the page's "Single PCB Size: 70x70mm -
+    // 460x500mm" of the Standard service (single and double sided placement), the one that
+    // places parts on both faces.
+    .min_double_sided_assembly_size &= 70mm..
+    // Where those two figures come from, which the `assembly_size` finding quotes (issue
+    // 1393): the page, the services and the day it was read. A board that states a figure of
+    // its own states its source too (`.process.assembly_size_source &= "..."`).
+    .assembly_size_source &= "https://jlcpcb.com/capabilities/pcb-assembly-capabilities, Economic PCBA (one face) and Standard PCBA (both faces), read 2026-11-19"
+    // The least space between copper and a V-cut edge (`.min_v_cut_edge_clearance`, issue
+    // 1592): the capabilities page's "Copper clearance from V-cut board edges: ≧0.4 mm" (its
+    // blog on V-cut panels gives the same 0.4 mm from the cut's centre line and recommends
+    // 1.0 mm; neither names pours apart from tracks). A board under the assembly size above is
+    // ordered as a panel, and the design rules check's `v_cut_edge` says when its copper,
+    // pours included, is nearer its outline than this (a warning, as the check cannot see how
+    // the panel is cut apart). A lower bound: `&= 1mm..` asks for the blog's advice. Source:
+    // https://jlcpcb.com/capabilities/pcb-capabilities (read 2026-11-24, `data/jlcpcb/README.md`).
+    .min_v_cut_edge_clearance &= 0.4mm..
+    // Where that figure comes from, which the `v_cut_edge` finding and the notes quote.
+    .v_cut_edge_clearance_source &= "https://jlcpcb.com/capabilities/pcb-capabilities, Outline, V-cut: copper clearance from V-cut board edges, read 2026-11-24"
+    // How much narrower than drawn a finished track may be, as a fraction: the page's "track
+    // width tolerance ±20%: for a 0.1 mm track, the finished track width ranges from 0.08 and
+    // 0.12 mm". The track width check sizes a net for the current at the narrowest track the
+    // tolerance allows (issue #431).
+    .track_width_tolerance &= 0.2
+    // The copper plated on the wall of a hole: the page's "average hole plating thickness
+    // 18 μm". The track width check rates a via for current by it (issue #431).
+    .hole_plating &= 0.018mm
+
+    // The surface finish the board is made with: the page's "Surface Finish" lists "HASL
+    // (leaded / lead-free), ENIG, OSP" (fetched 2026-11-16), without saying which the order
+    // form selects by default. The default is lead-free HASL, the finish `fab` has always
+    // written to the board file, and not a figure of the page.
+    // The page says boards of 0.4 mm or less do not support HASL: a board that thin states
+    // another finish (the check does not refuse it yet). A board chooses another of
+    // `.finishes` with `.process.finish &= Finish::Enig`; `fab` writes it to the board file and
+    // the order summary, and the board house's order form has to match it (issue #842).
+    .finish ?= Finish::HaslLeadFree
+    // The finishes the process offers. The board's `.finish` is one of them.
+    .finishes &= Finish::{HaslLeaded, HaslLeadFree, Enig, Osp}
+
+    .stackup.layers &= 2
+    // The house offers 0.4 mm to 2 mm and makes 1.6 mm unless the board chooses (bounds,
+    // so the default stays, page 04 4.4.1).
+    .stackup.thickness >= 0.4mm
+    .stackup.thickness <= 2mm
+    .stackup.thickness ?= 1.6mm
+
+    // The inner layers and the pours on the outer layers are the board's areas (P9 4.8),
+    // not members of the process.
+}
+
+/// JLCPCB's two-layer board with 1 oz outer copper, the page's "1 oz" rows: track and space
+/// 0.10 / 0.10 mm; plated annular ring 0.18 mm, its absolute minimum (0.25 mm recommended);
+/// mask bridge 0.10 mm for green, red, yellow, blue and purple and 0.13 mm for black and white,
+/// so 0.13 mm, which holds for any colour.
+interface JlcTwoLayer1oz provides TwoLayer {
+    .min_track &= 0.1mm..
+    .min_clearance &= 0.1mm..
+    .min_annular_ring &= 0.18mm..
+    .min_mask_bridge &= 0.13mm..
+    .stackup.copper_weight &= 1
+}
+
+/// JLCPCB's two-layer board with 2 oz outer copper, the page's "2 oz" rows, read 2026-11-13:
+/// "min. track width and spacing (2 oz) 2-layer: 0.16 / 0.16 mm (6.5 / 6.5 mil)"; "PTH annular
+/// ring 2-layer, 2 oz: 0.254 mm or above"; "soldermask bridge 2oz: min. pad spacing 0.20 mm
+/// (any color)".
+interface JlcTwoLayer2oz provides TwoLayer {
+    .min_track &= 0.16mm..
+    .min_clearance &= 0.16mm..
+    .min_annular_ring &= 0.254mm..
+    .min_mask_bridge &= 0.2mm..
+    .stackup.copper_weight &= 2
+}
+
+/// JLCPCB's standard four-layer rigid board: 1 oz outer copper, 0.5 oz inner copper. Each
+/// inner layer is a plane, an area the board joins to its net (P9 4.8), or a signal layer
+/// (ADR 0111), which the router draws tracks on as on the outer layers, with through vias
+/// (issue #833).
+///
+/// The thickness and the build-up are the provider's (ADR 0113): `FourLayer` is a generic, and
+/// the page's default build-up of each thickness it offers is an interface that provides it,
+/// `JlcFourLayer04161H7628` for the 1.6 mm `JLC04161H-7628`. A board that says nothing is made
+/// 1.6 mm thick in that build-up, the provider std lists first. `.process.stackup.thickness &= 1.2mm`
+/// makes it 1.2 mm thick, in `JLC04121H-7628`, and `.process.stackup.build &= "JLC04121H-7628"`
+/// picks a build-up by the page's name.
+///
+/// A board gets the first provider that holds, in the order std lists them (page 13 4.4.3):
+/// this file lists the 1.6 mm provider, the one an unstated board gets, first, then 0.8, 1.0,
+/// 1.2 and 2.0 mm, and `std::mfg::jlcpcb_buildups` comes after it. A name is the page's name of
+/// the build-up without `JLC` and the hyphen, after `JlcFourLayer`; today's std put a letter
+/// before it (`A` to `E`), which ordered the providers by name.
+///
+/// Numbers are from the page's multilayer rows, https://jlcpcb.com/capabilities/pcb-capabilities
+/// (fetched 2026-11-01), and the stackups from https://jlcpcb.com/impedance (fetched
+/// 2026-11-01 for 1.6 mm and 2026-11-16 for every thickness). Nothing is from memory.
+///
+/// - minimum track width and spacing, 1 oz multilayer: 0.09 / 0.09 mm (3.5 / 3.5 mil). The
+///   space is stated as 0.10 mm because the page's pad to track clearance is 0.10 mm
+///   (0.09 mm only locally for BGA pads) and one space holds everywhere on the board.
+/// - minimum via hole and diameter, multilayer: 0.15 / 0.25 mm (0.10 / 0.20 mm only up to
+///   1 mm thick with an ENIG or OSP finish, so not stated here)
+/// - minimum drill diameter, multilayer: 0.15 mm (the page also lists 0.10 mm "more costly")
+/// - plated annular ring, multilayer, 1 oz: 0.20 mm recommended, 0.15 mm absolute minimum
+/// - hole to hole spacing: 0.20 mm via to via, 0.45 mm pad to pad
+/// - copper to a routed board edge: 0.2 mm
+/// - inner layer copper to a via hole: 0.2 mm; to a plated through-hole pad hole: 0.3 mm.
+///   0.3 mm is stated, because a plane's space to a hole is one number and 0.3 mm holds for
+///   both.
+/// - silkscreen: 0.15 mm least line width, 1.0 mm least text height, 0.15 mm pad to
+///   silkscreen
+/// - solder mask bridge, 1 oz: 0.10 mm for green, red, yellow, blue and purple, 0.13 mm for
+///   black and white
+/// - finished outer copper on multilayer boards: 1 oz or 2 oz; inner copper 0.5 oz (the
+///   default), 1 oz or 2 oz. `FourLayer` is the 1 oz outer, 0.5 oz inner process. The page
+///   gives the 2 oz multilayer rules (track and space 0.15 / 0.15 mm, annular ring 0.254 mm,
+///   mask bridge 0.20 mm), but https://jlcpcb.com/impedance (read 2026-11-13) lists no
+///   build-up with 2 oz outer copper, so a 2 oz four-layer board has no stackup to state and
+///   no process here.
+///
+/// Each provider states the page's table for its build-up: outer copper 0.035 mm, the
+/// dielectric layers from the top with the inner copper of 0.0152 mm between them, and the
+/// total the table adds up to (the page's "compression thickness", which the numbers here add
+/// up to, and which is within the board thickness's tolerance of the nominal thickness).
+/// Relative permittivity, from the page: 7628 prepreg 4.4, 3313 prepreg 4.1, 1080 prepreg
+/// 3.91, 2116 prepreg 4.16, core 4.6. The data is what the page's thickness buttons ask its
+/// service for (1 oz outer, 0.5 oz inner), read for each of 0.8, 1.0, 1.2, 1.6 and 2.0 mm.
+///
+/// The page lists 54 four-layer build-ups in all, and this file has the five that are the
+/// default of a thickness. The other 49 are `JLC04161H-3313` and the like, which differ in the
+/// prepreg (3313, 1080, 2116) or stack two or more prepreg sheets between two copper layers
+/// (each sheet a ply of the dielectric layer, `DielectricLayer`). Each is a provider in
+/// `std::mfg::jlcpcb_buildups`, which a board imports to name one as the type of its process
+/// (`.process: JlcFourLayer04161H3313`). They are in a file of their own to keep this one to
+/// the defaults; every provider in std is a candidate of `FourLayer` (page 13 4.4.1), and those
+/// listed here come first. Price is not stated: the page marks some build-ups as carrying a fixed fee and some
+/// as not offered in its expedited service, and neither is a rule of the board.
+generic FourLayer provides Process {
+    // Who makes it, and where the numbers are published.
+    .fabricator &= "JLCPCB"
+    .source &= "https://jlcpcb.com/capabilities/pcb-capabilities"
+
+    // The narrowest track.
+    .min_track &= 0.09mm..
+    // The least space between copper of different nets.
+    .min_clearance &= 0.1mm..
+    // The smallest drilled hole, which is a via's drill.
+    .min_drill &= 0.15mm..
+    // The smallest copper disc of a via.
+    .min_via_diameter &= 0.25mm..
+    // The least copper left round a plated pad's hole ("PTH annular ring"). A via's is
+    // `.min_via_ring`.
+    .min_annular_ring &= 0.15mm..
+    // The least space between the edges of two holes when one is a pad's ("pad hole-to-hole
+    // spacing"), and between two vias' holes ("via hole-to-hole spacing").
+    .min_hole_to_hole &= 0.45mm..
+    .min_via_hole_to_hole &= 0.2mm..
+    // The least space between copper and a routed board edge.
+    .min_edge_clearance &= 0.2mm..
+    // The least space between a plane and the hole of a via or a through-hole pad that is
+    // not on its net.
+    .min_plane_hole_clearance &= 0.3mm..
+    // The thinnest silkscreen stroke.
+    .min_silk_width &= 0.15mm..
+    // The smallest silkscreen text.
+    .min_text_height &= 1mm..
+    // The least space between silkscreen and a pad.
+    .min_silk_to_pad &= 0.15mm..
+    // The least space between two pieces of silkscreen, which KiCad's check holds silkscreen
+    // to the board edge to as well.
+    .min_silk_to_silk &= 0.15mm..
+    // The least solder mask left between two pads.
+    .min_mask_bridge &= 0.13mm..
+    // What the process asks of fiducials and test points (issue #761), each from the page
+    // named in the header of this file. A limit stops `fab` and a guideline warns, by the
+    // wording of the page: the fewest fiducials on each side that has assembled parts
+    // ("a minimum of two, but three fiducial marks are strongly recommended") is a count and a
+    // guideline; the diameter of the copper ("approximately 1.0 mm") and how many times it the
+    // mask opening is at least ("at least twice the diameter of the fiducial pad") are
+    // guidelines; the space from a fiducial's copper to the board edge ("must maintain a
+    // minimum clearance of 3.35 mm") is a limit. The test point rules are the "absolute
+    // minimum" column of the DFT blog's tables, advice for a probe fixture and so guidelines:
+    // the pad 0.8 mm (a signal net), the pitch 1.27 mm, the space to a component body 0.5 mm
+    // and to the board edge 3.2 mm; and the two rows that depend on the board: the pad of a
+    // test point on a power or ground net, 1.0 mm, and the space to the body of a part above
+    // 6.4 mm tall, 2.0 mm (`tall_part_height` is the 6.4 mm, an offer of the process like the
+    // fiducial's diameter). Two more guidelines from the fiducial blog (issue #1006): the angle
+    // between neighbouring fiducials about the centre of a round board (`fiducial_round_angle`,
+    // degrees: "approximately 90 degrees apart", in an L of three), and the pitch at or under
+    // which a part is ultra-fine-pitch to the finish advice (`fine_pitch`, "0.4mm pitch BGAs":
+    // ENIG or OSP is ideal for it, the uneven surface HASL leaves is harder for the vision system).
+    .min_fiducials &= 2..
+    .fiducial_diameter ?= 1mm
+    .fiducial_mask_ratio &= 2..
+    .min_fiducial_edge &= 3.35mm..
+    .min_test_point_pad &= 0.8mm..
+    .min_test_point_pitch &= 1.27mm..
+    .min_test_point_body &= 0.5mm..
+    .min_test_point_edge &= 3.2mm..
+    .min_power_test_point_pad &= 1mm..
+    .tall_part_height ?= 6.4mm
+    .min_test_point_tall_body &= 2mm..
+    .fiducial_round_angle ?= 90deg
+    .fine_pitch ?= 0.4mm
+    // How far from a rule area that forbids copper or parts (a module's antenna keep-out, a
+    // footprint's keep-out zone, an RF keep-out of the board) the design rules check notes the
+    // parts, tracks, vias and pours of the board near it: under it on a layer it is not on, and
+    // beside it (`near_rule_area`, issue #1591). A note, which fails nothing: copper and parts
+    // near an antenna can detune it, and the person decides. Not a fabricator's figure: 3 mm is
+    // a default of this tool's, a few track pitches round the area; a board offers another
+    // (`.process.rule_area_reach &= 5mm`), and `0mm` lists only what is under or inside it.
+    .rule_area_reach ?= 3mm
+    // The least copper round a via's hole: the page's "via diameter should be 0.1 mm (0.15
+    // mm preferred) larger than via hole size", half of it on each side (issue #431).
+    .min_via_ring &= 0.05mm..
+    // The least space from the edge of a via's hole or a non-plated hole to a track of another
+    // net: the page's "via hole to track" and "NPTH to track", 0.2 mm each.
+    .min_hole_clearance &= 0.2mm..
+    // The least space from a plated pad's hole to a track of another net: "PTH to track
+    // 0.28 mm, 0.35 mm is recommended".
+    .min_plated_hole_clearance &= 0.28mm..
+    // The least space between surface-mount pads of different nets: "SMD pad to pad
+    // clearance (different nets) 0.15 mm".
+    .min_pad_to_pad &= 0.15mm..
+    // The least space between a solder mask opening and a track of another net: "keep at
+    // least 0.09 mm clearance between soldermask openings and neighboring traces".
+    .min_mask_to_track &= 0.09mm..
+    // The smallest non-plated hole ("min. non-plated holes 0.50 mm"), the narrowest plated
+    // slot ("2-layer: 0.5 mm, multi-layer: 0.35 mm") and the narrowest non-plated slot
+    // ("1.0 mm").
+    .min_npth_drill &= 0.5mm..
+    .min_plated_slot &= 0.35mm..
+    .min_npth_slot &= 1mm..
+    // The via the router draws, its hole and its copper: an offer the board may replace
+    // (`.process.via_drill &= 0.3mm`), checked against the rules above. 0.2 mm in a 0.45 mm
+    // via is the smallest via at the standard price: the page says that "0.1 mm or 0.15 mm
+    // hole size with any size via diameter, and 0.2 mm or 0.25 mm hole size with via diameter
+    // less than 0.45 mm, will cost more", and 0.2 mm is its "preferred min. via hole size";
+    // the copper is 0.25 mm wider than the hole, more than the 0.15 mm the page prefers.
+    .via_drill ?= 0.2mm
+    .via_diameter ?= 0.45mm
+    // The largest via JLCPCB fills with epoxy and caps with copper, which a via may be to
+    // stand in a pad: 0.55 mm, the top of its range for filled and capped vias. This is an
+    // upper bound, unlike the `min_` fields, and the router may use a via in a pad up to
+    // it; the board narrows it to `0mm` where it does not want the extra process step
+    // (`.process.via_in_pad &= 0mm`). A via in a pad that is not filled and capped
+    // draws solder away from the joint, so a board that has one needs the fabricator to
+    // fill and cap it, an option of the order form that costs extra: `fab` says so in a line
+    // of its own of `fab-notes.txt`, `N vias in pads: the board house's filled and capped
+    // option is needed (extra cost)`, with the parts and pads that carry them (the Gerbers do
+    // not say it), and `project order` stops until the cost is accepted (issue #1118). With
+    // `0mm` the router takes every track out between the pads, and `fab` says how many of the connections it
+    // left end at a pad a via could stand in. The number is from JLCPCB's
+    // capabilities page ("epoxy filled and capped" vias of 0.15 mm to 0.55 mm; "vias can be
+    // placed within BGA pads using filled and plated-over vias"). The page calls the range
+    // "via diameters", and the router uses a via in a pad only if the copper of its via is no
+    // wider than the number. A soldermask-plugged via is not one: it needs no mask opening, so
+    // it cannot stand in a pad (ADR 0031). Unverified: that JLCPCB's order form for the
+    // two-layer process offers it, and its price.
+    .via_in_pad &= 0mm..0.55mm
+
+    // How far above the board's temperature a loaded track may heat: the rise the
+    // IPC-2221 track width check (ADR 0036) designs to. Not a number JLCPCB publishes, so
+    // the process leaves it unstated; a board that states none is checked at 10 K, a
+    // conservative default of this tool's and not a sourced figure, and the finding says
+    // so.
+    // It is an upper bound, like `via_in_pad`: `.process.max_temperature_rise &= 20K`
+    // allows 20 K.
+    // The least angle, in degrees, between a track's centre line and the tangent of a round
+    // copper edge at the point where the track leaves it, for netsmith's `acid_trap` rule: a
+    // track that leaves a round pad, a via, an oval's end, a rounded corner or a custom pad's
+    // circle or arc at less than this traps etchant in the wedge beside it (a warning). A
+    // track that leaves along the radius is at 90. There is no JLCPCB figure, as for the
+    // straight edges (which are judged against any acute angle): the process leaves it
+    // unstated, and a board that wants round copper judged states one
+    // (`.process.min_round_track_angle &= 60deg..`). It is a lower bound: `&= 60deg..` allows 60
+    // and over. Unstated, round copper is not judged.
+    // The most space between the copper of two vias of one net, edge to edge, at which they
+    // still stand side by side as one group (issue #1505): the group `via_current` counts,
+    // the via pairs of the quality report and the groups the router lays. Not a number the
+    // fabricator publishes: unstated, it is the process's `.min_clearance`, so a row laid at
+    // the least clearance is one group. A board states another as an upper bound
+    // (`.process.via_group_gap &= 0.15mm`); `0mm` asks that the copper touch.
+    // How near copper of another net may come to a switching regulator's switch node (its
+    // pads and tracks), edge to edge, before `board drc` notes it (`switch_node_copper`, issue
+    // #1585): a via or a track of a signal beside the node picks up its edges. Not a number the
+    // fabricator publishes: unstated, it is 1 mm. A board states another
+    // (`.process.switch_node_keepout &= 2mm`). A note, which fails no check.
+    // How near a via's hole may come to a pad's copper (a pad of any net, on any layer the via
+    // is on), edge to edge, before `board drc` notes it (`via_hole_near_pad`, issue #1579): a
+    // hole on or near a pad's edge can open in the pad's mask opening and draw solder down it.
+    // Not a number the fabricator publishes: unstated, it is 0.1 mm. A board states another
+    // (`.process.via_hole_pad_reach &= 0.2mm`). A note, which fails no check.
+    // How near a via's ring may come to a pad's copper before `board drc` notes it
+    // (`via_ring_near_pad`, issue #1579). Not a number the fabricator publishes: unstated, it
+    // is 0 mm, a ring that reaches into a pad's copper. A note, which fails no check.
+    // The least side of a single board that JLCPCB assembles with parts on one face
+    // (`.min_single_sided_assembly_size`, issue 1285): the assembly capabilities page's
+    // "Single PCB Size: 10x10mm - 470x500mm" of the Economic service (single sided
+    // placement). A smaller board is ordered as a panel; the design rules check's
+    // `assembly_size` says so (a warning, as the check cannot see the panel). A lower
+    // bound: `&= 100mm..` asks for more. Source: https://jlcpcb.com/capabilities/pcb-assembly-capabilities
+    // (read 2026-11-19, `data/jlcpcb/README.md`).
+    .min_single_sided_assembly_size &= 10mm..
+    // The same for a board with parts on both faces: the page's "Single PCB Size: 70x70mm -
+    // 460x500mm" of the Standard service (single and double sided placement), the one that
+    // places parts on both faces.
+    .min_double_sided_assembly_size &= 70mm..
+    // Where those two figures come from, which the `assembly_size` finding quotes (issue
+    // 1393): the page, the services and the day it was read. A board that states a figure of
+    // its own states its source too (`.process.assembly_size_source &= "..."`).
+    .assembly_size_source &= "https://jlcpcb.com/capabilities/pcb-assembly-capabilities, Economic PCBA (one face) and Standard PCBA (both faces), read 2026-11-19"
+    // The least space between copper and a V-cut edge (`.min_v_cut_edge_clearance`, issue
+    // 1592): the capabilities page's "Copper clearance from V-cut board edges: ≧0.4 mm" (its
+    // blog on V-cut panels gives the same 0.4 mm from the cut's centre line and recommends
+    // 1.0 mm; neither names pours apart from tracks). A board under the assembly size above is
+    // ordered as a panel, and the design rules check's `v_cut_edge` says when its copper,
+    // pours included, is nearer its outline than this (a warning, as the check cannot see how
+    // the panel is cut apart). A lower bound: `&= 1mm..` asks for the blog's advice. Source:
+    // https://jlcpcb.com/capabilities/pcb-capabilities (read 2026-11-24, `data/jlcpcb/README.md`).
+    .min_v_cut_edge_clearance &= 0.4mm..
+    // Where that figure comes from, which the `v_cut_edge` finding and the notes quote.
+    .v_cut_edge_clearance_source &= "https://jlcpcb.com/capabilities/pcb-capabilities, Outline, V-cut: copper clearance from V-cut board edges, read 2026-11-24"
+    // How much narrower than drawn a finished track may be, as a fraction: the page's "track
+    // width tolerance ±20%: for a 0.1 mm track, the finished track width ranges from 0.08 and
+    // 0.12 mm". The track width check sizes a net for the current at the narrowest track the
+    // tolerance allows (issue #431).
+    .track_width_tolerance &= 0.2
+    // The copper plated on the wall of a hole: the page's "average hole plating thickness
+    // 18 μm". The track width check rates a via for current by it (issue #431).
+    .hole_plating &= 0.018mm
+
+    // The surface finish the board is made with: the page's "Surface Finish" lists "HASL
+    // (leaded / lead-free), ENIG, OSP" (fetched 2026-11-16) and names no exclusion for four
+    // layers. The default is lead-free HASL, as for `TwoLayer`, and not a figure of the page. A board chooses another of
+    // `.finishes` with `.process.finish &= Finish::Enig`; `fab` writes it to the board file and
+    // the order summary, and the board house's order form has to match it (issue #842).
+    .finish ?= Finish::HaslLeadFree
+    // The finishes the process offers. The board's `.finish` is one of them.
+    .finishes &= Finish::{HaslLeaded, HaslLeadFree, Enig, Osp}
+
+    .stackup.layers &= 4
+    .stackup.copper_weight &= 1
+    // The numbers of JLCPCB's impedance calculator (issue #1007), from "Calculation Parameters
+    // Used" in https://jlcpcb.com/help/article/User-Guide-to-the-JLCPCB-Impedance-Calculator
+    // (last updated 2026-11-10, read 2026-11-16) and the "Solder mask Parameters" table of
+    // https://jlcpcb.com/impedance (read 2026-11-16): external copper thickness (1 oz) 1.6 mil
+    // = 0.04064 mm, base soldermask thickness (coating above substrate) 1.2 mil = 0.03048 mm,
+    // soldermask dielectric constant 3.8. The guide says the values are for reference and some
+    // were worked out from JLCPCB's test results.
+    .stackup.outer_copper_thickness &= 0.04064mm
+    .stackup.mask_thickness &= 0.03048mm
+    .stackup.mask_epsilon &= 3.8
+
+    // The inner layers and the pours on the outer layers are the board's areas (P9 4.8),
+    // not members of the process.
+}
+
+/// JLCPCB's four-layer build-up `JLC04161H-7628`, 1.6 mm: outer copper 0.035 mm, prepreg 7628
+/// x 1 0.2104 mm, inner copper 0.0152 mm, core 1.065 mm, inner copper 0.0152 mm, prepreg 7628
+/// x 1 0.2104 mm, outer copper 0.035 mm, 1.5862 mm in all. The page's "no requirement"
+/// default for 1.6 mm.
+interface JlcFourLayer04161H7628 provides FourLayer {
+    .stackup.thickness &= 1.6mm
+    .stackup.build &= "JLC04161H-7628"
+    .stackup.inner_copper &= 0.0152mm
+    .stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[0].plies[0].glass &= "7628"
+    .stackup.dielectrics[0].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[0].plies[0].epsilon &= 4.4
+    .stackup.dielectrics[1].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[1].plies[0].thickness &= 1.065mm
+    .stackup.dielectrics[1].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[2].plies[0].glass &= "7628"
+    .stackup.dielectrics[2].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[2].plies[0].epsilon &= 4.4
+}
+
+/// JLCPCB's four-layer build-up `JLC04081H-7628`, 0.8 mm: outer copper 0.035 mm, prepreg 7628
+/// x 1 0.2104 mm, inner copper 0.0152 mm, core 0.25 mm, inner copper 0.0152 mm, prepreg 7628
+/// x 1 0.2104 mm, outer copper 0.035 mm, 0.7712 mm in all. The page's "no requirement"
+/// default for 0.8 mm.
+interface JlcFourLayer04081H7628 provides FourLayer {
+    .stackup.thickness &= 0.8mm
+    .stackup.build &= "JLC04081H-7628"
+    .stackup.inner_copper &= 0.0152mm
+    .stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[0].plies[0].glass &= "7628"
+    .stackup.dielectrics[0].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[0].plies[0].epsilon &= 4.4
+    .stackup.dielectrics[1].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[1].plies[0].thickness &= 0.25mm
+    .stackup.dielectrics[1].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[2].plies[0].glass &= "7628"
+    .stackup.dielectrics[2].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[2].plies[0].epsilon &= 4.4
+}
+
+/// JLCPCB's four-layer build-up `JLC04101H-7628`, 1.0 mm: outer copper 0.035 mm, prepreg 7628
+/// x 1 0.2104 mm, inner copper 0.0152 mm, core 0.5 mm, inner copper 0.0152 mm, prepreg 7628 x
+/// 1 0.2104 mm, outer copper 0.035 mm, 1.0212 mm in all. The page's "no requirement" default
+/// for 1.0 mm.
+interface JlcFourLayer04101H7628 provides FourLayer {
+    .stackup.thickness &= 1.0mm
+    .stackup.build &= "JLC04101H-7628"
+    .stackup.inner_copper &= 0.0152mm
+    .stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[0].plies[0].glass &= "7628"
+    .stackup.dielectrics[0].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[0].plies[0].epsilon &= 4.4
+    .stackup.dielectrics[1].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[1].plies[0].thickness &= 0.5mm
+    .stackup.dielectrics[1].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[2].plies[0].glass &= "7628"
+    .stackup.dielectrics[2].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[2].plies[0].epsilon &= 4.4
+}
+
+/// JLCPCB's four-layer build-up `JLC04121H-7628`, 1.2 mm: outer copper 0.035 mm, prepreg 7628
+/// x 1 0.2104 mm, inner copper 0.0152 mm, core 0.6 mm, inner copper 0.0152 mm, prepreg 7628 x
+/// 1 0.2104 mm, outer copper 0.035 mm, 1.1212 mm in all. The page's "no requirement" default
+/// for 1.2 mm.
+interface JlcFourLayer04121H7628 provides FourLayer {
+    .stackup.thickness &= 1.2mm
+    .stackup.build &= "JLC04121H-7628"
+    .stackup.inner_copper &= 0.0152mm
+    .stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[0].plies[0].glass &= "7628"
+    .stackup.dielectrics[0].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[0].plies[0].epsilon &= 4.4
+    .stackup.dielectrics[1].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[1].plies[0].thickness &= 0.6mm
+    .stackup.dielectrics[1].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[2].plies[0].glass &= "7628"
+    .stackup.dielectrics[2].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[2].plies[0].epsilon &= 4.4
+}
+
+/// JLCPCB's four-layer build-up `JLC04201H-7628`, 2.0 mm: outer copper 0.035 mm, prepreg 7628
+/// x 1 0.2104 mm, inner copper 0.0152 mm, core 1.465 mm, inner copper 0.0152 mm, prepreg 7628
+/// x 1 0.2104 mm, outer copper 0.035 mm, 1.9862 mm in all. The page's "no requirement"
+/// default for 2.0 mm.
+interface JlcFourLayer04201H7628 provides FourLayer {
+    .stackup.thickness &= 2.0mm
+    .stackup.build &= "JLC04201H-7628"
+    .stackup.inner_copper &= 0.0152mm
+    .stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[0].plies[0].glass &= "7628"
+    .stackup.dielectrics[0].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[0].plies[0].epsilon &= 4.4
+    .stackup.dielectrics[1].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[1].plies[0].thickness &= 1.465mm
+    .stackup.dielectrics[1].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[2].plies[0].glass &= "7628"
+    .stackup.dielectrics[2].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[2].plies[0].epsilon &= 4.4
+}
+
+/// JLCPCB's standard six-layer rigid board: 1 oz outer copper, 0.5 oz inner copper. Each of
+/// the four inner layers is a plane, an area the board joins to its net (P9 4.8), or a signal
+/// layer (ADR 0111), which the router draws tracks on as on the outer layers, with through vias
+/// (issue #833).
+///
+/// The thickness and the build-up are the provider's, as for `FourLayer` (ADR 0113): a board
+/// that says nothing is made 1.6 mm thick in `JlcSixLayer06161H3313`, the provider std lists first;
+/// `.process.stackup.thickness &= 1.2mm` makes it 1.2 mm thick, in the page's default build-up
+/// of that thickness, `JLC06121H-3313` (0.8, 1.0, 1.2, 1.6 and 2.0 mm are offered), and
+/// `.process.stackup.build &= "JLC06121H-3313"` picks a build-up by the page's name. The names
+/// of the providers are made as `FourLayer`'s are, the build-up's name after `JlcSixLayer`,
+/// and this file lists them in the same order.
+///
+/// The rules are the multilayer rows of https://jlcpcb.com/capabilities/pcb-capabilities
+/// (fetched 2026-11-12), which are the same for every layer count and the same as
+/// `FourLayer`'s (each field's comment quotes its row): track and space 0.09 mm (stated as
+/// 0.10 mm, as in `FourLayer`), via 0.15 / 0.25 mm, drill 0.15 mm, annular ring 0.15 mm
+/// absolute minimum, inner layer copper to a via hole 0.2 mm and to a PTH pad hole 0.3 mm,
+/// plated slot 0.35 mm on more than two layers. Also from the page, for six layers and more:
+/// HASL is not offered ("FR-4/HDI boards with 6 or more layers ... do not support HASL"), so
+/// the board file says ENIG; and epoxy filled and capped vias are the default process. Finished
+/// multilayer copper is 1 oz or 2 oz outside and 0.5 oz (the default), 1 oz or 2 oz inside;
+/// `SixLayer` is the 1 oz outer, 0.5 oz inner process; it has no 2 oz sibling, as `FourLayer`
+/// has none, because the impedance page lists no build-up with 2 oz outer copper.
+///
+/// The stackups are the page's six-layer tables, from https://jlcpcb.com/impedance (fetched
+/// 2026-11-12 for `JLC06161H-3313` and 2026-11-16 for every thickness, read the way the
+/// `FourLayer` comment says): each provider states outer copper 0.035 mm, the dielectric
+/// layers from the top with the inner copper of 0.0152 mm between them, and the total the
+/// table adds up to. `JLC06161H-3313`, the build-up of the first provider, is outer copper
+/// 0.035 mm, prepreg 3313 x 1 0.0994 mm, inner copper 0.0152 mm, core 0.55 mm, inner copper
+/// 0.0152 mm, prepreg 2116 x 1 0.1088 mm, inner copper 0.0152 mm, core 0.55 mm, inner copper
+/// 0.0152 mm, prepreg 3313 x 1 0.0994 mm, outer copper 0.035 mm, 1.5384 mm in all. The page's
+/// "no requirement" default for 1.6 mm differs only in the middle prepreg (2116 x 1, 0.1164
+/// mm) and has no name to order it by, so the named build-up is the one stated; the same is
+/// so at the other thicknesses where the page's "no requirement" row differs from the named
+/// build-up of the same name. Relative permittivity, from the same page: 7628 prepreg 4.4,
+/// 3313 prepreg 4.1, 1080 prepreg 3.91, 2116 prepreg 4.16, core 4.6.
+///
+/// The page lists 56 six-layer build-ups in all, and this file has the five that are the
+/// default of a thickness. The other 51 differ in the prepreg or the cores, stack two or more
+/// prepreg sheets between two copper layers, or put a core with no copper between prepreg
+/// sheets (each a ply of the dielectric layer). 47 of them are providers in
+/// `std::mfg::jlcpcb_buildups`, for the reason `FourLayer` gives; its doc comment names the four
+/// left out (two use 2313 prepreg, which has no permittivity on the page, and two add up to
+/// further from their thickness than the board house's tolerance). The page states
+/// no build-up of 8 or 10 layers, so JLCPCB has no process for them here; `std::mfg::acme` has
+/// fictional ones, not for ordering (ADR 0112).
+generic SixLayer provides Process {
+    // Who makes it, and where the numbers are published.
+    .fabricator &= "JLCPCB"
+    .source &= "https://jlcpcb.com/capabilities/pcb-capabilities"
+
+    // The narrowest track.
+    .min_track &= 0.09mm..
+    // The least space between copper of different nets.
+    .min_clearance &= 0.1mm..
+    // The smallest drilled hole, which is a via's drill.
+    .min_drill &= 0.15mm..
+    // The smallest copper disc of a via.
+    .min_via_diameter &= 0.25mm..
+    // The least copper left round a plated pad's hole ("PTH annular ring"). A via's is
+    // `.min_via_ring`.
+    .min_annular_ring &= 0.15mm..
+    // The least space between the edges of two holes when one is a pad's ("pad hole-to-hole
+    // spacing"), and between two vias' holes ("via hole-to-hole spacing").
+    .min_hole_to_hole &= 0.45mm..
+    .min_via_hole_to_hole &= 0.2mm..
+    // The least space between copper and a routed board edge.
+    .min_edge_clearance &= 0.2mm..
+    // The least space between a plane and the hole of a via or a through-hole pad that is
+    // not on its net.
+    .min_plane_hole_clearance &= 0.3mm..
+    // The thinnest silkscreen stroke.
+    .min_silk_width &= 0.15mm..
+    // The smallest silkscreen text.
+    .min_text_height &= 1mm..
+    // The least space between silkscreen and a pad.
+    .min_silk_to_pad &= 0.15mm..
+    // The least space between two pieces of silkscreen, which KiCad's check holds silkscreen
+    // to the board edge to as well.
+    .min_silk_to_silk &= 0.15mm..
+    // The least solder mask left between two pads.
+    .min_mask_bridge &= 0.13mm..
+    // What the process asks of fiducials and test points (issue #761), each from the page
+    // named in the header of this file. A limit stops `fab` and a guideline warns, by the
+    // wording of the page: the fewest fiducials on each side that has assembled parts
+    // ("a minimum of two, but three fiducial marks are strongly recommended") is a count and a
+    // guideline; the diameter of the copper ("approximately 1.0 mm") and how many times it the
+    // mask opening is at least ("at least twice the diameter of the fiducial pad") are
+    // guidelines; the space from a fiducial's copper to the board edge ("must maintain a
+    // minimum clearance of 3.35 mm") is a limit. The test point rules are the "absolute
+    // minimum" column of the DFT blog's tables, advice for a probe fixture and so guidelines:
+    // the pad 0.8 mm (a signal net), the pitch 1.27 mm, the space to a component body 0.5 mm
+    // and to the board edge 3.2 mm; and the two rows that depend on the board: the pad of a
+    // test point on a power or ground net, 1.0 mm, and the space to the body of a part above
+    // 6.4 mm tall, 2.0 mm (`tall_part_height` is the 6.4 mm, an offer of the process like the
+    // fiducial's diameter). Two more guidelines from the fiducial blog (issue #1006): the angle
+    // between neighbouring fiducials about the centre of a round board (`fiducial_round_angle`,
+    // degrees: "approximately 90 degrees apart", in an L of three), and the pitch at or under
+    // which a part is ultra-fine-pitch to the finish advice (`fine_pitch`, "0.4mm pitch BGAs":
+    // ENIG or OSP is ideal for it, the uneven surface HASL leaves is harder for the vision system).
+    .min_fiducials &= 2..
+    .fiducial_diameter ?= 1mm
+    .fiducial_mask_ratio &= 2..
+    .min_fiducial_edge &= 3.35mm..
+    .min_test_point_pad &= 0.8mm..
+    .min_test_point_pitch &= 1.27mm..
+    .min_test_point_body &= 0.5mm..
+    .min_test_point_edge &= 3.2mm..
+    .min_power_test_point_pad &= 1mm..
+    .tall_part_height ?= 6.4mm
+    .min_test_point_tall_body &= 2mm..
+    .fiducial_round_angle ?= 90deg
+    .fine_pitch ?= 0.4mm
+    // How far from a rule area that forbids copper or parts (a module's antenna keep-out, a
+    // footprint's keep-out zone, an RF keep-out of the board) the design rules check notes the
+    // parts, tracks, vias and pours of the board near it: under it on a layer it is not on, and
+    // beside it (`near_rule_area`, issue #1591). A note, which fails nothing: copper and parts
+    // near an antenna can detune it, and the person decides. Not a fabricator's figure: 3 mm is
+    // a default of this tool's, a few track pitches round the area; a board offers another
+    // (`.process.rule_area_reach &= 5mm`), and `0mm` lists only what is under or inside it.
+    .rule_area_reach ?= 3mm
+    // The least copper round a via's hole: the page's "via diameter should be 0.1 mm (0.15
+    // mm preferred) larger than via hole size", half of it on each side (issue #431).
+    .min_via_ring &= 0.05mm..
+    // The least space from the edge of a via's hole or a non-plated hole to a track of another
+    // net: the page's "via hole to track" and "NPTH to track", 0.2 mm each.
+    .min_hole_clearance &= 0.2mm..
+    // The least space from a plated pad's hole to a track of another net: "PTH to track
+    // 0.28 mm, 0.35 mm is recommended".
+    .min_plated_hole_clearance &= 0.28mm..
+    // The least space between surface-mount pads of different nets: "SMD pad to pad
+    // clearance (different nets) 0.15 mm".
+    .min_pad_to_pad &= 0.15mm..
+    // The least space between a solder mask opening and a track of another net: "keep at
+    // least 0.09 mm clearance between soldermask openings and neighboring traces".
+    .min_mask_to_track &= 0.09mm..
+    // The smallest non-plated hole ("min. non-plated holes 0.50 mm"), the narrowest plated
+    // slot ("2-layer: 0.5 mm, multi-layer: 0.35 mm") and the narrowest non-plated slot
+    // ("1.0 mm").
+    .min_npth_drill &= 0.5mm..
+    .min_plated_slot &= 0.35mm..
+    .min_npth_slot &= 1mm..
+    // The via the router draws, its hole and its copper: an offer the board may replace
+    // (`.process.via_drill &= 0.3mm`), checked against the rules above. 0.2 mm in a 0.45 mm
+    // via is the smallest via at the standard price: the page says that "0.1 mm or 0.15 mm
+    // hole size with any size via diameter, and 0.2 mm or 0.25 mm hole size with via diameter
+    // less than 0.45 mm, will cost more", and 0.2 mm is its "preferred min. via hole size";
+    // the copper is 0.25 mm wider than the hole, more than the 0.15 mm the page prefers.
+    .via_drill ?= 0.2mm
+    .via_diameter ?= 0.45mm
+    // The largest via JLCPCB fills with epoxy and caps with copper, which a via may be to
+    // stand in a pad: 0.55 mm, the top of its range for filled and capped vias. This is an
+    // upper bound, unlike the `min_` fields, and the router may use a via in a pad up to
+    // it; the board narrows it to `0mm` where it does not want the extra process step
+    // (`.process.via_in_pad &= 0mm`). A via in a pad that is not filled and capped
+    // draws solder away from the joint, so a board that has one needs the fabricator to
+    // fill and cap it, an option of the order form that costs extra: `fab` says so in a line
+    // of its own of `fab-notes.txt`, `N vias in pads: the board house's filled and capped
+    // option is needed (extra cost)`, with the parts and pads that carry them (the Gerbers do
+    // not say it), and `project order` stops until the cost is accepted (issue #1118). With
+    // `0mm` the router takes every track out between the pads, and `fab` says how many of the connections it
+    // left end at a pad a via could stand in. The number is from JLCPCB's
+    // capabilities page ("epoxy filled and capped" vias of 0.15 mm to 0.55 mm; "vias can be
+    // placed within BGA pads using filled and plated-over vias"). The page calls the range
+    // "via diameters", and the router uses a via in a pad only if the copper of its via is no
+    // wider than the number. A soldermask-plugged via is not one: it needs no mask opening, so
+    // it cannot stand in a pad (ADR 0031). The page says that this process "is the default for
+    // 6-layer and above multilayer boards".
+    .via_in_pad &= 0mm..0.55mm
+
+    // How far above the board's temperature a loaded track may heat: the rise the
+    // IPC-2221 track width check (ADR 0036) designs to. Not a number JLCPCB publishes, so
+    // the process leaves it unstated; a board that states none is checked at 10 K, a
+    // conservative default of this tool's and not a sourced figure, and the finding says
+    // so.
+    // It is an upper bound, like `via_in_pad`: `.process.max_temperature_rise &= 20K`
+    // allows 20 K.
+    // The least angle, in degrees, between a track's centre line and the tangent of a round
+    // copper edge at the point where the track leaves it, for netsmith's `acid_trap` rule: a
+    // track that leaves a round pad, a via, an oval's end, a rounded corner or a custom pad's
+    // circle or arc at less than this traps etchant in the wedge beside it (a warning). A
+    // track that leaves along the radius is at 90. There is no JLCPCB figure, as for the
+    // straight edges (which are judged against any acute angle): the process leaves it
+    // unstated, and a board that wants round copper judged states one
+    // (`.process.min_round_track_angle &= 60deg..`). It is a lower bound: `&= 60deg..` allows 60
+    // and over. Unstated, round copper is not judged.
+    // The most space between the copper of two vias of one net, edge to edge, at which they
+    // still stand side by side as one group (issue #1505): the group `via_current` counts,
+    // the via pairs of the quality report and the groups the router lays. Not a number the
+    // fabricator publishes: unstated, it is the process's `.min_clearance`, so a row laid at
+    // the least clearance is one group. A board states another as an upper bound
+    // (`.process.via_group_gap &= 0.15mm`); `0mm` asks that the copper touch.
+    // How near copper of another net may come to a switching regulator's switch node (its
+    // pads and tracks), edge to edge, before `board drc` notes it (`switch_node_copper`, issue
+    // #1585): a via or a track of a signal beside the node picks up its edges. Not a number the
+    // fabricator publishes: unstated, it is 1 mm. A board states another
+    // (`.process.switch_node_keepout &= 2mm`). A note, which fails no check.
+    // How near a via's hole may come to a pad's copper (a pad of any net, on any layer the via
+    // is on), edge to edge, before `board drc` notes it (`via_hole_near_pad`, issue #1579): a
+    // hole on or near a pad's edge can open in the pad's mask opening and draw solder down it.
+    // Not a number the fabricator publishes: unstated, it is 0.1 mm. A board states another
+    // (`.process.via_hole_pad_reach &= 0.2mm`). A note, which fails no check.
+    // How near a via's ring may come to a pad's copper before `board drc` notes it
+    // (`via_ring_near_pad`, issue #1579). Not a number the fabricator publishes: unstated, it
+    // is 0 mm, a ring that reaches into a pad's copper. A note, which fails no check.
+    // The least side of a single board that JLCPCB assembles with parts on one face
+    // (`.min_single_sided_assembly_size`, issue 1285): the assembly capabilities page's
+    // "Single PCB Size: 10x10mm - 470x500mm" of the Economic service (single sided
+    // placement). A smaller board is ordered as a panel; the design rules check's
+    // `assembly_size` says so (a warning, as the check cannot see the panel). A lower
+    // bound: `&= 100mm..` asks for more. Source: https://jlcpcb.com/capabilities/pcb-assembly-capabilities
+    // (read 2026-11-19, `data/jlcpcb/README.md`).
+    .min_single_sided_assembly_size &= 10mm..
+    // The same for a board with parts on both faces: the page's "Single PCB Size: 70x70mm -
+    // 460x500mm" of the Standard service (single and double sided placement), the one that
+    // places parts on both faces.
+    .min_double_sided_assembly_size &= 70mm..
+    // Where those two figures come from, which the `assembly_size` finding quotes (issue
+    // 1393): the page, the services and the day it was read. A board that states a figure of
+    // its own states its source too (`.process.assembly_size_source &= "..."`).
+    .assembly_size_source &= "https://jlcpcb.com/capabilities/pcb-assembly-capabilities, Economic PCBA (one face) and Standard PCBA (both faces), read 2026-11-19"
+    // The least space between copper and a V-cut edge (`.min_v_cut_edge_clearance`, issue
+    // 1592): the capabilities page's "Copper clearance from V-cut board edges: ≧0.4 mm" (its
+    // blog on V-cut panels gives the same 0.4 mm from the cut's centre line and recommends
+    // 1.0 mm; neither names pours apart from tracks). A board under the assembly size above is
+    // ordered as a panel, and the design rules check's `v_cut_edge` says when its copper,
+    // pours included, is nearer its outline than this (a warning, as the check cannot see how
+    // the panel is cut apart). A lower bound: `&= 1mm..` asks for the blog's advice. Source:
+    // https://jlcpcb.com/capabilities/pcb-capabilities (read 2026-11-24, `data/jlcpcb/README.md`).
+    .min_v_cut_edge_clearance &= 0.4mm..
+    // Where that figure comes from, which the `v_cut_edge` finding and the notes quote.
+    .v_cut_edge_clearance_source &= "https://jlcpcb.com/capabilities/pcb-capabilities, Outline, V-cut: copper clearance from V-cut board edges, read 2026-11-24"
+    // How much narrower than drawn a finished track may be, as a fraction: the page's "track
+    // width tolerance ±20%: for a 0.1 mm track, the finished track width ranges from 0.08 and
+    // 0.12 mm". The track width check sizes a net for the current at the narrowest track the
+    // tolerance allows (issue #431).
+    .track_width_tolerance &= 0.2
+    // The copper plated on the wall of a hole: the page's "average hole plating thickness
+    // 18 μm". The track width check rates a via for current by it (issue #431).
+    .hole_plating &= 0.018mm
+
+    // The surface finish the board is made with: the page's "Surface Finish" lists "HASL
+    // (leaded / lead-free), ENIG, OSP" and says that FR-4 boards of six or more layers do not
+    // support HASL (fetched 2026-11-16), so the offer is ENIG and OSP, the default ENIG (not
+    // a figure of the page). A board chooses another of
+    // `.finishes` with `.process.finish &= Finish::Enig`; `fab` writes it to the board file and
+    // the order summary, and the board house's order form has to match it (issue #842).
+    .finish ?= Finish::Enig
+    // The finishes the process offers. The board's `.finish` is one of them.
+    .finishes &= Finish::{Enig, Osp}
+
+    .stackup.layers &= 6
+    .stackup.copper_weight &= 1
+    // The numbers of JLCPCB's impedance calculator (issue #1007), from "Calculation Parameters
+    // Used" in https://jlcpcb.com/help/article/User-Guide-to-the-JLCPCB-Impedance-Calculator
+    // (last updated 2026-11-10, read 2026-11-16) and the "Solder mask Parameters" table of
+    // https://jlcpcb.com/impedance (read 2026-11-16): external copper thickness (1 oz) 1.6 mil
+    // = 0.04064 mm, base soldermask thickness (coating above substrate) 1.2 mil = 0.03048 mm,
+    // soldermask dielectric constant 3.8. The guide says the values are for reference and some
+    // were worked out from JLCPCB's test results.
+    .stackup.outer_copper_thickness &= 0.04064mm
+    .stackup.mask_thickness &= 0.03048mm
+    .stackup.mask_epsilon &= 3.8
+
+    // The inner layers and the pours on the outer layers are the board's areas (P9 4.8),
+    // not members of the process.
+}
+
+/// JLCPCB's six-layer build-up `JLC06161H-3313`, 1.6 mm: outer copper 0.035 mm, prepreg 3313
+/// x 1 0.0994 mm, inner copper 0.0152 mm, core 0.55 mm, inner copper 0.0152 mm, prepreg 2116
+/// x 1 0.1088 mm, inner copper 0.0152 mm, core 0.55 mm, inner copper 0.0152 mm, prepreg 3313
+/// x 1 0.0994 mm, outer copper 0.035 mm, 1.5384 mm in all. The page's "no requirement"
+/// default for 1.6 mm.
+interface JlcSixLayer06161H3313 provides SixLayer {
+    .stackup.thickness &= 1.6mm
+    .stackup.build &= "JLC06161H-3313"
+    .stackup.inner_copper &= 0.0152mm
+    .stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[0].plies[0].glass &= "3313"
+    .stackup.dielectrics[0].plies[0].thickness &= 0.0994mm
+    .stackup.dielectrics[0].plies[0].epsilon &= 4.1
+    .stackup.dielectrics[1].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[1].plies[0].thickness &= 0.55mm
+    .stackup.dielectrics[1].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[2].plies[0].glass &= "2116"
+    .stackup.dielectrics[2].plies[0].thickness &= 0.1088mm
+    .stackup.dielectrics[2].plies[0].epsilon &= 4.16
+    .stackup.dielectrics[3].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[3].plies[0].thickness &= 0.55mm
+    .stackup.dielectrics[3].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[4].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[4].plies[0].glass &= "3313"
+    .stackup.dielectrics[4].plies[0].thickness &= 0.0994mm
+    .stackup.dielectrics[4].plies[0].epsilon &= 4.1
+}
+
+/// JLCPCB's six-layer build-up `JLC06081H-2116`, 0.8 mm: outer copper 0.035 mm, prepreg 2116
+/// x 1 0.1164 mm, inner copper 0.0152 mm, core 0.13 mm, inner copper 0.0152 mm, prepreg 7628
+/// x 1 0.2104 mm, inner copper 0.0152 mm, core 0.13 mm, inner copper 0.0152 mm, prepreg 2116
+/// x 1 0.1164 mm, outer copper 0.035 mm, 0.834 mm in all. The page's "no requirement" default
+/// for 0.8 mm.
+interface JlcSixLayer06081H2116 provides SixLayer {
+    .stackup.thickness &= 0.8mm
+    .stackup.build &= "JLC06081H-2116"
+    .stackup.inner_copper &= 0.0152mm
+    .stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[0].plies[0].glass &= "2116"
+    .stackup.dielectrics[0].plies[0].thickness &= 0.1164mm
+    .stackup.dielectrics[0].plies[0].epsilon &= 4.16
+    .stackup.dielectrics[1].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[1].plies[0].thickness &= 0.13mm
+    .stackup.dielectrics[1].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[2].plies[0].glass &= "7628"
+    .stackup.dielectrics[2].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[2].plies[0].epsilon &= 4.4
+    .stackup.dielectrics[3].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[3].plies[0].thickness &= 0.13mm
+    .stackup.dielectrics[3].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[4].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[4].plies[0].glass &= "2116"
+    .stackup.dielectrics[4].plies[0].thickness &= 0.1164mm
+    .stackup.dielectrics[4].plies[0].epsilon &= 4.16
+}
+
+/// JLCPCB's six-layer build-up `JLC06101H-3313`, 1.0 mm: outer copper 0.035 mm, prepreg 3313
+/// x 1 0.0994 mm, inner copper 0.0152 mm, core 0.25 mm, inner copper 0.0152 mm, prepreg 7628
+/// x 1 0.2104 mm, inner copper 0.0152 mm, core 0.25 mm, inner copper 0.0152 mm, prepreg 3313
+/// x 1 0.0994 mm, outer copper 0.035 mm, 1.04 mm in all. The page's "no requirement" default
+/// for 1.0 mm.
+interface JlcSixLayer06101H3313 provides SixLayer {
+    .stackup.thickness &= 1.0mm
+    .stackup.build &= "JLC06101H-3313"
+    .stackup.inner_copper &= 0.0152mm
+    .stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[0].plies[0].glass &= "3313"
+    .stackup.dielectrics[0].plies[0].thickness &= 0.0994mm
+    .stackup.dielectrics[0].plies[0].epsilon &= 4.1
+    .stackup.dielectrics[1].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[1].plies[0].thickness &= 0.25mm
+    .stackup.dielectrics[1].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[2].plies[0].glass &= "7628"
+    .stackup.dielectrics[2].plies[0].thickness &= 0.2104mm
+    .stackup.dielectrics[2].plies[0].epsilon &= 4.4
+    .stackup.dielectrics[3].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[3].plies[0].thickness &= 0.25mm
+    .stackup.dielectrics[3].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[4].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[4].plies[0].glass &= "3313"
+    .stackup.dielectrics[4].plies[0].thickness &= 0.0994mm
+    .stackup.dielectrics[4].plies[0].epsilon &= 4.1
+}
+
+/// JLCPCB's six-layer build-up `JLC06121H-3313`, 1.2 mm: outer copper 0.035 mm, prepreg 3313
+/// x 1 0.0994 mm, inner copper 0.0152 mm, core 0.35 mm, inner copper 0.0152 mm, prepreg 2116
+/// x 1 0.1088 mm, inner copper 0.0152 mm, core 0.35 mm, inner copper 0.0152 mm, prepreg 3313
+/// x 1 0.0994 mm, outer copper 0.035 mm, 1.1384 mm in all. The page's "no requirement"
+/// default for 1.2 mm.
+interface JlcSixLayer06121H3313 provides SixLayer {
+    .stackup.thickness &= 1.2mm
+    .stackup.build &= "JLC06121H-3313"
+    .stackup.inner_copper &= 0.0152mm
+    .stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[0].plies[0].glass &= "3313"
+    .stackup.dielectrics[0].plies[0].thickness &= 0.0994mm
+    .stackup.dielectrics[0].plies[0].epsilon &= 4.1
+    .stackup.dielectrics[1].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[1].plies[0].thickness &= 0.35mm
+    .stackup.dielectrics[1].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[2].plies[0].glass &= "2116"
+    .stackup.dielectrics[2].plies[0].thickness &= 0.1088mm
+    .stackup.dielectrics[2].plies[0].epsilon &= 4.16
+    .stackup.dielectrics[3].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[3].plies[0].thickness &= 0.35mm
+    .stackup.dielectrics[3].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[4].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[4].plies[0].glass &= "3313"
+    .stackup.dielectrics[4].plies[0].thickness &= 0.0994mm
+    .stackup.dielectrics[4].plies[0].epsilon &= 4.1
+}
+
+/// JLCPCB's six-layer build-up `JLC06201H-3313`, 2.0 mm: outer copper 0.035 mm, prepreg 3313
+/// x 1 0.0994 mm, inner copper 0.0152 mm, core 0.7 mm, inner copper 0.0152 mm, prepreg 7628 x
+/// 1 0.2028 mm, inner copper 0.0152 mm, core 0.7 mm, inner copper 0.0152 mm, prepreg 3313 x 1
+/// 0.0994 mm, outer copper 0.035 mm, 1.9324 mm in all. The page's "no requirement" default
+/// for 2.0 mm.
+interface JlcSixLayer06201H3313 provides SixLayer {
+    .stackup.thickness &= 2.0mm
+    .stackup.build &= "JLC06201H-3313"
+    .stackup.inner_copper &= 0.0152mm
+    .stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[0].plies[0].glass &= "3313"
+    .stackup.dielectrics[0].plies[0].thickness &= 0.0994mm
+    .stackup.dielectrics[0].plies[0].epsilon &= 4.1
+    .stackup.dielectrics[1].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[1].plies[0].thickness &= 0.7mm
+    .stackup.dielectrics[1].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[2].plies[0].glass &= "7628"
+    .stackup.dielectrics[2].plies[0].thickness &= 0.2028mm
+    .stackup.dielectrics[2].plies[0].epsilon &= 4.4
+    .stackup.dielectrics[3].plies[0].kind &= PlyKind::Core
+    .stackup.dielectrics[3].plies[0].thickness &= 0.7mm
+    .stackup.dielectrics[3].plies[0].epsilon &= 4.6
+    .stackup.dielectrics[4].plies[0].kind &= PlyKind::Prepreg
+    .stackup.dielectrics[4].plies[0].glass &= "3313"
+    .stackup.dielectrics[4].plies[0].thickness &= 0.0994mm
+    .stackup.dielectrics[4].plies[0].epsilon &= 4.1
+}
+
+/// JLCPCB's four-layer HDI board (issue #1015): the standard four-layer rules with the HDI
+/// pages' own, and blind and buried vias. `.process.hdi_order` is how many build-up layers each
+/// face has (one, on four layers: a laser-drilled blind via joins `top` and `inner1`, another
+/// `inner2` and `bottom`), and `.process.buried_vias &= true` adds a mechanically drilled
+/// buried via from `inner1` to `inner2`. A through via joins every layer, as on `FourLayer`.
+///
+/// The HDI pages publish no build-up table (see the header of this file), so the board states
+/// its own: `.process.stackup.thickness`, `.copper_weight`, `.build` (a name of the board's
+/// own, for the order), `.inner_copper` and each of `.dielectrics`, which the aspect ratios are
+/// checked against. The pages say "final PP selection is stack-up dependent and requires DFM
+/// confirmation", so the build-up is the board's to confirm with JLCPCB before an order.
+///
+/// The rules the HDI pages give are theirs: the 3 mil track, blind vias of 0.075 to 0.15 mm
+/// (0.1 mm by default) with a pad 0.15 mm wider, blind via to via 0.24 mm on different nets
+/// (`.min_via_hole_to_hole`, held for every via), a hole 0.35 mm from the board edge
+/// (`.min_edge_clearance`, held for all copper), the aspect ratios, the dielectric of a blind
+/// via and the core of a buried one. The rest are `FourLayer`'s, from the capabilities page's
+/// multilayer rows, which the HDI pages do not restate; that they hold for an HDI board is this
+/// file's reading.
+generic HdiFourLayer provides HdiProcess {
+    // Who makes it, and where the numbers are published.
+    .fabricator &= "JLCPCB"
+    .source &= "https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq"
+
+    // The narrowest track: "3 mil / 3 mil" is the HDI pages' "min. trace width / spacing",
+    // 0.0762 mm. The space stays the multilayer rows' 0.1 mm pad to track clearance.
+    .min_track &= 0.0762mm..
+    // The least space between copper of different nets.
+    .min_clearance &= 0.1mm..
+    // The smallest drilled hole, which is a via's drill.
+    .min_drill &= 0.15mm..
+    // The smallest copper disc of a via.
+    .min_via_diameter &= 0.25mm..
+    // The least copper left round a plated pad's hole ("PTH annular ring"). A via's is
+    // `.min_via_ring`.
+    .min_annular_ring &= 0.15mm..
+    // The least space between the edges of two holes when one is a pad's ("pad hole-to-hole
+    // spacing"), and between two vias' holes ("via hole-to-hole spacing").
+    .min_hole_to_hole &= 0.45mm..
+    .min_via_hole_to_hole &= 0.24mm..
+    // The least space between copper and a routed board edge.
+    .min_edge_clearance &= 0.35mm..
+    // The least space between a plane and the hole of a via or a through-hole pad that is
+    // not on its net.
+    .min_plane_hole_clearance &= 0.3mm..
+    // The thinnest silkscreen stroke.
+    .min_silk_width &= 0.15mm..
+    // The smallest silkscreen text.
+    .min_text_height &= 1mm..
+    // The least space between silkscreen and a pad.
+    .min_silk_to_pad &= 0.15mm..
+    // The least space between two pieces of silkscreen, which KiCad's check holds silkscreen
+    // to the board edge to as well.
+    .min_silk_to_silk &= 0.15mm..
+    // The least solder mask left between two pads.
+    .min_mask_bridge &= 0.13mm..
+    // What the process asks of fiducials and test points (issue #761), each from the page
+    // named in the header of this file. A limit stops `fab` and a guideline warns, by the
+    // wording of the page: the fewest fiducials on each side that has assembled parts
+    // ("a minimum of two, but three fiducial marks are strongly recommended") is a count and a
+    // guideline; the diameter of the copper ("approximately 1.0 mm") and how many times it the
+    // mask opening is at least ("at least twice the diameter of the fiducial pad") are
+    // guidelines; the space from a fiducial's copper to the board edge ("must maintain a
+    // minimum clearance of 3.35 mm") is a limit. The test point rules are the "absolute
+    // minimum" column of the DFT blog's tables, advice for a probe fixture and so guidelines:
+    // the pad 0.8 mm (a signal net), the pitch 1.27 mm, the space to a component body 0.5 mm
+    // and to the board edge 3.2 mm; and the two rows that depend on the board: the pad of a
+    // test point on a power or ground net, 1.0 mm, and the space to the body of a part above
+    // 6.4 mm tall, 2.0 mm (`tall_part_height` is the 6.4 mm, an offer of the process like the
+    // fiducial's diameter). Two more guidelines from the fiducial blog (issue #1006): the angle
+    // between neighbouring fiducials about the centre of a round board (`fiducial_round_angle`,
+    // degrees: "approximately 90 degrees apart", in an L of three), and the pitch at or under
+    // which a part is ultra-fine-pitch to the finish advice (`fine_pitch`, "0.4mm pitch BGAs":
+    // ENIG or OSP is ideal for it, the uneven surface HASL leaves is harder for the vision system).
+    .min_fiducials &= 2..
+    .fiducial_diameter ?= 1mm
+    .fiducial_mask_ratio &= 2..
+    .min_fiducial_edge &= 3.35mm..
+    .min_test_point_pad &= 0.8mm..
+    .min_test_point_pitch &= 1.27mm..
+    .min_test_point_body &= 0.5mm..
+    .min_test_point_edge &= 3.2mm..
+    .min_power_test_point_pad &= 1mm..
+    .tall_part_height ?= 6.4mm
+    .min_test_point_tall_body &= 2mm..
+    .fiducial_round_angle ?= 90deg
+    .fine_pitch ?= 0.4mm
+    // How far from a rule area that forbids copper or parts (a module's antenna keep-out, a
+    // footprint's keep-out zone, an RF keep-out of the board) the design rules check notes the
+    // parts, tracks, vias and pours of the board near it: under it on a layer it is not on, and
+    // beside it (`near_rule_area`, issue #1591). A note, which fails nothing: copper and parts
+    // near an antenna can detune it, and the person decides. Not a fabricator's figure: 3 mm is
+    // a default of this tool's, a few track pitches round the area; a board offers another
+    // (`.process.rule_area_reach &= 5mm`), and `0mm` lists only what is under or inside it.
+    .rule_area_reach ?= 3mm
+    // The least copper round a via's hole: the page's "via diameter should be 0.1 mm (0.15
+    // mm preferred) larger than via hole size", half of it on each side (issue #431).
+    .min_via_ring &= 0.05mm..
+    // The least space from the edge of a via's hole or a non-plated hole to a track of another
+    // net: the page's "via hole to track" and "NPTH to track", 0.2 mm each.
+    .min_hole_clearance &= 0.2mm..
+    // The least space from a plated pad's hole to a track of another net: "PTH to track
+    // 0.28 mm, 0.35 mm is recommended".
+    .min_plated_hole_clearance &= 0.28mm..
+    // The least space between surface-mount pads of different nets: "SMD pad to pad
+    // clearance (different nets) 0.15 mm".
+    .min_pad_to_pad &= 0.15mm..
+    // The least space between a solder mask opening and a track of another net: "keep at
+    // least 0.09 mm clearance between soldermask openings and neighboring traces".
+    .min_mask_to_track &= 0.09mm..
+    // The smallest non-plated hole ("min. non-plated holes 0.50 mm"), the narrowest plated
+    // slot ("2-layer: 0.5 mm, multi-layer: 0.35 mm") and the narrowest non-plated slot
+    // ("1.0 mm").
+    .min_npth_drill &= 0.5mm..
+    .min_plated_slot &= 0.35mm..
+    .min_npth_slot &= 1mm..
+    // The via the router draws, its hole and its copper: an offer the board may replace
+    // (`.process.via_drill &= 0.3mm`), checked against the rules above. 0.2 mm in a 0.45 mm
+    // via is the smallest via at the standard price: the page says that "0.1 mm or 0.15 mm
+    // hole size with any size via diameter, and 0.2 mm or 0.25 mm hole size with via diameter
+    // less than 0.45 mm, will cost more", and 0.2 mm is its "preferred min. via hole size";
+    // the copper is 0.25 mm wider than the hole, more than the 0.15 mm the page prefers.
+    .via_drill ?= 0.2mm
+    .via_diameter ?= 0.45mm
+    // The largest via JLCPCB fills with epoxy and caps with copper, which a via may be to
+    // stand in a pad: 0.55 mm, the top of its range for filled and capped vias. This is an
+    // upper bound, unlike the `min_` fields, and the router may use a via in a pad up to
+    // it; the board narrows it to `0mm` where it does not want the extra process step
+    // (`.process.via_in_pad &= 0mm`). A via in a pad that is not filled and capped
+    // draws solder away from the joint, so a board that has one needs the fabricator to
+    // fill and cap it, an option of the order form that costs extra: `fab` says so in a line
+    // of its own of `fab-notes.txt`, `N vias in pads: the board house's filled and capped
+    // option is needed (extra cost)`, with the parts and pads that carry them (the Gerbers do
+    // not say it), and `project order` stops until the cost is accepted (issue #1118). With
+    // `0mm` the router takes every track out between the pads, and `fab` says how many of the connections it
+    // left end at a pad a via could stand in. The number is from JLCPCB's
+    // capabilities page ("epoxy filled and capped" vias of 0.15 mm to 0.55 mm; "vias can be
+    // placed within BGA pads using filled and plated-over vias"). The page calls the range
+    // "via diameters", and the router uses a via in a pad only if the copper of its via is no
+    // wider than the number. A soldermask-plugged via is not one: it needs no mask opening, so
+    // it cannot stand in a pad (ADR 0031). The page says that this process "is the default for
+    // 6-layer and above multilayer boards".
+    .via_in_pad &= 0mm..0.55mm
+
+    // How far above the board's temperature a loaded track may heat: the rise the
+    // IPC-2221 track width check (ADR 0036) designs to. Not a number JLCPCB publishes, so
+    // the process leaves it unstated; a board that states none is checked at 10 K, a
+    // conservative default of this tool's and not a sourced figure, and the finding says
+    // so.
+    // It is an upper bound, like `via_in_pad`: `.process.max_temperature_rise &= 20K`
+    // allows 20 K.
+    // The least angle, in degrees, between a track's centre line and the tangent of a round
+    // copper edge at the point where the track leaves it, for netsmith's `acid_trap` rule: a
+    // track that leaves a round pad, a via, an oval's end, a rounded corner or a custom pad's
+    // circle or arc at less than this traps etchant in the wedge beside it (a warning). A
+    // track that leaves along the radius is at 90. There is no JLCPCB figure, as for the
+    // straight edges (which are judged against any acute angle): the process leaves it
+    // unstated, and a board that wants round copper judged states one
+    // (`.process.min_round_track_angle &= 60deg..`). It is a lower bound: `&= 60deg..` allows 60
+    // and over. Unstated, round copper is not judged.
+    // The most space between the copper of two vias of one net, edge to edge, at which they
+    // still stand side by side as one group (issue #1505): the group `via_current` counts,
+    // the via pairs of the quality report and the groups the router lays. Not a number the
+    // fabricator publishes: unstated, it is the process's `.min_clearance`, so a row laid at
+    // the least clearance is one group. A board states another as an upper bound
+    // (`.process.via_group_gap &= 0.15mm`); `0mm` asks that the copper touch.
+    // How near copper of another net may come to a switching regulator's switch node (its
+    // pads and tracks), edge to edge, before `board drc` notes it (`switch_node_copper`, issue
+    // #1585): a via or a track of a signal beside the node picks up its edges. Not a number the
+    // fabricator publishes: unstated, it is 1 mm. A board states another
+    // (`.process.switch_node_keepout &= 2mm`). A note, which fails no check.
+    // How near a via's hole may come to a pad's copper (a pad of any net, on any layer the via
+    // is on), edge to edge, before `board drc` notes it (`via_hole_near_pad`, issue #1579): a
+    // hole on or near a pad's edge can open in the pad's mask opening and draw solder down it.
+    // Not a number the fabricator publishes: unstated, it is 0.1 mm. A board states another
+    // (`.process.via_hole_pad_reach &= 0.2mm`). A note, which fails no check.
+    // How near a via's ring may come to a pad's copper before `board drc` notes it
+    // (`via_ring_near_pad`, issue #1579). Not a number the fabricator publishes: unstated, it
+    // is 0 mm, a ring that reaches into a pad's copper. A note, which fails no check.
+    // The least side of a single board that JLCPCB assembles with parts on one face
+    // (`.min_single_sided_assembly_size`, issue 1285): the assembly capabilities page's
+    // "Single PCB Size: 10x10mm - 470x500mm" of the Economic service (single sided
+    // placement). A smaller board is ordered as a panel; the design rules check's
+    // `assembly_size` says so (a warning, as the check cannot see the panel). A lower
+    // bound: `&= 100mm..` asks for more. Source: https://jlcpcb.com/capabilities/pcb-assembly-capabilities
+    // (read 2026-11-19, `data/jlcpcb/README.md`).
+    .min_single_sided_assembly_size &= 10mm..
+    // The same for a board with parts on both faces: the page's "Single PCB Size: 70x70mm -
+    // 460x500mm" of the Standard service (single and double sided placement), the one that
+    // places parts on both faces.
+    .min_double_sided_assembly_size &= 70mm..
+    // Where those two figures come from, which the `assembly_size` finding quotes (issue
+    // 1393): the page, the services and the day it was read. A board that states a figure of
+    // its own states its source too (`.process.assembly_size_source &= "..."`).
+    .assembly_size_source &= "https://jlcpcb.com/capabilities/pcb-assembly-capabilities, Economic PCBA (one face) and Standard PCBA (both faces), read 2026-11-19"
+    // The least space between copper and a V-cut edge (`.min_v_cut_edge_clearance`, issue
+    // 1592): the capabilities page's "Copper clearance from V-cut board edges: ≧0.4 mm" (its
+    // blog on V-cut panels gives the same 0.4 mm from the cut's centre line and recommends
+    // 1.0 mm; neither names pours apart from tracks). A board under the assembly size above is
+    // ordered as a panel, and the design rules check's `v_cut_edge` says when its copper,
+    // pours included, is nearer its outline than this (a warning, as the check cannot see how
+    // the panel is cut apart). A lower bound: `&= 1mm..` asks for the blog's advice. Source:
+    // https://jlcpcb.com/capabilities/pcb-capabilities (read 2026-11-24, `data/jlcpcb/README.md`).
+    .min_v_cut_edge_clearance &= 0.4mm..
+    // Where that figure comes from, which the `v_cut_edge` finding and the notes quote.
+    .v_cut_edge_clearance_source &= "https://jlcpcb.com/capabilities/pcb-capabilities, Outline, V-cut: copper clearance from V-cut board edges, read 2026-11-24"
+    // How much narrower than drawn a finished track may be, as a fraction: the page's "track
+    // width tolerance ±20%: for a 0.1 mm track, the finished track width ranges from 0.08 and
+    // 0.12 mm". The track width check sizes a net for the current at the narrowest track the
+    // tolerance allows (issue #431).
+    .track_width_tolerance &= 0.2
+    // The copper plated on the wall of a hole: the page's "average hole plating thickness
+    // 18 μm". The track width check rates a via for current by it (issue #431).
+    .hole_plating &= 0.018mm
+
+    // The surface finish the board is made with: the page's "Surface Finish" lists "HASL
+    // (leaded / lead-free), ENIG, OSP" (fetched 2026-11-16) and names no exclusion for four
+    // layers. The default is lead-free HASL, as for `TwoLayer`, and not a figure of the page. A board chooses another of
+    // `.finishes` with `.process.finish &= Finish::Enig`; `fab` writes it to the board file and
+    // the order summary, and the board house's order form has to match it (issue #842).
+    .finish ?= Finish::HaslLeadFree
+    // The finishes the process offers. The board's `.finish` is one of them.
+    .finishes &= Finish::{HaslLeaded, HaslLeadFree, Enig, Osp}
+
+    // The board states its build-up: the HDI pages give no table of one (see the header of
+    // this file). The thickness is at most 2.4 mm ("we can process HDI boards up to 2.4 mm
+    // thick"), and at least 0.5 mm ("0.5 mm is limited to 4-layer boards").
+    .stackup.layers &= 4
+    .stackup.thickness &= 0.5mm..2.4mm
+
+    // The blind and buried vias (issue #1015), each from the HDI pages named in the header of
+    // this file. `.hdi_order` is how many build-up layers each face has, the board's choice of
+    // the pages' "1st-, 2nd-, and 3rd-order HDI" ("1st-order means one lamination cycle and one
+    // laser drilling operation"), as many as the layers leave a core of two for (1 on four layers,
+    // up to 2 on six and 3 on eight): the router joins each pair of neighbouring layers among the
+    // top `.hdi_order + 1` and the bottom `.hdi_order + 1` with a laser-drilled blind via
+    // through one dielectric layer, which the board's build-up states. `.buried_vias` is
+    // `false`, the default, or `true`: a mechanically drilled via through the core, between
+    // the inner layers that the build-up layers end on (the pages: "supports structures with or
+    // without mechanically drilled buried vias"). A skip via ("L1-L3") is not drawn: the pages
+    // say it is "manufactured as stacked blind/buried-via structures", and the router joins
+    // the same layers with blind vias side by side ("staggered microvias are generally
+    // preferred because they are easier to manufacture").
+    .hdi_order &= 1
+    .buried_vias ?= false
+    // The blind via the router draws: "the default laser-drilled hole diameter is 0.1 mm", and
+    // its copper 0.15 mm wider ("the pad diameter must be at least 0.15 mm larger than the
+    // hole diameter"). An offer the board may replace (`.process.laser_drill &= 0.125mm`).
+    .laser_drill ?= 0.1mm
+    .laser_via_diameter ?= 0.25mm
+    // The laser-drilled holes the process makes: "laser-drilled holes from 0.075 mm to 0.15 mm
+    // can be processed" (`.max_laser_drill` is an upper bound, read at the top).
+    .min_laser_drill &= 0.075mm..
+    .max_laser_drill &= 0mm..0.15mm
+    // The least copper round the hole of a blind or a buried via: "the annular ring for blind
+    // and buried vias should be at least 0.075 mm".
+    .min_hdi_via_ring &= 0.075mm..
+    // The aspect ratios, upper bounds: "the blind-via thickness-to-diameter ratio must be <=
+    // 1:1" (the dielectric a blind via is drilled through, over its hole), and "the aspect
+    // ratio for mechanical buried vias and through vias must be <= 16:1" (the dielectric a
+    // drilled via passes, over its hole).
+    .max_laser_aspect &= 0..1
+    .max_drill_aspect &= 0..16
+    // The dielectric layer a blind via is drilled through, "blind-via dielectric thickness
+    // 0.05-0.127 mm" (`.max_laser_dielectric` is an upper bound); the core a buried via is
+    // drilled through, "buried-via core thickness >= 0.30 mm"; and a buried via's largest hole,
+    // "buried via diameter 0.15-0.55 mm" (the least is `.min_drill`).
+    .min_laser_dielectric &= 0.05mm..
+    .max_laser_dielectric &= 0mm..0.127mm
+    .min_buried_core &= 0.3mm..
+    .max_buried_drill &= 0mm..0.55mm
+
+    // The inner layers and the pours on the outer layers are the board's areas (P9 4.8),
+    // not members of the process.
+}
+
+/// JLCPCB's six-layer HDI board (issue #1015), as `HdiFourLayer` with four inner layers:
+/// `.hdi_order` 1 or 2 (blind vias among the top and the bottom `.hdi_order + 1` layers) and,
+/// with `.buried_vias &= true`, a buried via between the layers the build-up ends on
+/// (`inner1` to `inner4` at order 1, `inner2` to `inner3` at order 2). The board states its
+/// build-up. The rules that are not the HDI pages' are `SixLayer`'s; as there, HASL is not
+/// offered ("FR-4/HDI boards with 6 or more layers ... do not support HASL").
+generic HdiSixLayer provides HdiProcess {
+    // Who makes it, and where the numbers are published.
+    .fabricator &= "JLCPCB"
+    .source &= "https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq"
+
+    // The narrowest track: "3 mil / 3 mil" is the HDI pages' "min. trace width / spacing",
+    // 0.0762 mm. The space stays the multilayer rows' 0.1 mm pad to track clearance.
+    .min_track &= 0.0762mm..
+    // The least space between copper of different nets.
+    .min_clearance &= 0.1mm..
+    // The smallest drilled hole, which is a via's drill.
+    .min_drill &= 0.15mm..
+    // The smallest copper disc of a via.
+    .min_via_diameter &= 0.25mm..
+    // The least copper left round a plated pad's hole ("PTH annular ring"). A via's is
+    // `.min_via_ring`.
+    .min_annular_ring &= 0.15mm..
+    // The least space between the edges of two holes when one is a pad's ("pad hole-to-hole
+    // spacing"), and between two vias' holes ("via hole-to-hole spacing").
+    .min_hole_to_hole &= 0.45mm..
+    .min_via_hole_to_hole &= 0.24mm..
+    // The least space between copper and a routed board edge.
+    .min_edge_clearance &= 0.35mm..
+    // The least space between a plane and the hole of a via or a through-hole pad that is
+    // not on its net.
+    .min_plane_hole_clearance &= 0.3mm..
+    // The thinnest silkscreen stroke.
+    .min_silk_width &= 0.15mm..
+    // The smallest silkscreen text.
+    .min_text_height &= 1mm..
+    // The least space between silkscreen and a pad.
+    .min_silk_to_pad &= 0.15mm..
+    // The least space between two pieces of silkscreen, which KiCad's check holds silkscreen
+    // to the board edge to as well.
+    .min_silk_to_silk &= 0.15mm..
+    // The least solder mask left between two pads.
+    .min_mask_bridge &= 0.13mm..
+    // What the process asks of fiducials and test points (issue #761), each from the page
+    // named in the header of this file. A limit stops `fab` and a guideline warns, by the
+    // wording of the page: the fewest fiducials on each side that has assembled parts
+    // ("a minimum of two, but three fiducial marks are strongly recommended") is a count and a
+    // guideline; the diameter of the copper ("approximately 1.0 mm") and how many times it the
+    // mask opening is at least ("at least twice the diameter of the fiducial pad") are
+    // guidelines; the space from a fiducial's copper to the board edge ("must maintain a
+    // minimum clearance of 3.35 mm") is a limit. The test point rules are the "absolute
+    // minimum" column of the DFT blog's tables, advice for a probe fixture and so guidelines:
+    // the pad 0.8 mm (a signal net), the pitch 1.27 mm, the space to a component body 0.5 mm
+    // and to the board edge 3.2 mm; and the two rows that depend on the board: the pad of a
+    // test point on a power or ground net, 1.0 mm, and the space to the body of a part above
+    // 6.4 mm tall, 2.0 mm (`tall_part_height` is the 6.4 mm, an offer of the process like the
+    // fiducial's diameter). Two more guidelines from the fiducial blog (issue #1006): the angle
+    // between neighbouring fiducials about the centre of a round board (`fiducial_round_angle`,
+    // degrees: "approximately 90 degrees apart", in an L of three), and the pitch at or under
+    // which a part is ultra-fine-pitch to the finish advice (`fine_pitch`, "0.4mm pitch BGAs":
+    // ENIG or OSP is ideal for it, the uneven surface HASL leaves is harder for the vision system).
+    .min_fiducials &= 2..
+    .fiducial_diameter ?= 1mm
+    .fiducial_mask_ratio &= 2..
+    .min_fiducial_edge &= 3.35mm..
+    .min_test_point_pad &= 0.8mm..
+    .min_test_point_pitch &= 1.27mm..
+    .min_test_point_body &= 0.5mm..
+    .min_test_point_edge &= 3.2mm..
+    .min_power_test_point_pad &= 1mm..
+    .tall_part_height ?= 6.4mm
+    .min_test_point_tall_body &= 2mm..
+    .fiducial_round_angle ?= 90deg
+    .fine_pitch ?= 0.4mm
+    // How far from a rule area that forbids copper or parts (a module's antenna keep-out, a
+    // footprint's keep-out zone, an RF keep-out of the board) the design rules check notes the
+    // parts, tracks, vias and pours of the board near it: under it on a layer it is not on, and
+    // beside it (`near_rule_area`, issue #1591). A note, which fails nothing: copper and parts
+    // near an antenna can detune it, and the person decides. Not a fabricator's figure: 3 mm is
+    // a default of this tool's, a few track pitches round the area; a board offers another
+    // (`.process.rule_area_reach &= 5mm`), and `0mm` lists only what is under or inside it.
+    .rule_area_reach ?= 3mm
+    // The least copper round a via's hole: the page's "via diameter should be 0.1 mm (0.15
+    // mm preferred) larger than via hole size", half of it on each side (issue #431).
+    .min_via_ring &= 0.05mm..
+    // The least space from the edge of a via's hole or a non-plated hole to a track of another
+    // net: the page's "via hole to track" and "NPTH to track", 0.2 mm each.
+    .min_hole_clearance &= 0.2mm..
+    // The least space from a plated pad's hole to a track of another net: "PTH to track
+    // 0.28 mm, 0.35 mm is recommended".
+    .min_plated_hole_clearance &= 0.28mm..
+    // The least space between surface-mount pads of different nets: "SMD pad to pad
+    // clearance (different nets) 0.15 mm".
+    .min_pad_to_pad &= 0.15mm..
+    // The least space between a solder mask opening and a track of another net: "keep at
+    // least 0.09 mm clearance between soldermask openings and neighboring traces".
+    .min_mask_to_track &= 0.09mm..
+    // The smallest non-plated hole ("min. non-plated holes 0.50 mm"), the narrowest plated
+    // slot ("2-layer: 0.5 mm, multi-layer: 0.35 mm") and the narrowest non-plated slot
+    // ("1.0 mm").
+    .min_npth_drill &= 0.5mm..
+    .min_plated_slot &= 0.35mm..
+    .min_npth_slot &= 1mm..
+    // The via the router draws, its hole and its copper: an offer the board may replace
+    // (`.process.via_drill &= 0.3mm`), checked against the rules above. 0.2 mm in a 0.45 mm
+    // via is the smallest via at the standard price: the page says that "0.1 mm or 0.15 mm
+    // hole size with any size via diameter, and 0.2 mm or 0.25 mm hole size with via diameter
+    // less than 0.45 mm, will cost more", and 0.2 mm is its "preferred min. via hole size";
+    // the copper is 0.25 mm wider than the hole, more than the 0.15 mm the page prefers.
+    .via_drill ?= 0.2mm
+    .via_diameter ?= 0.45mm
+    // The largest via JLCPCB fills with epoxy and caps with copper, which a via may be to
+    // stand in a pad: 0.55 mm, the top of its range for filled and capped vias. This is an
+    // upper bound, unlike the `min_` fields, and the router may use a via in a pad up to
+    // it; the board narrows it to `0mm` where it does not want the extra process step
+    // (`.process.via_in_pad &= 0mm`). A via in a pad that is not filled and capped
+    // draws solder away from the joint, so a board that has one needs the fabricator to
+    // fill and cap it, an option of the order form that costs extra: `fab` says so in a line
+    // of its own of `fab-notes.txt`, `N vias in pads: the board house's filled and capped
+    // option is needed (extra cost)`, with the parts and pads that carry them (the Gerbers do
+    // not say it), and `project order` stops until the cost is accepted (issue #1118). With
+    // `0mm` the router takes every track out between the pads, and `fab` says how many of the connections it
+    // left end at a pad a via could stand in. The number is from JLCPCB's
+    // capabilities page ("epoxy filled and capped" vias of 0.15 mm to 0.55 mm; "vias can be
+    // placed within BGA pads using filled and plated-over vias"). The page calls the range
+    // "via diameters", and the router uses a via in a pad only if the copper of its via is no
+    // wider than the number. A soldermask-plugged via is not one: it needs no mask opening, so
+    // it cannot stand in a pad (ADR 0031). The page says that this process "is the default for
+    // 6-layer and above multilayer boards".
+    .via_in_pad &= 0mm..0.55mm
+
+    // How far above the board's temperature a loaded track may heat: the rise the
+    // IPC-2221 track width check (ADR 0036) designs to. Not a number JLCPCB publishes, so
+    // the process leaves it unstated; a board that states none is checked at 10 K, a
+    // conservative default of this tool's and not a sourced figure, and the finding says
+    // so.
+    // It is an upper bound, like `via_in_pad`: `.process.max_temperature_rise &= 20K`
+    // allows 20 K.
+    // The least angle, in degrees, between a track's centre line and the tangent of a round
+    // copper edge at the point where the track leaves it, for netsmith's `acid_trap` rule: a
+    // track that leaves a round pad, a via, an oval's end, a rounded corner or a custom pad's
+    // circle or arc at less than this traps etchant in the wedge beside it (a warning). A
+    // track that leaves along the radius is at 90. There is no JLCPCB figure, as for the
+    // straight edges (which are judged against any acute angle): the process leaves it
+    // unstated, and a board that wants round copper judged states one
+    // (`.process.min_round_track_angle &= 60deg..`). It is a lower bound: `&= 60deg..` allows 60
+    // and over. Unstated, round copper is not judged.
+    // The most space between the copper of two vias of one net, edge to edge, at which they
+    // still stand side by side as one group (issue #1505): the group `via_current` counts,
+    // the via pairs of the quality report and the groups the router lays. Not a number the
+    // fabricator publishes: unstated, it is the process's `.min_clearance`, so a row laid at
+    // the least clearance is one group. A board states another as an upper bound
+    // (`.process.via_group_gap &= 0.15mm`); `0mm` asks that the copper touch.
+    // How near copper of another net may come to a switching regulator's switch node (its
+    // pads and tracks), edge to edge, before `board drc` notes it (`switch_node_copper`, issue
+    // #1585): a via or a track of a signal beside the node picks up its edges. Not a number the
+    // fabricator publishes: unstated, it is 1 mm. A board states another
+    // (`.process.switch_node_keepout &= 2mm`). A note, which fails no check.
+    // How near a via's hole may come to a pad's copper (a pad of any net, on any layer the via
+    // is on), edge to edge, before `board drc` notes it (`via_hole_near_pad`, issue #1579): a
+    // hole on or near a pad's edge can open in the pad's mask opening and draw solder down it.
+    // Not a number the fabricator publishes: unstated, it is 0.1 mm. A board states another
+    // (`.process.via_hole_pad_reach &= 0.2mm`). A note, which fails no check.
+    // How near a via's ring may come to a pad's copper before `board drc` notes it
+    // (`via_ring_near_pad`, issue #1579). Not a number the fabricator publishes: unstated, it
+    // is 0 mm, a ring that reaches into a pad's copper. A note, which fails no check.
+    // The least side of a single board that JLCPCB assembles with parts on one face
+    // (`.min_single_sided_assembly_size`, issue 1285): the assembly capabilities page's
+    // "Single PCB Size: 10x10mm - 470x500mm" of the Economic service (single sided
+    // placement). A smaller board is ordered as a panel; the design rules check's
+    // `assembly_size` says so (a warning, as the check cannot see the panel). A lower
+    // bound: `&= 100mm..` asks for more. Source: https://jlcpcb.com/capabilities/pcb-assembly-capabilities
+    // (read 2026-11-19, `data/jlcpcb/README.md`).
+    .min_single_sided_assembly_size &= 10mm..
+    // The same for a board with parts on both faces: the page's "Single PCB Size: 70x70mm -
+    // 460x500mm" of the Standard service (single and double sided placement), the one that
+    // places parts on both faces.
+    .min_double_sided_assembly_size &= 70mm..
+    // Where those two figures come from, which the `assembly_size` finding quotes (issue
+    // 1393): the page, the services and the day it was read. A board that states a figure of
+    // its own states its source too (`.process.assembly_size_source &= "..."`).
+    .assembly_size_source &= "https://jlcpcb.com/capabilities/pcb-assembly-capabilities, Economic PCBA (one face) and Standard PCBA (both faces), read 2026-11-19"
+    // The least space between copper and a V-cut edge (`.min_v_cut_edge_clearance`, issue
+    // 1592): the capabilities page's "Copper clearance from V-cut board edges: ≧0.4 mm" (its
+    // blog on V-cut panels gives the same 0.4 mm from the cut's centre line and recommends
+    // 1.0 mm; neither names pours apart from tracks). A board under the assembly size above is
+    // ordered as a panel, and the design rules check's `v_cut_edge` says when its copper,
+    // pours included, is nearer its outline than this (a warning, as the check cannot see how
+    // the panel is cut apart). A lower bound: `&= 1mm..` asks for the blog's advice. Source:
+    // https://jlcpcb.com/capabilities/pcb-capabilities (read 2026-11-24, `data/jlcpcb/README.md`).
+    .min_v_cut_edge_clearance &= 0.4mm..
+    // Where that figure comes from, which the `v_cut_edge` finding and the notes quote.
+    .v_cut_edge_clearance_source &= "https://jlcpcb.com/capabilities/pcb-capabilities, Outline, V-cut: copper clearance from V-cut board edges, read 2026-11-24"
+    // How much narrower than drawn a finished track may be, as a fraction: the page's "track
+    // width tolerance ±20%: for a 0.1 mm track, the finished track width ranges from 0.08 and
+    // 0.12 mm". The track width check sizes a net for the current at the narrowest track the
+    // tolerance allows (issue #431).
+    .track_width_tolerance &= 0.2
+    // The copper plated on the wall of a hole: the page's "average hole plating thickness
+    // 18 μm". The track width check rates a via for current by it (issue #431).
+    .hole_plating &= 0.018mm
+
+    // The surface finish the board is made with: the page's "Surface Finish" lists "HASL
+    // (leaded / lead-free), ENIG, OSP" and says that FR-4 boards of six or more layers do not
+    // support HASL (fetched 2026-11-16), so the offer is ENIG and OSP, the default ENIG (not
+    // a figure of the page). A board chooses another of
+    // `.finishes` with `.process.finish &= Finish::Enig`; `fab` writes it to the board file and
+    // the order summary, and the board house's order form has to match it (issue #842).
+    .finish ?= Finish::Enig
+    // The finishes the process offers. The board's `.finish` is one of them.
+    .finishes &= Finish::{Enig, Osp}
+
+    // The board states its build-up: the HDI pages give no table of one (see the header of
+    // this file). The thickness is at most 2.4 mm ("we can process HDI boards up to 2.4 mm
+    // thick"); the pages give a least thickness only for four layers.
+    .stackup.layers &= 6
+    .stackup.thickness &= 0mm..2.4mm
+
+    // The blind and buried vias (issue #1015), each from the HDI pages named in the header of
+    // this file. `.hdi_order` is how many build-up layers each face has, the board's choice of
+    // the pages' "1st-, 2nd-, and 3rd-order HDI" ("1st-order means one lamination cycle and one
+    // laser drilling operation"), as many as the layers leave a core of two for (1 on four layers,
+    // up to 2 on six and 3 on eight): the router joins each pair of neighbouring layers among the
+    // top `.hdi_order + 1` and the bottom `.hdi_order + 1` with a laser-drilled blind via
+    // through one dielectric layer, which the board's build-up states. `.buried_vias` is
+    // `false`, the default, or `true`: a mechanically drilled via through the core, between
+    // the inner layers that the build-up layers end on (the pages: "supports structures with or
+    // without mechanically drilled buried vias"). A skip via ("L1-L3") is not drawn: the pages
+    // say it is "manufactured as stacked blind/buried-via structures", and the router joins
+    // the same layers with blind vias side by side ("staggered microvias are generally
+    // preferred because they are easier to manufacture").
+    .hdi_order &= 1..2
+    .buried_vias ?= false
+    // The blind via the router draws: "the default laser-drilled hole diameter is 0.1 mm", and
+    // its copper 0.15 mm wider ("the pad diameter must be at least 0.15 mm larger than the
+    // hole diameter"). An offer the board may replace (`.process.laser_drill &= 0.125mm`).
+    .laser_drill ?= 0.1mm
+    .laser_via_diameter ?= 0.25mm
+    // The laser-drilled holes the process makes: "laser-drilled holes from 0.075 mm to 0.15 mm
+    // can be processed" (`.max_laser_drill` is an upper bound, read at the top).
+    .min_laser_drill &= 0.075mm..
+    .max_laser_drill &= 0mm..0.15mm
+    // The least copper round the hole of a blind or a buried via: "the annular ring for blind
+    // and buried vias should be at least 0.075 mm".
+    .min_hdi_via_ring &= 0.075mm..
+    // The aspect ratios, upper bounds: "the blind-via thickness-to-diameter ratio must be <=
+    // 1:1" (the dielectric a blind via is drilled through, over its hole), and "the aspect
+    // ratio for mechanical buried vias and through vias must be <= 16:1" (the dielectric a
+    // drilled via passes, over its hole).
+    .max_laser_aspect &= 0..1
+    .max_drill_aspect &= 0..16
+    // The dielectric layer a blind via is drilled through, "blind-via dielectric thickness
+    // 0.05-0.127 mm" (`.max_laser_dielectric` is an upper bound); the core a buried via is
+    // drilled through, "buried-via core thickness >= 0.30 mm"; and a buried via's largest hole,
+    // "buried via diameter 0.15-0.55 mm" (the least is `.min_drill`).
+    .min_laser_dielectric &= 0.05mm..
+    .max_laser_dielectric &= 0mm..0.127mm
+    .min_buried_core &= 0.3mm..
+    .max_buried_drill &= 0mm..0.55mm
+
+    // The inner layers and the pours on the outer layers are the board's areas (P9 4.8),
+    // not members of the process.
+}
+
+/// JLCPCB's eight-layer HDI board (issue #1015), as `HdiSixLayer` with six inner layers and
+/// `.hdi_order` 1, 2 or 3. The board states its build-up. JLCPCB's HDI service makes 4 to 24
+/// layers; std states the HDI processes of 4, 6 and 8, because `Stackup` declares dielectric
+/// layers for up to ten copper layers.
+generic HdiEightLayer provides HdiProcess {
+    // Who makes it, and where the numbers are published.
+    .fabricator &= "JLCPCB"
+    .source &= "https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq"
+
+    // The narrowest track: "3 mil / 3 mil" is the HDI pages' "min. trace width / spacing",
+    // 0.0762 mm. The space stays the multilayer rows' 0.1 mm pad to track clearance.
+    .min_track &= 0.0762mm..
+    // The least space between copper of different nets.
+    .min_clearance &= 0.1mm..
+    // The smallest drilled hole, which is a via's drill.
+    .min_drill &= 0.15mm..
+    // The smallest copper disc of a via.
+    .min_via_diameter &= 0.25mm..
+    // The least copper left round a plated pad's hole ("PTH annular ring"). A via's is
+    // `.min_via_ring`.
+    .min_annular_ring &= 0.15mm..
+    // The least space between the edges of two holes when one is a pad's ("pad hole-to-hole
+    // spacing"), and between two vias' holes ("via hole-to-hole spacing").
+    .min_hole_to_hole &= 0.45mm..
+    .min_via_hole_to_hole &= 0.24mm..
+    // The least space between copper and a routed board edge.
+    .min_edge_clearance &= 0.35mm..
+    // The least space between a plane and the hole of a via or a through-hole pad that is
+    // not on its net.
+    .min_plane_hole_clearance &= 0.3mm..
+    // The thinnest silkscreen stroke.
+    .min_silk_width &= 0.15mm..
+    // The smallest silkscreen text.
+    .min_text_height &= 1mm..
+    // The least space between silkscreen and a pad.
+    .min_silk_to_pad &= 0.15mm..
+    // The least space between two pieces of silkscreen, which KiCad's check holds silkscreen
+    // to the board edge to as well.
+    .min_silk_to_silk &= 0.15mm..
+    // The least solder mask left between two pads.
+    .min_mask_bridge &= 0.13mm..
+    // What the process asks of fiducials and test points (issue #761), each from the page
+    // named in the header of this file. A limit stops `fab` and a guideline warns, by the
+    // wording of the page: the fewest fiducials on each side that has assembled parts
+    // ("a minimum of two, but three fiducial marks are strongly recommended") is a count and a
+    // guideline; the diameter of the copper ("approximately 1.0 mm") and how many times it the
+    // mask opening is at least ("at least twice the diameter of the fiducial pad") are
+    // guidelines; the space from a fiducial's copper to the board edge ("must maintain a
+    // minimum clearance of 3.35 mm") is a limit. The test point rules are the "absolute
+    // minimum" column of the DFT blog's tables, advice for a probe fixture and so guidelines:
+    // the pad 0.8 mm (a signal net), the pitch 1.27 mm, the space to a component body 0.5 mm
+    // and to the board edge 3.2 mm; and the two rows that depend on the board: the pad of a
+    // test point on a power or ground net, 1.0 mm, and the space to the body of a part above
+    // 6.4 mm tall, 2.0 mm (`tall_part_height` is the 6.4 mm, an offer of the process like the
+    // fiducial's diameter). Two more guidelines from the fiducial blog (issue #1006): the angle
+    // between neighbouring fiducials about the centre of a round board (`fiducial_round_angle`,
+    // degrees: "approximately 90 degrees apart", in an L of three), and the pitch at or under
+    // which a part is ultra-fine-pitch to the finish advice (`fine_pitch`, "0.4mm pitch BGAs":
+    // ENIG or OSP is ideal for it, the uneven surface HASL leaves is harder for the vision system).
+    .min_fiducials &= 2..
+    .fiducial_diameter ?= 1mm
+    .fiducial_mask_ratio &= 2..
+    .min_fiducial_edge &= 3.35mm..
+    .min_test_point_pad &= 0.8mm..
+    .min_test_point_pitch &= 1.27mm..
+    .min_test_point_body &= 0.5mm..
+    .min_test_point_edge &= 3.2mm..
+    .min_power_test_point_pad &= 1mm..
+    .tall_part_height ?= 6.4mm
+    .min_test_point_tall_body &= 2mm..
+    .fiducial_round_angle ?= 90deg
+    .fine_pitch ?= 0.4mm
+    // How far from a rule area that forbids copper or parts (a module's antenna keep-out, a
+    // footprint's keep-out zone, an RF keep-out of the board) the design rules check notes the
+    // parts, tracks, vias and pours of the board near it: under it on a layer it is not on, and
+    // beside it (`near_rule_area`, issue #1591). A note, which fails nothing: copper and parts
+    // near an antenna can detune it, and the person decides. Not a fabricator's figure: 3 mm is
+    // a default of this tool's, a few track pitches round the area; a board offers another
+    // (`.process.rule_area_reach &= 5mm`), and `0mm` lists only what is under or inside it.
+    .rule_area_reach ?= 3mm
+    // The least copper round a via's hole: the page's "via diameter should be 0.1 mm (0.15
+    // mm preferred) larger than via hole size", half of it on each side (issue #431).
+    .min_via_ring &= 0.05mm..
+    // The least space from the edge of a via's hole or a non-plated hole to a track of another
+    // net: the page's "via hole to track" and "NPTH to track", 0.2 mm each.
+    .min_hole_clearance &= 0.2mm..
+    // The least space from a plated pad's hole to a track of another net: "PTH to track
+    // 0.28 mm, 0.35 mm is recommended".
+    .min_plated_hole_clearance &= 0.28mm..
+    // The least space between surface-mount pads of different nets: "SMD pad to pad
+    // clearance (different nets) 0.15 mm".
+    .min_pad_to_pad &= 0.15mm..
+    // The least space between a solder mask opening and a track of another net: "keep at
+    // least 0.09 mm clearance between soldermask openings and neighboring traces".
+    .min_mask_to_track &= 0.09mm..
+    // The smallest non-plated hole ("min. non-plated holes 0.50 mm"), the narrowest plated
+    // slot ("2-layer: 0.5 mm, multi-layer: 0.35 mm") and the narrowest non-plated slot
+    // ("1.0 mm").
+    .min_npth_drill &= 0.5mm..
+    .min_plated_slot &= 0.35mm..
+    .min_npth_slot &= 1mm..
+    // The via the router draws, its hole and its copper: an offer the board may replace
+    // (`.process.via_drill &= 0.3mm`), checked against the rules above. 0.2 mm in a 0.45 mm
+    // via is the smallest via at the standard price: the page says that "0.1 mm or 0.15 mm
+    // hole size with any size via diameter, and 0.2 mm or 0.25 mm hole size with via diameter
+    // less than 0.45 mm, will cost more", and 0.2 mm is its "preferred min. via hole size";
+    // the copper is 0.25 mm wider than the hole, more than the 0.15 mm the page prefers.
+    .via_drill ?= 0.2mm
+    .via_diameter ?= 0.45mm
+    // The largest via JLCPCB fills with epoxy and caps with copper, which a via may be to
+    // stand in a pad: 0.55 mm, the top of its range for filled and capped vias. This is an
+    // upper bound, unlike the `min_` fields, and the router may use a via in a pad up to
+    // it; the board narrows it to `0mm` where it does not want the extra process step
+    // (`.process.via_in_pad &= 0mm`). A via in a pad that is not filled and capped
+    // draws solder away from the joint, so a board that has one needs the fabricator to
+    // fill and cap it, an option of the order form that costs extra: `fab` says so in a line
+    // of its own of `fab-notes.txt`, `N vias in pads: the board house's filled and capped
+    // option is needed (extra cost)`, with the parts and pads that carry them (the Gerbers do
+    // not say it), and `project order` stops until the cost is accepted (issue #1118). With
+    // `0mm` the router takes every track out between the pads, and `fab` says how many of the connections it
+    // left end at a pad a via could stand in. The number is from JLCPCB's
+    // capabilities page ("epoxy filled and capped" vias of 0.15 mm to 0.55 mm; "vias can be
+    // placed within BGA pads using filled and plated-over vias"). The page calls the range
+    // "via diameters", and the router uses a via in a pad only if the copper of its via is no
+    // wider than the number. A soldermask-plugged via is not one: it needs no mask opening, so
+    // it cannot stand in a pad (ADR 0031). The page says that this process "is the default for
+    // 6-layer and above multilayer boards".
+    .via_in_pad &= 0mm..0.55mm
+
+    // How far above the board's temperature a loaded track may heat: the rise the
+    // IPC-2221 track width check (ADR 0036) designs to. Not a number JLCPCB publishes, so
+    // the process leaves it unstated; a board that states none is checked at 10 K, a
+    // conservative default of this tool's and not a sourced figure, and the finding says
+    // so.
+    // It is an upper bound, like `via_in_pad`: `.process.max_temperature_rise &= 20K`
+    // allows 20 K.
+    // The least angle, in degrees, between a track's centre line and the tangent of a round
+    // copper edge at the point where the track leaves it, for netsmith's `acid_trap` rule: a
+    // track that leaves a round pad, a via, an oval's end, a rounded corner or a custom pad's
+    // circle or arc at less than this traps etchant in the wedge beside it (a warning). A
+    // track that leaves along the radius is at 90. There is no JLCPCB figure, as for the
+    // straight edges (which are judged against any acute angle): the process leaves it
+    // unstated, and a board that wants round copper judged states one
+    // (`.process.min_round_track_angle &= 60deg..`). It is a lower bound: `&= 60deg..` allows 60
+    // and over. Unstated, round copper is not judged.
+    // The most space between the copper of two vias of one net, edge to edge, at which they
+    // still stand side by side as one group (issue #1505): the group `via_current` counts,
+    // the via pairs of the quality report and the groups the router lays. Not a number the
+    // fabricator publishes: unstated, it is the process's `.min_clearance`, so a row laid at
+    // the least clearance is one group. A board states another as an upper bound
+    // (`.process.via_group_gap &= 0.15mm`); `0mm` asks that the copper touch.
+    // How near copper of another net may come to a switching regulator's switch node (its
+    // pads and tracks), edge to edge, before `board drc` notes it (`switch_node_copper`, issue
+    // #1585): a via or a track of a signal beside the node picks up its edges. Not a number the
+    // fabricator publishes: unstated, it is 1 mm. A board states another
+    // (`.process.switch_node_keepout &= 2mm`). A note, which fails no check.
+    // How near a via's hole may come to a pad's copper (a pad of any net, on any layer the via
+    // is on), edge to edge, before `board drc` notes it (`via_hole_near_pad`, issue #1579): a
+    // hole on or near a pad's edge can open in the pad's mask opening and draw solder down it.
+    // Not a number the fabricator publishes: unstated, it is 0.1 mm. A board states another
+    // (`.process.via_hole_pad_reach &= 0.2mm`). A note, which fails no check.
+    // How near a via's ring may come to a pad's copper before `board drc` notes it
+    // (`via_ring_near_pad`, issue #1579). Not a number the fabricator publishes: unstated, it
+    // is 0 mm, a ring that reaches into a pad's copper. A note, which fails no check.
+    // The least side of a single board that JLCPCB assembles with parts on one face
+    // (`.min_single_sided_assembly_size`, issue 1285): the assembly capabilities page's
+    // "Single PCB Size: 10x10mm - 470x500mm" of the Economic service (single sided
+    // placement). A smaller board is ordered as a panel; the design rules check's
+    // `assembly_size` says so (a warning, as the check cannot see the panel). A lower
+    // bound: `&= 100mm..` asks for more. Source: https://jlcpcb.com/capabilities/pcb-assembly-capabilities
+    // (read 2026-11-19, `data/jlcpcb/README.md`).
+    .min_single_sided_assembly_size &= 10mm..
+    // The same for a board with parts on both faces: the page's "Single PCB Size: 70x70mm -
+    // 460x500mm" of the Standard service (single and double sided placement), the one that
+    // places parts on both faces.
+    .min_double_sided_assembly_size &= 70mm..
+    // Where those two figures come from, which the `assembly_size` finding quotes (issue
+    // 1393): the page, the services and the day it was read. A board that states a figure of
+    // its own states its source too (`.process.assembly_size_source &= "..."`).
+    .assembly_size_source &= "https://jlcpcb.com/capabilities/pcb-assembly-capabilities, Economic PCBA (one face) and Standard PCBA (both faces), read 2026-11-19"
+    // The least space between copper and a V-cut edge (`.min_v_cut_edge_clearance`, issue
+    // 1592): the capabilities page's "Copper clearance from V-cut board edges: ≧0.4 mm" (its
+    // blog on V-cut panels gives the same 0.4 mm from the cut's centre line and recommends
+    // 1.0 mm; neither names pours apart from tracks). A board under the assembly size above is
+    // ordered as a panel, and the design rules check's `v_cut_edge` says when its copper,
+    // pours included, is nearer its outline than this (a warning, as the check cannot see how
+    // the panel is cut apart). A lower bound: `&= 1mm..` asks for the blog's advice. Source:
+    // https://jlcpcb.com/capabilities/pcb-capabilities (read 2026-11-24, `data/jlcpcb/README.md`).
+    .min_v_cut_edge_clearance &= 0.4mm..
+    // Where that figure comes from, which the `v_cut_edge` finding and the notes quote.
+    .v_cut_edge_clearance_source &= "https://jlcpcb.com/capabilities/pcb-capabilities, Outline, V-cut: copper clearance from V-cut board edges, read 2026-11-24"
+    // How much narrower than drawn a finished track may be, as a fraction: the page's "track
+    // width tolerance ±20%: for a 0.1 mm track, the finished track width ranges from 0.08 and
+    // 0.12 mm". The track width check sizes a net for the current at the narrowest track the
+    // tolerance allows (issue #431).
+    .track_width_tolerance &= 0.2
+    // The copper plated on the wall of a hole: the page's "average hole plating thickness
+    // 18 μm". The track width check rates a via for current by it (issue #431).
+    .hole_plating &= 0.018mm
+
+    // The surface finish the board is made with: the page's "Surface Finish" lists "HASL
+    // (leaded / lead-free), ENIG, OSP" and says that FR-4 boards of six or more layers do not
+    // support HASL (fetched 2026-11-16), so the offer is ENIG and OSP, the default ENIG (not
+    // a figure of the page). A board chooses another of
+    // `.finishes` with `.process.finish &= Finish::Enig`; `fab` writes it to the board file and
+    // the order summary, and the board house's order form has to match it (issue #842).
+    .finish ?= Finish::Enig
+    // The finishes the process offers. The board's `.finish` is one of them.
+    .finishes &= Finish::{Enig, Osp}
+
+    // The board states its build-up: the HDI pages give no table of one (see the header of
+    // this file). The thickness is at most 2.4 mm ("we can process HDI boards up to 2.4 mm
+    // thick"); the pages give a least thickness only for four layers.
+    .stackup.layers &= 8
+    .stackup.thickness &= 0mm..2.4mm
+
+    // The blind and buried vias (issue #1015), each from the HDI pages named in the header of
+    // this file. `.hdi_order` is how many build-up layers each face has, the board's choice of
+    // the pages' "1st-, 2nd-, and 3rd-order HDI" ("1st-order means one lamination cycle and one
+    // laser drilling operation"), as many as the layers leave a core of two for (1 on four layers,
+    // up to 2 on six and 3 on eight): the router joins each pair of neighbouring layers among the
+    // top `.hdi_order + 1` and the bottom `.hdi_order + 1` with a laser-drilled blind via
+    // through one dielectric layer, which the board's build-up states. `.buried_vias` is
+    // `false`, the default, or `true`: a mechanically drilled via through the core, between
+    // the inner layers that the build-up layers end on (the pages: "supports structures with or
+    // without mechanically drilled buried vias"). A skip via ("L1-L3") is not drawn: the pages
+    // say it is "manufactured as stacked blind/buried-via structures", and the router joins
+    // the same layers with blind vias side by side ("staggered microvias are generally
+    // preferred because they are easier to manufacture").
+    .hdi_order &= 1..3
+    .buried_vias ?= false
+    // The blind via the router draws: "the default laser-drilled hole diameter is 0.1 mm", and
+    // its copper 0.15 mm wider ("the pad diameter must be at least 0.15 mm larger than the
+    // hole diameter"). An offer the board may replace (`.process.laser_drill &= 0.125mm`).
+    .laser_drill ?= 0.1mm
+    .laser_via_diameter ?= 0.25mm
+    // The laser-drilled holes the process makes: "laser-drilled holes from 0.075 mm to 0.15 mm
+    // can be processed" (`.max_laser_drill` is an upper bound, read at the top).
+    .min_laser_drill &= 0.075mm..
+    .max_laser_drill &= 0mm..0.15mm
+    // The least copper round the hole of a blind or a buried via: "the annular ring for blind
+    // and buried vias should be at least 0.075 mm".
+    .min_hdi_via_ring &= 0.075mm..
+    // The aspect ratios, upper bounds: "the blind-via thickness-to-diameter ratio must be <=
+    // 1:1" (the dielectric a blind via is drilled through, over its hole), and "the aspect
+    // ratio for mechanical buried vias and through vias must be <= 16:1" (the dielectric a
+    // drilled via passes, over its hole).
+    .max_laser_aspect &= 0..1
+    .max_drill_aspect &= 0..16
+    // The dielectric layer a blind via is drilled through, "blind-via dielectric thickness
+    // 0.05-0.127 mm" (`.max_laser_dielectric` is an upper bound); the core a buried via is
+    // drilled through, "buried-via core thickness >= 0.30 mm"; and a buried via's largest hole,
+    // "buried via diameter 0.15-0.55 mm" (the least is `.min_drill`).
+    .min_laser_dielectric &= 0.05mm..
+    .max_laser_dielectric &= 0mm..0.127mm
+    .min_buried_core &= 0.3mm..
+    .max_buried_drill &= 0mm..0.55mm
+
+    // The inner layers and the pours on the outer layers are the board's areas (P9 4.8),
+    // not members of the process.
+}
+
+/// JLCPCB's V-cut panel: one board repeated in a grid, the boards side by side with no space
+/// between them, cut apart along straight lines that run across the whole panel, with optional
+/// handling rails round the grid. A `panel` member (`.fab: VCutPanel { ... }`) says how many
+/// boards, and `fab` checks the panel against the numbers below.
+///
+/// Every number is from JLCPCB's pages, read 2026-11-02 (ADR 0040):
+///
+/// - `https://jlcpcb.com/capabilities/pcb-capabilities`: V-cut copper clearance 0.4 mm,
+///   panel 70 x 70 mm to 475 x 475 mm, zero board spacing, groove angle 25 degrees, two
+///   V-cuts at least 2 mm apart (3 mm recommended), handling rails 5 to 8 mm, tooling holes
+///   2 mm and fiducials 1 mm centred 3.85 mm from the panel edges for assembly, V-cut boards
+///   0.6 mm thick or more (the V-cut tolerance row says "PCB thickness >= 0.6 mm").
+/// - `https://jlcpcb.com/help/article/pcb-panelization`: at most 25 V-cut lines along either
+///   side, V-cut not on 0.4 mm boards, not in economic assembly, 70 x 70 mm at least and
+///   475 x 475 mm at most.
+/// - `https://jlcpcb.com/blog/v-cut-panelization-standards`: copper at least 0.4 mm from the
+///   V-cut centreline (1.0 mm recommended), the lines drawn on the same layer as the board
+///   outline and marked "V-CUT", fiducial centres at least 3.85 mm from the board edge, and
+///   fiducials and tooling holes added by the customer when Gerbers are supplied.
+/// - `https://jlcpcb.com/help/article/pcb-assembly-faqs`: a panel for assembly no bigger than
+///   250 x 250 mm; V-cut available in standard assembly only.
+///
+/// Where the pages differ the stricter number is the one stated: the V-cut line count and
+/// the 475 mm limit are the same everywhere, but an assembled panel is held to 250 mm (the
+/// assembly FAQ) instead of 475 mm, and the copper clearance of 0.4 mm is the hard limit
+/// while the 1.0 mm of the blog is `.advised_edge_clearance`, a note and not a refusal. A limit
+/// that is a lower bound is written `lo..`, an upper bound `0mm..hi`, as in `TwoLayer`.
+interface VCutPanel {
+    /// Who makes it, and where the numbers are published.
+    .fabricator: Text
+    .source: Text
+    .fabricator &= "JLCPCB"
+    .source &= "https://jlcpcb.com/capabilities/pcb-capabilities"
+
+    /// Boards across the panel (the number of cells in a row).
+    .columns: Number
+    /// Boards down the panel (the number of rows).
+    .rows: Number
+    /// The width of the handling rail on all four sides; `0mm` is no rail. A rail carries
+    /// the tooling holes and fiducials that assembly needs, and is cut off along its own
+    /// V-cut line.
+    .rail: Length
+    .rail &= 0mm..8mm
+
+    /// The least width of a rail that is made, which is the least a rail carrying tooling
+    /// holes and fiducials can have.
+    .min_rail: Length
+    .min_rail &= 5mm..
+    /// The smallest panel side that can be V-cut.
+    .min_size: Length
+    .min_size &= 70mm..
+    /// The largest panel side that can be V-cut.
+    .max_size: Length
+    .max_size &= 0mm..475mm
+    /// The largest panel side when JLCPCB assembles the panel.
+    .max_assembled_size: Length
+    .max_assembled_size &= 0mm..250mm
+    /// The most V-cut lines along one side of the panel.
+    .max_cuts: Number
+    .max_cuts &= 0..25
+    /// The least space between two parallel V-cut lines.
+    .min_cut_spacing: Length
+    .min_cut_spacing &= 2mm..
+    /// The space between two parallel V-cut lines that JLCPCB recommends.
+    .advised_cut_spacing: Length
+    .advised_cut_spacing &= 3mm
+    /// The least space between copper and the V-cut edge of a board.
+    .min_edge_clearance: Length
+    .min_edge_clearance &= 0.4mm..
+    /// The space between copper and the V-cut that JLCPCB recommends.
+    .advised_edge_clearance: Length
+    .advised_edge_clearance &= 1mm
+    /// The thinnest board that can be V-cut.
+    .min_thickness: Length
+    .min_thickness &= 0.6mm..
+    /// The diameter of the tooling holes on the rails.
+    .tooling_hole: Length
+    .tooling_hole &= 2mm
+    /// The diameter of the copper of a fiducial on the rails.
+    .fiducial: Length
+    .fiducial &= 1mm
+    /// How far the centre of a fiducial is from the panel edges.
+    .fiducial_offset: Length
+    .fiducial_offset &= 3.85mm
+}

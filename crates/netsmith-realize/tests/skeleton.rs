@@ -34,8 +34,14 @@ fn holds_together(r: &Realized) {
 #[test]
 fn a_board_is_one_design_named_after_it() {
     for &(module, name, stem) in PORTS {
-        let (_, realized) = realize_port(module, name, stem);
+        let (done, realized) = realize_port(module, name, stem);
         let realized = realized.unwrap_or_else(|e| panic!("{name}: {:?}", messages(&e)));
+        // A ported system is one design per member board (`a_system_is_one_design_per_member_board`).
+        if let Some(system) = &done.elaborated.system {
+            assert_eq!(realized.len(), system.boards.len(), "{name}");
+            realized.iter().for_each(holds_together);
+            continue;
+        }
         assert_eq!(realized.len(), 1, "{name}");
         assert_eq!(realized[0].design.name, name);
         assert_eq!(realized[0].design.process, None);

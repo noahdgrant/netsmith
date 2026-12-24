@@ -334,7 +334,7 @@ fn static_failure(cx: &mut Cx<'_>, el: &Elaborated) -> Option<Failure> {
     let board = &el.board;
     let before = std::mem::take(&mut cx.diagnostics);
     let pins = crate::search::lines::assign(cx, board);
-    let mut graph = crate::graph::build(cx, board, &pins);
+    let mut graph = crate::graph::build(cx, board, el.system.as_ref(), &pins);
     let domains = crate::search::domains::domains(cx, board, &graph);
     domains.fill(&mut graph);
     cx.diagnostics = before;

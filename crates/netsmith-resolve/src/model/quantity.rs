@@ -85,7 +85,16 @@ impl Graph {
         if self.differences.contains_key(&(a, b)) {
             return;
         }
-        let same = Node::Bin(BinOp::Sub, a, b);
+        // A bound of a node by itself (a rail's `.peak >= max(.voltage)` with `.peak ?=
+        // max(.voltage)`) is judged on zero: at every point its two sides are one value, which
+        // no bound over a box of a DC quantity's ranges can say.
+        let same = if a == b {
+            Node::Const(netsmith_semantics::ir::Value::Range(
+                netsmith_semantics::consts::ConstRange::single(0.0),
+            ))
+        } else {
+            Node::Bin(BinOp::Sub, a, b)
+        };
         let d = match self.nodes.iter().rposition(|n| *n == same) {
             Some(i) => NodeId::new(i),
             None => {

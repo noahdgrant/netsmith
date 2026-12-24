@@ -18,12 +18,27 @@ use netsmith_resolve::model::SourceLock;
 use netsmith_resolve::{Preferences, Project, resolve};
 use netsmith_semantics::check;
 
-/// The ported examples: each by its stem and its board.
+/// The ported examples with a lock beside them, which `board build --reset` builds: each by its
+/// stem and its board. `carrier_and_cards` is not one: its parts are invented and have no KiCad
+/// symbol, so it is checked and solved but never built, as its example
+/// (`scripts/check-example-designs.sh`'s `no_design`); realize's tests hold its picks and its
+/// designators.
 const PORTS: &[(&str, &str)] = &[
     ("led", "LedExample"),
     ("linear_regulator", "RegulatorExample"),
     ("status_indicator", "IndicatorExample"),
+    ("buck_converter", "BuckConverterExample"),
+    ("led_panel", "LedTile"),
+    ("two_boards", "TwoBoards"),
 ];
+
+/// The ports whose example's process is not the default two-layer one, each with the reason:
+/// the parity test realizes them with the example's, and the reset road with the default,
+/// since the port cannot state its own until `std-next/mfg` gives `TwoLayer`.
+const OWN_PROCESS: &[(&str, &str)] = &[(
+    "led_panel",
+    "copper 0.4 mm from the edge, as a V-cut needs (`.min_edge_clearance &= 0.4mm..`)",
+)];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -103,7 +118,8 @@ fn the_ports_locks_are_the_picks_of_the_examples_locks() {
 }
 
 /// What the parity test realizes for a port: the port resolved preferring its example's part
-/// numbers, realized with no designators held and the committed design file's process.
+/// numbers, realized with no designators held and the committed design file's process, or the
+/// default one for a port of [`OWN_PROCESS`], as the reset road builds it.
 fn parity_design(stem: &str) -> String {
     let path = port(stem);
     let text = std::fs::read_to_string(&path).expect("the port reads");
@@ -111,9 +127,13 @@ fn parity_design(stem: &str) -> String {
     let (sources, module) = reset::sources_of(&path, &text, std).expect("the sources read");
     let checked = check(&sources, &reset::options());
     assert!(checked.is_ok(), "{}", checked.render());
-    let committed = design_file::read(root().join(format!("examples/{stem}.design.json")))
-        .expect("the committed design reads");
-    let process = committed[0].process.clone();
+    let process = if OWN_PROCESS.iter().any(|p| p.0 == stem) {
+        Some(reset::two_layer())
+    } else {
+        let committed = design_file::read(root().join(format!("examples/{stem}.design.json")))
+            .expect("the committed design reads");
+        committed[0].process.clone()
+    };
     let board = PORTS.iter().find(|p| p.0 == stem).expect("a port").1;
     let unit = checked
         .program
@@ -141,9 +161,10 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
         // As `board build --reset` builds it: the lock beside it and no preferences.
         let outcome = built(&port(stem), Preferences::default(), Some(&lock));
         let designs: Vec<_> = outcome.boards.iter().map(|b| b.design.clone()).collect();
+        let parity = parity_design(stem);
         assert_eq!(
             design_file::to_json(&designs),
-            parity_design(stem),
+            parity,
             "{stem}: the reset road's design is not the one the parity test holds"
         );
         // `board build --reset --emit-design` wrote it beside the port, and
@@ -151,7 +172,7 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
         let committed = ports_dir().join(format!("{stem}.design.json"));
         assert_eq!(
             std::fs::read_to_string(&committed).ok(),
-            Some(parity_design(stem)),
+            Some(parity),
             "{}: run scripts/check-example-designs.sh --update",
             committed.display()
         );
@@ -169,7 +190,19 @@ fn the_default_process_is_the_one_the_examples_design_files_hold() {
     for &(stem, _) in PORTS {
         let committed = design_file::read(root().join(format!("examples/{stem}.design.json")))
             .expect("the committed design reads");
-        assert_eq!(committed[0].process, Some(reset::two_layer()), "{stem}");
+        for board in &committed {
+            match OWN_PROCESS.iter().find(|p| p.0 == stem) {
+                // It differs from the default, and only where the reason says.
+                Some((_, reason)) => {
+                    let process = board.process.clone().expect("a process");
+                    assert_ne!(process, reset::two_layer(), "{stem}: {reason}");
+                    let mut default = reset::two_layer();
+                    default.min_edge_clearance = process.min_edge_clearance;
+                    assert_eq!(process, default, "{stem}: {reason}");
+                }
+                None => assert_eq!(board.process, Some(reset::two_layer()), "{stem}"),
+            }
+        }
     }
 }
 
@@ -315,7 +348,7 @@ fn a_catalog_provider_maps_as_the_family_it_provides() {
 // The process (P9, `netsmith_pipeline::reset::process`)
 // ---------------------------------------------------------------------------------------------
 
-/// The seam's fixtures: JLCPCB's two-layer process written as P9 says, and the LED port on it.
+/// The seam's fixture: the LED port on std-next's `std::mfg::jlcpcb::TwoLayer`.
 fn process_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/process")
 }
@@ -343,24 +376,22 @@ fn built_on_its_own(path: &Path, text: &str) -> Result<Outcome, String> {
     .map_err(|problems| render_problems(&problems))
 }
 
-/// A board's own process, from its `.process: TwoLayer`, in a temporary copy of the fixtures
+/// A board's own process, from its `.process: TwoLayer`, in a temporary copy of the fixture
 /// with `led.nsm`'s board edited by `edit`.
 fn led_on(edit: impl Fn(&str) -> String) -> Result<Outcome, String> {
     let dir = netsmith_testkit::TempDir::new("reset-process");
     let folder = dir.path().join("process");
     std::fs::create_dir_all(&folder).expect("a folder");
-    for file in ["jlcpcb.nsm", "led.nsm"] {
-        let text = std::fs::read_to_string(process_dir().join(file)).expect("a fixture");
-        let text = if file == "led.nsm" { edit(&text) } else { text };
-        std::fs::write(folder.join(file), text).expect("written");
-    }
+    let text = std::fs::read_to_string(process_dir().join("led.nsm")).expect("a fixture");
+    std::fs::write(folder.join("led.nsm"), edit(&text)).expect("written");
     let path = folder.join("led.nsm");
     let text = std::fs::read_to_string(&path).expect("reads");
     built_on_its_own(&path, &text)
 }
 
-/// The members of JLCPCB's two-layer 1 oz process, written in the language, build the process
-/// `two_layer()` gives (the old std's, which the examples' design files hold), field by field.
+/// The members of JLCPCB's two-layer 1 oz process, std-next's `std::mfg::jlcpcb::TwoLayer` with
+/// the provider std lists first, build the process `two_layer()` gives (the old std's, which the
+/// examples' design files hold), field by field.
 #[test]
 fn a_two_layer_process_in_the_language_is_the_one_two_layer_gives() {
     let outcome = led_on(str::to_string).unwrap_or_else(|e| panic!("{e}"));
@@ -599,17 +630,17 @@ fn an_inner_layer_with_no_area_is_a_signal_layer() {
 
 #[test]
 fn an_hdi_process_has_its_vias() {
-    let jlcpcb = std::fs::read_to_string(process_dir().join("jlcpcb.nsm")).expect("a fixture");
+    let jlcpcb = std::fs::read_to_string(root().join("std-next/mfg/jlcpcb.nsm")).expect("std");
     // The two-layer figures on an HDI generic: what matters is that its type provides
     // `HdiProcess`.
     let start = jlcpcb.find("generic TwoLayer").expect("TwoLayer");
-    let end = jlcpcb.find("/// The page's").expect("the provider");
+    let end = start + jlcpcb[start..].find("\n}\n").expect("its end") + 3;
     let hdi = jlcpcb[start..end]
         .replace("generic TwoLayer provides Process", "generic Hdi2 provides HdiProcess")
         + "    \n";
     let hdi = hdi.replacen(
         "{\n",
-        "{\n    .hdi_order &= 1\n    .buried_vias &= false\n    .laser_drill ?= 0.1mm\n    .laser_via_diameter ?= 0.25mm\n    .min_laser_drill &= 0.075mm..\n    .max_laser_drill &= 0mm..0.15mm\n    .min_hdi_via_ring &= 0.075mm..\n    .max_laser_aspect &= 0..1\n    .max_drill_aspect &= 0..16\n    .min_laser_dielectric &= 0.05mm..\n    .max_laser_dielectric &= 0mm..0.1mm\n    .min_buried_core &= 0.1mm..\n    .max_buried_drill &= 0mm..0.3mm\n    .min_track &= 0.1mm..\n    .min_clearance &= 0.1mm..\n    .min_annular_ring &= 0.18mm..\n    .min_mask_bridge &= 0.13mm..\n",
+        "{\n    .hdi_order &= 1\n    .buried_vias &= false\n    .laser_drill ?= 0.1mm\n    .laser_via_diameter ?= 0.25mm\n    .min_laser_drill &= 0.075mm..\n    .max_laser_drill &= 0mm..0.15mm\n    .min_hdi_via_ring &= 0.075mm..\n    .max_laser_aspect &= 0..1\n    .max_drill_aspect &= 0..16\n    .min_laser_dielectric &= 0.05mm..\n    .max_laser_dielectric &= 0mm..0.1mm\n    .min_buried_core &= 0.1mm..\n    .max_buried_drill &= 0mm..0.3mm\n    .min_track &= 0.1mm..\n    .min_clearance &= 0.1mm..\n    .min_annular_ring &= 0.18mm..\n    .min_mask_bridge &= 0.13mm..\n    .stackup.copper_weight &= 1\n",
         1,
     );
     let hdi = hdi + "interface Hdi2Jlc provides Hdi2 { }\n";

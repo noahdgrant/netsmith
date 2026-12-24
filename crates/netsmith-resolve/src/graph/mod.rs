@@ -10,15 +10,16 @@ pub(crate) mod nodes;
 
 use netsmith_elaborate::Elaborated;
 use netsmith_elaborate::model::Board;
+use netsmith_elaborate::model::system::System;
 use netsmith_semantics::Diagnostic;
 
 use crate::model::{Graph, Pins};
 use crate::{Cx, Project, Work};
 
-/// The quantity graph of `board`, with its lines on `pins`.
-pub(crate) fn build(cx: &mut Cx<'_>, board: &Board, pins: &Pins) -> Graph {
-    let aliases = alias::union(cx.program(), board, pins);
-    let causal = causal::define(cx, board, pins, &aliases);
+/// The quantity graph of `board` (a system's, with its links), with its lines on `pins`.
+pub(crate) fn build(cx: &mut Cx<'_>, board: &Board, system: Option<&System>, pins: &Pins) -> Graph {
+    let aliases = alias::union(cx.program(), board, system, pins);
+    let causal = causal::define(cx, board, system, pins, &aliases);
     let mut graph = nodes::build(cx, board, pins, &aliases, &causal);
     graph.add_differences();
     graph
@@ -33,7 +34,7 @@ pub fn quantity_graph(
     pins: &Pins,
 ) -> (Graph, Vec<Diagnostic>, Work) {
     let mut cx = Cx::new(project, Work::default());
-    let graph = build(&mut cx, &elaborated.board, pins);
+    let graph = build(&mut cx, &elaborated.board, elaborated.system.as_ref(), pins);
     (graph, cx.diagnostics, cx.work)
 }
 

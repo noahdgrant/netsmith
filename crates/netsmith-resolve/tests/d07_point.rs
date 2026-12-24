@@ -693,6 +693,167 @@ system Both {
     assert_near(fx.current(&at, ".b.power.neg"), 0.1);
 }
 
+/// Two boards whose two-contact headers mate, std-next's way: each contact is joined to a pin
+/// with a row, whose `.current` (what its wires carry) is none by default, and which is rated
+/// by a check. The giver feeds its header through a fuse (a resistor), behind which is a rail
+/// that states no voltage; the taker loads its header's rail with a resistor.
+const MATED: &str = r#"
+import proof::sources::Rail
+import fx::parts::Zres
+import src::mating::Mating
+
+/// A header with two contacts. Invented.
+part Zpins {
+    .designator ?= "J"
+    .mating: Mating { .n &= 2 }
+    .rating: Current
+    pins {
+        .p1  passive  "1"  "1"
+        .p2  passive  "2"  "2"
+    }
+    .mating.contacts[0] ~ .p1
+    .mating.contacts[1] ~ .p2
+    // What its wires carry; none by default.
+    .p1.current ?= 0A
+    .p2.current ?= 0A
+    check abs(.p1.current) <= .rating else error "{self}: p1 carries {abs(.p1.current)}"
+    check abs(.p2.current) <= .rating else error "{self}: p2 carries {abs(.p2.current)}"
+    order (.mpn, .package) {
+        "ZPINS-2" "HDR-1x2"  source "invented for netsmith's solver tests"
+    }
+}
+
+board Giver {
+    .supply: Rail { .voltage &= 5V }
+    .out: Rail
+    .fuse: Zres { .resistance &= 1ohm; .max_power &= 1W; .mpn &= "ZFUSE-1" }
+    .supply.pos ~> .fuse ~> .out.pos
+    .supply.neg ~ .out.neg
+    .header: Zpins { .rating &= 100mA }
+    .out.pos ~ .header.p1
+    .out.neg ~ .header.p2
+}
+
+board Taker {
+    .input: Rail
+    .load: Zres { .resistance &= 99ohm; .max_power &= 1W; .mpn &= "ZLOAD-99" }
+    .socket: Zpins { .rating &= 100mA }
+    .input.pos ~ .socket.p1
+    .input.neg ~ .socket.p2
+    .input.pos ~> .load ~> .input.neg
+}
+
+system Mated {
+    .giver: Giver
+    .taker: Taker
+    .giver.header.mating ~ .taker.socket.mating
+}
+"#;
+
+#[test]
+fn a_mates_current_runs_through_its_contacts() {
+    let mut fx = Fx::inline(MATED, "Mated");
+    fx.set(".giver.supply.voltage", 5.0)
+        .set(".giver.fuse.resistance", 1.0)
+        .set(".taker.load.resistance", 99.0);
+    // Only the giver's supply is held: the rail behind the fuse, and the taker's behind the
+    // mate, are fed by them.
+    assert_eq!(fx.netlist.held.len(), 1);
+    let at = fx.solve(&mut Work::default());
+    assert_close(fx.voltage(&at, ".taker.input.pos", ".taker.input.neg"), 4.95);
+    assert_close(at.current(&fx.netlist, fx.dc("taker.load")).unwrap(), 0.05);
+    // Each contact carries the load's current: into the giver's header from its rail and out
+    // of the taker's socket into its own, and back on the other contact.
+    assert_close(fx.current(&at, ".giver.header.p1"), 0.05);
+    assert_close(fx.current(&at, ".taker.socket.p1"), -0.05);
+    assert_close(fx.current(&at, ".taker.socket.p2"), 0.05);
+    assert_close(fx.current(&at, ".giver.header.p2"), -0.05);
+    // A contact's current is the DC analysis's: the default of what its wires carry gives way.
+    let p1 = fx.graph.of_slot[fx.b().pin(fx.pin(".giver.header.p1")).current.index()];
+    assert!(
+        matches!(fx.graph.quantities[p1.index()].def, netsmith_resolve::model::QDef::Dc(_)),
+        "{:?}",
+        fx.graph.quantities[p1.index()].def
+    );
+    assert!(fx.graph.quantities[p1.index()].requirements.is_empty());
+}
+
+#[test]
+fn a_mated_contact_is_judged_by_its_current() {
+    let (checked, done) = crate::common::resolve_with(MATED, "Mated");
+    assert!(done.is_ok(), "{:?}", crate::common::messages(&done));
+    let pin = |path: &str| {
+        (0..done.elaborated.board.pins.len())
+            .map(PinId::new)
+            .find(|&x| pin_path(&checked.program, &done.elaborated.board, x) == path)
+            .unwrap()
+    };
+    let b = done.dc.pin_currents[&pin(".giver.header.p1")];
+    assert!((b.outer.lo - 0.05).abs() < 1e-9 && (b.outer.hi - 0.05).abs() < 1e-9, "{b:?}");
+    // At 10 mA, the 50 mA through each contact is over its rating.
+    let (_, over) = crate::common::resolve_with(
+        &MATED.replace("100mA", "10mA"),
+        "Mated",
+    );
+    let failed: Vec<String> = crate::common::messages(&over)
+        .into_iter()
+        .map(|(m, _)| m)
+        .filter(|m| m.contains("carries"))
+        .collect();
+    assert_eq!(failed.len(), 4, "{failed:?}");
+    assert!(failed.iter().any(|m| m.contains("Mated.giver.header: p1 carries 50mA")), "{failed:?}");
+}
+
+/// A rail behind a fuse (a resistor) that states no voltage, and one that states it.
+const FUSED: &str = r#"
+import proof::sources::Rail
+import fx::parts::Zres
+
+board Fused {
+    .supply: Rail { .voltage &= 5V }
+    .out: Rail
+    .fuse: Zres { .resistance &= 1ohm }
+    .supply.pos ~> .fuse ~> .out.pos
+    .supply.neg ~ .out.neg
+    .load: Zres { .resistance &= 99ohm }
+    .out.pos ~> .load ~> .out.neg
+}
+
+board Stated {
+    .supply: Rail { .voltage &= 5V }
+    .out: Rail { .voltage &= 5V }
+    .fuse: Zres { .resistance &= 1ohm }
+    .supply.pos ~> .fuse ~> .out.pos
+    .supply.neg ~ .out.neg
+}
+"#;
+
+#[test]
+fn a_rail_behind_a_fuse_is_fed_by_it_not_held_from_outside() {
+    let mut fx = Fx::inline(FUSED, "Fused");
+    use netsmith_resolve::model::quantity::HeldBy;
+    let outside: Vec<_> = fx.graph.held.iter().filter(|h| h.by == HeldBy::Outside).collect();
+    assert_eq!(outside.len(), 1, "{outside:?}");
+    assert_eq!(outside[0].pos, fx.net(".supply.pos"));
+    assert_eq!(fx.netlist.held.len(), 1);
+    fx.set(".supply.voltage", 5.0)
+        .set(".fuse.resistance", 1.0)
+        .set(".load.resistance", 99.0);
+    let at = fx.solve(&mut Work::default());
+    assert_close(fx.voltage(&at, ".out.pos", ".out.neg"), 4.95);
+    assert_close(at.current(&fx.netlist, fx.dc("fuse")).unwrap(), 0.05);
+    // A rail behind the fuse that states its voltage is held from outside still: a second
+    // supply, as the board says.
+    let stated = Fx::inline(FUSED, "Stated");
+    let outside = stated
+        .graph
+        .held
+        .iter()
+        .filter(|h| h.by == HeldBy::Outside)
+        .count();
+    assert_eq!(outside, 2);
+}
+
 #[test]
 fn a_pin_no_value_reaches_makes_its_island_wait() {
     // The sensor node's microcontroller states no supply current: its islands wait for it.
