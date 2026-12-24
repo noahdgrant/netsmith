@@ -23,8 +23,12 @@ export async function run(tools) {
   const parts = (await scene(page)).parts.length;
   const layout = path.join(project, 'src/main.pcb.toml');
   // The server keeps a board it placed until a file changes: the layout file written again (the same text, a new stamp) makes
-  // the next scene a placing.
-  const placeAgain = () => writeAtomic(layout, fs.readFileSync(layout, 'utf8'));
+  // the next scene a placing. The placed-board cache (`.netsmith/placed/`) would answer it at once with the same board, so it
+  // goes first: this recipe watches the placer itself.
+  const placeAgain = () => {
+    fs.rmSync(path.join(project, '.netsmith/placed'), { recursive: true, force: true });
+    writeAtomic(layout, fs.readFileSync(layout, 'utf8'));
+  };
   const openSection = async () => {
     await page.selectOption('.boardpick select', BOARD);
     await page.locator('.pane-strip [data-section="pcb"]').first().click();
