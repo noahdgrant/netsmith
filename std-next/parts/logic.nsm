@@ -1,0 +1,143 @@
+//! Logic ICs, with the logic levels and absolute maximums of their datasheets (ADR 0046): the
+//! SN74LVC1G04, a real part with its order code, and `LevelTranslator`, a family whose catalog
+//! has no row yet.
+//!
+//! A part here states the numbers of one datasheet and says which table and row each came from.
+//! Where a level depends on the supply, the part is held to the supply range of the row it
+//! states, and a board outside that range is refused.
+
+import std::logic::Logic
+import std::sources::Rail
+
+/// A single inverter, TI's SN74LVC1G04 (datasheet SCES214AF, April 1999, revised October 2025),
+/// in the 5-pin SOT-23 (DBV). It is modelled for a supply of 3 V to 3.6 V, the row of table 5.3
+/// (Recommended Operating Conditions) that gives its input thresholds; the datasheet gives
+/// others for other supplies, which are not stated, so a supply outside it is refused.
+///
+/// - Input `a`: `vih` 2 V and `vil` 0.8 V (table 5.3, VCC = 3 V to 3.6 V).
+/// - Output `y`: `voh` VCC - 0.1 V and `vol` 0.1 V, at the 100 uA load of the first rows of
+///   table 5.5 (IOH = -100 uA, IOL = 100 uA, VCC = 1.65 V to 5.5 V, the same over -40 C to 85 C
+///   and to 125 C): the levels at a light load such as a CMOS input. A load that draws more is
+///   not covered, and no check knows the load.
+/// - Absolute maximums (table 5.1): `a` -0.5 V to 6.5 V (VI); `y` -0.5 V to VCC + 0.5 V (VO).
+///
+/// The supply current is not stated: the datasheet gives only the static 10 uA maximum (table
+/// 5.5, ICC), and the dynamic current depends on the switching, so a board states `.vcc.current`
+/// for its use. Pad 1 is NC (section 4, Pin Functions).
+part Sn74lvc1g04 {
+    .designator ?= "U"
+
+    .vcc: Rail
+    .a: Logic
+    .y: Logic
+    .a.reference ~ .vcc
+    .y.reference ~ .vcc
+
+    // Table 5.3, the rows of VIH and VIL for VCC = 3 V to 3.6 V.
+    .vcc.voltage >= 3V
+    .vcc.voltage <= 3.6V
+    .a.vih &= 2V
+    .a.vil &= 0.8V
+
+    // Table 5.5, IOH = -100 uA and IOL = 100 uA. Today's `at 100uA` is gone: a level is a
+    // plain voltage, and `steps { 100uA: ... }` (page 11) would need a curve over the load.
+    .y.voh &= .vcc.voltage - 0.1V
+    .y.vol &= 0.1V
+
+    // Section 4, Pin Functions (DBV), and table 5.1, Absolute Maximum Ratings.
+    pins "SOT-23-5" {
+        //  pin      kind        name   pads
+        .nc        no_connect  "NC"   "1"
+        .vcc.neg   power       "GND"  "3"
+        .vcc.pos   power       "VCC"  "5"
+        .a.line    input       "A"    "2"   abs_min -0.5V abs_max 6.5V from .vcc.neg
+        .y.line    output      "Y"    "4"   abs_min -0.5V abs_max (.vcc.voltage + 0.5V) from .vcc.neg
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "SN74LVC1G04DBVR" "Texas Instruments" "SOT-23-5" source "JLCPCB and LCSC part records, read 2026-11-16: LCSC https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C7827 (model SN74LVC1G04DBVR, brand TI, package SOT-23-5, stock 41140); JLCPCB part page https://jlcpcb.com/partdetail/C7827 (SN74LVC1G04DBVR, SOT-23-5, Extended, no stock figure shown); datasheet: TI SN74LVC1G04, https://www.ti.com/lit/ds/symlink/sn74lvc1g04.pdf, SCES214AF; the LCSC record links the older SCES214AD (April 2014, https://datasheet.lcsc.com/datasheet/pdf/cbb5b11e6f66448a899553349c0f7b2e.pdf, SHA-256 e4868736b7ec680ef5003aa6b980547bfbaa3f1364ef4c3bfe36aa027448fcff), whose VIH, VIL, VOH and VOL rows read the same" lcsc "C7827" extended
+    }
+}
+
+/// A single-supply level translator: a buffer whose input accepts a lower logic level than its
+/// own supply and whose output swings between ground and its supply, so a signal from a 1.8 V
+/// part reaches a 3.3 V one (ADR 0063, ADR 0066). A bidirectional translator with two supplies
+/// is another generic.
+///
+/// - `.vcc_min` and `.vcc_max` are the supply range of the datasheet's Recommended Operating
+///   Conditions; `.vcc_abs_max` and `.a_abs_max` its Absolute Maximum Ratings on the supply and
+///   the input. The supply rail's peak is held to the first, and the input's row to the second.
+/// - `.a_peak` is the highest voltage the design puts on the input, transients included, which
+///   only the design knows; it is at most `.a_abs_max`.
+/// - `.vt_plus_max` and `.vt_minus_min` are the input thresholds' worst cases, and so its levels:
+///   `.a.vih` and `.a.vil`.
+/// - `.y` states no level: the catalog has no column for them, which a datasheet gives only at
+///   a stated load (ADR 0066). A design that has the datasheet's pair states it
+///   (`.u.y.voh &= .u.vcc.voltage - 0.1V`).
+/// - `.output_current` is the magnitude the design draws from the output, at most
+///   `.max_output_current`.
+/// - `.max_supply_current` is the most the supply pin draws in the use the row is for, and the
+///   part's own draw: `.vcc.current` is `0A .. .max_supply_current`, which a design narrows and
+///   cannot widen (ADR 0066).
+///
+/// The pads are those of the 5-pin packages of the single-gate logic families (1 NC, 2 A,
+/// 3 GND, 4 Y, 5 VCC). No translator has been read from a supplier's record with its datasheet,
+/// so `catalogs/level_translator.csv` is a header and no row; a project adds rows in a file of
+/// that name, or its own part provides the generic.
+generic LevelTranslator {
+    .designator ?= "U"
+
+    /// The supply, VCC and GND.
+    .vcc: Rail
+    /// The input, with the levels its thresholds give. Join its `.line`.
+    .a: Logic
+    /// The output. It states no level. Join its `.line`.
+    .y: Logic
+    .a.reference ~ .vcc
+    .y.reference ~ .vcc
+    // Today's `.a.reference.current &= 0A` and `.y.reference.current &= 0A` are cut, as for
+    // `Levels` (step 5): a reference joined to the supply carries the supply's current.
+
+    .vcc_min: Voltage
+    .vcc_max: Voltage
+    .vcc_abs_max: Voltage
+    .a_abs_max: Voltage
+    .vt_plus_max: Voltage
+    .vt_minus_min: Voltage
+    .max_output_current: Current
+    .max_supply_current: Current
+    /// The highest voltage on A, transients included. A design states it.
+    .a_peak: Voltage
+    /// The current drawn from or sunk into Y, a magnitude. A design states it.
+    .output_current: Current
+
+    .vcc.voltage >= .vcc_min
+    .vcc.voltage <= .vcc_max
+    // Today's design-stated `.vcc_peak` is the rail's `.peak`.
+    .vcc.peak <= .vcc_abs_max
+    .a_peak <= .a_abs_max
+    .output_current <= .max_output_current
+
+    .a.vih &= .vt_plus_max
+    .a.vil &= .vt_minus_min
+
+    // The part's own draw, which its rail carries.
+    .vcc.current &= 0A .. .max_supply_current
+}
+
+/// The `level_translator` catalog: no row yet.
+part CatalogLevelTranslator provides LevelTranslator {
+    pins "SOT-23-5" "SOT-353_SC-70-5" {
+        //  pin      kind        name   pads
+        .nc        no_connect  "NC"   "1"
+        .a.line    input       "A"    "2"   abs_max .a_abs_max from .vcc.neg
+        .vcc.neg   power       "GND"  "3"
+        .y.line    output      "Y"    "4"
+        .vcc.pos   power       "VCC"  "5"
+    }
+
+    order (.mpn, .manufacturer, .vcc_min, .vcc_max, .vcc_abs_max, .a_abs_max, .vt_plus_max,
+           .vt_minus_min, .max_output_current, .max_supply_current, .package, .temp_min,
+           .temp_max)
+        from "level_translator"
+}
