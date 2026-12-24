@@ -13,7 +13,8 @@
 //! - **Elements** (design 3.2): a resistor (under [`MIN_RESISTANCE`], down to a zero-ohm
 //!   bead, a branch with its own resistance), a diode and a MOS switch (each with an implicit
 //!   state, on or off), a load switch (on in the base state: its resistance), a system's link
-//!   (a zero-ohm branch), and a regulator's input, which draws what its output gives
+//!   (a zero-ohm branch; a mate's runs through its two contacts' part pins, which carry its
+//!   current), and a regulator's input, which draws what its output gives
 //!   (`linear`: the output current and the quiescent current; `switching`: the output power
 //!   over the efficiency and the input voltage). A regulator's or a load switch's
 //!   `reverse_drop` is a diode from its output to its input. `open` is no element: its pins
@@ -484,6 +485,35 @@ pub fn physical(board: &Board, pin: PinId) -> PinId {
         }
     }
     p
+}
+
+/// The part pins behind each mate's two contacts, by the index of its link in `system`'s
+/// (06 4.7.3; 12 4.3.2): `None` for a join of two ports, and for a mate whose contact has no
+/// part pin with a row behind it. A mated contact carries the current through it, which the
+/// DC analysis gives: the link's current goes into the left contact's part pin and out of the
+/// right's, so the pin's `.current` (a header's `.p1.current`) is the current through it, and
+/// a default on it (a header's `?= 0A`, no wires) gives way (`causal::define`).
+pub(crate) fn mated(board: &Board, system: Option<&System>) -> Vec<Option<(PinId, PinId)>> {
+    let Some(system) = system else {
+        return Vec::new();
+    };
+    let row = |p: PinId| {
+        let phys = physical(board, p);
+        matches!(board.pin(phys).source, PinSource::Row { .. }).then_some(phys)
+    };
+    system
+        .links
+        .iter()
+        .map(|link| {
+            if !link.mate {
+                return None;
+            }
+            match (row(link.left), row(link.right)) {
+                (Some(l), Some(r)) if l != r => Some((l, r)),
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 /// The part an instance is in: itself, or its nearest part above it.
@@ -1041,15 +1071,22 @@ impl<'a> Builder<'a> {
         self.term(inp, Some((Contrib::Elem(e), -1.0)));
     }
 
-    /// A system's links, each a zero-ohm branch between its two pins' nets (06 4.7.2).
+    /// A system's links, each a zero-ohm branch between its two pins' nets (06 4.7.2). A
+    /// mate's link runs through its two contacts ([`mated`]): its current goes into the one
+    /// contact's part pin and out of the other's, so each contact carries it.
     fn links(&mut self, system: &System) {
-        for link in &system.links {
+        let mated = mated(self.board, Some(system));
+        for (link, contacts) in system.links.iter().zip(mated) {
             let kind = ElemKind::Link {
                 a: self.pin_node(link.left),
                 b: self.pin_node(link.right),
             };
             let mult = self.board.pin(link.left).mult.clone();
-            self.push(None, kind, &mult);
+            let e = self.push(None, kind, &mult);
+            if let Some((left, right)) = contacts {
+                self.term(left, Some((Contrib::Elem(e), 1.0)));
+                self.term(right, Some((Contrib::Elem(e), -1.0)));
+            }
         }
     }
 
@@ -1251,9 +1288,14 @@ impl<'a> Builder<'a> {
             let link_elems: Vec<ElemIx> = (0..self.n.elements.len())
                 .filter(|&e| matches!(self.n.elements[e].kind, ElemKind::Link { .. }))
                 .collect();
-            for (link, &e) in system.links.iter().zip(&link_elems) {
+            let mated = mated(board, Some(system));
+            for ((link, &e), contacts) in system.links.iter().zip(&link_elems).zip(mated) {
                 links_of.insert(link.left, (e, 1.0));
                 links_of.insert(link.right, (e, -1.0));
+                // A mate's current is its contacts' part pins', which the sums count.
+                if contacts.is_some() {
+                    continue;
+                }
                 leaving
                     .entry(board.pin(link.left).net)
                     .or_default()

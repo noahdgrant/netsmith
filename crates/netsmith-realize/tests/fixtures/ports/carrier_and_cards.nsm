@@ -9,26 +9,26 @@
 //! lock and no design file beside it, and realize's tests hold its picks and designators to
 //! the example's lock.
 //!
-//! What the reset cannot say yet, so its currents are not known:
+//! The DC analysis finds the system's operating point: the cards' rails take the carrier's
+//! 3.3 V through the fuse and the mates, and the fuse carries what the two chips draw. Where
+//! the port differs from the example:
 //!
-//! - **A rail behind the fuse.** A board's rail that no source or regulator holds is held from
-//!   outside the board (07 4.2.7; the open question of step 7 in
-//!   `docs/research/checker-open-questions.md`), so the example's `.cards: Rail` behind the fuse
-//!   would be a second supply beside `.supply`. The fuse's output is a net of its own
-//!   (`3V3_CARDS`).
-//! - **The cards' rails.** The mates link each card's rail to that net, which nothing holds, so
-//!   the sensor card's rail is held from outside at a voltage nothing states (07 4.2.7), and the
-//!   DC analysis finds no operating point for the cards: their voltages and currents, the
-//!   fuse's and the grounds' are not evaluated (the example's batch-2 entry in
-//!   `checker-open-questions.md`). A card that stated its 3.3 V would be a second supply on
-//!   the node as well.
-//! - **The draws.** What each card draws is its chip's. The example's 500 mA to the cards
-//!   (`.cards.current &= 0mA..500mA`) has no rail to be stated on.
-//! - **The invented parts have no DC statement,** so each is a boundary (07 4.2.4), and no
-//!   current returns through its ground.
+//! - **The rail behind the fuse** (`.cards`) states no voltage and leaves out the example's
+//!   `.cards.voltage == .supply.voltage - .fuse.drop`: the fuse feeds it, so the analysis gives
+//!   its voltage (07 4.2.7), as it gives each card's behind its mate. Its ground is the
+//!   supply's (`.supply.neg ~ .cards.neg`): two `GND` nets of one board are an error (05 4.5).
+//! - **The draws** are the chips' (`.vdd.current`), stated on the parts, not on the cards'
+//!   rails. The example's 500 mA to the cards (`.cards.current &= 0mA..500mA`) is not stated:
+//!   a board's own rail's `.current` is what enters the board through it (12 4.2.5), and none
+//!   enters through a rail the fuse feeds.
+//! - **The invented parts have no DC statement,** so each is a boundary (07 4.2.4) and states
+//!   where what it draws returns: `.vdd.neg.current == -.vdd.current`. std-next's `Rail` states
+//!   only `.pos.current`, so with no such statement the ground pin's current is not known, and
+//!   neither is GND's.
 //! - **The mates' contacts are not judged** by what they carry on their two boards
 //!   (`std-next/GAPS.md`, `parts/connector.nsm`, "every mate"): a signal with two drivers, a
-//!   mate with no ground.
+//!   mate with no ground. Each contact carries its current through the mate, and is judged
+//!   against its 3 A rating.
 //! - **A rail's tracks** (`.min_track &= 0.5mm..`) wait for the layout spec (GAPS.md, "Not
 //!   gaps").
 
@@ -40,6 +40,8 @@ import std::sources::Rail
 /// A controller with a UART and an SPI master. Invented; not a real part.
 part Controller {
     .vdd: Rail
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vdd.neg.current == -.vdd.current
     .uart: Uart
     .spi: Spi
     // Its table drives `sclk`, `mosi` and `cs` and reads `miso`: the master's end of the bus.
@@ -64,6 +66,8 @@ part Controller {
 /// An SPI sensor. Invented.
 part SpiSensor {
     .vdd: Rail
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vdd.neg.current == -.vdd.current
     .spi: Spi
     // Its table reads `sclk`, `mosi` and the select and drives `miso`: a slave's end of the bus.
     .spi.role &= SpiRole::Slave
@@ -85,6 +89,8 @@ part SpiSensor {
 /// A UART transceiver. Invented.
 part SerialChip {
     .vdd: Rail
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vdd.neg.current == -.vdd.current
     .uart: Uart
 
     pins {
@@ -111,11 +117,11 @@ board Carrier {
         .peak &= 3.6V
         .pos.net &= "3V3"
     }
-    /// What the carrier gives to its cards, through a fuse: its output is the cards' 3.3 V.
-    /// (The example declares a rail, `.cards`, behind it; see the file's comment.)
+    /// What the carrier gives to its cards, through a fuse.
+    .cards: Rail { .pos.net &= "3V3_CARDS" }
     .fuse: Fuse
-    .supply.pos ~> .fuse
-    .fuse.b.net &= "3V3_CARDS"
+    .supply.pos ~> .fuse ~> .cards.pos
+    .supply.neg ~ .cards.neg
 
     .mcu: Controller { .vdd.current &= 20mA..60mA }
     .supply ~ .mcu.vdd
@@ -123,21 +129,21 @@ board Carrier {
     .slot_a: Socket1x10
     .slot_b: Socket1x10
 
-    .supply.neg ~ .slot_a.p1
-    .fuse.b ~ .slot_a.p2
+    .cards.neg ~ .slot_a.p1
+    .cards.pos ~ .slot_a.p2
     .mcu.spi.sclk ~ .slot_a.p3
     .mcu.spi.mosi ~ .slot_a.p4
     .mcu.spi.miso ~ .slot_a.p5
     .mcu.spi.cs ~ .slot_a.p6
-    .fuse.b ~ .slot_a.p9
-    .supply.neg ~ .slot_a.p10
+    .cards.pos ~ .slot_a.p9
+    .cards.neg ~ .slot_a.p10
 
-    .supply.neg ~ .slot_b.p1
-    .fuse.b ~ .slot_b.p2
+    .cards.neg ~ .slot_b.p1
+    .cards.pos ~ .slot_b.p2
     .mcu.uart.tx ~ .slot_b.p7
     .mcu.uart.rx ~ .slot_b.p8
-    .fuse.b ~ .slot_b.p9
-    .supply.neg ~ .slot_b.p10
+    .cards.pos ~ .slot_b.p9
+    .cards.neg ~ .slot_b.p10
 }
 
 /// A card with a sensor on SPI. Its header goes into the carrier's first socket.
