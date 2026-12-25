@@ -138,6 +138,8 @@ fn designs(module: &str, name: &str, stem: &str) -> Vec<(String, Value, Value)> 
     let done = resolve_port(module, name, stem);
     let realized = realize(port_set(stem), done, &Held::new(), process.as_ref())
         .unwrap_or_else(|e| panic!("{stem}: {:?}", messages(&e)));
+    let mut realized = realized;
+    bridge(stem, name, &mut realized);
     let designs: Vec<_> = realized.into_iter().map(|r| r.design).collect();
     let new = design_file::to_json(&designs);
     let parse = |t: &str| match serde_json::from_str::<Value>(t).expect("a design file is JSON") {
@@ -156,6 +158,48 @@ fn designs(module: &str, name: &str, stem: &str) -> Vec<(String, Value, Value)> 
             (board, o, new.remove(at))
         })
         .collect()
+}
+
+/// The example's physical file (`examples/<stem>.physical.nsm`), if it has one, read for the
+/// port's board `name` by the reset road's bridge (switch plan C1), as the road reads it: named
+/// from the example's project folder (`src/main.physical.nsm`), with the enclosure files it
+/// imports from that folder.
+fn bridge(stem: &str, name: &str, realized: &mut [netsmith_realize::Realized]) {
+    use netsmith_pipeline::reset::physical::{self, File, Physical};
+    let examples = manifest_dir().join("../../examples");
+    let path = examples.join(format!("{stem}.physical.nsm"));
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let (base, file) = match stem.split_once('/') {
+        Some((folder, rest)) if examples.join(folder).join("netsmith.toml").is_file() => {
+            (examples.join(folder), format!("{rest}.physical.nsm"))
+        }
+        _ => (examples.clone(), format!("{stem}.physical.nsm")),
+    };
+    let find = |module: &str| -> Result<Option<File>, String> {
+        let relative = module.replace("::", "/");
+        for ext in ["physical.nsm", "nsm"] {
+            let name = format!("{relative}.{ext}");
+            if let Ok(text) = std::fs::read_to_string(base.join(&name)) {
+                return Ok(Some(File { name, text }));
+            }
+        }
+        Ok(None)
+    };
+    let read = Physical::read(File { name: file, text }, &find)
+        .unwrap_or_else(|e| panic!("{stem}: {e:?}"));
+    let [one] = realized else {
+        panic!("{stem}: the bridge reads a board alone");
+    };
+    physical::apply(
+        &read,
+        name,
+        netsmith_elaborate::model::InstId::BOARD,
+        &Held::new(),
+        one,
+    )
+    .unwrap_or_else(|e| panic!("{stem}: {e:?}"));
 }
 
 /// The pins of a net, `refdes.pad`, sorted.
@@ -242,6 +286,7 @@ const KEYED: &[(&str, &str)] = &[
     ("/features/pin_currents", "path"),
     ("/features/branch_currents", "path"),
     ("/features/net_widths", "0"),
+    ("/features/heights", "path"),
 ];
 
 /// The key of `element` by `field`, as [`KEYED`] names it.
@@ -380,50 +425,10 @@ fn differences(module: &str, name: &str, stem: &str, currents: bool) -> Vec<Diff
     out
 }
 
-/// The kinds of the parts the physical file adds (a case's holes, a board's fiducials, a
-/// label), which the ports leave out with the physical file.
-const PHYSICAL_KINDS: &[&str] = &["MountingHole", "Fiducial", "Label"];
-
-/// Takes out of `old` each part of [`PHYSICAL_KINDS`] that `new` has no part at the path of,
-/// and its path out of `hand_fitted`: each is a difference at `parts[<path>]`, which an
-/// exception must name. The other parts are then compared by index as they were.
-fn take_physical_parts(old: &mut Value, new: &Value, out: &mut Vec<Diff>) {
-    let in_new = |path: &Value| {
-        new["parts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|p| &p["path"] == path)
-    };
-    let Some(parts) = old["parts"].as_array_mut() else {
-        return;
-    };
-    let mut taken = Vec::new();
-    parts.retain(|p| {
-        let physical = p["kind"].as_str().is_some_and(|k| PHYSICAL_KINDS.contains(&k));
-        if physical && !in_new(&p["path"]) {
-            taken.push(p.clone());
-            return false;
-        }
-        true
-    });
-    for p in &taken {
-        out.push(Diff {
-            at: format!("parts[{}]", p["path"].as_str().unwrap_or_default()),
-            old: Some(p.clone()),
-            new: None,
-        });
-    }
-    if let Some(fitted) = old.pointer_mut("/features/hand_fitted").and_then(Value::as_array_mut) {
-        fitted.retain(|f| !taken.iter().any(|p| p["path"] == *f));
-    }
-}
-
 /// The differences of `new` from `old`, as [`differences`] finds them.
 fn differences_of(mut old: Value, mut new: Value, currents: bool) -> Vec<Diff> {
     let mut out = Vec::new();
     rename_nets(&mut old, &new, &mut out);
-    take_physical_parts(&mut old, &new, &mut out);
     for v in [&mut old, &mut new] {
         let features = v["features"].as_object_mut().expect("features");
         if currents {
@@ -822,69 +827,6 @@ const EXCEPTIONS: &[Exception] = &[
                  (std-next/GAPS.md, step 7, Not gaps)",
         ports: &["buck_converter"],
         matches: |d| d.at == "features.layout" && d.new.is_none(),
-    },
-    Exception {
-        name: "outline",
-        reason: "a board's outline is in its physical file (`led_panel.physical.nsm`), which \
-                 comes with the physical file in the new language",
-        ports: &[
-            "led_panel",
-            ENCLOSURE,
-            CHARGER,
-            "outline_and_pours",
-            RP2350,
-            EASYDUINO,
-            ORBIT,
-        ],
-        matches: |d| d.at == "features.outline" && d.new == Some(Value::Null),
-    },
-    Exception {
-        name: "physical parts",
-        reason: "the holes of a case, the fiducials and the label a physical file adds \
-                 (`enclosure_sensor.physical.nsm`, its `src/case.nsm`; \
-                 `outline_and_pours.physical.nsm`, with the doc comments it writes; \
-                 rp2350_minimal's four mounting holes) come with the physical file in the new \
-                 language",
-        ports: &[ENCLOSURE, "outline_and_pours", RP2350, ORBIT],
-        matches: |d| {
-            d.new.is_none()
-                && ((d.at.starts_with("parts[")
-                    && d.old.as_ref().is_some_and(|o| {
-                        o["kind"].as_str().is_some_and(|k| PHYSICAL_KINDS.contains(&k))
-                    }))
-                    || (is_note(&d.at, None)
-                        && d.old.as_ref().is_some_and(|o| {
-                            o["at"]["file"]
-                                .as_str()
-                                .is_some_and(|f| f.ends_with(".physical.nsm"))
-                        })))
-        },
-    },
-    Exception {
-        name: "physical requirements",
-        reason: "what a physical file requires of the board (the case's cutout and models, \
-                 keep-outs, places, offsets, pin protrusions and the lines that state them) comes \
-                 with the physical file in the new language",
-        ports: &[ENCLOSURE, CHARGER, "outline_and_pours", RP2350, EASYDUINO, ORBIT],
-        matches: |d| {
-            d.new.is_none()
-                && [
-                    "case_models",
-                    "constraints",
-                    "cutouts",
-                    "keepouts",
-                    "labels",
-                    "line_texts",
-                    "offsets",
-                    "protrusions",
-                ]
-                .iter()
-                .any(|f| {
-                    let at = format!("features.{f}");
-                    d.at.strip_prefix(at.as_str())
-                        .is_some_and(|r| r.starts_with('[') || r.starts_with('.'))
-                })
-        },
     },
     Exception {
         name: "areas",
@@ -1563,17 +1505,12 @@ fn example_designators(stem: &str) -> BTreeMap<String, String> {
 fn the_designators_are_the_old_locks() {
     let mut failures = Vec::new();
     for &(module, name, stem) in PORTS {
-        let mut example = example_designators(stem);
-        // The holes and fiducials the physical file adds wait for it (`physical parts`).
-        let design = manifest_dir().join(format!("../../examples/{stem}.design.json"));
-        for d in design_file::read(&design).into_iter().flatten() {
-            for p in d.parts.iter().filter(|p| PHYSICAL_KINDS.contains(&p.kind.as_str())) {
-                example.remove(&p.path);
-            }
-        }
+        let example = example_designators(stem);
         let done = resolve_port(module, name, stem);
-        let realized = realize(port_set(stem), done, &Held::new(), None)
+        let mut realized = realize(port_set(stem), done, &Held::new(), None)
             .unwrap_or_else(|e| panic!("{stem}: {:?}", messages(&e)));
+        // With the holes, fiducials and labels the physical file adds.
+        bridge(stem, name, &mut realized);
         let new: BTreeMap<String, String> = realized
             .into_iter()
             .flat_map(|r| r.designators)
