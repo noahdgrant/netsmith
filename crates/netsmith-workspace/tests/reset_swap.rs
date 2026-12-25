@@ -13,8 +13,8 @@ use netsmith_pipeline::Language;
 use netsmith_testkit::TempDir;
 use netsmith_workspace::Workspace;
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
-const LED_LOCK: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.lock.toml");
+const LED: &str = include_str!("../../../examples/led.nsm");
+const LED_LOCK: &str = include_str!("../../../examples/led.lock.toml");
 
 /// A project of `main` as its one top-level file, with `lock` beside it when given.
 fn project(root: &Path, main: &str, lock: Option<&str>) {
