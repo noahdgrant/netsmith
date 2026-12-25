@@ -29,9 +29,12 @@ netsmith-placer = { path = "../netsmith-placer" }
 netsmith-kicad = { path = "../netsmith-kicad" }
 # Not the netsmith crate, as in netsmith-pcb's tests (see there): a test of this crate would then
 # be a dependent of every crate the netsmith crate links, netsmith-3d among them (issue #518).
-netsmith-check = { path = "../netsmith-check" }
-netsmith-design = { path = "../netsmith-design" }
+# The tests resolve their processes on the new language's road (`netsmith-placer/tests/common/process.rs`,
+# switch plan H-proc): std-next checked, resolved and read at the pipeline's process seam.
+netsmith-elaborate = { path = "../netsmith-elaborate" }
+netsmith-pipeline = { path = "../netsmith-pipeline" }
+netsmith-resolve = { path = "../netsmith-resolve" }
+netsmith-semantics = { path = "../netsmith-semantics" }
 # KiCad's check and the cross-check, which the tests run on routed boards as witnesses.
 netsmith-fab = { path = "../netsmith-fab" }
-netsmith-solve = { path = "../netsmith-solve" }
 serde_json = "1.0.154"

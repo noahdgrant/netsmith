@@ -15,18 +15,18 @@ use crate::common;
 /// Pixels per millimetre: 25 µm pixels.
 const SCALE: f64 = 40.0;
 
-/// An example as a routed board: its design file, with `pours` as the lines added inside the
-/// four-layer example's `.process: FourLayer` (the outer pours, as `kicad_drc.rs` adds them),
-/// resolved by the design stage as `common::four_layer_process_with` does.
-fn routed(example: &str, pours: &[&str]) -> Routed {
+/// An example as a routed board: its port's design file, with `pours` as the design's outer
+/// pours (as `kicad_drc.rs` adds them). On the new road a pour is an area of the board, a
+/// `Pour` on `Layer::Top`, not a member of the process (P9 4.8), so it is the design's here.
+fn routed(example: &str, pours: &[netsmith_core::Pour]) -> Routed {
     let mut design = common::example_design(example);
     if !pours.is_empty() {
         assert_eq!(example, "four_layer");
-        design.process = Some(common::four_layer_process_with(pours));
+        design.features.pours = pours.to_vec();
     }
     let mut board = netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(
         &design,
-        &netsmith_kicad::Mapping::standard(),
+        &common::mapping_for(&design),
         &common::fixtures(),
     )
     .unwrap());
@@ -101,7 +101,7 @@ fn suffix(layer: &str) -> String {
 }
 
 /// Compares every copper layer of the board, whole and pours alone.
-fn compare(example: &str, pours: &[&str]) {
+fn compare(example: &str, pours: &[netsmith_core::Pour]) {
     let board = routed(example, pours);
     let c = board.copper().unwrap();
     let art = netsmith_geom::Artwork::parse(&board.kicad_pcb()).unwrap();
@@ -167,12 +167,16 @@ fn the_planes_and_signal_layers_of_the_ten_layer_example_are_its_gerbers_copper(
 fn outer_pours_with_stitching_vias_are_the_gerbers_copper() {
     compare(
         "four_layer",
-        &[
-            ".top.net &= \"GND\"",
-            ".bottom.net &= \"GND\"",
-            ".top.stitch_pitch &= 0mm..7mm",
-            ".bottom.stitch_pitch &= 0mm..7mm",
-        ],
+        &["top", "bottom"].map(|layer| netsmith_core::Pour {
+            layer: layer.into(),
+            net: "GND".into(),
+            stitch_pitch: Some(7.0),
+            thermal_gap: None,
+            spoke_width: None,
+            clearance: None,
+            min_width: None,
+            pads: None,
+        }),
     );
 }
 

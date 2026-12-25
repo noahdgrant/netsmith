@@ -9,27 +9,17 @@ use netsmith_fabricate::route_region::{RegionAsk, route_region};
 use netsmith_fabricate::routes::{drc_errors, with_routes};
 use netsmith_pcb::{LayerId, NetRoutes, Pt, RouteTrack, Routes, pad_hash};
 use netsmith_pipeline::Libraries;
-use netsmith_solve::Catalogs;
 
-const LED: &str = include_str!("../../../examples/led.nsm");
-
+/// The LED example's port, from its design file as the placer's tests have it (switch plan, R7),
+/// with the sample libraries and the new road's rows for its parts.
 fn board() -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
-    let built = netsmith_pipeline::build_with(
-        "led.nsm",
-        LED,
-        &netsmith_check::Loader::std(),
-        &Catalogs::jlcpcb(),
-        &libraries,
+    let design = crate::router_quality::placer_common::example_design("led");
+    let mapping = netsmith_pipeline::reset::add_packages(&libraries.mapping, [&design])
+        .unwrap_or_else(|e| panic!("{e}"));
+    netsmith_pcb::stage::Routed::unrouted(
+        netsmith_placer::board_from_design(&design, &mapping, &libraries.footprints).unwrap(),
     )
-    .unwrap_or_else(|e| panic!("{e}"));
-    netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(
-        &built[0].design,
-        &libraries.mapping,
-        &libraries.footprints,
-    )
-    .unwrap())
-    
 }
 
 fn pads_of(board: &netsmith_pcb::stage::Routed, net: &str) -> Vec<Pt> {

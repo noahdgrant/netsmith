@@ -690,152 +690,113 @@ impl Json {
     }
 }
 
-/// The `TwoLayer` process as the whole pipeline resolves it, for tests in this crate.
+/// The `TwoLayer` process as the new road resolves it, for tests in this crate.
 #[cfg(test)]
 pub(crate) fn test_process() -> Process {
     process_from(&[])
 }
 
-/// The process of the one board of `source`, as the check, the solver and the design stage
-/// resolve it: what `netsmith_pipeline::build_with` gives. This crate's tests do not depend on the netsmith
-/// crate, so that they are not among the dependents of every crate it links (issue #518).
+// The new road's processes (switch plan, H-proc), shared with the placer's and the router's
+// tests.
 #[cfg(test)]
-fn process_of(source: &str) -> netsmith_core::Process {
-    let checked = netsmith_check::check("t.nsm", source, &netsmith_check::Loader::std());
-    assert!(checked.is_ok(), "{}", checked.render());
-    let board = &checked.boards[0];
-    let solution = netsmith_solve::solve(board, &netsmith_solve::Catalogs::jlcpcb());
-    assert!(
-        solution.diagnostics.is_empty(),
-        "{:?}",
-        solution.diagnostics
-    );
-    netsmith_design::design_board(board, &solution)
-        .unwrap_or_else(|e| panic!("{e:?}"))
-        .design
-        .process
-        .expect("the board has a process")
-}
+#[path = "../../netsmith-placer/tests/common/process.rs"]
+mod process;
 
-/// `TwoLayer` after the board has written each of `narrowings` inside `.process { }`.
+/// `TwoLayer` after the board has written each of `narrowings` inside `.process { }`, at 1.6 mm.
 #[cfg(test)]
 pub(crate) fn process_from(narrowings: &[&str]) -> Process {
-    let body: String = narrowings
-        .iter()
-        .chain(&[".stackup.thickness &= 1.6mm"])
-        .map(|n| format!("        {n}\n"))
-        .collect();
-    let source = format!(
-        "import std::mfg::jlcpcb::TwoLayer\nimport std::parts::passive::Resistor\nboard T {{\n    .process: TwoLayer {{\n{body}    }}\n    .r: Resistor\n}}\n"
-    );
-    process_of(&source)
+    process::process_of(&process::board_of(
+        "import std::mfg::jlcpcb::TwoLayer",
+        "TwoLayer",
+        narrowings
+            .iter()
+            .copied()
+            .chain([".stackup.thickness &= 1.6mm"]),
+    ))
 }
 
 /// `FourLayer` after the board has made GND the first plane and 3V3 the second and written
 /// each of `narrowings` inside `.process { }`.
 #[cfg(test)]
 pub(crate) fn four_layer_process(narrowings: &[&str]) -> Process {
-    let body: String = narrowings
-        .iter()
-        .chain(&[".inner1.net &= \"GND\"", ".inner2.net &= \"3V3\""])
-        .map(|n| format!("        {n}\n"))
-        .collect();
-    let source = format!(
-        "import std::mfg::jlcpcb::FourLayer\nimport std::parts::passive::Resistor\nboard T {{\n    .process: FourLayer {{\n{body}    }}\n    .r: Resistor {{\n        .a.net &= \"GND\"\n        .b.net &= \"3V3\"\n    }}\n}}\n"
+    let source = process::board_of(
+        "import std::mfg::jlcpcb::FourLayer",
+        "FourLayer",
+        narrowings.iter().copied(),
     );
-    process_of(&source)
+    process::with_planes(process::process_of(&source), &[(1, "GND"), (2, "3V3")])
 }
 
 /// `SixLayer` with GND on its first inner layer, 3V3 on its last and the two between them
 /// signal layers.
 #[cfg(test)]
 pub(crate) fn six_layer_process() -> Process {
-    let body = [
-        ".inner1.net &= \"GND\"",
-        ".inner2.use &= \"signal\"",
-        ".inner3.use &= \"signal\"",
-        ".inner4.net &= \"3V3\"",
-    ]
-    .map(|n| format!("        {n}\n"))
-    .concat();
-    let source = format!(
-        "import std::mfg::jlcpcb::SixLayer\nimport std::parts::passive::Resistor\nboard T {{\n    .process: SixLayer {{\n{body}    }}\n    .r: Resistor {{\n        .a.net &= \"GND\"\n        .b.net &= \"3V3\"\n    }}\n}}\n"
-    );
-    process_of(&source)
+    let source = process::board_of("import std::mfg::jlcpcb::SixLayer", "SixLayer", []);
+    process::with_planes(process::process_of(&source), &[(1, "GND"), (4, "3V3")])
 }
 
 /// ACME's `EightLayer` or `TenLayer` (`layers` 8 or 10, ADR 0112) with GND on its first inner
 /// layer, 3V3 on its last and signal layers between them.
 #[cfg(test)]
 pub(crate) fn acme_process(layers: u32) -> Process {
-    let inner = layers - 2;
-    let body: String = (1..=inner)
-        .map(|n| match n {
-            1 => format!("        .inner{n}.net &= \"GND\"\n"),
-            n if n == inner => format!("        .inner{n}.net &= \"3V3\"\n"),
-            _ => format!("        .inner{n}.use &= \"signal\"\n"),
-        })
-        .collect();
     let name = if layers == 8 {
         "EightLayer"
     } else {
         "TenLayer"
     };
-    let source = format!(
-        "import std::mfg::acme::{name}\nimport std::parts::passive::Resistor\nboard T {{\n    .process: {name} {{\n{body}    }}\n    .r: Resistor {{\n        .a.net &= \"GND\"\n        .b.net &= \"3V3\"\n    }}\n}}\n"
-    );
-    process_of(&source)
+    let source = process::board_of(&format!("import std::mfg::acme::{name}"), name, []);
+    let last = layers as usize - 2;
+    process::with_planes(process::process_of(&source), &[(1, "GND"), (last, "3V3")])
 }
 
 /// The build-up an HDI test board states for itself (issue #1015), six layers 1.2 mm thick: a
 /// 1080 prepreg of 0.086 mm under each outer layer (the HDI page's "1078/1080 RC69, 86 μm", at
 /// the impedance page's 3.91 for 1080), two 0.4 mm cores and a 2116 prepreg of 0.15 mm between
 /// them (the HDI page's "2116 RC57, 150 μm", at 4.16): a board's own choice, as an HDI board's
-/// build-up is, and not a figure of the process.
+/// build-up is, and not a figure of the process. Each line is a narrowing of the new language,
+/// which a test's provider of `HdiSixLayer` states.
 pub const HDI_SIX_BUILD_UP: &[&str] = &[
     ".stackup.thickness &= 1.2mm",
     ".stackup.copper_weight &= 1",
     ".stackup.build &= \"HDI-6L-1.2\"",
     ".stackup.inner_copper &= 0.0152mm",
-    ".stackup.dielectric1.kind &= \"prepreg\"",
-    ".stackup.dielectric1.glass &= \"1080\"",
-    ".stackup.dielectric1.thickness &= 0.086mm",
-    ".stackup.dielectric1.epsilon &= 3.91",
-    ".stackup.dielectric2.kind &= \"core\"",
-    ".stackup.dielectric2.thickness &= 0.4mm",
-    ".stackup.dielectric2.epsilon &= 4.6",
-    ".stackup.dielectric3.kind &= \"prepreg\"",
-    ".stackup.dielectric3.glass &= \"2116\"",
-    ".stackup.dielectric3.thickness &= 0.15mm",
-    ".stackup.dielectric3.epsilon &= 4.16",
-    ".stackup.dielectric4.kind &= \"core\"",
-    ".stackup.dielectric4.thickness &= 0.4mm",
-    ".stackup.dielectric4.epsilon &= 4.6",
-    ".stackup.dielectric5.kind &= \"prepreg\"",
-    ".stackup.dielectric5.glass &= \"1080\"",
-    ".stackup.dielectric5.thickness &= 0.086mm",
-    ".stackup.dielectric5.epsilon &= 3.91",
+    ".stackup.dielectrics[0].plies[0].kind &= PlyKind::Prepreg",
+    ".stackup.dielectrics[0].plies[0].glass &= \"1080\"",
+    ".stackup.dielectrics[0].plies[0].thickness &= 0.086mm",
+    ".stackup.dielectrics[0].plies[0].epsilon &= 3.91",
+    ".stackup.dielectrics[1].plies[0].kind &= PlyKind::Core",
+    ".stackup.dielectrics[1].plies[0].thickness &= 0.4mm",
+    ".stackup.dielectrics[1].plies[0].epsilon &= 4.6",
+    ".stackup.dielectrics[2].plies[0].kind &= PlyKind::Prepreg",
+    ".stackup.dielectrics[2].plies[0].glass &= \"2116\"",
+    ".stackup.dielectrics[2].plies[0].thickness &= 0.15mm",
+    ".stackup.dielectrics[2].plies[0].epsilon &= 4.16",
+    ".stackup.dielectrics[3].plies[0].kind &= PlyKind::Core",
+    ".stackup.dielectrics[3].plies[0].thickness &= 0.4mm",
+    ".stackup.dielectrics[3].plies[0].epsilon &= 4.6",
+    ".stackup.dielectrics[4].plies[0].kind &= PlyKind::Prepreg",
+    ".stackup.dielectrics[4].plies[0].glass &= \"1080\"",
+    ".stackup.dielectrics[4].plies[0].thickness &= 0.086mm",
+    ".stackup.dielectrics[4].plies[0].epsilon &= 3.91",
 ];
 
-/// `HdiSixLayer` with [`HDI_SIX_BUILD_UP`], GND on its first inner layer, 3V3 on its last and
-/// the two between signal layers, after the board has written each of `narrowings`.
+/// `HdiSixLayer` with [`HDI_SIX_BUILD_UP`] (a provider of the board's own, as std has none),
+/// GND on its first inner layer, 3V3 on its last and the two between signal layers, after the
+/// board has written each of `narrowings`.
 #[cfg(test)]
 pub(crate) fn hdi_process(narrowings: &[&str]) -> Process {
-    let body: String = HDI_SIX_BUILD_UP
+    let build_up: String = HDI_SIX_BUILD_UP
         .iter()
-        .chain(&[
-            ".inner1.net &= \"GND\"",
-            ".inner2.use &= \"signal\"",
-            ".inner3.use &= \"signal\"",
-            ".inner4.net &= \"3V3\"",
-        ])
-        .chain(narrowings)
-        .map(|n| format!("        {n}\n"))
+        .map(|n| format!("    {n}\n"))
         .collect();
-    let source = format!(
-        "import std::mfg::jlcpcb::HdiSixLayer\nimport std::parts::passive::Resistor\nboard T {{\n    .process: HdiSixLayer {{\n{body}    }}\n    .r: Resistor {{\n        .a.net &= \"GND\"\n        .b.net &= \"3V3\"\n    }}\n}}\n"
+    let source = process::board_of(
+        &format!(
+            "import std::mfg::jlcpcb::HdiSixLayer\n\ninterface TestHdi provides HdiSixLayer {{\n{build_up}}}"
+        ),
+        "TestHdi",
+        narrowings.iter().copied(),
     );
-    process_of(&source)
+    process::with_planes(process::process_of(&source), &[(1, "GND"), (4, "3V3")])
 }
 
 #[cfg(test)]
@@ -864,7 +825,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(words(&p), ["top-inner1", "inner4-bottom", "through"]);
-        let p = hdi_process(&[".hdi_order &= 2", ".buried_vias &= \"core\""]);
+        let p = hdi_process(&[".hdi_order &= 2", ".buried_vias &= true"]);
         assert_eq!(
             words(&p),
             [
@@ -883,7 +844,7 @@ mod tests {
             "{err}"
         );
         // The first order's core, 0.95 mm, takes a buried via.
-        let p = hdi_process(&[".buried_vias &= \"core\""]);
+        let p = hdi_process(&[".buried_vias &= true"]);
         assert_eq!(words(&p)[2], "inner1-inner4");
         assert!(Rules::for_process(&p).is_ok());
         // A 0.075 mm laser hole is shallower than the 0.086 mm prepreg it is drilled through.

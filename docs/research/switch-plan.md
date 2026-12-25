@@ -550,6 +550,20 @@ Taken while building track B (2026-12-25):
 37. **`project lint` takes the reset linter on the reset road's default** (`NETSMITH_RESET=1`), not only with `--reset`, because the old linter cannot read the new lock.
 38. **The commands that place a board map the reset road's parts by the package table** (`reset::add_packages`), in `with_placed_board`, as `build` and `fab` do. Without it they stopped at the first part std maps by no row, after the lock was read.
 
+Taken while doing track H's R7 and H-proc (2026-12-25):
+
+39. **The placer's, the router's and netsmith-core's tests start from the ports' design files** (R7). `EXAMPLE_DESIGNS` in `netsmith-placer/tests/common` names `crates/netsmith-realize/tests/fixtures/ports/<stem>.design.json`. A design is mapped as the road's export maps it (`reset::add_packages`): a std catalog part (`CatalogCapacitor`) by the generic it provides, and a header by its package. The footprints and pads come out as the examples' were, so no count, place or copper of these tests moved. The fabricate tests that place or route such a design (`router_quality`, `router_weights`, `placement_for_routing`, `route_net`, `route_region`) follow. `scripts/ci-changes` routes those files to the placer, the router and fabricate (and core for `led` and `two_boards`), and `ci-changes-test` fails a crate that names one and is not routed.
+40. **The test helpers that make a process take it from the road** (H-proc). One file, `netsmith-placer/tests/common/process.rs`, checks a board `T` of the new language beside the embedded std-next, resolves it, and reads it at `reset::process::process_of`. `tests/common`, the placer's and the router's `testlib` and `netsmith-pcb`'s `rules` include it by `#[path]`. What the seam does not hold is stated where the new language puts it:
+    - **Inner planes** are set on the process in Rust (`with_planes`), as the design stage does for an area on the layer (P9 4.8 rule 2). The seam leaves each inner layer a signal layer.
+    - **The outer pours** of `router/tests/copper.rs` are the design's `Pour`s.
+    - **The HDI build-up** is a test provider, `interface TestHdi provides HdiSixLayer`, since std has none. `HDI_SIX_BUILD_UP` is in the new spelling.
+    - **`.buried_vias`** is `&= true`.
+    - **`router/tests/designators.rs`** is ported whole. `Chip` has an invented order row, since a part with no order table is not resolved.
+
+    The process is built on a thread of its own. The resolve counts its work in `netsmith_core::job`, and a placer test that limits work to 0 ran out while it built its process. The dev-dependencies on `netsmith-check`, `-design` and `-solve` of pcb, placer, router and 3d become `netsmith-pipeline`, `-semantics`, `-resolve` and `-elaborate`; this is the cleanup 2.8 names for 3d. The unit tests of pcb and 3d link a second copy of their crate, as pcb's did through the design stage, and only `netsmith_core` types cross.
+41. **One expected value moved:** netsmith-pcb's fixture `ten_layer.board.json` gains `"fictional": true`. The road's process carries the flag for ACME's processes, where the old road wrote nothing and kept a list (`is_fictional()`). `reset_mfg`'s `differ` and the parity test name the same difference. No count moved.
+42. **Left for their own pull requests:** the fabricate tests that fab an example through the old road's driver (`fab.rs`, `kicad_drc.rs`, `order.rs`, `logo.rs`, `impedance_*` and more). They follow the examples at PR 1 with track C's physical files, as 2.8's tactic has it.
+
 ---
 
 ## 7. The order of the work, and who works where

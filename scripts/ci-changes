@@ -201,16 +201,16 @@ example_readers() {
     name="${name%%/*}"
     name="${name%%.*}"
     case "$name" in
-        # The design files (`<stem>.design.json`) are what the tests of netsmith-core (a loader), the
-        # placer and the router start from (issue #610).
+        # The tests of netsmith-core (a loader), the placer and the router start from the ports'
+        # design files, not these (issue #610, switch plan R7).
         # netsmith-realize holds its ports to the design files of led, status_indicator and
         # linear_regulator (its parity test).
-        led) echo "$any_example netsmith-core netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate netsmith-realize" ;;
-        status_indicator) echo "$any_example netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate netsmith-realize" ;;
-        linear_regulator) echo "$any_example netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate netsmith-realize" ;;
-        two_boards) echo "$any_example netsmith-core netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate" ;;
+        led) echo "$any_example netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
+        status_indicator) echo "$any_example netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
+        linear_regulator) echo "$any_example netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
+        two_boards) echo "$any_example netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate" ;;
         carrier_and_cards) echo "$any_example netsmith-check netsmith-solve" ;;
-        four_layer | six_layer | ten_layer) echo "$any_example netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate" ;;
+        four_layer | six_layer | ten_layer) echo "$any_example netsmith-design netsmith-pipeline netsmith-fabricate" ;;
         enclosure_sensor) echo "$any_example netsmith-fabricate" ;;
         # netsmith-netlist reads the ports' original schematics and boards (`reference/`).
         power_manifold_charger) echo "$any_example netsmith-fabricate netsmith-netlist" ;;
@@ -296,6 +296,15 @@ while IFS= read -r path; do
         # new std, std-next/ (with its catalogs), and netsmith-realize's ports with their locks and
         # design files, which the `designs` job builds on that road. The stages' fixtures and the
         # proof are their own crates' tests only.
+        # The ports' design files that the placer's `tests/common` reads (`EXAMPLE_DESIGNS`, switch
+        # plan R7) are the start of the placer's and the router's tests, and of netsmith-fabricate's,
+        # which include it; netsmith-core's loader reads led's and two_boards'.
+        crates/netsmith-realize/tests/fixtures/ports/led.design.json)
+            rust=true designs=true also="netsmith-pipeline netsmith-core netsmith-placer netsmith-router netsmith-fabricate" ;;
+        crates/netsmith-realize/tests/fixtures/ports/two_boards.design.json)
+            rust=true designs=true also="netsmith-pipeline netsmith-core" ;;
+        crates/netsmith-realize/tests/fixtures/ports/status_indicator.design.json | crates/netsmith-realize/tests/fixtures/ports/linear_regulator.design.json | crates/netsmith-realize/tests/fixtures/ports/four_layer.design.json | crates/netsmith-realize/tests/fixtures/ports/six_layer.design.json | crates/netsmith-realize/tests/fixtures/ports/ten_layer.design.json)
+            rust=true designs=true also="netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate" ;;
         crates/netsmith-realize/tests/fixtures/*)
             rust=true designs=true also="netsmith-pipeline" ;;
         std-next/*) rust=true designs=true mapped="netsmith-realize netsmith-pipeline" ;;
