@@ -268,6 +268,88 @@ board Clamped {
 
 `.temperature_shift`, the board's temperatures less the datasheet's 25 C, is what the coefficient is multiplied by; a board states it to judge another range than its environment's.
 
+### Transistors (`std::parts::transistor`)
+
+`NMosfet` and `PMosfet` are enhancement MOSFETs, each a generic with a catalog (`n_mosfet.csv`, `p_mosfet.csv`). Their pins are `.gate`, an input, `.source` and `.drain`, and every voltage and current of theirs is a magnitude, so the two are held by the same rules. They are two generics because the current runs the other way in a chain: a low-side N-channel switch is entered at its drain, a high-side P-channel switch at its source.
+
+The DC statement makes the part off, or on with its `.on_resistance` from drain to source, by the voltage on its gate. What the part is put through, only the design knows, so it states it:
+
+- `.drain_source_voltage`, the voltage the channel blocks while it is off, held to `.max_drain_source_voltage`;
+- `.gate_source_voltage`, the voltage the gate is driven to while it is on, held to `.max_gate_source_voltage`, and to at least `.gate_threshold`, the datasheet's range, so the channel is on in the worst case.
+
+The current is the DC analysis's, held to `.max_drain_current`. `.on_resistance` is the datasheet's guarantee at one drive, `.on_resistance_vgs`, the test condition of its table, and a smaller drive gives a larger resistance than the guarantee: so the drive must be at least that voltage, and a check refuses a part driven below it. The 2N7002 is guaranteed at 5 V and the AO3400A at 2.5 V, so a gate driven from 3.3 V logic gets the AO3400A:
+
+```nsm solve
+import std::sources::Rail
+import std::parts::passive::{Led, Resistor}
+import std::parts::transistor::NMosfet
+import std::parts::connector::Header1x4
+import std::mfg::jlcpcb::TwoLayer
+
+board LowSide {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
+    /// The logic that drives the gate.
+    .logic: Rail { .voltage &= 3.3V +/- 3%; .pos.net &= "LOGIC" }
+    .logic.neg ~ .supply.neg
+
+    .power_in: Header1x4
+    .supply.pos ~ .power_in.p1
+    .logic.pos ~ .power_in.p2
+    .supply.neg ~ .power_in.p3
+    unused .power_in.p4
+
+    .q: NMosfet
+    .q.gate ~ .logic.pos
+    .q.gate_source_voltage == .logic.voltage
+    .q.drain_source_voltage == .supply.voltage
+
+    .led: Led
+    .r1: Resistor { .resistance &= 330ohm +/- 1% }
+    .supply.pos ~> .r1 ~> .led ~> .q ~> .supply.neg
+}
+```
+
+Held to the 2N7002 (`.q: NMosfet { .mpn &= "2N7002" }`), the same board is refused:
+
+```nsm fails
+import std::sources::Rail
+import std::parts::passive::{Led, Resistor}
+import std::parts::transistor::NMosfet
+import std::parts::connector::Header1x4
+import std::mfg::jlcpcb::TwoLayer
+
+board LowSide {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
+    .logic: Rail { .voltage &= 3.3V +/- 3%; .pos.net &= "LOGIC" }
+    .logic.neg ~ .supply.neg
+
+    .power_in: Header1x4
+    .supply.pos ~ .power_in.p1
+    .logic.pos ~ .power_in.p2
+    .supply.neg ~ .power_in.p3
+    unused .power_in.p4
+
+    .q: NMosfet { .mpn &= "2N7002" }
+    .q.gate ~ .logic.pos
+    .q.gate_source_voltage == .logic.voltage
+    .q.drain_source_voltage == .supply.voltage
+
+    .led: Led
+    .r1: Resistor { .resistance &= 330ohm +/- 1% }
+    .supply.pos ~> .r1 ~> .led ~> .q ~> .supply.neg
+}
+```
+
+```text
+main.nsm:8:6: error: no provider of TwoLayer works for .process: the nearest, JlcTwoLayer1oz, fails because no row of n_mosfet fits .q: the nearest, 2N7002, fails because its check fails: LowSide.q is driven at .q.gate_source_voltage, under the .q.on_resistance_vgs its datasheet guarantees its .q.on_resistance at (ADR 0092); AO3400A fails because .q.mpn is "AO3400A" in this row, and the board states "2N7002"; JlcTwoLayer2oz fails because no row of n_mosfet fits .q: the nearest, 2N7002, fails because its check fails: LowSide.q is driven at .q.gate_source_voltage, under the .q.on_resistance_vgs its datasheet guarantees its .q.on_resistance at (ADR 0092); AO3400A fails because .q.mpn is "AO3400A" in this row, and the board states "2N7002" [06-no-provider]
+```
+
+A row that records no `.on_resistance_vgs` is offered all the same, with the check not evaluated for it; a design that wants the check states a bound, `.q.on_resistance_vgs <= 3V`, and is offered only the rows that record one.
+
+A `PMosfet` is the same with the signs of a high-side switch: its source on the supply, its drain on the load, and `.gate_source_voltage` the magnitude of a gate driven below its source. `std::parts::switch::PmosLoadSwitch` (below) is one wired as a load switch. `.body_diode_voltage` records the body diode's drop for a design that needs it, but nothing reads it yet: the DC statement has no body diode. std has no bipolar transistor; a project that needs one writes its own part, which is a boundary (page 07, 4.2.4).
+
 ### The process of a board (`std::mfg`)
 
 A board's process says who makes it and with which rules: the narrowest track, the least clearance, the smallest drill, the stackup. It is a member whose type provides the built-in `Process` ([P9](../spec/physical/09-the-process.md) of the spec's physical side), found by its type, so its name is the board's to choose. std's `TwoLayer`, `FourLayer`, `SixLayer` and the HDI families of `std::mfg::jlcpcb` are generics, one for each family of JLCPCB's board, with a provider for each offer of it: `TwoLayer` is made with 1 oz outer copper (`JlcTwoLayer1oz`) or 2 oz (`JlcTwoLayer2oz`), and netsmith picks the first that holds the board's rules. The lock keeps the pick, under `providers`.
