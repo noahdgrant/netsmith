@@ -30,18 +30,12 @@ fn read(path: &str) -> String {
     fs::read_to_string(project().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-/// The offer of the project's part `mpn` (ADR 0143: a catalog row holds no supplier's number):
-/// the sku and class of its LCSC offer (the class empty when JLCPCB's library does not list it).
-fn offer(mpn: &str) -> (String, String) {
-    let text = read("offers/lcsc.csv");
-    let records = netsmith_solve::parse_csv(&text).unwrap();
-    let header = &records[0].1;
-    let at = |name: &str| header.iter().position(|h| h == name).unwrap();
-    let (_, r) = records[1..]
-        .iter()
-        .find(|(_, r)| r[at("mpn")] == mpn)
-        .unwrap_or_else(|| panic!("no offer of {mpn}"));
-    (r[at("sku")].clone(), r[at("class")].clone())
+/// The one row of the order table of `part` in `src/<file>`: on the new road a part's catalog
+/// row is its order table (page 07), with its LCSC code and class after the source (08 4.5).
+fn order_row(file: &str, part: &str) -> crate::common::port::OrderRow {
+    let rows = crate::common::port::order_rows(&project(), file, part);
+    assert_eq!(rows.len(), 1, "`{part}`: one row");
+    rows[0].clone()
 }
 
 /// A board of KiCad 7's spelling (format 20221018): a `(net N "name")` table, the reference in
@@ -445,7 +439,7 @@ mod small_parts {
     /// parts, the catalogs and the `kicad.toml` rows build together.
     const FIXTURE: &str = r#"
 import src::everlight_19_217::{Everlight19217Bhc, Everlight19217Ghc}
-import src::hro_k3_1270::HroK3_1270
+import src::hro_k3_1270::HroK31270
 import src::jst_b2b_ph_sm4_tb::JstB2bPhSm4Tb
 import src::shouhan_mini_5ptp::ShouHanMini5ptp
 import src::xkb_ts_1187a::XkbTs1187a
@@ -465,9 +459,9 @@ board SmallPartsFixture {
 
     .bat: JstB2bPhSm4Tb { .mpn &= "B2B-PH-SM4-TB(LF)(SN)" }
     .vbus.neg ~ .bat.p1
-    .power: HroK3_1270 { .mpn &= "K3-1270S-F2" }
+    .power: HroK31270 { .mpn &= "K3-1270S-F2" }
     .bat.p2 ~ .power.a
-    .boot: HroK3_1270 { .mpn &= "K3-1270S-F2" }
+    .boot: HroK31270 { .mpn &= "K3-1270S-F2" }
     .power.com ~ .boot.a
 
     .reset: XkbTs1187a { .mpn &= "TS-1187A-B-A-B" }
@@ -501,8 +495,9 @@ board SmallPartsFixture {
 
     fn built() -> netsmith_pipeline::Built {
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
+        // Named as a file of `src/`, so that the project's catalogs are read (the inductor).
         build_with(
-            "fixture.nsm",
+            "src/fixture.nsm",
             FIXTURE,
             &target.loader().unwrap(),
             &target.catalogs().unwrap(),
@@ -694,8 +689,8 @@ board SmallPartsFixture {
         ("J2", "Header1x8", "2.54mm"),
         ("SW1", "XkbTs1187a", "SMD-4P,5.1x5.1mm"),
         ("SW2", "XkbTs1187a", "SMD-4P,5.1x5.1mm"),
-        ("BOOT0", "HroK3_1270", "SMD,8.8x2mm"),
-        ("PWR1", "HroK3_1270", "SMD,8.8x2mm"),
+        ("BOOT0", "HroK31270", "SMD,8.8x2mm"),
+        ("PWR1", "HroK31270", "SMD,8.8x2mm"),
     ];
 
     #[test]
@@ -719,7 +714,7 @@ board SmallPartsFixture {
             ("BAT1", "JstB2bPhSm4Tb", "SMD,P=2mm", 4),
             ("J1", "Header1x8", "2.54mm", 8),
             ("SW1", "XkbTs1187a", "SMD-4P,5.1x5.1mm", 4),
-            ("BOOT0", "HroK3_1270", "SMD,8.8x2mm", 5),
+            ("BOOT0", "HroK31270", "SMD,8.8x2mm", 5),
         ] {
             assert_eq!(
                 footprint(&libraries, kind, package).pads.len(),
@@ -733,7 +728,7 @@ board SmallPartsFixture {
     fn the_comparison_of_pads_sees_a_pad_that_moved_or_changed() {
         let libraries = libraries();
         let table = reference_table();
-        let good = footprint(&libraries, "HroK3_1270", "SMD,8.8x2mm");
+        let good = footprint(&libraries, "HroK31270", "SMD,8.8x2mm");
         assert!(pad_differences(&good, &table, "PWR1").is_empty());
         let mut moved = good.clone();
         moved.pads[0].at.x += 0.2;
@@ -850,7 +845,7 @@ board SmallPartsFixture {
         for (path, kind, package) in [
             ("usb", "ShouHanMini5ptp", "SMD"),
             ("bat", "JstB2bPhSm4Tb", "SMD,P=2mm"),
-            ("power", "HroK3_1270", "SMD,8.8x2mm"),
+            ("power", "HroK31270", "SMD,8.8x2mm"),
             ("reset", "XkbTs1187a", "SMD-4P,5.1x5.1mm"),
         ] {
             let pads: Vec<&String> = part(&built, path)
@@ -930,64 +925,38 @@ board SmallPartsFixture {
 
     #[test]
     fn the_rows_record_their_pages_and_leave_price_and_stock_empty() {
-        for (file, lcsc, library) in [
-            ("catalogs/usb_mini_b.csv", "C2681563", "Extended"),
-            ("catalogs/jst_ph_smt.csv", "C160352", "Extended"),
-            ("catalogs/hro_k3_1270.csv", "C145857", "Extended"),
-            ("catalogs/xkb_ts_1187a.csv", "C318884", ""),
-            ("catalogs/inductor.csv", "C668312", "Extended"),
-            ("catalogs/everlight_19_217_ghc.csv", "C72043", "Extended"),
-            ("catalogs/everlight_19_217_bhc.csv", "C72041", "Extended"),
+        // Each part's row is its order table, but the inductor's, which is a row of the
+        // project's family `catalogs/inductor.csv`. No row has a price or a stock: the language
+        // reads none (08 4.5.3).
+        for (file, part, lcsc, library) in [
+            ("shouhan_mini_5ptp.nsm", "ShouHanMini5ptp", "C2681563", "Extended"),
+            ("jst_b2b_ph_sm4_tb.nsm", "JstB2bPhSm4Tb", "C160352", "Extended"),
+            ("hro_k3_1270.nsm", "HroK31270", "C145857", "Extended"),
+            ("xkb_ts_1187a.nsm", "XkbTs1187a", "C318884", ""),
+            ("everlight_19_217.nsm", "Everlight19217Ghc", "C72043", "Extended"),
+            ("everlight_19_217.nsm", "Everlight19217Bhc", "C72041", "Extended"),
         ] {
-            let text = read(file);
-            assert_eq!(text.lines().count(), 2, "{file}: one row");
-            let mut reader = csv_row(&text);
-            let mut cell = |name: &str| reader.remove(name).unwrap_or_default();
-            let (sku, class) = crate::orbit::offer(&cell("mpn"));
-            assert_eq!(sku, lcsc, "{file}");
-            assert_eq!(class, library, "{file}");
-            assert_eq!(cell("price"), "", "{file}: price is not read");
-            assert_eq!(cell("stock"), "", "{file}: stock is not read");
-            let source = cell("source");
+            let row = crate::orbit::order_row(file, part);
+            assert_eq!(row.lcsc(), (lcsc.to_string(), library.to_string()), "{part}");
+            let source = &row.source;
             assert!(
                 source.contains(&format!("https://jlcpcb.com/partdetail/{lcsc}")),
-                "{file}: the JLCPCB page"
+                "{part}: the JLCPCB page"
             );
-            assert!(
-                source.contains("2026-11-10"),
-                "{file}: the day the page was read"
-            );
-            assert!(source.contains("LCSC"), "{file}: LCSC's record");
+            assert!(source.contains("2026-11-10"), "{part}: the day the page was read");
+            assert!(source.contains("LCSC"), "{part}: LCSC's record");
         }
-        let target = Target::resolve_from(&project(), None).unwrap();
-        assert!(target.catalogs().is_ok());
+        let inductor = read("catalogs/inductor.csv");
+        assert_eq!(inductor.lines().count(), 2, "catalogs/inductor.csv: one row");
+        let header = inductor.lines().next().unwrap();
+        assert!(!header.split(',').any(|c| c == "price" || c == "stock"), "{header}");
+        let row = inductor.lines().nth(1).unwrap();
+        assert!(row.starts_with("DFE201612E-R47M=P2,"), "{row}");
+        assert!(row.contains("https://jlcpcb.com/partdetail/C668312"), "{row}");
+        assert!(row.contains("2026-11-10") && row.contains("LCSC"), "{row}");
+        assert!(row.ends_with(",C668312,extended"), "{row}");
     }
 
-    /// The first row of a CSV text as column name to cell (quotes of cells that hold commas).
-    fn csv_row(text: &str) -> BTreeMap<String, String> {
-        fn split(line: &str) -> Vec<String> {
-            let (mut cells, mut cell, mut quoted) = (Vec::new(), String::new(), false);
-            let mut chars = line.chars().peekable();
-            while let Some(c) = chars.next() {
-                match (c, quoted) {
-                    ('"', true) if chars.peek() == Some(&'"') => {
-                        cell.push('"');
-                        chars.next();
-                    }
-                    ('"', _) => quoted = !quoted,
-                    (',', false) => cells.push(std::mem::take(&mut cell)),
-                    (c, _) => cell.push(c),
-                }
-            }
-            cells.push(cell);
-            cells
-        }
-        let mut lines = text.lines();
-        let header = split(lines.next().unwrap());
-        let row = split(lines.next().unwrap());
-        assert_eq!(header.len(), row.len(), "the row has the header's columns");
-        header.into_iter().zip(row).collect()
-    }
 }
 
 /// The five ICs of ORBIT as parts: the charger (U1), the buck-boost converter (U15), the
@@ -1081,14 +1050,12 @@ board Ics {
     .rail.pos ~ .eeprom.a1
     .rail.neg ~ .eeprom.a2
     .rail.neg ~ .eeprom.wp
-    .mcu.pb6.function &= I2C1_SCL
-    .mcu.pb7.function &= I2C1_SDA
-    .mcu.I2C1 ~ .eeprom.i2c
+    // I2C1 is offered on PB6 and PB7 (07b): joining it puts its lines there.
+    .mcu.i2c1 ~ .eeprom.i2c
     // An I2C bus needs a pull-up on each line (the checker refuses one without), as ORBIT's R9
     // and R10.
     .i2c_pullups: I2cPullups { .resistance &= 2.2kohm +/- 1%; .package &= "0603" }
     .i2c_pullups.supply ~ .rail
-    .i2c_pullups.bus.levels.reference ~ .rail
     .i2c_pullups.bus ~ .eeprom.i2c
 
     .vbus.pos ~ .bridge.regin
@@ -1098,9 +1065,10 @@ board Ics {
     .usb: Header1x2
     .bridge.d_plus ~ .usb.p1
     .bridge.d_minus ~ .usb.p2
-    .mcu.pa9.function &= USART1_TX
-    .mcu.pa10.function &= USART1_RX
-    .mcu.USART1 ~ .bridge.uart
+    // USART1 is offered on PA9 and PA10; the MCU's TX on the bridge's RX, and its RX on the
+    // bridge's TX.
+    .mcu.usart1.tx ~ .bridge.uart.rx
+    .mcu.usart1.rx ~ .bridge.uart.tx
 }
 "#;
 
@@ -1744,41 +1712,32 @@ board Ics {
 
     #[test]
     fn the_catalog_rows_name_the_parts_and_where_they_were_read() {
-        for (file, lcsc, mpn) in [
-            ("catalogs/mcp73831.csv", "C424093", "MCP73831T-2ACI/OT"),
-            ("catalogs/tps63802.csv", "C2845237", "TPS63802DLAR"),
-            ("catalogs/stm32f030c8.csv", "C23922", "STM32F030C8T6"),
-            ("catalogs/at24c128c.csv", "C6478", "AT24C128C-SSHM-T"),
-            ("catalogs/cp2102.csv", "C6568", "CP2102-GMR"),
+        // Each part's row is its order table (page 07), with its LCSC code after the source.
+        for (file, part, lcsc, mpn) in [
+            ("mcp73831.nsm", "Mcp73831", "C424093", "MCP73831T-2ACI/OT"),
+            ("tps63802.nsm", "Tps63802", "C2845237", "TPS63802DLAR"),
+            ("stm32f030c8.nsm", "Stm32F030C8", "C23922", "STM32F030C8T6"),
+            ("at24c128c.nsm", "At24C128C", "C6478", "AT24C128C-SSHM-T"),
+            ("cp2102.nsm", "Cp2102", "C6568", "CP2102-GMR"),
         ] {
-            let rows = read(file);
-            let row = rows.lines().nth(1).expect("a row");
-            assert_eq!(rows.lines().count(), 2, "{file}: one row");
-            assert!(row.starts_with(&format!("{mpn},")), "{row}");
-            assert_eq!(crate::orbit::offer(mpn).0, lcsc, "{file}");
+            let row = crate::orbit::order_row(file, part);
+            assert_eq!(row.texts.first().map(String::as_str), Some(mpn), "{part}");
+            assert_eq!(row.lcsc().0, lcsc, "{part}");
             for page in [
                 format!("https://jlcpcb.com/partdetail/{lcsc}"),
                 format!("https://www.lcsc.com/product-detail/{lcsc}.html"),
             ] {
                 assert!(
-                    row.contains(&page),
-                    "{file}: the page it was read from: {page}"
+                    row.source.contains(&page),
+                    "{part}: the page it was read from: {page}"
                 );
             }
             assert!(
-                row.contains("2026-11-10"),
-                "{file}: the day the pages were read"
+                row.source.contains("2026-11-10"),
+                "{part}: the day the pages were read"
             );
-            assert!(row.contains("library type Extended"), "{file}");
-            // Price and stock are not recorded.
-            let header = rows.lines().next().unwrap();
-            assert!(
-                !header.split(',').any(|c| c == "price" || c == "stock"),
-                "{file}"
-            );
+            assert!(row.source.contains("library type Extended"), "{part}");
         }
-        let target = Target::resolve_from(&project(), None).unwrap();
-        assert!(target.catalogs().is_ok());
     }
 
     #[test]
@@ -1891,10 +1850,14 @@ mod board {
     }
 
     /// A board of its own (a fixture) is built under another name than `main.nsm`, so that the
-    /// physical file beside `main.nsm`, which is the board `Orbit`'s, is not looked for it.
+    /// physical file beside `main.nsm`, which is the board `Orbit`'s, is not looked for it. It
+    /// is named as a file of the project's `src/`, so that the build reads the project's
+    /// catalogs as it does for the board's own file.
     fn fixture_board(text: &str) -> Result<netsmith_pipeline::Built, String> {
-        built_named("fixture.nsm", text)
+        built_named(FIXTURE_NAME, text)
     }
+
+    const FIXTURE_NAME: &str = "src/fixture.nsm";
 
     fn built_named(name: &str, text: &str) -> Result<netsmith_pipeline::Built, String> {
         built_named_with(name, text, &[])
@@ -2129,7 +2092,10 @@ mod board {
             counted += 1;
             let part = built.design.parts.iter().find(|p| p.path == path).unwrap();
             let theirs = &reference.components[reference.find(name).unwrap()];
-            if normalize_value(&part.value, true) != normalize_value(&theirs.value, true) {
+            // The label of a capacitor names its rating after its value (`10uF 10V`): the
+            // value is its first word.
+            let ours = part.value.split_whitespace().next().unwrap_or_default();
+            if normalize_value(ours, true) != normalize_value(&theirs.value, true) {
                 wrong.push(format!(
                     "{name}: value {} against {}",
                     part.value, theirs.value
@@ -2173,14 +2139,21 @@ mod board {
         .collect();
         let mut wrong = Vec::new();
         let mut checked = 0;
+        // The new std's catalog parts are `CatalogResistor` and `CatalogCapacitor`, and a
+        // capacitor's label names its rating after its value (`100nF 50V`): the value is the
+        // label's first word, written as ORBIT writes it.
+        let by_value: BTreeMap<String, &str> = by_value
+            .into_iter()
+            .map(|(v, lcsc)| (normalize_value(v, true), lcsc))
+            .collect();
         for s in built
             .sourcing
             .iter()
-            .filter(|s| s.kind == "Resistor" || s.kind == "Capacitor")
+            .filter(|s| s.kind == "CatalogResistor" || s.kind == "CatalogCapacitor")
         {
             checked += 1;
-            let value = s.value.as_str();
-            match by_value.get(value) {
+            let value = s.value.split_whitespace().next().unwrap_or_default();
+            match by_value.get(&normalize_value(value, true)) {
                 Some(lcsc) if s.sku.as_deref() == Some(*lcsc) => {}
                 other => wrong.push(format!(
                     "{} {value}: picked {:?}, ORBIT's schematic has {other:?}",
@@ -2323,7 +2296,7 @@ mod board {
         let asked = text
             .replace(
                 "    .header_east.p2 ~ .mcu.pb11\n",
-                "    .pin_for_header: .mcu.GPIO\n    .header_east.p2 ~ .pin_for_header\n",
+                "    .pin_for_header: .mcu.gpio\n    .header_east.p2 ~ .pin_for_header\n",
             )
             .replace(
                 ".mcu: Stm32F030C8\n",
@@ -2391,7 +2364,7 @@ board BuckBoostFixture {
                 .map(|m| ("buck_boost.nsm", m.clone()))
                 .into_iter()
                 .collect();
-            built_named_with("fixture.nsm", &window(w), &modules)
+            built_named_with(FIXTURE_NAME, &window(w), &modules)
         };
 
         // The real module: inside the schematic's window, and the output range it works out to
@@ -2470,12 +2443,13 @@ board ProgrammingFixture {
         // ORBIT's R3: 2 kohm at 1% is 1.98 kohm at worst, and its nominal is the least.
         fixture_board(&fixture.replace("RVALUE", "2kohm")).unwrap_or_else(|e| panic!("{e}"));
         fixture_board(&fixture.replace("RVALUE", "2.2kohm")).unwrap_or_else(|e| panic!("{e}"));
-        // A nominal below the least is refused, and the message says it compares the nominal.
+        // A nominal below the least is refused, and the message says it compares the nominal
+        // (in the new solver's words, which name the row it passed over).
         let error = fixture_board(&fixture.replace("RVALUE", "1.8kohm"))
             .err()
             .expect("1.8 kohm is below the datasheet's 2 kohm");
         assert!(
-            error.contains("nominal(ic.rprog) must be at least 2kΩ, but 1.8kΩ is below 2kΩ"),
+            error.contains("nominal(.ic.rprog) must be at least 2kohm, but 1.8kohm can be below 2kohm"),
             "{error}"
         );
         // Above the greatest too.
@@ -2483,7 +2457,7 @@ board ProgrammingFixture {
             .err()
             .expect("68 kohm is above the datasheet's 67 kohm");
         assert!(
-            error.contains("nominal(ic.rprog) must be at most 67kΩ, but 68kΩ is above 67kΩ"),
+            error.contains("nominal(.ic.rprog) must be at most 67kohm, but 68kohm can be above 67kohm"),
             "{error}"
         );
 
@@ -2501,7 +2475,7 @@ board ChargerFixture {
     .charger.vbatt ~ .vbatt
 }
 "#;
-        built_named_with("fixture.nsm", charger, &[]).unwrap_or_else(|e| panic!("{e}"));
+        built_named_with(FIXTURE_NAME, charger, &[]).unwrap_or_else(|e| panic!("{e}"));
         let module = read("src/charger.nsm");
         let tie = "    .ic.rprog == .rprog.resistance\n";
         assert_eq!(module.matches(tie).count(), 1);
@@ -2509,16 +2483,16 @@ board ChargerFixture {
         let resistor = ".resistance &= 2kohm +/- 1%";
         assert_eq!(module.matches(resistor).count(), 1);
         let low = module.replace(resistor, ".resistance &= 1.8kohm +/- 1%");
-        let error = built_named_with("fixture.nsm", charger, &[("charger.nsm", low)])
+        let error = built_named_with(FIXTURE_NAME, charger, &[("charger.nsm", low)])
             .err()
             .expect("1.8 kohm is below the datasheet's least");
         assert!(
-            error.contains("nominal(charger.ic.rprog) must be at least 2kΩ"),
+            error.contains("nominal(.charger.ic.rprog) must be at least 2kohm"),
             "{error}"
         );
         // Control: the charger with the tie deleted is not refused for it (nothing is read).
         built_named_with(
-            "fixture.nsm",
+            FIXTURE_NAME,
             charger,
             &[("charger.nsm", module.replace(tie, ""))],
         )
@@ -2529,7 +2503,7 @@ board ChargerFixture {
         let nominal = "    nominal(.rprog) >= 2kohm\n";
         assert_eq!(part.matches(nominal).count(), 1);
         let plain = part.replace(nominal, "    .rprog >= 2kohm\n");
-        let error = built_named_with("fixture.nsm", charger, &[("mcp73831.nsm", plain)])
+        let error = built_named_with(FIXTURE_NAME, charger, &[("mcp73831.nsm", plain)])
             .err()
             .expect("1.98 kohm at worst is below a plain 2 kohm");
         assert!(

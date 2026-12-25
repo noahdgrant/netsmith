@@ -1,16 +1,17 @@
-//! One lock everywhere (switch plan B): on the reset road (`NETSMITH_RESET=1`, or `--reset`)
-//! each command reads the new lock beside the source, refuses an old one with the command that
-//! converts it, and `project lock --update` converts it; `--locked` refuses a stale lock.
+//! One lock everywhere (switch plan B): each command reads the new lock beside the source,
+//! refuses a lock of netsmith 0.12 and before with the command that converts it, and `project
+//! lock --update` converts it; `--locked` refuses a stale lock. The old lock is a frozen copy of
+//! the example's lock before the switch (`tests/fixtures/old-examples/`).
 
 use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
-/// The lock committed beside the LED port: what converting the example's lock gives.
+/// The lock committed beside the LED example: what converting its old lock gives.
 const PORT_LOCK: &str = include_str!("../../../examples/led.lock.toml");
-/// The example's lock, of the old format.
-const OLD_LOCK: &str = include_str!("../../../examples/led.lock.toml");
+/// The example's lock before the switch, of the old format.
+const OLD_LOCK: &str = include_str!("fixtures/old-examples/led.lock.toml");
 
 /// A project of the LED port with the example's old lock beside it.
 fn project(label: &str) -> TempDir {
@@ -22,13 +23,12 @@ fn project(label: &str) -> TempDir {
     root
 }
 
-/// netsmith on the reset road, with no KiCad and the std it embeds.
+/// netsmith with no KiCad and the std it embeds.
 fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("NETSMITH_RESET_STD")
         .output()
         .unwrap()
@@ -46,19 +46,6 @@ fn lock(root: &Path) -> String {
     fs::read_to_string(root.join("src/main.lock.toml")).unwrap()
 }
 
-/// The lock with its footprints left out, which the port's committed lock does not record.
-fn without_footprints(lock: &str) -> String {
-    let kept: Vec<&str> = lock
-        .split("\n\n")
-        .filter(|table| !table.starts_with("[LedExample.footprints]"))
-        .collect();
-    let mut text = kept.join("\n\n");
-    if !text.ends_with('\n') {
-        text.push('\n');
-    }
-    text
-}
-
 const REFUSED: &str =
     "is a lock of netsmith 0.12 and before; convert it with `netsmith project lock --update`";
 
@@ -67,7 +54,7 @@ fn an_old_lock_is_refused_until_update_converts_it() {
     let root = project("reset-lock-convert");
     for args in [
         &["board", "build", "src/main.nsm"][..],
-        &["board", "fab", "--reset", "src/main.nsm"],
+        &["board", "fab", "src/main.nsm"],
         &["view", "schematic", "src/main.nsm", "--format", "svg"],
         &["board", "nets", "src/main.nsm"],
     ] {
@@ -84,12 +71,12 @@ fn an_old_lock_is_refused_until_update_converts_it() {
     assert!(update.status.success(), "{}", text(&update));
     assert!(text(&update).contains("updated "), "{}", text(&update));
     let converted = lock(&root);
-    assert_eq!(without_footprints(&converted), PORT_LOCK, "{converted}");
+    assert_eq!(converted, PORT_LOCK, "{converted}");
     assert!(converted.contains("\n[LedExample.footprints]\n"), "{converted}");
 
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert!(check.status.success(), "{}", text(&check));
-    let locked = netsmith(&root, &["board", "build", "--reset", "--locked", "src/main.nsm"]);
+    let locked = netsmith(&root, &["board", "build", "--locked", "src/main.nsm"]);
     assert!(locked.status.success(), "{}", text(&locked));
 }
 
@@ -101,7 +88,7 @@ fn each_command_reads_the_new_lock_and_locked_refuses_a_stale_one() {
         &["view", "schematic", "src/main.nsm", "--format", "svg"][..],
         &["board", "nets", "src/main.nsm"],
         &["project", "lint"],
-        &["board", "build", "--reset", "--locked", "src/main.nsm"],
+        &["board", "build", "--locked", "src/main.nsm"],
     ] {
         let run = netsmith(&root, args);
         assert!(run.status.success(), "{args:?}: {}", text(&run));
@@ -111,9 +98,9 @@ fn each_command_reads_the_new_lock_and_locked_refuses_a_stale_one() {
     // A pick the build no longer makes: `--locked` refuses the lock, and `--check` fails.
     let stale = PORT_LOCK.replace("mpn = \"KT-0603R\"", "mpn = \"NOT-A-PART\"");
     fs::write(root.join("src/main.lock.toml"), &stale).unwrap();
-    let build = netsmith(&root, &["board", "build", "--reset", "--locked", "src/main.nsm"]);
+    let build = netsmith(&root, &["board", "build", "--locked", "src/main.nsm"]);
     assert!(!build.status.success(), "{}", text(&build));
-    let fab = netsmith(&root, &["board", "fab", "--reset", "--locked", "src/main.nsm"]);
+    let fab = netsmith(&root, &["board", "fab", "--locked", "src/main.nsm"]);
     assert!(!fab.status.success(), "{}", text(&fab));
     assert!(
         text(&fab).contains("the lock's NOT-A-PART for `.led` no longer fits"),
@@ -130,13 +117,13 @@ fn each_command_reads_the_new_lock_and_locked_refuses_a_stale_one() {
     assert_eq!(lock(&root), stale);
     let update = netsmith(&root, &["project", "lock", "--update"]);
     assert!(update.status.success(), "{}", text(&update));
-    assert_eq!(without_footprints(&lock(&root)), PORT_LOCK, "{}", lock(&root));
+    assert_eq!(lock(&root), PORT_LOCK, "{}", lock(&root));
 
     // `fab` writes the lock when there is none, as `build` does.
     fs::remove_file(root.join("src/main.lock.toml")).unwrap();
-    let missing = netsmith(&root, &["board", "fab", "--reset", "--locked", "src/main.nsm"]);
+    let missing = netsmith(&root, &["board", "fab", "--locked", "src/main.nsm"]);
     assert!(!missing.status.success(), "{}", text(&missing));
-    let fab = netsmith(&root, &["board", "fab", "--reset", "src/main.nsm"]);
+    let fab = netsmith(&root, &["board", "fab", "src/main.nsm"]);
     assert!(fab.status.success(), "{}", text(&fab));
-    assert_eq!(without_footprints(&lock(&root)), PORT_LOCK, "{}", lock(&root));
+    assert_eq!(lock(&root), PORT_LOCK, "{}", lock(&root));
 }

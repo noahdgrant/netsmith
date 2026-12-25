@@ -366,7 +366,10 @@ mod board {
                 "1R" => "1".to_string(),
                 other => other.to_string(),
             };
-            if normalize_value(&part.value, true) != normalize_value(&value, true) {
+            // The label of a capacitor names its rating after its value (`10uF 10V`): the
+            // value is its first word.
+            let ours = part.value.split_whitespace().next().unwrap_or_default();
+            if normalize_value(ours, true) != normalize_value(&value, true) {
                 wrong.push(format!(
                     "{name}: value {} against {}",
                     part.value, theirs.value

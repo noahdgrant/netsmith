@@ -85,7 +85,7 @@ fn init_in_the_reset_language_then_build_on_the_reset_road() {
         main.contains("board Blink {") && main.contains(".r1: Resistor\n"),
         "{main}"
     );
-    let build = netsmith(&root, &["board", "build", "--reset"]);
+    let build = netsmith(&root, &["board", "build"]);
     assert!(
         build.status.success(),
         "{}{}",

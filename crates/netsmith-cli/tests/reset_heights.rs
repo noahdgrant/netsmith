@@ -58,7 +58,7 @@ fn project(label: &str, extra: &str, limit: &str) -> TempDir {
 /// `board fab --reset` with `args`, with no KiCad and the std it embeds.
 fn fab(cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
-        .args(["board", "fab", "--reset", "src/main.nsm", "--out", "fab"])
+        .args(["board", "fab", "src/main.nsm", "--out", "fab"])
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")

@@ -418,3 +418,104 @@ impl Port {
         );
     }
 }
+
+/// A row of a part's order table (page 07) or of a catalog file (page 08), as a port states it:
+/// its text cells (the part number first), its source, and its supplier codes, each as the
+/// supplier, the code and the class the supplier gives it (`basic`, `extended`; empty when it
+/// gives none).
+#[derive(Debug, Clone)]
+pub struct OrderRow {
+    pub texts: Vec<String>,
+    pub source: String,
+    pub suppliers: Vec<(String, String, String)>,
+}
+
+impl OrderRow {
+    /// The code and the class of the row's LCSC offer, the class as JLCPCB's library writes it
+    /// (`Extended`), or empty strings when the row has none.
+    pub fn lcsc(&self) -> (String, String) {
+        self.suppliers
+            .iter()
+            .find(|(supplier, _, _)| supplier == "lcsc")
+            .map(|(_, code, class)| {
+                let mut chars = class.chars();
+                let class = match chars.next() {
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
+                    None => String::new(),
+                };
+                (code.clone(), class)
+            })
+            .unwrap_or_default()
+    }
+}
+
+/// The rows of the order table of `part`, which `src/<file>` of the port at `project` defines,
+/// checked as the build checks them: its own rows, or the rows of its catalog file in the
+/// project's `catalogs/` (`order (...) from "family"`).
+pub fn order_rows(project: &std::path::Path, file: &str, part: &str) -> Vec<OrderRow> {
+    use netsmith_semantics::ir::{OrderRows, Value};
+    let path = project.join("src").join(file);
+    let (checked, module) = super::reset::checked_in(&path);
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let def = checked
+        .program
+        .def_named(&module, part)
+        .unwrap_or_else(|| panic!("src/{file} has no `{part}`"));
+    let table = checked
+        .program
+        .def(def)
+        .order
+        .as_ref()
+        .unwrap_or_else(|| panic!("`{part}` has no order table"));
+    match &table.rows {
+        OrderRows::Inline(rows) => rows
+            .iter()
+            .map(|row| OrderRow {
+                texts: row
+                    .cells
+                    .iter()
+                    .filter_map(|cell| match cell {
+                        Some(Value::Text(text)) => Some(text.clone()),
+                        _ => None,
+                    })
+                    .collect(),
+                source: row.source.clone(),
+                suppliers: row
+                    .suppliers
+                    .iter()
+                    .map(|s| {
+                        (
+                            s.supplier.clone(),
+                            s.code.clone(),
+                            s.class.clone().unwrap_or_default(),
+                        )
+                    })
+                    .collect(),
+            })
+            .collect(),
+        OrderRows::Catalog(family) => {
+            let file = project.join("catalogs").join(format!("{family}.csv"));
+            let text = std::fs::read_to_string(&file)
+                .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            let records = netsmith_solve::parse_csv(&text).unwrap_or_else(|e| panic!("{e}"));
+            let header = records[0].1.clone();
+            let at = |name: &str| header.iter().position(|h| h == name);
+            records[1..]
+                .iter()
+                .map(|(_, cells)| {
+                    let cell = |name: &str| at(name).map(|i| cells[i].clone()).unwrap_or_default();
+                    let source_at = at("source").expect("a catalog file has a source column");
+                    OrderRow {
+                        texts: cells[..source_at].to_vec(),
+                        source: cell("source"),
+                        suppliers: if cell("lcsc").is_empty() {
+                            Vec::new()
+                        } else {
+                            vec![("lcsc".into(), cell("lcsc"), cell("lcsc_class"))]
+                        },
+                    }
+                })
+                .collect()
+        }
+    }
+}

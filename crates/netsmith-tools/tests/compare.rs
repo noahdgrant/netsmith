@@ -57,8 +57,10 @@ fn write_board(source: &str, dir: &Path) -> (PathBuf, PathBuf) {
         fs::write(dir.join(file), text).unwrap();
     }
     let libraries = Libraries::sample();
+    // The parts are mapped as the build's export maps them (`reset::add_packages`).
+    let mapping = netsmith_pipeline::reset::add_packages(&libraries.mapping, [&b.design]).unwrap();
     let mut board =
-        netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(&b.design, &libraries.mapping, &libraries.footprints)
+        netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(&b.design, &mapping, &libraries.footprints)
             .unwrap());
     let unrouted = route(&mut board);
     assert!(unrouted.is_empty(), "{:?}", unrouted.lines);
