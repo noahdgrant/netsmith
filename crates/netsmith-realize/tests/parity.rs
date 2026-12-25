@@ -136,7 +136,7 @@ fn designs(module: &str, name: &str, stem: &str) -> Vec<(String, Value, Value)> 
         "{stem}: one process for every board"
     );
     let done = resolve_port(module, name, stem);
-    let realized = realize(port_set(stem), &done, &Held::new(), process.as_ref())
+    let realized = realize(port_set(stem), done, &Held::new(), process.as_ref())
         .unwrap_or_else(|e| panic!("{stem}: {:?}", messages(&e)));
     let designs: Vec<_> = realized.into_iter().map(|r| r.design).collect();
     let new = design_file::to_json(&designs);
@@ -470,7 +470,17 @@ const ENCLOSURE: &str = "enclosure_sensor/enclosure_sensor";
 /// The stem of `examples/power_manifold_charger/src/main.nsm`, a project folder.
 const CHARGER: &str = "power_manifold_charger/src/main";
 
-/// The ports with a header (all but [`CHARGER`]).
+/// The stem of `examples/two_buck/two_buck.nsm`.
+const TWO_BUCK: &str = "two_buck/two_buck";
+
+/// The stem of `examples/schematic_bench/schematic_bench.nsm`.
+const BENCH: &str = "schematic_bench/schematic_bench";
+
+/// The stem of `examples/rp2350_minimal/src/main.nsm`, a project folder.
+const RP2350: &str = "rp2350_minimal/src/main";
+
+/// The ports with a header (all but [`CHARGER`] and [`RP2350`], whose connectors are parts of
+/// their own).
 const ALL: &[&str] = &[
     "led",
     "linear_regulator",
@@ -483,6 +493,8 @@ const ALL: &[&str] = &[
     "six_layer",
     "ten_layer",
     "outline_and_pours",
+    TWO_BUCK,
+    BENCH,
 ];
 
 /// Every port with a design file.
@@ -499,6 +511,9 @@ const EVERY: &[&str] = &[
     "six_layer",
     "ten_layer",
     "outline_and_pours",
+    TWO_BUCK,
+    BENCH,
+    RP2350,
 ];
 
 fn text(v: &Option<Value>) -> Option<&str> {
@@ -545,11 +560,12 @@ const EXCEPTIONS: &[Exception] = &[
         name: "header package",
         reason: "a header or a socket states its package (`PinHeader_1x02_P2.54mm`, \
                  `PinSocket_1x02_P2.54mm`), where the old one took its kind's default row \
-                 (07 4.1.2)",
+                 (07 4.1.2), or the pitch the example stated (`.package &= \"2.54mm\"`, \
+                 schematic_bench), which is no package of std-next's headers",
         ports: ALL,
         matches: |d| {
             is_field(&d.at, "parts", "package")
-                && d.old == Some(Value::Null)
+                && (d.old == Some(Value::Null) || text(&d.old) == Some("2.54mm"))
                 && text(&d.new)
                     .is_some_and(|p| p.starts_with("PinHeader_") || p.starts_with("PinSocket_"))
         },
@@ -596,6 +612,8 @@ const EXCEPTIONS: &[Exception] = &[
             "six_layer",
             "ten_layer",
             "outline_and_pours",
+            TWO_BUCK,
+            RP2350,
         ],
         matches: |d| {
             (is_field(&d.at, "parts", "kind")
@@ -627,6 +645,7 @@ const EXCEPTIONS: &[Exception] = &[
                             | "Fuse"
                             | "Tvs"
                             | "FerriteBead"
+                            | "Crystal"
                     )
                 })
             };
@@ -646,7 +665,15 @@ const EXCEPTIONS: &[Exception] = &[
                  its IC's FB, and SHDN's after the LMR16006Y's pull-up, since a part's `support` \
                  parts come before its own pins, as its bootstrap capacitor names CB's net on \
                  both paths",
-        ports: &["status_indicator", "buck_converter", ENCLOSURE, CHARGER],
+        ports: &[
+            "status_indicator",
+            "buck_converter",
+            ENCLOSURE,
+            CHARGER,
+            TWO_BUCK,
+            BENCH,
+            RP2350,
+        ],
         matches: |d| text(&d.old).is_some_and(|o| d.at == format!("nets[{o}]")),
     },
     Exception {
@@ -672,7 +699,7 @@ const EXCEPTIONS: &[Exception] = &[
         name: "derived relation",
         reason: "a chain writes no relation: the DC analysis does the work the old checker's \
                  derived KVL relation did (design 4.6)",
-        ports: &["led", "led_panel", "two_boards", ENCLOSURE],
+        ports: &["led", "led_panel", "two_boards", ENCLOSURE, TWO_BUCK],
         matches: |d| {
             is_note(&d.at, None)
                 && d.new.is_none()
@@ -694,6 +721,7 @@ const EXCEPTIONS: &[Exception] = &[
             "six_layer",
             "ten_layer",
             "outline_and_pours",
+            TWO_BUCK,
         ],
         matches: |d| {
             is_note(&d.at, None)
@@ -702,7 +730,7 @@ const EXCEPTIONS: &[Exception] = &[
                     (None, Some(n)) => {
                         n["kind"] == "relation"
                             && text(&Some(n["text"].clone()))
-                                .is_some_and(|t| t.starts_with(".power_out."))
+                                .is_some_and(|t| t.starts_with(".power_"))
                     }
                     _ => false,
                 }
@@ -713,7 +741,7 @@ const EXCEPTIONS: &[Exception] = &[
         reason: "a group of one keeps its index in the path (`reg.input_cap[0]`, the design \
                  seam's open question 7, logged under the seam in checker-open-questions.md), \
                  where the old path's bank of one was the bare member",
-        ports: &["buck_converter"],
+        ports: &["buck_converter", TWO_BUCK],
         matches: |d| {
             is_field(&d.at, "parts", "path")
                 && matches!((text(&d.old), text(&d.new)),
@@ -737,11 +765,13 @@ const EXCEPTIONS: &[Exception] = &[
                  divider's current from outside (ADR 0116), which page 04 reaches inside the \
                  module for, and the DC analysis gives each resistor its current (std step 6; \
                  logged in checker-open-questions.md, example ports batch 2)",
-        ports: &["buck_converter"],
+        ports: &["buck_converter", TWO_BUCK],
         matches: |d| {
-            d.new.is_none()
-                && (d.at == "interfaces[reg.divider.supply]"
-                    || d.at.starts_with("modules[reg.divider].ports.supply."))
+            let divider = |at: &str| {
+                (at.starts_with("interfaces[") && at.ends_with(".divider.supply]"))
+                    || (at.starts_with("modules[") && at.contains(".divider].ports.supply."))
+            };
+            d.new.is_none() && divider(&d.at)
         },
     },
     Exception {
@@ -750,10 +780,10 @@ const EXCEPTIONS: &[Exception] = &[
                  switch node, held on the average only, and no rail (the seam's choice, logged \
                  under the seam in checker-open-questions.md; `graph::a_bucks_rail_is_its_\
                  output_and_not_its_switch_node`); the old path listed it",
-        ports: &["buck_converter"],
+        ports: &["buck_converter", TWO_BUCK],
         matches: |d| {
             d.at.starts_with("features.rail_nets[")
-                && text(&d.old) == Some("net-reg.ic.boost.b")
+                && text(&d.old).is_some_and(|o| o.ends_with(".ic.boost.b"))
                 && d.new.is_none()
         },
     },
@@ -768,16 +798,17 @@ const EXCEPTIONS: &[Exception] = &[
         name: "outline",
         reason: "a board's outline is in its physical file (`led_panel.physical.nsm`), which \
                  comes with the physical file in the new language",
-        ports: &["led_panel", ENCLOSURE, CHARGER, "outline_and_pours"],
+        ports: &["led_panel", ENCLOSURE, CHARGER, "outline_and_pours", RP2350],
         matches: |d| d.at == "features.outline" && d.new == Some(Value::Null),
     },
     Exception {
         name: "physical parts",
         reason: "the holes of a case, the fiducials and the label a physical file adds \
                  (`enclosure_sensor.physical.nsm`, its `src/case.nsm`; \
-                 `outline_and_pours.physical.nsm`, with the doc comments it writes) come with \
-                 the physical file in the new language",
-        ports: &[ENCLOSURE, "outline_and_pours"],
+                 `outline_and_pours.physical.nsm`, with the doc comments it writes; \
+                 rp2350_minimal's four mounting holes) come with the physical file in the new \
+                 language",
+        ports: &[ENCLOSURE, "outline_and_pours", RP2350],
         matches: |d| {
             d.new.is_none()
                 && ((d.at.starts_with("parts[")
@@ -794,13 +825,14 @@ const EXCEPTIONS: &[Exception] = &[
     },
     Exception {
         name: "physical requirements",
-        reason: "what a physical file requires of the board (the case's cutout, keep-outs, \
-                 places, offsets, pin protrusions and the lines that state them) comes with the \
-                 physical file in the new language",
-        ports: &[ENCLOSURE, CHARGER, "outline_and_pours"],
+        reason: "what a physical file requires of the board (the case's cutout and models, \
+                 keep-outs, places, offsets, pin protrusions and the lines that state them) comes \
+                 with the physical file in the new language",
+        ports: &[ENCLOSURE, CHARGER, "outline_and_pours", RP2350],
         matches: |d| {
             d.new.is_none()
                 && [
+                    "case_models",
                     "constraints",
                     "cutouts",
                     "keepouts",
@@ -823,7 +855,13 @@ const EXCEPTIONS: &[Exception] = &[
                  `Pour` the board declares and joins by their `.copper` (P9 4.8; \
                  physical-decisions-log.md, Areas), so each is an interface of the design on its \
                  net; the old road's were the process's members (`.inner1.net`, `.top.net`)",
-        ports: &["four_layer", "six_layer", "ten_layer", "outline_and_pours"],
+        ports: &[
+            "four_layer",
+            "six_layer",
+            "ten_layer",
+            "outline_and_pours",
+            RP2350,
+        ],
         matches: |d| {
             d.at.starts_with("interfaces[")
                 && d.old.is_none()
@@ -836,8 +874,9 @@ const EXCEPTIONS: &[Exception] = &[
         name: "the port's switch",
         reason: "std-next's `Switch` is a generic with no provider (std-next/GAPS.md, example \
                  ports batch 4), where today's was a part with no part number: the port writes \
-                 the one it fits, `TactSwitch`, which provides it",
-        ports: &[ENCLOSURE],
+                 the one it fits, `TactSwitch`, which provides it; rp2350_minimal's own \
+                 `TactileSwitch` provides it too, and lists it",
+        ports: &[ENCLOSURE, RP2350],
         matches: |d| {
             (is_field(&d.at, "parts", "kind")
                 && text(&d.old) == Some("Switch")
@@ -854,7 +893,7 @@ const EXCEPTIONS: &[Exception] = &[
                  5, design 6.2), where the old path's had none: the example's invented parts, \
                  and the port's switch, since std-next's `Switch` states no kind and \
                  `PartKind` has no switch",
-        ports: &[ENCLOSURE, CHARGER],
+        ports: &[ENCLOSURE, CHARGER, BENCH, RP2350],
         matches: |d| {
             is_field(&d.at, "parts", "declared_kind") && d.old.is_none() && text(&d.new) == Some("ic")
         },
@@ -865,7 +904,7 @@ const EXCEPTIONS: &[Exception] = &[
                  jack and USB-C receptacle state theirs (`D1.5mm`, the jack's and the \
                  receptacle's pin table), where the old path took the kind's row of \
                  `kicad.toml` and wrote none",
-        ports: &[ENCLOSURE],
+        ports: &[ENCLOSURE, TWO_BUCK],
         matches: |d| {
             is_field(&d.at, "parts", "package")
                 && d.old == Some(Value::Null)
@@ -881,7 +920,7 @@ const EXCEPTIONS: &[Exception] = &[
                  checker-open-questions.md): a regulator takes on its input and gives on its \
                  output, a receptacle gives on its VBUS. The old path read the rails' stated \
                  currents, and the example states none on the regulator's or the receptacle's",
-        ports: &[ENCLOSURE, CHARGER],
+        ports: &[ENCLOSURE, CHARGER, RP2350],
         matches: |d| {
             d.at.starts_with("parts[")
                 && d.at.ends_with("].power_flow")
@@ -960,7 +999,79 @@ const EXCEPTIONS: &[Exception] = &[
                     (Some(o), Some(n)) if o.split(" = ").next() == n.split(" = ").next())
         },
     },
+    Exception {
+        name: "the offered bus",
+        reason: "the RP2350A offers its QSPI bus as an interface (`offer .qspi: Qspi`, 07b), \
+                 which the board joins to the flash's (`.mcu.qspi ~ .flash.qspi`), so it is an \
+                 interface of the design; the example named each pin's function \
+                 (`.function &= QSPI_SCLK`)",
+        ports: &[RP2350],
+        matches: |d| d.at == "interfaces[mcu.qspi]" && d.old.is_none(),
+    },
+    Exception {
+        name: "pin functions",
+        reason: "a pin's function is the line an offer puts on it, by its path (`qspi.io3`, \
+                 07b), not today's function name (`QSPI_SD3`); the example's `.function &= \
+                 GPIO` on GPIO26 to GPIO29 has no spelling in the reset (07b cuts `fn`), and a \
+                 pin no line is put on has no function",
+        ports: &[RP2350],
+        matches: |d| {
+            d.at.starts_with("parts[")
+                && d.at.ends_with("].function")
+                && (text(&d.old) == Some("GPIO") && d.new == Some(Value::Null)
+                    || text(&d.old)
+                        .and_then(|o| o.strip_prefix("QSPI_"))
+                        .is_some_and(|_| text(&d.new).is_some_and(|n| n.starts_with("qspi."))))
+        },
+    },
+    Exception {
+        name: "the buck's IC doc",
+        reason: "std-next's `Buck` writes no doc comment on its `.ic`; today's says `The IC, a \
+                 part that provides BuckIc.`",
+        ports: &[TWO_BUCK],
+        matches: |d| {
+            is_note(&d.at, None)
+                && d.new.is_none()
+                && d.old.as_ref().is_some_and(|o| {
+                    o["kind"] == "doc"
+                        && o["text"] == "The IC, a part that provides `BuckIc`."
+                })
+        },
+    },
+    Exception {
+        name: "the bench's resistor",
+        reason: "the 1.2 Mohm resistor of the battery divider is the port's own part \
+                 (`BenchResistor`): the old pick was a generic E24 row that no catalog has \
+                 (every pick is a real row, 08 4.3.5; checker-open-questions.md, example ports \
+                 batch 3)",
+        ports: &[BENCH],
+        matches: |d| {
+            is_field(&d.at, "parts", "kind")
+                && text(&d.old) == Some("Resistor")
+                && text(&d.new) == Some("BenchResistor")
+        },
+    },
+    Exception {
+        name: "power flow of a part with no DC statement",
+        reason: "a power pin's flow is the DC analysis's (`graph.rs`), and the bench's invented \
+                 `Ldo8` states no DC element, so it is a boundary (07 4.2.4) whose output's \
+                 current is not evaluated; the old path read the flow off its rail",
+        ports: &[BENCH],
+        matches: |d| {
+            d.at.starts_with("parts[")
+                && d.at.ends_with("].power_flow")
+                && text(&d.old) == Some("gives")
+                && d.new == Some(Value::Null)
+        },
+    },
 ];
+
+/// Whether `d` is a difference of the currents: under one of [`CURRENTS`].
+fn is_current(d: &Diff) -> bool {
+    CURRENTS
+        .iter()
+        .any(|c| d.at.starts_with(&format!("features.{c}")))
+}
 
 /// The differences the currents are expected to have (design 6.2).
 const CURRENT_EXCEPTIONS: &[Exception] = &[
@@ -1188,6 +1299,37 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
             })
         },
     },
+    Exception {
+        name: "the test points' boundary",
+        reason: "std-next's `TestPoint` has a `passive` pin and no DC statement, so it is a \
+                 boundary (07 4.2.4): every net with a test point (VIN, 5V, 3V3, 3V3A, GND, \
+                 VIN_RAW) has a current that is not evaluated, and so has every regulator that \
+                 feeds one. Its pin is an `input` by 07 4.2.9, which draws none, but with it the \
+                 search stops before its first try on the 3.3 V stage (#1845; \
+                 checker-open-questions.md, example ports batch 3). The other nets' currents \
+                 are the old path's but for their words",
+        ports: &[TWO_BUCK],
+        matches: is_current,
+    },
+    Exception {
+        name: "the bench's rails",
+        reason: "the bench states each regulator's load as its rail's `.current`, which in the \
+                 reset is what enters the board through the rail (12 4.2.5), not a load on it, \
+                 and its invented ICs state no DC element (07 4.2.4): the old sum of the rails' \
+                 draws has no analysis behind it. A driven pin (`.pgood`, the amplifier's \
+                 outputs) is low or high (07 4.2.8), so its pull-up's current is new, and the \
+                 divider's own 1.2 Mohm part moves its node's by 4e-7",
+        ports: &[BENCH],
+        matches: is_current,
+    },
+    Exception {
+        name: "the RP2350's boundary",
+        reason: "the RP2350A, its flash and the board's own parts state no DC element, so each \
+                 is a boundary (07 4.2.4) and no current on +3V3 or the flash's select is \
+                 evaluated; the old path summed the select's pull-up alone as a lower bound",
+        ports: &[RP2350],
+        matches: is_current,
+    },
 ];
 
 /// Holds every port's differences to `exceptions`: each difference is one of them, and each
@@ -1275,7 +1417,7 @@ fn the_designators_are_the_old_locks() {
             }
         }
         let done = resolve_port(module, name, stem);
-        let realized = realize(port_set(stem), &done, &Held::new(), None)
+        let realized = realize(port_set(stem), done, &Held::new(), None)
             .unwrap_or_else(|e| panic!("{stem}: {:?}", messages(&e)));
         let new: BTreeMap<String, String> = realized
             .into_iter()

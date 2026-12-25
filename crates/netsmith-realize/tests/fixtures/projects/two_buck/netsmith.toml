@@ -1,0 +1,11 @@
+# The port of examples/two_buck to the reset language (#1781), a project folder: its `BenchBuck`
+# provides `BuckIc`, and a provider is a candidate for every use of its generic the program sees,
+# so among the ports it would be tried for every buck; and `board build --reset` maps the IC by
+# `kicad.toml`, as the example does.
+[project]
+name = "two_buck"
+top_level = ["src/two_buck.nsm"]
+out = "out"
+fab = "fab"
+kicad = 9
+catalog_dirs = []

@@ -21,7 +21,7 @@ fn flows(parts: &[Part]) -> Vec<(String, PowerFlow)> {
 #[test]
 fn a_regulators_output_gives_its_input_takes_and_its_ground_has_none() {
     let done = resolve_port("ports::linear_regulator", "RegulatorExample", "linear_regulator");
-    let r = realized(ports(), &done);
+    let r = realized(ports(), done);
     assert_eq!(
         flows(&r.design.parts),
         vec![
@@ -79,11 +79,11 @@ fn a_current_of_either_sign_settles_no_flow() {
 #[test]
 fn the_rail_nets_are_the_nets_of_the_held_pairs() {
     let done = resolve_port("ports::linear_regulator", "RegulatorExample", "linear_regulator");
-    let r = realized(ports(), &done);
+    let r = realized(ports(), done);
     let g = &r.design;
     assert_eq!(g.features.rail_nets, ["3V3", "GND", "VIN"]);
     let done = resolve_port("ports::led", "LedExample", "led");
-    let r = realized(ports(), &done);
+    let r = realized(ports(), done);
     let g = &r.design;
     assert_eq!(g.features.rail_nets, ["GND", "VCC"]);
 }
@@ -103,7 +103,7 @@ fn a_bucks_rail_is_its_output_and_not_its_switch_node() {
 #[test]
 fn a_rail_a_mate_carries_is_a_rail_on_both_boards() {
     let done = resolve_port("ports::two_boards", "TwoBoards", "two_boards");
-    let r = crate::nets::realized_or_not(ports(), &done).unwrap_or_else(|e| panic!("{e:?}"));
+    let r = crate::nets::realized_or_not(ports(), done).unwrap_or_else(|e| panic!("{e:?}"));
     let rails: Vec<(&str, &[String])> = r
         .iter()
         .map(|r| (r.design.name.as_str(), r.design.features.rail_nets.as_slice()))
@@ -205,7 +205,7 @@ fn module_list(list: &[ModuleInstance]) -> Vec<String> {
 #[test]
 fn the_interfaces_and_modules_are_on_the_nets_their_pins_are_on() {
     let done = resolve_port("ports::status_indicator", "IndicatorExample", "status_indicator");
-    let r = realized(ports(), &done);
+    let r = realized(ports(), done);
     let g = &r.design;
     let (v, line) = (
         "net-status_indicator.bypass.a",
@@ -237,7 +237,7 @@ fn the_interfaces_and_modules_are_on_the_nets_their_pins_are_on() {
 #[test]
 fn a_parts_own_interfaces_are_listed_and_a_module_gives_its_ports_by_path() {
     let done = resolve_port("ports::linear_regulator", "RegulatorExample", "linear_regulator");
-    let r = realized(ports(), &done);
+    let r = realized(ports(), done);
     let g = &r.design;
     assert_eq!(
         interface_list(&g.interfaces),

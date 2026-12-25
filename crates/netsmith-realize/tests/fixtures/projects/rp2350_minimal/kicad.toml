@@ -1,0 +1,175 @@
+# The example's `examples/rp2350_minimal/kicad.toml` (ADR 0021); `README.md` there says where each
+# footprint comes from. They are read from the example's `libs/`, so this project keeps no copy.
+
+[[library]]
+name = "rp2350_original"
+footprints = "../../../../../../examples/rp2350_minimal/libs/rp2350_original.pretty"
+
+[[part]]
+kind = "Inductor"
+package = "0806"
+footprint = "rp2350_original:abracon_aota-b201610s3r3-101-t"
+
+[[part]]
+kind = "TactileSwitch"
+package = "SMD-4P(4.2x3.2)"
+default = true
+footprint = "rp2350_original:wurthelek_434133025816"
+
+[[part]]
+kind = "Rp2350A"
+package = "QFN-60-EP(7x7)"
+default = true
+footprint = "rp2350_original:rpi_rp2350a_vias"
+
+[[part]]
+kind = "W25Q128Jv"
+package = "SOIC-8-208mil"
+default = true
+footprint = "rp2350_original:generic_soic127p790x195-8"
+
+[[part]]
+kind = "Abm8272T3"
+package = "SMD3225-4P"
+default = true
+footprint = "rp2350_original:generic_xtalcc320x250x80-4"
+
+[[part]]
+kind = "Amphenol10103594"
+package = "SMD"
+default = true
+footprint = "rp2350_original:amphenol_10103594-0001lf"
+
+[[part]]
+kind = "JstSm03bSrssTb"
+package = "SMD,P=1mm,Surface Mount,Right Angle"
+default = true
+footprint = "rp2350_original:jst_sm03b-srss-tb-lf--sn-"
+
+[[part]]
+kind = "SamtecTsw11807LD"
+package = "TSW-118-07-L-D"
+default = true
+footprint = "rp2350_original:PinHeader_2x18_P2.54mm_Samtec_TSW-118-07-L-D"
+
+[[part]]
+kind = "MountingHole"
+package = "M2.5"
+symbol = "Mechanical:MountingHole"
+footprint = "rp2350_original:none_mh_npth_fd2p75mm_sm3p15mm_ko6mm"
+
+[[member]]
+path = "regulator"
+footprint = "rp2350_original:onsemi_ncp1117st33t3g"
+
+[[member]]
+path = "vbus_bulk"
+footprint = "rp2350_original:generic_capc2012x125"
+
+[[member]]
+path = "v3v3_bulk[0]"
+footprint = "rp2350_original:generic_capc2012x125"
+
+[[member]]
+path = "v3v3_bulk[1]"
+footprint = "rp2350_original:generic_capc2012x125"
+
+[[member]]
+path = "v3v3_bulk_c"
+footprint = "rp2350_original:generic_capc1005x50_wide"
+
+[[member]]
+path = "v1v1_bulk"
+footprint = "rp2350_original:generic_capc1005x50_wide"
+
+[[member]]
+path = "oscillator.load_in"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "oscillator.load_out"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "avdd_filter_cap"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "v1v1_100n[0]"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "v1v1_100n[1]"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "v1v1_100n[2]"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "v3v3_100n[0]"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "v3v3_100n[1]"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "v3v3_100n[2]"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "v3v3_100n[3]"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "v3v3_100n[4]"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "v3v3_100n[5]"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "v3v3_100n[6]"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "v3v3_100n[7]"
+footprint = "rp2350_original:generic_capc1005x50"
+
+[[member]]
+path = "ss_pullup.resistor"
+footprint = "rp2350_original:generic_resc1005x35"
+
+[[member]]
+path = "oscillator.damping"
+footprint = "rp2350_original:generic_resc1005x35"
+
+[[member]]
+path = "avdd_filter"
+footprint = "rp2350_original:generic_resc1005x35"
+
+[[member]]
+path = "reset_series"
+footprint = "rp2350_original:generic_resc1005x35"
+
+[[member]]
+path = "bootsel_series"
+footprint = "rp2350_original:generic_resc1005x35"
+
+[[member]]
+path = "usb_dp_series"
+footprint = "rp2350_original:generic_resc1005x35"
+
+[[member]]
+path = "usb_dm_series"
+footprint = "rp2350_original:generic_resc1005x35"
+
+[[member]]
+path = "gpio0_link"
+footprint = "rp2350_original:generic_resc1005x35"
+
+[[member]]
+path = "ss_link"
+footprint = "rp2350_original:generic_resc1005x35"

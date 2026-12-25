@@ -1,0 +1,299 @@
+//! `examples/rp2350_minimal/src/main.nsm`, ported: the circuit of Raspberry Pi's open reference
+//! design `RPI-RP2350A-MINIMAL_R4-S1` (MIT, Copyright (c) 2026 Raspberry Pi Ltd; see `LICENSE`
+//! beside this folder's `src/`), written in netsmith. The circuit only: the example's physical
+//! file (the outline, the four mounting holes, the places of the connectors and buttons) comes
+//! with the physical file in the new language, so the port has none.
+//!
+//! The project folder is a folder of fixtures, as the example's: `src/` holds the board and its
+//! parts, each in the file of its example's name, and `catalogs/` the project's rows that std
+//! lacks (a 10 uF 0805 capacitor, the 0 ohm link, the core regulator's inductor and the
+//! NCP1117), in page 08's format. The parts the project defines have their order code inline
+//! (page 07), where the example kept a one-row catalog for each.
+//!
+//! The pin-to-signal mapping of the two 2 x 18 headers is Raspberry Pi's, and it is fixed: the
+//! board joins each header pin to a named pin of the MCU (`.mcu.gpio4`), which is the pin as its
+//! row says (07b 4.2.3), and never takes a pin from an offer.
+//!
+//! Where the port differs from the example:
+//!
+//! - **The QSPI bus** is the RP2350A's offered `Qspi` master (`.mcu.qspi`, 07b), joined to the
+//!   flash's: the offer's lines are on their dedicated pins, so the board chooses none
+//!   (`.mcu.qspi_sclk.function &= QSPI_SCLK` is gone, 07b 6). The master's select is `own` and
+//!   `optional`, so it is no line of the offer (07b 4.1.2): the board joins `QSPI_SS` itself,
+//!   through the 0 ohm link, as the example does.
+//! - **GPIO26 to GPIO29** are joined directly to the header, so each is its pin with no
+//!   function (07b 4.2.3); the example chose `GPIO` on each (`.function &= GPIO`).
+//! - **The regulator** is std-next's bare `LdoIc`, today's bare-IC `LinearRegulator` (choice 3 of
+//!   the std proposal), as in the `linear_regulator` port.
+//! - **The ground pour** on the back (`.process.bottom.net &= "GND"`) is an area of the board in
+//!   the new language (P9 4.8, ADR 0153): a `Pour` on `Layer::Bottom` whose copper is joined to
+//!   the ground.
+//! - **The two headers state `.assembly &= AssemblyMode::Hand`**, which the old path took from
+//!   their through-hole footprints (ADR 0045): the reset's design stage reads no footprint
+//!   (design 1.3), and the command line's reset road hand-fits a through-hole part only when it
+//!   reads the mapping.
+//! - **One ground:** the core rail joins its ground to the others (`.v1v1.neg ~ .vbus.neg`);
+//!   two nets of one board named GND are an error (05 4.5), where the example's rails shared
+//!   theirs by name.
+//! - **The finish** is `Finish::Enig`, P9's enum for today's `"ENIG"`.
+//! - **The tactile switch provides std-next's `Switch`** (a generic, step 1 of the new std), whose
+//!   provider may have four pads; the example's part was its own, since today's `Switch` is a
+//!   part of two pads.
+
+import std::bus::PullUp
+import std::mfg::jlcpcb::TwoLayer
+import std::parts::passive::{Capacitor, Inductor, Resistor}
+import std::parts::regulator::LdoIc
+import std::sources::Rail
+
+import src::amphenol_10103594::Amphenol10103594
+import src::flash::W25Q128Jv
+import src::jst_sm03b_srss_tb::JstSm03bSrssTb
+import src::oscillator::Oscillator
+import src::rp2350a::Rp2350A
+import src::samtec_tsw_118::SamtecTsw11807LD
+import src::tactile_switch::TactileSwitch
+
+board Rp2350Minimal {
+    // Every capacitor and resistor that states no package is an 0402: the example's
+    // `defaults { Capacitor.package ?= "0402" ... }`, which the new language writes as a `?=` on
+    // each (page 04, "`?=` alone").
+
+    .process: TwoLayer {
+        .stackup.thickness &= 1.6mm
+        // The RP2350A's QFN has 0.4 mm pitch, which JLCPCB's fiducial blog calls ultra-fine
+        // pitch: it advises a flat finish (ENIG or OSP) over HASL's domed pads for it.
+        .finish &= Finish::Enig
+    }
+
+    // ---- The connectors: J1 to J4 ----
+
+    /// The micro-USB B receptacle: the only supply of the board, and its USB port.
+    .usb: Amphenol10103594
+    /// J2: ground, +3V3 and GPIO0 to GPIO15, as Raspberry Pi's header has them.
+    .header_low: SamtecTsw11807LD { .assembly &= AssemblyMode::Hand }
+    /// J3: GPIO29 down to GPIO16, RUN, SWD and SWCLK.
+    .header_high: SamtecTsw11807LD { .assembly &= AssemblyMode::Hand }
+    /// J4: the debug port, a JST-SH with SWCLK, ground and SWD.
+    .debug: JstSm03bSrssTb
+
+    // ---- The chips: U1 to U3 ----
+
+    /// The microcontroller. Every pin that a header or a part uses is named here, so none moves.
+    .mcu: Rp2350A
+    /// The 3.3 V regulator, an NCP1117 in a SOT-223 (a row of the project's catalog).
+    .regulator: LdoIc {
+        .package &= "SOT-223"
+        // NCP1117/D, page 4: 6.0 mA typical and 10 mA maximum, the 3.3 V version.
+        .quiescent_current &= 0mA..10mA
+    }
+    /// The QSPI flash that holds the program: 16 MB.
+    .flash: W25Q128Jv
+
+    // ---- The rails ----
+
+    /// USB's VBUS, the only input. 5 V +/- 5% is USB's 4.75 V to 5.25 V.
+    .vbus: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VBUS" }
+    /// The IO supply, from the regulator.
+    .v3v3: Rail { .voltage &= 3.3V +/- 5%; .pos.net &= "+3V3" }
+    /// The core supply, made by the MCU's own switching regulator with the inductor and a
+    /// capacitor. Its voltage is the chip's choice (the datasheet's), and nothing here states it.
+    .v1v1: Rail { .pos.net &= "+1V1" }
+
+    // One ground: two nets of one board named GND are an error (05 4.5), where the example's
+    // core rail shared its ground with the others by name.
+    .v1v1.neg ~ .vbus.neg
+    .usb.vbus ~ .vbus.pos
+    .usb.gnd ~ .vbus.neg
+    .usb.shield ~ .vbus.neg
+    // Ground is the copper poured over the back of the board, as on Raspberry Pi's (a ground
+    // zone on `B.Cu`): an area of the board (P9 4.8).
+    .ground_pour: Pour { .layer &= Layer::Bottom }
+    .ground_pour.copper ~ .vbus.neg
+    .vbus ~ .regulator.vin
+    .regulator.vout ~ .v3v3
+
+    // ---- The MCU's supplies ----
+
+    .mcu.iovdd ~ .v3v3.pos
+    .mcu.qspi_iovdd ~ .v3v3.pos
+    .mcu.usb_otp_vdd ~ .v3v3.pos
+    .mcu.adc_avdd ~ .v3v3.pos
+    .mcu.vreg_vin ~ .v3v3.pos
+    .mcu.dvdd ~ .v1v1.pos
+    .mcu.vreg_fb ~ .v1v1.pos
+    .mcu.gnd ~ .vbus.neg
+    .mcu.vreg_pgnd ~ .vbus.neg
+
+    /// The inductor of the core regulator, from the chip's switch node to the core rail.
+    .core_inductor: Inductor { .inductance &= 3.3uH +/- 20%; .package &= "0806" }
+    .mcu.vreg_lx ~ .core_inductor.b
+    .core_inductor.a ~ .v1v1.pos
+
+    /// The filter of the core regulator's analog supply: 33 ohm and 4.7 uF.
+    .avdd_filter: Resistor { .resistance &= 33ohm +/- 1%; .package ?= "0402" }
+    .avdd_filter_cap: Capacitor { .capacitance &= 4.7uF +/- 20%; .package ?= "0402" }
+    .v3v3.pos ~ .avdd_filter.a
+    .avdd_filter.b ~ .mcu.vreg_avdd
+    .mcu.vreg_avdd ~ .avdd_filter_cap.a
+    .avdd_filter_cap.b ~ .vbus.neg
+
+    // ---- Decoupling: Raspberry Pi's capacitors, on the rails ----
+    // Their board has no statement of which pin each belongs to, so none is written.
+
+    .vbus_bulk: Capacitor { .capacitance &= 10uF +/- 10%; .package &= "0805" }
+    .v3v3_bulk: 2 x Capacitor { .capacitance &= 10uF +/- 10%; .package &= "0805" }
+    .v3v3_bulk_c: Capacitor { .capacitance &= 4.7uF +/- 20%; .package ?= "0402" }
+    .v1v1_bulk: Capacitor { .capacitance &= 4.7uF +/- 20%; .package ?= "0402" }
+    .v3v3_100n: 8 x Capacitor { .capacitance &= 100nF +/- 10%; .package ?= "0402" }
+    .v1v1_100n: 3 x Capacitor { .capacitance &= 100nF +/- 10%; .package ?= "0402" }
+    .vbus.pos ~> .vbus_bulk ~> .vbus.neg
+    .v3v3.pos ~> .v3v3_bulk ~> .v3v3.neg
+    .v3v3.pos ~> .v3v3_bulk_c ~> .v3v3.neg
+    .v1v1.pos ~> .v1v1_bulk ~> .v1v1.neg
+    .v3v3.pos ~> .v3v3_100n ~> .v3v3.neg
+    .v1v1.pos ~> .v1v1_100n ~> .v1v1.neg
+
+    // ---- Crystal ----
+
+    .oscillator: Oscillator {
+        .load_in.package ?= "0402"
+        .load_out.package ?= "0402"
+        .damping.package ?= "0402"
+    }
+    .oscillator.xin ~ .mcu.xin
+    .oscillator.xout ~ .mcu.xout
+    .oscillator.gnd ~ .vbus.neg
+
+    // ---- USB: 27 ohm in series with each data line ----
+
+    .usb_dp_series: Resistor { .resistance &= 27ohm +/- 1%; .package ?= "0402" }
+    .usb_dm_series: Resistor { .resistance &= 27ohm +/- 1%; .package ?= "0402" }
+    .usb.dp ~ .usb_dp_series.a
+    .usb_dp_series.b ~ .mcu.usb_dp
+    .usb.dm ~ .usb_dm_series.a
+    .usb_dm_series.b ~ .mcu.usb_dm
+
+    // ---- Flash ----
+
+    .flash.vcc ~ .v3v3.pos
+    .flash.gnd ~ .vbus.neg
+    // The QSPI bus: the clock and the four data lines, the RP2350A's offer on their own pins.
+    // The select is no line of the offer (the master's `cs` is `own` and optional): it reaches
+    // the flash through the links below.
+    .mcu.qspi ~ .flash.qspi
+
+    // The flash's chip select reaches the MCU's QSPI_SS through a 0 ohm link, and GPIO0
+    // through another; both can be left off. A 10 kohm resistor holds it high.
+    .ss_link: Resistor { .resistance &= 0ohm..0.05ohm; .package ?= "0402" }
+    .gpio0_link: Resistor { .resistance &= 0ohm..0.05ohm; .package ?= "0402" }
+    .ss_pullup: PullUp { .resistor.resistance &= 10kohm +/- 1%; .resistor.package ?= "0402" }
+    .flash.qspi.cs ~ .ss_link.b
+    .ss_link.a ~ .mcu.qspi_ss
+    .flash.qspi.cs ~ .gpio0_link.b
+    .gpio0_link.a ~ .mcu.gpio0
+    .ss_pullup.supply ~ .v3v3
+    .ss_pullup.line ~ .flash.qspi.cs
+
+    // ---- The buttons ----
+
+    /// BOOTSEL: held at power-up it pulls QSPI_SS to ground through 1 kohm, so the chip boots
+    /// from USB.
+    .bootsel: TactileSwitch
+    .bootsel_series: Resistor { .resistance &= 1kohm +/- 1%; .package ?= "0402" }
+    .mcu.qspi_ss ~ .bootsel_series.a
+    .bootsel_series.b ~ .bootsel.b
+    .bootsel.a ~ .vbus.neg
+    /// RESET: pulls RUN to ground through 1 kohm.
+    .reset: TactileSwitch
+    .reset_series: Resistor { .resistance &= 1kohm +/- 1%; .package ?= "0402" }
+    .mcu.run ~ .reset.b
+    .reset.a ~ .reset_series.a
+    .reset_series.b ~ .vbus.neg
+
+    // ---- The debug port ----
+
+    .mcu.swclk ~ .debug.p1
+    .debug.p2 ~ .vbus.neg
+    .mcu.swdio ~ .debug.p3
+    .debug.mount ~ .vbus.neg
+
+    // ---- The headers: Raspberry Pi's pin map, joined pin by pin (fixed) ----
+    // GPIO26 to GPIO29 are GPIO or ADC inputs. The header joins each pin directly, so each is
+    // the pin as its row says, with no offer's line on it (07b 4.2.3): the pad is on the pin
+    // either way.
+
+    .header_low.p2 ~ .v3v3.pos
+    .header_low.p4 ~ .mcu.gpio0
+    .header_low.p6 ~ .mcu.gpio1
+    .header_low.p8 ~ .mcu.gpio2
+    .header_low.p10 ~ .mcu.gpio3
+    .header_low.p12 ~ .mcu.gpio4
+    .header_low.p14 ~ .mcu.gpio5
+    .header_low.p16 ~ .mcu.gpio6
+    .header_low.p18 ~ .mcu.gpio7
+    .header_low.p20 ~ .mcu.gpio8
+    .header_low.p22 ~ .mcu.gpio9
+    .header_low.p24 ~ .mcu.gpio10
+    .header_low.p26 ~ .mcu.gpio11
+    .header_low.p28 ~ .mcu.gpio12
+    .header_low.p30 ~ .mcu.gpio13
+    .header_low.p32 ~ .mcu.gpio14
+    .header_low.p34 ~ .mcu.gpio15
+    .header_low.p1 ~ .vbus.neg
+    .header_low.p3 ~ .vbus.neg
+    .header_low.p5 ~ .vbus.neg
+    .header_low.p7 ~ .vbus.neg
+    .header_low.p9 ~ .vbus.neg
+    .header_low.p11 ~ .vbus.neg
+    .header_low.p13 ~ .vbus.neg
+    .header_low.p15 ~ .vbus.neg
+    .header_low.p17 ~ .vbus.neg
+    .header_low.p19 ~ .vbus.neg
+    .header_low.p21 ~ .vbus.neg
+    .header_low.p23 ~ .vbus.neg
+    .header_low.p25 ~ .vbus.neg
+    .header_low.p27 ~ .vbus.neg
+    .header_low.p29 ~ .vbus.neg
+    .header_low.p31 ~ .vbus.neg
+    .header_low.p33 ~ .vbus.neg
+    .header_low.p35 ~ .vbus.neg
+    .header_low.p36 ~ .vbus.neg
+
+    .header_high.p1 ~ .mcu.gpio29
+    .header_high.p3 ~ .mcu.gpio28
+    .header_high.p5 ~ .mcu.gpio27
+    .header_high.p7 ~ .mcu.gpio26
+    .header_high.p9 ~ .mcu.gpio25
+    .header_high.p11 ~ .mcu.gpio24
+    .header_high.p13 ~ .mcu.gpio23
+    .header_high.p15 ~ .mcu.gpio22
+    .header_high.p17 ~ .mcu.gpio21
+    .header_high.p19 ~ .mcu.gpio20
+    .header_high.p21 ~ .mcu.gpio19
+    .header_high.p23 ~ .mcu.gpio18
+    .header_high.p25 ~ .mcu.gpio17
+    .header_high.p27 ~ .mcu.gpio16
+    .header_high.p29 ~ .mcu.run
+    .header_high.p31 ~ .mcu.swdio
+    .header_high.p33 ~ .mcu.swclk
+    .header_high.p2 ~ .vbus.neg
+    .header_high.p4 ~ .vbus.neg
+    .header_high.p6 ~ .vbus.neg
+    .header_high.p8 ~ .vbus.neg
+    .header_high.p10 ~ .vbus.neg
+    .header_high.p12 ~ .vbus.neg
+    .header_high.p14 ~ .vbus.neg
+    .header_high.p16 ~ .vbus.neg
+    .header_high.p18 ~ .vbus.neg
+    .header_high.p20 ~ .vbus.neg
+    .header_high.p22 ~ .vbus.neg
+    .header_high.p24 ~ .vbus.neg
+    .header_high.p26 ~ .vbus.neg
+    .header_high.p28 ~ .vbus.neg
+    .header_high.p30 ~ .vbus.neg
+    .header_high.p32 ~ .vbus.neg
+    .header_high.p34 ~ .vbus.neg
+    .header_high.p35 ~ .vbus.neg
+    .header_high.p36 ~ .vbus.neg
+}
