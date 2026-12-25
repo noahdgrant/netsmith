@@ -1,11 +1,10 @@
 # The port of examples/enclosure_sensor to the reset language (#1781), a project folder so that
-# `board build --reset` maps its four invented parts by `kicad.toml`, as the example does.
+# `board build --reset` maps its four invented parts by `kicad.toml`, as the example does. The
+# reset road reads the rows of `catalogs/` itself (`catalog_dirs`, 13 4.6), and the old road's
+# reader leaves the project's catalogs to it.
 [project]
 name = "enclosure_sensor"
 top_level = ["src/enclosure_sensor.nsm"]
 out = "out"
 fab = "fab"
 kicad = 9
-# `catalogs/` holds the reset road's rows, which it reads itself; the old road's project
-# catalogs, which take another format, are none.
-catalog_dirs = []

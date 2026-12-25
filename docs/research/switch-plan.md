@@ -50,6 +50,8 @@ Otherwise `crates/netsmith-cli/tests/reproduce.rs` breaks at PR 1, since it requ
 
 ### 2.2 Track A: the pipeline's road (blocking; `crates/netsmith-pipeline/src/reset.rs`, `reset/`, `lib.rs`)
 
+**Built** (2026-12-24): A1 to A7, in one pull request. The choices made while building it are section 6's items 16 to 25.
+
 **A1. Embed std in the binary** (M, blocking, the largest risk in section 8).
 - **The problem.** `reset::std_root()` reads `std-next/` from `CARGO_MANIFEST_DIR/../..`, the checkout the crate was built in. A release binary, or `cargo install`, run on another machine finds no std.
 - **The fix.** Embed it as `netsmith-check/build.rs` embeds the old std (53 lines: every `.nsm` under the folder becomes `(module, display, include_str!)`), with the catalogs of `std-next/catalogs/` as well. Put the `build.rs` in `netsmith-pipeline`, or in a small `netsmith-std` crate if another crate needs std without the pipeline (the linter, the editor's completion).
@@ -500,6 +502,19 @@ These are taken. Each is logged here so the owner can review it.
 13. **`fab-witness` is PR 1's review artifact and PR 2's gate** (3.4).
 14. **The parity tests are deleted in PR 1** (3.4). After the move they would compare the new road with itself.
 15. **The road skips physical files and does not descend into subfolders outside a project** (A7). **`enclosure_sensor`'s enclosure file becomes `src/case.physical.nsm`** (C2).
+
+Taken while building track A (2026-12-24):
+
+16. **std is embedded by `netsmith-pipeline/build.rs`**, not by a `netsmith-std` crate (A1). Only the pipeline reads it today. D2 or the editor can split it into a crate when one of them needs std without the pipeline. `reset::std_sources` reads the embedded set, or the checkout `NETSMITH_RESET_STD` names. Nothing reads `CARGO_MANIFEST_DIR` at run time.
+17. **The road of a call is `Language { Old, Reset(Settings) }`, given to `outcome_in`** (A2). `outcome_observed` passes `Language::chosen()`, the process's default. It is not a field of `Loader`, because `Loader` belongs to the old checker, which PR 2 deletes.
+18. **A project is the nearest `netsmith.toml` at or above the source's folder** (A3, A7). From the manifest the road reads `catalog_dirs` (default `catalogs`), `[dependencies]` by `path` (each `src/` under its name), and the manifest itself, which the checker reads for its cut keys. `Manifest` is now public in `netsmith-semantics`, with each dependency's `path`. Those are the only parse of the file.
+19. **What the caller already resolved comes from the caller.** The `Loader` gives the modules a project holds: an editor's unsaved text, and the dependencies by `git`, which `netsmith-fabricate` fetches (ADR 0137). So there is no second fetcher. The old `Catalogs` gives `[supply] channels` and `guidelines = "error"` or `--strict`. Channels equal to `Channel::DEFAULT` are passed as no list, so the solver's own order stands. `top_level` stays the target's: the road builds one file at a time. `preferred.csv` is not read yet, since its type is the old solver's (track G), and a dependency's own `catalog_dirs` is not read either (no example has one).
+20. **On the reset road, `Project::catalogs` reads no project catalog, curve or offers file.** They are in page 08's format, which the old reader refuses, and the road reads them itself. So the port projects (`enclosure_sensor`, `two_buck`, `schematic_bench`, `rp2350_minimal`) drop their `catalog_dirs = []` workaround. A new port must not add it, or the road reads no rows.
+21. **A source of a project outside its `src/` is an error** (13 4.1.1). The one such example, `enclosure_sensor`, moves at PR 1 (3.4).
+22. **A file in no project keeps the `catalogs/` folder beside its folder.** That is the layout of the charger's port, which has no manifest.
+23. **The ports state their process as their examples do** (A4): `.process: TwoLayer { .stackup.thickness &= 1.6mm }`, and `led_panel` adds its 0.4 mm edge clearance. So the pipeline's `OWN_PROCESS` exception and its default-process test are gone, and `two_layer()` and `reset/two_layer.json` are gone too. The tests compare against the process of `examples/led.design.json`. Each lock gains the process's provider (`JlcTwoLayer1oz`). The design files change only in their notes' line numbers, and in `led_panel`'s edge clearance.
+24. **The new lock's `[<unit>.footprints]`** (A5) is keyed by the part's path in the unit, as the designators are (`led.r1` in a system), with `{ footprint, hash }` on one line. A build that read the footprints records them, and one that read none keeps the lock's. `settle_lock` writes them with a new lock and never rewrites them. A changed hash for the same footprint id is a note in the old lock's words, and with `--locked` an error. Another id, or a lock with no table, says nothing (ADR 0145). The committed locks of the ports keep no table until track B's `--update` records it.
+25. **The old-language note** (A6) is appended to the printed text of the file's first problem. Its JSON finding does not carry it, because `Problem` has no note.
 
 ---
 

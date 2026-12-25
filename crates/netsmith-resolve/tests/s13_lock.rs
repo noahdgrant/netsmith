@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use netsmith_resolve::messages::LOCK_MOVED;
-use netsmith_resolve::model::{BoardLock, LockedPick, SourceLock};
+use netsmith_resolve::model::{BoardLock, LockedFootprint, LockedPick, SourceLock};
 use netsmith_resolve::{Project, Resolved, read_lock, resolve, write_lock};
 use netsmith_semantics::Severity;
 
@@ -49,6 +49,13 @@ fn sample() -> SourceLock {
             ("led".to_string(), "D1".to_string()),
             ("reg.output_cap[1]".to_string(), "C3".to_string()),
         ]),
+        footprints: BTreeMap::from([(
+            "led".to_string(),
+            LockedFootprint {
+                footprint: "LED_SMD:LED_0603_1608Metric".to_string(),
+                hash: "2a500898dd78be5f".to_string(),
+            },
+        )]),
     };
     SourceLock {
         boards: BTreeMap::from([
@@ -67,6 +74,9 @@ fn the_lock_round_trips_through_toml_byte_for_byte() {
         r#"[BuckOpen.designators]
 led = "D1"
 "reg.output_cap[1]" = "C3"
+
+[BuckOpen.footprints]
+led = { footprint = "LED_SMD:LED_0603_1608Metric", hash = "2a500898dd78be5f" }
 
 [BuckOpen.picks]
 led = { held = "the \"red\" one the case's window needs", manufacturer = "Hubei KENTO Elec", mpn = "KT-0603R" }
@@ -99,6 +109,10 @@ fn a_lock_that_is_not_one_says_why() {
     assert_eq!(
         read_lock("[A.picks]\nled = { count = 1 }\n").unwrap_err(),
         "the lock's `A.picks.led` has no `mpn`"
+    );
+    assert_eq!(
+        read_lock("[A.footprints]\nr1 = { footprint = \"L:R\" }\n").unwrap_err(),
+        "the lock's `A.footprints.r1` has no `hash`"
     );
     assert_eq!(
         read_lock("[A.rows]\n").unwrap_err(),

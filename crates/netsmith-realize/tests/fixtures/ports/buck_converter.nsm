@@ -1,7 +1,6 @@
 //! `examples/buck_converter.nsm`, ported: a 3.3 V rail from a 12 V input, made by a buck
 //! converter the solver picks from std by what the board asks of it (`BuckConverter`, with no
-//! IC named). It leaves out `.process: TwoLayer`, which the caller gives (design, open
-//! question 2): std-next has no `mfg` yet.
+//! IC named).
 //!
 //! What std-next lacks for it (`std-next/GAPS.md`, step 7): the LMR16006Y's catch diode states
 //! no current, (1 - D) x IOUT, so the ground and the switch node are sized for the inductor's
@@ -11,8 +10,11 @@
 import std::sources::Rail
 import std::parts::connector::Header1x2
 import std::parts::regulator::BuckConverter
+import std::mfg::jlcpcb::TwoLayer
 
 board BuckConverterExample {
+    /// Made by JLCPCB's two-layer process, on a board 1.6 mm thick.
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
     /// The 12 V input, supplied from outside the board.
     .v12: Rail { .voltage &= 12V +/- 5%; .pos.net &= "12V" }
     /// The 3.3 V output and the load it carries.

@@ -875,7 +875,7 @@
         "text": "The 12 V input, supplied from outside the board.",
         "at": {
           "file": "ports/buck_converter.nsm",
-          "line": 17
+          "line": 19
         },
         "anchors": [],
         "result": null
@@ -886,7 +886,7 @@
         "text": "The 3.3 V output and the load it carries.",
         "at": {
           "file": "ports/buck_converter.nsm",
-          "line": 19
+          "line": 21
         },
         "anchors": [],
         "result": null
@@ -897,7 +897,7 @@
         "text": ".power_out.p2.current == -.power_out.p1.current",
         "at": {
           "file": "ports/buck_converter.nsm",
-          "line": 37
+          "line": 39
         },
         "anchors": [
           "power_out"

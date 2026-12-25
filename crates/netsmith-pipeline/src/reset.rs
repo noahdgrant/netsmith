@@ -3,20 +3,28 @@
 //! `netsmith-resolve` and `netsmith-realize`, and handed on as the [`Outcome`] the old road
 //! makes, so that everything after the design stage reads it unchanged.
 //!
-//! - **The switch** is a tool setting, not language (the seam's open question 14): the hidden
-//!   `--reset` flag of `board build` and `board fab` ([`choose`]), and `NETSMITH_RESET=1` for the
-//!   editor. [`crate::outcome_observed`] takes this road when it is on ([`chosen`]). It goes when
-//!   the old road goes.
+//! - **The switch** is a tool setting, not language (the seam's open question 14). A call
+//!   takes a road by [`crate::Language`] ([`crate::outcome_in`]); the default of the process
+//!   is the hidden `--reset` flag of `board build` and `board fab` ([`choose`]), and
+//!   `NETSMITH_RESET=1` for the editor ([`chosen`]). It goes when the old road goes.
 //! - **Its std** is the new std, `std-next/` loaded as `std` with its catalogs
-//!   `std-next/catalogs` ([`std_set`]), which becomes `std/` at the switch. The folder of the
-//!   file built is a module root named after the folder: `ports/led.nsm` is `ports::led`. The
-//!   project's catalogs are the `catalogs/` folder beside that folder.
+//!   `std-next/catalogs`, embedded in the binary by `build.rs` ([`std_sources`]), which
+//!   becomes `std/` at the switch. `NETSMITH_RESET_STD` names a checkout to read it from
+//!   instead ([`std_set`]), for the tests.
+//! - **The files** ([`sources_with`]). A file in a project (a `netsmith.toml` at or above its
+//!   folder) is a module of the project's `src/`, which is loaded whole as `src`, with each
+//!   dependency's `src/` under its name, the manifest, and the catalogs of its `catalog_dirs`
+//!   (13 4.6). A file in no project is a module named after its folder, which is loaded
+//!   without its sub-folders, with the `catalogs/` folder beside that folder. A physical
+//!   file (`<stem>.physical.nsm`) is never a module.
 //! - **The lock** is the new road's (`netsmith_resolve::read_lock`), beside the source as
-//!   `<stem>.lock.toml`, with the designators the design stage gave ([`Outcome::reset_lock`]).
+//!   `<stem>.lock.toml`, with the designators the design stage gave and the footprint of each
+//!   part with the hash of its geometry (ADR 0145) when the build read the footprints
+//!   ([`Outcome::reset_lock`], [`settle_lock`]).
 //! - **The process** of a board is its process member, found by its type and read by
-//!   [`process::process_of`] (P9 5). A board that states none gets [`Settings::process`]:
-//!   [`two_layer`] by default, until the reset ports state `.process: TwoLayer` (P9 6), and
-//!   with `None` no process, so every stage after the design refuses it (P9 4.7).
+//!   [`process::process_of`] (P9 5). A board that states none has none, so every stage after
+//!   the design refuses it (P9 4.7): it builds a schematic and no layout. [`Settings::process`]
+//!   gives one to such a board, for the tests.
 //! - **The adapter** ([`adapt`]) makes the old [`Designed`] from a [`Realized`].
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,8 +37,8 @@ use netsmith_design::{Designed, Sourced};
 use netsmith_elaborate::model::InstId;
 use netsmith_kicad::Mapping;
 use netsmith_realize::{Held, Realized, Sourcing, realize_each};
-use netsmith_resolve::model::SourceLock;
 use netsmith_resolve::model::judged::{Origin, Outcome as Judgement};
+use netsmith_resolve::model::{LockedFootprint, SourceLock};
 use netsmith_resolve::{Preferences, Project, Resolved, WarningLevel, resolve};
 use netsmith_semantics::ir::DefKind;
 use netsmith_semantics::source::ModulePath;
@@ -45,24 +53,14 @@ use crate::{Libraries, Location, Noted, Outcome, Problem, Stage, Step, Trace, ex
 pub mod process;
 
 /// What the reset road is given that the source does not say.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Settings {
-    /// The process of a board that states none (P9 6): [`two_layer`] by default, until the
-    /// reset ports state `.process: TwoLayer`; `None` leaves such a board with no process. A
-    /// board that states its process gets its own.
+    /// The process of a board that states none, for the tests: `None`, the default, leaves
+    /// such a board with no process (P9 4.7). A board that states its process gets its own.
     pub process: Option<Process>,
     /// `--locked` (13 4.6.3): a locked choice that no longer works is an error, and so is a lock
     /// that the build would change or that is not there.
     pub locked: bool,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings {
-            process: Some(two_layer()),
-            locked: false,
-        }
-    }
 }
 
 static CHOSEN: Mutex<Option<Settings>> = Mutex::new(None);
@@ -81,35 +79,59 @@ pub fn chosen() -> Option<Settings> {
     (std::env::var("NETSMITH_RESET").as_deref() == Ok("1")).then(Settings::default)
 }
 
-/// JLCPCB's two-layer process, as the old std's `TwoLayer` gives it and the examples' committed
-/// design files hold it (`reset/two_layer.json`; a test holds the two equal).
-pub fn two_layer() -> Process {
-    static PROCESS: OnceLock<Process> = OnceLock::new();
-    PROCESS
-        .get_or_init(|| {
-            serde_json::from_str(include_str!("reset/two_layer.json"))
-                .expect("reset/two_layer.json is a process")
-        })
-        .clone()
-}
-
-/// The root of the checkout the reset road reads its std from: `NETSMITH_RESET_STD`, else the
-/// checkout this crate was built in.
-pub fn std_root() -> PathBuf {
-    match std::env::var_os("NETSMITH_RESET_STD") {
-        Some(root) => PathBuf::from(root),
-        None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
-    }
-}
-
-/// The folder of the new std below [`std_root`], loaded as the module root [`STD`].
+/// The folder of the new std in a checkout, loaded as the module root [`STD`].
 pub const STD_DIR: &str = "std-next";
 
 /// The module root of std (13 4.1.1): `std::env`, `std::sources`, `std::parts::passive`.
 pub const STD: &str = "std";
 
-/// The reset road's std: the files of [`STD_DIR`] below `root` as `std`, and the catalogs of
-/// its `catalogs/` folder as std's (08 4.2.1).
+/// std's files, embedded by `build.rs`: each `.nsm` file's path below [`STD_DIR`] and its text.
+const STD_FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/std_next_files.rs"));
+
+/// std's catalogs, embedded by `build.rs`: each file of [`STD_DIR`]`/catalogs` by its family.
+const STD_CATALOGS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/std_next_catalogs.rs"));
+
+/// The reset road's std: the one embedded in the binary ([`embedded_std`]), or, with
+/// `NETSMITH_RESET_STD` naming the root of a checkout, the one of its [`STD_DIR`] folder
+/// ([`std_set`]), for the tests.
+pub fn std_sources() -> Result<SourceSet, String> {
+    match std::env::var_os("NETSMITH_RESET_STD") {
+        Some(root) => std_set(Path::new(&root)),
+        None => Ok(embedded_std().clone()),
+    }
+}
+
+/// std as `build.rs` embedded it: the set [`std_set`] reads from the folder it was built from.
+pub fn embedded_std() -> &'static SourceSet {
+    static SET: OnceLock<SourceSet> = OnceLock::new();
+    SET.get_or_init(|| {
+        let mut set = SourceSet::default();
+        for &(relative, text) in STD_FILES {
+            let stem = relative.strip_suffix(".nsm").expect("a .nsm file");
+            let mut path = vec![STD.to_string()];
+            path.extend(stem.split('/').map(str::to_string));
+            set.modules.insert(
+                ModulePath(path),
+                SourceFile {
+                    name: format!("{STD}/{relative}"),
+                    text: text.to_string(),
+                },
+            );
+        }
+        for &(family, text) in STD_CATALOGS {
+            set.catalogs.push(netsmith_semantics::CatalogFile {
+                family: family.to_string(),
+                name: format!("catalogs/{family}.csv"),
+                text: text.to_string(),
+                origin: CatalogOrigin::Std,
+            });
+        }
+        set
+    })
+}
+
+/// The reset road's std in the checkout at `root`: the files of [`STD_DIR`] as `std`, and the
+/// catalogs of its `catalogs/` folder as std's (08 4.2.1).
 pub fn std_set(root: &Path) -> Result<SourceSet, String> {
     let dir = root.join(STD_DIR);
     let mut set = SourceSet::from_dir(&dir, STD)
@@ -128,57 +150,213 @@ pub fn options() -> Options {
     }
 }
 
-/// `std` with the folder of `path` as a module root named after the folder, the file itself
-/// with `text` (what an editor holds, saved or not), and the rows of the `catalogs/` folder
-/// beside that folder added to the project's catalogs. Gives the set and the file's module.
+/// The manifest of a project (13 4.6).
+pub const MANIFEST: &str = "netsmith.toml";
+
+/// The folder of a project's source below its root, the module root `src` (13 4.1.1).
+pub const SOURCE_DIR: &str = "src";
+
+/// The modules a caller holds already, by module path: an editor's unsaved copy of a file, or a
+/// dependency by `git`, which the tool that fetched it read from its cache ([`held_of`]).
+pub type HeldModules = BTreeMap<ModulePath, SourceFile>;
+
+/// [`sources_with`], reading every file from disk.
 pub fn sources_of(
     path: &Path,
     text: &str,
-    mut std: SourceSet,
+    std: SourceSet,
 ) -> Result<(SourceSet, ModulePath), String> {
-    let folder = path
+    sources_with(path, text, std, &HeldModules::new())
+}
+
+/// `std` with the files the source at `path` is built with, the source itself with `text`
+/// (what an editor holds, saved or not), and the module it is.
+///
+/// - **In a project**, the folder at or above the source's that holds a [`MANIFEST`]
+///   ([`project_root`]): the source is a module of the project's `src/` (`src/power/buck.nsm`
+///   is `src::power::buck`), and every file of `src/` is loaded as `src`, each dependency by
+///   `path` as its name (`shared::power`), the manifest itself, and the catalogs of each
+///   folder of its `catalog_dirs` (13 4.6).
+/// - **In no project**, the source is a module of its folder, named after the folder
+///   (`ports/led.nsm` is `ports::led`), and the files directly in that folder are loaded, not
+///   its sub-folders, which may be projects of their own. The catalogs are those of the
+///   `catalogs/` folder beside that folder.
+///
+/// A physical file (`<stem>.physical.nsm`) is not a module and is never loaded. A module of
+/// `held` takes the place of the file's text, and one with no file is added (a dependency by
+/// `git`).
+pub fn sources_with(
+    path: &Path,
+    text: &str,
+    mut std: SourceSet,
+    held: &HeldModules,
+) -> Result<(SourceSet, ModulePath), String> {
+    let file = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let file = file.canonicalize().unwrap_or(file);
+    let stem = file
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .ok_or_else(|| format!("{}: not a file", path.display()))?;
+    let folder = file
         .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let folder = folder
-        .canonicalize()
-        .unwrap_or_else(|_| folder.to_path_buf());
-    let prefix = folder
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
         .ok_or_else(|| {
             format!(
                 "{}: the reset road needs a file in a folder",
                 path.display()
             )
-        })?;
-    if prefix == STD {
-        return Err(format!(
-            "{}: the reset road reads a file's folder as the module root `{prefix}`, which its std already has",
-            path.display()
-        ));
+        })?
+        .to_path_buf();
+    let module = match project_root(&folder) {
+        Some(root) => {
+            let module = project_module(&root, &file, path)?;
+            add_project(&mut std, &root)?;
+            module
+        }
+        None => {
+            let prefix = folder
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .ok_or_else(|| {
+                    format!(
+                        "{}: the reset road needs a file in a folder",
+                        path.display()
+                    )
+                })?;
+            if prefix == STD {
+                return Err(format!(
+                    "{}: the reset road reads a file's folder as the module root `{prefix}`, which its std already has",
+                    path.display()
+                ));
+            }
+            let mut mine = SourceSet::default();
+            mine.add_files(&folder, &prefix)
+                .map_err(|e| format!("{}: {e}", folder.display()))?;
+            std.modules.extend(mine.modules);
+            if let Some(dir) = folder.parent().map(|p| p.join("catalogs"))
+                && dir.is_dir()
+            {
+                add_rows(&mut std, &dir)?;
+            }
+            ModulePath(vec![prefix, stem])
+        }
+    };
+    for (path, file) in held {
+        if path.segments().first().map(String::as_str) != Some(STD) {
+            std.modules.insert(path.clone(), file.clone());
+        }
     }
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .ok_or_else(|| format!("{}: not a file", path.display()))?;
-    let mine =
-        SourceSet::from_dir(&folder, &prefix).map_err(|e| format!("{}: {e}", folder.display()))?;
-    std.modules.extend(mine.modules);
-    let module = ModulePath(vec![prefix.clone(), stem.clone()]);
+    let name = format!("{}.nsm", module.segments().join("/"));
     std.modules.insert(
         module.clone(),
         SourceFile {
-            name: format!("{prefix}/{stem}.nsm"),
+            name,
             text: text.to_string(),
         },
     );
-    if let Some(dir) = folder.parent().map(|p| p.join("catalogs"))
-        && dir.is_dir()
-    {
-        add_rows(&mut std, &dir)?;
-    }
     Ok((std, module))
+}
+
+/// The root of the project the folder `dir` is in: `dir` or the nearest folder above it that
+/// holds a [`MANIFEST`]. `None` for a folder in no project.
+pub fn project_root(dir: &Path) -> Option<PathBuf> {
+    dir.ancestors()
+        .find(|d| d.join(MANIFEST).is_file())
+        .map(Path::to_path_buf)
+}
+
+/// The module of the source `file` of the project at `root`: its path below the project's
+/// `src/` (13 4.1.1). `typed` is the path as it was given, for a message.
+fn project_module(root: &Path, file: &Path, typed: &Path) -> Result<ModulePath, String> {
+    let below = file
+        .strip_prefix(root.join(SOURCE_DIR))
+        .map_err(|_| {
+            format!(
+                "{}: a source of the project at {} is a file of its {SOURCE_DIR}/ folder (13 4.1.1)",
+                typed.display(),
+                root.display()
+            )
+        })?
+        .with_extension("");
+    let mut segments = vec![SOURCE_DIR.to_string()];
+    segments.extend(
+        below
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+    );
+    Ok(ModulePath(segments))
+}
+
+/// Adds the project at `root` to `set`: its manifest, its `src/` as `src`, each dependency by
+/// `path` as its name, and the catalogs of its `catalog_dirs` (a folder that is not there holds
+/// none, as the default `catalogs` for a project that has none yet).
+fn add_project(set: &mut SourceSet, root: &Path) -> Result<(), String> {
+    let manifest_path = root.join(MANIFEST);
+    let text = std::fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("{}: {e}", manifest_path.display()))?;
+    let manifest = netsmith_semantics::manifest::Manifest::parse(&text);
+    set.manifest = Some(SourceFile {
+        name: MANIFEST.to_string(),
+        text,
+    });
+    let src = root.join(SOURCE_DIR);
+    if src.is_dir() {
+        set.add_dir(&src, SOURCE_DIR)
+            .map_err(|e| format!("{}: {e}", src.display()))?;
+    }
+    for dependency in &manifest.dependencies {
+        let Some(folder) = &dependency.path else {
+            continue;
+        };
+        let src = root.join(folder).join(SOURCE_DIR);
+        if !src.is_dir() {
+            return Err(format!(
+                "{MANIFEST}: the dependency `{}` has no {SOURCE_DIR}/ folder at {}",
+                dependency.name,
+                src.display()
+            ));
+        }
+        let mut theirs = SourceSet::default();
+        theirs
+            .add_dir(&src, &dependency.name)
+            .map_err(|e| format!("{}: {e}", src.display()))?;
+        // A dependency's file is named from this project's root, as the old road names it.
+        for (path, mut file) in theirs.modules {
+            let below = file
+                .name
+                .strip_prefix(&format!("{}/", dependency.name))
+                .unwrap_or(&file.name)
+                .to_string();
+            file.name = format!("{}/{SOURCE_DIR}/{below}", folder.trim_end_matches('/'));
+            set.modules.insert(path, file);
+        }
+    }
+    for dir in &manifest.catalog_dirs {
+        let dir = root.join(dir);
+        if dir.is_dir() {
+            add_rows(set, &dir)?;
+        }
+    }
+    Ok(())
+}
+
+/// The modules of `loader` that are not std's, as the reset road holds them ([`HeldModules`]):
+/// a project's files as the caller read them (an editor's unsaved text), and its
+/// dependencies', those by `git` among them.
+pub fn held_of(loader: &netsmith_check::Loader) -> HeldModules {
+    loader
+        .modules()
+        .into_iter()
+        .filter(|(key, _, _)| !key.starts_with("std::") && *key != "std")
+        .map(|(key, name, text)| {
+            (
+                ModulePath(key.split("::").map(str::to_string).collect()),
+                SourceFile {
+                    name: name.to_string(),
+                    text: text.to_string(),
+                },
+            )
+        })
+        .collect()
 }
 
 /// Adds each file of `dir` to the project's catalog of its family: its rows after that file's
@@ -241,22 +419,16 @@ pub struct Settled {
 
 /// Writes `lock` beside `path` when there is no lock there; says when the one there differs, and
 /// with `locked` refuses both a missing lock and one that differs.
+///
+/// The footprints (ADR 0145) are written with a new lock and never rewritten: a lock with no
+/// footprints of a board is not refused for them, a part built with another footprint follows
+/// its row or the mapping, which say so themselves, and a part whose footprint's geometry is not
+/// the one the lock records is a note each, with `locked` an error.
 pub fn settle_lock(path: &Path, lock: &SourceLock, locked: bool) -> Result<Settled, String> {
     let file = lock_path(path);
     let text = netsmith_resolve::write_lock(lock);
-    match std::fs::read_to_string(&file) {
-        Ok(old) if old == text => Ok(Settled::default()),
-        Ok(_) if locked => Err(format!(
-            "error: the build would change {}, and --locked keeps it",
-            file.display()
-        )),
-        Ok(_) => Ok(Settled {
-            wrote: None,
-            notes: vec![format!(
-                "the choices made differ from {}; remove it to record them",
-                file.display()
-            )],
-        }),
+    let old = match std::fs::read_to_string(&file) {
+        Ok(old) => old,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             if locked {
                 return Err(format!(
@@ -265,13 +437,66 @@ pub fn settle_lock(path: &Path, lock: &SourceLock, locked: bool) -> Result<Settl
                 ));
             }
             std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
-            Ok(Settled {
+            return Ok(Settled {
                 wrote: Some(file),
                 notes: Vec::new(),
-            })
+            });
         }
-        Err(e) => Err(format!("{}: {e}", file.display())),
+        Err(e) => return Err(format!("{}: {e}", file.display())),
+    };
+    if old == text {
+        return Ok(Settled::default());
     }
+    let before =
+        netsmith_resolve::read_lock(&old).map_err(|e| format!("{}: {e}", file.display()))?;
+    let mut notes = Vec::new();
+    for (unit, board) in &lock.boards {
+        let Some(theirs) = before.boards.get(unit) else {
+            continue;
+        };
+        for (part, now) in &board.footprints {
+            if let Some(was) = theirs.footprints.get(part)
+                && was.footprint == now.footprint
+                && was.hash != now.hash
+            {
+                notes.push(format!(
+                    "{unit}: `{part}`: footprint changed: `{}` is not the one the lock records (hash {} in the lock, {} now)",
+                    now.footprint, was.hash, now.hash
+                ));
+            }
+        }
+    }
+    let without_footprints = |lock: &SourceLock| {
+        let mut lock = lock.clone();
+        for board in lock.boards.values_mut() {
+            board.footprints.clear();
+        }
+        netsmith_resolve::write_lock(&lock)
+    };
+    let differs = without_footprints(lock) != without_footprints(&before);
+    if locked && differs {
+        return Err(format!(
+            "error: the build would change {}, and --locked keeps it",
+            file.display()
+        ));
+    }
+    if locked && !notes.is_empty() {
+        return Err(format!(
+            "error: {}, and --locked keeps {}",
+            notes.join("; "),
+            file.display()
+        ));
+    }
+    if differs {
+        notes.insert(
+            0,
+            format!(
+                "the choices made differ from {}; remove it to record them",
+                file.display()
+            ),
+        );
+    }
+    Ok(Settled { wrote: None, notes })
 }
 
 /// `mapping` with a row for each part of `designs` that it cannot map and either a std generic
@@ -360,14 +585,16 @@ pub struct Road<'a> {
     pub settings: &'a Settings,
 }
 
-/// The reset road for `name` (on disk at `path`, with `text`), as [`crate::outcome_observed`]
-/// takes it: the std of [`std_set`], the lock beside the file, the default preferences
-/// with the warnings made errors when `strict`.
+/// The reset road for `name` (with `text`, on disk where `loader` says, else at `name`), as
+/// [`crate::outcome_in`] takes it: the std of [`std_sources`], the files of [`sources_with`] with the project's
+/// modules as `loader` holds them ([`held_of`]), the lock beside the file, and what the
+/// project's manifest says of the build as `catalogs` carries it: the supply channels in its
+/// order, and the warnings made errors (`guidelines = "error"` or `--strict`).
 pub fn outcome_at(
     name: &str,
-    path: &Path,
     text: &str,
-    strict: bool,
+    loader: &netsmith_check::Loader,
+    catalogs: &netsmith_solve::Catalogs,
     settings: &Settings,
     libraries: Option<&Libraries>,
     observe: &dyn Fn(Step<'_>),
@@ -379,14 +606,24 @@ pub fn outcome_at(
             format!("error: {message}\n"),
         )]
     };
-    let std = std_set(&std_root()).map_err(general)?;
-    let (sources, module) = sources_of(path, text, std).map_err(general)?;
-    let lock = read_lock_beside(path).map_err(general)?;
+    let path = loader
+        .path_of(name)
+        .map_or_else(|| PathBuf::from(name), Path::to_path_buf);
+    let std = std_sources().map_err(general)?;
+    let (sources, module) = sources_with(&path, text, std, &held_of(loader)).map_err(general)?;
+    let lock = read_lock_beside(&path).map_err(general)?;
+    // The default channels are no list of the project's: the solver's own order stands.
+    let channels = catalogs.channels();
     let prefs = Preferences {
-        warnings: if strict {
+        warnings: if catalogs.strict_guidelines() {
             WarningLevel::Error
         } else {
             WarningLevel::Report
+        },
+        channels: if channels == Channel::DEFAULT {
+            Vec::new()
+        } else {
+            channels.iter().map(|c| c.word().to_string()).collect()
         },
         ..Preferences::default()
     };
@@ -414,7 +651,9 @@ pub fn outcome(
 ) -> Result<Outcome, Vec<Problem>> {
     let checked = Arc::new(check(road.sources, &options()));
     if !checked.is_ok() {
-        return Err(problems(&checked, &checked.diagnostics, Stage::Check, None));
+        let mut found = problems(&checked, &checked.diagnostics, Stage::Check, None);
+        note_old_language(road.sources, &mut found);
+        return Err(found);
     }
     let program = &checked.program;
     let Some(module) = program.modules.iter().find(|m| &m.path == road.module) else {
@@ -512,12 +751,12 @@ pub fn outcome(
         for r in &realized {
             board_lock.designators.extend(r.designators.clone());
         }
-        lock.boards.insert(name.clone(), board_lock);
         let done = Arc::new(done);
         let members: Vec<String> = roots
             .iter()
             .map(|&r| done.elaborated.board.inst(r).path.0.clone())
             .collect();
+        let mut footprints = BTreeMap::new();
         for (n, (one, root)) in realized.into_iter().zip(&roots).enumerate() {
             let (system, board) = match &done.elaborated.system {
                 Some(_) => (Some(name.as_str()), members[n].clone()),
@@ -559,8 +798,28 @@ pub fn outcome(
                 &netsmith_check::Sources::default(),
                 libraries.map(|l| (l, mapping.as_ref().unwrap_or(&l.mapping))),
             )?;
+            // Keyed by the part's path in the unit, as the designators are: `led.r1` in a
+            // system.
+            let prefix = match &done.elaborated.system {
+                Some(_) => format!("{}.", members[n]),
+                None => String::new(),
+            };
+            footprints.extend(built.footprints.iter().map(|(path, f)| {
+                (
+                    format!("{prefix}{path}"),
+                    LockedFootprint {
+                        footprint: f.id.clone(),
+                        hash: f.hash.clone(),
+                    },
+                )
+            }));
             boards.push(built);
         }
+        // The footprints the export read (ADR 0145); with no library read, the lock's own.
+        if libraries.is_some() {
+            board_lock.footprints = footprints;
+        }
+        lock.boards.insert(name.clone(), board_lock);
     }
     Ok(Outcome {
         boards,
@@ -571,6 +830,32 @@ pub fn outcome(
         pins: Default::default(),
         reset_lock: Some(lock),
     })
+}
+
+/// What a file the reset language's parser refuses and the old one reads is told (switch plan
+/// A6): the one hint a person with a project of before the switch gets.
+pub const OLD_LANGUAGE: &str =
+    "this file is in the language of netsmith 0.12 and before; see docs/MIGRATING.md";
+
+/// Adds [`OLD_LANGUAGE`] as a note to the first problem of each file of the project (not of
+/// std) that the new parser refuses and `netsmith_lang::parse` reads cleanly.
+fn note_old_language(sources: &SourceSet, problems: &mut [Problem]) {
+    for (path, file) in &sources.modules {
+        if path.segments().first().map(String::as_str) == Some(STD)
+            || netsmith_syntax::parse_file(&file.text).1.is_empty()
+            || netsmith_lang::parse(&file.text).is_err()
+        {
+            continue;
+        }
+        let note = format!("note: {}: {OLD_LANGUAGE}\n", file.name);
+        let first = problems
+            .iter()
+            .position(|p| p.at.as_ref().is_some_and(|at| at.file == file.name))
+            .or((!problems.is_empty()).then_some(0));
+        if let Some(i) = first {
+            problems[i].rendered.push_str(&note);
+        }
+    }
 }
 
 fn step(stage: Stage, board: &str, done: usize, total: usize) -> Step<'_> {

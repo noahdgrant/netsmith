@@ -55,21 +55,6 @@ fn in_a_folder(stem: &str) -> Option<&'static str> {
     IN_A_FOLDER.iter().find(|p| p.0 == stem).map(|p| p.1)
 }
 
-/// The ports that state their process (`.process: TwoLayer`, P9 6), as their example does: the
-/// reset road builds each with its own, which must be the example's (the parity test realizes
-/// the port with the example's), and so must its areas
-/// ([`each_port_s_process_and_areas_are_the_old_roads`]).
-const STATES_PROCESS: &[&str] = &[
-    "enclosure_sensor",
-    "four_layer",
-    "six_layer",
-    "ten_layer",
-    "outline_and_pours",
-    "two_buck",
-    "schematic_bench",
-    "rp2350_minimal",
-];
-
 /// The stem of the example of the port `stem`, below `examples/`.
 fn example(stem: &str) -> String {
     match in_a_folder(stem) {
@@ -77,14 +62,6 @@ fn example(stem: &str) -> String {
         None => stem.to_string(),
     }
 }
-
-/// The ports whose example's process is not the default two-layer one, each with the reason:
-/// the parity test realizes them with the example's, and the reset road with the default,
-/// since the port cannot state its own until `std-next/mfg` gives `TwoLayer`.
-const OWN_PROCESS: &[(&str, &str)] = &[(
-    "led_panel",
-    "copper 0.4 mm from the edge, as a V-cut needs (`.min_edge_clearance &= 0.4mm..`)",
-)];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -186,8 +163,8 @@ fn old_process(stem: &str) -> Option<netsmith_core::Process> {
 }
 
 /// What the parity test realizes for a port: the port resolved preferring its example's part
-/// numbers, realized with no designators held and the committed design file's process, or the
-/// default one for a port of [`OWN_PROCESS`], as the reset road builds it.
+/// numbers, realized with no designators held and the committed design file's process, which
+/// the port states as its example does.
 fn parity_design(stem: &str) -> String {
     let path = port(stem);
     let text = std::fs::read_to_string(&path).expect("the port reads");
@@ -195,11 +172,7 @@ fn parity_design(stem: &str) -> String {
     let (sources, module) = reset::sources_of(&path, &text, std).expect("the sources read");
     let checked = check(&sources, &reset::options());
     assert!(checked.is_ok(), "{}", checked.render());
-    let process = if OWN_PROCESS.iter().any(|p| p.0 == stem) {
-        Some(reset::two_layer())
-    } else {
-        old_process(stem)
-    };
+    let process = old_process(stem);
     let board = PORTS.iter().find(|p| p.0 == stem).expect("a port").1;
     let unit = checked
         .program
@@ -227,11 +200,9 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
         // As `board build --reset` builds it: the lock beside it and no preferences.
         let outcome = built(&port(stem), Preferences::default(), Some(&lock));
         let designs: Vec<_> = outcome.boards.iter().map(|b| b.design.clone()).collect();
-        // A port that states its process is built with its own, which is its example's.
-        if STATES_PROCESS.contains(&stem) {
-            for built in &designs {
-                assert_eq!(built.process, old_process(stem), "{stem}: the port's own process");
-            }
+        // Each port states its process, as its example does, and is built with it.
+        for built in &designs {
+            assert_eq!(built.process, old_process(stem), "{stem}: the port's own process");
         }
         let parity = parity_design(stem);
         assert_eq!(
@@ -257,35 +228,13 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
     }
 }
 
-#[test]
-fn the_default_process_is_the_one_the_examples_design_files_hold() {
-    for &(stem, _) in PORTS.iter().filter(|p| !STATES_PROCESS.contains(&p.0)) {
-        let committed =
-            design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
-                .expect("the committed design reads");
-        for board in &committed {
-            match OWN_PROCESS.iter().find(|p| p.0 == stem) {
-                // It differs from the default, and only where the reason says.
-                Some((_, reason)) => {
-                    let process = board.process.clone().expect("a process");
-                    assert_ne!(process, reset::two_layer(), "{stem}: {reason}");
-                    let mut default = reset::two_layer();
-                    default.min_edge_clearance = process.min_edge_clearance;
-                    assert_eq!(process, default, "{stem}: {reason}");
-                }
-                None => assert_eq!(board.process, Some(reset::two_layer()), "{stem}"),
-            }
-        }
-    }
-}
-
-/// Each port that states its process builds, on the reset road with its lock, the process
-/// the old road builds for its example (`examples/<stem>.design.json`), field by field: its
+/// Each port builds, on the reset road with its lock, the process the old road builds for its
+/// example (`examples/<stem>.design.json`), field by field: its
 /// build-up from the plies, and each inner layer's use (a plane on the net its area is joined
 /// to, a signal layer where no area is); and the same pours.
 #[test]
 fn each_port_s_process_and_areas_are_the_old_roads() {
-    for &stem in STATES_PROCESS {
+    for &(stem, _) in PORTS {
         let lock_text =
             std::fs::read_to_string(reset::lock_path(&port(stem))).expect("the port's lock");
         let lock = netsmith_resolve::read_lock(&lock_text).expect("the lock reads");
@@ -529,8 +478,15 @@ fn led_on(edit: impl Fn(&str) -> String) -> Result<Outcome, String> {
     built_on_its_own(&path, &text)
 }
 
+/// JLCPCB's two-layer process as the old road built it for `examples/led.nsm` (its design file)
+/// with the 1.6 mm the example states, which the new std's `TwoLayer` keeps when a board states
+/// none.
+pub fn two_layer() -> netsmith_core::Process {
+    old_process("led").expect("the example has a process")
+}
+
 /// The members of JLCPCB's two-layer 1 oz process, std-next's `std::mfg::jlcpcb::TwoLayer` with
-/// the provider std lists first, build the process `two_layer()` gives (the old std's, which the
+/// the provider std lists first, build the process [`two_layer`] gives (the old std's, which the
 /// examples' design files hold), field by field.
 #[test]
 fn a_two_layer_process_in_the_language_is_the_one_two_layer_gives() {
@@ -541,7 +497,7 @@ fn a_two_layer_process_in_the_language_is_the_one_two_layer_gives() {
         .clone()
         .expect("the board's process");
     let mine = serde_json::to_value(&process).expect("a process is JSON");
-    let theirs = serde_json::to_value(reset::two_layer()).expect("a process is JSON");
+    let theirs = serde_json::to_value(two_layer()).expect("a process is JSON");
     let (serde_json::Value::Object(mine), serde_json::Value::Object(theirs)) = (&mine, &theirs)
     else {
         panic!("a process is an object");
@@ -553,7 +509,7 @@ fn a_two_layer_process_in_the_language_is_the_one_two_layer_gives() {
         .map(|f| format!("{f}: {:?} != {:?}", mine.get(f), theirs.get(f)))
         .collect();
     assert!(differ.is_empty(), "{}", differ.join("\n"));
-    assert_eq!(process, reset::two_layer());
+    assert_eq!(process, two_layer());
     assert!(!process.is_fictional());
 }
 

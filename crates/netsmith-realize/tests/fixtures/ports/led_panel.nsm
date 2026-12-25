@@ -1,20 +1,19 @@
-//! `examples/led_panel.nsm`, ported: the LED board the example repeats on a panel. Two things
-//! of the example wait:
-//!
-//! - **The panel.** `panel LedPanel` and its `VCutPanel` go with the physical file (06, "`panel`
-//!   and `enclosure`"), and so does the board's outline (`led_panel.physical.nsm`).
-//! - **The process.** The board leaves out `.process: TwoLayer { ... }`, which the caller gives
-//!   (design, open question 2): std-next has no `mfg` yet, so the 0.4 mm the example asks
-//!   between copper and the edge (`.min_edge_clearance &= 0.4mm..`, for a V-cut) and its 1.6 mm
-//!   thickness cannot be stated here. The parity test realizes it with the example's process,
-//!   which has them; the reset road gives it the default two-layer one, which keeps 0.2 mm.
+//! `examples/led_panel.nsm`, ported: the LED board the example repeats on a panel. The panel
+//! waits: `panel LedPanel` and its `VCutPanel` go with the physical file (06, "`panel` and
+//! `enclosure`"), and so does the board's outline (`led_panel.physical.nsm`).
 
 import std::sources::Rail
 import std::parts::connector::Header1x2
 import std::parts::passive::{Led, Resistor}
+import std::mfg::jlcpcb::TwoLayer
 
 /// A status LED on a 40 x 30 mm board.
 board LedTile {
+    .process: TwoLayer {
+        .stackup.thickness &= 1.6mm
+        // Copper stays 0.4 mm from the edge, as a V-cut needs.
+        .min_edge_clearance &= 0.4mm..
+    }
     .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
 
     .led: Led { .current &= 5mA..15mA }

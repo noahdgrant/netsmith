@@ -473,7 +473,7 @@
         "text": "Turns the 5 V it is given into 3.3 V for the other board.",
         "at": {
           "file": "ports/two_boards.nsm",
-          "line": 51
+          "line": 50
         },
         "anchors": [],
         "result": null
@@ -484,7 +484,7 @@
         "text": "The input rail is supplied from outside the system.",
         "at": {
           "file": "ports/two_boards.nsm",
-          "line": 53
+          "line": 54
         },
         "anchors": [],
         "result": null
@@ -495,7 +495,7 @@
         "text": "A linear regulator with a capacitor on its input and on its output.",
         "at": {
           "file": "ports/two_boards.nsm",
-          "line": 29
+          "line": 28
         },
         "anchors": [],
         "result": null
@@ -817,7 +817,7 @@
         "text": "A status LED that runs from 3.3 V.",
         "at": {
           "file": "ports/two_boards.nsm",
-          "line": 72
+          "line": 73
         },
         "anchors": [],
         "result": null
@@ -828,7 +828,7 @@
         "text": "Supplied by the other board, through this socket.",
         "at": {
           "file": "ports/two_boards.nsm",
-          "line": 74
+          "line": 77
         },
         "anchors": [
           "led",

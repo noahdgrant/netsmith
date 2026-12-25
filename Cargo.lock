@@ -1005,6 +1005,7 @@ dependencies = [
  "netsmith-resolve",
  "netsmith-semantics",
  "netsmith-solve",
+ "netsmith-syntax",
  "netsmith-testkit",
  "serde_json",
  "toml",

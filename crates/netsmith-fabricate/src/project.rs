@@ -1768,12 +1768,22 @@ impl Project {
     /// ([`Project::catalog_files`]), with the standard offers and the project's
     /// ([`Project::all_offer_files`]), read again on each call. A problem names the file and
     /// line.
+    ///
+    /// On the reset road (`netsmith_pipeline::reset::chosen`) the project's catalog, curve and
+    /// offers files are not read: they are in the reset language's format (page 08), which the
+    /// road reads itself from the folders of `catalog_dirs`. The settings are read the same.
     pub fn catalogs(&self) -> Result<Catalogs, String> {
         let mut catalogs = Catalogs::jlcpcb()
             .with_default_assembly(self.manifest.assembly.as_deref())
             .with_strict_guidelines(self.manifest.guidelines.as_deref() == Some("error"))
             .with_constraints_warn(self.manifest.constraints.as_deref() == Some("warn"))
             .with_series(series_of(self.manifest.series.as_deref()));
+        if netsmith_pipeline::reset::chosen().is_some() {
+            if let Some(config) = &self.manifest.supply {
+                catalogs = catalogs.with_channels(config.channel_list());
+            }
+            return Ok(catalogs);
+        }
         for CatalogFile {
             name, file, path, ..
         } in self.all_catalog_files()?
