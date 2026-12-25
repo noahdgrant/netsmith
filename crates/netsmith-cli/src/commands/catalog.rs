@@ -70,6 +70,10 @@ pub struct RefreshArgs {
     /// Text for a person, or one JSON document on stdout.
     ///
     /// `json` prints one JSON document on stdout and nothing else there: `command` (`catalog refresh`), `ok` (false when a row is a `conflict` or `missing`, as the exit code 1 says), `dry_run`, the `requests` made to LCSC, the `files` and `unknown_lcsc`, the numbers given to `--lcsc` that no offer has. Each file is an offers file of LCSC and has its `file`, its supplier as `catalog`, the counts `looked_up`, `verified`, `conflict`, `missing`, `skipped` and `without_lcsc` (rows of the catalogs read with a part number and no offer in the file), whether it was `written`, its `notes`, and the `rows` the text names: the offers that changed, are not verified or have a note, each with its `line`, its sku as `lcsc`, `status` (`verified`, `conflict`, `missing` or `skipped`), `why` for the last three, the `changes` (`column`, `from`, `to`) and its `notes`. The run's own notice is left out. The progress, one line for each offer looked up, is on stderr; a run that had to stop is an error on stderr with exit code 2 and nothing on stdout.
+    /// Read and write catalogs of the reset language's format (page 08: supplier codes in the
+    /// row, no offers file): a tool setting that goes with the old road, so it is hidden.
+    #[arg(long, hide = true)]
+    pub reset: bool,
     #[arg(long, value_enum, default_value = "text")]
     pub format: Format,
 }
@@ -117,6 +121,10 @@ pub struct AddArgs {
     /// Text for a person, or one JSON document on stdout.
     ///
     /// `json` prints one JSON document on stdout and nothing else there: `command` (`catalog add`), `ok`, the `lcsc` number, the `manufacturer` as LCSC spells it (null when the record names none), the `mpn`, the `package` (null when LCSC lists none), the day it was `read`, `written` (the `file` and `line` of the row added, null with no `--to`), `offer` (the `file` and `line` of the LCSC offer added, null with no `--to`), the columns `filled`, `to_fill`, the columns that need the datasheet and the offer's class to write, and `package_check`, what the check of the package found and was accepted (empty when the package agrees). A number LCSC has no record of, one the offers file already has, or a part the catalog file already has, is `ok` false with a `findings` list of one error (the code `catalog`) and exit code 1; a run that could not be made is an error on stderr with exit code 2 and nothing on stdout.
+    /// Read and write catalogs of the reset language's format (page 08: supplier codes in the
+    /// row, no offers file): a tool setting that goes with the old road, so it is hidden.
+    #[arg(long, hide = true)]
+    pub reset: bool,
     #[arg(long, value_enum, default_value = "text")]
     pub format: Format,
 }
@@ -139,6 +147,10 @@ pub struct AgeArgs {
     /// Text for a person, or one JSON document on stdout.
     ///
     /// `json` prints one JSON document on stdout and nothing else there: `command` (`catalog age`), `ok`, `today`, `days` (the age from which a row is old), `rows` (the rows with an offer), the `old` rows (`file`, `line`, the sku of the offer as `lcsc`, the `date` the price and stock were read and `days` ago, each null when the cell is not a date) and the `unknown` rows (`file`, `line`, `lcsc`, `why` nobody knows them).
+    /// Read and write catalogs of the reset language's format (page 08: supplier codes in the
+    /// row, no offers file): a tool setting that goes with the old road, so it is hidden.
+    #[arg(long, hide = true)]
+    pub reset: bool,
     #[arg(long, value_enum, default_value = "text")]
     pub format: Format,
 }
@@ -193,7 +205,22 @@ fn run_catalog_add(request: &AddArgs) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match refresh::add(lcsc, files, network, &mut vet) {
+    let added = if request.reset {
+        let shown = shown.as_deref().unwrap_or_default();
+        match reset_check(to) {
+            Ok(check) => netsmith_fabricate::refresh::reset::add(
+                lcsc,
+                to.map(|p| (p, shown)),
+                network,
+                &mut vet,
+                &check,
+            ),
+            Err(e) => Err(AddError::Stopped(e)),
+        }
+    } else {
+        refresh::add(lcsc, files, network, &mut vet)
+    };
+    match added {
         Ok(added) => {
             if request.format == Format::Json {
                 print_json(&refresh::json_added(&added));
@@ -256,14 +283,29 @@ fn run_catalog_add_from(request: &AddArgs, (supplier, number): (&str, &str)) -> 
         Ok(vet) => vet,
         Err(e) => return fail(e),
     };
-    match add::add_from(
-        provider.as_mut(),
-        (supplier, number),
-        request.details,
-        to.zip(shown.as_deref()),
-        &offers,
-        &mut vet,
-    ) {
+    let added = if request.reset {
+        match reset_check(to) {
+            Ok(check) => netsmith_fabricate::refresh::reset::add_from(
+                provider.as_mut(),
+                (supplier, number),
+                request.details,
+                to.zip(shown.as_deref()),
+                &mut vet,
+                &check,
+            ),
+            Err(e) => Err(AddError::Stopped(e)),
+        }
+    } else {
+        add::add_from(
+            provider.as_mut(),
+            (supplier, number),
+            request.details,
+            to.zip(shown.as_deref()),
+            &offers,
+            &mut vet,
+        )
+    };
+    match added {
         Ok(added) => {
             if request.format == Format::Json {
                 print_json(&add::json_added_from(&added));
@@ -302,7 +344,12 @@ fn package_vet(request: &AddArgs) -> Result<PackageVet, String> {
         Some(to) => {
             let cwd = env::current_dir().map_err(|e| e.to_string())?;
             let project = Project::find(&cwd)?;
-            let context = netsmith_fabricate::package_check::Context::of(project.as_ref())?;
+            let context = if request.reset {
+                let sources = netsmith_fabricate::refresh::reset_sources(project.as_ref())?;
+                netsmith_fabricate::package_check::Context::of_reset(project.as_ref(), &sources)?
+            } else {
+                netsmith_fabricate::package_check::Context::of(project.as_ref())?
+            };
             let catalog = to
                 .file_stem()
                 .and_then(|s| s.to_str())
@@ -347,6 +394,12 @@ fn package_vet(request: &AddArgs) -> Result<PackageVet, String> {
     ))
 }
 
+/// What `catalog add --reset` checks its row with, for the file `--to` names.
+fn reset_check(to: Option<&Path>) -> Result<netsmith_fabricate::refresh::reset::RowCheck, String> {
+    let cwd = env::current_dir().map_err(|e| e.to_string())?;
+    netsmith_fabricate::refresh::reset_row_check(&cwd, to)
+}
+
 /// Where `catalog add` writes an offer of `supplier`: the offers file of that supplier of the
 /// project that contains the current directory ([`Project::offer_file_of`]), or
 /// `offers/<supplier>.csv` in the current directory outside a project.
@@ -378,7 +431,15 @@ fn run_catalog_refresh(request: &RefreshArgs) -> ExitCode {
         Ok(d) => d,
         Err(e) => return fail(e.to_string()),
     };
-    let targets = match refresh::resolve_targets(&cwd, &request.paths) {
+    let targets = if request.reset {
+        refresh::resolve_reset_targets(&cwd, &request.paths).map(|catalogs| refresh::Targets {
+            catalogs,
+            offers: Vec::new(),
+        })
+    } else {
+        refresh::resolve_targets(&cwd, &request.paths)
+    };
+    let targets = match targets {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
@@ -403,15 +464,28 @@ fn run_catalog_refresh(request: &RefreshArgs) -> ExitCode {
     };
     // One line on stderr for each row that is looked up.
     let say = |m: &str| eprintln!("{m}");
-    let report = match refresh::refresh(&targets, &options, &say) {
+    let (report, notice) = if request.reset {
+        (
+            netsmith_fabricate::refresh::reset::refresh(&targets.catalogs, &options, &say),
+            netsmith_fabricate::refresh::reset::NOTICE,
+        )
+    } else {
+        (refresh::refresh(&targets, &options, &say), refresh::NOTICE)
+    };
+    let report = match report {
         Ok(r) => r,
         Err(e) => {
-            eprint!("{}", refresh::NOTICE);
+            eprint!("{notice}");
             return fail(e);
         }
     };
     if request.format == Format::Json {
         print_json(&refresh::json_report(&report));
+    } else if request.reset {
+        print!(
+            "{}",
+            netsmith_fabricate::refresh::reset::render_summary(&report)
+        );
     } else {
         print!("{}", refresh::render_diff(&report));
         print!("{}", refresh::render_summary(&report));
@@ -441,9 +515,14 @@ fn run_catalog_age(request: &AgeArgs) -> ExitCode {
             Ok(supply) => supply,
             Err(e) => return fail(e),
         };
-    match refresh::resolve_targets(&cwd, paths)
-        .and_then(|t| refresh::age(&t, only, days, &today, &supply))
-    {
+    let report = if request.reset {
+        refresh::resolve_reset_targets(&cwd, paths)
+            .and_then(|t| netsmith_fabricate::refresh::reset::age(&t, only, days, &today, &supply))
+    } else {
+        refresh::resolve_targets(&cwd, paths)
+            .and_then(|t| refresh::age(&t, only, days, &today, &supply))
+    };
+    match report {
         Ok(report) => {
             if request.format == Format::Json {
                 print_json(&refresh::json_age(&report));
@@ -487,6 +566,7 @@ mod tests {
                     offline: false,
                     no_cache: false,
                     accept_package_mismatch: false,
+                    reset: false,
                     format: Format::Text,
                 })
             }))
@@ -593,6 +673,7 @@ mod tests {
                     delay_ms: Some(1500),
                     cache_ttl_hours: Some(6),
                     no_cache: true,
+                    reset: false,
                     format: Format::Text,
                 })
             }))
@@ -629,6 +710,7 @@ mod tests {
                     paths: vec![],
                     only: vec![],
                     days: 90,
+                    reset: false,
                     format: Format::Text,
                 })
             }))
@@ -640,6 +722,7 @@ mod tests {
                     paths: vec!["x.csv".into()],
                     only: vec!["ldo".into()],
                     days: 30,
+                    reset: false,
                     format: Format::Text,
                 })
             }))

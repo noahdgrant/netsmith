@@ -7,9 +7,12 @@
 #
 # Usage: scripts/release-catalog-rows <from-ref> [<to-ref>]
 # `to-ref` defaults to HEAD. One line for each part (its `mpn`, the part's identity, ADR 0143) that
-# is in `data/jlcpcb/catalog/` at `to-ref` and was not at `from-ref`, with the LCSC number of its
-# offer in `data/offers/lcsc.csv` when it has one: `- resistor: 0402WGF3300TCE (C25104)`, in
-# catalog and part order. The `mpn` column is found by the header, so a ref from before the
+# is in the built-in catalogs at `to-ref` and was not at `from-ref`, with its LCSC number when it
+# has one: `- resistor: 0402WGF3300TCE (C25104)`, in catalog and part order. The built-in catalogs
+# at a ref are `std/catalogs/` once the switch to the reset language has made them std's (page
+# 08's format, each row's LCSC number in its `lcsc` cell), else `data/jlcpcb/catalog/` (the
+# number in the offer of `data/offers/lcsc.csv`), so a release on either side of the switch reads
+# against one on the other. The columns are found by the header, so a ref from before the
 # catalogs lost their `lcsc` column reads too. Prints nothing when no row was added. Reads git
 # only; changes nothing.
 set -euo pipefail
@@ -21,11 +24,19 @@ fi
 from="$1"
 to="${2:-HEAD}"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-dir="data/jlcpcb/catalog"
+old_dir="data/jlcpcb/catalog"
+new_dir="std/catalogs"
 
 cd "$repo"
 git rev-parse --verify --quiet "$from^{commit}" >/dev/null || { echo "error: $from is not a commit" >&2; exit 2; }
 git rev-parse --verify --quiet "$to^{commit}" >/dev/null || { echo "error: $to is not a commit" >&2; exit 2; }
+
+# The folder of the built-in catalogs at a ref.
+dir_at() {
+    if git cat-file -e "$1:$new_dir" 2>/dev/null; then echo "$new_dir"; else echo "$old_dir"; fi
+}
+from_dir="$(dir_at "$from")"
+to_dir="$(dir_at "$to")"
 
 # The part numbers of one catalog file at a ref, one a line, nothing when the file is not there.
 # The cells before `mpn` hold no comma in these files, so a line splits on its commas there.
@@ -35,19 +46,29 @@ mpns() {
                  m && $m != "" { print $m }' || true
 }
 
-# The LCSC number of the offer of the part `mpn` at `to-ref`, if there is one.
+# The LCSC number of the part `mpn` of the catalog file `file` at `to-ref`, if there is one: its
+# row's `lcsc` cell (page 08), else the offer of `data/offers/lcsc.csv`. In a row of page 08 the
+# cells after `source` are supplier codes, which hold no comma, so the `lcsc` cell is found
+# counting from the end of the line.
 sku_of() {
-    git show "$to:data/offers/lcsc.csv" 2>/dev/null |
-        awk -F, -v n="$1" 'NR > 1 && $2 == n { print $3; exit }' || true
+    local sku
+    sku="$(git show "$to:$2" 2>/dev/null |
+        awk -F, -v n="$1" 'NR == 1 { for (i = 1; i <= NF; i++) { if ($i == "mpn") m = i; if ($i == "lcsc") l = NF - i }; next }
+                           l != "" && $m == n { print $(NF - l); exit }' || true)"
+    if [ -z "$sku" ]; then
+        sku="$(git show "$to:data/offers/lcsc.csv" 2>/dev/null |
+            awk -F, -v n="$1" 'NR > 1 && $2 == n { print $3; exit }' || true)"
+    fi
+    echo "$sku"
 }
 
-for file in $(git ls-tree --name-only "$to" "$dir/" | sort); do
+for file in $(git ls-tree --name-only "$to" "$to_dir/" | sort); do
     case "$file" in *.csv) ;; *) continue ;; esac
     catalog="$(basename "$file" .csv)"
     [ "$catalog" = considered ] && continue
-    comm -13 <(mpns "$from" "$file" | sort -u) <(mpns "$to" "$file" | sort -u) |
+    comm -13 <(mpns "$from" "$from_dir/$catalog.csv" | sort -u) <(mpns "$to" "$file" | sort -u) |
         while read -r mpn; do
-            sku="$(sku_of "$mpn")"
+            sku="$(sku_of "$mpn" "$file")"
             if [ -n "$sku" ]; then
                 echo "- $catalog: $mpn ($sku)"
             else

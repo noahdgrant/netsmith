@@ -24,6 +24,10 @@ pub struct Context {
     kinds: BTreeMap<String, BTreeSet<String>>,
     mapping: Mapping,
     footprints: FootprintLibrary,
+    /// The reset road's: a catalog whose kinds no `kicad.toml` row maps is checked against every
+    /// footprint the mapping gives its package, as its build finds the footprint by the package
+    /// (`reset::add_packages`).
+    by_package_when_unmapped: bool,
 }
 
 /// One footprint a row's package names, and what its measure found.
@@ -102,6 +106,40 @@ impl Context {
             kinds: catalog_kinds(loader.texts().map(|(_, text)| text)),
             mapping: libraries.mapping,
             footprints: libraries.footprints,
+            by_package_when_unmapped: false,
+        })
+    }
+
+    /// The reset road's context (`--reset`): the kinds of each catalog are the part that reads
+    /// it (`order (...) from "resistor"`) and the generics it provides (`CatalogResistor`,
+    /// `Resistor`), in `sources` (std and the project, checked as the reset road checks them),
+    /// with the project's libraries, or the standard ones with no project.
+    pub fn of_reset(
+        project: Option<&Project>,
+        sources: &netsmith_semantics::SourceSet,
+    ) -> Result<Context, String> {
+        let libraries = match project {
+            Some(p) => p.libraries()?,
+            None => netsmith_pipeline::Libraries::for_project(None)?,
+        };
+        let checked = netsmith_semantics::check(sources, &netsmith_pipeline::reset::options());
+        let program = &checked.program;
+        let kinds = program
+            .catalogs
+            .iter()
+            .map(|(family, decl)| {
+                let part = program.def(decl.part);
+                let names = std::iter::once(part.name.clone())
+                    .chain(part.provides.iter().map(|g| program.def(*g).name.clone()))
+                    .collect();
+                (family.clone(), names)
+            })
+            .collect();
+        Ok(Context {
+            kinds,
+            mapping: libraries.mapping,
+            footprints: libraries.footprints,
+            by_package_when_unmapped: true,
         })
     }
 
@@ -115,6 +153,7 @@ impl Context {
             kinds,
             mapping,
             footprints,
+            by_package_when_unmapped: false,
         }
     }
 
@@ -127,15 +166,22 @@ impl Context {
                 out.push((kind.to_string(), footprint.to_string(), origin));
             }
         };
-        match self.kinds.get(catalog) {
-            Some(kinds) => {
-                for kind in kinds {
-                    if let Ok(mapped) = self.mapping.map(kind, Some(package)) {
-                        push(kind, &mapped.footprint, mapped.origin);
-                    }
+        let mapped = self.kinds.get(catalog).map(|kinds| {
+            kinds
+                .iter()
+                .filter_map(|kind| {
+                    let m = self.mapping.map(kind, Some(package)).ok()?;
+                    Some((kind.clone(), m.footprint, m.origin))
+                })
+                .collect::<Vec<_>>()
+        });
+        match mapped {
+            Some(found) if !found.is_empty() || !self.by_package_when_unmapped => {
+                for (kind, footprint, origin) in found {
+                    push(&kind, &footprint, origin);
                 }
             }
-            None => {
+            _ => {
                 for row in self.mapping.rows().iter().filter(|r| r.package == package) {
                     push(
                         &row.kind,

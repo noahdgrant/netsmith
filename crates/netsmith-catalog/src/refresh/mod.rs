@@ -142,7 +142,7 @@
 pub(crate) mod add;
 pub(crate) mod csvfile;
 mod date;
-mod http;
+pub(crate) mod http;
 mod records;
 mod targets;
 

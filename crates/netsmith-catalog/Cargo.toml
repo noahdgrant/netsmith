@@ -17,6 +17,7 @@ netsmith-core = { path = "../netsmith-core" }
 netsmith-design = { path = "../netsmith-design" }
 netsmith-lang = { path = "../netsmith-lang" }
 netsmith-quantity = { path = "../netsmith-quantity" }
+netsmith-semantics = { path = "../netsmith-semantics" }
 netsmith-solve = { path = "../netsmith-solve" }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 toml = "1.1.8"
