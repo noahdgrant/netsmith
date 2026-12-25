@@ -39,6 +39,12 @@ pub(crate) fn run(asts: &Asts, cx: &mut Cx) {
     }
 }
 
+/// Whether a file name is a physical file's, `<stem>.physical.nsm` (13 4.6: the layout
+/// files are not read by the language).
+pub fn is_physical_file(file_name: &str) -> bool {
+    file_name.ends_with(".physical.nsm")
+}
+
 /// `power`, `buck_2`: lower-case letters, digits and `_`, a letter first.
 fn is_file_name(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_lowercase())
@@ -75,7 +81,9 @@ impl SourceSet {
     /// Every `.nsm` file under `dir` as a module whose path starts with `prefix` (page 13,
     /// 4.1.1): `dir/power/buck.nsm` is `prefix::power::buck`. Each file's display name is
     /// `prefix/` and its path below `dir`, with `/` between folders. Files are read in the
-    /// order of their names; a file of another extension is not read.
+    /// order of their names; a file of another extension is not read, and neither is a
+    /// physical file (`<stem>.physical.nsm`, [`is_physical_file`]), which is a file of its own
+    /// and not a module (4.6).
     pub fn from_dir(dir: &Path, prefix: &str) -> io::Result<SourceSet> {
         let mut set = SourceSet::default();
         set.add_dir(dir, prefix)?;
@@ -88,7 +96,19 @@ impl SourceSet {
         self.add_tree(dir, &mut segments)
     }
 
+    /// Adds the `.nsm` files directly in `dir` as [`SourceSet::add_dir`] does, without its
+    /// sub-folders: the files beside a source that is in no project, where a sub-folder may be
+    /// another project.
+    pub fn add_files(&mut self, dir: &Path, prefix: &str) -> io::Result<()> {
+        let mut segments = vec![prefix.to_string()];
+        self.add_level(dir, &mut segments, false)
+    }
+
     fn add_tree(&mut self, dir: &Path, segments: &mut Vec<String>) -> io::Result<()> {
+        self.add_level(dir, segments, true)
+    }
+
+    fn add_level(&mut self, dir: &Path, segments: &mut Vec<String>, deep: bool) -> io::Result<()> {
         let mut entries = std::fs::read_dir(dir)?
             .map(|e| e.map(|e| e.path()))
             .collect::<io::Result<Vec<_>>>()?;
@@ -98,9 +118,14 @@ impl SourceSet {
                 continue;
             };
             if path.is_dir() {
-                segments.push(name);
-                self.add_tree(&path, segments)?;
-                segments.pop();
+                if deep {
+                    segments.push(name);
+                    self.add_tree(&path, segments)?;
+                    segments.pop();
+                }
+                continue;
+            }
+            if is_physical_file(&name) {
                 continue;
             }
             let Some(stem) = name.strip_suffix(".nsm") else {
@@ -147,6 +172,27 @@ impl SourceSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_s_modules_leave_out_physical_files_and_add_files_its_sub_folders() {
+        let temp = netsmith_testkit::TempDir::new("semantics-from-dir");
+        let dir = temp.path();
+        std::fs::create_dir_all(dir.join("inner")).unwrap();
+        std::fs::write(dir.join("led.nsm"), "").unwrap();
+        std::fs::write(dir.join("led.physical.nsm"), "").unwrap();
+        std::fs::write(dir.join("inner/x.nsm"), "").unwrap();
+        let names = |set: &SourceSet| -> Vec<String> {
+            set.modules
+                .keys()
+                .map(|m| m.segments().join("::"))
+                .collect()
+        };
+        let deep = SourceSet::from_dir(dir, "p").unwrap();
+        assert_eq!(names(&deep), ["p::inner::x", "p::led"]);
+        let mut flat = SourceSet::default();
+        flat.add_files(dir, "p").unwrap();
+        assert_eq!(names(&flat), ["p::led"]);
+    }
 
     #[test]
     fn file_names_convert() {

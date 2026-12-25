@@ -24,7 +24,7 @@ pub mod quantity;
 pub mod solved;
 
 pub use judged::{Finding, Judged, Origin, Outcome};
-pub use lock::{BoardLock, LockedPick, SourceLock};
+pub use lock::{BoardLock, LockedFootprint, LockedPick, SourceLock};
 pub use nodes::Node;
 pub use quantity::{
     Atom, AtomKind, Constraint, ConstraintOf, Graph, QDef, Quantity, Req, TimeNode,

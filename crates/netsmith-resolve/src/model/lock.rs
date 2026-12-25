@@ -24,6 +24,20 @@ pub struct BoardLock {
     /// By part path (`"r1"`, `"reg.output_cap[1]"`), its designator (`"R1"`): the design
     /// stage (`netsmith-realize`) keeps each and numbers a new part after them (#1653).
     pub designators: BTreeMap<String, String>,
+    /// By part path, as the designators: the footprint the part was built with and the hash of
+    /// its geometry (ADR 0145). The tool writes them when it reads the footprints; the solver
+    /// ignores them, and a resolve keeps the ones of the lock it was given.
+    pub footprints: BTreeMap<String, LockedFootprint>,
+}
+
+/// A part's footprint as the lock records it (ADR 0145).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LockedFootprint {
+    /// Its id: `Resistor_SMD:R_0402_1005Metric`.
+    pub footprint: String,
+    /// The first 16 hexadecimal digits of the SHA-256 of its geometry
+    /// (`netsmith_pcb::Footprint::geometry_hash`).
+    pub hash: String,
 }
 
 /// A row picked, known by its manufacturer and `.mpn` (ADR 0143), never by a line number.

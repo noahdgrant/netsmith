@@ -290,7 +290,7 @@
         "text": "The supply comes in through this header.",
         "at": {
           "file": "ports/led.nsm",
-          "line": 16
+          "line": 19
         },
         "anchors": [
           "power_in"

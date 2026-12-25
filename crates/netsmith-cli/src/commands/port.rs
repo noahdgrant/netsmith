@@ -52,6 +52,10 @@ pub struct SkeletonArgs {
     /// The source to write (default `src/main.nsm`); it must not be there yet.
     #[arg(long, value_name = "FILE.NSM")]
     pub write: Option<PathBuf>,
+    /// Write the reset language (`docs/spec`, #1781): a tool setting that goes with the old
+    /// road, so it is hidden. `NETSMITH_RESET=1` does the same.
+    #[arg(long, hide = true)]
+    pub reset: bool,
 }
 
 pub fn run(args: Args) -> ExitCode {
@@ -99,7 +103,11 @@ fn tables(args: &TablesArgs) -> ExitCode {
 
 /// Write the two files and print the counts, the lines marked `TODO tolerance` and the gaps.
 fn skeleton(args: &SkeletonArgs) -> ExitCode {
-    match netsmith_tools::port_skeleton::write(&args.original, args.write.as_deref()) {
+    match netsmith_tools::port_skeleton::write_in(
+        &args.original,
+        args.write.as_deref(),
+        super::init::language(args.reset),
+    ) {
         Ok((skeleton, parts)) => {
             let out = args.write.as_deref().unwrap_or(Path::new("src/main.nsm"));
             println!(
@@ -159,13 +167,24 @@ mod tests {
                 command: port::Command::Skeleton(port::SkeletonArgs {
                     original: PathBuf::from("a.kicad_pcb"),
                     write: Some(PathBuf::from("src/b.nsm")),
+                    reset: false,
                 })
             }))
         );
         assert!(matches!(
             parse(&["import", "port", "skeleton", "a.kicad_pcb"]),
             Ok(Leaf::Port(port::Args {
-                command: port::Command::Skeleton(port::SkeletonArgs { write: None, .. })
+                command: port::Command::Skeleton(port::SkeletonArgs {
+                    write: None,
+                    reset: false,
+                    ..
+                })
+            }))
+        ));
+        assert!(matches!(
+            parse(&["import", "port", "skeleton", "a.kicad_pcb", "--reset"]),
+            Ok(Leaf::Port(port::Args {
+                command: port::Command::Skeleton(port::SkeletonArgs { reset: true, .. })
             }))
         ));
         assert_eq!(

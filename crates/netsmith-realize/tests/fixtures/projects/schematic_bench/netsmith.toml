@@ -6,4 +6,3 @@ top_level = ["src/schematic_bench.nsm"]
 out = "out"
 fab = "fab"
 kicad = 9
-catalog_dirs = []

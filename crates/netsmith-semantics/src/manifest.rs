@@ -20,13 +20,34 @@ pub const MANIFEST: &str = "13-manifest";
 /// The catalog folder when the manifest names none.
 pub const DEFAULT_CATALOG_DIR: &str = "catalogs";
 
-/// What the manifest says, for the passes after it.
+/// What the manifest says, for the passes after it and for a driver that loads a project's
+/// files ([`Manifest::parse`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Manifest {
-    /// The names of `[dependencies]`: the first segment of their modules' paths.
-    pub dependencies: Vec<String>,
-    /// The folders of the project's catalogs, `[project] catalog_dirs`; `catalogs` when none.
+pub struct Manifest {
+    /// The entries of `[dependencies]`, in the order of their names: the first segment of their
+    /// modules' paths.
+    pub dependencies: Vec<Dependency>,
+    /// The folders of the project's catalogs, `[project] catalog_dirs`, relative to the
+    /// project's root; `catalogs` when none.
     pub catalog_dirs: Vec<String>,
+}
+
+/// An entry of `[dependencies]`: `shared = { path = "../shared" }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dependency {
+    /// Its key, the first segment of its modules' paths (`shared::power`).
+    pub name: String,
+    /// Its `path`, relative to the project's root; `None` for one by `git`, whose folder the
+    /// tool that fetched it knows.
+    pub path: Option<String>,
+}
+
+impl Manifest {
+    /// What the text of a manifest says. A manifest that is not TOML says what the default
+    /// does: the check reports it ([`MANIFEST`]).
+    pub fn parse(text: &str) -> Manifest {
+        read(FileId(0), text).0
+    }
 }
 
 impl Default for Manifest {
@@ -107,8 +128,20 @@ fn read(file: FileId, text: &str) -> (Manifest, Vec<Diagnostic>) {
             ("dependencies", DeValue::Table(deps)) => {
                 manifest.dependencies = deps
                     .iter()
-                    .map(|(name, _)| name.get_ref().to_string())
+                    .map(|(name, entry)| Dependency {
+                        name: name.get_ref().to_string(),
+                        path: match entry.get_ref() {
+                            DeValue::Table(entry) => {
+                                entry.get("path").and_then(|p| match p.get_ref() {
+                                    DeValue::String(s) => Some(s.to_string()),
+                                    _ => None,
+                                })
+                            }
+                            _ => None,
+                        },
+                    })
                     .collect();
+                manifest.dependencies.sort_by(|a, b| a.name.cmp(&b.name));
             }
             _ => {}
         }
@@ -131,7 +164,10 @@ mod tests {
             "[project]\nname = \"x\"\ncatalog_dirs = [\"parts\", \"../shared\"]\n\n[dependencies]\nshared = { path = \"../shared\" }\nlib = { git = \"x\" }\n",
         );
         assert!(d.is_empty(), "{d:?}");
-        assert_eq!(m.dependencies, ["lib", "shared"]);
+        let names: Vec<&str> = m.dependencies.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["lib", "shared"]);
+        assert_eq!(m.dependencies[0].path, None);
+        assert_eq!(m.dependencies[1].path.as_deref(), Some("../shared"));
         assert_eq!(m.catalog_dirs, ["parts", "../shared"]);
     }
 

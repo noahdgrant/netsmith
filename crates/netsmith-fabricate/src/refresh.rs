@@ -142,7 +142,7 @@ pub fn resolve_reset_targets(cwd: &Path, paths: &[PathBuf]) -> Result<Vec<Target
 /// std as the reset road reads it: its definitions and its catalogs.
 pub fn reset_std() -> Result<netsmith_semantics::SourceSet, String> {
     use netsmith_pipeline::reset;
-    reset::std_set(&reset::std_root())
+    reset::std_sources()
 }
 
 /// What a catalog tool of the reset road checks a row with: std, and the project's sources
