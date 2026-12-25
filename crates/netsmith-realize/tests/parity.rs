@@ -380,9 +380,9 @@ fn differences(module: &str, name: &str, stem: &str, currents: bool) -> Vec<Diff
     out
 }
 
-/// The kinds of the parts the physical file adds (a case's holes, a board's fiducials), which
-/// the ports leave out with the physical file.
-const PHYSICAL_KINDS: &[&str] = &["MountingHole", "Fiducial"];
+/// The kinds of the parts the physical file adds (a case's holes, a board's fiducials, a
+/// label), which the ports leave out with the physical file.
+const PHYSICAL_KINDS: &[&str] = &["MountingHole", "Fiducial", "Label"];
 
 /// Takes out of `old` each part of [`PHYSICAL_KINDS`] that `new` has no part at the path of,
 /// and its path out of `hand_fitted`: each is a difference at `parts[<path>]`, which an
@@ -479,6 +479,10 @@ const ALL: &[&str] = &[
     "led_panel",
     "two_boards",
     ENCLOSURE,
+    "four_layer",
+    "six_layer",
+    "ten_layer",
+    "outline_and_pours",
 ];
 
 /// Every port with a design file.
@@ -491,6 +495,10 @@ const EVERY: &[&str] = &[
     "two_boards",
     ENCLOSURE,
     CHARGER,
+    "four_layer",
+    "six_layer",
+    "ten_layer",
+    "outline_and_pours",
 ];
 
 fn text(v: &Option<Value>) -> Option<&str> {
@@ -579,7 +587,16 @@ const EXCEPTIONS: &[Exception] = &[
                  is of the provider's definition (open question 4), and lists the std generic. \
                  power_manifold_charger's own LP2985 provides `LdoIc` where the example's \
                  provided `LinearRegulator`",
-        ports: &["linear_regulator", "two_boards", ENCLOSURE, CHARGER],
+        ports: &[
+            "linear_regulator",
+            "two_boards",
+            ENCLOSURE,
+            CHARGER,
+            "four_layer",
+            "six_layer",
+            "ten_layer",
+            "outline_and_pours",
+        ],
         matches: |d| {
             (is_field(&d.at, "parts", "kind")
                 && text(&d.old) == Some("LinearRegulator")
@@ -669,7 +686,15 @@ const EXCEPTIONS: &[Exception] = &[
                  and so gives no doc note; the example states `.output.current` on its rail. \
                  two_boards states no draw (the LED board's comes through the mate) and keeps \
                  no doc comment that names one",
-        ports: &["linear_regulator", "buck_converter", "two_boards"],
+        ports: &[
+            "linear_regulator",
+            "buck_converter",
+            "two_boards",
+            "four_layer",
+            "six_layer",
+            "ten_layer",
+            "outline_and_pours",
+        ],
         matches: |d| {
             is_note(&d.at, None)
                 && match (&d.old, &d.new) {
@@ -743,21 +768,28 @@ const EXCEPTIONS: &[Exception] = &[
         name: "outline",
         reason: "a board's outline is in its physical file (`led_panel.physical.nsm`), which \
                  comes with the physical file in the new language",
-        ports: &["led_panel", ENCLOSURE, CHARGER],
+        ports: &["led_panel", ENCLOSURE, CHARGER, "outline_and_pours"],
         matches: |d| d.at == "features.outline" && d.new == Some(Value::Null),
     },
     Exception {
         name: "physical parts",
-        reason: "the holes of a case and the fiducials a physical file adds \
-                 (`enclosure_sensor.physical.nsm`, its `src/case.nsm`) come with the physical \
-                 file in the new language",
-        ports: &[ENCLOSURE],
+        reason: "the holes of a case, the fiducials and the label a physical file adds \
+                 (`enclosure_sensor.physical.nsm`, its `src/case.nsm`; \
+                 `outline_and_pours.physical.nsm`, with the doc comments it writes) come with \
+                 the physical file in the new language",
+        ports: &[ENCLOSURE, "outline_and_pours"],
         matches: |d| {
-            d.at.starts_with("parts[")
-                && d.new.is_none()
-                && d.old.as_ref().is_some_and(|o| {
-                    o["kind"].as_str().is_some_and(|k| PHYSICAL_KINDS.contains(&k))
-                })
+            d.new.is_none()
+                && ((d.at.starts_with("parts[")
+                    && d.old.as_ref().is_some_and(|o| {
+                        o["kind"].as_str().is_some_and(|k| PHYSICAL_KINDS.contains(&k))
+                    }))
+                    || (is_note(&d.at, None)
+                        && d.old.as_ref().is_some_and(|o| {
+                            o["at"]["file"]
+                                .as_str()
+                                .is_some_and(|f| f.ends_with(".physical.nsm"))
+                        })))
         },
     },
     Exception {
@@ -765,13 +797,14 @@ const EXCEPTIONS: &[Exception] = &[
         reason: "what a physical file requires of the board (the case's cutout, keep-outs, \
                  places, offsets, pin protrusions and the lines that state them) comes with the \
                  physical file in the new language",
-        ports: &[ENCLOSURE, CHARGER],
+        ports: &[ENCLOSURE, CHARGER, "outline_and_pours"],
         matches: |d| {
             d.new.is_none()
                 && [
                     "constraints",
                     "cutouts",
                     "keepouts",
+                    "labels",
                     "line_texts",
                     "offsets",
                     "protrusions",
@@ -781,6 +814,21 @@ const EXCEPTIONS: &[Exception] = &[
                     let at = format!("features.{f}");
                     d.at.strip_prefix(at.as_str())
                         .is_some_and(|r| r.starts_with('[') || r.starts_with('.'))
+                })
+        },
+    },
+    Exception {
+        name: "areas",
+        reason: "a plane and a pour are areas on their nets, the built-in interfaces `Plane` and \
+                 `Pour` the board declares and joins by their `.copper` (P9 4.8; \
+                 physical-decisions-log.md, Areas), so each is an interface of the design on its \
+                 net; the old road's were the process's members (`.inner1.net`, `.top.net`)",
+        ports: &["four_layer", "six_layer", "ten_layer", "outline_and_pours"],
+        matches: |d| {
+            d.at.starts_with("interfaces[")
+                && d.old.is_none()
+                && d.new.as_ref().is_some_and(|n| {
+                    matches!(n["type_name"].as_str(), Some("Plane" | "Pour"))
                 })
         },
     },
@@ -928,6 +976,10 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
             "two_boards",
             ENCLOSURE,
             CHARGER,
+            "four_layer",
+            "six_layer",
+            "ten_layer",
+            "outline_and_pours",
         ],
         matches: |d| is_field(&d.at, "features.net_currents", "source"),
     },
@@ -943,6 +995,10 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
             "two_boards",
             ENCLOSURE,
             CHARGER,
+            "four_layer",
+            "six_layer",
+            "ten_layer",
+            "outline_and_pours",
         ],
         matches: |d| is_field(&d.at, "features.net_currents", "from"),
     },
@@ -959,8 +1015,25 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
                  so the analysis finds the header's ground pin below GND's current and lists it \
                  (and buck_converter's 3V3 pin, which the inductor's current comes in beside); \
                  enclosure_sensor's head draws through its plug, both of whose pins are listed",
-        ports: &["linear_regulator", "buck_converter", ENCLOSURE],
+        ports: &[
+            "linear_regulator",
+            "buck_converter",
+            ENCLOSURE,
+            "four_layer",
+            "six_layer",
+            "ten_layer",
+            "outline_and_pours",
+        ],
         matches: |d| d.at == "features.branch_currents" && d.old.is_none(),
+    },
+    Exception {
+        name: "the rails' least track",
+        reason: "std-next's `Rail` has no `.min_track`: it waits for the layout spec \
+                 (std-next/GAPS.md, The layout spec; `std-next/sources.nsm`), so the example's \
+                 0.4 mm on VIN and GND and 0.3 mm on 3V3 are not stated, and the nets are sized \
+                 for their currents alone",
+        ports: &["outline_and_pours"],
+        matches: |d| d.at.starts_with("features.net_widths[") && d.new.is_none(),
     },
     Exception {
         name: "the catch diode's share",

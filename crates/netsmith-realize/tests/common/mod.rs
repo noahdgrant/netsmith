@@ -283,6 +283,14 @@ pub const PORTS: &[(&str, &str, &str)] = &[
         "PowerManifoldCharger",
         "power_manifold_charger/src/main",
     ),
+    ("ports::four_layer", "FourLayerExample", "four_layer"),
+    ("ports::six_layer", "SixLayerExample", "six_layer"),
+    ("ports::ten_layer", "TenLayerExample", "ten_layer"),
+    (
+        "ports::outline_and_pours",
+        "OutlineAndPours",
+        "outline_and_pours",
+    ),
 ];
 
 /// Every fixture board of the two stages (design 6.3): elaboration's and resolve's, each by

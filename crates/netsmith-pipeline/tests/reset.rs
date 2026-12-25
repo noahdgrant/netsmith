@@ -31,6 +31,10 @@ const PORTS: &[(&str, &str)] = &[
     ("led_panel", "LedTile"),
     ("two_boards", "TwoBoards"),
     ("enclosure_sensor", "EnclosureSensor"),
+    ("four_layer", "FourLayerExample"),
+    ("six_layer", "SixLayerExample"),
+    ("ten_layer", "TenLayerExample"),
+    ("outline_and_pours", "OutlineAndPours"),
 ];
 
 /// The ports whose example is a project folder of its own, `examples/<stem>/<stem>.nsm`, with
@@ -40,8 +44,15 @@ const IN_A_FOLDER: &[&str] = &["enclosure_sensor"];
 
 /// The ports that state their process (`.process: TwoLayer`, P9 6), as their example does: the
 /// reset road builds each with its own, which must be the example's (the parity test realizes
-/// the port with the example's).
-const STATES_PROCESS: &[&str] = &["enclosure_sensor"];
+/// the port with the example's), and so must its areas
+/// ([`each_port_s_process_and_areas_are_the_old_roads`]).
+const STATES_PROCESS: &[&str] = &[
+    "enclosure_sensor",
+    "four_layer",
+    "six_layer",
+    "ten_layer",
+    "outline_and_pours",
+];
 
 /// The stem of the example of the port `stem`, below `examples/`.
 fn example(stem: &str) -> String {
@@ -143,6 +154,21 @@ fn the_ports_locks_are_the_picks_of_the_examples_locks() {
     );
 }
 
+/// The process of the committed design of the example `stem`, as the reset road states it: a
+/// fictional fabricator's process says so in `.fictional` (P9 5), where the old road's design
+/// leaves it out and `Process::is_fictional` knows the fabricator by name
+/// (physical-decisions-log.md, "New std, step 10": the process is the old road's but for
+/// `fictional`).
+fn old_process(stem: &str) -> Option<netsmith_core::Process> {
+    let committed =
+        design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
+            .expect("the committed design reads");
+    committed[0].process.clone().map(|mut p| {
+        p.fictional = p.is_fictional();
+        p
+    })
+}
+
 /// What the parity test realizes for a port: the port resolved preferring its example's part
 /// numbers, realized with no designators held and the committed design file's process, or the
 /// default one for a port of [`OWN_PROCESS`], as the reset road builds it.
@@ -156,10 +182,7 @@ fn parity_design(stem: &str) -> String {
     let process = if OWN_PROCESS.iter().any(|p| p.0 == stem) {
         Some(reset::two_layer())
     } else {
-        let committed =
-            design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
-                .expect("the committed design reads");
-        committed[0].process.clone()
+        old_process(stem)
     };
     let board = PORTS.iter().find(|p| p.0 == stem).expect("a port").1;
     let unit = checked
@@ -190,11 +213,8 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
         let designs: Vec<_> = outcome.boards.iter().map(|b| b.design.clone()).collect();
         // A port that states its process is built with its own, which is its example's.
         if STATES_PROCESS.contains(&stem) {
-            let committed =
-                design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
-                    .expect("the committed design reads");
-            for (built, old) in designs.iter().zip(&committed) {
-                assert_eq!(built.process, old.process, "{stem}: the port's own process");
+            for built in &designs {
+                assert_eq!(built.process, old_process(stem), "{stem}: the port's own process");
             }
         }
         let parity = parity_design(stem);
@@ -223,7 +243,7 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
 
 #[test]
 fn the_default_process_is_the_one_the_examples_design_files_hold() {
-    for &(stem, _) in PORTS {
+    for &(stem, _) in PORTS.iter().filter(|p| !STATES_PROCESS.contains(&p.0)) {
         let committed =
             design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
                 .expect("the committed design reads");
@@ -239,6 +259,58 @@ fn the_default_process_is_the_one_the_examples_design_files_hold() {
                 }
                 None => assert_eq!(board.process, Some(reset::two_layer()), "{stem}"),
             }
+        }
+    }
+}
+
+/// Each port that states its process builds, on the reset road with its lock, the process
+/// the old road builds for its example (`examples/<stem>.design.json`), field by field: its
+/// build-up from the plies, and each inner layer's use (a plane on the net its area is joined
+/// to, a signal layer where no area is); and the same pours.
+#[test]
+fn each_port_s_process_and_areas_are_the_old_roads() {
+    for &stem in STATES_PROCESS {
+        let lock_text =
+            std::fs::read_to_string(reset::lock_path(&port(stem))).expect("the port's lock");
+        let lock = netsmith_resolve::read_lock(&lock_text).expect("the lock reads");
+        let outcome = built(&port(stem), Preferences::default(), Some(&lock));
+        let committed =
+            design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
+                .expect("the committed design reads");
+        assert_eq!(outcome.boards.len(), committed.len(), "{stem}");
+        for (board, theirs) in outcome.boards.iter().zip(&committed) {
+            let mine = &board.design;
+            let process = old_process(stem);
+            let (a, b) = (
+                serde_json::to_value(&mine.process).expect("JSON"),
+                serde_json::to_value(&process).expect("JSON"),
+            );
+            let (serde_json::Value::Object(a), serde_json::Value::Object(b)) = (&a, &b) else {
+                panic!("{stem}: a process is an object");
+            };
+            let fields: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+            let differ: Vec<String> = fields
+                .into_iter()
+                .filter(|f| a.get(*f) != b.get(*f))
+                .map(|f| format!("{f}: {:?} != {:?}", a.get(f), b.get(f)))
+                .collect();
+            assert!(differ.is_empty(), "{stem}:\n{}", differ.join("\n"));
+            assert_eq!(mine.process, process, "{stem}");
+            assert_eq!(
+                mine.process.as_ref().map(|p| p.is_fictional()),
+                theirs.process.as_ref().map(|p| p.is_fictional()),
+                "{stem}: fictional"
+            );
+            let inner = |d: &netsmith_core::Design| {
+                d.process
+                    .as_ref()
+                    .and_then(|p| p.stackup.inner.as_ref())
+                    .map(|i| i.layers.clone())
+            };
+            assert_eq!(inner(mine), inner(theirs), "{stem}: the inner layers' use");
+            let layers = mine.process.as_ref().map_or(0, |p| p.stackup.layers);
+            assert_eq!(inner(mine).is_some(), layers > 2, "{stem}: a build-up");
+            assert_eq!(mine.features.pours, theirs.features.pours, "{stem}: the pours");
         }
     }
 }

@@ -176,9 +176,11 @@ fn realize_board(cx: &mut Cx<'_>, name: String) -> Realized {
         ..Features::default()
     };
     features::plain(cx, &table, &mut features);
-    currents::currents(cx, &table, &nets, &mut features);
+    // The areas first: a plane makes its inner layer no signal layer, and the currents size no
+    // track on a plane's net and no inner track where no inner layer is a signal layer.
     let mut process = cx.process.cloned();
     areas::areas(cx, &table, &mut features, process.as_mut());
+    currents::currents(cx, &table, &nets, process.as_ref(), &mut features);
     let design = Design {
         name,
         parts,
