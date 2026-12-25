@@ -22,3 +22,14 @@ pub mod port_tables;
 pub mod reference_table;
 pub mod routes_import;
 pub mod symbol_gallery;
+
+/// The language a tool that writes source writes it in (`docs/research/switch-plan.md`, J): the
+/// old language, the default, or the reset language of `docs/spec`, which the hidden `--reset`
+/// flag of the command asks for. It goes when the old road goes, and the reset form is then the
+/// only one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Language {
+    #[default]
+    Old,
+    Reset,
+}

@@ -23,6 +23,8 @@ netsmith-lang = { path = "../netsmith-lang" }
 netsmith-netlist = { path = "../netsmith-netlist" }
 netsmith-pcb = { path = "../netsmith-pcb" }
 netsmith-pipeline = { path = "../netsmith-pipeline" }
+# The reset language's parser, which reads a port's part files on the reset road.
+netsmith-syntax = { path = "../netsmith-syntax" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 # The SHA-256 of a port's reference netlist, in the tables the port writes.
@@ -38,6 +40,10 @@ netsmith-lint = { path = "../netsmith-lint" }
 # `Libraries::sample()`, over the sample libraries of netsmith-testkit.
 netsmith-pipeline = { path = "../netsmith-pipeline", features = ["test-support"] }
 netsmith-placer = { path = "../netsmith-placer" }
+# The reset road's checker and resolver, which check and build what the writers write in the
+# reset language.
+netsmith-resolve = { path = "../netsmith-resolve" }
+netsmith-semantics = { path = "../netsmith-semantics" }
 netsmith-solve = { path = "../netsmith-solve" }
 netsmith-testkit = { path = "../netsmith-testkit" }
 # The editor's backend, for the tests that open a board in it (`scale`, `project`).

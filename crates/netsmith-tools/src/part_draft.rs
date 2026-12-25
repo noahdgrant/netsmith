@@ -11,10 +11,18 @@
 //! stays a person's or an agent's step. A pin whose kind the type does not decide (`unspecified`,
 //! `free`, `open_emitter`) or whose stacked pads disagree is written `TODO_KIND`, which does not
 //! parse, and listed in the header, so the file does not build until each is decided.
+//!
+//! In the reset language ([`Language::Reset`], `docs/spec`) the pin table is the same (page 07),
+//! the part's name is `UpperCamelCase` with no `_` (page 02: `LP2985-3.3` is `Lp298533`, as
+//! `netsmith import port skeleton` names the part it imports), and the part ends with its order
+//! codes as a comment to fill in (page 07; a part is a thing that can be ordered, page 06 4.1
+//! rule 0): the symbol says nothing of what is sold, and a row with no source does not check.
 
 use std::collections::BTreeMap;
 
 use netsmith_kicad::{PinType, Symbol};
+
+use crate::Language;
 
 /// The kind a symbol's electrical type gives a pin, or `None` when the type does not decide it.
 pub fn kind_of(kind: PinType) -> Option<&'static str> {
@@ -100,6 +108,29 @@ fn part_name(symbol: &str) -> String {
     }
 }
 
+/// A part name in the reset language: the symbol's words, each with a capital first letter and
+/// no `_` between them (page 02's `UpperCamelCase`), `P` before it when it does not start with
+/// a letter.
+fn reset_part_name(symbol: &str) -> String {
+    let base = symbol.rsplit_once(':').map_or(symbol, |(_, n)| n);
+    let mut out = String::new();
+    for word in base
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+    {
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            out.push(first.to_ascii_uppercase());
+            out.extend(chars.map(|c| c.to_ascii_lowercase()));
+        }
+    }
+    if out.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        out
+    } else {
+        format!("P{out}")
+    }
+}
+
 /// A pad number for ordering: numbers by value, then the rest (`A1`, `EP`) by text.
 fn pad_order(pad: &str) -> (u64, String) {
     (pad.parse().unwrap_or(u64::MAX), pad.to_string())
@@ -121,6 +152,11 @@ struct Row {
 
 /// The draft part file of `symbol`, read from `file` as `asked`.
 pub fn draft(symbol: &Symbol, file: &str, asked: &str) -> String {
+    draft_in(symbol, file, asked, Language::Old)
+}
+
+/// [`draft`], written in `language`.
+pub fn draft_in(symbol: &Symbol, file: &str, asked: &str, language: Language) -> String {
     // The pads of one printed name in one unit are one row; a hidden stacked pad takes the kind of
     // the pad it is stacked on. A name in several units (the `-` input of each half of a dual
     // amplifier) is a pin of each, and its path ends in the unit's letter. Unit 0 is every unit's.
@@ -232,7 +268,10 @@ pub fn draft(symbol: &Symbol, file: &str, asked: &str) -> String {
     out.push_str("// It is the symbol's pin table, not the datasheet's. Check every row against the datasheet's pin\n");
     out.push_str("// table (names, numbers, kinds) and say so with the page; KiCad's types are often looser than the\n");
     out.push_str("// datasheet (a GPIO is `bidirectional`, a comparator's open-drain output is `output`). Group the\n");
-    out.push_str("// supply pins into rails, give a pin its functions (`fn`), and give the part its catalog.\n");
+    out.push_str(match language {
+        Language::Old => "// supply pins into rails, give a pin its functions (`fn`), and give the part its catalog.\n",
+        Language::Reset => "// supply pins into rails, give a pin its functions (`fn`, page 07b), and give the part its order\n// codes, each row with its source (page 07), from the datasheet and the supplier's record.\n",
+    });
     if undecided.is_empty() {
         out.push_str("// The symbol's types decided the kind of every pin.\n");
     } else {
@@ -241,7 +280,11 @@ pub fn draft(symbol: &Symbol, file: &str, asked: &str) -> String {
             out.push_str(&format!("//   {line}\n"));
         }
     }
-    out.push_str(&format!("part {} {{\n", part_name(asked)));
+    let name = match language {
+        Language::Old => part_name(asked),
+        Language::Reset => reset_part_name(asked),
+    };
+    out.push_str(&format!("part {name} {{\n"));
     out.push_str(&format!("    .designator &= \"{designator}\"\n\n"));
     out.push_str("    pins {\n");
     let width = rows.iter().map(|r| r.path.len()).max().unwrap_or(0) + 1;
@@ -269,7 +312,16 @@ pub fn draft(symbol: &Symbol, file: &str, asked: &str) -> String {
             k = kind_width
         ));
     }
-    out.push_str("    }\n}\n");
+    out.push_str("    }\n");
+    if language == Language::Reset {
+        // The order codes, to fill in: the symbol states none, and a row needs its source.
+        out.push_str(concat!(
+            "\n    // order (.mpn, .manufacturer) {\n",
+            "    //     \"<mpn>\" \"<manufacturer>\" source \"<the datasheet or record, its revision and page>\"\n",
+            "    // }\n",
+        ));
+    }
+    out.push_str("}\n");
     out
 }
 
@@ -293,6 +345,16 @@ mod tests {
     fn a_part_name_is_the_symbols_without_its_library() {
         assert_eq!(part_name("Local Library:STM32G071C8T6"), "Stm32g071c8t6");
         assert_eq!(part_name("LP2985-3.3"), "Lp2985_3_3");
+    }
+
+    #[test]
+    fn a_reset_part_name_has_no_underscore() {
+        assert_eq!(
+            reset_part_name("Local Library:STM32G071C8T6"),
+            "Stm32g071c8t6"
+        );
+        assert_eq!(reset_part_name("LP2985-3.3"), "Lp298533");
+        assert_eq!(reset_part_name("74HC595"), "P74hc595");
     }
 
     #[test]

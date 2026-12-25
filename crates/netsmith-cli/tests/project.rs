@@ -68,6 +68,32 @@ fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
+/// `project init --reset` writes the starter board in the reset language, which `board build
+/// --reset` builds.
+#[test]
+fn init_in_the_reset_language_then_build_on_the_reset_road() {
+    let root = TempFile::new("project-test-program-reset", "blink");
+    fs::create_dir_all(&root).unwrap();
+    let init = netsmith(&root, &["project", "init", "--reset"]);
+    assert!(
+        init.status.success(),
+        "{}",
+        String::from_utf8_lossy(&init.stderr)
+    );
+    let main = fs::read_to_string(root.join("src/main.nsm")).unwrap();
+    assert!(
+        main.contains("board Blink {") && main.contains(".r1: Resistor\n"),
+        "{main}"
+    );
+    let build = netsmith(&root, &["board", "build", "--reset"]);
+    assert!(
+        build.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&build.stdout),
+        String::from_utf8_lossy(&build.stderr)
+    );
+}
+
 #[test]
 fn init_then_build_from_a_subdirectory_through_the_program() {
     let root = TempFile::new("project-test-program", "blink");
