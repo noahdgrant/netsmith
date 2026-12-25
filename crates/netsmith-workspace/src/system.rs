@@ -1,5 +1,6 @@
 //! The system view: the boards of a system and the joins of their ports, or the members of
-//! one board and the nets they share.
+//! one board and the nets they share. What the reset road built is read from its traces
+//! ([`super::reset_system`]).
 
 use std::collections::HashSet;
 
@@ -10,10 +11,11 @@ use netsmith_editor::{
 };
 
 use super::analysis::{Snapshot, api_location};
-use netsmith_pipeline::locate;
+use super::reset_system;
+use netsmith_pipeline::{Trace, locate};
 
 /// More members than this on one net is a supply or a ground, not a connection.
-const MOST_ON_A_NET: usize = 4;
+pub(crate) const MOST_ON_A_NET: usize = 4;
 
 pub fn view(snapshot: &Snapshot, name: &str) -> Result<SystemView, ApiError> {
     if let Some(system) = snapshot.system(name) {
@@ -117,12 +119,16 @@ pub fn view(snapshot: &Snapshot, name: &str) -> Result<SystemView, ApiError> {
         });
     }
 
+    // A system the reset road built is the boards of it, which share its resolve.
+    let members = snapshot.reset_system(name);
+    if !members.is_empty() {
+        return Ok(reset_system::system_view(name, &members));
+    }
     let data = snapshot.board(name)?;
-    let trace = data.built.trace.old().ok_or_else(|| {
-        ApiError::not_found(format!(
-            "{name} was built by the reset road, which has no board view yet"
-        ))
-    })?;
+    let trace = match &data.built.trace {
+        Trace::Old(trace) => trace,
+        Trace::Reset(trace) => return Ok(reset_system::board_view(name, trace)),
+    };
     let model = &trace.model;
     let root = model.root;
     // The members of the board: its ports, modules and parts.

@@ -19,15 +19,7 @@ pub fn tree(snapshot: &Snapshot, name: &str) -> Result<PowerTree, ApiError> {
         return Ok(tree);
     }
     // A system the reset road built is the boards of it, which share its resolve.
-    let members: Vec<(String, &netsmith_pipeline::ResetTrace)> = snapshot
-        .boards
-        .iter()
-        .filter(|(b, _)| b.built.system.as_deref() == Some(name))
-        .filter_map(|(b, _)| match &b.built.trace {
-            Trace::Reset(trace) => Some((b.built.board.clone(), trace)),
-            Trace::Old(_) => None,
-        })
-        .collect();
+    let members = snapshot.reset_system(name);
     if !members.is_empty() {
         let mut tree = reset::system_tree(&members);
         tree.title = name.to_string();
