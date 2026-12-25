@@ -150,6 +150,7 @@ pub const ROWS: &[Row] = &[
     row("07-pin-tables.md", r#"`.c` is not a pin of this part"#, Test("p07_tables")),
     row("07-pin-tables.md", r#"the resistor's resistance is a Resistance, and `.current` is a Current"#, Test("p07_tables")),
     row("07-pin-tables.md", r#"`.vout` is given twice by DC statements"#, Test("p07_tables")),
+    row("07-pin-tables.md", r#"`.hdr.p1.current` reads `.cell.rail.pos.current` of the DC analysis, which reads it back"#, Solve),
     row("07-pin-tables.md", r#"the DC statement already says .drop == .current * .resistance; drop this line"#, Test("p07_tables")),
     row("07-pin-tables.md", r#"every order code states its source"#, Parser { src: r#"order (.mpn, .package) { "LDO9-33-SOT" "SOT-23-5" }"#, in_part: true }),
     row("07-pin-tables.md", r#"`.vout.voltage` holds V, but this cell is text"#, Test("p07_tables")),
