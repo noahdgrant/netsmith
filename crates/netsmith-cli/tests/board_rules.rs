@@ -1,12 +1,18 @@
 //! `netsmith board rules` (issue #1513): the rules `board drc` holds a board to, as data. The
 //! document of a design's board and of the KiCad board `fab` writes for it give the same numbers
 //! of the project and rules files, and those are the numbers in the project file `fab` writes.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! is the example's port, with its lock.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
+
+/// The ports of the examples to the reset language.
+const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -18,6 +24,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -40,7 +47,7 @@ fn json(run: &Output) -> serde_json::Value {
 fn the_rules_are_the_checks_for_the_design_and_for_the_board_fab_writes() {
     let dir = TempDir::new("board-rules");
     for name in ["led.nsm", "led.lock.toml"] {
-        fs::copy(repo().join("examples").join(name), dir.join(name)).unwrap();
+        fs::copy(repo().join(PORTS).join(name), dir.join(name)).unwrap();
     }
     let ours = json(&netsmith(
         &dir,

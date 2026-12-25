@@ -1,9 +1,15 @@
 //! `netsmith view pcb` (issue #1086) on the LED example, with KiCad switched off: the copper is the
 //! routes file's and the copper `board fab --reuse-routes` keeps, and the router runs only with
 //! `--route`. The pictures' own bytes are pinned in netsmith-fabricate's `tests/pcb_picture.rs`.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! is the example's port, with its lock.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+/// The ports of the examples to the reset language.
+const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -14,6 +20,7 @@ fn netsmith_in(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -31,8 +38,8 @@ fn ok(run: &Output) -> String {
 /// A folder with the LED example in it.
 fn led(name: &str) -> netsmith_testkit::TempDir {
     let dir = netsmith_testkit::TempDir::new(name);
-    std::fs::copy(repo().join("examples/led.nsm"), dir.join("led.nsm")).unwrap();
-    std::fs::copy(repo().join("examples/led.lock.toml"), dir.join("led.lock.toml")).unwrap();
+    std::fs::copy(repo().join(PORTS).join("led.nsm"), dir.join("led.nsm")).unwrap();
+    std::fs::copy(repo().join(PORTS).join("led.lock.toml"), dir.join("led.lock.toml")).unwrap();
     dir
 }
 

@@ -1,10 +1,16 @@
 //! `netsmith view gerber` (issue #1105): it draws the package `board fab` writes, the same from
 //! the zip, from `fab`'s folder and from the files unzipped, sums it up as JSON, and names the
 //! files it cannot read instead of drawing them. Run with KiCad switched off: none is needed.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! is the example's port, with its lock.
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+/// The ports of the examples to the reset language.
+const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -15,6 +21,7 @@ fn netsmith_in(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -38,7 +45,7 @@ fn size(png: &[u8]) -> (u32, u32) {
 fn view_gerber_draws_the_package_fab_writes_from_the_zip_the_folder_and_the_files() {
     let dir = netsmith_testkit::TempDir::new("view-gerber");
     for f in ["led.nsm", "led.lock.toml"] {
-        std::fs::copy(repo().join("examples").join(f), dir.join(f)).unwrap();
+        std::fs::copy(repo().join(PORTS).join(f), dir.join(f)).unwrap();
     }
     ok(&netsmith_in(&dir, &["board", "fab", "led.nsm", "--out", "out"]));
     let board = dir.join("out/LedExample");

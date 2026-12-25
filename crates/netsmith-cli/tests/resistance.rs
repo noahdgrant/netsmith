@@ -1,6 +1,9 @@
 //! `netsmith board resistance` (issue #1703) on the LED example with one track drawn between the
 //! two pads of VCC: the resistance worked out by hand, and the track's ends at the pads in the
 //! frame asked for.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! is the example's port, with its lock.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,6 +11,9 @@ use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
 use serde_json::Value;
+
+/// The ports of the examples to the reset language.
+const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -18,6 +24,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -37,7 +44,7 @@ fn point(v: &Value) -> [f64; 2] {
 fn a_track_between_two_pads_has_its_resistance_and_its_places_in_the_frame_asked_for() {
     let dir = TempDir::new("resistance-led");
     for name in ["led.nsm", "led.lock.toml"] {
-        fs::copy(repo().join("examples").join(name), dir.join(name)).unwrap();
+        fs::copy(repo().join(PORTS).join(name), dir.join(name)).unwrap();
     }
     let run = netsmith(&dir, &["layout", "capture", "--file", "led.nsm"]);
     assert!(run.status.success(), "{run:?}");
