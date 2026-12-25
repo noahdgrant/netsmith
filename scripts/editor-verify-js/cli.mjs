@@ -66,7 +66,7 @@ const FIXTURES = {
   outline_and_pours: 'examples/outline_and_pours.nsm',
   carrier_and_cards: 'examples/carrier_and_cards.nsm',
   // The port of carrier_and_cards in the reset language: the System view's mates and ground group on the reset road.
-  carrier_and_cards_reset: { file: 'crates/netsmith-realize/tests/fixtures/ports/carrier_and_cards.nsm', reset: true },
+  carrier_and_cards_reset: { file: 'examples/carrier_and_cards.nsm', reset: true },
   led_panel: 'examples/led_panel.nsm',
   // A header with a requirement on where it goes and a layout file that breaks it (ADR 0045).
   constrained: 'scripts/editor-verify-js/fixtures/constrained.nsm',

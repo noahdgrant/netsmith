@@ -14,10 +14,10 @@ use netsmith_testkit::TempDir;
 use netsmith_workspace::Workspace;
 
 const TWO_BOARDS: &str =
-    include_str!("../../netsmith-realize/tests/fixtures/ports/two_boards.nsm");
-const PANEL: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led_panel.nsm");
+    include_str!("../../../examples/two_boards.nsm");
+const PANEL: &str = include_str!("../../../examples/led_panel.nsm");
 const PANEL_PHYSICAL: &str =
-    include_str!("../../netsmith-realize/tests/fixtures/ports/led_panel.physical.nsm");
+    include_str!("../../../examples/led_panel.physical.nsm");
 
 /// A project of `main` as its one top-level file, with `extra` files beside it, and the reset
 /// road's editor of it.

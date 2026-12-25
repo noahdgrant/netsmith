@@ -17,11 +17,11 @@ use std::process::{Command, Output};
 use std::sync::Arc;
 use std::thread;
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
-const TWO_BOARDS: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/two_boards.nsm");
-const PANEL: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led_panel.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
+const TWO_BOARDS: &str = include_str!("../../../examples/two_boards.nsm");
+const PANEL: &str = include_str!("../../../examples/led_panel.nsm");
 const PANEL_PHYSICAL: &str =
-    include_str!("../../netsmith-realize/tests/fixtures/ports/led_panel.physical.nsm");
+    include_str!("../../../examples/led_panel.physical.nsm");
 
 /// A project of one source file, `src/main.nsm`, with `extra` files beside it.
 fn project(tag: &str, source: &str, extra: &[(&str, &str)]) -> TempDir {
