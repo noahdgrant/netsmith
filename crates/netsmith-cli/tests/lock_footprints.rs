@@ -3,7 +3,7 @@
 //! `build` (an error with `--locked`), and taken by `project lock --update`; a silkscreen edit is
 //! not; a lock with no footprints (as 0.9.0 wrote) is not current once.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! The board
 //! is the `led` example's port.
 
 use std::{fs, path::Path, process::Command};
@@ -55,7 +55,6 @@ fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap()
 }

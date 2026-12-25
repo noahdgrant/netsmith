@@ -26,7 +26,7 @@ fn project(label: &str, keys: &str) -> TempDir {
 fn netsmith(cwd: &Path, args: &[&str]) -> (bool, String) {
     assert_eq!(args[..2], ["board", "fab"]);
     let run = Command::new(env!("CARGO_BIN_EXE_netsmith"))
-        .args(["board", "fab", "--reset"])
+        .args(["board", "fab"])
         .args(&args[2..])
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")

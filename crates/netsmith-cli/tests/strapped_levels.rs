@@ -106,7 +106,6 @@ fn check(root: &Path, source: &str) -> std::process::Output {
         .args(["board", "check", "--notes", "all"])
         .current_dir(root)
         .env("KICAD_CLI", "/nonexistent/kicad-cli")
-        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap()
 }

@@ -86,7 +86,6 @@ fn netsmith(cwd: &Path, args: &[&str]) {
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap();
     assert!(
@@ -105,7 +104,7 @@ fn outputs(label: &str, source: &str) -> (TempDir, BTreeMap<PathBuf, Vec<u8>>) {
     netsmith(
         &dir,
         &[
-            "board", "build", "--reset",
+            "board", "build",
             "status_indicator.nsm",
             "--out",
             "build",
@@ -117,7 +116,7 @@ fn outputs(label: &str, source: &str) -> (TempDir, BTreeMap<PathBuf, Vec<u8>>) {
     netsmith(
         &dir,
         &[
-            "board", "fab", "--reset",
+            "board", "fab",
             "status_indicator.nsm",
             "--out",
             "fab",

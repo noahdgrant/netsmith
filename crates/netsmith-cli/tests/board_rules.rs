@@ -2,7 +2,7 @@
 //! document of a design's board and of the KiCad board `fab` writes for it give the same numbers
 //! of the project and rules files, and those are the numbers in the project file `fab` writes.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! The board
 //! is the example's port, with its lock.
 
 use std::fs;
@@ -24,7 +24,6 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()

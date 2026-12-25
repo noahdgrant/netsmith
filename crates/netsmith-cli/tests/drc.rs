@@ -2,7 +2,7 @@
 //! are `fab`'s for the same board, it routes nothing and writes nothing, and it checks a KiCad
 //! board too.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board is
+//! The board is
 //! the `led` port, with its lock.
 
 use std::fs;
@@ -24,7 +24,6 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .env("NETSMITH_TIMINGS", "1")
         .output()

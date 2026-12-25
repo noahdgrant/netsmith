@@ -3,7 +3,7 @@
 //! and `GET /api/orders` answer, and its text names the boards, systems, panels, files and
 //! orders an agent gives to `board bom --board`, `board system --name` and `board panel --name`.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, the editor's server
+//! The editor's server
 //! is the reset road's, and the boards are the ports of the `led`, `two_boards` and `led_panel`
 //! examples.
 
@@ -69,7 +69,6 @@ fn netsmith(root: &TempDir, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
         .current_dir(root)
-        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap()
 }

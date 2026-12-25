@@ -161,7 +161,6 @@ fn reset_formats_the_new_language_and_leaves_the_physical_file_s_layout() {
         &[
             "project",
             "fmt",
-            "--reset",
             "--check",
             "src/reset.nsm",
             "src/main.physical.nsm",
@@ -172,7 +171,6 @@ fn reset_formats_the_new_language_and_leaves_the_physical_file_s_layout() {
     let args = [
         "project",
         "fmt",
-        "--reset",
         "src/reset.nsm",
         "src/main.physical.nsm",
     ];
@@ -188,7 +186,7 @@ fn reset_formats_the_new_language_and_leaves_the_physical_file_s_layout() {
     );
     // A file of the reset language that does not parse is named with its place.
     fs::write(root.join("src/broken.nsm"), "board B {\n    .a ~\n").unwrap();
-    let (code, _, err) = netsmith(&root, &["project", "fmt", "--reset", "src/broken.nsm"]);
+    let (code, _, err) = netsmith(&root, &["project", "fmt", "src/broken.nsm"]);
     assert_eq!(code, 2, "{err}");
     assert!(err.starts_with("src/broken.nsm:"), "{err}");
     assert!(err.contains("a file that does not parse is not formatted"), "{err}");

@@ -149,18 +149,18 @@ board Probe {
 #[test]
 fn reset_lints_the_new_language_and_refuses_a_cut_rule() {
     let root = project("lint-reset", "", RESET_SOURCE);
-    let (code, _, err) = lint(&root, &["--reset"]);
+    let (code, _, err) = lint(&root, &[]);
     assert_eq!(code, 0, "{err}");
     assert!(
         err.contains("warning: src/main.nsm:2:30: lint.unused_import: `Capacitor` is imported"),
         "{err}"
     );
     assert!(err.contains("lint: 1 finding in 1 file"), "{err}");
-    let (code, _, err) = lint(&root, &["--reset", "--strict", "src/main.nsm"]);
+    let (code, _, err) = lint(&root, &["--strict", "src/main.nsm"]);
     assert_eq!(code, 1, "{err}");
 
     let cut = project("lint-reset-cut", "[lint]\noff = [\"naming\"]\n", RESET_SOURCE);
-    let (code, _, err) = lint(&cut, &["--reset"]);
+    let (code, _, err) = lint(&cut, &[]);
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("rule of the language (page 02)"), "{err}");
 }

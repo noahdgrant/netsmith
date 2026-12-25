@@ -2,7 +2,7 @@
 //! the zip, from `fab`'s folder and from the files unzipped, sums it up as JSON, and names the
 //! files it cannot read instead of drawing them. Run with KiCad switched off: none is needed.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! The board
 //! is the example's port, with its lock.
 
 use std::io::Read as _;
@@ -21,7 +21,6 @@ fn netsmith_in(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()

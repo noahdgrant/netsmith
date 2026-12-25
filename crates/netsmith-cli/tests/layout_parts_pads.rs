@@ -23,7 +23,6 @@ fn a_round_rect_pad_has_its_radius_and_ratio_and_another_shape_has_neither() {
         .args(["layout", "parts", "--file", "led.nsm", "--format", "json"])
         .current_dir(&dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap();

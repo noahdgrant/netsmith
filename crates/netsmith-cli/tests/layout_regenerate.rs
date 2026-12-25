@@ -3,7 +3,7 @@
 //! regulator example, whose `stage` module has three parts. With the router's copper kept on disk
 //! (issue #1019), `board fab --reuse-routes` starts from it and the proposal says what of it is kept.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the regulator
+//! The regulator
 //! board is the example's port. The sources are in the project's `src/`, as the reset road asks of
 //! a project's source (13 4.1.1), so the layout file is `src/main.pcb.toml`.
 
@@ -33,7 +33,6 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -139,7 +138,6 @@ fn fab(dir: &Path, args: &[&str]) -> String {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap();

@@ -38,7 +38,7 @@ fn source(requests: &str) -> String {
 fn build(dir: &TempDir, locked: bool) -> std::process::Output {
     std::process::Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .current_dir(dir.path())
-        .args(["board", "build", "--reset", "main.nsm"])
+        .args(["board", "build", "main.nsm"])
         .args(locked.then_some("--locked"))
         .output()
         .unwrap()
