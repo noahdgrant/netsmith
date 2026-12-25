@@ -109,6 +109,10 @@ fn a_pin_current_stated_from_what_the_analysis_gives_is_worked_out_from_it() {
     assert!(rail.outer.lo.abs() < 1e-12 && rail.outer.hi.abs() < 1e-12, "{rail:?}");
 }
 
+/// Page 07's row for a value the DC analysis reads back.
+const CYCLE_MESSAGE: &str =
+    "`.hdr.p1.current` reads `.cell.rail.pos.current` of the DC analysis, which reads it back";
+
 #[test]
 fn a_pin_current_the_analysis_reads_back_is_a_cycle() {
     let (checked, done) = resolve_with(&format!("{READ_BACK}{HEADER}"), "T");
@@ -119,9 +123,7 @@ fn a_pin_current_the_analysis_reads_back_is_a_cycle() {
     assert_eq!(
         cycles,
         [(
-            "`.hdr.p1.current` reads `.cell.rail.pos.current` of the DC analysis, which reads it \
-             back"
-                .to_string(),
+            CYCLE_MESSAGE.to_string(),
             CYCLE
         )]
     );
