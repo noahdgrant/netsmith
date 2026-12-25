@@ -293,11 +293,17 @@ fn the_reset_skeleton_of_each_ports_original_has_its_nets_in_joins_of_two_sides(
             (old.members, old.standard, old.joins, old.named, &old.gaps, &old.parts),
             "{board}"
         );
-        // The header says the board states no process, and the parts are the old skeleton's.
+        // The header says the board states no process, the parts are the old skeleton's but
+        // for the spaces the formatter's columns put in, and the source is formatted.
         assert!(new.source.contains(NO_PROCESS), "{board}");
+        assert_eq!(netsmith_syntax::format(&new.source).unwrap(), new.source, "{board}");
         let members = |source: &str| -> Vec<String> {
             let at = source.find("// ---- The nets").unwrap();
-            source[..at].lines().filter(|l| !l.starts_with("//!")).map(String::from).collect()
+            source[..at]
+                .lines()
+                .filter(|l| !l.starts_with("//!"))
+                .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+                .collect()
         };
         assert_eq!(members(&new.source), members(&old.source), "{board}");
 

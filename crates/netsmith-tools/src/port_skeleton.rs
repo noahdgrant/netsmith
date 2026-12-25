@@ -48,7 +48,8 @@
 //! (`.u1.gnd ~ .c1.b`, `.u1.gnd ~ .c2.b`); a brace in a net name is doubled, since `{` begins
 //! a value in text (page 09 4.5: `~{RESET}` is `"~{{RESET}}"`); a part file in the project is read as the reset
 //! language (`netsmith_syntax`); and the header says the board states no process (page 06 4.6),
-//! which the original does not give.
+//! which the original does not give. The source is in the formatter's layout
+//! (`netsmith_syntax::format`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -62,6 +63,8 @@ use crate::Language;
 const RESISTOR_TOLERANCE: &str = "1%";
 const CAPACITOR_TOLERANCE: &str = "10%";
 const INDUCTOR_TOLERANCE: &str = "20%";
+/// The comment at the end of a line that carries the skeleton's tolerance.
+const TOLERANCE_NOTE: &str = "TODO tolerance: the original states none";
 /// The colours the standard `led` catalog names.
 const LED_COLOURS: &[&str] = &["RED", "GREEN", "BLUE", "YELLOW", "WHITE"];
 /// The imperial sizes a standard part's package may be.
@@ -225,7 +228,8 @@ pub fn skeleton_in(
                 ));
                 if s.tolerance {
                     tolerances.push((out.lines().count(), c.refdes.clone()));
-                    out.push_str("  // TODO tolerance: the original states none");
+                    out.push_str("  // ");
+                    out.push_str(TOLERANCE_NOTE);
                 }
                 out.push('\n');
             }
@@ -288,6 +292,20 @@ pub fn skeleton_in(
         }
     }
     out.push_str("}\n");
+    if language == Language::Reset
+        && let Ok(formatted) = netsmith_syntax::format(&out)
+    {
+        // The formatter's layout, as `netsmith project fmt --reset` writes it. It moves no
+        // line break, but may drop a blank line, so the lines of the tolerances are found again.
+        let refdes: Vec<String> = tolerances.drain(..).map(|(_, r)| r).collect();
+        let lines = formatted
+            .lines()
+            .enumerate()
+            .filter(|(_, l)| l.contains(TOLERANCE_NOTE))
+            .map(|(i, _)| i + 1);
+        tolerances = lines.zip(refdes).collect();
+        out = formatted;
+    }
 
     let mut parts = format!(
         "# The original's reference designator of each part of this port, by the part's member path\n\

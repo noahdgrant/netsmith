@@ -51,7 +51,12 @@ fn the_old_draft_is_unchanged_by_the_reset_language() {
 fn a_reset_draft_whose_kinds_the_symbol_decides_checks_clean() {
     let text = drafted(BENCH, "DualOpAmp", Language::Reset);
     assert!(text.contains("part Dualopamp {"), "{text}");
-    assert!(text.contains(".pin_neg_a input  \"-\" \"2\"\n"), "{text}");
+    assert!(
+        text.contains("        //pin      kind   name   pads\n        .pin1      output \"PIN1\" \"1\"\n        .pin_neg_a input  \"-\"    \"2\"\n"),
+        "{text}"
+    );
+    // It parses, so it is in the formatter's layout.
+    assert_eq!(netsmith_syntax::format(&text).unwrap(), text);
     // The order codes are a comment to fill in, with their source.
     assert!(
         text.contains("    // order (.mpn, .manufacturer) {\n")

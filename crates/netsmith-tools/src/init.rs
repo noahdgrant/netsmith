@@ -452,6 +452,15 @@ mod tests {
         }
     }
 
+    /// The reset template is in the formatter's layout, as `netsmith project fmt --reset` writes it.
+    #[test]
+    fn the_reset_template_is_formatted() {
+        assert_eq!(
+            netsmith_syntax::format(RESET_TEMPLATE).unwrap(),
+            RESET_TEMPLATE
+        );
+    }
+
     /// The reset template is the LED example's port and the process the example states: the
     /// port's lines, less its file comment, and the example's import and process member.
     #[test]

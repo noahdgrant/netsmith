@@ -17,6 +17,8 @@
 //! `netsmith import port skeleton` names the part it imports), and the part ends with its order
 //! codes as a comment to fill in (page 07; a part is a thing that can be ordered, page 06 4.1
 //! rule 0): the symbol says nothing of what is sold, and a row with no source does not check.
+//! A draft that parses is in the formatter's layout (`netsmith_syntax::format`); one with a
+//! `TODO_KIND` does not parse, and keeps the draft's own columns.
 
 use std::collections::BTreeMap;
 
@@ -293,13 +295,32 @@ pub fn draft_in(symbol: &Symbol, file: &str, asked: &str, language: Language) ->
         .map(|r| r.kind.unwrap_or("TODO_KIND").len())
         .max()
         .unwrap_or(0);
-    out.push_str(&format!(
-        "        //{:<w$} {:<k$} name pads\n",
-        "pin",
-        "kind",
-        w = width - 1,
-        k = kind_width
-    ));
+    out.push_str(&match language {
+        Language::Old => format!(
+            "        //{:<w$} {:<k$} name pads\n",
+            "pin",
+            "kind",
+            w = width - 1,
+            k = kind_width
+        ),
+        // Over the formatter's columns: each as wide as its widest cell, one space apart.
+        Language::Reset => {
+            let name_width = rows
+                .iter()
+                .map(|r| r.name.replace('"', "'").len() + 2)
+                .max()
+                .unwrap_or(0);
+            format!(
+                "        {:<w$}{:<k$}{:<n$}pads\n",
+                "//pin",
+                "kind",
+                "name",
+                w = width.max(5) + 1,
+                k = kind_width.max(4) + 1,
+                n = name_width.max(4) + 1
+            )
+        }
+    });
     for row in &rows {
         let pads: Vec<String> = row.pads.iter().map(|p| format!("\"{p}\"")).collect();
         out.push_str(&format!(
@@ -322,7 +343,12 @@ pub fn draft_in(symbol: &Symbol, file: &str, asked: &str, language: Language) ->
         ));
     }
     out.push_str("}\n");
-    out
+    match language {
+        // The formatter's layout, as `netsmith project fmt --reset` writes it, when the draft
+        // parses: a `TODO_KIND` does not, and the draft keeps its own columns until it is decided.
+        Language::Reset => netsmith_syntax::format(&out).unwrap_or(out),
+        Language::Old => out,
+    }
 }
 
 #[cfg(test)]
