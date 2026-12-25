@@ -22,9 +22,11 @@
 //! - **Parameters read twice.** A resistance one island reads through two elements is not
 //!   monotone in its value alone, so the outer bound takes each use as its own range.
 //! - **States.** A state is dropped when one of its conditions fails at every vertex: a
-//!   conducting diode's current below zero, or a blocking one's drop above its forward
-//!   voltage. Each condition is a quantity of the state's linear network, monotone in each
-//!   parameter, so it then fails everywhere in the box. A MOS switch's states are kept.
+//!   conducting diode's current below zero, a blocking one's drop above its forward
+//!   voltage, or a MOS switch's gate drive on the wrong side of its threshold (a gate on a
+//!   held rail of its own, issue 1901). Each condition is a quantity of the state's linear
+//!   network, monotone in each parameter, so it then fails everywhere in the box. A MOS
+//!   switch whose gate nothing sets keeps both states.
 //! - **Discrete atoms** (a driven pin's low and high, an either `Bool`) are vertices of every
 //!   state they may be in, and a count each of its whole values.
 //! - **A catch diode's share** (07 4.2.10) is `(1 - Vout / Vin) x` what its regulator's output
@@ -1159,7 +1161,8 @@ impl<'a> Ranges<'a> {
                 }
                 Some(sum)
             }
-            (Some(i), None) | (None, Some(i)) => self.across_in(i.index(), a, b, sub),
+            (Some(i), None) => self.across_to_held(i.index(), a, b, sub),
+            (None, Some(i)) => Some(-self.across_to_held(i.index(), b, a, sub)?),
             (Some(i), Some(j)) if i == j => self.across_in(i.index(), a, b, sub),
             (Some(i), Some(j)) => {
                 let va = self.potential(i.index(), a, sub)?;
@@ -1167,6 +1170,25 @@ impl<'a> Ranges<'a> {
                 Some(va - vb)
             }
         }
+    }
+
+    /// `v(a) - v(b)` over `sub`, `a` a node of island `i` and `b` a fixed node. A fixed node
+    /// the island does not touch (a rail's ground that only a stated pin current reaches) has
+    /// no potential in its solves, which set only the held values on the paths to the nodes it
+    /// touches: so the voltage is the island's to a fixed node it touches of `b`'s network,
+    /// plus the held values from there to `b`. What a path of held values shares with the
+    /// island's cancels in neither sum, so the sum of the two ranges only widens: it is sound,
+    /// and exact where the held values to `b` are ones the island does not read.
+    fn across_to_held(&mut self, i: usize, a: NodeIx, b: NodeIx, sub: &AtomBox) -> Option<Iv> {
+        let n = self.netlist.clone();
+        let isl = &n.islands[i];
+        if isl.fixed.contains(&b) {
+            return self.across_in(i, a, b, sub);
+        }
+        let Some(&f) = isl.fixed.iter().find(|&&f| n.galvanic[f] == n.galvanic[b]) else {
+            return self.across_in(i, a, b, sub);
+        };
+        Some(self.across_in(i, a, f, sub)? + self.across(f, b, sub)?)
     }
 
     fn across_in(&mut self, i: usize, a: NodeIx, b: NodeIx, sub: &AtomBox) -> Option<Iv> {
@@ -1782,6 +1804,15 @@ impl Sample {
                     drop > vf + point::VOLTAGE_SLACK
                 }
             }
+            // A MOS switch's gate drive against its threshold, as the point solve judges it:
+            // a quantity of the state's network less a parameter, monotone in each, so a
+            // state it breaks at every vertex is broken everywhere in the box. A gate that
+            // nothing sets agrees with both states.
+            ElemKind::Mos { .. } => isl
+                .implicit
+                .iter()
+                .position(|&x| x == e)
+                .is_some_and(|j| !self.solution.agrees.get(j).copied().unwrap_or(true)),
             _ => false,
         }
     }
