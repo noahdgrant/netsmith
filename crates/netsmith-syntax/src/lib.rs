@@ -8,7 +8,9 @@
 //!   span and a message, in the spec's wording where its tables give one.
 //! - The lexer ([`lexer`]) reads the text, and the layout pass ([`layout`]) decides which
 //!   newlines end a statement (pages 01 and 02).
-//! - [`print`] writes a tree as an S-expression, for tests.
+//! - [`print`] writes a tree as an S-expression, for tests; [`format()`] writes a source in
+//!   the one layout of the language, and [`fingerprint`] says whether two sources say the same
+//!   apart from their comments.
 //!
 //! # Words
 //!
@@ -42,6 +44,7 @@
 
 pub mod ast;
 pub mod comments;
+pub mod format;
 pub mod layout;
 pub mod lexer;
 mod parse;
@@ -51,6 +54,7 @@ pub mod token;
 pub mod units;
 
 pub use comments::{Comment, CommentKind, LintOff, lint_offs};
+pub use format::{FormatError, fingerprint, format, format_fragment};
 pub use parse::{parse_expr, parse_file, parse_fragment};
 pub use span::{Diagnostic, LineIndex, Span};
 

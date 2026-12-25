@@ -776,6 +776,7 @@ dependencies = [
  "netsmith-pipeline",
  "netsmith-router",
  "netsmith-solve",
+ "netsmith-syntax",
  "netsmith-testkit",
  "netsmith-tools",
  "netsmith-workspace",
