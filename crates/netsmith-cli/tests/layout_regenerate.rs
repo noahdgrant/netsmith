@@ -2,6 +2,10 @@
 //! proposal printed, and written to the layout file only with `--write`. The board is the
 //! regulator example, whose `stage` module has three parts. With the router's copper kept on disk
 //! (issue #1019), `board fab --reuse-routes` starts from it and the proposal says what of it is kept.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the regulator
+//! board is the example's port. The sources are in the project's `src/`, as the reset road asks of
+//! a project's source (13 4.1.1), so the layout file is `src/main.pcb.toml`.
 
 use std::fs;
 use std::path::Path;
@@ -9,16 +13,17 @@ use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
 
-const BOARD: &str = include_str!("../../../examples/linear_regulator.nsm");
+const BOARD: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/linear_regulator.nsm");
 
 fn project(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"regulator\"\ntop_level = [\"main.nsm\"]\n",
+        "[project]\nname = \"regulator\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(dir.join("main.nsm"), BOARD).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.nsm"), BOARD).unwrap();
     dir
 }
 
@@ -28,6 +33,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -72,7 +78,7 @@ fn regenerate_proposes_without_writing_and_writes_with_write() {
     assert!(parts.iter().all(|p| p.starts_with("stage.")), "{parts:?}");
     assert!(!json["nets"].as_array().unwrap().is_empty(), "{json}");
     assert!(json["comparison"]["before"]["hpwl"].as_f64().is_some(), "{json}");
-    assert!(!dir.join("main.pcb.toml").exists(), "a proposal wrote the layout file");
+    assert!(!dir.join("src/main.pcb.toml").exists(), "a proposal wrote the layout file");
 
     // The same seed again is the same proposal.
     let again = proposal(&dir, &["--seed", &seed.to_string()]);
@@ -81,7 +87,7 @@ fn regenerate_proposes_without_writing_and_writes_with_write() {
     // Written: an entry for each part placed again, unlocked.
     let written = proposal(&dir, &["--seed", &seed.to_string(), "--write"]);
     assert_eq!(written["written"], true);
-    let file = fs::read_to_string(dir.join("main.pcb.toml")).unwrap();
+    let file = fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap();
     for part in &parts {
         assert!(file.contains(&format!("[RegulatorExample.parts.\"{part}\"]")) || file.contains(&format!("[RegulatorExample.parts.{part}]")), "{part} has no entry:\n{file}");
     }
@@ -113,18 +119,18 @@ fn regenerate_refuses_a_module_the_board_lacks_or_holds_whole() {
     let run = netsmith(&dir, &["regenerate", "stag"]);
     assert_eq!(run.status.code(), Some(1), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains("no part in `stag`; its modules include `stage`"), "{}", text(&run.stderr));
-    assert!(!dir.join("main.pcb.toml").exists());
+    assert!(!dir.join("src/main.pcb.toml").exists());
 
     // Every part of the module locked: nothing to place.
     for part in ["stage.input_cap", "stage.output_cap", "stage.regulator"] {
         let set = netsmith(&dir, &["set", part, "--at", "1,1", "--lock"]);
         assert_eq!(set.status.code(), Some(0), "{}", text(&set.stderr));
     }
-    let before = fs::read_to_string(dir.join("main.pcb.toml")).unwrap();
+    let before = fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap();
     let run = netsmith(&dir, &["regenerate", "stage", "--write"]);
     assert_eq!(run.status.code(), Some(1), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains("every part of `stage` is held"), "{}", text(&run.stderr));
-    assert_eq!(fs::read_to_string(dir.join("main.pcb.toml")).unwrap(), before);
+    assert_eq!(fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap(), before);
 }
 
 fn fab(dir: &Path, args: &[&str]) -> String {
@@ -133,6 +139,7 @@ fn fab(dir: &Path, args: &[&str]) -> String {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap();
@@ -163,29 +170,22 @@ fn carried(said: &str) -> Option<(usize, usize)> {
 /// Three modules of a resistor and an LED across one rail: regenerating `a` touches the rail
 /// and its own middle net, not the middle nets of `b` and `c`.
 const LIGHTS: &str = "\
-import std::parts::connector::Header1x2
-import std::parts::passive::{Resistor, Led}
 import std::sources::Rail
+import std::parts::passive::{Led, Resistor}
+import std::parts::connector::Header1x2
 import std::mfg::jlcpcb::TwoLayer
 
 /// A resistor and an LED across a rail.
 module Indicator {
     .vin: Rail
-    .led: Led {
-        .current &= 5mA..15mA
-    }
-    .r: Resistor {}
+    .led: Led { .current &= 5mA..15mA }
+    .r: Resistor
     .vin.pos ~> .r ~> .led ~> .vin.neg
 }
 
 board Lights {
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-    }
-    .supply: Rail {
-        .voltage &= 5V +/- 5%
-        .pos.net &= \"VCC\"
-    }
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
+    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= \"VCC\" }
     .a: Indicator
     .b: Indicator
     .c: Indicator
@@ -203,10 +203,11 @@ fn fab_reuses_the_kept_copper_only_when_asked_and_regenerate_says_what_it_keeps(
     let dir = TempDir::new("layout-regenerate-kept");
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"lights\"\ntop_level = [\"main.nsm\"]\n",
+        "[project]\nname = \"lights\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(dir.join("main.nsm"), LIGHTS).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.nsm"), LIGHTS).unwrap();
     // A plain fab keeps nothing and reads nothing.
     let plain = fab(&dir, &[]);
     assert!(kept_files(&dir).is_empty(), "{plain}");

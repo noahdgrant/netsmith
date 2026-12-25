@@ -252,7 +252,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - **C1.** The reset road reads no physical file.
 - **A part of the project.** The reset road maps a part to a footprint by its package (`netsmith_kicad::package_row`) or the project's `kicad.toml`, so an invented part states its package in its order table, and its pads must be the footprint's.
 
-**`crates/netsmith-cli/tests`**: 98 files; 82 left, 27,624 lines.
+**`crates/netsmith-cli/tests`**: 98 files; 74 left, 25,075 lines.
 
 - [ ] `orbit_parity.rs` (37): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `easyduino_parity.rs` (38): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
@@ -291,11 +291,11 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `lint.rs` (166): inline source, an old fixture or the guide; some tests already on the reset road.
 - [ ] `power_issues.rs` (166): inline source; the old power model's findings (E).
 - [ ] `copper.rs` (170): reads `examples/`; a physical file (C1).
-- [ ] `lock_footprints.rs` (171): reads `examples/`; `project lock` (B).
-- [ ] `project_show.rs` (175): inline source, reads `examples/`; a physical file (C1).
+- [x] `lock_footprints.rs` (171): moved, to the `led` port. The reset road's lock writes a member's key bare, puts the footprints before the picks, and words `lock --check` as `build` does and names each footprint to record, so those expected texts change.
+- [ ] `project_show.rs` (175): inline source, reads `examples/`; a physical file (C1). Not moved: the editor's `/api/project` on the reset road lists the lone board only, with no system or panel.
 - [ ] `guidelines.rs` (178): inline source, an old fixture or the guide.
 - [ ] `layout_fit_progress.rs` (178): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `gerber_against_pcb.rs` (187): reads `examples/`; a command that places the board (B); a library call: give `outcome_in` `Language::Reset`.
+- [x] `gerber_against_pcb.rs` (187): moved, to the `led` and `outline_and_pours` ports and their locks, with the example's physical and layout files beside them.
 - [x] `statement_order.rs` (187): moved, to the `status_indicator` port and its lock. Page 05 4.5.4 now names an unnamed net after its part pin whose path sorts first (#1869), so the reversed port names its nets as the port does; a note's file is compared by its name, as the reset road writes it with each run's folder.
 - [ ] `load_switch.rs` (189): inline source.
 - [ ] `fmt.rs` (195): inline source; some tests already on the reset road; a physical file (C1).
@@ -304,27 +304,27 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [x] `check_footprint.rs` (209): moved, to the `led` port and its lock.
 - [ ] `compare.rs` (214): inline source.
 - [ ] `model_artwork.rs` (217): reads `examples/`; a physical file (C1).
-- [ ] `layout_kicad.rs` (219): reads `examples/`; a command that places the board (B).
+- [x] `layout_kicad.rs` (219): moved, to the `linear_regulator` port, in the project's `src/` (13 4.1.1).
 - [ ] `compare_ref.rs` (220): inline source, reads `examples/`.
 - [ ] `migrate_offers.rs` (221): reads `examples/`; catalog rows, to rewrite in page 08's format; tests `catalog migrate-offers`, which goes in PR 1 (section 6 item 2): delete it then.
 - [ ] `emit_solved.rs` (227): inline source.
-- [ ] `routes_route.rs` (229): reads `examples/`; a command that places the board (B).
-- [ ] `system_layout.rs` (236): inline source; a command that places the board (B).
+- [x] `routes_route.rs` (229): moved, to the `led` and `four_layer` ports and their locks. The inner layer is made a signal layer by taking out its `Plane` (P9 4.8), where the example set `.inner2.use`.
+- [ ] `system_layout.rs` (236): inline source; a command that places the board (B). Not moved: the reset road reads a system member's layout file beside the system's source (`src/kit.pcb.toml`), not beside the file the member's board is defined in (issue #1327). Also, a system whose board states `.output.current &= 0mA..50mA` fails with `there is no KiCad symbol for a CatalogLdo`, not a solver message.
 - [ ] `own_part.rs` (239): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
-- [ ] `release.rs` (245): reads `examples/`; a command that places the board (B); `project lock` (B).
+- [x] `release.rs` (245): moved, to the `led` port.
 - [ ] `layout_heights.rs` (255): inline source; a physical file (C1); a command that places the board (B).
 - [x] `view_gerber.rs` (257): moved, to the `led` port and its lock.
 - [ ] `track_drop.rs` (263): inline source, an old fixture or the guide; a physical file (C1); a command that places the board (B).
 - [ ] `check_placement.rs` (265): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `layout_regenerate.rs` (266): inline source, reads `examples/`; a command that places the board (B).
+- [x] `layout_regenerate.rs` (266): moved, to the `linear_regulator` port, in the project's `src/` (13 4.1.1); the three-module board is rewritten in the new language.
 - [ ] `order.rs` (270): reads `examples/`; catalog rows, to rewrite in page 08's format; `project order` (B).
-- [ ] `lock_designators.rs` (277): inline source, reads `examples/`; a physical file (C1); `project lock` (B).
+- [ ] `lock_designators.rs` (277): inline source, reads `examples/`; a physical file (C1); `project lock` (B). Not moved: the reset road's `project lock --update` numbers every part by path again, where the old road kept the recorded designators and only `--renumber` renumbered.
 - [ ] `order_lock.rs` (289): reads `examples/`; catalog rows, to rewrite in page 08's format; `project order` (B).
-- [ ] `nets.rs` (291): inline source, reads `examples/`; a command that places the board (B).
+- [ ] `nets.rs` (291): inline source, reads `examples/`; a command that places the board (B). Not moved: std-next has no `DiffPair` or `LengthGroup`: the track and pair interfaces wait for the layout spec (`std-next/GAPS.md`).
 - [ ] `step_model.rs` (294): reads `examples/`; a physical file (C1); a command that places the board (B).
 - [ ] `explain.rs` (295): inline source.
 - [ ] `system_areas.rs` (307): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `board_views.rs` (315): inline source, reads `examples/`; a physical file (C1).
+- [ ] `board_views.rs` (315): inline source, reads `examples/`; a physical file (C1). Not moved: the editor's server on the reset road answers no `/api/system` or `/api/panel`, nor `/api/board` of a system's board (404).
 - [ ] `pin_export.rs` (318): inline source; catalog rows, to rewrite in page 08's format.
 - [ ] `route.rs` (321): reads `examples/`.
 - [ ] `layout_move.rs` (331): inline source; a physical file (C1); a command that places the board (B).
@@ -333,11 +333,11 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `net_currents.rs` (383): inline source; a command that places the board (B); catalog rows, to rewrite in page 08's format.
 - [ ] `schematic_export.rs` (385): inline source, reads `examples/`; a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
 - [ ] `pin_swaps.rs` (394): inline source; a physical file (C1).
-- [ ] `pick_lock.rs` (402): reads `examples/`; `project lock` (B).
-- [ ] `view.rs` (413): inline source, reads `examples/`; a command that places the board (B).
+- [ ] `pick_lock.rs` (402): reads `examples/`; `project lock` (B). Not moved: tests the old lock's catalog rows (`row =`, `sku =`, `version = 2`) and their refusals; the reset road's lock (page 13) records a part's manufacturer and part number, so the file is rewritten to it, not moved.
+- [x] `view.rs` (413): moved, to the `led` port.
 - [ ] `layout_placement.rs` (457): inline source; a physical file (C1); a command that places the board (B).
 - [ ] `fill.rs` (464): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
-- [ ] `drc.rs` (465): reads `examples/`; a command that places the board (B).
+- [ ] `drc.rs` (465): reads `examples/`; a command that places the board (B). Not moved: the reset road prints no `timing: design` line, which a test asserts to show that `board drc` places and routes nothing (as `timings.rs`).
 - [ ] `output.rs` (466): inline source, reads `examples/`, an old fixture or the guide; a physical file (C1); `project lock` (B).
 - [ ] `schematic.rs` (479): inline source; some tests already on the reset road.
 - [ ] `for_review.rs` (494): inline source; a physical file (C1); a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
@@ -345,12 +345,12 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `case_fit.rs` (680): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
 - [ ] `constraints.rs` (778): inline source; a physical file (C1); a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
 - [ ] `reproduce.rs` (783): reads `examples/`; a command that places the board (B); follows the KiCad ports (2.1).
-- [ ] `mcp.rs` (819): reads `examples/`, an old fixture or the guide; a command that places the board (B); `project lock` (B).
+- [x] `mcp.rs` (819): moved, to the `led` port.
 - [ ] `layout.rs` (854): inline source; a physical file (C1); a command that places the board (B).
 - [ ] `frame.rs` (967): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
 - [ ] `import_footprint.rs` (1005): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
 - [ ] `lock_refresh.rs` (1112): inline source, reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`; `project lock` (B).
-- [ ] `routes.rs` (1290): reads `examples/`; a command that places the board (B).
+- [ ] `routes.rs` (1290): reads `examples/`; a command that places the board (B). Not moved: `heavy_rail` puts 1.1 to 1.2 A on VCC with a second `Rail`, which draws nothing on the reset road (12 4.2). A header that draws it adds a part, and the vias the tests place then land on its pads.
 - [ ] `board3d.rs` (2091): inline source, reads `examples/`; a physical file (C1); a command that places the board (B); `project order` (B).
 
 **`crates/netsmith-fabricate/tests`**: 63 files; 62 left, 21,563 lines.
