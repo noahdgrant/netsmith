@@ -488,7 +488,7 @@
         "kind": "doc",
         "text": "The input rail is supplied from outside the board.",
         "at": {
-          "file": "ports/linear_regulator.nsm",
+          "file": "linear_regulator.nsm",
           "line": 36
         },
         "anchors": [],
@@ -499,7 +499,7 @@
         "kind": "doc",
         "text": "A linear regulator with a capacitor on its input and on its output.",
         "at": {
-          "file": "ports/linear_regulator.nsm",
+          "file": "linear_regulator.nsm",
           "line": 11
         },
         "anchors": [],
@@ -510,7 +510,7 @@
         "kind": "relation",
         "text": ".power_out.p2.current == -.power_out.p1.current",
         "at": {
-          "file": "ports/linear_regulator.nsm",
+          "file": "linear_regulator.nsm",
           "line": 57
         },
         "anchors": [

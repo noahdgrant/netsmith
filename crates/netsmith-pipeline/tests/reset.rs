@@ -315,10 +315,40 @@ fn the_adapter_sources_each_part_from_the_first_channel_that_buys_it() {
     let trace = board.trace.reset().expect("the reset road's trace");
     assert_eq!(trace.origins.len(), board.design.parts.len());
     let at = trace.declared(0).expect("the first part is declared");
-    assert_eq!(at.file, "ports/led.nsm");
+    assert_eq!(at.file, "led.nsm");
     // The lock records the designators the design stage gave.
     let held = &outcome.reset_lock.expect("a lock").boards["LedExample"].designators;
     assert_eq!(held.get("r1").map(String::as_str), Some("R1"));
+}
+
+/// A note names its file as the old road does, from the source's folder (issue #1876), so
+/// one project built from two temporary folders, each of its own name, gives the same notes:
+/// the folder a run is in never shows.
+#[test]
+fn two_runs_from_different_folders_give_the_same_notes() {
+    let notes_from = |label: &str| {
+        let dir = netsmith_testkit::TempDir::new(label);
+        let folder = dir.path().join(label);
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let source = folder.join("status_indicator.nsm");
+        std::fs::copy(port("status_indicator"), &source).expect("the port is copied");
+        let lock_text = std::fs::read_to_string(reset::lock_path(&port("status_indicator")))
+            .expect("the port's lock");
+        let lock = netsmith_resolve::read_lock(&lock_text).expect("the lock reads");
+        let outcome = built(&source, Preferences::default(), Some(&lock));
+        let designs: Vec<_> = outcome.boards.iter().map(|b| b.design.clone()).collect();
+        let notes: Vec<_> = designs.iter().map(|d| d.notes.clone()).collect();
+        (notes, design_file::to_json(&designs))
+    };
+    let (first, first_file) = notes_from("reset-notes-one");
+    let (second, second_file) = notes_from("reset-notes-two");
+    assert!(first.iter().any(|n| !n.is_empty()), "the port writes notes");
+    assert_eq!(first, second);
+    assert_eq!(first_file, second_file);
+    // The old road's name for the file, as its example's committed design file gives it.
+    for note in first.iter().flatten() {
+        assert_eq!(note.at.as_ref().map(|at| at.file.as_str()), Some("status_indicator.nsm"));
+    }
 }
 
 #[test]

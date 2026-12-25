@@ -575,7 +575,7 @@
         "kind": "doc",
         "text": "The input rail is supplied from outside the board.",
         "at": {
-          "file": "ports/ten_layer.nsm",
+          "file": "ten_layer.nsm",
           "line": 26
         },
         "anchors": [],
@@ -586,7 +586,7 @@
         "kind": "relation",
         "text": ".power_out.p2.current == -.power_out.p1.current",
         "at": {
-          "file": "ports/ten_layer.nsm",
+          "file": "ten_layer.nsm",
           "line": 51
         },
         "anchors": [

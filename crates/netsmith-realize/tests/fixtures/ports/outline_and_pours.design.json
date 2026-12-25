@@ -574,7 +574,7 @@
         "kind": "doc",
         "text": "The input rail is supplied from outside the board, and carries up to an amp: its nets are drawn at least 0.4 mm wide, and so is the ground they return on.",
         "at": {
-          "file": "ports/outline_and_pours.nsm",
+          "file": "outline_and_pours.nsm",
           "line": 62
         },
         "anchors": [],
@@ -585,7 +585,7 @@
         "kind": "doc",
         "text": "A linear regulator with a capacitor on its input and on its output.",
         "at": {
-          "file": "ports/outline_and_pours.nsm",
+          "file": "outline_and_pours.nsm",
           "line": 24
         },
         "anchors": [],
@@ -596,7 +596,7 @@
         "kind": "relation",
         "text": ".power_out.p2.current == -.power_out.p1.current",
         "at": {
-          "file": "ports/outline_and_pours.nsm",
+          "file": "outline_and_pours.nsm",
           "line": 83
         },
         "anchors": [

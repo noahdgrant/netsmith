@@ -429,7 +429,7 @@
         "kind": "doc",
         "text": "The board runs from a 3.3 V rail and exposes one logic input.",
         "at": {
-          "file": "ports/status_indicator.nsm",
+          "file": "status_indicator.nsm",
           "line": 31
         },
         "anchors": [],
@@ -440,7 +440,7 @@
         "kind": "doc",
         "text": "The rail comes in through one header, and the enable signal through another.",
         "at": {
-          "file": "ports/status_indicator.nsm",
+          "file": "status_indicator.nsm",
           "line": 36
         },
         "anchors": [
@@ -453,7 +453,7 @@
         "kind": "doc",
         "text": "A reusable status light indicator with a logic input and local power filtering.",
         "at": {
-          "file": "ports/status_indicator.nsm",
+          "file": "status_indicator.nsm",
           "line": 10
         },
         "anchors": [],
