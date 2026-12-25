@@ -15,7 +15,10 @@
 //!   reports (or closes by splitting the atoms [`Ranges::depends`] names).
 //! - **What a quantity depends on** ([`DcOracle::depends`]): the atoms of the parameters of
 //!   its islands (a parameter worked out from an equation brings its quantity's atoms), and of
-//!   the islands downstream of their regulators.
+//!   the islands downstream of their regulators. A quantity of an island that waits (07
+//!   4.2.4), or is fed by one that does, depends on none: no point gives it a value, so the
+//!   evaluator splits nothing for it (a driven pin's states, a rail's range), where splitting
+//!   spent the whole budget of every value and relation that read it.
 //! - **Parameters read twice.** A resistance one island reads through two elements is not
 //!   monotone in its value alone, so the outer bound takes each use as its own range.
 //! - **States.** A state is dropped when one of its conditions fails at every vertex: a
@@ -224,11 +227,14 @@ impl<'a> Ranges<'a> {
             DcQ::PinCurrent(pin) => islands.extend(self.pin_islands(pin)),
         }
         let mut set = BTreeSet::new();
-        for p in params {
-            set.extend(self.param_atoms(p));
-        }
-        for i in islands {
-            set.extend(self.island_atoms(i).iter().copied());
+        // A quantity of an island that never gives a value has none at any point.
+        if !islands.iter().any(|&i| self.dead(i)) {
+            for p in params {
+                set.extend(self.param_atoms(p));
+            }
+            for i in islands {
+                set.extend(self.island_atoms(i).iter().copied());
+            }
         }
         let d = Rc::new(set.into_iter().collect::<Vec<_>>());
         self.deps.insert(q, d.clone());
@@ -304,11 +310,36 @@ impl<'a> Ranges<'a> {
         }
     }
 
+    /// Whether island `i` never gives a value: it waits (a pin whose current nothing states,
+    /// a slot with no value), or an island its regulators' outputs feed does. No point of any
+    /// box solves it, so it depends on no atom, and no split of one gives it a value.
+    fn dead(&self, i: usize) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut todo = vec![i];
+        while let Some(i) = todo.pop() {
+            if !seen.insert(i) {
+                continue;
+            }
+            if !self.netlist.islands[i].waits.is_empty() {
+                return true;
+            }
+            for h in self.regulated(i) {
+                todo.extend(self.gives_islands(h));
+            }
+        }
+        false
+    }
+
     /// The atoms island `i` depends on: its parameters', and those of the islands its
-    /// regulators' outputs feed.
+    /// regulators' outputs feed; none when it never gives a value ([`Self::dead`]).
     fn island_atoms(&mut self, i: usize) -> Rc<Vec<AtomId>> {
         if let Some(a) = self.island_atoms.get(&i) {
             return a.clone();
+        }
+        if self.dead(i) {
+            let none = Rc::new(Vec::new());
+            self.island_atoms.insert(i, none.clone());
+            return none;
         }
         if !self.visiting.insert(i) {
             return Rc::new(Vec::new());

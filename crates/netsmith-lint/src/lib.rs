@@ -21,12 +21,16 @@
 //! command line) and for one line by a comment, `// lint: off naming` at the end of the line or
 //! alone on the line above it ([`suppress`]).
 //!
+//! The reset language's linter (`docs/spec`) is [`reset`], behind the hidden `--reset` road; it
+//! keeps `unused_import` and `unused_definition` and cuts `naming` and `redundant`.
+//!
 //! The linter checks the top-level files as `check` does, and refuses to lint a project that
 //! does not check: the checker's findings stay the checker's.
 
 mod imports;
 mod naming;
 mod redundant;
+pub mod reset;
 pub mod suppress;
 mod unused;
 

@@ -31,6 +31,7 @@ netsmith-pipeline = { path = "../netsmith-pipeline" }
 netsmith-router = { path = "../netsmith-router" }
 netsmith-3d = { path = "../netsmith-3d" }
 netsmith-solve = { path = "../netsmith-solve" }
+netsmith-syntax = { path = "../netsmith-syntax" }
 netsmith-tools = { path = "../netsmith-tools" }
 netsmith-workspace = { path = "../netsmith-workspace" }
 clap = { version = "4.6.7", features = ["derive", "wrap_help"] }

@@ -1,0 +1,80 @@
+[EasyduinoEsp32s3.designators]
+"auto_reset.q_boot" = "Q1"
+"auto_reset.q_en" = "Q2"
+"auto_reset.r_dtr" = "R1"
+"auto_reset.r_rts" = "R2"
+boot = "SW1"
+boot_100n = "C1"
+bridge = "U1"
+"bridge_reset_pullup.resistor" = "R3"
+bridge_vdd_cap = "C2"
+"en_100n[0]" = "C3"
+"en_100n[1]" = "C4"
+"en_pullup.resistor" = "R4"
+headers = "J1"
+mcu = "U2"
+power_led = "D1"
+power_led_resistor = "R5"
+regulator = "U3"
+reset = "SW2"
+"suspend_pulldown.resistor" = "R6"
+"usb_native.cc1_rd" = "R7"
+"usb_native.cc2_rd" = "R8"
+"usb_native.receptacle" = "J2"
+usb_native_diode = "D2"
+"usb_uart.cc1_rd" = "R9"
+"usb_uart.cc2_rd" = "R10"
+"usb_uart.receptacle" = "J3"
+usb_uart_diode = "D3"
+user_led = "D4"
+user_led_resistor = "R11"
+v3v3_100n = "C5"
+"v3v3_22u[0]" = "C6"
+"v3v3_22u[1]" = "C7"
+vbus_100n = "C8"
+vbus_1u = "C9"
+vbus_22u = "C10"
+
+[EasyduinoEsp32s3.picks]
+"auto_reset.q_boot" = { manufacturer = "JSMSEMI", mpn = "SS8050" }
+"auto_reset.q_en" = { manufacturer = "JSMSEMI", mpn = "SS8050" }
+"auto_reset.r_dtr" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1002TCE" }
+"auto_reset.r_rts" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1002TCE" }
+boot = { manufacturer = "XUNPU", mpn = "TS-1088-AR02016" }
+boot_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+bridge = { manufacturer = "Silicon Labs", mpn = "CP2102N-A02-GQFN28" }
+"bridge_reset_pullup.resistor" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF5101TCE" }
+bridge_vdd_cap = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+en_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"en_pullup.resistor" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1002TCE" }
+headers = { manufacturer = "Invented", mpn = "DEVKITC-HEADERS-1" }
+mcu = { manufacturer = "Espressif", mpn = "ESP32-S3-WROOM-1-N4" }
+power_led = { manufacturer = "Yongyu Photoelectric", mpn = "SZYY0402B" }
+power_led_resistor = { manufacturer = "UNI-ROYAL", mpn = "0402WGF5101TCE" }
+regulator = { manufacturer = "Advanced Monolithic Systems", mpn = "AMS1117-3.3" }
+reset = { manufacturer = "XUNPU", mpn = "TS-1088-AR02016" }
+"suspend_pulldown.resistor" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1002TCE" }
+"usb_native.cc1_rd" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF5101TCE" }
+"usb_native.cc2_rd" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF5101TCE" }
+"usb_native.receptacle" = { manufacturer = "Shouhan", mpn = "TYPE-C 16PIN 2MD(073)" }
+usb_native_diode = { manufacturer = "ROHM", mpn = "RB161QS-40T18R" }
+"usb_uart.cc1_rd" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF5101TCE" }
+"usb_uart.cc2_rd" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF5101TCE" }
+"usb_uart.receptacle" = { manufacturer = "Shouhan", mpn = "TYPE-C 16PIN 2MD(073)" }
+usb_uart_diode = { manufacturer = "ROHM", mpn = "RB161QS-40T18R" }
+user_led = { manufacturer = "Yongyu Photoelectric", mpn = "SZYY0402B" }
+user_led_resistor = { manufacturer = "UNI-ROYAL", mpn = "0402WGF2401TCE" }
+v3v3_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+v3v3_22u = { manufacturer = "Kyocera AVX", mpn = "TAJA226K010RNJ" }
+vbus_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+vbus_1u = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A105KA5NQNC" }
+vbus_22u = { manufacturer = "Kyocera AVX", mpn = "TAJA226K010RNJ" }
+
+[EasyduinoEsp32s3.pins]
+"mcu.uart0.rx" = "mcu.rxd0"
+"mcu.uart0.tx" = "mcu.txd0"
+
+[EasyduinoEsp32s3.providers]
+process = "std::mfg::jlcpcb::JlcFourLayer04161H7628"
+"usb_native.receptacle" = "src::shouhan_type_c_16pin::ShouhanTypeC16Pin"
+"usb_uart.receptacle" = "src::shouhan_type_c_16pin::ShouhanTypeC16Pin"

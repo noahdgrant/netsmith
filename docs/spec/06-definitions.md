@@ -161,6 +161,16 @@ board Supply {
 | A system joining inside a board | `.a.stage.vout ~ .b.input` | `` a system joins a board's ports and its connectors' mating; `.a.stage` is inside the board `` |
 | A definition that contains itself | `module A { .inner: A }` | `A contains itself (A > A)` |
 
+### Lint
+
+The linter (`netsmith project lint`) reports what is declared and never used as `lint.unused_definition`. A finding is a warning, not an error, and `// lint: off unused_definition` (page 13) turns it off for one line.
+
+- **A definition, an enum or a function that no board or system of the project reaches.** A definition reaches the types of its members, the bounds of its type parameters, what it provides and every name its text writes. A generic that is reached reaches every provider of it, which no file imports (page 13). It is judged only when the whole project is linted, and only in a project with a board. A project of modules alone is a library.
+- **A member of a module, a board or a system that has pins and that nothing joins:** no join, chain, `unused` or offer names it. A member whose type is a module that joins its own pins is used. A member with no pin, such as `.env: Environment`, is not judged.
+- **A value member that nothing states or reads,** such as `.gain: Ratio` that no statement narrows and no expression reads.
+
+A member a generic declares for its providers, and one of a part's `support` section, is never judged.
+
 ## 5. What is not here
 
 - **The pin table, the DC statement and the order codes** of a part. These are on page 07.

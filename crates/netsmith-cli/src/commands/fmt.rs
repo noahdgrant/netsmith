@@ -21,6 +21,11 @@ pub struct Args {
     /// Write nothing: print the files that are not formatted, and exit 1 if there is one.
     #[arg(long)]
     pub check: bool,
+    /// Format in the reset language's layout (`netsmith_syntax::format`, the spec's page 13,
+    /// 4.7); a physical file keeps the old one. A tool setting that goes with the old road, so
+    /// it is hidden.
+    #[arg(long, hide = true)]
+    pub reset: bool,
 }
 
 pub fn run(args: Args) -> ExitCode {
@@ -42,21 +47,42 @@ pub fn run(args: Args) -> ExitCode {
                 continue;
             }
         };
-        let formatted = match netsmith_lang::format(&text) {
-            Ok(formatted) => formatted,
-            Err(FormatError::Parse(e)) => {
-                let (line, column) = e.line_col(&text);
-                eprintln!(
-                    "{name}:{line}:{column}: {}; a file that does not parse is not formatted",
-                    e.message
-                );
-                failed = true;
-                continue;
+        let formatted = if args.reset && !is_physical(path) {
+            match netsmith_syntax::format(&text) {
+                Ok(formatted) => formatted,
+                Err(netsmith_syntax::FormatError::Parse(e)) => {
+                    let (line, column) =
+                        netsmith_syntax::LineIndex::new(&text).line_col(&text, e.span.start);
+                    eprintln!(
+                        "{name}:{line}:{column}: {}; a file that does not parse is not formatted",
+                        e.message
+                    );
+                    failed = true;
+                    continue;
+                }
+                Err(e @ netsmith_syntax::FormatError::Changed(_)) => {
+                    eprintln!("{name}: {e}");
+                    failed = true;
+                    continue;
+                }
             }
-            Err(e @ FormatError::Changed(_)) => {
-                eprintln!("{name}: {e}");
-                failed = true;
-                continue;
+        } else {
+            match netsmith_lang::format(&text) {
+                Ok(formatted) => formatted,
+                Err(FormatError::Parse(e)) => {
+                    let (line, column) = e.line_col(&text);
+                    eprintln!(
+                        "{name}:{line}:{column}: {}; a file that does not parse is not formatted",
+                        e.message
+                    );
+                    failed = true;
+                    continue;
+                }
+                Err(e @ FormatError::Changed(_)) => {
+                    eprintln!("{name}: {e}");
+                    failed = true;
+                    continue;
+                }
             }
         };
         if formatted == text {
@@ -121,6 +147,13 @@ fn files(named: &[String]) -> Result<Vec<(String, PathBuf)>, String> {
         .collect())
 }
 
+/// Whether `path` is a physical file (`main.physical.nsm`), which keeps the old layout.
+fn is_physical(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.ends_with(".physical.nsm"))
+}
+
 /// The physical file beside a source (`main.nsm` has `main.physical.nsm`), if there is one.
 fn physical_of(source: &Path) -> Option<PathBuf> {
     let name = source.file_name()?.to_str()?;
@@ -148,5 +181,10 @@ mod tests {
         };
         assert!(f.files.is_empty());
         assert!(!f.check);
+        assert!(!f.reset);
+        let Ok(Leaf::Fmt(f)) = parse(&["project", "fmt", "--reset", "a.nsm"]) else {
+            panic!()
+        };
+        assert!(f.reset);
     }
 }
