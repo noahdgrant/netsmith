@@ -545,12 +545,23 @@ impl Builder<'_> {
     }
 
     /// A port's current: the sum of its part pins', negated for a board's own bundle.
+    ///
+    /// When the DC analysis gives every one of those pins' currents, the port's is the
+    /// analysis's too, which sums them at each of its solutions: on a board of a system, what
+    /// the board's regulator gives and what its connector carries to the other board cancel
+    /// there, where the sum of their two ranges straddles zero and fails a narrowing such as
+    /// `.output.current &= 0mA..50mA`.
     fn port_sum(&mut self, port: PinId) -> NodeId {
         let terms = causal::port_terms(self.board, &self.owners, port);
         let mut explicit = Vec::new();
+        // One pin's current is its sum already.
+        let mut all_dc =
+            terms.len() > 1 && !self.causal.linked_nets.contains(&self.board.pin(port).net);
         for (p, mult) in terms {
             let current = self.board.pin(p).current;
             let node = self.expr(&IExpr::Slot(current));
+            all_dc &= mult.is_one()
+                && matches!(self.nodes[node.index()], Node::Dc(DcQ::PinCurrent(q)) if q == p);
             if mult.is_one() {
                 explicit.push(node);
             } else {
@@ -561,6 +572,9 @@ impl Builder<'_> {
                 });
                 explicit.push(tail);
             }
+        }
+        if all_dc {
+            return self.intern(Node::Dc(DcQ::PinCurrent(port)));
         }
         let sum = self.intern(Node::Agg {
             kind: AggKind::Sum,

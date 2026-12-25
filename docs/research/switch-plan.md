@@ -46,7 +46,7 @@ The gate is "every example has a passing port". These are the ports:
 
 Otherwise `crates/netsmith-cli/tests/reproduce.rs` breaks at PR 1, since it requires the reproduction to carry the original's copper on the same nets. Each port adds a test that every net name of its `reference/agent/*.routes.toml` is a net of the new design (S each). These ports are project folders under `tests/fixtures/projects/`, and their catalogs (`catalogs/*.csv`) are rewritten in page 08's format. Their `offers/lcsc.csv` folds into each row's `lcsc` and `lcsc_class` columns, as std-next's catalogs did.
 
-**The charger's test time.** Its resolve takes about two minutes on a debug build (batch 4's open point). Split `ports::every_port_resolves_with_no_error` and the parity tests into one test per port before more ports join (S). That keeps each test under nextest's SLOW mark.
+**The ports' test time.** Done (2026-12-25): realize's `ports::`, `parity::` and `skeleton::` tests of every port, and the pipeline's `reset::` and `reset_lock::` ones, are one test per port (`each_port!` in each crate's `tests/common/mod.rs`, which a new port joins by one line), so that no test is the time of every port. The slowest is `two_buck`'s resolve with no lock, about a minute on a debug build.
 
 ### 2.2 Track A: the pipeline's road (blocking; `crates/netsmith-pipeline/src/reset.rs`, `reset/`, `lib.rs`)
 
@@ -216,7 +216,7 @@ What is left is an issue each: the system and board views (#1862), solved values
 
 ### 2.7 Track G: the catalog tools (M to L)
 
-- **What changes.** `std-next/catalogs/` (26 files, page 08's format) replaces `data/jlcpcb/catalog/` (25 files) at PR 1, as `std-next/README.md` says. The new rows carry the LCSC code and class inline. They drop `name`, `label`, `price`, `stock`, `date`, `checked`, `notes` and `height`.
+- **What changes.** `std-next/catalogs/` (26 files, page 08's format) replaces `data/jlcpcb/catalog/` (25 files) at PR 1, as `std-next/README.md` says. The new rows carry the LCSC code and class inline. They drop `name`, `label`, `price`, `stock`, `date`, `checked` and `notes`. `height` stays, as the part fact of P3 3.1.
 - **What must move.** The tools that write catalogs move to the new format before PR 1:
   - `netsmith-catalog/src/refresh/` (`targets.rs:7` `STD_DIR = "data/jlcpcb/catalog"`);
   - `netsmith-fabricate/src/{refresh.rs, search.rs, package_check.rs}`;
@@ -224,7 +224,7 @@ What is left is an issue each: the system and board views (#1862), solved values
   - `scripts/release-catalog-rows`.
 - **What happens to the data.** Price and stock leave the row. A refresh writes them to the project's cache, or nowhere. `data/offers/lcsc.csv` (400 lines) and `data/jlcpcb/considered.csv` (44) are folded into the rows or kept as evidence. `data/jlcpcb/README.md` stays the index of sources: AGENTS.md's rule that a part number needs a recorded source holds, through each row's `source` column.
 - **The split** (with PR 2 in mind). The supply code (`netsmith-catalog`'s refresh, search, supply and stock modules, and `netsmith_solve::Channel` and `Library`) is cut loose from `netsmith-check`, `netsmith-design`, `netsmith-lang` and `netsmith-solve`. PR 2 can then delete those four.
-- **Heights.** The catalog height (`heights.rs`, `CatalogHeight`) comes from a column the new rows lack. It feeds the 3D view, the height limits and the case check. GAPS.md puts every part's height in the physical file. Until then the reset road knows no catalog height, which is part of owner question 3.
+- **Heights.** Done (P3 3.1; items 59 to 64). Every part has `.height`, `.standoff` and `.pin_protrusion`, built in. The 13 catalogs whose rows had a height carry it as a `height` column, word for word with today's cell, and each row's `source` already held its evidence. The ports' own parts carry their examples' heights in their order rows. `netsmith-realize` writes them into the design's `heights`, `standoffs` and `protrusions`. The reset road names a row's height as the row's (`Built::catalog_heights`), so the 3D view, the height limits, the case check and `fab-notes.txt` read what they read on the old road. The parity test's `heights` exception is gone.
 
 ### 2.8 Track H: the tests' sources (XL in all, spread over many pull requests)
 
@@ -252,7 +252,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - **C1.** The reset road reads no physical file.
 - **A part of the project.** The reset road maps a part to a footprint by its package (`netsmith_kicad::package_row`) or the project's `kicad.toml`, so an invented part states its package in its order table, and its pads must be the footprint's.
 
-**`crates/netsmith-cli/tests`**: 98 files; 74 left, 25,075 lines.
+**`crates/netsmith-cli/tests`**: 98 files; 62 left, 21,185 lines.
 
 - [ ] `orbit_parity.rs` (37): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `easyduino_parity.rs` (38): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
@@ -275,13 +275,13 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [x] `board_rules.rs` (121): moved, to the `led` port and its lock.
 - [ ] `own_lands.rs` (121): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
 - [ ] `hold_up.rs` (126): inline source, an old fixture or the guide; quotes the guide, so it moves with the guide at PR 1; catalog rows, to rewrite in page 08's format; `std::checks::HoldUp` has no std-next successor yet.
-- [ ] `case_import.rs` (127): inline source; a physical file (C1).
+- [x] `case_import.rs` (127): moved. The physical file it writes is in the old form the bridge reads (C1).
 - [ ] `part_from_symbol.rs` (128): inline source, reads `examples/`; some tests already on the reset road.
 - [x] `view_pcb.rs` (136): moved, to the `led` port and its lock.
 - [x] `strapped_levels.rs` (139): moved. A plain pin has no levels in the new language, so the mode pins are `Logic` lines.
 - [ ] `scenario.rs` (142): inline source; `scenario` becomes `case` (page 14), but a board's own rail has no `.on` to turn off, and the note of what the cell powers has no successor.
 - [ ] `charge_time.rs` (143): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
-- [ ] `dxf.rs` (143): inline source; a physical file (C1).
+- [x] `dxf.rs` (143): moved. The physical file it writes is in the old form the bridge reads (C1).
 - [ ] `burst_load.rs` (145): inline source, an old fixture or the guide.
 - [ ] `fab_pair_skew.rs` (146): inline source; a physical file (C1); a command that places the board (B).
 - [x] `layout_capture.rs` (147): moved, to the `linear_regulator` port, in the project's `src/` (13 4.1.1).
@@ -290,17 +290,17 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `swap.rs` (164): reads `examples/`; catalog rows, to rewrite in page 08's format.
 - [ ] `lint.rs` (166): inline source, an old fixture or the guide; some tests already on the reset road.
 - [ ] `power_issues.rs` (166): inline source; the old power model's findings (E).
-- [ ] `copper.rs` (170): reads `examples/`; a physical file (C1).
+- [x] `copper.rs` (170): moved, to the `outline_and_pours` and `led` ports and their locks, with the example's physical and layout files, which the bridge reads in their old form (C1).
 - [x] `lock_footprints.rs` (171): moved, to the `led` port. The reset road's lock writes a member's key bare, puts the footprints before the picks, and words `lock --check` as `build` does and names each footprint to record, so those expected texts change.
 - [ ] `project_show.rs` (175): inline source, reads `examples/`; a physical file (C1). Not moved: the editor's `/api/project` on the reset road lists the lone board only, with no system or panel.
 - [ ] `guidelines.rs` (178): inline source, an old fixture or the guide.
-- [ ] `layout_fit_progress.rs` (178): inline source; a physical file (C1); a command that places the board (B).
+- [x] `layout_fit_progress.rs` (178): moved, with the source in the project's `src/` (13 4.1.1).
 - [x] `gerber_against_pcb.rs` (187): moved, to the `led` and `outline_and_pours` ports and their locks, with the example's physical and layout files beside them.
 - [x] `statement_order.rs` (187): moved, to the `status_indicator` port and its lock. Page 05 4.5.4 now names an unnamed net after its part pin whose path sorts first (#1869), so the reversed port names its nets as the port does; a note's file is compared by its name, as the reset road writes it with each run's folder.
 - [ ] `load_switch.rs` (189): inline source.
 - [ ] `fmt.rs` (195): inline source; some tests already on the reset road; a physical file (C1).
-- [ ] `pour_replaced.rs` (200): reads `examples/`; a physical file (C1); a command that places the board (B).
-- [ ] `module_underside.rs` (208): inline source; a physical file (C1); a command that places the board (B).
+- [x] `pour_replaced.rs` (200): moved, to the `outline_and_pours` port and its lock, with the example's physical and layout files (C1).
+- [ ] `module_underside.rs` (208): inline source; a physical file (C1); a command that places the board (B). Not moved: also waits for the part heights (#1880) and an underside keepout of a part: std-next has no `std::pcb`, and a use cannot add `.underside_keepout`.
 - [x] `check_footprint.rs` (209): moved, to the `led` port and its lock.
 - [ ] `compare.rs` (214): inline source.
 - [ ] `model_artwork.rs` (217): reads `examples/`; a physical file (C1).
@@ -309,25 +309,25 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `migrate_offers.rs` (221): reads `examples/`; catalog rows, to rewrite in page 08's format; tests `catalog migrate-offers`, which goes in PR 1 (section 6 item 2): delete it then.
 - [ ] `emit_solved.rs` (227): inline source.
 - [x] `routes_route.rs` (229): moved, to the `led` and `four_layer` ports and their locks. The inner layer is made a signal layer by taking out its `Plane` (P9 4.8), where the example set `.inner2.use`.
-- [ ] `system_layout.rs` (236): inline source; a command that places the board (B). Not moved: the reset road reads a system member's layout file beside the system's source (`src/kit.pcb.toml`), not beside the file the member's board is defined in (issue #1327). Also, a system whose board states `.output.current &= 0mA..50mA` fails with `there is no KiCad symbol for a CatalogLdo`, not a solver message.
+- [x] `system_layout.rs` (236): moved, its inline boards in the new language, each in a file of its own (not the `two_boards` port); the regulator is std's `LinearRegulator`, whose IC is `regulator.ic`. Two faults it found are fixed: a member reads the layout file beside its own file (`netsmith_fabricate::layout::defined_in`), and a board whose rail states `.current &= 0mA..50mA` builds in its system, where the sum of two ranges that cancel had stopped the search and the export had said there is no KiCad symbol for a `CatalogLdo` (`checker-open-questions.md`, 2026-12-25).
 - [ ] `own_part.rs` (239): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
 - [x] `release.rs` (245): moved, to the `led` port.
 - [ ] `layout_heights.rs` (255): inline source; a physical file (C1); a command that places the board (B).
 - [x] `view_gerber.rs` (257): moved, to the `led` port and its lock.
-- [ ] `track_drop.rs` (263): inline source, an old fixture or the guide; a physical file (C1); a command that places the board (B).
-- [ ] `check_placement.rs` (265): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `track_drop.rs` (263): inline source, an old fixture or the guide; a physical file (C1); a command that places the board (B). Not moved: `board nets` on the reset road lists no track drop for a rail whose current is what a header's pins carry (the second `Rail` of the old source draws nothing, 12 4.2).
+- [x] `check_placement.rs` (265): moved, with the source in the project's `src/` (13 4.1.1); the invented module has an order table with its package, `kicad.toml`'s `mod`.
 - [x] `layout_regenerate.rs` (266): moved, to the `linear_regulator` port, in the project's `src/` (13 4.1.1); the three-module board is rewritten in the new language.
 - [ ] `order.rs` (270): reads `examples/`; catalog rows, to rewrite in page 08's format; `project order` (B).
 - [ ] `lock_designators.rs` (277): inline source, reads `examples/`; a physical file (C1); `project lock` (B). Not moved: the reset road's `project lock --update` numbers every part by path again, where the old road kept the recorded designators and only `--renumber` renumbered.
 - [ ] `order_lock.rs` (289): reads `examples/`; catalog rows, to rewrite in page 08's format; `project order` (B).
 - [ ] `nets.rs` (291): inline source, reads `examples/`; a command that places the board (B). Not moved: std-next has no `DiffPair` or `LengthGroup`: the track and pair interfaces wait for the layout spec (`std-next/GAPS.md`).
-- [ ] `step_model.rs` (294): reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `step_model.rs` (294): reads `examples/`; a physical file (C1); a command that places the board (B). Not moved: the bridge refuses a part's `.model` (`.power_in.model.file`) in the physical file.
 - [ ] `explain.rs` (295): inline source.
 - [ ] `system_areas.rs` (307): inline source; a physical file (C1); a command that places the board (B).
 - [ ] `board_views.rs` (315): inline source, reads `examples/`; a physical file (C1). Not moved: the editor's server on the reset road answers no `/api/system` or `/api/panel`, nor `/api/board` of a system's board (404).
 - [ ] `pin_export.rs` (318): inline source; catalog rows, to rewrite in page 08's format.
 - [ ] `route.rs` (321): reads `examples/`.
-- [ ] `layout_move.rs` (331): inline source; a physical file (C1); a command that places the board (B).
+- [x] `layout_move.rs` (331): moved, with the source in the project's `src/` (13 4.1.1).
 - [ ] `hand_picks.rs` (355): inline source, reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`; `project lock` (B).
 - [ ] `board_pins.rs` (360): inline source; a command that places the board (B).
 - [ ] `net_currents.rs` (383): inline source; a command that places the board (B); catalog rows, to rewrite in page 08's format.
@@ -335,8 +335,8 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `pin_swaps.rs` (394): inline source; a physical file (C1).
 - [ ] `pick_lock.rs` (402): reads `examples/`; `project lock` (B). Not moved: tests the old lock's catalog rows (`row =`, `sku =`, `version = 2`) and their refusals; the reset road's lock (page 13) records a part's manufacturer and part number, so the file is rewritten to it, not moved.
 - [x] `view.rs` (413): moved, to the `led` port.
-- [ ] `layout_placement.rs` (457): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `fill.rs` (464): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
+- [x] `layout_placement.rs` (457): moved, with the source in the project's `src/` (13 4.1.1); the invented module has an order table with its package, `kicad.toml`'s `mod`.
+- [x] `fill.rs` (464): moved, to the `outline_and_pours` port and its lock, with the example's physical and layout files (C1). The pour's clearance is a member of the port's `Pour`, and a board with no top pour drops the `Pour` and its join (P9 4.8).
 - [x] `drc.rs` (465): moved, to the `led` port and its lock. The reset road times its stages as the old one does (`timing: check`, `solve`, `design` and `export`), so its test still shows from them that `board drc` routes nothing.
 - [ ] `output.rs` (466): inline source, reads `examples/`, an old fixture or the guide; a physical file (C1); `project lock` (B).
 - [ ] `schematic.rs` (479): inline source; some tests already on the reset road.
@@ -346,8 +346,8 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `constraints.rs` (778): inline source; a physical file (C1); a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
 - [ ] `reproduce.rs` (783): reads `examples/`; a command that places the board (B); follows the KiCad ports (2.1).
 - [x] `mcp.rs` (819): moved, to the `led` port.
-- [ ] `layout.rs` (854): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `frame.rs` (967): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
+- [x] `layout.rs` (854): moved, with the source in the project's `src/` (13 4.1.1).
+- [ ] `frame.rs` (967): inline source, reads `examples/`; a physical file (C1); a command that places the board (B). Not moved: the bridge reads no polygon outline (`polygon_outline.physical.nsm`).
 - [ ] `import_footprint.rs` (1005): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
 - [ ] `lock_refresh.rs` (1112): inline source, reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`; `project lock` (B).
 - [ ] `routes.rs` (1290): reads `examples/`; a command that places the board (B). Not moved: `heavy_rail` puts 1.1 to 1.2 A on VCC with a second `Rail`, which draws nothing on the reset road (12 4.2). A header that draws it adds a part, and the vias the tests place then land on its pads.
@@ -667,7 +667,7 @@ A `refactor:` pull request. It deletes unreachable code and the old road's own t
 | **R2. Physical files ignored** | No outline, so the placer works in an infinite box. No holes, keepouts or `.place` requirements, and nothing says so | C0 warns now. C1 is a gate, and `fab-witness` on PR 1 shows outline and parts' places unchanged for the seven examples with a physical file |
 | **R3. Two lock formats at one path** | Every command through `with_placed_board` exits 2 on a new lock | Track B before PR 1, and B2's conversion and one-line error |
 | **R4. The tests' size** | About 90,000 lines of tests feed old source. Done in PR 1, that diff cannot be reviewed | Track H, with A2: each file moves alone before PR 1 |
-| **R5. Fab output less safe than today** | GAPS rows make the new road judge less than the old. The buck's catch diode is closed (2026-12-25, page 07 4.2.10): the DC analysis gives it (1 - D) x IOUT, so the switch node is 0.32 mm wide, as on the old road, and GND 0.32 mm, up from 0.24 mm. The old road's 0.42 mm on GND also added the input's 203 mA, which the `buck_converter` port's input header does not carry (realize's parity exception `the input's return`). There are no catalog heights (G), so a height limit or the case passes for want of a height. The I2C pull-ups' lines carry nothing the analysis evaluates (step 5). The TPS55288's quiescent current is missing (step 6) | each such row is listed, and owner question 3 asks which block the switch. The recommendation is that copper narrower than its current and a height check that cannot fail both block it |
+| **R5. Fab output less safe than today** | GAPS rows make the new road judge less than the old. The buck's catch diode is closed (2026-12-25, page 07 4.2.10): the DC analysis gives it (1 - D) x IOUT, so the switch node is 0.32 mm wide, as on the old road, and GND 0.32 mm, up from 0.24 mm. The old road's 0.42 mm on GND also added the input's 203 mA, which the `buck_converter` port's input header does not carry (realize's parity exception `the input's return`). The heights are no longer in this row: every part has P3's `.height`, `.standoff` and `.pin_protrusion` (section 6, items 59 to 64), the catalogs carry today's heights, and a part whose height is not given is named by the height limit and the case check, an error when constraints are strict. The I2C pull-ups' lines carry nothing the analysis evaluates (step 5). The TPS55288's quiescent current is missing (step 6) | each such row is listed, and owner question 3 asks which block the switch. Both blockers it named, copper narrower than its current and a height check that cannot fail, are closed |
 | **R6. Net names move** | A derived net name of a port follows the new declaration order (the buck's SHDN net). A routes file or a reproduction that names it no longer matches | the KiCad ports test their routes files' net names (2.1). `reproduce.rs` is not re-blessed in PR 1 |
 | **R7. The placer and router tests read the examples' design files** | Their counts (tries, work units, places) move when the design files change at PR 1 | Track H points them at the ports' design files beforehand, so PR 1 moves no expected value |
 | **R8. Slow tests** | The charger's resolve takes about 2 minutes on debug. More ports go past nextest's SLOW mark | one test per port (2.1) |
@@ -718,7 +718,7 @@ Taken while building track A (2026-12-24):
 Taken while moving the catalog tools, track G (2026-12-25):
 
 26. **The catalog commands take the reset road with a hidden `--reset` of their own** (G): `catalog refresh`, `add`, `age` and `check`. `catalog search` reads no catalog. The switch makes it the default, and it goes with `--reset` (item 9).
-27. **A part's height goes in the physical file, as GAPS.md says, and a catalog row has none** (G). Until P2 gives the physical file that member, the reset road reads no catalog height, and a height limit falls back on the footprint's standard height (ADR 0106) or reports the part unchecked. That is owner question 3's row, which blocks the switch. Each row's `source` keeps its `height:` evidence word for word, so the figures can move into the physical file with their sources.
+27. **Replaced by items 59 to 64: a part's height is a part fact (P3 3.1), in the part or its row.** It read: **a part's height goes in the physical file, as GAPS.md says, and a catalog row has none** (G). Until P2 gives the physical file that member, the reset road reads no catalog height, and a height limit falls back on the footprint's standard height (ADR 0106) or reports the part unchecked. That is owner question 3's row, which blocks the switch. Each row's `source` keeps its `height:` evidence word for word, so the figures can move into the physical file with their sources.
 28. **A refresh on the reset road writes nothing** (G). A row has no `checked` cell, and price and stock are in no file of the source (08 4.5.3). LCSC's answers stay in the refresh's cache, and `catalog age` reads the supply provider alone. The plan's other option, writing price and stock to the project's cache, would be a second store of what `[supply]` already caches.
 29. **`data/offers/lcsc.csv` is folded into the rows, and `considered.csv` stays as evidence** (G). Every offer's number and class is in its row in `std-next/` (a catalog's, or a part's order table), with the offer's `source` inside the row's, and a test holds this (`netsmith-catalog`'s `reset::every_lcsc_offer_is_folded_into_its_row`). The old road reads the offers file until PR 2, which deletes it with `data/jlcpcb/catalog/`. `considered.csv` is the record of the parts looked at and not offered, and why. No tool reads it, and `data/jlcpcb/README.md` stays the index of sources.
 30. **The supply code's split from the four old crates is a follow-up** (G). The reset road's catalog tools (`netsmith_catalog::reset`) check a row with `netsmith-semantics` and read nothing of `netsmith-check`, `netsmith-design` or `netsmith-lang`. What still ties `netsmith-catalog` to them is the old road's own modules (`resolve`, `values`, `picks`, `stock`, which PR 2 deletes) and `supply`'s use of `netsmith_solve`'s `Channel`, `Availability` and `parse_csv`, which move before PR 2 (#1855).
@@ -772,6 +772,15 @@ Taken while building C3 (2026-12-25, for the owner's final review):
 56. **std's figures are read from the checked program, not resolved.** The bridge takes each `&=` of a constant that `VCutPanel`'s body states on one of its own members (`.min_rail &= 5mm..`), meets it with what the file states, and reads each member at the end `netsmith_design::design_panel` reads it: the most for a `max_` member, the least for every other. The physical file is parsed by `netsmith-lang`, so there is no instance to resolve, as `reset/process.rs` has for a process. A value std does not allow (`.rail &= 10mm`) is an error that names the line and std's range.
 57. **The panel is the unit's, outside `case { }`, one a board.** Its members are checked against `VCutPanel`'s own members and their types, not against the bridge's table, so a member std adds is read with no change to the bridge.
 58. **The `led_panel` port's physical file states the outline too**, as the example's does. The port's design file gains the outline, and the pipeline's test of the ports (`reset::the_reset_road_builds_each_port_to_the_design_the_parity_test_holds`) reads each port's own physical file as `board build --reset` does.
+
+Taken while building P3's part facts, the heights (2026-12-25):
+
+59. **`.height`, `.standoff` and `.pin_protrusion` are built-in members of every part** (P3 3.1), in `netsmith-semantics/src/builtins.rs`, beside page 12's. `.height` and `.pin_protrusion` behave as `optional` members, so one not given is unknown, never zero. `.standoff` defaults to `0mm`. Declaring one is page 12's error, in P3's words. `.turn_step` is not built yet: the placer reads the old road's, and nothing on the reset road states one.
+60. **A row's height is a column of page 08, `height`, after the order header's other columns.** The 13 std-next catalogs whose old file had a height (capacitor, crystal, diode, ferrite_bead, fuse, inductor, led, n_mosfet, resistor, schottky, tvs, tvs_bidirectional, zener) carry it word for word. `std_next::the_catalogs_keep_todays_rows_and_sources_word_for_word` now holds that column too. The headers' order tables (`connector.nsm`) carry theirs inline, from today's `header.csv`. A project file of those families needs the column too (page 08's header rule), so the ports' files gained it, with their examples' heights.
+61. **A row's height is a narrowing, as every cell is** (08 4.1.4), so a board that narrows `.height` takes only the rows inside it: `.a.height &= 2mm..2.5mm` refuses the 8.9 mm header, with page 07's "no order code fits" message. This is page 08's rule, not a choice of P3.
+62. **A range is read at its worst case for the checks:** a height and a protrusion at the most, a standoff at the least. A standoff of `0mm` is not listed in the design, as the old road left it out (logged in `checker-open-questions.md`).
+63. **"A strict run" is today's strict constraints** (`--constraints error`, `constraints = "error"`), which already make `height_unchecked` and `case_unchecked` errors on both roads. `--strict` (the guidelines) does not, as on the old road (logged).
+64. **The bridge (C1) still reads `.height` and `.pin_protrusion` in an old-form physical file** and states them over the circuit's, so `enclosure_sensor` and `rp2350_minimal` keep their examples' figures until P2's file replaces it. A height the file states is no longer the row's. P2's file states neither (P3 3.1.1); moving those figures into the ports' parts waits for the switch.
 
 ---
 
@@ -846,7 +855,7 @@ The tracks are independent, so up to three run at once. Within a track the order
    | std embedded (A1) | **block** |
    | the formatter (D1) | **block**: agents and CI rely on one layout |
    | copper narrower than its current: the buck's catch diode, GAPS step 7 | **block**: a safety regression. Closed on 2026-12-25 by page 07 4.2.10 (R5) |
-   | height checks that cannot fail for want of a catalog height (G, R5) | **block**: an enclosure fit that is not checked |
+   | height checks that cannot fail for want of a catalog height (G, R5) | done: P3's part facts (items 59 to 64) |
    | the editor's go to definition, hover and outline (E) | **block**: the editor is the product's face |
    | the power tree and the system view (E) | ship without, as an issue each |
    | solved values in the editor (E) | ship without, as an issue |

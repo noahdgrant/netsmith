@@ -3924,7 +3924,160 @@
         }
       ],
       "keepouts": [],
-      "heights": [],
+      "heights": [
+        {
+          "path": "avdd_filter",
+          "height": 0.4
+        },
+        {
+          "path": "avdd_filter_cap",
+          "height": 0.65
+        },
+        {
+          "path": "bootsel",
+          "height": 2.7
+        },
+        {
+          "path": "bootsel_series",
+          "height": 0.4
+        },
+        {
+          "path": "core_inductor",
+          "height": 1.0
+        },
+        {
+          "path": "debug",
+          "height": 2.9
+        },
+        {
+          "path": "flash",
+          "height": 2.16
+        },
+        {
+          "path": "gpio0_link",
+          "height": 0.4
+        },
+        {
+          "path": "header_high",
+          "height": 8.38
+        },
+        {
+          "path": "header_low",
+          "height": 8.38
+        },
+        {
+          "path": "mcu",
+          "height": 0.9
+        },
+        {
+          "path": "oscillator.crystal",
+          "height": 0.8
+        },
+        {
+          "path": "oscillator.damping",
+          "height": 0.4
+        },
+        {
+          "path": "oscillator.load_in",
+          "height": 0.55
+        },
+        {
+          "path": "oscillator.load_out",
+          "height": 0.55
+        },
+        {
+          "path": "reset",
+          "height": 2.7
+        },
+        {
+          "path": "reset_series",
+          "height": 0.4
+        },
+        {
+          "path": "ss_link",
+          "height": 0.4
+        },
+        {
+          "path": "ss_pullup.resistor",
+          "height": 0.4
+        },
+        {
+          "path": "usb",
+          "height": 2.99
+        },
+        {
+          "path": "usb_dm_series",
+          "height": 0.4
+        },
+        {
+          "path": "usb_dp_series",
+          "height": 0.4
+        },
+        {
+          "path": "v1v1_100n[0]",
+          "height": 0.55
+        },
+        {
+          "path": "v1v1_100n[1]",
+          "height": 0.55
+        },
+        {
+          "path": "v1v1_100n[2]",
+          "height": 0.55
+        },
+        {
+          "path": "v1v1_bulk",
+          "height": 0.65
+        },
+        {
+          "path": "v3v3_100n[0]",
+          "height": 0.55
+        },
+        {
+          "path": "v3v3_100n[1]",
+          "height": 0.55
+        },
+        {
+          "path": "v3v3_100n[2]",
+          "height": 0.55
+        },
+        {
+          "path": "v3v3_100n[3]",
+          "height": 0.55
+        },
+        {
+          "path": "v3v3_100n[4]",
+          "height": 0.55
+        },
+        {
+          "path": "v3v3_100n[5]",
+          "height": 0.55
+        },
+        {
+          "path": "v3v3_100n[6]",
+          "height": 0.55
+        },
+        {
+          "path": "v3v3_100n[7]",
+          "height": 0.55
+        },
+        {
+          "path": "v3v3_bulk[0]",
+          "height": 1.35
+        },
+        {
+          "path": "v3v3_bulk[1]",
+          "height": 1.35
+        },
+        {
+          "path": "v3v3_bulk_c",
+          "height": 0.65
+        },
+        {
+          "path": "vbus_bulk",
+          "height": 1.35
+        }
+      ],
       "protrusions": [],
       "models": [],
       "case_models": [],

@@ -306,6 +306,66 @@ pub const PORTS: &[(&str, &str, &str)] = &[
     ("src::main", "Orbit", "orbit/src/main"),
 ];
 
+/// The port of [`PORTS`] whose stem is `stem`.
+pub fn port(stem: &str) -> (&'static str, &'static str, &'static str) {
+    *PORTS
+        .iter()
+        .find(|p| p.2 == stem)
+        .unwrap_or_else(|| panic!("no port {stem}"))
+}
+
+/// The stems of [`PORTS`], in its order.
+pub fn port_stems() -> Vec<&'static str> {
+    PORTS.iter().map(|p| p.2).collect()
+}
+
+/// `each_port!(mod name = check)` is the module `name` with one test per port of [`PORTS`],
+/// named after it (`name::orbit`), that calls `check` of the file with the port: nextest runs
+/// each test in a process of its own, so a test of every port in one is as long as all of
+/// them together (AGENTS.md: under about two minutes a test). Its `every_port_has_its_test`
+/// holds the list to [`PORTS`].
+macro_rules! each_port {
+    ($(#[$attr:meta])* mod $name:ident = $check:ident) => {
+        $(#[$attr])*
+        mod $name {
+            $crate::common::each_port!(@tests $check:
+                led "led",
+                linear_regulator "linear_regulator",
+                status_indicator "status_indicator",
+                buck_converter "buck_converter",
+                led_panel "led_panel",
+                two_boards "two_boards",
+                carrier_and_cards "carrier_and_cards",
+                enclosure_sensor "enclosure_sensor/enclosure_sensor",
+                power_manifold_charger "power_manifold_charger/src/main",
+                four_layer "four_layer",
+                six_layer "six_layer",
+                ten_layer "ten_layer",
+                outline_and_pours "outline_and_pours",
+                two_buck "two_buck/two_buck",
+                schematic_bench "schematic_bench/schematic_bench",
+                rp2350_minimal "rp2350_minimal/src/main",
+                easyduino_esp32s3 "easyduino_esp32s3/src/main",
+                orbit "orbit/src/main",
+            );
+        }
+    };
+    (@tests $check:ident: $($port:ident $stem:literal,)*) => {
+        $(
+            #[test]
+            fn $port() {
+                super::$check($crate::common::port($stem));
+            }
+        )*
+
+        #[test]
+        fn every_port_has_its_test() {
+            assert_eq!($crate::common::port_stems(), [$($stem),*]);
+        }
+    };
+}
+pub(crate) use each_port;
+
 /// Every fixture board of the two stages (design 6.3): elaboration's and resolve's, each by
 /// its module and its name, as resolve's tests list them.
 pub const BOARDS: &[(&str, &str)] = &[

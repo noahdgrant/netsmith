@@ -36,8 +36,8 @@
 //! (07b 4.1.2): a board joins `QSPI_SS` itself.
 //!
 //! The order code is the example's catalog row (`catalogs/rp2350a.csv`), inline (page 07), with
-//! its source and its LCSC number and class (the example's `offers/lcsc.csv`); its height waits
-//! for the physical file.
+//! its source and its LCSC number and class (the example's `offers/lcsc.csv`); and its height (P3
+//! 3.1), with the example's evidence for it in the source.
 
 import std::bus::{Qspi, QspiRole}
 
@@ -119,7 +119,7 @@ part Rp2350A {
         .io3 on .qspi_sd3
     }
 
-    order (.mpn, .manufacturer, .package) {
-        "RP2350A" "Raspberry Pi" "QFN-60-EP(7x7)" source "https://jlcpcb.com/partdetail/C42411118 (JLCPCB parts library page read on 2026-11-10: Raspberry Pi RP2350A; package QFN-60-EP(7x7); library type Extended)" lcsc "C42411118" extended
+    order (.mpn, .manufacturer, .package, .height) {
+        "RP2350A" "Raspberry Pi" "QFN-60-EP(7x7)" 0.9mm source "https://jlcpcb.com/partdetail/C42411118 (JLCPCB parts library page read on 2026-11-10: Raspberry Pi RP2350A; package QFN-60-EP(7x7); library type Extended) ; height: 0.9 mm at most, Raspberry Pi RP2350 Datasheet, release 8, build date 01/10/2026, build version 80d627281ed5 (https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf, SHA-256 a638d6780da919162660691bfa02c6dcf7c2a0b6e9f18e2d7519c80b664a2e39, read 2026-11-13), page 1324 (PDF page 1325), 14.1. QFN-60 package, Figure 147, dimension table, symbol A, Max. 0.900 (Min. 0.800, Nom. 0.850; read as an image)" lcsc "C42411118" extended
     }
 }

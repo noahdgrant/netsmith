@@ -252,3 +252,70 @@ fn a_panel_with_no_name_is_named_after_its_board() {
         "{refused}"
     );
 }
+
+/// A part's facts (P3 3.1) on the reset road: each part's height from its row, named as the
+/// row's (`Built::catalog_heights`); a protrusion the circuit states; and the old form of the
+/// physical file, which still states a height and a protrusion, over both.
+#[test]
+fn the_parts_facts_come_from_the_circuit_and_the_file_states_them_over_it() {
+    let dir = TempDir::new("reset-physical-facts");
+    let source = dir.path().join("led.nsm");
+    let port = led_port().replacen(
+        "board LedExample {\n",
+        "board LedExample {\n    .power_in.pin_protrusion &= 1.5mm\n    .power_in.standoff &= 0.2mm\n",
+        1,
+    );
+    fs::write(&source, &port).unwrap();
+    let outcome = built(&source).unwrap_or_else(|e| panic!("{e}"));
+    let board = &outcome.boards[0];
+    let features = &board.design.features;
+    let heights: Vec<(&str, f64)> = features
+        .heights
+        .iter()
+        .map(|h| (h.path.as_str(), h.height))
+        .collect();
+    assert_eq!(heights, [("led", 0.7), ("power_in", 8.9), ("r1", 0.4)]);
+    let rows: Vec<(&str, &str, Option<&str>)> = board
+        .catalog_heights
+        .iter()
+        .map(|c| (c.path.as_str(), c.refdes.as_str(), c.lcsc.as_deref()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("led", "D1", Some("C2286")),
+            ("power_in", "J1", Some("C42431798")),
+            ("r1", "R1", Some("C25104")),
+        ]
+    );
+    assert_eq!(board.catalog_heights[1].row(), "PH2.54-1X2P-H25 (C42431798)");
+    let protrusions: Vec<(&str, f64)> = features
+        .protrusions
+        .iter()
+        .map(|p| (p.path.as_str(), p.length))
+        .collect();
+    assert_eq!(protrusions, [("power_in", 1.5)]);
+    assert!(features.protrusions[0].source.ends_with("led.nsm:10"), "{:?}", features.protrusions);
+    assert_eq!(features.standoffs.len(), 1);
+    assert_eq!(features.standoffs[0].standoff, 0.2);
+
+    // The old form of the physical file states them over the circuit's: one protrusion, and a
+    // height that is the file's, not the row's.
+    fs::write(
+        dir.path().join("led.physical.nsm"),
+        "physical for LedExample {\n    .power_in.height &= 9.5mm\n    .power_in.pin_protrusion &= 0.5mm\n}\n",
+    )
+    .unwrap();
+    let outcome = built(&source).unwrap_or_else(|e| panic!("{e}"));
+    let board = &outcome.boards[0];
+    let features = &board.design.features;
+    let power_in = features.heights.iter().find(|h| h.path == "power_in").unwrap();
+    assert_eq!(power_in.height, 9.5);
+    assert!(board.catalog_heights.iter().all(|c| c.path != "power_in"));
+    let protrusions: Vec<(&str, f64)> = features
+        .protrusions
+        .iter()
+        .map(|p| (p.path.as_str(), p.length))
+        .collect();
+    assert_eq!(protrusions, [("power_in", 0.5)]);
+}

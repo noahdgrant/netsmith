@@ -6,6 +6,11 @@
 //! own courtyard (so a part may stand between them, and not on either), locked in the layout
 //! file, and twelve resistors in a 40 by 30 mm outline. `r1` is locked over the module's left
 //! row.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`. The source is in the
+//! project's `src/`, as the reset road asks of a project's source (13 4.1.1); the module has an
+//! order table with its package, `kicad.toml`'s `mod`; the physical file is in the old form the
+//! bridge reads (switch plan C1).
 
 use std::fs;
 use std::path::Path;
@@ -27,6 +32,11 @@ part Module {
         .p2 passive \"P2\" \"2\"
         .p3 passive \"P3\" \"3\"
         .p4 passive \"P4\" \"4\"
+    }
+    // The reset road orders a part by its table and maps it by its package, `kicad.toml`'s
+    // `mod` (page 07).
+    order (.mpn, .package) {
+        \"ZMOD4\" \"mod\"  source \"invented for netsmith's tests\"
     }
 }
 
@@ -152,12 +162,13 @@ fn project(tag: &str, layout: &str) -> TempDir {
         .collect();
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"widget\"\ntop_level = [\"main.nsm\"]\n",
+        "[project]\nname = \"widget\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(dir.join("main.nsm"), BOARD.replace("RESISTORS", &resistors)).unwrap();
-    fs::write(dir.join("main.physical.nsm"), PHYSICAL).unwrap();
-    fs::write(dir.join("main.pcb.toml"), layout).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.nsm"), BOARD.replace("RESISTORS", &resistors)).unwrap();
+    fs::write(dir.join("src/main.physical.nsm"), PHYSICAL).unwrap();
+    fs::write(dir.join("src/main.pcb.toml"), layout).unwrap();
     fs::write(dir.join("kicad.toml"), KICAD_TOML).unwrap();
     fs::create_dir_all(dir.join("libs/mod.pretty")).unwrap();
     fs::write(dir.join("libs/mod.kicad_sym"), symbol()).unwrap();
@@ -170,6 +181,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -188,7 +200,7 @@ fn json(dir: &Path, args: &[&str]) -> Value {
 
 /// `board fab` of the project: its exit code and what it said.
 fn fab(dir: &Path) -> (i32, String) {
-    let run = netsmith(dir, &["board", "fab", "main.nsm", "--out", "fab"]);
+    let run = netsmith(dir, &["board", "fab", "src/main.nsm", "--out", "fab"]);
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&run.stdout),
@@ -243,7 +255,7 @@ fn every_offered_place_is_accepted(dir: &Path, args: &[&str]) -> usize {
     let mut full = vec!["layout", "fit", "r1", "--format", "json"];
     full.extend_from_slice(args);
     let doc = json(dir, &full);
-    let before = fs::read_to_string(dir.join("main.pcb.toml")).unwrap();
+    let before = fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap();
     let offered: Vec<&Value> = doc["poses"]
         .as_array()
         .unwrap()
@@ -252,7 +264,7 @@ fn every_offered_place_is_accepted(dir: &Path, args: &[&str]) -> usize {
         .collect();
     assert!(!offered.is_empty(), "{doc}");
     for (k, pose) in offered.iter().enumerate() {
-        fs::write(dir.join("main.pcb.toml"), &before).unwrap();
+        fs::write(dir.join("src/main.pcb.toml"), &before).unwrap();
         let at = format!(
             "{},{}",
             pose["at"][0].as_f64().unwrap(),
@@ -274,7 +286,7 @@ fn every_offered_place_is_accepted(dir: &Path, args: &[&str]) -> usize {
             assert_eq!(code, 0, "{pose}: {said}");
         }
     }
-    fs::write(dir.join("main.pcb.toml"), &before).unwrap();
+    fs::write(dir.join("src/main.pcb.toml"), &before).unwrap();
     offered.len()
 }
 

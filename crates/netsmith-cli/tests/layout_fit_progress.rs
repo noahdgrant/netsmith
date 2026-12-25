@@ -1,6 +1,10 @@
 //! `netsmith layout fit` says how far the placing has got and, when the layout file has a place
 //! for every part, that `--as-laid-out` answers at once (issue #1282). The board is the invented
 //! one of `layout.rs`: a 40 by 24 mm board of a header, an LED and a resistor.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`. The source is in the
+//! project's `src/`, as the reset road asks of a project's source (13 4.1.1), and the physical file
+//! is in the old form its bridge reads (switch plan C1).
 
 use std::fs;
 use std::path::Path;
@@ -56,11 +60,12 @@ fn project(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"widget\"\ntop_level = [\"main.nsm\"]\n",
+        "[project]\nname = \"widget\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(dir.join("main.nsm"), BOARD).unwrap();
-    fs::write(dir.join("main.physical.nsm"), PHYSICAL).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.nsm"), BOARD).unwrap();
+    fs::write(dir.join("src/main.physical.nsm"), PHYSICAL).unwrap();
     dir
 }
 
@@ -71,6 +76,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(full)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -162,7 +168,7 @@ fn a_part_without_an_entry_keeps_the_default_and_says_nothing_about_as_laid_out(
     let capture = netsmith(&dir, &["capture"]);
     assert!(capture.status.success(), "{}", stderr(&capture));
     // Take one part's entry out of the file: the placer is the only way to know its place.
-    let file = dir.join("main.pcb.toml");
+    let file = dir.join("src/main.pcb.toml");
     let text = fs::read_to_string(&file).unwrap();
     let kept: String = text
         .split("\n[")

@@ -318,3 +318,51 @@ board T {
     };
     assert_eq!((b.outer.lo, b.outer.hi), (0.0, 0.0));
 }
+
+/// P3 3.1: a part's height settles from its picked row's `height` cell, or from a statement;
+/// one nothing gives is no range at all; a standoff nothing gives is its built-in `0mm`.
+/// `from_row_alone` says which height is the row's.
+#[test]
+fn a_parts_facts_settle_from_its_row_or_a_statement() {
+    let src = r#"
+part Box {
+    pins { .a passive "1" "1"; .b passive "2" "2" }
+    order (.mpn, .manufacturer, .package, .height) {
+        "BOX-1" "Acme" "0402" 0.4mm source "a row of this test"
+    }
+}
+
+part Bare {
+    pins { .a passive "1" "1"; .b passive "2" "2" }
+    order (.mpn, .manufacturer, .package) { "BARE-1" "Acme" "0402" source "a row of this test" }
+}
+
+board T {
+    .row: Box
+    .stated: Box { .height &= 0mm..1mm; .pin_protrusion &= 0.5mm }
+    .bare: Bare
+    .row.a ~ .stated.a
+    .row.b ~ .stated.b
+    .row.a ~ .bare.a
+    .row.b ~ .bare.b
+}
+"#;
+    let (checked, done) = resolve_with(src, "T");
+    assert!(done.is_ok(), "{:?}", done.diagnostics);
+    let p = &checked.program;
+    let board = &done.elaborated.board;
+    let inst = |path: &str| InstId::new(board.insts.iter().position(|i| i.path.0 == path).unwrap());
+    let range = |path: &str, name: &str| match done.settled_builtin(p, inst(path), name) {
+        Some(Settled::Num(b)) => (b.outer.lo, b.outer.hi),
+        other => panic!("{path}.{name}: {other:?}"),
+    };
+    assert_eq!(range("row", "height"), (0.0004, 0.0004));
+    assert_eq!(range("stated", "height"), (0.0004, 0.0004), "the row's cell within the statement");
+    assert_eq!(range("stated", "pin_protrusion"), (0.0005, 0.0005));
+    assert_eq!(range("row", "standoff"), (0.0, 0.0), "the built-in default");
+    let (lo, hi) = range("bare", "height");
+    assert!(!lo.is_finite() || !hi.is_finite(), "no height is given: {lo}..{hi}");
+    assert!(done.from_row_alone(p, inst("row"), "height"));
+    assert!(!done.from_row_alone(p, inst("stated"), "height"), "a statement narrows it");
+    assert!(!done.from_row_alone(p, inst("bare"), "height"), "its row has no height");
+}

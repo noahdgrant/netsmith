@@ -33,7 +33,7 @@
 //!   and the search jumps to the latest of them, past choices that had no part in it.
 //! - **Every trial** is counted (`Work::trials`, and `job::spend`) after a
 //!   `job::checkpoint`; once `job::spent()`, or once a group has done [`SEARCH_BUDGET`]
-//!   work units, the search stops, with a note.
+//!   work units, the search stops, with an error naming the parts it left with no row.
 //! - **DC** is read through [`SearchDc`]: where a source's `on:` may be either, the hull of
 //!   it on and off, so a row is held to both states (the owner's decision of 2026-12-22).
 //! - **Curve and empty cells.** A row's curve is put in place of its cell's atom (and an empty
@@ -45,7 +45,7 @@
 //! Messages of this file that await the owner's review (no rules-table row): [`UNLIMITED`]
 //! ``nothing limits the pick of `.r1`: it took 0603WAF1200T5E; any row would do``;
 //! [`UNEVALUATED`] `` `.led` was picked while `.led.current <= .max` is not evaluated: .x has
-//! no value`` (or `what the board states of `.x``, `the agreement of `.x``, `the check "..."`); [`STOPPED`] `the search stopped after 10 tries`;
+//! no value`` (or `what the board states of `.x``, `the agreement of `.x``, `the check "..."`); [`STOPPED`] ``the search stopped after 10 tries, and left `.r1` with no row``;
 //! [`OPEN_COUNT`] `` `.caps` was tried up to 64 members, and none held``; and the words of
 //! S4 and S6 after their prefixes (`nearest.rs`).
 //!
@@ -79,12 +79,12 @@ use netsmith_elaborate::model::system::System;
 pub const UNLIMITED: &str = "04-unlimited";
 /// A part picked while a constraint that reads it is not evaluated (04 4.5.1): a note.
 pub const UNEVALUATED: &str = "04-picked-unevaluated";
-/// The search stopped at its limit of tries: a note.
+/// The search stopped at its limit of tries, its parts left with no row: an error.
 pub const STOPPED: &str = "08-search-stopped";
 /// An open count that held at no value up to [`OPEN_COUNT_CAP`] (open question 13): a note.
 pub const OPEN_COUNT: &str = "02-open-count";
 /// The work one group's search may do, in work units (`Work::work`, a point DC solve
-/// counting its own): past it the search stops, with a note ([`STOPPED`]).
+/// counting its own): past it the search stops, with an error ([`STOPPED`]).
 pub const SEARCH_BUDGET: u64 = 50_000_000;
 /// How far an open count (`1..`) is searched.
 pub const OPEN_COUNT_CAP: u32 = 64;
@@ -205,14 +205,24 @@ pub(crate) fn search(
                     break;
                 }
                 Err(_) if last && stopped => {
-                    let d = Diagnostic {
-                        severity: Severity::Note,
-                        ..Diagnostic::error(
-                            STOPPED,
-                            board.insts[0].declared,
-                            format!("the search stopped after {} tries", s.cx.work.trials),
-                        )
-                    };
+                    // The group's orders are left with no row, so the board cannot be built
+                    // (12 4.1.4): an error, which names them, and not a later stage's.
+                    let left: Vec<String> = group
+                        .vars
+                        .iter()
+                        .filter_map(|v| match v {
+                            Var::Order(o) => board.orders[o.index()]
+                                .insts
+                                .first()
+                                .map(|&i| messages::inst_path(board, i)),
+                            Var::Count(_) => None,
+                        })
+                        .collect();
+                    let d = Diagnostic::error(
+                        STOPPED,
+                        board.insts[0].declared,
+                        stopped_message(s.cx.work.trials, &left),
+                    );
                     s.cx.report(d);
                 }
                 Err(starved) if last => s.fail(graph, &sub, &starved),
@@ -223,6 +233,28 @@ pub(crate) fn search(
     found.atoms = sub;
     notes(cx, board, graph, domains, groups, &found);
     found
+}
+
+/// How many of the parts a stopped search left with no row [`STOPPED`] names.
+const STOPPED_NAMES: usize = 4;
+
+/// [`STOPPED`]'s message: the tries, and the parts left with no row, by path.
+fn stopped_message(tries: u64, left: &[String]) -> String {
+    let mut out = format!("the search stopped after {tries} tries");
+    if left.is_empty() {
+        return out;
+    }
+    let shown: Vec<String> = left
+        .iter()
+        .take(STOPPED_NAMES)
+        .map(|p| format!("`{p}`"))
+        .collect();
+    let mut names = shown.join(", ");
+    if left.len() > STOPPED_NAMES {
+        names.push_str(&format!(" and {} more", left.len() - STOPPED_NAMES));
+    }
+    out.push_str(&format!(", and left {names} with no row"));
+    out
 }
 
 /// Whether `c` is a warning check.
@@ -642,6 +674,7 @@ impl<'s, 'p> Search<'s, 'p> {
                 stated: &stated,
                 frozen: &frozen,
                 work: &mut work,
+                scratch: None,
             };
             match c.origin {
                 ConstraintOf::Check(_) => r.condition(c.left),
@@ -1048,7 +1081,14 @@ struct Refuter<'r, 'g, 'x> {
     stated: &'r [AtomId],
     frozen: &'r HashMap<NodeId, Val>,
     work: &'r mut Work,
+    /// A copy of `sub` that [`Refuter::at`] sets to each point and puts back: one copy for a
+    /// refusal, not one for each point it tries (issue #1883).
+    scratch: Option<AtomBox>,
 }
+
+/// A point of the stated ranges: the atoms of `sub` it sets, by index, and the value each
+/// takes. Empty for `sub` itself.
+type Point = Vec<(usize, f64)>;
 
 impl Refuter<'_, '_, '_> {
     /// The outer bound of `node` over `sub`.
@@ -1061,27 +1101,50 @@ impl Refuter<'_, '_, '_> {
             .filter(|x| !x.lo.is_nan() && !x.hi.is_nan())
     }
 
+    /// `f` over `sub` with `point` set, in place in the scratch copy, which is put back after.
+    fn at<T>(&mut self, point: &Point, f: impl FnOnce(&mut Self, &AtomBox) -> T) -> T {
+        if point.is_empty() {
+            let sub = self.sub;
+            return f(self, sub);
+        }
+        let mut b = self.scratch.take().unwrap_or_else(|| self.sub.clone());
+        for &(i, x) in point {
+            b.doms[i] = Dom::Range(Iv::point(x));
+        }
+        let out = f(self, &b);
+        for &(i, _) in point {
+            b.doms[i].clone_from(&self.sub.doms[i]);
+        }
+        self.scratch = Some(b);
+        out
+    }
+
+    /// The outer bound of `node` at `point`.
+    fn side_at(&mut self, node: NodeId, point: &Point) -> Option<Iv> {
+        self.at(point, |r, b| r.side(node, b))
+    }
+
     /// The points of the stated ranges to try for `node`: the one that raises it (`up`) or
     /// lowers it, by its derivatives, and the all-low and all-high corners.
-    fn points(&mut self, node: NodeId, up: bool) -> Vec<AtomBox> {
+    fn points(&mut self, node: NodeId, up: bool) -> Vec<Point> {
         let mut out = Vec::new();
         if self.stated.is_empty() {
-            out.push(self.sub.clone());
+            out.push(Point::new());
             return out;
         }
         let grad = crate::num::ad::gradient(self.graph, node, self.sub, self.ranges, self.work);
         let grad: BTreeMap<AtomId, Iv> = grad.grad.into_iter().collect();
         let corner = |pick: &dyn Fn(AtomId, Iv) -> f64| {
-            let mut b = self.sub.clone();
+            let mut p = Point::new();
             for &a in self.stated {
-                if let Some(Dom::Range(r)) = b.doms.get(a.index()).cloned()
+                if let Some(Dom::Range(r)) = self.sub.doms.get(a.index())
                     && r.lo.is_finite()
                     && r.hi.is_finite()
                 {
-                    b.doms[a.index()] = Dom::Range(Iv::point(pick(a, r)));
+                    p.push((a.index(), pick(a, *r)));
                 }
             }
-            b
+            p
         };
         out.push(corner(&|a, r| match grad.get(&a) {
             Some(g) if g.lo >= 0.0 => {
@@ -1112,8 +1175,9 @@ impl Refuter<'_, '_, '_> {
             RelOp::AtMost => self.bound(left, right),
             RelOp::AtLeast => self.bound(right, left),
             RelOp::Narrow | RelOp::Default => {
-                let r = self.side(right, &self.sub.clone())?;
-                if let Some(x) = self.side(left, &self.sub.clone())
+                let sub = self.sub;
+                let r = self.side(right, sub)?;
+                if let Some(x) = self.side(left, sub)
                     && at_most(r.lo, x.lo)
                     && at_most(x.hi, r.hi)
                 {
@@ -1122,7 +1186,7 @@ impl Refuter<'_, '_, '_> {
                 let mut worst: Option<f64> = None;
                 for up in [true, false] {
                     for p in self.points(left, up) {
-                        let Some(x) = self.side(left, &p) else {
+                        let Some(x) = self.side_at(left, &p) else {
                             continue;
                         };
                         if !at_most(x.lo, r.hi) || !at_most(r.lo, x.hi) {
@@ -1134,8 +1198,8 @@ impl Refuter<'_, '_, '_> {
                 worst
             }
             RelOp::Equate => {
-                let sub = self.sub.clone();
-                let (l, r) = (self.side(left, &sub)?, self.side(right, &sub)?);
+                let sub = self.sub;
+                let (l, r) = (self.side(left, sub)?, self.side(right, sub)?);
                 (!at_most(l.lo, r.hi) || !at_most(r.lo, l.hi)).then(|| nearest::outside(l, r))
             }
         }
@@ -1145,25 +1209,25 @@ impl Refuter<'_, '_, '_> {
     /// `high` is surely below at another.
     fn bound(&mut self, low: NodeId, high: NodeId) -> Option<f64> {
         // Over the whole box first: what holds there holds at every point of it.
-        let sub = self.sub.clone();
-        if let (Some(a), Some(b)) = (self.side(low, &sub), self.side(high, &sub))
+        let sub = self.sub;
+        if let (Some(a), Some(b)) = (self.side(low, sub), self.side(high, sub))
             && at_most(a.hi, b.lo)
         {
             return None;
         }
         let mut l = f64::NEG_INFINITY;
         for p in self.points(low, true) {
-            if let Some(x) = self.side(low, &p) {
+            if let Some(x) = self.side_at(low, &p) {
                 l = l.max(x.lo);
             }
         }
         let mut u = f64::INFINITY;
         for p in self.points(high, false) {
-            if let Some(x) = self.side(high, &p) {
+            if let Some(x) = self.side_at(high, &p) {
                 u = u.min(x.hi);
             }
         }
-        let scale = self.side(high, &self.sub.clone()).unwrap_or(Iv::point(u));
+        let scale = self.side(high, sub).unwrap_or(Iv::point(u));
         let sides = l.is_finite() && u.is_finite() && !at_most(l, u);
         // At each point (04 4.3.1): the difference must break it for every completion too,
         // or an atom read on both sides would refuse a row the relation keeps.
@@ -1186,7 +1250,7 @@ impl Refuter<'_, '_, '_> {
         if let Some(&d) = self.graph.differences.get(&(low, high)) {
             let mut most = f64::NEG_INFINITY;
             for p in self.points(d, true) {
-                if let Some(x) = self.side(d, &p) {
+                if let Some(x) = self.side_at(d, &p) {
                     most = most.max(x.lo);
                 }
             }
@@ -1195,7 +1259,7 @@ impl Refuter<'_, '_, '_> {
         let &d = self.graph.differences.get(&(high, low))?;
         let mut least = f64::INFINITY;
         for p in self.points(d, false) {
-            if let Some(x) = self.side(d, &p) {
+            if let Some(x) = self.side_at(d, &p) {
                 least = least.min(x.hi);
             }
         }
@@ -1215,9 +1279,12 @@ impl Refuter<'_, '_, '_> {
                     return None;
                 }
                 for p in self.points(cond, false) {
-                    let mut ctx = Ctx::new(self.graph, &p, self.ranges, self.work);
-                    ctx.frozen = self.frozen.clone();
-                    if truth_of(&ctx.over_box(cond)) == Some(Truth::False) {
+                    let truth = self.at(&p, |r, b| {
+                        let mut ctx = Ctx::new(r.graph, b, r.ranges, r.work);
+                        ctx.frozen = r.frozen.clone();
+                        truth_of(&ctx.over_box(cond))
+                    });
+                    if truth == Some(Truth::False) {
                         return Some(1.0);
                     }
                 }

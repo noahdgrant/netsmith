@@ -20,6 +20,8 @@ use netsmith_resolve::model::SourceLock;
 use netsmith_resolve::{Preferences, Project, resolve};
 use netsmith_semantics::check;
 
+use crate::common::each_port;
+
 /// The ported examples with a lock beside them, which `board build --reset` builds: each by its
 /// stem and its board. `carrier_and_cards` is not one: its parts are invented and have no KiCad
 /// symbol, so it is checked and solved but never built, as its example
@@ -144,27 +146,39 @@ fn port(stem: &str) -> PathBuf {
     }
 }
 
-#[test]
-fn the_ports_locks_are_the_picks_of_the_examples_locks() {
+/// The ports the tests of [`each_port`] name are [`PORTS`].
+fn ports_tested(stems: &[&str]) {
+    let ports: Vec<&str> = PORTS.iter().map(|p| p.0).collect();
+    assert_eq!(stems, ports);
+}
+
+/// The board of the port `stem`.
+fn board_of(stem: &str) -> &'static str {
+    PORTS.iter().find(|p| p.0 == stem).expect("a port").1
+}
+
+each_port!(
+    mod the_ports_locks_are_the_picks_of_the_examples_locks =
+        locks_are_the_picks_of_the_examples_locks
+);
+
+fn locks_are_the_picks_of_the_examples_locks(stem: &str) {
     let update = std::env::var("UPDATE_RESET_LOCKS").as_deref() == Ok("1");
-    let mut stale = Vec::new();
-    for &(stem, board) in PORTS {
-        let outcome = built(&port(stem), example_prefs(stem), None);
-        let lock = outcome.reset_lock.expect("the reset road gives its lock");
-        assert!(lock.boards.contains_key(board), "{stem}: {board}");
-        let text = netsmith_resolve::write_lock(&lock);
-        let file = reset::lock_path(&port(stem));
-        if update {
-            std::fs::write(&file, &text).expect("the lock is written");
-        } else if std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str()) {
-            stale.push(format!("{}:\n{text}", file.display()));
-        }
+    let board = board_of(stem);
+    let outcome = built(&port(stem), example_prefs(stem), None);
+    let lock = outcome.reset_lock.expect("the reset road gives its lock");
+    assert!(lock.boards.contains_key(board), "{stem}: {board}");
+    let text = netsmith_resolve::write_lock(&lock);
+    let file = reset::lock_path(&port(stem));
+    if update {
+        std::fs::write(&file, &text).expect("the lock is written");
+    } else {
+        assert!(
+            std::fs::read_to_string(&file).ok().as_deref() == Some(text.as_str()),
+            "stale lock (UPDATE_RESET_LOCKS=1 rewrites it):\n{}:\n{text}",
+            file.display()
+        );
     }
-    assert!(
-        stale.is_empty(),
-        "stale locks (UPDATE_RESET_LOCKS=1 rewrites them):\n{}",
-        stale.join("\n")
-    );
 }
 
 /// The process of the committed design of the example `stem`, as the reset road states it: a
@@ -193,7 +207,7 @@ fn parity_design(stem: &str) -> String {
     let checked = check(&sources, &reset::options());
     assert!(checked.is_ok(), "{}", checked.render());
     let process = old_process(stem);
-    let board = PORTS.iter().find(|p| p.0 == stem).expect("a port").1;
+    let board = board_of(stem);
     let unit = checked
         .program
         .def_named(&module, board)
@@ -216,92 +230,121 @@ fn parity_design(stem: &str) -> String {
     design_file::to_json(&designs)
 }
 
-#[test]
-fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
-    for &(stem, _) in PORTS {
-        let lock_text =
-            std::fs::read_to_string(reset::lock_path(&port(stem))).expect("the port's lock");
-        let lock = netsmith_resolve::read_lock(&lock_text).expect("the lock reads");
-        // As `board build --reset` builds it: the lock beside it and no preferences.
-        let outcome = built(&port(stem), Preferences::default(), Some(&lock));
-        let designs: Vec<_> = outcome.boards.iter().map(|b| b.design.clone()).collect();
-        // Each port states its process, as its example does, and is built with it.
-        for built in &designs {
-            assert_eq!(built.process, old_process(stem), "{stem}: the port's own process");
-        }
-        let parity = parity_design(stem);
-        assert_eq!(
-            design_file::to_json(&designs),
-            parity,
-            "{stem}: the reset road's design is not the one the parity test holds"
-        );
-        // `board build --reset --emit-design` wrote it beside the port, and
-        // scripts/check-example-designs.sh holds that file to the binary's build.
-        let committed = port(stem).with_extension("design.json");
-        assert_eq!(
-            std::fs::read_to_string(&committed).ok(),
-            Some(parity),
-            "{}: run scripts/check-example-designs.sh --update",
-            committed.display()
-        );
-        // The lock it would write is the one it read.
-        assert_eq!(
-            netsmith_resolve::write_lock(&outcome.reset_lock.expect("a lock")),
-            lock_text,
-            "{stem}"
-        );
-    }
+each_port!(
+    /// As `board build --reset` builds it, the lock beside it and no preferences, each port is
+    /// the design committed beside it, which [`parity_design_is_the_committed_one`] holds to
+    /// the parity test's: the reset road's design is the one the parity test holds. Two tests,
+    /// so that neither is the time of both (AGENTS.md: about two minutes a test).
+    mod the_reset_road_builds_each_port_to_the_design_the_parity_test_holds =
+        builds_the_committed_design
+);
+
+/// The design file committed beside the port `stem`, which `board build --reset --emit-design`
+/// writes and scripts/check-example-designs.sh holds to the binary's build.
+fn committed_design(stem: &str) -> (PathBuf, Option<String>) {
+    let committed = port(stem).with_extension("design.json");
+    let text = std::fs::read_to_string(&committed).ok();
+    (committed, text)
 }
 
-/// Each port builds, on the reset road with its lock, the process the old road builds for its
-/// example (`examples/<stem>.design.json`), field by field: its
-/// build-up from the plies, and each inner layer's use (a plane on the net its area is joined
-/// to, a signal layer where no area is); and the same pours.
-#[test]
-fn each_port_s_process_and_areas_are_the_old_roads() {
-    for &(stem, _) in PORTS {
-        let lock_text =
-            std::fs::read_to_string(reset::lock_path(&port(stem))).expect("the port's lock");
-        let lock = netsmith_resolve::read_lock(&lock_text).expect("the lock reads");
-        let outcome = built(&port(stem), Preferences::default(), Some(&lock));
-        let committed =
-            design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
-                .expect("the committed design reads");
-        assert_eq!(outcome.boards.len(), committed.len(), "{stem}");
-        for (board, theirs) in outcome.boards.iter().zip(&committed) {
-            let mine = &board.design;
-            let process = old_process(stem);
-            let (a, b) = (
-                serde_json::to_value(&mine.process).expect("JSON"),
-                serde_json::to_value(&process).expect("JSON"),
-            );
-            let (serde_json::Value::Object(a), serde_json::Value::Object(b)) = (&a, &b) else {
-                panic!("{stem}: a process is an object");
-            };
-            let fields: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
-            let differ: Vec<String> = fields
-                .into_iter()
-                .filter(|f| a.get(*f) != b.get(*f))
-                .map(|f| format!("{f}: {:?} != {:?}", a.get(f), b.get(f)))
-                .collect();
-            assert!(differ.is_empty(), "{stem}:\n{}", differ.join("\n"));
-            assert_eq!(mine.process, process, "{stem}");
-            assert_eq!(
-                mine.process.as_ref().map(|p| p.is_fictional()),
-                theirs.process.as_ref().map(|p| p.is_fictional()),
-                "{stem}: fictional"
-            );
-            let inner = |d: &netsmith_core::Design| {
-                d.process
-                    .as_ref()
-                    .and_then(|p| p.stackup.inner.as_ref())
-                    .map(|i| i.layers.clone())
-            };
-            assert_eq!(inner(mine), inner(theirs), "{stem}: the inner layers' use");
-            let layers = mine.process.as_ref().map_or(0, |p| p.stackup.layers);
-            assert_eq!(inner(mine).is_some(), layers > 2, "{stem}: a build-up");
-            assert_eq!(mine.features.pours, theirs.features.pours, "{stem}: the pours");
-        }
+fn builds_the_committed_design(stem: &str) {
+    let lock_text =
+        std::fs::read_to_string(reset::lock_path(&port(stem))).expect("the port's lock");
+    let lock = netsmith_resolve::read_lock(&lock_text).expect("the lock reads");
+    // As `board build --reset` builds it: the lock beside it and no preferences.
+    let outcome = built(&port(stem), Preferences::default(), Some(&lock));
+    let designs: Vec<_> = outcome.boards.iter().map(|b| b.design.clone()).collect();
+    // Each port states its process, as its example does, and is built with it.
+    for built in &designs {
+        assert_eq!(built.process, old_process(stem), "{stem}: the port's own process");
+    }
+    let (committed, text) = committed_design(stem);
+    assert_eq!(
+        Some(design_file::to_json(&designs)),
+        text,
+        "{stem}: the reset road's design is not the one committed beside the port, {}, which \
+         the parity test holds (run scripts/check-example-designs.sh --update)",
+        committed.display()
+    );
+    // The lock it would write is the one it read.
+    assert_eq!(
+        netsmith_resolve::write_lock(&outcome.reset_lock.expect("a lock")),
+        lock_text,
+        "{stem}"
+    );
+}
+
+each_port!(
+    /// What the parity test realizes for each port ([`parity_design`]) is the design committed
+    /// beside it, which [`builds_the_committed_design`] holds the reset road's build to.
+    mod the_parity_test_holds_the_design_committed_beside_each_port =
+        parity_design_is_the_committed_one
+);
+
+fn parity_design_is_the_committed_one(stem: &str) {
+    let parity = parity_design(stem);
+    // `board build --reset --emit-design` wrote it beside the port, and
+    // scripts/check-example-designs.sh holds that file to the binary's build.
+    let (committed, text) = committed_design(stem);
+    assert_eq!(
+        text,
+        Some(parity),
+        "{}: run scripts/check-example-designs.sh --update",
+        committed.display()
+    );
+}
+
+each_port!(
+    /// Each port builds, on the reset road with its lock, the process the old road builds for its
+    /// example (`examples/<stem>.design.json`), field by field: its build-up from the plies, and
+    /// each inner layer's use (a plane on the net its area is joined to, a signal layer where no
+    /// area is); and the same pours.
+    mod each_port_s_process_and_areas_are_the_old_roads =
+        process_and_areas_are_the_old_roads
+);
+
+fn process_and_areas_are_the_old_roads(stem: &str) {
+    let lock_text =
+        std::fs::read_to_string(reset::lock_path(&port(stem))).expect("the port's lock");
+    let lock = netsmith_resolve::read_lock(&lock_text).expect("the lock reads");
+    let outcome = built(&port(stem), Preferences::default(), Some(&lock));
+    let committed =
+        design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
+            .expect("the committed design reads");
+    assert_eq!(outcome.boards.len(), committed.len(), "{stem}");
+    for (board, theirs) in outcome.boards.iter().zip(&committed) {
+        let mine = &board.design;
+        let process = old_process(stem);
+        let (a, b) = (
+            serde_json::to_value(&mine.process).expect("JSON"),
+            serde_json::to_value(&process).expect("JSON"),
+        );
+        let (serde_json::Value::Object(a), serde_json::Value::Object(b)) = (&a, &b) else {
+            panic!("{stem}: a process is an object");
+        };
+        let fields: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+        let differ: Vec<String> = fields
+            .into_iter()
+            .filter(|f| a.get(*f) != b.get(*f))
+            .map(|f| format!("{f}: {:?} != {:?}", a.get(f), b.get(f)))
+            .collect();
+        assert!(differ.is_empty(), "{stem}:\n{}", differ.join("\n"));
+        assert_eq!(mine.process, process, "{stem}");
+        assert_eq!(
+            mine.process.as_ref().map(|p| p.is_fictional()),
+            theirs.process.as_ref().map(|p| p.is_fictional()),
+            "{stem}: fictional"
+        );
+        let inner = |d: &netsmith_core::Design| {
+            d.process
+                .as_ref()
+                .and_then(|p| p.stackup.inner.as_ref())
+                .map(|i| i.layers.clone())
+        };
+        assert_eq!(inner(mine), inner(theirs), "{stem}: the inner layers' use");
+        let layers = mine.process.as_ref().map_or(0, |p| p.stackup.layers);
+        assert_eq!(inner(mine).is_some(), layers > 2, "{stem}: a build-up");
+        assert_eq!(mine.features.pours, theirs.features.pours, "{stem}: the pours");
     }
 }
 
@@ -439,63 +482,65 @@ const PROJECT_MAPPED: &[(&str, &str)] = &[
     ("orbit", "buck_boost.inductor"),
 ];
 
-/// A catalog provider (`CatalogResistor provides Resistor`, every family a generic) has no row
-/// of its own in the standard mapping, and maps as the std generic it provides: the same symbol
-/// and footprint as the old road's `Resistor` and `Capacitor`. `CatalogLdo`'s `LdoIc` has no
-/// row of the old mapping, which names it `LinearRegulator`, and maps by the package table.
-#[test]
-fn a_catalog_provider_maps_as_the_family_it_provides() {
+each_port!(
+    /// A catalog provider (`CatalogResistor provides Resistor`, every family a generic) has no row
+    /// of its own in the standard mapping, and maps as the std generic it provides: the same symbol
+    /// and footprint as the old road's `Resistor` and `Capacitor`. `CatalogLdo`'s `LdoIc` has no
+    /// row of the old mapping, which names it `LinearRegulator`, and maps by the package table.
+    mod a_catalog_provider_maps_as_the_family_it_provides =
+        catalog_providers_map_as_the_families_they_provide
+);
+
+fn catalog_providers_map_as_the_families_they_provide(stem: &str) {
     let standard = netsmith_kicad::Mapping::standard();
-    for &(stem, _) in PORTS {
-        let lock_text =
-            std::fs::read_to_string(reset::lock_path(&port(stem))).expect("the port's lock");
-        let lock = netsmith_resolve::read_lock(&lock_text).expect("the lock reads");
-        let outcome = built(&port(stem), Preferences::default(), Some(&lock));
-        let designs: Vec<_> = outcome.boards.iter().map(|b| b.design.clone()).collect();
-        let mapping = reset::add_packages(&standard, &designs).expect("the rows add");
-        let mut providers = 0;
-        for part in designs.iter().flat_map(|d| &d.parts) {
-            if !part.kind.starts_with("Catalog") {
-                continue;
-            }
-            let [family] = part.provides.as_slice() else {
-                panic!("{stem}: {} provides {:?}", part.path, part.provides);
-            };
-            let family = family.as_str();
-            // `CatalogLdo provides LdoIc`, today's `LinearRegulator`, which the old mapping
-            // names by its old name only: it maps by the package table, as a project's part.
-            if family == "LdoIc" {
-                continue;
-            }
-            // A project catalog's row in a package that std's mapping lacks maps by the
-            // project's `kicad.toml`, which this test does not read.
-            if standard.map(family, part.package.as_deref()).is_err() {
-                assert!(
-                    PROJECT_MAPPED.contains(&(stem, part.path.as_str())),
-                    "{stem}: {} ({family}, {:?}) has no footprint in std's mapping",
-                    part.path,
-                    part.package
-                );
-                continue;
-            }
-            providers += 1;
-            assert_eq!(Some(family), part.kind.strip_prefix("Catalog"), "{stem}: {}", part.path);
-            assert!(standard.map(&part.kind, part.package.as_deref()).is_err());
-            let mine = mapping
-                .map(&part.kind, part.package.as_deref())
-                .expect("the provider maps");
-            let theirs = standard
-                .map(family, part.package.as_deref())
-                .expect("the family maps");
-            assert_eq!(
-                (mine.lib_id, mine.footprint, mine.pin_names),
-                (theirs.lib_id, theirs.footprint, theirs.pin_names),
-                "{stem}: {}",
-                part.path
-            );
+    let lock_text =
+        std::fs::read_to_string(reset::lock_path(&port(stem))).expect("the port's lock");
+    let lock = netsmith_resolve::read_lock(&lock_text).expect("the lock reads");
+    let outcome = built(&port(stem), Preferences::default(), Some(&lock));
+    let designs: Vec<_> = outcome.boards.iter().map(|b| b.design.clone()).collect();
+    let mapping = reset::add_packages(&standard, &designs).expect("the rows add");
+    let mut providers = 0;
+    for part in designs.iter().flat_map(|d| &d.parts) {
+        if !part.kind.starts_with("Catalog") {
+            continue;
         }
-        assert!(providers > 0, "{stem}: a catalog provider");
+        let [family] = part.provides.as_slice() else {
+            panic!("{stem}: {} provides {:?}", part.path, part.provides);
+        };
+        let family = family.as_str();
+        // `CatalogLdo provides LdoIc`, today's `LinearRegulator`, which the old mapping
+        // names by its old name only: it maps by the package table, as a project's part.
+        if family == "LdoIc" {
+            continue;
+        }
+        // A project catalog's row in a package that std's mapping lacks maps by the
+        // project's `kicad.toml`, which this test does not read.
+        if standard.map(family, part.package.as_deref()).is_err() {
+            assert!(
+                PROJECT_MAPPED.contains(&(stem, part.path.as_str())),
+                "{stem}: {} ({family}, {:?}) has no footprint in std's mapping",
+                part.path,
+                part.package
+            );
+            continue;
+        }
+        providers += 1;
+        assert_eq!(Some(family), part.kind.strip_prefix("Catalog"), "{stem}: {}", part.path);
+        assert!(standard.map(&part.kind, part.package.as_deref()).is_err());
+        let mine = mapping
+            .map(&part.kind, part.package.as_deref())
+            .expect("the provider maps");
+        let theirs = standard
+            .map(family, part.package.as_deref())
+            .expect("the family maps");
+        assert_eq!(
+            (mine.lib_id, mine.footprint, mine.pin_names),
+            (theirs.lib_id, theirs.footprint, theirs.pin_names),
+            "{stem}: {}",
+            part.path
+        );
     }
+    assert!(providers > 0, "{stem}: a catalog provider");
 }
 
 // ---------------------------------------------------------------------------------------------

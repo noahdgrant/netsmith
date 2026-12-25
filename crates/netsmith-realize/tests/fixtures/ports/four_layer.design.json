@@ -390,7 +390,24 @@
       "cutouts": [],
       "pours": [],
       "keepouts": [],
-      "heights": [],
+      "heights": [
+        {
+          "path": "power_in",
+          "height": 8.9
+        },
+        {
+          "path": "power_out",
+          "height": 8.9
+        },
+        {
+          "path": "stage.input_cap",
+          "height": 0.7
+        },
+        {
+          "path": "stage.output_cap",
+          "height": 1.0
+        }
+      ],
       "protrusions": [],
       "models": [],
       "case_models": [],
