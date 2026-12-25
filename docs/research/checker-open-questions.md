@@ -663,6 +663,14 @@ Issue #1885. Page 07 4.2.7 says the DC analysis and the relations are one system
 - **What moved** is the `buck_converter` port only: GND carries 1.075 A, 0.42 mm, as the old road's 1.078 A, 0.42 mm; the input header's two pins are branches of 201 mA; the parity exception `the input's return` is gone, and `the divider's output` names GND too (the input's 201 mA where the old sum's was 203 mA). R5 of the switch plan is updated.
 - **Left open:** a boundary pin's current sums a late injection and the island it reads as two ranges, so the 12 V rail's own current is -0.2..0.2 A over the box where it is 0 at every point; nothing reads it but the copper's sizing, which reads the parts' pins.
 
+## The swap to a nearby row on the reset road (2026-12-25)
+
+Issue #1864. On the old road the swap is for a generic part no row stands for, and writes a row's value into the source. On the reset road such a part does not build, so the swap is offered for a part the resolve did pick a row of (`netsmith_resolve::nearby`, `crates/netsmith-workspace/src/swap_reset.rs`).
+
+- **Taken for the owner's review: the rows offered are the order's rows its filters leave, nearest the pick.** Near is the sum over the columns of `|ln(a / b)|` of two range cells' middles and `1` for any other cell that differs, `.mpn` and `.manufacturer` left out; ties keep the order of preference. Three are offered, as the old road's nearest rows.
+- **Each row is judged by resolving the board again** with the build's lock, the order's pick changed to the row, and `locked: true`: every other choice stays, and a row that breaks a relation fails with the resolve's error. A row that fails is not written.
+- **Taken for the owner's review: the swap writes the lock, held.** The part's entry of `[Board.picks]` gets the row's manufacturer and `.mpn` and `held = "chosen with the swap"`, so the next build picks it first and `project lock --update` keeps it. The source is not touched. With no lock beside the source, the lock the build records is written with the entry changed.
+
 ## DC analysis and checks: four faults the guide found (2026-12-25)
 
 Issue #1901, found while rewriting the guide's standard parts chapter. The tests are resolve's `d07_ranges::a_rail_behind_a_chain_whose_load_is_a_stated_pin_current_has_both_ends`, `d07_ranges::a_mos_switch_whose_gate_is_on_a_held_rail_keeps_the_state_its_drive_gives`, `d07_ranges::an_input_that_only_a_pull_up_holds_reads_its_supply` and `j09_checks::a_check_whose_outer_bounds_break_it_everywhere_fails_with_no_point_reached`. No pick, lock, design file or snapshot moved; the buck's search does 40 more point solves (4,220,401 to 4,221,805 work units), and no other port's work changed.

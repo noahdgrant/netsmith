@@ -930,7 +930,13 @@ staleAfterDays: number,
  * The project's own catalog files, which "Check parts against LCSC" checks (ADR 0039). Empty if the
  * manifest lists none.
  */
-catalogs: Array<string>, };
+catalogs: Array<string>, 
+/**
+ * The designators whose part the swap offers other rows for on the reset road (issue 1864): a
+ * part whose order has rows near the one picked. On the old road the swap is offered on
+ * each [`BomLine::unresolved`] line, and this is empty.
+ */
+swaps: Array<string>, };
 
 export type Swap = { board: string, refdes: string, 
 /**

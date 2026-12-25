@@ -611,23 +611,65 @@ impl<'s, 'p> Search<'s, 'p> {
             return;
         }
         let c = &graph.constraints[ci];
-        let why = match judge_rel::report(self.cx, self.board, graph, c, sub, ranges) {
-            (_, Some(d)) => d.message,
-            _ => self.constraint_text(graph, c),
+        let why = match &c.origin {
+            ConstraintOf::Check(id) => {
+                format!(
+                    "its check fails: {}",
+                    self.check_text(*id, graph, ranges, sub)
+                )
+            }
+            _ => match judge_rel::report(self.cx, self.board, graph, c, sub, ranges) {
+                (_, Some(d)) => d.message,
+                _ => self.constraint_text(graph, c),
+            },
         };
         self.refused.entry(o).or_default().insert(
             r,
             Refusal {
                 row,
+                filtered: false,
                 violation,
                 why,
             },
         );
     }
 
-    /// A constraint in words, where it has no message of its own here (a check).
+    /// A constraint in words, where it has no message of its own here.
     fn constraint_text(&self, graph: &Graph, c: &Constraint) -> String {
         constraint_words(self.cx, self.board, graph, c)
+    }
+
+    /// A check's message over `sub`, its `{expr}` parts printed as values as the judge prints
+    /// them (09 4.5).
+    fn check_text(
+        &mut self,
+        id: netsmith_elaborate::model::CheckId,
+        graph: &Graph,
+        ranges: &mut SearchDc<'_>,
+        sub: &AtomBox,
+    ) -> String {
+        let board = self.board;
+        let program = self.cx.program();
+        let check = &board.checks[id.index()];
+        let mut lower = crate::judge::lower::Lower::new(board, graph, None);
+        let reader = crate::judge::render::Reader {
+            program,
+            domains: None,
+            found: None,
+        };
+        let mut out = String::new();
+        for piece in &check.message {
+            match piece {
+                IPiece::Text(t) => out.push_str(t),
+                IPiece::SelfPath(_) => {
+                    out.push_str(&messages::self_path(program, board, check.inst))
+                }
+                IPiece::Expr(e) => {
+                    out.push_str(&reader.expr(&mut lower, e, sub, ranges, &mut self.cx.work))
+                }
+            }
+        }
+        out
     }
 
     /// How far `c` is broken for every completion of the choices made, when it is: a sound
@@ -900,6 +942,7 @@ impl<'s, 'p> Search<'s, 'p> {
             };
             refusals.push(Refusal {
                 row: r.row.at.clone(),
+                filtered: true,
                 violation,
                 why,
             });
