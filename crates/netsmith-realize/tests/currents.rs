@@ -332,3 +332,26 @@ board T {
     assert!(f.net_currents.iter().all(|c| c.net != "net-a.anode"));
     assert!(f.pin_currents.iter().all(|p| p.net != "net-a.anode"));
 }
+
+/// A plane's net is sized by no track, and an inner layer is a signal layer only where no area
+/// is: the currents read the process with the areas' planes on it. The seam hands realize a
+/// build-up whose inner layers are all signal layers (P9 4.8; the areas make the planes), so
+/// the four-layer port, given that, has no current on GND or 3V3, which its planes carry, as
+/// the old road's design has none, and no inner width on the one net left, VIN.
+#[test]
+fn a_plane_s_net_has_no_track_and_its_layer_no_inner_width() {
+    let done = resolve_port("ports::four_layer", "FourLayerExample", "four_layer");
+    let mut process = process_of("four_layer");
+    let inner = process.stackup.inner.as_mut().expect("a build-up");
+    inner.layers.fill(netsmith_core::InnerUse::Signal);
+    let realized = realize(ports(), &done, &Held::new(), Some(&process))
+        .unwrap_or_else(|e| panic!("{:?}", messages(&e)));
+    let design = &realized[0].design;
+    let f = &design.features;
+    let nets: Vec<&str> = f.net_currents.iter().map(|c| c.net.as_str()).collect();
+    assert_eq!(nets, ["VIN"]);
+    assert!(f.net_currents[0].inner_least_width.is_none(), "{:?}", f.net_currents);
+    assert!(f.branch_currents.iter().all(|b| b.inner_least_width.is_none()));
+    // And the design's process is the old road's, its planes on their nets.
+    assert_eq!(design.process, Some(process_of("four_layer")));
+}

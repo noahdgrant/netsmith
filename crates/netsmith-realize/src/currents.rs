@@ -23,7 +23,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use netsmith_core::{BranchCurrent, CurrentFrom, Features, Net, NetCurrent, PinCurrent, PinRef};
+use netsmith_core::{
+    BranchCurrent, CurrentFrom, Features, Net, NetCurrent, PinCurrent, PinRef, Process,
+};
 use netsmith_elaborate::model::{PinId, PinSource};
 use netsmith_geom::ipc2221::{TrackSizing, sizing_of};
 use netsmith_semantics::display;
@@ -37,10 +39,17 @@ use crate::model::{PartRow, PartTable, RowPin};
 /// read through two pins differ in their last digits.
 const SAME: f64 = 1e-9;
 
-/// Fills `net_widths`, `net_currents`, `pin_currents` and `branch_currents` of `features`, and
-/// adds the notes of the nets sized for part of their current to `Cx::notes`.
-pub(crate) fn currents(cx: &mut Cx<'_>, table: &PartTable, nets: &[Net], features: &mut Features) {
-    let Some(process) = cx.process else {
+/// Fills `net_widths`, `net_currents`, `pin_currents` and `branch_currents` of `features` on
+/// `process`, the board's with its areas' planes on its inner layers, and adds the notes of the
+/// nets sized for part of their current to `Cx::notes`.
+pub(crate) fn currents(
+    cx: &mut Cx<'_>,
+    table: &PartTable,
+    nets: &[Net],
+    process: Option<&Process>,
+    features: &mut Features,
+) {
+    let Some(process) = process else {
         return;
     };
     let Some(sizing) = sizing_of(process) else {
