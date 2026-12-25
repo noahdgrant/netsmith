@@ -40,7 +40,7 @@ use crate::comments::{Comment, CommentKind};
 use crate::layout::continues;
 use crate::lexer;
 use crate::span::{Diagnostic, LineIndex};
-use crate::token::{Token, TokenKind};
+use crate::token::{TextPiece, Token, TokenKind};
 use crate::{parse_file, parse_fragment};
 
 /// The spaces of one level of indent.
@@ -103,15 +103,38 @@ pub fn fingerprint(src: &str) -> u64 {
     let (tokens, _) = crate::tokens(src);
     let lines = LineIndex::new(src);
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    for token in &tokens {
+    hash_tokens(src, &lines, &tokens, &mut hasher);
+    hasher.finish()
+}
+
+/// Hashes each token's kind and its line and column, never a byte offset: a comment added on
+/// an earlier line moves the offsets of everything after it and nothing of the program.
+fn hash_tokens(src: &str, lines: &LineIndex, tokens: &[Token], hasher: &mut impl Hasher) {
+    for token in tokens {
         // A newline stands at the end of its line, after any comment on it: its column says
         // nothing about the program (the line of the next token does).
         if token.kind != TokenKind::Newline {
-            lines.line_col(src, token.span.start).hash(&mut hasher);
+            lines.line_col(src, token.span.start).hash(hasher);
         }
-        format!("{:?}", token.kind).hash(&mut hasher);
+        match &token.kind {
+            // A text's pieces carry their spans: hash what they say, and the tokens of each
+            // `{expr}` as tokens.
+            TokenKind::Text(pieces) => {
+                "text".hash(hasher);
+                for piece in pieces {
+                    match piece {
+                        TextPiece::Str { value, .. } => value.hash(hasher),
+                        TextPiece::Interp { tokens, .. } => {
+                            "{".hash(hasher);
+                            hash_tokens(src, lines, tokens, hasher);
+                            "}".hash(hasher);
+                        }
+                    }
+                }
+            }
+            kind => format!("{kind:?}").hash(hasher),
+        }
     }
-    hasher.finish()
 }
 
 fn run(src: &str, fragment: bool) -> Result<String, FormatError> {
