@@ -621,6 +621,13 @@ fn numbers(op: RelOp, strict: bool, a: Bounds, b: Bounds, circle: bool) -> Judge
             if le(low.outer.hi, high.outer.lo) {
                 return j;
             }
+            // The outer bounds hold every value, so where they break it everywhere, every
+            // value breaks it, reached or not: `min(.out.voltage) >= 5V` of a rail that is
+            // always below 5V (09 4.1, issue 1901), as `==` fails below.
+            if !le(low.outer.lo, high.outer.hi) {
+                j.verdict = Verdict::Fails;
+                return j;
+            }
             let (Some(li), Some(hi)) = (low.inner, high.inner) else {
                 // Values with no point reached (a circle's range of uncertainty): the outer
                 // bounds break it, and nothing shows a point that keeps it.

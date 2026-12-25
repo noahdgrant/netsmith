@@ -655,6 +655,102 @@ board T {
     );
 }
 
+/// A load switch IC between two rails, and a header that draws up to 500 mA from its output.
+/// Invented.
+const SWITCHED: &str = r#"
+import proof::sources::Rail
+
+/// A load switch IC. Invented.
+part Zlsw {
+    .in: Rail
+    .out: Rail
+    .in.neg ~ .out.neg
+    .on_resistance: Resistance
+    .on_resistance &= 0mohm..60mohm
+    pins {
+        .in.pos   power  "IN"   "1"
+        .in.neg   power  "GND"  "2"
+        .en       input  "EN"   "3"
+        .out.pos  power  "OUT"  "4"
+    }
+    dc load_switch(input: .in, output: .out, enable: .en, on_resistance: .on_resistance)
+    order (.mpn, .package) {
+        "ZLSW-1" "SOT-23-5"  source "invented for netsmith's solver tests"
+    }
+}
+
+/// A header with two pins and no DC statement. Invented.
+part Zhdr {
+    pins {
+        .p1  passive  "1"  "1"
+        .p2  passive  "2"  "2"
+    }
+    order (.mpn, .package) {
+        "ZHDR-2" "HDR-1x2"  source "invented for netsmith's solver tests"
+    }
+}
+
+board T {
+    .input: Rail { .voltage &= 5V +/- 5% }
+    .output: Rail
+    .sw: Zlsw
+    .input ~ .sw.in
+    .sw.out ~ .output
+    .sw.en ~ .input.pos
+    .out: Zhdr
+    .output.pos ~ .out.p1
+    .output.neg ~ .out.p2
+    .out.p1.current &= 0mA..500mA
+    .out.p2.current == -.out.p1.current
+    check min(.output.voltage) >= 5V else error "the output falls below 5V"
+}
+"#;
+
+/// The findings of `done` that fail with an error.
+fn failing(done: &Resolved) -> Vec<(String, Severity)> {
+    done.judged
+        .findings
+        .iter()
+        .filter(|f| f.outcome == Outcome::Fails && f.severity == Severity::Error)
+        .map(|f| (f.message.clone(), f.severity))
+        .collect()
+}
+
+/// Issue 1901: `min(x)` of a DC value is some value of it, which no point is known to reach, so
+/// it has an outer bound alone; where that bound breaks a comparison everywhere, every value
+/// breaks it, and the check fails (09 4.1). It was not evaluated, and so passed with no word.
+/// The ends of a stated range fail as they did.
+#[test]
+fn a_check_whose_outer_bounds_break_it_everywhere_fails_with_no_point_reached() {
+    let (_, done) = resolve_with(
+        r#"
+board T {
+    .v: Voltage
+    .v &= 4V..4.5V
+    check min(.v) >= 5V else error "too low"
+    check max(.v) <= 4V else error "too high"
+    check min(.v) <= 4V else error "never low"
+}
+"#,
+        "T",
+    );
+    assert_eq!(
+        failing(&done),
+        [
+            ("too low".to_string(), Severity::Error),
+            ("too high".to_string(), Severity::Error)
+        ]
+    );
+    // A load switch's output, 4.75 V less 60 mohm at 500 mA at its lowest, is always below
+    // 5 V.
+    let (_, done) = resolve_with(SWITCHED, "T");
+    assert_eq!(
+        failing(&done),
+        [("the output falls below 5V".to_string(), Severity::Error)]
+    );
+    assert!(!done.is_ok());
+}
+
 const GUARDED_ACCEPT: &str = r#"
 import proof::sources::Rail
 

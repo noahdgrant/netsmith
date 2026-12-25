@@ -654,3 +654,175 @@ fn a_pin_current_no_point_reaches_is_not_split_for() {
     let (four, eight) = (splits(4), splits(8));
     assert_eq!(four, eight, "the splits grow with the pins");
 }
+
+/// A header with two pins and no DC statement, whose pins' currents a board states. Invented.
+const ZHDR: &str = r#"
+/// A header with two pins and no DC statement. Invented.
+part Zhdr {
+    .designator ?= "J"
+    pins {
+        .p1  passive  "1"  "1"
+        .p2  passive  "2"  "2"
+    }
+    order (.mpn, .package) {
+        "ZHDR-2" "HDR-1x2"  source "invented for netsmith's solver tests"
+    }
+}
+"#;
+
+/// A rail fed through a resistor and a diode, whose load is a header's pins, stated: no
+/// element of the chain's island reaches the ground the rail's voltage is read from.
+const BEHIND_A_CHAIN: &str = r#"
+import proof::sources::Rail
+import fx::parts::{Zdiode, Zres}
+
+board Fed {
+    .supply: Rail { .voltage &= 5V +/- 5% }
+    .protected: Rail
+    .protected.neg ~ .supply.neg
+    .sense: Zres { .resistance &= 1ohm; .max_power &= 1W; .mpn &= "ZSENSE-1" }
+    .blocking: Zdiode
+    .supply.pos ~> .sense ~> .blocking ~> .protected.pos
+    .out: Zhdr
+    .protected.pos ~ .out.p1
+    .protected.neg ~ .out.p2
+    .out.p1.current &= 100mA
+    .out.p2.current &= -100mA
+    .protected.voltage >= 4V
+}
+"#;
+
+/// The errors of a resolve of the inline board `name` of `src`.
+fn errors_of(src: &str, name: &str) -> Vec<String> {
+    let (_, done) = crate::common::resolve_with(src, name);
+    done.diagnostics
+        .iter()
+        .filter(|d| d.severity == netsmith_semantics::Severity::Error)
+        .map(|d| d.message.clone())
+        .collect()
+}
+
+/// Issue 1901: the rail's ground is a fixed node the chain's island does not touch (only the
+/// header's stated current reaches it), so its potential was in no solve of the island and the
+/// rail's voltage had no outer bound, where a resistor as the load gave one.
+#[test]
+fn a_rail_behind_a_chain_whose_load_is_a_stated_pin_current_has_both_ends() {
+    let src = format!("{BEHIND_A_CHAIN}{ZHDR}");
+    let fx = Fx::inline(&src, "Fed");
+    let b = fx
+        .ranges()
+        .bounds(fx.voltage(".protected.pos", ".protected.neg"), &fx.sub);
+    // The supply, less 100 mV across the resistor and 0.2 V to 0.45 V across the diode.
+    assert_exact(b, 4.75 - 0.1 - 0.45, 5.25 - 0.1 - 0.2);
+    let errors = errors_of(&src, "Fed");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+/// A low-side MOSFET whose gate is on a logic rail of its own, under an LED's chain; the logic
+/// rail's voltage is `logic`.
+fn gate_on_a_held_rail(logic: &str) -> String {
+    format!(
+        r#"
+import proof::sources::Rail
+import fx::parts::Zres
+
+/// An N-channel MOSFET. Invented.
+part Zfet {{
+    .threshold: Voltage
+    .on_resistance: Resistance
+    pins {{
+        .g  passive  "G"  "1"
+        .d  passive  "D"  "2"
+        .s  passive  "S"  "3"
+    }}
+    dc nmos(gate: .g, drain: .d, source: .s, threshold: .threshold,
+            on_resistance: .on_resistance)
+    order (.mpn, .package) {{
+        "ZFET-1" "SOT-23"  source "invented for netsmith's solver tests"
+    }}
+}}
+
+/// An LED. Invented.
+part Zled {{
+    .forward_voltage: Voltage
+    .current: Current
+    pins {{
+        .anode    passive  "A"  "1"
+        .cathode  passive  "K"  "2"
+    }}
+    dc diode(anode: .anode, cathode: .cathode, forward_voltage: .forward_voltage,
+             current: .current)
+    order (.mpn, .package) {{
+        "ZLED-1" "0603"  source "invented for netsmith's solver tests"
+    }}
+}}
+
+board LowSide {{
+    .supply: Rail {{ .voltage &= 5V +/- 5% }}
+    .logic: Rail {{ .voltage &= {logic} }}
+    .logic.neg ~ .supply.neg
+    .q: Zfet {{ .threshold &= 1V..2V; .on_resistance &= 50mohm }}
+    .r: Zres {{ .resistance &= 330ohm +/- 1%; .max_power &= 1W; .mpn &= "ZR-330" }}
+    .led: Zled {{ .forward_voltage &= 1.8V..2.2V }}
+    .q.g ~ .logic.pos
+    .supply.pos ~> .r ~> .led ~> .q.d
+    .q.s ~ .supply.neg
+}}
+"#
+    )
+}
+
+/// Issue 1901: a MOS switch's gate on a held rail of its own has a drive every vertex knows,
+/// so the outer bound keeps only the state the drive gives, as the inner one does. It kept
+/// both, so an LED's current under an on switch reached zero, and a window on it failed.
+#[test]
+fn a_mos_switch_whose_gate_is_on_a_held_rail_keeps_the_state_its_drive_gives() {
+    let led = |logic: &str| {
+        let fx = Fx::inline(&gate_on_a_held_rail(logic), "LowSide");
+        let mut ranges = fx.ranges();
+        ranges.bounds(DcQ::PinCurrent(fx.pin(".led.anode")), &fx.sub)
+    };
+    // Driven at 3.3 V, above the most its threshold may be: on, and the LED carries the
+    // supply less its drop over the resistor and the channel.
+    assert_exact(
+        led("3.3V +/- 5%"),
+        (4.75 - 2.2) / (330.0 * 1.01 + 0.05),
+        (5.25 - 1.8) / (330.0 * 0.99 + 0.05),
+    );
+    // Driven at 0.5 V, under the least its threshold may be: off, and it carries nothing.
+    assert_exact(led("0.5V"), 0.0, 0.0);
+    // So a window on the on LED's current holds.
+    let src = gate_on_a_held_rail("3.3V +/- 5%").replace(
+        "    .q.s ~ .supply.neg\n",
+        "    .q.s ~ .supply.neg\n    .led.current &= 5mA..15mA\n",
+    );
+    let errors = errors_of(&src, "LowSide");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+/// Issue 1901: a logic input that only a pull-up holds draws nothing (open question 4b), so the
+/// line sits at the supply and reads high. The supply's ground is a fixed node the pull-up's
+/// island does not touch, so the line's voltage had no outer bound, and the input's check
+/// failed with the line `(not known)`.
+#[test]
+fn an_input_that_only_a_pull_up_holds_reads_its_supply() {
+    let src = r#"
+import proof::sources::Rail
+import fx::parts::{SupplyMonitor, Zres}
+
+board PulledUp {
+    .supply: Rail { .voltage &= 3.3V +/- 5% }
+    .mon: SupplyMonitor
+    .mon.vdd ~ .supply
+    .pullup: Zres { .resistance &= 47kohm +/- 5%; .max_power &= 100mW; .mpn &= "ZR-47K" }
+    .supply.pos ~> .pullup ~> .mon.det.line
+}
+"#;
+    let fx = Fx::inline(src, "PulledUp");
+    let b = fx
+        .ranges()
+        .bounds(fx.voltage(".mon.det.line", ".supply.neg"), &fx.sub);
+    assert_exact(b, 3.3 * 0.95, 3.3 * 1.05);
+    let errors = errors_of(src, "PulledUp");
+    assert!(errors.is_empty(), "{errors:?}");
+}
