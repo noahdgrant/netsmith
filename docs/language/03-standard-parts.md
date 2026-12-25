@@ -974,6 +974,43 @@ board Wireless {
 
 netsmith judges none of the grant's conditions yet: they are data for a person to check against the grant. The check that held each antenna's gain, in each band that overlaps the radio's, to the band's `.max_antenna_gain`, along the RF path through two-pin parts (a DC block, a 0 ohm link, a matching inductor), waits for a question that follows a path through parts (page 10). What the copper from the radio to the antenna must be (a net that carries RF, its impedance, the grant's reference design and the antenna's keep-out) is the physical file's.
 
+### Microcontrollers (`std::parts::mcu`)
+
+A microcontroller is a real part with the pin functions and the logic levels of its datasheet: its supply and its fixed pins (a reset) in its pin table, and what it offers on its other pins (page 07b of the spec): plain GPIO, analog inputs, timer and interrupt pins. Each offer is a pool of pins, and a board takes one by naming it, `.led_pin: .u.gpio`: netsmith gives it a pin of the pool.
+
+std has one, Microchip's ATtiny13A in its 8-pin SOIC (`Attiny13a`). Its offers are `.gpio` (PB0 to PB4), `.adc` (ADC1 to ADC3), `.pcint`, the comparator's `.ain0` and `.ain1`, the timer's `.oc0a`, `.oc0b` and `.t0`, `.int0` and `.clki`. Its I/O levels are its `.levels`, 0.3 VCC and 0.6 VCC, stated for a supply of 2.4 V to 5.5 V, so a supply outside it is refused; PB5 is the reset, a `Logic` line with the levels of its own rows. Its outputs state no level, since the datasheet gives them at two supplies and two loads; a board that wants a pair states it (`.u.levels.voh &= 2.3V`, at 3 V and 10 mA). The supply current depends on the mode and the clock, so a board states `.vcc.current`.
+
+```nsm solve
+import std::sources::Rail
+import std::parts::passive::{Capacitor, Led, Resistor}
+import std::parts::mcu::Attiny13a
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+board Blinky {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 3.3V +/- 5%; .pos.net &= "3V3" }
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    .u: Attiny13a { .vcc.current &= 1mA..5mA }
+    .supply ~ .u.vcc
+    .decoupling: Capacitor { .effective_capacitance >= 100nF }
+    .decoupling.max_voltage >= .supply.voltage * 1.5
+    .supply.pos ~> .decoupling ~> .supply.neg
+
+    /// Any GPIO pin drives the LED.
+    .led_pin: .u.gpio
+    .led: Led
+    .r1: Resistor { .resistance &= 1kohm +/- 1% }
+    .led_pin ~> .r1 ~> .led ~> .supply.neg
+}
+```
+
+A programmer joins the serial programming pins directly: SCK to PB2, MOSI to PB0, MISO to PB1 and its reset to PB5 (`.prog.spi.mosi ~ .u.pb0`). The part cannot offer them as an `Spi` slave end yet, since an offer's optional pin is not a line and a slave needs its `miso` and `cs`; and PB5's other functions (debugWIRE, ADC0, PCINT5) are not offered, since the reset's line is fixed. Not checked yet: the levels of a pin used as GPIO against what drives and reads its net (an offered pin has no levels). PB0 to PB4 are held to VCC + 0.5 V by a check of their voltages, `io_abs_max`.
+
 ### The process of a board (`std::mfg`)
 
 A board's process says who makes it and with which rules: the narrowest track, the least clearance, the smallest drill, the stackup. It is a member whose type provides the built-in `Process` ([P9](../spec/physical/09-the-process.md) of the spec's physical side), found by its type, so its name is the board's to choose. std's `TwoLayer`, `FourLayer`, `SixLayer` and the HDI families of `std::mfg::jlcpcb` are generics, one for each family of JLCPCB's board, with a provider for each offer of it: `TwoLayer` is made with 1 oz outer copper (`JlcTwoLayer1oz`) or 2 oz (`JlcTwoLayer2oz`), and netsmith picks the first that holds the board's rules. The lock keeps the pick, under `providers`.
