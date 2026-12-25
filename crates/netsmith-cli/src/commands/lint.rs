@@ -136,7 +136,7 @@ fn lint_reset(args: &Args, target: &Target, off_names: &[String]) -> Result<Vec<
                 .map_err(|why| format!("netsmith.toml: [lint] off: {why}"))?,
         );
     }
-    let std = road::std_set(&road::std_root())?;
+    let std = road::std_sources()?;
     let mut loaded = Vec::new();
     for file in &target.files {
         let text =

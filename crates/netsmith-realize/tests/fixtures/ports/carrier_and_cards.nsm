@@ -1,6 +1,5 @@
 //! `examples/carrier_and_cards.nsm`, ported: a carrier board with two sockets and two plug-in
-//! cards, mated in a system. Each board leaves out `.process: TwoLayer`, which the caller gives
-//! (design, open question 2): std-next has no `mfg` yet.
+//! cards, mated in a system.
 //!
 //! The controller and the two chips are invented parts, as in the example. A fitted part is
 //! one that can be ordered (06 4.1 rule 0, 12 4.1.4), so each has an order table of one
@@ -36,6 +35,7 @@ import std::bus::{Spi, SpiRole, Uart}
 import std::parts::connector::{Header1x10, Socket1x10}
 import std::parts::passive::Fuse
 import std::sources::Rail
+import std::mfg::jlcpcb::TwoLayer
 
 /// A controller with a UART and an SPI master. Invented; not a real part.
 part Controller {
@@ -111,6 +111,8 @@ part SerialChip {
 /// Both sockets have the same pinout, 1 GND, 2 3V3, 3 to 6 the SPI bus (the card is the
 /// slave), 7 and 8 the UART (7 is the controller's `tx`), 9 3V3 and 10 GND.
 board Carrier {
+    /// Made by JLCPCB's two-layer process, on a board 1.6 mm thick.
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
     /// Supplied from outside the system.
     .supply: Rail {
         .voltage &= 3.3V +/- 5%
@@ -148,6 +150,8 @@ board Carrier {
 
 /// A card with a sensor on SPI. Its header goes into the carrier's first socket.
 board SensorCard {
+    /// Made by JLCPCB's two-layer process, on a board 1.6 mm thick.
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
     .supply: Rail { .pos.net &= "3V3_CARD" }
     .sensor: SpiSensor { .vdd.current &= 5mA..30mA }
     .supply ~ .sensor.vdd
@@ -166,6 +170,8 @@ board SensorCard {
 /// A card with a UART chip. Its header goes into the carrier's second socket. The UART
 /// crosses: the card's `tx` is on contact 8, where the controller has its `rx`.
 board SerialCard {
+    /// Made by JLCPCB's two-layer process, on a board 1.6 mm thick.
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
     .supply: Rail { .pos.net &= "3V3_CARD" }
     .chip: SerialChip { .vdd.current &= 10mA..60mA }
     .supply ~ .chip.vdd

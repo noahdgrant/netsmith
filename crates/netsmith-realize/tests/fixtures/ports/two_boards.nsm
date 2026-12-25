@@ -1,7 +1,5 @@
 //! `examples/two_boards.nsm`, ported: a 3.3 V regulator board that powers a small LED board,
-//! two boards of one system whose connectors a mate joins. Each board leaves out
-//! `.process: TwoLayer`, which the caller gives (design, open question 2): std-next has no
-//! `mfg` yet.
+//! two boards of one system whose connectors a mate joins.
 //!
 //! The mate carries the two boards' rails (12 4.3.2: `.output` and `.input` have every pin on
 //! a net the mate links), so the LED board's rail takes the regulator's 3.3 V and the
@@ -24,6 +22,7 @@ import std::sources::Rail
 import std::parts::connector::{Header1x2, Socket1x2}
 import std::parts::passive::{Capacitor, Led, Resistor}
 import std::parts::regulator::LdoIc
+import std::mfg::jlcpcb::TwoLayer
 
 /// A linear regulator with a capacitor on its input and on its output.
 module LdoStage {
@@ -49,6 +48,8 @@ module LdoStage {
 
 /// Turns the 5 V it is given into 3.3 V for the other board.
 board PowerBoard {
+    /// Made by JLCPCB's two-layer process, on a board 1.6 mm thick.
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
     /// The input rail is supplied from outside the system.
     .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN" }
 
@@ -70,6 +71,8 @@ board PowerBoard {
 
 /// A status LED that runs from 3.3 V.
 board LedBoard {
+    /// Made by JLCPCB's two-layer process, on a board 1.6 mm thick.
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
     /// Supplied by the other board, through this socket.
     .input: Rail { .pos.net &= "3V3" }
 

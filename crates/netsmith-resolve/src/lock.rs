@@ -15,9 +15,12 @@
 //! - **Designators** by part path (`r1` to `R1`), as the old lock's `[unit.designators]`
 //!   (the seam's open question 8). The design stage (`netsmith-realize`) gives them; a
 //!   resolve keeps the ones of the lock it was given.
+//! - **Footprints** by part path, as the designators: the footprint each part was built with
+//!   and the hash of its geometry (ADR 0145), which the tool writes when it reads the
+//!   footprints. A resolve keeps the ones of the lock it was given.
 //! - **The format** is the tool's (07b 5, 13 5): one table per board or system name, with a
-//!   `designators`, a `providers`, a `picks` and a `pins` table, every key sorted and every pick an inline
-//!   table on one line. Writing it and reading it back gives the same lock, and the same
+//!   `designators`, a `footprints`, a `providers`, a `picks` and a `pins` table, every key
+//!   sorted and every pick and footprint an inline table on one line. Writing it and reading it back gives the same lock, and the same
 //!   bytes.
 //! - **The lock records; it does not decide** (13 4.6.3). The domains and the line assignment
 //!   try a locked row or pin first, and the provider search a locked provider. A locked choice
@@ -41,7 +44,7 @@ use netsmith_semantics::source::At;
 use toml::{Table, Value};
 
 use crate::messages::{LOCK_MOVED, pin_path};
-use crate::model::{BoardLock, LockedPick, SourceLock};
+use crate::model::{BoardLock, LockedFootprint, LockedPick, SourceLock};
 use crate::{Cx, Leaf, Project};
 
 /// The lock of a source, from its TOML.
@@ -79,6 +82,12 @@ pub fn read_lock(text: &str) -> Result<SourceLock, String> {
                     for (k, v) in entries {
                         out.picks
                             .insert(k.clone(), read_pick(v, &format!("{place}.{k}"))?);
+                    }
+                }
+                "footprints" => {
+                    for (k, v) in entries {
+                        out.footprints
+                            .insert(k.clone(), read_footprint(v, &format!("{place}.{k}"))?);
                     }
                 }
                 _ => return Err(format!("the lock's `{place}` is not a section of a board")),
@@ -128,17 +137,53 @@ fn read_pick(v: &Value, place: &str) -> Result<LockedPick, String> {
     })
 }
 
+fn read_footprint(v: &Value, place: &str) -> Result<LockedFootprint, String> {
+    let t = as_table(v, place)?;
+    for key in t.keys() {
+        if !["footprint", "hash"].contains(&key.as_str()) {
+            return Err(format!("the lock's `{place}` has no key `{key}`"));
+        }
+    }
+    let text = |key: &str| -> Result<String, String> {
+        t.get(key)
+            .map(|v| as_text(v, &format!("{place}.{key}")))
+            .transpose()?
+            .ok_or_else(|| format!("the lock's `{place}` has no `{key}`"))
+    };
+    Ok(LockedFootprint {
+        footprint: text("footprint")?,
+        hash: text("hash")?,
+    })
+}
+
 /// A source's lock as TOML, its keys sorted.
 pub fn write_lock(lock: &SourceLock) -> String {
     let mut out = String::new();
     for (name, board) in &lock.boards {
-        let sections: [(&str, Vec<(&String, String)>); 4] = [
+        let sections: [(&str, Vec<(&String, String)>); 5] = [
             (
                 "designators",
                 board
                     .designators
                     .iter()
                     .map(|(k, v)| (k, text(v)))
+                    .collect(),
+            ),
+            (
+                "footprints",
+                board
+                    .footprints
+                    .iter()
+                    .map(|(k, f)| {
+                        (
+                            k,
+                            format!(
+                                "{{ footprint = {}, hash = {} }}",
+                                text(&f.footprint),
+                                text(&f.hash)
+                            ),
+                        )
+                    })
                     .collect(),
             ),
             (
@@ -260,9 +305,11 @@ pub(crate) fn record(
             },
         );
     }
-    // The design stage gives the designators; until it does, the lock keeps the ones it had.
+    // The design stage gives the designators, and the tool the footprints; until they do, the
+    // lock keeps the ones it had.
     if let Some(before) = before {
         lock.designators = before.designators.clone();
+        lock.footprints = before.footprints.clone();
     }
     for (&line, &pin) in &leaf.pins {
         let node = board.lines[line.index()].node;

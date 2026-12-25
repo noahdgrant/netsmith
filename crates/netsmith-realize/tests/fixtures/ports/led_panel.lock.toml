@@ -7,3 +7,6 @@ r1 = "R1"
 led = { manufacturer = "Hubei KENTO Elec", mpn = "KT-0603R" }
 power_in = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
 r1 = { manufacturer = "UNI-ROYAL", mpn = "0402WGF3300TCE" }
+
+[LedTile.providers]
+process = "std::mfg::jlcpcb::JlcTwoLayer1oz"

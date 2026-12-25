@@ -8,4 +8,3 @@ top_level = ["src/two_buck.nsm"]
 out = "out"
 fab = "fab"
 kicad = 9
-catalog_dirs = []
