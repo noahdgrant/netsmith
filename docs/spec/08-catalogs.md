@@ -74,7 +74,7 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 
 ### 4.2 Files
 
-1. **A catalog is one name, and its rows may come from several files of that name:** std's (`data/jlcpcb/catalog/resistor.csv`, shipped inside netsmith) and the project's (`catalogs/resistor.csv`). The project's rows add to std's.
+1. **A catalog is one name, and its rows may come from several files of that name:** std's (`std/catalogs/resistor.csv`, shipped inside netsmith) and the project's (`catalogs/resistor.csv`). The project's rows add to std's.
 2. **A catalog belongs to one part.** Two parts that read one catalog are an error.
 3. **A file whose name is not a catalog of any part in scope** is an error that names the file, and so is an `order ... from "name"` with no file of that name in std or the project.
 
