@@ -252,7 +252,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - **C1.** The reset road reads no physical file.
 - **A part of the project.** The reset road maps a part to a footprint by its package (`netsmith_kicad::package_row`) or the project's `kicad.toml`, so an invented part states its package in its order table, and its pads must be the footprint's.
 
-**`crates/netsmith-cli/tests`**: 98 files; 63 left, 21,650 lines.
+**`crates/netsmith-cli/tests`**: 98 files; 62 left, 21,185 lines.
 
 - [ ] `orbit_parity.rs` (37): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `easyduino_parity.rs` (38): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
@@ -337,7 +337,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [x] `view.rs` (413): moved, to the `led` port.
 - [x] `layout_placement.rs` (457): moved, with the source in the project's `src/` (13 4.1.1); the invented module has an order table with its package, `kicad.toml`'s `mod`.
 - [x] `fill.rs` (464): moved, to the `outline_and_pours` port and its lock, with the example's physical and layout files (C1). The pour's clearance is a member of the port's `Pour`, and a board with no top pour drops the `Pour` and its join (P9 4.8).
-- [ ] `drc.rs` (465): reads `examples/`; a command that places the board (B). Not moved: the reset road prints no `timing: design` line, which a test asserts to show that `board drc` places and routes nothing (as `timings.rs`).
+- [x] `drc.rs` (465): moved, to the `led` port and its lock. The reset road times its stages as the old one does (`timing: check`, `solve`, `design` and `export`), so its test still shows from them that `board drc` routes nothing.
 - [ ] `output.rs` (466): inline source, reads `examples/`, an old fixture or the guide; a physical file (C1); `project lock` (B).
 - [ ] `schematic.rs` (479): inline source; some tests already on the reset road.
 - [ ] `for_review.rs` (494): inline source; a physical file (C1); a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
