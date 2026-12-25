@@ -5,7 +5,8 @@
 //! alone if there is one, and `.gitignore` only gains the lines it lacks. For the agents
 //! that work in the project it also writes `AGENTS.md`, the user skills in
 //! `.agents/skills/` (linked from `.claude/skills`) and the language guide (ADR 0015): its index
-//! as `docs/netsmith/LANGUAGE.md` and its chapters in `docs/netsmith/language/`. Each of those
+//! as `docs/netsmith/LANGUAGE.md`, the spec's pages in `docs/netsmith/spec/` and the guide's
+//! chapters in `docs/netsmith/language/`. Each of those
 //! that exists is kept, and `CLAUDE.md` is written as one line importing `AGENTS.md`, which is
 //! what Claude Code reads (issue #797). `netsmith project refresh` brings those files up to a
 //! newer netsmith (see [`refresh`]); `init` itself still never overwrites.
@@ -42,6 +43,7 @@ const CLAUDE: &str = "CLAUDE.md";
 const CLAUDE_TEXT: &str = "@AGENTS.md\n";
 const GUIDE: &str = "docs/netsmith/LANGUAGE.md";
 const GUIDE_CHAPTERS_DIR: &str = "docs/netsmith/language";
+const SPEC_PAGES_DIR: &str = "docs/netsmith/spec";
 const SKILLS_DIR: &str = ".agents/skills";
 const SKILLS_LINK: &str = ".claude/skills";
 
@@ -50,11 +52,13 @@ const SKILLS_LINK: &str = ".claude/skills";
 const AGENTS_TEXT: &str = include_str!("../templates/AGENTS.md");
 
 /// The language guide's index, the one `docs/LANGUAGE.md` of this repository. It links the
-/// chapters as `language/NN-topic.md`, and they are written beside it.
+/// spec's pages as `spec/NN-topic.md` and the chapters as `language/NN-topic.md`, and they are
+/// written beside it.
 const GUIDE_TEXT: &str = include_str!("../../../docs/LANGUAGE.md");
 
 // `GUIDE_CHAPTERS`: the file name and the text of every `docs/language/*.md` of this
-// repository, in order (listed by build.rs).
+// repository, in order, and `SPEC_PAGES` the same of every page of `docs/spec/` (listed by
+// build.rs).
 include!(concat!(env!("OUT_DIR"), "/guide_chapters.rs"));
 
 /// The skills for working in a project: the repository's own `netsmith-*` skills, not the
@@ -116,14 +120,30 @@ const SKILLS: [(&str, &str); 13] = [
 ];
 
 /// The language guide this netsmith writes into a project, as its files are named under
-/// `docs/netsmith/` there: `LANGUAGE.md`, then each chapter as `language/NN-topic.md` in order.
-/// `netsmith mcp` offers them as resources (issue #1106).
+/// `docs/netsmith/` there: `LANGUAGE.md`, then each page of the spec as `spec/NN-topic.md` and
+/// each chapter as `language/NN-topic.md`, in order. `netsmith mcp` offers them as resources
+/// (issue #1106).
 pub fn guide() -> Vec<(String, &'static str)> {
     let mut all = vec![("LANGUAGE.md".to_string(), GUIDE_TEXT)];
+    for (name, text) in SPEC_PAGES {
+        all.push((format!("spec/{name}"), text));
+    }
     for (name, text) in GUIDE_CHAPTERS {
         all.push((format!("language/{name}"), text));
     }
     all
+}
+
+/// The spec's pages and the guide's chapters as `init` writes them, by their path in the
+/// project (`docs/netsmith/spec/01-values.md`).
+fn guide_files() -> Vec<(String, &'static str)> {
+    let spec = SPEC_PAGES
+        .iter()
+        .map(|(name, text)| (format!("{SPEC_PAGES_DIR}/{name}"), *text));
+    let chapters = GUIDE_CHAPTERS
+        .iter()
+        .map(|(name, text)| (format!("{GUIDE_CHAPTERS_DIR}/{name}"), *text));
+    spec.chain(chapters).collect()
 }
 
 /// The skills this netsmith writes into a project, as `(name, the text of its SKILL.md)`.
@@ -269,14 +289,14 @@ pub fn init_in(dir: &Path, name: Option<&str>, language: Language) -> Result<Str
         report.push_str(&format!("kept {GUIDE}\n"));
     } else {
         write(GUIDE, GUIDE_TEXT)?;
-        for (name, text) in GUIDE_CHAPTERS {
-            let path = format!("{GUIDE_CHAPTERS_DIR}/{name}");
+        for (path, text) in guide_files() {
             if dir.join(&path).symlink_metadata().is_err() {
                 write(&path, text)?;
             }
         }
         report.push_str(&format!(
-            "created {GUIDE} (the language guide: this page, and its {} chapters in {GUIDE_CHAPTERS_DIR}/)\n",
+            "created {GUIDE} (the language guide: this page, the spec's {} pages in {SPEC_PAGES_DIR}/ and the guide's {} chapters in {GUIDE_CHAPTERS_DIR}/)\n",
+            SPEC_PAGES.len(),
             GUIDE_CHAPTERS.len()
         ));
     }
@@ -498,9 +518,13 @@ mod tests {
     fn the_scaffolded_guide_and_skills_are_the_repository_files() {
         let read = |path: &str| fs::read_to_string(repo(path)).unwrap();
         assert_eq!(GUIDE_TEXT, read("docs/LANGUAGE.md"));
-        assert!(GUIDE_CHAPTERS.len() >= 10);
+        assert!(GUIDE_CHAPTERS.len() >= 5);
         for (name, text) in GUIDE_CHAPTERS {
             assert_eq!(text, read(&format!("docs/language/{name}")));
+        }
+        assert!(SPEC_PAGES.len() >= 10);
+        for (name, text) in SPEC_PAGES {
+            assert_eq!(text, read(&format!("docs/spec/{name}")));
         }
         assert_eq!(
             AGENTS_TEXT,
