@@ -340,7 +340,8 @@ module Buck<Ic: BuckIc> provides BuckConverter {
 /// bootstrap capacitor, 100 nF from CB to SW rated 10 V or more (p.14); the catch diode, a
 /// Schottky from ground (anode) to SW (cathode), rated for 1.25 times the input ("25 % higher than
 /// the maximum input voltage", p.13) and for the output current ("equal or greater to the maximum
-/// output current", p.13); the 100 kohm from VIN to SHDN.
+/// output current", p.13), which carries "approximately (1-D) x IOUT" (p.13), the share the DC
+/// analysis gives a catch diode (page 07 4.2.10); the 100 kohm from VIN to SHDN.
 part Lmr16006y provides BuckIc {
     .vref &= 0.747V..0.782V
     .fsw &= 1785kHz..2415kHz
@@ -372,10 +373,9 @@ part Lmr16006y provides BuckIc {
         .catch.cathode ~ .sw.pos
         .catch.max_reverse_voltage >= max(.vin.voltage) * 1.25
         .catch.max_forward_current >= -.sw.current
-        // gap (page 07): today the catch diode's `.current` is stated as what it carries on
-        // average while the switch is off, (1 - D) x IOUT (p.13), so its trial is judged with it.
-        // The DC analysis sees its cathode at the switch node's average, the output, so it
-        // blocks and carries none; its rating for the whole output current covers that share.
+        // The DC analysis gives the catch diode what it carries on average while the switch is
+        // off, "approximately (1-D) x IOUT" (p.13): a diode across a switching regulator's
+        // output is its catch path (page 07 4.2.10), so its trial is judged with that share.
         .shdn_pullup: Resistor { .resistance &= 100kohm +/- 1% }
         .vin.pos ~> .shdn_pullup ~> .en
     }

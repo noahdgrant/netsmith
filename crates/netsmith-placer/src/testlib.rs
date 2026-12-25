@@ -4,6 +4,10 @@
 use netsmith_core::{Design, Net, Part, PinRef, Process};
 use netsmith_pcb::FootprintLibrary;
 
+// The new road's processes, shared with the integration tests (`tests/common`).
+#[path = "../../netsmith-placer/tests/common/process.rs"]
+mod process;
+
 pub fn fixtures() -> FootprintLibrary {
     FootprintLibrary::at(netsmith_testkit::sample_footprints())
 }
@@ -35,11 +39,14 @@ fn net(name: &str, pins: &[(&str, &str)]) -> Net {
     }
 }
 
-/// The `TwoLayer` process at 1.6 mm, as `netsmith-pcb`'s tests have it (`rules::test_process`).
+/// The `TwoLayer` process at 1.6 mm, as `netsmith-pcb`'s tests have it (`rules::test_process`),
+/// from the new road (`process::process_of`).
 pub fn test_process() -> Process {
-    process_of(
-        "import std::mfg::jlcpcb::TwoLayer\nimport std::parts::passive::Resistor\nboard T {\n    .process: TwoLayer {\n        .stackup.thickness &= 1.6mm\n    }\n    .r: Resistor\n}\n",
-    )
+    process::process_of(&process::board_of(
+        "import std::mfg::jlcpcb::TwoLayer",
+        "TwoLayer",
+        [".stackup.thickness &= 1.6mm"],
+    ))
 }
 
 /// The same circuit as `examples/led.nsm`.
@@ -64,31 +71,12 @@ pub fn led_design() -> Design {
     }
 }
 
-/// The process of the one board of `source`, as the check, the solver and the design stage
-/// resolve it: what `netsmith_pipeline::build_with` gives, without the netsmith crate.
-fn process_of(source: &str) -> Process {
-    let checked = netsmith_check::check("t.nsm", source, &netsmith_check::Loader::std());
-    assert!(checked.is_ok(), "{}", checked.render());
-    let board = &checked.boards[0];
-    let solution = netsmith_solve::solve(board, &netsmith_solve::Catalogs::jlcpcb());
-    assert!(
-        solution.diagnostics.is_empty(),
-        "{:?}",
-        solution.diagnostics
-    );
-    netsmith_design::design_board(board, &solution)
-        .unwrap_or_else(|e| panic!("{e:?}"))
-        .design
-        .process
-        .expect("the board has a process")
-}
-
-/// The board with the inner layers `body` says, over a resistor that ties
-/// GND to 3V3, as `netsmith-pcb`'s `rules::four_layer_process` and its siblings resolve it.
-fn layered_process(module: &str, name: &str, body: &str) -> Process {
-    process_of(&format!(
-        "import std::mfg::{module}::{name}\nimport std::parts::passive::Resistor\nboard T {{\n    .process: {name} {{\n{body}    }}\n    .r: Resistor {{\n        .a.net &= \"GND\"\n        .b.net &= \"3V3\"\n    }}\n}}\n"
-    ))
+/// The process `name` of std-next's `module` (no thickness stated), with the inner layers of
+/// `planes` planes on their nets and the others signal layers, as `netsmith-pcb`'s
+/// `rules::four_layer_process` and its siblings have it.
+fn layered_process(module: &str, name: &str, planes: &[(usize, &str)]) -> Process {
+    let source = process::board_of(&format!("import std::mfg::{module}::{name}"), name, []);
+    process::with_planes(process::process_of(&source), planes)
 }
 
 /// The LED board on four layers: ground and 3.3 V planes, and the supply net called `3V3`.
@@ -97,7 +85,7 @@ pub fn four_layer_design() -> Design {
     design.process = Some(layered_process(
         "jlcpcb",
         "FourLayer",
-        "        .inner1.net &= \"GND\"\n        .inner2.net &= \"3V3\"\n",
+        &[(1, "GND"), (2, "3V3")],
     ));
     design.nets[1].name = "3V3".into();
     design
@@ -110,7 +98,7 @@ pub fn six_layer_design() -> Design {
     design.process = Some(layered_process(
         "jlcpcb",
         "SixLayer",
-        "        .inner1.net &= \"GND\"\n        .inner2.use &= \"signal\"\n        .inner3.use &= \"signal\"\n        .inner4.net &= \"3V3\"\n",
+        &[(1, "GND"), (4, "3V3")],
     ));
     design.nets[1].name = "3V3".into();
     design
@@ -119,14 +107,11 @@ pub fn six_layer_design() -> Design {
 /// The LED board on ACME's ten layers: ground on the first inner layer, 3.3 V on the last.
 pub fn ten_layer_design() -> Design {
     let mut design = led_design();
-    let body: String = (1..=8)
-        .map(|n| match n {
-            1 => format!("        .inner{n}.net &= \"GND\"\n"),
-            8 => format!("        .inner{n}.net &= \"3V3\"\n"),
-            _ => format!("        .inner{n}.use &= \"signal\"\n"),
-        })
-        .collect();
-    design.process = Some(layered_process("acme", "TenLayer", &body));
+    design.process = Some(layered_process(
+        "acme",
+        "TenLayer",
+        &[(1, "GND"), (8, "3V3")],
+    ));
     design.nets[1].name = "3V3".into();
     design
 }

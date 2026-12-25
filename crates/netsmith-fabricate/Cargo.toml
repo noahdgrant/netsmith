@@ -51,6 +51,10 @@ test-support = ["netsmith-pipeline/test-support"]
 automod = "1.0.17"
 netsmith-pipeline = { path = "../netsmith-pipeline", features = ["test-support"] }
 netsmith-quantity = { path = "../netsmith-quantity" }
+# The placer's `common` (`router_quality.rs`) resolves its processes on the new road.
+netsmith-elaborate = { path = "../netsmith-elaborate" }
+netsmith-resolve = { path = "../netsmith-resolve" }
+netsmith-semantics = { path = "../netsmith-semantics" }
 netsmith-fabricate = { path = ".", features = ["test-support"] }
 netsmith-kicad = { path = "../netsmith-kicad", features = ["test-support"] }
 netsmith-testkit = { path = "../netsmith-testkit" }

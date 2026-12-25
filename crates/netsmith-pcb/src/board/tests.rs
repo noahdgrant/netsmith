@@ -62,7 +62,7 @@ pub fn six_layer_board() -> crate::stage::Routed {
 /// GND on its first inner layer, 3V3 on its last, as [`six_layer_board`].
 pub fn hdi_board() -> crate::stage::Routed {
     let mut board = six_layer_board();
-    board.placed.designed.process = crate::rules::hdi_process(&[".buried_vias &= \"core\""]);
+    board.placed.designed.process = crate::rules::hdi_process(&[".buried_vias &= true"]);
     board.placed.designed.rules =
         crate::Rules::for_process(&board.placed.designed.process).unwrap();
     board

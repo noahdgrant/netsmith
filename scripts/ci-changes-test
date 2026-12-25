@@ -344,6 +344,11 @@ crates_row "netsmith-workspace" crates/netsmith-workspace/src/analysis.rs
 crates_row "netsmith-pipeline" crates/netsmith-pipeline/src/lib.rs
 # The reset road of the pipeline reads the new std and netsmith-realize's ports (#1781).
 crates_row "netsmith-realize netsmith-pipeline netsmith-workspace" crates/netsmith-realize/tests/fixtures/ports/led.nsm
+# The ports' design files the placer's `tests/common` reads start the placer's, the router's and
+# netsmith-fabricate's tests too, and netsmith-core's loader reads led's and two_boards' (switch plan R7).
+crates_row "netsmith-realize netsmith-pipeline netsmith-workspace netsmith-core netsmith-placer netsmith-router netsmith-fabricate" crates/netsmith-realize/tests/fixtures/ports/led.design.json
+crates_row "netsmith-realize netsmith-pipeline netsmith-workspace netsmith-placer netsmith-router netsmith-fabricate" crates/netsmith-realize/tests/fixtures/ports/four_layer.design.json
+crates_row "netsmith-realize netsmith-pipeline netsmith-workspace netsmith-core" crates/netsmith-realize/tests/fixtures/ports/two_boards.design.json
 crates_row "netsmith-realize netsmith-pipeline netsmith-workspace" std-next/env.nsm
 crates_row "netsmith-resolve" crates/netsmith-resolve/tests/fixtures/fx/parts.nsm
 crates_row "netsmith-realize" crates/netsmith-realize/tests/parity.rs
@@ -375,13 +380,13 @@ crates_row "netsmith-tools netsmith-workspace netsmith-netlist netsmith-fabricat
 crates_row "netsmith-tools netsmith-workspace netsmith-fabricate" examples/two_buck/src/main.nsm
 crates_row "netsmith-tools netsmith-workspace netsmith-fabricate netsmith-pipeline" examples/led_panel.physical.nsm examples/led_panel.lock.toml
 crates_row "netsmith-tools netsmith-workspace netsmith-fabricate" examples/outline_and_pours.pcb.toml examples/outline_and_pours.physical.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate" examples/four_layer.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate" examples/six_layer.lock.toml examples/ten_layer.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-design netsmith-pipeline netsmith-fabricate" examples/four_layer.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-design netsmith-pipeline netsmith-fabricate" examples/six_layer.lock.toml examples/ten_layer.nsm
 crates_row "netsmith-tools netsmith-workspace netsmith-check netsmith-solve" examples/carrier_and_cards.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-core netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-placer netsmith-router netsmith-realize" examples/two_boards.nsm examples/linear_regulator.lock.toml
-crates_row "netsmith-tools netsmith-workspace netsmith-core netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate netsmith-realize" examples/led.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate netsmith-realize netsmith-core" examples/status_indicator.nsm examples/led.lock.toml
-crates_row "netsmith-tools netsmith-workspace netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate" examples/four_layer.nsm examples/ten_layer.nsm examples/six_layer.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" examples/two_boards.nsm examples/linear_regulator.lock.toml
+crates_row "netsmith-tools netsmith-workspace netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" examples/led.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" examples/status_indicator.nsm examples/led.lock.toml
+crates_row "netsmith-tools netsmith-workspace netsmith-design netsmith-pipeline netsmith-fabricate" examples/four_layer.nsm examples/ten_layer.nsm examples/six_layer.nsm
 crates_row "netsmith-tools netsmith-workspace" examples/schematic_bench/src/main.nsm
 crates_row "netsmith-tools netsmith-workspace netsmith-netlist netsmith-fabricate netsmith-view" examples/orbit/src/main.nsm crates/netsmith-view/src/layout.rs
 # A path outside the crates that names no crate keeps the whole run wide, whatever else is there.
@@ -554,6 +559,27 @@ if [ "$readers" -lt 3 ]; then
     echo "FAIL: found only $readers crates besides netsmith that read the examples (looking in the wrong place?)"
     failed=1
 fi
+
+# --- the real repository: every crate that reads a port's design file is named for it ----------
+# The placer's `tests/common` reads the ports' design files of netsmith-realize (switch plan R7). A
+# crate other than netsmith-realize whose tests or source name one (not in a comment) must be among
+# the crates a change to that file runs, or it would miss the change.
+for dir in crates/*; do
+    crate="$(basename "$dir")"
+    [ "$crate" = netsmith-realize ] && continue
+    files="$(grep -rhoE 'crates/netsmith-realize/tests/fixtures/ports/[a-z0-9_]+\.design\.json' "$dir/tests" "$dir/src" \
+        --include='*.rs' 2> /dev/null | sort -u || true)"
+    for file in $files; do
+        got="$(printf '%s\n' "$file" | "$script" | sed -n 's/^crates=//p')"
+        case " $got " in
+            *" $crate "*) ;;
+            *)
+                echo "FAIL: $crate reads $file, but crates=$got for it: add $crate to its route in scripts/ci-changes"
+                failed=1
+                ;;
+        esac
+    done
+done
 
 # --- the real repository: every crate that reads the editor's recipes is named for them --------
 # A change to scripts/editor-verify-js/fixtures (or the driver) runs the tests of the crates that

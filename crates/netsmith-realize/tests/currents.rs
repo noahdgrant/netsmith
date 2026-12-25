@@ -164,6 +164,40 @@ fn the_regulator_example_has_the_committed_currents() {
     assert_eq!(r.notes, Vec::<String>::new());
 }
 
+/// The LMR16006Y's catch diode carries its share of the output, `(1 - D) x IOUT` (07 4.2.10),
+/// on top of the switch pin's whole current, so the switch node is sized for both, as the old
+/// path sized it (0.32 mm), and so is GND with the switch pin's return.
+#[test]
+fn the_bucks_switch_node_carries_the_switch_and_the_catch_diodes_share() {
+    let r = port("ports::buck_converter", "BuckConverterExample", "buck_converter");
+    let f = &r.design.features;
+    let current = |net: &str| {
+        f.net_currents
+            .iter()
+            .find(|c| c.net == net)
+            .unwrap_or_else(|| panic!("{net}: {:?}", f.net_currents))
+            .current
+    };
+    let pin = |path: &str| {
+        f.pin_currents
+            .iter()
+            .find(|p| p.path == path)
+            .unwrap_or_else(|| panic!("{path}: {:?}", f.pin_currents))
+            .current
+    };
+    // The most the output gives, and the off share at the highest input and lowest output.
+    let iout = pin("reg.ic.sw.pos");
+    let share = pin("reg.ic.catch.cathode");
+    assert!(within(iout, 0.5, 1e-3), "{iout}");
+    assert!(share > 0.37 && share < 0.38, "{share}");
+    assert!(close(current("net-reg.ic.boost.b"), iout + share), "{:?}", f.net_currents);
+    // GND carries the IC's ground pin's return, the output's at most, and the share.
+    assert!(within(current("GND"), iout + share, 1e-4), "{:?}", f.net_currents);
+    let width = |net: &str| f.net_widths.iter().find(|w| w.0 == net).map(|w| w.1);
+    assert_eq!(width("net-reg.ic.boost.b"), Some(0.32));
+    assert_eq!(width("GND"), Some(0.32));
+}
+
 #[test]
 fn with_no_process_nothing_is_sized() {
     let done = resolve_port("ports::led", "LedExample", "led");

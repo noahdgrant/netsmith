@@ -35,9 +35,10 @@ fn board(example: &str) -> Routed {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
+    let design = common::example_design(example);
     netsmith_placer::board_from_design_placed(
-        &common::example_design(example),
-        &Mapping::standard(),
+        &design,
+        &common::mapping_for(&design),
         &library,
         &PlaceOptions {
             seed,

@@ -6,20 +6,46 @@ use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{FootprintLibrary, PlaceOptions, Pt, Rect};
 use netsmith_testkit::TempDir;
 
-// The design files of the examples that the tests of the later stages start from (issue #609):
-// what the design stage hands the placer, so a test needs neither the checker nor the solver.
-// Each is named by its path in the repository, which scripts/ci-changes-test reads to know that
-// the crates that include this module read those examples (`example_readers` in scripts/ci-changes).
+// The new road's processes, which the unit tests of the placer, the router and netsmith-pcb
+// share (`#[path]` modules there).
+mod process;
+pub use process::{board_of, process_of, with_planes};
+
+// The design files that the tests of the later stages start from (issue #609): what the design
+// stage hands the placer, so a test needs neither the checker nor the solver. They are the
+// ports' (`crates/netsmith-realize/tests/fixtures/ports`), the new language's road, so that the
+// switch to it moves no count of these tests (switch plan, R7): the examples' design files
+// become the ports' then. Each is named by its path in the repository, which
+// scripts/ci-changes-test reads to know that the crates that include this module read those
+// fixtures (`port_readers` in scripts/ci-changes).
 const EXAMPLE_DESIGNS: [(&str, &str); 6] = [
-    ("led", "examples/led.design.json"),
-    ("status_indicator", "examples/status_indicator.design.json"),
-    ("linear_regulator", "examples/linear_regulator.design.json"),
-    ("four_layer", "examples/four_layer.design.json"),
-    ("six_layer", "examples/six_layer.design.json"),
-    ("ten_layer", "examples/ten_layer.design.json"),
+    (
+        "led",
+        "crates/netsmith-realize/tests/fixtures/ports/led.design.json",
+    ),
+    (
+        "status_indicator",
+        "crates/netsmith-realize/tests/fixtures/ports/status_indicator.design.json",
+    ),
+    (
+        "linear_regulator",
+        "crates/netsmith-realize/tests/fixtures/ports/linear_regulator.design.json",
+    ),
+    (
+        "four_layer",
+        "crates/netsmith-realize/tests/fixtures/ports/four_layer.design.json",
+    ),
+    (
+        "six_layer",
+        "crates/netsmith-realize/tests/fixtures/ports/six_layer.design.json",
+    ),
+    (
+        "ten_layer",
+        "crates/netsmith-realize/tests/fixtures/ports/ten_layer.design.json",
+    ),
 ];
 
-/// The design of the example `name`, from its design file.
+/// The design of the example `name`, from its port's design file.
 pub fn example_design(name: &str) -> Design {
     let (_, file) = EXAMPLE_DESIGNS
         .iter()
@@ -29,16 +55,21 @@ pub fn example_design(name: &str) -> Design {
         .unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// The example `name` as a board the placer laid out, with the standard mapping and the
+/// The standard mapping with the rows the new road adds for `design`'s parts, as its own
+/// export maps them (`netsmith_pipeline::reset::add_packages`): a std catalog part, such as
+/// `CatalogCapacitor`, by the generic it provides, and a header by its package.
+pub fn mapping_for(design: &Design) -> netsmith_kicad::Mapping {
+    netsmith_pipeline::reset::add_packages(&netsmith_kicad::Mapping::standard(), [design])
+        .unwrap_or_else(|e| panic!("{}: {e}", design.name))
+}
+
+/// The example `name` as a board the placer laid out, with the new road's mapping and the
 /// footprints of `library`.
 pub fn example_board(name: &str, library: &FootprintLibrary) -> netsmith_pcb::stage::Routed {
+    let design = example_design(name);
     netsmith_pcb::stage::Routed::unrouted(
-        netsmith_placer::board_from_design(
-            &example_design(name),
-            &netsmith_kicad::Mapping::standard(),
-            library,
-        )
-        .unwrap_or_else(|e| panic!("{name}: {e}")),
+        netsmith_placer::board_from_design(&design, &mapping_for(&design), library)
+            .unwrap_or_else(|e| panic!("{name}: {e}")),
     )
 }
 
@@ -69,38 +100,17 @@ pub fn edge_gap(board: &netsmith_pcb::stage::Routed) -> f64 {
         .fold(f64::MAX, f64::min)
 }
 
-/// `TwoLayer` as the whole pipeline resolves it, with the board choosing 1.6 mm and
-/// narrowing each rule as `narrowings` say (`.min_track &= 0.25mm..`).
+/// `TwoLayer` as the new road resolves it, with the board choosing 1.6 mm and narrowing each
+/// rule as `narrowings` say (`.min_track &= 0.25mm..`).
 pub fn process_with(narrowings: &[&str]) -> netsmith_core::Process {
-    let body: String = narrowings
-        .iter()
-        .chain(&[".stackup.thickness &= 1.6mm"])
-        .map(|n| format!("        {n}\n"))
-        .collect();
-    let source = format!(
-        "import std::mfg::jlcpcb::TwoLayer\nimport std::parts::passive::Resistor\nboard T {{\n    .process: TwoLayer {{\n{body}    }}\n    .r: Resistor\n}}\n"
-    );
-    process_of(&source)
-}
-
-/// The process of the one board of `source`, as the check, the solver and the design stage
-/// resolve it: what `netsmith_pipeline::build_with` gives. These tests do not depend on the netsmith
-/// crate, so that they are not among the dependents of every crate it links (issue #518).
-fn process_of(source: &str) -> netsmith_core::Process {
-    let checked = netsmith_check::check("t.nsm", source, &netsmith_check::Loader::std());
-    assert!(checked.is_ok(), "{}", checked.render());
-    let board = &checked.boards[0];
-    let solution = netsmith_solve::solve(board, &netsmith_solve::Catalogs::jlcpcb());
-    assert!(
-        solution.diagnostics.is_empty(),
-        "{:?}",
-        solution.diagnostics
-    );
-    netsmith_design::design_board(board, &solution)
-        .unwrap_or_else(|e| panic!("{e:?}"))
-        .design
-        .process
-        .expect("the board has a process")
+    process_of(&board_of(
+        "import std::mfg::jlcpcb::TwoLayer",
+        "TwoLayer",
+        narrowings
+            .iter()
+            .copied()
+            .chain([".stackup.thickness &= 1.6mm"]),
+    ))
 }
 
 /// The process the hard routing boards are made to: wide tracks and generous spaces, so a
@@ -193,75 +203,65 @@ pub fn hard_boards(count: usize) -> Vec<netsmith_pcb::stage::Routed> {
         .collect()
 }
 
-/// `FourLayer` as the whole pipeline resolves it, with the board choosing 1.6 mm and the
-/// inner layers poured on GND and 3V3.
+/// `FourLayer` as the new road resolves it, with the board choosing 1.6 mm and the inner
+/// layers poured on GND and 3V3.
 pub fn four_layer_process() -> netsmith_core::Process {
     four_layer_process_with(&[])
 }
 
 /// [`four_layer_process`], with the board narrowing each of `narrowings` (`.min_track &= 0.2mm..`).
 pub fn four_layer_process_with(narrowings: &[&str]) -> netsmith_core::Process {
-    let body: String = narrowings
-        .iter()
-        .map(|n| format!("        {n}\n"))
-        .collect();
-    let source = format!(
-        "import std::mfg::jlcpcb::FourLayer\nimport std::parts::passive::Resistor\nboard T {{\n    .process: FourLayer {{\n        .inner1.net &= \"GND\"\n        .inner2.net &= \"3V3\"\n        .stackup.thickness &= 1.6mm\n{body}    }}\n    .r: Resistor {{\n        .a.net &= \"GND\"\n        .b.net &= \"3V3\"\n    }}\n}}\n"
+    let source = board_of(
+        "import std::mfg::jlcpcb::FourLayer",
+        "FourLayer",
+        [".stackup.thickness &= 1.6mm"]
+            .into_iter()
+            .chain(narrowings.iter().copied()),
     );
-    process_of(&source)
+    with_planes(process_of(&source), &[(1, "GND"), (2, "3V3")])
 }
 
 /// JLCPCB's `FourLayer` with GND on the first inner layer and the second a signal layer (ADR
 /// 0111), which the router draws on (issue #833).
 pub fn four_layer_signal_process() -> netsmith_core::Process {
-    process_of(
-        "import std::mfg::jlcpcb::FourLayer\nimport std::parts::passive::Resistor\nboard T {\n    .process: FourLayer {\n        .inner1.net &= \"GND\"\n        .inner2.use &= \"signal\"\n        .stackup.thickness &= 1.6mm\n    }\n    .r: Resistor {\n        .a.net &= \"GND\"\n        .b.net &= \"N\"\n    }\n}\n",
-    )
+    let source = board_of(
+        "import std::mfg::jlcpcb::FourLayer",
+        "FourLayer",
+        [".stackup.thickness &= 1.6mm"],
+    );
+    with_planes(process_of(&source), &[(1, "GND")])
 }
 
 /// JLCPCB's `SixLayer` with GND on its first inner layer, 3V3 on its last and the two between
 /// them signal layers (issue #1015).
 pub fn six_layer_signal_process() -> netsmith_core::Process {
-    process_of(
-        "import std::mfg::jlcpcb::SixLayer\nimport std::parts::passive::Resistor\nboard T {\n    .process: SixLayer {\n        .inner1.net &= \"GND\"\n        .inner2.use &= \"signal\"\n        .inner3.use &= \"signal\"\n        .inner4.net &= \"3V3\"\n    }\n    .r: Resistor {\n        .a.net &= \"GND\"\n        .b.net &= \"3V3\"\n    }\n}\n",
-    )
+    let source = board_of("import std::mfg::jlcpcb::SixLayer", "SixLayer", []);
+    with_planes(process_of(&source), &[(1, "GND"), (4, "3V3")])
 }
 
-/// JLCPCB's `HdiSixLayer` (issue #1015) with the build-up `netsmith_pcb::HDI_SIX_BUILD_UP` states:
-/// its first and last inner layers signal layers, GND and 3V3 planes between them, and each of
-/// `narrowings` (`.hdi_order &= 2`).
+/// JLCPCB's `HdiSixLayer` (issue #1015) with the build-up `netsmith_pcb::HDI_SIX_BUILD_UP` states,
+/// a provider of the board's own as std has none: its first and last inner layers signal
+/// layers, GND and 3V3 planes between them, and each of `narrowings` (`.hdi_order &= 2`).
 pub fn hdi_six_layer_process(narrowings: &[&str]) -> netsmith_core::Process {
-    let body: String = netsmith_pcb::HDI_SIX_BUILD_UP
+    let build_up: String = netsmith_pcb::HDI_SIX_BUILD_UP
         .iter()
-        .chain(&[
-            ".inner1.use &= \"signal\"",
-            ".inner2.net &= \"GND\"",
-            ".inner3.net &= \"3V3\"",
-            ".inner4.use &= \"signal\"",
-        ])
-        .chain(narrowings)
-        .map(|n| format!("        {n}\n"))
+        .map(|n| format!("    {n}\n"))
         .collect();
-    let source = format!(
-        "import std::mfg::jlcpcb::HdiSixLayer\nimport std::parts::passive::Resistor\nboard T {{\n    .process: HdiSixLayer {{\n{body}    }}\n    .r: Resistor {{\n        .a.net &= \"GND\"\n        .b.net &= \"3V3\"\n    }}\n}}\n"
+    let source = board_of(
+        &format!(
+            "import std::mfg::jlcpcb::HdiSixLayer\n\ninterface TestHdi provides HdiSixLayer {{\n{build_up}}}"
+        ),
+        "TestHdi",
+        narrowings.iter().copied(),
     );
-    process_of(&source)
+    with_planes(process_of(&source), &[(2, "GND"), (3, "3V3")])
 }
 
 /// ACME's `TenLayer` (a fictional fabricator, ADR 0112): GND on the first inner layer, 3V3 on the
 /// last, and signal layers between them.
 pub fn ten_layer_process() -> netsmith_core::Process {
-    let body: String = (1..=8)
-        .map(|n| match n {
-            1 => "        .inner1.net &= \"GND\"\n".to_string(),
-            8 => "        .inner8.net &= \"3V3\"\n".to_string(),
-            n => format!("        .inner{n}.use &= \"signal\"\n"),
-        })
-        .collect();
-    let source = format!(
-        "import std::mfg::acme::TenLayer\nimport std::parts::passive::Resistor\nboard T {{\n    .process: TenLayer {{\n{body}    }}\n    .r: Resistor {{\n        .a.net &= \"GND\"\n        .b.net &= \"3V3\"\n    }}\n}}\n"
-    );
-    process_of(&source)
+    let source = board_of("import std::mfg::acme::TenLayer", "TenLayer", []);
+    with_planes(process_of(&source), &[(1, "GND"), (8, "3V3")])
 }
 
 /// A four-sided fine-pitch package: `per_side` pads on each side at 0.5 mm, numbered round
