@@ -508,7 +508,7 @@ pub struct Work {
 }
 ```
 
-- **Checkpoints:** `netsmith_core::job::checkpoint()` at each trial and every 256 point solves. A run stops when `job::spent()`, with a "the search stopped after N tries" note.
+- **Checkpoints:** `netsmith_core::job::checkpoint()` at each trial and every 256 point solves. A run stops when `job::spent()`, with a "the search stopped after N tries" error that names the parts it left with no row.
 - **What tests may assert:**
   - a cancel test asserts that the run reports cancelled and that no trials follow the cancel (`Cancel::at_checkpoint(n)`);
   - a scaling test compares `trials` and `work` between one lamp and two independent lamps (they add);

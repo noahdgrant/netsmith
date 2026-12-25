@@ -309,7 +309,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `migrate_offers.rs` (221): reads `examples/`; catalog rows, to rewrite in page 08's format; tests `catalog migrate-offers`, which goes in PR 1 (section 6 item 2): delete it then.
 - [ ] `emit_solved.rs` (227): inline source.
 - [ ] `routes_route.rs` (229): reads `examples/`; a command that places the board (B).
-- [ ] `system_layout.rs` (236): inline source; a command that places the board (B).
+- [x] `system_layout.rs` (236): moved, its inline boards in the new language, each in a file of its own (not the `two_boards` port); the regulator is std's `LinearRegulator`, whose IC is `regulator.ic`. Two faults it found are fixed: a member reads the layout file beside its own file (`netsmith_fabricate::layout::defined_in`), and a board whose rail states `.current &= 0mA..50mA` builds in its system, where the sum of two ranges that cancel had stopped the search and the export had said there is no KiCad symbol for a `CatalogLdo` (`checker-open-questions.md`, 2026-12-25).
 - [ ] `own_part.rs` (239): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
 - [ ] `release.rs` (245): reads `examples/`; a command that places the board (B); `project lock` (B).
 - [ ] `layout_heights.rs` (255): inline source; a physical file (C1); a command that places the board (B).

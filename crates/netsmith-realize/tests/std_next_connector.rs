@@ -630,3 +630,64 @@ board T {
 "#;
     refused(src, "T", "`.tp.p1`");
 }
+
+/// A regulator board that states what its output gives, `.output.current &= 0mA..50mA`, and
+/// an LED board it powers through a mate, as `netsmith-cli`'s `system_layout.rs` has them.
+const KIT: &str = r#"
+import std::mfg::jlcpcb::TwoLayer
+import std::parts::connector::{Header1x2, Socket1x2}
+import std::parts::regulator::LinearRegulator
+import std::parts::passive::{Led, Resistor}
+import std::sources::Rail
+
+board PowerBoard {
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
+    .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN" }
+    .output: Rail { .pos.net &= "3V3"; .voltage &= 3.3V +/- 5%; .current &= 0mA..50mA }
+    .regulator: LinearRegulator
+    .input ~ .regulator.vin
+    .regulator.vout ~ .output
+    .power_in: Header1x2
+    .power_out: Header1x2
+    .input.pos ~ .power_in.p1
+    .input.neg ~ .power_in.p2
+    .output.pos ~ .power_out.p1
+    .output.neg ~ .power_out.p2
+}
+
+board LampBoard {
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
+    .input: Rail { .pos.net &= "3V3" }
+    .led: Led { .current &= 5mA..20mA }
+    .r1: Resistor
+    .power_in: Socket1x2
+    .input.pos ~ .power_in.p1
+    .input.neg ~ .power_in.p2
+    .input.pos ~> .r1 ~> .led ~> .input.neg
+}
+
+system Kit {
+    .power: PowerBoard
+    .lamp: LampBoard
+    .power.power_out.mating ~ .lamp.power_in.mating
+}
+"#;
+
+/// A board of a system whose own rail states its current builds as it does alone. What the
+/// board's regulator gives and what its header carries to the other board cancel on the
+/// rail's net at every point (12 4.2.5), so the rail's current is 0, inside `0mA..50mA`; the
+/// sum of their two ranges straddled zero, refused every row, and the search stopped with the
+/// regulator's row unpicked.
+#[test]
+fn a_member_whose_rail_states_its_current_builds_in_its_system() {
+    for name in ["PowerBoard", "Kit"] {
+        let built = builds(KIT, name);
+        let parts: Vec<_> = built.realized.iter().flat_map(|r| &r.design.parts).collect();
+        let unpicked: Vec<_> = parts.iter().filter(|p| p.package.is_none()).collect();
+        assert!(unpicked.is_empty(), "{name}: {unpicked:#?}");
+        assert!(
+            parts.iter().any(|p| p.value == "XC6206P332MR-G"),
+            "{name}: {parts:#?}"
+        );
+    }
+}
