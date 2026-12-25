@@ -166,15 +166,13 @@ fn tell_built(b: &netsmith_pipeline::Built, run: &BuildRun, report: &mut Report)
     }
 }
 
-/// One source: its outcome, and the notes of its lock, which `build`
-/// writes beside it when there is none (`--locked` refuses a lock it would change). A source the
-/// project leaves out of the locks (`lock` in netsmith.toml, `locks` false) gets none. A failure
-/// is printed or kept in `report`, and is `Err`.
+/// One source, with its text and whether the project gives it a lock: its outcome, and the notes
+/// of its lock, which `build` writes beside it when there is none (`--locked` refuses a lock it
+/// would change). A source the project leaves out of the locks (`lock` in netsmith.toml) gets
+/// none. A failure is printed or kept in `report`, and is `Err`.
 fn reset_source(
     run: &BuildRun,
-    source: &netsmith_fabricate::project::SourceFile,
-    locks: bool,
-    text: &str,
+    (source, text, locks): (&netsmith_fabricate::project::SourceFile, &str, bool),
     loader: &netsmith_check::Loader,
     catalogs: &netsmith_solve::Catalogs,
     libraries: &netsmith_pipeline::Libraries,
@@ -286,9 +284,7 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
         // The road reads and writes its own lock beside the source.
         let (outcome, lock_notes) = match reset_source(
             run,
-            source,
-            target.locks(source),
-            &text,
+            (source, &text, target.locks(source)),
             &loader,
             &catalogs,
             &libraries,
