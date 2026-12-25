@@ -4,7 +4,7 @@
 use netsmith_check::{Checked, Domain, Loader, check};
 use netsmith_solve::{Catalogs, Solution, solve_system};
 
-const EXAMPLE: &str = include_str!("../../../examples/carrier_and_cards.nsm");
+const EXAMPLE: &str = include_str!("fixtures/old-examples/carrier_and_cards.nsm");
 
 fn run(src: &str) -> (Checked, Solution) {
     let c = check("mate.nsm", src, &Loader::std());
