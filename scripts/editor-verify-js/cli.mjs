@@ -39,8 +39,8 @@ const FIXTURES = {
   // The port of two_boards in the reset language: go to definition, the hover card and the outline on the reset road.
   two_boards_reset: { file: 'crates/netsmith-realize/tests/fixtures/ports/two_boards.nsm', reset: true },
   led: 'examples/led.nsm',
-  // An invented power architecture for the Power tree: 8 rails, 3 kinds of regulator, 22 zero-current pins.
-  power_tree: 'scripts/editor-verify-js/fixtures/power_tree.nsm',
+  // An invented power architecture for the Power tree, in the reset language: 9 rails, 3 kinds of regulator, 22 zero-current pins.
+  power_tree: { file: 'scripts/editor-verify-js/fixtures/power_tree.nsm', reset: true },
   // An invented board for the System view: 13 modules, a processor with 22 ports, a modem with 10.
   system_view: 'scripts/editor-verify-js/fixtures/system_view.nsm',
   // An invented SPI processor and flash with no KiCad symbols, so the schematic draws their boxes: one pin of each kind.

@@ -1,10 +1,11 @@
 //! The power tree of a board or system of the editor's snapshot (ADR 0007, ADR 0014). The tree is
 //! read from the solved model by `netsmith_pipeline::power`, which the build also asks for the
-//! issues that stop it.
+//! issues that stop it; a board the reset road built, from its resolve (`power::reset`).
 
 use netsmith_check::InstId;
 use netsmith_editor::{ApiError, api::PowerTree};
-use netsmith_pipeline::power::{board_tree, system_tree};
+use netsmith_pipeline::Trace;
+use netsmith_pipeline::power::{board_tree, reset, system_tree};
 
 use super::analysis::Snapshot;
 
@@ -17,18 +18,26 @@ pub fn tree(snapshot: &Snapshot, name: &str) -> Result<PowerTree, ApiError> {
         tree.title = name.to_string();
         return Ok(tree);
     }
+    // A system the reset road built is the boards of it, which share its resolve.
+    let members: Vec<(String, &netsmith_pipeline::ResetTrace)> = snapshot
+        .boards
+        .iter()
+        .filter(|(b, _)| b.built.system.as_deref() == Some(name))
+        .filter_map(|(b, _)| match &b.built.trace {
+            Trace::Reset(trace) => Some((b.built.board.clone(), trace)),
+            Trace::Old(_) => None,
+        })
+        .collect();
+    if !members.is_empty() {
+        let mut tree = reset::system_tree(&members);
+        tree.title = name.to_string();
+        return Ok(tree);
+    }
     let data = snapshot.board(name)?;
-    let Some(trace) = data.built.trace.old() else {
-        // The reset road (#1781) has no power model of the old road's yet.
-        return Ok(PowerTree {
-            title: name.to_string(),
-            nodes: Vec::new(),
-            edges: Vec::new(),
-            stages: Vec::new(),
-            issues: Vec::new(),
-        });
+    let mut tree = match &data.built.trace {
+        Trace::Old(trace) => board_tree(&trace.model, &trace.sources),
+        Trace::Reset(trace) => reset::board_tree(trace),
     };
-    let mut tree = board_tree(&trace.model, &trace.sources);
     tree.title = name.to_string();
     Ok(tree)
 }

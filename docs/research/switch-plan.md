@@ -197,9 +197,10 @@ The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`)
 - **go to definition and the hover card**, from `netsmith-syntax`'s tree and `netsmith-semantics`' checked program, and **the outline** of the tree from the same check;
 - **the new std in the file tree**, the formatter's **format command** and its **fingerprint**;
 - **no old checker's problems**: a module is checked with the project's `src/`, and the pin map waits for B2;
-- **the compare's modules and ports**.
+- **the compare's modules and ports**;
+- **the power tree** (`netsmith-pipeline/src/power/reset.rs`, tested in `tests/reset_power.rs`), read from the resolve's operating point, and the compare's rails from it. A board's rails are its held and fed pairs and its `Rail`s; a system's tree has the mates between them. `Built.power` is still empty on this road: the build reports no power notes.
 
-What is left is an issue each: the power tree (#1861), the system and board views (#1862), solved values (#1863), swap (#1864), and the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
+What is left is an issue each: the system and board views (#1862), solved values (#1863), swap (#1864), and the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
 
 **E-web. The highlighter and completion know the old words** (S). Done in PR 1, since it changes what is shown.
 - `web/src/nsm.ts:62` `KEYWORDS` lists `panel`, `enclosure`, `catalog`, `bridge`, `required` and `optional`. Lines 35 to 40 list `peripheral`, `shared` and `lines`.
@@ -210,7 +211,7 @@ What is left is an issue each: the power tree (#1861), the system and board view
 **E-recipes. The browser recipes** (L in all, spread over many pull requests).
 - **What they read.** There are 121 recipes in `scripts/editor-verify-js/recipes`. Each picks a project from the table in `cli.mjs:33-110`, which has 35 entries. Ten of them are old examples. The rest are the 35 `.nsm` fixtures and 9 `.physical.nsm` fixtures in `fixtures/`, plus 4 generators that write old source inline (`fixtures/big.mjs`, `gitrepo.mjs`, `refresh.mjs`, `tree.mjs`).
 - **How they move.** Before PR 1, each fixture is rewritten in the new language, and its entry in `cli.mjs` starts the editor with `NETSMITH_RESET=1` (one new field in the table). PR 1 then drops the field.
-- **Waiting recipes.** The recipes of a view that waits for a port (`power-tree`, `system`, `bom-swap`, `pin-map`, `pin-lock`, `pin-budget`) move with that view's port.
+- **Waiting recipes.** The recipes of a view that waits for a port (`system`, `bom-swap`, `pin-map`, `pin-lock`, `pin-budget`) move with that view's port. `power-tree` and `power-issues` moved with the power tree (#1861).
 - **Physical recipes.** The `pcb-3d-case*`, `pcb-keepout*`, `pcb-constraints`, `pcb-height`, `pcb-polygon`, `pcb-windows` and `panel` recipes move after C1.
 
 ### 2.7 Track G: the catalog tools (M to L)
