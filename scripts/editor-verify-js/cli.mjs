@@ -36,7 +36,7 @@ const evidenceDir = path.join(root, 'evidence');
 // reads with NETSMITH_RESET=1 until the switch makes it the default (docs/research/switch-plan.md 2.6).
 const FIXTURES = {
   two_boards: 'examples/two_boards.nsm',
-  // The port of two_boards in the reset language: go to definition, the hover card and the outline on the reset road.
+  // The port of two_boards in the reset language: go to definition, the hover card, the outline and a part card's solved block on the reset road.
   two_boards_reset: { file: 'crates/netsmith-realize/tests/fixtures/ports/two_boards.nsm', reset: true },
   led: 'examples/led.nsm',
   // An invented power architecture for the Power tree, in the reset language: 9 rails, 3 kinds of regulator, 22 zero-current pins.

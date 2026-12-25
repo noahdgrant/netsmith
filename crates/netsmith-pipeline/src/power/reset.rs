@@ -537,9 +537,15 @@ fn shown(b: Bounds) -> (f64, f64) {
 
 /// A settled range as the editor's API has it; `None` when the resolve did not bound it.
 fn range(dim: Dimension, b: Bounds) -> Option<Range> {
+    quantity(dim, b).map(|q| range_of(&q))
+}
+
+/// A settled range as a quantity of `dim`, its ends as [`shown`] gives them; `None` when the
+/// resolve did not bound it. The part card's solved values read it too.
+pub fn quantity(dim: Dimension, b: Bounds) -> Option<Quantity> {
     if !b.outer.lo.is_finite() || !b.outer.hi.is_finite() {
         return None;
     }
     let (lo, hi) = shown(b);
-    Quantity::interval(dim, lo, hi).ok().map(|q| range_of(&q))
+    Quantity::interval(dim, lo, hi).ok()
 }

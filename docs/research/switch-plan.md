@@ -185,7 +185,7 @@ The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`)
 | `definition.rs` (464), `outline.rs` (255) | Go to definition, the hover card and the outline, from the old tree | missing | port to `netsmith-syntax`'s tree and the checked program's spans, M |
 | `system.rs` (263) | The system and board view | refuses (123) | port to elaborate and resolve, M |
 | `power.rs` (45) and `netsmith-pipeline/src/power.rs` (910) | The power tree | empty | port to resolve's DC result (`DcResult`, the held and fed pairs), M |
-| `solved.rs` (105) | Solved values for each part | `None` | port to resolve's settled values, S |
+| `solved.rs` (105) | Solved values for each part | done (#1863): `of_reset`, from resolve's settled values | |
 | `compare.rs` (915) | The digest of `board compare` | partial (855: no modules, no interfaces) | port, M |
 | `swap.rs` (617) | Swap to a nearby row | done (#1864): `swap_reset.rs`, the rows `netsmith_resolve::nearby` lists, held in the lock | |
 | `sidecars.rs` (153), `pinwrite.rs` (363) | The pin file | empty | move to the lock's `[Board.pins]` (B2), M |
@@ -199,9 +199,10 @@ The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`)
 - **no old checker's problems**: a module is checked with the project's `src/`, and the pin map waits for B2;
 - **the compare's modules and ports**;
 - **the power tree** (`netsmith-pipeline/src/power/reset.rs`, tested in `tests/reset_power.rs`), read from the resolve's operating point, and the compare's rails from it. A board's rails are its held and fed pairs and its `Rail`s; a system's tree has the mates between them. `Built.power` is still empty on this road: the build reports no power notes.
+- **the solved values of a part's card** (`solved::of_reset`, tested in `tests/reset_solved.rs` and the `part-card-reset` recipe), read from the resolve's settled range of each value member's slot: a value no `&=` of its class states, as the old road's `narrowed_at` is empty. The row's catalog is the family of the order the resolve picked a row of.
 - **the swap to a nearby row and `board swap`** (`swap_reset.rs`, tested in `tests/reset_swap.rs` and the `bom-swap-reset` recipe). For any part the resolve picked a row of, `netsmith_resolve::nearby` lists the three rows nearest the pick that the order's filters also leave, and `judge_nearby` resolves the board again with each in its place, every other choice locked. Use this writes the part's entry of the lock beside the source, held (`held = "chosen with the swap"`), and leaves the source alone. The BOM offers Swap on the parts of `Bom.swaps`.
 
-What is left is an issue each: the system and board views (#1862), solved values (#1863), and the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
+What is left is an issue each: the system and board views (#1862) and the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
 
 **E-web. The highlighter and completion know the old words** (S). Done in PR 1, since it changes what is shown.
 - `web/src/nsm.ts:62` `KEYWORDS` lists `panel`, `enclosure`, `catalog`, `bridge`, `required` and `optional`. Lines 35 to 40 list `peripheral`, `shared` and `lines`.
@@ -253,7 +254,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - **C1.** The reset road reads no physical file.
 - **A part of the project.** The reset road maps a part to a footprint by its package (`netsmith_kicad::package_row`) or the project's `kicad.toml`, so an invented part states its package in its order table, and its pads must be the footprint's.
 
-**`crates/netsmith-cli/tests`**: 98 files; 63 left, 21,650 lines.
+**`crates/netsmith-cli/tests`**: 98 files; 62 left, 21,185 lines.
 
 - [ ] `orbit_parity.rs` (37): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `easyduino_parity.rs` (38): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
@@ -338,7 +339,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [x] `view.rs` (413): moved, to the `led` port.
 - [x] `layout_placement.rs` (457): moved, with the source in the project's `src/` (13 4.1.1); the invented module has an order table with its package, `kicad.toml`'s `mod`.
 - [x] `fill.rs` (464): moved, to the `outline_and_pours` port and its lock, with the example's physical and layout files (C1). The pour's clearance is a member of the port's `Pour`, and a board with no top pour drops the `Pour` and its join (P9 4.8).
-- [ ] `drc.rs` (465): reads `examples/`; a command that places the board (B). Not moved: the reset road prints no `timing: design` line, which a test asserts to show that `board drc` places and routes nothing (as `timings.rs`).
+- [x] `drc.rs` (465): moved, to the `led` port and its lock. The reset road times its stages as the old one does (`timing: check`, `solve`, `design` and `export`), so its test still shows from them that `board drc` routes nothing.
 - [ ] `output.rs` (466): inline source, reads `examples/`, an old fixture or the guide; a physical file (C1); `project lock` (B).
 - [ ] `schematic.rs` (479): inline source; some tests already on the reset road.
 - [ ] `for_review.rs` (494): inline source; a physical file (C1); a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
