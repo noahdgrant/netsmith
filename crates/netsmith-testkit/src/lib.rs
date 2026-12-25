@@ -719,6 +719,21 @@ fn sot23n(name: &str, n: usize) -> String {
     footprint(name, name, "smd", &graphics, &pads, -2.4)
 }
 
+/// An 8-pin SOIC, 3.9 mm wide: 1 to 4 down the left side, 5 to 8 up the right.
+fn soic8() -> String {
+    let name = "SOIC-8_3.9x4.9mm_P1.27mm";
+    let graphics =
+        box_of("F.CrtYd", 0.05, (3.7, 2.7)) + &line("F.SilkS", 0.12, (-1.95, -2.56), (1.95, -2.56));
+    let size = (1.95, 0.6);
+    let mut pads = String::new();
+    for i in 0..4 {
+        let y = -1.905 + 1.27 * i as f64;
+        pads += &smd_pad(&(i + 1).to_string(), "roundrect", (-2.475, y), size);
+        pads += &smd_pad(&(8 - i).to_string(), "roundrect", (2.475, y), size);
+    }
+    footprint(name, "SOIC-8", "smd", &graphics, &pads, -3.4)
+}
+
 fn sot223() -> String {
     let graphics = box_of("F.CrtYd", 0.05, (4.4, 3.6))
         + &line("F.SilkS", 0.12, (-1.8, -3.36), (1.8, -3.36))
@@ -893,6 +908,11 @@ fn footprints() -> Vec<(&'static str, String, String)> {
             &smd_pad("1", "circle", (0.0, 0.0), (1.5, 1.5)),
             -2.0,
         ),
+    ));
+    all.push((
+        "Package_SO",
+        "SOIC-8_3.9x4.9mm_P1.27mm".to_string(),
+        soic8(),
     ));
     all.push(("Package_TO_SOT_SMD", "SOT-23".to_string(), sot23()));
     all.push((
