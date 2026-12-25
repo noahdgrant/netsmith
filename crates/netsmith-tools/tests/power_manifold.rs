@@ -592,7 +592,7 @@ mod board {
         // the currents of the converter's input net. The new road lists a relation it could not
         // evaluate with the pick that reads it; the converter's input window
         // (`.vin.voltage >= 2.7V` of `src/tps55288.nsm`), which reads no column of its row, is
-        // not listed at all (the old road's `not evaluated: converter.vin.voltage >= 2.7V`).
+        // not listed at all (the old road's `not evaluated: converter.vin.voltage >= 2.7V`), #1930.
         assert!(listed(
             "`.q_high.drain_source_voltage <= .q_high.max_drain_source_voltage` is not evaluated"
         ));

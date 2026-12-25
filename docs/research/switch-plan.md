@@ -685,6 +685,9 @@ What the old road did that the new road does not, found by moving the tests in P
 | Storage on a rail: hold-up, a load that bursts, the time a charge takes, back-feed with the input removed | `netsmith-cli`: `hold_up.rs` (3), `burst_load.rs` (4), `charge_time.rs` (3), `scenario.rs` (2) | #1926 |
 | A system's areas over a board (#1331) | `netsmith-cli`: `system_areas.rs` (4) | #1920 |
 | A hand pick's note naming the manufacturer and the place the source states it | `netsmith-cli`: `hand_picks.rs`: `the_note_of_a_hand_pick_names_the_manufacturer_and_its_own_place` | #1908 |
+| A polygon outline in the physical file (P2 question 7), as `import dxf` and `import case model` write it | `netsmith-tools`: `case_import.rs`: `the_imported_outline_and_cutouts_go_through_fab`; `dxf.rs`: `an_imported_l_goes_through_fab_with_its_edge_on_edge_cuts`, `an_outline_with_a_notch_from_a_window_goes_through_fab_with_its_edge_on_edge_cuts` | #1910 |
+| `fab`'s pin optimizer on the ports | `netsmith-tools`: `orbit.rs` and `rp2350_minimal.rs`: `board::the_optimizer_cannot_move_a_header_pad` | #1913 |
+| A pin's chosen function (`.function &= GPIO`, the `fn GPIO class` marker) | `netsmith-tools`: `rp2350_minimal.rs`: `board::the_four_adc_pins_all_choose_gpio_because_the_part_marks_it_a_class` | #1913 |
 
 ## 4. PR 2: the deletion
 
