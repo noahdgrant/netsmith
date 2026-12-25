@@ -1,12 +1,18 @@
 //! `netsmith routes route` (issue #1195) on the LED example: `--dry-run` writes nothing, a net
 //! routed is written to its record, a connection joined already is said, and the JSON says what
 //! was done. What stood in the way and `--rip` are in `netsmith-fabricate`'s `tests/route_net.rs`.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the boards are
+//! the examples' ports, with their locks.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
+
+/// The ports of the examples to the reset language.
+const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -17,6 +23,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -41,7 +48,7 @@ fn route(dir: &Path, args: &[&str]) -> Output {
 fn routes_route_writes_a_net_and_a_dry_run_writes_nothing() {
     let dir = TempDir::new("routes-route");
     for name in ["led.nsm", "led.lock.toml"] {
-        fs::copy(repo().join("examples").join(name), dir.join(name)).unwrap();
+        fs::copy(repo().join(PORTS).join(name), dir.join(name)).unwrap();
     }
     let file = dir.join("led.routes.toml");
 
@@ -94,7 +101,7 @@ fn routes_route_writes_a_net_and_a_dry_run_writes_nothing() {
 fn routes_route_through_a_via_writes_it_and_refuses_one_in_the_way() {
     let dir = TempDir::new("routes-route-via");
     for name in ["led.nsm", "led.lock.toml"] {
-        fs::copy(repo().join("examples").join(name), dir.join(name)).unwrap();
+        fs::copy(repo().join(PORTS).join(name), dir.join(name)).unwrap();
     }
     let file = dir.join("led.routes.toml");
 
@@ -139,16 +146,20 @@ fn routes_route_through_a_via_writes_it_and_refuses_one_in_the_way() {
 /// instead of the 3.3 V plane when `signal` (issue #1656).
 fn four_layer(tag: &str, signal: bool) -> TempDir {
     let dir = TempDir::new(tag);
-    let source = fs::read_to_string(repo().join("examples/four_layer.nsm")).unwrap();
+    let source = fs::read_to_string(repo().join(PORTS).join("four_layer.nsm")).unwrap();
+    // On the reset road an inner layer is a plane when an area is on it (P9 4.8), so the second
+    // is a signal layer once the 3.3 V plane and its join are gone.
+    let plane = "    .supply: Plane { .layer &= Layer::Inner2 }\n";
+    let join = "    .supply.copper ~ .output.pos\n";
     let source = if signal {
-        source.replace(".inner2.net &= \"3V3\"", ".inner2.use &= \"signal\"")
+        source.replace(plane, "").replace(join, "")
     } else {
         source
     };
-    assert!(!signal || source.contains(".inner2.use &= \"signal\""));
+    assert!(!signal || !source.contains("Layer::Inner2"));
     fs::write(dir.join("four_layer.nsm"), source).unwrap();
     fs::copy(
-        repo().join("examples/four_layer.lock.toml"),
+        repo().join(PORTS).join("four_layer.lock.toml"),
         dir.join("four_layer.lock.toml"),
     )
     .unwrap();

@@ -2,6 +2,9 @@
 //! the commands of clap's model with their arguments, `board check` and `board build` of an
 //! example through it give what the command line's `--format json` gives, and the project's
 //! files, the guide and the skills are its resources and prompts.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1` (the MCP server's own
+//! commands inherit it), and the board is the `led` example's port.
 
 use std::fs;
 use std::io::{BufRead, BufReader, Lines, Write};
@@ -16,7 +19,7 @@ use netsmith_testkit::TempDir;
 use netsmith_workspace::Workspace;
 use serde_json::{Value, json};
 
-const LED: &str = include_str!("../../../examples/led.nsm");
+const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
 
 /// A project with the LED example as its board.
 fn led(label: &str) -> TempDir {
@@ -33,6 +36,7 @@ fn netsmith(cwd: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_netsmith"));
     command
         .current_dir(cwd)
+        .env("NETSMITH_RESET", "1")
         .env("KICAD_CLI", "/nonexistent/kicad-cli")
         .env("NETSMITH_KICAD_SYMBOLS", netsmith_testkit::sample_symbols())
         .env(

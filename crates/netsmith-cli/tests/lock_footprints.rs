@@ -2,12 +2,15 @@
 //! 0145): a pad resized in a project library is told by `project lock --check`, a difference of
 //! `build` (an error with `--locked`), and taken by `project lock --update`; a silkscreen edit is
 //! not; a lock with no footprints (as 0.9.0 wrote) is not current once.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! is the `led` example's port.
 
 use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
 
-const LED: &str = include_str!("../../../examples/led.nsm");
+const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
 
 /// The board's resistor is drawn with the project's own footprint.
 const KICAD_TOML: &str = "\
@@ -52,6 +55,7 @@ fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap()
 }
@@ -68,10 +72,11 @@ fn read_lock(root: &Path) -> String {
     fs::read_to_string(root.join("src/main.lock.toml")).unwrap()
 }
 
-/// The lock's line for `r1`'s footprint.
+/// The lock's line for `r1`'s footprint. The reset road's lock writes a member's key bare
+/// (`r1 = `), where the old one quoted it.
 fn r1_line(lock: &str) -> String {
     lock.lines()
-        .find(|l| l.starts_with("\"r1\" = { footprint = "))
+        .find(|l| l.starts_with("r1 = { footprint = "))
         .unwrap_or_else(|| panic!("no footprint of r1 in\n{lock}"))
         .to_string()
 }
@@ -95,8 +100,11 @@ fn a_resized_pad_is_told_refused_with_locked_and_taken_by_update() {
     );
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert_eq!(check.status.code(), Some(1), "{}", text(&check));
+    // The reset road's `lock --check` words the change as `build` does.
     assert!(
-        text(&check).contains("LedExample: `r1`: footprint changed: `own:R_0402` (hash "),
+        text(&check).contains(
+            "LedExample: `r1`: footprint changed: `own:R_0402` is not the one the lock records (hash "
+        ),
         "{}",
         text(&check)
     );
@@ -150,19 +158,25 @@ fn a_lock_with_no_footprints_is_not_current_once() {
     let first = netsmith(&root, &["board", "build"]);
     assert!(first.status.success(), "{}", text(&first));
     // The lock as 0.9.0 wrote it: no footprints table.
+    // The reset road's lock writes the footprints before the picks, so the table is cut out
+    // from its heading to the next one, not to the end of the file.
     let lock = read_lock(&root);
     let at = lock.find("\n[LedExample.footprints]").unwrap();
-    fs::write(root.join("src/main.lock.toml"), &lock[..at + 1]).unwrap();
+    let end = at + 1 + lock[at + 1..].find("\n[").unwrap();
+    fs::write(root.join("src/main.lock.toml"), format!("{}{}", &lock[..at], &lock[end..])).unwrap();
     // `build --locked` accepts it, as before.
     let locked = netsmith(&root, &["board", "build", "--locked"]);
     assert!(locked.status.success(), "{}", text(&locked));
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert_eq!(check.status.code(), Some(1), "{}", text(&check));
-    assert!(
-        text(&check).contains("LedExample: footprints recorded for 3 parts, as they are built now"),
-        "{}",
-        text(&check)
-    );
+    // The reset road names each of the 3 footprints to record, where the old road counted them.
+    for line in [
+        "LedExample: footprint `led`: + LED_SMD:LED_0603_1608Metric",
+        "LedExample: footprint `power_in`: + Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        "LedExample: footprint `r1`: + own:R_0402",
+    ] {
+        assert!(text(&check).contains(line), "{line}: {}", text(&check));
+    }
     let update = netsmith(&root, &["project", "lock", "--update"]);
     assert!(update.status.success(), "{}", text(&update));
     assert_eq!(read_lock(&root), lock);
