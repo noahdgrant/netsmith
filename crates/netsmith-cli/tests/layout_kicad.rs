@@ -1,6 +1,10 @@
 //! `netsmith layout export` and `layout import` (issue #781): the placed board, not routed, as a
 //! KiCad board also when the placement has findings, and the parts moved on it in KiCad brought
 //! back to the layout file. The board is the regulator example.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board is the
+//! example's port. Its source is in the project's `src/`, as the reset road asks of a project's
+//! source (13 4.1.1), so its layout file is `src/main.pcb.toml`.
 
 use std::fs;
 use std::path::Path;
@@ -8,16 +12,17 @@ use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
 
-const BOARD: &str = include_str!("../../../examples/linear_regulator.nsm");
+const BOARD: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/linear_regulator.nsm");
 
 fn project(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"regulator\"\ntop_level = [\"main.nsm\"]\n",
+        "[project]\nname = \"regulator\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(dir.join("main.nsm"), BOARD).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.nsm"), BOARD).unwrap();
     dir
 }
 
@@ -26,6 +31,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -114,10 +120,10 @@ fn the_parts_moved_in_kicad_come_back_as_entries_and_the_board_is_kept_as_it_was
     // Move one capacitor off the other, onto the back, as a person does in KiCad.
     let pcb = fs::read_to_string(&file).unwrap();
     fs::write(&file, moved(&pcb, "stage.input_cap", 3.0, 270.0)).unwrap();
-    let layout = fs::read_to_string(dir.join("main.pcb.toml")).unwrap();
+    let layout = fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap();
     let dry = json(&dir, &["import", "kicad/main.kicad_pcb", "--dry-run"]);
     assert_eq!(dry["written"], false);
-    assert_eq!(fs::read_to_string(dir.join("main.pcb.toml")).unwrap(), layout);
+    assert_eq!(fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap(), layout);
 
     let imported = json(&dir, &["import", "kicad/main.kicad_pcb"]);
     assert_eq!(imported["written"], true);
@@ -167,7 +173,7 @@ fn a_footprint_with_no_path_is_said_and_left_out_and_a_file_that_is_no_board_is_
     let refused = netsmith(&dir, &["layout", "import", "main.kicad_pcb"]);
     assert_eq!(refused.status.code(), Some(1), "{}", text(&refused.stdout));
     assert!(text(&refused.stderr).contains("not a KiCad board"), "{}", text(&refused.stderr));
-    assert!(!dir.join("main.pcb.toml").exists());
+    assert!(!dir.join("src/main.pcb.toml").exists());
 }
 
 #[test]
