@@ -303,12 +303,15 @@ fn a_buck_converter_is_picked_from_stds_ics() {
     assert_eq!(pick(&built, "reg.ic"), Some("LMR16006YDDCR"), "{:?}", built.picks);
 }
 
+/// The project's row of the LT8641, which its catalog lacks, and its buck.
+const LT8641_ROW: &str = "mpn,manufacturer,package,source,lcsc,lcsc_class\nLT8641IUDC#WTRPBF,Analog Devices,UDC20(18),a row of this test,,\n";
+const LT8641_BUCK: &str = "Buck<Lt8641> { .vout.voltage &= 5V +/- 5% }";
+
 /// `Lt8641`: its catalog has no row, so a project adds the code it buys. Its application
-/// circuit comes with it, EN/UV and BIAS are tied, and an input over its 65 V is refused.
+/// circuit comes with it, and EN/UV and BIAS are tied.
 #[test]
 fn a_buck_on_the_lt8641_builds_with_a_projects_row() {
-    let row = "mpn,manufacturer,package,source,lcsc,lcsc_class\nLT8641IUDC#WTRPBF,Analog Devices,UDC20(18),a row of this test,,\n";
-    let lt = "Buck<Lt8641> { .vout.voltage &= 5V +/- 5% }";
+    let (row, lt) = (LT8641_ROW, LT8641_BUCK);
     let built = build_with(&buck("Buck, Lt8641", "12V +/- 10%", lt, ""), &[("lt8641", row)]);
     assert!(built.failed.is_empty(), "{:#?}", built.failed);
     assert_eq!(pick(&built, "reg.ic"), Some("LT8641IUDC#WTRPBF"), "{:?}", built.picks);
@@ -318,6 +321,12 @@ fn a_buck_on_the_lt8641_builds_with_a_projects_row() {
     }
     assert_eq!(net_of(design, "reg.ic", "14").0, "VIN");
     assert_eq!(net_of(design, "reg.ic", "1").0, "GND");
+}
+
+/// An input over the LT8641's 65 V is refused.
+#[test]
+fn a_buck_on_the_lt8641_refuses_an_input_over_its_rating() {
+    let (row, lt) = (LT8641_ROW, LT8641_BUCK);
     let high = build_with(&buck("Buck, Lt8641", "68V +/- 5%", lt, ""), &[("lt8641", row)]);
     let errors: Vec<&String> = high.failed.iter().chain(high.found.iter().filter(|f| f.0 == Severity::Error).map(|f| &f.2)).collect();
     assert!(errors.iter().any(|m| m.contains("65V")), "{errors:#?}");

@@ -286,7 +286,7 @@ fn a_row_added_to_a_std_family_lists_what_the_datasheet_must_give() {
     let dir = TempDir::new("reset-add-fill");
     let path = dir.path().join("resistor.csv");
     let header =
-        "mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,source,lcsc,lcsc_class\n";
+        "mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class\n";
     fs::write(&path, header).unwrap();
     let fake = Fake::start(|_: &Seen| {
         Reply::ok(record("C9000001", "TEST-R-1", "TESTCO", "0402", 10))
@@ -314,8 +314,8 @@ fn a_row_added_to_a_std_family_lists_what_the_datasheet_must_give() {
     let set = sources(&[], &[("resistor", &text)]);
     assert!(!row_errors(&set, "resistor").is_empty());
     let filled = text.replace(
-        "TEST-R-1,TESTCO,,,0402,,,,",
-        "TEST-R-1,TESTCO,1kohm +/- 1%,62.5mW,0402,,-55degC,155degC,",
+        "TEST-R-1,TESTCO,,,0402,,,,,",
+        "TEST-R-1,TESTCO,1kohm +/- 1%,62.5mW,0402,,-55degC,155degC,,",
     );
     assert_ne!(filled, text, "{text}");
     let set = sources(&[], &[("resistor", &filled)]);

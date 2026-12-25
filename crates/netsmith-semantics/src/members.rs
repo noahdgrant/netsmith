@@ -274,14 +274,17 @@ impl<'a> Walk<'_, 'a> {
         let at = At::new(self.file, name.span);
         let mt = types::lower_member_type(self.cx, self.file, Some(self.def), ty);
         let kind = self.cx.program.def(self.def).kind;
-        if builtins::members(kind).iter().any(|b| b.name == name.name) {
+        if let Some(b) = builtins::members(kind).iter().find(|b| b.name == name.name) {
+            // A part fact (P3 3.1) is narrowed; the others may also take a default (12 4.1.1).
+            let how = if b.is_part_fact() {
+                "narrow it"
+            } else {
+                "narrow it or give it a default"
+            };
             self.cx.report(Diagnostic::error(
                 BUILTIN_DECLARED,
                 at,
-                format!(
-                    "every part has `.{}`; narrow it or give it a default, do not declare it",
-                    name.name
-                ),
+                format!("every part has `.{}`; {how}, do not declare it", name.name),
             ));
             return;
         }
@@ -420,9 +423,9 @@ fn inherit<'a>(
     for b in builtins::members(kind) {
         if cx.program.def(def).member_named(b.name).is_none() {
             let ty = builtins::ty(&cx.program, b.ty);
-            cx.program.defs[def.index()]
-                .members
-                .push(Member::new(b.name, ty, Origin::BuiltIn));
+            let mut member = Member::new(b.name, ty, Origin::BuiltIn);
+            member.optional = b.optional;
+            cx.program.defs[def.index()].members.push(member);
         }
     }
 

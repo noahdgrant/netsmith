@@ -4,11 +4,18 @@
 //! way. The comparison is `netsmith_fabricate::gerber_compare`'s (its header says how copper is
 //! told from the rest and what the tolerance is); a failure lists where the two differ, as
 //! `--region` boxes to draw. Run with KiCad switched off: none is needed.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and each board is the
+//! example's port with its lock, beside the example's physical and layout files, in the old form
+//! the reset road's bridge reads (switch plan C1).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use netsmith_fabricate::gerber_compare::{self, Limits};
+
+/// The ports of the examples to the reset language.
+const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -19,6 +26,7 @@ fn netsmith_in(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -35,11 +43,15 @@ fn ok(run: &Output) {
 /// A folder with the example `stem`: its source and every file beside it.
 fn copy_example(stem: &str) -> netsmith_testkit::TempDir {
     let dir = netsmith_testkit::TempDir::new(&format!("gerber-against-pcb-{stem}"));
-    for entry in std::fs::read_dir(repo().join("examples")).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        if path.is_file() && name.starts_with(&format!("{stem}.")) {
-            std::fs::copy(&path, dir.join(&name)).unwrap();
+    // The port's files first, then the example's files the port has none of (its physical and
+    // layout files, in the old form the reset road's bridge reads, switch plan C1).
+    for folder in [PORTS, "examples"] {
+        for entry in std::fs::read_dir(repo().join(folder)).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_file() && name.starts_with(&format!("{stem}.")) && !dir.join(&name).exists() {
+                std::fs::copy(&path, dir.join(&name)).unwrap();
+            }
         }
     }
     dir

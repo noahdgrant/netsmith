@@ -91,10 +91,24 @@ impl Resolved {
 
     /// What the solved board says of the built-in member `name` of the part `inst` (12 2.1:
     /// `designator`, `mpn`, `manufacturer`, `package`, `assembly`, `fitted`, `kind`,
-    /// `label`); `None` when the instance has no such member.
+    /// `label`; P3 3.1: `height`, `standoff`, `pin_protrusion`); `None` when the instance has
+    /// no such member.
     pub fn settled_builtin(&self, program: &Program, inst: InstId, name: &str) -> Option<Settled> {
         let slot = builtin_slot(program, &self.elaborated.board, inst, name)?;
         Some(self.settled(program, slot))
+    }
+
+    /// Whether the built-in member `name` of the part `inst` takes its value from the picked
+    /// row alone: its class is a column of an order, the row's cell is not empty, and no
+    /// statement narrows it (P3 3.1.1: a part's height from its row). What a report reads to
+    /// say a figure is a catalog row's.
+    pub fn from_row_alone(&self, program: &Program, inst: InstId, name: &str) -> bool {
+        let board = &self.elaborated.board;
+        let Some(slot) = builtin_slot(program, board, inst, name) else {
+            return false;
+        };
+        let class = board.class(board.slot(slot).class);
+        class.narrowed.is_none() && class.narrowings.is_empty() && cell(self, class).is_some()
     }
 }
 

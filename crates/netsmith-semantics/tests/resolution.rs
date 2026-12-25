@@ -150,7 +150,7 @@ part Sma provides Coax {
     let shield = sma.member(sma.member_named("shield").expect("shield"));
     assert!(matches!(shield.origin, Origin::PinRow(_)));
     assert_eq!(shield.pin.as_ref().and_then(|f| f.kind), Some(PinKind::Passive));
-    assert_eq!(sma.inherited.len(), 2 + 8);
+    assert_eq!(sma.inherited.len(), 2 + 11);
 }
 
 #[test]

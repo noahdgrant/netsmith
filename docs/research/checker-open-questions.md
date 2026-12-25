@@ -632,6 +632,17 @@ The release blocker of the switch plan's R5 (owner question 3): the LMR16006Y's 
 - **A diode or a regulator in a tail is no catch path,** and neither is a second diode across the same output: a share per copy, or split between two, is a rule nothing needs yet.
 - **Left for the owner:** whether a board should be able to say a catch path the rule cannot find (a diode across the output behind a sense resistor, or a buck whose switching node is not the regulator's output), which needs syntax: an operand of `dc switching_regulator` (`catch:`), or a member of `BuckIc` that a provider's `support` part is joined to. Neither is added.
 
+## P3's part facts, the heights (2026-12-25)
+
+`.height`, `.standoff` and `.pin_protrusion` are built-in members of every part (P3 3.1), read by `netsmith-realize` into the design's `heights`, `standoffs` and `protrusions`, and std-next's catalogs carry today's heights (switch plan section 6, items 59 to 64). Each choice below is one P3 leaves open, taken for the owner's review:
+
+- **A range is read at its worst case.** P3 types each fact as a `Length` and says nothing of a range (`.height &= 2mm..2.5mm`). The design takes a height and a protrusion at their most and a standoff at its least, the values a height limit and the gap under a body must hold for. The old road refused a range.
+- **A standoff of `0mm` is not listed in the design.** It is the default, and the design file leaves it out, as the old road did, so the committed design files do not grow a line for every part.
+- **"A strict run" is strict constraints** (`--constraints error`, `constraints = "error"`): what already makes `height_unchecked` and `case_unchecked` errors. `--strict`, which makes the guidelines errors, does not. One flag for both would be a change to the command line, for the owner.
+- **Declaring a part fact** gives page 12's rule, `12-builtin-declared`, with P3's message: `` every part has `.height`; narrow it, do not declare it ``. The other built-ins keep page 12's "narrow it or give it a default".
+- **A project file of a family must carry the `height` column** once std's order header lists `.height`: page 08's header rule (a file with no column of the header is an error) is kept, though `.height` is optional and its cells may be empty. The ports' project files gained the column. Letting a file leave out an optional column would be a change to page 08.
+- **`.turn_step` is not built.** P3 lists it with the three, but the placer reads the old road's turn step, and no port states one. It joins them when the placer reads the reset road's design.
+- **The unchecked height's message** is the old road's, which says `.spare.height &= 8mm`, a narrowing in the circuit, as P3 3.1.1 allows. It does not name the row or the part's definition as the places a height may also be stated.
 
 ## A system's board: its rail's current and its layout file (2026-12-25)
 

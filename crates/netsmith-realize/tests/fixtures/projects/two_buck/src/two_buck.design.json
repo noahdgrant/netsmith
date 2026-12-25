@@ -2799,7 +2799,232 @@
       "cutouts": [],
       "pours": [],
       "keepouts": [],
-      "heights": [],
+      "heights": [
+        {
+          "path": "buck_3v3.bulk",
+          "height": 1.0
+        },
+        {
+          "path": "buck_3v3.decoupling",
+          "height": 0.55
+        },
+        {
+          "path": "buck_3v3.input_decoupling",
+          "height": 0.55
+        },
+        {
+          "path": "buck_3v3.light",
+          "height": 0.7
+        },
+        {
+          "path": "buck_3v3.light_resistor",
+          "height": 0.4
+        },
+        {
+          "path": "buck_3v3.pg_pullup.resistor",
+          "height": 0.4
+        },
+        {
+          "path": "buck_3v3.pg_test",
+          "height": 0.0
+        },
+        {
+          "path": "buck_3v3.stage.divider.rbottom",
+          "height": 0.4
+        },
+        {
+          "path": "buck_3v3.stage.divider.rtop",
+          "height": 0.55
+        },
+        {
+          "path": "buck_3v3.stage.ic.boost",
+          "height": 0.55
+        },
+        {
+          "path": "buck_3v3.stage.ic.enable_bottom",
+          "height": 0.4
+        },
+        {
+          "path": "buck_3v3.stage.ic.enable_top",
+          "height": 0.4
+        },
+        {
+          "path": "buck_3v3.stage.inductor",
+          "height": 1.2
+        },
+        {
+          "path": "buck_3v3.stage.input_cap[0]",
+          "height": 2.7
+        },
+        {
+          "path": "buck_3v3.stage.input_cap[1]",
+          "height": 2.7
+        },
+        {
+          "path": "buck_3v3.stage.output_cap[0]",
+          "height": 1.45
+        },
+        {
+          "path": "buck_5v.bulk",
+          "height": 1.0
+        },
+        {
+          "path": "buck_5v.decoupling",
+          "height": 0.55
+        },
+        {
+          "path": "buck_5v.input_decoupling",
+          "height": 0.55
+        },
+        {
+          "path": "buck_5v.light",
+          "height": 0.7
+        },
+        {
+          "path": "buck_5v.light_resistor",
+          "height": 0.4
+        },
+        {
+          "path": "buck_5v.pg_pullup.resistor",
+          "height": 0.4
+        },
+        {
+          "path": "buck_5v.pg_test",
+          "height": 0.0
+        },
+        {
+          "path": "buck_5v.stage.divider.rbottom",
+          "height": 0.4
+        },
+        {
+          "path": "buck_5v.stage.divider.rtop",
+          "height": 0.55
+        },
+        {
+          "path": "buck_5v.stage.ic.boost",
+          "height": 0.55
+        },
+        {
+          "path": "buck_5v.stage.ic.enable_bottom",
+          "height": 0.4
+        },
+        {
+          "path": "buck_5v.stage.ic.enable_top",
+          "height": 0.4
+        },
+        {
+          "path": "buck_5v.stage.inductor",
+          "height": 1.2
+        },
+        {
+          "path": "buck_5v.stage.input_cap[0]",
+          "height": 2.7
+        },
+        {
+          "path": "buck_5v.stage.input_cap[1]",
+          "height": 2.7
+        },
+        {
+          "path": "buck_5v.stage.output_cap[0]",
+          "height": 1.45
+        },
+        {
+          "path": "bulk_5v",
+          "height": 1.0
+        },
+        {
+          "path": "bulk_a",
+          "height": 1.0
+        },
+        {
+          "path": "bulk_b",
+          "height": 1.0
+        },
+        {
+          "path": "bulk_c",
+          "height": 1.0
+        },
+        {
+          "path": "input_light",
+          "height": 0.7
+        },
+        {
+          "path": "input_light_resistor",
+          "height": 0.4
+        },
+        {
+          "path": "ldo_bulk",
+          "height": 0.65
+        },
+        {
+          "path": "ldo_in",
+          "height": 0.6
+        },
+        {
+          "path": "ldo_light",
+          "height": 0.7
+        },
+        {
+          "path": "ldo_light_resistor",
+          "height": 0.4
+        },
+        {
+          "path": "ldo_out",
+          "height": 0.6
+        },
+        {
+          "path": "power_3v3",
+          "height": 8.9
+        },
+        {
+          "path": "power_3v3a",
+          "height": 8.9
+        },
+        {
+          "path": "power_5v",
+          "height": 8.9
+        },
+        {
+          "path": "power_in",
+          "height": 8.9
+        },
+        {
+          "path": "reverse_diode",
+          "height": 2.46
+        },
+        {
+          "path": "surge",
+          "height": 2.46
+        },
+        {
+          "path": "tp_3v3",
+          "height": 0.0
+        },
+        {
+          "path": "tp_3v3a",
+          "height": 0.0
+        },
+        {
+          "path": "tp_5v",
+          "height": 0.0
+        },
+        {
+          "path": "tp_gnd",
+          "height": 0.0
+        },
+        {
+          "path": "tp_gnd_b",
+          "height": 0.0
+        },
+        {
+          "path": "tp_raw",
+          "height": 0.0
+        },
+        {
+          "path": "tp_vin",
+          "height": 0.0
+        }
+      ],
       "protrusions": [],
       "models": [],
       "case_models": [],

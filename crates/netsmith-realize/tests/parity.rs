@@ -16,7 +16,7 @@ use std::fmt;
 use netsmith_core::design_file;
 use serde_json::Value;
 
-use crate::common::{PORTS, manifest_dir, messages, port_set, resolve_port};
+use crate::common::{PORTS, each_port, manifest_dir, messages, port_set, resolve_port};
 use netsmith_realize::{Held, realize};
 
 /// The features the currents fill (design 4.7, W4), compared by
@@ -574,11 +574,16 @@ fn is_note(at: &str, field: Option<&str>) -> bool {
 /// The differences the new path is expected to have outside the currents.
 const EXCEPTIONS: &[Exception] = &[
     Exception {
-        name: "heights",
-        reason: "a part's height is physical (the catalog's `height`, the physical file): it waits \
-                 (design 1.3)",
-        ports: EVERY,
-        matches: |d| d.at.starts_with("features.heights[") && d.new.is_none(),
+        name: "a moved pick's height",
+        reason: "`bulk_a`, `bulk_b` and `bulk_c` pick a 25 V capacitor where the example's lock \
+                 has a 10 V one (`ports::MOVED`), and its row is 1.0 mm tall, not 0.9 mm (P3 3.1)",
+        ports: &[TWO_BUCK],
+        matches: |d| {
+            d.at.starts_with("features.heights[bulk_")
+                && d.at.ends_with("].height")
+                && d.old.as_ref().and_then(Value::as_f64) == Some(0.9)
+                && d.new.as_ref().and_then(Value::as_f64) == Some(1.0)
+        },
     },
     Exception {
         name: "value",
@@ -766,9 +771,19 @@ const EXCEPTIONS: &[Exception] = &[
                  where the old path's bank of one was the bare member",
         ports: &["buck_converter", TWO_BUCK],
         matches: |d| {
-            is_field(&d.at, "parts", "path")
+            fn height_of(v: &Option<Value>) -> Option<&str> {
+                v.as_ref().and_then(|v| v["path"].as_str())
+            }
+            (is_field(&d.at, "parts", "path")
                 && matches!((text(&d.old), text(&d.new)),
-                    (Some(o), Some(n)) if n.strip_suffix("[0]") == Some(o))
+                    (Some(o), Some(n)) if n.strip_suffix("[0]") == Some(o)))
+                // The heights are keyed by path, so the old one is missing and the new one new.
+                || (d.at.starts_with("features.heights[")
+                    && match (height_of(&d.old), height_of(&d.new)) {
+                        (Some(o), None) => o.ends_with("_cap"),
+                        (None, Some(n)) => n.ends_with("_cap[0]"),
+                        _ => false,
+                    })
         },
     },
     Exception {
@@ -1418,17 +1433,17 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
     },
 ];
 
-/// Holds every port's differences to `exceptions`: each difference is one of them, and each
-/// is a difference on every port it names.
-fn holds(currents: bool, exceptions: &[Exception]) {
-    let mut failures = Vec::new();
-    for &(module, name, stem) in PORTS {
-        if NO_DESIGN.contains(&stem) {
-            continue;
-        }
-        let diffs = differences(module, name, stem, currents);
-        failures.extend(unexpected(stem, &diffs, exceptions));
+/// Holds the port's differences to `exceptions`: each difference is one of them, and each
+/// that names the port is a difference on it. A port of [`NO_DESIGN`] has no design file to
+/// compare.
+fn holds((module, name, stem): (&str, &str, &str), currents: bool, exceptions: &[Exception]) {
+    if NO_DESIGN.contains(&stem) {
+        let design = manifest_dir().join(format!("../../examples/{stem}.design.json"));
+        assert!(!design.exists(), "{stem} has a design file: take it out of NO_DESIGN");
+        return;
     }
+    let diffs = differences(module, name, stem, currents);
+    let failures = unexpected(stem, &diffs, exceptions);
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
@@ -1456,16 +1471,23 @@ fn unexpected(stem: &str, diffs: &[Diff], exceptions: &[Exception]) -> Vec<Strin
     failures
 }
 
-#[test]
-fn every_port_is_the_old_paths_design_but_for_the_named_differences() {
-    holds(false, EXCEPTIONS);
+each_port!(
+    mod every_port_is_the_old_paths_design_but_for_the_named_differences =
+        is_the_old_paths_design_but_for_the_named_differences
+);
+
+fn is_the_old_paths_design_but_for_the_named_differences(port: (&str, &str, &str)) {
+    holds(port, false, EXCEPTIONS);
 }
 
-/// The currents and their widths, which W4's `currents.rs` fills (design 4.7): equal to the old
-/// path's within [`TOLERANCE`], but for their words.
-#[test]
-fn the_currents_are_the_old_paths() {
-    holds(true, CURRENT_EXCEPTIONS);
+each_port!(
+    /// The currents and their widths, which W4's `currents.rs` fills (design 4.7): equal to the old
+    /// path's within [`TOLERANCE`], but for their words.
+    mod the_currents_are_the_old_paths = currents_are_the_old_paths
+);
+
+fn currents_are_the_old_paths(port: (&str, &str, &str)) {
+    holds(port, true, CURRENT_EXCEPTIONS);
 }
 
 /// The designators of `examples/<stem>.lock.toml`, by path: the `"<path>" = "<refdes>"` lines
@@ -1486,33 +1508,30 @@ fn example_designators(stem: &str) -> BTreeMap<String, String> {
     out
 }
 
-/// Every port's designators, with none held, are its example's lock's, a system's included and
-/// a port with no design file to compare (`NO_DESIGN`). A group of one keeps its index in the
-/// path (`reg.input_cap[0]`, the design seam's open question 7), where the old lock's bank of
-/// one was the bare member.
-#[test]
-fn the_designators_are_the_old_locks() {
-    let mut failures = Vec::new();
-    for &(module, name, stem) in PORTS {
-        let example = example_designators(stem);
-        let done = resolve_port(module, name, stem);
-        let mut realized = realize(port_set(stem), done, &Held::new(), None)
-            .unwrap_or_else(|e| panic!("{stem}: {:?}", messages(&e)));
-        // With the holes, fiducials and labels the physical file adds.
-        bridge(stem, name, &mut realized);
-        let new: BTreeMap<String, String> = realized
-            .into_iter()
-            .flat_map(|r| r.designators)
-            .map(|(path, refdes)| match path.strip_suffix("[0]") {
-                Some(bare) if example.contains_key(bare) => (bare.to_string(), refdes),
-                _ => (path, refdes),
-            })
-            .collect();
-        if new != example {
-            failures.push(format!("{stem}: old {example:?}\n new {new:?}"));
-        }
-    }
-    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+each_port!(
+    /// Every port's designators, with none held, are its example's lock's, a system's included
+    /// and a port with no design file to compare (`NO_DESIGN`). A group of one keeps its index
+    /// in the path (`reg.input_cap[0]`, the design seam's open question 7), where the old
+    /// lock's bank of one was the bare member.
+    mod the_designators_are_the_old_locks = designators_are_the_old_locks
+);
+
+fn designators_are_the_old_locks((module, name, stem): (&str, &str, &str)) {
+    let example = example_designators(stem);
+    let done = resolve_port(module, name, stem);
+    let mut realized = realize(port_set(stem), done, &Held::new(), None)
+        .unwrap_or_else(|e| panic!("{stem}: {:?}", messages(&e)));
+    // With the holes, fiducials and labels the physical file adds.
+    bridge(stem, name, &mut realized);
+    let new: BTreeMap<String, String> = realized
+        .into_iter()
+        .flat_map(|r| r.designators)
+        .map(|(path, refdes)| match path.strip_suffix("[0]") {
+            Some(bare) if example.contains_key(bare) => (bare.to_string(), refdes),
+            _ => (path, refdes),
+        })
+        .collect();
+    assert!(new == example, "{stem}: old {example:?}\n new {new:?}");
 }
 
 #[test]

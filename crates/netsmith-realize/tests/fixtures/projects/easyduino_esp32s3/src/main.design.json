@@ -3529,7 +3529,88 @@
         }
       ],
       "keepouts": [],
-      "heights": [],
+      "heights": [
+        {
+          "path": "auto_reset.r_dtr",
+          "height": 0.4
+        },
+        {
+          "path": "auto_reset.r_rts",
+          "height": 0.4
+        },
+        {
+          "path": "boot_100n",
+          "height": 0.55
+        },
+        {
+          "path": "bridge_reset_pullup.resistor",
+          "height": 0.4
+        },
+        {
+          "path": "bridge_vdd_cap",
+          "height": 0.55
+        },
+        {
+          "path": "en_100n[0]",
+          "height": 0.55
+        },
+        {
+          "path": "en_100n[1]",
+          "height": 0.55
+        },
+        {
+          "path": "en_pullup.resistor",
+          "height": 0.4
+        },
+        {
+          "path": "power_led_resistor",
+          "height": 0.4
+        },
+        {
+          "path": "suspend_pulldown.resistor",
+          "height": 0.4
+        },
+        {
+          "path": "usb_native.cc1_rd",
+          "height": 0.4
+        },
+        {
+          "path": "usb_native.cc2_rd",
+          "height": 0.4
+        },
+        {
+          "path": "usb_native_diode",
+          "height": 0.23
+        },
+        {
+          "path": "usb_uart.cc1_rd",
+          "height": 0.4
+        },
+        {
+          "path": "usb_uart.cc2_rd",
+          "height": 0.4
+        },
+        {
+          "path": "usb_uart_diode",
+          "height": 0.23
+        },
+        {
+          "path": "user_led_resistor",
+          "height": 0.4
+        },
+        {
+          "path": "v3v3_100n",
+          "height": 0.55
+        },
+        {
+          "path": "vbus_100n",
+          "height": 0.55
+        },
+        {
+          "path": "vbus_1u",
+          "height": 0.6
+        }
+      ],
       "protrusions": [],
       "models": [],
       "case_models": [],

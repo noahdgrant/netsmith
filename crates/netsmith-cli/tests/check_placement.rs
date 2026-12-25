@@ -5,6 +5,11 @@
 //! The board is invented: a plug-in module whose two rows of pins each have their own courtyard,
 //! locked on the top in the layout file, and twelve resistors in a 40 by 30 mm outline. `r1` is
 //! locked on the bottom under the module's left row.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`. The source is in the
+//! project's `src/`, as the reset road asks of a project's source (13 4.1.1); the module has an
+//! order table with its package, `kicad.toml`'s `mod`; the physical file is in the old form the
+//! bridge reads (switch plan C1).
 
 use std::fs;
 use std::path::Path;
@@ -26,6 +31,11 @@ part Module {
         .p2 passive \"P2\" \"2\"
         .p3 passive \"P3\" \"3\"
         .p4 passive \"P4\" \"4\"
+    }
+    // The reset road orders a part by its table and maps it by its package, `kicad.toml`'s
+    // `mod` (page 07).
+    order (.mpn, .package) {
+        \"ZMOD4\" \"mod\"  source \"invented for netsmith's tests\"
     }
 }
 
@@ -156,12 +166,13 @@ fn project(tag: &str, layout: &str) -> TempDir {
         .collect();
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"widget\"\ntop_level = [\"main.nsm\"]\n",
+        "[project]\nname = \"widget\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(dir.join("main.nsm"), BOARD.replace("RESISTORS", &resistors)).unwrap();
-    fs::write(dir.join("main.physical.nsm"), PHYSICAL).unwrap();
-    fs::write(dir.join("main.pcb.toml"), layout).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.nsm"), BOARD.replace("RESISTORS", &resistors)).unwrap();
+    fs::write(dir.join("src/main.physical.nsm"), PHYSICAL).unwrap();
+    fs::write(dir.join("src/main.pcb.toml"), layout).unwrap();
     fs::write(dir.join("kicad.toml"), KICAD_TOML).unwrap();
     fs::create_dir_all(dir.join("libs/mod.pretty")).unwrap();
     fs::write(dir.join("libs/mod.kicad_sym"), symbol()).unwrap();
@@ -174,6 +185,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -214,7 +226,7 @@ fn placement_findings(dir: &Path, args: &[&str]) -> Vec<String> {
 #[test]
 fn check_and_drc_refuse_a_bottom_part_under_a_through_hole_part_with_fabs_words() {
     let dir = project("check-placement-under", &layout(UNDER));
-    let (code, fab) = said(&dir, &["board", "fab", "main.nsm", "--out", "fab"]);
+    let (code, fab) = said(&dir, &["board", "fab", "src/main.nsm", "--out", "fab"]);
     assert_eq!(code, 1, "{fab}");
     let line = fab
         .lines()

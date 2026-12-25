@@ -76,7 +76,7 @@ part CatalogDiode provides Diode {
     }
 
     order (.mpn, .manufacturer, .forward_voltage, .max_reverse_voltage, .max_forward_current,
-           .package, .temp_min, .temp_max, .qualification)
+           .package, .temp_min, .temp_max, .qualification, .height)
         from "diode"
 }
 
@@ -131,7 +131,7 @@ part CatalogSchottky provides Schottky {
     }
 
     order (.mpn, .manufacturer, .forward_voltage, .max_reverse_voltage, .max_forward_current,
-           .package, .temp_min, .temp_max, .qualification)
+           .package, .temp_min, .temp_max, .qualification, .height)
         from "schottky"
 }
 
@@ -203,7 +203,7 @@ part CatalogZener provides Zener {
 
     order (.mpn, .manufacturer, .zener_voltage, .max_power, .package, .test_current,
            .temperature_coefficient, .leakage_current, .leakage_test_voltage, .temp_min,
-           .temp_max)
+           .temp_max, .height)
         from "zener"
 }
 
@@ -266,7 +266,7 @@ part CatalogTvs provides Tvs {
     }
 
     order (.mpn, .manufacturer, .standoff_voltage, .clamping_voltage, .peak_pulse_current,
-           .package, .breakdown_voltage, .temp_min, .temp_max)
+           .package, .breakdown_voltage, .temp_min, .temp_max, .height)
         from "tvs"
 }
 
@@ -312,6 +312,6 @@ part CatalogTvsBidirectional provides TvsBidirectional {
     }
 
     order (.mpn, .manufacturer, .standoff_voltage, .clamping_voltage, .peak_pulse_current,
-           .package, .breakdown_voltage, .temp_min, .temp_max)
+           .package, .breakdown_voltage, .temp_min, .temp_max, .height)
         from "tvs_bidirectional"
 }
