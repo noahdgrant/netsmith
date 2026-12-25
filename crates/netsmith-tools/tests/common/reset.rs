@@ -13,7 +13,7 @@ use netsmith_semantics::{Checked, Severity, check};
 /// The file at `path` checked on the reset road: the new std, its folder as a module root, and
 /// the `catalogs/` beside that folder. With the file's module.
 pub fn checked_in(path: &Path) -> (Checked, ModulePath) {
-    let std = reset::std_set(&reset::std_root()).expect("the reset road's std reads");
+    let std = reset::std_sources().expect("the reset road's std reads");
     let text = std::fs::read_to_string(path).expect("the source reads");
     let (sources, module) = reset::sources_of(path, &text, std).expect("the sources read");
     (check(&sources, &reset::options()), module)
@@ -52,7 +52,7 @@ pub fn resolved(path: &Path, name: &str) -> (Resolved, Vec<String>) {
 /// The file at `path` built on the reset road with the default settings and no KiCad library;
 /// the problems rendered when it fails.
 pub fn built(path: &Path) -> Result<Outcome, String> {
-    let std = reset::std_set(&reset::std_root()).expect("the reset road's std reads");
+    let std = reset::std_sources().expect("the reset road's std reads");
     let text = std::fs::read_to_string(path).expect("the source reads");
     let (sources, module) = reset::sources_of(path, &text, std).expect("the sources read");
     let name = path.display().to_string();

@@ -37,7 +37,7 @@ mod items;
 mod joins;
 mod kinds;
 mod lang;
-mod manifest;
+pub mod manifest;
 mod members;
 mod naming;
 mod nets;
@@ -66,6 +66,7 @@ pub use builtins::{PRELUDE, default_of};
 pub use diag::{Diagnostic, Severity};
 pub use ir::Program;
 pub use lang::{ItemPath, LangItems};
+pub use project::is_physical_file;
 pub use rows::load_rows;
 pub use source::{
     At, CatalogFile, CatalogOrigin, FileId, ModulePath, SourceFile, SourceSet, Sources,

@@ -51,6 +51,7 @@ import src::auto_reset::AutoReset
 import src::cp2102n::Cp2102n
 import src::devkitc_headers::Esp32S3DevKitCHeaders
 import src::esp32_s3_wroom_1::Esp32S3Wroom1
+// No import for `ShouhanTypeC16Pin`: a provider in the project is a candidate unimported.
 import src::xunpu_ts_1088::XunpuTs1088
 
 board EasyduinoEsp32s3 {

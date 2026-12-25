@@ -264,7 +264,7 @@ fn a_board_that_says_nothing_gets_the_provider_std_lists_first() {
         &["", "    .process.stackup.copper_weight &= 2\n"],
     );
     // 1 oz, the one the examples' design files hold, and 2 oz by its narrowing.
-    assert_eq!(two[0], reset::two_layer());
+    assert_eq!(two[0], crate::reset::two_layer());
     assert_eq!((two[1].stackup.copper_weight, two[1].min_track), (2.0, 0.16));
 
     let four = picked(

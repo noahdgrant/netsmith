@@ -22,6 +22,7 @@ netsmith-elaborate = { path = "../netsmith-elaborate" }
 netsmith-realize = { path = "../netsmith-realize" }
 netsmith-resolve = { path = "../netsmith-resolve" }
 netsmith-semantics = { path = "../netsmith-semantics" }
+netsmith-syntax = { path = "../netsmith-syntax" }
 netsmith-editor = { path = "../netsmith-editor" }
 netsmith-geom = { path = "../netsmith-geom" }
 netsmith-kicad = { path = "../netsmith-kicad" }

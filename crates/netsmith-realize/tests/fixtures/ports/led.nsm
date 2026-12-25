@@ -1,11 +1,14 @@
 //! `examples/led.nsm`, ported: a supply held from outside, a chain, a catalog pick and a
-//! header. It leaves out `.process: TwoLayer`, which the caller gives (design, open question 2).
+//! header.
 
 import std::sources::Rail
 import std::parts::passive::{Led, Resistor}
 import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
 
 board LedExample {
+    /// Made by JLCPCB's two-layer process, on a board 1.6 mm thick.
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
     .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
 
     .led: Led { .current &= 5mA..15mA }

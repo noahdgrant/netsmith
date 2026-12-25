@@ -372,7 +372,7 @@ crates_row "netsmith-view netsmith-tools" crates/netsmith-view/src/layout.rs .ag
 crates_row "netsmith-tools netsmith-workspace netsmith-netlist netsmith-fabricate" examples/orbit/src/main.nsm
 crates_row "netsmith-tools netsmith-workspace netsmith-netlist netsmith-fabricate" examples/orbit/netsmith.toml examples/orbit/reference/orbit.kicad_pcb
 crates_row "netsmith-tools netsmith-workspace netsmith-fabricate" examples/two_buck/src/main.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-fabricate" examples/led_panel.physical.nsm examples/led_panel.lock.toml
+crates_row "netsmith-tools netsmith-workspace netsmith-fabricate netsmith-pipeline" examples/led_panel.physical.nsm examples/led_panel.lock.toml
 crates_row "netsmith-tools netsmith-workspace netsmith-fabricate" examples/outline_and_pours.pcb.toml examples/outline_and_pours.physical.nsm
 crates_row "netsmith-tools netsmith-workspace netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate" examples/four_layer.nsm
 crates_row "netsmith-tools netsmith-workspace netsmith-design netsmith-pipeline netsmith-placer netsmith-router netsmith-fabricate" examples/six_layer.lock.toml examples/ten_layer.nsm

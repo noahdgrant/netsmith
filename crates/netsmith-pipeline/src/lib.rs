@@ -491,8 +491,25 @@ pub struct Step<'a> {
     pub total: usize,
 }
 
+/// Which language a build reads its source as (#1781): the road it takes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Language {
+    /// The old language, through the old checker and solver.
+    Old,
+    /// The reset language (`docs/spec`), through [`reset`], with its settings.
+    Reset(Box<reset::Settings>),
+}
+
+impl Language {
+    /// The road of a call that names none: the reset road when the process chose it
+    /// ([`reset::chosen`]: the hidden `--reset` flag, or `NETSMITH_RESET=1`), else the old.
+    pub fn chosen() -> Language {
+        reset::chosen().map_or(Language::Old, |s| Language::Reset(Box::new(s)))
+    }
+}
+
 /// [`outcome_with`], telling `observe` before it solves and before it designs each board and
-/// system of the file.
+/// system of the file, on the road the process chose ([`Language::chosen`]).
 pub fn outcome_observed(
     name: &str,
     text: &str,
@@ -501,20 +518,31 @@ pub fn outcome_observed(
     libraries: Option<&Libraries>,
     observe: &dyn Fn(Step<'_>),
 ) -> Result<Outcome, Vec<Problem>> {
-    // The reset road, when it is chosen (#1781): the file is read where it is on disk.
-    if let Some(settings) = reset::chosen() {
-        let path = loader
-            .path_of(name)
-            .map_or_else(|| PathBuf::from(name), Path::to_path_buf);
-        return reset::outcome_at(
-            name,
-            &path,
-            text,
-            catalogs.strict_guidelines(),
-            &settings,
-            libraries,
-            observe,
-        );
+    outcome_in(
+        &Language::chosen(),
+        name,
+        text,
+        loader,
+        catalogs,
+        libraries,
+        observe,
+    )
+}
+
+/// [`outcome_observed`] on the road `language` names, whatever the process chose: two calls of
+/// one process may take different roads.
+pub fn outcome_in(
+    language: &Language,
+    name: &str,
+    text: &str,
+    loader: &Loader,
+    catalogs: &Catalogs,
+    libraries: Option<&Libraries>,
+    observe: &dyn Fn(Step<'_>),
+) -> Result<Outcome, Vec<Problem>> {
+    // The reset road (#1781): the file is read where it is on disk.
+    if let Language::Reset(settings) = language {
+        return reset::outcome_at(name, text, loader, catalogs, settings, libraries, observe);
     }
     // A use whose provider the pick lock names is made with that provider (ADR 0113).
     let held = pick_lock::held_providers(catalogs.pick_lock());
