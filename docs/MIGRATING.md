@@ -534,7 +534,7 @@ A `.reverse` of your own that was not a `Reverse` is renamed; the generic's is a
 error: `needs` is declared by `LoadSwitch`, which this part provides; do not declare it again: narrow it with `.needs &= ...`, or state it with a relation
 ```
 
-Delete the declaration. An IC sold as several order codes lists them in a `.variants` table (guide chapter 10, _Order codes and their features_). There is no ADR: the owner decided it on the issue. A part of your own that provides no generic may still declare `.needs` until it states a `.variants` table.
+Delete the declaration. An IC sold as several order codes lists them in a `.variants` table (the guide of that release, chapter 10, _Order codes and their features_). There is no ADR: the owner decided it on the issue. A part of your own that provides no generic may still declare `.needs` until it states a `.variants` table.
 
 ### `Resistor`, `Capacitor` and `Inductor` gain `.fitted` and `.tune`; `Bool`, `true` and `false` are known everywhere (issue #1273)
 
@@ -619,7 +619,7 @@ error: `enable_threshold` is declared by `BuckIc`, which this part provides; do 
    |     ^^^^^^^^^^^^^^^^^
 ```
 
-A part that provides a generic has every member of the generic and does not declare it again (the guide's chapter 14, _A provider_). 0.5.0 added members to some standard generics, so a part of your own that provides one and declared the same name for itself on 0.4.0 stops at the declaration. Delete the declaration and keep the narrowing (`.enable_threshold &= 1.2V`) and the relations: they now state the generic's member, which the checks read.
+A part that provides a generic has every member of the generic and does not declare it again (the guide of that release, chapter 14, _A provider_). 0.5.0 added members to some standard generics, so a part of your own that provides one and declared the same name for itself on 0.4.0 stops at the declaration. Delete the declaration and keep the narrowing (`.enable_threshold &= 1.2V`) and the relations: they now state the generic's member, which the checks read.
 
 | Generic | Members it gained | Pull request |
 |---|---|---|
@@ -632,7 +632,7 @@ A part that provides a generic has every member of the generic and does not decl
 | `.enable_threshold: Voltage` and `.enable_threshold &= 1.2V` in a `part X provides BuckIc` | `.enable_threshold &= 1.2V` |
 | `.output_current: Current` in a `part X provides LinearRegulator` | nothing: the generic states `.output_current == -.vout.current`, the current the regulator gives its load |
 
-Each member keeps the generic's meaning, so read its doc comment in `std/` before you keep a narrowing of your own: `LinearRegulator`'s `.output_current` is the current its output supplies (`-.vout.current`), not the most the part gives (that is `.max_current`); `.enable_delay` is the time from the enable to the start of the output's rise and `.soft_start_time` the length of the rise, which a board's `sequence` reads (the guide's chapter 28, _The power-up order of a board_); `.high_side_resistance` is the resistance of a buck IC's high-side switch held on, which with the inductor's DC resistance gives the buck's dropout; `.capacitance_at_end_of_life` and `.esr_growth` are what a board's corner at `Life::End` applies to the capacitance and the ESR. A member of your own that meant something else is renamed.
+Each member keeps the generic's meaning, so read its doc comment in `std/` before you keep a narrowing of your own: `LinearRegulator`'s `.output_current` is the current its output supplies (`-.vout.current`), not the most the part gives (that is `.max_current`); `.enable_delay` is the time from the enable to the start of the output's rise and `.soft_start_time` the length of the rise, which a board's `sequence` reads (the guide of that release, chapter 28, _The power-up order of a board_); `.high_side_resistance` is the resistance of a buck IC's high-side switch held on, which with the inductor's DC resistance gives the buck's dropout; `.capacitance_at_end_of_life` and `.esr_growth` are what a board's corner at `Life::End` applies to the capacitance and the ESR. A member of your own that meant something else is renamed.
 
 ### A part does not declare `.height_growth` (issue #1263)
 
@@ -676,7 +676,7 @@ error: `Pin` has no member `line`
    |                    ^^^^
 ```
 
-A part can state one table of logic levels for its plain pins, as its `.levels` (the guide's chapter 28, "The levels of a part's plain pins"). `std::parts::mcu::Attiny13a` does: its pins `pb0` to `pb4` are plain pins now, not `Logic` lines, and `pb5`, the reset pin with levels of its own, is still a `Logic`.
+A part can state one table of logic levels for its plain pins, as its `.levels` (the guide of that release, chapter 28, "The levels of a part's plain pins"). `std::parts::mcu::Attiny13a` does: its pins `pb0` to `pb4` are plain pins now, not `Logic` lines, and `pb5`, the reset pin with levels of its own, is still a `Logic`.
 
 | Before | Now |
 |---|---|
@@ -699,7 +699,7 @@ A pin with levels of its own (a reset input) stays a `Logic`: a pin of an interf
 
 These change what `board drc` and `board fab` report, or what `fab` writes, without an error in the source. A project may see a finding it did not have, or lose one:
 
-- **The rules file.** The `.kicad_dru` that `fab` writes states the pad-to-pad rule as a `physical_clearance` and the hole-to-track rules as `physical_hole_clearance`, which a clearance written on a pad or its footprint (KiCad's own libraries give one to fine-pitch pads) does not silence, as it did the `clearance` constraint before. KiCad's check now reports pads too close, and a track near the hole of a plated pad, where a pad's own clearance made the rule silent; netsmith's check reports the same (`pad_to_pad`, `hole_to_track`), and the cross-check counts KiCad's second finding of two touching pads as the short's (issues #1235, #1231). The guide's chapter 27 says for each rule whether KiCad reports the case where both items are of one footprint.
+- **The rules file.** The `.kicad_dru` that `fab` writes states the pad-to-pad rule as a `physical_clearance` and the hole-to-track rules as `physical_hole_clearance`, which a clearance written on a pad or its footprint (KiCad's own libraries give one to fine-pitch pads) does not silence, as it did the `clearance` constraint before. KiCad's check now reports pads too close, and a track near the hole of a plated pad, where a pad's own clearance made the rule silent; netsmith's check reports the same (`pad_to_pad`, `hole_to_track`), and the cross-check counts KiCad's second finding of two touching pads as the short's (issues #1235, #1231). The guide's chapter on the commands (`docs/language/07-commands.md`) says for each rule whether KiCad reports the case where both items are of one footprint.
 - **The pour's fill.** netsmith's fill makes the spokes and islands KiCad's refill makes: a spoke as wide as the pour's `min_width` is made (a narrower `spoke_width` or a smaller `thermal_gap` never starves more pads), an island is found through pieces of the net's zones that touch, and a zone of the net with a higher priority is taken out of the fill last. So `starved_thermal`, `isolated_copper` and `copper_sliver` can name other pads and pieces than on 0.3.1 (issue #1239).
 - **`unjoinable_thermal`.** A pad that no spoke and no track joins to the fill (and no other fill of its net) is no longer a `starved_thermal` but `unjoinable_thermal`, a warning of netsmith's own with the reason for each spoke: another net's clearance by name, a thermal gap, the edge, a keepout, or a strip of fill under `min_width`. KiCad leaves such a pad to its connection check; the pad's own via or track, which the router keeps, joins it. A project that listed `starved_thermal` as ignored or as an error in its `.kicad_pro` `rule_severities` sets `unjoinable_thermal` the same way (issues #1239, #1292). `board fill` lists the pads, and the editor's 2D view rings them.
 - **A footprint's keepout.** A keepout zone that a library's footprint draws is written to the `.kicad_pcb` in board coordinates, turned and moved with the footprint and mirrored on the back, as KiCad saves it, where it was in the footprint's own frame and KiCad's refill poured copper where the footprint forbids it; a panel moves it with the cell. netsmith reads the zone of a footprint in a `.kicad_pcb` as board coordinates too, so a board ported from KiCad keeps its keepout where KiCad has it (issues #1237, #1242).
@@ -839,7 +839,7 @@ error: `Buck` takes a part for `Ic` (a part that provides `BuckIc`): name it, `B
 | `.u.en ~ .input.pos` on the board | `support { .en ~ .vin.pos }` in the part, or `.reg.ic.en ~ ...` on the board (ADR 0120, ADR 0130) |
 | `.u: Lt8641` with a `BuckStage` | `.reg: Buck<Lt8641>`; the parts its datasheet asks for come with it, in its `support` section |
 
-`.reg: BuckConverter` lets the solver pick the IC from every part that provides `BuckIc`. The guide's chapter 28, "Switching regulators", has the whole example.
+`.reg: BuckConverter` lets the solver pick the IC from every part that provides `BuckIc`. The guide of that release, chapter 28, "Switching regulators", has the whole example.
 
 ### A capacitor has no `.count`: a bank is a `CapacitorBank` (ADR 0123)
 
