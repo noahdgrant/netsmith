@@ -69,11 +69,16 @@ fn a_schematics_symbol_gives_a_row_for_each_pin_with_its_kind() {
 
 #[test]
 fn the_draft_does_not_parse_until_each_undecided_kind_is_written() {
+    // The draft is in the new language, so the new parser reads it.
     let text = stdout(&draft(&charger_schematic(), "TLV7022DDFR"));
-    let e = netsmith_lang::parse(&text).unwrap_err();
-    assert!(format!("{e:?}").contains("TODO_KIND"), "{e:?}");
+    let (_, errors) = netsmith_syntax::parse_file(&text);
+    assert!(
+        errors.iter().any(|e| format!("{e:?}").contains("TODO_KIND")),
+        "{errors:?}"
+    );
     let decided = text.replace("TODO_KIND", "input   ");
-    netsmith_lang::parse(&decided).unwrap_or_else(|e| panic!("{e:?}\n{decided}"));
+    let (_, errors) = netsmith_syntax::parse_file(&decided);
+    assert!(errors.is_empty(), "{errors:?}\n{decided}");
 }
 
 #[test]
@@ -94,10 +99,12 @@ fn a_symbol_library_is_read_too_and_a_name_in_two_units_is_a_pin_of_each() {
         text.contains("// The symbol's types decided the kind of every pin."),
         "{text}"
     );
-    // The `-` input of each half is a pin of its own, never one pin with two pads.
-    assert!(text.contains(".pin_neg_a input  \"-\" \"2\"\n"), "{text}");
-    assert!(text.contains(".pin_neg_b input  \"-\" \"6\"\n"), "{text}");
-    netsmith_lang::parse(&text).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
+    // The `-` input of each half is a pin of its own, never one pin with two pads. (The new
+    // draft is in the formatter's layout, its columns aligned.)
+    assert!(text.contains(".pin_neg_a input  \"-\"    \"2\"\n"), "{text}");
+    assert!(text.contains(".pin_neg_b input  \"-\"    \"6\"\n"), "{text}");
+    let (_, errors) = netsmith_syntax::parse_file(&text);
+    assert!(errors.is_empty(), "{errors:?}\n{text}");
 }
 
 #[test]
@@ -114,6 +121,7 @@ fn a_symbol_the_file_does_not_have_is_exit_two_with_its_names() {
 
 /// `--reset` writes the draft in the reset language: its order codes are a comment to fill in.
 /// The library's tests check it on the reset road (`crates/netsmith-tools/tests/part_draft.rs`).
+/// The new language is the default now, and the flag is kept: the draft is the same without it.
 #[test]
 fn the_reset_draft_ends_with_its_order_codes_to_fill_in() {
     let run = Command::new(env!("CARGO_BIN_EXE_netsmith"))
@@ -124,5 +132,5 @@ fn the_reset_draft_ends_with_its_order_codes_to_fill_in() {
     let text = stdout(&run);
     assert!(text.contains("part Tlv7022ddfr {"), "{text}");
     assert!(text.contains("    // order (.mpn, .manufacturer) {\n"), "{text}");
-    assert!(!stdout(&draft(&charger_schematic(), "TLV7022DDFR")).contains("order ("));
+    assert_eq!(stdout(&draft(&charger_schematic(), "TLV7022DDFR")), text);
 }

@@ -1,0 +1,23 @@
+//! J2 of the Power Manifold charger module: the six Tag-Connect TC2030-IDC-NL pads, as the
+//! reference board draws them. Its footprint is std's `ProgrammingPads6` footprint with the pad
+//! type `connect` (a pad that a spring pin presses on) where std's pads are `smd`, which the
+//! parity rule compares (`kicad.toml`, `reference/must_match.toml`). std's `ProgrammingPads6`
+//! fixes its package, so the port's variant is a part of its own (`std/GAPS.md`).
+
+import std::parts::connector::Connector
+
+/// Six pads a spring-pin cable presses on; the board makes them, and nobody buys or fits
+/// anything. The pads are `p1` to `p6`.
+part Tc2030Connect provides Connector {
+    .assembly &= AssemblyMode::None
+    .package &= "TC2030-NL-connect"
+
+    pins "TC2030-NL-connect" {
+        .p1 passive "P1" "1"
+        .p2 passive "P2" "2"
+        .p3 passive "P3" "3"
+        .p4 passive "P4" "4"
+        .p5 passive "P5" "5"
+        .p6 passive "P6" "6"
+    }
+}

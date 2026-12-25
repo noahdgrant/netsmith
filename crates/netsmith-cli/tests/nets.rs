@@ -1,28 +1,10 @@
-//! `netsmith board nets` (issue #1223): the table of a board's nets and diff pairs, from the
-//! copper `view pcb` draws, routed first with `--route`.
+//! `netsmith board nets` (issue #1223): the table of a board's nets, from the copper `view pcb`
+//! draws, routed first with `--route`. A diff pair and a length group are shipped without in
+//! 0.13.0 (#1911): the track and pair interfaces wait for the layout spec.
 
 use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
-
-/// Two headers joined pin to pin, the two lines stated a diff pair with a `DiffPair`.
-const LINK: &str = r#"import std::mfg::jlcpcb::TwoLayer
-import std::parts::connector::Header1x2
-import std::sources::DiffPair
-
-/// Two lines of a link that the board routes as a pair, with no impedance stated.
-board Link {
-    .process: TwoLayer
-    .process.stackup.thickness &= 1.6mm
-    .near: Header1x2
-    .far: Header1x2
-    .lines: DiffPair
-    .near.p1 ~ .far.p1
-    .near.p2 ~ .far.p2
-    .lines.p ~ .near.p1
-    .lines.n ~ .near.p2
-}
-"#;
 
 fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
@@ -44,43 +26,6 @@ fn json(cwd: &Path, args: &[&str]) -> serde_json::Value {
             String::from_utf8_lossy(&run.stderr)
         )
     })
-}
-
-/// Four lines from one header to another, the outer two crossed, stated a length group
-/// (issue #1252): the line on the back is longer than the three on the front.
-const LANE: &str = r#"import std::mfg::jlcpcb::TwoLayer
-import std::parts::connector::Header1x4
-import std::sources::LengthGroup
-
-/// Four lines of a parallel bus, matched in length.
-board Lane {
-    .process: TwoLayer
-    .process.stackup.thickness &= 1.6mm
-    .near: Header1x4
-    .far: Header1x4
-    .lane: LengthGroup { .tolerance &= 0mm..0.2mm }
-    .near.p1 ~ .far.p4
-    .near.p2 ~ .far.p2
-    .near.p3 ~ .far.p3
-    .near.p4 ~ .far.p1
-    .lane.lines[0] ~ .near.p1
-    .lane.lines[1] ~ .near.p2
-    .lane.lines[2] ~ .near.p3
-    .lane.lines[3] ~ .near.p4
-}
-"#;
-
-/// The spread of the routed lengths of `nets` of a `board nets` table.
-fn spread(table: &serde_json::Value) -> f64 {
-    let lengths: Vec<f64> = table["nets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|n| n["length"].as_f64().unwrap())
-        .collect();
-    let max = lengths.iter().copied().fold(f64::MIN, f64::max);
-    let min = lengths.iter().copied().fold(f64::MAX, f64::min);
-    max - min
 }
 
 /// `board nets --power-stage` (issue #1585) of the buck example: its IC is recognised as a

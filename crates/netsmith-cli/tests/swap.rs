@@ -25,10 +25,7 @@ fn project(label: &str, edit: Option<(&str, &str)>) -> TempDir {
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(root.join("netsmith.toml"), "[project]\nname = \"own\"\n").unwrap();
     let source = match edit {
-        Some((old, new)) => {
-            assert!(LED.contains(old), "`{old}` is not in the example");
-            LED.replace(old, new)
-        }
+        Some((old, new)) => netsmith_testkit::replaced(LED, old, new),
         None => LED.to_string(),
     };
     fs::write(root.join("src/main.nsm"), source).unwrap();
@@ -162,7 +159,11 @@ fn a_part_with_nothing_to_swap_or_a_name_that_matches_nothing_fails() {
     let source = fs::read_to_string(root.join("src/main.nsm")).unwrap();
     fs::write(
         root.join("src/main.nsm"),
-        format!("import std::parts::mechanical::MountingHole\n{source}"),
+        netsmith_testkit::replaced(
+            &source,
+            "import std::sources::Rail\n",
+            "import std::sources::Rail\nimport std::parts::mechanical::MountingHole\n",
+        ),
     )
     .unwrap();
     // No row is picked for a mounting hole: what the command checked, exit 1.

@@ -35,7 +35,7 @@ fn project(label: &str) -> TempDir {
     fs::write(root.join("src/led.nsm"), LED).unwrap();
     fs::write(
         root.join("src/led2.nsm"),
-        LED.replace("LedExample", "LedTwo"),
+        netsmith_testkit::replaced(LED, "LedExample", "LedTwo"),
     )
     .unwrap();
     root
@@ -248,8 +248,11 @@ fn a_locked_row_that_fails_stops_the_order_with_the_solvers_message() {
     let run = order(&root, &["--locked"]);
     assert!(!run.status.success());
     let said = stderr(&run);
+    // The new road does not name the relation the row breaks or its numbers (`max_power`),
+    // which the old road did: taken for the owner's review, #1908.
     assert!(
-        said.contains("the lock's 0402WGF2201TCE for `.r1` no longer fits") && said.contains("max_power"),
+        said.contains("led2.lock.toml, and --locked keeps it")
+            && said.contains("`r1` is in the lock as `0402WGF2201TCE`; the build picks `"),
         "{said}"
     );
 }

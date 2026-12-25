@@ -183,6 +183,7 @@ fn reset_source(
     let language =
         netsmith_pipeline::Language::Reset(Box::new(netsmith_pipeline::reset::Settings {
             locked: run.locked && locks,
+            unlocked: !locks,
             ..Default::default()
         }));
     let outcome = netsmith_pipeline::outcome_in(
@@ -281,6 +282,14 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
             }
         };
 
+        // A lock beside the source that cannot be read (not a lock, or one of netsmith 0.12 and
+        // before) is a file the command cannot tell anything with: exit 2, as `project lock`.
+        if target.locks(source)
+            && let Err(e) = netsmith_pipeline::reset::read_lock_beside(&source.path)
+        {
+            eprintln!("error: {}", e.trim_start_matches("error: "));
+            return ExitCode::from(2);
+        }
         // The road reads and writes its own lock beside the source.
         let (outcome, lock_notes) = match reset_source(
             run,

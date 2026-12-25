@@ -615,7 +615,7 @@ fn add_track_draws_on_an_inner_signal_layer_and_refuses_a_plane() {
 fn heavy_rail(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);
     let led = fs::read_to_string(repo().join("examples/led.nsm")).unwrap();
-    let led = replaced(
+    let led = netsmith_testkit::replaced(
         &led,
         "    .r1: Resistor\n",
         "    .motor: Header1x2\n    .motor.p1 ~ .supply.pos\n    .motor.p2 ~ .supply.neg\n    \
@@ -623,12 +623,6 @@ fn heavy_rail(tag: &str) -> TempDir {
     );
     fs::write(dir.join("led.nsm"), led).unwrap();
     dir
-}
-
-/// `text` with `old` replaced by `new`, which must be there.
-fn replaced(text: &str, old: &str, new: &str) -> String {
-    assert!(text.contains(old), "`{old}` is not in:\n{text}");
-    text.replace(old, new)
 }
 
 #[test]
@@ -731,19 +725,20 @@ fn a_track_too_narrow_for_its_current_is_named_with_the_width_needed_and_the_cur
 fn widen_says_what_it_would_widen_writes_nothing_on_a_dry_run_then_widens() {
     // Issue #1692: net VCC carries 1.2 A or more and wants a wide track; one of 0.15 mm, as a
     // hand edit leaves it, is widened towards it.
+    // The track lies at the board's right end, where nothing keeps it narrower than its net wants.
     let dir = heavy_rail("routes-widen");
     ok(&netsmith(
         &dir,
         &[
             "routes", "add-track", "--file", "led.nsm", "--net", "VCC", "--layer", "top",
-            "--width", "1.0", "--from", "8.0,1.9", "--to", "10.0,1.9",
+            "--width", "1.0", "--from", "15.0,6.0", "--to", "17.0,6.0",
         ],
     ));
     let file = dir.join("led.routes.toml");
     let before = fs::read_to_string(&file).unwrap();
     let line = before
         .lines()
-        .find(|l| l.contains("from = [8.0, 1.9]"))
+        .find(|l| l.contains("from = [15.0, 6.0]"))
         .unwrap()
         .to_string();
     let thin = line.replace("width = 1.0", "width = 0.15");

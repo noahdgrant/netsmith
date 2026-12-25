@@ -32,7 +32,7 @@ fn project(label: &str, release: &str, broken: bool) -> TempDir {
     )
     .unwrap();
     let source = if broken {
-        LED.replacen(".r1: Resistor", ".r1: Resistr", 1)
+        netsmith_testkit::replaced(LED, ".r1: Resistor", ".r1: Resistr")
     } else {
         LED.to_string()
     };

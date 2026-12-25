@@ -349,11 +349,11 @@ fn a_project_file_named_like_a_standard_catalog_adds_parts_to_it_through_the_pro
          ZZR-316,Zeta,316ohm +/- 1%,250mW,0402,,-55degC,155degC,0.4mm,https://example.invalid/zzr,,\n",
     );
     // The LED example with its resistor fixed to a value only the project has.
-    let board = LED.replace(
+    let board = netsmith_testkit::replaced(
+        LED,
         ".r1: Resistor\n",
         ".r1: Resistor { .resistance &= 316ohm +/- 1% }\n",
     );
-    assert_ne!(board, LED);
     write(&root, "src/main.nsm", &board);
     let run = netsmith(&root, &["board", "build"]);
     let said = String::from_utf8_lossy(&run.stdout);

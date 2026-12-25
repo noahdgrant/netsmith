@@ -3114,13 +3114,13 @@
       },
       {
         "refdes": "J2",
-        "kind": "ProgrammingPads6",
+        "kind": "Tc2030Connect",
         "provides": [
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "(not known)",
-        "package": "TC2030-NL",
+        "package": "TC2030-NL-connect",
         "path": "swd",
         "pins": [
           {
