@@ -1,5 +1,9 @@
 //! `netsmith board fill` (issue #1187): how the fill of a board's pours joins each pad, from the
 //! fill the Gerbers hold, with the starved thermal reliefs `board drc` finds.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board is the
+//! example's port, with its lock. The physical and layout files are the example's, in the old form
+//! the reset road's bridge reads (switch plan C1).
 
 use std::{fs, path::Path, process::Command};
 
@@ -10,11 +14,13 @@ use netsmith_testkit::TempDir;
 /// ground pads beside other nets' pads.
 fn starving_project(name: &str) -> TempDir {
     let dir = TempDir::new(name);
-    let source = include_str!("../../../examples/outline_and_pours.nsm").replace(
-        "        .top.stitch_pitch &= 0mm..8mm\n",
-        "        .top.stitch_pitch &= 0mm..8mm\n        .top.clearance &= 1.5mm\n",
+    let source = include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.nsm").replace(
+        // The port's top pour is an area of the board (P9 4.8), where the example's was the
+        // process's `.top`.
+        "    .top: Pour { .layer &= Layer::Top; .stitch_pitch &= ..8mm }\n",
+        "    .top: Pour { .layer &= Layer::Top; .stitch_pitch &= ..8mm; .clearance &= 1.5mm }\n",
     );
-    assert!(source.contains(".top.clearance"), "the example's pour moved");
+    assert!(source.contains(".clearance &= 1.5mm"), "the example's pour moved");
     for (file, text) in [
         ("main.nsm", source.as_str()),
         (
@@ -27,7 +33,7 @@ fn starving_project(name: &str) -> TempDir {
         ),
         (
             "main.lock.toml",
-            include_str!("../../../examples/outline_and_pours.lock.toml"),
+            include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.lock.toml"),
         ),
     ] {
         fs::write(dir.join(file), text).unwrap();
@@ -39,6 +45,7 @@ fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
         .current_dir(cwd)
+        .env("NETSMITH_RESET", "1")
         .env("NETSMITH_NO_KICAD", "1")
         .output()
         .unwrap()
@@ -168,7 +175,7 @@ fn pours_project(name: &str) -> TempDir {
     let dir = starving_project(name);
     fs::write(
         dir.join("main.nsm"),
-        include_str!("../../../examples/outline_and_pours.nsm"),
+        include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.nsm"),
     )
     .unwrap();
     dir
@@ -346,9 +353,16 @@ fn join_pad_joins_each_starved_and_unjoinable_pad_with_a_short_track_and_says_a_
 fn join_pad_takes_a_via_into_a_plane_when_the_pads_layer_has_no_fill_and_refuses_a_net_with_none() {
     let dir = starving_project("join-pad-via");
     // No pour on top: the ground pads there are joined only through a via to the plane.
+    // The port's top pour is an area of the board joined to ground (P9 4.8): it goes, with its
+    // join, where the example's process lost its `.top.net`.
     let source = fs::read_to_string(dir.join("main.nsm"))
         .unwrap()
-        .replace("        .top.net &= \"GND\"\n", "");
+        .replace(
+            "    .top: Pour { .layer &= Layer::Top; .stitch_pitch &= ..8mm; .clearance &= 1.5mm }\n",
+            "",
+        )
+        .replace("    .top.copper ~ .input.neg\n", "");
+    assert!(!source.contains("Pour { .layer &= Layer::Top"), "the port's top pour moved");
     fs::write(dir.join("main.nsm"), source).unwrap();
     let doc = json(&dir, &["routes", "join-pad", "C1.2", "--file", "main.nsm"]);
     assert_eq!(doc["written"], true, "{doc}");
