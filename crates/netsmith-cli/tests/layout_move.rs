@@ -2,6 +2,10 @@
 //! #1704), refused when that makes courtyards overlap or leaves the outline, with the ends of the
 //! routes file that miss the part's pads after it. The board is the invented one of `layout.rs`, a 40 by 24 mm
 //! board with a resistor R1 at (20, 12) and an LED D1 at (30, 12).
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`. The source is in the
+//! project's `src/`, as the reset road asks of a project's source (13 4.1.1), and the physical file
+//! is in the old form its bridge reads (switch plan C1).
 
 use std::fs;
 use std::path::Path;
@@ -98,13 +102,14 @@ fn project(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"widget\"\ntop_level = [\"main.nsm\"]\n",
+        "[project]\nname = \"widget\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(dir.join("main.nsm"), BOARD).unwrap();
-    fs::write(dir.join("main.physical.nsm"), PHYSICAL).unwrap();
-    fs::write(dir.join("main.pcb.toml"), LAYOUT).unwrap();
-    fs::write(dir.join("main.routes.toml"), ROUTES).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.nsm"), BOARD).unwrap();
+    fs::write(dir.join("src/main.physical.nsm"), PHYSICAL).unwrap();
+    fs::write(dir.join("src/main.pcb.toml"), LAYOUT).unwrap();
+    fs::write(dir.join("src/main.routes.toml"), ROUTES).unwrap();
     dir
 }
 
@@ -114,13 +119,14 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
 }
 
 fn layout_file(dir: &Path) -> String {
-    fs::read_to_string(dir.join("main.pcb.toml")).unwrap()
+    fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap()
 }
 
 fn json(run: &Output) -> serde_json::Value {
@@ -155,7 +161,7 @@ fn a_move_of_a_tenth_of_a_mm_changes_the_entry_and_lists_the_ends_that_miss_thei
     assert!(file.contains("at = [30.0, 12.0]"), "{file}");
     assert!(file.contains("# The resistor, placed by hand."), "{file}");
     assert_eq!(
-        fs::read_to_string(dir.join("main.routes.toml")).unwrap(),
+        fs::read_to_string(dir.join("src/main.routes.toml")).unwrap(),
         ROUTES
     );
 
@@ -246,7 +252,7 @@ fn a_turn_of_180_in_place_changes_the_rotation_and_lists_the_ends_that_miss_thei
     assert!(file.contains("at = [30.0, 12.0]"), "{file}");
     assert!(file.contains("# The resistor, placed by hand."), "{file}");
     assert_eq!(
-        fs::read_to_string(dir.join("main.routes.toml")).unwrap(),
+        fs::read_to_string(dir.join("src/main.routes.toml")).unwrap(),
         ROUTES
     );
 
@@ -277,7 +283,7 @@ fn a_turn_of_180_in_place_changes_the_rotation_and_lists_the_ends_that_miss_thei
 fn a_turn_into_an_overlap_is_refused_naming_it() {
     let dir = project("layout-turn-overlap");
     let near = LAYOUT.replace("at = [30.0, 12.0]", "at = [20.0, 13.5]");
-    fs::write(dir.join("main.pcb.toml"), &near).unwrap();
+    fs::write(dir.join("src/main.pcb.toml"), &near).unwrap();
     // The same board is allowed to turn end for end, which takes no more room.
     let run = netsmith(&dir, &["r1", "--turn", "180", "--dry-run"]);
     let out = String::from_utf8_lossy(&run.stdout);

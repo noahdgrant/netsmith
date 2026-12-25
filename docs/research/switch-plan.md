@@ -252,7 +252,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - **C1.** The reset road reads no physical file.
 - **A part of the project.** The reset road maps a part to a footprint by its package (`netsmith_kicad::package_row`) or the project's `kicad.toml`, so an invented part states its package in its order table, and its pads must be the footprint's.
 
-**`crates/netsmith-cli/tests`**: 98 files; 82 left, 27,624 lines.
+**`crates/netsmith-cli/tests`**: 98 files; 72 left, 24,435 lines.
 
 - [ ] `orbit_parity.rs` (37): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `easyduino_parity.rs` (38): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
@@ -275,13 +275,13 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [x] `board_rules.rs` (121): moved, to the `led` port and its lock.
 - [ ] `own_lands.rs` (121): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
 - [ ] `hold_up.rs` (126): inline source, an old fixture or the guide; quotes the guide, so it moves with the guide at PR 1; catalog rows, to rewrite in page 08's format; `std::checks::HoldUp` has no std-next successor yet.
-- [ ] `case_import.rs` (127): inline source; a physical file (C1).
+- [x] `case_import.rs` (127): moved. The physical file it writes is in the old form the bridge reads (C1).
 - [ ] `part_from_symbol.rs` (128): inline source, reads `examples/`; some tests already on the reset road.
 - [x] `view_pcb.rs` (136): moved, to the `led` port and its lock.
 - [x] `strapped_levels.rs` (139): moved. A plain pin has no levels in the new language, so the mode pins are `Logic` lines.
 - [ ] `scenario.rs` (142): inline source; `scenario` becomes `case` (page 14), but a board's own rail has no `.on` to turn off, and the note of what the cell powers has no successor.
 - [ ] `charge_time.rs` (143): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
-- [ ] `dxf.rs` (143): inline source; a physical file (C1).
+- [x] `dxf.rs` (143): moved. The physical file it writes is in the old form the bridge reads (C1).
 - [ ] `burst_load.rs` (145): inline source, an old fixture or the guide.
 - [ ] `fab_pair_skew.rs` (146): inline source; a physical file (C1); a command that places the board (B).
 - [x] `layout_capture.rs` (147): moved, to the `linear_regulator` port, in the project's `src/` (13 4.1.1).
@@ -290,17 +290,17 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `swap.rs` (164): reads `examples/`; catalog rows, to rewrite in page 08's format.
 - [ ] `lint.rs` (166): inline source, an old fixture or the guide; some tests already on the reset road.
 - [ ] `power_issues.rs` (166): inline source; the old power model's findings (E).
-- [ ] `copper.rs` (170): reads `examples/`; a physical file (C1).
+- [x] `copper.rs` (170): moved, to the `outline_and_pours` and `led` ports and their locks, with the example's physical and layout files, which the bridge reads in their old form (C1).
 - [ ] `lock_footprints.rs` (171): reads `examples/`; `project lock` (B).
 - [ ] `project_show.rs` (175): inline source, reads `examples/`; a physical file (C1).
 - [ ] `guidelines.rs` (178): inline source, an old fixture or the guide.
-- [ ] `layout_fit_progress.rs` (178): inline source; a physical file (C1); a command that places the board (B).
+- [x] `layout_fit_progress.rs` (178): moved, with the source in the project's `src/` (13 4.1.1).
 - [ ] `gerber_against_pcb.rs` (187): reads `examples/`; a command that places the board (B); a library call: give `outcome_in` `Language::Reset`.
 - [x] `statement_order.rs` (187): moved, to the `status_indicator` port and its lock. Page 05 4.5.4 now names an unnamed net after its part pin whose path sorts first (#1869), so the reversed port names its nets as the port does; a note's file is compared by its name, as the reset road writes it with each run's folder.
 - [ ] `load_switch.rs` (189): inline source.
 - [ ] `fmt.rs` (195): inline source; some tests already on the reset road; a physical file (C1).
-- [ ] `pour_replaced.rs` (200): reads `examples/`; a physical file (C1); a command that places the board (B).
-- [ ] `module_underside.rs` (208): inline source; a physical file (C1); a command that places the board (B).
+- [x] `pour_replaced.rs` (200): moved, to the `outline_and_pours` port and its lock, with the example's physical and layout files (C1).
+- [ ] `module_underside.rs` (208): inline source; a physical file (C1); a command that places the board (B). Not moved: also waits for the part heights (#1880) and an underside keepout of a part: std-next has no `std::pcb`, and a use cannot add `.underside_keepout`.
 - [x] `check_footprint.rs` (209): moved, to the `led` port and its lock.
 - [ ] `compare.rs` (214): inline source.
 - [ ] `model_artwork.rs` (217): reads `examples/`; a physical file (C1).
@@ -314,20 +314,20 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `release.rs` (245): reads `examples/`; a command that places the board (B); `project lock` (B).
 - [ ] `layout_heights.rs` (255): inline source; a physical file (C1); a command that places the board (B).
 - [x] `view_gerber.rs` (257): moved, to the `led` port and its lock.
-- [ ] `track_drop.rs` (263): inline source, an old fixture or the guide; a physical file (C1); a command that places the board (B).
-- [ ] `check_placement.rs` (265): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `track_drop.rs` (263): inline source, an old fixture or the guide; a physical file (C1); a command that places the board (B). Not moved: `board nets` on the reset road lists no track drop for a rail whose current is what a header's pins carry (the second `Rail` of the old source draws nothing, 12 4.2).
+- [x] `check_placement.rs` (265): moved, with the source in the project's `src/` (13 4.1.1); the invented module has an order table with its package, `kicad.toml`'s `mod`.
 - [ ] `layout_regenerate.rs` (266): inline source, reads `examples/`; a command that places the board (B).
 - [ ] `order.rs` (270): reads `examples/`; catalog rows, to rewrite in page 08's format; `project order` (B).
 - [ ] `lock_designators.rs` (277): inline source, reads `examples/`; a physical file (C1); `project lock` (B).
 - [ ] `order_lock.rs` (289): reads `examples/`; catalog rows, to rewrite in page 08's format; `project order` (B).
 - [ ] `nets.rs` (291): inline source, reads `examples/`; a command that places the board (B).
-- [ ] `step_model.rs` (294): reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `step_model.rs` (294): reads `examples/`; a physical file (C1); a command that places the board (B). Not moved: the bridge refuses a part's `.model` (`.power_in.model.file`) in the physical file.
 - [ ] `explain.rs` (295): inline source.
 - [ ] `system_areas.rs` (307): inline source; a physical file (C1); a command that places the board (B).
 - [ ] `board_views.rs` (315): inline source, reads `examples/`; a physical file (C1).
 - [ ] `pin_export.rs` (318): inline source; catalog rows, to rewrite in page 08's format.
 - [ ] `route.rs` (321): reads `examples/`.
-- [ ] `layout_move.rs` (331): inline source; a physical file (C1); a command that places the board (B).
+- [x] `layout_move.rs` (331): moved, with the source in the project's `src/` (13 4.1.1).
 - [ ] `hand_picks.rs` (355): inline source, reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`; `project lock` (B).
 - [ ] `board_pins.rs` (360): inline source; a command that places the board (B).
 - [ ] `net_currents.rs` (383): inline source; a command that places the board (B); catalog rows, to rewrite in page 08's format.
@@ -335,8 +335,8 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `pin_swaps.rs` (394): inline source; a physical file (C1).
 - [ ] `pick_lock.rs` (402): reads `examples/`; `project lock` (B).
 - [ ] `view.rs` (413): inline source, reads `examples/`; a command that places the board (B).
-- [ ] `layout_placement.rs` (457): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `fill.rs` (464): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
+- [x] `layout_placement.rs` (457): moved, with the source in the project's `src/` (13 4.1.1); the invented module has an order table with its package, `kicad.toml`'s `mod`.
+- [x] `fill.rs` (464): moved, to the `outline_and_pours` port and its lock, with the example's physical and layout files (C1). The pour's clearance is a member of the port's `Pour`, and a board with no top pour drops the `Pour` and its join (P9 4.8).
 - [ ] `drc.rs` (465): reads `examples/`; a command that places the board (B).
 - [ ] `output.rs` (466): inline source, reads `examples/`, an old fixture or the guide; a physical file (C1); `project lock` (B).
 - [ ] `schematic.rs` (479): inline source; some tests already on the reset road.
@@ -346,8 +346,8 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `constraints.rs` (778): inline source; a physical file (C1); a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
 - [ ] `reproduce.rs` (783): reads `examples/`; a command that places the board (B); follows the KiCad ports (2.1).
 - [ ] `mcp.rs` (819): reads `examples/`, an old fixture or the guide; a command that places the board (B); `project lock` (B).
-- [ ] `layout.rs` (854): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `frame.rs` (967): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
+- [x] `layout.rs` (854): moved, with the source in the project's `src/` (13 4.1.1).
+- [ ] `frame.rs` (967): inline source, reads `examples/`; a physical file (C1); a command that places the board (B). Not moved: the bridge reads no polygon outline (`polygon_outline.physical.nsm`).
 - [ ] `import_footprint.rs` (1005): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
 - [ ] `lock_refresh.rs` (1112): inline source, reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`; `project lock` (B).
 - [ ] `routes.rs` (1290): reads `examples/`; a command that places the board (B).

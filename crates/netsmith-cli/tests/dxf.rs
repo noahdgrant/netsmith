@@ -1,5 +1,8 @@
 //! `netsmith import dxf` (ADR 0045, C0 piece 3): an enclosure's DXF becomes an outline, a
 //! cutout and mounting holes that the fab pipeline accepts. The DXF is written here by hand.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`. The physical file it
+//! writes is in the old form the reset road's bridge reads (switch plan C1).
 
 use netsmith_testkit::TempDir;
 use std::fs;
@@ -78,6 +81,7 @@ fn temp(name: &str) -> TempDir {
 fn netsmith(args: &[&str]) -> std::process::Output {
     std::process::Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
+        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap()
 }

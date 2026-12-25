@@ -3,6 +3,10 @@
 //! a turn that is not from 0 up to 360, and `check` says what the file has wrong against the
 //! board, one line each with the line of the entry. The board is the invented case of
 //! `constraints.rs`: a 40 by 24 mm board whose header must sit on the left edge, turned 90.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`. The source is in the
+//! project's `src/`, as the reset road asks of a project's source (13 4.1.1), so the layout file is
+//! `src/main.pcb.toml`; the physical file is in the old form its bridge reads (switch plan C1).
 
 use std::fs;
 use std::path::Path;
@@ -59,13 +63,14 @@ fn project(tag: &str, layout: Option<&str>) -> TempDir {
     let dir = TempDir::new(tag);
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"widget\"\ntop_level = [\"main.nsm\"]\n",
+        "[project]\nname = \"widget\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(dir.join("main.nsm"), BOARD).unwrap();
-    fs::write(dir.join("main.physical.nsm"), PHYSICAL).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.nsm"), BOARD).unwrap();
+    fs::write(dir.join("src/main.physical.nsm"), PHYSICAL).unwrap();
     if let Some(layout) = layout {
-        fs::write(dir.join("main.pcb.toml"), layout).unwrap();
+        fs::write(dir.join("src/main.pcb.toml"), layout).unwrap();
     }
     dir
 }
@@ -76,6 +81,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -94,7 +100,7 @@ fn code(run: &Output) -> i32 {
 }
 
 fn layout_file(dir: &Path) -> String {
-    fs::read_to_string(dir.join("main.pcb.toml")).unwrap_or_default()
+    fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap_or_default()
 }
 
 const HAND: &str = "\
@@ -705,7 +711,8 @@ fn compare_says_which_parts_moved_between_two_layout_files() {
     assert!(json["appeared"].as_array().is_some(), "{json}");
 
     // The same file on both sides: nothing moved.
-    let run = netsmith(&dir, &["compare", "main.pcb.toml", "main.pcb.toml"]);
+    // The source is in `src/`, as the reset road asks of a project's source (13 4.1.1).
+    let run = netsmith(&dir, &["compare", "src/main.pcb.toml", "src/main.pcb.toml"]);
     assert_eq!(code(&run), 0, "{}", stderr(&run));
     assert!(stdout(&run).starts_with("Widget: 0 parts moved"), "{}", stdout(&run));
 
@@ -800,7 +807,7 @@ fn a_renamed_part_is_known_from_the_last_placement_and_its_entry_carried_by_the_
     assert_eq!(layout_file(&dir), file, "a dry run writes no layout file");
     // The resistor is renamed in the source.
     let renamed = BOARD.replace(".r1", ".limit");
-    fs::write(dir.join("main.nsm"), renamed).unwrap();
+    fs::write(dir.join("src/main.nsm"), renamed).unwrap();
     let run = netsmith(&dir, &["check", "--format", "json"]);
     let json: serde_json::Value = serde_json::from_str(&stdout(&run))
         .unwrap_or_else(|e| panic!("{e}: {}{}", stdout(&run), stderr(&run)));
