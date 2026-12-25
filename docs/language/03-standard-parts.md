@@ -169,6 +169,105 @@ The capacitor's `.bias` is the voltage across it, `voltage(.a, .b)`, which the D
 
 **Several in parallel.** A bank is a group (page 02): `.bulk: 1..8 x Capacitor`, and what the bank holds is an aggregate over it (page 10), `sum(c in .bulk: c.effective_capacitance) >= 47uF`. netsmith takes the fewest members that hold.
 
+### Diodes (`std::parts::diode`)
+
+std has five kinds of diode, each a generic with one provider that reads its catalog: `Diode` (rectifier and switching diodes, `diode.csv`), `Schottky`, `Zener`, `Tvs` and `TvsBidirectional`. The pads are KiCad's, cathode 1 and anode 2, as for `Led`.
+
+**In a chain.** A `Diode` or a `Schottky` conducts from anode to cathode in a `~>` chain: it drops its `.forward_voltage`, the datasheet's maximum at the rated current, and carries the chain's current, which is held to `.max_forward_current`. Its `.bias` is the voltage the other way, cathode against anode, from the DC analysis, and is held to `.max_reverse_voltage`: a diode joined across a rail with its cathode on `.pos` blocks the whole rail and is rated for it. A `Schottky` has the same members and rules. It is a generic of its own because a design says which one it needs: a Schottky for the low drop of a reverse-polarity diode.
+
+**A supply wired the wrong way round.** A rail that may be reversed states how far, as a positive number: `.reverse_peak &= 30V`. The first part of a chain from it that has a reverse rating (a `Diode`, a `Schottky`, a `Tvs`) meets the reversed supply and is held to it, and what is behind that part is protected by it. A unidirectional TVS diode first in such a chain would conduct the reversed supply, so a TVS diode on an input like this goes behind the blocking diode:
+
+```nsm solve
+import std::sources::Rail
+import std::parts::passive::{Led, Resistor}
+import std::parts::diode::{Schottky, Tvs}
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+board Protected {
+    .process: TwoLayer
+    /// A 12 V input that may be wired the wrong way round.
+    .supply: Rail { .voltage &= 12V +/- 10%; .reverse_peak &= 30V; .pos.net &= "VIN" }
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    /// Blocks the reversed supply, so nothing behind it sees it.
+    .blocking: Schottky
+    /// Clamps a surge under what the parts behind it survive.
+    .clamp: Tvs { .protected_limit &= 60V }
+    .led: Led { .current &= 5mA..15mA }
+    .r1: Resistor
+
+    .supply.pos ~> .blocking ~> .clamp ~> .supply.neg
+    .blocking.cathode ~> .r1 ~> .led ~> .supply.neg
+}
+```
+
+The Schottky is picked to block 30 V, and the TVS diode behind it is not held to the reversed supply. Without the Schottky, the TVS diode is first in the chain from `.supply`, and the board is refused:
+
+```nsm fails
+import std::sources::Rail
+import std::parts::diode::Tvs
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+board Unprotected {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 12V +/- 10%; .reverse_peak &= 30V; .pos.net &= "VIN" }
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    .clamp: Tvs { .protected_limit &= 60V }
+    .supply.pos ~> .clamp ~> .supply.neg
+}
+```
+
+```text
+main.nsm:7:6: error: no provider of TwoLayer works for .process: the nearest, JlcTwoLayer1oz, fails because Unprotected.clamp is a unidirectional TVS diode first in a chain from a rail that reaches 30V the wrong way round, so it conducts the reversed supply (ADR 0091): put a blocking diode in front of it, or use a TvsBidirectional; JlcTwoLayer2oz fails because Unprotected.clamp is a unidirectional TVS diode first in a chain from a rail that reaches 30V the wrong way round, so it conducts the reversed supply (ADR 0091): put a blocking diode in front of it, or use a TvsBidirectional [06-no-provider]
+```
+
+**Behind a fuse.** A diode behind a `Fuse` in its chain carries what the fuse lets through before it opens, the least `.limit_current` of the fuses in front of it, and is rated for that, not only for the load's current. A fuse behind the diode gives it nothing.
+
+**TVS diodes.** A `Tvs` carries nothing at DC: across a rail, cathode on the protected line and anode on ground, it stands off the rail (`.bias <= .standoff_voltage`) and clamps a transient to `.clamping_voltage`. A design states the lowest absolute maximum of what is behind it, `.protected_limit`, and the clamp is held to it. `.breakdown_voltage`, the minimum breakdown voltage, is recorded by few rows: a design that needs a margin from its line's peak states `.clamp.breakdown_voltage >= .supply.peak * 1.1`, and is offered only the rows that record one. A `TvsBidirectional` has the same members and two pins, `.a1` and `.a2`, and works either way round: it is for a line that swings both ways or may be wired backwards (a power input, a CAN or LIN line), and a rail's reverse peak is not held against it.
+
+**Zener diodes.** A `Zener` is used in its reverse direction: it conducts from cathode to anode above `.zener_voltage`, the datasheet's range at `.test_current`. The DC analysis has no element for a diode in breakdown, so a Zener is in no chain: a board joins its pins with `~` and states its current where it needs one. Across a rail, cathode on `.pos`, it is held to its power rating, and to not conducting for sure: the least voltage across it is at most its greatest breakdown. A design that uses it as a clamp says that the rail stays below the breakdown, `.z.bias <= .z.zener_voltage`.
+
+Over the board's temperatures its breakdown moves by the datasheet's `.temperature_coefficient`, and `.voltage_over_temperature` is the breakdown at its worst over the environment's range (the high end at the hot end, the low end at the cold end). The coefficient is a typical figure, not a bound, so a design keeps its own margin:
+
+```nsm solve
+import std::sources::Rail
+import std::parts::passive::Resistor
+import std::parts::diode::Zener
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+import std::env::Industrial
+
+board Clamped {
+    .process: TwoLayer
+    .environment: Industrial
+    .supply: Rail { .voltage &= 12V +/- 5%; .pos.net &= "VIN" }
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    .z: Zener { .zener_voltage &= 13V..16V }
+    .z.cathode ~ .supply.pos
+    .z.anode ~ .supply.neg
+    .load: Resistor { .resistance &= 10kohm +/- 1% }
+    .supply.pos ~> .load ~> .supply.neg
+
+    check .z.voltage_over_temperature <= 17V
+        else error "the clamp reaches {.z.voltage_over_temperature} at -40 C to 85 C"
+}
+```
+
+`.temperature_shift`, the board's temperatures less the datasheet's 25 C, is what the coefficient is multiplied by; a board states it to judge another range than its environment's.
+
 ### The process of a board (`std::mfg`)
 
 A board's process says who makes it and with which rules: the narrowest track, the least clearance, the smallest drill, the stackup. It is a member whose type provides the built-in `Process` ([P9](../spec/physical/09-the-process.md) of the spec's physical side), found by its type, so its name is the board's to choose. std's `TwoLayer`, `FourLayer`, `SixLayer` and the HDI families of `std::mfg::jlcpcb` are generics, one for each family of JLCPCB's board, with a provider for each offer of it: `TwoLayer` is made with 1 oz outer copper (`JlcTwoLayer1oz`) or 2 oz (`JlcTwoLayer2oz`), and netsmith picks the first that holds the board's rules. The lock keeps the pick, under `providers`.
