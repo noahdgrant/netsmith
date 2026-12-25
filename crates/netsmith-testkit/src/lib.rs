@@ -192,8 +192,9 @@ fn library(symbols: &[String]) -> String {
     )
 }
 
-/// The stock-like `Device` library: `R`, `C`, `LED`, `C_Polarized`, `Battery_Cell` and
-/// netsmith's own `C_Polarized_Tap` (issue 1399), which no KiCad library has.
+/// The stock-like `Device` library: `R`, `C`, `LED`, `C_Polarized`, `Battery_Cell`, the diodes
+/// (`D`, `D_Schottky`, `D_Zener`, `D_TVS`), `L` and netsmith's own `C_Polarized_Tap` (issue
+/// 1399), which no KiCad library has.
 pub fn device() -> String {
     let vertical = |kind: &str| {
         [
@@ -257,7 +258,61 @@ pub fn device() -> String {
             pin("passive", "", (0.0, -7.62, 90.0), 4.064, "-", "3"),
         ],
     );
-    library(&[r, c, led, cp, cell, cp_tap])
+    let diode = |name: &str, first: &str, second: &str| {
+        symbol(
+            name,
+            [(0.0, 2.54, 0.0), (0.0, -2.54, 0.0)],
+            name,
+            "(polyline (pts (xy 1.27 1.27) (xy 1.27 -1.27) (xy -1.27 0) (xy 1.27 1.27)) \
+             (stroke (width 0.254) (type default)) (fill (type none)))",
+            &[
+                pin("passive", "", (-3.81, 0.0, 0.0), 2.54, first, "1"),
+                pin("passive", "", (3.81, 0.0, 180.0), 2.54, second, "2"),
+            ],
+        )
+    };
+    let l = symbol(
+        "L",
+        [(2.032, 0.0, 90.0), (0.0, 0.0, 90.0)],
+        "L",
+        &rectangle((-1.016, 2.54), (1.016, -2.54)),
+        &[
+            pin("passive", "", (0.0, 3.81, 270.0), 1.27, "1", "1"),
+            pin("passive", "", (0.0, -3.81, 90.0), 1.27, "2", "2"),
+        ],
+    );
+    library(&[
+        r,
+        c,
+        led,
+        cp,
+        cell,
+        cp_tap,
+        diode("D", "K", "A"),
+        diode("D_Schottky", "K", "A"),
+        diode("D_Zener", "K", "A"),
+        diode("D_TVS", "A1", "A2"),
+        l,
+    ])
+}
+
+/// Our own `Transistor_FET` library: the N-channel and P-channel MOSFETs in SOT-23, gate 1,
+/// source 2 and drain 3.
+fn transistor() -> String {
+    let mosfet = |name: &str| {
+        symbol(
+            name,
+            [(5.08, 1.27, 0.0), (5.08, -1.27, 0.0)],
+            name,
+            &rectangle((-1.27, 2.54), (2.54, -2.54)),
+            &[
+                pin("input", "", (-5.08, 0.0, 0.0), 3.81, "G", "1"),
+                pin("passive", "", (2.54, -5.08, 90.0), 2.54, "S", "2"),
+                pin("passive", "", (2.54, 5.08, 270.0), 2.54, "D", "3"),
+            ],
+        )
+    };
+    library(&[mosfet("Q_NMOS_GSD"), mosfet("Q_PMOS_GSD")])
 }
 
 /// A single-row connector symbol of `n` pins, as KiCad draws them.
@@ -644,6 +699,26 @@ fn sot23() -> String {
     footprint("SOT-23", "SOT-23", "smd", &graphics, &pads, -2.4)
 }
 
+/// A SOT-23 of five or six pads: 1 to 3 down the left side, the rest up the right.
+fn sot23n(name: &str, n: usize) -> String {
+    let graphics =
+        box_of("F.CrtYd", 0.05, (2.05, 1.7)) + &line("F.SilkS", 0.12, (-0.8, -1.56), (0.8, -1.56));
+    let size = (1.325, 0.6);
+    let right: &[f64] = if n == 5 {
+        &[0.95, -0.95]
+    } else {
+        &[0.95, 0.0, -0.95]
+    };
+    let mut pads = String::new();
+    for (i, y) in [-0.95, 0.0, 0.95].iter().enumerate() {
+        pads += &smd_pad(&(i + 1).to_string(), "roundrect", (-1.1375, *y), size);
+    }
+    for (i, y) in right.iter().enumerate() {
+        pads += &smd_pad(&(i + 4).to_string(), "roundrect", (1.1375, *y), size);
+    }
+    footprint(name, name, "smd", &graphics, &pads, -2.4)
+}
+
 fn sot223() -> String {
     let graphics = box_of("F.CrtYd", 0.05, (4.4, 3.6))
         + &line("F.SilkS", 0.12, (-1.8, -3.36), (1.8, -3.36))
@@ -738,7 +813,53 @@ fn footprints() -> Vec<(&'static str, String, String)> {
             (4.45, 6.75),
         ),
     ));
+    // The diodes, cathode 1 and anode 2, and the inductor of a buck.
+    for (library, name, pad_x, pad, courtyard, body_y) in [
+        (
+            "Diode_SMD",
+            "D_SOD-323",
+            1.1,
+            (0.6, 0.45),
+            (1.6, 0.85),
+            0.65,
+        ),
+        (
+            "Diode_SMD",
+            "D_SOD-123",
+            1.65,
+            (0.9, 1.2),
+            (2.35, 1.15),
+            0.9,
+        ),
+        ("Diode_SMD", "D_SMA", 2.0, (2.5, 1.7), (3.5, 1.65), 1.4),
+        ("Diode_SMD", "D_SMB", 2.15, (2.5, 2.3), (3.65, 2.25), 1.95),
+        ("Diode_SMD", "D_SMC", 3.4, (2.5, 3.3), (4.8, 3.35), 3.0),
+        (
+            "Inductor_SMD",
+            "L_1210_3225Metric",
+            1.45,
+            (1.05, 2.65),
+            (2.28, 1.6),
+            1.3,
+        ),
+    ] {
+        all.push((
+            library,
+            name.to_string(),
+            chip(name, pad_x, pad, courtyard, body_y),
+        ));
+    }
     all.push(("Package_TO_SOT_SMD", "SOT-23".to_string(), sot23()));
+    all.push((
+        "Package_TO_SOT_SMD",
+        "SOT-23-5".to_string(),
+        sot23n("SOT-23-5", 5),
+    ));
+    all.push((
+        "Package_TO_SOT_SMD",
+        "SOT-23-6".to_string(),
+        sot23n("SOT-23-6", 6),
+    ));
     all.push((
         "Package_TO_SOT_SMD",
         "SOT-223-3_TabPin2".to_string(),
@@ -757,6 +878,7 @@ fn write_sample(dir: &Path) -> std::io::Result<()> {
         ("Regulator_Linear", regulator()),
         ("power", power()),
         ("Mechanical", mechanical()),
+        ("Transistor_FET", transistor()),
     ] {
         std::fs::write(symbols.join(format!("{name}.kicad_sym")), text)?;
     }
@@ -786,6 +908,7 @@ pub fn sample_root() -> PathBuf {
     device().hash(&mut hasher);
     socket().hash(&mut hasher);
     mechanical().hash(&mut hasher);
+    transistor().hash(&mut hasher);
     for (_, _, text) in footprints() {
         text.hash(&mut hasher);
     }
