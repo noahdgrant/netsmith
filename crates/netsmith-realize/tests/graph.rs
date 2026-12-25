@@ -207,9 +207,11 @@ fn the_interfaces_and_modules_are_on_the_nets_their_pins_are_on() {
     let done = resolve_port("ports::status_indicator", "IndicatorExample", "status_indicator");
     let r = realized(ports(), done);
     let g = &r.design;
+    // Each net is named after its part pin whose path sorts first (05 4.5.4): a header's
+    // contact, before the module's parts.
     let (v, line) = (
-        "net-status_indicator.bypass.a",
-        "net-status_indicator.current_limit.a",
+        "net-power_in.mating.contacts[0]",
+        "net-enable_in.mating.contacts[0]",
     );
     let rail = format!("Rail pos={v},neg=GND");
     assert_eq!(
@@ -265,9 +267,10 @@ fn a_member_board_is_written_from_itself_and_an_offer_on_its_lines_pins() {
         .unwrap_or_else(|e| panic!("{:?}", crate::common::messages(&e)));
     let (host, sensor) = (&got[0].design, &got[1].design);
     // The offer's lines are on the pins they are put on, with the pull-ups; the second
-    // offer, which nothing uses, is not listed.
-    let sda = "net-pullups.sda_pullup.b";
-    let scl = "net-pullups.scl_pullup.b";
+    // offer, which nothing uses, is not listed. Each is named after its part pin whose path
+    // sorts first (05 4.5.4), the pin the line is put on.
+    let sda = "net-mcu.p00";
+    let scl = "net-mcu.p01";
     let pins = |name: &str| {
         host.nets
             .iter()

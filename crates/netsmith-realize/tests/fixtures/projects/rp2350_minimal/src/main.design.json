@@ -3129,6 +3129,23 @@
         ]
       },
       {
+        "name": "net-avdd_filter.b",
+        "pins": [
+          {
+            "refdes": "R1",
+            "pin": "2"
+          },
+          {
+            "refdes": "C1",
+            "pin": "1"
+          },
+          {
+            "refdes": "U2",
+            "pin": "46"
+          }
+        ]
+      },
+      {
         "name": "net-bootsel.b",
         "pins": [
           {
@@ -3142,6 +3159,70 @@
           {
             "refdes": "R2",
             "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-bootsel_series.a",
+        "pins": [
+          {
+            "refdes": "R2",
+            "pin": "1"
+          },
+          {
+            "refdes": "U2",
+            "pin": "60"
+          },
+          {
+            "refdes": "R6",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-core_inductor.b",
+        "pins": [
+          {
+            "refdes": "L1",
+            "pin": "2"
+          },
+          {
+            "refdes": "U2",
+            "pin": "48"
+          }
+        ]
+      },
+      {
+        "name": "net-debug.p1",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "1"
+          },
+          {
+            "refdes": "J2",
+            "pin": "33"
+          },
+          {
+            "refdes": "U2",
+            "pin": "24"
+          }
+        ]
+      },
+      {
+        "name": "net-debug.p3",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "3"
+          },
+          {
+            "refdes": "J2",
+            "pin": "31"
+          },
+          {
+            "refdes": "U2",
+            "pin": "25"
           }
         ]
       },
@@ -3228,6 +3309,23 @@
           {
             "refdes": "U2",
             "pin": "56"
+          }
+        ]
+      },
+      {
+        "name": "net-gpio0_link.a",
+        "pins": [
+          {
+            "refdes": "R3",
+            "pin": "1"
+          },
+          {
+            "refdes": "J3",
+            "pin": "4"
+          },
+          {
+            "refdes": "U2",
+            "pin": "2"
           }
         ]
       },
@@ -3392,40 +3490,6 @@
           {
             "refdes": "U2",
             "pin": "42"
-          }
-        ]
-      },
-      {
-        "name": "net-header_high.p31",
-        "pins": [
-          {
-            "refdes": "J1",
-            "pin": "3"
-          },
-          {
-            "refdes": "J2",
-            "pin": "31"
-          },
-          {
-            "refdes": "U2",
-            "pin": "25"
-          }
-        ]
-      },
-      {
-        "name": "net-header_high.p33",
-        "pins": [
-          {
-            "refdes": "J1",
-            "pin": "1"
-          },
-          {
-            "refdes": "J2",
-            "pin": "33"
-          },
-          {
-            "refdes": "U2",
-            "pin": "24"
           }
         ]
       },
@@ -3638,23 +3702,6 @@
         ]
       },
       {
-        "name": "net-header_low.p4",
-        "pins": [
-          {
-            "refdes": "R3",
-            "pin": "1"
-          },
-          {
-            "refdes": "J3",
-            "pin": "4"
-          },
-          {
-            "refdes": "U2",
-            "pin": "2"
-          }
-        ]
-      },
-      {
         "name": "net-header_low.p6",
         "pins": [
           {
@@ -3681,23 +3728,6 @@
         ]
       },
       {
-        "name": "net-mcu.qspi_ss",
-        "pins": [
-          {
-            "refdes": "R2",
-            "pin": "1"
-          },
-          {
-            "refdes": "U2",
-            "pin": "60"
-          },
-          {
-            "refdes": "R6",
-            "pin": "1"
-          }
-        ]
-      },
-      {
         "name": "net-mcu.usb_dm",
         "pins": [
           {
@@ -3720,36 +3750,6 @@
           {
             "refdes": "R9",
             "pin": "2"
-          }
-        ]
-      },
-      {
-        "name": "net-mcu.vreg_avdd",
-        "pins": [
-          {
-            "refdes": "R1",
-            "pin": "2"
-          },
-          {
-            "refdes": "C1",
-            "pin": "1"
-          },
-          {
-            "refdes": "U2",
-            "pin": "46"
-          }
-        ]
-      },
-      {
-        "name": "net-mcu.vreg_lx",
-        "pins": [
-          {
-            "refdes": "L1",
-            "pin": "2"
-          },
-          {
-            "refdes": "U2",
-            "pin": "48"
           }
         ]
       },

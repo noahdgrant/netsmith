@@ -70,7 +70,7 @@ pub enum NetName {
     Given(String, At),
     /// A default in force (`.neg.net ?= "GND"`).
     Default(String, At),
-    /// `net-` and the path of its first part pin (open question 6).
+    /// `net-` and the path of its part pin whose path sorts first (05 4.5.4, `naming_pin`).
     Derived(String),
 }
 

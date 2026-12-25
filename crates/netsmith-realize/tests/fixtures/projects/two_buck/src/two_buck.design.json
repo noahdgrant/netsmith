@@ -2334,7 +2334,7 @@
         ]
       },
       {
-        "name": "net-buck_3v3.light_resistor.b",
+        "name": "net-buck_3v3.light.anode",
         "pins": [
           {
             "refdes": "D1",
@@ -2343,6 +2343,40 @@
           {
             "refdes": "R1",
             "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-buck_3v3.pg_pullup.resistor.b",
+        "pins": [
+          {
+            "refdes": "R2",
+            "pin": "2"
+          },
+          {
+            "refdes": "TP1",
+            "pin": "1"
+          },
+          {
+            "refdes": "U1",
+            "pin": "4"
+          }
+        ]
+      },
+      {
+        "name": "net-buck_3v3.stage.divider.rbottom.a",
+        "pins": [
+          {
+            "refdes": "R3",
+            "pin": "1"
+          },
+          {
+            "refdes": "R4",
+            "pin": "2"
+          },
+          {
+            "refdes": "U1",
+            "pin": "5"
           }
         ]
       },
@@ -2377,7 +2411,7 @@
         ]
       },
       {
-        "name": "net-buck_3v3.stage.ic.enable_top.b",
+        "name": "net-buck_3v3.stage.ic.en",
         "pins": [
           {
             "refdes": "U1",
@@ -2394,41 +2428,7 @@
         ]
       },
       {
-        "name": "net-buck_3v3.stage.ic.fb",
-        "pins": [
-          {
-            "refdes": "R3",
-            "pin": "1"
-          },
-          {
-            "refdes": "R4",
-            "pin": "2"
-          },
-          {
-            "refdes": "U1",
-            "pin": "5"
-          }
-        ]
-      },
-      {
-        "name": "net-buck_3v3.stage.ic.pg",
-        "pins": [
-          {
-            "refdes": "R2",
-            "pin": "2"
-          },
-          {
-            "refdes": "TP1",
-            "pin": "1"
-          },
-          {
-            "refdes": "U1",
-            "pin": "4"
-          }
-        ]
-      },
-      {
-        "name": "net-buck_5v.light_resistor.b",
+        "name": "net-buck_5v.light.anode",
         "pins": [
           {
             "refdes": "D2",
@@ -2437,6 +2437,40 @@
           {
             "refdes": "R7",
             "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-buck_5v.pg_pullup.resistor.b",
+        "pins": [
+          {
+            "refdes": "R8",
+            "pin": "2"
+          },
+          {
+            "refdes": "TP2",
+            "pin": "1"
+          },
+          {
+            "refdes": "U2",
+            "pin": "4"
+          }
+        ]
+      },
+      {
+        "name": "net-buck_5v.stage.divider.rbottom.a",
+        "pins": [
+          {
+            "refdes": "R9",
+            "pin": "1"
+          },
+          {
+            "refdes": "R10",
+            "pin": "2"
+          },
+          {
+            "refdes": "U2",
+            "pin": "5"
           }
         ]
       },
@@ -2471,7 +2505,7 @@
         ]
       },
       {
-        "name": "net-buck_5v.stage.ic.enable_top.b",
+        "name": "net-buck_5v.stage.ic.en",
         "pins": [
           {
             "refdes": "U2",
@@ -2488,41 +2522,7 @@
         ]
       },
       {
-        "name": "net-buck_5v.stage.ic.fb",
-        "pins": [
-          {
-            "refdes": "R9",
-            "pin": "1"
-          },
-          {
-            "refdes": "R10",
-            "pin": "2"
-          },
-          {
-            "refdes": "U2",
-            "pin": "5"
-          }
-        ]
-      },
-      {
-        "name": "net-buck_5v.stage.ic.pg",
-        "pins": [
-          {
-            "refdes": "R8",
-            "pin": "2"
-          },
-          {
-            "refdes": "TP2",
-            "pin": "1"
-          },
-          {
-            "refdes": "U2",
-            "pin": "4"
-          }
-        ]
-      },
-      {
-        "name": "net-input_light_resistor.b",
+        "name": "net-input_light.anode",
         "pins": [
           {
             "refdes": "D3",
@@ -2535,7 +2535,7 @@
         ]
       },
       {
-        "name": "net-ldo_light_resistor.b",
+        "name": "net-ldo_light.anode",
         "pins": [
           {
             "refdes": "D4",
@@ -2653,7 +2653,7 @@
           "lower_bound": true
         },
         {
-          "net": "net-buck_3v3.stage.ic.enable_top.b",
+          "net": "net-buck_3v3.stage.ic.en",
           "current": 0.00011999696210234528,
           "least_width": 1.467403062861802e-6,
           "vias": 1,
@@ -2661,7 +2661,7 @@
           "from": "analysis"
         },
         {
-          "net": "net-buck_5v.stage.ic.enable_top.b",
+          "net": "net-buck_5v.stage.ic.en",
           "current": 0.00011999696210234528,
           "least_width": 1.467403062861802e-6,
           "vias": 1,
@@ -2669,7 +2669,7 @@
           "from": "analysis"
         },
         {
-          "net": "net-input_light_resistor.b",
+          "net": "net-input_light.anode",
           "current": 0.0030088115194528264,
           "least_width": 0.0001248862337171308,
           "vias": 1,
@@ -2677,7 +2677,7 @@
           "from": "analysis"
         },
         {
-          "net": "net-ldo_light_resistor.b",
+          "net": "net-ldo_light.anode",
           "current": 0.0016818181818198637,
           "least_width": 0.00005598591614146893,
           "vias": 1,
@@ -2773,7 +2773,7 @@
       ],
       "pin_currents": [
         {
-          "net": "net-buck_3v3.stage.ic.enable_top.b",
+          "net": "net-buck_3v3.stage.ic.en",
           "path": "buck_3v3.stage.ic.en",
           "pins": [
             {
@@ -2784,7 +2784,7 @@
           "current": 0.0
         },
         {
-          "net": "net-buck_5v.stage.ic.enable_top.b",
+          "net": "net-buck_5v.stage.ic.en",
           "path": "buck_5v.stage.ic.en",
           "pins": [
             {
@@ -3361,7 +3361,7 @@
         "ports": [
           {
             "name": "line",
-            "net": "net-buck_3v3.stage.ic.pg"
+            "net": "net-buck_3v3.pg_pullup.resistor.b"
           },
           {
             "name": "supply.neg",
@@ -3405,7 +3405,7 @@
           },
           {
             "name": "fb",
-            "net": "net-buck_3v3.stage.ic.fb"
+            "net": "net-buck_3v3.stage.divider.rbottom.a"
           },
           {
             "name": "top",
@@ -3441,7 +3441,7 @@
         "ports": [
           {
             "name": "line",
-            "net": "net-buck_5v.stage.ic.pg"
+            "net": "net-buck_5v.pg_pullup.resistor.b"
           },
           {
             "name": "supply.neg",
@@ -3485,7 +3485,7 @@
           },
           {
             "name": "fb",
-            "net": "net-buck_5v.stage.ic.fb"
+            "net": "net-buck_5v.stage.divider.rbottom.a"
           },
           {
             "name": "top",

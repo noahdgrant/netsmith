@@ -2667,6 +2667,48 @@
         ]
       },
       {
+        "name": "net-auto_reset.q_boot.collector",
+        "pins": [
+          {
+            "refdes": "Q1",
+            "pin": "3"
+          },
+          {
+            "refdes": "R1",
+            "pin": "1"
+          },
+          {
+            "refdes": "U1",
+            "pin": "28"
+          }
+        ]
+      },
+      {
+        "name": "net-auto_reset.q_boot.emitter",
+        "pins": [
+          {
+            "refdes": "Q1",
+            "pin": "2"
+          },
+          {
+            "refdes": "SW1",
+            "pin": "2"
+          },
+          {
+            "refdes": "C1",
+            "pin": "1"
+          },
+          {
+            "refdes": "J1",
+            "pin": "31"
+          },
+          {
+            "refdes": "U2",
+            "pin": "27"
+          }
+        ]
+      },
+      {
         "name": "net-auto_reset.q_en.base",
         "pins": [
           {
@@ -2675,6 +2717,56 @@
           },
           {
             "refdes": "R1",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-auto_reset.q_en.collector",
+        "pins": [
+          {
+            "refdes": "Q2",
+            "pin": "3"
+          },
+          {
+            "refdes": "R2",
+            "pin": "1"
+          },
+          {
+            "refdes": "U1",
+            "pin": "24"
+          }
+        ]
+      },
+      {
+        "name": "net-auto_reset.q_en.emitter",
+        "pins": [
+          {
+            "refdes": "Q2",
+            "pin": "2"
+          },
+          {
+            "refdes": "C3",
+            "pin": "1"
+          },
+          {
+            "refdes": "C4",
+            "pin": "1"
+          },
+          {
+            "refdes": "R4",
+            "pin": "2"
+          },
+          {
+            "refdes": "J1",
+            "pin": "3"
+          },
+          {
+            "refdes": "U2",
+            "pin": "3"
+          },
+          {
+            "refdes": "SW2",
             "pin": "2"
           }
         ]
@@ -2714,23 +2806,6 @@
         ]
       },
       {
-        "name": "net-bridge.dtr",
-        "pins": [
-          {
-            "refdes": "Q1",
-            "pin": "3"
-          },
-          {
-            "refdes": "R1",
-            "pin": "1"
-          },
-          {
-            "refdes": "U1",
-            "pin": "28"
-          }
-        ]
-      },
-      {
         "name": "net-bridge.rstb",
         "pins": [
           {
@@ -2753,23 +2828,6 @@
           {
             "refdes": "R6",
             "pin": "1"
-          }
-        ]
-      },
-      {
-        "name": "net-bridge.uart.rts",
-        "pins": [
-          {
-            "refdes": "Q2",
-            "pin": "3"
-          },
-          {
-            "refdes": "R2",
-            "pin": "1"
-          },
-          {
-            "refdes": "U1",
-            "pin": "24"
           }
         ]
       },
@@ -2821,65 +2879,7 @@
         ]
       },
       {
-        "name": "net-mcu.en",
-        "pins": [
-          {
-            "refdes": "Q2",
-            "pin": "2"
-          },
-          {
-            "refdes": "C3",
-            "pin": "1"
-          },
-          {
-            "refdes": "C4",
-            "pin": "1"
-          },
-          {
-            "refdes": "R4",
-            "pin": "2"
-          },
-          {
-            "refdes": "J1",
-            "pin": "3"
-          },
-          {
-            "refdes": "U2",
-            "pin": "3"
-          },
-          {
-            "refdes": "SW2",
-            "pin": "2"
-          }
-        ]
-      },
-      {
-        "name": "net-mcu.gpio0",
-        "pins": [
-          {
-            "refdes": "Q1",
-            "pin": "2"
-          },
-          {
-            "refdes": "SW1",
-            "pin": "2"
-          },
-          {
-            "refdes": "C1",
-            "pin": "1"
-          },
-          {
-            "refdes": "J1",
-            "pin": "31"
-          },
-          {
-            "refdes": "U2",
-            "pin": "27"
-          }
-        ]
-      },
-      {
-        "name": "net-mcu.gpio1",
+        "name": "net-headers.gpio1",
         "pins": [
           {
             "refdes": "J1",
@@ -2892,7 +2892,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio10",
+        "name": "net-headers.gpio10",
         "pins": [
           {
             "refdes": "J1",
@@ -2905,7 +2905,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio11",
+        "name": "net-headers.gpio11",
         "pins": [
           {
             "refdes": "J1",
@@ -2918,7 +2918,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio12",
+        "name": "net-headers.gpio12",
         "pins": [
           {
             "refdes": "J1",
@@ -2931,7 +2931,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio13",
+        "name": "net-headers.gpio13",
         "pins": [
           {
             "refdes": "J1",
@@ -2944,7 +2944,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio14",
+        "name": "net-headers.gpio14",
         "pins": [
           {
             "refdes": "J1",
@@ -2957,7 +2957,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio15",
+        "name": "net-headers.gpio15",
         "pins": [
           {
             "refdes": "J1",
@@ -2970,7 +2970,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio16",
+        "name": "net-headers.gpio16",
         "pins": [
           {
             "refdes": "J1",
@@ -2983,7 +2983,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio17",
+        "name": "net-headers.gpio17",
         "pins": [
           {
             "refdes": "J1",
@@ -2996,7 +2996,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio18",
+        "name": "net-headers.gpio18",
         "pins": [
           {
             "refdes": "J1",
@@ -3009,7 +3009,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio19",
+        "name": "net-headers.gpio19",
         "pins": [
           {
             "refdes": "J1",
@@ -3030,7 +3030,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio2",
+        "name": "net-headers.gpio2",
         "pins": [
           {
             "refdes": "J1",
@@ -3043,7 +3043,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio20",
+        "name": "net-headers.gpio20",
         "pins": [
           {
             "refdes": "J1",
@@ -3064,7 +3064,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio21",
+        "name": "net-headers.gpio21",
         "pins": [
           {
             "refdes": "J1",
@@ -3077,7 +3077,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio3",
+        "name": "net-headers.gpio3",
         "pins": [
           {
             "refdes": "J1",
@@ -3090,7 +3090,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio35",
+        "name": "net-headers.gpio35",
         "pins": [
           {
             "refdes": "J1",
@@ -3103,7 +3103,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio36",
+        "name": "net-headers.gpio36",
         "pins": [
           {
             "refdes": "J1",
@@ -3116,7 +3116,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio37",
+        "name": "net-headers.gpio37",
         "pins": [
           {
             "refdes": "J1",
@@ -3129,7 +3129,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio38",
+        "name": "net-headers.gpio38",
         "pins": [
           {
             "refdes": "J1",
@@ -3146,7 +3146,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio39",
+        "name": "net-headers.gpio39",
         "pins": [
           {
             "refdes": "J1",
@@ -3159,7 +3159,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio4",
+        "name": "net-headers.gpio4",
         "pins": [
           {
             "refdes": "J1",
@@ -3172,7 +3172,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio40",
+        "name": "net-headers.gpio40",
         "pins": [
           {
             "refdes": "J1",
@@ -3185,7 +3185,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio41",
+        "name": "net-headers.gpio41",
         "pins": [
           {
             "refdes": "J1",
@@ -3198,7 +3198,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio42",
+        "name": "net-headers.gpio42",
         "pins": [
           {
             "refdes": "J1",
@@ -3211,7 +3211,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio45",
+        "name": "net-headers.gpio45",
         "pins": [
           {
             "refdes": "J1",
@@ -3224,7 +3224,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio46",
+        "name": "net-headers.gpio46",
         "pins": [
           {
             "refdes": "J1",
@@ -3237,7 +3237,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio47",
+        "name": "net-headers.gpio47",
         "pins": [
           {
             "refdes": "J1",
@@ -3250,7 +3250,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio48",
+        "name": "net-headers.gpio48",
         "pins": [
           {
             "refdes": "J1",
@@ -3263,7 +3263,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio5",
+        "name": "net-headers.gpio5",
         "pins": [
           {
             "refdes": "J1",
@@ -3276,7 +3276,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio6",
+        "name": "net-headers.gpio6",
         "pins": [
           {
             "refdes": "J1",
@@ -3289,7 +3289,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio7",
+        "name": "net-headers.gpio7",
         "pins": [
           {
             "refdes": "J1",
@@ -3302,7 +3302,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio8",
+        "name": "net-headers.gpio8",
         "pins": [
           {
             "refdes": "J1",
@@ -3315,7 +3315,7 @@
         ]
       },
       {
-        "name": "net-mcu.gpio9",
+        "name": "net-headers.gpio9",
         "pins": [
           {
             "refdes": "J1",
@@ -3341,7 +3341,7 @@
         ]
       },
       {
-        "name": "net-usb_native.receptacle.cc1",
+        "name": "net-usb_native.cc1_rd.a",
         "pins": [
           {
             "refdes": "R7",
@@ -3354,7 +3354,7 @@
         ]
       },
       {
-        "name": "net-usb_native.receptacle.cc2",
+        "name": "net-usb_native.cc2_rd.a",
         "pins": [
           {
             "refdes": "R8",
@@ -3367,7 +3367,7 @@
         ]
       },
       {
-        "name": "net-usb_uart.receptacle.cc1",
+        "name": "net-usb_uart.cc1_rd.a",
         "pins": [
           {
             "refdes": "R9",
@@ -3380,7 +3380,7 @@
         ]
       },
       {
-        "name": "net-usb_uart.receptacle.cc2",
+        "name": "net-usb_uart.cc2_rd.a",
         "pins": [
           {
             "refdes": "R10",
@@ -3566,7 +3566,7 @@
           },
           {
             "name": "rts",
-            "net": "net-bridge.uart.rts"
+            "net": "net-auto_reset.q_en.collector"
           }
         ]
       },
@@ -4075,19 +4075,19 @@
         "ports": [
           {
             "name": "boot",
-            "net": "net-mcu.gpio0"
+            "net": "net-auto_reset.q_boot.emitter"
           },
           {
             "name": "dtr",
-            "net": "net-bridge.dtr"
+            "net": "net-auto_reset.q_boot.collector"
           },
           {
             "name": "en",
-            "net": "net-mcu.en"
+            "net": "net-auto_reset.q_en.emitter"
           },
           {
             "name": "rts",
-            "net": "net-bridge.uart.rts"
+            "net": "net-auto_reset.q_en.collector"
           }
         ]
       },
@@ -4115,7 +4115,7 @@
         "ports": [
           {
             "name": "line",
-            "net": "net-mcu.en"
+            "net": "net-auto_reset.q_en.emitter"
           },
           {
             "name": "supply.neg",
@@ -4151,11 +4151,11 @@
         "ports": [
           {
             "name": "dm",
-            "net": "net-mcu.gpio19"
+            "net": "net-headers.gpio19"
           },
           {
             "name": "dp",
-            "net": "net-mcu.gpio20"
+            "net": "net-headers.gpio20"
           },
           {
             "name": "vbus.neg",

@@ -3269,7 +3269,7 @@
         ]
       },
       {
-        "name": "net-adc.r_filter.a",
+        "name": "net-adc.amp.in_a_neg",
         "pins": [
           {
             "refdes": "U1",
@@ -3286,7 +3286,7 @@
         ]
       },
       {
-        "name": "net-adc.r_top.b",
+        "name": "net-adc.amp.in_a_pos",
         "pins": [
           {
             "refdes": "U1",
@@ -3303,7 +3303,7 @@
         ]
       },
       {
-        "name": "net-buck.ic.bst",
+        "name": "net-buck.c_boot.a",
         "pins": [
           {
             "refdes": "C2",
@@ -3312,6 +3312,36 @@
           {
             "refdes": "U2",
             "pin": "13"
+          }
+        ]
+      },
+      {
+        "name": "net-buck.c_boot.b",
+        "pins": [
+          {
+            "refdes": "C2",
+            "pin": "2"
+          },
+          {
+            "refdes": "U2",
+            "pin": "10"
+          },
+          {
+            "refdes": "L1",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-buck.c_vcc.a",
+        "pins": [
+          {
+            "refdes": "C5",
+            "pin": "1"
+          },
+          {
+            "refdes": "U2",
+            "pin": "7"
           }
         ]
       },
@@ -3346,37 +3376,7 @@
         ]
       },
       {
-        "name": "net-buck.ic.sw",
-        "pins": [
-          {
-            "refdes": "C2",
-            "pin": "2"
-          },
-          {
-            "refdes": "U2",
-            "pin": "10"
-          },
-          {
-            "refdes": "L1",
-            "pin": "1"
-          }
-        ]
-      },
-      {
-        "name": "net-buck.ic.vcc",
-        "pins": [
-          {
-            "refdes": "C5",
-            "pin": "1"
-          },
-          {
-            "refdes": "U2",
-            "pin": "7"
-          }
-        ]
-      },
-      {
-        "name": "net-mcu.mcu.p0_14",
+        "name": "net-mcu.crystal.a",
         "pins": [
           {
             "refdes": "Y1",
@@ -3389,7 +3389,7 @@
         ]
       },
       {
-        "name": "net-mcu.mcu.p0_15",
+        "name": "net-mcu.crystal.b",
         "pins": [
           {
             "refdes": "Y1",
@@ -3398,6 +3398,71 @@
           {
             "refdes": "U4",
             "pin": "16"
+          }
+        ]
+      },
+      {
+        "name": "net-modem.cf_a.a",
+        "pins": [
+          {
+            "refdes": "C13",
+            "pin": "1"
+          },
+          {
+            "refdes": "R14",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-modem.cf_b.a",
+        "pins": [
+          {
+            "refdes": "C14",
+            "pin": "1"
+          },
+          {
+            "refdes": "R15",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-modem.cf_c.a",
+        "pins": [
+          {
+            "refdes": "C15",
+            "pin": "1"
+          },
+          {
+            "refdes": "R16",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-modem.cf_d.a",
+        "pins": [
+          {
+            "refdes": "C16",
+            "pin": "1"
+          },
+          {
+            "refdes": "R17",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-modem.cf_e.a",
+        "pins": [
+          {
+            "refdes": "C17",
+            "pin": "1"
+          },
+          {
+            "refdes": "R18",
+            "pin": "2"
           }
         ]
       },
@@ -3428,7 +3493,7 @@
         ]
       },
       {
-        "name": "net-modem.r_stat.b",
+        "name": "net-modem.led.anode",
         "pins": [
           {
             "refdes": "D1",
@@ -3441,72 +3506,7 @@
         ]
       },
       {
-        "name": "net-modem.rc_a.b",
-        "pins": [
-          {
-            "refdes": "C13",
-            "pin": "1"
-          },
-          {
-            "refdes": "R14",
-            "pin": "2"
-          }
-        ]
-      },
-      {
-        "name": "net-modem.rc_b.b",
-        "pins": [
-          {
-            "refdes": "C14",
-            "pin": "1"
-          },
-          {
-            "refdes": "R15",
-            "pin": "2"
-          }
-        ]
-      },
-      {
-        "name": "net-modem.rc_c.b",
-        "pins": [
-          {
-            "refdes": "C15",
-            "pin": "1"
-          },
-          {
-            "refdes": "R16",
-            "pin": "2"
-          }
-        ]
-      },
-      {
-        "name": "net-modem.rc_d.b",
-        "pins": [
-          {
-            "refdes": "C16",
-            "pin": "1"
-          },
-          {
-            "refdes": "R17",
-            "pin": "2"
-          }
-        ]
-      },
-      {
-        "name": "net-modem.rc_e.b",
-        "pins": [
-          {
-            "refdes": "C17",
-            "pin": "1"
-          },
-          {
-            "refdes": "R18",
-            "pin": "2"
-          }
-        ]
-      },
-      {
-        "name": "net-modem.serial.mating.contacts[2]",
+        "name": "net-modem.r_rts.a",
         "pins": [
           {
             "refdes": "R10",
@@ -3660,7 +3660,7 @@
           "from": "analysis"
         },
         {
-          "net": "net-adc.r_filter.a",
+          "net": "net-adc.amp.in_a_neg",
           "current": 0.0007000000000007,
           "least_width": 0.0000167109655332438,
           "vias": 1,
@@ -3668,7 +3668,7 @@
           "from": "analysis"
         },
         {
-          "net": "net-adc.r_top.b",
+          "net": "net-adc.amp.in_a_pos",
           "current": 2.6870007262191e-6,
           "least_width": 7.777175148465646e-9,
           "vias": 1,
@@ -3692,33 +3692,33 @@
           "from": "analysis"
         },
         {
+          "net": "net-modem.cf_c.a",
+          "current": 5.846971901339092e-22,
+          "least_width": 1.9390934482609616e-30,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-modem.cf_d.a",
+          "current": 5.846971901339092e-22,
+          "least_width": 1.9390934482609616e-30,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-modem.cf_e.a",
+          "current": 4.996503261144314e-21,
+          "least_width": 3.73895893613986e-29,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
           "net": "net-modem.control.mating.contacts[3]",
           "current": 4.3969228698069976e-20,
           "least_width": 7.507328428271076e-28,
-          "vias": 1,
-          "source": "the most the DC analysis finds into it over every value of its ranges",
-          "from": "analysis"
-        },
-        {
-          "net": "net-modem.rc_c.b",
-          "current": 5.846971901339092e-22,
-          "least_width": 1.9390934482609616e-30,
-          "vias": 1,
-          "source": "the most the DC analysis finds into it over every value of its ranges",
-          "from": "analysis"
-        },
-        {
-          "net": "net-modem.rc_d.b",
-          "current": 5.846971901339092e-22,
-          "least_width": 1.9390934482609616e-30,
-          "vias": 1,
-          "source": "the most the DC analysis finds into it over every value of its ranges",
-          "from": "analysis"
-        },
-        {
-          "net": "net-modem.rc_e.b",
-          "current": 4.996503261144314e-21,
-          "least_width": 3.73895893613986e-29,
           "vias": 1,
           "source": "the most the DC analysis finds into it over every value of its ranges",
           "from": "analysis"
@@ -3726,7 +3726,7 @@
       ],
       "pin_currents": [
         {
-          "net": "net-adc.r_filter.a",
+          "net": "net-adc.amp.in_a_neg",
           "path": "adc.amp.in_a_neg",
           "pins": [
             {
@@ -3737,7 +3737,7 @@
           "current": 0.0
         },
         {
-          "net": "net-adc.r_top.b",
+          "net": "net-adc.amp.in_a_pos",
           "path": "adc.amp.in_a_pos",
           "pins": [
             {
@@ -3748,7 +3748,7 @@
           "current": 0.0
         },
         {
-          "net": "net-adc.r_filter.a",
+          "net": "net-adc.amp.in_a_neg",
           "path": "adc.amp.out_a",
           "pins": [
             {
@@ -3770,7 +3770,7 @@
           "current": 0.0
         },
         {
-          "net": "net-adc.r_filter.a",
+          "net": "net-adc.amp.in_a_neg",
           "path": "adc.r_filter.a",
           "pins": [
             {
@@ -3847,7 +3847,7 @@
           "current": 0.00035000000000035
         },
         {
-          "net": "net-modem.rc_c.b",
+          "net": "net-modem.cf_c.a",
           "path": "modem.cf_c.a",
           "pins": [
             {
@@ -3858,7 +3858,7 @@
           "current": 0.0
         },
         {
-          "net": "net-modem.rc_d.b",
+          "net": "net-modem.cf_d.a",
           "path": "modem.cf_d.a",
           "pins": [
             {
@@ -3869,7 +3869,7 @@
           "current": 0.0
         },
         {
-          "net": "net-modem.rc_e.b",
+          "net": "net-modem.cf_e.a",
           "path": "modem.cf_e.a",
           "pins": [
             {
@@ -4182,7 +4182,7 @@
           },
           {
             "name": "contacts[2]",
-            "net": "net-modem.serial.mating.contacts[2]"
+            "net": "net-modem.r_rts.a"
           },
           {
             "name": "contacts[3]",

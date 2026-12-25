@@ -72,7 +72,7 @@ The chain makes three nets: `3V3`, the node between `.r1` and `.led`, and the ra
 1. **A net is named by narrowing the `.net` of a pin on it:** `.supply.pos.net &= "VCC"`. Every pin joined to that pin is on `VCC`.
 2. **Only a board names a net with `&=`.** A part, a module or an interface that did so would give every instance the same net. An interface may offer a name with `?=`; that's how a rail's ground is `GND` (`.neg.net ?= "GND"` in `Rail`). By page 04, that default gives way to any name a board gives a pin joined to it.
 3. **Joined pins that name their net differently are an error.**
-4. **A net nobody names is called after its first part pin,** in the board's order of declaration, depth first, leaving out the pins of bundles: `net-led.anode`.
+4. **A net nobody names is called after its part pin whose path sorts first,** leaving out the pins of bundles. Paths are compared segment by segment, names by byte order and indexes by number, so statement order never moves a name (4.7): a net of `.r1.b` and `.led.anode` is `net-led.anode` whichever is declared first, and one of `.j1.contacts[10]` and `.j1.contacts[2]` is `net-j1.contacts[2]`.
 5. **Two boards may each have a `GND`.** They are two nets.
 6. **Two nets of one board may not have one name.** Nets that are not joined and name themselves alike (two rails, each named `GND` by `Rail`'s default) are an error that names a pin of each: join them, or rename one.
 

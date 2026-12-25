@@ -243,7 +243,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - **C1.** The reset road reads no physical file.
 - **A part of the project.** The reset road maps a part to a footprint by its package (`netsmith_kicad::package_row`) or the project's `kicad.toml`, so an invented part states its package in its order table, and its pads must be the footprint's.
 
-**`crates/netsmith-cli/tests`**: 98 files; 83 left, 27,811 lines.
+**`crates/netsmith-cli/tests`**: 98 files; 82 left, 27,624 lines.
 
 - [ ] `orbit_parity.rs` (37): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `easyduino_parity.rs` (38): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
@@ -287,7 +287,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `guidelines.rs` (178): inline source, an old fixture or the guide.
 - [ ] `layout_fit_progress.rs` (178): inline source; a physical file (C1); a command that places the board (B).
 - [ ] `gerber_against_pcb.rs` (187): reads `examples/`; a command that places the board (B); a library call: give `outcome_in` `Language::Reset`.
-- [ ] `statement_order.rs` (187): reads `examples/`; on the reset road it fails, by page 05 4.4 rule 4: an unnamed net is named after its first pin in declaration order, so the reversed port names `net-status_indicator.bypass.a` `net-power_in.mating.contacts[0]`. That is at odds with "statement order never matters" (DESIGN-RULES.md), so the owner decides: the rule, or a test that names every net or skips derived names.
+- [x] `statement_order.rs` (187): moved, to the `status_indicator` port and its lock. Page 05 4.5.4 now names an unnamed net after its part pin whose path sorts first (#1869), so the reversed port names its nets as the port does; a note's file is compared by its name, as the reset road writes it with each run's folder.
 - [ ] `load_switch.rs` (189): inline source.
 - [ ] `fmt.rs` (195): inline source; some tests already on the reset road; a physical file (C1).
 - [ ] `pour_replaced.rs` (200): reads `examples/`; a physical file (C1); a command that places the board (B).

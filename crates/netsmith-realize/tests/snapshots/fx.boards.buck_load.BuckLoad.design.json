@@ -616,7 +616,24 @@
         ]
       },
       {
-        "name": "net-reg.ic.cboot.a",
+        "name": "net-reg.divider.rbottom.a",
+        "pins": [
+          {
+            "refdes": "R1",
+            "pin": "1"
+          },
+          {
+            "refdes": "R2",
+            "pin": "2"
+          },
+          {
+            "refdes": "U2",
+            "pin": "4"
+          }
+        ]
+      },
+      {
+        "name": "net-reg.ic.bst",
         "pins": [
           {
             "refdes": "U2",
@@ -642,23 +659,6 @@
           {
             "refdes": "L1",
             "pin": "1"
-          }
-        ]
-      },
-      {
-        "name": "net-reg.ic.fb",
-        "pins": [
-          {
-            "refdes": "R1",
-            "pin": "1"
-          },
-          {
-            "refdes": "R2",
-            "pin": "2"
-          },
-          {
-            "refdes": "U2",
-            "pin": "4"
           }
         ]
       }
@@ -820,7 +820,7 @@
           },
           {
             "name": "fb",
-            "net": "net-reg.ic.fb"
+            "net": "net-reg.divider.rbottom.a"
           },
           {
             "name": "top",
