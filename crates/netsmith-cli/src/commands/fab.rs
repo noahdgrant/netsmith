@@ -485,22 +485,19 @@ fn run_fab(
                 return ExitCode::from(2);
             }
         };
-        // The reset road reads its own lock beside the source, and `fab` writes none (#1781).
+        // On the reset road the road reads its own lock, which `fab` settles as `build` does
+        // (switch plan B).
         let reset = netsmith_pipeline::reset::chosen().is_some();
-        let (held, using) = if reset {
-            (None, None)
-        } else {
-            match netsmith_pipeline::pick_lock::open(
-                &source.path,
-                &catalogs,
-                locked,
-                target.locks(source),
-            ) {
-                Ok((held, using)) => (held, Some(using)),
-                Err(e) => {
-                    eprintln!("{e}");
-                    return ExitCode::from(2);
-                }
+        let (held, using) = match netsmith_pipeline::pick_lock::open(
+            &source.path,
+            &catalogs,
+            locked,
+            target.locks(source),
+        ) {
+            Ok((held, using)) => (held, Some(using)),
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::from(2);
             }
         };
         // The reset road's parts are drawn from the package table (#1781): its boards are built
