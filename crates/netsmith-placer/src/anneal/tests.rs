@@ -1246,6 +1246,141 @@ fn a_part_that_starts_beyond_the_reach_of_legalising_tries_no_pose() {
     assert_eq!(poses, 0);
 }
 
+/// What legalising the piled board of 48 parts far right of its region did, with each part
+/// after the first in a relation to the one before (`b.x - a.x` within 4.5 mm +/- 0.05 mm, a
+/// row): whether it succeeded and the poses it tried.
+fn legalise_piled_row() -> (bool, u64) {
+    let n = 48;
+    let (board, region) = piled(n, true);
+    let offsets: Vec<PlanOffset> = (1..n)
+        .map(|k| PlanOffset {
+            a: format!("R{k}"),
+            b: format!("R{}", k + 1),
+            a_path: String::new(),
+            b_path: String::new(),
+            fa: PlaceField::X,
+            fb: PlaceField::X,
+            lo: 4.45,
+            hi: 4.55,
+            label: format!("R{} - R{k}", k + 1),
+        })
+        .collect();
+    let mut parts = board.parts().collect::<Vec<_>>();
+    let fixed = vec![false; n];
+    let rules = board.designed.rules.clone();
+    let mut problem = problem_of(&board, &fixed, &rules);
+    problem.region = region;
+    problem.outline = region;
+    problem.offsets = &offsets;
+    let mut e = Engine::new(&mut parts, &problem);
+    assert!(e.links_of.iter().all(|l| !l.is_empty()));
+    let all = e.legalise();
+    (all, e.poses_tried)
+}
+
+#[test]
+fn a_part_in_a_relation_that_starts_beyond_the_reach_of_legalising_tries_no_pose() {
+    // Issue #1891: a part a relation links to others was tried at every pose of every ring,
+    // each pose moving the whole row with it, though none of them put its own courtyard
+    // inside the walls. The parts its pose moves never move it, so the walls bound it as they
+    // bound a part in no relation.
+    let (all, poses) = legalise_piled_row();
+    assert!(!all);
+    assert_eq!(poses, 0);
+}
+
+/// A board of two resistors in a region of 30 by 30 mm: `R1` fixed with its origin at (10,
+/// 10) mm, and `R2` limited to the origins `window` gives (the same for every turn).
+fn windowed(window: netsmith_pcb::Reach) -> (PlacedBoard, Vec<Option<Want>>, Rect) {
+    let mut board = resistors(&["", ""]);
+    for part in &mut board.poses {
+        part.set_at_mm(Pt::new(10.0, 10.0));
+    }
+    let wants = vec![
+        None,
+        Some(Want {
+            reach: vec![Some(window); 4],
+            base: 0.0,
+            step: 90.0,
+            holds_x: true,
+            holds_y: true,
+            overhangs: false,
+        }),
+    ];
+    (
+        board,
+        wants,
+        Rect::new(Pt::new(0.0, 0.0), Pt::new(30.0, 30.0)),
+    )
+}
+
+#[test]
+fn a_part_held_in_a_window_is_tried_once_at_each_pose_the_window_leaves_it() {
+    // Issue #1891: each step of a ring is put at the nearest pose inside the window, so far out
+    // every step gave a pose tried already, each tried again. `R2` may move 0.5 mm each way,
+    // over `R1` everywhere: the coarse pass (steps of 0.5 mm) has three places on each axis,
+    // and nine poses in all, to try.
+    let window = netsmith_pcb::Reach {
+        x: (9.5, 10.5),
+        y: (9.5, 10.5),
+    };
+    let (board, wants, region) = windowed(window);
+    let fixed = vec![true, false];
+    let rules = board.designed.rules.clone();
+    let mut problem = problem_of(&board, &fixed, &rules);
+    (problem.region, problem.outline, problem.wants) = (region, region, &wants);
+    let mut parts = board.parts().collect::<Vec<_>>();
+    let mut e = Engine::new(&mut parts, &problem);
+    assert!(!e.legalise());
+    assert!(e.poses_tried <= 9, "{} poses", e.poses_tried);
+    // The fault holds wherever the window puts R2, so no seed avoids it.
+    let mut parts = board.parts().collect::<Vec<_>>();
+    assert_eq!(
+        lasting_fault(&mut parts, &problem, &[true, true]),
+        Some((
+            "the courtyards of R1 and R2 overlap wherever their requirements let them be".into(),
+            vec!["R1".into(), "R2".into()]
+        ))
+    );
+    // A part that may move to the other face may avoid it there: nothing is claimed.
+    let mut parts = board.parts().collect::<Vec<_>>();
+    assert_eq!(lasting_fault(&mut parts, &problem, &[true, false]), None);
+}
+
+#[test]
+fn a_fault_is_lasting_only_where_the_window_leaves_no_way_round_it() {
+    // A window that leaves R2 a place clear of R1 proves nothing, even where R2 is on R1.
+    let (board, wants, region) = windowed(netsmith_pcb::Reach {
+        x: (9.5, 20.0),
+        y: (9.5, 10.5),
+    });
+    let fixed = vec![true, false];
+    let rules = board.designed.rules.clone();
+    let mut problem = problem_of(&board, &fixed, &rules);
+    (problem.region, problem.outline, problem.wants) = (region, region, &wants);
+    let mut parts = board.parts().collect::<Vec<_>>();
+    assert_eq!(lasting_fault(&mut parts, &problem, &[true, true]), None);
+    // A window whose every place has the courtyard past the left wall: R2 is outside
+    // wherever it is put. (The window holds both axes, so only the pads are kept inside.)
+    let (board, mut wants, region) = windowed(netsmith_pcb::Reach {
+        x: (-5.0, -4.0),
+        y: (20.0, 21.0),
+    });
+    if let Some(Some(w)) = wants.get_mut(1) {
+        w.holds_x = false;
+    }
+    let mut problem = problem_of(&board, &fixed, &rules);
+    (problem.region, problem.outline, problem.wants) = (region, region, &wants);
+    let mut parts = board.parts().collect::<Vec<_>>();
+    assert_eq!(
+        lasting_fault(&mut parts, &problem, &[true, true]),
+        Some((
+            "R2 is outside what is kept clear wherever its requirements let it be".into(),
+            vec!["R2".into()]
+        ))
+    );
+}
+
 /// A QFN of 32 pads at 0.65 mm (busy, and not fine pitch, so it has no escape ring) and eight
 /// resistors on a board of `side` mm: each pad of the QFN's first two sides joins a pin of a
 /// resistor, on a net of its own.
