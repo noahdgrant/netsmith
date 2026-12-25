@@ -181,6 +181,26 @@ pub(crate) fn atoms_of(nodes: &[Node], node: NodeId) -> Vec<AtomId> {
     out.into_iter().collect()
 }
 
+/// The DC quantities `node` reads, in order (07 4.2.7: a value that reads the analysis's
+/// results is worked out from them, `Param::Late`).
+pub(crate) fn dc_of(nodes: &[Node], node: NodeId) -> Vec<DcQ> {
+    let mut seen = BTreeSet::new();
+    let mut out = BTreeSet::new();
+    let mut todo = vec![node];
+    while let Some(n) = todo.pop() {
+        if !seen.insert(n) {
+            continue;
+        }
+        match &nodes[n.index()] {
+            Node::Dc(q) => {
+                out.insert(*q);
+            }
+            other => todo.extend(operands(other)),
+        }
+    }
+    out.into_iter().collect()
+}
+
 /// The pin kinds in the order of the built-in enum `PinKind`'s variants (as the elaborator's
 /// `pins.rs` reads them).
 const KINDS: [PinKind; 8] = [

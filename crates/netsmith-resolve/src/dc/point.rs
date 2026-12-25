@@ -862,6 +862,51 @@ fn joined<'a>(
     move |n: NodeIx| netlist.nodes[n].fixed || classes.get(&n).copied().unwrap_or(false)
 }
 
+/// The islands that read one of the parameters `changed`, and those whose regulators'
+/// outputs such an island draws on, in turn.
+fn dirty_islands(netlist: &Netlist, changed: &[usize]) -> Vec<bool> {
+    let mut dirty: Vec<bool> = netlist
+        .islands
+        .iter()
+        .map(|isl| isl.params.iter().any(|p| changed.contains(p)))
+        .collect();
+    let mut touching: Vec<Vec<usize>> = vec![Vec::new(); netlist.nodes.len()];
+    for (i, isl) in netlist.islands.iter().enumerate() {
+        for &n in &isl.fixed {
+            touching[n].push(i);
+        }
+    }
+    loop {
+        let mut moved = false;
+        for (i, isl) in netlist.islands.iter().enumerate() {
+            if dirty[i] {
+                continue;
+            }
+            let feeds_dirty = isl.elements.iter().any(|&e| {
+                let ElemKind::Regulator { output, .. } = netlist.elements[e].kind else {
+                    return false;
+                };
+                let held = &netlist.held[output];
+                match (held.island, &held.sides) {
+                    (Some(j), _) => dirty[j.index()],
+                    // What its `pos` side draws, as `load_of` takes it.
+                    (None, Some((pos, _))) => {
+                        pos.iter().any(|&n| touching[n].iter().any(|&j| dirty[j]))
+                    }
+                    (None, None) => false,
+                }
+            });
+            if feeds_dirty {
+                dirty[i] = true;
+                moved = true;
+            }
+        }
+        if !moved {
+            return dirty;
+        }
+    }
+}
+
 /// A board's operating point at one point of its parameters.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BoardPoint {
@@ -926,9 +971,30 @@ impl BoardPoint {
 /// The operating point of the whole board at `values` (by `ParamIx`): its islands in the
 /// order of the power tree, what each held pair gives, and every pin's current.
 pub fn board(netlist: &Netlist, values: &[f64], work: &mut Work) -> BoardPoint {
+    board_again(netlist, values, None, work)
+}
+
+/// [`board`] at `values`, which differ from those `before` was solved at only in the
+/// parameters `changed`: an island that reads none of them, and none of whose regulators'
+/// outputs is drawn on by one that does, keeps its solution (07 4.2.7: a late parameter
+/// worked out from the solve before).
+pub(crate) fn board_again(
+    netlist: &Netlist,
+    values: &[f64],
+    before: Option<(&BoardPoint, &[usize])>,
+    work: &mut Work,
+) -> BoardPoint {
     let potentials0 = netlist.potentials(values);
     let count = netlist.islands.len();
     let mut done: Vec<Option<Option<Solution>>> = vec![None; count];
+    if let Some((at, changed)) = before {
+        let dirty = dirty_islands(netlist, changed);
+        for (i, d) in done.iter_mut().enumerate() {
+            if !dirty[i] {
+                *d = Some(at.islands[i].clone());
+            }
+        }
+    }
     let mut loads = vec![f64::NAN; netlist.held.len()];
     // The islands that touch each fixed node.
     let mut touching: Vec<Vec<usize>> = vec![Vec::new(); netlist.nodes.len()];
