@@ -129,3 +129,38 @@ fn the_linter_writes_nothing() {
     assert_eq!(before.len(), after.len());
     assert_eq!(fs::read_to_string(root.join("src/main.nsm")).unwrap(), SOURCE);
 }
+
+/// A board of the reset language (`docs/spec`) with one unused import.
+const RESET_SOURCE: &str = r#"import std::sources::Rail
+import std::parts::passive::{Capacitor, Led, Resistor}
+import std::parts::connector::Header1x2
+
+board Probe {
+    .supply: Rail { .voltage &= 5V +/- 5% }
+    .r: Resistor
+    .led: Led { .current &= 5mA..15mA }
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+    .supply.pos ~> .r ~> .led ~> .supply.neg
+}
+"#;
+
+#[test]
+fn reset_lints_the_new_language_and_refuses_a_cut_rule() {
+    let root = project("lint-reset", "", RESET_SOURCE);
+    let (code, _, err) = lint(&root, &["--reset"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        err.contains("warning: src/main.nsm:2:30: lint.unused_import: `Capacitor` is imported"),
+        "{err}"
+    );
+    assert!(err.contains("lint: 1 finding in 1 file"), "{err}");
+    let (code, _, err) = lint(&root, &["--reset", "--strict", "src/main.nsm"]);
+    assert_eq!(code, 1, "{err}");
+
+    let cut = project("lint-reset-cut", "[lint]\noff = [\"naming\"]\n", RESET_SOURCE);
+    let (code, _, err) = lint(&cut, &["--reset"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("rule of the language (page 02)"), "{err}");
+}

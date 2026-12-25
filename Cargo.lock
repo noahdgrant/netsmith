@@ -949,7 +949,10 @@ dependencies = [
  "automod",
  "netsmith-check",
  "netsmith-lang",
+ "netsmith-pipeline",
+ "netsmith-semantics",
  "netsmith-solve",
+ "netsmith-syntax",
  "netsmith-testkit",
 ]
 

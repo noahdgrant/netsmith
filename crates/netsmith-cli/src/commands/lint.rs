@@ -7,6 +7,7 @@ use std::fs;
 use std::process::ExitCode;
 
 use clap::Args as ClapArgs;
+use netsmith_fabricate::project::{LintConfig, Target};
 use netsmith_lint::{Lint, Project, Root, Rule};
 use netsmith_pipeline::pick_lock;
 use netsmith_tools::findings::{Finding, Report, Severity};
@@ -32,6 +33,10 @@ pub struct Args {
     /// `column` and `message`.
     #[arg(long, value_enum, default_value = "text")]
     pub format: common::Format,
+    /// Lint the reset language's source (`docs/spec`, the switch plan's D2): a tool setting that
+    /// goes with the old road, so it is hidden.
+    #[arg(long, hide = true)]
+    pub reset: bool,
 }
 
 pub fn run(args: Args) -> ExitCode {
@@ -43,6 +48,17 @@ pub fn run(args: Args) -> ExitCode {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
+    let config = target
+        .project
+        .as_ref()
+        .and_then(|p| p.manifest.lint.clone())
+        .unwrap_or_default();
+    if args.reset {
+        return match lint_reset(&args, &target, &config.off) {
+            Ok(found) => report(&args, &config, &found),
+            Err(e) => fail(e),
+        };
+    }
     let loader = match target.loader() {
         Ok(l) => l,
         Err(e) => return fail(e),
@@ -51,11 +67,6 @@ pub fn run(args: Args) -> ExitCode {
         Ok(c) => c,
         Err(e) => return fail(e),
     };
-    let config = target
-        .project
-        .as_ref()
-        .and_then(|p| p.manifest.lint.clone())
-        .unwrap_or_default();
     let mut off = BTreeSet::new();
     for name in &config.off {
         match Rule::from_name(name) {
@@ -110,6 +121,62 @@ pub fn run(args: Args) -> ExitCode {
         Ok(found) => found,
         Err(e) => return fail(e.to_string()),
     };
+    report(&args, &config, &found)
+}
+
+/// The findings of the reset linter (`netsmith_lint::reset`): the files as the reset road
+/// loads them, the folder of the first with std-next, and with no file, every module of that
+/// folder of the project.
+fn lint_reset(args: &Args, target: &Target, off_names: &[String]) -> Result<Vec<Lint>, String> {
+    use netsmith_pipeline::reset as road;
+    let mut off = BTreeSet::new();
+    for name in off_names {
+        off.insert(
+            netsmith_lint::reset::rule_named(name)
+                .map_err(|why| format!("netsmith.toml: [lint] off: {why}"))?,
+        );
+    }
+    let std = road::std_set(&road::std_root())?;
+    let mut loaded = Vec::new();
+    for file in &target.files {
+        let text =
+            fs::read_to_string(&file.path).map_err(|e| format!("{}: {e}", file.path.display()))?;
+        loaded.push(road::sources_of(&file.path, &text, std.clone())?);
+    }
+    let mut loaded = loaded.into_iter();
+    let Some((mut set, first)) = loaded.next() else {
+        return Ok(Vec::new());
+    };
+    let mut files = vec![first];
+    for (mine, module) in loaded {
+        set.modules.extend(mine.modules);
+        files.push(module);
+    }
+    // With no file, the whole project: every module of its folder.
+    let whole = args.file.is_none() && target.project.is_some();
+    if whole {
+        let folders: BTreeSet<String> = files.iter().map(|m| m.segments()[0].clone()).collect();
+        files = set
+            .modules
+            .keys()
+            .filter(|m| folders.contains(&m.segments()[0]))
+            .cloned()
+            .collect();
+    }
+    let options = road::options();
+    let project = netsmith_lint::reset::Project {
+        sources: &set,
+        options: &options,
+        files,
+        // A file outside a project is the whole of it, as on the old road.
+        whole: whole || target.project.is_none(),
+        off,
+    };
+    netsmith_lint::reset::lint(&project).map_err(|e| e.to_string())
+}
+
+/// Prints the findings and gives the exit code.
+fn report(args: &Args, config: &LintConfig, found: &[Lint]) -> ExitCode {
     let error = args.strict || config.findings.as_deref() == Some("error");
     let severity = if error {
         Severity::Error
@@ -129,7 +196,7 @@ pub fn run(args: Args) -> ExitCode {
         }
         common::Format::Text => {
             let word = if error { "error" } else { "warning" };
-            for l in &found {
+            for l in found {
                 eprintln!("{word}: {}", l.render());
             }
             let files: BTreeSet<&str> = found.iter().map(|l| l.file.as_str()).collect();
