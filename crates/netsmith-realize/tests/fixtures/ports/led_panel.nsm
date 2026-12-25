@@ -1,6 +1,6 @@
 //! `examples/led_panel.nsm`, ported: the LED board the example repeats on a panel. The panel
-//! waits: `panel LedPanel` and its `VCutPanel` go with the physical file (06, "`panel` and
-//! `enclosure`"), and so does the board's outline (`led_panel.physical.nsm`).
+//! (`panel LedPanel` and its `VCutPanel`) is the board's `.panel` member in its physical file
+//! (P2 4.6), and so is the board's outline (`led_panel.physical.nsm`).
 
 import std::sources::Rail
 import std::parts::connector::Header1x2

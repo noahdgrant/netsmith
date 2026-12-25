@@ -48,6 +48,7 @@ use netsmith_semantics::{Checked, Diagnostic, Program, Sources};
 
 pub use choices::{ChoiceKey, ChoicePoint, ChoiceSlot, Choices};
 pub use elab::{NoFlow, Oracle};
+pub use nets::naming_pin;
 
 use cache::Cache;
 use elab::Cx;

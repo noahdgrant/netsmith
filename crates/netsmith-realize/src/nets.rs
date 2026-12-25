@@ -13,8 +13,8 @@
 //!   they are one node of the DC analysis.
 //! - **A name** is the elaborated one (05 4.5): a `Given` name, then a `Default`, then the
 //!   `Derived` one. A design net made of several elaborated nets (a line's and its pin's) takes
-//!   the first `Given` name of them by net id, then the first `Default`, then the first
-//!   `Derived`. A `Derived` name takes the copy's index (`net-stages[2].r.a`), and on a member
+//!   the first `Given` name of them by net id, then the first `Default`, then the `Derived`
+//!   one of the net whose naming pin ranks lowest and sorts first (`naming_pin`, 05 4.5.4). A `Derived` name takes the copy's index (`net-stages[2].r.a`), and on a member
 //!   board of a system it is written from the board, as the board's own design is.
 //!
 //! What the graph reads of the nets (`graph.rs`) is a [`NetMap`]: the design net each copy of
@@ -253,10 +253,19 @@ fn name_of(cx: &Cx<'_>, keys: &[&Key]) -> (String, Option<At>) {
         }
     }
     // A derived name is already its own board's path (`net-led.anode` on a system's board
-    // `.led`, elaborate's `system::rename`), so only a tail's index is filled in.
-    let (net, index) = keys[0];
-    let text = board.net(*net).name.text();
-    (crate::model::fill_path(text, index), None)
+    // `.led`, elaborate's `system::rename`), so only a tail's index is filled in. Of several,
+    // the one of the lowest rank whose path sorts first (05 4.5.4), never the first by net id,
+    // which follows the order of declaration.
+    let named = keys
+        .iter()
+        .map(|&(net, index)| {
+            let (rank, _) = netsmith_elaborate::naming_pin(cx.program(), board, *net);
+            let text = crate::model::fill_path(board.net(*net).name.text(), index);
+            (rank, text)
+        })
+        .min_by(|a, b| a.0.cmp(&b.0).then_with(|| paths::path_order(&a.1, &b.1)))
+        .expect("a design net has an elaborated net");
+    (named.1, None)
 }
 
 /// The errors of the board's nets: a `Given` or `Default` name on a net a tail makes several

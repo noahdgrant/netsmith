@@ -485,6 +485,23 @@
         ]
       },
       {
+        "name": "net-reg.divider.rbottom.a",
+        "pins": [
+          {
+            "refdes": "R1",
+            "pin": "1"
+          },
+          {
+            "refdes": "R2",
+            "pin": "2"
+          },
+          {
+            "refdes": "U1",
+            "pin": "3"
+          }
+        ]
+      },
+      {
         "name": "net-reg.ic.boost.a",
         "pins": [
           {
@@ -519,24 +536,7 @@
         ]
       },
       {
-        "name": "net-reg.ic.fb",
-        "pins": [
-          {
-            "refdes": "R1",
-            "pin": "1"
-          },
-          {
-            "refdes": "R2",
-            "pin": "2"
-          },
-          {
-            "refdes": "U1",
-            "pin": "3"
-          }
-        ]
-      },
-      {
-        "name": "net-reg.ic.shdn_pullup.b",
+        "name": "net-reg.ic.en",
         "pins": [
           {
             "refdes": "U1",
@@ -618,11 +618,11 @@
         ],
         [
           "GND",
-          0.32
+          0.24
         ],
         [
           "net-reg.ic.boost.b",
-          0.32
+          0.15
         ]
       ],
       "rail_nets": [
@@ -649,24 +649,24 @@
         },
         {
           "net": "GND",
-          "current": 0.8737715664907112,
-          "least_width": 0.31171663711760456,
+          "current": 0.7009611240939646,
+          "least_width": 0.23001412064973423,
           "vias": 2,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-reg.divider.rbottom.a",
+          "current": 0.00005347751101751506,
+          "least_width": 4.812965838220074e-7,
+          "vias": 1,
           "source": "the most the DC analysis finds into it over every value of its ranges",
           "from": "analysis"
         },
         {
           "net": "net-reg.ic.boost.b",
-          "current": 0.8737851947296966,
-          "least_width": 0.3117233431414442,
-          "vias": 2,
-          "source": "the most the DC analysis finds into it over every value of its ranges",
-          "from": "analysis"
-        },
-        {
-          "net": "net-reg.ic.fb",
-          "current": 0.00005347751101751506,
-          "least_width": 4.812965838220074e-7,
+          "current": 0.5000499289538026,
+          "least_width": 0.14435654568393635,
           "vias": 1,
           "source": "the most the DC analysis finds into it over every value of its ranges",
           "from": "analysis"
@@ -723,10 +723,10 @@
               "pin": "1"
             }
           ],
-          "current": 0.373735265775894
+          "current": 0.0
         },
         {
-          "net": "net-reg.ic.fb",
+          "net": "net-reg.divider.rbottom.a",
           "path": "reg.ic.fb",
           "pins": [
             {
@@ -735,28 +735,6 @@
             }
           ],
           "current": 0.0
-        },
-        {
-          "net": "net-reg.ic.boost.b",
-          "path": "reg.ic.sw.pos",
-          "pins": [
-            {
-              "refdes": "U1",
-              "pin": "6"
-            }
-          ],
-          "current": 0.5000499289538026
-        },
-        {
-          "net": "net-reg.ic.boost.b",
-          "path": "reg.inductor.a",
-          "pins": [
-            {
-              "refdes": "L1",
-              "pin": "1"
-            }
-          ],
-          "current": 0.5000499289538026
         }
       ],
       "outline": null,
@@ -960,7 +938,7 @@
           },
           {
             "name": "fb",
-            "net": "net-reg.ic.fb"
+            "net": "net-reg.divider.rbottom.a"
           },
           {
             "name": "top",

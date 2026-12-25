@@ -12,6 +12,7 @@
 //! demand's top is above the capacity, and says the numbers. The tree is read from the solved
 //! model and not from text (ADR 0019); the page lays the cards out (a rail one column right of
 //! the rails that feed it, a column of many cards cut into lanes, loads heaviest first).
+//! A board the reset road built has its tree from its resolve ([`reset`]).
 
 use netsmith_check::{Domain, InstId, InstKind, Member, Model, Sources};
 use netsmith_editor::api::{
@@ -21,6 +22,8 @@ use netsmith_editor::api::{
 use netsmith_quantity::{Dimension, Quantity};
 
 use crate::locate;
+
+pub mod reset;
 
 /// A location of the build as the editor's API has it.
 pub fn api_location(l: crate::Location) -> Location {

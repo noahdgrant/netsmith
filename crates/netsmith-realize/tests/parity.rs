@@ -692,22 +692,11 @@ const EXCEPTIONS: &[Exception] = &[
     },
     Exception {
         name: "derived net names",
-        reason: "a net no source names is named after its first part pin in declaration order \
-                 (elaborate open question 6), not the old path's: a buck's feedback net after \
-                 its IC's FB, and SHDN's after the LMR16006Y's pull-up, since a part's `support` \
-                 parts come before its own pins, as its bootstrap capacitor names CB's net on \
-                 both paths",
-        ports: &[
-            "status_indicator",
-            "buck_converter",
-            ENCLOSURE,
-            CHARGER,
-            TWO_BUCK,
-            BENCH,
-            RP2350,
-            EASYDUINO,
-            ORBIT,
-        ],
+        reason: "a net no source names is named after its part pin whose path sorts first \
+                 (05 4.5.4), as on the old path, but a pin's path is std-next's: a header's \
+                 contact is `.mating.contacts[0]`, not `.p1`, and the LMR16006Y's enable is \
+                 `.en`, not `.shdn`",
+        ports: &["status_indicator", "buck_converter", BENCH, ORBIT],
         matches: |d| text(&d.old).is_some_and(|o| d.at == format!("nets[{o}]")),
     },
     Exception {
@@ -1247,7 +1236,7 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
                  reads the same output, 374 mA where the old sum's was 376 mA",
         ports: &["buck_converter"],
         matches: |d| {
-            ["12V", "3V3", "net-reg.ic.fb", "net-reg.ic.boost.b"].iter().any(|n| {
+            ["12V", "3V3", "net-reg.divider.rbottom.a", "net-reg.ic.boost.b"].iter().any(|n| {
                 ["current", "least_width"]
                     .iter()
                     .any(|f| d.at == format!("features.net_currents[{n}].{f}"))
@@ -1265,7 +1254,7 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
         ports: &["buck_converter"],
         matches: |d| {
             d.at.starts_with("features.pin_currents[")
-                || (d.at == "features.net_currents[net-reg.ic.shdn_pullup.b]"
+                || (d.at == "features.net_currents[net-reg.ic.en]"
                     && d.new.is_none())
         },
     },
@@ -1328,13 +1317,13 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
         ports: &[CHARGER],
         matches: |d| {
             let driven = [
+                "net-comparator.in_a_pos",
+                "net-comparator.out_a",
                 "net-led.cathode",
+                "net-led_resistor.b",
                 "net-mcu.pa15",
-                "net-mcu.pa4",
                 "net-mcu.pb0",
                 "net-mcu.pb2",
-                "net-mcu.pb3",
-                "net-mcu.pb4",
             ];
             ["current", "least_width"]
                 .iter()

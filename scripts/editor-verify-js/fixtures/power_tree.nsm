@@ -1,30 +1,39 @@
-//! An invented power architecture for checking the editor's Power tree: a 12 V input, a
-//! protection stage, three regulators of different kinds (a buck, a linear regulator and a
-//! boost), a filter, a load switch and a backup diode, eight rails, many loads and one rail
+//! An invented power architecture for checking the editor's Power tree, in the reset language: a
+//! 12 V input, a protection stage, three regulators of different kinds (a buck, a linear regulator
+//! and a boost), a filter, a load switch and a backup diode, nine rails, many loads and one rail
 //! whose microcontroller has 22 reference pins that draw nothing. Nothing here is a real board:
-//! each stage is a part that only states what it draws and what it supplies, so the board solves
-//! and the editor shows it, but it cannot be written to KiCad (the parts have no pads).
+//! each stage is an invented part whose DC statement is what it does (a regulator holds its
+//! output, a filter and the protection are a small resistance, the backup an ideal diode), and
+//! each load only states what it draws.
 
 import std::parts::connector::Header1x2
 import std::parts::passive::Capacitor
-import std::parts::regulator::LinearRegulator
+import std::parts::regulator::LdoIc
 import std::sources::Rail
 import std::mfg::jlcpcb::TwoLayer
 
-/// What one circuit draws from one rail.
+/// What one circuit draws from one rail. Invented.
 part Load {
     .power: Rail
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .power.neg.current == -.power.current
 
     pins {
-        .power.pos power "VCC" "1"
-        .power.neg power "GND" "2"
+        .power.pos  power  "VCC"  "1"
+        .power.neg  power  "GND"  "2"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "LOAD-1" "Invented" "SOT-23" source "invented for this fixture; not a real part"
     }
 }
 
-/// A microcontroller: its supply, and 22 reference pins that draw no current.
+/// A microcontroller: its supply, and 22 reference pins that draw no current. Invented.
 part Mcu {
     .vdd: Rail
     .vdd.current &= 1mA..25mA
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vdd.neg.current == -.vdd.current
     .pa0_ref: Rail
     .pa0_ref.current &= 0A
     .pa1_ref: Rail
@@ -94,198 +103,218 @@ part Mcu {
     .pc5_ref.neg ~ .vdd.neg
 
     pins {
-        .vdd.pos power "VDD" "1"
-        .vdd.neg power "GND" "2"
-        .pa0_ref.pos power "PA0" "3"
-        .pa1_ref.pos power "PA1" "4"
-        .pa2_ref.pos power "PA2" "5"
-        .pa3_ref.pos power "PA3" "6"
-        .pa4_ref.pos power "PA4" "7"
-        .pa5_ref.pos power "PA5" "8"
-        .pa6_ref.pos power "PA6" "9"
-        .pa7_ref.pos power "PA7" "10"
-        .pb0_ref.pos power "PB0" "11"
-        .pb1_ref.pos power "PB1" "12"
-        .pb2_ref.pos power "PB2" "13"
-        .pb3_ref.pos power "PB3" "14"
-        .pb4_ref.pos power "PB4" "15"
-        .pb5_ref.pos power "PB5" "16"
-        .pb6_ref.pos power "PB6" "17"
-        .pb7_ref.pos power "PB7" "18"
-        .pc0_ref.pos power "PC0" "19"
-        .pc1_ref.pos power "PC1" "20"
-        .pc2_ref.pos power "PC2" "21"
-        .pc3_ref.pos power "PC3" "22"
-        .pc4_ref.pos power "PC4" "23"
-        .pc5_ref.pos power "PC5" "24"
+        .vdd.pos  power  "VDD"  "1"
+        .vdd.neg  power  "GND"  "2"
+        .pa0_ref.pos power  "PA0"  "3"
+        .pa1_ref.pos power  "PA1"  "4"
+        .pa2_ref.pos power  "PA2"  "5"
+        .pa3_ref.pos power  "PA3"  "6"
+        .pa4_ref.pos power  "PA4"  "7"
+        .pa5_ref.pos power  "PA5"  "8"
+        .pa6_ref.pos power  "PA6"  "9"
+        .pa7_ref.pos power  "PA7"  "10"
+        .pb0_ref.pos power  "PB0"  "11"
+        .pb1_ref.pos power  "PB1"  "12"
+        .pb2_ref.pos power  "PB2"  "13"
+        .pb3_ref.pos power  "PB3"  "14"
+        .pb4_ref.pos power  "PB4"  "15"
+        .pb5_ref.pos power  "PB5"  "16"
+        .pb6_ref.pos power  "PB6"  "17"
+        .pb7_ref.pos power  "PB7"  "18"
+        .pc0_ref.pos power  "PC0"  "19"
+        .pc1_ref.pos power  "PC1"  "20"
+        .pc2_ref.pos power  "PC2"  "21"
+        .pc3_ref.pos power  "PC3"  "22"
+        .pc4_ref.pos power  "PC4"  "23"
+        .pc5_ref.pos power  "PC5"  "24"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "MCU-1" "Invented" "QFN-24" source "invented for this fixture; not a real part"
     }
 }
 
-/// Reverse-polarity and surge protection: it passes what is drawn behind it.
+/// Reverse-polarity and surge protection: a small resistance that passes what is drawn behind
+/// it. Invented.
 part ProtectionStage {
     .vin: Rail
     .vout: Rail
     .vin.neg ~ .vout.neg
-    .vin.current == -.vout.current
+    .resistance: Resistance
+    .resistance &= 20mohm
+
+    dc resistor(from: .vin.pos, to: .vout.pos, resistance: .resistance)
 
     pins {
-        .vin.pos  power "VIN"  "1"
-        .vin.neg  power "GND"  "2"
-        .vout.pos power "VOUT" "3"
+        .vin.pos   power  "VIN"   "1"
+        .vin.neg   power  "GND"   "2"
+        .vout.pos  power  "VOUT"  "3"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "PROTECT-1" "Invented" "SOT-23" source "invented for this fixture; not a real part"
     }
 }
 
-/// A buck converter: it draws less current than it supplies, at its efficiency.
+/// A buck converter: it draws less current than it supplies, at its efficiency. Invented.
 part BuckConverter {
     .vin: Rail
     .vout: Rail
+    .vin.neg ~ .vout.neg
     .max_current: Current
     .efficiency: Number
-    .vin.neg ~ .vout.neg
     .vin.voltage >= .vout.voltage
-    .vin.current == -.vout.current * .vout.voltage / (.vin.voltage * .efficiency)
     -.vout.current <= .max_current
 
+    dc switching_regulator(input: .vin, output: .vout, efficiency: .efficiency)
+
     pins {
-        .vin.pos  power "VIN"  "1"
-        .vin.neg  power "GND"  "2"
-        .vout.pos power "VOUT" "3"
+        .vin.pos   power  "VIN"   "1"
+        .vin.neg   power  "GND"   "2"
+        .vout.pos  power  "VOUT"  "3"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "BUCK-1" "Invented" "SOT-23-6" source "invented for this fixture; not a real part"
     }
 }
 
-/// A boost converter: it draws more current than it supplies.
+/// A boost converter: it draws more current than it supplies. Invented.
 part BoostConverter {
     .vin: Rail
     .vout: Rail
+    .vin.neg ~ .vout.neg
     .max_current: Current
     .efficiency: Number
-    .vin.neg ~ .vout.neg
     .vin.voltage <= .vout.voltage
-    .vin.current == -.vout.current * .vout.voltage / (.vin.voltage * .efficiency)
     -.vout.current <= .max_current
 
+    dc switching_regulator(input: .vin, output: .vout, efficiency: .efficiency)
+
     pins {
-        .vin.pos  power "VIN"  "1"
-        .vin.neg  power "GND"  "2"
-        .vout.pos power "VOUT" "3"
+        .vin.pos   power  "VIN"   "1"
+        .vin.neg   power  "GND"   "2"
+        .vout.pos  power  "VOUT"  "3"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "BOOST-1" "Invented" "SOT-23-6" source "invented for this fixture; not a real part"
     }
 }
 
 /// A linear regulator with a capacitor on each side.
 module LdoStage {
-    .vin:  Rail
+    .vin: Rail
     .vout: Rail
 
-    .regulator:  LinearRegulator
-    .input_cap:  Capacitor { .effective_capacitance >= 1uF }
+    .regulator: LdoIc
+    .input_cap: Capacitor { .effective_capacitance >= 1uF }
     .output_cap: Capacitor { .effective_capacitance >= 4.7uF }
 
     .vin ~ .regulator.vin
     .regulator.vout ~ .vout
 
-    .input_cap.max_voltage  >= .vin.voltage * 1.5
+    .input_cap.max_voltage >= .vin.voltage * 1.5
     .output_cap.max_voltage >= .vout.voltage * 1.5
 
-    .vin.pos  ~> .input_cap  ~> .vin.neg
+    .vin.pos ~> .input_cap ~> .vin.neg
     .vout.pos ~> .output_cap ~> .vout.neg
 }
 
-/// A ferrite bead and capacitor that keep the digital supply's noise off an analog rail.
+/// A ferrite bead that keeps the digital supply's noise off an analog rail: its DC resistance.
+/// Invented.
 part FilterStage {
     .vin: Rail
     .vout: Rail
     .vin.neg ~ .vout.neg
-    .vin.current == -.vout.current
+    .resistance: Resistance
+    .resistance ?= 100mohm
+
+    dc resistor(from: .vin.pos, to: .vout.pos, resistance: .resistance)
 
     pins {
-        .vin.pos  power "VIN"  "1"
-        .vin.neg  power "GND"  "2"
-        .vout.pos power "VOUT" "3"
+        .vin.pos   power  "VIN"   "1"
+        .vin.neg   power  "GND"   "2"
+        .vout.pos  power  "VOUT"  "3"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "FILTER-1" "Invented" "SOT-23" source "invented for this fixture; not a real part"
     }
 }
 
-/// A switch that powers a rail only when it is asked to.
+/// A switch that powers a rail only when its enable is high. Invented.
 part LoadSwitch {
     .vin: Rail
     .vout: Rail
     .vin.neg ~ .vout.neg
-    .vin.current == -.vout.current
+    .on_resistance: Resistance
+    .on_resistance &= 50mohm
+
+    dc load_switch(input: .vin, output: .vout, enable: .enable, on_resistance: .on_resistance)
 
     pins {
-        .vin.pos  power "VIN"  "1"
-        .vin.neg  power "GND"  "2"
-        .vout.pos power "VOUT" "3"
+        .vin.pos   power  "VIN"   "1"
+        .vin.neg   power  "GND"   "2"
+        .vout.pos  power  "VOUT"  "3"
+        .enable    input  "EN"    "4"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "SWITCH-1" "Invented" "SOT-23-5" source "invented for this fixture; not a real part"
     }
 }
 
-/// An ideal diode that keeps a backup rail up when its supply goes.
+/// An ideal diode that keeps a backup rail up when its supply goes. Invented.
 part BackupDiode {
     .vin: Rail
     .vout: Rail
     .vin.neg ~ .vout.neg
-    .vin.current == -.vout.current
+    .forward_voltage: Voltage
+    .forward_voltage &= 20mV..50mV
+
+    dc diode(anode: .vin.pos, cathode: .vout.pos, forward_voltage: .forward_voltage)
 
     pins {
-        .vin.pos  power "VIN"  "1"
-        .vin.neg  power "GND"  "2"
-        .vout.pos power "VOUT" "3"
+        .vin.pos   power  "VIN"   "1"
+        .vin.neg   power  "GND"   "2"
+        .vout.pos  power  "VOUT"  "3"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "BACKUP-1" "Invented" "SOT-23" source "invented for this fixture; not a real part"
     }
 }
 
 board Cairn {
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-    }
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
 
     /// The input is supplied from outside the board.
-    .input: Rail {
-        .voltage &= 9V..13.8V
-        .pos.net &= "VIN"
-        .neg.net &= "GND"
-    }
+    .input: Rail { .voltage &= 9V..13.8V; .pos.net &= "VIN" }
     .power_in: Header1x2
     .input.pos ~ .power_in.p1
     .input.neg ~ .power_in.p2
 
-    .protect: ProtectionStage {
-        .vout.voltage &= 8.6V..13.3V
-        .vout.pos.net &= "VPROT"
-        .vout.neg.net &= "GND"
-    }
+    .protect: ProtectionStage { .vout.pos.net &= "VPROT" }
     .buck: BuckConverter {
         .vout.voltage &= 5V +/- 3%
         .max_current &= 3A
         .efficiency &= 0.86..0.94
         .vout.pos.net &= "V5"
-        .vout.neg.net &= "GND"
     }
     .ldo: LdoStage {
         .vout.voltage &= 3.3V +/- 5%
         .vout.pos.net &= "V3V3"
-        .vout.neg.net &= "GND"
     }
     .boost: BoostConverter {
         .vout.voltage &= 12V +/- 5%
         .max_current &= 400mA
         .efficiency &= 0.82..0.9
         .vout.pos.net &= "V12"
-        .vout.neg.net &= "GND"
     }
-    .analog: FilterStage {
-        .vout.voltage &= 3.3V +/- 5%
-        .vout.pos.net &= "VANA"
-        .vout.neg.net &= "GND"
-    }
-    .sense_switch: LoadSwitch {
-        .vout.voltage &= 3.3V +/- 5%
-        .vout.pos.net &= "VSENS"
-        .vout.neg.net &= "GND"
-    }
-    .backup: BackupDiode {
-        .vout.voltage &= 3V..3.3V
-        .vout.pos.net &= "VBKP"
-        .vout.neg.net &= "GND"
-    }
+    .analog: FilterStage { .vout.pos.net &= "VANA" }
+    .sense_switch: LoadSwitch { .vout.pos.net &= "VSENS" }
+    .backup: BackupDiode { .vout.pos.net &= "VBKP" }
 
     .input ~ .protect.vin
     .protect.vout ~ .buck.vin
@@ -294,6 +323,8 @@ board Cairn {
     .ldo.vout ~ .analog.vin
     .ldo.vout ~ .sense_switch.vin
     .ldo.vout ~ .backup.vin
+    // The switch is always on: its enable is on its input.
+    .sense_switch.enable ~ .ldo.vout.pos
 
     // The loads, by rail.
     .mcu: Mcu
@@ -360,18 +391,14 @@ board Cairn {
     .protect.vout ~ .surge_monitor.power
 
     // A cycle: the 3.3 V rail feeds a boost converter that makes 3.8 V for a modem, and a trickle
-    // path puts what is left of it back on the 3.3 V rail.
+    // path puts a little of it back on the 3.3 V rail.
     .mboost: BoostConverter {
         .vout.voltage &= 3.8V +/- 3%
         .max_current &= 2A
         .efficiency &= 0.8..0.9
         .vout.pos.net &= "V3V8"
-        .vout.neg.net &= "GND"
     }
-    .trickle: FilterStage {
-        .vout.voltage &= 3.3V +/- 5%
-        .vout.current &= -1mA..0mA
-    }
+    .trickle: FilterStage { .resistance &= 1kohm }
     .modem: Load { .power.current &= 0mA..8mA }
     .ldo.vout ~ .mboost.vin
     .mboost.vout ~ .trickle.vin
