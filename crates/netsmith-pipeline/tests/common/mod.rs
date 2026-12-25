@@ -270,3 +270,49 @@ pub fn chip_libraries(dir: &Path, symbol: &str, footprint: &str) -> Libraries {
 }
 
 pub mod erc;
+
+/// `each_port!(mod name = check)` is the module `name` with one test per port of the reset road
+/// (`reset.rs`'s `PORTS`, the examples ported to `netsmith-realize`'s fixtures), named after it
+/// (`name::orbit`), that calls `check` of the file with the port's stem: nextest runs each test
+/// in a process of its own, so a test of every port in one is as long as all of them together
+/// (AGENTS.md: under about two minutes a test). Its `every_port_has_its_test` calls the file's
+/// `ports_tested` with the list, which holds it to the file's own.
+macro_rules! each_port {
+    ($(#[$attr:meta])* mod $name:ident = $check:ident) => {
+        $(#[$attr])*
+        mod $name {
+            $crate::common::each_port!(@tests $check:
+                led,
+                linear_regulator,
+                status_indicator,
+                buck_converter,
+                led_panel,
+                two_boards,
+                enclosure_sensor,
+                four_layer,
+                six_layer,
+                ten_layer,
+                outline_and_pours,
+                two_buck,
+                schematic_bench,
+                rp2350_minimal,
+                easyduino_esp32s3,
+                orbit,
+            );
+        }
+    };
+    (@tests $check:ident: $($port:ident,)*) => {
+        $(
+            #[test]
+            fn $port() {
+                super::$check(stringify!($port));
+            }
+        )*
+
+        #[test]
+        fn every_port_has_its_test() {
+            super::ports_tested(&[$(stringify!($port)),*]);
+        }
+    };
+}
+pub(crate) use each_port;

@@ -13,6 +13,8 @@ use netsmith_pipeline::{Language, Libraries, outcome_in, render_problems};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
+use crate::common::each_port;
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -111,41 +113,40 @@ fn refreshed(source: &Path, parts: &Parts, libraries: Option<&Libraries>) -> Ref
     .unwrap_or_else(|e| panic!("{}: {e}", source.display()))
 }
 
-fn converts(ports: &[&str]) {
-    let mut wrong = Vec::new();
-    for &port in ports {
-        let dir = TempDir::new(&format!("reset-lock-{port}"));
-        let (source, committed) = with_old_lock(&dir, port);
-        let found = refreshed(&source, &Parts::All, None);
-        assert!(!found.is_current(), "{port}: an old lock is not current");
-        assert!(
-            found.diff[0].ends_with("the lock of netsmith 0.12 and before -> the new lock"),
-            "{port}: {:?}",
-            found.diff
-        );
-        if found.text() != committed {
-            wrong.push(format!("{port}:\n{}\n(the committed lock:\n{committed})", found.text()));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+each_port!(
+    /// `--update` converts each example's old lock to the port's: its picks (two_buck's three
+    /// bulk capacitors move, as the ports' test says) and its designators (a group of one takes
+    /// its index: `reg.input_cap` is `reg.input_cap[0]`), of a file of `examples/` and of a
+    /// project.
+    mod update_converts_the_old_lock_of_each_example = converts
+);
+
+/// The ports the tests of [`each_port`] name are [`PORTS`] and [`PROJECTS`].
+fn ports_tested(stems: &[&str]) {
+    let mut ours: Vec<&str> = PORTS.iter().copied().chain(PROJECTS.iter().map(|p| p.0)).collect();
+    let mut tested = stems.to_vec();
+    ours.sort_unstable();
+    tested.sort_unstable();
+    assert_eq!(tested, ours);
 }
 
-/// `--update` converts each example's old lock to the port's: its picks (two_buck's three bulk
-/// capacitors move, as the ports' test says) and its designators (a group of one takes its
-/// index: `reg.input_cap` is `reg.input_cap[0]`).
-#[test]
-fn update_converts_the_old_locks_of_the_files_of_examples() {
-    converts(PORTS);
+fn converts(port: &str) {
+    let dir = TempDir::new(&format!("reset-lock-{port}"));
+    let (source, committed) = with_old_lock(&dir, port);
+    let found = refreshed(&source, &Parts::All, None);
+    assert!(!found.is_current(), "{port}: an old lock is not current");
+    assert!(
+        found.diff[0].ends_with("the lock of netsmith 0.12 and before -> the new lock"),
+        "{port}: {:?}",
+        found.diff
+    );
+    assert!(
+        found.text() == committed,
+        "{port}:\n{}\n(the committed lock:\n{committed})",
+        found.text()
+    );
 }
 
-#[test]
-fn update_converts_the_old_locks_of_the_projects_of_examples() {
-    let projects: Vec<&str> = PROJECTS.iter().map(|p| p.0).collect();
-    converts(&projects);
-}
-
-/// A converted lock that read the footprints records them, and is then current; every other
-/// reader of the reset road refuses the old lock, naming `project lock --update`.
 #[test]
 fn a_converted_lock_is_current_and_an_old_one_is_refused() {
     let dir = TempDir::new("reset-lock-led");
