@@ -1,94 +1,132 @@
-//! Microcontrollers, with the pin functions and the logic levels of their datasheets (ADR 0046).
+//! Microcontrollers, each a real part with the pin functions and the logic levels of its
+//! datasheet: its supply, its fixed pins (a reset) in the pin table, and what it offers on
+//! its other pins (page 07b): plain GPIO, analog inputs, timer and interrupt pins, and its
+//! buses as `std::bus` ends with their `.levels` (the ATtiny13A's one bus, its programming
+//! interface, cannot be offered yet: see the gap at it). A part states the numbers of one datasheet
+//! and says which table each came from; where a level depends on the supply, the part is held
+//! to the supply range of the rows it states.
 //!
-//! A part here states the numbers of one datasheet and says which table each came from, as
-//! `std::parts::logic` does. Where a level depends on the supply, the part is restricted to the
-//! supply range of the row it states, and a board outside that range is refused.
+//! after step 8: a microcontroller whose datasheet asks for a connector (a USB socket, a
+//! programming header) takes it from `std::parts::connector` once that is written. The
+//! ATtiny13A needs none: a board joins its programmer to its pins.
 
 import std::logic::{Levels, Logic}
 import std::sources::Rail
 
-/// Microchip's ATtiny13A, an 8-bit AVR microcontroller, in the 8-pin 150 mil (3.9 mm) SOIC that
-/// the data sheet calls 8S1 (ordering code `ATtiny13A-SSU`, LCSC C14075). The standard
-/// `attiny13a` catalog has that one row; the same die in the 8S2 (208 mil) and the PDIP, QFN
-/// and MLF packages has no row and no pin table here.
+/// Microchip's ATtiny13A, an 8-bit AVR microcontroller, in the 8-pin 150 mil (3.9 mm) SOIC
+/// that the data sheet calls 8S1 (ordering code `ATtiny13A-SSU`, LCSC C14075). The same die
+/// in the 8S2 (208 mil), PDIP, QFN and MLF packages has no row and no pin table here.
 ///
 /// Datasheet: Microchip, ATtiny13A Data Sheet, DS40002307A (2021; the complete data sheet,
-/// 189 pages, https://ww1.microchip.com/downloads/en/DeviceDoc/ATtiny13A-Data-Sheet-DS40002307A.pdf).
-/// The datasheet that LCSC links is the 20-page summary 8126FS (05/12), which has the pinout
-/// and no electrical tables, so the numbers below are the complete data sheet's, read from the
-/// PDF text. Page numbers are the PDF's printed pages.
+/// 189 pages). LCSC links the 20-page summary 8126FS (05/12), which has the pinout and no
+/// electrical tables, so the numbers are the complete data sheet's; printed page numbers.
 ///
-/// - Functions: Table 10-3, Port B Pins Alternate Functions (p.62), and Figure 1-1 for the
-///   pads (pad 1 PB5, 2 PB3, 3 PB4, 4 GND, 5 PB0, 6 PB1, 7 PB2, 8 VCC). A function's kind is
-///   written only where the table says which way it goes: `RESET`, `CLKI`, `SCK`, `T0`, `INT0`
-///   and the analog inputs `ADCn` and `AINn` are inputs, `OC0A` and `OC0B` are outputs, `dW` is
-///   the debugWIRE I/O. `MOSI` and `MISO` carry no kind: the table calls them host data output
-///   or client data input (`MOSI`) and the other way round (`MISO`), so the direction is the
-///   role the board chooses. `PCINTn` (a pin change interrupt source) carries none either.
-///   `GPIO` is Port B's I/O function (section 10, "Ports as General Digital I/O"), a
-///   bidirectional pin that the board may choose on many pins at once (`class`); it is the name
-///   this library gives that function, because the table gives none. PB5 has no `GPIO`: it is a port pin only when the RSTDISBL fuse is
-///   programmed, which this part does not model, so PB5 is the reset input.
-/// - Logic levels (Table 18-1, DC Characteristics, TA = -40 C to 85 C, p.123), for a supply
-///   of 2.4 V to 5.5 V: an I/O pin reads a low up to 0.3 VCC and a high from 0.6 VCC (the rows
-///   "Any Pin as I/O", VCC = 2.4 - 5.5V). The reset pin has its own rows, VCC = 1.8 - 5.5V: a
-///   low up to 0.2 VCC and a high from 0.9 VCC (note 4, "Not tested in production"). The
-///   datasheet gives other levels for a supply of 1.8 V to 2.4 V (0.2 VCC and 0.7 VCC), which
-///   are not stated here, so the part is restricted to 2.4 V to 5.5 V and refuses a supply
-///   outside it (the datasheet's operating range is 1.8 V to 5.5 V). The I/O levels are the
-///   part's `.levels` (issue #1190), the levels of each of its plain pins `pb0` to `pb4`; the
-///   reset pin `pb5` is a `Logic` line with the levels of its own rows.
-/// - Outputs state no level. The datasheet gives VOL and VOH only at two supplies and two load
+/// - Pads: Figure 1-1 (1 PB5, 2 PB3, 3 PB4, 4 GND, 5 PB0, 6 PB1, 7 PB2, 8 VCC). Functions:
+///   Table 10-3, Port B Pins Alternate Functions (p.62), each an offer on the pools of its
+///   pins. `GPIO` is Port B's I/O (section 10), on PB0 to PB4; `PCINTn`, a pin change
+///   interrupt, is the pin's own level, so its offer is bidirectional as the row is. PB5 is the
+///   reset input: it is a port pin only with the RSTDISBL fuse programmed, which this part
+///   does not model, so it has no GPIO.
+/// - The serial programming interface (section 17.6 and Table 17-7, p.112): the
+///   part is the slave, reading SCK on PB2 and MOSI on PB0 and driving MISO on PB1 "while
+///   RESET is pulled to GND", so RESET is its select. Data is clocked in on the rising edge of
+///   SCK, which is low at power-up (17.6.1): the programmer runs mode 0. The SCK's least low and high periods are
+///   in CPU clock cycles (p.112), so the clock is bounded by the board, which knows its clock.
+/// - Levels (Table 18-1, DC Characteristics, TA = -40 C to 85 C, p.123), for a supply of
+///   2.4 V to 5.5 V: an I/O pin reads a low up to 0.3 VCC and a high from 0.6 VCC ("Any Pin as
+///   I/O"). The reset pin, VCC = 1.8 V to 5.5 V: a low up to 0.2 VCC and a high from 0.9 VCC
+///   (note 4, "Not tested in production"). The levels for 1.8 V to 2.4 V (0.2 VCC and 0.7 VCC)
+///   are not stated, so the part is held to 2.4 V to 5.5 V (the operating range is 1.8 V to
+///   5.5 V). The I/O levels are the part's `.levels`; the reset pin `pb5` is
+///   a `Logic` line with the levels of its own rows.
+/// - Outputs state no level: the datasheet gives VOL and VOH at two supplies and two load
 ///   currents for each group of pins (PB0 and PB1: 0.8 V and 4.0 V at 20 mA and 5 V, 0.6 V and
 ///   2.3 V at 10 mA and 3 V; PB2 to PB4: 0.8 V and 4.2 V at 10 mA and 5 V, 0.6 V and 2.5 V at
-///   5 mA and 3 V), which one statement cannot hold, as for the output of `LevelTranslator`; a
-///   receiver on an output of this part is listed as not evaluated against it, and a board
-///   that wants a pair states it for the I/O pins (`.u.levels.voh &= 2.3V at 10mA`, the
-///   lower of the two groups at 3 V).
-/// - Absolute maximums (section 18.1, p.123): the voltage on any pin but RESET is -0.5 V to
-///   VCC + 0.5 V, and on RESET -0.5 V to 13 V. The maximum operating voltage of 6 V, the
-///   current per I/O pin (40 mA) and the current in VCC and GND (200 mA) are not stated: the
-///   supply is held to 5.5 V, and a board states the currents it puts on the part.
+///   5 mA and 3 V), which one value cannot hold. A board that wants a pair states it
+///   (`.u.levels.voh &= 2.3V`, the lower group at 3 V and 10 mA).
+/// - Absolute maximums (section 18.1, p.123): any pin but RESET -0.5 V to VCC + 0.5 V, RESET
+///   -0.5 V to 13 V. The 6 V maximum operating voltage, 40 mA per I/O pin and 200 mA in VCC and
+///   GND are not stated: the supply is held to 5.5 V, and a board states the currents it puts
+///   on the part.
+/// - Temperature: -40 C to 85 C, the range of the ordering code (Order Information, section
+///   22).
 ///
-/// The supply current is not stated: the datasheet gives it by mode and clock (Table 18-1, p.124),
-/// so a board states `.vcc.current` for its use. The levels and the reset line name the supply
-/// for their levels and carry nothing, as in `LevelTranslator`. The part is named for the part number because its
-/// numbers are that datasheet's. `std/kicad.toml` maps it to the generated footprint
-/// `SOIC-8_3.9x4.9mm_P1.27mm` and names no symbol, so the symbol is drawn from the pin table.
-/// The catalog is keyed by `.mpn`, so a board that has several rows names the one it buys.
-#[kind(ic)]
+/// The supply current is not stated: the datasheet gives it by mode and clock (Table 18-1,
+/// p.124), so a board states `.vcc.current` for its use.
 part Attiny13a {
     .designator &= "U"
+    .temp_min &= -40degC
+    .temp_max &= 85degC
 
     .vcc: Rail
-    // Table 18-1, the rows "VCC = 2.4 - 5.5V" of VIL and VIH for any pin as I/O: the levels
-    // of the plain pins `pb0` to `pb4`.
+    // Table 18-1, the rows "VCC = 2.4 - 5.5V" of VIL and VIH for any pin as I/O.
     .vcc.voltage >= 2.4V
     .vcc.voltage <= 5.5V
     .levels: Levels
     .levels.reference ~ .vcc
     .levels.vil &= 0.3 * .vcc.voltage
     .levels.vih &= 0.6 * .vcc.voltage
+    // gap (page 07b): today the levels of a part's plain pins (`.levels`, issue #1190) are
+    // judged against what drives and reads the net of each pin it uses as GPIO. An offered
+    // `Pin` has no levels, and an offered `Logic` would make its reference rail's pins lines.
+
     // The rows "RESET Pin as Reset", VCC = 1.8 - 5.5V: the reset pin has levels of its own.
     .pb5: Logic
     .pb5.reference ~ .vcc
-    .pb5.reference.current &= 0A
     .pb5.vil &= 0.2 * .vcc.voltage
     .pb5.vih &= 0.9 * .vcc.voltage
+    // gap (page 07b): today PB5 is the reset and also offers dW (the debugWIRE I/O, "a
+    // wire-AND (open-drain) bi-directional I/O pin", section 15.3), ADC0 and PCINT5. Its row is
+    // the reset's line, an interface's pin, which is fixed (07b 4.1.5), and a pin joined
+    // inside its part carries no line (07b 4.2.3), so no offer can use it.
 
-    // Figure 1-1 for the pads, Table 10-3 for the functions, the absolute maximums
-    // (section 18.1) in the rows.
+    // Figure 1-1 for the pads, Table 10-3 for the pools, section 18.1 for the limits.
     pins "SOIC-8" {
-        .pb5.line bidirectional "PB5" "1" fn RESET:input dW:bidirectional ADC0:input PCINT5 abs_min -0.5V abs_max 13V
-        .pb3      bidirectional "PB3" "2" fn GPIO:bidirectional class CLKI:input ADC3:input PCINT3 abs_min -0.5V abs_max .vcc.voltage + 0.5V
-        .pb4      bidirectional "PB4" "3" fn GPIO:bidirectional class ADC2:input PCINT4 abs_min -0.5V abs_max .vcc.voltage + 0.5V
+        //  pin     kind           name   pads
+        .pb5.line bidirectional "PB5" "1" abs_min -0.5V abs_max 13V from .vcc.neg
+        .pb3      bidirectional "PB3" "2" abs_min -0.5V from .vcc.neg in Gpio, Adc "ADC3", Clki "CLKI", Pcint "PCINT3"
+        .pb4      bidirectional "PB4" "3" abs_min -0.5V from .vcc.neg in Gpio, Adc "ADC2", Pcint "PCINT4"
         .vcc.neg  power         "GND" "4"
-        .pb0      bidirectional "PB0" "5" fn GPIO:bidirectional class MOSI AIN0:input OC0A:output PCINT0 abs_min -0.5V abs_max .vcc.voltage + 0.5V
-        .pb1      bidirectional "PB1" "6" fn GPIO:bidirectional class MISO AIN1:input OC0B:output INT0:input PCINT1 abs_min -0.5V abs_max .vcc.voltage + 0.5V
-        .pb2      bidirectional "PB2" "7" fn GPIO:bidirectional class SCK:input ADC1:input T0:input PCINT2 abs_min -0.5V abs_max .vcc.voltage + 0.5V
+        .pb0      bidirectional "PB0" "5" abs_min -0.5V from .vcc.neg in Gpio, Ain0 "AIN0", Oc0a "OC0A", Pcint "PCINT0"
+        .pb1      bidirectional "PB1" "6" abs_min -0.5V from .vcc.neg in Gpio, Ain1 "AIN1", Oc0b "OC0B", Int0 "INT0", Pcint "PCINT1"
+        .pb2      bidirectional "PB2" "7" abs_min -0.5V from .vcc.neg in Gpio, Adc "ADC1", T0 "T0", Pcint "PCINT2"
         .vcc.pos  power         "VCC" "8"
     }
 
-    .package: Package
-    catalog attiny13a by .mpn { .mpn, .package }
+    // Section 18.1: PB0 to PB4 take at most VCC + 0.5 V. A row's limit is a constant (page 07),
+    // so the limit that moves with the supply is a check of the pins' voltages.
+    for p in {.pb0, .pb1, .pb2, .pb3, .pb4} {
+        check io_abs_max: voltage(p, .vcc.neg) <= .vcc.voltage + 0.5V
+            else error "{self}: {p} reaches {voltage(p, .vcc.neg)}, over VCC + 0.5 V (ATtiny13A DS40002307A, 18.1)"
+    }
+
+    /// Port B's I/O, on any of PB0 to PB4.
+    offer .gpio: Pin bidirectional on Gpio
+    /// The ADC's inputs ADC1 to ADC3 (section 14); ADC0 is on the reset pin.
+    offer .adc: Pin input on Adc
+    /// The pin change interrupts PCINT0 to PCINT4; PCINT5 is on the reset pin.
+    offer .pcint: Pin bidirectional on Pcint
+    /// The analog comparator's positive input AIN0 and its negative input AIN1 (section 13).
+    offer .ain0: Pin input on Ain0
+    offer .ain1: Pin input on Ain1
+    /// Timer/Counter0's compare match outputs OC0A and OC0B and its clock input T0 (section
+    /// 11), the external interrupt INT0 (section 9.2) and the external clock input CLKI.
+    offer .oc0a: Pin output on Oc0a
+    offer .oc0b: Pin output on Oc0b
+    offer .t0: Pin input on T0
+    offer .int0: Pin input on Int0
+    offer .clki: Pin input on Clki
+
+    // The serial programming interface (Table 17-7): SCK on PB2, MOSI on PB0, MISO on PB1,
+    // RESET its select, mode 0, with the I/O levels. A board joins its programmer to the pins
+    // (`.prog.spi.mosi ~ .u.pb0`), which are then as their rows say (07b 4.2.3).
+    // gap (page 07b): today `SCK` is an input function of PB2, and `MOSI` and `MISO` are
+    // functions of PB0 and PB1 whose direction the board's role chooses. The bus end for them is
+    // an offered `Spi { .role &= SpiRole::Slave }` with `.levels`, but an offer's optional pin
+    // is not a line (07b 4.1.2), and `Spi.miso` and `.cs` are optional: the offer has no MISO,
+    // and fails its own check on every board, used or not.
+
+    order (.mpn, .manufacturer, .package) {
+        "ATTINY13A-SSU" "Microchip" "SOIC-8" source "JLCPCB and LCSC part records, read 2026-11-16: LCSC https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C14075 (model ATTINY13A-SSU, brand MICROCHIP, package SOIC-8, stock 1071); JLCPCB part page https://jlcpcb.com/partdetail/C14075 (ATTINY13A-SSU, SOIC-8, Extended, no stock figure shown); datasheet: Microchip ATtiny13A Data Sheet DS40002307A (2021), https://ww1.microchip.com/downloads/en/DeviceDoc/ATtiny13A-Data-Sheet-DS40002307A.pdf, SHA-256 7c363e5deb94b5527a3ebfe9ac98338ce38e7d4499fe481100b7ede44bf37445; Order Information (section 22) gives ATtiny13A-SSU in package 8S1, 8-lead 3.90 mm (.150 in) wide SOIC, 1.8 V to 5.5 V, -40 C to 85 C; the LCSC record links the 20-page summary 8126FS (05/12), whose Figure 1-1 gives the same SOIC pinout" lcsc "C14075" extended
+    }
 }

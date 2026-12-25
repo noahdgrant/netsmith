@@ -1,3 +1,7 @@
+//! `examples/orbit/src/cp2102.nsm`, ported: its catalog row is its order table (page 07),
+//! with the row's source and its LCSC number and class (the example's `offers/lcsc.csv`), and
+//! it narrows the built-in `.package` (12) where today's declared it. The example's own doc follows.
+//!
 //! The CP2102 USB to UART bridge, Silicon Labs, in the 28-pin QFN package (5 x 5 mm, 0.5 mm
 //! pitch, exposed pad), order code CP2102-GMR: the U22 of ORBIT.
 //!
@@ -47,8 +51,8 @@ part Cp2102 {
 
     pins "WQFN-28-EP(5x5)" {
         //  pin       kind           name        pads
-        .dcd       input         "DCD"      "1"  optional
-        .ri        input         "RI"       "2"  optional
+        .dcd       input         "DCD"      "1"  may_float
+        .ri        input         "RI"       "2"  may_float
         .gnd       power         "GND"      "3" "29"
         .d_plus    bidirectional "D+"       "4"
         .d_minus   bidirectional "D-"       "5"
@@ -60,14 +64,15 @@ part Cp2102 {
         .suspend_n output        "SUSPEND#" "11"
         .suspend   output        "SUSPEND"  "12"
         .nc_vpp    no_connect    "NC/VPP"   "18"
-        .uart.cts  input         "CTS"      "23" optional
+        .uart.cts  input         "CTS"      "23" may_float
         .uart.rts  output        "RTS"      "24"
         .uart.rx   input         "RXD"      "25"
         .uart.tx   output        "TXD"      "26"
-        .dsr       input         "DSR"      "27" optional
+        .dsr       input         "DSR"      "27" may_float
         .dtr       output        "DTR"      "28"
     }
 
-    .package: Package
-    catalog cp2102 by .mpn { .mpn, .package }
+    order (.mpn, .manufacturer, .package) {
+        "CP2102-GMR" "Silicon Labs" "WQFN-28-EP(5x5)" source "https://jlcpcb.com/partdetail/C6568 (JLCPCB parts library page read on 2026-11-10: Skyworks/Silicon Labs CP2102-GMR; package WQFN-28-EP(5x5); library type Extended) ; LCSC https://www.lcsc.com/product-detail/C6568.html (read on 2026-11-10: CP2102-GMR; package WQFN-28-EP(5x5)) ; Silicon Labs (JLCPCB lists the maker as Skyworks/Silicon Labs). The LCSC number is the one on ORBIT schematic U22, written there as `LCSC Part#` (no space). Price and stock not recorded. Pins: src/cp2102.nsm. (examples/orbit/catalogs/cp2102.csv, its row moved into the part)" lcsc "C6568" extended
+    }
 }

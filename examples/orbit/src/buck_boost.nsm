@@ -1,3 +1,6 @@
+//! `examples/orbit/src/buck_boost.nsm`, ported: the module is today's, on std-next's parts. The example's
+//! own doc follows.
+//!
 //! The buck-boost regulator of ORBIT: the TPS63802 (U15) that makes 3.3 V from the battery.
 //!
 //! ORBIT's circuit: `VIN` and `EN` are on the battery rail `+BATT`, `MODE`, `AGND` and `GND`

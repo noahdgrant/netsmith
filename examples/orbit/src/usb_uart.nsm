@@ -1,3 +1,6 @@
+//! `examples/orbit/src/usb_uart.nsm`, ported: the module is today's, on std-next's parts. The example's
+//! own doc follows.
+//!
 //! The USB to UART bridge of ORBIT: the CP2102 (U22) and the capacitors on its supplies.
 //!
 //! ORBIT's circuit: the USB data lines `D+` and `D-` go straight to the chip (no series

@@ -1,15 +1,11 @@
-//! One LED board, ten of them on a panel: three across and two down, cut apart by V-cuts,
-//! with 5 mm rails that carry the tooling holes and fiducials JLCPCB's assembly needs.
-//!
-//! The board is an ordinary stand-alone `board`; the `panel` only repeats it. A V-cut runs
-//! straight across the whole panel, so the board is a rectangle with square corners (its
-//! outline is in `led_panel.physical.nsm`), and its copper keeps 0.4 mm from the edge, the
-//! least JLCPCB allows next to a V-cut.
+//! `examples/led_panel.nsm`, ported: the LED board the example repeats on a panel. The panel
+//! (`panel LedPanel` and its `VCutPanel`) is the board's `.panel` member in its physical file
+//! (P2 4.6), and so is the board's outline (`led_panel.physical.nsm`).
 
-import std::mfg::jlcpcb::{TwoLayer, VCutPanel}
+import std::sources::Rail
 import std::parts::connector::Header1x2
 import std::parts::passive::{Led, Resistor}
-import std::sources::Rail
+import std::mfg::jlcpcb::TwoLayer
 
 /// A status LED on a 40 x 30 mm board.
 board LedTile {
@@ -22,7 +18,7 @@ board LedTile {
 
     .led: Led { .current &= 5mA..15mA }
 
-    .r1: Resistor {}
+    .r1: Resistor
 
     /// The supply comes in through this header.
     .power_in: Header1x2
@@ -30,10 +26,4 @@ board LedTile {
     .supply.neg ~ .power_in.p2
 
     .supply.pos ~> .r1 ~> .led ~> .supply.neg
-}
-
-/// Six `LedTile` boards, three across and two down, with 5 mm rails.
-panel LedPanel {
-    .cell: LedTile
-    .fab: VCutPanel { .columns &= 3; .rows &= 2; .rail &= 5mm }
 }

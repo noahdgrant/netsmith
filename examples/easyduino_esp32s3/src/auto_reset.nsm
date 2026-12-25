@@ -1,3 +1,6 @@
+//! `examples/easyduino_esp32s3/src/auto_reset.nsm`, ported unchanged. The example's own doc
+//! follows.
+//!
 //! The automatic bootloader of the Easyduino ESP32-S3 board (the circuit of Espressif's
 //! development board): two NPN transistors and two 10 kohm resistors that let the USB-UART
 //! bridge's DTR and RTS lines pull the module's EN and GPIO0 low in the sequence that puts it

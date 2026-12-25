@@ -1,57 +1,23 @@
-# The catalog row each part of each board was picked as, written by `netsmith board build` and
-# `netsmith board fab` when this file does not exist. Commit it: a change to a catalog or to the
-# solver that would move a pick shows here and not only in the bill of materials. Refresh it
-# with `netsmith project lock --update`, and number the parts again by path with `--renumber`.
-# Nothing in it is edited by hand but `held = "reason"`, which a person adds to a part's entry
-# to keep the part on its row, and a part's designator, which a renamed part takes by hand.
-# Each part's footprint has the hash of its pads and courtyard: a change to the footprint shows
-# here, and `netsmith project lock --update` takes it.
-version = 2
-
-[IndicatorExample.providers."process"]
-generic = "TwoLayer"
-provider = "std::mfg::jlcpcb::JlcTwoLayer1oz"
-
-[IndicatorExample.parts."enable_in"]
-catalog = "header"
-row = "PH2.54-1X2P-H25 2-pin 2.54mm header C42431798"
-mpn = "PH2.54-1X2P-H25"
-sku = { jlcpcb-assembly = "C42431798", lcsc-retail = "C42431798" }
-
-[IndicatorExample.parts."power_in"]
-catalog = "header"
-row = "PH2.54-1X2P-H25 2-pin 2.54mm header C42431798"
-mpn = "PH2.54-1X2P-H25"
-sku = { jlcpcb-assembly = "C42431798", lcsc-retail = "C42431798" }
-
-[IndicatorExample.parts."status_indicator.bypass"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[IndicatorExample.parts."status_indicator.current_limit"]
-catalog = "resistor"
-row = "1kΩ 1% 0402 C11702"
-mpn = "0402WGF1001TCE"
-sku = { jlcpcb-assembly = "C11702", lcsc-retail = "C11702" }
-
-[IndicatorExample.parts."status_indicator.led"]
-catalog = "led"
-row = "LTST-C190KGKT GREEN LED 0603 C125094"
-mpn = "LTST-C190KGKT"
-sku = { jlcpcb-assembly = "C125094", lcsc-retail = "C125094" }
-
 [IndicatorExample.designators]
-"enable_in" = "J1"
-"power_in" = "J2"
+enable_in = "J1"
+power_in = "J2"
 "status_indicator.bypass" = "C1"
 "status_indicator.current_limit" = "R1"
 "status_indicator.led" = "D1"
 
 [IndicatorExample.footprints]
-"enable_in" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
-"power_in" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
+enable_in = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
+power_in = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
 "status_indicator.bypass" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
 "status_indicator.current_limit" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
 "status_indicator.led" = { footprint = "LED_SMD:LED_0603_1608Metric", hash = "2a500898dd78be5f" }
+
+[IndicatorExample.picks]
+enable_in = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+power_in = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+"status_indicator.bypass" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"status_indicator.current_limit" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+"status_indicator.led" = { manufacturer = "Lite-On", mpn = "LTST-C190KGKT" }
+
+[IndicatorExample.providers]
+process = "std::mfg::jlcpcb::JlcTwoLayer1oz"

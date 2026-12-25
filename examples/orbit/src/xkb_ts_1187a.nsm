@@ -1,3 +1,9 @@
+//! `examples/orbit/src/xkb_ts_1187a.nsm`, ported: its catalog row is its order table (page 07),
+//! with the row's source and its LCSC number and class (the example's `offers/lcsc.csv`), and
+//! it narrows the built-in `.package` (12) where today's declared it. It provides std-next's
+//! `Switch`, which states the ratings, the through-current and the closed contact (`dc
+//! resistor`), where today's part stated them and its `bridge` itself. The example's own doc follows.
+//!
 //! The XKB TS-1187A-B-A-B tactile switch (SMD, 5.1 x 5.1 mm, 1.5 mm high, 160 gf; LCSC
 //! C318884): SW1 (RESET) and SW2 (USER) of ORBIT, by the number in the author's schematic.
 //!
@@ -11,8 +17,10 @@
 //!
 //! The ratings are the drawing's: contact rating 50 mA at 12 V DC.
 
+import std::parts::passive::Switch
+
 /// A single-pole, normally open push button with a pair of terminals on each side.
-part XkbTs1187a {
+part XkbTs1187a provides Switch {
     .designator &= "SW"
 
     pins "SMD-4P,5.1x5.1mm" {
@@ -20,15 +28,7 @@ part XkbTs1187a {
         .b passive "B" "2"
     }
 
-    .rated_current: Current
-    .rated_voltage: Voltage
-    /// Through-current, a to b, while pressed.
-    #[role(current)]
-    .current: Current
-
-    .current <= .rated_current
-    bridge .a ~> .b
-
-    .package: Package
-    catalog xkb_ts_1187a by .mpn { .mpn, .package, .rated_current, .rated_voltage }
+    order (.mpn, .manufacturer, .package, .rated_current, .rated_voltage) {
+        "TS-1187A-B-A-B" "XKB Connection" "SMD-4P,5.1x5.1mm" 0.05A 12V source "JLCPCB parts library page https://jlcpcb.com/partdetail/C318884 read 2026-11-10 (XKB Connection TS-1187A-B-A-B, package SMD-4P 5.1x5.1mm, 50 mA, 12 V, 1.5 mm high, 1.6 N; the page printed no library type) ; and LCSC's product record of C318884 read on the same day (XKB Connection TS-1187A-B-A-B; package SMD-4P,5.1x5.1mm) ; rated_current, rated_voltage: XKB drawing TS-1187A-X-X-X, revision A0, sheet 1/1, Specification 'Contact Rating: 50mA,12V DC' (datasheet.lcsc.com/datasheet/pdf/56c8799ae5193945a16a1ffbe378246a.pdf, read 2026-11-10) ; XKB tactile switch, 5.1 x 5.1 mm, SPST, the SW1 and SW2 of ORBIT (LCSC number from ORBIT's schematic, whose footprint is another part's: see README.md). library is empty: the JLCPCB page printed no Basic or Extended label, read it before ordering. Price and stock not recorded. Pins: src/xkb_ts_1187a.nsm. (examples/orbit/catalogs/xkb_ts_1187a.csv, its row moved into the part)" lcsc "C318884"
+    }
 }

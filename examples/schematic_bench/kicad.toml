@@ -5,6 +5,7 @@
 # power unit, the split of a dual op amp), because the bench exists to draw symbols of several
 # units; it is the project's own symbol in `libs/bench.kicad_sym`, so no KiCad install is read.
 # Every other footprint is one that a generator answers.
+# The resistors are the project's own `BenchResistor`, with std's 0402 resistor's row.
 
 [[library]]
 name = "bench"
@@ -60,3 +61,10 @@ package = "P"
 default = true
 symbol = "bench:Conn10"
 footprint = "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical"
+
+[[part]]
+kind = "BenchResistor"
+package = "0402"
+default = true
+symbol = "Device:R"
+footprint = "Resistor_SMD:R_0402_1005Metric"

@@ -41,7 +41,7 @@ footprint = "orbit_original:SW_Push_1P1T_NO_CK_KSC6xxJ"
 
 # BOOT0 and PWR1: HRO K3-1270 (ORBIT's `K3-1270L-F1`, which draws no courtyard).
 [[part]]
-kind = "HroK3_1270"
+kind = "HroK31270"
 package = "SMD,8.8x2mm"
 default = true
 footprint = "orbit_original:K3-1270L-F1"

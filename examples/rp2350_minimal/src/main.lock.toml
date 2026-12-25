@@ -1,283 +1,35 @@
-# The catalog row each part of each board was picked as, written by `netsmith board build` and
-# `netsmith board fab` when this file does not exist. Commit it: a change to a catalog or to the
-# solver that would move a pick shows here and not only in the bill of materials. Refresh it
-# with `netsmith project lock --update`, and number the parts again by path with `--renumber`.
-# Nothing in it is edited by hand but `held = "reason"`, which a person adds to a part's entry
-# to keep the part on its row, and a part's designator, which a renamed part takes by hand.
-# Each part's footprint has the hash of its pads and courtyard: a change to the footprint shows
-# here, and `netsmith project lock --update` takes it.
-version = 2
-
-[Rp2350Minimal.providers."process"]
-generic = "TwoLayer"
-provider = "std::mfg::jlcpcb::JlcTwoLayer1oz"
-
-[Rp2350Minimal.parts."avdd_filter"]
-catalog = "resistor"
-row = "33Ω 1% 0402 C25105"
-mpn = "0402WGF330JTCE"
-sku = { jlcpcb-assembly = "C25105", lcsc-retail = "C25105" }
-
-[Rp2350Minimal.parts."avdd_filter_cap"]
-catalog = "capacitor"
-row = "4.7uF 20% 10V X5R 0402 C23733"
-mpn = "CL05A475MP5NRNC"
-sku = { jlcpcb-assembly = "C23733", lcsc-retail = "C23733" }
-
-[Rp2350Minimal.parts."bootsel"]
-catalog = "tactile_switch"
-row = "434133025816 WS-TASV tactile switch SMD-4P 4.2x3.2mm C5504987"
-mpn = "434133025816"
-sku = { jlcpcb-assembly = "C5504987", lcsc-retail = "C5504987" }
-
-[Rp2350Minimal.parts."bootsel_series"]
-catalog = "resistor"
-row = "1kΩ 1% 0402 C11702"
-mpn = "0402WGF1001TCE"
-sku = { jlcpcb-assembly = "C11702", lcsc-retail = "C11702" }
-
-[Rp2350Minimal.parts."core_inductor"]
-catalog = "inductor"
-row = "AOTA-B201610S3R3-101-T 3.3uH 2.4A inductor 0806 C42411119"
-mpn = "AOTA-B201610S3R3-101-T"
-sku = { jlcpcb-assembly = "C42411119", lcsc-retail = "C42411119" }
-
-[Rp2350Minimal.parts."debug"]
-catalog = "jst_srss"
-row = "SM03B-SRSS-TB(LF)(SN)"
-mpn = "SM03B-SRSS-TB(LF)(SN)"
-sku = { jlcpcb-assembly = "C160403", lcsc-retail = "C160403" }
-
-[Rp2350Minimal.parts."flash"]
-catalog = "w25q128jv"
-row = "W25Q128JVSIQ"
-mpn = "W25Q128JVSIQ"
-sku = { jlcpcb-assembly = "C97521", lcsc-retail = "C97521" }
-
-[Rp2350Minimal.parts."gpio0_link"]
-catalog = "resistor"
-row = "RC0402JR-070RL 0ohm jumper 62.5mW 0402 C60485"
-mpn = "RC0402JR-070RL"
-sku = { jlcpcb-assembly = "C60485", lcsc-retail = "C60485" }
-
-[Rp2350Minimal.parts."header_high"]
-catalog = "samtec_tsw_118"
-row = "TSW-118-07-L-D"
-mpn = "TSW-118-07-L-D"
-sku = { lcsc-retail = "C6887963" }
-
-[Rp2350Minimal.parts."header_low"]
-catalog = "samtec_tsw_118"
-row = "TSW-118-07-L-D"
-mpn = "TSW-118-07-L-D"
-sku = { lcsc-retail = "C6887963" }
-
-[Rp2350Minimal.parts."mcu"]
-catalog = "rp2350a"
-row = "RP2350A"
-mpn = "RP2350A"
-sku = { jlcpcb-assembly = "C42411118", lcsc-retail = "C42411118" }
-
-[Rp2350Minimal.parts."oscillator.crystal"]
-catalog = "abm8_272_t3"
-row = "ABM8-272-T3"
-mpn = "ABM8-272-T3"
-sku = { jlcpcb-assembly = "C20625731", lcsc-retail = "C20625731" }
-
-[Rp2350Minimal.parts."oscillator.damping"]
-catalog = "resistor"
-row = "1kΩ 1% 0402 C11702"
-mpn = "0402WGF1001TCE"
-sku = { jlcpcb-assembly = "C11702", lcsc-retail = "C11702" }
-
-[Rp2350Minimal.parts."oscillator.load_in"]
-catalog = "capacitor"
-row = "15pF 5% 50V C0G 0402 C1548"
-mpn = "0402CG150J500NT"
-sku = { jlcpcb-assembly = "C1548", lcsc-retail = "C1548" }
-
-[Rp2350Minimal.parts."oscillator.load_out"]
-catalog = "capacitor"
-row = "15pF 5% 50V C0G 0402 C1548"
-mpn = "0402CG150J500NT"
-sku = { jlcpcb-assembly = "C1548", lcsc-retail = "C1548" }
-
-[Rp2350Minimal.parts."regulator"]
-catalog = "ldo"
-row = "NCP1117ST33T3G 3.3V 1A LDO SOT-223 C26537"
-mpn = "NCP1117ST33T3G"
-sku = { jlcpcb-assembly = "C26537", lcsc-retail = "C26537" }
-
-[Rp2350Minimal.parts."reset"]
-catalog = "tactile_switch"
-row = "434133025816 WS-TASV tactile switch SMD-4P 4.2x3.2mm C5504987"
-mpn = "434133025816"
-sku = { jlcpcb-assembly = "C5504987", lcsc-retail = "C5504987" }
-
-[Rp2350Minimal.parts."reset_series"]
-catalog = "resistor"
-row = "1kΩ 1% 0402 C11702"
-mpn = "0402WGF1001TCE"
-sku = { jlcpcb-assembly = "C11702", lcsc-retail = "C11702" }
-
-[Rp2350Minimal.parts."ss_link"]
-catalog = "resistor"
-row = "RC0402JR-070RL 0ohm jumper 62.5mW 0402 C60485"
-mpn = "RC0402JR-070RL"
-sku = { jlcpcb-assembly = "C60485", lcsc-retail = "C60485" }
-
-[Rp2350Minimal.parts."ss_pullup.resistor"]
-catalog = "resistor"
-row = "10kΩ 1% 0402 C25744"
-mpn = "0402WGF1002TCE"
-sku = { jlcpcb-assembly = "C25744", lcsc-retail = "C25744" }
-
-[Rp2350Minimal.parts."usb"]
-catalog = "micro_usb"
-row = "10103594-0001LF"
-mpn = "10103594-0001LF"
-sku = { jlcpcb-assembly = "C428495", lcsc-retail = "C428495" }
-
-[Rp2350Minimal.parts."usb_dm_series"]
-catalog = "resistor"
-row = "27Ω 1% 0402 C25100"
-mpn = "0402WGF270JTCE"
-sku = { jlcpcb-assembly = "C25100", lcsc-retail = "C25100" }
-
-[Rp2350Minimal.parts."usb_dp_series"]
-catalog = "resistor"
-row = "27Ω 1% 0402 C25100"
-mpn = "0402WGF270JTCE"
-sku = { jlcpcb-assembly = "C25100", lcsc-retail = "C25100" }
-
-[Rp2350Minimal.parts."v1v1_100n[0]"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[Rp2350Minimal.parts."v1v1_100n[1]"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[Rp2350Minimal.parts."v1v1_100n[2]"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[Rp2350Minimal.parts."v1v1_bulk"]
-catalog = "capacitor"
-row = "4.7uF 20% 10V X5R 0402 C23733"
-mpn = "CL05A475MP5NRNC"
-sku = { jlcpcb-assembly = "C23733", lcsc-retail = "C23733" }
-
-[Rp2350Minimal.parts."v3v3_100n[0]"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[Rp2350Minimal.parts."v3v3_100n[1]"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[Rp2350Minimal.parts."v3v3_100n[2]"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[Rp2350Minimal.parts."v3v3_100n[3]"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[Rp2350Minimal.parts."v3v3_100n[4]"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[Rp2350Minimal.parts."v3v3_100n[5]"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[Rp2350Minimal.parts."v3v3_100n[6]"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[Rp2350Minimal.parts."v3v3_100n[7]"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[Rp2350Minimal.parts."v3v3_bulk[0]"]
-catalog = "capacitor"
-row = "10uF 10% 16V X5R 0805 C77075"
-mpn = "GRM21BR61C106KE15L"
-sku = { jlcpcb-assembly = "C77075", lcsc-retail = "C77075" }
-
-[Rp2350Minimal.parts."v3v3_bulk[1]"]
-catalog = "capacitor"
-row = "10uF 10% 16V X5R 0805 C77075"
-mpn = "GRM21BR61C106KE15L"
-sku = { jlcpcb-assembly = "C77075", lcsc-retail = "C77075" }
-
-[Rp2350Minimal.parts."v3v3_bulk_c"]
-catalog = "capacitor"
-row = "4.7uF 20% 10V X5R 0402 C23733"
-mpn = "CL05A475MP5NRNC"
-sku = { jlcpcb-assembly = "C23733", lcsc-retail = "C23733" }
-
-[Rp2350Minimal.parts."vbus_bulk"]
-catalog = "capacitor"
-row = "10uF 10% 16V X5R 0805 C77075"
-mpn = "GRM21BR61C106KE15L"
-sku = { jlcpcb-assembly = "C77075", lcsc-retail = "C77075" }
-
 [Rp2350Minimal.designators]
-"avdd_filter" = "R1"
-"avdd_filter_cap" = "C1"
-"bootsel" = "SW1"
-"bootsel_series" = "R2"
-"core_inductor" = "L1"
-"debug" = "J1"
-"flash" = "U1"
-"gpio0_link" = "R3"
-"header_high" = "J2"
-"header_low" = "J3"
-"hole1" = "H1"
-"hole2" = "H2"
-"hole3" = "H3"
-"hole4" = "H4"
-"mcu" = "U2"
+avdd_filter = "R1"
+avdd_filter_cap = "C1"
+bootsel = "SW1"
+bootsel_series = "R2"
+core_inductor = "L1"
+debug = "J1"
+flash = "U1"
+gpio0_link = "R3"
+header_high = "J2"
+header_low = "J3"
+hole1 = "H1"
+hole2 = "H2"
+hole3 = "H3"
+hole4 = "H4"
+mcu = "U2"
 "oscillator.crystal" = "X1"
 "oscillator.damping" = "R4"
 "oscillator.load_in" = "C2"
 "oscillator.load_out" = "C3"
-"regulator" = "U3"
-"reset" = "SW2"
-"reset_series" = "R5"
-"ss_link" = "R6"
+regulator = "U3"
+reset = "SW2"
+reset_series = "R5"
+ss_link = "R6"
 "ss_pullup.resistor" = "R7"
-"usb" = "J4"
-"usb_dm_series" = "R8"
-"usb_dp_series" = "R9"
+usb = "J4"
+usb_dm_series = "R8"
+usb_dp_series = "R9"
 "v1v1_100n[0]" = "C4"
 "v1v1_100n[1]" = "C5"
 "v1v1_100n[2]" = "C6"
-"v1v1_bulk" = "C7"
+v1v1_bulk = "C7"
 "v3v3_100n[0]" = "C8"
 "v3v3_100n[1]" = "C9"
 "v3v3_100n[2]" = "C10"
@@ -288,41 +40,41 @@ sku = { jlcpcb-assembly = "C77075", lcsc-retail = "C77075" }
 "v3v3_100n[7]" = "C15"
 "v3v3_bulk[0]" = "C16"
 "v3v3_bulk[1]" = "C17"
-"v3v3_bulk_c" = "C18"
-"vbus_bulk" = "C19"
+v3v3_bulk_c = "C18"
+vbus_bulk = "C19"
 
 [Rp2350Minimal.footprints]
-"avdd_filter" = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
-"avdd_filter_cap" = { footprint = "rp2350_original:generic_capc1005x50", hash = "7aa1238339b1fa51" }
-"bootsel" = { footprint = "rp2350_original:wurthelek_434133025816", hash = "d6c998dced48c386" }
-"bootsel_series" = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
-"core_inductor" = { footprint = "rp2350_original:abracon_aota-b201610s3r3-101-t", hash = "e917272d845a2580" }
-"debug" = { footprint = "rp2350_original:jst_sm03b-srss-tb-lf--sn-", hash = "91ede77877da873a" }
-"flash" = { footprint = "rp2350_original:generic_soic127p790x195-8", hash = "c3b716f7275d206b" }
-"gpio0_link" = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
-"header_high" = { footprint = "rp2350_original:PinHeader_2x18_P2.54mm_Samtec_TSW-118-07-L-D", hash = "d2dd3c8d4dfc9ebd" }
-"header_low" = { footprint = "rp2350_original:PinHeader_2x18_P2.54mm_Samtec_TSW-118-07-L-D", hash = "d2dd3c8d4dfc9ebd" }
-"hole1" = { footprint = "rp2350_original:none_mh_npth_fd2p75mm_sm3p15mm_ko6mm", hash = "88f3f38774ca76c0" }
-"hole2" = { footprint = "rp2350_original:none_mh_npth_fd2p75mm_sm3p15mm_ko6mm", hash = "88f3f38774ca76c0" }
-"hole3" = { footprint = "rp2350_original:none_mh_npth_fd2p75mm_sm3p15mm_ko6mm", hash = "88f3f38774ca76c0" }
-"hole4" = { footprint = "rp2350_original:none_mh_npth_fd2p75mm_sm3p15mm_ko6mm", hash = "88f3f38774ca76c0" }
-"mcu" = { footprint = "rp2350_original:rpi_rp2350a_vias", hash = "8743d1c4c72e6826" }
+avdd_filter = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
+avdd_filter_cap = { footprint = "rp2350_original:generic_capc1005x50", hash = "7aa1238339b1fa51" }
+bootsel = { footprint = "rp2350_original:wurthelek_434133025816", hash = "d6c998dced48c386" }
+bootsel_series = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
+core_inductor = { footprint = "rp2350_original:abracon_aota-b201610s3r3-101-t", hash = "e917272d845a2580" }
+debug = { footprint = "rp2350_original:jst_sm03b-srss-tb-lf--sn-", hash = "91ede77877da873a" }
+flash = { footprint = "rp2350_original:generic_soic127p790x195-8", hash = "c3b716f7275d206b" }
+gpio0_link = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
+header_high = { footprint = "rp2350_original:PinHeader_2x18_P2.54mm_Samtec_TSW-118-07-L-D", hash = "d2dd3c8d4dfc9ebd" }
+header_low = { footprint = "rp2350_original:PinHeader_2x18_P2.54mm_Samtec_TSW-118-07-L-D", hash = "d2dd3c8d4dfc9ebd" }
+hole1 = { footprint = "rp2350_original:none_mh_npth_fd2p75mm_sm3p15mm_ko6mm", hash = "88f3f38774ca76c0" }
+hole2 = { footprint = "rp2350_original:none_mh_npth_fd2p75mm_sm3p15mm_ko6mm", hash = "88f3f38774ca76c0" }
+hole3 = { footprint = "rp2350_original:none_mh_npth_fd2p75mm_sm3p15mm_ko6mm", hash = "88f3f38774ca76c0" }
+hole4 = { footprint = "rp2350_original:none_mh_npth_fd2p75mm_sm3p15mm_ko6mm", hash = "88f3f38774ca76c0" }
+mcu = { footprint = "rp2350_original:rpi_rp2350a_vias", hash = "8743d1c4c72e6826" }
 "oscillator.crystal" = { footprint = "rp2350_original:generic_xtalcc320x250x80-4", hash = "fa14f538bd376aa9" }
 "oscillator.damping" = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
 "oscillator.load_in" = { footprint = "rp2350_original:generic_capc1005x50", hash = "7aa1238339b1fa51" }
 "oscillator.load_out" = { footprint = "rp2350_original:generic_capc1005x50", hash = "7aa1238339b1fa51" }
-"regulator" = { footprint = "rp2350_original:onsemi_ncp1117st33t3g", hash = "68f83154183fabaf" }
-"reset" = { footprint = "rp2350_original:wurthelek_434133025816", hash = "d6c998dced48c386" }
-"reset_series" = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
-"ss_link" = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
+regulator = { footprint = "rp2350_original:onsemi_ncp1117st33t3g", hash = "68f83154183fabaf" }
+reset = { footprint = "rp2350_original:wurthelek_434133025816", hash = "d6c998dced48c386" }
+reset_series = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
+ss_link = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
 "ss_pullup.resistor" = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
-"usb" = { footprint = "rp2350_original:amphenol_10103594-0001lf", hash = "8fdaaef9340b3bbf" }
-"usb_dm_series" = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
-"usb_dp_series" = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
+usb = { footprint = "rp2350_original:amphenol_10103594-0001lf", hash = "8fdaaef9340b3bbf" }
+usb_dm_series = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
+usb_dp_series = { footprint = "rp2350_original:generic_resc1005x35", hash = "2346b17986d9f3f1" }
 "v1v1_100n[0]" = { footprint = "rp2350_original:generic_capc1005x50", hash = "7aa1238339b1fa51" }
 "v1v1_100n[1]" = { footprint = "rp2350_original:generic_capc1005x50", hash = "7aa1238339b1fa51" }
 "v1v1_100n[2]" = { footprint = "rp2350_original:generic_capc1005x50", hash = "7aa1238339b1fa51" }
-"v1v1_bulk" = { footprint = "rp2350_original:generic_capc1005x50_wide", hash = "e16d8775635f1860" }
+v1v1_bulk = { footprint = "rp2350_original:generic_capc1005x50_wide", hash = "e16d8775635f1860" }
 "v3v3_100n[0]" = { footprint = "rp2350_original:generic_capc1005x50", hash = "7aa1238339b1fa51" }
 "v3v3_100n[1]" = { footprint = "rp2350_original:generic_capc1005x50", hash = "7aa1238339b1fa51" }
 "v3v3_100n[2]" = { footprint = "rp2350_original:generic_capc1005x50", hash = "7aa1238339b1fa51" }
@@ -333,5 +85,46 @@ sku = { jlcpcb-assembly = "C77075", lcsc-retail = "C77075" }
 "v3v3_100n[7]" = { footprint = "rp2350_original:generic_capc1005x50", hash = "7aa1238339b1fa51" }
 "v3v3_bulk[0]" = { footprint = "rp2350_original:generic_capc2012x125", hash = "caacbbf775d875eb" }
 "v3v3_bulk[1]" = { footprint = "rp2350_original:generic_capc2012x125", hash = "caacbbf775d875eb" }
-"v3v3_bulk_c" = { footprint = "rp2350_original:generic_capc1005x50_wide", hash = "e16d8775635f1860" }
-"vbus_bulk" = { footprint = "rp2350_original:generic_capc2012x125", hash = "caacbbf775d875eb" }
+v3v3_bulk_c = { footprint = "rp2350_original:generic_capc1005x50_wide", hash = "e16d8775635f1860" }
+vbus_bulk = { footprint = "rp2350_original:generic_capc2012x125", hash = "caacbbf775d875eb" }
+
+[Rp2350Minimal.picks]
+avdd_filter = { manufacturer = "UNI-ROYAL", mpn = "0402WGF330JTCE" }
+avdd_filter_cap = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A475MP5NRNC" }
+bootsel = { manufacturer = "Wurth Elektronik", mpn = "434133025816" }
+bootsel_series = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+core_inductor = { manufacturer = "Abracon", mpn = "AOTA-B201610S3R3-101-T" }
+debug = { manufacturer = "JST", mpn = "SM03B-SRSS-TB(LF)(SN)" }
+flash = { manufacturer = "Winbond", mpn = "W25Q128JVSIQ" }
+gpio0_link = { manufacturer = "YAGEO", mpn = "RC0402JR-070RL" }
+header_high = { manufacturer = "Samtec", mpn = "TSW-118-07-L-D" }
+header_low = { manufacturer = "Samtec", mpn = "TSW-118-07-L-D" }
+mcu = { manufacturer = "Raspberry Pi", mpn = "RP2350A" }
+"oscillator.crystal" = { manufacturer = "Abracon", mpn = "ABM8-272-T3" }
+"oscillator.damping" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+"oscillator.load_in" = { manufacturer = "FH", mpn = "0402CG150J500NT" }
+"oscillator.load_out" = { manufacturer = "FH", mpn = "0402CG150J500NT" }
+regulator = { manufacturer = "onsemi", mpn = "NCP1117ST33T3G" }
+reset = { manufacturer = "Wurth Elektronik", mpn = "434133025816" }
+reset_series = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+ss_link = { manufacturer = "YAGEO", mpn = "RC0402JR-070RL" }
+"ss_pullup.resistor" = { held = "kept from the example's lock at the switch", manufacturer = "UNI-ROYAL", mpn = "0402WGF1002TCE" }
+usb = { manufacturer = "Amphenol FCI", mpn = "10103594-0001LF" }
+usb_dm_series = { manufacturer = "UNI-ROYAL", mpn = "0402WGF270JTCE" }
+usb_dp_series = { manufacturer = "UNI-ROYAL", mpn = "0402WGF270JTCE" }
+v1v1_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+v1v1_bulk = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A475MP5NRNC" }
+v3v3_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+v3v3_bulk = { manufacturer = "Murata", mpn = "GRM21BR61C106KE15L" }
+v3v3_bulk_c = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A475MP5NRNC" }
+vbus_bulk = { manufacturer = "Murata", mpn = "GRM21BR61C106KE15L" }
+
+[Rp2350Minimal.pins]
+"mcu.qspi.io0" = "mcu.qspi_sd0"
+"mcu.qspi.io1" = "mcu.qspi_sd1"
+"mcu.qspi.io2" = "mcu.qspi_sd2"
+"mcu.qspi.io3" = "mcu.qspi_sd3"
+"mcu.qspi.sclk" = "mcu.qspi_sclk"
+
+[Rp2350Minimal.providers]
+process = "std::mfg::jlcpcb::JlcTwoLayer1oz"

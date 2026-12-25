@@ -1,57 +1,23 @@
-# The catalog row each part of each board was picked as, written by `netsmith board build` and
-# `netsmith board fab` when this file does not exist. Commit it: a change to a catalog or to the
-# solver that would move a pick shows here and not only in the bill of materials. Refresh it
-# with `netsmith project lock --update`, and number the parts again by path with `--renumber`.
-# Nothing in it is edited by hand but `held = "reason"`, which a person adds to a part's entry
-# to keep the part on its row, and a part's designator, which a renamed part takes by hand.
-# Each part's footprint has the hash of its pads and courtyard: a change to the footprint shows
-# here, and `netsmith project lock --update` takes it.
-version = 2
-
-[FourLayerExample.providers."process"]
-generic = "FourLayer"
-provider = "std::mfg::jlcpcb::JlcFourLayerA04161H7628"
-
-[FourLayerExample.parts."power_in"]
-catalog = "header"
-row = "PH2.54-1X2P-H25 2-pin 2.54mm header C42431798"
-mpn = "PH2.54-1X2P-H25"
-sku = { jlcpcb-assembly = "C42431798", lcsc-retail = "C42431798" }
-
-[FourLayerExample.parts."power_out"]
-catalog = "header"
-row = "PH2.54-1X2P-H25 2-pin 2.54mm header C42431798"
-mpn = "PH2.54-1X2P-H25"
-sku = { jlcpcb-assembly = "C42431798", lcsc-retail = "C42431798" }
-
-[FourLayerExample.parts."stage.input_cap"]
-catalog = "capacitor"
-row = "10uF 20% 10V X5R 0402 C315248"
-mpn = "CL05A106MP5NUNC"
-sku = { jlcpcb-assembly = "C315248", lcsc-retail = "C315248" }
-
-[FourLayerExample.parts."stage.output_cap"]
-catalog = "capacitor"
-row = "22uF 20% 6.3V X5R 0603 C59461"
-mpn = "CL10A226MQ8NRNC"
-sku = { jlcpcb-assembly = "C59461", lcsc-retail = "C59461" }
-
-[FourLayerExample.parts."stage.regulator"]
-catalog = "ldo"
-row = "XC6206P332MR-G 3.3V 100mA LDO SOT-23 C5446"
-mpn = "XC6206P332MR-G"
-sku = { jlcpcb-assembly = "C5446", lcsc-retail = "C5446" }
-
 [FourLayerExample.designators]
-"power_in" = "J1"
-"power_out" = "J2"
+power_in = "J1"
+power_out = "J2"
 "stage.input_cap" = "C1"
 "stage.output_cap" = "C2"
 "stage.regulator" = "U1"
 
 [FourLayerExample.footprints]
-"power_in" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
-"power_out" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
+power_in = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
+power_out = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
 "stage.input_cap" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
 "stage.output_cap" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
 "stage.regulator" = { footprint = "Package_TO_SOT_SMD:SOT-23", hash = "30dbca44a426f51f" }
+
+[FourLayerExample.picks]
+power_in = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+power_out = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+"stage.input_cap" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A106MP5NUNC" }
+"stage.output_cap" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A226MQ8NRNC" }
+"stage.regulator" = { manufacturer = "Torex Semicon", mpn = "XC6206P332MR-G" }
+
+[FourLayerExample.providers]
+process = "std::mfg::jlcpcb::JlcFourLayer04161H7628"

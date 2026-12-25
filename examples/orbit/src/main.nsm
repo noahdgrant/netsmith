@@ -1,3 +1,25 @@
+//! `examples/orbit/src/main.nsm`, ported to the reset language on std-next.
+//!
+//! Where the port differs from the example:
+//!
+//! - **The board's `defaults` block** is cut (04 4.1.4: `?=` is the only default): each
+//!   capacitor and resistor that states no package narrows its own with `.package &= "0603"`,
+//!   the ones inside modules from here (04 4.6.1), since a catalog cell replaces a `?=` (08
+//!   4.1.4) and today's defaults held the search.
+//! - **The ground pour** on the back (`.process.bottom.net &= "GND"`) is an area on GND, a
+//!   `Pour` on `Layer::Bottom` (P9 4.8).
+//! - **The functions** (`.mcu.pa9.function &= USART1_TX`, `OSC_IN`, `SWDIO`, `OSC32_IN`) are
+//!   gone (07b cuts `fn`): USART1 and I2C1 are the MCU's offers, joined to the bridge's UART
+//!   and the EEPROM's bus, and the crystal and the headers join the pins directly. The UART's
+//!   two DTEs are joined line by line, `tx` to `rx` (05 4.2: a join pairs members by name;
+//!   today's `~` crossed them).
+//! - **The slide switch is `HroK31270`:** a type name is UpperCamelCase (02), so today's
+//!   `HroK3_1270` loses its underscore.
+//! - **The I2C pull-ups' levels** are their supply's inside `I2cPullups`, so the board's
+//!   `.i2c_pullups.bus.levels.reference ~ .v3v3` is gone.
+//!
+//! The example's own doc follows.
+//!
 //! ORBIT: the circuit of mohamedboubaker's open design (MIT, Copyright (c) 2023
 //! mohamedboubaker; see `README.md` and `LICENSE`), an STM32F030 board that runs from a
 //! battery, charges it from USB and is programmed over USB through a CP2102, written in
@@ -26,7 +48,7 @@ import src::at24c128c::At24C128C
 import src::buck_boost::BuckBoost
 import src::charger::Charger
 import src::everlight_19_217::{Everlight19217Bhc, Everlight19217Ghc}
-import src::hro_k3_1270::HroK3_1270
+import src::hro_k3_1270::HroK31270
 import src::jst_b2b_ph_sm4_tb::JstB2bPhSm4Tb
 import src::oscillator::Oscillator
 import src::shouhan_mini_5ptp::ShouHanMini5ptp
@@ -35,16 +57,10 @@ import src::usb_uart::UsbUart
 import src::xkb_ts_1187a::XkbTs1187a
 
 board Orbit {
-    defaults {
-        Capacitor.package ?= "0603"
-        Resistor.package ?= "0603"
-    }
-
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-        // Ground is the copper poured over the board, as in ORBIT (a `GND` zone on both layers).
-        .bottom.net &= "GND"
-    }
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
+    // Ground is the copper poured over the board, as in ORBIT (a `GND` zone on both layers).
+    .ground_pour: Pour { .layer &= Layer::Bottom }
+    .ground_pour.copper ~ .vbus.neg
 
     // ---- The connectors: USB1, BAT1, J1, J2 ----
 
@@ -79,7 +95,7 @@ board Orbit {
     .charger.vbatt ~ .vbatt
 
     /// PWR1: the slide switch between the battery connector and the `+BATT` rail.
-    .power_switch: HroK3_1270
+    .power_switch: HroK31270
     .battery.p1 ~ .vbus.neg
     .battery.p2 ~ .power_switch.a
     .power_switch.com ~ .vbatt.pos
@@ -99,15 +115,13 @@ board Orbit {
 
     /// C2, 4.7 uF, and C3 to C6, 100 nF, on the 3.3 V rail.
     .v3v3_bulk: Capacitor { .capacitance &= 4.7uF +/- 10% }
-    .v3v3_100n: 4 x Capacitor { .capacitance &= 100nF +/- 10% }
+    .v3v3_100n: 4 x Capacitor { .capacitance &= 100nF +/- 10%; .package &= "0603" }
     .v3v3.pos ~> .v3v3_bulk ~> .v3v3.neg
     .v3v3.pos ~> .v3v3_100n ~> .v3v3.neg
 
     // ---- The crystal (U10, C11, C12) ----
 
     .oscillator: Oscillator
-    .mcu.pf0.function &= OSC_IN
-    .mcu.pf1.function &= OSC_OUT
     .oscillator.xin ~ .mcu.pf0
     .oscillator.xout ~ .mcu.pf1
     .oscillator.gnd ~ .vbus.neg
@@ -127,7 +141,7 @@ board Orbit {
 
     /// BOOT0: the slide switch that sets the MCU's BOOT0 pin. Its pad 2 is on 3.3 V, its pad 1
     /// on a net with a 10 kohm resistor to ground, and its common pad on the MCU's BOOT0.
-    .boot_switch: HroK3_1270
+    .boot_switch: HroK31270
     /// R2: 10 kohm from the switch's pad 1 to ground. ORBIT's pad 1 of R2 is on ground and its
     /// pad 2 on the switch, so this is a plain resistor with its pads joined that way and not a
     /// `PullDown` (which puts its resistor's pad 1 on the line): BOOT0's pad 1 is on the net of
@@ -180,9 +194,9 @@ board Orbit {
     .usb_uart.vbus ~ .vbus
     .usb.dp ~ .usb_uart.dp
     .usb.dm ~ .usb_uart.dm
-    .mcu.pa9.function &= USART1_TX
-    .mcu.pa10.function &= USART1_RX
-    .mcu.USART1 ~ .usb_uart.uart
+    // The MCU's TX on the bridge's RX, and its RX on the bridge's TX.
+    .mcu.usart1.tx ~ .usb_uart.uart.rx
+    .mcu.usart1.rx ~ .usb_uart.uart.tx
 
     // ---- The EEPROM on the I2C bus (U17, R9, R10) ----
 
@@ -194,26 +208,14 @@ board Orbit {
     .eeprom.a1 ~ .v3v3.pos
     .eeprom.a2 ~ .vbus.neg
     .eeprom.wp ~ .vbus.neg
-    .mcu.pb6.function &= I2C1_SCL
-    .mcu.pb7.function &= I2C1_SDA
-    .mcu.I2C1 ~ .eeprom.i2c
+    .mcu.i2c1 ~ .eeprom.i2c
     /// R9 and R10: 2.2 kohm on each line to 3.3 V.
     .i2c_pullups: I2cPullups { .resistance &= 2.2kohm +/- 1% }
     .i2c_pullups.supply ~ .v3v3
-    .i2c_pullups.bus.levels.reference ~ .v3v3
     .i2c_pullups.bus ~ .eeprom.i2c
 
     // ---- The headers: ORBIT's pin map, joined pin by pin (fixed) ----
 
-    .mcu.pa13.function &= SWDIO
-    .mcu.pa14.function &= SWCLK
-    // PC14 and PC15 are plain GPIO in ORBIT (the 32 kHz crystal is not fitted), and a connected
-    // pin with several functions has one chosen. `GPIO` cannot be chosen on two pins (it is no
-    // class), so each takes the function whose name it carries, as the RP2350A Minimal's ADC
-    // pins do. Nothing reads which: the pad is on the pin either way. The pull request that
-    // added this board lists it under "For the owner".
-    .mcu.pc14.function &= OSC32_IN
-    .mcu.pc15.function &= OSC32_OUT
     .header_west.p1 ~ .vbus.neg
     .header_west.p2 ~ .mcu.pa13
     .header_west.p3 ~ .mcu.pa14
@@ -231,4 +233,31 @@ board Orbit {
     .header_east.p6 ~ .mcu.pb0
     .header_east.p7 ~ .mcu.pa7
     .header_east.p8 ~ .mcu.pa6
+
+    // ---- The packages: today's `defaults`, on each capacitor and resistor ----
+
+    .v3v3_bulk.package &= "0603"
+    .reset_cap.package &= "0603"
+    .boot_pulldown.package &= "0603"
+    .user_pulldown.resistor.package &= "0603"
+    .user_node_cap.package &= "0603"
+    .user_series.package &= "0603"
+    .user_pin_cap.package &= "0603"
+    .led1_resistor.package &= "0603"
+    .led2_resistor.package &= "0603"
+    .i2c_pullups.package &= "0603"
+    .charger.rprog.package &= "0603"
+    .charger.status_resistor.package &= "0603"
+    .charger.vbus_cap.package &= "0603"
+    .charger.vbatt_cap.package &= "0603"
+    .buck_boost.divider.package &= "0603"
+    .buck_boost.pg_pullup.resistor.package &= "0603"
+    .buck_boost.input_cap.package &= "0603"
+    .buck_boost.output_cap.package &= "0603"
+    .oscillator.load_in.package &= "0603"
+    .oscillator.load_out.package &= "0603"
+    .usb_uart.vdd_bulk.package &= "0603"
+    .usb_uart.vdd_100n.package &= "0603"
+    .usb_uart.vbus_1u.package &= "0603"
+    .usb_uart.vbus_100n.package &= "0603"
 }

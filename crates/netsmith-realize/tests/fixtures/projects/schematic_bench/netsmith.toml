@@ -1,8 +1,0 @@
-# The port of examples/schematic_bench to the reset language (#1781), a project folder so that
-# `board build --reset` maps its invented parts by `kicad.toml`, as the example does.
-[project]
-name = "schematic_bench"
-top_level = ["src/schematic_bench.nsm"]
-out = "out"
-fab = "fab"
-kicad = 9

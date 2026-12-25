@@ -1,3 +1,6 @@
+//! `examples/orbit/src/charger.nsm`, ported: the module is today's, on std-next's parts. The example's
+//! own doc follows.
+//!
 //! The battery charger of ORBIT: the MCP73831 (U1) with its programming resistor, its status
 //! LED and the capacitors on its two supplies.
 //!

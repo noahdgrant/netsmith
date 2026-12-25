@@ -1,23 +1,31 @@
-//! A four-layer regulator board with a ground pour on both outer layers stitched to the ground
-//! plane, and wide tracks for the supply nets.
+//! `examples/outline_and_pours.nsm`, ported: a four-layer regulator board, on std-next's
+//! `std::mfg::jlcpcb::FourLayer`, with a ground pour on both outer layers stitched to the
+//! ground plane. The planes and the pours are areas on their nets, joined by their `.copper`
+//! (P9 4.8): the example's `.top.net &= "GND"` and `.top.stitch_pitch &= 0mm..8mm` are a `Pour`
+//! on `Layer::Top` with `.stitch_pitch &= ..8mm`.
 //!
-//! The case is not in this file: the rounded outline, the cutout, the mounting holes, the
-//! fiducials, the label and the no-copper keepout for an antenna are in
-//! `outline_and_pours.physical.nsm` beside it (ADR 0048). Where the placer put things is in
-//! `outline_and_pours.pcb.toml`.
+//! Two things of the example wait:
+//!
+//! - **The physical file.** The outline, the cutout, the mounting holes, the fiducials, the
+//!   label and the keepout are in `outline_and_pours.physical.nsm`, which comes with the
+//!   physical file in the new language; the example's `.physical.nsm` and `.pcb.toml` are not
+//!   ported.
+//! - **The rails' least track width.** std-next's `Rail` has no `.min_track` (it waits for the
+//!   layout spec, `std-next/GAPS.md`), so the example's `.min_track &= 0.4mm..` on the input and
+//!   `0.3mm..` on the output are not stated, and the nets are sized for their currents alone.
 
-import std::mfg::jlcpcb::FourLayer
-import std::parts::connector::Header1x2
-import std::parts::passive::Capacitor
-import std::parts::regulator::LinearRegulator
 import std::sources::Rail
+import std::parts::passive::Capacitor
+import std::parts::regulator::LdoIc
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::FourLayer
 
 /// A linear regulator with a capacitor on its input and on its output.
 module LdoStage {
     .vin: Rail
     .vout: Rail
 
-    .regulator: LinearRegulator
+    .regulator: LdoIc
     // What each capacitor must still have in use, after the voltage across it and its tolerance
     // have taken their share.
     .input_cap: Capacitor { .effective_capacitance >= 1uF }
@@ -38,23 +46,24 @@ board OutlineAndPours {
     /// JLCPCB's four-layer process. The inner layers are a ground plane and a 3.3 V plane, and
     /// the outer layers are poured with ground, tied to the ground plane by a via at least
     /// every 8 mm.
-    .process: FourLayer {
-        .inner1.net &= "GND"
-        .inner2.net &= "3V3"
-        .top.net &= "GND"
-        .bottom.net &= "GND"
-        .top.stitch_pitch &= 0mm..8mm
-        .bottom.stitch_pitch &= 0mm..8mm
-    }
+    .process: FourLayer
+    .ground: Plane { .layer &= Layer::Inner1 }
+    .supply: Plane { .layer &= Layer::Inner2 }
+    .top: Pour { .layer &= Layer::Top; .stitch_pitch &= ..8mm }
+    .bottom: Pour { .layer &= Layer::Bottom; .stitch_pitch &= ..8mm }
+    .ground.copper ~ .input.neg
+    .supply.copper ~ .output.pos
+    .top.copper ~ .input.neg
+    .bottom.copper ~ .input.neg
 
+    // The doc comment is the example's: its 0.4 mm (`.min_track`) waits for the layout spec.
     /// The input rail is supplied from outside the board, and carries up to an amp: its nets
     /// are drawn at least 0.4 mm wide, and so is the ground they return on.
-    .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN"; .min_track &= 0.4mm.. }
+    .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN" }
 
     .stage: LdoStage { .vout.voltage &= 3.3V +/- 5% }
 
-    /// What the outside world draws from the output.
-    .output: Rail { .pos.net &= "3V3"; .current &= 0mA..50mA; .min_track &= 0.3mm.. }
+    .output: Rail { .pos.net &= "3V3" }
 
     .input ~ .stage.vin
     .stage.vout ~ .output
@@ -65,4 +74,11 @@ board OutlineAndPours {
     .input.neg ~ .power_in.p2
     .output.pos ~ .power_out.p1
     .output.neg ~ .power_out.p2
+
+    /// What the outside world draws from the output, through its header. (The example states
+    /// it as `.output.current`; a board's own rail is where current enters it, and its current
+    /// is what the parts on its nets draw, 12 4.2.)
+    .power_out.p1.current &= 0mA..50mA
+    .power_out.p2.current &= -50mA..0mA
+    .power_out.p2.current == -.power_out.p1.current
 }

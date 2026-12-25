@@ -6,11 +6,12 @@
         "refdes": "J1",
         "kind": "Header1x2",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
-        "package": null,
+        "package": "PinHeader_1x02_P2.54mm",
         "path": "enable_in",
         "pins": [
           {
@@ -39,11 +40,12 @@
         "refdes": "J2",
         "kind": "Header1x2",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
-        "package": null,
+        "package": "PinHeader_1x02_P2.54mm",
         "path": "power_in",
         "pins": [
           {
@@ -70,10 +72,12 @@
       },
       {
         "refdes": "C1",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "status_indicator.bypass",
         "pins": [
@@ -101,10 +105,12 @@
       },
       {
         "refdes": "R1",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "1k",
+        "value": "1kohm",
         "package": "0402",
         "path": "status_indicator.current_limit",
         "pins": [
@@ -132,8 +138,10 @@
       },
       {
         "refdes": "D1",
-        "kind": "Led",
-        "provides": [],
+        "kind": "CatalogLed",
+        "provides": [
+          "Led"
+        ],
         "declared_kind": "led",
         "value": "LTST-C190KGKT",
         "package": "0603",
@@ -185,7 +193,7 @@
         ]
       },
       {
-        "name": "net-enable_in.p1",
+        "name": "net-enable_in.mating.contacts[0]",
         "pins": [
           {
             "refdes": "J1",
@@ -198,7 +206,7 @@
         ]
       },
       {
-        "name": "net-power_in.p1",
+        "name": "net-power_in.mating.contacts[0]",
         "pins": [
           {
             "refdes": "J2",
@@ -289,7 +297,7 @@
       "net_widths": [],
       "rail_nets": [
         "GND",
-        "net-power_in.p1"
+        "net-power_in.mating.contacts[0]"
       ],
       "net_currents": [],
       "outline": null,
@@ -332,15 +340,43 @@
     },
     "interfaces": [
       {
+        "path": "enable_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "net-enable_in.mating.contacts[0]"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
+      },
+      {
         "path": "power_3v3",
         "type_name": "Rail",
         "members": [
           {
             "name": "pos",
-            "net": "net-power_in.p1"
+            "net": "net-power_in.mating.contacts[0]"
           },
           {
             "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "power_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "net-power_in.mating.contacts[0]"
+          },
+          {
+            "name": "contacts[1]",
             "net": "GND"
           }
         ]
@@ -351,7 +387,7 @@
         "members": [
           {
             "name": "line",
-            "net": "net-enable_in.p1"
+            "net": "net-enable_in.mating.contacts[0]"
           }
         ]
       },
@@ -361,7 +397,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-power_in.p1"
+            "net": "net-power_in.mating.contacts[0]"
           },
           {
             "name": "neg",
@@ -375,7 +411,7 @@
         "members": [
           {
             "name": "line",
-            "net": "net-enable_in.p1"
+            "net": "net-enable_in.mating.contacts[0]"
           }
         ]
       },
@@ -385,7 +421,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-power_in.p1"
+            "net": "net-power_in.mating.contacts[0]"
           },
           {
             "name": "neg",
@@ -399,7 +435,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-power_in.p1"
+            "net": "net-power_in.mating.contacts[0]"
           },
           {
             "name": "neg",
@@ -439,7 +475,7 @@
         "text": "A reusable status light indicator with a logic input and local power filtering.",
         "at": {
           "file": "status_indicator.nsm",
-          "line": 10
+          "line": 11
         },
         "anchors": [],
         "result": null
@@ -452,7 +488,7 @@
         "ports": [
           {
             "name": "enable.line",
-            "net": "net-enable_in.p1"
+            "net": "net-enable_in.mating.contacts[0]"
           },
           {
             "name": "enable.reference.neg",
@@ -460,7 +496,7 @@
           },
           {
             "name": "enable.reference.pos",
-            "net": "net-power_in.p1"
+            "net": "net-power_in.mating.contacts[0]"
           },
           {
             "name": "power.neg",
@@ -468,7 +504,7 @@
           },
           {
             "name": "power.pos",
-            "net": "net-power_in.p1"
+            "net": "net-power_in.mating.contacts[0]"
           }
         ]
       }

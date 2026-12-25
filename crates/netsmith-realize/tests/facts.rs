@@ -99,7 +99,7 @@ board T {
         .iter()
         .map(|h| (h.path.as_str(), h.height))
         .collect();
-    // UNI-ROYAL's 0402 rows are 0.4 mm at most (std-next/catalogs/resistor.csv).
+    // UNI-ROYAL's 0402 rows are 0.4 mm at most (std/catalogs/resistor.csv).
     assert_eq!(heights, [("r", 0.4), ("stated", 0.4)]);
     assert_eq!(r.row_heights, ["r"], "the statement makes `.stated`'s its own");
 }
