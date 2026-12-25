@@ -350,6 +350,189 @@ A row that records no `.on_resistance_vgs` is offered all the same, with the che
 
 A `PMosfet` is the same with the signs of a high-side switch: its source on the supply, its drain on the load, and `.gate_source_voltage` the magnitude of a gate driven below its source. `std::parts::switch::PmosLoadSwitch` (below) is one wired as a load switch. `.body_diode_voltage` records the body diode's drop for a design that needs it, but nothing reads it yet: the DC statement has no body diode. std has no bipolar transistor; a project that needs one writes its own part, which is a boundary (page 07, 4.2.4).
 
+### Regulators (`std::parts::regulator`)
+
+A regulator comes in three shapes, one for each thing a design may want to say:
+
+| Shape | What it is | Example |
+|---|---|---|
+| a generic for the stage | any regulator of its kind, for a board that does not name the IC | `BuckConverter`, `LinearRegulator` |
+| a module of the datasheet's circuit | the IC and what its application circuit puts around it | `Buck<Ic>`, `Ldo<Ic>` |
+| a generic for the IC | what the module needs of a chip; each real IC is a part that provides it | `BuckIc`, `LdoIc` |
+
+Each stage has `.vin` and `.vout`, two rails that share a ground. Its DC statement holds its output rail at that rail's `.voltage` and draws from its input what its output gives, so a stage states the voltage it makes, `.vout.voltage &= 3.3V +/- 5%`, and the DC analysis gives every current behind it.
+
+**Switching regulators.** `.reg: BuckConverter { .vout.voltage &= 3.3V +/- 5% }` asks for any buck converter: its provider is `Buck<Ic>`, a candidate for each part in scope that provides `BuckIc`, and netsmith takes the first that holds. std's ICs are the LMR16006Y (4 V to 60 V, 0.6 A), the RT8059 (2.8 V to 5.5 V, 1 A), the TPS54202 (4.5 V to 28 V, 2 A) and the LT8641 (3 V to 65 V, 3.5 A), each with its datasheet's numbers and the parts its own circuit needs in its `support` section (the LMR16006Y's catch diode and bootstrap capacitor). The output's tolerance must leave room for the IC's reference and the divider: std's ICs are good to 2 % or 2.5 %, so 5 % holds for each and 3 % for none. A board that names the IC writes `Buck<Tps54202>`:
+
+```nsm solve
+import std::sources::Rail
+import std::parts::regulator::{Buck, Tps54202}
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+board TwelveToThree {
+    .process: TwoLayer
+    .input: Rail { .voltage &= 12V +/- 10%; .pos.net &= "VIN" }
+    .output: Rail { .pos.net &= "3V3" }
+
+    .reg: Buck<Tps54202> { .vout.voltage &= 3.3V +/- 5% }
+    .input ~ .reg.vin
+    .reg.vout ~ .output
+
+    .power_in: Header1x2
+    .input.pos ~ .power_in.p1
+    .input.neg ~ .power_in.p2
+
+    .power_out: Header1x2
+    .output.pos ~ .power_out.p1
+    .output.neg ~ .power_out.p2
+    /// What the outside world draws from the output.
+    .power_out.p1.current &= 0mA..500mA
+    .power_out.p2.current &= -500mA..0mA
+    .power_out.p2.current == -.power_out.p1.current
+}
+```
+
+`Buck` picks the inductor, the two resistors of the feedback divider and the fewest capacitors in parallel on each side, from one to eight, whose effective capacitance meets the IC's figure. It holds the input to the IC's range, the load to its output current, the inductor to the IC's least inductance and its saturation current to the load and half the ripple, and every capacitor to its rail's peak. It works out what a board may read or bound:
+
+| Member | What it is |
+|---|---|
+| `.ripple` | the inductor's peak-to-peak ripple current |
+| `.output_ripple` | the output's peak-to-peak ripple voltage, a closed-form estimate from the capacitance and the ESR; optimistic in burst mode and for a stepping load |
+| `.on_time`, `.off_time` | the high-side switch's time on and off in a period; past either of the IC's minimums the IC lowers its frequency, and the stage is refused |
+| `.dropout` | the headroom of the input over the output at the load, for an IC that states its high-side switch's resistance |
+| `.soft_start_time` | the output's rise at start-up, the IC's own; a board bounds it, `.reg.soft_start_time <= 5ms` |
+
+A board reaches inside the stage to narrow a part: `.reg.inductor.package &= "1210"`, `.reg.divider.current_range &= 50uA..200uA`, `.reg.output_ripple <= 30mV`. The divider is `FeedbackDivider`, two resistors that set the output from the IC's reference, `vout = vref * (1 + rtop / rbottom)`; its current is the IC's recommended range, or 10 uA to 1 mA. The loop's stability is not modelled. There is no buck-boost generic yet: a project writes its buck-boost IC as a part with its own DC statement.
+
+**Linear regulators and dropout.** `LinearRegulator` is any linear stage, and `Ldo<Ic>` its provider: the IC and a capacitor on each side, each with the effective capacitance the IC's datasheet asks for. std's catalog `ldo.csv` has fixed-output LDOs whose pads are ground 1, output 2 and input 3, read by `CatalogLdo`. An LDO needs its input above its output by its `.dropout`, the datasheet's maximum at its rated current, and it holds its own heat, `(vin - vout) * iout + vin * quiescent <= .max_power`. An input that leaves too little headroom is refused at the stage:
+
+```nsm fails
+import std::sources::Rail
+import std::parts::regulator::LinearRegulator
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+board Headroom {
+    .process: TwoLayer
+    /// A single lithium cell, too close to 3.3 V for the LDO's dropout.
+    .input: Rail { .voltage &= 3.6V +/- 5%; .pos.net &= "VBAT" }
+
+    .reg: LinearRegulator { .vout.voltage &= 3.3V +/- 5% }
+    .input ~ .reg.vin
+
+    .power_in: Header1x2
+    .input.pos ~ .power_in.p1
+    .input.neg ~ .power_in.p2
+}
+```
+
+```text
+main.nsm:7:6: error: no provider of TwoLayer works for .process: the nearest, JlcTwoLayer1oz, fails because no row of ldo fits .reg.ic: the nearest, XC6206P332MR-G, fails because .reg.ic.vin.voltage must be at least min(.reg.ic.vout.voltage) + .reg.ic.dropout, but 3.42V can be below 3.815V; JlcTwoLayer2oz fails because no row of ldo fits .reg.ic: the nearest, XC6206P332MR-G, fails because .reg.ic.vin.voltage must be at least min(.reg.ic.vout.voltage) + .reg.ic.dropout, but 3.42V can be below 3.815V [06-no-provider]
+```
+
+A rail whose regulator may be in dropout states the least it may fall to, `.vout.voltage_floor`, and the loads on it are judged from there.
+
+**Enable, and the order the rails come up in.** A stage's `.enable` says how its IC's enable pin is driven: `Enable::Tied` (the default) runs the stage whenever its input is up, as the IC's datasheet keeps it on (joined to the input, or left open for an IC that pulls it up inside, `AlwaysOn::Float`); `Enable::External` gives the stage a `.control` pin that the board drives, and is refused for an IC with no enable pin. A stage starts when its input is up and its enable crosses the IC's `.enable_threshold`, waits the IC's `.enable_delay` and rises over its `.soft_start_time`. Page 14 of the spec asks when a rail is up with `up_at`, and a power-up order is a check over it. Here a project's own LDO, invented, with an enable pin, makes a 1.8 V rail that must come up after the 3.3 V one:
+
+```nsm solve
+import std::sources::Rail
+import std::parts::regulator::{CatalogLdo, Enable, Ldo, LdoIc}
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+/// Invented: a 1.8 V LDO with an enable pin.
+part DemoLdo18 provides LdoIc {
+    .vout.voltage &= 1.8V +/- 2%
+    .dropout &= 0.25V
+    .max_current &= 300mA
+    .max_power &= 0.4W
+    .enable_threshold &= 0.9V..1.2V
+    .enable_delay &= 50us..150us
+    .soft_start_time &= 200us..500us
+
+    pins {
+        .vin.pos  power   "IN"  "1"
+        .vin.neg  power   "GND" "2"
+        .en       input   "EN"  "3"
+        .nc       passive "NC"  "4" may_float
+        .vout.pos power   "OUT" "5"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "DEMO-LDO-18" "Invented" "SOT-23-5" source "invented for the guide"
+    }
+}
+
+board Sequenced {
+    .process: TwoLayer
+    .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN" }
+
+    .main: Ldo<CatalogLdo>
+    .core: Ldo<DemoLdo18> { .enable &= Enable::External }
+    .input ~ .main.vin
+    .input ~ .core.vin
+    /// The core's LDO starts when the 3.3 V rail crosses its threshold.
+    .core.control ~ .main.vout.pos
+
+    .power_in: Header1x2
+    .input.pos ~ .power_in.p1
+    .input.neg ~ .power_in.p2
+
+    check min(up_at(.core.vout.pos)) >= max(up_at(.main.vout.pos))
+        else error "1.8 V must come up after 3.3 V: 3.3 V is up by {max(up_at(.main.vout.pos))}, 1.8 V from {min(up_at(.core.vout.pos))}"
+}
+```
+
+A time the engine cannot know is not given, and a check that reads it is not evaluated, with the reason: an IC that states no soft-start, or an enable a microcontroller's pin drives (its time is the firmware's).
+
+**Chargers.** `Charger` is a charger IC for one rechargeable cell: it takes power from `.vin` and charges the cell on `.out`, joined to the cell's terminals. std has no charger part and no cell row, so a project writes the charger it buys as a part that provides `Charger`, and adds its cell's row to std's `cell` catalog. Every cell on `.out` is held to the charger: the float voltage within the cell's, the thermistor window within its charge temperatures, the charge current at most its largest. A rail that states `.charge_time_limit` has the charge time judged too: the cells' capacity and the charge of the capacitance across the rail, at the least charge current, from empty. The charger's own heat, its preconditioning and the constant-voltage tail of a charge are not modelled.
+
+```csv file=catalogs/cell.csv set=charger
+mpn,manufacturer,chemistry,capacity,internal_resistance,charge_temperature,discharge_temperature,float_voltage,max_charge_current,package,discharge_peak_current,temp_min,temp_max,qualification,source,lcsc,lcsc_class
+DEMO-CELL-1000,Invented,LiIon,3.6kC,0.1ohm,0degC..45degC,-20degC..60degC,4.2V +/- 50mV,0.5A,JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal,,-20degC,60degC,,invented for the guide,,
+```
+
+```nsm solve catalogs=charger
+import std::sources::{Cell, Rail}
+import std::parts::regulator::Charger
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+/// Invented: a linear charger for one lithium-ion cell.
+part DemoCharger provides Charger {
+    .float_voltage &= 4.2V +/- 1%
+    .charge_current &= 450mA..500mA
+    .thermistor_window &= 0degC..45degC
+
+    pins {
+        .vin.pos power "VIN" "1"
+        .vin.neg power "GND" "2"
+        .out.pos power "BAT" "3"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "DEMO-CHARGER" "Invented" "SOT-23" source "invented for the guide"
+    }
+}
+
+board Charging {
+    .process: TwoLayer
+    .usb: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VBUS" }
+
+    .power_in: Header1x2
+    .usb.pos ~ .power_in.p1
+    .usb.neg ~ .power_in.p2
+
+    .charger: DemoCharger
+    .battery: Cell { .terminals.voltage &= 3V..4.2V }
+    .usb ~ .charger.vin
+    .charger.out ~ .battery.terminals
+    /// A full charge within three hours.
+    .battery.terminals.charge_time_limit &= ..10.8ks
+}
+```
+
 ### The process of a board (`std::mfg`)
 
 A board's process says who makes it and with which rules: the narrowest track, the least clearance, the smallest drill, the stackup. It is a member whose type provides the built-in `Process` ([P9](../spec/physical/09-the-process.md) of the spec's physical side), found by its type, so its name is the board's to choose. std's `TwoLayer`, `FourLayer`, `SixLayer` and the HDI families of `std::mfg::jlcpcb` are generics, one for each family of JLCPCB's board, with a provider for each offer of it: `TwoLayer` is made with 1 oz outer copper (`JlcTwoLayer1oz`) or 2 oz (`JlcTwoLayer2oz`), and netsmith picks the first that holds the board's rules. The lock keeps the pick, under `providers`.
