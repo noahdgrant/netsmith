@@ -1,14 +1,12 @@
 # 07b Pin functions: what a part offers on its pins
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What a pin function is
 
 A microcontroller's pin can be one of several things: a plain input or output, a line of a UART, an ADC channel. Which one is a choice the board makes, or leaves to the tool. Some hardware can carry only some of these at once: one serial unit is a UART or an I2C master, not both.
 
-In the reset, **a part offers interfaces on its pins.** A UART unit is an offered `Uart`, an SPI unit an offered `Spi`, and a plain GPIO an offered `Pin`. The board uses an offer the way it uses any interface: it joins it. The tool assigns each line of the offer to a pin that may carry it. A board that wants a line on a given pin narrows the line's `.pin`.
+**A part offers interfaces on its pins.** A UART unit is an offered `Uart`, an SPI unit an offered `Spi`, and a plain GPIO an offered `Pin`. The board uses an offer the way it uses any interface: it joins it. The tool assigns each line of the offer to a pin that may carry it. A board that wants a line on a given pin narrows the line's `.pin`.
 
-This replaces seven words of today's language (`fn`, `class`, `of`, `peripheral ... on ... as`, `shared ... limit`, `F:kind`, and `.function &=`) with two (`offer` and `in`), plus what interfaces and joins already are.
+Two words do it, `offer` and `in`, with what interfaces and joins already are.
 
 ## 2. Syntax
 
@@ -66,7 +64,7 @@ Hardware that only some of the offers can use at once is a `check` (page 09) ove
 ```
 
 - **An offer that is one instance is used by joining it:** `.u.uart0 ~ ...`.
-- **A declaration whose type is an offer takes one instance from it:** `.status: .u.gpio`. This is today's pin request, kept. It's the way to use an offer that is a pool (`Pin on App`) or a group (`2 x Uart`). A member that takes a pin is a line, and is put on a pin by narrowing its `.pin`: `.status.pin &= .u.p02`.
+- **A declaration whose type is an offer takes one instance from it:** `.status: .u.gpio`. It's the way to use an offer that is a pool (`Pin on App`) or a group (`2 x Uart`). A member that takes a pin is a line, and is put on a pin by narrowing its `.pin`: `.status.pin &= .u.p02`.
 - **Every offered line has a member `.pin`,** whose values are the part's pins the line is offered on. A board narrows it to choose: `.u.spi1.sclk.pin &= .u.pa5`, and a line of a group's member by a literal index, `.u.serial[0].tx.pin &= .u.p01` (page 02). It reads like any narrowing, and `~` keeps meaning a wire between parts.
 
 ## 3. An example
@@ -170,26 +168,11 @@ The build writes the pin map for firmware from the lock: each instance taken by 
 
 ## 5. What is not here
 
-- **Bus roles and lines** (which lines a `Uart` DTE has, their kinds, which cross). They are in the interface, in std (page 06), as `lines` tables are today.
+- **Bus roles and lines** (which lines a `Uart` DTE has, their kinds, which cross). They are in the interface, in std (page 06).
 - **`used`, `count`, sets `{...}`.** These are on page 10.
 - **The lock's format.** It is the tool's (page 13).
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| `fn GPIO UART1_TX SPI1_SCK` on each row | An offer per peripheral, with its lines' pins | The datasheet's peripheral is one thing, not names spread over rows |
-| `fn GPIO class`, `peripheral X on CLASS` | `in App` on rows, `offer ... on App` | One word in each place |
-| `AIN1 of ANALOG` | `in Analog "AIN1"` | The channel is the pin's name in the pool |
-| `peripheral SPIM0 ... as Spi SpiRole::Master { SPIM0_SCK:output as sclk }` | `offer .spim0: Spi { .role &= SpiRole::Master } on App` | A peripheral is an instance of its interface; kinds come from the interface's role |
-| `F:kind` on functions | The kind is written only in the interface | Direction stated once (the audit) |
-| `.u.pa2.function &= UART1_TX` | `.u.uart1.tx.pin &= .u.pa2` | Choosing a pin is a narrowing of the line's pin |
-| `.mcu.pa2.function == .scl.function` to pass a choice through a module | The module joins the offer to a port; the tool assigns | No function values to pass on |
-| `.flash_bus: .u.Spi`, a request for any SPI end | `.flash_bus: .u.spi` for a group of SPIs, or join one | Requests take from an offer, whatever its type |
-| `shared NAME limit N { ... }` | A `check` over `used(...)` | A rule of the part is a check |
-| `.status: .u.GPIO` | `.status: .u.gpio` | Kept; the offer is a member, so it is `lower_snake_case` |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21:
 

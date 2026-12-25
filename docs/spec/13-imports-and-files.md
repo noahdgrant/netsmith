@@ -1,7 +1,5 @@
 # 13 Imports and files
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What this page is
 
 How source is split into files and found:
@@ -128,7 +126,7 @@ board Blink {
    - **its symbol from `.kind` and its pin table** (page 12): the glyph of a resistor or a diode, or a box with an IC's pins;
    - **its footprint from `.package`:** a standard package name (`0603`, `SOT-23-5`, `QFN-32-EP-5x5`) is generated, and any other name is the file `footprints/<package>.kicad_mod`, whose pads are named as the pin table's pads. A package that is neither is an error.
    KiCad's names appear only in the exporter.
-2. **The manifest gives no defaults to the design.** Today's `environment` and `assembly` keys are cut: a board declares its environment, and a part's assembly is `?=` (page 12). A design reads the same with any manifest.
+2. **The manifest gives no defaults to the design.** It has no `environment` or `assembly` key: a board declares its environment, and a part's assembly is `?=` (page 12). A design reads the same with any manifest.
 3. **The lock records; it does not decide.** A build keeps a pick or a pin while it still works. A pick that no longer works is picked again, and the build says so; `--locked` makes that an error.
 
 ### 4.7 The layout of a file
@@ -167,20 +165,7 @@ The formatter (`netsmith project fmt`) writes one layout, the house style. It ch
 - **The manifest's keys for the placer, the router and the fab package.** These are settings of the tools, not of the language.
 - **Power-up sequences, reverse-current scenarios and named corners.** These are on page 14.
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| A generic is picked from the providers "in scope through imports", and an import used by no name brings an IC into scope | Every provider the project can see; a board narrows | An import says which names a file writes, and nothing else |
-| The pin file, beside the lock | One lock per source, with picks and pins | One file the tool keeps |
-| `environment` and `assembly` in the manifest | Cut | `?=` is the only default (page 04), and a design does not change with its manifest |
-| `guidelines` and `--strict` | `warnings` (page 09) | |
-| `offers/<supplier>.csv`, keyed by `.mpn` | Supplier columns in the part's row (page 08) | One place per part |
-| `kicad.toml`: a (kind, package) pair to a symbol, a footprint and pin names; std's is 881 lines | Cut: the symbol from `.kind` and the pin table, the footprint from `.package` | netsmith draws every symbol and generates every footprint already (ADR 0097) |
-| `import` of one name or a list | The same | |
-| Modules `src::...` and `std::...`, and dependencies by name | The same | |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21.
 

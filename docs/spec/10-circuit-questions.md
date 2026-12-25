@@ -1,12 +1,10 @@
 # 10 Questions about the circuit, sets and aggregates
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What this page is
 
-std states circuit rules in `.nsm`, and many rules ask about the circuit around a part. "What voltage is across this capacitor?" "What is on this bus?" "Which rail does this chain start on?" "Is SENSE joined to OUT?" Today each of these is Rust code that knows std's names: the bias rule reads `#[role(bias)]`, the I2C figures walk the bus in `connect.rs`, and the environment rules read the member named `.environment`.
+std states circuit rules in `.nsm`, and many rules ask about the circuit around a part. "What voltage is across this capacitor?" "What is on this bus?" "Which rail does this chain start on?" "Is SENSE joined to OUT?" In netsmith 0.12 each of these was Rust code that knew std's names.
 
-In the reset the core answers a few questions about the graph and about electricity, as built-in functions, and std writes the rules with them. Three ideas carry the page:
+The core answers a few questions about the graph and about electricity, as built-in functions, and std writes the rules with them. Three ideas carry the page:
 
 - **A question that finds things takes the type it looks for:** `parts_on(.a, Capacitor)`, `board(Environment)`. Rust never names a std type or member; std passes the type, and the answer has that type, so its members can be read.
 - **What a question finds is a set,** and a group (page 02) is a set too.
@@ -166,22 +164,7 @@ generic Tvs {
 - **The current into a pin.** It is the pin's built-in `.current`, on page 12.
 - **Naming a net.** That is `.net`, on page 05.
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| `#[role(bias)]` and the bias rule in `connect.rs` | `.bias == voltage(.a, .b)` in std | Rust knows voltages, not capacitors |
-| The I2C bus figures in `connect.rs`, about 240 lines | `sum(e in ends(.bus): e.capacitance)` and a `for` in std | The knowledge moves to std |
-| `environment.rs`, about 1000 lines over three crates, reading `.environment` by its name | `board(Environment)` in a check of `Part` | Found by type; the rule is std's |
-| The checker gives a chain's parts the rail's peak, reverse peak and fault current, by role | `chain_start(Rail)` and `upstream(Fuse)` in std | |
-| `tie .sense ~ .vout.pos` | `check connected(.sense, .vout.pos) else error "..."` | A requirement is not a join (page 09) |
-| A bank's `.total_effective_capacitance` | `sum(c in .bulk: c.effective_capacitance)` | A group is a set |
-| `shared NAME limit 1 { ... }` | `check count(o in {.uart0, .twim0}: used(o)) <= 1 else error "..."` | A rule of the part is a check (page 07b) |
-| No aggregate form; each figure in Rust | One form for every aggregate | |
-
-Pages 02, 03, 05, 07b and 09 wrote aggregates, `net(...)` and `board.environment` before this page fixed their spelling; their examples now take it.
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21.
 

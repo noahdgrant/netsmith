@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # Peripherals that share hardware, and pin rules a part states once
+
+Replaced by [page 07b](../spec/07b-pin-functions.md) of the spec.
 
 The owner reviewed the syntax and asked for it to be built, and the open questions were decided as recommended: the first lines of the status line, "the owner reviewed the syntax and asked for it to be built, and the open questions of section 9 were decided as recommended there". Tests 1 (`peripheral`, `shared`, `on` and `limit` are words in std parts and projects) and 3 (four candidates were weighed). Cut from `git show 8023ee9:docs/adr/0071-shared-peripherals-and-pin-rules.md`. Source files cite its stages and sections: they are in that text.
 

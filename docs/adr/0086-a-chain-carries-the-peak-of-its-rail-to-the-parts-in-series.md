@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A chain carries the peak of its rail to the parts in series
+
+Replaced by [page 05](../spec/05-connections.md) and [page 10](../spec/10-circuit-questions.md) of the spec.
 
 Extends ADR 0013 (a part across a rail has its voltage as `.bias`) and ADR 0014 (a chain draws from the net it starts on) to a part in series. The text before the cut is `git show 7679773:docs/adr/0086-a-chain-carries-the-peak-of-its-rail-to-the-parts-in-series.md`. Meets the second test: the checker gives a part a value because of the name of one of its fields, which the code of the part does not show.
 

@@ -5,15 +5,15 @@ Copper that widens a track where it meets a pad or a via, so that a drill that w
 _Avoid_: Fillet (KiCad's old name for it), pad flare
 
 **Temperature range**:
-The lowest and the highest temperature a part works at: its built-in `.temp_min` and `.temp_max`, which its catalog row gives in the fixed columns `temp_min` and `temp_max` when the design states none, each one temperature as the datasheet prints it. A row that states none is offered and named, never passed (ADR 0099, provisional), unless it names a dielectric class that has a cited range, which then judges the ends its cells leave empty: that is the _class's_ range and not the part's, and the check's messages say "from the class X7R". A figure that is a junction range (a diode's `TJ`) is accepted as the part's range and the part is judged by it; the part's own heating is not computed, which is the limit of the check. It is not the part's rating at 25 C (`.max_power`), and not the board's `.environment.temperature`, which the part's range must cover.
+The lowest and the highest temperature a part works at: the members `.temp_min` and `.temp_max` of std's `Part`, which its order table or catalog row gives, each as the datasheet prints it, or its dielectric class's range by default (`.temp_min ?= .dielectric.temp_min`). std's `Part` checks it against the board's environment; a part that states none is noted, not passed (the check `no_temperature_range`). A junction range (a diode's `TJ`) is accepted as the part's range; the part's own heating is not computed, which is the limit of the check.
 _Avoid_: Operating range, thermal limits, rating (for the range)
 
 **Temperature rise**:
 How far above the board a loaded track may heat, `.process.max_temperature_rise` in kelvin, an upper bound. The track width check designs to it; it is 10 K when the board states none, a default of netsmith's and not a number a fabricator publishes (ADR 0036).
 
 **Temperature shift**:
-How far the temperature of a design goes from the 25 C a datasheet states, in kelvin, as a range (`.z.temperature_shift &= -65K..100K` is -40 C to 125 C). The member `.temperature_shift: Temperature optional` of a `Zener` (ADR 0080): a design that states it has `.voltage_over_temperature`, the Zener's voltage at the hot and the cold corner, from the picked row's temperature coefficient; a design that states none gets the shift of its board's `.environment.temperature` (less the 25 C) when it bounds `.voltage_over_temperature`, and one that does neither has no such relation. Not an absolute temperature, and not the rise of a track or a part (`.max_temperature_rise`).
-_Avoid_: Absolute temperature, delta T (the range of temperatures a board's surroundings reach is its _Environment_, and a part's is its _Temperature range_)
+How far the temperature of a design goes from the 25 C a datasheet states, as a range of `TemperatureDifference` (`.z.temperature_shift &= -65K..100K` is -40 C to 125 C): the optional member `.temperature_shift` of std's `Zener`, from which its voltage over temperature is worked out with the picked row's temperature coefficient (`std/parts/diode.nsm`). Not an absolute temperature, and not the rise of a track or a part (`.max_temperature_rise`).
+_Avoid_: Absolute temperature, delta T
 
 **Terminal**:
 A pin that belongs to a part, directly or through one of its interfaces. Terminals are what an exporter writes out.
@@ -32,10 +32,6 @@ _Avoid_: Load current (a part's `.current` is its draw), drive current
 **Thermistor window**:
 The cell temperatures a charger charges between, read by the thermistor on its temperature-sense pin: `Charger.thermistor_window` (issue #1262), which must lie within the charge window of the cell it charges (`Cell.charge_temperature`).
 _Avoid_: NTC window, JEITA range
-
-**Tie**:
-`tie .sense ~ .vout.pos` in a part: the two pins must be on one net, which the board makes. It is skipped in a package that lacks either pin, and the solver does not choose a package that has both pins of a tie the board does not make.
-_Avoid_: Short, jumper
 
 **Tile**:
 A square of the board, 1 mm a side (ten cells of the router's grid), that the coarse plan routes over. Each edge between two tiles holds as many tracks on each layer as the pads, keepouts and the board edge leave room for, and each tile as many vias. Not a cell of a panel.

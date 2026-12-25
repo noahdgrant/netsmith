@@ -1,18 +1,16 @@
 # 12 What the tools read: built-in members
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What this page is
 
-The line of the reset is: **Rust knows electricity and graphs, std knows parts and circuits, and no Rust code names a std definition or member by its spelling.** Most of what Rust used to read by name has moved on the earlier pages:
+The line the language draws is: **Rust knows electricity and graphs, std knows parts and circuits, and no Rust code names a std definition or member by its spelling.** Most of what Rust read by name in netsmith 0.12 is said on the earlier pages:
 
 - relations and DC statements (pages 04 and 07) now say what the solver and the DC analysis need;
 - the questions of page 10 hand std what the circuit is;
 - checks (page 09) hold the rules.
 
-What is left is what the tools themselves need about a part or a pin: what to put in the bill of materials, what the placer and the schematic treat a part as, what text the schematic prints, and the current into each pin. Today std declares these members, and attributes (`#[kind]`, `#[role]`, and five others) tell Rust which is which.
+What is left is what the tools themselves need about a part or a pin: what to put in the bill of materials, what the placer and the schematic treat a part as, what text the schematic prints, and the current into each pin.
 
-In the reset these members are **built in**: they belong to the language, every part or pin has them, and this page lists them all. Rust reads the language's own names and never std's. The language has no attributes.
+These members are **built in**: they belong to the language, every part or pin has them, and this page lists them all. Rust reads the language's own names and never std's. The language has no attributes.
 
 **The rule: what the tools read is built in and listed here; everything else is std.**
 
@@ -142,25 +140,7 @@ interface Rail {
 - **The members of `Process`** (the design rules and the stackup). These are on [P9](physical/09-the-process.md). **The physical file** (placement and silk) is P2.
 - **The linter's `// lint: off rule`.** It is a comment for the linter, not part of the language, and stays as it is.
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| Seven attributes, nine roles, eighteen kinds | No attributes; eight built-in members of a part, three of a pin, two built-in enums | One construct fewer, and the list is in one place |
-| `#[kind(capacitor)]` | `.kind ?= PartKind::Capacitor` | A value like any other |
-| `#[value("LED")]` | `.label ?= "..."`, with `{expr}` | It prints the picked row's values |
-| `#[assembly(hand)]` | `.assembly ?= AssemblyMode::Hand` | One default (page 04) |
-| `#[bank]`, `#[role(count)]` | A group with a range count (page 02) | |
-| `#[series(E12, E24)]` | Cut | Every pick is a real row (page 08) |
-| `#[role(bias)]`, `#[role(bridge_voltage)]` | `voltage(.a, .b)` (page 10) | Rust knows voltages, not capacitors |
-| `#[role(current)]` | The pin's `.current` and the DC statement | The part states its physics once |
-| `#[role(supply_peak)]` and the other chain roles | `chain_start(T)`, `upstream(T)` (page 10) | std reads the chain itself |
-| `#[role(clamping_voltage)]` | A relation in std's clamp, over page 10's questions | |
-| About 150 std member names read by their spelling | The built-in members, and nothing else | No std name is read by its spelling |
-| `is_level`, `is_pin_figure`: which values `~` does not share | `own` (page 05) | |
-| The 17 members every part has, built into `checker.rs` and later std's `Part` | The 8 the tools read are built in; std's `Part` keeps the 3 that its checks read | |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21, on the owner's question whether attributes were still needed.
 

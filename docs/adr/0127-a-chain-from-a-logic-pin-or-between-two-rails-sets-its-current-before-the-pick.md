@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A chain from a logic pin or between two rails sets its current before the pick
+
+Replaced by [page 05](../spec/05-connections.md) of the spec.
 
 ADR 0113 wrote Kirchhoff's voltage law only for a `~>` chain from a rail's `pos` back to the same rail's `neg`. The most common LED on a real board is driven by a GPIO (`.mcu.gpio.line ~> .r1 ~> .led ~> .supply.neg`), and that chain got no relation: its resistor was an unconstrained pick, and the DC analysis after the pick refused the LED's window outright, because with the pin low the LED is dark and carries 0 A (issue #655). The issue and the owner's decisions of 2026-11-13 settle what is read (the pin's levels and its drive limit, and two rails) and that a negative corner is refused. The rules below that they do not settle were decided by the agent, each by keeping one way to write a thing and ADR 0113's rules, and accepted by the orchestrating agent under the owner's delegation while the owner was away (2026-11-13). It meets two tests: it surprises a newcomer (the pin's source is a range, and its limit is the level's test current) and it rejects obvious alternatives (below).
 

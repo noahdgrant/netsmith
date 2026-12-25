@@ -5,15 +5,15 @@ A line cut part way through the panel from both faces, straight across the whole
 _Avoid_: V-score, scoring
 
 **Variant**:
-One value of an enum, written `Enum::Variant` (`AssemblyMode::Hand`). Not a text: `"hand"` is refused where a variant belongs, and the message names the variant it was meant to be. A row of a part's `.variants` table is an **Order code**, not a variant.
-_Avoid_: Case, member (a member is a `.name` of a definition), mode
+One value of an enum, always written with its enum, `AssemblyMode::Hand`, and a set of them `Dielectric::{X5R, X7R}` (spec page 03). It may carry fields. Not a text: a fixed set of words is an enum.
+_Avoid_: Case (a **case** is a state of the board), member (a member is a `.name` of a definition), mode, order code (an order code of a part, once `.variants`)
 
 **Via group**:
 Vias of one net that stand side by side, their copper no more than the group gap apart edge to edge, or through other vias of the group that are: the process's least clearance, or the board's `.process.via_group_gap` (issue #1505). The design rules check's `via_current` counts a group against what its current needs, the router puts vias beside a via until its group has as many, and the quality report's via pairs leave out a group the current needs. Not a _Via pair_, which is two vias of the two nets of a diff pair.
 _Avoid_: Via cluster, via array, stitched vias
 
 **Via in pad**:
-A via whose centre is on a surface-mount pad's copper (its shape, the edge included, not its box), on the pad's face. A via whose hole only touches the pad's edge, its centre off the copper, is not one: `fab-notes.txt` lists those apart, with the vias whose hole comes within `.via_hole_pad_reach` of a pad (issue #1579), and the board house's own pages do not say how it judges them (chapter 21, issue #1578). The fabricator fills a via in a pad with epoxy and caps it with plating so that the solder stays on the pad; the process says up to what size it does that (`.via_in_pad`), and `fab-notes.txt` says how many there are and on which parts, in a line of its own, because the fill costs extra; `project order` stops until the cost is accepted (issue #1118). The router uses one only when a pad cannot be reached any other way.
+A via whose centre is on a surface-mount pad's copper (its shape, the edge included, not its box), on the pad's face. A via whose hole only touches the pad's edge, its centre off the copper, is not one: `fab-notes.txt` lists those apart, with the vias whose hole comes within `.via_hole_pad_reach` of a pad (issue #1579), and the board house's own pages do not say how it judges them (the guide's chapter on standard parts, _The process of a board_, issue #1578). The fabricator fills a via in a pad with epoxy and caps it with plating so that the solder stays on the pad; the process says up to what size it does that (`.via_in_pad`), and `fab-notes.txt` says how many there are and on which parts, in a line of its own, because the fill costs extra; `project order` stops until the cost is accepted (issue #1118). The router uses one only when a pad cannot be reached any other way.
 
 **Via pair**:
 Two vias of the two nets of a _Diff pair_ that stand side by side, their copper no more than 0.5 mm apart edge to edge, where the pair changes layer together (issue #1223). The router routes both nets of a pair again together so that they take their vias alike, and the _Net table_ counts how many of a pair's vias stand in pairs.

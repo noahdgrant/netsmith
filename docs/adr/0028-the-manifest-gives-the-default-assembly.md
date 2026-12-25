@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # The manifest gives the default assembly
+
+Replaced by [page 13](../spec/13-imports-and-files.md) of the spec.
 
 Status notes: Accepted on the user's decision, 2026-11-02.
 

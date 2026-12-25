@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A generic is the interface that picks a part: parts and modules `provide` it
+
+Replaced by [page 06](../spec/06-definitions.md) and [page 13](../spec/13-imports-and-files.md) of the spec.
 
 The layering is the owner's decision of 2026-11-06: a part, and above it a general interface that picks a part from requirements. The status line said the owner accepted the syntax of the summary and took as decided the word `generic`, the import closure as the candidates, the order of section 4 with no JLCPCB class in stage 1, regulators as providers of a module-shaped `BuckConverter` with `interface Buck` unchanged, a strict rule that a provider does not redeclare the generic's members, and the other open questions of section 9 as recommended there. Tests 1 (`generic`, `provide`), 2 (the first that works is picked, not the best) and 3 (the rejected layerings). Cut from `git show 8023ee9:docs/adr/0068-an-interface-picks-a-part-that-provides-it.md`; sources cite its sections and stages.
 

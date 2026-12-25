@@ -11,7 +11,7 @@ my-project/
 ├── netsmith.toml          the manifest: name, top-level files, out and fab directories
 ├── AGENTS.md              guidance for coding agents (written by init)
 ├── .agents/skills/        the netsmith-* skills (init writes them; .claude/skills links here)
-├── docs/netsmith/LANGUAGE.md   the language guide (its chapters are in docs/netsmith/language/)
+├── docs/netsmith/LANGUAGE.md   the guide (its chapters are in docs/netsmith/language/)
 ├── src/
 │   └── main.nsm           a first board
 ├── out/                   generated schematics            (git-ignored)
@@ -32,7 +32,7 @@ kicad = 9
 
 `revision` is optional (`netsmith project init` does not write it): the revision of the project's boards, text on one line of up to 32 characters. The schematic PDF's title block shows `Rev A`, and `fab-notes.txt` and an order's `order.txt` begin with it; file names do not carry it. It is one revision for the project, not one for each board.
 
-Two other keys are optional, and orders (below) are tables beside `[project]`. `catalogs` lists the project's CSV catalog files (`catalogs/`), and `assembly = "fab"`, `"hand"` or `"none"` is the default for who assembles every part of every board that its kind, its catalog row or the board does not speak for (ADR 0028; the order is in `docs/LANGUAGE.md`, "Who assembles a part"). It is one default for the whole project, not one for each board.
+Other keys are optional, and orders (below) are tables beside `[project]`. `catalog_dirs` lists the folders of the project's catalog files (`["catalogs"]` by default). The manifest gives the design no defaults: who assembles a part is the part's `.assembly` in the source, and the environment is a member of the board ([page 13](spec/13-imports-and-files.md) 4.6), so `assembly` and `environment` keys are errors that say so.
 
 ## Several boards in one project
 
@@ -45,11 +45,11 @@ Naming one file builds only that file's boards: `netsmith board fab src/unit/uni
 
 Modules are shared by importing them: `import src::modules::power::LdoStage` works from any file of the project.
 
-Modules and catalogs are shared between projects (between repositories checked out side by side, or between folders of one repository) through a `[dependencies]` table beside `[project]`: `shared = { path = "../shared" }` makes `../shared/src/power.nsm` the module `shared::power`, and the catalogs of `../shared` are read with the project's own. A dependency may also be a git repository, `shared = { git = "https://example.com/shared.git", rev = "main" }` or `version = "1.2"`; the commit each was read at is kept in `dependencies.lock.toml` beside `netsmith.toml`, which is committed. See _Dependencies_ in chapter 26 of the guide.
+Modules and catalogs are shared between projects (between repositories checked out side by side, or between folders of one repository) through a `[dependencies]` table beside `[project]`: `shared = { path = "../shared" }` makes `../shared/src/power.nsm` the module `shared::power`, and the catalogs of `../shared` are read with the project's own. A dependency may also be a git repository, `shared = { git = "https://example.com/shared.git", rev = "main" }` or `version = "1.2"`; the commit each was read at is kept in `dependencies.lock.toml` beside `netsmith.toml`, which is committed. See _Dependencies_ in the guide's chapter on projects.
 
 A board's physical intent (its outline, cutouts, mounting holes, keepouts and where its parts must be, ADR 0048) is in a file beside its source with the same stem and the suffix `.physical.nsm`: `src/unit/unit.nsm` has `src/unit/unit.physical.nsm`, as the layout file is `unit.pcb.toml`. The file holds `physical for Board { ... }` units, is optional, and is not a module: nothing imports it. A board of a system defined in another file keeps both its files beside its own source: in the development kit below, the carrier placed in `DevKit` reads `src/devkit/carrier.pcb.toml`, and `devkit.pcb.toml` holds only the tables of boards defined in `devkit.nsm` (issue #1327).
 
-Beside a source, with the same stem, are also the files a run writes for it and you commit: the pick lock, `<stem>.lock.toml` (ADR 0100; a person adds `held = "reason"` to a part's entry to keep it on its row, and `project lock --check` then accepts it), and the pin file, `<stem>.pins.toml`, when the board requests pins. A part number a person chose for a part is in the source, as a narrowing (`.c1.lcsc &= "C307331"`, a hand pick, ADR 0122), and in no file of its own: a `<stem>.picks.toml` from an older netsmith is refused with the narrowings to write in its place. The examples of netsmith's own repository also commit a design file, `<stem>.design.json`: the designs of the file's boards as the design stage hands them to the placer, written by `netsmith board build --emit-design`. The tests of the placer, the router and fab start from it, and CI fails when it is stale (`scripts/check-example-designs.sh`, which `--update` rewrites; read the diff before you commit it). A project of your own needs none.
+Beside a source, with the same stem, are also the files a run writes for it and you commit: the pick lock, `<stem>.lock.toml`: each part's pick, designator and footprint, and the pin each line of an offer takes (a person adds `held = "reason"` to a pick to keep it on its row, and `project lock --check` then accepts it). A lock of netsmith 0.12 is converted once by `netsmith project lock --update`, which also folds in and removes its pin file, `<stem>.pins.toml`. A part number a person chose for a part is in the source, as a narrowing (`.c1.mpn &= "CL05B104KO5NNNC"`, a hand pick, [page 08](spec/08-catalogs.md) 4.3), and in no file of its own. The examples of netsmith's own repository also commit a design file, `<stem>.design.json`: the designs of the file's boards as the design stage hands them to the placer, written by `netsmith board build --emit-design`. The tests of the placer, the router and fab start from it, and CI fails when it is stale (`scripts/check-example-designs.sh`, which `--update` rewrites; read the diff before you commit it). A project of your own needs none.
 
 ## Example: a development kit and a production unit
 
@@ -62,11 +62,9 @@ product-repo/
 ├── .agents/skills/netsmith-*/        .claude/skills -> ../.agents/skills
 ├── docs/netsmith/LANGUAGE.md
 ├── docs/netsmith/language/           the guide's chapters
-├── catalogs/                         project catalogs (CSV rows with sources), ADR 0022
-│   ├── regulator_ic.csv
-│   ├── sensor_ic.csv
-│   └── curves/<catalog>/<row>.csv    optional: a column of a row over current and temperature (guide chapter 12)
-├── preferred.csv                     optional: the rows a generic part takes first (guide chapter 26)
+├── catalogs/                         rows added to std's families (CSV rows with sources, page 08)
+│   └── capacitor.csv
+├── preferred.csv                     optional: the rows the solver takes first (page 08 4.4)
 ├── kicad.toml                        KiCad mapping and project libraries, ADR 0021
 ├── libraries/                        the project's own symbols and footprints
 │   └── acme/{acme.kicad_sym, acme.pretty/}
@@ -97,7 +95,7 @@ with `top_level = ["src/devkit/devkit.nsm", "src/unit/unit.nsm"]` and the order 
 
 - `netsmith board fab` makes every package. `netsmith board fab src/unit/unit.nsm` makes only the unit's. `netsmith project order devkit` makes the order below.
 - Each board of the development kit is a stand-alone board (its own `board`, its own process, its own outputs). `DevKit` only says which ports meet and checks voltages and currents across the joins.
-- `netsmith board build --portable` and `netsmith board fab --portable` make each board's folder a self-contained KiCad project: `libs/` (the symbols and footprints it uses), `models/` (their 3D models), `sym-lib-table` and `fp-lib-table` with paths inside the folder, and `LICENSES.md` (the notice of KiCad's libraries) are written into it, so the folder can be moved or sent (guide chapter 27, _A self-contained KiCad project_).
+- `netsmith board build --portable` and `netsmith board fab --portable` make each board's folder a self-contained KiCad project: `libs/` (the symbols and footprints it uses), `models/` (their 3D models), `sym-lib-table` and `fp-lib-table` with paths inside the folder, and `LICENSES.md` (the notice of KiCad's libraries) are written into it, so the folder can be moved or sent (the guide's chapter on the commands, _A self-contained KiCad project_).
 - The production unit and the development kit share `PowerStage` and `SensorBlock`; a change to a module shows up in both on the next build, and `netsmith board compare` can show what changed.
 
 ## Ordering boards: orders

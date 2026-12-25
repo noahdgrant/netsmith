@@ -3,13 +3,17 @@
 **Fabrication package**:
 The files a board house needs: Gerbers and drill files, a bill of materials, and a placement file. netsmith writes them itself from the board file (ADR 0034).
 
+**Family**:
+A kind of part the solver picks a real part of, such as `Resistor`, `Capacitor` or `Led`: a **generic** whose rules hold for every provider, and std's catalog part (`CatalogResistor`) one provider of it, whose order table's rows are a catalog file (spec page 08). A project's own part that provides the family is a candidate beside the catalog's rows.
+_Avoid_: Category, kind (a part's `.kind` is a `PartKind`), series (E12, E24: the old generic parts)
+
 **Fault current**:
 The `.limit_current` of a `Fuse` (its rating: the most it lets through) and the `.supply_fault_current` of a part behind it in a `~>` chain (a `Diode` or a `Schottky`), which the checker gives it as the `.limit_current` of the nearest part in front of it that has one (ADR 0091), so a diode is rated for what the fuse can pass before it opens, and not only for the load's draw (its `.current`).
 _Avoid_: Trip current, surge current
 
-**Feature**:
-A name that a part's `.variants` table writes after an order code, `"MDM-100-G" GNSS LTE`: something that code has and another code of the part may lack (issue #1311). It is the part's own, so a design names it bare, with no import, in `.u.needs &= GNSS`, which leaves the order codes that have it. Not a variant of an enum, and not a pin's function.
-_Avoid_: Option, capability, flag (a flag is how the schematic shows a net)
+**Fed rail**:
+A rail that states no voltage, whose positive pin is joined to a held rail's through parts a current runs through (a fuse, a resistor, a diode, a switch) or through a mate's contacts: its voltage is what the DC analysis gives (spec page 07, 4.2 rule 7). A rail that states its voltage is held from outside the board instead.
+_Avoid_: Derived rail, downstream rail, stated rail (a _Stated rail_ is one whose voltage a statement narrows)
 
 **Feedback divider**:
 The two resistors that set the output of an adjustable regulator, `std::parts::regulator::FeedbackDivider`: the output is `vref * (1 + rtop / rbottom)` and the solver picks resistors that keep it inside the range the board asks for, with the tolerance of the reference and of both resistors.
@@ -38,8 +42,10 @@ _Avoid_: Land-pattern spec, package spec
 One part a **search provider** answered with (`netsmith catalog search`, issue #1460): the manufacturer and the `mpn` as the provider spells them, the package and the key values as the supplier states them (asked with `--details`), the datasheet's address, and for each **supplier** netsmith has an offers file of its sku, its stock (a count, or why there is none, never a guess) and its price breaks. It is neither a catalog row nor an **offer**: `netsmith catalog add --from <supplier> <sku>` asks for its record again and writes the row and the offers, each with a `source`.
 _Avoid_: Candidate (a **Candidate** is a catalog row the solver tries), search hit, listing
 
+**Fragment**:
+A piece of source that is not a whole file: definitions and statements in any order, as a spec example often is. `netsmith_syntax::parse_fragment` reads one, and the checker puts its loose statements in the body of an implicit `module Example`. The guide's `nsm-fragment` blocks are fragments.
+_Avoid_: Snippet (for a tested block), partial file
+
 **Function**:
-One of the things a pin can be, listed with `fn` in its pinout row (`fn GPIO UART1_TX`). A connected pin with more than one function needs the board to choose, `.u.pa2.function &= UART1_TX`; there is no default, and one function can be chosen on only one pin of a part, except a **class** (next paragraph), which any number of pins can be. A function may carry its own kind after a colon (`fn GPIO:bidirectional UART1_TX:output`, ADR 0046); the net rules judge a pin by the kind of the function chosen, and the pin's kind is the default for any function without one.
-A function may be listed by a peripheral instead of a row, and a **class** is a function that rows list (`fn APP_GPIO NET_GPIO`) and peripherals are `on`: the function a board chooses for a pin that a core owns names the core (ADR 0071).
-A module's own pin (`.scl: Pin`) passes a choice on to a pin of a part inside with an equation, `.mcu.p04.function == .scl.function`; `.function &=` on a module's pin that no such equation reads is an error, because it has no effect (ADR 0071, stage 0).
-_Avoid_: Alternate function, mux, mode
+Two things, said in full: a **user function**, `fn parallel(a: Resistance, b: Resistance): Resistance = a * b / (a + b)`, a formula with a name written once in std or a project, and a **built-in function** (`min`, `max`, `nominal`, `abs`, `sqrt`, `ln`, `exp`, and the **questions**) (spec pages 10 and 11). What a pin of a microcontroller can carry is not a function: it is an **offer** on a **pool**.
+_Avoid_: Pin function (`fn GPIO UART1_TX` on a row, which pools and offers replaced), alternate function, mux, mode, macro

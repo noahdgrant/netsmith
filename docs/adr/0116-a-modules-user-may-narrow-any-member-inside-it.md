@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A module's user may narrow any member inside it, and do nothing else there
+
+Replaced by [page 04](../spec/04-relations.md) of the spec.
 
 The owner decided on 2026-11-13 (issue #626, epic #638) that a module's user may narrow any member inside the module by its path, and that there is no `expose` keyword. This replaces ADR 0004, which kept the parts and modules inside a module out of reach of everything outside it. It meets two tests: it is hard to reverse (std drops the members that only passed a value inward, and boards narrow inside modules), and it rejects an obvious alternative (a module that marks what it exposes).
 

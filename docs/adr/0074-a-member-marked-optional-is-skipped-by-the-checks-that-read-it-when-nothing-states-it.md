@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A member marked optional is skipped by the checks that read it when nothing states it
+
+Replaced by [page 04](../spec/04-relations.md) of the spec.
 
 The owner chose the marker, its word and its place (`optional` after the type). An agent wrote the meaning of "stated", what the checker refuses, and where the skip is made, each with the alternatives it rejected. Accepted as built by the owner, 2026-11-11, with the three meanings of `optional` and the three rules of "stated". Tests 1 (a word in members that std and projects write) and 3 (a default, a solver rule, a conditional). Cut from `git show 8023ee9:docs/adr/0074-a-member-marked-optional-is-skipped-by-the-checks-that-read-it-when-nothing-states-it.md`.
 

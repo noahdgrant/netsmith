@@ -1,8 +1,10 @@
 ---
-status: proposed
+status: superseded by ADR-0156
 ---
 
 # A part offers a join of its pins that a board replaces, written `?~`
+
+Replaced by [page 05](../spec/05-connections.md) and [page 11](../spec/11-functions.md) of the spec.
 
 Issue #738 (epic #638): `Lt8641`'s `support` section tied `BIAS` to ground (`.bias ~ .vin.neg`), the datasheet's option when no supply is available, and a board could not change it. The datasheet says "for output voltages of 3.3V to 25V this pin should be tied to VOUT" (Pin Functions, p.10), and the part cannot reach the output that `Buck` makes. ADR 0120 lets a board join a pin of the IC it named, but `.reg.ic.bias ~ .reg.vout.pos` then put the output and the ground on one net, and ADR 0116 lets a board narrow a value, not a join. The owner was away; the orchestrating agent chose the form below, and this ADR is `proposed` until the owner reads it. It meets two of the README's tests: it is hard to reverse (std and boards would be written with it) and it rejects obvious alternatives.
 

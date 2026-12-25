@@ -4,13 +4,9 @@
 The editor's view of a board in three dimensions, in the PCB section: the board as its stackup makes it, the copper, and each part's _Body_ extruded to its height (ADR 0105). It displays the _Scene_ and draws no third-party 3D model. A picked part is moved there in the board's plane, turned, flipped and locked as in the 2D PCB view, through the same edits of the layout file; nothing else is edited in 3D.
 _Avoid_: 3D viewer, 3D model (netsmith bundles none), render (a render is a picture of the scene)
 
-**DC element**:
-What a part is in a DC analysis, stated once by a `dc` statement in the part or its generic: `dc resistor .a .b .resistance`, `dc diode .anode .cathode .forward_voltage`, `dc nmos` or `dc pmos` with a gate, a drain, a source, a threshold and an on resistance. Its pins are the pins its `bridge` joins. A provider of a generic has the generic's; a module has none, and the elements of the parts inside it make its network. The checker records it (ADR 0076, amendment 1); the DC analysis solves a resistor and a diode, and a MOSFET is recorded and not solved yet (ADR 0076, amendment 2).
-_Avoid_: Model (of a part), stamp, SPICE model
-
-**Declared kind**:
-What the tools treat a part as, written `#[kind(capacitor)]` on its definition or a generic it provides (ADR 0125, `netsmith_core::PartKind`, the design file's `declared_kind`): the placer decouples with a `capacitor`, the schematic draws a `fuse` in series, the 3D view colours by it. A closed list of words; the tools read it, never the name of the part's definition (its kind, `Resistor`).
-_Avoid_: Class (that is a class of pin functions, ADR 0071), category (that is the 3D view's colouring, which it gives), type
+**DC statement**:
+The one statement of a part that says what it is at DC: `dc resistor(from: .a, to: .b, resistance: .resistance, current: .current, drop: .drop)`, with the element (`resistor`, `diode`, `nmos`, `pmos`, `linear_regulator`, `switching_regulator`, `source`, `load_switch` or `open`) and its operands bound to the part's members by name (spec page 07). It gives a chain the part's two terminals, the DC analysis its model, and the part the element's equations, which it does not write again. A part with none is a boundary that no chain passes through. A generic may state it for its providers.
+_Avoid_: Bridge (`bridge .a ~> .b`, which the first two operands replaced), DC element (the element is the statement's first word), model, stamp, SPICE model
 
 **Decoupling loop**:
 The copper of a _Decoupling pair_'s capacitor to the pin it serves and back: the supply leg from the capacitor's pad to the decoupled part's nearest pin on the supply net, and the return leg from that part's nearest pin on the return net back to the capacitor, each the shortest way through its net's tracks, with the nearest return copper under the capacitor. `board nets --decoupling` measures it, geometry only (issue #1730); a leg that only a pour or a plane joins has no track.
@@ -21,12 +17,8 @@ A two-pad capacitor whose pads are on two different nets that one same other par
 _Avoid_: Bypass capacitor (a bypass capacitor is the datasheet's word for the same part, but only a pair the placer finds is meant here)
 
 **Default**:
-A value a module or part offers for a field and a board may replace, written `.field ?= value` (ADR 0051, proposed). It applies only when no `&=` statement states that field; a value that reaches the field through a relation or a join does not count as stated. A board's statement drops the default and need not overlap it, and two defaults for one field are an error.
-_Avoid_: Initial value, preset, fallback, soft constraint, weak narrowing
-
-**Default join**:
-A join of two pins of a part that a join of the first pin from outside gives way to, written `.bias ?~ .vin.neg` in a part's own definition or its `support` section (ADR 0130). It holds when nothing else joins the first pin once every join has been read; a `~` or `~>` of the pin from a board or a module replaces it. The join counterpart of a _Default_.
-_Avoid_: Weak join, soft join, optional tie, fallback tie
+`.x ?= v`: `.x &= v`, unless a narrowing states `.x` (spec page 04). A narrowing states it when it is on `.x` or on a member a join holds equal to it, from any block at any depth; it replaces the default, which it need not overlap. An equation or a bound does not state it. A member has at most one default, and `?=` is the only one: there are no defaults per kind of part, in the manifest or in the physical file, and no default joins.
+_Avoid_: Board default (`defaults { Resistor.package ?= "0402" }`, which is gone), default join (`?~`), initial value, preset, fallback, soft constraint, weak narrowing
 
 **Dependency**:
 Another project that a project reads, named by an entry of the `[dependencies]` table of its `netsmith.toml`: by folder, `shared = { path = "../shared" }` (ADR 0136, proposed), or by git repository at a `rev` or a `version`, `shared = { git = "https://example.com/shared.git", rev = "main" }` (ADR 0137, proposed). The entry's key is the first step of an import of the other project's modules (`import shared::power::Rails` reads its `src/power.nsm`), and its catalogs and `kicad.toml` are read with the project's own.
@@ -66,10 +58,6 @@ _Avoid_: Dielectric (that is a capacitor's class), substrate
 **Diff pair**:
 Two nets that the router routes as one object, side by side at one pitch with their vias side by side and their lengths matched: two nets whose names differ only in a pair of suffixes (`dp` and `dm`, `D+` and `D-`, `_P` and `_N`, `.p` and `.n`, and the like: `netsmith_geom::PAIR_SUFFIXES`), the two nets of a `PairImpedance` (an _Impedance target_, issue #1025), which also makes the router keep the pair's spacing; or two nets the design states a pair with no impedance, with a `std::sources::DiffPair` or as the two lines of a `std::bus::Can` or a `std::bus::Usb2`, whatever their names (issue #1193). A net is one track of one pair. When a try of the router has routed every line, it routes each net of a pair again beside the other, then both together, and keeps that copper only where more of it runs coupled at no more length or vias (for both together: the longer net no longer, and no net with more vias than the pair's net with more had, issue #1010); every pair is pulled to its pitch (the stated spacing, or the nets' clearance, issue #1223), and `netsmith board nets` and the route scorecard report each pair's skew and how much of it runs coupled (issue #431). See _Pair pitch_.
 _Avoid_: Differential pair marking, pair class
-
-**Direction (of a pin)**:
-The way a bidirectional pin passes a signal while a control pin of its part is at a level, stated in the part as `direction .a to .b when .dir high`: the pins of `.a` only read and those of `.b` only drive (issue #1306). The levels check judges the direction a strap of the control pin fixes, and both where it cannot tell.
-_Avoid_: port direction, pin mode
 
 **Draw**:
 The current taken from a net: by a rail through its `pos` pin on behalf of whatever is behind it, or by a chain through its first part. Positive when it draws, negative when it supplies. A rail's current comes back at its `neg` pin and a chain's at its end, as a draw of the opposite sign. A design states the draws of loads; a supply's draw follows from the balance at its net. A capacitor draws nothing at DC.

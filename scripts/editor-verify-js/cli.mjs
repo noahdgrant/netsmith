@@ -32,17 +32,15 @@ const repo = path.resolve(here, '../..');
 const root = process.env.NETSMITH_VERIFY_DIR ?? path.join(os.tmpdir(), 'netsmith-verify');
 const statePath = path.join(root, 'state.json');
 const evidenceDir = path.join(root, 'evidence');
-// An entry is a file, or `{ file, reset: true }` for a fixture in the reset language, which the editor
-// reads with NETSMITH_RESET=1 until the switch makes it the default (docs/research/switch-plan.md 2.6).
 const FIXTURES = {
   two_boards: 'examples/two_boards.nsm',
-  // The port of two_boards in the reset language: go to definition, the hover card, the outline and a part card's solved block on the reset road.
-  two_boards_reset: { file: 'examples/two_boards.nsm', reset: true },
+  // The same board, by the name of the recipes that checked the new language before it was the default: go to definition, the hover card, the outline and a part card's solved block.
+  two_boards_reset: 'examples/two_boards.nsm',
   led: 'examples/led.nsm',
-  // An invented power architecture for the Power tree, in the reset language: 9 rails, 3 kinds of regulator, 22 zero-current pins.
-  power_tree: { file: 'scripts/editor-verify-js/fixtures/power_tree.nsm', reset: true },
-  // An invented board for the System view, in the reset language: 13 modules, a processor with 22 ports, a modem with 10.
-  system_view: { file: 'scripts/editor-verify-js/fixtures/system_view.nsm', reset: true },
+  // An invented power architecture for the Power tree: 9 rails, 3 kinds of regulator, 22 zero-current pins.
+  power_tree: 'scripts/editor-verify-js/fixtures/power_tree.nsm',
+  // An invented board for the System view: 13 modules, a processor with 22 ports, a modem with 10.
+  system_view: 'scripts/editor-verify-js/fixtures/system_view.nsm',
   // An invented SPI processor and flash with no KiCad symbols, so the schematic draws their boxes: one pin of each kind.
   tri_state: 'scripts/editor-verify-js/fixtures/tri_state.nsm',
   // An invented board for the busses: a processor module and a modem module joined by a UART, an SPI inside one.
@@ -65,8 +63,8 @@ const FIXTURES = {
   buck_pours: 'scripts/editor-verify-js/fixtures/buck_pours.nsm',
   outline_and_pours: 'examples/outline_and_pours.nsm',
   carrier_and_cards: 'examples/carrier_and_cards.nsm',
-  // The port of carrier_and_cards in the reset language: the System view's mates and ground group on the reset road.
-  carrier_and_cards_reset: { file: 'examples/carrier_and_cards.nsm', reset: true },
+  // The same boards, by the name of the recipes that checked the new language before it was the default: the System view's mates and ground group.
+  carrier_and_cards_reset: 'examples/carrier_and_cards.nsm',
   led_panel: 'examples/led_panel.nsm',
   // A header with a requirement on where it goes and a layout file that breaks it (ADR 0045).
   constrained: 'scripts/editor-verify-js/fixtures/constrained.nsm',
@@ -212,8 +210,7 @@ async function launch() {
   // A whole project of the repository's examples (its own symbol library and mapping).
   const projectFixture = !flag('file') && ['schematic_bench'].includes(flag('fixture') ?? '') ? flag('fixture') : null;
   const entry = FIXTURES[flag('fixture') ?? 'two_boards'];
-  const reset = !flag('file') && typeof entry === 'object' && entry.reset === true;
-  const fixture = big ? 'fixtures/big.mjs' : tree ? 'fixtures/tree.mjs' : (flag('file') ?? path.join(repo, (typeof entry === 'object' ? entry.file : entry) ?? flag('fixture')));
+  const fixture = big ? 'fixtures/big.mjs' : tree ? 'fixtures/tree.mjs' : (flag('file') ?? path.join(repo, entry ?? flag('fixture')));
   if (projectFixture) {
     fs.rmSync(project, { recursive: true, force: true });
     fs.cpSync(path.join(repo, 'examples', projectFixture), project, { recursive: true });
@@ -299,7 +296,6 @@ async function launch() {
   // The refresh fixture asks a stand-in for LCSC's endpoint, never the real one, and keeps its
   // cache inside the scratch directory.
   const env = { ...process.env };
-  if (reset) env.NETSMITH_RESET = '1';
   let endpointsPid;
   if (flag('fixture') === 'catalog_refresh' && !flag('file')) {
     const fake = spawn(process.execPath, [path.join(here, 'fixtures/refresh.mjs'), 'serve'], { detached: true, stdio: ['ignore', 'pipe', log] });

@@ -5,7 +5,7 @@ description: The map of netsmith for an agent given a project (netsmith.toml, sr
 
 # Use netsmith: the map
 
-This skill says what comes after what, which file is whose, and which skill to read for each job. It repeats no flag: `netsmith --help` lists the nouns, `netsmith <noun> --help` its verbs, and `netsmith <noun> <verb> --help` every flag. The language guide is `docs/netsmith/LANGUAGE.md` (the index) and `docs/netsmith/language/` (a chapter for each construct; `docs/LANGUAGE.md` and `docs/language/` in netsmith's own repository). Its chapter 27 is the table of every command.
+This skill says what comes after what, which file is whose, and which skill to read for each job. It repeats no flag: `netsmith --help` lists the nouns, `netsmith <noun> --help` its verbs, and `netsmith <noun> <verb> --help` every flag. The language is the spec, `docs/netsmith/spec/` (a page for each construct, with its messages), and the guide's chapters in `docs/netsmith/language/` hold the rest: the standard parts, the shape of a board, projects, the commands; `docs/netsmith/LANGUAGE.md` is the index of both (`docs/spec/`, `docs/language/` and `docs/LANGUAGE.md` in netsmith's own repository). Its chapter on the commands (`07-commands.md`) is the table of every command.
 
 ## The loop
 
@@ -72,11 +72,11 @@ The files a run writes that you do not commit (git ignores them): `out/` (the sc
 - A document with places has a `frame` key: `outline` (the layout and routes files' frame) or `board-file` (`board nets`, `board drc`, `board fill`, `board rules`, 20 mm off). `--frame outline` puts any of them in the outline's frame, so places from two commands can be compared. `board check`, `build` and `fab` take `--frame` too, and `fab` says every place of its text and of `fab-notes.txt` in the outline's frame (the design rules lines too, which `board drc` says in the board file's), as the notes' first line says; with text the flag moves the places of every command that says one (the guide lists them), also the places the placer's and the design rules check's sentences say, in text and in the `message`, `said`, `why`, `refused` and `walls[].vias` strings of the JSON; only `layout capture` says none. `layout fit`'s `--at X,Y` stays in the layout file's frame.
 - `--progress json` prints the progress of `board fab`, `project order` and `dev board3d` as JSON lines on stderr, so a program can follow a long run (placing, routing) without parsing text.
 - `NETSMITH_TIMINGS=1` prints the time of each stage to stderr.
-- A project names the netsmith release it is written for (`netsmith = "0.9.0"` or `"0.9"` in `netsmith.toml`). Run with another minor release, each command that builds or checks warns once (`warning:` on stderr, or the `findings` note of code `release`; `netsmith mcp` says it in its instructions) and refuses nothing. Check `netsmith --version` against the key before you compare results, and run the project's release by its own path (chapter 26, "Running the project's release"); `netsmith-read-errors` says what to tell the person.
+- A project names the netsmith release it is written for (`netsmith = "0.9.0"` or `"0.9"` in `netsmith.toml`). Run with another minor release, each command that builds or checks warns once (`warning:` on stderr, or the `findings` note of code `release`; `netsmith mcp` says it in its instructions) and refuses nothing. Check `netsmith --version` against the key before you compare results, and run the project's release by its own path (the guide's chapter on projects, "Running the project's release"); `netsmith-read-errors` says what to tell the person.
 
 ## An agent host
 
-`netsmith mcp` serves these commands to a host that speaks the Model Context Protocol (Claude Code, Claude Desktop, an editor): each command is a tool named by its words (`board_check`), the project's files and the guide are resources, and these skills are prompts. In Claude Code, in the project's folder: `claude mcp add netsmith -- netsmith mcp`. It adds nothing the command line lacks; the guide's chapter 27 says how it runs a call.
+`netsmith mcp` serves these commands to a host that speaks the Model Context Protocol (Claude Code, Claude Desktop, an editor): each command is a tool named by its words (`board_check`), the project's files and the guide are resources, and these skills are prompts. In Claude Code, in the project's folder: `claude mcp add netsmith -- netsmith mcp`. It adds nothing the command line lacks; the guide's chapter on the commands, _The MCP server_, says how it runs a call.
 
 ## What to ask the person
 
