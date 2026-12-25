@@ -1,0 +1,54 @@
+//! `examples/orbit/src/charger.nsm`, ported: the module is today's, on std-next's parts. The example's
+//! own doc follows.
+//!
+//! The battery charger of ORBIT: the MCP73831 (U1) with its programming resistor, its status
+//! LED and the capacitors on its two supplies.
+//!
+//! ORBIT's circuit: `VDD` is the USB rail `VBUS`, `VBAT` is the battery rail `+BATT`, `VSS` is
+//! ground; `PROG` has a 2 kohm resistor (R3) to ground, which sets the fast charge current to
+//! 1000 V / 2 kohm = 500 mA (the part's equation); `STAT` is the cathode of a green LED (D1)
+//! whose anode reaches `VBUS` through 1.5 kohm (R1), so the LED lights while the charger pulls
+//! `STAT` low. C8 (4.7 uF) is on `VBUS` and C7 (4.7 uF) on `+BATT`.
+
+import std::parts::passive::{Capacitor, Resistor}
+import std::sources::Rail
+
+import src::everlight_19_217::Everlight19217Ghc
+import src::mcp73831::Mcp73831
+
+/// A single-cell Li-Ion charger from USB. Join `.vbus` to the USB rail and `.vbatt` to the
+/// battery's rail.
+module Charger {
+    .vbus: Rail
+    .vbatt: Rail
+
+    /// U1: the MCP73831T-2ACI/OT (4.2 V, LCSC C424093; ORBIT's schematic writes the value as
+    /// `MCP73031`).
+    .ic: Mcp73831
+    /// R3, from `PROG` to ground: 2 kohm sets 500 mA.
+    .rprog: Resistor { .resistance &= 2kohm +/- 1% }
+    /// R1, the status LED's series resistor.
+    .status_resistor: Resistor { .resistance &= 1.5kohm +/- 1% }
+    /// D1, the charge status LED, green.
+    .status_led: Everlight19217Ghc
+    /// C8, on the USB side.
+    .vbus_cap: Capacitor { .capacitance &= 4.7uF +/- 10% }
+    /// C7, on the battery side.
+    .vbatt_cap: Capacitor { .capacitance &= 4.7uF +/- 10% }
+
+    .ic.vdd ~ .vbus.pos
+    .ic.vss ~ .vbus.neg
+    .ic.vbat ~ .vbatt.pos
+    .vbatt.neg ~ .vbus.neg
+    .ic.prog ~ .rprog.b
+    .rprog.a ~ .vbus.neg
+    // The part's `RPROG` is the resistor fitted, so `.charge_current` is worked out from it. The
+    // part's range (2 to 67 kohm) is for the nominal value (`nominal(.rprog)`), so the 2 kohm
+    // resistor at 1% (1.98 kohm at worst) meets it.
+    .ic.rprog == .rprog.resistance
+
+    .vbus.pos ~> .status_resistor ~> .status_led ~> .ic.stat
+
+    .vbus.pos ~> .vbus_cap ~> .vbus.neg
+    .vbatt.pos ~> .vbatt_cap ~> .vbatt.neg
+}

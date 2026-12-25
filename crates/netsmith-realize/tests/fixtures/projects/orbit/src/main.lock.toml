@@ -1,0 +1,105 @@
+[Orbit.designators]
+battery = "J1"
+boot_pulldown = "R1"
+boot_switch = "SW1"
+"buck_boost.divider.rbottom" = "R2"
+"buck_boost.divider.rtop" = "R3"
+"buck_boost.ic" = "U1"
+"buck_boost.inductor" = "L1"
+"buck_boost.input_cap" = "C1"
+"buck_boost.output_cap" = "C2"
+"buck_boost.pg_pullup.resistor" = "R4"
+"charger.ic" = "U2"
+"charger.rprog" = "R5"
+"charger.status_led" = "D1"
+"charger.status_resistor" = "R6"
+"charger.vbatt_cap" = "C3"
+"charger.vbus_cap" = "C4"
+eeprom = "U3"
+header_east = "J2"
+header_west = "J3"
+"i2c_pullups.scl_pullup" = "R7"
+"i2c_pullups.sda_pullup" = "R8"
+led1 = "D2"
+led1_resistor = "R9"
+led2 = "D3"
+led2_resistor = "R10"
+mcu = "U4"
+"oscillator.crystal" = "Y1"
+"oscillator.load_in" = "C5"
+"oscillator.load_out" = "C6"
+power_switch = "SW2"
+reset_button = "SW3"
+reset_cap = "C7"
+usb = "J4"
+"usb_uart.ic" = "U5"
+"usb_uart.vbus_100n" = "C8"
+"usb_uart.vbus_1u" = "C9"
+"usb_uart.vdd_100n" = "C10"
+"usb_uart.vdd_bulk" = "C11"
+user_button = "SW4"
+user_node_cap = "C12"
+user_pin_cap = "C13"
+"user_pulldown.resistor" = "R11"
+user_series = "R12"
+"v3v3_100n[0]" = "C14"
+"v3v3_100n[1]" = "C15"
+"v3v3_100n[2]" = "C16"
+"v3v3_100n[3]" = "C17"
+v3v3_bulk = "C18"
+
+[Orbit.picks]
+battery = { manufacturer = "JST", mpn = "B2B-PH-SM4-TB(LF)(SN)" }
+boot_pulldown = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+boot_switch = { manufacturer = "HRO", mpn = "K3-1270S-F2" }
+"buck_boost.divider.rbottom" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1003T5E" }
+"buck_boost.divider.rtop" = { manufacturer = "LIZ Elec", mpn = "CR0603FA5603G" }
+"buck_boost.ic" = { manufacturer = "Texas Instruments", mpn = "TPS63802DLAR" }
+"buck_boost.inductor" = { manufacturer = "Murata", mpn = "DFE201612E-R47M=P2" }
+"buck_boost.input_cap" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A106KP8NNNC" }
+"buck_boost.output_cap" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A226MQ8NRNC" }
+"buck_boost.pg_pullup.resistor" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1003T5E" }
+"charger.ic" = { manufacturer = "Microchip", mpn = "MCP73831T-2ACI/OT" }
+"charger.rprog" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF2001T5E" }
+"charger.status_led" = { manufacturer = "Everlight", mpn = "19-217/GHC-YR1S2/3T" }
+"charger.status_resistor" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1501T5E" }
+"charger.vbatt_cap" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A475KO8NNNC" }
+"charger.vbus_cap" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A475KO8NNNC" }
+eeprom = { manufacturer = "Microchip", mpn = "AT24C128C-SSHM-T" }
+header_east = { manufacturer = "hanxia", mpn = "HX PZ2.54-1x8P ZZ" }
+header_west = { manufacturer = "hanxia", mpn = "HX PZ2.54-1x8P ZZ" }
+"i2c_pullups.scl_pullup" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF2201T5E" }
+"i2c_pullups.sda_pullup" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF2201T5E" }
+led1 = { manufacturer = "Everlight", mpn = "19-217/GHC-YR1S2/3T" }
+led1_resistor = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1501T5E" }
+led2 = { manufacturer = "Everlight", mpn = "19-217/BHC-ZL1M2RY/3T" }
+led2_resistor = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1501T5E" }
+mcu = { manufacturer = "STMicroelectronics", mpn = "STM32F030C8T6" }
+"oscillator.crystal" = { manufacturer = "YXC Crystal Oscillators", mpn = "X50328MSB2GI" }
+"oscillator.load_in" = { manufacturer = "FH", mpn = "0603CG300J500NT" }
+"oscillator.load_out" = { manufacturer = "FH", mpn = "0603CG300J500NT" }
+power_switch = { manufacturer = "HRO", mpn = "K3-1270S-F2" }
+reset_button = { manufacturer = "XKB Connection", mpn = "TS-1187A-B-A-B" }
+reset_cap = { manufacturer = "YAGEO", mpn = "CC0603KRX7R9BB104" }
+usb = { manufacturer = "Shou Han", mpn = "MINI 5PTP" }
+"usb_uart.ic" = { manufacturer = "Silicon Labs", mpn = "CP2102-GMR" }
+"usb_uart.vbus_100n" = { manufacturer = "YAGEO", mpn = "CC0603KRX7R9BB104" }
+"usb_uart.vbus_1u" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A105KB8NNNC" }
+"usb_uart.vdd_100n" = { manufacturer = "YAGEO", mpn = "CC0603KRX7R9BB104" }
+"usb_uart.vdd_bulk" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A475KO8NNNC" }
+user_button = { manufacturer = "XKB Connection", mpn = "TS-1187A-B-A-B" }
+user_node_cap = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10C100JB8NNNC" }
+user_pin_cap = { manufacturer = "YAGEO", mpn = "CC0603KRX7R9BB104" }
+"user_pulldown.resistor" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1003T5E" }
+user_series = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1001T5E" }
+v3v3_100n = { manufacturer = "YAGEO", mpn = "CC0603KRX7R9BB104" }
+v3v3_bulk = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A475KO8NNNC" }
+
+[Orbit.pins]
+"mcu.i2c1.scl" = "mcu.pb6"
+"mcu.i2c1.sda" = "mcu.pb7"
+"mcu.usart1.rx" = "mcu.pa10"
+"mcu.usart1.tx" = "mcu.pa9"
+
+[Orbit.providers]
+process = "std::mfg::jlcpcb::JlcTwoLayer1oz"

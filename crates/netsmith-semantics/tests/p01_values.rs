@@ -752,3 +752,18 @@ impl Walk {
         }
     }
 }
+
+/// A prefix scales by its power of ten in one decimal parse, so two spellings of one value are
+/// one number, the double nearest it: `0.47uH` is `470nH` (a product with `1e-6` and `1e-9`
+/// gave them different last bits), and `8mA` is 0.008.
+#[test]
+fn two_spellings_of_one_value_are_one_number() {
+    let lo = |src: &str| quantity(src).0.lo.expect("a low end");
+    assert_eq!(lo("0.47uH"), lo("470nH"));
+    assert_eq!(lo("0.47uH"), 4.7e-7);
+    assert_eq!(lo("8mA"), 0.008);
+    assert_eq!(lo("0.1uF"), lo("100nF"));
+    assert_eq!(lo("2.2kohm"), 2200.0);
+    assert_eq!(lo("30ppm"), 3e-5);
+    assert_eq!(lo("5%"), 0.05);
+}

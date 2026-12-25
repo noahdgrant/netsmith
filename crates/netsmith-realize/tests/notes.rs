@@ -275,3 +275,57 @@ board T {
     );
     assert_eq!(shown(&r.design.notes), []);
 }
+
+/// An interface's doc is anchored to the parts on the nets of its pins, and a part whose
+/// offer's line is on one of them is on it: the line and the physical pin it is put on are one
+/// net (07b 4.2.2). Invented parts.
+#[test]
+fn an_interface_on_an_offers_lines_is_anchored_to_the_part_that_offers_them() {
+    let src = r#"
+import std::bus::{Uart, UartRole}
+
+/// A part that offers a UART on two pins. Invented.
+part Zmcu {
+    pins {
+        .p1  bidirectional  "P1"  "1"
+        .p2  bidirectional  "P2"  "2"
+    }
+    offer .usart: Uart { .role &= UartRole::Dte } {
+        .tx on .p1
+        .rx on .p2
+    }
+    order (.mpn) {
+        "ZMCU-1" source "invented for netsmith's tests"
+    }
+}
+
+/// A part with the other end's two lines. Invented.
+part Zlink {
+    pins {
+        .tx  passive  "TX"  "1"
+        .rx  passive  "RX"  "2"
+    }
+    order (.mpn) {
+        "ZLINK-1" source "invented for netsmith's tests"
+    }
+}
+
+board Serial {
+    .mcu: Zmcu
+    .j: Zlink
+    /// The serial link.
+    .link: Uart
+    .mcu.usart ~ .link
+    .link.tx ~ .j.tx
+    .link.rx ~ .j.rx
+}
+"#;
+    let r = inline(src, "Serial");
+    let note = r
+        .design
+        .notes
+        .iter()
+        .find(|n| n.path == "link")
+        .unwrap_or_else(|| panic!("a note on the link: {:?}", r.design.notes));
+    assert_eq!(note.anchors, ["j", "mcu"]);
+}

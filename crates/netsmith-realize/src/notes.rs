@@ -242,7 +242,14 @@ impl<'c, 'a> Notes<'c, 'a> {
         }
         let mut named: Vec<String> = Vec::new();
         for net in nets {
-            let on_net = &board.net(net).pins;
+            // The net's pins, and the physical pins its offers' lines are put on (07b 4.2.2):
+            // a line and its pin are one net (`nets.rs`).
+            let mut on_net = board.net(net).pins.clone();
+            for (&line, &physical) in &self.cx.resolved.pins {
+                if on_net.contains(&board.lines[line.index()].node) {
+                    on_net.push(physical);
+                }
+            }
             for row in &self.table.rows {
                 let on = row.pins.iter().any(|p| {
                     on_net.contains(&p.pin) && p.index.iter().zip(index).all(|(a, b)| a == b)

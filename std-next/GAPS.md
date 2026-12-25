@@ -146,9 +146,10 @@ Not gaps:
 
 ## Example ports, batch 6
 
-`easyduino_esp32s3` is ported to `tests/fixtures/projects/easyduino_esp32s3/`. What it found that std-next lacks:
+`easyduino_esp32s3` and `orbit` are ported to `tests/fixtures/projects/`. What they found that std-next lacks:
 
 | Where | Today's rule | What std-next lacks |
 |---|---|---|
 | `parts/transistor.nsm` | The example writes its own NPN transistor (`Ss8050`) for the auto-reset circuit | No bipolar transistor and no DC element for one: the port keeps the example's part, a boundary (07 4.2.4) |
 | `parts/connector.nsm` | The example's DevKitC headers are one part of 44 pads with no part number, soldered by hand | A part needs a number (12-no-mpn): the port invents one. Its pins state no current, as std's headers do with `.current ?= 0A` |
+| `parts/regulator.nsm` | `orbit`'s TPS63802 buck-boost is the example's own part, with no DC element | No buck-boost IC generic (`BuckIc` is a buck): the 3.3 V rail it makes is held by nothing |

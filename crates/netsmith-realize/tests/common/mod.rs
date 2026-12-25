@@ -303,6 +303,7 @@ pub const PORTS: &[(&str, &str, &str)] = &[
         "EasyduinoEsp32s3",
         "easyduino_esp32s3/src/main",
     ),
+    ("src::main", "Orbit", "orbit/src/main"),
 ];
 
 /// Every fixture board of the two stages (design 6.3): elaboration's and resolve's, each by

@@ -39,6 +39,7 @@ const PORTS: &[(&str, &str)] = &[
     ("schematic_bench", "SchematicBench"),
     ("rp2350_minimal", "Rp2350Minimal"),
     ("easyduino_esp32s3", "EasyduinoEsp32s3"),
+    ("orbit", "Orbit"),
 ];
 
 /// The ports whose example is a project folder of its own, each with its source's path below
@@ -51,6 +52,7 @@ const IN_A_FOLDER: &[(&str, &str)] = &[
     ("schematic_bench", "schematic_bench"),
     ("rp2350_minimal", "src/main"),
     ("easyduino_esp32s3", "src/main"),
+    ("orbit", "src/main"),
 ];
 
 fn in_a_folder(stem: &str) -> Option<&'static str> {
@@ -374,7 +376,8 @@ fn a_folder_named_as_a_root_of_the_std_is_refused() {
 
 /// The parts of a port project whose row is in a package std's mapping lacks, which the
 /// project maps by its `kicad.toml`, as its example does: rp2350_minimal's 0806 core inductor,
-/// and easyduino_esp32s3's two SMD1006 Schottky diodes and three tantalum capacitors in case A.
+/// easyduino_esp32s3's two SMD1006 Schottky diodes and three tantalum capacitors in case A, and
+/// orbit's 0806 inductor.
 const PROJECT_MAPPED: &[(&str, &str)] = &[
     ("rp2350_minimal", "core_inductor"),
     ("easyduino_esp32s3", "usb_native_diode"),
@@ -382,6 +385,7 @@ const PROJECT_MAPPED: &[(&str, &str)] = &[
     ("easyduino_esp32s3", "v3v3_22u[0]"),
     ("easyduino_esp32s3", "v3v3_22u[1]"),
     ("easyduino_esp32s3", "vbus_22u"),
+    ("orbit", "buck_boost.inductor"),
 ];
 
 /// A catalog provider (`CatalogResistor provides Resistor`, every family a generic) has no row

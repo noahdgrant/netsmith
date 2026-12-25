@@ -143,7 +143,7 @@
           "Inductor"
         ],
         "declared_kind": "inductor",
-        "value": "3.3uH..3.3uH",
+        "value": "3.3uH",
         "package": "0806",
         "path": "core_inductor",
         "pins": [
