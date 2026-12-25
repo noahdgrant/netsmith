@@ -64,6 +64,7 @@ pub const TEST_FILES: &[&str] = &[
     "p07b_offers",     // WP12
     "p14_cases",       // WP13
     "p08_catalogs",    // WP14
+    "p12_process",     // P9
 ];
 
 /// Every row, in the order of the pages and their tables.
@@ -222,6 +223,7 @@ pub const ROWS: &[Row] = &[
     row("12-built-ins.md", r#"`.capacitence` is not a member; did you mean `.capacitance`?"#, Test("p09_checks")),
     row("12-built-ins.md", r#"the language has no attributes: write .kind ?= PartKind::Capacitor"#, Parser { src: r#"#[kind(capacitor)]"#, in_part: false }),
     row("12-built-ins.md", r#"`.kind` holds a PartKind; write `PartKind::Capacitor`"#, Test("p03_enums")),
+    row("12-built-ins.md", r#"an area is copper of the board, which no part backs: state `.ground` in a module or a board"#, Test("p12_process")),
     // 13-imports-and-files.md
     row("13-imports-and-files.md", r#"there is no module `src::powr`; did you mean `src::power`?"#, Test("p13_imports")),
     row("13-imports-and-files.md", r#"`std::parts::passive` has no `Resistors`; did you mean `Resistor`?"#, Test("p13_imports")),

@@ -545,16 +545,16 @@ fn a_finish_left_several_variants_is_an_error() {
     );
 }
 
+/// The built-in checks of P9 4.1 rule 7: more than two layers state the inner copper and the
+/// plane's hole clearance.
 #[test]
-fn a_process_of_more_than_two_layers_waits_for_the_areas() {
+fn a_process_of_more_than_two_layers_states_its_inner_copper() {
     let four = "interface Four provides TwoLayer {\n    .min_track &= 0.1mm..\n    .min_clearance &= 0.1mm..\n    .min_annular_ring &= 0.18mm..\n    .min_mask_bridge &= 0.13mm..\n}";
     // `TwoLayer` says 2 layers; a generic of its own says 4.
     let defs = format!(
         "{}\n",
         four.replace("provides TwoLayer", "provides Four4")
     ) + "generic Four4 provides Process {\n    .stackup.layers &= 4\n}\n";
-    // The built-in checks of P9 4.1 rule 7: more than two layers state the inner copper and
-    // the plane's hole clearance.
     let refused = match led_with_process(&defs, "Four") {
         Ok(_) => panic!("four layers"),
         Err(e) => e,
@@ -564,17 +564,126 @@ fn a_process_of_more_than_two_layers_waits_for_the_areas() {
             && refused.contains("has 4 copper layers and states no `.min_plane_hole_clearance`"),
         "{refused}"
     );
-    let defs = defs.replace(
-        ".stackup.layers &= 4\n",
-        ".stackup.layers &= 4\n    .stackup.inner_copper &= 0.0152mm\n    .min_plane_hole_clearance &= 0.3mm..\n",
+}
+
+/// `examples/four_layer.nsm` ported (`tests/fixtures/process/four_layer.nsm`), with its planes
+/// as areas on their nets (P9 4.8), built on the reset road.
+fn four_layer() -> Outcome {
+    let path = process_dir().join("four_layer.nsm");
+    let text = std::fs::read_to_string(&path).expect("the fixture reads");
+    let std = reset::std_set(&root()).expect("the reset road's std reads");
+    let (sources, module) = reset::sources_of(&path, &text, std).expect("the sources read");
+    let name = path.display().to_string();
+    reset::outcome(
+        &Road {
+            name: &name,
+            sources: &sources,
+            module: &module,
+            prefs: example_prefs("four_layer"),
+            lock: None,
+            settings: &Settings {
+                process: None,
+                locked: false,
+            },
+        },
+        None,
+        &|_| {},
+    )
+    .unwrap_or_else(|problems| panic!("{}", render_problems(&problems)))
+}
+
+/// A four-layer board with a ground plane and a 3.3 V plane builds the process and the nets
+/// the old road builds for the same board (`examples/four_layer.design.json`): its build-up
+/// from the plies, and each inner layer a plane on the net its area is joined to.
+#[test]
+fn a_four_layer_board_with_planes_builds_the_old_roads_process_and_nets() {
+    let outcome = four_layer();
+    let mine = &outcome.boards[0].design;
+    let committed = design_file::read(root().join("examples/four_layer.design.json"))
+        .expect("the committed design reads");
+    let theirs = &committed[0];
+    let (a, b) = (
+        serde_json::to_value(&mine.process).expect("JSON"),
+        serde_json::to_value(&theirs.process).expect("JSON"),
     );
-    let refused = match led_with_process(&defs, "Four") {
-        Ok(_) => panic!("four layers"),
-        Err(e) => e,
+    let (serde_json::Value::Object(a), serde_json::Value::Object(b)) = (&a, &b) else {
+        panic!("a process is an object");
     };
-    assert!(
-        refused.contains("Four has 4 copper layers, and the reset road builds"),
-        "{refused}"
+    let fields: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+    let differ: Vec<String> = fields
+        .into_iter()
+        .filter(|f| a.get(*f) != b.get(*f))
+        .map(|f| format!("{f}: {:?} != {:?}", a.get(f), b.get(f)))
+        .collect();
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
+    assert_eq!(mine.process, theirs.process);
+    let inner = mine.process.as_ref().and_then(|p| p.stackup.inner.as_ref());
+    assert_eq!(
+        inner.map(|i| i.planes().collect::<Vec<_>>()),
+        Some(vec![(1, "GND"), (2, "3V3")])
+    );
+    // The same nets on the same pads, and no part for an area: no designator, no line of the
+    // bill of materials.
+    assert_eq!(mine.nets, theirs.nets);
+    assert_eq!(
+        mine.parts.iter().map(|p| &p.refdes).collect::<Vec<_>>(),
+        theirs.parts.iter().map(|p| &p.refdes).collect::<Vec<_>>()
+    );
+    assert!(mine.parts.iter().all(|p| !p.path.contains("ground") && !p.path.contains("supply")));
+    assert_eq!(mine.features.pours, theirs.features.pours);
+}
+
+/// On std-next's six-layer process, the areas a board states give each inner layer its use:
+/// a plane on its net where an area is, a signal layer where none is (P9 4.8 rule 2).
+#[test]
+fn a_six_layer_board_gives_each_inner_layer_the_use_its_areas_state() {
+    let outcome = four_layer_with(|t| {
+        t.replace("jlcpcb::FourLayer", "jlcpcb::SixLayer")
+            .replace(".process: FourLayer", ".process: SixLayer")
+            .replace("Layer::Inner2", "Layer::Inner4")
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    let process = outcome.boards[0].design.process.clone().expect("a process");
+    assert_eq!(process.stackup.layers, 6);
+    let inner = process.stackup.inner.expect("a build-up");
+    assert_eq!(inner.dielectrics.len(), 5);
+    assert_eq!(
+        inner.layers,
+        [
+            netsmith_core::InnerUse::Plane("GND".to_string()),
+            netsmith_core::InnerUse::Signal,
+            netsmith_core::InnerUse::Signal,
+            netsmith_core::InnerUse::Plane("3V3".to_string()),
+        ]
+    );
+}
+
+/// An inner layer with no area on it is a signal layer (P9 4.8 rule 2).
+#[test]
+fn an_inner_layer_with_no_area_is_a_signal_layer() {
+    let dir = netsmith_testkit::TempDir::new("reset-areas");
+    let folder = dir.path().join("process");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let text = std::fs::read_to_string(process_dir().join("four_layer.nsm")).expect("a fixture");
+    let text = text
+        .replace("    .supply: Plane { .layer &= Layer::Inner2 }\n", "")
+        .replace("    .supply.copper ~ .output.pos\n", "");
+    std::fs::write(folder.join("four_layer.nsm"), text).expect("written");
+    let path = folder.join("four_layer.nsm");
+    let text = std::fs::read_to_string(&path).expect("reads");
+    let outcome = built_on_its_own(&path, &text).unwrap_or_else(|e| panic!("{e}"));
+    let inner = outcome.boards[0]
+        .design
+        .process
+        .clone()
+        .and_then(|p| p.stackup.inner)
+        .expect("a build-up");
+    assert_eq!(
+        inner.layers,
+        [
+            netsmith_core::InnerUse::Plane("GND".to_string()),
+            netsmith_core::InnerUse::Signal
+        ]
     );
 }
 
@@ -604,4 +713,186 @@ fn an_hdi_process_has_its_vias() {
     // A process that does not provide `HdiProcess` has none.
     let plain = led_on(str::to_string).unwrap_or_else(|e| panic!("{e}"));
     assert!(plain.boards[0].design.process.as_ref().is_some_and(|p| p.hdi.is_none()));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The areas on nets (P9 4.8, `netsmith_realize`'s areas)
+// ---------------------------------------------------------------------------------------------
+
+/// The four-layer fixture in a temporary copy, its board edited by `edit`, on the reset road.
+fn four_layer_with(edit: impl Fn(&str) -> String) -> Result<Outcome, String> {
+    let dir = netsmith_testkit::TempDir::new("reset-areas");
+    let folder = dir.path().join("process");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let text = std::fs::read_to_string(process_dir().join("four_layer.nsm")).expect("a fixture");
+    std::fs::write(folder.join("four_layer.nsm"), edit(&text)).expect("written");
+    let path = folder.join("four_layer.nsm");
+    let text = std::fs::read_to_string(&path).expect("reads");
+    let std = reset::std_set(&root()).expect("the reset road's std reads");
+    let (sources, module) = reset::sources_of(&path, &text, std).expect("the sources read");
+    let name = path.display().to_string();
+    reset::outcome(
+        &Road {
+            name: &name,
+            sources: &sources,
+            module: &module,
+            prefs: example_prefs("four_layer"),
+            lock: None,
+            settings: &Settings {
+                process: None,
+                locked: false,
+            },
+        },
+        None,
+        &|_| {},
+    )
+    .map_err(|problems| render_problems(&problems))
+}
+
+/// The four-layer board with `lines` added to its body.
+fn four_layer_plus(lines: &str) -> Result<Outcome, String> {
+    four_layer_with(|t| {
+        t.replace(
+            "    .process: FourLayer\n",
+            &format!("    .process: FourLayer\n{lines}"),
+        )
+    })
+}
+
+#[track_caller]
+fn refused(outcome: Result<Outcome, String>, message: &str) {
+    match outcome {
+        Ok(_) => panic!("built, and should have said: {message}"),
+        Err(e) => assert!(e.contains(message), "{message}\n{e}"),
+    }
+}
+
+/// A pour of the reset road is the pour the old road makes of the same settings on its
+/// process (`.process.top`, `std/mfg/stackup.nsm`'s `Pour`), and the old road's board with the
+/// same pours has the same features.
+#[test]
+fn a_pour_is_the_old_roads_pour_of_the_same_settings() {
+    let outcome = four_layer_plus(
+        "    .top: Pour { .layer &= Layer::Top; .clearance &= 0.3mm..; .min_width &= 0.2mm..; .stitch_pitch &= ..8mm; .pads &= PadConnection::Solid }\n    .top.copper ~ .input.neg\n    .bottom: Pour { .layer &= Layer::Bottom; .thermal_gap &= 0.3mm..; .spoke_width &= 0.4mm.. }\n    .bottom.copper ~ .input.pos\n",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let mine = &outcome.boards[0].design;
+    let old = std::fs::read_to_string(root().join("examples/four_layer.nsm"))
+        .expect("the example reads")
+        .replace(
+            r#".process: FourLayer { .inner1.net &= "GND"; .inner2.net &= "3V3" }"#,
+            r#".process: FourLayer { .inner1.net &= "GND"; .inner2.net &= "3V3"; .top.net &= "GND"; .top.clearance &= 0.3mm..; .top.min_width &= 0.2mm..; .top.stitch_pitch &= 0mm..8mm; .top.pads &= PadConnection::Solid; .bottom.net &= "VIN"; .bottom.thermal_gap &= 0.3mm..; .bottom.spoke_width &= 0.4mm.. }"#,
+        )
+        .replace(
+            "import std::mfg::jlcpcb::FourLayer\n",
+            "import std::mfg::jlcpcb::FourLayer\nimport std::mfg::stackup::PadConnection\n",
+        );
+    let theirs = netsmith_pipeline::build_with(
+        "four_layer.nsm",
+        &old,
+        &netsmith_check::Loader::std(),
+        &netsmith_solve::Catalogs::jlcpcb(),
+        &netsmith_pipeline::Libraries::sample(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let theirs = &theirs[0].design;
+    assert_eq!(theirs.features.pours.len(), 2, "the old road's pours");
+    assert_eq!(mine.features.pours, theirs.features.pours);
+    assert_eq!(mine.process, theirs.process);
+    assert_eq!(mine.nets, theirs.nets);
+}
+
+#[test]
+fn an_area_on_a_layer_the_process_does_not_have_is_an_error() {
+    refused(
+        four_layer_plus("    .third: Plane { .layer &= Layer::Inner3 }\n    .third.copper ~ .input.neg\n"),
+        "FourLayerExample's process has 4 copper layers, so it has no Layer::Inner3",
+    );
+    // On two layers, as P9's table of errors writes it.
+    refused(
+        led_on(|t| {
+            t.replace(
+                "    .process: TwoLayer\n",
+                "    .process: TwoLayer\n    .ground: Plane { .layer &= Layer::Inner1 }\n    .ground.copper ~ .supply.neg\n",
+            )
+        }),
+        "LedExample's process has 2 copper layers, so it has no Layer::Inner1",
+    );
+}
+
+#[test]
+fn two_areas_on_one_layer_are_an_error() {
+    refused(
+        four_layer_plus("    .again: Plane { .layer &= Layer::Inner1 }\n    .again.copper ~ .output.pos\n"),
+        "`.again` and `.ground` are both on Layer::Inner1, and a layer has one area",
+    );
+}
+
+#[test]
+fn a_plane_on_an_outer_layer_and_a_pour_on_an_inner_one_are_errors() {
+    refused(
+        four_layer_plus("    .top: Plane { .layer &= Layer::Top }\n    .top.copper ~ .input.neg\n"),
+        "is a plane, on an inner layer, and Layer::Top is an outer one: make it a `Pour`",
+    );
+    refused(
+        four_layer_with(|t| t.replace("    .supply: Plane {", "    .supply: Pour {")),
+        "is a pour, on an outer layer, and Layer::Inner2 is an inner one: make it a `Plane`",
+    );
+}
+
+/// P9 4.5 rule 2: an area's clearance and least width are held to the process's floor. The
+/// built-in check reads `board(Process)`, so it takes part in the pick of the provider (P9 4.2
+/// rule 3), and the message says no provider works because of it.
+#[test]
+fn an_area_under_the_process_s_floor_is_an_error() {
+    refused(
+        four_layer_plus(
+            "    .top: Pour { .layer &= Layer::Top; .clearance &= 0.05mm.. }\n    .top.copper ~ .input.neg\n",
+        ),
+        "FourLayerExample.top: the area's clearance is 50um, under .process.min_clearance 100um",
+    );
+    refused(
+        four_layer_plus(
+            "    .top: Pour { .layer &= Layer::Top; .min_width &= 0.05mm.. }\n    .top.copper ~ .input.neg\n",
+        ),
+        "FourLayerExample.top: the area's least width is 50um, under .process.min_track 90um",
+    );
+}
+
+#[test]
+fn an_area_joined_to_no_net_is_an_error() {
+    refused(
+        four_layer_with(|t| t.replace("    .supply.copper ~ .output.pos\n", "")),
+        "`.supply` is on no net of the board: join `.supply.copper` to a pin of its net",
+    );
+}
+
+#[test]
+fn a_plane_that_states_a_pour_s_setting_is_an_error() {
+    refused(
+        four_layer_with(|t| {
+            t.replace(
+                "    .ground: Plane { .layer &= Layer::Inner1 }",
+                "    .ground: Plane { .layer &= Layer::Inner1; .thermal_gap &= 0.3mm.. }",
+            )
+        }),
+        "`.ground` is a plane and states `.thermal_gap`, which the board model holds only for a pour so far",
+    );
+}
+
+/// A module states an area of its own (P9 4.8 rule 4), on the net its copper is joined to.
+#[test]
+fn a_module_states_an_area_of_its_own() {
+    let outcome = four_layer_with(|t| {
+        t.replace(
+            "    .vin ~ .regulator.vin\n",
+            "    .vin ~ .regulator.vin\n    .shield: Pour { .layer &= Layer::Bottom }\n    .shield.copper ~ .vin.neg\n",
+        )
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    let pours = &outcome.boards[0].design.features.pours;
+    assert_eq!(
+        pours.iter().map(|p| (p.layer.as_str(), p.net.as_str())).collect::<Vec<_>>(),
+        [("bottom", "GND")]
+    );
 }

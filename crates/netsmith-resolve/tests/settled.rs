@@ -285,3 +285,34 @@ fn a_bucks_output_rail_is_one_value_with_its_held_switch_node() {
     });
     assert_eq!(pairs, ["3V3 GND ~ net-reg.ic.boost.b GND"]);
 }
+
+/// Page 12 4.2 rule 6: an area's `.copper.current` settles to 0, and the area is no part.
+#[test]
+fn an_areas_copper_current_settles_to_zero() {
+    let src = r#"
+import proof::sources::Rail
+import fx::parts::Zres
+
+board T {
+    .s: Rail { .voltage &= 3.3V }
+    .r: Zres { .resistance &= 1kohm; .mpn &= "R1K"; .manufacturer &= "Invented" }
+    .s.pos ~> .r ~> .s.neg
+    .ground: Plane { .layer &= Layer::Inner1 }
+    .ground.copper ~ .s.neg
+}
+"#;
+    let (checked, done) = resolve_with(src, "T");
+    assert!(done.is_ok(), "{:?}", done.diagnostics);
+    let p = &checked.program;
+    let board = &done.elaborated.board;
+    let ground = board.insts.iter().position(|i| i.path.0 == "ground").unwrap();
+    assert_eq!(board.insts[ground].kind, InstKind::Interface);
+    let Slotted::Pin(copper) = board.insts[ground].members[program_member(p, &done, ground, "copper")]
+    else {
+        panic!("no .copper");
+    };
+    let Settled::Num(b) = done.settled(p, board.pin(copper).current) else {
+        panic!("not a number");
+    };
+    assert_eq!((b.outer.lo, b.outer.hi), (0.0, 0.0));
+}

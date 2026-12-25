@@ -4,10 +4,9 @@
 //! (`std/mfg/`) for the same process, field by field. A board that says nothing gets the
 //! provider std lists first (P9 4.1 rule 6).
 //!
-//! A process of more than two layers has no layout on the reset road until the areas are built
-//! (P9 4.8), so these read it with [`process::read_process`], which reads its build-up and gives
-//! its inner layers no use; the old road's inner layers are signal layers here, and the use of
-//! each is left out of the comparison.
+//! A board here states no area, so each inner layer of a process of more than two layers is a
+//! signal layer on the reset road (P9 4.8 rule 2), and the old road's boards state each one
+//! `"signal"`: the use of the inner layers is compared too.
 
 use std::path::{Path, PathBuf};
 
@@ -97,7 +96,7 @@ fn new_processes(text: &str, count: usize) -> Vec<Process> {
                 .map(|d| d.message.clone())
                 .collect();
             assert!(errors.is_empty(), "{name}: {errors:#?}");
-            process::read_process(&checked, &done, InstId::BOARD)
+            process::process_of(&checked, &done, InstId::BOARD)
                 .unwrap_or_else(|e| panic!("{name}: {e:#?}"))
                 .unwrap_or_else(|| panic!("{name} has a process"))
         })
@@ -172,11 +171,10 @@ fn old_processes(offers: &[Offer], layers: &[u32]) -> Vec<Process> {
 }
 
 /// The fields of two processes that differ, as JSON, after what the roads write differently by
-/// design: the name (today's letters), the use of the inner layers (the areas, P9 4.8),
-/// `fictional` (the old road's list, `is_fictional()` compared instead), and a thickness the
-/// old process leaves a range: today's `TwoLayer` offers 0.4 to 2 mm and makes none until the
-/// board chooses, where std-next's makes 1.6 mm unless the board says (P9 2), a thickness inside
-/// that range.
+/// design: the name (today's letters), `fictional` (the old road's list, `is_fictional()`
+/// compared instead), and a thickness the old process leaves a range: today's `TwoLayer` offers
+/// 0.4 to 2 mm and makes none until the board chooses, where std-next's makes 1.6 mm unless the
+/// board says (P9 2), a thickness inside that range.
 fn differ(mine: &Process, theirs: &Process) -> Vec<String> {
     assert_eq!(mine.is_fictional(), theirs.is_fictional(), "{}", mine.name);
     let mut theirs = theirs.clone();
@@ -190,9 +188,6 @@ fn differ(mine: &Process, theirs: &Process) -> Vec<String> {
         let mut p = p.clone();
         p.name = String::new();
         p.fictional = false;
-        if let Some(inner) = &mut p.stackup.inner {
-            inner.layers.clear();
-        }
         serde_json::to_value(&p).expect("a process is JSON")
     };
     let (serde_json::Value::Object(mine), serde_json::Value::Object(theirs)) =

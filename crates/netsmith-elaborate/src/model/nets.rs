@@ -43,6 +43,9 @@ pub enum PinSource {
     Line(LineId),
     /// A pin of an open generic.
     Contract,
+    /// The copper of an area on a net, a `Plane`'s or a `Pour`'s `.copper` (P9 4.8): no part
+    /// backs it, it carries no current, and it is no port where current enters (12 4.2 rule 6).
+    Area,
 }
 
 /// A net: the pins joins connect on one board.

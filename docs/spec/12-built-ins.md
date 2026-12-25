@@ -64,6 +64,8 @@ enum PartKind {
 
 A board's process (page 06) is a member whose type provides the built-in generic `Process`, whose members are the design rules and the stackup. Its members are defined on their own page of the physical side, [P9](physical/09-the-process.md).
 
+The areas on nets, `Plane` and `Pour`, with the enums `Layer` and `PadConnection`, are built in with it (P9 §4.8): each has one pin, `.copper`, which carries no current (4.2 rule 6).
+
 ## 3. An example
 
 ```nsm
@@ -114,6 +116,7 @@ interface Rail {
 3. **A part's DC statement writes its terminals' currents** (page 07): `dc resistor(from: .a, to: .b, ..., current: .current)` makes `.a.current == .current` and `.b.current == -.current`.
 4. **An interface's pins are the pins of the parts behind them** (page 06), so an interface writes its currents as equations over its pins, as `Rail` does. A value per end is still declared `own` (page 05).
 5. **A pin of a module's or a board's bundle has, as its `.current`, the sum of the `.current`s of the part pins on its net inside that owner.** A bundle the board declares is where current enters the board: Kirchhoff's law at its net counts the part pins and one more term, the board's draw from outside.
+6. **An area's pin carries no current.** The `.copper` of a built-in `Plane` or `Pour` (P9 §4.8) is the area's copper, joined to its net as any pin is, and no part backs it: its `.current` is 0, Kirchhoff's law at its net does not count it, and it is no pin where current enters a board or a module. An area is stated in a module or a board, as a part is; a part, an interface, a generic or a system that declares one is an error.
 
 ### 4.3 What is not built in
 
@@ -131,6 +134,7 @@ interface Rail {
 | A brace in a label that is not a member | `.label ?= "{.capacitence}"` | `` `.capacitence` is not a member; did you mean `.capacitance`? `` |
 | An attribute | `#[kind(capacitor)]` | `the language has no attributes: write .kind ?= PartKind::Capacitor` |
 | The wrong kind of value | `.kind &= "capacitor"` | `` `.kind` holds a PartKind; write `PartKind::Capacitor` `` |
+| An area outside a module or a board | `.ground: Plane` in a part | `` an area is copper of the board, which no part backs: state `.ground` in a module or a board `` |
 
 ## 5. What is not here
 

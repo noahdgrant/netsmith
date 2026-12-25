@@ -250,3 +250,71 @@ fn an_angle_is_in_degrees_and_is_not_a_number() {
         Ty::Quantity(_)
     ));
 }
+
+// The areas on nets (P9 4.8): `Plane`, `Pour`, `Layer` and `PadConnection`.
+
+#[test]
+fn an_area_is_a_built_in_interface_with_one_pin_joined_to_its_net() {
+    let checked = clean(
+        r#"
+interface Supply {
+    .pos: Pin power
+    .neg: Pin power
+}
+
+module Stage {
+    .gnd: Supply
+    /// A module states an area of its own, as it states a part.
+    .shield: Pour { .layer &= Layer::Bottom; .pads &= PadConnection::Solid }
+    .shield.copper ~ .gnd.neg
+}
+
+board Node {
+    .gnd: Supply
+    .ground: Plane { .layer &= Layer::Inner1 }
+    .ground.copper ~ .gnd.neg
+    .top: Pour { .layer &= Layer::Top; .clearance &= 0.3mm..; .stitch_pitch &= ..8mm }
+    .top.copper ~ .gnd.neg
+    .stage: Stage
+    .stage.gnd ~ .gnd
+}
+"#,
+    );
+    let p = &checked.program;
+    for area in ["Plane", "Pour"] {
+        assert_eq!(def(p, area).kind, DefKind::Interface, "{area}");
+        assert_eq!(ty_of(p, area, "copper"), "Pin", "{area}");
+        assert_eq!(ty_of(p, area, "layer"), "Layer", "{area}");
+        assert_eq!(ty_of(p, area, "clearance"), "(q m^1) optional", "{area}");
+        assert_eq!(ty_of(p, area, "pads"), "PadConnection optional", "{area}");
+        assert_eq!(ty_of(p, area, "stitch_pitch"), "(q m^1) optional", "{area}");
+    }
+    let layers = variants(p, p.builtins.layer);
+    assert_eq!(layers.len(), 32);
+    assert_eq!(
+        (layers[0].as_str(), layers[1].as_str(), layers[30].as_str(), layers[31].as_str()),
+        ("Top", "Inner1", "Inner30", "Bottom")
+    );
+    assert_eq!(
+        variants(p, p.builtins.pad_connection),
+        ["Thermal", "Solid", "None", "ThruHoleOnly"]
+    );
+}
+
+/// Page 12 4.2 rule 6: an area is the board's copper, which no part backs, so a part, an
+/// interface and a generic state none.
+#[test]
+fn an_area_outside_a_module_or_a_board_is_an_error() {
+    for holder in ["part", "interface", "generic"] {
+        let checked = fragment(&format!(
+            "{holder} Holder {{\n    .ground: Plane {{ .layer &= Layer::Inner1 }}\n}}\n"
+        ));
+        assert!(
+            checked.render().contains(
+                "an area is copper of the board, which no part backs: state `.ground` in a module or a board"
+            ),
+            "{holder}: {}",
+            checked.render()
+        );
+    }
+}
