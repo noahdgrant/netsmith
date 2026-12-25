@@ -170,10 +170,6 @@ pub struct Args {
     /// Print the result of each board and the findings, not the stages.
     #[arg(long)]
     pub quiet: bool,
-    /// Build through the reset language's stages (#1781), with the lock `board build --reset`
-    /// wrote: a tool setting that goes with the old road, so it is hidden.
-    #[arg(long, hide = true)]
-    pub reset: bool,
     #[command(flatten)]
     pub placing: common::Placing,
     #[command(flatten)]
@@ -199,12 +195,6 @@ impl Args {
 /// Makes the fab package of each board.
 pub fn run(args: Args) -> ExitCode {
     let format: Format = args.output.format.into();
-    if args.reset {
-        netsmith_pipeline::reset::choose(netsmith_pipeline::reset::Settings {
-            locked: args.locked,
-            ..Default::default()
-        });
-    }
     if let Some(code) = sync_pins(args.file.as_deref(), args.locked) {
         return code;
     }
@@ -485,9 +475,7 @@ fn run_fab(
                 return ExitCode::from(2);
             }
         };
-        // On the reset road the road reads its own lock, which `fab` settles as `build` does
-        // (switch plan B).
-        let reset = netsmith_pipeline::reset::chosen().is_some();
+        // The road reads its own lock, which `fab` settles as `build` does (switch plan B).
         let (held, using) = match netsmith_pipeline::pick_lock::open(
             &source.path,
             &catalogs,
@@ -500,12 +488,11 @@ fn run_fab(
                 return ExitCode::from(2);
             }
         };
-        // The reset road's parts are drawn from the package table (#1781): its boards are built
-        // once with no KiCad library to know which rows the mapping needs. A build that fails
-        // fails again in `fab`, which says why.
-        if reset
-            && let Ok(outcome) =
-                netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
+        // The parts are drawn from the package table: the boards are built once with no KiCad
+        // library to know which rows the mapping needs. A build that fails fails again in
+        // `fab`, which says why.
+        if let Ok(outcome) =
+            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
         {
             match netsmith_pipeline::reset::add_packages(
                 &libraries.mapping,
@@ -1158,7 +1145,6 @@ mod tests {
                 offline: false,
                 portable: false,
                 quiet: false,
-                reset: false,
                 placing: crate::commands::common::Placing {
                     place_seeds: None,
                     place_budget: None,

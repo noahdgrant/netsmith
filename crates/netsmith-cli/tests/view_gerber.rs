@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 /// The ports of the examples to the reset language.
-const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
+const PORTS: &str = "examples";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

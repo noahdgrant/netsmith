@@ -40,7 +40,7 @@
 //! command guesses no pin kinds. When the file is there, its part's pin table gives the pins
 //! their names; the first table that has every pad the board joins is used.
 //!
-//! **In the reset language** ([`Language::Reset`], `docs/spec`) the source is the same: std-next's
+//! **In the reset language** ([`Language::Reset`], `docs/spec`) the source is the same: std's
 //! `Resistor`, `Capacitor`, `Inductor` and `Led` are generics with these members and pins, each
 //! picked from its `Catalog*` provider (page 06 4.1 rule 0), and a quoted name, a join and a net
 //! name are written as page 02 and page 05 write them. What differs: a join has two sides (page

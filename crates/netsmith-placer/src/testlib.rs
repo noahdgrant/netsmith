@@ -71,7 +71,7 @@ pub fn led_design() -> Design {
     }
 }
 
-/// The process `name` of std-next's `module` (no thickness stated), with the inner layers of
+/// The process `name` of std's `module` (no thickness stated), with the inner layers of
 /// `planes` planes on their nets and the others signal layers, as `netsmith-pcb`'s
 /// `rules::four_layer_process` and its siblings have it.
 fn layered_process(module: &str, name: &str, planes: &[(usize, &str)]) -> Process {

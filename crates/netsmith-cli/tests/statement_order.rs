@@ -19,9 +19,9 @@ use netsmith_testkit::TempDir;
 /// of the board's statements and of the module's would show in the designators if it counted.
 /// `examples/status_indicator.nsm`, ported, and its lock.
 const EXAMPLE: &str =
-    include_str!("../../netsmith-realize/tests/fixtures/ports/status_indicator.nsm");
+    include_str!("../../../examples/status_indicator.nsm");
 const LOCK: &str =
-    include_str!("../../netsmith-realize/tests/fixtures/ports/status_indicator.lock.toml");
+    include_str!("../../../examples/status_indicator.lock.toml");
 
 /// The source with the statements of every `{ ... }` block at the top level (a module, a board)
 /// in reverse order. A statement is a line at the block's first indent and the lines after it

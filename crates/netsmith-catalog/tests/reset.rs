@@ -1,5 +1,5 @@
 //! The catalog tools on the reset road (`netsmith_catalog::reset`, switch plan 2.7) over
-//! std-next's catalogs, in page 08's format: a refresh checks each row's `lcsc` code and writes
+//! std's catalogs, in page 08's format: a refresh checks each row's `lcsc` code and writes
 //! nothing, an age reads the supply provider alone, and a row added carries its codes inline and
 //! is checked against its family's part. No test reaches the network: LCSC is a server on
 //! 127.0.0.1 (`netsmith-fabricate`'s `tests/common/endpoints.rs`).
@@ -27,21 +27,21 @@ use netsmith_testkit::TempDir;
 const NOW: u64 = 1_793_620_800;
 
 fn std_next() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std-next")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std")
 }
 
-/// std-next's catalog files, as targets named from the repository's root.
+/// std's catalog files, as targets named from the repository's root.
 fn std_targets() -> Vec<Target> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    directory(&std_next().join("catalogs"), &root).expect("std-next's catalogs")
+    directory(&std_next().join("catalogs"), &root).expect("std's catalogs")
 }
 
-/// std-next as the reset road checks it, with `project`'s modules (`src::...`) and catalogs.
+/// std as the reset road checks it, with `project`'s modules (`src::...`) and catalogs.
 fn sources(project: &[(&str, &str)], catalogs: &[(&str, &str)]) -> SourceSet {
     let dir = std_next();
-    let mut set = SourceSet::from_dir(&dir, "std").expect("std-next");
+    let mut set = SourceSet::from_dir(&dir, "std").expect("std");
     set.add_catalogs(&dir.join("catalogs"), CatalogOrigin::Std)
-        .expect("std-next's catalogs");
+        .expect("std's catalogs");
     for (module, text) in project {
         set.modules.insert(
             netsmith_semantics::ModulePath(vec!["src".into(), (*module).into()]),
@@ -116,7 +116,7 @@ fn table(text: &str) -> Vec<BTreeMap<String, String>> {
 
 #[test]
 fn std_nexts_catalogs_are_read_and_the_old_format_is_refused() {
-    let rows = reset::rows_of(&std_targets()).expect("std-next's rows");
+    let rows = reset::rows_of(&std_targets()).expect("std's rows");
     assert!(rows.len() > 300, "{}", rows.len());
     assert!(
         rows.iter().all(|r| r.mpn.is_some() && r.offer("lcsc").is_some()),
@@ -340,7 +340,7 @@ fn a_row_already_in_a_catalog_is_refused_and_nothing_is_written() {
     };
     let e = reset::add(
         "C25104",
-        Some((&std_copy, "std-next/catalogs/resistor.csv")),
+        Some((&std_copy, "std/catalogs/resistor.csv")),
         network.clone(),
         &mut no_vet,
         &check,
@@ -362,7 +362,7 @@ fn a_row_already_in_a_catalog_is_refused_and_nothing_is_written() {
     )
     .unwrap_err();
     assert!(
-        matches!(&e, AddError::Refused(w) if w.starts_with("std-next/catalogs/resistor.csv:") && w.contains("already has a row of C25104")),
+        matches!(&e, AddError::Refused(w) if w.starts_with("std/catalogs/resistor.csv:") && w.contains("already has a row of C25104")),
         "{e:?}"
     );
     assert_eq!(fs::read_to_string(&mine).unwrap(), header);
@@ -472,7 +472,7 @@ fn a_row_added_from_a_search_record_carries_each_suppliers_code() {
     assert_eq!(row_errors(&set, "my_led"), Vec::<String>::new());
 }
 
-/// `data/offers/lcsc.csv` is folded into std-next: every offer's code and class is in its
+/// `data/offers/lcsc.csv` is folded into std: every offer's code and class is in its
 /// part's row (a catalog's, or an order table's in a part), and its `source`, which says where
 /// the code was read, is inside the row's (08 4.5.1). The file goes with the old road.
 #[test]
@@ -509,7 +509,7 @@ fn every_lcsc_offer_is_folded_into_its_row() {
                     parts.contains(&format!("\"{mpn}\""))
                         && parts.contains(&format!("lcsc \"{sku}\" {class}"))
                         && parts.contains(&o["source"]),
-                    "{mpn} {sku}: in no row of std-next"
+                    "{mpn} {sku}: in no row of std"
                 );
             }
         }

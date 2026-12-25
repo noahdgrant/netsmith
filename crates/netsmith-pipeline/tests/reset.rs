@@ -1,5 +1,5 @@
 //! The reset road (#1781, `netsmith_pipeline::reset`): the ported examples of `netsmith-realize`
-//! (`crates/netsmith-realize/tests/fixtures/ports`, and the project folders beside it) built through the stages of the reset
+//! (`examples`, and the project folders beside it) built through the stages of the reset
 //! language to the designs its parity test (`tests/parity.rs` there) holds against the old
 //! road's, with the locks committed beside them; the adapter's sourcing and guidelines; and the
 //! default process.
@@ -76,7 +76,7 @@ fn root() -> PathBuf {
 }
 
 fn ports_dir() -> PathBuf {
-    root().join("crates/netsmith-realize/tests/fixtures/ports")
+    root().join("examples")
 }
 
 /// The preferences the parity test resolves a port with: the part numbers of its example's
@@ -139,7 +139,7 @@ fn port(stem: &str) -> PathBuf {
     if let Some(at) = in_a_folder(stem) {
         let file = at.rsplit('/').next().expect("a file");
         root().join(format!(
-            "crates/netsmith-realize/tests/fixtures/projects/{stem}/src/{file}.nsm"
+            "examples/{stem}/src/{file}.nsm"
         ))
     } else {
         ports_dir().join(format!("{stem}.nsm"))
@@ -547,7 +547,7 @@ fn catalog_providers_map_as_the_families_they_provide(stem: &str) {
 // The process (P9, `netsmith_pipeline::reset::process`)
 // ---------------------------------------------------------------------------------------------
 
-/// The seam's fixture: the LED port on std-next's `std::mfg::jlcpcb::TwoLayer`.
+/// The seam's fixture: the LED port on std's `std::mfg::jlcpcb::TwoLayer`.
 fn process_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/process")
 }
@@ -595,7 +595,7 @@ pub fn two_layer() -> netsmith_core::Process {
     old_process("led").expect("the example has a process")
 }
 
-/// The members of JLCPCB's two-layer 1 oz process, std-next's `std::mfg::jlcpcb::TwoLayer` with
+/// The members of JLCPCB's two-layer 1 oz process, std's `std::mfg::jlcpcb::TwoLayer` with
 /// the provider std lists first, build the process [`two_layer`] gives (the old std's, which the
 /// examples' design files hold), field by field.
 #[test]
@@ -802,7 +802,7 @@ fn a_four_layer_board_with_planes_builds_the_old_roads_process_and_nets() {
     assert_eq!(mine.features.pours, theirs.features.pours);
 }
 
-/// On std-next's six-layer process, the areas a board states give each inner layer its use:
+/// On std's six-layer process, the areas a board states give each inner layer its use:
 /// a plane on its net where an area is, a signal layer where none is (P9 4.8 rule 2).
 #[test]
 fn a_six_layer_board_gives_each_inner_layer_the_use_its_areas_state() {
@@ -858,7 +858,7 @@ fn an_inner_layer_with_no_area_is_a_signal_layer() {
 
 #[test]
 fn an_hdi_process_has_its_vias() {
-    let jlcpcb = std::fs::read_to_string(root().join("std-next/mfg/jlcpcb.nsm")).expect("std");
+    let jlcpcb = std::fs::read_to_string(root().join("std/mfg/jlcpcb.nsm")).expect("std");
     // The two-layer figures on an HDI generic: what matters is that its type provides
     // `HdiProcess`.
     let start = jlcpcb.find("generic TwoLayer").expect("TwoLayer");

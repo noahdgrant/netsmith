@@ -8,28 +8,28 @@ fn every_standard_library_file_checks_clean() {
     for (name, text) in [
         (
             "std/parts/passive.nsm",
-            include_str!("../../../std/parts/passive.nsm"),
+            include_str!("../../../std-old/parts/passive.nsm"),
         ),
         (
             "std/parts/regulator.nsm",
-            include_str!("../../../std/parts/regulator.nsm"),
+            include_str!("../../../std-old/parts/regulator.nsm"),
         ),
         (
             "std/mfg/stackup.nsm",
-            include_str!("../../../std/mfg/stackup.nsm"),
+            include_str!("../../../std-old/mfg/stackup.nsm"),
         ),
         (
             "std/mfg/jlcpcb.nsm",
-            include_str!("../../../std/mfg/jlcpcb.nsm"),
+            include_str!("../../../std-old/mfg/jlcpcb.nsm"),
         ),
         (
             "std/mfg/acme.nsm",
-            include_str!("../../../std/mfg/acme.nsm"),
+            include_str!("../../../std-old/mfg/acme.nsm"),
         ),
-        ("std/env.nsm", include_str!("../../../std/env.nsm")),
-        ("std/sources.nsm", include_str!("../../../std/sources.nsm")),
-        ("std/checks.nsm", include_str!("../../../std/checks.nsm")),
-        ("std/logic.nsm", include_str!("../../../std/logic.nsm")),
+        ("std/env.nsm", include_str!("../../../std-old/env.nsm")),
+        ("std/sources.nsm", include_str!("../../../std-old/sources.nsm")),
+        ("std/checks.nsm", include_str!("../../../std-old/checks.nsm")),
+        ("std/logic.nsm", include_str!("../../../std-old/logic.nsm")),
     ] {
         let c = check(name, text, &loader);
         assert!(c.is_ok(), "{name}:\n{}", c.render());

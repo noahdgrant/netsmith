@@ -1,4 +1,4 @@
-//! The catalog commands on the reset road (`--reset`, switch plan 2.7): they read std-next's
+//! The catalog commands on the reset road (`--reset`, switch plan 2.7): they read std's
 //! catalogs and a project's in page 08's format, and `catalog add --reset` writes a row with its
 //! code inline, checked against its part. No test reaches the network.
 
@@ -53,7 +53,7 @@ fn catalog_check_reset_measures_std_nexts_rows() {
 }
 
 #[test]
-fn catalog_refresh_and_age_reset_read_std_next_and_refuse_the_old_format() {
+fn catalog_refresh_and_age_reset_read_std_and_refuse_the_old_format() {
     let root = repository();
     let age = netsmith(
         root,
@@ -68,7 +68,7 @@ fn catalog_refresh_and_age_reset_read_std_next_and_refuse_the_old_format() {
             .as_array()
             .unwrap()
             .iter()
-            .all(|r| r["file"] == "std-next/catalogs/led.csv"),
+            .all(|r| r["file"] == "std/catalogs/led.csv"),
         "{doc}"
     );
     let old = netsmith(

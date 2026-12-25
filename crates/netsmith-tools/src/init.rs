@@ -25,7 +25,7 @@ use crate::Language;
 const TEMPLATE: &str = include_str!("../../../examples/led.nsm");
 const TEMPLATE_BOARD: &str = "LedExample";
 /// The starter board in the reset language ([`Language::Reset`]): the port of the LED example
-/// (`crates/netsmith-realize/tests/fixtures/ports/led.nsm`) with the process the example states.
+/// (`examples/led.nsm`) with the process the example states.
 /// At the switch the example is this, and [`TEMPLATE`] is the only template again.
 const RESET_TEMPLATE: &str = include_str!("../templates/main.reset.nsm");
 
@@ -485,8 +485,7 @@ mod tests {
     /// example's process.
     #[test]
     fn the_reset_template_is_the_led_port_with_the_examples_process() {
-        let port = fs::read_to_string(repo("crates/netsmith-realize/tests/fixtures/ports/led.nsm"))
-            .unwrap();
+        let port = fs::read_to_string(repo("examples/led.nsm")).unwrap();
         for line in [
             "import std::mfg::jlcpcb::TwoLayer",
             "    .process: TwoLayer { .stackup.thickness &= 1.6mm }",

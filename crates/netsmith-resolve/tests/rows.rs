@@ -36,6 +36,12 @@ const OWNERS: &[(&str, &str, &str)] = &[
         r#"no order code of Ldo9 fits: ..."#,
         "s07_orders",
     ),
+    // #1885
+    (
+        "07-pin-tables.md",
+        r#"`.hdr.p1.current` reads `.cell.rail.pos.current` of the DC analysis, which reads it back"#,
+        "d07_reads",
+    ),
     // P5
     (
         "07b-pin-functions.md",
@@ -94,7 +100,7 @@ fn rows_of(owner: &str) -> Vec<(String, String)> {
 fn every_solve_and_judge_row_has_an_owner() {
     let solve = rows_of("Solve");
     let judge = rows_of("Judge");
-    assert_eq!((solve.len(), judge.len()), (7, 1), "{solve:#?} {judge:#?}");
+    assert_eq!((solve.len(), judge.len()), (8, 1), "{solve:#?} {judge:#?}");
     let rows: Vec<(String, String)> = solve.into_iter().chain(judge).collect();
     let owned: Vec<(String, String)> = OWNERS
         .iter()

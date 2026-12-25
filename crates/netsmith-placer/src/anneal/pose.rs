@@ -152,6 +152,14 @@ impl<'a> Engine<'a> {
         if self.links.is_empty() || change.iter().all(|&(i, _)| self.links_of[i].is_empty()) {
             return change;
         }
+        // What follows the parts reads their poses alone, not where they reach: a part that
+        // keeps its turn is moved by its pose, and the map of reaches is left as it is
+        // (issue #1891: a row of twelve moved and put back every part twice for each pose a
+        // legalising pass tried). A turn moves the parts that follow it off the grid, so a
+        // change with one is made with [`Engine::put`], as before.
+        if let Some(result) = self.expand_by_poses(&change) {
+            return result;
+        }
         let mut undo: Vec<(usize, Pose)> =
             change.iter().map(|&(i, _)| (i, self.poses[i])).collect();
         let mut result = change.clone();
@@ -185,6 +193,56 @@ impl<'a> Engine<'a> {
             self.put(i, pose);
         }
         result
+    }
+
+    /// [`Engine::expand`] where no part of it turns: the poses are set and put back without
+    /// [`Engine::put`], which nothing it reads needs. `None`, with every pose as it was, at
+    /// the first pose that turns a part.
+    fn expand_by_poses(&mut self, change: &[(usize, Pose)]) -> Option<Vec<(usize, Pose)>> {
+        let mut undo: Vec<(usize, Pose)> = Vec::with_capacity(change.len());
+        let mut result: Vec<(usize, Pose)> = change.to_vec();
+        let put_back = |e: &mut Self, undo: &[(usize, Pose)]| {
+            for &(i, pose) in undo.iter().rev() {
+                e.poses[i] = pose;
+            }
+        };
+        for &(i, pose) in change {
+            if pose.turn != self.poses[i].turn {
+                put_back(self, &undo);
+                return None;
+            }
+            undo.push((i, self.poses[i]));
+            self.poses[i] = pose;
+        }
+        let mut at = 0;
+        while at < result.len() {
+            let i = result[at].0;
+            at += 1;
+            for n in 0..self.links_of[i].len() {
+                let k = self.links_of[i][n];
+                if self.link_miss(k) <= LINK_EPS {
+                    continue;
+                }
+                let l = &self.links[k];
+                let j = if l.a == i { l.b } else { l.a };
+                if result.iter().any(|&(m, _)| m == j) {
+                    continue;
+                }
+                let Some(pose) = self.repair_pose(k, j) else {
+                    continue;
+                };
+                let pose = self.clamp(j, pose);
+                if pose.turn != self.poses[j].turn {
+                    put_back(self, &undo);
+                    return None;
+                }
+                undo.push((j, self.poses[j]));
+                self.poses[j] = pose;
+                result.push((j, pose));
+            }
+        }
+        put_back(self, &undo);
+        Some(result)
     }
 
     /// What the requirements allow part `i` in turn `turn`, if it has any.

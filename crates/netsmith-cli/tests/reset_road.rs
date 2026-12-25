@@ -6,7 +6,7 @@ use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
 /// Its `panel` is of the old language only.
 const OLD_PANEL: &str = include_str!("../../../examples/led_panel.nsm");
 

@@ -11,7 +11,7 @@ use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
 
-const BOARD: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/linear_regulator.nsm");
+const BOARD: &str = include_str!("../../../examples/linear_regulator.nsm");
 
 fn project(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);

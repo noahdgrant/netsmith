@@ -32,7 +32,7 @@ fn std_files() -> Vec<PathBuf> {
     }
     let mut out = Vec::new();
     walk(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std-old"),
         &mut out,
     );
     out.sort();

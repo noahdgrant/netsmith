@@ -37,12 +37,12 @@ const evidenceDir = path.join(root, 'evidence');
 const FIXTURES = {
   two_boards: 'examples/two_boards.nsm',
   // The port of two_boards in the reset language: go to definition, the hover card, the outline and a part card's solved block on the reset road.
-  two_boards_reset: { file: 'crates/netsmith-realize/tests/fixtures/ports/two_boards.nsm', reset: true },
+  two_boards_reset: { file: 'examples/two_boards.nsm', reset: true },
   led: 'examples/led.nsm',
   // An invented power architecture for the Power tree, in the reset language: 9 rails, 3 kinds of regulator, 22 zero-current pins.
   power_tree: { file: 'scripts/editor-verify-js/fixtures/power_tree.nsm', reset: true },
-  // An invented board for the System view: 13 modules, a processor with 22 ports, a modem with 10.
-  system_view: 'scripts/editor-verify-js/fixtures/system_view.nsm',
+  // An invented board for the System view, in the reset language: 13 modules, a processor with 22 ports, a modem with 10.
+  system_view: { file: 'scripts/editor-verify-js/fixtures/system_view.nsm', reset: true },
   // An invented SPI processor and flash with no KiCad symbols, so the schematic draws their boxes: one pin of each kind.
   tri_state: 'scripts/editor-verify-js/fixtures/tri_state.nsm',
   // An invented board for the busses: a processor module and a modem module joined by a UART, an SPI inside one.
@@ -65,6 +65,8 @@ const FIXTURES = {
   buck_pours: 'scripts/editor-verify-js/fixtures/buck_pours.nsm',
   outline_and_pours: 'examples/outline_and_pours.nsm',
   carrier_and_cards: 'examples/carrier_and_cards.nsm',
+  // The port of carrier_and_cards in the reset language: the System view's mates and ground group on the reset road.
+  carrier_and_cards_reset: { file: 'examples/carrier_and_cards.nsm', reset: true },
   led_panel: 'examples/led_panel.nsm',
   // A header with a requirement on where it goes and a layout file that breaks it (ADR 0045).
   constrained: 'scripts/editor-verify-js/fixtures/constrained.nsm',
@@ -98,6 +100,8 @@ const FIXTURES = {
   catalog_refresh: 'examples/led.nsm',
   // The LED example with a 249 ohm resistor no catalog row has (E96): the BOM's swap of an unresolved part.
   swap: 'scripts/editor-verify-js/fixtures/swap.nsm',
+  // The port of led in the reset language, with its lock: the BOM's swap of a part to a row near its pick, held in the lock (#1864).
+  swap_reset: { file: 'examples/led.nsm', reset: true },
   // Two capacitors that are not fitted until they are tuned (issue 1273): the BOM's DNP lines.
   not_fitted: 'scripts/editor-verify-js/fixtures/not_fitted.nsm',
 };

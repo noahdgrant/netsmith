@@ -1,3 +1,11 @@
+//! `examples/orbit/src/stm32f030c8.nsm`, ported: its catalog row is its order table (page 07),
+//! with the row's source and its LCSC number and class (the example's `offers/lcsc.csv`), and
+//! it narrows the built-in `.package` (12) where today's declared it. Its `fn` columns and
+//! peripherals are offers (07b): every I/O is in the pool `Gpio`, offered as a plain pin
+//! (`.gpio`), and USART1 and I2C1 are offered with each line on its own pin. The oscillator and
+//! debug functions (`OSC_IN`, `OSC32_IN`, `SWDIO`, ...) have no offer: a board joins those pins
+//! directly, as the pins their rows say (07b 4.2.3). The example's own doc follows.
+//!
 //! The STM32F030C8 microcontroller, STMicroelectronics, in the 48-pin LQFP package (7 x 7 mm,
 //! 0.5 mm pitch), order code STM32F030C8T6: the U16 of ORBIT. ORBIT's symbol is KiCad's
 //! `STM32F030C8Tx` and its footprint `LQFP-48_7x7mm_P0.5mm`; the LCSC number it carries
@@ -43,7 +51,7 @@
 //! is a boundary of the design: the checks that need a number are listed as not evaluated), and
 //! the other alternate functions.
 
-import std::bus::{I2c, I2cRole, Uart}
+import std::bus::{I2c, I2cRole, Uart, UartRole}
 
 /// The STM32F030C8: an Arm Cortex-M0 microcontroller with 64 KB of flash, in the 48-pin LQFP
 /// package. Pin names are the datasheet's (the table's `PA13 (SWDIO)` is `PA13` here, and
@@ -51,58 +59,69 @@ import std::bus::{I2c, I2cRole, Uart}
 part Stm32F030C8 {
     .designator &= "U"
 
-    peripheral USART1 as Uart { USART1_TX:output as tx; USART1_RX:input as rx }
-    peripheral I2C1 as I2c I2cRole::Controller { I2C1_SCL as scl; I2C1_SDA as sda }
-
     pins "LQFP-48(7x7)" {
         //  pin     kind           name             pads
         .vdd   power         "VDD"            "1" "24" "48"
-        .pc13  bidirectional "PC13"           "2"  fn GPIO
-        .pc14  bidirectional "PC14-OSC32_IN"  "3"  fn GPIO OSC32_IN
-        .pc15  bidirectional "PC15-OSC32_OUT" "4"  fn GPIO OSC32_OUT
-        .pf0   bidirectional "PF0-OSC_IN"     "5"  fn GPIO OSC_IN
-        .pf1   bidirectional "PF1-OSC_OUT"    "6"  fn GPIO OSC_OUT
+        .pc13  bidirectional "PC13"           "2"  in Gpio
+        .pc14  bidirectional "PC14-OSC32_IN"  "3"  in Gpio
+        .pc15  bidirectional "PC15-OSC32_OUT" "4"  in Gpio
+        .pf0   bidirectional "PF0-OSC_IN"     "5"  in Gpio
+        .pf1   bidirectional "PF1-OSC_OUT"    "6"  in Gpio
         .nrst  bidirectional "NRST"           "7"
         .vssa  power         "VSSA"           "8"
         .vdda  power         "VDDA"           "9"
-        .pa0   bidirectional "PA0"            "10" fn GPIO
-        .pa1   bidirectional "PA1"            "11" fn GPIO
-        .pa2   bidirectional "PA2"            "12" fn GPIO
-        .pa3   bidirectional "PA3"            "13" fn GPIO
-        .pa4   bidirectional "PA4"            "14" fn GPIO
-        .pa5   bidirectional "PA5"            "15" fn GPIO
-        .pa6   bidirectional "PA6"            "16" fn GPIO
-        .pa7   bidirectional "PA7"            "17" fn GPIO
-        .pb0   bidirectional "PB0"            "18" fn GPIO
-        .pb1   bidirectional "PB1"            "19" fn GPIO
-        .pb2   bidirectional "PB2"            "20" fn GPIO
-        .pb10  bidirectional "PB10"           "21" fn GPIO
-        .pb11  bidirectional "PB11"           "22" fn GPIO
+        .pa0   bidirectional "PA0"            "10" in Gpio
+        .pa1   bidirectional "PA1"            "11" in Gpio
+        .pa2   bidirectional "PA2"            "12" in Gpio
+        .pa3   bidirectional "PA3"            "13" in Gpio
+        .pa4   bidirectional "PA4"            "14" in Gpio
+        .pa5   bidirectional "PA5"            "15" in Gpio
+        .pa6   bidirectional "PA6"            "16" in Gpio
+        .pa7   bidirectional "PA7"            "17" in Gpio
+        .pb0   bidirectional "PB0"            "18" in Gpio
+        .pb1   bidirectional "PB1"            "19" in Gpio
+        .pb2   bidirectional "PB2"            "20" in Gpio
+        .pb10  bidirectional "PB10"           "21" in Gpio
+        .pb11  bidirectional "PB11"           "22" in Gpio
         .vss   power         "VSS"            "23" "47"
-        .pb12  bidirectional "PB12"           "25" fn GPIO
-        .pb13  bidirectional "PB13"           "26" fn GPIO
-        .pb14  bidirectional "PB14"           "27" fn GPIO
-        .pb15  bidirectional "PB15"           "28" fn GPIO
-        .pa8   bidirectional "PA8"            "29" fn GPIO
-        .pa9   bidirectional "PA9"            "30" fn GPIO USART1_TX
-        .pa10  bidirectional "PA10"           "31" fn GPIO USART1_RX
-        .pa11  bidirectional "PA11"           "32" fn GPIO
-        .pa12  bidirectional "PA12"           "33" fn GPIO
-        .pa13  bidirectional "PA13"           "34" fn GPIO SWDIO
-        .pf6   bidirectional "PF6"            "35" fn GPIO
-        .pf7   bidirectional "PF7"            "36" fn GPIO
-        .pa14  bidirectional "PA14"           "37" fn GPIO SWCLK
-        .pa15  bidirectional "PA15"           "38" fn GPIO
-        .pb3   bidirectional "PB3"            "39" fn GPIO
-        .pb4   bidirectional "PB4"            "40" fn GPIO
-        .pb5   bidirectional "PB5"            "41" fn GPIO
-        .pb6   bidirectional "PB6"            "42" fn GPIO I2C1_SCL
-        .pb7   bidirectional "PB7"            "43" fn GPIO I2C1_SDA
+        .pb12  bidirectional "PB12"           "25" in Gpio
+        .pb13  bidirectional "PB13"           "26" in Gpio
+        .pb14  bidirectional "PB14"           "27" in Gpio
+        .pb15  bidirectional "PB15"           "28" in Gpio
+        .pa8   bidirectional "PA8"            "29" in Gpio
+        .pa9   bidirectional "PA9"            "30" in Gpio
+        .pa10  bidirectional "PA10"           "31" in Gpio
+        .pa11  bidirectional "PA11"           "32" in Gpio
+        .pa12  bidirectional "PA12"           "33" in Gpio
+        .pa13  bidirectional "PA13"           "34" in Gpio
+        .pf6   bidirectional "PF6"            "35" in Gpio
+        .pf7   bidirectional "PF7"            "36" in Gpio
+        .pa14  bidirectional "PA14"           "37" in Gpio
+        .pa15  bidirectional "PA15"           "38" in Gpio
+        .pb3   bidirectional "PB3"            "39" in Gpio
+        .pb4   bidirectional "PB4"            "40" in Gpio
+        .pb5   bidirectional "PB5"            "41" in Gpio
+        .pb6   bidirectional "PB6"            "42" in Gpio
+        .pb7   bidirectional "PB7"            "43" in Gpio
         .boot0 input         "BOOT0"          "44"
-        .pb8   bidirectional "PB8"            "45" fn GPIO
-        .pb9   bidirectional "PB9"            "46" fn GPIO
+        .pb8   bidirectional "PB8"            "45" in Gpio
+        .pb9   bidirectional "PB9"            "46" in Gpio
     }
 
-    .package: Package
-    catalog stm32f030c8 by .mpn { .mpn, .package }
+    /// A GPIO, on any I/O.
+    offer .gpio: Pin bidirectional on Gpio
+    /// USART1, a DTE: `USART1_TX` on PA9 and `USART1_RX` on PA10 (Table 11's rows).
+    offer .usart1: Uart { .role &= UartRole::Dte } {
+        .tx on .pa9
+        .rx on .pa10
+    }
+    /// I2C1 as the controller: `I2C1_SCL` on PB6 and `I2C1_SDA` on PB7.
+    offer .i2c1: I2c { .role &= I2cRole::Controller } {
+        .scl on .pb6
+        .sda on .pb7
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "STM32F030C8T6" "STMicroelectronics" "LQFP-48(7x7)" source "https://jlcpcb.com/partdetail/C23922 (JLCPCB parts library page read on 2026-11-10: STMicroelectronics STM32F030C8T6; package LQFP-48(7x7); library type Extended) ; LCSC https://www.lcsc.com/product-detail/C23922.html (read on 2026-11-10: STM32F030C8T6; package LQFP-48(7x7)) ; STMicroelectronics. The LCSC number is the one on ORBIT schematic U16 (the symbol there is STM32F030C8Tx). Price and stock not recorded. Pins: src/stm32f030c8.nsm. (examples/orbit/catalogs/stm32f030c8.csv, its row moved into the part)" lcsc "C23922" extended
+    }
 }

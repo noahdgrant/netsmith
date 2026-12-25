@@ -6,6 +6,7 @@
         "refdes": "Q1",
         "kind": "Ss8050",
         "provides": [],
+        "declared_kind": "ic",
         "value": "SS8050",
         "package": "SOT-23",
         "path": "auto_reset.q_boot",
@@ -46,6 +47,7 @@
         "refdes": "Q2",
         "kind": "Ss8050",
         "provides": [],
+        "declared_kind": "ic",
         "value": "SS8050",
         "package": "SOT-23",
         "path": "auto_reset.q_en",
@@ -84,10 +86,12 @@
       },
       {
         "refdes": "R1",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "10k",
+        "value": "10kohm",
         "package": "0402",
         "path": "auto_reset.r_dtr",
         "pins": [
@@ -115,10 +119,12 @@
       },
       {
         "refdes": "R2",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "10k",
+        "value": "10kohm",
         "package": "0402",
         "path": "auto_reset.r_rts",
         "pins": [
@@ -147,7 +153,10 @@
       {
         "refdes": "SW1",
         "kind": "XunpuTs1088",
-        "provides": [],
+        "provides": [
+          "Switch"
+        ],
+        "declared_kind": "ic",
         "value": "TS-1088-AR02016",
         "package": "SMD,4x3mm",
         "path": "boot",
@@ -176,10 +185,12 @@
       },
       {
         "refdes": "C1",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "boot_100n",
         "pins": [
@@ -209,6 +220,7 @@
         "refdes": "U1",
         "kind": "Cp2102n",
         "provides": [],
+        "declared_kind": "ic",
         "value": "CP2102N-A02-GQFN28",
         "package": "QFN-28-EP(5x5)",
         "path": "bridge",
@@ -498,10 +510,12 @@
       },
       {
         "refdes": "R3",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "5.1k",
+        "value": "5.1kohm",
         "package": "0402",
         "path": "bridge_reset_pullup.resistor",
         "pins": [
@@ -529,10 +543,12 @@
       },
       {
         "refdes": "C2",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "bridge_vdd_cap",
         "pins": [
@@ -560,10 +576,12 @@
       },
       {
         "refdes": "C3",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "en_100n[0]",
         "pins": [
@@ -591,10 +609,12 @@
       },
       {
         "refdes": "C4",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "en_100n[1]",
         "pins": [
@@ -622,10 +642,12 @@
       },
       {
         "refdes": "R4",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "10k",
+        "value": "10kohm",
         "package": "0402",
         "path": "en_pullup.resistor",
         "pins": [
@@ -658,7 +680,7 @@
           "Connector"
         ],
         "declared_kind": "connector",
-        "value": "Esp32S3DevKitCHeaders",
+        "value": "DEVKITC-HEADERS-1",
         "package": "2x22,P=2.54mm",
         "path": "headers",
         "pins": [
@@ -1072,6 +1094,7 @@
         "refdes": "U2",
         "kind": "Esp32S3Wroom1",
         "provides": [],
+        "declared_kind": "ic",
         "value": "ESP32-S3-WROOM-1-N4",
         "package": "SMD, 25.5x18mm",
         "path": "mcu",
@@ -1435,7 +1458,7 @@
             "pads": [
               "36"
             ],
-            "function": "U0RXD",
+            "function": "uart0.rx",
             "power_flow": null
           },
           {
@@ -1445,7 +1468,7 @@
             "pads": [
               "37"
             ],
-            "function": "U0TXD",
+            "function": "uart0.tx",
             "power_flow": null
           },
           {
@@ -1472,8 +1495,10 @@
       },
       {
         "refdes": "D1",
-        "kind": "Led",
-        "provides": [],
+        "kind": "CatalogLed",
+        "provides": [
+          "Led"
+        ],
         "declared_kind": "led",
         "value": "SZYY0402B",
         "package": "0402",
@@ -1503,10 +1528,12 @@
       },
       {
         "refdes": "R5",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "5.1k",
+        "value": "5.1kohm",
         "package": "0402",
         "path": "power_led_resistor",
         "pins": [
@@ -1534,8 +1561,10 @@
       },
       {
         "refdes": "U3",
-        "kind": "LinearRegulator",
-        "provides": [],
+        "kind": "CatalogLdo",
+        "provides": [
+          "LdoIc"
+        ],
         "declared_kind": "ic",
         "value": "AMS1117-3.3",
         "package": "SOT-223",
@@ -1576,7 +1605,10 @@
       {
         "refdes": "SW2",
         "kind": "XunpuTs1088",
-        "provides": [],
+        "provides": [
+          "Switch"
+        ],
+        "declared_kind": "ic",
         "value": "TS-1088-AR02016",
         "package": "SMD,4x3mm",
         "path": "reset",
@@ -1605,10 +1637,12 @@
       },
       {
         "refdes": "R6",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "10k",
+        "value": "10kohm",
         "package": "0402",
         "path": "suspend_pulldown.resistor",
         "pins": [
@@ -1636,10 +1670,12 @@
       },
       {
         "refdes": "R7",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "5.1k",
+        "value": "5.1kohm",
         "package": "0402",
         "path": "usb_native.cc1_rd",
         "pins": [
@@ -1667,10 +1703,12 @@
       },
       {
         "refdes": "R8",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "5.1k",
+        "value": "5.1kohm",
         "package": "0402",
         "path": "usb_native.cc2_rd",
         "pins": [
@@ -1719,7 +1757,7 @@
               "B9"
             ],
             "function": null,
-            "power_flow": null
+            "power_flow": "gives"
           },
           {
             "name": "vbus.neg",
@@ -1797,7 +1835,7 @@
             "power_flow": null
           },
           {
-            "name": "shield",
+            "name": "shell",
             "datasheet": "SHIELD",
             "kind": "passive",
             "pads": [
@@ -1810,8 +1848,10 @@
       },
       {
         "refdes": "D2",
-        "kind": "Schottky",
-        "provides": [],
+        "kind": "CatalogSchottky",
+        "provides": [
+          "Schottky"
+        ],
         "declared_kind": "diode",
         "value": "RB161QS-40T18R",
         "package": "SMD1006",
@@ -1841,10 +1881,12 @@
       },
       {
         "refdes": "R9",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "5.1k",
+        "value": "5.1kohm",
         "package": "0402",
         "path": "usb_uart.cc1_rd",
         "pins": [
@@ -1872,10 +1914,12 @@
       },
       {
         "refdes": "R10",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "5.1k",
+        "value": "5.1kohm",
         "package": "0402",
         "path": "usb_uart.cc2_rd",
         "pins": [
@@ -1924,7 +1968,7 @@
               "B9"
             ],
             "function": null,
-            "power_flow": null
+            "power_flow": "gives"
           },
           {
             "name": "vbus.neg",
@@ -2002,7 +2046,7 @@
             "power_flow": null
           },
           {
-            "name": "shield",
+            "name": "shell",
             "datasheet": "SHIELD",
             "kind": "passive",
             "pads": [
@@ -2015,8 +2059,10 @@
       },
       {
         "refdes": "D3",
-        "kind": "Schottky",
-        "provides": [],
+        "kind": "CatalogSchottky",
+        "provides": [
+          "Schottky"
+        ],
         "declared_kind": "diode",
         "value": "RB161QS-40T18R",
         "package": "SMD1006",
@@ -2046,8 +2092,10 @@
       },
       {
         "refdes": "D4",
-        "kind": "Led",
-        "provides": [],
+        "kind": "CatalogLed",
+        "provides": [
+          "Led"
+        ],
         "declared_kind": "led",
         "value": "SZYY0402B",
         "package": "0402",
@@ -2077,10 +2125,12 @@
       },
       {
         "refdes": "R11",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "2.4k",
+        "value": "2.4kohm",
         "package": "0402",
         "path": "user_led_resistor",
         "pins": [
@@ -2108,10 +2158,12 @@
       },
       {
         "refdes": "C5",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v3v3_100n",
         "pins": [
@@ -2139,10 +2191,12 @@
       },
       {
         "refdes": "C6",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "22u",
+        "value": "22uF 10V",
         "package": "CASE-A-3216-18",
         "path": "v3v3_22u[0]",
         "pins": [
@@ -2170,10 +2224,12 @@
       },
       {
         "refdes": "C7",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "22u",
+        "value": "22uF 10V",
         "package": "CASE-A-3216-18",
         "path": "v3v3_22u[1]",
         "pins": [
@@ -2201,10 +2257,12 @@
       },
       {
         "refdes": "C8",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "vbus_100n",
         "pins": [
@@ -2232,10 +2290,12 @@
       },
       {
         "refdes": "C9",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "1u",
+        "value": "1uF..1uF 25V",
         "package": "0402",
         "path": "vbus_1u",
         "pins": [
@@ -2263,10 +2323,12 @@
       },
       {
         "refdes": "C10",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "22u",
+        "value": "22uF 10V",
         "package": "CASE-A-3216-18",
         "path": "vbus_22u",
         "pins": [
@@ -3443,12 +3505,7 @@
       }
     },
     "features": {
-      "net_widths": [
-        [
-          "VBUS",
-          0.15
-        ]
-      ],
+      "net_widths": [],
       "rail_nets": [
         "+3.3V",
         "GND",
@@ -3456,50 +3513,7 @@
         "VBUS1",
         "VBUS2"
       ],
-      "net_currents": [
-        {
-          "net": "VBUS",
-          "current": 0.511,
-          "least_width": 0.14873472849391914,
-          "vias": 1,
-          "source": "rail `regulator.vin`: 0 mA to 511 mA; the current of rail `vbus`, part `usb_uart_diode`, part `usb_native_diode`, part `bridge_reset_pullup.resistor`, part `power_led_resistor` is not known, so it may be more",
-          "from": "sum",
-          "lower_bound": true
-        },
-        {
-          "net": "net-auto_reset.q_en.emitter",
-          "current": 0.00034333333333333335,
-          "least_width": 6.255581026994644e-6,
-          "vias": 1,
-          "source": "part `en_pullup.resistor`: 0 mA to 0.343 mA; the current of part `reset` is not known, so it may be more",
-          "from": "sum",
-          "lower_bound": true
-        }
-      ],
-      "pin_currents": [
-        {
-          "net": "VBUS",
-          "path": "bridge.vbus",
-          "pins": [
-            {
-              "refdes": "U1",
-              "pin": "8"
-            }
-          ],
-          "current": 0.0
-        },
-        {
-          "net": "net-auto_reset.q_en.emitter",
-          "path": "mcu.en",
-          "pins": [
-            {
-              "refdes": "U2",
-              "pin": "3"
-            }
-          ],
-          "current": 0.0
-        }
-      ],
+      "net_currents": [],
       "outline": {
         "width": [
           25.86,
@@ -3787,6 +3801,16 @@
     },
     "interfaces": [
       {
+        "path": "bottom_pour",
+        "type_name": "Pour",
+        "members": [
+          {
+            "name": "copper",
+            "net": "GND"
+          }
+        ]
+      },
+      {
         "path": "bridge.uart",
         "type_name": "Uart",
         "members": [
@@ -3833,6 +3857,30 @@
         ]
       },
       {
+        "path": "ground_plane",
+        "type_name": "Plane",
+        "members": [
+          {
+            "name": "copper",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "mcu.uart0",
+        "type_name": "Uart",
+        "members": [
+          {
+            "name": "tx",
+            "net": "net-bridge.uart.rx"
+          },
+          {
+            "name": "rx",
+            "net": "net-bridge.uart.tx"
+          }
+        ]
+      },
+      {
         "path": "mcu.vdd",
         "type_name": "Rail",
         "members": [
@@ -3875,6 +3923,16 @@
         ]
       },
       {
+        "path": "supply_plane",
+        "type_name": "Plane",
+        "members": [
+          {
+            "name": "copper",
+            "net": "+3.3V"
+          }
+        ]
+      },
+      {
         "path": "suspend_pulldown.reference",
         "type_name": "Rail",
         "members": [
@@ -3884,6 +3942,16 @@
           },
           {
             "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "top_pour",
+        "type_name": "Pour",
+        "members": [
+          {
+            "name": "copper",
             "net": "GND"
           }
         ]
@@ -3980,7 +4048,7 @@
         "text": "The auto-reset pair. `.dtr` and `.rts` go to the bridge's DTR and RTS, `.en` to the module's EN and `.boot` to its GPIO0.",
         "at": {
           "file": "src/auto_reset.nsm",
-          "line": 18
+          "line": 21
         },
         "anchors": [],
         "result": null
@@ -3991,7 +4059,7 @@
         "text": "SW2, BOOT: pulls GPIO0 to ground.",
         "at": {
           "file": "src/main.nsm",
-          "line": 83
+          "line": 107
         },
         "anchors": [
           "boot"
@@ -4004,7 +4072,7 @@
         "text": "The USB-UART bridge (U3), on the first receptacle.",
         "at": {
           "file": "src/main.nsm",
-          "line": 57
+          "line": 77
         },
         "anchors": [
           "bridge"
@@ -4017,7 +4085,7 @@
         "text": "R11: pulls the bridge's reset line up to VBUS.",
         "at": {
           "file": "src/main.nsm",
-          "line": 135
+          "line": 161
         },
         "anchors": [],
         "result": null
@@ -4028,7 +4096,7 @@
         "text": "C3: the decoupling of the bridge's own 3.3 V (VDD), which the board does not use as a supply (the author's notes: it gives 100 mA only).",
         "at": {
           "file": "src/main.nsm",
-          "line": 131
+          "line": 157
         },
         "anchors": [
           "bridge_vdd_cap"
@@ -4041,10 +4109,23 @@
         "text": "C4 and C8 on EN (the module's 100 nF for power-up timing, and the second), C9 on GPIO0.",
         "at": {
           "file": "src/main.nsm",
-          "line": 188
+          "line": 219
         },
         "anchors": [
           "en_100n[0]"
+        ],
+        "result": null
+      },
+      {
+        "path": "en_100n[1]",
+        "kind": "doc",
+        "text": "C4 and C8 on EN (the module's 100 nF for power-up timing, and the second), C9 on GPIO0.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 219
+        },
+        "anchors": [
+          "en_100n[1]"
         ],
         "result": null
       },
@@ -4054,7 +4135,7 @@
         "text": "R1: EN's 10 kohm pull-up (Espressif's circuit; the module needs EN driven).",
         "at": {
           "file": "src/main.nsm",
-          "line": 158
+          "line": 188
         },
         "anchors": [],
         "result": null
@@ -4065,7 +4146,7 @@
         "text": "The development board's two 22-pin headers (U2), hand-soldered.",
         "at": {
           "file": "src/main.nsm",
-          "line": 79
+          "line": 103
         },
         "anchors": [
           "headers"
@@ -4078,7 +4159,7 @@
         "text": "The module (U1): 4 MB of flash, PCB antenna.",
         "at": {
           "file": "src/main.nsm",
-          "line": 55
+          "line": 75
         },
         "anchors": [
           "mcu"
@@ -4091,7 +4172,7 @@
         "text": "D1: lit from VBUS through R6.",
         "at": {
           "file": "src/main.nsm",
-          "line": 165
+          "line": 196
         },
         "anchors": [
           "power_led"
@@ -4104,7 +4185,7 @@
         "text": "The 3.3 V regulator (U5), an AMS1117-3.3 in a SOT-223 (a row of the project's catalog).",
         "at": {
           "file": "src/main.nsm",
-          "line": 59
+          "line": 79
         },
         "anchors": [
           "regulator"
@@ -4117,7 +4198,7 @@
         "text": "SW1, RESET: pulls EN to ground.",
         "at": {
           "file": "src/main.nsm",
-          "line": 81
+          "line": 105
         },
         "anchors": [
           "reset"
@@ -4130,7 +4211,7 @@
         "text": "R10: holds the bridge's SUSPENDb output low.",
         "at": {
           "file": "src/main.nsm",
-          "line": 139
+          "line": 166
         },
         "anchors": [],
         "result": null
@@ -4141,7 +4222,7 @@
         "text": "J2: the receptacle of the module's own USB.",
         "at": {
           "file": "src/main.nsm",
-          "line": 74
+          "line": 94
         },
         "anchors": [],
         "result": null
@@ -4152,7 +4233,7 @@
         "text": "J1: the receptacle of the bridge.",
         "at": {
           "file": "src/main.nsm",
-          "line": 72
+          "line": 92
         },
         "anchors": [],
         "result": null
@@ -4163,7 +4244,7 @@
         "text": "D2 and D3: each receptacle's VBUS reaches VBUS through a Schottky diode (anode on the receptacle), so the two supplies cannot feed each other. ROHM RB161QS-40.",
         "at": {
           "file": "src/main.nsm",
-          "line": 101
+          "line": 125
         },
         "anchors": [
           "usb_uart_diode"
@@ -4176,7 +4257,7 @@
         "text": "D4: GPIO38 through R9.",
         "at": {
           "file": "src/main.nsm",
-          "line": 169
+          "line": 200
         },
         "anchors": [
           "user_led"
@@ -4189,7 +4270,7 @@
         "text": "The 3.3 V of the regulator: the module's supply and the header's 3.3 V pins.",
         "at": {
           "file": "src/main.nsm",
-          "line": 97
+          "line": 121
         },
         "anchors": [],
         "result": null
@@ -4200,7 +4281,7 @@
         "text": "C5, C7 and C10: the module's 100 nF and 22 uF on 3.3 V, and the regulator's output capacitor (22 uF).",
         "at": {
           "file": "src/main.nsm",
-          "line": 185
+          "line": 216
         },
         "anchors": [
           "v3v3_100n"
@@ -4213,7 +4294,7 @@
         "text": "VBUS behind the two diodes: the bridge's supply, the regulator's input and the header's 5 V pin.",
         "at": {
           "file": "src/main.nsm",
-          "line": 95
+          "line": 119
         },
         "anchors": [],
         "result": null
@@ -4224,7 +4305,7 @@
         "text": "C1 and C2: the bridge's VBUS input, 1 uF and 100 nF (CP2102N datasheet, as the author's notes say).",
         "at": {
           "file": "src/main.nsm",
-          "line": 179
+          "line": 210
         },
         "anchors": [
           "vbus_1u"
@@ -4237,27 +4318,12 @@
         "text": "C6: the regulator's input, 22 uF tantalum.",
         "at": {
           "file": "src/main.nsm",
-          "line": 182
+          "line": 213
         },
         "anchors": [
           "vbus_22u"
         ],
         "result": null
-      },
-      {
-        "path": "",
-        "kind": "relation",
-        "text": ".power_led_resistor.current == (.vbus.voltage - .power_led.forward_voltage) / .power_led_resistor.resistance",
-        "at": {
-          "file": "src/main.nsm",
-          "line": 167
-        },
-        "anchors": [
-          "power_led_resistor",
-          "power_led"
-        ],
-        "result": null,
-        "derived": true
       }
     ],
     "modules": [

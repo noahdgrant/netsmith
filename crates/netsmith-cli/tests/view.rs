@@ -23,7 +23,7 @@ use netsmith_editor::api::{
     ViewChange, ViewState,
 };
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
 const WAIT: Duration = Duration::from_secs(60);
 
 type Socket = tungstenite::WebSocket<TcpStream>;

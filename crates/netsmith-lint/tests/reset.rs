@@ -246,8 +246,8 @@ fn the_new_std_lints_clean() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../netsmith-realize/tests/fixtures")
+fn examples() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
 
 /// The findings of the files `files` of the folder of `first`, loaded as the reset road loads
@@ -294,7 +294,7 @@ fn sources_in(dir: &Path) -> Vec<PathBuf> {
 #[test]
 fn every_reset_port_lints_clean() {
     let mut found = Vec::new();
-    let ports = sources_in(&fixtures().join("ports"));
+    let ports = sources_in(&examples());
     assert!(ports.len() > 5);
     for port in &ports {
         found.extend(lint_folder(port, std::slice::from_ref(port)));
@@ -306,9 +306,10 @@ fn every_reset_port_lints_clean() {
 #[test]
 fn every_reset_project_lints_clean() {
     let mut found = Vec::new();
-    let mut projects: Vec<PathBuf> = std::fs::read_dir(fixtures().join("projects"))
+    let mut projects: Vec<PathBuf> = std::fs::read_dir(examples())
         .unwrap()
         .map(|e| e.unwrap().path())
+        .filter(|p| p.join("netsmith.toml").is_file())
         .collect();
     projects.sort();
     assert!(projects.len() >= 3);

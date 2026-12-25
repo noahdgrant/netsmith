@@ -15,7 +15,7 @@ use std::{
 use netsmith_testkit::TempDir;
 use serde_json::Value;
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
 const MIGRATING: &str = "docs/MIGRATING.md";
 const THIS: &str = env!("CARGO_PKG_VERSION");
 /// What every warning of another release says, and nothing else does.

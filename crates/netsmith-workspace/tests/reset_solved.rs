@@ -13,7 +13,7 @@ use netsmith_testkit::TempDir;
 use netsmith_workspace::Workspace;
 
 const TWO_BOARDS: &str =
-    include_str!("../../netsmith-realize/tests/fixtures/ports/two_boards.nsm");
+    include_str!("../../../examples/two_boards.nsm");
 
 /// A project of `main` as its one top-level file, and the reset road's editor of it.
 fn open(root: &Path, main: &str) -> Workspace {

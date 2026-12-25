@@ -3,14 +3,12 @@
 //! `netsmith-resolve` and `netsmith-realize`, and handed on as the [`Outcome`] the old road
 //! makes, so that everything after the design stage reads it unchanged.
 //!
-//! - **The switch** is a tool setting, not language (the seam's open question 14). A call
-//!   takes a road by [`crate::Language`] ([`crate::outcome_in`]); the default of the process
-//!   is the hidden `--reset` flag of `board build` and `board fab` ([`choose`]), and
-//!   `NETSMITH_RESET=1` for the editor ([`chosen`]). It goes when the old road goes.
-//! - **Its std** is the new std, `std-next/` loaded as `std` with its catalogs
-//!   `std-next/catalogs`, embedded in the binary by `build.rs` ([`std_sources`]), which
-//!   becomes `std/` at the switch. `NETSMITH_RESET_STD` names a checkout to read it from
-//!   instead ([`std_set`]), for the tests.
+//! - **The road** is the default ([`crate::Language::default`]): a call takes the old one only
+//!   by [`crate::Language::Old`] ([`crate::outcome_in`], [`crate::legacy`]), which only the
+//!   old road's own tests do. It goes when the old road goes.
+//! - **Its std** is `std/`, loaded as `std` with its catalogs `std/catalogs`, embedded in the
+//!   binary by `build.rs` ([`std_sources`]). `NETSMITH_RESET_STD` names a checkout to read it
+//!   from instead ([`std_set`]), for the tests.
 //! - **The files** ([`sources_with`]). A file in a project (a `netsmith.toml` at or above its
 //!   folder) is a module of the project's `src/`, which is loaded whole as `src`, with each
 //!   dependency's `src/` under its name, the manifest, and the catalogs of its `catalog_dirs`
@@ -67,24 +65,8 @@ pub struct Settings {
     pub locked: bool,
 }
 
-static CHOSEN: Mutex<Option<Settings>> = Mutex::new(None);
-
-/// Takes the reset road for every build of this process (the hidden `--reset` flag).
-pub fn choose(settings: Settings) {
-    *CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings);
-}
-
-/// The reset road's settings when it is chosen: by [`choose`], or by `NETSMITH_RESET=1` with
-/// the default settings. `None`: the old road.
-pub fn chosen() -> Option<Settings> {
-    if let Some(settings) = CHOSEN.lock().unwrap_or_else(|e| e.into_inner()).clone() {
-        return Some(settings);
-    }
-    (std::env::var("NETSMITH_RESET").as_deref() == Ok("1")).then(Settings::default)
-}
-
-/// The folder of the new std in a checkout, loaded as the module root [`STD`].
-pub const STD_DIR: &str = "std-next";
+/// The folder of std in a checkout, loaded as the module root [`STD`].
+pub const STD_DIR: &str = "std";
 
 /// The module root of std (13 4.1.1): `std::env`, `std::sources`, `std::parts::passive`.
 pub const STD: &str = "std";
@@ -669,21 +651,7 @@ pub fn outcome_locked(
         .map_or_else(|| PathBuf::from(name), Path::to_path_buf);
     let std = std_sources().map_err(general)?;
     let (sources, module) = sources_with(&path, text, std, &held_of(loader)).map_err(general)?;
-    // The default channels are no list of the project's: the solver's own order stands.
-    let channels = catalogs.channels();
-    let prefs = Preferences {
-        warnings: if catalogs.strict_guidelines() {
-            WarningLevel::Error
-        } else {
-            WarningLevel::Report
-        },
-        channels: if channels == Channel::DEFAULT {
-            Vec::new()
-        } else {
-            channels.iter().map(|c| c.word().to_string()).collect()
-        },
-        ..Preferences::default()
-    };
+    let prefs = preferences(catalogs);
     let physical = physical_of(name, &path, loader).map_err(|errors| {
         errors
             .into_iter()
@@ -703,6 +671,27 @@ pub fn outcome_locked(
         libraries,
         observe,
     )
+}
+
+/// What the project's manifest says of a resolve, as `catalogs` carries it: the supply channels
+/// in its order, and the warnings made errors (`guidelines = "error"` or `--strict`). The
+/// editor's swap resolves again with it.
+pub fn preferences(catalogs: &netsmith_solve::Catalogs) -> Preferences {
+    // The default channels are no list of the project's: the solver's own order stands.
+    let channels = catalogs.channels();
+    Preferences {
+        warnings: if catalogs.strict_guidelines() {
+            WarningLevel::Error
+        } else {
+            WarningLevel::Report
+        },
+        channels: if channels == Channel::DEFAULT {
+            Vec::new()
+        } else {
+            channels.iter().map(|c| c.word().to_string()).collect()
+        },
+        ..Preferences::default()
+    }
 }
 
 /// The physical file paired with the source `name` (ADR 0048), read by the bridge

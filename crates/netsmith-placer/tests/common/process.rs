@@ -1,5 +1,5 @@
 //! The process of a board of the new language, as the reset road builds it (switch plan,
-//! H-proc): std-next's process, checked, resolved and read at the process seam. The tests of the
+//! H-proc): std's process, checked, resolved and read at the process seam. The tests of the
 //! placer, the router, netsmith-3d and netsmith-fabricate have it through `common`, and the unit
 //! tests of the placer, the router and netsmith-pcb as a `#[path]` module of their own.
 #![allow(dead_code)] // each crate uses some of these
@@ -17,7 +17,7 @@ pub fn board_of<'a>(
     format!("{import}\n\nboard T {{\n    .process: {process} {{\n{body}    }}\n}}\n")
 }
 
-/// The process of the board `T` of `source`, a file of the new language beside std-next, as the
+/// The process of the board `T` of `source`, a file of the new language beside std, as the
 /// reset road builds it: checked, resolved, and read at the process seam
 /// (`netsmith_pipeline::reset::process::process_of`, switch plan H-proc). Each inner layer is a
 /// signal layer there: a plane is an area of the board (P9 4.8 rule 2), which [`with_planes`]

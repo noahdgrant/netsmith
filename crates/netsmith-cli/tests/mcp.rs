@@ -19,7 +19,7 @@ use netsmith_testkit::TempDir;
 use netsmith_workspace::Workspace;
 use serde_json::{Value, json};
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
 
 /// A project with the LED example as its board.
 fn led(label: &str) -> TempDir {

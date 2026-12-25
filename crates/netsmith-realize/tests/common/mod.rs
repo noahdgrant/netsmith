@@ -3,8 +3,8 @@
 //! - **the fixtures:** the proof (`proof::...`), elaboration's fixtures (`src::...`) and
 //!   resolve's (`fx::...`), read where those crates keep them so there is one copy, with the
 //!   catalogs as resolve's tests have them;
-//! - **the new std and the ports:** `std-next/` as `std` with its catalogs, as the reset road
-//!   loads it, and this crate's ported examples (`ports::...`, `tests/fixtures/ports`).
+//! - **std and the examples:** `std/` with its catalogs, as the road loads it, and the
+//!   examples of the repository (`ports::...`, the boards of one file in `examples/`).
 //!
 //! Each is checked once, with an inline test module beside it (`ports::t`); a board is
 //! resolved and realized from either.
@@ -44,33 +44,27 @@ pub fn resolve_fixtures_dir() -> PathBuf {
     manifest_dir().join("../netsmith-resolve/tests/fixtures")
 }
 
-/// This crate's fixtures, `tests/fixtures`.
-pub fn fixtures_dir() -> PathBuf {
-    manifest_dir().join("tests/fixtures")
-}
-
-/// The ported examples and their parts, `tests/fixtures/ports`.
+/// The examples, `examples/`: the boards of one file, and the project folders.
 pub fn ports_dir() -> PathBuf {
-    fixtures_dir().join("ports")
+    manifest_dir().join("../../examples")
 }
 
-/// The ported examples that are project folders, `tests/fixtures/projects`: each its `src/`
-/// and its `catalogs/`. Not under `ports/`, which the reset road reads whole as one folder of
-/// modules (`netsmith_pipeline::reset::sources_of`).
+/// The examples that are project folders, each its `src/` and its `catalogs/`: the folders of
+/// [`ports_dir`].
 pub fn projects_dir() -> PathBuf {
-    fixtures_dir().join("projects")
+    ports_dir()
 }
 
-/// The new std, `std-next/`, which the reset road loads as `std`.
-pub fn std_next_dir() -> PathBuf {
-    manifest_dir().join("../../std-next")
+/// The new std, `std/`, which the reset road loads as `std`.
+pub fn std_dir() -> PathBuf {
+    manifest_dir().join("../../std")
 }
 
 /// The source files that are std in these tests, which `tests/std_names.rs` reads: the new std,
 /// the proof, both stages' fixtures and the ports.
 pub fn std_dirs() -> Vec<PathBuf> {
     vec![
-        std_next_dir(),
+        std_dir(),
         proof_dir(),
         elaborate_fixtures_dir(),
         resolve_fixtures_dir().join("fx"),
@@ -111,23 +105,25 @@ pub fn sources() -> SourceSet {
     set
 }
 
-/// The new std as `std` with its catalogs (`std-next/catalogs`), as the reset road loads it
+/// The new std as `std` with its catalogs (`std/catalogs`), as the reset road loads it
 /// (`netsmith_pipeline::reset::std_set`).
-fn std_next_sources() -> SourceSet {
-    let mut set = from_dir(&std_next_dir(), "std");
-    add_catalogs(
-        &mut set,
-        &std_next_dir().join("catalogs"),
-        CatalogOrigin::Std,
-    );
+fn std_lib_sources() -> SourceSet {
+    let mut set = from_dir(&std_dir(), "std");
+    add_catalogs(&mut set, &std_dir().join("catalogs"), CatalogOrigin::Std);
     set
 }
 
-/// The new std ([`std_next_sources`]) and the ports as `ports`. A project folder
+/// The new std ([`std_lib_sources`]) and the ports as `ports`. A project folder
 /// ([`projects_dir`]) is checked on its own ([`port_set`]).
 pub fn std_sources() -> SourceSet {
-    let mut set = std_next_sources();
-    set.modules.extend(from_dir(&ports_dir(), "ports").modules);
+    let mut set = std_lib_sources();
+    // The files of `examples/` alone, not its project folders, as the road reads a file in no
+    // project (`netsmith_pipeline::reset::sources_of`).
+    let mut ports = SourceSet::default();
+    ports
+        .add_files(&ports_dir(), "ports")
+        .unwrap_or_else(|e| panic!("{} reads: {e}", ports_dir().display()));
+    set.modules.extend(ports.modules);
     set
 }
 
@@ -135,7 +131,7 @@ pub fn std_sources() -> SourceSet {
 /// `src/main.nsm` (`netsmith_pipeline::reset::sources_of`): its `src/` as the module root
 /// `src`, and its `catalogs/` as the project's rows.
 pub fn project_sources(folder: &str) -> SourceSet {
-    let mut set = std_next_sources();
+    let mut set = std_lib_sources();
     let dir = projects_dir().join(folder);
     set.modules
         .extend(from_dir(&dir.join("src"), "src").modules);
@@ -146,7 +142,7 @@ pub fn project_sources(folder: &str) -> SourceSet {
 }
 
 /// The checked set of the port `stem` (one of [`PORTS`]): [`ports`] for a port of one file,
-/// and for a project folder (`power_manifold_charger/src/main`, `enclosure_sensor/enclosure_sensor`,
+/// and for a project folder (`power_manifold_charger/src/main`, `enclosure_sensor/src/enclosure_sensor`,
 /// [`projects_dir`]) its own, [`project_sources`], checked once for the whole suite (it must
 /// check clean).
 pub fn port_set(stem: &str) -> &'static Checked {
@@ -246,7 +242,7 @@ pub fn def(checked: &Checked, module: &str, name: &str) -> DefId {
 
 /// The ported examples (design 6.1), each by its module, its board and its example's stem
 /// (`examples/<stem>.nsm`, whose committed `<stem>.design.json` the parity test reads). The
-/// stem of an example in a folder is its path (`enclosure_sensor/enclosure_sensor`); a
+/// stem of an example in a folder is its path (`enclosure_sensor/src/enclosure_sensor`); a
 /// project folder's port is `projects/<folder>/src`, in a set of its own ([`port_set`]), so its
 /// module is `src::<file>` (`src::main`).
 pub const PORTS: &[(&str, &str, &str)] = &[
@@ -276,7 +272,7 @@ pub const PORTS: &[(&str, &str, &str)] = &[
     (
         "src::enclosure_sensor",
         "EnclosureSensor",
-        "enclosure_sensor/enclosure_sensor",
+        "enclosure_sensor/src/enclosure_sensor",
     ),
     (
         "src::main",
@@ -291,11 +287,11 @@ pub const PORTS: &[(&str, &str, &str)] = &[
         "OutlineAndPours",
         "outline_and_pours",
     ),
-    ("src::two_buck", "TwoBuck", "two_buck/two_buck"),
+    ("src::two_buck", "TwoBuck", "two_buck/src/two_buck"),
     (
         "src::schematic_bench",
         "SchematicBench",
-        "schematic_bench/schematic_bench",
+        "schematic_bench/src/schematic_bench",
     ),
     ("src::main", "Rp2350Minimal", "rp2350_minimal/src/main"),
     (
@@ -336,14 +332,14 @@ macro_rules! each_port {
                 led_panel "led_panel",
                 two_boards "two_boards",
                 carrier_and_cards "carrier_and_cards",
-                enclosure_sensor "enclosure_sensor/enclosure_sensor",
+                enclosure_sensor "enclosure_sensor/src/enclosure_sensor",
                 power_manifold_charger "power_manifold_charger/src/main",
                 four_layer "four_layer",
                 six_layer "six_layer",
                 ten_layer "ten_layer",
                 outline_and_pours "outline_and_pours",
-                two_buck "two_buck/two_buck",
-                schematic_bench "schematic_bench/schematic_bench",
+                two_buck "two_buck/src/two_buck",
+                schematic_bench "schematic_bench/src/schematic_bench",
                 rp2350_minimal "rp2350_minimal/src/main",
                 easyduino_esp32s3 "easyduino_esp32s3/src/main",
                 orbit "orbit/src/main",
@@ -409,30 +405,20 @@ pub fn resolve_board(module: &str, name: &str) -> Resolved {
     resolve(&project(checked), def(checked, module, name))
 }
 
-/// The part numbers of `examples/<stem>.lock.toml`, by path: the `mpn = "..."` under each
-/// `[<Board>.parts."<path>"]` header. The old lock records no manufacturer (ADR 0143), so the
-/// ports hold these part numbers by path with none, and prefer them as well.
-pub fn example_picks(stem: &str) -> BTreeMap<String, String> {
-    let path = manifest_dir().join(format!("../../examples/{stem}.lock.toml"));
-    let text =
-        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{} reads: {e}", path.display()));
-    let mut picks = BTreeMap::new();
-    let mut part = None;
-    for line in text.lines() {
-        if line.starts_with('[') {
-            part = line
-                .split_once(".parts.\"")
-                .and_then(|(_, rest)| rest.strip_suffix("\"]"))
-                .map(str::to_string);
-        } else if let (Some(p), Some(mpn)) = (&part, line.strip_prefix("mpn = \"")) {
-            picks.insert(p.clone(), mpn.trim_end_matches('"').to_string());
-        }
-    }
-    picks
+/// The picks of `examples/<stem>.lock.toml` for the unit `name`, by path: its manufacturer and
+/// part number (none for an example with no lock).
+pub fn example_picks(stem: &str, name: &str) -> BTreeMap<String, LockedPick> {
+    let path = ports_dir().join(format!("{stem}.lock.toml"));
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return BTreeMap::new();
+    };
+    let mut lock = netsmith_resolve::read_lock(&text)
+        .unwrap_or_else(|e| panic!("{} reads: {e}", path.display()));
+    lock.boards.remove(name).unwrap_or_default().picks
 }
 
-/// Resolves the ported example `name` of `module` holding, and preferring, the part numbers
-/// its example's lock records (`stem`, one of [`PORTS`]; 08 4.4.1). Each port is resolved once
+/// Resolves the example `name` of `module` holding, and preferring, the picks its lock
+/// records (`stem`, one of [`PORTS`]; 08 4.4.1). Each port is resolved once
 /// for the whole suite: the tests that read it share it, and one waits for another that
 /// resolves it.
 pub fn resolve_port(module: &str, name: &str, stem: &str) -> &'static Resolved {
@@ -451,27 +437,20 @@ pub fn resolve_port(module: &str, name: &str, stem: &str) -> &'static Resolved {
 
 fn resolve_port_once(module: &str, name: &str, stem: &str) -> Resolved {
     let checked = port_set(stem);
-    let picks = example_picks(stem);
+    let picks = example_picks(stem, name);
     // By path as well as by part number: a preferred list ranks one part number above another
     // for every part (`power_manifold_charger`'s 100 nF capacitors are of two rows).
+    let preferred = picks
+        .values()
+        .map(|pick| (pick.manufacturer.clone(), pick.mpn.clone()))
+        .collect();
     let lock = BoardLock {
-        picks: picks
-            .iter()
-            .map(|(path, mpn)| {
-                let pick = LockedPick {
-                    manufacturer: None,
-                    mpn: mpn.clone(),
-                    count: None,
-                    held: None,
-                };
-                (path.clone(), pick)
-            })
-            .collect(),
+        picks,
         ..BoardLock::default()
     };
     let project = Project {
         prefs: Preferences {
-            preferred: picks.into_values().map(|mpn| (None, mpn)).collect(),
+            preferred,
             ..Preferences::default()
         },
         lock: Some(&lock),

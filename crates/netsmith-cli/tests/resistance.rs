@@ -13,7 +13,7 @@ use netsmith_testkit::TempDir;
 use serde_json::Value;
 
 /// The ports of the examples to the reset language.
-const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
+const PORTS: &str = "examples";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

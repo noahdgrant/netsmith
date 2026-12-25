@@ -1,7 +1,0 @@
-# The example's `examples/two_buck/kicad.toml`, for the one part it defines itself (ADR 0021).
-
-[[part]]
-kind = "BenchBuck"
-package = "SOIC-8"
-default = true
-footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"

@@ -1,3 +1,11 @@
+//! `examples/orbit/src/hro_k3_1270.nsm`, ported: its catalog row is its order table (page 07),
+//! with the row's source and its LCSC number and class (the example's `offers/lcsc.csv`), and
+//! it narrows the built-in `.package` (12) where today's declared it. Its contact in position A
+//! is a DC statement (`dc resistor` over `.contact_resistance`, 0 ohm by default, as std-next's
+//! `Switch`), where today's wrote `bridge .a ~> .com` and a `#[role(current)]` member. It
+//! provides no `Switch`, which has two terminals. Its name is `HroK31270`, since a type name is
+//! UpperCamelCase (02). The example's own doc follows.
+//!
 //! The HRO (Korean Hroparts Elec) K3-1270 slide switch, SPDT, surface mount, right angle:
 //! BOOT0 and PWR1 of ORBIT. The author's schematic and board name it K3-1270L-F1; the LCSC
 //! number they give, C145857, is the K3-1270S-F2 (see the catalog row and the README: the two
@@ -19,7 +27,7 @@
 //! drawing's, which has none.
 
 /// An SPDT slide switch: `.com` is joined to `.a` in position A and to `.b` in position B.
-part HroK3_1270 {
+part HroK31270 {
     .designator &= "SW"
 
     pins "SMD,8.8x2mm" {
@@ -31,13 +39,16 @@ part HroK3_1270 {
 
     .rated_current: Current
     .rated_voltage: Voltage
+    /// The resistance across the closed contact, at its largest.
+    .contact_resistance: Resistance
+    .contact_resistance ?= 0ohm
     /// Through-current, a to common, in position A.
-    #[role(current)]
     .current: Current
 
-    .current <= .rated_current
-    bridge .a ~> .com
+    dc resistor(from: .a, to: .com, resistance: .contact_resistance, current: .current)
+    abs(.current) <= .rated_current
 
-    .package: Package
-    catalog hro_k3_1270 by .mpn { .mpn, .package, .rated_current, .rated_voltage }
+    order (.mpn, .manufacturer, .package, .rated_current, .rated_voltage) {
+        "K3-1270S-F2" "HRO" "SMD,8.8x2mm" 0.3A 6V source "https://jlcpcb.com/partdetail/C145857 (JLCPCB parts library page read on 2026-11-10: Korean Hroparts Elec K3-1270S-F2; package SMD, 8.8x2mm; library type Extended; SPDT slide switch, 300 mA, 6 V, surface mount right angle) ; and LCSC's product record of C145857 read on the same day (K3-1270S-F2; package SMD,8.8x2mm) ; rated_current, rated_voltage: the JLCPCB record's 300 mA and 6 V (the drawings of the PDF that LCSC links, datasheet.lcsc.com/datasheet/pdf/39879f36987cf1f5e28bc2ed9bba2339.pdf and two more drawings of the same maker, state no rating) ; HRO slide switch SPDT, the BOOT0 and PWR1 of ORBIT. ORBIT's schematic and board call the part K3-1270L-F1 and give this LCSC number, which is the K3-1270S-F2 (README.md says what differs). Price and stock not recorded. Pins: src/hro_k3_1270.nsm. (examples/orbit/catalogs/hro_k3_1270.csv, its row moved into the part)" lcsc "C145857" extended
+    }
 }

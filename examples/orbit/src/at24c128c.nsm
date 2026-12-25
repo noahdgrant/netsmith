@@ -1,3 +1,7 @@
+//! `examples/orbit/src/at24c128c.nsm`, ported: its catalog row is its order table (page 07),
+//! with the row's source and its LCSC number and class (the example's `offers/lcsc.csv`), and
+//! it narrows the built-in `.package` (12) where today's declared it. The example's own doc follows.
+//!
 //! The AT24C128C I2C-compatible serial EEPROM, Microchip (Atmel), 128 Kbit (16,384 x 8), in the
 //! 8-lead SOIC 150 mil package (package drawing code SN), order code AT24C128C-SSHM-T: the
 //! U17 of ORBIT. ORBIT's schematic gives the part no value and no LCSC number; its footprint
@@ -48,6 +52,7 @@ part At24C128C {
         .vcc     power         "VCC" "8"
     }
 
-    .package: Package
-    catalog at24c128c by .mpn { .mpn, .package }
+    order (.mpn, .manufacturer, .package) {
+        "AT24C128C-SSHM-T" "Microchip" "SOIC-8" source "https://jlcpcb.com/partdetail/C6478 (JLCPCB parts library page read on 2026-11-10: Microchip Tech AT24C128C-SSHM-T; package SOIC-8; library type Extended) ; LCSC https://www.lcsc.com/product-detail/C6478.html (read on 2026-11-10: AT24C128C-SSHM-T; package SOIC-8) ; order code: Microchip DS20006110A (November 2018) Ordering Information, printed page 38: AT24C128C-SSHM-T, SOIC, package drawing code SN, tape and reel, industrial temperature range ; Microchip (Atmel). NOT from ORBIT: its schematic has no value and no LCSC number for U17. The row is the same device in the SOIC 150 mil package of its footprint, found by searching LCSC for the part number; confirm the order code before ordering. Price and stock not recorded. Pins: src/at24c128c.nsm. (examples/orbit/catalogs/at24c128c.csv, its row moved into the part)" lcsc "C6478" extended
+    }
 }

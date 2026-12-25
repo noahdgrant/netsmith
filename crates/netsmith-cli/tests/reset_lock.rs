@@ -6,9 +6,9 @@ use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
 /// The lock committed beside the LED port: what converting the example's lock gives.
-const PORT_LOCK: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.lock.toml");
+const PORT_LOCK: &str = include_str!("../../../examples/led.lock.toml");
 /// The example's lock, of the old format.
 const OLD_LOCK: &str = include_str!("../../../examples/led.lock.toml");
 

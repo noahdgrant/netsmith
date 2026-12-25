@@ -13,36 +13,18 @@ pub use process::{board_of, process_of, with_planes};
 
 // The design files that the tests of the later stages start from (issue #609): what the design
 // stage hands the placer, so a test needs neither the checker nor the solver. They are the
-// ports' (`crates/netsmith-realize/tests/fixtures/ports`), the new language's road, so that the
+// ports' (`examples`), the new language's road, so that the
 // switch to it moves no count of these tests (switch plan, R7): the examples' design files
 // become the ports' then. Each is named by its path in the repository, which
 // scripts/ci-changes-test reads to know that the crates that include this module read those
 // fixtures (`port_readers` in scripts/ci-changes).
 const EXAMPLE_DESIGNS: [(&str, &str); 6] = [
-    (
-        "led",
-        "crates/netsmith-realize/tests/fixtures/ports/led.design.json",
-    ),
-    (
-        "status_indicator",
-        "crates/netsmith-realize/tests/fixtures/ports/status_indicator.design.json",
-    ),
-    (
-        "linear_regulator",
-        "crates/netsmith-realize/tests/fixtures/ports/linear_regulator.design.json",
-    ),
-    (
-        "four_layer",
-        "crates/netsmith-realize/tests/fixtures/ports/four_layer.design.json",
-    ),
-    (
-        "six_layer",
-        "crates/netsmith-realize/tests/fixtures/ports/six_layer.design.json",
-    ),
-    (
-        "ten_layer",
-        "crates/netsmith-realize/tests/fixtures/ports/ten_layer.design.json",
-    ),
+    ("led", "examples/led.design.json"),
+    ("status_indicator", "examples/status_indicator.design.json"),
+    ("linear_regulator", "examples/linear_regulator.design.json"),
+    ("four_layer", "examples/four_layer.design.json"),
+    ("six_layer", "examples/six_layer.design.json"),
+    ("ten_layer", "examples/ten_layer.design.json"),
 ];
 
 /// The design of the example `name`, from its port's design file.

@@ -1,5 +1,6 @@
 //! `netsmith project fmt` (issue #1103): the project's sources, or the files named, in the one
-//! layout of `netsmith_lang::format`. `--check` writes nothing and says which files would change.
+//! layout of `netsmith_syntax::format` (13 4.7); a physical file in the layout of
+//! `netsmith_lang::format`, whose grammar it keeps until it has its own. `--check` writes nothing and says which files would change.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -21,11 +22,6 @@ pub struct Args {
     /// Write nothing: print the files that are not formatted, and exit 1 if there is one.
     #[arg(long)]
     pub check: bool,
-    /// Format in the reset language's layout (`netsmith_syntax::format`, the spec's page 13,
-    /// 4.7); a physical file keeps the old one. A tool setting that goes with the old road, so
-    /// it is hidden.
-    #[arg(long, hide = true)]
-    pub reset: bool,
 }
 
 pub fn run(args: Args) -> ExitCode {
@@ -47,7 +43,7 @@ pub fn run(args: Args) -> ExitCode {
                 continue;
             }
         };
-        let formatted = if args.reset && !is_physical(path) {
+        let formatted = if !is_physical(path) {
             match netsmith_syntax::format(&text) {
                 Ok(formatted) => formatted,
                 Err(netsmith_syntax::FormatError::Parse(e)) => {
@@ -181,10 +177,5 @@ mod tests {
         };
         assert!(f.files.is_empty());
         assert!(!f.check);
-        assert!(!f.reset);
-        let Ok(Leaf::Fmt(f)) = parse(&["project", "fmt", "--reset", "a.nsm"]) else {
-            panic!()
-        };
-        assert!(f.reset);
     }
 }

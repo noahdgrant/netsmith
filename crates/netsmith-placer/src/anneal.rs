@@ -288,6 +288,7 @@ mod cost;
 mod escape;
 mod explain;
 mod grid;
+mod lasting;
 mod moves;
 mod nets;
 mod overflow;
@@ -296,6 +297,9 @@ mod rooms;
 pub(crate) mod routing;
 mod shapes;
 pub(crate) mod silk;
+
+pub(crate) use lasting::lasting_fault;
+
 #[cfg(test)]
 mod tests;
 
@@ -607,7 +611,7 @@ impl std::ops::AddAssign for Cost {
 /// `Model::angles` (quarter turns from the angle it began at, or eighths for a part that may
 /// turn by 45 degrees), and which side of the part its reference text is on (a [`ReferenceSide`] as a
 /// number).
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Pose {
     x: i64,
     y: i64,

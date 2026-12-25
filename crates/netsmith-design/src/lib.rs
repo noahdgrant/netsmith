@@ -1808,7 +1808,7 @@ mod tests {
     /// module-shaped generic (`BuckConverter`, which modules provide) is left out: it is never
     /// a placed part (`netsmith_check::generic_is_part_shaped`).
     fn std_definitions() -> Vec<(String, Option<String>, Vec<String>)> {
-        let std = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std");
+        let std = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std-old");
         let mut parts = Vec::new();
         // The generics interfaces provide: processes (ADR 0113), not parts.
         let mut of_interfaces: Vec<String> = Vec::new();
@@ -1892,7 +1892,7 @@ mod tests {
     /// The names and letters of the standard library's definitions.
     /// The names of the standard library's `generic` definitions.
     fn std_generics() -> Vec<String> {
-        let std = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std");
+        let std = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std-old");
         let mut names = Vec::new();
         let mut dirs = vec![std];
         while let Some(dir) = dirs.pop() {

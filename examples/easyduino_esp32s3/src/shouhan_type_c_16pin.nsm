@@ -1,3 +1,6 @@
+//! `examples/easyduino_esp32s3/src/shouhan_type_c_16pin.nsm`, ported: its catalog row is moved into its order
+//! table, in the reset language. The shell's row is `.shell`, the generic's pin, where today's was `.shield` (the maker's name, its datasheet name here) joined to it: a row declares its pin, and a pin of a part is not joined inside it but by an alias. The example's own doc follows.
+//!
 //! The USB Type-C receptacle of Shouhan (Shenzhen Shouhan Technology), TYPE-C 16PIN 2MD(073): the
 //! J1 and the J2 of the Easyduino ESP32-S3 board (LCSC C2765186, `catalogs/shouhan_type_c_16pin.csv`).
 //! A 16-contact USB 2.0 receptacle, surface mount, right angle, with four shell legs.
@@ -23,7 +26,7 @@ import std::parts::connector::{Connector, UsbCSinkReceptacle}
 /// `UsbCSink` takes for the package `"SMD"`. The generic gives it `.vbus` (a rail: `.vbus.pos`
 /// and `.vbus.neg`, taken by the DC analysis as a source over the range the design states for
 /// `.voltage`), `.package` and `.mpn`; the pins are `.cc1`, `.cc2`, `.dp`, `.dm`, `.sbu1`, `.sbu2`
-/// and the shell, whose row is `.shield` (the maker's name) and which the generic calls `.shell`.
+/// and the shell, whose datasheet name is `SHIELD`.
 part ShouhanTypeC16Pin provides UsbCSinkReceptacle, Connector {
     pins "SMD" {
         //  pin          kind           name       pads
@@ -35,9 +38,10 @@ part ShouhanTypeC16Pin provides UsbCSinkReceptacle, Connector {
         .dm       bidirectional "D-"     "A7" "B7"
         .sbu1     passive       "SBU1"   "A8"
         .sbu2     passive       "SBU2"   "B8"
-        .shield   passive       "SHIELD" "S1"
+        .shell    passive       "SHIELD" "S1"
     }
-    .shell ~ .shield
 
-    catalog shouhan_type_c_16pin by .mpn { .mpn, .package }
+    order (.mpn, .manufacturer, .package) {
+        "TYPE-C 16PIN 2MD(073)" "Shouhan" "SMD" source "JLCPCB parts library page https://jlcpcb.com/partdetail/C2765186 read 2026-11-10 (SHOU HAN TYPE-C 16PIN 2MD(073), package SMD, library type Extended) ; LCSC product page https://www.lcsc.com/product-detail/C2765186.html read 2026-11-10 (SHOU HAN TYPE-C 16PIN 2MD(073), 16 contacts, Type-C, female, surface mount right angle, SMD) ; maker's approval sheet (datasheet.lcsc.com/datasheet/pdf/2d53d8d8199c9dd6666d9bc9ac7c3a1e.pdf, the pdfUrl of LCSC's record, SHA-256 fe10da589459...) read 2026-11-10: sheet 1 of its drawing, revision A, the contacts' pin assignments and the recommended PCB layout ; the number is the LCSC property of J1 and J2 of the Easyduino ESP32-S3 board (reference/Easyduino_ESP32S3_BOM.csv) ; Shouhan (Shenzhen Shouhan Technology) USB Type-C receptacle, 16 contacts, USB 2.0, right angle SMT. The reference board's footprint is another maker's (G-Switch GT-USB-7010ASV); the LCSC number the board carries is this part. Price and stock not recorded. Pins: src/shouhan_type_c_16pin.nsm. (examples/easyduino_esp32s3/catalogs/shouhan_type_c_16pin.csv, its row moved into the part)" lcsc "C2765186" extended
+    }
 }

@@ -1,25 +1,47 @@
-//! A carrier board with two sockets and two plug-in cards, mated in a system.
+//! `examples/carrier_and_cards.nsm`, ported: a carrier board with two sockets and two plug-in
+//! cards, mated in a system.
 //!
-//! Every board is a PCB of its own with its own `GND` and `3V3` nets. The carrier has a controller
-//! and two 1x10 sockets; the sensor card plugs into one and the serial card into the other. A
-//! card has a 1x10 header wired to what it takes from the carrier: power on one card and an SPI
-//! bus on the other. The system mates each socket with a header, and the checker does the rest:
-//! it pairs contact N with contact N, finds what each board has behind each contact, joins the
-//! rails the mates carry (so there is no `~` of the ports to write), checks that a signal has
-//! one driver and that every mate carries a ground, and reports which grounds are one.
+//! The controller and the two chips are invented parts, as in the example. A fitted part is
+//! one that can be ordered (06 4.1 rule 0, 12 4.1.4), so each has an order table of one
+//! invented code, which no catalog holds; the example's had none. They have no KiCad symbol,
+//! so the port, as its example, is checked, solved and realized but never built: it has no
+//! lock and no design file beside it, and realize's tests hold its picks and designators to
+//! the example's lock.
 //!
-//! The controller and the two chips are invented parts, written here to keep the example
-//! whole; they have no KiCad symbol, so this file is checked and solved but not exported.
+//! The DC analysis finds the system's operating point: the cards' rails take the carrier's
+//! 3.3 V through the fuse and the mates, and the fuse carries what the two chips draw. Where
+//! the port differs from the example:
+//!
+//! - **The rail behind the fuse** (`.cards`) states no voltage and leaves out the example's
+//!   `.cards.voltage == .supply.voltage - .fuse.drop`: the fuse feeds it, so the analysis gives
+//!   its voltage (07 4.2.7), as it gives each card's behind its mate. Its ground is the
+//!   supply's (`.supply.neg ~ .cards.neg`): two `GND` nets of one board are an error (05 4.5).
+//! - **The draws** are the chips' (`.vdd.current`), stated on the parts, not on the cards'
+//!   rails. The example's 500 mA to the cards (`.cards.current &= 0mA..500mA`) is not stated:
+//!   a board's own rail's `.current` is what enters the board through it (12 4.2.5), and none
+//!   enters through a rail the fuse feeds.
+//! - **The invented parts have no DC statement,** so each is a boundary (07 4.2.4) and states
+//!   where what it draws returns: `.vdd.neg.current == -.vdd.current`. std-next's `Rail` states
+//!   only `.pos.current`, so with no such statement the ground pin's current is not known, and
+//!   neither is GND's.
+//! - **The mates' contacts are not judged** by what they carry on their two boards
+//!   (`std-next/GAPS.md`, `parts/connector.nsm`, "every mate"): a signal with two drivers, a
+//!   mate with no ground. Each contact carries its current through the mate, and is judged
+//!   against its 3 A rating.
+//! - **A rail's tracks** (`.min_track &= 0.5mm..`) wait for the layout spec (GAPS.md, "Not
+//!   gaps").
 
 import std::bus::{Spi, SpiRole, Uart}
-import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::{Header1x10, Socket1x10}
 import std::parts::passive::Fuse
 import std::sources::Rail
+import std::mfg::jlcpcb::TwoLayer
 
 /// A controller with a UART and an SPI master. Invented; not a real part.
 part Controller {
     .vdd: Rail
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vdd.neg.current == -.vdd.current
     .uart: Uart
     .spi: Spi
     // Its table drives `sclk`, `mosi` and `cs` and reads `miso`: the master's end of the bus.
@@ -35,11 +57,17 @@ part Controller {
         .spi.miso input  "MISO" "7"
         .spi.cs   output "CS"   "8"
     }
+
+    order (.mpn, .manufacturer, .package) {
+        "CONTROLLER-1" "Invented" "SOIC-8" source "invented for this example; not a real part"
+    }
 }
 
 /// An SPI sensor. Invented.
 part SpiSensor {
     .vdd: Rail
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vdd.neg.current == -.vdd.current
     .spi: Spi
     // Its table reads `sclk`, `mosi` and the select and drives `miso`: a slave's end of the bus.
     .spi.role &= SpiRole::Slave
@@ -52,11 +80,17 @@ part SpiSensor {
         .spi.miso output "SDO"  "5"
         .spi.cs   input  "CSN"  "6"
     }
+
+    order (.mpn, .manufacturer, .package) {
+        "SPI-SENSOR-1" "Invented" "SOT-23-6" source "invented for this example; not a real part"
+    }
 }
 
 /// A UART transceiver. Invented.
 part SerialChip {
     .vdd: Rail
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vdd.neg.current == -.vdd.current
     .uart: Uart
 
     pins {
@@ -64,6 +98,10 @@ part SerialChip {
         .vdd.neg power  "VSS" "2"
         .uart.tx output "TX"  "3"
         .uart.rx input  "RX"  "4"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "SERIAL-CHIP-1" "Invented" "SOT-143" source "invented for this example; not a real part"
     }
 }
 
@@ -73,21 +111,19 @@ part SerialChip {
 /// Both sockets have the same pinout, 1 GND, 2 3V3, 3 to 6 the SPI bus (the card is the
 /// slave), 7 and 8 the UART (7 is the controller's `tx`), 9 3V3 and 10 GND.
 board Carrier {
+    /// Made by JLCPCB's two-layer process, on a board 1.6 mm thick.
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
-
     /// Supplied from outside the system.
     .supply: Rail {
         .voltage &= 3.3V +/- 5%
         .peak &= 3.6V
         .pos.net &= "3V3"
-        .min_track &= 0.5mm..
     }
-    /// What the carrier gives to its cards, through a fuse: up to 500 mA.
-    .cards: Rail { .pos.net &= "3V3_CARDS"; .min_track &= 0.5mm..; .current &= 0mA..500mA }
+    /// What the carrier gives to its cards, through a fuse.
+    .cards: Rail { .pos.net &= "3V3_CARDS" }
     .fuse: Fuse
     .supply.pos ~> .fuse ~> .cards.pos
-    // The fuse drops a little of the supply; the cards get what is left.
-    .cards.voltage == .supply.voltage - .fuse.drop
+    .supply.neg ~ .cards.neg
 
     .mcu: Controller { .vdd.current &= 20mA..60mA }
     .supply ~ .mcu.vdd
@@ -114,10 +150,10 @@ board Carrier {
 
 /// A card with a sensor on SPI. Its header goes into the carrier's first socket.
 board SensorCard {
+    /// Made by JLCPCB's two-layer process, on a board 1.6 mm thick.
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
-
-    .supply: Rail { .pos.net &= "3V3_CARD"; .current &= -30mA..-5mA }
-    .sensor: SpiSensor
+    .supply: Rail { .pos.net &= "3V3_CARD" }
+    .sensor: SpiSensor { .vdd.current &= 5mA..30mA }
     .supply ~ .sensor.vdd
 
     .j1: Header1x10
@@ -134,10 +170,10 @@ board SensorCard {
 /// A card with a UART chip. Its header goes into the carrier's second socket. The UART
 /// crosses: the card's `tx` is on contact 8, where the controller has its `rx`.
 board SerialCard {
+    /// Made by JLCPCB's two-layer process, on a board 1.6 mm thick.
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
-
-    .supply: Rail { .pos.net &= "3V3_CARD"; .current &= -60mA..-10mA }
-    .chip: SerialChip
+    .supply: Rail { .pos.net &= "3V3_CARD" }
+    .chip: SerialChip { .vdd.current &= 10mA..60mA }
     .supply ~ .chip.vdd
 
     .j1: Header1x10
@@ -155,7 +191,7 @@ system CarrierAndCards {
     .serial: SerialCard
 
     // The sensor card's header goes into socket A, the serial card's into socket B. A mate
-    // joins contact N to contact N and derives the rails it carries, so no port is joined here.
+    // pairs contact N with contact N.
     .carrier.slot_a.mating ~ .sensor.j1.mating
     .carrier.slot_b.mating ~ .serial.j1.mating
 }

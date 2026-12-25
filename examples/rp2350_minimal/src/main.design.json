@@ -4,10 +4,12 @@
     "parts": [
       {
         "refdes": "R1",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "33",
+        "value": "33ohm",
         "package": "0402",
         "path": "avdd_filter",
         "pins": [
@@ -35,10 +37,12 @@
       },
       {
         "refdes": "C1",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "4.7u",
+        "value": "4.7uF..4.7uF 10V",
         "package": "0402",
         "path": "avdd_filter_cap",
         "pins": [
@@ -67,7 +71,10 @@
       {
         "refdes": "SW1",
         "kind": "TactileSwitch",
-        "provides": [],
+        "provides": [
+          "Switch"
+        ],
+        "declared_kind": "ic",
         "value": "434133025816",
         "package": "SMD-4P(4.2x3.2)",
         "path": "bootsel",
@@ -98,10 +105,12 @@
       },
       {
         "refdes": "R2",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "1k",
+        "value": "1kohm",
         "package": "0402",
         "path": "bootsel_series",
         "pins": [
@@ -129,10 +138,12 @@
       },
       {
         "refdes": "L1",
-        "kind": "Inductor",
-        "provides": [],
+        "kind": "CatalogInductor",
+        "provides": [
+          "Inductor"
+        ],
         "declared_kind": "inductor",
-        "value": "AOTA-B201610S3R3-101-T",
+        "value": "3.3uH",
         "package": "0806",
         "path": "core_inductor",
         "pins": [
@@ -216,6 +227,7 @@
         "refdes": "U1",
         "kind": "W25Q128Jv",
         "provides": [],
+        "declared_kind": "ic",
         "value": "W25Q128JVSIQ",
         "package": "SOIC-8-208mil",
         "path": "flash",
@@ -304,10 +316,12 @@
       },
       {
         "refdes": "R3",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "0",
+        "value": "25mohm",
         "package": "0402",
         "path": "gpio0_link",
         "pins": [
@@ -1123,6 +1137,7 @@
         "refdes": "U2",
         "kind": "Rp2350A",
         "provides": [],
+        "declared_kind": "ic",
         "value": "RP2350A",
         "package": "QFN-60-EP(7x7)",
         "path": "mcu",
@@ -1421,7 +1436,7 @@
             "pads": [
               "40"
             ],
-            "function": "GPIO",
+            "function": null,
             "power_flow": null
           },
           {
@@ -1431,7 +1446,7 @@
             "pads": [
               "41"
             ],
-            "function": "GPIO",
+            "function": null,
             "power_flow": null
           },
           {
@@ -1441,7 +1456,7 @@
             "pads": [
               "42"
             ],
-            "function": "GPIO",
+            "function": null,
             "power_flow": null
           },
           {
@@ -1451,7 +1466,7 @@
             "pads": [
               "43"
             ],
-            "function": "GPIO",
+            "function": null,
             "power_flow": null
           },
           {
@@ -1611,7 +1626,7 @@
             "pads": [
               "55"
             ],
-            "function": "QSPI_SD3",
+            "function": "qspi.io3",
             "power_flow": null
           },
           {
@@ -1621,7 +1636,7 @@
             "pads": [
               "56"
             ],
-            "function": "QSPI_SCLK",
+            "function": "qspi.sclk",
             "power_flow": null
           },
           {
@@ -1631,7 +1646,7 @@
             "pads": [
               "57"
             ],
-            "function": "QSPI_SD0",
+            "function": "qspi.io0",
             "power_flow": null
           },
           {
@@ -1641,7 +1656,7 @@
             "pads": [
               "58"
             ],
-            "function": "QSPI_SD2",
+            "function": "qspi.io2",
             "power_flow": null
           },
           {
@@ -1651,7 +1666,7 @@
             "pads": [
               "59"
             ],
-            "function": "QSPI_SD1",
+            "function": "qspi.io1",
             "power_flow": null
           },
           {
@@ -1680,6 +1695,7 @@
         "refdes": "X1",
         "kind": "Abm8272T3",
         "provides": [],
+        "declared_kind": "ic",
         "value": "ABM8-272-T3",
         "package": "SMD3225-4P",
         "path": "oscillator.crystal",
@@ -1728,10 +1744,12 @@
       },
       {
         "refdes": "R4",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "1k",
+        "value": "1kohm",
         "package": "0402",
         "path": "oscillator.damping",
         "pins": [
@@ -1759,10 +1777,12 @@
       },
       {
         "refdes": "C2",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "15p",
+        "value": "15pF 50V",
         "package": "0402",
         "path": "oscillator.load_in",
         "pins": [
@@ -1790,10 +1810,12 @@
       },
       {
         "refdes": "C3",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "15p",
+        "value": "15pF 50V",
         "package": "0402",
         "path": "oscillator.load_out",
         "pins": [
@@ -1821,8 +1843,10 @@
       },
       {
         "refdes": "U3",
-        "kind": "LinearRegulator",
-        "provides": [],
+        "kind": "CatalogLdo",
+        "provides": [
+          "LdoIc"
+        ],
         "declared_kind": "ic",
         "value": "NCP1117ST33T3G",
         "package": "SOT-223",
@@ -1836,7 +1860,7 @@
               "3"
             ],
             "function": null,
-            "power_flow": null
+            "power_flow": "takes"
           },
           {
             "name": "vin.neg",
@@ -1856,14 +1880,17 @@
               "2"
             ],
             "function": null,
-            "power_flow": null
+            "power_flow": "gives"
           }
         ]
       },
       {
         "refdes": "SW2",
         "kind": "TactileSwitch",
-        "provides": [],
+        "provides": [
+          "Switch"
+        ],
+        "declared_kind": "ic",
         "value": "434133025816",
         "package": "SMD-4P(4.2x3.2)",
         "path": "reset",
@@ -1894,10 +1921,12 @@
       },
       {
         "refdes": "R5",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "1k",
+        "value": "1kohm",
         "package": "0402",
         "path": "reset_series",
         "pins": [
@@ -1925,10 +1954,12 @@
       },
       {
         "refdes": "R6",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "0",
+        "value": "25mohm",
         "package": "0402",
         "path": "ss_link",
         "pins": [
@@ -1956,10 +1987,12 @@
       },
       {
         "refdes": "R7",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "10k",
+        "value": "10kohm",
         "package": "0402",
         "path": "ss_pullup.resistor",
         "pins": [
@@ -2065,10 +2098,12 @@
       },
       {
         "refdes": "R8",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "27",
+        "value": "27ohm",
         "package": "0402",
         "path": "usb_dm_series",
         "pins": [
@@ -2096,10 +2131,12 @@
       },
       {
         "refdes": "R9",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "27",
+        "value": "27ohm",
         "package": "0402",
         "path": "usb_dp_series",
         "pins": [
@@ -2127,10 +2164,12 @@
       },
       {
         "refdes": "C4",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v1v1_100n[0]",
         "pins": [
@@ -2158,10 +2197,12 @@
       },
       {
         "refdes": "C5",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v1v1_100n[1]",
         "pins": [
@@ -2189,10 +2230,12 @@
       },
       {
         "refdes": "C6",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v1v1_100n[2]",
         "pins": [
@@ -2220,10 +2263,12 @@
       },
       {
         "refdes": "C7",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "4.7u",
+        "value": "4.7uF..4.7uF 10V",
         "package": "0402",
         "path": "v1v1_bulk",
         "pins": [
@@ -2251,10 +2296,12 @@
       },
       {
         "refdes": "C8",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v3v3_100n[0]",
         "pins": [
@@ -2282,10 +2329,12 @@
       },
       {
         "refdes": "C9",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v3v3_100n[1]",
         "pins": [
@@ -2313,10 +2362,12 @@
       },
       {
         "refdes": "C10",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v3v3_100n[2]",
         "pins": [
@@ -2344,10 +2395,12 @@
       },
       {
         "refdes": "C11",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v3v3_100n[3]",
         "pins": [
@@ -2375,10 +2428,12 @@
       },
       {
         "refdes": "C12",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v3v3_100n[4]",
         "pins": [
@@ -2406,10 +2461,12 @@
       },
       {
         "refdes": "C13",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v3v3_100n[5]",
         "pins": [
@@ -2437,10 +2494,12 @@
       },
       {
         "refdes": "C14",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v3v3_100n[6]",
         "pins": [
@@ -2468,10 +2527,12 @@
       },
       {
         "refdes": "C15",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "v3v3_100n[7]",
         "pins": [
@@ -2499,10 +2560,12 @@
       },
       {
         "refdes": "C16",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 16V",
         "package": "0805",
         "path": "v3v3_bulk[0]",
         "pins": [
@@ -2530,10 +2593,12 @@
       },
       {
         "refdes": "C17",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 16V",
         "package": "0805",
         "path": "v3v3_bulk[1]",
         "pins": [
@@ -2561,10 +2626,12 @@
       },
       {
         "refdes": "C18",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "4.7u",
+        "value": "4.7uF..4.7uF 10V",
         "package": "0402",
         "path": "v3v3_bulk_c",
         "pins": [
@@ -2592,10 +2659,12 @@
       },
       {
         "refdes": "C19",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 16V",
         "package": "0805",
         "path": "vbus_bulk",
         "pins": [
@@ -3884,39 +3953,7 @@
         "GND",
         "VBUS"
       ],
-      "net_currents": [
-        {
-          "net": "+3V3",
-          "current": 0.00033989898989898997,
-          "least_width": 6.169435844068879e-6,
-          "vias": 1,
-          "source": "part `ss_pullup.resistor`: 0 mA to 0.34 mA; the current of rail `regulator.vout`, rail `v3v3`, part `avdd_filter` is not known, so it may be more",
-          "from": "sum",
-          "lower_bound": true
-        },
-        {
-          "net": "net-flash.qspi.cs",
-          "current": 0.00033989898989898997,
-          "least_width": 6.169435844068879e-6,
-          "vias": 1,
-          "source": "part `ss_pullup.resistor`: 0 mA to 0.34 mA; the current of part `ss_link`, part `gpio0_link` is not known, so it may be more",
-          "from": "sum",
-          "lower_bound": true
-        }
-      ],
-      "pin_currents": [
-        {
-          "net": "net-flash.qspi.cs",
-          "path": "flash.qspi.cs",
-          "pins": [
-            {
-              "refdes": "U1",
-              "pin": "1"
-            }
-          ],
-          "current": 0.0
-        }
-      ],
+      "net_currents": [],
       "outline": {
         "width": [
           52.0,
@@ -4493,6 +4530,42 @@
         ]
       },
       {
+        "path": "ground_pour",
+        "type_name": "Pour",
+        "members": [
+          {
+            "name": "copper",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "mcu.qspi",
+        "type_name": "Qspi",
+        "members": [
+          {
+            "name": "sclk",
+            "net": "net-flash.qspi.sclk"
+          },
+          {
+            "name": "io0",
+            "net": "net-flash.qspi.io0"
+          },
+          {
+            "name": "io1",
+            "net": "net-flash.qspi.io1"
+          },
+          {
+            "name": "io2",
+            "net": "net-flash.qspi.io2"
+          },
+          {
+            "name": "io3",
+            "net": "net-flash.qspi.io3"
+          }
+        ]
+      },
+      {
         "path": "regulator.vin",
         "type_name": "Rail",
         "members": [
@@ -4584,7 +4657,7 @@
         "text": "The filter of the core regulator's analog supply: 33 ohm and 4.7 uF.",
         "at": {
           "file": "src/main.nsm",
-          "line": 105
+          "line": 134
         },
         "anchors": [
           "avdd_filter"
@@ -4597,7 +4670,7 @@
         "text": "BOOTSEL: held at power-up it pulls QSPI_SS to ground through 1 kohm, so the chip boots from USB.",
         "at": {
           "file": "src/main.nsm",
-          "line": 174
+          "line": 202
         },
         "anchors": [
           "bootsel"
@@ -4610,7 +4683,7 @@
         "text": "The inductor of the core regulator, from the chip's switch node to the core rail.",
         "at": {
           "file": "src/main.nsm",
-          "line": 100
+          "line": 129
         },
         "anchors": [
           "core_inductor"
@@ -4623,7 +4696,7 @@
         "text": "J4: the debug port, a JST-SH with SWCLK, ground and SWD.",
         "at": {
           "file": "src/main.nsm",
-          "line": 56
+          "line": 78
         },
         "anchors": [
           "debug"
@@ -4636,7 +4709,7 @@
         "text": "The QSPI flash that holds the program: 16 MB.",
         "at": {
           "file": "src/main.nsm",
-          "line": 69
+          "line": 91
         },
         "anchors": [
           "flash"
@@ -4649,7 +4722,7 @@
         "text": "J3: GPIO29 down to GPIO16, RUN, SWD and SWCLK.",
         "at": {
           "file": "src/main.nsm",
-          "line": 54
+          "line": 76
         },
         "anchors": [
           "header_high"
@@ -4662,7 +4735,7 @@
         "text": "J2: ground, +3V3 and GPIO0 to GPIO15, as Raspberry Pi's header has them.",
         "at": {
           "file": "src/main.nsm",
-          "line": 52
+          "line": 74
         },
         "anchors": [
           "header_low"
@@ -4675,7 +4748,7 @@
         "text": "The microcontroller. Every pin that a header or a part uses is named here, so none moves.",
         "at": {
           "file": "src/main.nsm",
-          "line": 61
+          "line": 83
         },
         "anchors": [
           "mcu"
@@ -4738,7 +4811,7 @@
         "text": "The 3.3 V regulator, an NCP1117 in a SOT-223 (a row of the project's catalog).",
         "at": {
           "file": "src/main.nsm",
-          "line": 63
+          "line": 85
         },
         "anchors": [
           "regulator"
@@ -4751,7 +4824,7 @@
         "text": "RESET: pulls RUN to ground through 1 kohm.",
         "at": {
           "file": "src/main.nsm",
-          "line": 180
+          "line": 208
         },
         "anchors": [
           "reset"
@@ -4764,7 +4837,7 @@
         "text": "The micro-USB B receptacle: the only supply of the board, and its USB port.",
         "at": {
           "file": "src/main.nsm",
-          "line": 50
+          "line": 72
         },
         "anchors": [
           "usb"
@@ -4777,7 +4850,7 @@
         "text": "The core supply, made by the MCU's own switching regulator with the inductor and a capacitor. Its voltage is the chip's choice (the datasheet's), and nothing here states it.",
         "at": {
           "file": "src/main.nsm",
-          "line": 79
+          "line": 101
         },
         "anchors": [],
         "result": null
@@ -4788,7 +4861,7 @@
         "text": "The IO supply, from the regulator.",
         "at": {
           "file": "src/main.nsm",
-          "line": 76
+          "line": 98
         },
         "anchors": [],
         "result": null
@@ -4799,7 +4872,7 @@
         "text": "USB's VBUS, the only input. 5 V +/- 5% is USB's 4.75 V to 5.25 V.",
         "at": {
           "file": "src/main.nsm",
-          "line": 74
+          "line": 96
         },
         "anchors": [],
         "result": null

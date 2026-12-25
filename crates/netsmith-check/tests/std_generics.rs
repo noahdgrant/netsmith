@@ -119,7 +119,7 @@ fn the_standard_catalog_kinds_are_generics_and_the_rest_stay_parts() {
     let kind_of = |file: &str, name: &str| {
         let text = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../std/parts")
+                .join("../../std-old/parts")
                 .join(format!("{file}.nsm")),
         )
         .unwrap();
@@ -645,7 +645,7 @@ fn every_item_of_a_standard_generic_is_still_in_its_file() {
     for (name, file, _) in GENERICS {
         let text = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../std/parts")
+                .join("../../std-old/parts")
                 .join(format!("{file}.nsm")),
         )
         .unwrap();

@@ -438,7 +438,7 @@ pub(crate) fn def_path(program: &Program, def: DefId) -> String {
 }
 
 /// The lock's key of an order: its first instance's path with every index left out.
-fn order_key(board: &Board, order: OrderId) -> String {
+pub(crate) fn order_key(board: &Board, order: OrderId) -> String {
     board
         .inst(board.orders[order.index()].insts[0])
         .path

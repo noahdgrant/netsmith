@@ -24,7 +24,7 @@ automod = "1.0.17"
 netsmith-testkit = { path = "../netsmith-testkit" }
 # Not the netsmith crate, as in netsmith-pcb's tests (see there).
 # The tests resolve their processes on the new language's road (`netsmith-placer/tests/common/process.rs`,
-# switch plan H-proc): std-next checked, resolved and read at the pipeline's process seam.
+# switch plan H-proc): std checked, resolved and read at the pipeline's process seam.
 netsmith-elaborate = { path = "../netsmith-elaborate" }
 netsmith-pipeline = { path = "../netsmith-pipeline" }
 netsmith-resolve = { path = "../netsmith-resolve" }

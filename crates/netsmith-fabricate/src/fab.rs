@@ -4413,6 +4413,7 @@ mod tests {
             budget: netsmith_core::job::Limit::default(),
             work: 0,
             ran_out: false,
+            lasting: None,
         }
     }
 
@@ -5015,9 +5016,9 @@ mod tests {
     /// The std module that defines the process `name`, and its text.
     fn std_module(name: &str) -> (&'static str, &'static str) {
         if matches!(name, "EightLayer" | "TenLayer") {
-            ("acme", include_str!("../../../std/mfg/acme.nsm"))
+            ("acme", include_str!("../../../std-old/mfg/acme.nsm"))
         } else {
-            ("jlcpcb", include_str!("../../../std/mfg/jlcpcb.nsm"))
+            ("jlcpcb", include_str!("../../../std-old/mfg/jlcpcb.nsm"))
         }
     }
 

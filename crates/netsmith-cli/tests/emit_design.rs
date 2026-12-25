@@ -8,7 +8,7 @@ use netsmith_core::design_file;
 use netsmith_testkit::TempDir;
 
 /// `examples/two_boards.nsm`, ported: a system of a power board and an LED board.
-const TWO_BOARDS: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/two_boards.nsm");
+const TWO_BOARDS: &str = include_str!("../../../examples/two_boards.nsm");
 
 fn build(cwd: &Path, file: &str, emit: &Path) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))

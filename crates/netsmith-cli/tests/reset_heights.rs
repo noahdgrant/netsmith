@@ -7,7 +7,7 @@ use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
 
 /// The LED port with `spare`, an invented part of no height, and `extra` in the board.
 fn source(extra: &str) -> String {

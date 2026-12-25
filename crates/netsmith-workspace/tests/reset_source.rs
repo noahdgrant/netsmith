@@ -10,7 +10,7 @@ use netsmith_testkit::TempDir;
 use netsmith_workspace::Workspace;
 
 const TWO_BOARDS: &str =
-    include_str!("../../netsmith-realize/tests/fixtures/ports/two_boards.nsm");
+    include_str!("../../../examples/two_boards.nsm");
 const MODULE: &str = "//! A module of the project.\n\nimport std::sources::Rail\n\n/// A rail with a name of its own.\ninterface Supply {\n    .rail: Rail\n}\n";
 
 /// `two_boards`' port as the project's one top-level file, importing a module beside it, read
@@ -47,7 +47,7 @@ fn line_of(text: &str, needle: &str) -> u32 {
 }
 
 fn std_text(file: &str) -> String {
-    fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std-next").join(file))
+    fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std").join(file))
         .unwrap()
 }
 

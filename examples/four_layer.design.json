@@ -6,11 +6,12 @@
         "refdes": "J1",
         "kind": "Header1x2",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
-        "package": null,
+        "package": "PinHeader_1x02_P2.54mm",
         "path": "power_in",
         "pins": [
           {
@@ -39,11 +40,12 @@
         "refdes": "J2",
         "kind": "Header1x2",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
-        "package": null,
+        "package": "PinHeader_1x02_P2.54mm",
         "path": "power_out",
         "pins": [
           {
@@ -70,10 +72,12 @@
       },
       {
         "refdes": "C1",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 10V",
         "package": "0402",
         "path": "stage.input_cap",
         "pins": [
@@ -101,10 +105,12 @@
       },
       {
         "refdes": "C2",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "22u",
+        "value": "22uF 6.3V",
         "package": "0603",
         "path": "stage.output_cap",
         "pins": [
@@ -132,8 +138,10 @@
       },
       {
         "refdes": "U1",
-        "kind": "LinearRegulator",
-        "provides": [],
+        "kind": "CatalogLdo",
+        "provides": [
+          "LdoIc"
+        ],
         "declared_kind": "ic",
         "value": "XC6206P332MR-G",
         "package": "SOT-23",
@@ -341,11 +349,41 @@
       "net_currents": [
         {
           "net": "VIN",
-          "current": 0.05,
-          "least_width": 0.006026516109918563,
+          "current": 0.050000000000050004,
+          "least_width": 0.006026516109926875,
           "vias": 1,
-          "source": "rail `stage.regulator.vin`: 0 mA to 50 mA",
-          "from": "sum"
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        }
+      ],
+      "branch_currents": [
+        {
+          "net": "3V3",
+          "path": "power_out.p1",
+          "pins": [
+            {
+              "refdes": "J2",
+              "pin": "1"
+            }
+          ],
+          "current": 0.05,
+          "width": 0.09,
+          "least_width": 0.006026516109918563,
+          "vias": 1
+        },
+        {
+          "net": "GND",
+          "path": "power_out.p2",
+          "pins": [
+            {
+              "refdes": "J2",
+              "pin": "2"
+            }
+          ],
+          "current": 0.05,
+          "width": 0.09,
+          "least_width": 0.006026516109918563,
+          "vias": 1
         }
       ],
       "outline": null,
@@ -384,6 +422,16 @@
     },
     "interfaces": [
       {
+        "path": "ground",
+        "type_name": "Plane",
+        "members": [
+          {
+            "name": "copper",
+            "net": "GND"
+          }
+        ]
+      },
+      {
         "path": "input",
         "type_name": "Rail",
         "members": [
@@ -407,6 +455,34 @@
           },
           {
             "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "power_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "VIN"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "power_out.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "3V3"
+          },
+          {
+            "name": "contacts[1]",
             "net": "GND"
           }
         ]
@@ -466,6 +542,16 @@
             "net": "GND"
           }
         ]
+      },
+      {
+        "path": "supply",
+        "type_name": "Plane",
+        "members": [
+          {
+            "name": "copper",
+            "net": "3V3"
+          }
+        ]
       }
     ],
     "notes": [
@@ -475,18 +561,7 @@
         "text": "The input rail is supplied from outside the board.",
         "at": {
           "file": "four_layer.nsm",
-          "line": 38
-        },
-        "anchors": [],
-        "result": null
-      },
-      {
-        "path": "output",
-        "kind": "doc",
-        "text": "What the outside world draws from the output.",
-        "at": {
-          "file": "four_layer.nsm",
-          "line": 43
+          "line": 44
         },
         "anchors": [],
         "result": null
@@ -497,10 +572,23 @@
         "text": "A linear regulator with a capacitor on its input and on its output.",
         "at": {
           "file": "four_layer.nsm",
-          "line": 11
+          "line": 13
         },
         "anchors": [],
         "result": null
+      },
+      {
+        "path": "",
+        "kind": "relation",
+        "text": ".power_out.p2.current == -.power_out.p1.current",
+        "at": {
+          "file": "four_layer.nsm",
+          "line": 65
+        },
+        "anchors": [
+          "power_out"
+        ],
+        "result": "power_out.p2.current = -50mA..0A"
       }
     ],
     "modules": [

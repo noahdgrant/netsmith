@@ -1,4 +1,4 @@
-// The system view of an invented board (fixtures/system_view.nsm): 13 modules from the input
+// The system view of an invented board (fixtures/system_view.nsm, on the reset road): 13 modules from the input
 // connector on the left to the processor on the right, each a card with a title and a two-column
 // table of ports that never wraps and never overflows, long tables folded into "22 ports", the
 // wires between two modules grouped ("10 nets", opening on a click), every wire in a free channel,

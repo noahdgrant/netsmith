@@ -4,8 +4,10 @@
     "parts": [
       {
         "refdes": "D1",
-        "kind": "Led",
-        "provides": [],
+        "kind": "CatalogLed",
+        "provides": [
+          "Led"
+        ],
         "declared_kind": "led",
         "value": "KT-0603R",
         "package": "0603",
@@ -37,11 +39,12 @@
         "refdes": "J1",
         "kind": "Header1x2",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
-        "package": null,
+        "package": "PinHeader_1x02_P2.54mm",
         "path": "power_in",
         "pins": [
           {
@@ -68,10 +71,12 @@
       },
       {
         "refdes": "R1",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "330",
+        "value": "330ohm",
         "package": "0402",
         "path": "r1",
         "pins": [
@@ -209,51 +214,27 @@
       "net_currents": [
         {
           "net": "GND",
-          "current": 0.010560146923783289,
-          "least_width": 0.000705696536003378,
+          "current": 0.01056014692379385,
+          "least_width": 0.0007056965360043513,
           "vias": 1,
-          "source": "part `led`: 7.05 mA to 10.6 mA",
-          "from": "sum"
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
         },
         {
           "net": "VCC",
-          "current": 0.010560146923783289,
-          "least_width": 0.000705696536003378,
+          "current": 0.01056014692379385,
+          "least_width": 0.0007056965360043513,
           "vias": 1,
-          "source": "part `r1`: 7.05 mA to 10.6 mA",
-          "from": "sum"
-        },
-        {
-          "net": "net-led.anode",
-          "current": 0.010560146935343436,
-          "least_width": 0.0007056965370689266,
-          "vias": 1,
-          "source": "the most the DC analysis finds into it over every corner of its ranges; every current at its largest at once would be 10.6 mA",
+          "source": "the most the DC analysis finds into it over every value of its ranges",
           "from": "analysis"
-        }
-      ],
-      "pin_currents": [
-        {
-          "net": "net-led.anode",
-          "path": "led.anode",
-          "pins": [
-            {
-              "refdes": "D1",
-              "pin": "2"
-            }
-          ],
-          "current": 0.010560146923783289
         },
         {
           "net": "net-led.anode",
-          "path": "r1.b",
-          "pins": [
-            {
-              "refdes": "R1",
-              "pin": "2"
-            }
-          ],
-          "current": 0.010560146923783289
+          "current": 0.01056014692379385,
+          "least_width": 0.0007056965360043513,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
         }
       ],
       "outline": null,
@@ -287,6 +268,20 @@
     },
     "interfaces": [
       {
+        "path": "power_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "VCC"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
+      },
+      {
         "path": "supply",
         "type_name": "Rail",
         "members": [
@@ -308,27 +303,12 @@
         "text": "The supply comes in through this header.",
         "at": {
           "file": "led.nsm",
-          "line": 17
+          "line": 19
         },
         "anchors": [
           "power_in"
         ],
         "result": null
-      },
-      {
-        "path": "",
-        "kind": "relation",
-        "text": ".led.current == (.supply.voltage - .led.forward_voltage) / .r1.resistance",
-        "at": {
-          "file": "led.nsm",
-          "line": 21
-        },
-        "anchors": [
-          "led",
-          "r1"
-        ],
-        "result": "led.current = 7.05mA..10.57mA",
-        "derived": true
       }
     ],
     "modules": []

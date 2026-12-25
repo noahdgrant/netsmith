@@ -20,7 +20,7 @@ fn root() -> PathBuf {
 
 /// The LED port, which states its process.
 fn led_port() -> String {
-    fs::read_to_string(root().join("crates/netsmith-realize/tests/fixtures/ports/led.nsm"))
+    fs::read_to_string(root().join("examples/led.nsm"))
         .expect("the port reads")
 }
 
@@ -64,7 +64,7 @@ fn built(path: &Path, settings: &Settings) -> Result<Outcome, String> {
 /// The std `build.rs` embedded is the folder it was built from, file for file and catalog for
 /// catalog: a released binary needs no checkout.
 #[test]
-fn the_embedded_std_is_the_std_next_folder() {
+fn the_embedded_std_is_the_std_folder() {
     let folder = reset::std_set(&root()).expect("the folder reads");
     let embedded = reset::embedded_std();
     assert_eq!(embedded.modules, folder.modules);
@@ -258,7 +258,7 @@ fn a_board_that_states_no_process_has_none() {
     fs::write(&path, &text).unwrap();
     let outcome = built(&path, &Settings::default()).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(outcome.boards[0].design.process, None);
-    let stated = built(&root().join("crates/netsmith-realize/tests/fixtures/ports/led.nsm"), &Settings::default())
+    let stated = built(&root().join("examples/led.nsm"), &Settings::default())
         .unwrap_or_else(|e| panic!("{e}"));
     let process = stated.boards[0].design.process.clone().expect("its own");
     let given = built(

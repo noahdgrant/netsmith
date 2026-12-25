@@ -10,7 +10,7 @@ use netsmith_semantics::print;
 use crate::common::fragment;
 
 /// JLCPCB's two-layer process with 1 oz copper, as `std/mfg/jlcpcb.nsm`'s `TwoLayer` and
-/// `JlcTwoLayer1oz` give it, written as P9 says (the next port's `std-next/mfg/`).
+/// `JlcTwoLayer1oz` give it, written as P9 says (`std/mfg/`).
 pub const TWO_LAYER: &str = r#"
 generic TwoLayer provides Process {
     .fabricator &= "JLCPCB"

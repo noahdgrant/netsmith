@@ -287,7 +287,16 @@ pub(crate) fn fit(
             keepouts,
             ..placement.clone()
         };
-        rect = place::arrange_best(&mut placed, nets, &fixed, &context)?;
+        rect = place::arrange_best(&mut placed, nets, &fixed, &context).map_err(|mut e| {
+            // A fault proved for this size holds for another seed only if no seed's board
+            // is larger: past a wall of a smaller size a part may be inside a larger one.
+            if !largest(outline, size)
+                && let Some(ended) = e.ended.as_mut()
+            {
+                ended.lasting = None;
+            }
+            e
+        })?;
     }
     for (k, &i) in movable.iter().enumerate() {
         parts[i].pose.set_at_mm(placed[k].pose.at_mm());
@@ -296,6 +305,17 @@ pub(crate) fn fit(
         parts[i].pose.side = placed[k].pose.side;
     }
     Ok(rect)
+}
+
+/// Whether a board of `size` is as large as `outline` allows on both axes, so that every seed
+/// gives a board of that size (a polygon is the size of its box): what the placer proves of a
+/// board's walls holds then for every seed (issue #1891).
+pub(crate) fn largest(outline: &Outline, size: (f64, f64)) -> bool {
+    outline.polygon.is_some()
+        || (outline.width.1.is_finite()
+            && outline.height.1.is_finite()
+            && size.0 >= outline.width.1 - 1e-9
+            && size.1 >= outline.height.1 - 1e-9)
 }
 
 /// Put the mechanical parts in the corners: holes first, then fiducials, one to a corner

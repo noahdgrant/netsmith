@@ -1,0 +1,723 @@
+//! Two-terminal parts.
+//!
+//! Library parts state only what is always true of them; a design narrows the
+//! rest. Names of symbols and footprints belong to the per-tool export mappings,
+//! not here. A `pins` table is the datasheet's pin table: the pads here are the same in
+//! every package.
+
+/// A resistor. Its through-current and voltage drop are tied together by Ohm's law, and the
+/// power it dissipates, `.drop * .current`, is at most `.max_power`, in the worst case over the
+/// ranges of the current and the resistance. A design that does not reach the check (a resistor
+/// whose current nothing states) lists it as not evaluated, unless Ohm's law over its ends proves it. A catalog row with no `max_power`
+/// is an unrated part and is never picked.
+///
+/// `.temperature_coefficient` is how far the resistance moves with temperature, as a fraction
+/// per kelvin (`0.00005` is 50 ppm/K). A design states it only when it needs a limit
+/// (`.r.temperature_coefficient <= 0.0001`); a catalog row that does not state it is then
+/// not offered, and a design that does not mention it picks rows as before. The standard
+/// catalog has no value for it yet, so a design that limits it needs a project catalog row
+/// with a recorded source.
+///
+/// The power rating (ADR 0025). `.max_power` is a column of the `resistor` catalog, read for all
+/// 219 rows from the `Power(Watts)` attribute of the JLCPCB record and cross-checked with the LCSC
+/// record, equal for every row. It is not derated for a hot board. The check uses the product
+/// `.drop * .current` because `.drop` already is `.current * .resistance` (Ohm's law, a relation
+/// of the part), so it carries the tolerance of the resistance and the window of the current, and
+/// the product is the largest power they admit; a current that flows the other way has a negative
+/// drop and gives the same power. The worst case is the current the circuit really carries:
+/// `.led.current &= 5mA..15mA` is a window the LED must stay in, and the relation of the `~>`
+/// chain across the rail, `.led.current == (.input.voltage - .led.forward_voltage) /
+/// .r1.resistance` (ADR 0113), says what the current is for the resistor under test and narrows
+/// the window to that value, so the resistor is checked at about
+/// 7 mA to 10.6 mA and 36 mW, not at 15 mA and 88 mW (the narrowing rule is in the guide's
+/// "Narrowing and relations", and in `propagate` in `crates/netsmith-solve/src/solve.rs`).
+///
+/// An unrated resistor. A catalog row with an empty `max_power` is never offered. That is the rule
+/// the loader already had for any empty cell (the row has no value there and fits no design), and
+/// it is the safe one for a rating: a part that cannot be shown to be within its rating is not
+/// picked. "Unchecked with a note" was rejected, because a design that states the current would
+/// get an unchecked part without knowing. The solver's "nothing for it" message counts the rows
+/// left out for an empty cell. No row of the standard catalog is blank.
+///
+/// The rule "never offered" for an unrated part is accepted as built by the owner,
+/// 2026-11-11.
+#[kind(resistor)]
+#[series(E12, E24, E96)]
+generic Resistor {
+    .designator &= "R"
+
+    pins {
+        .a passive "A" "1"
+        .b passive "B" "2"
+    }
+
+    .resistance: Resistance
+    /// The power rating at the ambient temperature the datasheet names, not derated.
+    .max_power: Power
+    /// The change of resistance per kelvin, as a fraction of the resistance: `0.00005` for
+    /// 50 ppm/K. Use the datasheet's largest figure.
+    .temperature_coefficient: Number
+    /// Through-current, a to b. In a `~>` chain from a rail, the first part's is drawn from the
+    /// net the chain starts on (ADR 0014).
+    #[role(current)]
+    .current: Current
+    /// Voltage at a relative to b.
+    .drop: Voltage
+
+    .drop == .current * .resistance
+    .drop * .current <= .max_power
+    /// Whether the part is soldered on: `false` for a position whose footprint is on the board
+    /// and whose value is chosen on the bench, such as a shunt of a matching network (issue
+    /// #1273). A part that is not fitted is marked DNP on the schematic and the board, is a
+    /// `DNP` line of `bom.csv` with its `.tune` range and on no placement file, and is given a
+    /// catalog row only when the design states its `.resistance`.
+    .fitted: Bool
+    .fitted ?= true
+    /// The range the value may be tuned in on the bench, `&= 10kohm..100kohm`. A stated
+    /// `.resistance` must lie in it; a part that is not fitted and states no value is judged by
+    /// every relation over the whole range.
+    .tune: Resistance optional
+    .resistance >= min(.tune)
+    .resistance <= max(.tune)
+    bridge .a ~> .b
+    dc resistor .a .b .resistance
+
+    .package: Package
+    catalog resistor { .resistance, .max_power, .package, .temperature_coefficient optional }
+}
+
+/// The dielectric class of a ceramic capacitor, by the code its listing and its datasheet print.
+/// A design that needs one states it on the capacitor (`.dielectric &= Dielectric::X7R`); a
+/// design that does not leaves it open, and a row of the catalog states it only where the
+/// recorded source of the row prints it (`data/jlcpcb/README.md`). A class that is not here
+/// is added to this list together with the rows that have it (ADR 0055).
+enum Dielectric {
+    C0G,
+    X5R,
+    X7R,
+}
+
+/// A ceramic capacitor. At DC it passes no current, so it has no `current` and adds nothing
+/// to the sum of currents at a net.
+///
+/// `.capacitance` is the marked value with its tolerance, as on a bill of materials.
+/// `.effective_capacitance` is what the circuit can use: the marked value after the DC
+/// voltage across the part has taken its share, and after the tolerance, in the worst case
+/// over the range `.bias` can take. A design states what it needs of the second where that
+/// matters (a regulator's output capacitor) and of the first where it means a marked part
+/// (a bypass capacitor). The solver works the effective value out from the part's published
+/// curve and refuses a part that has none, but only when the design asks for it.
+///
+/// `.bias` is the voltage across the capacitor. A capacitor placed between a rail's `pos`
+/// and `neg` takes it from that rail; a design states it only for one that is across no rail.
+///
+/// `.dielectric` is the class of the ceramic (`Dielectric::X7R`), read from the catalog row
+/// and stated by a design only when it needs one. A generic capacitor (no catalog row) has
+/// none, so a design that states it is given a row. The package is `.package`, a text such as
+/// `"0603"`: a design that needs a size states it (`.package &= "0603"`).
+#[kind(capacitor)]
+#[series(E12, E24)]
+generic Capacitor {
+    .designator &= "C"
+
+    pins {
+        .a passive "A" "1"
+        .b passive "B" "2"
+    }
+
+    /// The marked value, with its tolerance.
+    .capacitance: Capacitance
+    /// The capacitance left at `.bias` and within the tolerance, over the whole range
+    /// `.bias` can take.
+    .effective_capacitance: Capacitance
+    /// The DC voltage across the capacitor, in either direction.
+    #[role(bias)]
+    .bias: Voltage
+    .max_voltage: Voltage
+    /// The dielectric class, unset until a design states it or a catalog row does.
+    .dielectric: Dielectric
+    /// The equivalent series resistance of one capacitor at the frequency the row's `notes`
+    /// name, as its maker's datasheet states it (ADR 0074). Unset until a design states it or
+    /// a catalog row does; a relation that reads it (the ripple of a buck stage) is not
+    /// evaluated for a row that records none, and says nothing about it.
+    .esr: Resistance optional
+    /// The share of its capacitance left at the end of its life, as its maker's endurance test
+    /// states it (`0.7` for "within -30 % of the initial value"): a corner at `Life::End`
+    /// multiplies `.effective_capacitance` by it (`std::env::Corner`, issue #1256).
+    .capacitance_at_end_of_life: Number optional
+    /// How many times its ESR is at the end of its life, as its maker's endurance test states
+    /// it (`2` for "not more than 200 % of the initial specified value"): a corner at
+    /// `Life::End` multiplies `.esr` by it (`std::env::Corner`, issue #1256).
+    .esr_growth: Number optional
+    bridge .a ~> .b
+    /// Whether the part is soldered on: `false` for a position whose footprint is on the board
+    /// and whose value is chosen on the bench, such as a shunt of a matching network (issue
+    /// #1273). A part that is not fitted is marked DNP on the schematic and the board, is a
+    /// `DNP` line of `bom.csv` with its `.tune` range and on no placement file, and is given a
+    /// catalog row only when the design states its `.capacitance`.
+    .fitted: Bool
+    .fitted ?= true
+    /// The range the value may be tuned in on the bench, `&= 1pF..10pF`. A stated
+    /// `.capacitance` must lie in it; a part that is not fitted and states no value is judged by
+    /// every relation over the whole range.
+    .tune: Capacitance optional
+    .capacitance >= min(.tune)
+    .capacitance <= max(.tune)
+
+    .package: Package
+    catalog capacitor {
+        .capacitance, .effective_capacitance, .max_voltage, .package, .dielectric optional,
+        .esr optional, .capacitance_at_end_of_life optional, .esr_growth optional
+    }
+}
+
+/// Identical capacitors in parallel in one place, whose number the solver chooses or a module
+/// passes in (a bank, ADR 0052, ADR 0123). `N x Capacitor` is for a number the board knows
+/// (ADR 0119); a `.count` stated as one whole number on a board's own bank is refused with that
+/// pointer.
+///
+/// The bank is one thing in the source and one `Capacitor` for each member in the design, at the
+/// paths `bulk[0]`, `bulk[1]`, ... (a bank of one is the one `Capacitor`, `bulk`), numbered one
+/// after the other, on the same nets, with the same catalog row. `.capacitance`,
+/// `.effective_capacitance`, `.max_voltage`, `.package` and `.dielectric` are the value of one
+/// capacitor, as on `Capacitor`, so a rating holds for each.
+///
+/// `.total_capacitance` and `.total_effective_capacitance` are the bank's: `.count` times the
+/// marked value, and `.count` times the value one capacitor keeps at `.bias`. A board says what
+/// it needs of the bank as a whole (`.bulk.total_effective_capacitance >= 66uF`) and the solver
+/// chooses the count and the row. The effective total is the one that means what the circuit
+/// can use, so it is what `Buck` and a ripple or a stability check read; the marked total is the
+/// bill of materials' (`4 x 22uF`), and at a few volts a ceramic keeps far less of it.
+///
+/// `.count` is a whole number from 1 to 64. Left unset the solver chooses it from 1 to 8
+/// (`?=`, as `Buck` did for its banks); a range (`.count &= 1..4`) limits the choice. It takes
+/// the fewest for which every check that mentions the part holds, together with the catalog row,
+/// trying one capacitor of every row before two of any.
+#[bank(Capacitor)]
+#[kind(capacitor)]
+#[series(E12, E24)]
+generic CapacitorBank {
+    .designator &= "C"
+
+    pins {
+        .a passive "A" "1"
+        .b passive "B" "2"
+    }
+
+    /// The marked value of one capacitor, with its tolerance.
+    .capacitance: Capacitance
+    /// The capacitance one capacitor keeps at `.bias`, as `Capacitor.effective_capacitance`.
+    .effective_capacitance: Capacitance
+    /// The DC voltage across the bank, in either direction.
+    #[role(bias)]
+    .bias: Voltage
+    .max_voltage: Voltage
+    /// How many capacitors stand in parallel.
+    #[role(count)]
+    .count: Number
+    .count ?= 1..8
+    /// The marked value of the whole bank: `.count` times `.capacitance`.
+    .total_capacitance: Capacitance
+    /// What the whole bank keeps at `.bias`: `.count` times `.effective_capacitance`.
+    .total_effective_capacitance: Capacitance
+    .total_capacitance == .count * .capacitance
+    .total_effective_capacitance == .count * .effective_capacitance
+    /// The dielectric class of one capacitor, unset until a design states it or a row does.
+    .dielectric: Dielectric
+    /// The ESR of one capacitor, as `Capacitor.esr`.
+    .esr: Resistance optional
+    /// The share of its capacitance one capacitor keeps at the end of its life, as
+    /// `Capacitor.capacitance_at_end_of_life`.
+    .capacitance_at_end_of_life: Number optional
+    /// How many times its ESR one capacitor has at the end of its life, as `Capacitor.esr_growth`.
+    .esr_growth: Number optional
+    bridge .a ~> .b
+
+    .package: Package
+    catalog capacitor {
+        .capacitance, .effective_capacitance, .max_voltage, .package, .dielectric optional,
+        .esr optional, .capacitance_at_end_of_life optional, .esr_growth optional
+    }
+}
+
+/// A colour, as a listing, a datasheet or a fabricator's order form names it: the colour an LED
+/// gives (`Led`'s `.color`) and the colour of a board's solder mask (`std::mfg::stackup::Stackup`'s
+/// `.mask_colour`, issue #771). A design that needs one imports `Color` and states it
+/// (`.color &= Color::Red`), or imports the variant and writes it bare (ADR 0118); a row of the
+/// catalog states the variant's name as it is (`Red`). `Black` and `Purple` are solder mask
+/// colours (JLCPCB offers green, red, yellow, blue, white, black and purple) that no LED
+/// catalog row has. A colour that is not here is added to this list together with the rows that
+/// have it, as for `Dielectric`.
+enum Color {
+    Red,
+    Green,
+    Blue,
+    White,
+    Yellow,
+    Black,
+    Purple,
+}
+
+/// A light-emitting diode. Current flows from anode to cathode. At DC it is a diode that drops
+/// `.forward_voltage` (ADR 0113), so a `~>` chain from a rail through a resistor and the LED
+/// back to the rail sets the LED's current, and a window on `.current` picks the resistor.
+///
+/// `.max_forward_current` is the largest continuous forward current the datasheet allows (its absolute
+/// maximum rating of the DC forward current, at 25 C and not derated), and `.test_current`
+/// the current `.forward_voltage` is the datasheet's range at. Both are optional columns of
+/// the catalog (ADR 0078): a row that records none is offered, and `.current <= .max_forward_current`
+/// is not evaluated for it, which is listed as a note like any check on an unstated value
+/// (the part's relation does not count as the design asking, as for `NMosfet`'s
+/// `.on_resistance_vgs`). A design that states `.max_forward_current` (`.led.max_forward_current >= 20mA`)
+/// gets only rows that record one. A generic LED takes a row whose `.max_forward_current` is at least
+/// the largest current the design lets through it, and any row where the design bounds none.
+/// `.test_current` is information: nothing checks it, since a forward voltage at another
+/// current is not modelled.
+#[kind(led)]
+#[value("LED")]
+generic Led {
+    .designator &= "D"
+
+    pins {
+        .anode   passive "A" "2"
+        .cathode passive "K" "1"
+    }
+
+    .color: Color
+    .forward_voltage: Voltage
+    /// The largest continuous forward current, where the catalog row records it.
+    .max_forward_current: Current
+    /// The current `.forward_voltage` is stated at, where the catalog row records it.
+    .test_current: Current
+    /// Through-current, anode to cathode. An LED does not conduct the other way, so a supply
+    /// that could fall short of the forward voltage (a 3.3 V rail and a 3.4 V part) cannot
+    /// drive it.
+    #[role(current)]
+    .current: Current
+    .drop: Voltage
+
+    .drop == .forward_voltage
+    .current >= 0mA
+    .current <= .max_forward_current
+    bridge .anode ~> .cathode
+    dc diode .anode .cathode .forward_voltage
+
+    .package: Package
+    catalog led {
+        .color, .forward_voltage, .package, .max_forward_current optional, .test_current optional
+    }
+}
+
+/// An inductor. `.inductance` is the marked value with its tolerance. `.saturation_current`
+/// is the current at which the inductance has fallen by the datasheet's stated fraction; a
+/// design that drives more than that has less inductance than it counted on, so
+/// `.current <= .saturation_current` is checked. `.current` is the largest current through the
+/// part, the peak and not the average, when it carries a ripple; in a `~>` chain it is the
+/// draw of what is behind the chain (ADR 0014), the average, and a design that knows the ripple
+/// adds half of it to the saturation check itself (`Buck` does). The winding's resistance
+/// drops `.current * .dc_resistance`.
+///
+/// `.rms_current` is the heating (RMS) rating: the DC current at which the datasheet says the
+/// part warms by the rise it states. The rise is the datasheet's own and differs between
+/// makers, so a row records it in its notes. Nothing in the library checks it: a design that
+/// needs one states `.rms_current >= 2A` itself, and a row with no value there is refused.
+#[kind(inductor)]
+#[series(E12, E24)]
+generic Inductor {
+    .designator &= "L"
+
+    pins {
+        .a passive "A" "1"
+        .b passive "B" "2"
+    }
+
+    .inductance: Inductance
+    .saturation_current: Current
+    /// The resistance of the winding at DC.
+    .dc_resistance: Resistance
+    /// The heating (RMS) current, where the catalog row records it.
+    .rms_current: Current
+    /// Through-current, a to b.
+    #[role(current)]
+    .current: Current
+    /// Voltage at a relative to b.
+    .drop: Voltage
+
+    .drop == .current * .dc_resistance
+    .current <= .saturation_current
+    /// Whether the part is soldered on: `false` for a position whose footprint is on the board
+    /// and whose value is chosen on the bench, such as a shunt of a matching network (issue
+    /// #1273). A part that is not fitted is marked DNP on the schematic and the board, is a
+    /// `DNP` line of `bom.csv` with its `.tune` range and on no placement file, and is given a
+    /// catalog row only when the design states its `.inductance`.
+    .fitted: Bool
+    .fitted ?= true
+    /// The range the value may be tuned in on the bench, `&= 1nH..10nH`. A stated
+    /// `.inductance` must lie in it; a part that is not fitted and states no value is judged by
+    /// every relation over the whole range.
+    .tune: Inductance optional
+    .inductance >= min(.tune)
+    .inductance <= max(.tune)
+    bridge .a ~> .b
+    // At DC an inductor is its winding (ADR 0076, amendment 6): the node past a buck stage's
+    // inductor is the switch node less what the load makes the winding drop.
+    dc resistor .a .b .dc_resistance
+
+    .package: Package
+    catalog inductor {
+        .inductance, .saturation_current, .dc_resistance, .package, .rms_current optional
+    }
+}
+
+/// A ferrite bead: a lossy inductor that blocks high frequencies. `.impedance` is the
+/// magnitude at `.impedance_frequency`, where the datasheet gives it, and `.rated_current` is
+/// the largest DC current. The bead's DC resistance drops `.current * .dc_resistance`.
+#[kind(ferrite_bead)]
+generic FerriteBead {
+    .designator &= "FB"
+
+    pins {
+        .a passive "A" "1"
+        .b passive "B" "2"
+    }
+
+    .impedance: Resistance
+    /// The frequency at which `.impedance` is specified.
+    .impedance_frequency: Frequency
+    .rated_current: Current
+    .dc_resistance: Resistance
+    /// Through-current, a to b.
+    #[role(current)]
+    .current: Current
+    /// Voltage at a relative to b.
+    .drop: Voltage
+
+    .drop == .current * .dc_resistance
+    .current <= .rated_current
+    bridge .a ~> .b
+    dc resistor .a .b .dc_resistance
+
+    .package: Package
+    catalog ferrite_bead {
+        .impedance, .impedance_frequency, .rated_current, .dc_resistance, .package
+    }
+}
+
+/// A quartz crystal with two terminals. `.frequency` is the nominal frequency and its
+/// tolerance together, as a range: a 16 MHz crystal good to 20 ppm is
+/// `.frequency &= 16MHz +/- 20ppm`. `.load_capacitance` is the capacitance the datasheet
+/// calibrates the frequency for, as seen across the two terminals. The two load capacitors
+/// are the design's, and they are not tied to `.load_capacitance`: the stray capacitance of the
+/// layout is not a datasheet number.
+///
+/// A crystal in a four-pad package (3225, 3.2 x 2.5 mm) has its terminals on the diagonal pads
+/// 1 and 3, and pads 2 and 4 are the case, which the makers' drawings call GND. `.a` and `.b` are
+/// the terminals in every package. `.case` is the two case pads, a pin of the four-pad package
+/// only. Like any passive pin it may float: a board that leaves it open builds, and one that
+/// joins it to a net (ground, usually) is not refused. A board that connects `.case` of a
+/// crystal that the solver puts in a two-pad package is refused, because the pin is not there.
+#[kind(crystal)]
+generic Crystal {
+    .designator &= "Y"
+
+    pins "2012" "3215" "5032" {
+        .a passive "A" "1"
+        .b passive "B" "2"
+    }
+
+    pins "3225" {
+        .a    passive "A"   "1"
+        .b    passive "B"   "3"
+        .case passive "GND" "2" "4"
+    }
+
+    .frequency: Frequency
+    .load_capacitance: Capacitance
+
+    .package: Package
+    catalog crystal { .frequency, .load_capacitance, .package }
+}
+
+/// A fuse, or a resettable fuse in its hold rating: a thermal link that opens above
+/// `.rated_current` and that carries up to it. A design puts it in a `~>` chain and its
+/// `.current` is the draw of whatever is behind it (ADR 0014), checked against the rating.
+/// `.rated_voltage` is the highest voltage it can interrupt. `.resistance` is the cold
+/// resistance, which drops `.current * .resistance`.
+///
+/// `.supply_peak` is the highest voltage the fuse has to interrupt: the `.peak` of the rail the
+/// `~>` chain it is in starts on, which the checker gives it (ADR 0086), so `.supply_peak <=
+/// .rated_voltage` is checked with no line on the board. A fuse in no chain from a rail has no
+/// `.supply_peak`, and the board states it or the check is listed as not evaluated.
+///
+/// `.limit_current` is the most current the fuse lets through, which is its rating
+/// (conservative: a fuse carries more than its rating for a time before it opens). The checker
+/// gives it to the parts behind the fuse in the chain that have a `.supply_fault_current` (a
+/// diode), which are rated for it (ADR 0091).
+///
+/// Why `.limit_current` is a field of its own (ADR 0091): the checker could read any
+/// `.rated_current`, but a `Switch` and a `Resistor` have one that limits nothing, so a part
+/// that limits says so. A part behind the fuse that has `.supply_fault_current` is given the
+/// `.limit_current` of the nearest part in front of it that has one, as the relation
+/// `part.supply_fault_current == fuse.limit_current`. A fuse behind the part gives it nothing,
+/// and the value needs no rail, so a chain that starts on a signal has it. The nearest and not
+/// the smallest: it is never less than the smallest, so it is an upper bound and the check is
+/// conservative (the smallest would need a `min` that relations do not have), and it is
+/// pessimistic when a larger fuse sits between a small one and the diode. The rating is the
+/// current the fuse lets through, though a real fuse carries 1.35 to 2 times it for a time
+/// before it opens: that factor is the datasheet's, and the board's to state if it wants the
+/// diode rated for it (`.d.max_forward_current >= .fuse.rated_current * 1.5`, which still
+/// checks). A catalog column for the trip multiple needs a source for each row and is not
+/// built. `Diode` has no power rating in std (`.max_power` is a Zener's), so the forward drop
+/// times the fault current is not checked. `Switch` and `Inductor` are not given
+/// `.supply_fault_current`; it is one line each when a board needs it (the convention: ADR 0105).
+#[kind(fuse)]
+generic Fuse {
+    .designator &= "F"
+
+    pins {
+        .a passive "A" "1"
+        .b passive "B" "2"
+    }
+
+    .rated_current: Current
+    .rated_voltage: Voltage
+    .resistance: Resistance
+    /// Through-current, a to b.
+    #[role(current)]
+    .current: Current
+    /// Voltage at a relative to b.
+    .drop: Voltage
+    /// The highest voltage of the rail the chain starts on, transients included.
+    #[role(supply_peak)]
+    .supply_peak: Voltage
+    /// The most current the fuse lets through to what is behind it in the chain, whatever
+    /// that is: its rating. A part behind it that has a `.supply_fault_current` is given it
+    /// by the checker (ADR 0091), so a diode behind a fuse is rated for what the fuse lets
+    /// through with no line on the board.
+    #[role(limit_current)]
+    .limit_current: Current
+
+    .drop == .current * .resistance
+    .current <= .rated_current
+    .supply_peak <= .rated_voltage
+    .limit_current == .rated_current
+    bridge .a ~> .b
+    dc resistor .a .b .resistance
+
+    .package: Package
+    catalog fuse { .rated_current, .rated_voltage, .resistance, .package }
+}
+
+/// An NTC thermistor: a resistor whose resistance falls as it warms. At DC it is a resistor
+/// (`dc resistor .a .b .resistance`) over the range of resistance it has at the temperatures it
+/// works at, so a divider with a pull-up is solved over the whole range.
+///
+/// The range comes from the maker's resistance-temperature table, not from a formula. A
+/// provider states the table's resistance at the two ends of its operating range,
+/// `.cold_resistance` (the coldest end, the largest) and `.hot_resistance` (the hottest end,
+/// the smallest), with the document, revision and page in its catalog row, and `.resistance`
+/// defaults to the range between them. A board whose part sees a narrower range of temperature
+/// states the resistance from the same table (`.th.resistance &= 1.455kohm..27.445kohm`, 0 C to
+/// 85 C for a 10 kohm, 3380 K part), and a range outside the table's ends is refused.
+/// `.resistance_25c` is the zero-power resistance at 25 C with its tolerance, which the
+/// datasheet's part number names.
+///
+/// Why no B formula. `R = R25 * exp(B * (1/T - 1/T25))` matches a maker's table only near the two
+/// temperatures B is measured at: for APV's ANTC1608-103F3380FB (B25/50 3380 K) it gives
+/// 235.8 kohm at -40 C, where the maker's table gives 197.39 kohm (19.5 % more), and 0.580 kohm at
+/// 125 C, where it gives 0.532 kohm (APV "Chip NTC Thermistors, ANTC Series", revised
+/// 2026-06-21, p.10). The language has no `exp` either. A table gives no tolerance away from
+/// 25 C, so the ends are the table's centre values.
+///
+/// What is not checked. A thermistor's power and current ratings are figures at 25 C that limit
+/// its self-heating (the ANTC's 100 mW and 0.31 mA, with a dissipation factor of 1 mW/C, p.4),
+/// not a limit over its range: a provider keeps them as data, and a board that needs a bound on
+/// the self-heating states it. No standard catalog: a project's provider brings its own rows
+/// (`part X provides NtcThermistor`).
+generic NtcThermistor {
+    .designator &= "RT"
+
+    pins {
+        .a passive "A" "1"
+        .b passive "B" "2"
+    }
+
+    /// The zero-power resistance at 25 C, with its tolerance.
+    .resistance_25c: Resistance
+    /// The resistance at the coldest end of the operating range, from the maker's
+    /// resistance-temperature table.
+    .cold_resistance: Resistance
+    /// The resistance at the hottest end of the operating range, from the same table.
+    .hot_resistance: Resistance
+    /// The resistance at the temperatures the board runs at: the table's whole range unless
+    /// the board states a narrower one.
+    .resistance: Resistance
+    .resistance ?= .hot_resistance .. .cold_resistance
+    // A board's narrower range is read from the same table, so it lies inside the table's.
+    .resistance >= .hot_resistance
+    .resistance <= .cold_resistance
+    /// Through-current, a to b.
+    #[role(current)]
+    .current: Current
+    /// Voltage at a relative to b.
+    .drop: Voltage
+
+    .drop == .current * .resistance
+    bridge .a ~> .b
+    dc resistor .a .b .resistance
+
+    .package: Package
+}
+
+/// A single-pole single-throw switch or push button: it joins its two terminals while it is
+/// closed. In a `~>` chain it is taken as closed, and `.current` is checked against
+/// `.rated_current`.
+part Switch {
+    .designator &= "SW"
+
+    pins {
+        .a passive "A" "1"
+        .b passive "B" "2"
+    }
+
+    .rated_current: Current
+    .rated_voltage: Voltage
+    /// Through-current, a to b, while closed.
+    #[role(current)]
+    .current: Current
+
+    .current <= .rated_current
+    bridge .a ~> .b
+
+    .package: Package
+}
+
+/// How a part may be soldered, as its datasheet says (issue #1261): the type of
+/// `Supercap.soldering`, and of a `.soldering` a project's own part declares. A
+/// supercapacitor's electrolyte boils at a reflow oven's peak, so many datasheets forbid reflow
+/// and allow only a soldering iron, and a part held in a clip or a holder is not soldered at all.
+///
+/// The design stage holds it against who puts the part on the board (`.assembly`): the board
+/// house (`AssemblyMode::Fab` or `AssemblyMode::Consigned`) solders the parts it places in its
+/// reflow oven, so a part that allows only `Hand` is refused there unless the design says
+/// `.assembly &= AssemblyMode::Hand` (or `None`), and a part that allows `None` is refused
+/// unless it is not fitted (`AssemblyMode::None`). A part that allows `Reflow` may be soldered
+/// any way. A row states the variant's name as it is (`Hand`).
+enum Soldering {
+    /// Reflow, and so by hand too: the board house may place it.
+    Reflow,
+    /// By hand only, with a soldering iron; never in a reflow oven.
+    Hand,
+    /// Not soldered at all: held by a clip, a holder or a press fit.
+    None,
+}
+
+/// A supercapacitor (an electric double-layer capacitor): one cell, or two cells in series in
+/// one case (issue #1261). `.p` is the positive terminal and `.n` the negative one. A part of
+/// two cells may bring out the node between them, `.mid`, the balance tap, which a balancing
+/// circuit holds at half the voltage. `.mid` is a pin of the packages that have three leads only
+/// (as `Crystal.case` is of the four-pad package), so a board that connects `.mid` is given a
+/// row in such a package, and a board that leaves it open may be given any row.
+///
+/// Every value is the whole part's, as its datasheet states it, and the voltage of one cell is
+/// worked out from it: `.cell_voltage` is `.bias / .cells`, the share of each cell when the
+/// cells are balanced. `.cells` is how many cells the case holds in series (1 or 2), a column of
+/// the row: a part of two cells with no tap has two leads and states `2`.
+///
+/// - `.capacitance` is the rated value with its tolerance (`1F +/- 20%`), measured at the
+///   rated voltage, so it has no curve over the bias. `.effective_capacitance` is the same
+///   value: what a bound reads, the burst of a load (`std::sources::Rail.burst`) and a corner
+///   (`std::env::Corner`), which multiplies it by `.capacitance_at_end_of_life` at the end of
+///   life, as it does a `Capacitor`'s.
+/// - `.esr` is the ESR at AC, at the frequency the row's `notes` name (1 kHz on most
+///   datasheets), the figure a ripple reads and a corner multiplies by `.esr_growth`.
+///   `.dc_esr` is the ESR at DC, from the step of the voltage when a constant current starts or
+///   stops, the figure that says how far the voltage falls at the start of a burst. A datasheet
+///   prints the DC figure higher than the AC one.
+/// - `.leakage_current` is the current the part draws at its rated voltage once it has
+///   settled (the datasheet states the time, 72 h on most), its largest figure.
+/// - `.max_voltage` is the rated voltage of the whole part, in steps over temperature where
+///   the datasheet derates it when hot: `5.5V to 65degC, 4.2V to 85degC` (issue #1257). Each
+///   step the board's `.environment.temperature` reaches must hold `.bias`.
+/// - `.bias` is the voltage at `.p` relative to `.n`. A supercapacitor across a rail takes it
+///   from the rail, the way round it is wired (`.bridge_voltage`, as a diode's), so one wired
+///   with `.p` on the rail's `neg` is refused (`.bias >= 0V`).
+/// - `.height_growth` (every part has it, issue #1263) is how much the case may swell over its
+///   life, as the datasheet's drawing allows: a column of the row, added to its height before a
+///   height limit is checked.
+/// - `.soldering` is how the part may be soldered (`Soldering`), a column of the row.
+/// - `.discharge_peak_current` is the most current the part gives when it discharges, as its
+///   datasheet states it (its peak or pulse current), an optional column of the row, or stated
+///   by the board for the current the circuit draws from it. Stated, it is a current on the nets
+///   of `.p` and `.n`, as a part's stated current is (issue #1689): those nets carry at least it,
+///   so a hold-up burst sizes their tracks and vias, though the DC analysis sees the part block.
+///
+/// The standard catalog `supercap` has no row yet: no part has a recorded source
+/// (`data/jlcpcb/README.md`). A project adds rows in a file of its own catalog `supercap`, in a
+/// package of the tables below, or with the table of a package it adds to this list together
+/// with its rows.
+///
+/// Not modelled: the current the balance tap carries, the self-discharge over time, and the
+/// share of the voltage two cells take when they are not balanced; a board that needs them
+/// states the bound itself.
+#[kind(capacitor)]
+generic Supercap {
+    .designator &= "C"
+
+    pins "Radial_D5.0mm_P2.00mm" "Radial_D6.3mm_P2.50mm" "Radial_D8.0mm_P3.50mm" "Radial_D10.0mm_P5.00mm" "Radial_D12.5mm_P5.00mm" "Radial_D16.0mm_P7.50mm" {
+        .p passive "+" "1"
+        .n passive "-" "2"
+    }
+
+    pins "Radial_D16.0mm_P7.50mm_Tap" {
+        .p   passive "+"   "1"
+        .mid passive "MID" "2"
+        .n   passive "-"   "3"
+    }
+
+    /// The rated value, with its tolerance.
+    .capacitance: Capacitance
+    /// What the circuit can use: the rated value within its tolerance.
+    .effective_capacitance: Capacitance
+    .effective_capacitance == .capacitance
+    /// The ESR at AC, at the frequency the row's `notes` name.
+    .esr: Resistance
+    /// The ESR at DC.
+    .dc_esr: Resistance
+    /// The current it draws at its rated voltage once settled.
+    .leakage_current: Current
+    /// The rated voltage of the whole part; in steps over temperature where it is derated.
+    .max_voltage: Voltage
+    /// How many cells the case holds in series: 1 or 2.
+    .cells: Number
+    .cells >= 1
+    .cells <= 2
+    /// The voltage of one cell when the cells are balanced.
+    .cell_voltage: Voltage
+    .cell_voltage == .bias / .cells
+    /// How the part may be soldered.
+    .soldering: Soldering
+    /// The voltage at `.p` relative to `.n`.
+    #[role(bias)]
+    .bias: Voltage
+    /// The voltage at `.p` relative to `.n` that a rail the part is across gives it.
+    #[role(bridge_voltage)]
+    .bridge_voltage: Voltage optional
+    .bias == .bridge_voltage
+    .bias >= 0V
+    .bias <= .max_voltage
+    /// The share of its capacitance left at the end of its life, as `Capacitor`'s.
+    .capacitance_at_end_of_life: Number optional
+    /// How many times its ESR is at the end of its life, as `Capacitor`'s.
+    .esr_growth: Number optional
+    /// The most current it gives when it discharges: a current on the nets of `.p` and `.n`.
+    .discharge_peak_current: Current optional
+    bridge .p ~> .n
+
+    .package: Package
+    catalog supercap {
+        .capacitance, .esr, .dc_esr, .leakage_current, .max_voltage, .cells, .soldering, .package,
+        .height_growth optional, .capacitance_at_end_of_life optional, .esr_growth optional,
+        .discharge_peak_current optional
+    }
+}

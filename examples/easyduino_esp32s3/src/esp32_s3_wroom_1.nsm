@@ -1,3 +1,8 @@
+//! `examples/easyduino_esp32s3/src/esp32_s3_wroom_1.nsm`, ported: its catalog row is moved
+//! into its order table, and its UART is an offer (07b): `offer .uart0: Uart` with its two
+//! lines on the pads `TXD0` and `RXD0`, where today's was `peripheral UART0 as Uart` with the
+//! functions `fn U0TXD` and `fn U0RXD` on those rows. The example's own doc follows.
+//!
 //! The ESP32-S3-WROOM-1 module, Espressif, with the PCB antenna: the U1 of the Easyduino
 //! ESP32-S3 board.
 //!
@@ -49,7 +54,7 @@
 //! `IO47` and `IO48` work at 1.8 V). The catalog row is the N4 variant (4 MB quad flash, no
 //! PSRAM), where all of them are available.
 
-import std::bus::Uart
+import std::bus::{Uart, UartRole}
 import std::sources::Rail
 
 /// The ESP32-S3-WROOM-1 module: a Wi-Fi and Bluetooth LE module with a PCB antenna, 18 x 25.5
@@ -63,7 +68,12 @@ part Esp32S3Wroom1 {
     .vdd.voltage >= 3.0V
     .vdd.voltage <= 3.6V
 
-    peripheral UART0 as Uart { U0TXD:output as tx; U0RXD:input as rx }
+    /// UART0, its IO MUX function on the pads `TXD0` (U0TXD, its `tx`) and `RXD0` (U0RXD, its
+    /// `rx`): a DTE, which sends on `tx`.
+    offer .uart0: Uart { .role &= UartRole::Dte } {
+        .tx on .txd0
+        .rx on .rxd0
+    }
 
     pins "SMD, 25.5x18mm" {
         //  pin     kind           name     pads
@@ -102,12 +112,13 @@ part Esp32S3Wroom1 {
         .gpio40  bidirectional "IO40" "33"
         .gpio41  bidirectional "IO41" "34"
         .gpio42  bidirectional "IO42" "35"
-        .rxd0    bidirectional "RXD0" "36" fn U0RXD
-        .txd0    bidirectional "TXD0" "37" fn U0TXD
+        .rxd0    bidirectional "RXD0" "36"
+        .txd0    bidirectional "TXD0" "37"
         .gpio2   bidirectional "IO2"  "38"
         .gpio1   bidirectional "IO1"  "39"
     }
 
-    .package: Package
-    catalog esp32_s3_wroom_1 by .mpn { .mpn, .package }
+    order (.mpn, .manufacturer, .package) {
+        "ESP32-S3-WROOM-1-N4" "Espressif" "SMD, 25.5x18mm" source "https://jlcpcb.com/partdetail/C2913197 (JLCPCB parts library page read on 2026-11-10: Espressif Systems ESP32-S3-WROOM-1-N4; package SMD, 25.5x18mm; library type Extended) ; https://www.lcsc.com/product-detail/C2913197.html (LCSC product page read on 2026-11-10: ESPRESSIF ESP32-S3-WROOM-1-N4, SMD 25.5x18mm, on-board PCB antenna) ; datasheet: Espressif ESP32-S3-WROOM-1 & ESP32-S3-WROOM-1U Datasheet Version 1.8, Table 1-1 (the N4 variant: 4 MB quad SPI flash, no PSRAM, -40 to 85 C) ; Espressif. Easyduino's BOM and board name this number (LCSC property of U1) with the value ESP32-S3-WROOM-1. Price and stock not recorded. Pins: src/esp32_s3_wroom_1.nsm. (examples/easyduino_esp32s3/catalogs/esp32_s3_wroom_1.csv, its row moved into the part)" lcsc "C2913197" extended
+    }
 }

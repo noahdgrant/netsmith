@@ -45,7 +45,10 @@
 //!
 //! Messages of this file that await the owner's review (no rules-table row):
 //! - the widening clause, `; the range was widened by 12mW (it reaches at least 108mW)`, and
-//!   for a low end `(it reaches at most 2.9V)`;
+//!   for a low end `(it reaches at most 2.9V)`; none where the side has no bound;
+//! - a bound whose side has no end: `.v must be at least 4V, but it has no lower bound`, and
+//!   for the other side `... but .max has no upper bound`; a range with no end at all is
+//!   `(not known)`;
 //! - [`EQUAL`]: `.a + .b must equal .c, but 1V..2V and 3V..4V share no value`.
 
 use std::collections::BTreeSet;
@@ -1007,8 +1010,8 @@ fn message(
             let path = messages::slot_path(program, board, req.slot);
             let text = format!(
                 "{path} works out to {}, which is not inside {}{}",
-                messages::range(l.outer, q),
-                messages::range(r.outer, q),
+                shown(l.outer, q),
+                shown(r.outer, q),
                 clause(j, q),
             );
             let at = board.relations[req.rel.index()].written.at;
@@ -1026,33 +1029,31 @@ fn message(
                 RelOp::AtMost => (
                     messages::BOUND,
                     format!(
-                        "{a} must be at most {b}, but {} can be above {}",
-                        point(l.outer.hi),
-                        point(r.outer.lo)
+                        "{a} must be at most {b}, but {}",
+                        past(l.outer.hi, r.outer.lo, &b, "above", "upper", "lower", point)
                     ),
                 ),
                 RelOp::AtLeast => (
                     messages::BOUND,
                     format!(
-                        "{a} must be at least {b}, but {} can be below {}",
-                        point(l.outer.lo),
-                        point(r.outer.hi)
+                        "{a} must be at least {b}, but {}",
+                        past(l.outer.lo, r.outer.hi, &b, "below", "lower", "upper", point)
                     ),
                 ),
                 RelOp::Equate => (
                     EQUAL,
                     format!(
                         "{a} must equal {b}, but {} and {} share no value",
-                        messages::range(l.outer, q),
-                        messages::range(r.outer, q)
+                        shown(l.outer, q),
+                        shown(r.outer, q)
                     ),
                 ),
                 RelOp::Narrow | RelOp::Default => (
                     messages::WORKS_OUT,
                     format!(
                         "{a} works out to {}, which is not inside {}",
-                        messages::range(l.outer, q),
-                        messages::range(r.outer, q)
+                        shown(l.outer, q),
+                        shown(r.outer, q)
                     ),
                 ),
             };
@@ -1095,13 +1096,44 @@ fn message(
     }
 }
 
+/// What a bound's message says after `but`: `120mW can be above 100mW`, with the end of the
+/// side that must be lower or higher (`side`) and the other side's end (`other`, written
+/// `b`). An end with no bound says so: `it has no lower bound`, `.r.max_power has no upper
+/// bound`.
+fn past(
+    side: f64,
+    other: f64,
+    b: &str,
+    beyond: &str,
+    own: &str,
+    theirs: &str,
+    point: impl Fn(f64) -> String,
+) -> String {
+    if !side.is_finite() {
+        format!("it has no {own} bound")
+    } else if !other.is_finite() {
+        format!("{b} has no {theirs} bound")
+    } else {
+        format!("{} can be {beyond} {}", point(side), point(other))
+    }
+}
+
+/// A range in a message: as page 01 writes it, or `(not known)` when nothing bounds it.
+fn shown(iv: Iv, q: QTy) -> String {
+    if iv == Iv::ENTIRE {
+        crate::judge::render::NOT_KNOWN.to_string()
+    } else {
+        messages::range(iv, q)
+    }
+}
+
 /// The widening clause (01 4.1), when the verdict is widened: `; the range was widened by
-/// 12mW (it reaches at least 108mW)`.
+/// 12mW (it reaches at least 108mW)`. With no bound on the side, there is none.
 fn clause(j: &Judgement, q: QTy) -> String {
     let (Verdict::Widened(_), Some(gap)) = (&j.verdict, j.gap) else {
         return String::new();
     };
-    if close(gap.by, 0.0) || gap.by <= 0.0 {
+    if close(gap.by, 0.0) || gap.by <= 0.0 || !gap.by.is_finite() || !gap.reached.is_finite() {
         return String::new();
     }
     let difference = if q.temp == TempKind::Point {

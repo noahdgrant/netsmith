@@ -1,3 +1,7 @@
+//! `examples/orbit/src/shouhan_mini_5ptp.nsm`, ported: its catalog row is its order table (page 07),
+//! with the row's source and its LCSC number and class (the example's `offers/lcsc.csv`), and
+//! it narrows the built-in `.package` (12) where today's declared it. The example's own doc follows.
+//!
 //! The mini USB B receptacle of Shenzhen Shouhan Technology, MINI 5PTP (LCSC C2681563): the USB1
 //! of ORBIT. Surface mount, right angle, five contacts, a shell that is soldered at four pads
 //! and two locating holes. The author's schematic calls it `USB Connector`.
@@ -25,6 +29,7 @@ part ShouHanMini5ptp provides Connector {
         .shield passive       "SHIELD" "6" "7" "8" "9"
     }
 
-    .package: Package
-    catalog usb_mini_b by .mpn { .mpn, .package }
+    order (.mpn, .manufacturer, .package) {
+        "MINI 5PTP" "Shou Han" "SMD" source "https://jlcpcb.com/partdetail/C2681563 (JLCPCB parts library page read on 2026-11-10: SHOU HAN MINI 5PTP; package SMD; library type Extended; 5-pin 9.2 mm black female Mini-B USB 2.0, surface mount right angle, 30 V, 1 A) ; and LCSC's product record of C2681563 read on the same day (https://www.lcsc.com/product-detail/C2681563.html: SHOU HAN MINI 5PTP; package SMD; USB 2.0 Mini-B, 5 contacts, surface mount right angle) ; the maker's approval sheet of the PDF that LCSC links (datasheet.lcsc.com/datasheet/pdf/a6202504fc03d733b65a4279f29d71f7.pdf, part number MINI 5PTP-GZ) is the pad source, see README.md ; Shou Han mini USB B receptacle, the USB1 of ORBIT (LCSC number from ORBIT's schematic). Price and stock not recorded. Pins: src/shouhan_mini_5ptp.nsm. (examples/orbit/catalogs/usb_mini_b.csv, its row moved into the part)" lcsc "C2681563" extended
+    }
 }

@@ -186,7 +186,38 @@ pub fn bom(
         note,
         stale_after_days: refresh::STALE_DAYS,
         catalogs: own_catalogs,
+        swaps: swaps(data, catalogs),
     })
+}
+
+/// The designators whose part has rows near its pick, which the swap offers, on the reset road
+/// (#1864); none on the old road, where the swap is the unresolved lines'.
+fn swaps(data: &BoardData, catalogs: &Catalogs) -> Vec<String> {
+    let Some(trace) = data.built.trace.reset() else {
+        return Vec::new();
+    };
+    let resolved = &trace.resolved;
+    let project = netsmith_resolve::Project {
+        checked: &trace.checked,
+        prefs: netsmith_pipeline::reset::preferences(catalogs),
+        lock: Some(&resolved.lock),
+        locked: false,
+    };
+    let near = netsmith_resolve::nearby(&project, resolved, 1);
+    let orders = &resolved.elaborated.board.orders;
+    data.built
+        .design
+        .parts
+        .iter()
+        .zip(&trace.origins)
+        .filter(|(_, inst)| {
+            orders
+                .iter()
+                .position(|o| o.insts.contains(inst))
+                .is_some_and(|o| near.get(o).is_some_and(|rows| !rows.is_empty()))
+        })
+        .map(|(part, _)| part.refdes.clone())
+        .collect()
 }
 
 /// The lines of the parts that are not fitted (DNP): each alternate of the board (issue 1312), on
