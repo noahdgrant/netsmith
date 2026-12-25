@@ -30,6 +30,10 @@ pub struct FromSymbolArgs {
     /// The symbol's name (`Library:Name` in a schematic, or the name alone when it is unique).
     #[arg(value_name = "SYMBOL")]
     pub symbol: String,
+    /// Write the reset language (`docs/spec`, #1781): a tool setting that goes with the old
+    /// road, so it is hidden. `NETSMITH_RESET=1` does the same.
+    #[arg(long, hide = true)]
+    pub reset: bool,
 }
 
 pub fn run(args: Args) -> ExitCode {
@@ -48,7 +52,12 @@ fn from_symbol(args: &FromSymbolArgs) -> ExitCode {
         Ok(found) => {
             print!(
                 "{}",
-                netsmith_tools::part_draft::draft(&found, &shown, &args.symbol)
+                netsmith_tools::part_draft::draft_in(
+                    &found,
+                    &shown,
+                    &args.symbol,
+                    super::init::language(args.reset)
+                )
             );
             ExitCode::SUCCESS
         }
@@ -73,6 +82,19 @@ mod tests {
             Ok(Leaf::Part(part::Args {
                 command: part::Command::FromSymbol(part::FromSymbolArgs { ref symbol, .. })
             })) if symbol == "U1"
+        ));
+        assert!(matches!(
+            parse(&[
+                "import",
+                "part",
+                "from-symbol",
+                "a.kicad_sch",
+                "U1",
+                "--reset"
+            ]),
+            Ok(Leaf::Part(part::Args {
+                command: part::Command::FromSymbol(part::FromSymbolArgs { reset: true, .. })
+            }))
         ));
         assert_eq!(
             kind(&["import", "part", "from-symbol", "a.kicad_sch"]),
