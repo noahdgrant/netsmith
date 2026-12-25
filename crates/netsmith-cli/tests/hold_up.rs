@@ -3,7 +3,7 @@
 //! regulator's output that must be held up for a while. The diode and the regulator are standard
 //! rows (the 1N5819WS, 0.6 V; the XC6206P332, 0.68 V of dropout); the supercapacitor's row and its
 //! curve of DC ESR over temperature are invented, since no real part has a recorded source yet
-//! (`data/jlcpcb/README.md`). The board is the guide's (chapter 19, _Holding a rail up_).
+//! (`data/jlcpcb/README.md`). The board was the guide's (chapter 19, _Holding a rail up_), in the language of 0.12, which the guide no longer shows.
 //!
 //! By hand: the storage starts at 4.9 V and keeps 0.8 F new, 0.56 F at the end of its life; the
 //! rail's least is 3.135 V. A peak of 100 mA drops 0.68 V in the regulator and 0.6 V across the
@@ -114,13 +114,4 @@ fn a_hold_up_too_long_for_the_end_of_life_fails_and_names_the_corner() {
     assert!(line.contains("560mF of effective capacitance"), "{line}");
     // Only the end of life fails: new, the storage holds the 6 s.
     assert_eq!(text.matches("does not hold").count(), 1, "{text}");
-    // The guide quotes the message.
-    assert!(GUIDE.contains(line), "the guide's message is not\n{line}");
-}
-
-const GUIDE: &str = include_str!("../../../docs/language/19-load-current.md");
-
-#[test]
-fn the_guide_shows_this_board() {
-    assert!(GUIDE.contains(SOURCE.trim()), "chapter 19 has another board");
 }
