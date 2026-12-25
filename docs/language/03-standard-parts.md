@@ -533,6 +533,65 @@ board Charging {
 }
 ```
 
+### Load switches (`std::parts::switch`)
+
+A load switch passes its input rail, `.in`, to its output rail, `.out`, while its enable turns it on. It is a converter between two rails, as a regulator is: the loads on the output are drawn from the input, and the output is the input less the drop across the switch's on resistance, both worked out by the DC analysis. A push button or any other contact is not this: it is `std::parts::passive::Switch`, which a chain passes through.
+
+`LoadSwitch` is the generic of a load switch IC, on while its `.enable` is high, and std has no part that provides it: a project writes the IC it buys, with its pin table, its datasheet's numbers and its order codes. It is held to its largest current, steadily and at an instant (`.max_current` is the most its output may give), and its `.enable_threshold`, `.enable_delay` and `.soft_start_time` time its output as a regulator's do. A feature that only some order codes have (a quick output discharge) is a `Bool` column of its order table, which a board narrows, `.sw.quick_discharge &= true`.
+
+```nsm solve
+import std::sources::Rail
+import std::parts::switch::LoadSwitch
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+/// Invented: a 2 A load switch IC.
+part DemoSwitch provides LoadSwitch {
+    .on_resistance &= 0mohm..60mohm
+    .max_current &= 2A
+    .enable_threshold &= 0.4V..1.2V
+
+    pins {
+        .in.pos  power   "IN"  "1"
+        .in.neg  power   "GND" "2"
+        .enable  input   "EN"  "3"
+        .out.pos power   "OUT" "4"
+        .nc      passive "NC"  "5" may_float
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "DEMO-LSW-2A" "Invented" "SOT-23-5" source "invented for the guide"
+    }
+}
+
+board Switched {
+    .process: TwoLayer
+    .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN" }
+    .output: Rail { .pos.net &= "VSW" }
+
+    .sw: DemoSwitch
+    .input ~ .sw.in
+    .sw.out ~ .output
+    /// The switch is on whenever the input is.
+    .sw.enable ~ .input.pos
+
+    .power_in: Header1x2
+    .input.pos ~ .power_in.p1
+    .input.neg ~ .power_in.p2
+
+    .power_out: Header1x2
+    .output.pos ~ .power_out.p1
+    .output.neg ~ .power_out.p2
+    .power_out.p1.current &= 0mA..500mA
+    .power_out.p2.current &= -500mA..0mA
+    .power_out.p2.current == -.power_out.p1.current
+}
+```
+
+`PmosLoadSwitch` is a P-channel MOSFET wired as one: its source on the input, its drain on the output and its gate the `.enable` pin, low to turn it on. netsmith picks the MOSFET from the `p_mosfet` catalog, driven at the input's voltage and blocking it, and a board narrows it from outside, `.sw.q.max_drain_current >= 2A`. The board puts the pull-up that holds the gate at the input while the host lets go (a resistor from `.enable` to the input's `pos`), and a level shifter where the host's high is below the input.
+
+Two things the DC analysis does not do yet: a load switch is on whatever is on its enable (the enable only times its output), and its `.quiescent_current` is not added to what its input draws.
+
 ### The process of a board (`std::mfg`)
 
 A board's process says who makes it and with which rules: the narrowest track, the least clearance, the smallest drill, the stackup. It is a member whose type provides the built-in `Process` ([P9](../spec/physical/09-the-process.md) of the spec's physical side), found by its type, so its name is the board's to choose. std's `TwoLayer`, `FourLayer`, `SixLayer` and the HDI families of `std::mfg::jlcpcb` are generics, one for each family of JLCPCB's board, with a provider for each offer of it: `TwoLayer` is made with 1 oz outer copper (`JlcTwoLayer1oz`) or 2 oz (`JlcTwoLayer2oz`), and netsmith picks the first that holds the board's rules. The lock keeps the pick, under `providers`.
