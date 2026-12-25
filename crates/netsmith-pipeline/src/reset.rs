@@ -627,7 +627,7 @@ pub fn outcome_at(
         },
         ..Preferences::default()
     };
-    outcome(
+    let mut outcome = outcome(
         &Road {
             name,
             sources: &sources,
@@ -638,6 +638,34 @@ pub fn outcome_at(
         },
         libraries,
         observe,
+    )?;
+    if let Some(file) = physical_beside(name, &path, loader) {
+        for board in &mut outcome.boards {
+            board.notes.push(unread_physical(&file));
+            board.note_causes.push(Cause::Other);
+            board.design_notes += 1;
+        }
+    }
+    Ok(outcome)
+}
+
+/// The name of the physical file paired with the source `name` (ADR 0048): the one `loader`
+/// holds (an editor's unsaved text included), else `<stem>.physical.nsm` beside `path` on disk.
+fn physical_beside(name: &str, path: &Path, loader: &netsmith_check::Loader) -> Option<String> {
+    if let Some((file, _)) = loader.physical_of(name) {
+        return Some(file.clone());
+    }
+    let beside = path.with_extension("physical.nsm");
+    beside
+        .is_file()
+        .then(|| netsmith_check::physical_file_name(name))
+}
+
+/// The note of a board whose physical file the reset road does not read (switch plan C0): so a
+/// build on the road does not look right while it lacks what the file requires.
+pub fn unread_physical(file: &str) -> String {
+    format!(
+        "warning: {file} is not read on the reset road: the board has none of the outline, cutouts, keepouts, holes, fiducials, labels, case models and placement requirements it states"
     )
 }
 

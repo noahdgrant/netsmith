@@ -537,6 +537,10 @@ Taken while moving the catalog tools, track G (2026-12-25):
 29. **`data/offers/lcsc.csv` is folded into the rows, and `considered.csv` stays as evidence** (G). Every offer's number and class is in its row in `std-next/` (a catalog's, or a part's order table), with the offer's `source` inside the row's, and a test holds this (`netsmith-catalog`'s `reset::every_lcsc_offer_is_folded_into_its_row`). The old road reads the offers file until PR 2, which deletes it with `data/jlcpcb/catalog/`. `considered.csv` is the record of the parts looked at and not offered, and why. No tool reads it, and `data/jlcpcb/README.md` stays the index of sources.
 30. **The supply code's split from the four old crates is a follow-up** (G). The reset road's catalog tools (`netsmith_catalog::reset`) check a row with `netsmith-semantics` and read nothing of `netsmith-check`, `netsmith-design` or `netsmith-lang`. What still ties `netsmith-catalog` to them is the old road's own modules (`resolve`, `values`, `picks`, `stock`, which PR 2 deletes) and `supply`'s use of `netsmith_solve`'s `Channel`, `Availability` and `parse_csv`, which move before PR 2 (#1855).
 
+Taken while building track C (2026-12-25):
+
+31. **The guard (C0) is a note on each board, `warning: <file> is not read on the reset road: ...`, with the cause `other`.** The road has no warning of its own outside the guidelines, and a guideline would be made an error by `--strict` and carry the word "guideline". The file is the one the loader pairs with the source (an editor's unsaved text included), else `<stem>.physical.nsm` beside it on disk.
+
 ---
 
 ## 7. The order of the work, and who works where
