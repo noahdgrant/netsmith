@@ -29,6 +29,8 @@ pub(crate) enum BuiltinTy {
     Text,
     Bool,
     Current,
+    /// A length (P3 3.1: `.height`, `.standoff`, `.pin_protrusion`).
+    Length,
     AssemblyMode,
     PartKind,
     PinKind,
@@ -42,12 +44,38 @@ pub(crate) enum BuiltinTy {
 pub(crate) struct BuiltinMember {
     pub name: &'static str,
     pub ty: BuiltinTy,
-    /// The default of 12 2.1, as written there: a text, `true`, or a variant's name.
+    /// The default of 12 2.1, as written there: a text, `true`, a variant's name, or a length
+    /// in millimetres (`0mm`).
     pub default: Option<&'static str>,
+    /// It behaves as an `optional` member (page 04 4.5): a part fact that is not given is
+    /// unknown, never zero (P3 3.1.2).
+    pub optional: bool,
 }
 
 const fn member(name: &'static str, ty: BuiltinTy, default: Option<&'static str>) -> BuiltinMember {
-    BuiltinMember { name, ty, default }
+    BuiltinMember {
+        name,
+        ty,
+        default,
+        optional: false,
+    }
+}
+
+impl BuiltinMember {
+    /// Whether it is a part fact of P3 3.1 (`.height`, `.standoff`, `.pin_protrusion`).
+    pub fn is_part_fact(&self) -> bool {
+        self.ty == BuiltinTy::Length
+    }
+}
+
+/// A built-in member that behaves as an `optional` one (P3 3.1.2).
+const fn optional(name: &'static str, ty: BuiltinTy) -> BuiltinMember {
+    BuiltinMember {
+        name,
+        ty,
+        default: None,
+        optional: true,
+    }
 }
 
 /// On every part (12 2.1).
@@ -60,6 +88,12 @@ const PART: &[BuiltinMember] = &[
     member("fitted", BuiltinTy::Bool, Some("true")),
     member("kind", BuiltinTy::PartKind, Some("Ic")),
     member("label", BuiltinTy::Text, Some("{.mpn}")),
+    // The part facts of P3 3.1: the body's top above its face, where the body starts above
+    // it, and how far through-hole pins come out of the far face. A height or a protrusion
+    // that is not given is unknown, never zero (P3 3.1.2).
+    optional("height", BuiltinTy::Length),
+    member("standoff", BuiltinTy::Length, Some("0mm")),
+    optional("pin_protrusion", BuiltinTy::Length),
 ];
 
 /// On every pin (12 2.2).
@@ -241,6 +275,7 @@ pub(crate) fn ty(p: &Program, t: BuiltinTy) -> Ty {
         BuiltinTy::Text => Ty::Text,
         BuiltinTy::Bool => Ty::Bool,
         BuiltinTy::Current => Ty::Quantity(QTy::of(Dim::AMPERE)),
+        BuiltinTy::Length => Ty::Quantity(QTy::of(Dim::METRE)),
         BuiltinTy::AssemblyMode => e(p.builtins.assembly_mode),
         BuiltinTy::PartKind => e(p.builtins.part_kind),
         BuiltinTy::PinKind => e(p.builtins.pin_kind),
@@ -249,7 +284,7 @@ pub(crate) fn ty(p: &Program, t: BuiltinTy) -> Ty {
 }
 
 /// The default of a part's built-in member (12 2.1), as a value of `p`: `.designator` is
-/// `"U"`, `.fitted` is `true`, `.assembly` is `AssemblyMode::Fab`. `None` for a name that is
+/// `"U"`, `.fitted` is `true`, `.assembly` is `AssemblyMode::Fab`, `.standoff` is `0mm`. `None` for a name that is
 /// not a built-in member of a part, or one with no default.
 ///
 /// The checker states no default: the stages after it give a part's built-in member this
@@ -266,6 +301,10 @@ pub fn default_of(p: &Program, name: &str) -> Option<Value> {
         BuiltinTy::Bool => Some(Value::Bool(d == "true")),
         BuiltinTy::AssemblyMode => variant(p.builtins.assembly_mode),
         BuiltinTy::PartKind => variant(p.builtins.part_kind),
+        BuiltinTy::Length => {
+            let mm: f64 = d.strip_suffix("mm")?.parse().ok()?;
+            Some(Value::Range(crate::consts::ConstRange::single(mm / 1000.0)))
+        }
         _ => None,
     }
 }

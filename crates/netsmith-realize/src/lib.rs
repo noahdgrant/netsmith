@@ -14,11 +14,12 @@
 //! (design 7): the expansion of group tails, the parts, their pins and their sourcing
 //! (`expand`, `parts`, `pins`, `sourcing`; W1), the nets and the graph (`nets`, `graph`; W2),
 //! the notes and the plain features (`notes`, `features`; W3), the currents (`currents`;
-//! W4) and the areas on nets (`areas`; P9 4.8). What they share is [`model`]; the stage's messages are [`messages`].
+//! W4), the areas on nets (`areas`; P9 4.8) and the part facts (`facts`; P3 3.1). What they share is [`model`]; the stage's messages are [`messages`].
 
 mod areas;
 mod currents;
 mod expand;
+mod facts;
 mod features;
 mod graph;
 pub mod messages;
@@ -58,6 +59,9 @@ pub struct Realized {
     /// Things worth knowing that did not stop the stage (a net whose tracks are sized for the
     /// part of its current that is known).
     pub notes: Vec<String>,
+    /// The paths of the parts whose `.height` is their picked row's alone, no statement
+    /// narrowing it (P3 3.1.1): a report says the figure is a catalog row's.
+    pub row_heights: Vec<String>,
     pub work: Work,
 }
 
@@ -176,6 +180,7 @@ fn realize_board(cx: &mut Cx<'_>, name: String) -> Realized {
         ..Features::default()
     };
     features::plain(cx, &table, &mut features);
+    let row_heights = facts::facts(cx, &table, &mut features);
     // The areas first: a plane makes its inner layer no signal layer, and the currents size no
     // track on a plane's net and no inner track where no inner layer is a signal layer.
     let mut process = cx.process.cloned();
@@ -201,6 +206,7 @@ fn realize_board(cx: &mut Cx<'_>, name: String) -> Realized {
             .map(|r| (r.tree_path.clone(), r.refdes.clone()))
             .collect(),
         notes: std::mem::take(&mut cx.notes),
+        row_heights,
         work: cx.work,
     }
 }

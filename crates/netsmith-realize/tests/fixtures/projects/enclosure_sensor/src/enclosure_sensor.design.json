@@ -2109,7 +2109,124 @@
       "cutouts": [],
       "pours": [],
       "keepouts": [],
-      "heights": [],
+      "heights": [
+        {
+          "path": "ldo.input_cap",
+          "height": 0.7
+        },
+        {
+          "path": "ldo.output_cap",
+          "height": 1.0
+        },
+        {
+          "path": "lights.led_a",
+          "height": 0.9
+        },
+        {
+          "path": "lights.led_b",
+          "height": 0.9
+        },
+        {
+          "path": "lights.led_c",
+          "height": 0.9
+        },
+        {
+          "path": "lights.r_a",
+          "height": 0.4
+        },
+        {
+          "path": "lights.r_b",
+          "height": 0.4
+        },
+        {
+          "path": "lights.r_c",
+          "height": 0.4
+        },
+        {
+          "path": "mcu_bypass",
+          "height": 0.55
+        },
+        {
+          "path": "pads.tp1",
+          "height": 0.0
+        },
+        {
+          "path": "pads.tp2",
+          "height": 0.0
+        },
+        {
+          "path": "pads.tp3",
+          "height": 0.0
+        },
+        {
+          "path": "pads.tp4",
+          "height": 0.0
+        },
+        {
+          "path": "pads.tp5",
+          "height": 0.0
+        },
+        {
+          "path": "pads.tp6",
+          "height": 0.0
+        },
+        {
+          "path": "pads.tp7",
+          "height": 0.0
+        },
+        {
+          "path": "pads.tp8",
+          "height": 0.0
+        },
+        {
+          "path": "pads.tp9",
+          "height": 0.0
+        },
+        {
+          "path": "pads.tp10",
+          "height": 0.0
+        },
+        {
+          "path": "pads.tp11",
+          "height": 0.0
+        },
+        {
+          "path": "pads.tp12",
+          "height": 0.0
+        },
+        {
+          "path": "pullups.scl_pullup",
+          "height": 0.4
+        },
+        {
+          "path": "pullups.sda_pullup",
+          "height": 0.4
+        },
+        {
+          "path": "radio.bypass",
+          "height": 0.55
+        },
+        {
+          "path": "radio.row_a",
+          "height": 8.65
+        },
+        {
+          "path": "radio.row_b",
+          "height": 8.65
+        },
+        {
+          "path": "rd1",
+          "height": 0.55
+        },
+        {
+          "path": "rd2",
+          "height": 0.55
+        },
+        {
+          "path": "wp_pullup",
+          "height": 0.55
+        }
+      ],
       "protrusions": [],
       "models": [],
       "case_models": [],

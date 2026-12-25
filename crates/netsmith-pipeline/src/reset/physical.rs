@@ -1294,8 +1294,9 @@ impl Unit {
         features.case_models.sort_by(|a, b| a.name.cmp(&b.name));
         features.labels.sort_by(|a, b| a.path.cmp(&b.path));
 
-        // The heights and protrusions the file states, and the case's parts' heights (the
-        // old std's `.height &= 0mm` of a hole and a fiducial).
+        // The heights and protrusions the file states, over those the circuit states (P3 3.1),
+        // and the case's parts' heights (the old std's `.height &= 0mm` of a hole and a
+        // fiducial).
         let mut heights: BTreeMap<String, f64> = features
             .heights
             .iter()
@@ -1320,6 +1321,8 @@ impl Unit {
         };
         for (path, (h, site)) in &self.heights {
             for p in parts_at(path, "height", site, errors) {
+                // The file's height is the design's, and no longer the picked row's.
+                realized.row_heights.retain(|r| *r != p);
                 heights.insert(p, mm(*h));
             }
         }
@@ -1338,8 +1341,13 @@ impl Unit {
                 line_texts.push(site.clone());
             }
         }
-        protrusions.sort_by(|a, b| a.path.cmp(&b.path));
+        // The file's protrusion of a part replaces the one the circuit states (P3 3.1.1 moves
+        // it into the part; the old form states it here).
+        features
+            .protrusions
+            .retain(|p| !protrusions.iter().any(|q| q.path == p.path));
         features.protrusions.extend(protrusions);
+        features.protrusions.sort_by(|a, b| a.path.cmp(&b.path));
 
         // The windows of the places.
         let mut domains: BTreeMap<PlaceRef, (f64, f64)> = BTreeMap::new();

@@ -59,7 +59,10 @@ fn every_part_has_the_built_in_members() {
             "assembly",
             "fitted",
             "kind",
-            "label"
+            "label",
+            "height",
+            "standoff",
+            "pin_protrusion"
         ]
     );
     let p = &checked.program;
@@ -181,4 +184,35 @@ fn a_parts_built_in_members_have_their_defaults() {
     assert_eq!(value("kind").as_deref(), Some("PartKind::Ic"));
     assert_eq!(value("mpn"), None);
     assert_eq!(value("nosuch"), None);
+    // The part facts of P3 3.1: a standoff of 0mm, and no height or protrusion, which are
+    // unknown when not given.
+    assert_eq!(value("standoff").as_deref(), Some("0"));
+    assert_eq!(value("height"), None);
+    assert_eq!(value("pin_protrusion"), None);
+}
+
+#[test]
+fn the_part_facts_are_lengths_that_behave_as_optional() {
+    let checked = fragment("part Sensor {\n    .height &= 0.93mm\n}\n");
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let p = &checked.program;
+    let d = def(p, "Sensor");
+    for (name, optional) in [("height", true), ("standoff", false), ("pin_protrusion", true)] {
+        let m = d.member(d.member_named(name).expect(name));
+        assert_eq!(print::ty(p, &m.ty), "(q m^1)", "{name}");
+        assert_eq!(m.optional, optional, "{name}");
+        assert_eq!(m.origin, Origin::BuiltIn, "{name}");
+    }
+}
+
+#[test]
+fn a_part_fact_declared() {
+    let checked = fragment("part Sensor {\n    .height: Length\n}\n");
+    assert_eq!(
+        all(&checked),
+        [(
+            "every part has `.height`; narrow it, do not declare it".to_string(),
+            "12-builtin-declared"
+        )]
+    );
 }

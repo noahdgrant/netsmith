@@ -59,7 +59,7 @@ part CatalogResistor provides Resistor {
     }
 
     order (.mpn, .manufacturer, .resistance, .max_power, .package, .temperature_coefficient,
-           .temp_min, .temp_max)
+           .temp_min, .temp_max, .height)
         from "resistor"
 }
 
@@ -151,7 +151,7 @@ part CatalogCapacitor provides Capacitor {
     }
 
     order (.mpn, .manufacturer, .capacitance, .bias_ratio, .max_voltage, .package, .dielectric,
-           .esr, .temp_min, .temp_max)
+           .esr, .temp_min, .temp_max, .height)
         from "capacitor"
 }
 
@@ -199,7 +199,7 @@ part CatalogInductor provides Inductor {
     }
 
     order (.mpn, .manufacturer, .inductance, .saturation_current, .dc_resistance, .rms_current,
-           .package, .temp_min, .temp_max)
+           .package, .temp_min, .temp_max, .height)
         from "inductor"
 }
 
@@ -232,7 +232,7 @@ part CatalogFerriteBead provides FerriteBead {
     }
 
     order (.mpn, .manufacturer, .impedance, .impedance_frequency, .rated_current,
-           .dc_resistance, .package, .temp_min, .temp_max)
+           .dc_resistance, .package, .temp_min, .temp_max, .height)
         from "ferrite_bead"
 }
 
@@ -274,7 +274,7 @@ part CatalogFuse provides Fuse {
     }
 
     order (.mpn, .manufacturer, .rated_current, .rated_voltage, .resistance, .package,
-           .temp_min, .temp_max, .qualification)
+           .temp_min, .temp_max, .qualification, .height)
         from "fuse"
 }
 
@@ -308,7 +308,8 @@ part CatalogCrystal provides Crystal {
         .case  passive  "GND"  "2" "4"
     }
 
-    order (.mpn, .manufacturer, .frequency, .load_capacitance, .package, .temp_min, .temp_max)
+    order (.mpn, .manufacturer, .frequency, .load_capacitance, .package, .temp_min, .temp_max,
+           .height)
         from "crystal"
 }
 
@@ -359,7 +360,7 @@ part CatalogLed provides Led {
     }
 
     order (.mpn, .manufacturer, .color, .forward_voltage, .max_forward_current, .test_current,
-           .package, .temp_min, .temp_max)
+           .package, .temp_min, .temp_max, .height)
         from "led"
 }
 
@@ -463,7 +464,8 @@ generic Supercap {
             else error "{self} is not soldered (its datasheet: a clip or a holder): state .assembly &= AssemblyMode::None"
     }
     // layout spec: today `.height_growth` (how far the case may swell) is added to its height
-    // before a height limit is checked. Heights wait for the layout spec.
+    // before a height limit is checked. The height is a part fact (P3 3.1); the growth waits
+    // for the layout spec.
 }
 
 /// The `supercap` catalog: no row yet.

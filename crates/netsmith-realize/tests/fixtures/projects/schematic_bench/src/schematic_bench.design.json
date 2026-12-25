@@ -3928,7 +3928,164 @@
       "cutouts": [],
       "pours": [],
       "keepouts": [],
-      "heights": [],
+      "heights": [
+        {
+          "path": "adc.c_filter",
+          "height": 0.55
+        },
+        {
+          "path": "adc.r_bottom",
+          "height": 0.55
+        },
+        {
+          "path": "adc.r_filter",
+          "height": 0.55
+        },
+        {
+          "path": "buck.c_boot",
+          "height": 0.55
+        },
+        {
+          "path": "buck.c_in",
+          "height": 0.9
+        },
+        {
+          "path": "buck.c_out",
+          "height": 1.0
+        },
+        {
+          "path": "buck.c_vcc",
+          "height": 0.6
+        },
+        {
+          "path": "buck.l",
+          "height": 1.2
+        },
+        {
+          "path": "buck.r_bottom",
+          "height": 0.4
+        },
+        {
+          "path": "buck.r_pg",
+          "height": 0.55
+        },
+        {
+          "path": "buck.r_rt",
+          "height": 0.55
+        },
+        {
+          "path": "buck.r_top",
+          "height": 0.4
+        },
+        {
+          "path": "ldo.c_in",
+          "height": 0.6
+        },
+        {
+          "path": "ldo.c_out",
+          "height": 0.6
+        },
+        {
+          "path": "mcu.bulk",
+          "height": 0.9
+        },
+        {
+          "path": "mcu.bypass",
+          "height": 0.55
+        },
+        {
+          "path": "mcu.crystal",
+          "height": 1.35
+        },
+        {
+          "path": "modem.c_a",
+          "height": 0.9
+        },
+        {
+          "path": "modem.c_b",
+          "height": 0.55
+        },
+        {
+          "path": "modem.c_c",
+          "height": 0.55
+        },
+        {
+          "path": "modem.cf_a",
+          "height": 0.55
+        },
+        {
+          "path": "modem.cf_b",
+          "height": 0.55
+        },
+        {
+          "path": "modem.cf_c",
+          "height": 0.55
+        },
+        {
+          "path": "modem.cf_d",
+          "height": 0.55
+        },
+        {
+          "path": "modem.cf_e",
+          "height": 0.55
+        },
+        {
+          "path": "modem.control",
+          "height": 8.9
+        },
+        {
+          "path": "modem.led",
+          "height": 0.65
+        },
+        {
+          "path": "modem.r_cts",
+          "height": 0.55
+        },
+        {
+          "path": "modem.r_led",
+          "height": 0.55
+        },
+        {
+          "path": "modem.r_rts",
+          "height": 0.4
+        },
+        {
+          "path": "modem.r_rx",
+          "height": 0.55
+        },
+        {
+          "path": "modem.r_stat",
+          "height": 0.4
+        },
+        {
+          "path": "modem.r_tx",
+          "height": 0.55
+        },
+        {
+          "path": "modem.rc_a",
+          "height": 0.4
+        },
+        {
+          "path": "modem.rc_b",
+          "height": 0.4
+        },
+        {
+          "path": "modem.rc_c",
+          "height": 0.4
+        },
+        {
+          "path": "modem.rc_d",
+          "height": 0.4
+        },
+        {
+          "path": "modem.rc_e",
+          "height": 0.4
+        },
+        {
+          "path": "modem.serial",
+          "height": 8.9
+        }
+      ],
       "protrusions": [],
       "models": [],
       "case_models": [],

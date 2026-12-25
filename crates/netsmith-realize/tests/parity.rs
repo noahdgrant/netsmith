@@ -574,11 +574,16 @@ fn is_note(at: &str, field: Option<&str>) -> bool {
 /// The differences the new path is expected to have outside the currents.
 const EXCEPTIONS: &[Exception] = &[
     Exception {
-        name: "heights",
-        reason: "a part's height is physical (the catalog's `height`, the physical file): it waits \
-                 (design 1.3)",
-        ports: EVERY,
-        matches: |d| d.at.starts_with("features.heights[") && d.new.is_none(),
+        name: "a moved pick's height",
+        reason: "`bulk_a`, `bulk_b` and `bulk_c` pick a 25 V capacitor where the example's lock \
+                 has a 10 V one (`ports::MOVED`), and its row is 1.0 mm tall, not 0.9 mm (P3 3.1)",
+        ports: &[TWO_BUCK],
+        matches: |d| {
+            d.at.starts_with("features.heights[bulk_")
+                && d.at.ends_with("].height")
+                && d.old.as_ref().and_then(Value::as_f64) == Some(0.9)
+                && d.new.as_ref().and_then(Value::as_f64) == Some(1.0)
+        },
     },
     Exception {
         name: "value",
@@ -766,9 +771,19 @@ const EXCEPTIONS: &[Exception] = &[
                  where the old path's bank of one was the bare member",
         ports: &["buck_converter", TWO_BUCK],
         matches: |d| {
-            is_field(&d.at, "parts", "path")
+            fn height_of(v: &Option<Value>) -> Option<&str> {
+                v.as_ref().and_then(|v| v["path"].as_str())
+            }
+            (is_field(&d.at, "parts", "path")
                 && matches!((text(&d.old), text(&d.new)),
-                    (Some(o), Some(n)) if n.strip_suffix("[0]") == Some(o))
+                    (Some(o), Some(n)) if n.strip_suffix("[0]") == Some(o)))
+                // The heights are keyed by path, so the old one is missing and the new one new.
+                || (d.at.starts_with("features.heights[")
+                    && match (height_of(&d.old), height_of(&d.new)) {
+                        (Some(o), None) => o.ends_with("_cap"),
+                        (None, Some(n)) => n.ends_with("_cap[0]"),
+                        _ => false,
+                    })
         },
     },
     Exception {

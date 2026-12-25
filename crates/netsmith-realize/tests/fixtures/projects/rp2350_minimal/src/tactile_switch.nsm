@@ -12,8 +12,8 @@
 //! electrical table (page 2): 50 mA and 16 V DC.
 //!
 //! The order code is the example's catalog row (`catalogs/tactile_switch.csv`), inline (page 07), with its
-//! source and its LCSC number and class (the example's `offers/lcsc.csv`); its height waits for the
-//! physical file.
+//! source and its LCSC number and class (the example's `offers/lcsc.csv`); and its height (P3
+//! 3.1), with the example's evidence for it in the source.
 
 import std::parts::passive::Switch
 
@@ -26,7 +26,7 @@ part TactileSwitch provides Switch {
         .b passive "B" "3" "4"
     }
 
-    order (.mpn, .manufacturer, .package, .rated_current, .rated_voltage, .temp_min, .temp_max) {
-        "434133025816" "Wurth Elektronik" "SMD-4P(4.2x3.2)" 0.05A 16V -40degC 85degC source "JLCPCB parts library page https://jlcpcb.com/partdetail/C5504987 read 2026-11-10 (Wurth Elektronik 434133025816, package SMD-4P 4.2x3.2mm, library type Extended) ; datasheet: https://www.we-online.com/components/products/datasheet/434133025816.pdf (Wurth Elektronik 434133025816, WS-TASV J-Bend SMT Tact Switch, REVISION 001.001 of 2021-01-25, 7 pages, read 2026-11-10) ; rated_current, rated_voltage: Electrical Properties table, page 2, 'Rated Current IR' 50 mA and 'Rated Voltage VR' 16 V (DC) ; temp_min, temp_max: General Information, page 2, 'Operating Temperature' -40 up to +85 C (the document does not say ambient)" lcsc "C5504987" extended
+    order (.mpn, .manufacturer, .package, .rated_current, .rated_voltage, .temp_min, .temp_max, .height) {
+        "434133025816" "Wurth Elektronik" "SMD-4P(4.2x3.2)" 0.05A 16V -40degC 85degC 2.7mm source "JLCPCB parts library page https://jlcpcb.com/partdetail/C5504987 read 2026-11-10 (Wurth Elektronik 434133025816, package SMD-4P 4.2x3.2mm, library type Extended) ; datasheet: https://www.we-online.com/components/products/datasheet/434133025816.pdf (Wurth Elektronik 434133025816, WS-TASV J-Bend SMT Tact Switch, REVISION 001.001 of 2021-01-25, 7 pages, read 2026-11-10) ; rated_current, rated_voltage: Electrical Properties table, page 2, 'Rated Current IR' 50 mA and 'Rated Voltage VR' 16 V (DC) ; temp_min, temp_max: General Information, page 2, 'Operating Temperature' -40 up to +85 C (the document does not say ambient) ; height: page 1, Properties table, H = 2.5 mm, and the side view 2.5 +0.2/-0.1, so 2.7 mm at most" lcsc "C5504987" extended
     }
 }

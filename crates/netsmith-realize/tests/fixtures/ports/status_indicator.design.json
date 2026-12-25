@@ -304,7 +304,28 @@
       "cutouts": [],
       "pours": [],
       "keepouts": [],
-      "heights": [],
+      "heights": [
+        {
+          "path": "enable_in",
+          "height": 8.9
+        },
+        {
+          "path": "power_in",
+          "height": 8.9
+        },
+        {
+          "path": "status_indicator.bypass",
+          "height": 0.55
+        },
+        {
+          "path": "status_indicator.current_limit",
+          "height": 0.4
+        },
+        {
+          "path": "status_indicator.led",
+          "height": 0.9
+        }
+      ],
       "protrusions": [],
       "models": [],
       "case_models": [],

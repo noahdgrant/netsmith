@@ -108,10 +108,31 @@ fn indicator_has_its_three_parts() {
     assert_eq!(
         slots,
         [
-            "(slot .led.anode.net Text (class 30))",
-            "(slot .led.anode.current Current (class 31))",
-            "(slot .led.anode.pin Pin (class 32))",
-            "(slot .led.anode.kind PinKind (class 33))",
+            "(slot .led.anode.net Text (class 33))",
+            "(slot .led.anode.current Current (class 34))",
+            "(slot .led.anode.pin Pin (class 35))",
+            "(slot .led.anode.kind PinKind (class 36))",
+        ]
+    );
+}
+
+#[test]
+fn every_part_has_the_slots_of_its_facts() {
+    // P3 3.1: a part's height, standoff and pin protrusion are built-in slots, the height and
+    // the protrusion optional (unknown when not given), the standoff not.
+    let checked = check_fixtures();
+    let done = tree(&checked, "src::boards::indicator", "Indicator", &Choices::none(), &NoFlow);
+    let facts: Vec<String> = lines(&checked, &done, "(slot .led.")
+        .into_iter()
+        .filter(|l| ["height", "standoff", "pin_protrusion"].iter().any(|f| l.contains(&format!(".led.{f} "))))
+        .map(|l| l.split(" (class").next().unwrap_or_default().to_string())
+        .collect();
+    assert_eq!(
+        facts,
+        [
+            "(slot .led.height Length optional",
+            "(slot .led.standoff Length",
+            "(slot .led.pin_protrusion Length optional",
         ]
     );
 }
