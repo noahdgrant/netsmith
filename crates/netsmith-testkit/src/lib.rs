@@ -810,7 +810,7 @@ pub fn sample_root() -> PathBuf {
 }
 
 /// The chapters of the language guide: every `docs/language/*.md`, in file-name order, as the
-/// path from the repository root (`docs/language/02-quick-start.md`) and the text. The guide
+/// path from the repository root (`docs/language/02-tutorial.md`) and the text. The guide
 /// is a file for each chapter so that two changes to different chapters never conflict
 /// (issue #615); `docs/LANGUAGE.md` is only its index.
 pub fn guide_chapters() -> Vec<(String, String)> {
@@ -828,6 +828,33 @@ pub fn guide_chapters() -> Vec<(String, String)> {
             let text = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
             (format!("docs/language/{name}"), text)
+        })
+        .collect()
+}
+
+/// The pages of the spec of the language: every `docs/spec/NN-*.md` (a file name that starts
+/// with a digit, so not its `README.md`), in file-name order, as the path from the repository
+/// root (`docs/spec/01-values.md`) and the text.
+pub fn spec_pages() -> Vec<(String, String)> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .map(|entry| entry.expect("a folder entry").path())
+        .filter(|path| path.extension().is_some_and(|e| e == "md"))
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with(|c: char| c.is_ascii_digit()))
+        })
+        .collect();
+    files.sort();
+    files
+        .into_iter()
+        .map(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            (format!("docs/spec/{name}"), text)
         })
         .collect()
 }
