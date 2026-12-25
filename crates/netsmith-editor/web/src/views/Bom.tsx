@@ -304,7 +304,7 @@ export function Bom() {
   const lit = selectedRefdes.value;
   const ask = revealRequest.value;
   const d = detail.value;
-  // The parts the reset road offers a swap for: a row near their pick (#1864).
+  // The parts the reset road offers a swap for: a row near their pick (issue 1864).
   const swaps = useMemo(() => new Set(bom?.swaps ?? []), [bom]);
   const moduleByRef = useMemo(() => new Map((d?.parts ?? []).map((p) => [p.refdes, moduleOfPath(p.path)])), [d]);
 

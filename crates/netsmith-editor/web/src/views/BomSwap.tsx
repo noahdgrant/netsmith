@@ -1,6 +1,6 @@
 // The swap of a generic part that no catalog row stands for: its nearest rows, what the board's checks say with each in its
 // place, and the button that writes one into the source (and picks the part again in the pick lock, if the source has one).
-// On the reset road (#1864) it is the rows near a part's pick, and the button holds one in the pick lock (`swap.member` is
+// On the reset road (issue 1864) it is the rows near a part's pick, and the button holds one in the pick lock (`swap.member` is
 // null: no value is written).
 // The server finds the place and writes it; a refusal (the value stated in a definition other parts share, a file changed on
 // disk) is shown in the server's words and nothing is written.
