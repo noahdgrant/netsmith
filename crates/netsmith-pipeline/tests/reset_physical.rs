@@ -168,3 +168,87 @@ fn the_bridge_reads_the_enclosure_an_import_names() {
         .expect("the LED's side");
     assert_eq!(led.side.as_deref(), Some("bottom"));
 }
+
+// C3. The panel.
+
+/// The `led_panel` port's physical file states the panel as its `.panel` member (P2 4.6), and
+/// the reset road gives `fab` the panel the old road gives it from the example's `panel
+/// LedPanel` (`examples/led_panel.nsm`): its name, its grid and rail, and std's `VCutPanel`
+/// figures.
+#[test]
+fn the_bridge_reads_the_panel_the_old_road_builds() {
+    let port = root().join("crates/netsmith-realize/tests/fixtures/ports/led_panel.nsm");
+    let new = built(&port).unwrap_or_else(|e| panic!("{e}"));
+    let example = root().join("examples/led_panel.nsm");
+    let old = outcome_in(
+        &Language::Old,
+        "led_panel.nsm",
+        &fs::read_to_string(&example).expect("the example reads"),
+        &Loader::std(),
+        &Catalogs::jlcpcb(),
+        None,
+        &|_| {},
+    )
+    .unwrap_or_else(|p| panic!("{}", render_problems(&p)));
+    assert_eq!(old.panels.len(), 1);
+    assert_eq!(new.panels, old.panels);
+    assert_eq!(new.panels[0].name, "LedPanel");
+}
+
+/// The LED port with `physical` beside it, on the reset road.
+fn led_with_physical(physical: &str) -> Result<Outcome, String> {
+    let dir = TempDir::new("reset-physical-panel");
+    let source = dir.path().join("led.nsm");
+    fs::write(&source, led_port()).unwrap();
+    fs::write(dir.path().join("led.physical.nsm"), physical).unwrap();
+    built(&source)
+}
+
+/// A panel that states no `.name` is named after its board, followed by `Panel`; what it does
+/// not state is std's (no rail); a value std's `VCutPanel` does not allow, a member it does
+/// not have and a panel inside the case are errors that name the line.
+#[test]
+fn a_panel_with_no_name_is_named_after_its_board() {
+    let panel = |body: &str| {
+        format!(
+            "import std::mfg::jlcpcb::VCutPanel\n\nphysical for LedExample {{\n    .panel: VCutPanel {{ {body} }}\n}}\n"
+        )
+    };
+    let outcome =
+        led_with_physical(&panel(".columns &= 2; .rows &= 4")).unwrap_or_else(|e| panic!("{e}"));
+    let spec = &outcome.panels[0];
+    assert_eq!(
+        (spec.name.as_str(), spec.cell.as_str()),
+        ("LedExamplePanel", "LedExample")
+    );
+    assert_eq!((spec.columns, spec.rows, spec.rail), (2, 4, 0.0));
+    assert_eq!((spec.rules.min_rail, spec.rules.max_size), (5.0, 475.0));
+
+    let refused = led_with_physical(&panel(".columns &= 2; .rows &= 2; .rail &= 10mm"))
+        .err()
+        .expect("a rail std does not allow");
+    assert!(
+        refused.contains("led.physical.nsm:4: `.panel.rail` is 10mm, and `VCutPanel` states 0mm..8mm"),
+        "{refused}"
+    );
+    let refused = led_with_physical(&panel(".columns &= 2; .rows &= 2; .gap &= 1mm"))
+        .err()
+        .expect("a member std does not have");
+    assert!(
+        refused.contains("led.physical.nsm:4: `.panel.gap`: a `VCutPanel` has no member `gap`"),
+        "{refused}"
+    );
+    let refused = led_with_physical(&panel(".rows &= 2"))
+        .err()
+        .expect("a panel with no columns");
+    assert!(refused.contains("has no value for `columns`"), "{refused}");
+    let refused = led_with_physical(
+        "import std::mfg::jlcpcb::VCutPanel\n\nphysical for LedExample {\n    case {\n        .panel: VCutPanel { .columns &= 2; .rows &= 2 }\n    }\n}\n",
+    )
+    .err()
+    .expect("a panel in the case");
+    assert!(
+        refused.contains("led.physical.nsm:5: `.panel` is the board's panel, which belongs in the unit, outside the `case { }` section"),
+        "{refused}"
+    );
+}

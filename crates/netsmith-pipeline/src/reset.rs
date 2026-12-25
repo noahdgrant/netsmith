@@ -765,7 +765,8 @@ pub fn outcome(
 }
 
 /// [`outcome`], with what the board's physical file states put into each board alone that a
-/// unit of it names ([`physical::apply`]). A unit that names no such board is an error.
+/// unit of it names ([`physical::apply`]), and the panel it states ([`physical::panel`]). A
+/// unit that names no such board is an error.
 pub fn outcome_with(
     road: &Road<'_>,
     physical: Option<&physical::Physical>,
@@ -840,6 +841,7 @@ pub fn outcome_with(
         }
     }
     let mut boards = Vec::new();
+    let mut panels = Vec::new();
     let mut lock = SourceLock::default();
     for (i, &unit) in units.iter().enumerate() {
         let def = program.def(unit);
@@ -890,6 +892,18 @@ pub fn outcome_with(
             .iter()
             .map(|&r| done.elaborated.board.inst(r).path.0.clone())
             .collect();
+        // The board's panel (P2 4.6), read with the checked std's `VCutPanel` (switch plan C3).
+        if let Some(physical) = physical
+            && done.elaborated.system.is_none()
+        {
+            let spec = physical::panel(physical, &name, program).map_err(|errors| {
+                errors
+                    .into_iter()
+                    .flat_map(design_problem)
+                    .collect::<Vec<_>>()
+            })?;
+            panels.extend(spec);
+        }
         let mut footprints = BTreeMap::new();
         for (n, (mut one, root)) in realized.into_iter().zip(&roots).enumerate() {
             if let Some(physical) = physical
@@ -969,7 +983,7 @@ pub fn outcome_with(
     Ok(Outcome {
         boards,
         systems: Vec::new(),
-        panels: Vec::new(),
+        panels,
         lock: netsmith_solve::PickLock::new(""),
         hand_picks: crate::pick_lock::HandPickNotes::new(),
         pins: Default::default(),

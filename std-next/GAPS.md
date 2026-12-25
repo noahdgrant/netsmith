@@ -132,7 +132,7 @@ Not gaps:
 
 Not gaps:
 
-- **The panel** (`VCutPanel`) is ported as an interface of today's figures; P2 4.6 freezes the panel, and nothing on the reset road reads it.
+- **The panel** (`VCutPanel`) is ported as an interface of today's figures; P2 4.6 freezes the panel. The reset road's bridge reads a board's `.panel: VCutPanel { ... }` member with these figures (switch plan C3), and `.name` names the panel.
 - **Every provider in std is a candidate** of `FourLayer` and `SixLayer` (page 13 4.4.1), the 96 build-ups too, where today only a file that imports `jlcpcb_buildups` reaches them. std lists `jlcpcb.nsm`'s defaults first, so a board that states nothing, or only a thickness, gets the same build-up as today.
 
 ## Example ports, batch 4

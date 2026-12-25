@@ -115,7 +115,7 @@ Otherwise `crates/netsmith-cli/tests/reproduce.rs` breaks at PR 1, since it requ
 
 ### 2.4 Track C: the physical files (blocking)
 
-**Built** (2026-12-25): C0, then C1 with C2 and C4, in one pull request. C3 waits for the panel's name (#1858). The choices made while building them are section 6's items 39 to 46.
+**Built** (2026-12-25): C0, then C1 with C2 and C4, in one pull request. C3 is built (2026-12-25, #1858). The choices made while building them are section 6's items 39 to 46, and C3's are items 47 to 50.
 
 - **The problem.** On the reset road no physical file is read. `adapt` (`reset.rs:603`) leaves every site empty, and `Outcome.panels` is empty. If nothing is done, every board whose outline is in its physical file gets no outline: `netsmith-pcb/src/board.rs:131` `outline_box` gives an infinite box. It loses its cutouts, keepouts, height limits, holes, fiducials, labels, case models and every `.place` requirement, and the editor's "require here" and keepout drawing write a file nobody reads. Seven examples have a physical file:
   - `outline_and_pours` (41 lines)
@@ -141,7 +141,7 @@ Otherwise `crates/netsmith-cli/tests/reproduce.rs` breaks at PR 1, since it requ
 - **Why.** Writing `std::pcb` into the new std now would freeze a std interface that P2 is about to reshape (P2 section 6: `HeightLimit`, `Side`, `.turn`). The table goes with the bridge.
 - **The enclosure file.** `enclosure_sensor` keeps its case as an enclosure definition (ADR 0132) in a plain source file, `src/case.nsm`, which its physical file imports (`import src::case::SensorCase`). The new parser rejects it, and the road would load it (A7). **Settled:** it becomes `src/case.physical.nsm`, as P2's own example names an enclosure file (`src/sensor_case.physical.nsm`). The bridge reads it through the physical file's import. It is the only enclosure file in `examples/` and in the recipes' fixtures.
 
-**C3. The panel** (S or M, owner question 1). `panel LedPanel { ... }` is circuit syntax of the old language, which the new parser does not read. The `led_panel` port has no panel.
+**C3. The panel** (S or M, owner question 1). `panel LedPanel { ... }` is circuit syntax of the old language, which the new parser does not read. **Built:** the bridge reads the board's `.panel: VCutPanel { ... }` member (P2 4.6) into the `PanelSpec` the old road gives `fab`, with std's figures, and the `led_panel` port states it in `led_panel.physical.nsm`.
 
 **C4. The files keyed by designator stay as they are.** These are `<stem>.pcb.toml` (the layout file) and the routes file. They are TOML keyed by board name and designator, read by `fab.rs:847-856` and `layout::board_file` on both roads. Since the ports keep the old designators, the files stay valid. `parity::the_designators_are_the_old_locks` holds the designators until PR 1.
 
@@ -734,7 +734,14 @@ Taken while building track C (2026-12-25):
 43. **The windows follow the old solver.** `&=` narrows a field. `==` gives a field on its left with no value yet the value of its right side (`.coax.place.y == .antenna.place.y` gives `coax` the antenna's window, with no line of its own). `>=` and `<=` against what is not a place bound it. A relation between two parts' places is an offset, as `netsmith_solve::offsets` reads one. `row` is lowered as `netsmith-check`'s `row.rs` lowers it.
 44. **An enclosure the file imports** (`import src::case::SensorCase`) is read from `<root>/src/case.physical.nsm`. Failing that, the bridge reads the module the loader holds, then `src/case.nsm`. The last is the file's place until the switch moves it (C2).
 45. **The parity test applies the bridge to each port with its example's physical file**, so `netsmith-realize` has a dev-dependency on `netsmith-pipeline`. The crate itself still depends on no crate of the old language. The exceptions `outline`, `physical parts` and `physical requirements` matched nothing more, so they are gone, and so is the test's removal of the case's parts. The heights are compared by path, so the heights the file states are held, and the `heights` exception keeps only the catalog's.
-46. **C3 waits** (#1858). The answer to question 1 is (a), but a `.panel` member names no panel, and `PanelSpec.name` is the fab folder and what `--board` selects.
+46. **C3 waits** (#1858). The answer to question 1 is (a), but a `.panel` member names no panel, and `PanelSpec.name` is the fab folder and what `--board` selects. Item 47 settles it.
+
+Taken while building C3 (2026-12-25, for the owner's final review):
+
+47. **The panel is named by its `.name`, else the board's name followed by `Panel`.** `VCutPanel` gains `.name: Text optional` (std-next and P2 4.6). The `led_panel` port states `.name &= "LedPanel"`, so its fab folder and `--board LedPanel` are the old road's. The other options were the member's name (`panel`, the same folder for every board) and the board's name alone (a fab folder that clashes with the board's own).
+48. **std's figures are read from the checked program, not resolved.** The bridge takes each `&=` of a constant that `VCutPanel`'s body states on one of its own members (`.min_rail &= 5mm..`), meets it with what the file states, and reads each member at the end `netsmith_design::design_panel` reads it: the most for a `max_` member, the least for every other. The physical file is parsed by `netsmith-lang`, so there is no instance to resolve, as `reset/process.rs` has for a process. A value std does not allow (`.rail &= 10mm`) is an error that names the line and std's range.
+49. **The panel is the unit's, outside `case { }`, one a board.** Its members are checked against `VCutPanel`'s own members and their types, not against the bridge's table, so a member std adds is read with no change to the bridge.
+50. **The `led_panel` port's physical file states the outline too**, as the example's does. The port's design file gains the outline, and the pipeline's test of the ports (`reset::the_reset_road_builds_each_port_to_the_design_the_parity_test_holds`) reads each port's own physical file as `board build --reset` does.
 
 ---
 

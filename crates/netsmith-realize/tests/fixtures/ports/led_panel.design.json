@@ -237,7 +237,18 @@
           "from": "analysis"
         }
       ],
-      "outline": null,
+      "outline": {
+        "width": [
+          40.0,
+          40.0
+        ],
+        "height": [
+          30.0,
+          30.0
+        ],
+        "corner_radius": 0.0,
+        "polygon": null
+      },
       "cutouts": [],
       "pours": [],
       "keepouts": [],

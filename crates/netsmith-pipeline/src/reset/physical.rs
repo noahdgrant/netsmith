@@ -6,7 +6,9 @@
 //!   checker, solver or std is used, so the bridge outlives them (switch plan C2).
 //! - **The vocabulary** is a fixed table of its own ([`Kind`]): `std::pcb::{Outline, Cutout,
 //!   Keepout, CaseModel}` and `std::parts::mechanical::{MountingHole, Fiducial, Label}`, each
-//!   accepted by name in an `import`, with the members and defaults the old std gives them.
+//!   accepted by name in an `import`, with the members and defaults the old std gives them;
+//!   and `std::mfg::jlcpcb::VCutPanel`, the board's panel (P2 4.6, switch plan C3), whose
+//!   members and figures are the checked std's ([`panel`]).
 //! - **What it resolves against.** The realized design's part and module paths: the ports keep
 //!   the old paths, so a path of the file names the same part on both roads. A path of a group
 //!   of one (`input_cap`) is each of its members (`input_cap[0]`).
@@ -35,12 +37,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use netsmith_core::designators::{natural_path_order, number};
 use netsmith_core::{
     Assembly, CaseFigures, CaseModel, Cutout, Keepout, Label, Note, NoteAt, NoteKind, Offset,
-    OffsetEnd, Outline, Part, PartHeight, PartKind, PinProtrusion, PlaceBound, PlaceField,
-    Placement,
+    OffsetEnd, Outline, PanelRules, PanelSpec, Part, PartHeight, PartKind, PinProtrusion,
+    PlaceBound, PlaceField, Placement,
 };
 use netsmith_elaborate::model::InstId;
 use netsmith_lang::ast::{self, BinOp, CmpOp, Expr, Item};
 use netsmith_realize::{Held, Realized, Sourcing};
+use netsmith_semantics::ModulePath;
+use netsmith_semantics::ir::{Base, Program, RelOp, Step, Stmt, TExprKind, Ty, Value};
+use netsmith_semantics::units::Dim as Dimension;
 
 /// A file the bridge reads: its name as the old road names it (`src/main.physical.nsm`, from the
 /// project's root) and its text.
@@ -63,6 +68,7 @@ const VOCABULARY: &[(&str, &[&str])] = &[
         "std::parts::mechanical",
         &["MountingHole", "Fiducial", "Label"],
     ),
+    ("std::mfg::jlcpcb", &["VCutPanel"]),
 ];
 
 impl Physical {
@@ -215,6 +221,8 @@ enum Kind {
     MountingHole,
     Fiducial,
     Label,
+    /// The board's panel (P2 4.6), read with the checked std's `VCutPanel` ([`panel`]).
+    Panel,
 }
 
 impl Kind {
@@ -227,6 +235,7 @@ impl Kind {
             "MountingHole" => Kind::MountingHole,
             "Fiducial" => Kind::Fiducial,
             "Label" => Kind::Label,
+            "VCutPanel" => Kind::Panel,
             _ => return None,
         })
     }
@@ -240,6 +249,7 @@ impl Kind {
             Kind::MountingHole => "MountingHole",
             Kind::Fiducial => "Fiducial",
             Kind::Label => "Label",
+            Kind::Panel => "VCutPanel",
         }
     }
 
@@ -293,13 +303,16 @@ impl Kind {
             ],
             Kind::MountingHole | Kind::Fiducial => &[("package", T)],
             Kind::Label => &[("text", T), ("text_height", L)],
+            // Its members are std's, which [`panel`] reads them against.
+            Kind::Panel => &[],
         }
     }
 
     /// Whether it belongs in the `case { }` section (ADR 0048, "Syntax decisions" 7): all but a
-    /// keepout, which may be anywhere in the unit.
+    /// keepout, which may be anywhere in the unit, and the panel, which is the unit's and not
+    /// the case's (P2 4.6).
     fn in_case(self) -> bool {
-        self != Kind::Keepout
+        !matches!(self, Kind::Keepout | Kind::Panel)
     }
 }
 
@@ -405,6 +418,18 @@ pub fn apply(
     held: &Held,
     realized: &mut Realized,
 ) -> Result<(), Vec<String>> {
+    let unit = read_unit(physical, board)?;
+    let mut errors = Vec::new();
+    unit.fill(board, root, held, realized, &mut errors);
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
+}
+
+/// What the units of `physical` for `board` state.
+fn read_unit(physical: &Physical, board: &str) -> Result<Unit, Vec<String>> {
     let mut errors = Vec::new();
     let mut unit = Unit::default();
     let (file, parsed) = &physical.files[0];
@@ -423,12 +448,8 @@ pub fn apply(
     for u in &units {
         unit.items(physical, file, &u.items, false, &mut errors);
     }
-    if !errors.is_empty() {
-        return Err(errors);
-    }
-    unit.fill(board, root, held, realized, &mut errors);
     if errors.is_empty() {
-        Ok(())
+        Ok(unit)
     } else {
         Err(errors)
     }
@@ -590,6 +611,16 @@ impl Unit {
             ));
             return;
         };
+        if kind == Kind::Panel && case {
+            errors.push(at(
+                file,
+                d.span.start,
+                &format!(
+                    "`.{name}` is the board's panel, which belongs in the unit, outside the `case {{ }}` section"
+                ),
+            ));
+            return;
+        }
         if kind.in_case() && !case {
             errors.push(at(
                 file,
@@ -883,6 +914,26 @@ fn set_field(
     start: usize,
     errors: &mut Vec<String>,
 ) {
+    if member.kind == Kind::Panel {
+        // Its members and their types are std's, which [`panel`] reads them against.
+        match eval_static(e) {
+            Some(value) => {
+                member
+                    .fields
+                    .insert(field.to_string(), (value, Site::new(file, start)));
+            }
+            None => errors.push(at(
+                file,
+                start,
+                &format!(
+                    "`.{}.{field}` is narrowed to `{}`, which the reset road's bridge cannot evaluate: a number, a length or a text",
+                    member.name,
+                    e.to_source()
+                ),
+            )),
+        }
+        return;
+    }
     let Some(&(_, dim)) = member.kind.fields().iter().find(|(n, _)| *n == field) else {
         errors.push(at(
             file,
@@ -1235,7 +1286,7 @@ impl Unit {
                     text: m.text("text").unwrap_or_default().to_string(),
                     text_height: m.exact("text_height", errors),
                 }),
-                Kind::MountingHole | Kind::Fiducial => {}
+                Kind::MountingHole | Kind::Fiducial | Kind::Panel => {}
             }
         }
         features.cutouts.sort_by(|a, b| a.name.cmp(&b.name));
@@ -1948,4 +1999,287 @@ fn case_model(m: &Member, errors: &mut Vec<String>) -> Option<CaseModel> {
         stated_in: vec![site.file.clone()],
         resolved: None,
     })
+}
+
+/// The module and the name of the panel the bridge reads (P2 4.6).
+const PANEL_MODULE: &str = "std::mfg::jlcpcb";
+const PANEL_TYPE: &str = "VCutPanel";
+
+/// The panel the units of `physical` for `board` state (`.panel: VCutPanel { ... }`, P2 4.6),
+/// as the old road's `netsmith_design::design_panel` builds one from a `panel` definition:
+/// `None` when they state none.
+///
+/// The board house's figures are the checked std's (`program`): each `&=` that `VCutPanel`'s
+/// body states on one of its members, narrowed further by what the file states. Each member
+/// is read at the end the old road reads it: the most for a `max_` member, the least for every
+/// other. The panel is named by its `.name`, else the board's name followed by `Panel`
+/// (`LedTilePanel`), and repeats `board`.
+pub fn panel(
+    physical: &Physical,
+    board: &str,
+    program: &Program,
+) -> Result<Option<PanelSpec>, Vec<String>> {
+    let unit = read_unit(physical, board)?;
+    let mut panels = unit.members.iter().filter(|m| m.kind == Kind::Panel);
+    let Some(member) = panels.next() else {
+        return Ok(None);
+    };
+    if let Some(second) = panels.next() {
+        return Err(vec![format!(
+            "{}: `.{}` is a second panel of {board}, and a board has one",
+            second.decl.place(),
+            second.name
+        )]);
+    }
+    let Some(def) = program.def_named(&ModulePath::parse(PANEL_MODULE), PANEL_TYPE) else {
+        return Err(vec![format!(
+            "{}: `.{}` is a `{PANEL_TYPE}`, and the reset road's std has no `{PANEL_MODULE}::{PANEL_TYPE}`",
+            member.decl.place(),
+            member.name
+        )]);
+    };
+    let def = program.def(def);
+    let mut errors = Vec::new();
+
+    // What std states of each member: its `&=`s, in mm for a length.
+    let mut figures: BTreeMap<&str, Val> = BTreeMap::new();
+    for stmt in &def.body {
+        let Stmt::Relation(rel) = stmt else { continue };
+        if rel.op != RelOp::Narrow {
+            continue;
+        }
+        let (TExprKind::Place(place), TExprKind::Const(value)) = (&rel.left.kind, &rel.right.kind)
+        else {
+            continue;
+        };
+        let (Base::Block, [Step::Member(_, m)]) = (&place.base, place.steps.as_slice()) else {
+            continue;
+        };
+        let member = &def.members[m.index()];
+        let value = match (value, &bare(&member.ty)) {
+            (Value::Text(t), _) => Val::Text(t.clone()),
+            (Value::Range(r), Ty::Quantity(q)) => {
+                let length = q.dim == Dimension::METRE;
+                let scale = if length { 1000.0 } else { 1.0 };
+                Val::Q {
+                    lo: r.lo.map_or(f64::NEG_INFINITY, |x| x * scale),
+                    hi: r.hi.map_or(f64::INFINITY, |x| x * scale),
+                    length,
+                }
+            }
+            _ => continue,
+        };
+        let merged = match figures.remove(member.name.as_str()) {
+            Some(before) => meet(&before, &value).unwrap_or(value),
+            None => value,
+        };
+        figures.insert(&member.name, merged);
+    }
+
+    // What the file states, each against std's member of that name.
+    for (field, (value, site)) in &member.fields {
+        let Some(declared) = def.members.iter().find(|m| &m.name == field) else {
+            errors.push(format!(
+                "{}: `.{}.{field}`: a `{PANEL_TYPE}` has no member `{field}` ({})",
+                site.place(),
+                member.name,
+                def.members
+                    .iter()
+                    .map(|m| format!("`{}`", m.name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            continue;
+        };
+        let fits = match (value, bare(&declared.ty)) {
+            (Val::Text(_), Ty::Text) => true,
+            (Val::Q { length, .. }, Ty::Quantity(q)) if q.dim == Dimension::METRE => {
+                *length || matches!(value, Val::Q { lo, hi, .. } if *lo == 0.0 && *hi == 0.0)
+            }
+            (Val::Q { length: false, .. }, Ty::Quantity(q)) => q.is_number(),
+            _ => false,
+        };
+        if !fits {
+            errors.push(format!(
+                "{}: `.{}.{field}` is {}, and `{}` is not",
+                site.place(),
+                member.name,
+                match bare(&declared.ty) {
+                    Ty::Text => "a text".to_string(),
+                    Ty::Quantity(q) if q.dim == Dimension::METRE =>
+                        "a length such as `5mm`".to_string(),
+                    Ty::Quantity(q) if q.is_number() => "a number".to_string(),
+                    _ => "of a type the reset road's bridge does not read".to_string(),
+                },
+                shown(value)
+            ));
+            continue;
+        }
+        let value = match value {
+            Val::Q { lo, hi, .. } => Val::Q {
+                lo: *lo,
+                hi: *hi,
+                length: matches!(bare(&declared.ty), Ty::Quantity(q) if q.dim == Dimension::METRE),
+            },
+            text => text.clone(),
+        };
+        let merged = match figures.get(field.as_str()) {
+            Some(std) => match meet(std, &value) {
+                Some(v) => v,
+                None => {
+                    errors.push(format!(
+                        "{}: `.{}.{field}` is {}, and `{PANEL_TYPE}` states {}",
+                        site.place(),
+                        member.name,
+                        shown(&value),
+                        shown(std)
+                    ));
+                    continue;
+                }
+            },
+            None => value,
+        };
+        figures.insert(&declared.name, merged);
+    }
+
+    // Each member at the end the old road reads it.
+    let mut get = |name: &str, top: bool| -> Option<f64> {
+        match figures.get(name) {
+            Some(Val::Q { lo, hi, .. }) => {
+                let v = if top { *hi } else { *lo };
+                if v.is_finite() {
+                    return Some(v);
+                }
+            }
+            Some(Val::Text(_)) => {}
+            None => {}
+        }
+        errors.push(format!(
+            "{}: `.{}` is a `{PANEL_TYPE}` and has no value for `{name}`{}",
+            member.decl.place(),
+            member.name,
+            match name {
+                "columns" | "rows" => format!(
+                    ": say how many, for example `.{}: {PANEL_TYPE} {{ .{name} &= 3 }}`",
+                    member.name
+                ),
+                _ => ", which every panel process states".to_string(),
+            }
+        ));
+        None
+    };
+    let mut length =
+        |name: &str, top: bool| get(name, top).map_or(0.0, |v| (v * 1e6).round() / 1e6);
+    let rail = length("rail", false);
+    let min_rail = length("min_rail", false);
+    let min_size = length("min_size", false);
+    let max_size = length("max_size", true);
+    let max_assembled_size = length("max_assembled_size", true);
+    let min_cut_spacing = length("min_cut_spacing", false);
+    let advised_cut_spacing = length("advised_cut_spacing", false);
+    let min_edge_clearance = length("min_edge_clearance", false);
+    let advised_edge_clearance = length("advised_edge_clearance", false);
+    let min_thickness = length("min_thickness", false);
+    let tooling_hole = length("tooling_hole", false);
+    let fiducial = length("fiducial", false);
+    let fiducial_offset = length("fiducial_offset", false);
+    let mut count = |name: &str, top: bool| get(name, top).map_or(0, |v| v.round().max(0.0) as u32);
+    let columns = count("columns", false);
+    let rows = count("rows", false);
+    let max_cuts = count("max_cuts", true);
+    let text = |name: &str| match figures.get(name) {
+        Some(Val::Text(t)) => Some(t.clone()),
+        _ => None,
+    };
+    if errors.is_empty() && (columns == 0 || rows == 0) {
+        errors.push(format!(
+            "{}: a panel has at least one column and one row, but `.{1}.columns` is {columns} and `.{1}.rows` is {rows}",
+            member.decl.place(),
+            member.name
+        ));
+    }
+    let name = text("name").unwrap_or_else(|| format!("{board}Panel"));
+    if errors.is_empty() {
+        Ok(Some(PanelSpec {
+            name,
+            cell: board.to_string(),
+            columns,
+            rows,
+            rail,
+            rules: PanelRules {
+                name: PANEL_TYPE.to_string(),
+                fabricator: text("fabricator").unwrap_or_default(),
+                source: text("source").unwrap_or_default(),
+                min_rail,
+                min_size,
+                max_size,
+                max_assembled_size,
+                max_cuts,
+                min_cut_spacing,
+                advised_cut_spacing,
+                min_edge_clearance,
+                advised_edge_clearance,
+                min_thickness,
+                tooling_hole,
+                fiducial,
+                fiducial_offset,
+            },
+        }))
+    } else {
+        Err(errors)
+    }
+}
+
+/// A type with its `optional` taken off.
+fn bare(ty: &Ty) -> &Ty {
+    match ty {
+        Ty::Optional(inner) => bare(inner),
+        ty => ty,
+    }
+}
+
+/// Two values of one member together: the range both allow, or the one text both state;
+/// `None` when they have nothing in common.
+fn meet(a: &Val, b: &Val) -> Option<Val> {
+    match (a, b) {
+        (
+            Val::Q {
+                lo: a0,
+                hi: a1,
+                length,
+            },
+            Val::Q { lo: b0, hi: b1, .. },
+        ) => {
+            let (lo, hi) = (a0.max(*b0), a1.min(*b1));
+            (lo <= hi + 1e-12).then_some(Val::Q {
+                lo,
+                hi: hi.max(lo),
+                length: *length,
+            })
+        }
+        (Val::Text(x), Val::Text(y)) => (x == y).then(|| a.clone()),
+        _ => None,
+    }
+}
+
+/// A value as a message writes it: `5mm`, `0mm..8mm`, `"JLCPCB"`.
+fn shown(v: &Val) -> String {
+    match v {
+        Val::Text(t) => format!("\"{t}\""),
+        Val::Q { lo, hi, length } => {
+            let unit = if *length { "mm" } else { "" };
+            let end = |x: f64| {
+                if x.is_finite() {
+                    format!("{x}{unit}")
+                } else {
+                    String::new()
+                }
+            };
+            if lo == hi {
+                end(*lo)
+            } else {
+                format!("{}..{}", end(*lo), end(*hi))
+            }
+        }
+    }
 }

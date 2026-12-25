@@ -2043,8 +2043,9 @@ generic HdiEightLayer provides HdiProcess {
 
 /// JLCPCB's V-cut panel: one board repeated in a grid, the boards side by side with no space
 /// between them, cut apart along straight lines that run across the whole panel, with optional
-/// handling rails round the grid. A `panel` member (`.fab: VCutPanel { ... }`) says how many
-/// boards, and `fab` checks the panel against the numbers below.
+/// handling rails round the grid. The board's physical file states it as its `.panel` member
+/// (`.panel: VCutPanel { .columns &= 3; .rows &= 2; .rail &= 5mm }`, P2 4.6), which says how
+/// many boards, and `fab` checks the panel against the numbers below.
 ///
 /// Every number is from JLCPCB's pages, read 2026-11-02 (ADR 0040):
 ///
@@ -2074,6 +2075,10 @@ interface VCutPanel {
     .source: Text
     .fabricator &= "JLCPCB"
     .source &= "https://jlcpcb.com/capabilities/pcb-capabilities"
+
+    /// The panel's name: the folder `fab` writes its files to and what `--board` selects. A
+    /// panel that states none is named after its board, followed by `Panel` (`LedTilePanel`).
+    .name: Text optional
 
     /// Boards across the panel (the number of cells in a row).
     .columns: Number

@@ -131,7 +131,8 @@ physical for EnclosureSensor {
 ### 4.6 The panel
 
 1. **A board's panel is a member of its physical file,** `.panel: VCutPanel { ... }`: the cells, the rails and the cuts are board-house geometry and name no net. **Open:** question 10.
-2. **The panel is frozen** (owner decision 5). The form above is the target. Until an order needs it, today's `panel` definition stays as built and gets no new work.
+2. **The panel is named by its `.name`,** a `Text` that may be left out (`.name &= "LedPanel"`): the folder `fab` writes the panel's files to and what `--board` selects. A panel with no `.name` is named after its board, followed by `Panel` (`LedTilePanel`).
+3. **The panel is frozen** (owner decision 5). The form above is the target. Until an order needs it, today's `panel` definition stays as built and gets no new work.
 
 ### 4.7 Waivers
 
