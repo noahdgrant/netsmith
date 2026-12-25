@@ -13,6 +13,259 @@ Every change below that makes source an error was a pull request whose title has
 
 ## Unreleased
 
+### The language is the spec's (ADR 0156)
+
+This release replaces the language. The language netsmith reads is the one in `docs/spec/`, page by page, and the language of 0.12.0 and before is gone: no flag or setting reads it. A source of 0.12.0 stops at its first error, and the message of that error ends with `this file is in the language of netsmith 0.12 and before; see docs/MIGRATING.md`. The standard library is rewritten in the new language (`std/`), and so are the examples and the guide. Most of a design reads the same: definitions, members, `&=`, `==`, `~`, `~>`, `?=`, net names and most of std's names keep their spelling. What changed is what the old language said in more than one way, and the rules Rust used to hold by name, which are now std's.
+
+How to move a project:
+
+1. **Keep 0.12.0 for a board you cannot move yet.** It is the last release of the old language. Pin it where you install netsmith (`cargo install netsmith-cli --version 0.12.0`, or the 0.12.0 download), and set `netsmith = "0.12.0"` in the `[project]` table of `netsmith.toml`.
+2. **Rewrite the sources by the spec,** with the tables below, page by page. The errors name each line, and `netsmith board check` after each file shows what is left. `netsmith project fmt` lays a file out as the new formatter does, and `netsmith project lint` reports what nothing uses.
+3. **Run `netsmith project lock --update`.** It converts the old lock (`version = 2`, with `[<Board>.parts]`) to the new one. Every part keeps its part number, manufacturer, `held` reason and designator; the providers are chosen again, since std's paths changed; the footprints are read again; the pin file (`<stem>.pins.toml`) is folded into the lock and removed. Until then, every command that reads the lock stops with `<file> is a lock of netsmith 0.12 and before; convert it with netsmith project lock --update`.
+4. **Review the lock's diff** before you commit it. A pick that moved is a line of the diff, in the form `Board: pick .led: A (maker) -> B (maker)`.
+
+#### Values (page 01)
+
+One spelling for each unit, and two types where there was one.
+
+| Old | New |
+|---|---|
+| `10kΩ`, `4.7µF`, `3.3V ± 5%` | `10kohm`, `4.7uF`, `3.3V +/- 5%` |
+| `5e3`, `0x1A` | `5k` with its unit; no hex form |
+| `g` (grams) | cut: no member holds a mass |
+| a member of a dimension with no type name | a unit expression is a type: `.slew: V/s`, `.theta: K/W` |
+| a rise stored in a `Temperature`, `10degC + 20degC` | `.rise: TemperatureDifference` holds `10K`; `85degC +/- 5K`; two temperatures cannot be added |
+| `"top"`, `"hide"`, `"forbid"` and other fixed words as text | an enum each (page 03) |
+| hold-up and charge-time sums in `C` and `V²` | `J` and `Energy` |
+
+The spacing of a range no longer changes its meaning: `0A...x` and `0A .. .x` are the same. A widening of a range that decides a result is reported.
+
+#### Members, paths and groups (page 02)
+
+A group is the one way to say "many of one thing", and its count is a value. The naming style is a rule of the language, not a lint.
+
+| Old | New |
+|---|---|
+| `.bulk: CapacitorBank` with `#[bank]` and `#[role(count)]` | `.bulk: 1..8 x Capacitor`; the solver takes the fewest that pass |
+| `.bulk.total_effective_capacitance` | `sum(c in .bulk: c.effective_capacitance)` (page 10) |
+| `.lanes: [Pin]` | `.lanes: .width x Pin` |
+| `.decoupling[3].package &= "0603"` | a member of its own: the members of a group are one part, from one row |
+| a group of at least 2 | at least 1 |
+| a bare name as an enum variant, a pin function, a feature, a kind or `true` | a bare name is only a member; `Color::Red`, `true` |
+| `.MaxVoltage`, `// lint: off naming` | `.max_voltage`: the name is an error otherwise, and `naming` is no longer a lint rule |
+
+#### Enums (page 03)
+
+| Old | New |
+|---|---|
+| `Red` after `import std::parts::passive::Color::Red` | always `Color::Red` |
+| one variant or every variant | `.dielectric &= Dielectric::{X5R, X7R}` |
+| a variant listed for each subset (`SimClasses::BC`) | a set type: `.classes: {SimClass}`, `.classes &= SimClass::{B, C}` |
+| `Bool` with bare `true` and `false` from the prelude | the built-in literals `true` and `false` |
+| `Mating.kind`, `Rail.isolated` and other text | an enum each |
+
+A variant may carry fields with their source (`X7R { .temp_min &= -55degC; .temp_max &= 125degC }`), so the class ranges Rust used to know are std's now.
+
+#### Relations, defaults and `optional` (page 04)
+
+`?=` is the only default, and every default gives way to a narrowing through a join.
+
+| Old | New |
+|---|---|
+| `defaults { Resistor.package ?= "0402" }` in a board | `.r1: Resistor { .package &= "0402" }` on each use, or a module that states it |
+| `defaults { }` in the physical file | cut: state the value on the part |
+| `#[assembly(hand)]` | `.assembly ?= AssemblyMode::Hand` (page 12) |
+| `.ic.en ?~ .vin.pos` | a member with a default and a conditional join (page 11) |
+| `min(...)`, `max(...)` only inside `<=` and `>=` | functions anywhere (page 11) |
+| `optional` on a pin row, a catalog column and a `lines` row | `optional` on a value member only; a pin row says `may_float` (page 07) |
+| a relation that reads an unstated `optional` member, skipped | `if given(.max_dcr) { .dcr <= .max_dcr }`, or `.dcr <= (.max_dcr else 50mohm)`; reading it bare is an error |
+
+A narrowing of a member that an equation works out is now a requirement on it: what the equation gives must lie inside it, or the build fails with both ranges. A narrowing may read members, and waits for them.
+
+#### Joins and chains (page 05)
+
+`~` means "join" and nothing else, and a net is what joins make on one board.
+
+| Old | New |
+|---|---|
+| `.header ~ .chip { gpio4 = io4 } except { gnd vdd }` | `.header ~ .chip { .gpio4 ~ .io4 } except { .gnd .vdd }` |
+| `tie .sense ~ .vout.pos` | `check connected(.sense, .vout.pos) else error "..."` (page 09) |
+| `bridge .a ~> .b` with `dc resistor .a .b .resistance` | one DC statement, `dc resistor(from: .a, to: .b, resistance: .resistance)` (page 07) |
+| `?~`, a default join | a member with a default, and `match` or `if` on it (page 11) |
+| the values a join leaves alone, known by their names | `own` after the type: `.current: Current own` |
+
+Two nets of one board with one name, which are not joined, are an error now: join them, or rename one. A system's `~` joins two boards' ports as any join does; it makes no net across them.
+
+#### Definitions (page 06)
+
+| Old | New |
+|---|---|
+| `interface X provides G` for a part's place | a `generic` the providers name: `part Lp2985 provides LdoIc` |
+| a generic's pin table, `.signal passive required` | its pins as members, `.signal: Pin passive` |
+| a part that provides `LinearRegulator` | `provides LdoIc`; `LinearRegulator` is the stage a board asks for |
+| the 17 members of every part | the 8 built-in members of page 12, and std's `Part` (`.qualification`, `.temp_min`, `.temp_max`) |
+| `.process` and `.environment` found by their names | found by their type: a member whose type provides `Process`, and one that provides `Environment` |
+| `panel P { .cell: Board; .fab: VCutPanel { ... } }` in the circuit | `.panel: VCutPanel { .name &= "P"; ... }` in the board's physical file |
+| `enclosure` in a circuit file | in a physical file of `src/` (`src/case.physical.nsm`); the import stays |
+| a provider's one-row catalog | an order table in the part (page 07) |
+
+A part holds no parts, except in its `support` section, the application circuit its datasheet asks for. A board is used only in a system.
+
+#### Pin tables, the DC statement and order codes (page 07)
+
+| Old | New |
+|---|---|
+| `.en input "EN" "3" optional` | `.en input "EN" "3" may_float` |
+| `.ep passive "EP" "9" required` | `.ep passive "EP" "9" must_join` |
+| `dc resistor .a .b .resistance`, `bridge`, `#[role(current)]` and the equations | one statement with named operands, which writes the equations: `dc resistor(from: .a, to: .b, resistance: .resistance, current: .current, drop: .drop)` |
+| `catalog lp2985 by .mpn { .mpn, .package, ... }` with `catalogs/lp2985.csv` | `order (.mpn, .manufacturer, .package, ...) { "LP2985A-33DBVR" "Texas Instruments" "SOT-23-5" ... source "..." lcsc "C89826" extended }` in the part |
+| `.variants { "MOD-G" GNSS LTE }`, `.needs &= GNSS` | a column of the order table: `.gnss: Bool`, `.u.gnss &= true` |
+| `alternate .u: ModuleB { ... }` | another row of the order table |
+| the source in the CSV file and again in `offers/` | once, in the row |
+
+The DC statement's elements are `resistor`, `diode`, `nmos`, `pmos`, `linear_regulator`, `switching_regulator`, `source`, `load_switch` and `open`. An equation the statement already writes is an error that says to drop it.
+
+#### Pin functions (page 07b)
+
+Seven words of the old pin functions (`fn`, `class`, `of`, `peripheral ... on ... as`, `shared ... limit`, `F:kind` and `.function &=`) are two: `in` and `offer`.
+
+| Old | New |
+|---|---|
+| `.p02 bidirectional "P0.02" "4" fn GPIO UART1_TX SPI1_SCK` | `.p02 bidirectional "P0.02" "4" in App`, and an `offer` for each peripheral |
+| `fn GPIO class`, `peripheral X on CLASS` | `in App` on the rows, `offer ... on App` |
+| `AIN1 of ANALOG` | `in Analog "AIN1"` |
+| `peripheral SPIM0 ... as Spi SpiRole::Master { SPIM0_SCK:output as sclk }` | `offer .spim0: Spi { .role &= SpiRole::Master } { .sclk on .pa5 }` |
+| `.u.pa2.function &= UART1_TX` | `.u.uart1.tx.pin &= .u.pa2` |
+| `.mcu.pa2.function == .scl.function` in a module | the module joins the offer to a port, and the tool assigns the pins |
+| `.flash_bus: .u.Spi` | `.flash_bus: .u.spi`, or join one offer |
+| `.status: .u.GPIO` | `.status: .u.gpio` |
+| `shared SERIAL0 limit 1 { UARTE0 TWIM0 }` | `check count(o in {.uarte0, .twim0}: used(o)) <= 1 else error "..."` |
+| `lines [ENUM::Variant] [limit N] { ... }` in an interface | the interface's pins, with their kinds set by its role in a `match` |
+
+#### Catalogs and supplier codes (page 08)
+
+| Old | New |
+|---|---|
+| `catalog resistor { .resistance, .max_power, .package, .tc optional }` | `order (.mpn, .manufacturer, .resistance, ...) from "resistor"`, with `.temperature_coefficient: Number optional` in the part |
+| `CapacitorBank` reading the capacitors' catalog | one catalog for one part; a group of `Capacitor` |
+| `offers/lcsc.csv`, keyed by `.mpn` | the supplier columns of the row, after `source`: `lcsc`, `lcsc_class` |
+| a generic E-series value with no part number | every pick is a real row |
+| `derate capacitance by bias: 0:1 5:0.5` in a cell | `"linear { 0V: 1, 5V: 0.5 }"` in the `bias_ratio` column (page 11) |
+| the columns `name`, `label`, `price`, `stock`, `date`, `checked`, `notes` | gone: the row's facts, `source`, then the supplier columns. Temperatures in `degC` |
+
+A project's catalog file has the header of page 08: the part's order header without the dots, `source`, then the supplier columns (`mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class`). Its rows add to std's, and a row std already has is an error that names both. Price and stock are in no file; the order tools ask the supplier. Among the rows that pass, the project's preference decides, then its supply channels, then the order of the file.
+
+#### `check` (page 09)
+
+A rule with its own message is a `check`, in std or in your own board.
+
+| Old | New |
+|---|---|
+| `tie .a ~ .b` | `check connected(.a, .b) else error "..."` |
+| `direction .a to .b when .dir high` | a check of the part, inside `if` |
+| `shared NAME limit 1 { ... }` | `check count(...) <= 1 else error "..."` |
+| a rule of your board house's that netsmith lacks | `check .reg.vout.voltage <= 3.4V else warning "..."` in the board |
+| a std rule that does not apply to one part | `accept .u.no_temperature_range "the datasheet gives the range in its appendix"` in the board |
+
+`guidelines = "error"` and `--strict` still make std's warnings fail the build.
+
+#### Questions about the circuit (page 10)
+
+The rules Rust held by name are std's checks over a few questions: `connected`, `voltage`, `parts_on`, `ends`, `chain_start`, `upstream`, `board` and `used`, with the aggregates `count`, `sum`, `min`, `max`, `any`, `all` and `for`. A design that only uses std writes none of them; a part of your own may.
+
+| Old | New |
+|---|---|
+| `#[role(bias)]` | `.bias == voltage(.a, .b)` |
+| a member named `.environment`, read by its name | `board(Environment)` in std's `Part` |
+| a chain's peak and fault current, given by role | `chain_start(Rail).peak`, `upstream(Fuse)` |
+
+#### Functions and conditionals (page 11)
+
+| Old | New |
+|---|---|
+| `.max_voltage &= 5.5V to 70degC, 4.2V to 85degC` | `.max_voltage: Voltage over Temperature`, `.max_voltage &= steps { 70degC: 5.5V, 85degC: 4.2V }` |
+| a supply row `... at 1.1V..1.95V interpolated` | `linear { ... }` |
+| a logic level `... at 8mA` | `steps { 8mA: ... }` |
+| `when` after a relation | `if c { ... }` |
+| a formula written out in each place | `fn parallel(a: Resistance, b: Resistance): Resistance = a * b / (a + b)` |
+
+`min`, `max`, `nominal`, `abs`, `sqrt`, `ln` and `exp` are functions of any expression. `if` and `match` give a value (`if .vin.voltage > 5V then 2 else 1`) or hold statements.
+
+#### Built-in members, and no attributes (page 12)
+
+The language has no attributes. What the tools read is a built-in member of every part: `.designator`, `.mpn`, `.manufacturer`, `.package`, `.assembly`, `.fitted`, `.kind` and `.label`, and of every pin: `.net`, `.current`, `.kind`, and `.pin` on a line of an offer.
+
+| Old | New |
+|---|---|
+| `#[kind(capacitor)]` | `.kind ?= PartKind::Capacitor` |
+| `#[value("LED")]` | `.label ?= "{nominal(.capacitance)} {.max_voltage}"` |
+| `#[name("...")]` | a doc comment |
+| `#[assembly(hand)]` | `.assembly ?= AssemblyMode::Hand` |
+| `#[bank]`, `#[role(count)]` | a group with a range count (page 02) |
+| `#[series(E12, E24)]` | cut: every pick is a real row |
+| `#[role(bias)]`, `#[role(bridge_voltage)]` | `voltage(.a, .b)` |
+| `#[role(supply_peak)]`, `#[role(clamping_voltage)]` and the other roles | `chain_start(T)`, `upstream(T)`, and relations of std |
+| `.height`, `.standoff`, `.pin_protrusion` as std's members | built-in members of every part; a catalog row may give `height` |
+
+A board's own rail is where its current comes in, and its `.current` is what the parts on its nets draw. A board that stated `.output: Rail { .current &= 0mA..50mA }` for a load off the board states the draw on the header's pins instead: `.power_out.p1.current &= 0mA..50mA`.
+
+#### Imports, files and the project (page 13)
+
+| Old | New |
+|---|---|
+| a generic picked only from the providers its file imports | every provider the project can see; a board narrows |
+| `<stem>.pins.toml` beside the lock | the pins are in the lock, `<stem>.lock.toml` |
+| `environment = "..."` and `assembly = "..."` in `netsmith.toml` | cut: `.env: Industrial` in the board, `.assembly ?= ...` on the part |
+| `offers/<supplier>.csv` | the supplier columns of the catalog row |
+| a source of a project outside its `src/` | an error: move it into `src/` |
+| the process of a board that states none, the first by name | the first std lists; a board with no process has a schematic and no layout |
+
+`kicad.toml` and `libs/` are read as before.
+
+#### Cases and time (page 14)
+
+| Old | New |
+|---|---|
+| `scenario backup { remove .usb; source .cell; sense .mon.det.line }` | `case backup { .usb.on &= false }`; std's checks are judged again in it |
+| `sequence { .core.vout; then 2ms; .io.vout }` | `check min(up_at(.io.vout.pos)) >= max(up_at(.core.vout.pos)) + 2ms else error "..."` |
+| `.reverse: Reverse { .path &= ReversePath::BodyDiode }` | the DC statement's `reverse_drop:` and `reverse_max_current:` |
+| `.enable_delay`, `.soft_start_time`, `.enable_threshold` read by name | the DC statement's `enable_delay:`, `soft_start:`, `enable_threshold:` |
+| `.eol: Corner { .temperature &= 25degC; .life &= Life::End }` | cut: ranges and curves judge every temperature, and `.life` is a member of the environment |
+| `capacitance_at_end_of_life`, `esr_growth` | members of std's `Capacitor`, with curves in the row |
+
+#### The process (P9)
+
+A board's process is a member whose type provides the built-in `Process`. std's processes keep their names, without the letter of the old ones.
+
+| Old | New |
+|---|---|
+| `JlcFourLayerA04161H7628`, `JlcSixLayerA06161H3313` | `JlcFourLayer04161H7628`, `JlcSixLayer06161H3313` |
+| `.process: FourLayer { .inner1.net &= "GND" }` | `.ground: Plane { .layer &= Layer::Inner1 }` and `.ground.copper ~ .input.neg` |
+| `.top.net &= "GND"` with `.top.stitch_pitch` | `.top: Pour { .layer &= Layer::Top; .stitch_pitch &= ..8mm }`, joined by `.copper` |
+| `.inner2.use &= "signal"` | no statement: an inner layer with no area is a signal layer |
+| `.dielectric1` to `.dielectric9`, `.ply1` to `.ply4` | the groups `.dielectrics` and `.plies` |
+| `.kind &= "prepreg"`, `.finish &= "ENIG"` | `PlyKind::Prepreg`, `Finish::Enig` |
+| `.buried_vias &= "core"` | `.buried_vias &= true` |
+| `import std::mfg::stackup::PadConnection` | built in: no import |
+
+#### The physical file
+
+The physical file keeps its form in this release; its new form (`docs/spec/physical/02-the-physical-file.md`) comes later. The build reads it with a bridge to the new circuit, and what the bridge does not read is an error that names its line, never a silent loss: a polygon outline, a screw head, `.diameter`, `within`, `route`, `keep ... between`, `soft margin`, an `anchor`, a module's own physical file, and a name the bridge does not know. The layout file and the routes file are read as before.
+
+#### What changed with no error
+
+- **A board with no process has no layout.** It builds a schematic and a bill of materials, and `board fab` stops. State one: `.process: TwoLayer`.
+- **Picks may move.** std's catalogs are the same rows, but the rules that pick them are std's checks now, and the preference of page 08 ranks the rows that pass. `netsmith project lock --check` names each pick that moved.
+- **Net widths follow the DC analysis.** A net carries the currents the analysis finds, so a track may be drawn wider or narrower than before. A routes file of your own can fail `board drc` where it passed.
+
+#### The command line
+
+| Old | New |
+|---|---|
+| `netsmith project migrate-offers` | gone: the offers are the catalog rows' supplier columns |
+| `netsmith board build --reset`, `board fab --reset`, `NETSMITH_RESET=1` | gone: the new language is the only one |
+| `// lint: off naming`, `// lint: off redundant` | refused: the linter has no such rule (`naming` is a rule of the language) |
+
 ### Errors in the source, the files beside it and the command line
 
 - **The language is the spec's (ADR 0156).** A source is read as the language of `docs/spec`, with its std, its lock and its catalog rows; the old language, its std and its offers files are no longer read. (A placeholder: this entry is written out before the release.) The hidden `--reset` flag of `board build` and `board fab` and the `NETSMITH_RESET` setting are removed, since the new road is the only one. `netsmith project migrate-offers` is removed: the offers files are folded into the catalog rows, and running it is an error that says so.

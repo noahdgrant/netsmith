@@ -1,7 +1,5 @@
 # 01 Values: numbers, units, ranges, tolerances
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What a value is
 
 A value is a quantity with a dimension, and it is always a range: every number it may be, from a low end to a high end. A single number is a range whose ends are equal. netsmith judges a design in the worst case, so a value is never one guess inside its range. It is the whole range.
@@ -149,25 +147,11 @@ The value of an expression is the exact range it takes as the design's ranges va
 ## 5. What is not here
 
 - **The ends and centre of a range.** `min(.x)`, `max(.x)` and `nominal(.x)` are functions (page 11).
-- **A value that depends on another.** For example, a rating in steps over temperature, a logic level as a fraction of its supply, or a capacitance from its bias curve. Today each has its own syntax (`to`, `at ... interpolated`, a catalog cell's derating). In the reset they are one kind of value, a curve, on the functions page (page 11).
+- **A value that depends on another.** For example, a rating in steps over temperature, a logic level as a fraction of its supply, or a capacitance from its bias curve. Each is one kind of value, a curve, on the functions page (page 11).
 - **Enums.** A value from a fixed list is on page 03.
 - **Angles and placement.** These belong to the physical file, which is rebuilt later.
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| `ohm` or `Ω`, `u` or `µ`, `+/-` or `±` | `ohm`, `u` and `+/-` only | One correct way |
-| `g` (grams) is a unit, but there is no type for it; `S` is a unit with no type | `g` is cut; `S` has the type `Conductance` | Every unit has a type, and every type has a unit |
-| No `Energy`: hold-up and charge-time formulas work in `C` and `V²` | `J` and `Energy` | std needs it once the rules move there |
-| `5e3`, `0x1A` | cut | Unused in std and the examples (hex appears in one file) |
-| `0A .. .x` needs a space so it isn't read as three dots | The spacing never changes meaning: `0A...x` and `0A .. .x` are the same | Whitespace carries no meaning except the newline that ends a statement |
-| The arithmetic may widen a range without saying so | A widening that decides a result is reported | A worst-case tool says when it was not exact |
-| `10degC + 20degC` is accepted (576.3 K) | Refused: `Temperature` and `TemperatureDifference` are two types | A rise can no longer be stored as a temperature |
-| Only 13 named quantity types; a member of another dimension cannot be declared | A unit expression is a type (`.slew: V/s`) | std never waits for a new type name |
-| Text for fixed sets of words (`"top"`, `"hide"`, `"forbid"`) | Enums | Checked names, one correct spelling |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21:
 
