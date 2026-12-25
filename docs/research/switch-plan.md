@@ -1,0 +1,586 @@
+# Plan: the switch to the new language
+
+> Status: the working plan, written 2026-12-24. The owner's decision (`checker-open-questions.md`, "The owner's answers, 2026-12-24") is one breaking release, a clean cut. **PR 1** comes when every example has a passing port. It makes the reset road the default and moves the examples, std (`std-next/` becomes `std/`) and the guide to the new language, with a `docs/MIGRATING.md` entry. **PR 2** follows it and deletes the old checker, solver and old `std/`, with no `--legacy` road. Nothing here is built. Section 9 holds the owner's questions. Every other choice is settled in place, with its reason.
+
+Sizes: **S** is under 300 changed lines, **M** 300 to 1,500, **L** 1,500 to 5,000 and **XL** over 5,000. Counts of lines are of the tree at `ce84ec96`.
+
+---
+
+## 1. The shape of the work
+
+Most of the work can land before PR 1, on the reset road behind the hidden flag, as the ports and std-next did. PR 1 should then be mostly moves and a flip, and PR 2 only deletions. Three rules follow, and the rest of the plan applies them.
+
+1. **Anything that works on both roads lands before PR 1, in its own pull request.** This covers the lock, the physical file, std embedded in the binary, the formatter, the linter, the editor's views and the tests' sources (section 2). Each is reviewed alone and is tested on the reset road.
+2. **PR 1 is one squash-merged pull request, assembled on one integration branch** (`switch`) from a few branches cut at fixed points (section 7). It is the only pull request that changes what a user's source means.
+3. **PR 2 changes no behaviour.** Every command, flag and file format that goes is gone in PR 1, so PR 2 deletes only unreachable code and the old road's own tests. `scripts/fab-witness PR1 PR2` must say `same` for every example. That is PR 2's proof, and it is why PR 2's title is `refactor:` with no `!`.
+
+**Release 0.12.0 ships before PR 1.** Release-please's pull request #1777 is open. Merging it first gives users one last release of the old language to pin while they move (settled: it costs nothing, and MIGRATING can name it).
+
+---
+
+## 2. Before PR 1: the prerequisites
+
+Each item is a pull request, or a few, against main. Items in the same track touch the same files and run in order. Different tracks touch different files and run side by side.
+
+### 2.1 Track F: the ports (blocking)
+
+The gate is "every example has a passing port". These are the ports:
+
+| Example | Port | State |
+|---|---|---|
+| `led`, `status_indicator`, `linear_regulator`, `buck_converter`, `led_panel`, `two_boards` | `crates/netsmith-realize/tests/fixtures/ports/<stem>.nsm`, with its lock and design file | done |
+| `carrier_and_cards` | `ports/carrier_and_cards.nsm` | done. It has no lock and no design file, because its invented parts have no KiCad symbol, the same as its example (`no_design` in `check-example-designs.sh`) |
+| `enclosure_sensor` | `projects/enclosure_sensor/` | done |
+| `power_manifold_charger` | `projects/power_manifold_charger/` | ported, with no lock and no design file. Since `f4c50347`, areas (P9 4.8) are built, so the reset road can build `FourLayer` now. **To do:** its lock and design file, with `scripts/check-example-designs.sh --update` (S) |
+| `four_layer`, `six_layer`, `ten_layer`, `outline_and_pours` | `ports/` | pull request #1847, open |
+| `two_buck` (184 lines) | none | **to do**, M |
+| `schematic_bench` (511 lines, one file) | none | **to do**, M |
+| `rp2350_minimal` (761 lines, 10 files, catalogs, case) | none | **to do**, L |
+| `easyduino_esp32s3` (774 lines, 10 files) | none | **to do**, L |
+| `orbit` (1,054 lines, 16 files) | none | **to do**, L |
+
+**The KiCad ports.** The ports of `rp2350_minimal`, `easyduino_esp32s3` and `orbit` must hold three things, not just the parity test:
+- every designator of the old lock;
+- every net name a routes file or layout file names: `reference/agent/main.routes.toml` and `main.pcb.toml`;
+- the parity tests of `netsmith-tools` (`tests/{orbit,easyduino,rp2350_minimal}.rs`, about 7,400 lines).
+
+Otherwise `crates/netsmith-cli/tests/reproduce.rs` breaks at PR 1, since it requires the reproduction to carry the original's copper on the same nets. Each port adds a test that every net name of its `reference/agent/*.routes.toml` is a net of the new design (S each). These ports are project folders under `tests/fixtures/projects/`, and their catalogs (`catalogs/*.csv`) are rewritten in page 08's format. Their `offers/lcsc.csv` folds into each row's `lcsc` and `lcsc_class` columns, as std-next's catalogs did.
+
+**The charger's test time.** Its resolve takes about two minutes on a debug build (batch 4's open point). Split `ports::every_port_resolves_with_no_error` and the parity tests into one test per port before more ports join (S). That keeps each test under nextest's SLOW mark.
+
+### 2.2 Track A: the pipeline's road (blocking; `crates/netsmith-pipeline/src/reset.rs`, `reset/`, `lib.rs`)
+
+**A1. Embed std in the binary** (M, blocking, the largest risk in section 8).
+- **The problem.** `reset::std_root()` reads `std-next/` from `CARGO_MANIFEST_DIR/../..`, the checkout the crate was built in. A release binary, or `cargo install`, run on another machine finds no std.
+- **The fix.** Embed it as `netsmith-check/build.rs` embeds the old std (53 lines: every `.nsm` under the folder becomes `(module, display, include_str!)`), with the catalogs of `std-next/catalogs/` as well. Put the `build.rs` in `netsmith-pipeline`, or in a small `netsmith-std` crate if another crate needs std without the pipeline (the linter, the editor's completion).
+- **What stays.** `NETSMITH_RESET_STD` stays, as an override for the tests.
+- **The test.** A test checks that the embedded set equals the folder.
+
+**A2. A road for each call, not for the process** (S).
+- **The problem.** `reset::choose` is a static `Mutex`, so two tests in one test binary cannot take different roads.
+- **The fix.** Add the road to `outcome_with`'s inputs: a field of `Loader`, or a new `outcome_with_road`. `choose` and `NETSMITH_RESET` then only set the default.
+- **Why first.** Track H needs this to move tests one file at a time.
+
+**A3. The reset road reads the project's `netsmith.toml`** (M).
+- **Today.** `reset::sources_of` loads the file's folder and the `catalogs/` folder beside it. It reads no manifest. That is why the enclosure port writes `catalog_dirs = []`.
+- **The change.** Read `[project] catalog_dirs` (page 13 4.6; `netsmith-semantics/src/manifest.rs` already parses it), `top_level`, the channels, the strict-guidelines setting and `[dependencies]`.
+- **Git dependencies.** No example has a dependency. The old `Loader`'s git dependencies (ADR 0137) are kept for the reset road, with one test.
+
+**A4. A board with no process has no layout** (S, settled).
+- **The change.** P9 4.7 and its section 6 say `Settings::process` becomes an override for the tests, and `two_layer()` goes once the ports state `.process: TwoLayer`. Every port that states no process adds the line, and so does the `init` template (J1).
+- **Why settled.** The spec says so, and a hidden default is a second way to choose a process (ADR 0001).
+- **For MIGRATING.** It names this as a change that is not an error: such a board builds a schematic and no layout.
+
+**A5. Footprint hashes in the new lock** (S, settled).
+- **The gap.** The old lock keeps `[Board.footprints]`, a hash per part (ADR 0145). The new `BoardLock` has no such table.
+- **The change.** Add the table, written by `settle_lock` from the export's footprints.
+- **Why settled.** Dropping it would reverse ADR 0145 for no gain. Page 13 leaves the lock's format to the tool.
+
+**A7. Which files the road loads** (S to M, blocking, settled).
+- **The problem.** `sources_of` loads the whole folder of the file built, as `SourceSet::from_dir` (`crates/netsmith-semantics/src/project.rs:79`) does: it loads every `*.nsm` file, recursively. That works for `ports/`, which has no subfolders and no physical files. In `examples/` it breaks in two ways:
+  - **Physical files.** It would parse `outline_and_pours.physical.nsm`, `led_panel.physical.nsm` and `src/main.physical.nsm` as modules of the new language (`main.physical`), which fails.
+  - **Subfolders.** Building `examples/led.nsm` would load every project folder below `examples/` (`examples::orbit::src::main` and so on).
+- **The change.**
+  - `from_dir` skips `*.physical.nsm`. Page 13's file table makes the physical file a file of its own.
+  - A file in a project (a `netsmith.toml` above it) loads the project's module roots as the manifest gives them (A3).
+  - A file in no project loads its own folder without descending into subfolders.
+
+**A6. Say when the file is in the old language** (S, settled).
+- **The change.** When the new parser fails on a file that `netsmith_lang::parse` reads cleanly, add one note: `this file is in the language of netsmith 0.12 and before; see docs/MIGRATING.md`.
+- **Why settled.** `netsmith-lang` stays after PR 2 (C1), so the check costs nothing, and it is the one hint a user with an old project gets.
+
+### 2.3 Track B: one lock everywhere (blocking)
+
+- **The problem.** Both locks are `<stem>.lock.toml`. `pick_lock::open` and `read` refuse the new format ("it has no `version`"). Every command that places a board opens the old lock first. On a port, `board fab --reset` works only because `fab.rs:489` skips the open.
+- **The fix.** Move every reader to `netsmith_resolve::read_lock` and `write_lock`, and `Outcome::reset_lock` (M to L in all):
+
+| Where | Lines | What it does with the lock |
+|---|---|---|
+| `crates/netsmith-cli/src/commands/common.rs:538` `with_placed_board` | 889 | `layout`, `routes`, `board drc/rules/check-footprint/copper/fill/nets/resistance`, `view 3d`, `view pcb`, `schematic`, `dev board3d`. One fix covers all of them |
+| `commands/lock.rs`, `crates/netsmith-pipeline/src/pick_lock.rs` `refresh_with` | 546, 2128 | `project lock --check/--update`. `--update` rewrites the new lock, which `settle_lock` never does, since it only notes "remove it to record them" |
+| `commands/schematic.rs` | 353 | `view schematic` |
+| `crates/netsmith-fabricate/src/order.rs` (1183, 1274) | 1993 | `project order` |
+| `crates/netsmith-workspace/src/{analysis.rs:537, sidecars.rs:111/128, release.rs:151, swap.rs:167-200}` | | the editor |
+| `crates/netsmith-tools/src/compare.rs` | 327 | `board compare` |
+| `commands/lint.rs:78` | 180 | `project lint` |
+
+**B2. The old lock and the pin file at the switch** (S, settled).
+- A `version = 2` lock is read as the old format. `project lock --update` turns it into the new one, taking each part's `mpn` by path as a held pick and its designators. Ports already do this from their examples' locks (batch 4: "The ports hold the example's picks by path").
+- Any other command that meets an old lock stops with a one-line error naming `project lock --update`.
+- The old `<stem>.pins.toml` is cut (page 13: one lock per source, with the pins). `--update` folds it into the lock's `[Board.pins]`. No example has a pin file.
+
+### 2.4 Track C: the physical files (blocking)
+
+- **The problem.** On the reset road no physical file is read. `adapt` (`reset.rs:603`) leaves every site empty, and `Outcome.panels` is empty. If nothing is done, every board whose outline is in its physical file gets no outline: `netsmith-pcb/src/board.rs:131` `outline_box` gives an infinite box. It loses its cutouts, keepouts, height limits, holes, fiducials, labels, case models and every `.place` requirement, and the editor's "require here" and keepout drawing write a file nobody reads. Seven examples have a physical file:
+  - `outline_and_pours` (41 lines)
+  - `led_panel` (10)
+  - `enclosure_sensor` (119)
+  - `orbit` (100)
+  - `easyduino_esp32s3` (70)
+  - `rp2350_minimal` (97, with case models)
+  - `power_manifold_charger` (32)
+- **The decision.** The task says the physical files stay in the old form for now. So the new road reads the old form through a bridge. P2 (draft) is built later and replaces the bridge.
+
+**C0. A guard, first** (S). The reset road warns when a `<stem>.physical.nsm` is beside the source and nothing reads it yet, so `--reset` fabs stop looking right while they are wrong.
+
+**C1. The bridge** (L, about 2,000 to 3,000 lines with tests), `crates/netsmith-pipeline/src/reset/physical.rs`.
+- **What reads the file.** It parses the file with `netsmith-lang`, as `crates/netsmith-fabricate/src/physical.rs::attach` does today. So `netsmith-lang` is kept after PR 2, for this file only; the owner named the checker, the solver and `std/`.
+- **What it resolves against.** Paths, against the realized design's part paths. The ports keep the old paths and designators, so the paths are the same.
+- **What it fills.** `Design.features` (outline, cutouts, keepouts, height limits, pours from the case), the constraint sites `adapt` leaves empty (`constraint_sites`, `offset_sites`, `pin_distance_sites`, `keep_apart_sites`, `soft_margin_sites`, `protrusion_sites`, `case_model_sites`, `model_sites`, `logo_sites`), and the parts the case section declares (`MountingHole`, `Fiducial`, `Label`). Those parts are parts with no net and `AssemblyMode::None`. The design gains them with footprints from `netsmith_kicad::package_row` and designators from the lock.
+- **What it ports.** What `netsmith-check/src/module_physical.rs` (601 lines) and `netsmith-design/src/features.rs` (2,565) do today, against the new design rather than the old `Model`.
+
+**C2. The bridge owns the old physical vocabulary** (settled).
+- **The problem.** Physical files import `std::pcb::{Outline, Cutout, Keepout, UndersideKeepout, CaseModel}` and `std::parts::mechanical::{MountingHole, Fiducial, Label}`. The new std has no `std::pcb`, and old `std/` is deleted in PR 2.
+- **The choice.** The bridge knows these names itself, as a fixed table: an `import std::pcb::X` in a physical file is accepted by name, and the mechanical parts are the new std's definitions.
+- **Why.** Writing `std::pcb` into the new std now would freeze a std interface that P2 is about to reshape (P2 section 6: `HeightLimit`, `Side`, `.turn`). The table goes with the bridge.
+- **The enclosure file.** `enclosure_sensor` keeps its case as an enclosure definition (ADR 0132) in a plain source file, `src/case.nsm`, which its physical file imports (`import src::case::SensorCase`). The new parser rejects it, and the road would load it (A7). **Settled:** it becomes `src/case.physical.nsm`, as P2's own example names an enclosure file (`src/sensor_case.physical.nsm`). The bridge reads it through the physical file's import. It is the only enclosure file in `examples/` and in the recipes' fixtures.
+
+**C3. The panel** (S or M, owner question 1). `panel LedPanel { ... }` is circuit syntax of the old language, which the new parser does not read. The `led_panel` port has no panel.
+
+**C4. The files keyed by designator stay as they are.** These are `<stem>.pcb.toml` (the layout file) and the routes file. They are TOML keyed by board name and designator, read by `fab.rs:847-856` and `layout::board_file` on both roads. Since the ports keep the old designators, the files stay valid. `parity::the_designators_are_the_old_locks` holds the designators until PR 1.
+
+### 2.5 Track D: the formatter and the linter (`netsmith-syntax`, `netsmith-lint`)
+
+**D1. A formatter for the new language** (M, about 1,500 lines).
+- **Today.** `netsmith-syntax/src/print.rs` prints an S-expression for tests. There is no formatter, and no `code_fingerprint`, which the editor uses to skip a re-analysis when only comments changed (`crates/netsmith-workspace/src/lib.rs:192, 228, 1292`).
+- **The change.** Write `netsmith_syntax::format` and `fingerprint` on the model of `netsmith-lang/src/format.rs` (1,321 lines). It keeps comments: `netsmith-syntax/src/comments.rs` already holds them.
+- **Who uses it.** `project fmt` (`commands/fmt.rs`, 152), the editor's format command (`workspace/src/lib.rs:1912`) and `scripts/check-example-fmt.sh` move to it at PR 1.
+- **Physical files** keep `netsmith_lang::format`, which survives with the bridge.
+
+**D2. The linter on the new tree** (M). `netsmith-lint` (1,790 lines) reads the old tree, `Model` and catalogs through `netsmith_check::check_with`. It becomes a linter over `netsmith-syntax`'s tree and `netsmith-semantics`' checked program. Rule by rule:
+
+| Rule | Lines | Becomes | Why |
+|---|---|---|---|
+| `naming` | 214 | cut | page 02 makes naming a language rule, and `netsmith-semantics/src/naming.rs` reports it as an error |
+| `unused_import` | 101 | ported | page 13 section 5 gives it to the linter, and nothing in semantics does it |
+| `unused_definition` | 329 | ported, over the IR and the elaborated board | still meaningful |
+| `redundant` (with `redundant/attributes.rs`) | 644 | cut now, an issue to derive it again | it reads `defaults {}` blocks and attributes, which the spec cut. A narrowing that a row or a `&=` already gives is a new rule to define over resolve's rows |
+| `suppress` (`// lint: off`) | 89 | ported onto `netsmith-syntax/src/comments.rs::lint_offs` | page 12 keeps the comment |
+
+Each rule keeps a page in the spec's chapter of its construct. Its tests (`crates/netsmith-lint/tests/rules.rs`) are rewritten in the new language, and std lints clean (`tests/standard_library.rs` over the new std). Cutting `redundant` drops a check users had, so it is part of owner question 3.
+
+### 2.6 Track E: the editor (`crates/netsmith-workspace`, `crates/netsmith-editor/web`, `scripts/editor-verify-js`)
+
+The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`). Whatever reads `Built.design` or `Built.sourcing` already works on it: schematic, PCB, routes, fills, Gerbers, findings, BOM, build, fab, orders and the parts list. The rest, per file:
+
+| File (lines) | What it does with the old crates | On the reset road | Work |
+|---|---|---|---|
+| `analysis.rs` (1,285) | Checks with the old checker after a failed build (812) and checks every module file no board imports (914) | Gives wrong problems on new source | port to `netsmith_semantics::check`, M |
+| `definition.rs` (464), `outline.rs` (255) | Go to definition, the hover card and the outline, from the old tree | missing | port to `netsmith-syntax`'s tree and the checked program's spans, M |
+| `system.rs` (263) | The system and board view | refuses (123) | port to elaborate and resolve, M |
+| `power.rs` (45) and `netsmith-pipeline/src/power.rs` (910) | The power tree | empty | port to resolve's DC result (`DcResult`, the held and fed pairs), M |
+| `solved.rs` (105) | Solved values for each part | `None` | port to resolve's settled values, S |
+| `compare.rs` (915) | The digest of `board compare` | partial (855: no modules, no interfaces) | port, M |
+| `swap.rs` (617) | Swap to a nearby row | refuses (106, 235) | owner question 3 |
+| `sidecars.rs` (153), `pinwrite.rs` (363) | The pin file | empty | move to the lock's `[Board.pins]` (B2), M |
+| `keepouts.rs` (477), `required.rs` (462) | Write the physical file | the edits land but nothing reads them | unchanged; C1 reads them |
+| `files.rs` (276) | `Loader::std`, `physical_file_name` | | port with A1, S |
+| `lib.rs` (1,945) | the format command and the fingerprint | | D1 |
+
+**E-web. The highlighter and completion know the old words** (S). Done in PR 1, since it changes what is shown.
+- `web/src/nsm.ts:62` `KEYWORDS` lists `panel`, `enclosure`, `catalog`, `bridge`, `required` and `optional`. Lines 35 to 40 list `peripheral`, `shared` and `lines`.
+- `web/src/source/symbols.ts:11` has `DEFINITION_KINDS`, and `web/src/source/complete.ts` completes from `KEYWORDS`.
+- They take the new parser's words: the top-level ones are `part`, `interface`, `generic`, `module`, `board`, `system`, `enum`, `fn` and `import` (`netsmith-syntax/src/parse/mod.rs:126`). The statement words are `check`, `accept`, `if`, `match`, `for`, `case`, `unused`, `pins`, `order`, `offer`, `dc` and `support` (`parse/stmt.rs:29`).
+- They keep the physical file's words for `.physical.nsm`.
+
+**E-recipes. The browser recipes** (L in all, spread over many pull requests).
+- **What they read.** There are 121 recipes in `scripts/editor-verify-js/recipes`. Each picks a project from the table in `cli.mjs:33-110`, which has 35 entries. Ten of them are old examples. The rest are the 35 `.nsm` fixtures and 9 `.physical.nsm` fixtures in `fixtures/`, plus 4 generators that write old source inline (`fixtures/big.mjs`, `gitrepo.mjs`, `refresh.mjs`, `tree.mjs`).
+- **How they move.** Before PR 1, each fixture is rewritten in the new language, and its entry in `cli.mjs` starts the editor with `NETSMITH_RESET=1` (one new field in the table). PR 1 then drops the field.
+- **Waiting recipes.** The recipes of a view that waits for a port (`power-tree`, `system`, `bom-swap`, `pin-map`, `pin-lock`, `pin-budget`) move with that view's port.
+- **Physical recipes.** The `pcb-3d-case*`, `pcb-keepout*`, `pcb-constraints`, `pcb-height`, `pcb-polygon`, `pcb-windows` and `panel` recipes move after C1.
+
+### 2.7 Track G: the catalog tools (M to L)
+
+- **What changes.** `std-next/catalogs/` (26 files, page 08's format) replaces `data/jlcpcb/catalog/` (25 files) at PR 1, as `std-next/README.md` says. The new rows carry the LCSC code and class inline. They drop `name`, `label`, `price`, `stock`, `date`, `checked`, `notes` and `height`.
+- **What must move.** The tools that write catalogs move to the new format before PR 1:
+  - `netsmith-catalog/src/refresh/` (`targets.rs:7` `STD_DIR = "data/jlcpcb/catalog"`);
+  - `netsmith-fabricate/src/{refresh.rs, search.rs, package_check.rs}`;
+  - `commands/{catalog.rs (654), catalog_search.rs (243), catalog_check.rs (122)}`, where `catalog_check` reads `netsmith_solve::built_in_files()`;
+  - `scripts/release-catalog-rows`.
+- **What happens to the data.** Price and stock leave the row. A refresh writes them to the project's cache, or nowhere. `data/offers/lcsc.csv` (400 lines) and `data/jlcpcb/considered.csv` (44) are folded into the rows or kept as evidence. `data/jlcpcb/README.md` stays the index of sources: AGENTS.md's rule that a part number needs a recorded source holds, through each row's `source` column.
+- **The split** (with PR 2 in mind). The supply code (`netsmith-catalog`'s refresh, search, supply and stock modules, and `netsmith_solve::Channel` and `Library`) is cut loose from `netsmith-check`, `netsmith-design`, `netsmith-lang` and `netsmith-solve`. PR 2 can then delete those four.
+- **Heights.** The catalog height (`heights.rs`, `CatalogHeight`) comes from a column the new rows lack. It feeds the 3D view, the height limits and the case check. GAPS.md puts every part's height in the physical file. Until then the reset road knows no catalog height, which is part of owner question 3.
+
+### 2.8 Track H: the tests' sources (XL in all, spread over many pull requests)
+
+About 90,000 lines of tests outside the old crates feed old source, inline or from `examples/`:
+
+| Crate | Size | Notes |
+|---|---|---|
+| `netsmith-cli/tests` | about 31,800 lines | almost every file. Those that read `examples/` follow the examples at PR 1. Those with inline source (`layout.rs` 854, `import_footprint.rs` 1,005, `constraints.rs` 778, and more) need it rewritten |
+| `netsmith-fabricate/tests` | about 22,500 lines | 64 of 80 files |
+| `netsmith-tools/tests` | about 13,500 lines | 13 of 21 files, the guide's runner among them |
+| `netsmith-workspace/tests` | about 7,600 lines | 13 of 41 files. 40 files feed old source, mostly `led` (28 times), `outline_and_pours` (18) and `two_boards` (8) |
+| `netsmith-lint/tests` | | 2 of 3 files |
+
+**The tactic.** Each test file is its own small pull request before PR 1:
+- **Inline source.** Rewrite it in the new language.
+- **The road.** Take the reset road for that file only: `.env("NETSMITH_RESET", "1")` on the `netsmith` it starts, or A2's road for a library call.
+- **Old-language behaviour.** A test of that behaviour through the binary is not ported. It is marked for deletion in PR 1. Examples are a checker message through `board check`, `defaults {}` or `migrate-offers`.
+- **What it buys.** PR 1 then drops the environment variables (one `sed`), and its diff stays reviewable.
+
+**Files that read `examples/`.** These follow the examples only at PR 1. Their expected values (designators, net names, counts) are held to the ports beforehand by pointing them at `tests/fixtures/ports` under the reset road. This covers the placer's (`netsmith-placer/tests/common/mod.rs:14-19`), the router's and `netsmith-core/tests/design_file.rs`, which read `examples/*.design.json`.
+
+**H-proc. The test helpers that make a process** (S to M, needed before PR 2).
+- **Where.** `crates/netsmith-placer/src/testlib.rs:69`, `crates/netsmith-placer/tests/common/mod.rs:90` (9 files use it), `crates/netsmith-router/src/testlib.rs`, `crates/netsmith-router/tests/designators.rs:53` and `crates/netsmith-pcb/src/rules.rs:~703` (`#[cfg(test)]`).
+- **What they do.** They make a process by checking inline old source that imports `std::mfg::jlcpcb::TwoLayer`/`FourLayer`.
+- **The change.** Take it from the new std through `reset::process::process_of`, or from committed JSON such as `reset/two_layer.json`.
+- **A cleanup with it.** `netsmith-3d/Cargo.toml`'s unused dev-dependencies on `netsmith-check`, `netsmith-design` and `netsmith-solve` go.
+
+### 2.9 Track J: what writes source (`netsmith-tools`)
+
+- **J1** (S). `project init` (`crates/netsmith-tools/src/init.rs`, 504 lines) writes `include_str!("../../../examples/led.nsm")` as `src/main.nsm`. At PR 1 that file is the port, with `.process: TwoLayer` (A4). `crates/netsmith-tools/build.rs` copies the guide's chapters and 13 skills into a new project. `crates/netsmith-tools/tests/project.rs:62-100` lists them and follows the guide's new chapters (section 5).
+- **J2** (M). `import port skeleton` (`port_skeleton.rs`, 909 lines) and `import part from-symbol` (`part_draft.rs`, 306) write old-language `part` blocks and read pin tables with `netsmith_lang::parse`. They write page 07's pin tables. They can be written before PR 1 and tested by checking their output with `netsmith_semantics`.
+- **J3** (none). `import dxf`, `import case model` and `import case place` write the physical file, which keeps its old form.
+
+---
+
+## 3. PR 1: the switch
+
+PR 1 assumes that sections 2.1 to 2.9 have landed, apart from what each section marks for PR 1. It is a `feat!:` pull request.
+
+### 3.1 The command line
+
+| What | Where | Change | Size |
+|---|---|---|---|
+| `--reset` on `board build` | `crates/netsmith-cli/src/commands/build.rs:87` (declared), `:94` (`choose`), `:283` (`chosen()`), `:724` (test literal) | delete the flag. The reset branch becomes the only branch | S |
+| `--reset` on `board fab` | `commands/fab.rs:176`, `:202`, `:489` (skips the old lock, `add_packages`), `:1164` | same | S |
+| `NETSMITH_RESET` | read only at `crates/netsmith-pipeline/src/reset.rs:81` | gone. `chosen()` and `choose()` are deleted. `outcome_observed` (`lib.rs:505`) always takes the reset road, and the old body moves to `legacy::outcome_observed`, which only the old road's own tests call (PR 2 deletes the module) | S |
+| `NETSMITH_RESET_STD` | `reset.rs:99` | kept, for the tests (A1) | none |
+| `schematic arrange --reset` | `commands/schematic_layout.rs:115`, `crates/netsmith-workspace/src/schematic_file.rs:1000/1026/1106` | **unrelated** ("drop the `at` entries"). It stays | none |
+| `project migrate-offers` | `commands/migrate_offers.rs` (94), `netsmith-fabricate/src/migrate_offers.rs` (390) | the command goes in PR 1, so PR 2 changes no behaviour. Its spelling joins `commands/moved.rs` as a retired command naming MIGRATING. The MIGRATING entry says old offers files are folded into the catalog rows | S |
+| `project fmt`, `project lint` | `commands/fmt.rs`, `commands/lint.rs` | switch to D1 and D2 | S |
+| `board pins` | `commands/pins.rs` (555, `netsmith_check::PinFile`) | reads the lock's pins (B2) | S |
+| the table of commands | `docs/language/27-commands.md`, `crates/netsmith-cli/tests/cli_table.rs` | rows for the commands that went | S |
+
+- **Only these two flags.** Only `build` and `fab` read `--reset`. `board check` and `board explain` (through `run_build`), `project order`, `view schematic`, every command through `with_placed_board`, the editor's commands and the MCP server (`commands/mcp.rs`, `crates/netsmith-cli/src/mcp/`, 1,979 lines) build through `outcome_with`, `outcome_observed` or `build_with`, so they follow the default with no change. The MCP server starts the binary as a child (`mcp/run.rs:72`) and drops hidden flags (`tools.rs:189`).
+- **Untouched commands.** `dev route`, `dev parity`, `view gerber`, `import footprint` and `import kicad-libs` touch neither road. `dev board3d` follows the fix in `with_placed_board` (B).
+- **No moved.rs entry for `--reset` (settled).** It was hidden and never documented outside `docs/research`, so it gets no entry. It was not moved or renamed, only removed. An entry is risky as well: `RETIRED` matches the flag on any command and would catch `schematic arrange --reset`, and it takes the next argument as the flag's value.
+
+### 3.2 The pipeline
+
+- **The flip.** `reset.rs`'s module comment, `STD_DIR = "std"` and `std_set` read the embedded std (A1).
+- **The ports' test paths.** The pipeline's `reset::` tests (`tests/reset.rs` 898 lines, `tests/reset_mfg.rs` 313) take their ports from `examples/`, not `crates/netsmith-realize/tests/fixtures/ports`.
+- **The old road's tests** (27 files, about 9,900 lines: `alternates`, `build`, `crystal_3225`, `defaults`, `erc`, `ic_symbols`, `kicad_rows`, `layouts_file`, `load_switch`, `lt8641`, `mosfet_drive`, `open_circle`, `part_layout`, `pinout`, `portable`, `power_references`, `providers`, `search_budget`, `series_rails`, `std_additions`, `std_generics`, `stock_note`, `supply_levels`, `system_process`, `unknown_currents`, `usb_c_sink`, `values`) keep running in PR 1 against `std-old/` through `legacy::`. PR 2 deletes them.
+- **`kicad_rows`** checks every std part against `std/kicad.toml`. It is ported to the new std in PR 1 (S): all 45 kinds of `std/kicad.toml` have a definition in `std-next/`.
+
+### 3.3 std, its KiCad mapping and the catalogs
+
+This is the first step of PR 1, and it is serial.
+
+1. **The moves.**
+   - `git mv std std-old`, then repoint the old road's readers:
+     - `crates/netsmith-check/build.rs:10` (`../../std`);
+     - `crates/netsmith-check/src/checker.rs:267` (`std/prelude.nsm`);
+     - the module load of `std::mfg::stackup` (`checker.rs:1195`);
+     - `crates/netsmith-fabricate/src/fab.rs:5018-5020` (`include_str!` of `std/mfg/{acme,jlcpcb}.nsm`, in its tests).
+   - `git mv std-old/kicad.toml std-old/libs std-next/`. The mapping and netsmith's own library are shared by both roads, and `crates/netsmith-kicad/src/mapping.rs:64` includes `../../../std/kicad.toml`, so after the next step it reads the same path.
+   - `git mv std-next std`.
+   - `std-next/README.md` and `GAPS.md` move with it. The README's "At the switch" paragraph is rewritten.
+2. **Settled: `std/kicad.toml` stays at the switch.** Page 13 cuts `kicad.toml` (rule 6: the symbol from `.kind` and the pin table, the footprint from `.package`), but `physical-model-audit.md` section 5 orders that cut after the physical file's new grammar. The reset road maps by `reset::add_packages` over the same `Mapping` today. Rows for kinds the new std no longer has are pruned in PR 2 (none are missing today).
+3. **The catalogs.** `std/catalogs/` (the old `std-next/catalogs/`) is std's catalogs. `data/jlcpcb/catalog/` stays until PR 2 only because `netsmith-solve/build.rs` embeds it for the old road's tests. Every tool that writes catalogs points at `std/catalogs/` (G).
+4. **The tests named after std-next.** `crates/netsmith-realize/tests/std_next*.rs` (8 files) become `std_*.rs`. The `std-next` path inside them, and inside `crates/netsmith-resolve/tests/d07_point.rs` and `crates/netsmith-semantics/tests/p12_process.rs`, becomes `std`.
+
+### 3.4 The examples
+
+This is serial, and right after 3.3.
+
+**The moves.**
+- **A single-file port.** `ports/<stem>.nsm`, `.lock.toml` and `.design.json` replace `examples/<stem>.{nsm,lock.toml,design.json}` with `git mv` over the old files, so each file's history is the port's.
+- **A project port.** `projects/<name>/src/*` and `projects/<name>/catalogs/*` replace `examples/<name>/src/*.nsm`, the lock and design file beside each `top_level` source, and `examples/<name>/catalogs/*`. The port's `netsmith.toml` workaround (`catalog_dirs = []`, the comment about `--reset`) is dropped, and the example's own `netsmith.toml` is kept.
+- **Single-file sources in projects.** `enclosure_sensor`'s source is `enclosure_sensor.nsm` at the project's root in the example, but `src/enclosure_sensor.nsm` in the port. **Settled:** the example takes the port's layout (`src/`), so the reset road's module root is `src`, as in every other project. Its `top_level`, physical file, `kicad.toml` paths and README move with it.
+- **Afterwards.** `crates/netsmith-realize/tests/fixtures/{ports,projects}/` are then empty and deleted.
+
+**What stays as it is.** `*.physical.nsm`, `*.pcb.toml`, the routes files, `kicad.toml`, `libs/`, `reference/` (the KiCad originals, `must_match.toml`, `parts.toml`, `placements.toml`, `reference/agent/*`), `case/`, LICENSE files and READMEs. READMEs have their source excerpts rewritten.
+
+**What goes.** `examples/*/offers/` is folded into the rows (G).
+
+**The committed files that change, and who reviews what.**
+
+| Files | Change | Review |
+|---|---|---|
+| every `examples/**/<stem>.lock.toml` (18 locks) | old format (`version = 2`, `[B.parts]`, `[B.footprints]`, `[B.providers]`) to the new one (`[B.designators]`, `[B.picks]`, A5's footprints) | the designators and part numbers are unchanged: `parity::the_designators_are_the_old_locks` and the ports' locks held them before PR 1 |
+| every `examples/**/<stem>.design.json` (17 files) | the ports' design files | each difference is an exception of the parity test, logged in `checker-open-questions.md` (batches 2 to 5): currents and least widths, the lists of interfaces and modules, `provides` lists, derived net names, `declared_kind` |
+| `examples/**/*.nsm` | the ports' sources | as reviewed in their pull requests |
+| `reference/agent/*.routes.toml`, `*.pcb.toml` | **none** | `reproduce.rs` must pass unchanged. A failure is a port fault, not a file to bless |
+
+**What leaves with the old road.** The realize tests that compare against it are deleted in PR 1:
+- `crates/netsmith-realize/tests/parity.rs`, since after the move it compares the new road's design files with themselves;
+- `parity::the_designators_are_the_old_locks`, since the old locks are gone;
+- `ports::every_port_can_pick_what_its_example_locks`.
+
+`ports.rs` keeps only `every_port_resolves_with_no_error`, over `examples/`.
+
+**`scripts/fab-witness`.** PR 1 is not a refactor, so `fab-witness` is not a pass/fail gate for it. It is the review artifact: `scripts/fab-witness <main before PR 1> <PR 1>` is run by hand, and its list of changed files is pasted into PR 1's description, so a person reviews every fab output that moved. After PR 1 it is a gate again: `fab-witness <PR 1> <PR 2>` must say `same` for PR 2 (section 1).
+
+### 3.5 The scripts and CI
+
+| File | Lines | Change |
+|---|---|---|
+| `scripts/check-example-designs.sh` | 230 | drop the reset half: lines 24-33, the `NETSMITH_RESET_PORTS_DIR` and `NETSMITH_RESET_PROJECTS_DIR` loop near 161-186, and the `--reset` flag. Every example builds on the one road. `no_design` keeps `carrier_and_cards.nsm` |
+| `scripts/check-example-designs-test` | | drop its cases for the port folders |
+| `scripts/check-example-locks.sh` (108), `-test` | | unchanged in form. `project lock --check` reads the new lock (B) |
+| `scripts/check-example-lint.sh` (91), `-test` | | unchanged in form. The linter is D2's |
+| `scripts/check-example-fmt.sh` (98), `-test` | | `project fmt --check` over the examples, the new `std/` and the physical files (`netsmith_lang::format` for those) |
+| `scripts/check-no-kicad.sh` (231) | | its `skipped` list, if a port cannot fab yet (it should be empty: the gate) |
+| `scripts/fab-witness` (317), `-test` | | reads `check-no-kicad.sh`'s lists. No change |
+| `scripts/reproductions` | | no change. Its output must not change |
+| `scripts/ci-changes` (360) | | `example_readers` (lines 199-232) drops `netsmith-lang`, `netsmith-check`, `netsmith-solve` and `netsmith-design` from the `led`, `status_indicator`, `linear_regulator`, `two_boards`, `carrier_and_cards` and the `*_layer` rows, and adds `netsmith-realize` and `netsmith-pipeline` where the ports' tests now read `examples/`. The `crates/netsmith-realize/tests/fixtures/*` and `std-next/*` rules (294-299) go. `std/*` keeps `all`, and its comment says that `locks` and `designs` read it. Line 57's note on the formatter names `netsmith-syntax` |
+| `scripts/ci-changes-test` (585) | | follows `ci-changes` (it pins `std-next` today) |
+| `scripts/ci-kicad-tests` (175), `scripts/ci-test-slices` (85), `scripts/ci-recipe-slices` (20) | | the names of the deleted and renamed tests, then a rebalance of the slices |
+| `.github/workflows/ci.yml` | 970 | `locks` (555-594) and `designs` (596-620) keep their steps. Their comments name the new linter and formatter. No job is added or removed |
+
+### 3.6 The guide, the spec and the other docs
+
+This track is drafted on its own branch from the start (section 7). Owner question 2 decides its shape. The recommendation: **the language is documented once, in the spec, and the guide keeps only what is not the language.**
+- **Why.** The guide has 21,800 lines and 656 runnable blocks. The spec is 2,743 lines, and its 53 blocks are already tested (`crates/netsmith-syntax/tests/spec_examples.rs`, `crates/netsmith-semantics/tests/spec_examples.rs` and `rules_tables.rs`). Two documents of one language would be two places for one fact (ADR 0001).
+
+| Chapter (lines, runnable blocks) | Spec page | Verdict | Size |
+|---|---|---|---|
+| 01 how to read (11) | | rewritten: the new fence words | S |
+| 02 quick start (53, 1) | 06, 13 | rewritten as the tutorial: the LED board end to end, from `project init` to `board fab` | M |
+| 03 definitions (171, 5) | 06 | replaced by 06 | |
+| 04 members (232, 11) | 02 | replaced by 02 | |
+| 05 values (258, 11) | 01 | replaced by 01 (`±` is cut) | |
+| 06 enums (104, 5) | 03 | replaced by 03 | |
+| 07 narrowing and relations (1,196, 39) | 04, 11 | replaced by 04 and 11. Its `defaults {}` section is cut | |
+| 08 connections (471, 14), 09 nets and net names (188, 8) | 05 | replaced by 05 (`?~` is cut) | |
+| 10 parts (824, 24) | 06, 07, 12 | replaced | |
+| 11 pins, packages and ties (2,177, 78) | 07, 07b, 09, P3 | replaced. `tie` is a `check` (09). `pads` is P3's | |
+| 12 catalogs (731, 23) | 08 | replaced. How to add a row goes to the `netsmith-dev-add-part` and `netsmith-pick-parts` skills | |
+| 13 interfaces (33), 14 generics and providers (695, 25), 16 modules (201, 7), 17 systems and ports (1,394, 26) | 06, 08, 13, 05 | replaced | |
+| 15 attributes (64, 2) | 12: "the language has no attributes" | deleted. MIGRATING lists each attribute's replacement | |
+| 18 panels (116, 5) | P2 4.6 (frozen) | owner question 1 | S |
+| 19 load current (546, 14), 20 capacitors (204, 8), 21 the process (369, 15), 22 the environment (448, 13) | 10, 12, 14, P9 | **rewritten**, as sections of the standard parts chapter: they show how to use std's `Rail`, `Capacitor`, the processes and `Environment`, not language constructs | L |
+| 23 the shape of a board (3,724, 141, 50 of them physical) | P2 to P7 (drafts) | **kept**, since the physical file keeps its old form. The circuit half of each pair of blocks is rewritten in the new language | L |
+| 24 imports (96), 25 comments (115) | 13 | replaced by 13 | |
+| 26 projects and `netsmith.toml` (457) | 13 | light edit: `catalog_dirs`, no `offers/`, the lock's new tables, no pin file | S |
+| 27 commands (473) | | the rows of removed commands. `cli_table.rs` holds it | S |
+| 28 standard parts (6,117, 171) | the proof, `std/` | rewritten from the new std, the largest single item. It can be split by std module (passive, regulator, connector, mcu, mfg, and so on) over several agents | XL |
+| 29 the standard library (275) | | regenerated from the new std | S |
+
+**Around the chapters:**
+
+- **`docs/LANGUAGE.md`** (the index) lists the spec pages first, then the guide's chapters. The chapters are renumbered. `guide.rs` checks that the index links every chapter in order, and `crates/netsmith-tools/tests/project.rs` follows the new list.
+- **`crates/netsmith-tools/tests/guide.rs`** (1,241 lines, M) runs the guide's blocks through the reset road (`reset::outcome`, `std_set`, `sources_of`), formats with D1 and lints with D2.
+  - **Its fence words.** It keeps `nsm`, `nsm-physical`, `nsm-fragment`, `csv`, `toml`, `text`, `fails`, `warns`, `notes`, `lints`, `file=`, `catalogs=` and `module=`. The words that name old stages (`solve`, `evaluate`, `report`, `stock`, `picks`, `place`, `refused`, `circular`, `started`, `generics`) are kept only where the new road gives the same output, each re-blessed with `GUIDE_BLESS=1`.
+  - **Its other checks.** The test that every `std::a::B` name the guide uses exists reads the new `std/`. The test that the skills are well formed is unchanged.
+- **The spec, `docs/spec/`.**
+  - `README.md:3` ("Until the rebuild replaces it ... Nothing in this folder is implemented yet") is rewritten.
+  - The status column becomes the release that implemented each page.
+  - The 20 pages' "Changes from today's language" sections are the raw material of the MIGRATING entry. In PR 1 they move into MIGRATING and leave the pages, since "today" no longer means the old language.
+- **`docs/MIGRATING.md`** (M to L). One entry under _Unreleased_, "The language is the spec's (ADR 0156)".
+  - **The order of the entry.** It starts with the one-step path:
+    1. pin 0.12.0;
+    2. rewrite the sources by the spec;
+    3. `project lock --update`, which converts the old lock (B2);
+    4. review the lock's diff.
+  - **The tables.** Then come the old-to-new tables, built from the 20 "Changes from today" sections, in the format of `MIGRATING.md`'s own entries (`- **What changed (ref).**`, a paragraph, then `| Old | New |`).
+  - **Changes with no error.** A board with no process has no layout (A4). Picks may move. Net widths follow the DC analysis.
+  - **The commands.** `migrate-offers` is gone, and `--reset` is gone too, since the scripts used it.
+- **ADRs** (`docs/adr/`, M).
+  - **The gap.** `scripts/adr-check` and `docs/adr/README.md` let a superseded ADR name only an ADR (`superseded by ADR-00NN`). The audit's section 4.6 says "each ADR the spec replaces is marked superseded by the spec page", and no ADR names the spec.
+  - **Settled.** One new ADR, `0156-the-language-is-the-spec-in-docs-spec-and-the-old-one-is-gone-with-no-legacy-road.md`, records the clean cut (the owner's decision of 2026-12-24 and the audit's question 6). It names the spec pages. Each replaced ADR's status becomes `superseded by ADR-0156`, with its page named in one line under it.
+  - **The list** comes from a review of each ADR against its page, one agent, M:
+    - **Clearly replaced:** 0123 (bank, now groups), 0125 (attributes), 0128 (board defaults by kind), 0130 (`?~`), 0135 (the physical file's silk defaults), 0054 (enums: variants carry data), 0118 (checked names: enums), and 0024 and 0042 if `#[assembly]` was their form.
+    - **To check, each against its page:** 0068, 0148 (04); 0071, 0101, 0129, 0064 (07b); 0124, 0126, 0016 (07); 0078, 0022 (08); 0074 (04 `optional`); 0099 (14); 0098 (11, 12); 0103 (01); 0005, 0010, 0014, 0018, 0086, 0113, 0115, 0116, 0117, 0119, 0120, 0121, 0122, 0127.
+    - **Not touched:** the physical ADRs (0029, 0032, 0040, 0045, 0048, 0132) stay until P2 is built, since the physical form does not change.
+    - **Already superseded:** 0004, 0052, 0069, 0105.
+  - **The review** finds no ADR that the spec reverses without the owner. Every page is accepted, so marking it superseded is bookkeeping, not a decision.
+- **`docs/DESIGN-RULES.md`** (39 lines, S). It cites the spec's pages, not ADRs 0004 (superseded by 0116), 0005, 0010, 0040, 0068, 0116 and 0120.
+- **The glossary** (`docs/glossary/*.md`, about 1,400 lines, 349 entries, M).
+  - **About 20 entries go to _Avoid_** with the word to use: Attribute, Member role, Role, Declared kind, Board default, Default join, Tie, Bridge, Bridge voltage, DC element, Bank, List, Alternate, Variant, Anchor, Direction (of a pin), Synthesized provider. Panel, Enclosure and Enclosure definition stay with the physical file.
+  - **About 15 are rewritten:** Default, Generic, Provider, Use of a generic, Catalog, Optional column, Group, Scenario, Sequence, Function, Peripheral, Pick lock, Hand pick, Net, Corner and Named corner.
+  - **About 20 new terms come from the spec:** check, severity, question, aggregate, set, built-in member, conditional, function, case, power-up order, order code, order table, DC statement, family, bus end, capability, fragment, proof, held pair and fed rail.
+- **`README.md`** (216 lines). Its LED example (lines 25-40) becomes the port's, and its three guide links change (S).
+- **`docs/PIPELINE.md`** (183 lines, M). Its stages become `netsmith-syntax`, `-semantics`, `-elaborate`, `-resolve` and `-realize`.
+- **Light edits** (S each): `docs/CONCEPTS.md` (58), `docs/PROJECT-LAYOUT.md` (156: the lock, the guide links) and `docs/BOARD3D.md` (881: one link, one construct).
+- **`AGENTS.md`** (S).
+  - The linter's paragraph names the new tree and the checked program.
+  - The guide's paragraph names the spec and the guide.
+  - `project lock --update`'s sentence names the new lock.
+  - The editor's page rule is unchanged.
+- **`crates/netsmith-pipeline/src/reset.rs`'s module comment** ("It goes when the old road goes", "becomes `std/` at the switch") is rewritten.
+
+### 3.7 The skills (`.agents/skills/*/SKILL.md`)
+
+`guide.rs::each_skill_is_a_well_formed_agent_skill` checks only each skill's front matter, so nothing tests a skill's examples. Each edit is read against the spec by a second agent.
+
+| Skill | Lines | Work |
+|---|---|---|
+| `netsmith-write-nsm` | 96 | **rewritten**. It has `defaults {}`, `pins {`, about 15 old `std::` names (`std::bus::PullUp`, `std::mfg::jlcpcb::*`, `std::mfg::stackup::PadConnection`), `nsm-fragment` and the cheat sheet |
+| `netsmith-read-errors` | 123 | **rewritten** against the spec's error tables. It has old messages, `tie`, `std::bus::Sim`, `std::radio::Radio`, `Color::Red` and `panel` |
+| `netsmith-dev-extend-language` | 45 | **rewritten**. The stages are syntax, semantics, elaborate, resolve and realize, and the guide is the spec |
+| `netsmith-write-a-module` (46), `netsmith-use-constraints` (59), `netsmith-pick-parts` (67), `netsmith-dev-add-part` (76) | | medium: `ties`, old std names, chapter 12's links, the catalog's format (page 08) and the lock's tables |
+| `netsmith-design-a-board` (50), `netsmith-use-netsmith` (97), `netsmith-prepare-fab-order` (106), `netsmith-dev-decision` (51), `netsmith-dev-verify` (96), `netsmith-inspect-a-board` (75), `netsmith-port-a-kicad-board` (75), `netsmith-route-a-board` (63), `netsmith-use-layout` (61) | | light: guide links and std names. `use-layout`'s `--reset` is `schematic arrange`'s and stays |
+| `netsmith-review-a-board` (62), `netsmith-dev-verify-editor` (54 and `features/*.md`) | | none |
+
+### 3.8 The editor
+
+- `web/src/nsm.ts`, `source/symbols.ts` and `source/complete.ts` take the new words (E-web).
+- `cli.mjs` drops its `NETSMITH_RESET` field (E-recipes).
+- A recipe still on an old fixture fails the `recipes` job, which is the check that none is left.
+
+---
+
+## 4. PR 2: the deletion
+
+A `refactor:` pull request. It deletes unreachable code and the old road's own tests, and `fab-witness <PR 1> <PR 2>` says `same`.
+
+| What | Size today (src + tests) | Note |
+|---|---|---|
+| `crates/netsmith-check` | 31,508 + 24,409 | the old checker, with `build.rs` and its embedded `std-old/` |
+| `crates/netsmith-solve` | 34,853 + 37,040 | the old solver, with `build.rs` and its embedded `data/jlcpcb/catalog`, `data/sample` and `data/offers` |
+| `crates/netsmith-design` | 8,103 + 7,516 | first, move what survives (below) |
+| `crates/netsmith-quantity` | 1,065 + 456 | deleted once `netsmith-workspace/src/{solved,swap}.rs` and `netsmith-pipeline/src/{lib.rs:1502/1589, power.rs}` read the new values (E) |
+| `crates/netsmith-catalog` | 7,001 + 795 | kept, cut loose from the old crates (G). It holds refresh, search, supply and stock. The parts tied to the old solver (`resolve`, `picks`, `Rechecks`) go |
+| `crates/netsmith-lang` | 7,740 + 5,443 | **kept** for the physical file (C1) and its formatter. PR 2 deletes what only the old language's circuit files use, if that is separable, and is S otherwise |
+| `crates/netsmith-lint` | old internals | already replaced by D2. The old modules are gone by then |
+| `std-old/` | 12,437 lines of `.nsm`, `prelude.nsm`, `pcb.nsm` | deleted |
+| `data/jlcpcb/catalog/` (25 files), `data/sample/` (3), `data/offers/lcsc.csv`, `data/jlcpcb/considered.csv` | | deleted, unless G keeps them as evidence. `data/jlcpcb/README.md` and `impedance_calculator.csv` (`netsmith-fabricate/tests/impedance_reference.rs`) stay |
+| `netsmith-pipeline`: `alternates.rs` 462, `providers.rs` 1,064, `bus_roles.rs` 125, `part_channels.rs` 142, `solved.rs` 427, `pin_budget.rs` 298, `pick_lock.rs` 2,128, `legacy` (the old body of `outcome_observed`), the old part of `power.rs` 910 (move `api_location` first), and the old types in `Built`/`Outcome` (`footprints: LockedFootprint`, `picks: Pick`, `environment: Tally`, `rechecks`, `Outcome.lock: PickLock`, `pins: PinsOutcome`, `SolvedSystem`, `Trace::Old`) | about 5,600 | `constraints.rs`'s `name_*_sources` functions on old `Sources` go too. `libraries.rs`, `portable.rs`, `heights.rs` and `export` stay |
+| `netsmith-pipeline/tests`: the 27 files of 3.2 | about 9,900 | |
+| `netsmith-fabricate`: `package_check.rs` 385 (if G did not port it), the old branches of `pins.rs`, `pin_swap.rs`, `pin_export.rs`, `fab_environment.rs`, `track_drop.rs` and `schematic.rs` | M | each was ported or cut before PR 1 |
+| `netsmith-workspace`: the old branches of `analysis.rs`, `definition.rs`, `outline.rs`, `system.rs`, `power.rs` and `solved.rs` | M | |
+| `netsmith-cli`: the old branches of `build.rs` and `fab.rs`, and the `legacy` calls in `common.rs` | S | |
+| The tests that PR 1 marked for deletion and kept (old-language behaviour through the binary) | | |
+| `Cargo.toml` members, `Cargo.lock`, each crate's `[dependencies]`, `netsmith-3d`'s dev-dependencies | S | |
+| `scripts/ci-changes` and `ci-changes-test` (the rules for the deleted crates), `ci-rdeps` and `ci-rdeps-test`, `ci-kicad-tests`, `ci-test-slices` | S | |
+| `std/kicad.toml` | | prune the rows whose kind no std definition has (none today) |
+
+**What must move before the deletes**, so PR 2's first commit only moves:
+- **`netsmith_design::Sourced`** (`design/src/lib.rs:1068`) goes to `netsmith-core`. It is in every consumer downstream.
+- **`netsmith_design::guidelines::Guideline`**, with `sizing_of`, `plan_tracks` and `net_voltages` (`guidelines.rs`, 1,694 lines), goes to `netsmith-core` or `netsmith-pcb`. Fabricate's `net_resistance`, `net_currents` and `track_drop` use them.
+- **`netsmith_solve::Channel`** (`solve/src/channel.rs`, 262 lines) and **`Library`** (`catalog.rs:161`) go to `netsmith-catalog`'s supply module, or to `netsmith-core`. `Channel` gains a "takes by supplier and class" method, so `netsmith_solve::offers::Offer` (634 lines), which `reset::sourced` builds only to call `Channel::takes`, can go.
+- **`Designed`** goes. `export` takes `(Design, Vec<Sourced>, notes, guidelines)` from the realized board, and `reset::adapt` becomes the construction of those values.
+- **`netsmith_check::Sources`** goes too. It reaches `export` only as `Sources::default()` (`reset.rs:559`), so the parameter goes.
+
+**PR 3 (after, optional): the name.**
+- **The rename.** The road is no longer "reset": `netsmith_pipeline::reset` becomes the pipeline's own modules, `Trace::Reset`/`ResetTrace` becomes `Trace`, `NETSMITH_RESET_STD` becomes `NETSMITH_STD`, and the test files lose their `reset` prefix.
+- **Why separate.** It changes no output either, but a rename across this many files buries PR 2's deletions in a review, so it follows on its own.
+
+---
+
+## 5. The risks
+
+| Risk | What happens | Mitigation |
+|---|---|---|
+| **R1. std read from the checkout** | `std_root()` is `CARGO_MANIFEST_DIR/../..`. A released or installed binary finds no std on another machine, and every build fails | A1 before PR 1. A test runs the binary from a temporary folder with no checkout and no `NETSMITH_RESET_STD` |
+| **R2. Physical files ignored** | No outline, so the placer works in an infinite box. No holes, keepouts or `.place` requirements, and nothing says so | C0 warns now. C1 is a gate, and `fab-witness` on PR 1 shows outline and parts' places unchanged for the seven examples with a physical file |
+| **R3. Two lock formats at one path** | Every command through `with_placed_board` exits 2 on a new lock | Track B before PR 1, and B2's conversion and one-line error |
+| **R4. The tests' size** | About 90,000 lines of tests feed old source. Done in PR 1, that diff cannot be reviewed | Track H, with A2: each file moves alone before PR 1 |
+| **R5. Fab output less safe than today** | GAPS rows make the new road judge less than the old. The buck's catch diode carries no current (GAPS, step 7), so GND and the switch node are 0.24 and 0.15 mm wide where the old road gave 0.42 and 0.32. There are no catalog heights (G), so a height limit or the case passes for want of a height. The I2C pull-ups' lines carry nothing the analysis evaluates (step 5). The TPS55288's quiescent current is missing (step 6) | each such row is listed, and owner question 3 asks which block the switch. The recommendation is that copper narrower than its current and a height check that cannot fail both block it |
+| **R6. Net names move** | A derived net name of a port follows the new declaration order (the buck's SHDN net). A routes file or a reproduction that names it no longer matches | the KiCad ports test their routes files' net names (2.1). `reproduce.rs` is not re-blessed in PR 1 |
+| **R7. The placer and router tests read the examples' design files** | Their counts (tries, work units, places) move when the design files change at PR 1 | Track H points them at the ports' design files beforehand, so PR 1 moves no expected value |
+| **R8. Slow tests** | The charger's resolve takes about 2 minutes on debug. More ports go past nextest's SLOW mark | one test per port (2.1) |
+| **R9. Editor features missing in the release** | Swap, power tree, system view and solved values are empty or refuse on the reset road | track E, and owner question 3 for what may wait |
+| **R10. Users' projects stop building** | Every old source is an error. That is the decision, but the errors are new-parser errors with no hint | A6's note, MIGRATING's one-step path, 0.12.0 released first, and B2's lock conversion |
+| **R11. Several agents in shared files** | The command table (`27-commands.md`, `cli_table.rs`), `ci-changes`, `MIGRATING.md` and `Cargo.lock` collide | section 7's ownership. One agent owns each shared file in PR 1, and the others send it their rows |
+| **R12. The guide's re-bless hides a fault** | `GUIDE_BLESS=1` writes whatever the new road prints | each changed `text` block is read against the spec's error table for its rule (the rule's id is in the message) |
+| **R13. The road loads more than the file** | In `examples/`, a single-file board would load every physical file and every project folder below it, and fail or slow every build | A7 before PR 1, with a test that builds `examples/led.nsm` beside a project folder and a physical file |
+
+---
+
+## 6. Settled choices, with their reasons
+
+These are taken. Each is logged here so the owner can review it.
+
+1. **The prerequisites land before PR 1, behind the flag** (section 2). The owner's PR 1 is the switch. Preparatory work that leaves the old road the default changes nothing for a user, as with every port so far.
+2. **PR 2 changes no behaviour.** `migrate-offers`, `--reset` and the old lock go in PR 1, so `fab-witness` can prove PR 2 (section 1).
+3. **Release 0.12.0 ships before PR 1** (section 1).
+4. **`netsmith-lang` survives PR 2 for the physical file**, and the bridge owns `std::pcb`'s names (C1, C2). The physical file keeps its old form until P2 is built. The owner named the checker, the solver and `std/`, not the parser.
+5. **`std/kicad.toml` and `std/libs/` stay and move into the new `std/`** (3.3). Page 13's cut of `kicad.toml` follows the physical grammar (`physical-model-audit.md` section 5).
+6. **The old `std/` becomes `std-old/` for the length of PR 1** (3.3). The old crates' `build.rs` embeds `std/`, and PR 2 deletes them, so between the two pull requests both trees are needed under different names.
+7. **A board with no process has no layout** (A4, P9 4.7). If P9 4.7 is changed, the default is one line in `Settings::default`.
+8. **The new lock keeps footprint hashes** (A5, ADR 0145), **reads the old lock once to convert it** (B2) and **folds in the pin file** (page 13).
+9. **No `moved.rs` entry for `--reset`** (3.1).
+10. **The linter: `naming` and `redundant` are cut, and the other rules are ported** (D2). `redundant` returns as an issue, subject to owner question 3.
+11. **One ADR, 0156, names the spec**, so the replaced ADRs can be `superseded by ADR-0156` under the existing status rule (3.6).
+12. **`enclosure_sensor`'s source moves to `src/`** (3.4).
+13. **`fab-witness` is PR 1's review artifact and PR 2's gate** (3.4).
+14. **The parity tests are deleted in PR 1** (3.4). After the move they would compare the new road with itself.
+15. **The road skips physical files and does not descend into subfolders outside a project** (A7). **`enclosure_sensor`'s enclosure file becomes `src/case.physical.nsm`** (C2).
+
+---
+
+## 7. The order of the work, and who works where
+
+AGENTS.md and the owner cap the work at three agents at once and one heavy build at a time. The order assumes that cap.
+
+### 7.1 Before PR 1 (pull requests against main, merged in batches)
+
+The tracks are independent, so up to three run at once. Within a track the order is the order listed.
+
+| Track | Owns the files | Order inside it | Blocks PR 1 |
+|---|---|---|---|
+| **F** ports | `crates/netsmith-realize/tests/fixtures/**`, `crates/netsmith-realize/tests/{ports,parity}.rs` | #1847; the charger's lock; `two_buck`; `schematic_bench`; `rp2350_minimal`; `easyduino_esp32s3`; `orbit` | yes |
+| **A** road | `crates/netsmith-pipeline/src/{reset.rs, reset/, lib.rs}` | A2 (the other tracks want it), A1, A3, A7, A4, A5, A6 | yes (A1, A3, A4, A7) |
+| **B** lock | `pick_lock.rs`'s callers: `commands/{common,lock,schematic,lint}.rs`, `fabricate/src/order.rs`, `tools/src/compare.rs`, `workspace/src/{sidecars,release,swap}.rs` | after A5 | yes |
+| **C** physical | `crates/netsmith-pipeline/src/reset/physical.rs` (new), `crates/netsmith-fabricate/src/physical.rs` | C0 now, then C1, then C3 (after question 1) | yes |
+| **D** fmt and lint | `crates/netsmith-syntax/src/format.rs` (new), `crates/netsmith-lint/**`, `commands/{fmt,lint}.rs` | D1, then D2 | yes |
+| **E** editor | `crates/netsmith-workspace/src/**` other than B's files, `scripts/editor-verify-js/**` | analysis, then definition/outline, then system/power/solved/compare, with each view's recipes | as owner question 3 decides |
+| **G** catalogs | `crates/netsmith-catalog/**`, `crates/netsmith-fabricate/src/{refresh,search,package_check}.rs`, `commands/catalog*.rs`, `scripts/release-catalog-rows` | | yes |
+| **H** tests | one test file per pull request, in `crates/{netsmith-cli,netsmith-fabricate,netsmith-tools,netsmith-workspace}/tests/`, and the placer's and router's test helpers | after A2. Many small pull requests, in any order | yes, to keep PR 1 reviewable |
+| **J** writers | `crates/netsmith-tools/src/{init,port_skeleton,part_draft}.rs` | | J1 is in PR 1, J2 before |
+
+### 7.2 PR 1 (one integration branch, `switch`, squash-merged once)
+
+1. **Serial, one agent: the moves** (3.3, then 3.4). `git mv` the trees, repoint the old crates at `std-old/`, delete the parity tests and the port folders, and point the ports' tests at `examples/`. This fixes every path the other branches build on, so they start after it.
+2. **Serial, the same agent: the flip** (3.1, 3.2). Delete `--reset` and `NETSMITH_RESET`, move the old body to `legacy::`, and update `check-example-designs.sh`. Gate: `cargo check -p netsmith-cli`, then `scripts/check-example-designs.sh`, `-locks.sh`, `-lint.sh` and `-fmt.sh` on the binary.
+3. **In parallel, three agents on branches from step 2, each owning its files:**
+   - **(a) Tests and CI.** Drop the tests' `NETSMITH_RESET` (a `sed`), delete the tests marked for deletion, and update `ci-changes`, `ci-changes-test`, `ci-kicad-tests`, `ci-test-slices` and `ci-recipe-slices` (3.5). It owns `scripts/ci-*`.
+   - **(b) The guide's runner and the chapters it runs.** `guide.rs`, `docs/LANGUAGE.md`, `docs/language/*` and `crates/netsmith-tools/{build.rs, tests/project.rs}` (3.6). Chapter 28 is split by std module over this agent's sub-steps. It owns `docs/language/`.
+   - **(c) Prose and the editor.** MIGRATING, the ADRs, the glossary, DESIGN-RULES, README, PIPELINE, AGENTS.md, the spec's README and status column, the skills (3.6, 3.7), and the editor's words and `cli.mjs` (3.8). It owns `docs/` other than `docs/language/`, and `.agents/`. The command table's rows (`27-commands.md`) are (b)'s file. (c) sends its rows.
+
+   The drafts of (b) and (c) are written from the start of section 2, on branches that never merge to main, and are rebased onto step 2 when it lands. They are the longest tasks and depend on nothing but the spec and the new std.
+4. **Serial: the merge and the proof.**
+   - Merge (a), (b) and (c) into `switch`, and run CI's full run on it.
+   - Run `scripts/fab-witness <main> <switch>` and paste its list of changed files.
+   - Run `reproduce.rs` and `scripts/reproductions` (no change).
+   - Squash-merge with the title `feat!: the language is the spec's: the reset road is the default, and the examples, std and the guide move to it`.
+
+### 7.3 PR 2
+
+1. **The moves** (section 4's list), so the deletes leave no survivor without a home.
+2. **The deletes, crate by crate,** with `cargo check --workspace` between them.
+3. **The proof.** `scripts/fab-witness <PR 1> <PR 2>` says `same`, and CI passes on the full run.
+
+---
+
+## 8. What is out of scope
+
+- **P2's grammar and the end of `kicad.toml`.** The physical file's new form, its vocabulary in std and page 13's cut of `kicad.toml` come after this switch, with `physical-model-audit.md`'s order.
+- **The GAPS rows that do not block** (owner question 3). They stay listed in `std/GAPS.md` and are open issues.
+- **The showcase ports** (#467 to #470). They are written in the new language when they are taken up.
+
+---
+
+## 9. The owner's questions
+
+1. **Panels at the switch (syntax).** `panel LedPanel { .cell: LedTile ... }` is circuit syntax of the old language. The new parser rejects it, and the `led_panel` port has no panel. P2 4.6 puts the panel in the physical file, `.panel: VCutPanel { .columns &= 3; .rows &= 2; .rail &= 5mm }`, and calls it frozen. std-next already has `VCutPanel` as an interface of today's figures.
+   - **(a)** The bridge (C1) reads P2 4.6's `.panel` member in the old-form physical file and hands `netsmith-fab`'s panel code the same geometry. This is S to M work. It adds one member form to the old physical file, the one P2 already chose.
+   - **(b)** The release has no panels. `led_panel` fabs one tile, and MIGRATING says panels come back with P2.
+   - **Recommendation: (a).** It keeps a working feature for the cost of one member, and it is P2's own form, so P2 changes nothing when it is built.
+2. **The guide (product scope).** The guide has 21,800 lines and 656 runnable blocks. The spec documents the same language in 2,743 tested lines.
+   - **(a)** The language chapters are replaced by the spec's pages. The guide keeps the tutorial (a rewritten chapter 02), the use of std (19 to 22 folded into 28), the physical file (23), projects (26), commands (27) and the standard library (28, 29). That is about 10,000 lines of rewrite, mostly chapter 28.
+   - **(b)** Every chapter is rewritten in the new language, keeping the guide's teaching order beside the spec. That is about 20,000 lines, and two documents of one language.
+   - **Recommendation: (a)**, with section 3.6's table. The spec's pages then need a reader's polish (their status lines and "Changes from today" sections leave them in PR 1). A spec page that is too terse to learn from gets a worked example in the tutorial, not a second chapter.
+3. **What the release may ship without (product scope).** Before PR 1 the reset road lacks some features. The recommendation for each:
+
+   | Feature | Recommendation |
+   |---|---|
+   | the physical file (C1) | **block** the switch |
+   | the lock everywhere (B) | **block** |
+   | std embedded (A1) | **block** |
+   | the formatter (D1) | **block**: agents and CI rely on one layout |
+   | copper narrower than its current: the buck's catch diode, GAPS step 7 | **block**: a safety regression |
+   | height checks that cannot fail for want of a catalog height (G, R5) | **block**: an enclosure fit that is not checked |
+   | the editor's go to definition, hover and outline (E) | **block**: the editor is the product's face |
+   | the power tree and the system view (E) | ship without, as an issue each |
+   | solved values in the editor (E) | ship without, as an issue |
+   | swap to a nearby row, and the `board swap` command (E) | ship without: it waits for resolve to list the nearby rows |
+   | the linter's `redundant` rule (D2) | ship without, as an issue |
+   | the environment judging of `fab` (`fab_environment.rs`, which returns early on the reset road) | ship without, if page 14's checks cover the examples' environments. Otherwise block |
+   | GAPS rows that only lose a note or a looser bound (the GND of `two_boards` sized 9.5 mA loose, the I2C lines, the TPS55288's quiescent current) | ship without |
+
+   **Recommendation:** the table as written. A release must not fab a board less safely than 0.12.0, and may lack a view.
