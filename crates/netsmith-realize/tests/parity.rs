@@ -479,8 +479,11 @@ const BENCH: &str = "schematic_bench/schematic_bench";
 /// The stem of `examples/rp2350_minimal/src/main.nsm`, a project folder.
 const RP2350: &str = "rp2350_minimal/src/main";
 
-/// The ports with a header (all but [`CHARGER`] and [`RP2350`], whose connectors are parts of
-/// their own).
+/// The stem of `examples/easyduino_esp32s3/src/main.nsm`, a project folder.
+const EASYDUINO: &str = "easyduino_esp32s3/src/main";
+
+/// The ports with a header (all but [`CHARGER`], [`RP2350`] and [`EASYDUINO`], whose
+/// connectors are parts of their own).
 const ALL: &[&str] = &[
     "led",
     "linear_regulator",
@@ -514,6 +517,7 @@ const EVERY: &[&str] = &[
     TWO_BUCK,
     BENCH,
     RP2350,
+    EASYDUINO,
 ];
 
 fn text(v: &Option<Value>) -> Option<&str> {
@@ -614,6 +618,7 @@ const EXCEPTIONS: &[Exception] = &[
             "outline_and_pours",
             TWO_BUCK,
             RP2350,
+            EASYDUINO,
         ],
         matches: |d| {
             (is_field(&d.at, "parts", "kind")
@@ -673,6 +678,7 @@ const EXCEPTIONS: &[Exception] = &[
             TWO_BUCK,
             BENCH,
             RP2350,
+            EASYDUINO,
         ],
         matches: |d| text(&d.old).is_some_and(|o| d.at == format!("nets[{o}]")),
     },
@@ -699,7 +705,7 @@ const EXCEPTIONS: &[Exception] = &[
         name: "derived relation",
         reason: "a chain writes no relation: the DC analysis does the work the old checker's \
                  derived KVL relation did (design 4.6)",
-        ports: &["led", "led_panel", "two_boards", ENCLOSURE, TWO_BUCK],
+        ports: &["led", "led_panel", "two_boards", ENCLOSURE, TWO_BUCK, EASYDUINO],
         matches: |d| {
             is_note(&d.at, None)
                 && d.new.is_none()
@@ -798,7 +804,14 @@ const EXCEPTIONS: &[Exception] = &[
         name: "outline",
         reason: "a board's outline is in its physical file (`led_panel.physical.nsm`), which \
                  comes with the physical file in the new language",
-        ports: &["led_panel", ENCLOSURE, CHARGER, "outline_and_pours", RP2350],
+        ports: &[
+            "led_panel",
+            ENCLOSURE,
+            CHARGER,
+            "outline_and_pours",
+            RP2350,
+            EASYDUINO,
+        ],
         matches: |d| d.at == "features.outline" && d.new == Some(Value::Null),
     },
     Exception {
@@ -828,7 +841,7 @@ const EXCEPTIONS: &[Exception] = &[
         reason: "what a physical file requires of the board (the case's cutout and models, \
                  keep-outs, places, offsets, pin protrusions and the lines that state them) comes \
                  with the physical file in the new language",
-        ports: &[ENCLOSURE, CHARGER, "outline_and_pours", RP2350],
+        ports: &[ENCLOSURE, CHARGER, "outline_and_pours", RP2350, EASYDUINO],
         matches: |d| {
             d.new.is_none()
                 && [
@@ -861,6 +874,7 @@ const EXCEPTIONS: &[Exception] = &[
             "ten_layer",
             "outline_and_pours",
             RP2350,
+            EASYDUINO,
         ],
         matches: |d| {
             d.at.starts_with("interfaces[")
@@ -875,8 +889,9 @@ const EXCEPTIONS: &[Exception] = &[
         reason: "std-next's `Switch` is a generic with no provider (std-next/GAPS.md, example \
                  ports batch 4), where today's was a part with no part number: the port writes \
                  the one it fits, `TactSwitch`, which provides it; rp2350_minimal's own \
-                 `TactileSwitch` provides it too, and lists it",
-        ports: &[ENCLOSURE, RP2350],
+                 `TactileSwitch` provides it too, and lists it, as easyduino_esp32s3's \
+                 `XunpuTs1088` does",
+        ports: &[ENCLOSURE, RP2350, EASYDUINO],
         matches: |d| {
             (is_field(&d.at, "parts", "kind")
                 && text(&d.old) == Some("Switch")
@@ -891,9 +906,9 @@ const EXCEPTIONS: &[Exception] = &[
         name: "default kind",
         reason: "a part that states no `.kind` is an `Ic` (12 4.1.3; the seam's open question \
                  5, design 6.2), where the old path's had none: the example's invented parts, \
-                 and the port's switch, since std-next's `Switch` states no kind and \
-                 `PartKind` has no switch",
-        ports: &[ENCLOSURE, CHARGER, BENCH, RP2350],
+                 its own ICs and transistors (easyduino_esp32s3's), and the port's switch, \
+                 since std-next's `Switch` states no kind and `PartKind` has no switch",
+        ports: &[ENCLOSURE, CHARGER, BENCH, RP2350, EASYDUINO],
         matches: |d| {
             is_field(&d.at, "parts", "declared_kind") && d.old.is_none() && text(&d.new) == Some("ic")
         },
@@ -920,7 +935,7 @@ const EXCEPTIONS: &[Exception] = &[
                  checker-open-questions.md): a regulator takes on its input and gives on its \
                  output, a receptacle gives on its VBUS. The old path read the rails' stated \
                  currents, and the example states none on the regulator's or the receptacle's",
-        ports: &[ENCLOSURE, CHARGER, RP2350],
+        ports: &[ENCLOSURE, CHARGER, RP2350, EASYDUINO],
         matches: |d| {
             d.at.starts_with("parts[")
                 && d.at.ends_with("].power_flow")
@@ -1004,24 +1019,65 @@ const EXCEPTIONS: &[Exception] = &[
         reason: "the RP2350A offers its QSPI bus as an interface (`offer .qspi: Qspi`, 07b), \
                  which the board joins to the flash's (`.mcu.qspi ~ .flash.qspi`), so it is an \
                  interface of the design; the example named each pin's function \
-                 (`.function &= QSPI_SCLK`)",
-        ports: &[RP2350],
-        matches: |d| d.at == "interfaces[mcu.qspi]" && d.old.is_none(),
+                 (`.function &= QSPI_SCLK`). The same for the ESP32-S3 module's UART0 \
+                 (`offer .uart0: Uart`), joined line by line to the bridge's \
+                 (checker-open-questions.md, example ports batch 6)",
+        ports: &[RP2350, EASYDUINO],
+        matches: |d| {
+            matches!(d.at.as_str(), "interfaces[mcu.qspi]" | "interfaces[mcu.uart0]")
+                && d.old.is_none()
+        },
     },
     Exception {
         name: "pin functions",
         reason: "a pin's function is the line an offer puts on it, by its path (`qspi.io3`, \
                  07b), not today's function name (`QSPI_SD3`); the example's `.function &= \
                  GPIO` on GPIO26 to GPIO29 has no spelling in the reset (07b cuts `fn`), and a \
-                 pin no line is put on has no function",
-        ports: &[RP2350],
+                 pin no line is put on has no function. The ESP32-S3 module's `U0TXD` and \
+                 `U0RXD` are `uart0.tx` and `uart0.rx`",
+        ports: &[RP2350, EASYDUINO],
         matches: |d| {
             d.at.starts_with("parts[")
                 && d.at.ends_with("].function")
                 && (text(&d.old) == Some("GPIO") && d.new == Some(Value::Null)
                     || text(&d.old)
                         .and_then(|o| o.strip_prefix("QSPI_"))
-                        .is_some_and(|_| text(&d.new).is_some_and(|n| n.starts_with("qspi."))))
+                        .is_some_and(|_| text(&d.new).is_some_and(|n| n.starts_with("qspi.")))
+                    || matches!(
+                        (text(&d.old), text(&d.new)),
+                        (Some("U0TXD"), Some("uart0.tx")) | (Some("U0RXD"), Some("uart0.rx"))
+                    ))
+        },
+    },
+    Exception {
+        name: "the receptacle's shell",
+        reason: "the receptacle provides std-next's `UsbCSinkReceptacle`, whose shell is its \
+                 pin `.shell`, so the example's `.shield` row is that pin (the example joined \
+                 `.shell ~ .shield` in the part; checker-open-questions.md, example ports \
+                 batch 6)",
+        ports: &[EASYDUINO],
+        matches: |d| {
+            d.at.starts_with("parts[")
+                && d.at.contains("].pins[")
+                && d.at.ends_with("].name")
+                && text(&d.old) == Some("shield")
+                && text(&d.new) == Some("shell")
+        },
+    },
+    Exception {
+        name: "a tail's own doc",
+        reason: "a group's tail copy gets its own doc note, at its own path (`en_100n[1]`; \
+                 `notes.rs`), where the old path's bank of two had one, on its first member",
+        ports: &[EASYDUINO],
+        matches: |d| {
+            is_note(&d.at, None)
+                && d.old.is_none()
+                && d.new.as_ref().is_some_and(|n| {
+                    n["kind"] == "doc"
+                        && n["path"]
+                            .as_str()
+                            .is_some_and(|p| p.ends_with(']') && !p.ends_with("[0]"))
+                })
         },
     },
     Exception {
@@ -1328,6 +1384,15 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
                  is a boundary (07 4.2.4) and no current on +3V3 or the flash's select is \
                  evaluated; the old path summed the select's pull-up alone as a lower bound",
         ports: &[RP2350],
+        matches: is_current,
+    },
+    Exception {
+        name: "the Easyduino's boundary",
+        reason: "the ESP32-S3 module, the CP2102N, the SS8050s and the DevKitC headers are the \
+                 example's own parts and state no DC element (std-next has no NPN transistor, \
+                 std-next/GAPS.md), so each is a boundary (07 4.2.4) and no current on VBUS or \
+                 EN is evaluated; the old path summed the parts it knew as a lower bound",
+        ports: &[EASYDUINO],
         matches: is_current,
     },
 ];

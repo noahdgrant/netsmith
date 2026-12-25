@@ -56,6 +56,8 @@ const INVENTED: &[(&str, &str)] = &[
     ("ldo.u", "LDO8-1"),
     ("obd.j", "OBD10-1"),
     ("ten.j", "TEN10-1"),
+    // easyduino_esp32s3's DevKitC headers, soldered by hand with no part number.
+    ("headers", "DEVKITC-HEADERS-1"),
 ];
 
 /// `picks` as the example's lock keys them, less [`INVENTED`]. A group of one keeps its index in the path

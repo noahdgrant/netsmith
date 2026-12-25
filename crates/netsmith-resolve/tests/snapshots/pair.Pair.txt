@@ -147,7 +147,7 @@
   (finding Error (not-evaluated "`.sensor.t.temp_min` is not given") "Pair.sensor.t works down to (not given) only, and the board reaches 273.15K (0degC)")
   (finding Error (not-evaluated "`.sensor.t.temp_max` is not given") "Pair.sensor.t works up to (not given) only, and the board reaches 343.15K (70degC)")
   (ok true)
-  (diagnostic Note 04-picked-unevaluated "`.host.pullups.sda_pullup` was picked while what the board states of `.host.pullups.bus.levels.reference.current` is not evaluated: a member it reads has no value")
+  (diagnostic Note 04-picked-unevaluated "`.host.pullups.sda_pullup` was picked while `.host.pullups.sda_pullup.drop * .host.pullups.sda_pullup.current <= .host.pullups.sda_pullup.max_power` is not evaluated: a member it reads has no value")
   (diagnostic Note 04-picked-unevaluated "`.host.pullups.scl_pullup` was picked while `.host.pullups.scl_pullup.drop * .host.pullups.scl_pullup.current <= .host.pullups.scl_pullup.max_power` is not evaluated: a member it reads has no value")
   (diagnostic Note 09-check "Pair.host.mcu states no temperature range, so it is not judged against the board's environment")
   (diagnostic Note 09-check "Pair.host.pullups.sda_pullup states no temperature range, so it is not judged against the board's environment")

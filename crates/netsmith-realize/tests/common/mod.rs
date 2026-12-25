@@ -298,6 +298,11 @@ pub const PORTS: &[(&str, &str, &str)] = &[
         "schematic_bench/schematic_bench",
     ),
     ("src::main", "Rp2350Minimal", "rp2350_minimal/src/main"),
+    (
+        "src::main",
+        "EasyduinoEsp32s3",
+        "easyduino_esp32s3/src/main",
+    ),
 ];
 
 /// Every fixture board of the two stages (design 6.3): elaboration's and resolve's, each by
