@@ -386,8 +386,8 @@ module PullUp {
     // gap (page 07): today a pull-up on a line no part drives (an input, a connector's pin)
     // draws 0 to `supply.voltage / resistance`, and a board narrows the share of the time the
     // line is low (`.line_low`), the voltage a driver holds it above the supply (`.overdrive`)
-    // and the supply's voltage the draw is worked at (`.supply_top`). The analysis gives such
-    // a line no voltage, and judges each state of a driver with no share of time.
+    // and the supply's voltage the draw is worked at (`.supply_top`). Such a line is at its
+    // supply (an input draws nothing), and each state of a driver is judged with no share.
 }
 
 /// A pull-down resistor: one resistor from `line` to the negative pin of `reference`, which
