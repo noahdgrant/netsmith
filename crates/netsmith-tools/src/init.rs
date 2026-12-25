@@ -461,28 +461,27 @@ mod tests {
         );
     }
 
-    /// The reset template is the LED example's port and the process the example states: the
-    /// port's lines, less its file comment, and the example's import and process member.
+    /// The reset template is the LED example's port, less its file comment; the port states the
+    /// example's process.
     #[test]
     fn the_reset_template_is_the_led_port_with_the_examples_process() {
         let port = fs::read_to_string(repo("crates/netsmith-realize/tests/fixtures/ports/led.nsm"))
             .unwrap();
-        let process = [
+        for line in [
             "import std::mfg::jlcpcb::TwoLayer",
-            "    /// Made by JLCPCB's two-layer process, on a board 1.6 mm thick.",
             "    .process: TwoLayer { .stackup.thickness &= 1.6mm }",
-        ];
-        for line in process {
+        ] {
             assert!(
                 TEMPLATE.lines().any(|l| l == line),
                 "the example has {line}"
             );
+            assert!(
+                RESET_TEMPLATE.lines().any(|l| l == line),
+                "the template has {line}"
+            );
         }
         // The lines that say something: the blank lines are the layout's.
-        let ours: Vec<&str> = RESET_TEMPLATE
-            .lines()
-            .filter(|l| !l.is_empty() && !process.contains(l))
-            .collect();
+        let ours: Vec<&str> = RESET_TEMPLATE.lines().filter(|l| !l.is_empty()).collect();
         let theirs: Vec<&str> = port
             .lines()
             .filter(|l| !l.is_empty() && !l.starts_with("//!"))
