@@ -243,13 +243,13 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - **C1.** The reset road reads no physical file.
 - **A part of the project.** The reset road maps a part to a footprint by its package (`netsmith_kicad::package_row`) or the project's `kicad.toml`, so an invented part states its package in its order table, and its pads must be the footprint's.
 
-**`crates/netsmith-cli/tests`**: 98 files; 92 left, 29,027 lines.
+**`crates/netsmith-cli/tests`**: 98 files; 83 left, 27,811 lines.
 
 - [ ] `orbit_parity.rs` (37): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `easyduino_parity.rs` (38): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `power_manifold_parity.rs` (41): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `rp2350_parity.rs` (46): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
-- [ ] `layout_parts_pads.rs` (48): reads `examples/`; a command that places the board (B).
+- [x] `layout_parts_pads.rs` (48): moved, to the `led` port and its lock.
 - [x] `pins.rs` (53): moved. The pin file is the lock's `[Board.pins]` on the reset road (page 13), so the test builds once and then shows `--locked` refusing a pin the lock holds.
 - [x] `emit_design.rs` (65): moved, to the `two_boards` port.
 - [ ] `case_model_files.rs` (76): inline source, reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`; `board check` of a case model.
@@ -257,25 +257,25 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [x] `routing_weights.rs` (83): moved, to the `led` port.
 - [ ] `catalog_check.rs` (87): inline source; catalog rows, to rewrite in page 08's format.
 - [ ] `port_skeleton.rs` (91): inline source; some tests already on the reset road.
-- [ ] `routes_fanout.rs` (97): reads `examples/`; a command that places the board (B).
-- [ ] `routing_objective.rs` (97): reads `examples/`; a command that places the board (B).
-- [ ] `resistance.rs` (104): reads `examples/`; a command that places the board (B).
+- [x] `routes_fanout.rs` (97): moved, to the `led` port and its lock. The vias land where they did.
+- [x] `routing_objective.rs` (97): moved, to the `linear_regulator` port and its lock.
+- [x] `resistance.rs` (104): moved, to the `led` port and its lock.
 - [ ] `timings.rs` (104): reads `examples/`; the reset road prints no `timing:` line for check, solve, design, power or export.
 - [ ] `dependency_lock.rs` (118): inline source, reads `examples/`; `project lock` (B).
 - [ ] `panel.rs` (118): reads `examples/`; a physical file (C1); catalog rows, to rewrite in page 08's format; `project order` (B).
-- [ ] `board_rules.rs` (121): reads `examples/`; a command that places the board (B).
+- [x] `board_rules.rs` (121): moved, to the `led` port and its lock.
 - [ ] `own_lands.rs` (121): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
 - [ ] `hold_up.rs` (126): inline source, an old fixture or the guide; quotes the guide, so it moves with the guide at PR 1; catalog rows, to rewrite in page 08's format; `std::checks::HoldUp` has no std-next successor yet.
 - [ ] `case_import.rs` (127): inline source; a physical file (C1).
 - [ ] `part_from_symbol.rs` (128): inline source, reads `examples/`; some tests already on the reset road.
-- [ ] `view_pcb.rs` (136): reads `examples/`; a command that places the board (B).
+- [x] `view_pcb.rs` (136): moved, to the `led` port and its lock.
 - [x] `strapped_levels.rs` (139): moved. A plain pin has no levels in the new language, so the mode pins are `Logic` lines.
 - [ ] `scenario.rs` (142): inline source; `scenario` becomes `case` (page 14), but a board's own rail has no `.on` to turn off, and the note of what the cell powers has no successor.
 - [ ] `charge_time.rs` (143): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
 - [ ] `dxf.rs` (143): inline source; a physical file (C1).
 - [ ] `burst_load.rs` (145): inline source, an old fixture or the guide.
 - [ ] `fab_pair_skew.rs` (146): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `layout_capture.rs` (147): reads `examples/`; a command that places the board (B).
+- [x] `layout_capture.rs` (147): moved, to the `linear_regulator` port, in the project's `src/` (13 4.1.1).
 - [x] `divider_levels.rs` (148): moved. std's `Logic` check words the errors.
 - [ ] `portable.rs` (153): reads `examples/`; a physical file (C1); `project order` (B).
 - [ ] `swap.rs` (164): reads `examples/`; catalog rows, to rewrite in page 08's format.
@@ -287,12 +287,12 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `guidelines.rs` (178): inline source, an old fixture or the guide.
 - [ ] `layout_fit_progress.rs` (178): inline source; a physical file (C1); a command that places the board (B).
 - [ ] `gerber_against_pcb.rs` (187): reads `examples/`; a command that places the board (B); a library call: give `outcome_in` `Language::Reset`.
-- [ ] `statement_order.rs` (187): reads `examples/`; catalog rows, to rewrite in page 08's format.
+- [ ] `statement_order.rs` (187): reads `examples/`; on the reset road it fails, by page 05 4.4 rule 4: an unnamed net is named after its first pin in declaration order, so the reversed port names `net-status_indicator.bypass.a` `net-power_in.mating.contacts[0]`. That is at odds with "statement order never matters" (DESIGN-RULES.md), so the owner decides: the rule, or a test that names every net or skips derived names.
 - [ ] `load_switch.rs` (189): inline source.
 - [ ] `fmt.rs` (195): inline source; some tests already on the reset road; a physical file (C1).
 - [ ] `pour_replaced.rs` (200): reads `examples/`; a physical file (C1); a command that places the board (B).
 - [ ] `module_underside.rs` (208): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `check_footprint.rs` (209): reads `examples/`; a command that places the board (B).
+- [x] `check_footprint.rs` (209): moved, to the `led` port and its lock.
 - [ ] `compare.rs` (214): inline source.
 - [ ] `model_artwork.rs` (217): reads `examples/`; a physical file (C1).
 - [ ] `layout_kicad.rs` (219): reads `examples/`; a command that places the board (B).
@@ -304,7 +304,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `own_part.rs` (239): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
 - [ ] `release.rs` (245): reads `examples/`; a command that places the board (B); `project lock` (B).
 - [ ] `layout_heights.rs` (255): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `view_gerber.rs` (257): reads `examples/`; a command that places the board (B).
+- [x] `view_gerber.rs` (257): moved, to the `led` port and its lock.
 - [ ] `track_drop.rs` (263): inline source, an old fixture or the guide; a physical file (C1); a command that places the board (B).
 - [ ] `check_placement.rs` (265): inline source; a physical file (C1); a command that places the board (B).
 - [ ] `layout_regenerate.rs` (266): inline source, reads `examples/`; a command that places the board (B).
