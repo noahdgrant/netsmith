@@ -5,20 +5,14 @@ use netsmith_pcb::place_options;
 use netsmith_pipeline::{Libraries, build_with};
 use netsmith_solve::Catalogs;
 
-/// The shipped catalogs and an invented resistor row of 31.7 kohm (a value the shipped catalog
-/// has no row of) whose `height` cell is empty: a part picked as it has no height, which is what
-/// these tests are about. Every chip row of the shipped catalogs has a height (issue #1421).
-fn catalogs() -> Catalogs {
-    let mut c = Catalogs::jlcpcb();
-    netsmith_solve::migrate::add_to(&mut c, "resistor", "catalogs/resistor.csv", NO_HEIGHT_ROW)
-        .unwrap();
-    c
-}
+use crate::common::road::{self, Bench, RESISTOR_HEADER};
 
-/// The invented row (an invented part number too), with no `height`.
+/// An invented resistor row of 31.7 kohm (a value the shipped catalog has no row of, and an
+/// invented part number) whose `height` cell is empty, in the columns of [`RESISTOR_HEADER`]: a
+/// part picked as it has no height, which is what these tests are about. Every chip row of the
+/// shipped catalogs has a height (issue #1421).
 const NO_HEIGHT_ROW: &str = "\
-lcsc,mpn,resistance,max_power,package,height,library,source
-C900317,ACME-R317,31.7kohm +/- 1%,62.5mW,0402,,Basic,https://example.invalid/acme.pdf
+ACME-R317,ACME,31.7kohm +/- 1%,62.5mW,0402,,,,,https://example.invalid/acme.pdf,C900317,basic
 ";
 
 /// A rail with a divider on it, a test point on each of the supply, the ground and the divider's
@@ -42,8 +36,6 @@ board Widget {
     .r1: Resistor { .resistance &= 10kohm +/- 1% }
     .r2: Resistor { .resistance &= 10kohm +/- 1% }
     .r3: Resistor { .resistance &= 31.7kohm +/- 1% }
-    .r1.height &= 8mm
-    .r2.height &= 6.4mm
     .tp_vcc: TestPoint
     .tp_gnd: TestPoint
     .tp_mid: TestPoint
@@ -55,7 +47,18 @@ board Widget {
 }
 ";
 
+/// The heights the board states, in its physical file: on the reset road a part's `.height` in
+/// the circuit narrows its row's `height` column (page 08), and a stated height is the physical
+/// file's.
+const PHYSICAL: &str = "\
+physical for Widget {
+    .r1.height &= 8mm
+    .r2.height &= 6.4mm
+}
+";
+
 fn board() -> netsmith_pcb::stage::Routed {
+    let bench = bench();
     // No KiCad library: the resistor's and the test point's footprints are generated.
     let nowhere = netsmith_testkit::TempDir::new("marks-no-footprint-library");
     let libraries = Libraries::with_mapping(
@@ -64,14 +67,15 @@ fn board() -> netsmith_pcb::stage::Routed {
         netsmith_pcb::FootprintLibrary::installed_by(&netsmith_kicad::Search::under(nowhere.path())),
     );
     let built = build_with(
-        "widget.nsm",
+        &bench.name,
         SOURCE,
-        &netsmith_check::Loader::std(),
-        &catalogs(),
+        &netsmith_check::Loader::std().with_physical(&bench.name, "widget.physical.nsm", PHYSICAL),
+        &Catalogs::jlcpcb(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"))
     .remove(0);
+    let libraries = road::mapped(&libraries, [&built.design]);
     netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &built.design,
         &libraries.mapping,
@@ -185,4 +189,9 @@ fn the_least_assembly_board_comes_from_the_process_and_a_board_may_raise_it() {
     assert_eq!(marks.min_single_sided_assembly_size, None);
     assert_eq!(marks.min_double_sided_assembly_size, None);
     assert_eq!(marks.assembly_size_source, None);
+}
+
+/// A folder with the project's file of `resistor` rows ([`NO_HEIGHT_ROW`]) beside the source.
+fn bench() -> Bench {
+    road::bench("marks", "widget.nsm", &[("resistor", &format!("{RESISTOR_HEADER}\n{NO_HEIGHT_ROW}"))])
 }

@@ -85,6 +85,7 @@ fn place(
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = built[0].design.clone();
     let mut options = place_options(&design, None);
     options.lines_warn = true;
@@ -838,6 +839,7 @@ fn locks_of_the_layout_file_that_overlap_are_a_conflict_with_the_locks_and_the_b
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     let layout = (
         netsmith_pcb::Layout::parse(LOCKED_OVER, "widget.pcb.toml").unwrap(),
@@ -918,6 +920,7 @@ fn locks_that_break_a_requirement_give_the_board_with_the_locks_and_the_misses()
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     let layout = (
         netsmith_pcb::Layout::parse(LOCKED_OVER, "widget.pcb.toml").unwrap(),

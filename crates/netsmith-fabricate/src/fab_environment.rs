@@ -136,8 +136,9 @@ mod tests {
     use super::*;
     use netsmith_check::Loader;
     use netsmith_design::ResolvedRow;
+    use netsmith_pipeline::legacy::outcome_with;
+    use netsmith_pipeline::render_problems;
     use netsmith_pipeline::resolve::resolve_generics;
-    use netsmith_pipeline::{outcome_with, render_problems};
     use netsmith_solve::Catalogs;
 
     /// One generic resistor of 31.6 kohm, a value that only the project's row below has. The

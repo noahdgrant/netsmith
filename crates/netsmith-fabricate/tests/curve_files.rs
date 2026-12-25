@@ -1,6 +1,9 @@
 //! A project's curve files (issue #1260): `curves/<catalog>/<row>.csv` in a `catalog_dirs`
 //! folder or beside a file `catalogs` lists, read with the catalogs. Every part is invented; its
 //! 77 V rating is one no standard row has, so the board gets it.
+//!
+//! The reset road reads a project's rows and curves itself (switch plan, item 20), so these test
+//! the old road's reader, `Project::old_catalogs`, with the old checker and solver, until it goes.
 
 use std::fs;
 
@@ -44,7 +47,7 @@ fn project(manifest: &str, files: &[(&str, &str)]) -> (TempDir, Project) {
 fn forward_voltage(project: &Project) -> (f64, f64) {
     let c = check("test.nsm", BOARD, &Loader::std());
     assert!(c.is_ok(), "{}", c.render());
-    let s = netsmith_solve::solve(&c.boards[0], &project.catalogs().unwrap());
+    let s = netsmith_solve::solve(&c.boards[0], &project.old_catalogs().unwrap());
     let messages: Vec<&str> = s.diagnostics.iter().map(|d| d.message.as_str()).collect();
     assert!(messages.is_empty(), "{messages:?}");
     match s.model.domain_at("d.forward_voltage") {
@@ -96,7 +99,7 @@ fn a_misplaced_curve_file_is_an_error_that_names_it() {
             ("catalogs/curves/ZZD-CURVE.csv", CURVE),
         ],
     );
-    let e = p.catalogs().unwrap_err();
+    let e = p.old_catalogs().unwrap_err();
     assert!(
         e.contains("catalogs/curves/ZZD-CURVE.csv is not in the folder of a catalog"),
         "{e}"
@@ -108,6 +111,6 @@ fn a_misplaced_curve_file_is_an_error_that_names_it() {
             ("catalogs/curves/no-such/ZZD-CURVE.csv", CURVE),
         ],
     );
-    let e = p.catalogs().unwrap_err();
+    let e = p.old_catalogs().unwrap_err();
     assert!(e.contains("catalogs/curves/no-such is not named after a catalog"), "{e}");
 }

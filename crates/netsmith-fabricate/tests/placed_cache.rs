@@ -89,7 +89,7 @@ fn placed(
     layout: Option<&(Layout, String)>,
     cache: Option<&PlacedCache>,
 ) -> Placing {
-    place_cached(design, layout, &Libraries::sample(), false, 8, cache)
+    place_cached(design, layout, &crate::common::road::mapped(&Libraries::sample(), [design]), false, 8, cache)
         .unwrap_or_else(|e| panic!("{}", e.message()))
 }
 
@@ -107,7 +107,7 @@ fn a_board_from_a_warm_cache_is_the_board_a_placing_gives() {
 
     let warm = placed(&design, None, Some(&cache));
     assert!(warm.cache.as_ref().is_some_and(|c| c.hit), "{:?}", warm.cache);
-    let fresh = place(&design, None, &Libraries::sample(), false, 8)
+    let fresh = place(&design, None, &crate::common::road::mapped(&Libraries::sample(), [&design]), false, 8)
         .unwrap_or_else(|e| panic!("{}", e.message()));
     for (what, other) in [("the cold run", &cold), ("a run with no cache", &fresh)] {
         assert_eq!(warm.board, other.board, "{what}");
@@ -145,7 +145,7 @@ fn a_cache_of_other_inputs_is_not_used_and_says_why() {
     let budget = place_cached(
         &five,
         None,
-        &Libraries::sample(),
+        &crate::common::road::mapped(&Libraries::sample(), [&five]),
         false,
         netsmith_fabricate::layout::Seeding {
             budget: netsmith_fabricate::layout::place_limit(Some(20_000_000)),
@@ -160,7 +160,7 @@ fn a_cache_of_other_inputs_is_not_used_and_says_why() {
     let broken = placed(&five, None, Some(&cache));
     let used = broken.cache.clone().unwrap();
     assert!(!used.hit && used.not_used.is_some(), "{used:?}");
-    let fresh = place(&five, None, &Libraries::sample(), false, 8)
+    let fresh = place(&five, None, &crate::common::road::mapped(&Libraries::sample(), [&five]), false, 8)
         .unwrap_or_else(|e| panic!("{}", e.message()));
     assert_eq!(broken.board, fresh.board);
 }
@@ -212,7 +212,7 @@ fn an_unlocked_entry_over_a_part_moves_that_part_and_no_other() {
         assert_eq!(board.part(&p.refdes).unwrap().pose.turn, p.pose.turn, "{}", p.refdes);
     }
     // The same board with no cache: the cache changed nothing.
-    let fresh = place(&design, Some(&layout), &Libraries::sample(), false, 8)
+    let fresh = place(&design, Some(&layout), &crate::common::road::mapped(&Libraries::sample(), [&design]), false, 8)
         .unwrap_or_else(|e| panic!("{}", e.message()));
     assert_eq!(after.board, fresh.board);
 }

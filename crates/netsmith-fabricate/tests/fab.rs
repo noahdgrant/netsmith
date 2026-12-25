@@ -84,7 +84,8 @@ fn the_led_board_becomes_a_complete_package() {
     // Real, sourced parts, in JLCPCB's column names. The header is hand-soldered.
     assert_eq!(
         read(&dir, "LedExample", "bom.csv"),
-        "Comment,Designator,Footprint,LCSC Part #\nKT-0603R,D1,LED_0603_1608Metric,C2286\n330,R1,R_0402_1005Metric,C25104\n"
+        // The comment is the part's `.label`, which std writes with its unit (page 12).
+        "Comment,Designator,Footprint,LCSC Part #\nKT-0603R,D1,LED_0603_1608Metric,C2286\n330ohm,R1,R_0402_1005Metric,C25104\n"
     );
     let cpl = read(&dir, "LedExample", "cpl.csv");
     assert!(
@@ -168,7 +169,8 @@ fn who_assembles_a_part_decides_the_bom_the_placement_file_and_the_notes() {
     // Only the resistor is the fab's.
     assert_eq!(
         read(&dir, "LedExample", "bom.csv"),
-        "Comment,Designator,Footprint,LCSC Part #\n330,R1,R_0402_1005Metric,C25104\n"
+        // The comment is the part's `.label`, which std writes with its unit (page 12).
+        "Comment,Designator,Footprint,LCSC Part #\n330ohm,R1,R_0402_1005Metric,C25104\n"
     );
     let cpl = read(&dir, "LedExample", "cpl.csv");
     assert!(
@@ -333,7 +335,8 @@ fn the_regulator_board_becomes_a_complete_package() {
     assert_eq!(made[0].board, "RegulatorExample");
     assert_eq!(
         read(&dir, "RegulatorExample", "bom.csv"),
-        "Comment,Designator,Footprint,LCSC Part #\n10u,C1,C_0402_1005Metric,C315248\n22u,C2,C_0603_1608Metric,C59461\nXC6206P332MR-G,U1,SOT-23,C5446\n"
+        // The comment is the part's `.label`, which std writes with its value and rating (page 12).
+        "Comment,Designator,Footprint,LCSC Part #\n10uF 10V,C1,C_0402_1005Metric,C315248\n22uF 6.3V,C2,C_0603_1608Metric,C59461\nXC6206P332MR-G,U1,SOT-23,C5446\n"
     );
     let notes = read(&dir, "RegulatorExample", "fab-notes.txt");
     assert!(notes.contains("hand-solder: J1, J2"), "{notes}");
@@ -542,7 +545,8 @@ fn fictional_package(name: &str, source: &str, board: &str, layers: u32, build: 
 #[test]
 fn a_ten_layer_board_of_the_fictional_fabricator_becomes_a_package_not_for_ordering() {
     fictional_package(
-        "ten-layer",
+        // A file name is lower case with underscores (page 13).
+        "ten_layer",
         TEN_LAYER,
         "TenLayerExample",
         10,
@@ -552,15 +556,13 @@ fn a_ten_layer_board_of_the_fictional_fabricator_becomes_a_package_not_for_order
 
 #[test]
 fn an_eight_layer_board_of_the_fictional_fabricator_becomes_a_package_not_for_ordering() {
+    // The ten-layer example's last plane, on its eighth inner layer, is on the sixth of eight;
+    // an inner layer with no area is a signal layer (P9 4.8 rule 2).
     let eight = TEN_LAYER
         .replace("TenLayer", "EightLayer")
-        .replace("        .inner7.use &= \"signal\"\n", "")
-        .replace(
-            "        .inner8.net &= \"GND\"\n",
-            "        .inner6.net &= \"GND\"\n",
-        )
-        .replace("        .inner6.use &= \"signal\"\n", "");
-    fictional_package("eight-layer", &eight, "EightLayerExample", 8, "ACME-8L-1.6");
+        .replace("Layer::Inner8", "Layer::Inner6");
+    // A file name is lower case with underscores (page 13).
+    fictional_package("eight_layer", &eight, "EightLayerExample", 8, "ACME-8L-1.6");
 }
 
 #[test]
@@ -571,26 +573,6 @@ fn the_ten_layer_example_agrees_with_kicads_own_plot() {
 #[test]
 fn the_six_layer_example_agrees_with_kicads_own_plot() {
     cross_checked("six_layer", SIX_LAYER);
-}
-
-#[test]
-fn a_four_layer_board_that_does_not_name_its_planes_is_refused_before_any_file_is_written() {
-    let dir = out("four-layer-unnamed");
-    let source = FOUR_LAYER.replace(".inner1.net &= \"GND\"; ", "");
-    let err = fab(
-        "four.nsm",
-        &source,
-        &dir,
-        &Catalogs::jlcpcb(),
-        &Libraries::standard(),
-        None,
-    )
-    .expect_err("an inner layer needs a net");
-    assert!(
-        err.contains("`process.inner1` is an inner layer of a 4-layer board and has no net"),
-        "{err}"
-    );
-    assert!(!dir.exists(), "nothing is written");
 }
 
 #[test]
@@ -741,14 +723,19 @@ fn a_coax_and_programming_pads_are_fabricated_with_no_kicad_footprint_library() 
         netsmith_kicad::SymbolLib::at("/nonexistent").with_generators(),
         footprints,
     );
+    // std's `coax` catalog has no row yet, so the coax is a part of the source with std's pin
+    // table and package and an invented order code.
     let source = LED
         .replace(
             "import std::parts::connector::Header1x2\n",
-            "import std::parts::connector::{Coax, Header1x2, ProgrammingPads6}\n",
+            "import std::parts::connector::{Connector, Header1x2, ProgrammingPads6}\n\n\
+             part TestCoax provides Connector {\n    pins \"SMA_Amphenol_132134\" {\n        \
+             .signal passive \"SIGNAL\" \"1\"\n        .shield passive \"SHIELD\" \"2\"\n    }\n    \
+             order (.mpn, .package) {\n        \"ACME-SMA\" \"SMA_Amphenol_132134\" source \"invented for netsmith's tests\"\n    }\n}\n",
         )
         .replace(
             "    .supply.pos ~> .r1",
-            "    .rf: Coax\n    .pads: ProgrammingPads6\n\
+            "    .rf: TestCoax\n    .pads: ProgrammingPads6\n\
              \x20   .rf.signal ~ .supply.pos\n    .rf.shield ~ .supply.neg\n\
              \x20   .pads.p1 ~ .supply.pos\n    .pads.p2 ~ .supply.neg\n\
              \x20   .supply.pos ~> .r1",
@@ -798,12 +785,35 @@ fn a_coax_and_programming_pads_are_fabricated_with_no_kicad_footprint_library() 
 fn a_part_with_no_part_number_is_refused_and_nothing_is_written() {
     let Some(cli) = kicad() else { return };
     let dir = out("no-lcsc");
-    // The sample catalogs hold resistors with no supplier number.
-    let err = fab(
+    // The project's own rows of an LED and a resistor, with no supplier number, and the board
+    // narrowed to them.
+    let bench = crate::common::road::bench(
+        "no-lcsc-rows",
         "led.nsm",
-        LED,
+        &[
+            (
+                "led",
+                "mpn,manufacturer,color,forward_voltage,max_forward_current,test_current,package,temp_min,temp_max,height,source,lcsc,lcsc_class\n\
+                 ACME-LED,ACME,Red,1.8V..2.4V,25mA,20mA,0603,,,0.7mm,invented for netsmith's tests,,\n",
+            ),
+            (
+                "resistor",
+                &format!(
+                    "{}\nACME-R330,ACME,330ohm +/- 1%,62.5mW,0402,,-55degC,155degC,0.4mm,invented for netsmith's tests,,\n",
+                    crate::common::road::RESISTOR_HEADER
+                ),
+            ),
+        ],
+    );
+    let source = LED.replace(
+        "    .r1: Resistor\n",
+        "    .r1: Resistor { .mpn &= \"ACME-R330\" }\n    .led.mpn &= \"ACME-LED\"\n",
+    );
+    let err = fab(
+        &bench.name,
+        &source,
         &dir,
-        &Catalogs::sample(),
+        &Catalogs::jlcpcb(),
         &Libraries::standard(),
         Some(&cli),
     )
@@ -836,7 +846,8 @@ fn a_requirement_nothing_can_meet_stops_before_any_file_is_written() {
     )
     .expect_err("the solver cannot satisfy this");
     assert!(
-        err.contains("no combination of candidates") || err.contains("no `resistor` candidate"),
+        // The resolve names the family and the nearest rows (page 08 4.3.4).
+        err.contains("no row of led fits .led"),
         "{err}"
     );
     assert!(
@@ -851,8 +862,8 @@ fn a_board_with_no_process_is_refused_and_told_what_to_add() {
         return;
     }
     let dir = out("no-process");
-    // The process statement, from its name to the brace that closes its block.
-    let start = LED.find(".process: TwoLayer").unwrap();
+    // The process statement, from its doc comment to the brace that closes its block.
+    let start = LED.find("    /// Made by JLCPCB").unwrap();
     let end = start + LED[start..].find('}').unwrap() + 1;
     let source = format!("{}{}", &LED[..start], &LED[end..]);
     let err = fab(
@@ -879,7 +890,9 @@ fn a_board_that_has_not_chosen_a_thickness_is_refused() {
         return;
     }
     let dir = out("no-thickness");
-    let source = LED.replace(".stackup.thickness &= 1.6mm", "");
+    // The new std's process has a default thickness (`?= 1.6mm`, P9 4.1), so the board leaves
+    // it unchosen by narrowing it to a range that holds no default.
+    let source = LED.replace(".stackup.thickness &= 1.6mm", ".stackup.thickness &= 1mm..1.2mm");
     let err = fab(
         "led.nsm",
         &source,
@@ -1457,7 +1470,7 @@ fn a_four_layer_board_of_several_plies_agrees_with_kicads_own_plot() {
             "import std::mfg::jlcpcb::FourLayer",
             "import std::mfg::jlcpcb_buildups::JlcFourLayer04161H7628C",
         )
-        .replace(".process: FourLayer {", ".process: JlcFourLayer04161H7628C {");
+        .replace(".process: FourLayer\n", ".process: JlcFourLayer04161H7628C\n");
     cross_checked("four_layer_plies", &source);
 }
 

@@ -51,6 +51,22 @@ fn block(kind: &str, needle: &str) -> String {
         .1
 }
 
+/// The guide's circuit, the part `Sensor` given an order table: the reset road needs every
+/// part's `.mpn` (page 07), and the package the `kicad.toml` rows map, which the guide's part
+/// does not state yet.
+fn sensor() -> String {
+    let text = block("nsm-fragment", "part Sensor");
+    let pins_end = "        .gnd passive \"GND\" \"3\"\n    }\n";
+    assert!(text.contains(pins_end), "{text}");
+    text.replacen(
+        pins_end,
+        &format!(
+            "{pins_end}    order (.mpn, .package) {{\n        \"SENSOR-1\" \"SOT-23\" source \"invented for netsmith's tests\"\n    }}\n"
+        ),
+        1,
+    )
+}
+
 /// The `[[part]]` blocks of the guide's section that map `Sensor`.
 fn sensor_row(footprint_starts: &str) -> String {
     section()
@@ -120,7 +136,7 @@ fn project(dir: &Path, kicad_toml: &str) {
     .unwrap();
     fs::write(
         dir.join("src/main.nsm"),
-        block("nsm-fragment", "part Sensor"),
+        sensor(),
     )
     .unwrap();
     fs::write(dir.join("kicad.toml"), kicad_toml).unwrap();
@@ -319,7 +335,7 @@ fn a_gen_footprint_with_fewer_pads_than_the_part_has_pins_names_the_row_and_its_
     let row = sensor_row("gen:SOT23(pins=3)");
     let dir = TempDir::new("own-part-fewer");
     project(&dir, &row);
-    let source = block("nsm-fragment", "part Sensor").replace(
+    let source = sensor().replace(
         "        .gnd passive \"GND\" \"3\"\n",
         "        .gnd passive \"GND\" \"3\"\n        .nc passive \"NC\" \"4\"\n",
     );

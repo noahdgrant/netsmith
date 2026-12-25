@@ -23,11 +23,15 @@ import std::mfg::jlcpcb::TwoLayer
 board Picture {
     .process: TwoLayer {
         .stackup.thickness &= 1.6mm
-        .bottom.net &= "GND"
     }
+    // The bottom pour on GND: an area on its layer joined to the net (P9 4.8), where the old
+    // language wrote `.bottom.net &= "GND"` in the process.
+    .bottom: Pour { .layer &= Layer::Bottom }
+    .bottom.copper ~ .supply.neg
     .supply: Rail {
         .voltage &= 5V +/- 5%
         .pos.net &= "VCC"
+        .neg.net &= "GND"
     }
     .led: Led { .current &= 5mA..15mA }
     .r1: Resistor {}
@@ -62,6 +66,7 @@ pub(crate) fn board() -> netsmith_pcb::stage::Routed {
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let mut board = netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(
         &built[0].design,
         &libraries.mapping,

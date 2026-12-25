@@ -78,7 +78,7 @@ fn built(width: u32) -> Built {
 #[test]
 fn a_header_beside_a_pinned_one_on_a_narrow_board_has_no_room_and_is_named() {
     let b = built(8);
-    let libraries = Libraries::sample();
+    let libraries = crate::common::road::mapped(&Libraries::sample(), [&b.design]);
     let room = parts_without_room(
         &b.design,
         &libraries.mapping,
@@ -112,7 +112,7 @@ fn a_header_beside_a_pinned_one_on_a_narrow_board_has_no_room_and_is_named() {
 #[test]
 fn board_check_warns_of_it_and_is_refused_by_it_when_strict() {
     let b = built(8);
-    let libraries = Libraries::sample();
+    let libraries = crate::common::road::mapped(&Libraries::sample(), [&b.design]);
     let found = precheck_board(&b, None, &libraries, false, false);
     assert!(found.errors.is_empty(), "{found:?}");
     assert!(
@@ -133,7 +133,7 @@ fn board_check_warns_of_it_and_is_refused_by_it_when_strict() {
 #[test]
 fn a_board_with_room_beside_the_pinned_header_says_nothing() {
     let b = built(14);
-    let libraries = Libraries::sample();
+    let libraries = crate::common::road::mapped(&Libraries::sample(), [&b.design]);
     let found = precheck_board(&b, None, &libraries, false, true);
     assert!(found.errors.is_empty(), "{found:?}");
     assert!(
@@ -145,7 +145,7 @@ fn a_board_with_room_beside_the_pinned_header_says_nothing() {
 #[test]
 fn layout_check_says_it_as_a_warning_and_an_error_when_strict() {
     let b = built(8);
-    let libraries = Libraries::sample();
+    let libraries = crate::common::road::mapped(&Libraries::sample(), [&b.design]);
     let dir = TempDir::new("no-room-layout");
     let file = dir.join("widget.pcb.toml");
     let checked = check(&b.design, &file, &libraries, false).unwrap_or_else(|e| panic!("{e}"));
