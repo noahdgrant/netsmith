@@ -34,7 +34,6 @@ Each command, what it was before, and its flags (a test walks `--help` of every 
 | `netsmith project lock` | `netsmith lock` | `--update`, `--check`, `--part`, `--except`, `--renumber`, `--format` |
 | `netsmith project lint` | new | `--strict`, `--format` |
 | `netsmith project fmt` | new | `--check` |
-| `netsmith project migrate-offers` | new | `--check` |
 | `netsmith project order` | `netsmith fab --order [NAME]` | `--out`, `--route-budget`, `--rip-rounds`, `--allow-drc-violations`, `--cross-check`, `--strict`, `--locked`, `--accept-via-in-pad`, `--all-refusals`, `--constraints`, `--no-glb`, `--no-step`, `--no-pdf`, `--offline`, `--quiet`, `--place-seeds`, `--place-budget`, `--routing-objective`, `--progress`, `--to-editor`, `--format` |
 | `netsmith project show` | new | `--format` |
 | `netsmith board check` | `netsmith check` | `--strict`, `--format`, `--notes`, `--frame` |
