@@ -24,5 +24,8 @@ netsmith-semantics = { path = "../netsmith-semantics" }
 [dev-dependencies]
 automod = "1.0.17"
 netsmith-testkit = { path = "../netsmith-testkit" }
+# The parity test reads each example's physical file with the reset road's bridge (switch plan
+# C1). A dev-dependency only: the crate itself depends on no crate of the old language.
+netsmith-pipeline = { path = "../netsmith-pipeline" }
 # The parity test reads the examples' committed design files (design 6.1).
 serde_json = "1.0.154"

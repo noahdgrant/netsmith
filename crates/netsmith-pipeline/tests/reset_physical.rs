@@ -1,0 +1,170 @@
+//! The physical files on the reset road (switch plan, track C): the bridge that reads a board's
+//! physical file in its old form (C1), which took the place of the warning that nothing read it
+//! (C0).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use netsmith_check::Loader;
+use netsmith_pipeline::{Language, Outcome, outcome_in, render_problems};
+use netsmith_solve::Catalogs;
+use netsmith_testkit::TempDir;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The LED port, which states its process.
+fn led_port() -> String {
+    fs::read_to_string(root().join("crates/netsmith-realize/tests/fixtures/ports/led.nsm"))
+        .expect("the port reads")
+}
+
+/// The file at `path` on the reset road, with no lock and no KiCad library.
+fn built(path: &Path) -> Result<Outcome, String> {
+    let text = fs::read_to_string(path).expect("the source reads");
+    let name = path.display().to_string();
+    outcome_in(
+        &Language::Reset(Box::default()),
+        &name,
+        &text,
+        &Loader::std(),
+        &Catalogs::default(),
+        None,
+        &|_| {},
+    )
+    .map_err(|problems| render_problems(&problems))
+}
+
+// C1. The bridge.
+
+/// A board with no physical file is built as before, with no outline.
+#[test]
+fn a_board_with_no_physical_file_has_no_outline() {
+    let dir = TempDir::new("reset-physical-none");
+    let source = dir.path().join("led.nsm");
+    fs::write(&source, led_port()).unwrap();
+    let outcome = built(&source).unwrap_or_else(|e| panic!("{e}"));
+    assert!(outcome.boards[0].design.features.outline.is_none());
+}
+
+/// The physical file beside the board is read by the bridge (C1): its outline, a hole the case
+/// declares (a part with no pins, numbered after the board's designators, in the natural order
+/// of the paths), a keepout, a place and the line that states it.
+#[test]
+fn the_bridge_reads_the_physical_file_beside_the_board() {
+    let dir = TempDir::new("reset-physical-read");
+    let source = dir.path().join("led.nsm");
+    fs::write(&source, led_port()).unwrap();
+    fs::write(
+        dir.path().join("led.physical.nsm"),
+        "import std::parts::mechanical::MountingHole\nimport std::pcb::{Keepout, Outline}\n\nphysical for LedExample {\n    case {\n        .outline: Outline { .width &= 20mm; .height &= 10mm }\n        /// The one hole.\n        .hole1: MountingHole\n    }\n    .hole1.place.x &= 3mm\n    .hole1.place.y &= 3mm\n    .led.place.right <= .outline.width - 1mm\n    .clear: Keepout { .x &= 10mm; .y &= 0mm; .width &= 4mm; .height &= 4mm; .layers &= \"top\" }\n}\n",
+    )
+    .unwrap();
+    let outcome = built(&source).unwrap_or_else(|e| panic!("{e}"));
+    let board = &outcome.boards[0];
+    let design = &board.design;
+    let outline = design.features.outline.as_ref().expect("an outline");
+    assert_eq!((outline.width, outline.height), ((20.0, 20.0), (10.0, 10.0)));
+    let hole = design
+        .parts
+        .iter()
+        .find(|p| p.path == "hole1")
+        .expect("the hole is a part");
+    assert_eq!((hole.refdes.as_str(), hole.kind.as_str()), ("H1", "MountingHole"));
+    assert!(hole.pins.is_empty());
+    let paths: Vec<&str> = design.parts.iter().map(|p| p.path.as_str()).collect();
+    assert_eq!(paths, ["hole1", "led", "power_in", "r1"]);
+    assert_eq!(board.sourcing.len(), design.parts.len());
+    assert_eq!(
+        board.trace.reset().expect("the reset road's trace").origins.len(),
+        design.parts.len()
+    );
+    assert!(design.features.hand_fitted.contains(&"hole1".to_string()));
+    let led = design
+        .features
+        .constraints
+        .iter()
+        .find(|c| c.path == "led")
+        .expect("the LED's place");
+    assert_eq!((led.bounds[0].lo, led.bounds[0].hi), (f64::NEG_INFINITY, 19.0));
+    let file = format!("{}", dir.path().join("led.physical.nsm").display());
+    assert_eq!(led.bounds[0].source, format!("{file}:12"));
+    assert_eq!(
+        design.features.line_texts[&format!("{file}:12")],
+        ".led.place.right <= .outline.width - 1mm"
+    );
+    let keepout = &design.features.keepouts[0];
+    assert_eq!((keepout.name.as_str(), keepout.layers.as_slice()), ("clear", &["top".to_string()][..]));
+    assert!(design.notes.iter().any(|n| n.path == "hole1" && n.text == "The one hole."));
+    // The lock records the hole's designator with the board's.
+    let lock = outcome.reset_lock.expect("a lock");
+    assert_eq!(lock.boards["LedExample"].designators["hole1"], "H1");
+}
+
+/// A unit for a board the source does not build, and a statement the bridge does not read,
+/// are errors that name the line: nothing the file states is lost without a word.
+#[test]
+fn the_bridge_refuses_what_it_does_not_read() {
+    let dir = TempDir::new("reset-physical-refused");
+    let source = dir.path().join("led.nsm");
+    fs::write(&source, led_port()).unwrap();
+    let physical = dir.path().join("led.physical.nsm");
+    fs::write(&physical, "physical for Elsewhere {\n}\n").unwrap();
+    let refused = built(&source).err().expect("a stray unit is refused");
+    assert!(
+        refused.contains("led.physical.nsm:1: `physical for Elsewhere` names no board"),
+        "{refused}"
+    );
+    fs::write(
+        &physical,
+        "physical for LedExample {\n    .led within 8mm of .r1.p1\n}\n",
+    )
+    .unwrap();
+    let refused = built(&source).err().expect("a `within` is refused");
+    assert!(
+        refused.contains("led.physical.nsm:2: the reset road's bridge does not read a `within` statement"),
+        "{refused}"
+    );
+    fs::write(&physical, "import std::pcb::Region\n\nphysical for LedExample {\n}\n").unwrap();
+    let refused = built(&source).err().expect("a name not in the table is refused");
+    assert!(refused.contains("`Region` is not in it"), "{refused}");
+}
+
+/// A unit's `case SomeCase` reads the enclosure its import names, from the project's
+/// `src/<module>.physical.nsm` (switch plan C2), and a statement of the enclosure is named by its
+/// own file.
+#[test]
+fn the_bridge_reads_the_enclosure_an_import_names() {
+    let dir = TempDir::new("reset-physical-enclosure");
+    let project = dir.path().join("led");
+    fs::create_dir_all(project.join("src")).unwrap();
+    fs::write(project.join("netsmith.toml"), "[project]\nname = \"led\"\n").unwrap();
+    fs::write(project.join("src/main.nsm"), led_port()).unwrap();
+    fs::write(
+        project.join("src/case.physical.nsm"),
+        "import std::parts::mechanical::MountingHole\nimport std::pcb::{Cutout, Outline}\n\nenclosure SmallCase {\n    .outline: Outline { .width &= 30mm; .height &= 20mm; .corner_radius &= 2mm }\n    .slot: Cutout { .x &= 5mm; .y &= 5mm; .width &= 4mm; .height &= 2mm }\n    .hole1: MountingHole\n    .hole1.place.x &= 4mm\n    .hole1.place.y &= 4mm\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src/main.physical.nsm"),
+        "import src::case::SmallCase\n\nphysical for LedExample {\n    case SmallCase\n    .led.place.side &= \"bottom\"\n}\n",
+    )
+    .unwrap();
+    let outcome = built(&project.join("src/main.nsm")).unwrap_or_else(|e| panic!("{e}"));
+    let features = &outcome.boards[0].design.features;
+    assert_eq!(features.outline.as_ref().expect("an outline").corner_radius, 2.0);
+    assert_eq!(features.cutouts[0].name, "slot");
+    let hole = features
+        .constraints
+        .iter()
+        .find(|c| c.path == "hole1")
+        .expect("the hole's place");
+    assert_eq!(hole.bounds[0].source, "src/case.physical.nsm:8");
+    let led = features
+        .constraints
+        .iter()
+        .find(|c| c.path == "led")
+        .expect("the LED's side");
+    assert_eq!(led.side.as_deref(), Some("bottom"));
+}

@@ -1049,6 +1049,7 @@ dependencies = [
  "netsmith-core",
  "netsmith-elaborate",
  "netsmith-geom",
+ "netsmith-pipeline",
  "netsmith-resolve",
  "netsmith-semantics",
  "netsmith-testkit",
