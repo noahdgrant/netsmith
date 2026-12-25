@@ -115,7 +115,7 @@ Otherwise `crates/netsmith-cli/tests/reproduce.rs` breaks at PR 1, since it requ
 
 ### 2.4 Track C: the physical files (blocking)
 
-**Built** (2026-12-25): C0, then C1 with C2 and C4, in one pull request. C3 is built (2026-12-25, #1858). The choices made while building them are section 6's items 39 to 46, and C3's are items 47 to 50.
+**Built** (2026-12-25): C0, then C1 with C2 and C4, in one pull request. C3 is built (2026-12-25, #1858). The choices made while building them are section 6's items 39 to 46, and C3's are items 55 to 58.
 
 - **The problem.** On the reset road no physical file is read. `adapt` (`reset.rs:603`) leaves every site empty, and `Outcome.panels` is empty. If nothing is done, every board whose outline is in its physical file gets no outline: `netsmith-pcb/src/board.rs:131` `outline_box` gives an infinite box. It loses its cutouts, keepouts, height limits, holes, fiducials, labels, case models and every `.place` requirement, and the editor's "require here" and keepout drawing write a file nobody reads. Seven examples have a physical file:
   - `outline_and_pours` (41 lines)
@@ -744,19 +744,19 @@ Taken while building track C (2026-12-25):
 45. **The parity test applies the bridge to each port with its example's physical file**, so `netsmith-realize` has a dev-dependency on `netsmith-pipeline`. The crate itself still depends on no crate of the old language. The exceptions `outline`, `physical parts` and `physical requirements` matched nothing more, so they are gone, and so is the test's removal of the case's parts. The heights are compared by path, so the heights the file states are held, and the `heights` exception keeps only the catalog's.
 46. **C3 waits** (#1858). The answer to question 1 is (a), but a `.panel` member names no panel, and `PanelSpec.name` is the fab folder and what `--board` selects. Item 47 settles it.
 
-Taken while building C3 (2026-12-25, for the owner's final review):
-
-47. **The panel is named by its `.name`, else the board's name followed by `Panel`.** `VCutPanel` gains `.name: Text optional` (std-next and P2 4.6). The `led_panel` port states `.name &= "LedPanel"`, so its fab folder and `--board LedPanel` are the old road's. The other options were the member's name (`panel`, the same folder for every board) and the board's name alone (a fab folder that clashes with the board's own).
-48. **std's figures are read from the checked program, not resolved.** The bridge takes each `&=` of a constant that `VCutPanel`'s body states on one of its own members (`.min_rail &= 5mm..`), meets it with what the file states, and reads each member at the end `netsmith_design::design_panel` reads it: the most for a `max_` member, the least for every other. The physical file is parsed by `netsmith-lang`, so there is no instance to resolve, as `reset/process.rs` has for a process. A value std does not allow (`.rail &= 10mm`) is an error that names the line and std's range.
-49. **The panel is the unit's, outside `case { }`, one a board.** Its members are checked against `VCutPanel`'s own members and their types, not against the bridge's table, so a member std adds is read with no change to the bridge.
-50. **The `led_panel` port's physical file states the outline too**, as the example's does. The port's design file gains the outline, and the pipeline's test of the ports (`reset::the_reset_road_builds_each_port_to_the_design_the_parity_test_holds`) reads each port's own physical file as `board build --reset` does.
-
 Taken while building track E, the editor (2026-12-25):
 
 47. **The road is the workspace's, not only the process's** (E). `Workspace` takes `Language::chosen()` when it is opened, and `with_language` sets it for a test, which cannot set the road of the whole process. The analysis builds with `outcome_in` on that road. `Project::catalogs` and `pick_lock` still read the process's road (A's and B's files), so a workspace on the reset road in a process on the old road reads a project's catalogs and lock in the old formats. No test project of the editor's has catalogs, and the editor's server takes the process's road anyway.
 48. **Go to definition and the outline read one check of the source set** (E): std, the project's `src/`, its dependencies, and the file with the editor's unsaved text. A file that does not check still finds what resolves, since a check with errors has a program. A type name is looked for in the definition's type parameters, then the file's module, then its imports, and a path member by member through the checker's types. The prelude's names (`PartKind`, `Pin`) have no file, so nothing is found for them. The outline lists enums and functions as well as definitions, with a declaration's kind taken from its checked type.
 49. **On the reset road the old checker's module check is gone** (E). The road checks the whole `src/` with each top-level file, so a module's mistake is already that file's problem. A project with no top-level file is checked once, through its first module.
 50. **The recipes' fixtures move by a `{ file, reset: true }` entry** (E-recipes): the editor starts with `NETSMITH_RESET=1`, and PR 1 drops the field. The first is `two_boards_reset`, the port of `two_boards`, with the recipe `source-reset`. A change to the ports or to `std-next/` now runs the recipes and `netsmith-workspace`'s tests (`scripts/ci-changes`).
+
+Taken while building C3 (2026-12-25, for the owner's final review):
+
+55. **The panel is named by its `.name`, else the board's name followed by `Panel`.** `VCutPanel` gains `.name: Text optional` (std-next and P2 4.6). The `led_panel` port states `.name &= "LedPanel"`, so its fab folder and `--board LedPanel` are the old road's. The other options were the member's name (`panel`, the same folder for every board) and the board's name alone (a fab folder that clashes with the board's own).
+56. **std's figures are read from the checked program, not resolved.** The bridge takes each `&=` of a constant that `VCutPanel`'s body states on one of its own members (`.min_rail &= 5mm..`), meets it with what the file states, and reads each member at the end `netsmith_design::design_panel` reads it: the most for a `max_` member, the least for every other. The physical file is parsed by `netsmith-lang`, so there is no instance to resolve, as `reset/process.rs` has for a process. A value std does not allow (`.rail &= 10mm`) is an error that names the line and std's range.
+57. **The panel is the unit's, outside `case { }`, one a board.** Its members are checked against `VCutPanel`'s own members and their types, not against the bridge's table, so a member std adds is read with no change to the bridge.
+58. **The `led_panel` port's physical file states the outline too**, as the example's does. The port's design file gains the outline, and the pipeline's test of the ports (`reset::the_reset_road_builds_each_port_to_the_design_the_parity_test_holds`) reads each port's own physical file as `board build --reset` does.
 
 ---
 
