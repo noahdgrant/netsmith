@@ -4413,6 +4413,7 @@ mod tests {
             budget: netsmith_core::job::Limit::default(),
             work: 0,
             ran_out: false,
+            lasting: None,
         }
     }
 
