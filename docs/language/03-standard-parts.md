@@ -915,6 +915,65 @@ The bus's capacitance is the two ends' 20 pF and the traces' 20 pF to 40 pF, so 
 
 Not checked yet: how many ends of a role a bus may have (one SPI master, one USB host and one device), two pins that both drive one net, and a pin row that disagrees with its end's role. The skew of `Usb2` and `Can` and their lines as differential pairs wait for the layout spec.
 
+### Radios and antennas (`std::radio`)
+
+A radio module is sold with a modular grant (an FCC ID, an ISED number, a RED certificate) that holds only under its maker's conditions: the most gain an antenna may have in each band, the type of antenna it was tested with, often a reference design of the trace to the antenna, a least distance to a person, and limits on other radios beside it. A radio part states them as data: a `Radio` for the grant and a `RadioBand` beside it for each band. An antenna part states an `Antenna` (its `.feed` pin and its `.type`) and an `AntennaBand` for each band it works in. Gains are in dBi, written as a plain number (`2` is 2 dBi).
+
+A board joins the radio's `.rf` pin to the antenna's feed. Both parts here are invented:
+
+```nsm
+import std::sources::Rail
+import std::radio::{Antenna, AntennaBand, AntennaType, Radio, RadioBand}
+import std::mfg::jlcpcb::TwoLayer
+
+/// Invented: a 2.4 GHz radio module with its RF pin on a pad.
+part DemoRadio {
+    .vdd: Rail
+    .radio: Radio {
+        .grant &= "FCC ID 2ABCD-EXAMPLE"
+        .antenna_type &= AntennaType::Chip
+        .exposure_distance &= 200mm
+    }
+    .wifi: RadioBand { .band &= 2.4GHz..2.4835GHz; .max_antenna_gain &= 2 }
+
+    pins {
+        .vdd.pos  power   "VDD" "1"
+        .vdd.neg  power   "GND" "2"
+        .radio.rf passive "RF"  "3"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "DEMO-RADIO-1" "Invented" "LGA-3" source "invented for the guide"
+    }
+}
+
+/// Invented: a chip antenna for 2.4 GHz.
+part DemoAntenna {
+    .designator &= "AE"
+    .antenna: Antenna { .type &= AntennaType::Chip }
+    .wifi: AntennaBand { .band &= 2.4GHz..2.5GHz; .gain &= 1.5 }
+
+    pins {
+        .antenna.feed passive "FEED" "1"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "DEMO-ANTENNA-1" "Invented" "1206" source "invented for the guide"
+    }
+}
+
+board Wireless {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 3.3V +/- 5%; .pos.net &= "3V3" }
+    .radio: DemoRadio
+    .ant: DemoAntenna
+    .supply ~ .radio.vdd
+    .radio.radio.rf ~ .ant.antenna.feed
+}
+```
+
+netsmith judges none of the grant's conditions yet: they are data for a person to check against the grant. The check that held each antenna's gain, in each band that overlaps the radio's, to the band's `.max_antenna_gain`, along the RF path through two-pin parts (a DC block, a 0 ohm link, a matching inductor), waits for a question that follows a path through parts (page 10). What the copper from the radio to the antenna must be (a net that carries RF, its impedance, the grant's reference design and the antenna's keep-out) is the physical file's.
+
 ### The process of a board (`std::mfg`)
 
 A board's process says who makes it and with which rules: the narrowest track, the least clearance, the smallest drill, the stackup. It is a member whose type provides the built-in `Process` ([P9](../spec/physical/09-the-process.md) of the spec's physical side), found by its type, so its name is the board's to choose. std's `TwoLayer`, `FourLayer`, `SixLayer` and the HDI families of `std::mfg::jlcpcb` are generics, one for each family of JLCPCB's board, with a provider for each offer of it: `TwoLayer` is made with 1 oz outer copper (`JlcTwoLayer1oz`) or 2 oz (`JlcTwoLayer2oz`), and netsmith picks the first that holds the board's rules. The lock keeps the pick, under `providers`.
