@@ -375,7 +375,13 @@ fn a_project_file_named_like_a_standard_catalog_adds_parts_to_it_through_the_pro
         "{}{said}",
         String::from_utf8_lossy(&run.stderr)
     );
-    assert!(said.contains("ZZR-316"), "{said}");
+    // The build's listing shows a resistor's value (`316ohm`); the row picked is in the lock.
+    assert!(said.contains("R1   CatalogResistor 316ohm"), "{said}");
+    let lock = read(&root, "src/main.lock.toml");
+    assert!(
+        lock.contains("r1 = { manufacturer = \"Zeta\", mpn = \"ZZR-316\" }"),
+        "{lock}"
+    );
 }
 
 #[test]
@@ -596,12 +602,45 @@ fn kicad_libs_models_prints_the_model_rows_of_a_footprint_library_table() {
     assert_eq!(lost.status.code(), Some(2));
 }
 
+/// `common::DUAL_BOARD` in the new language: an invented dual op-amp, `Dual`, that
+/// `kicad.toml` maps to the project's own `acme:Dual` in a DIP-8, with a part number of its own
+/// (12: every part has one), and its unused inputs written `may_float` (07).
+const DUAL_BOARD: &str = "\
+import std::parts::connector::Header1x2
+
+part Dual {
+    .mpn &= \"ACME-DUAL\"
+    .package ?= \"DIP-8\"
+    pins {
+        .out1 output \"OUT\" \"1\"
+        .inn1 input \"-\" \"2\" may_float
+        .inp1 input \"+\" \"3\" may_float
+        .vn power \"V-\" \"4\"
+        .inp2 input \"+\" \"5\" may_float
+        .inn2 input \"-\" \"6\" may_float
+        .out2 output \"OUT\" \"7\"
+        .vp power \"V+\" \"8\"
+    }
+}
+
+board B {
+    .u: Dual
+    .j1: Header1x2
+    .j2: Header1x2
+    .u.out1 ~ .u.inn2
+    .u.out2 ~ .j1.p1
+    .u.vp ~ .j2.p1
+    .u.vn ~ .j2.p2
+    .j1.p2 ~ .u.vn
+}
+";
+
 #[test]
 fn a_projects_kicad_toml_gives_its_own_libraries_to_build_and_the_tables_to_kicad() {
     let root = dir("own-libs");
     fs::write(root.join("netsmith.toml"), Manifest::new("own").render()).unwrap();
     fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(root.join("src/main.nsm"), common::DUAL_BOARD).unwrap();
+    fs::write(root.join("src/main.nsm"), DUAL_BOARD).unwrap();
     let _ = common::project_libraries(&root);
     let out = netsmith(&root, &["board", "build"]);
     let stderr = String::from_utf8_lossy(&out.stderr);

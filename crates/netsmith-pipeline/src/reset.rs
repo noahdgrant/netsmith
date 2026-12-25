@@ -331,11 +331,33 @@ fn add_project(set: &mut SourceSet, root: &Path) -> Result<(), String> {
             set.modules.insert(path, file);
         }
     }
-    for dir in &manifest.catalog_dirs {
-        let dir = root.join(dir);
-        if dir.is_dir() {
-            add_rows(set, &dir)?;
+    // A family has at most one project file (13 4.6): the same stem in two folders is refused,
+    // naming both.
+    let mut families: BTreeMap<String, String> = BTreeMap::new();
+    for name in &manifest.catalog_dirs {
+        let dir = root.join(name);
+        if !dir.is_dir() {
+            continue;
         }
+        let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let mut stems: Vec<String> = entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "csv") && p.is_file())
+            .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+            .collect();
+        stems.sort();
+        let folder = name.trim_end_matches('/');
+        for family in stems {
+            let here = format!("{folder}/{family}.csv");
+            if let Some(first) = families.get(&family) {
+                return Err(format!(
+                    "the {family} family has two project files, {first} and {here}; keep one"
+                ));
+            }
+            families.insert(family, here);
+        }
+        add_rows(set, &dir)?;
     }
     Ok(())
 }

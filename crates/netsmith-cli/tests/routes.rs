@@ -609,22 +609,26 @@ fn add_track_draws_on_an_inner_signal_layer_and_refuses_a_plane() {
 }
 
 /// The led example with a second load on its rail, so that net VCC carries 1.2 A and needs three
-/// vias side by side where it changes layer (issue #1114).
+/// vias side by side where it changes layer (issue #1114). The load is a header whose pins draw
+/// 1.2 A to 1.3 A: a board's rail is where current enters it, and its current is what the parts
+/// on its nets draw (12 4.2), so a second rail on the net would be a second source.
 fn heavy_rail(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);
     let led = fs::read_to_string(repo().join("examples/led.nsm")).unwrap();
-    let led = led
-        .replace(
-            ".pos.net &= \"VCC\"",
-            ".pos.net &= \"VCC\"\n        .current &= -1.3A..-1.0A",
-        )
-        .replace(
-            "    .r1: Resistor\n",
-            "    .motor: Rail {\n        .voltage &= 5V +/- 5%\n        .pos.net &= \"VCC\"\n        .current &= 1.1A..1.2A\n    }\n    .motor.pos ~ .supply.pos\n    .motor.neg ~ .supply.neg\n\n    .r1: Resistor\n",
-        );
-    assert!(led.contains(".motor"), "{led}");
+    let led = replaced(
+        &led,
+        "    .r1: Resistor\n",
+        "    .motor: Header1x2\n    .motor.p1 ~ .supply.pos\n    .motor.p2 ~ .supply.neg\n    \
+         .motor.p1.current &= 1.2A..1.3A\n    .motor.p2.current &= -1.3A..-1.2A\n\n    .r1: Resistor\n",
+    );
     fs::write(dir.join("led.nsm"), led).unwrap();
     dir
+}
+
+/// `text` with `old` replaced by `new`, which must be there.
+fn replaced(text: &str, old: &str, new: &str) -> String {
+    assert!(text.contains(old), "`{old}` is not in:\n{text}");
+    text.replace(old, new)
 }
 
 #[test]
@@ -637,25 +641,25 @@ fn vias_side_by_side_are_checked_as_a_group_and_one_alone_is_refused() {
     };
     let file = dir.join("led.routes.toml");
     // One via alone, or two of the three, is short of the net's current.
-    for run in [via(&["--at", "5,5"]), via(&["--at", "5,5", "--at", "5.45,5"])] {
+    for run in [via(&["--at", "9,1.9"]), via(&["--at", "9,1.9", "--at", "9.45,1.9"])] {
         let said = text(&run);
         assert_eq!(run.status.code(), Some(1), "{said}");
         assert!(said.contains("via_current") && said.contains("so 3 side by side are needed"), "{said}");
         assert!(!file.exists(), "a refusal leaves the file as it was");
     }
     // Three places side by side (the process's via is 0.45 mm), or a row round one place.
-    let said = ok(&via(&["--at", "4.55,5", "--at", "5,5", "--at", "5.45,5"]));
+    let said = ok(&via(&["--at", "8.55,1.9", "--at", "9,1.9", "--at", "9.45,1.9"]));
     assert!(said.contains("added a via to net VCC (3 times)"), "{said}");
     fs::remove_file(&file).unwrap();
-    ok(&via(&["--at", "5,5", "--count", "3", "--pitch", "0.45"]));
+    ok(&via(&["--at", "9,1.9", "--count", "3", "--pitch", "0.45"]));
     let shown = ok(&netsmith(&dir, &["routes", "show", "--file", "led.nsm"]));
     assert!(shown.contains("net VCC: 0 track(s), 3 via(s)"), "{shown}");
-    for place in ["(4.55, 5)", "(5, 5)", "(5.45, 5)"] {
+    for place in ["(8.55, 1.9)", "(9, 1.9)", "(9.45, 1.9)"] {
         assert!(shown.contains(place), "{place}: {shown}");
     }
     // A pitch that leaves them apart is no group: refused, and the file is as it was.
     let before = fs::read_to_string(&file).unwrap();
-    let run = via(&["--at", "5,7", "--count", "3", "--pitch", "2"]);
+    let run = via(&["--at", "11,1.9", "--count", "3", "--pitch", "2"]);
     assert_eq!(run.status.code(), Some(1), "{}", text(&run));
     assert_eq!(fs::read_to_string(&file).unwrap(), before);
     // `--count` goes round one `--at` and with `--pitch`.
@@ -668,7 +672,7 @@ fn vias_side_by_side_are_checked_as_a_group_and_one_alone_is_refused() {
 
 #[test]
 fn a_track_too_narrow_for_its_current_is_named_with_the_width_needed_and_the_current_assumed() {
-    // Issue 1373: net VCC carries 1.2 A or more (two rails). A track of 1 mm is accepted; the
+    // Issue 1373: net VCC carries 1.2 A or more (two loads). A track of 1 mm is accepted; the
     // file is then changed to 0.15 mm, as a hand edit would, and `board drc` says what the track
     // is, what the current needs, which current it assumed and where it comes from.
     let dir = heavy_rail("routes-track-current");
@@ -676,7 +680,7 @@ fn a_track_too_narrow_for_its_current_is_named_with_the_width_needed_and_the_cur
         &dir,
         &[
             "routes", "add-track", "--file", "led.nsm", "--net", "VCC", "--layer", "top",
-            "--width", "1.0", "--from", "5.0,5.0", "--to", "7.0,5.0",
+            "--width", "1.0", "--from", "8.0,1.9", "--to", "10.0,1.9",
         ],
     ));
     let file = dir.join("led.routes.toml");
@@ -684,7 +688,7 @@ fn a_track_too_narrow_for_its_current_is_named_with_the_width_needed_and_the_cur
     let thin = written
         .lines()
         .map(|l| {
-            if l.contains("from = [5.0, 5.0]") {
+            if l.contains("from = [8.0, 1.9]") {
                 let at = l.find("width = ").expect(l);
                 let rest = &l[at + "width = ".len()..];
                 let value_end = rest.find([',', ' ', '}']).unwrap_or(rest.len());
@@ -710,7 +714,11 @@ fn a_track_too_narrow_for_its_current_is_named_with_the_width_needed_and_the_cur
     assert_eq!(f["width"], 0.15, "{f}");
     assert!(f["needed_width"].as_f64().unwrap() > 0.5, "{f}");
     assert!(f["current"].as_f64().unwrap() >= 1.2, "{f}");
-    assert!(f["current_from"].as_str().unwrap().contains("rail `"), "{f}");
+    // The new road names no rail: the current is the DC analysis's, the most into the net.
+    assert!(
+        f["current_from"].as_str().unwrap().contains("the DC analysis finds into it"),
+        "{f}"
+    );
     assert_eq!(f["rise"], 10.0, "{f}");
     let said = f["message"].as_str().unwrap();
     assert!(
@@ -728,14 +736,14 @@ fn widen_says_what_it_would_widen_writes_nothing_on_a_dry_run_then_widens() {
         &dir,
         &[
             "routes", "add-track", "--file", "led.nsm", "--net", "VCC", "--layer", "top",
-            "--width", "1.0", "--from", "5.0,5.0", "--to", "7.0,5.0",
+            "--width", "1.0", "--from", "8.0,1.9", "--to", "10.0,1.9",
         ],
     ));
     let file = dir.join("led.routes.toml");
     let before = fs::read_to_string(&file).unwrap();
     let line = before
         .lines()
-        .find(|l| l.contains("from = [5.0, 5.0]"))
+        .find(|l| l.contains("from = [8.0, 1.9]"))
         .unwrap()
         .to_string();
     let thin = line.replace("width = 1.0", "width = 0.15");
