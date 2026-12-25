@@ -482,6 +482,9 @@ const RP2350: &str = "rp2350_minimal/src/main";
 /// The stem of `examples/easyduino_esp32s3/src/main.nsm`, a project folder.
 const EASYDUINO: &str = "easyduino_esp32s3/src/main";
 
+/// The stem of `examples/orbit/src/main.nsm`, a project folder.
+const ORBIT: &str = "orbit/src/main";
+
 /// The ports with a header (all but [`CHARGER`], [`RP2350`] and [`EASYDUINO`], whose
 /// connectors are parts of their own).
 const ALL: &[&str] = &[
@@ -498,6 +501,24 @@ const ALL: &[&str] = &[
     "outline_and_pours",
     TWO_BUCK,
     BENCH,
+];
+
+/// The ports with one of std's headers: [`ALL`] and [`ORBIT`].
+const HEADERS: &[&str] = &[
+    "led",
+    "linear_regulator",
+    "status_indicator",
+    "buck_converter",
+    "led_panel",
+    "two_boards",
+    ENCLOSURE,
+    "four_layer",
+    "six_layer",
+    "ten_layer",
+    "outline_and_pours",
+    TWO_BUCK,
+    BENCH,
+    ORBIT,
 ];
 
 /// Every port with a design file.
@@ -518,6 +539,7 @@ const EVERY: &[&str] = &[
     BENCH,
     RP2350,
     EASYDUINO,
+    ORBIT,
 ];
 
 fn text(v: &Option<Value>) -> Option<&str> {
@@ -566,7 +588,7 @@ const EXCEPTIONS: &[Exception] = &[
                  `PinSocket_1x02_P2.54mm`), where the old one took its kind's default row \
                  (07 4.1.2), or the pitch the example stated (`.package &= \"2.54mm\"`, \
                  schematic_bench), which is no package of std-next's headers",
-        ports: ALL,
+        ports: HEADERS,
         matches: |d| {
             is_field(&d.at, "parts", "package")
                 && (d.old == Some(Value::Null) || text(&d.old) == Some("2.54mm"))
@@ -578,7 +600,7 @@ const EXCEPTIONS: &[Exception] = &[
         name: "header provides",
         reason: "a header provides `MatingConnector`, a `Connector` with a `.mating` (std \
                  step 8), and lists both generics, the nearest first",
-        ports: ALL,
+        ports: HEADERS,
         matches: |d| {
             d.at.starts_with("parts[")
                 && ((d.at.ends_with("].provides[0]")
@@ -593,7 +615,7 @@ const EXCEPTIONS: &[Exception] = &[
         name: "header mating",
         reason: "a header's `.mating` holds its contacts, the pins a mate pairs (12 4.3.2), so \
                  it is an interface on the header's nets; the old path's `Mating` had no pins",
-        ports: ALL,
+        ports: HEADERS,
         matches: |d| {
             d.at.starts_with("interfaces[")
                 && d.old.is_none()
@@ -679,6 +701,7 @@ const EXCEPTIONS: &[Exception] = &[
             BENCH,
             RP2350,
             EASYDUINO,
+            ORBIT,
         ],
         matches: |d| text(&d.old).is_some_and(|o| d.at == format!("nets[{o}]")),
     },
@@ -771,7 +794,7 @@ const EXCEPTIONS: &[Exception] = &[
                  divider's current from outside (ADR 0116), which page 04 reaches inside the \
                  module for, and the DC analysis gives each resistor its current (std step 6; \
                  logged in checker-open-questions.md, example ports batch 2)",
-        ports: &["buck_converter", TWO_BUCK],
+        ports: &["buck_converter", TWO_BUCK, ORBIT],
         matches: |d| {
             let divider = |at: &str| {
                 (at.starts_with("interfaces[") && at.ends_with(".divider.supply]"))
@@ -811,6 +834,7 @@ const EXCEPTIONS: &[Exception] = &[
             "outline_and_pours",
             RP2350,
             EASYDUINO,
+            ORBIT,
         ],
         matches: |d| d.at == "features.outline" && d.new == Some(Value::Null),
     },
@@ -821,7 +845,7 @@ const EXCEPTIONS: &[Exception] = &[
                  `outline_and_pours.physical.nsm`, with the doc comments it writes; \
                  rp2350_minimal's four mounting holes) come with the physical file in the new \
                  language",
-        ports: &[ENCLOSURE, "outline_and_pours", RP2350],
+        ports: &[ENCLOSURE, "outline_and_pours", RP2350, ORBIT],
         matches: |d| {
             d.new.is_none()
                 && ((d.at.starts_with("parts[")
@@ -841,7 +865,7 @@ const EXCEPTIONS: &[Exception] = &[
         reason: "what a physical file requires of the board (the case's cutout and models, \
                  keep-outs, places, offsets, pin protrusions and the lines that state them) comes \
                  with the physical file in the new language",
-        ports: &[ENCLOSURE, CHARGER, "outline_and_pours", RP2350, EASYDUINO],
+        ports: &[ENCLOSURE, CHARGER, "outline_and_pours", RP2350, EASYDUINO, ORBIT],
         matches: |d| {
             d.new.is_none()
                 && [
@@ -875,6 +899,7 @@ const EXCEPTIONS: &[Exception] = &[
             "outline_and_pours",
             RP2350,
             EASYDUINO,
+            ORBIT,
         ],
         matches: |d| {
             d.at.starts_with("interfaces[")
@@ -891,7 +916,7 @@ const EXCEPTIONS: &[Exception] = &[
                  the one it fits, `TactSwitch`, which provides it; rp2350_minimal's own \
                  `TactileSwitch` provides it too, and lists it, as easyduino_esp32s3's \
                  `XunpuTs1088` does",
-        ports: &[ENCLOSURE, RP2350, EASYDUINO],
+        ports: &[ENCLOSURE, RP2350, EASYDUINO, ORBIT],
         matches: |d| {
             (is_field(&d.at, "parts", "kind")
                 && text(&d.old) == Some("Switch")
@@ -908,7 +933,7 @@ const EXCEPTIONS: &[Exception] = &[
                  5, design 6.2), where the old path's had none: the example's invented parts, \
                  its own ICs and transistors (easyduino_esp32s3's), and the port's switch, \
                  since std-next's `Switch` states no kind and `PartKind` has no switch",
-        ports: &[ENCLOSURE, CHARGER, BENCH, RP2350, EASYDUINO],
+        ports: &[ENCLOSURE, CHARGER, BENCH, RP2350, EASYDUINO, ORBIT],
         matches: |d| {
             is_field(&d.at, "parts", "declared_kind") && d.old.is_none() && text(&d.new) == Some("ic")
         },
@@ -948,7 +973,7 @@ const EXCEPTIONS: &[Exception] = &[
         reason: "an I2C target's `sda` is `open_drain` by its role (std-next step 5, `I2c`; the \
                  role's narrowing replaces the row's kind, std-next/GAPS.md), where the old \
                  path kept the row's `bidirectional`",
-        ports: &[ENCLOSURE],
+        ports: &[ENCLOSURE, ORBIT],
         matches: |d| {
             d.at.starts_with("parts[")
                 && d.at.ends_with("].kind")
@@ -1007,7 +1032,7 @@ const EXCEPTIONS: &[Exception] = &[
         reason: "a relation's result is written to six significant digits, as page 01 writes \
                  a number (`netsmith_semantics::display`), the old path's to four: 35 mV over \
                  7.07 mohm is 4.9505 A",
-        ports: &[CHARGER],
+        ports: &[CHARGER, ORBIT],
         matches: |d| {
             is_note(&d.at, Some("result"))
                 && matches!((text(&d.old), text(&d.new)),
@@ -1020,11 +1045,17 @@ const EXCEPTIONS: &[Exception] = &[
                  which the board joins to the flash's (`.mcu.qspi ~ .flash.qspi`), so it is an \
                  interface of the design; the example named each pin's function \
                  (`.function &= QSPI_SCLK`). The same for the ESP32-S3 module's UART0 \
-                 (`offer .uart0: Uart`), joined line by line to the bridge's \
-                 (checker-open-questions.md, example ports batch 6)",
-        ports: &[RP2350, EASYDUINO],
+                 (`offer .uart0: Uart`), joined line by line to the bridge's, and the \
+                 STM32F030C8's USART1 and I2C1 (checker-open-questions.md, example ports batch 6)",
+        ports: &[RP2350, EASYDUINO, ORBIT],
         matches: |d| {
-            matches!(d.at.as_str(), "interfaces[mcu.qspi]" | "interfaces[mcu.uart0]")
+            matches!(
+                d.at.as_str(),
+                "interfaces[mcu.qspi]"
+                    | "interfaces[mcu.uart0]"
+                    | "interfaces[mcu.usart1]"
+                    | "interfaces[mcu.i2c1]"
+            )
                 && d.old.is_none()
         },
     },
@@ -1034,8 +1065,10 @@ const EXCEPTIONS: &[Exception] = &[
                  07b), not today's function name (`QSPI_SD3`); the example's `.function &= \
                  GPIO` on GPIO26 to GPIO29 has no spelling in the reset (07b cuts `fn`), and a \
                  pin no line is put on has no function. The ESP32-S3 module's `U0TXD` and \
-                 `U0RXD` are `uart0.tx` and `uart0.rx`",
-        ports: &[RP2350, EASYDUINO],
+                 `U0RXD` are `uart0.tx` and `uart0.rx`; the STM32F030C8's `USART1_TX` and \
+                 `I2C1_SCL` are `usart1.tx` and `i2c1.scl`, and its oscillator and debug \
+                 functions (`OSC_IN`, `SWDIO`) have no offer: the board joins those pins directly",
+        ports: &[RP2350, EASYDUINO, ORBIT],
         matches: |d| {
             d.at.starts_with("parts[")
                 && d.at.ends_with("].function")
@@ -1046,6 +1079,17 @@ const EXCEPTIONS: &[Exception] = &[
                     || matches!(
                         (text(&d.old), text(&d.new)),
                         (Some("U0TXD"), Some("uart0.tx")) | (Some("U0RXD"), Some("uart0.rx"))
+                    )
+                    || matches!(
+                        text(&d.old),
+                        Some("OSC_IN" | "OSC_OUT" | "OSC32_IN" | "OSC32_OUT" | "SWDIO" | "SWCLK")
+                    ) && d.new == Some(Value::Null)
+                    || matches!(
+                        (text(&d.old), text(&d.new)),
+                        (Some("USART1_TX"), Some("usart1.tx"))
+                            | (Some("USART1_RX"), Some("usart1.rx"))
+                            | (Some("I2C1_SCL"), Some("i2c1.scl"))
+                            | (Some("I2C1_SDA"), Some("i2c1.sda"))
                     ))
         },
     },
@@ -1079,6 +1123,42 @@ const EXCEPTIONS: &[Exception] = &[
                             .is_some_and(|p| p.ends_with(']') && !p.ends_with("[0]"))
                 })
         },
+    },
+    Exception {
+        name: "the slide switch's name",
+        reason: "a type name is UpperCamelCase (02), so the example's `HroK3_1270` is \
+                 `HroK31270` (checker-open-questions.md, example ports batch 6)",
+        ports: &[ORBIT],
+        matches: |d| {
+            is_field(&d.at, "parts", "kind")
+                && text(&d.old) == Some("HroK3_1270")
+                && text(&d.new) == Some("HroK31270")
+        },
+    },
+    Exception {
+        name: "a part's own relation",
+        reason: "a relation note is each `==` the source writes (`notes.rs`), the project's own \
+                 parts' too: the MCP73831's `.charge_current == 1000V / .rprog`, which the old \
+                 path left out",
+        ports: &[ORBIT],
+        matches: |d| {
+            is_note(&d.at, None)
+                && d.old.is_none()
+                && d.new.as_ref().is_some_and(|n| {
+                    n["kind"] == "relation"
+                        && n["at"]["file"].as_str() == Some("src/mcp73831.nsm")
+                })
+        },
+    },
+    Exception {
+        name: "the buck-boost's rail",
+        reason: "the TPS63802 is the example's own part and states no DC element (std-next has \
+                 no buck-boost IC, std-next/GAPS.md), and +3.3V's voltage is worked out from the \
+                 divider (`.vout.voltage == .divider.vout`), so nothing holds it and it is not \
+                 held from outside (an equated voltage is the board's own, `graph/alias.rs`): \
+                 it is no rail net",
+        ports: &[ORBIT],
+        matches: |d| d.at.starts_with("features.rail_nets["),
     },
     Exception {
         name: "the buck's IC doc",
@@ -1384,6 +1464,16 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
                  is a boundary (07 4.2.4) and no current on +3V3 or the flash's select is \
                  evaluated; the old path summed the select's pull-up alone as a lower bound",
         ports: &[RP2350],
+        matches: is_current,
+    },
+    Exception {
+        name: "ORBIT's boundary",
+        reason: "the STM32F030C8, the CP2102, the TPS63802 and the MCP73831 are the example's \
+                 own parts and state no DC element, so each is a boundary (07 4.2.4), and \
+                 +3.3V is held by nothing (`the buck-boost's rail`): no current on +3.3V, the \
+                 I2C lines, the regulator's feedback and power-good or the user button's node \
+                 is evaluated; the old path summed the pull-ups and the divider",
+        ports: &[ORBIT],
         matches: is_current,
     },
     Exception {

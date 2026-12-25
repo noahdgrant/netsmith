@@ -1,0 +1,11 @@
+# The port of examples/orbit to the reset language (#1781), a project folder so that
+# `board build --reset` maps its own parts by `kicad.toml`, as the example does.
+[project]
+name = "orbit"
+top_level = ["src/main.nsm"]
+out = "out"
+fab = "fab"
+kicad = 9
+# `catalogs/` holds the reset road's rows, which it reads itself; the old road's project
+# catalogs, which take another format, are none.
+catalog_dirs = []

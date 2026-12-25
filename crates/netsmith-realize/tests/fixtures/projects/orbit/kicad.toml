@@ -1,0 +1,140 @@
+# The example's `examples/orbit/kicad.toml`, for the parts the project defines itself (ADR
+# 0021), with each library's path leading back to the example's `libs/`, so this project keeps
+# no copy of its footprints. The example's comments follow.
+#
+# What KiCad calls the parts this project defines itself (ADR 0021).
+#
+# Where ORBIT's footprint is not one netsmith makes with the same pads and courtyard, the part is
+# drawn with ORBIT's own footprint (#728): the files of `libs/orbit_original.pretty` are the
+# footprints of `reference/ORBIT.kicad_pcb`, written out by
+#   cargo run -p netsmith-tools --example footprint_from_board -- reference/ORBIT.kicad_pcb <REF> libs/orbit_original.pretty
+# with the board's additions taken off and nothing else changed. No KiCad install is needed.
+# README.md (Parts) records what each part's maker documents say of the land pattern;
+# `crates/netsmith-cli/tests/reproduce.rs` compares every footprint of the reproduction with
+# ORBIT's. The parts are drawn from their pin tables (no `symbol`, ADR 0097).
+#
+# Not here: the crystal (U10), the 1 x 8 headers (J1, J2), the resistors and the capacitors are
+# standard parts, mapped by `std/kicad.toml` to the generators' footprints, which are ORBIT's.
+
+[[library]]
+name = "orbit_original"
+footprints = "../../../../../../examples/orbit/libs/orbit_original.pretty"
+
+# USB1: Shou Han MINI 5PTP, mini USB B receptacle (ORBIT's `MINI-USB-SMD_MINI-5PTP`, which
+# draws no courtyard).
+[[part]]
+kind = "ShouHanMini5ptp"
+package = "SMD"
+default = true
+footprint = "orbit_original:MINI-USB-SMD_MINI-5PTP"
+
+# BAT1: JST B2B-PH-SM4-TB(LF)(SN) (KiCad's `JST_PH_B2B-PH-SM4-TB_1x02-1MP_P2.00mm_Vertical`,
+# as ORBIT's KiCad 7 library drew it).
+[[part]]
+kind = "JstB2bPhSm4Tb"
+package = "SMD,P=2mm"
+default = true
+footprint = "orbit_original:JST_PH_B2B-PH-SM4-TB_1x02-1MP_P2.00mm_Vertical"
+
+# SW1 and SW2: XKB TS-1187A-B-A-B, on KiCad's `SW_Push_1P1T_NO_CK_KSC6xxJ` as ORBIT has it.
+[[part]]
+kind = "XkbTs1187a"
+package = "SMD-4P,5.1x5.1mm"
+default = true
+footprint = "orbit_original:SW_Push_1P1T_NO_CK_KSC6xxJ"
+
+# BOOT0 and PWR1: HRO K3-1270 (ORBIT's `K3-1270L-F1`, which draws no courtyard).
+[[part]]
+kind = "HroK31270"
+package = "SMD,8.8x2mm"
+default = true
+footprint = "orbit_original:K3-1270L-F1"
+
+# L1: the 0806 (2016 metric) package of the Murata inductor (ORBIT's `INDC2016X120N`); the
+# standard rows stop at 0805 and 1210, and no generator answers 2016.
+[[part]]
+kind = "Inductor"
+package = "0806"
+footprint = "orbit_original:INDC2016X120N"
+
+# D1 to D3: the Everlight LEDs are 0603, the generator's footprint of the standard LED.
+[[part]]
+kind = "Everlight19217Ghc"
+package = "0603"
+default = true
+footprint = "LED_SMD:LED_0603_1608Metric"
+
+[[part]]
+kind = "Everlight19217Bhc"
+package = "0603"
+default = true
+footprint = "LED_SMD:LED_0603_1608Metric"
+
+# The five ICs: the charger, the buck-boost converter, the microcontroller, the EEPROM and the
+# USB-UART bridge.
+
+# U1: MCP73831 in the 5-lead SOT-23. The generator's `SOT-23-5` (the same pads as ORBIT's
+# footprint, `Package_TO_SOT_SMD:SOT-23-5`); the datasheet's package drawing C04-091B (page 22)
+# has pitch 0.95 mm and 2.20 to 3.20 mm over the leads, and no land pattern.
+[[part]]
+kind = "Mcp73831"
+package = "SOT-23-5"
+default = true
+footprint = "Package_TO_SOT_SMD:SOT-23-5"
+
+# U15: TPS63802 in the 10-pin VSON-HR (DLA), ORBIT's `TPS63802DLAR` (the pads of TI's "Example
+# Board Layout" of drawing DLA0010A, with rounded corners).
+[[part]]
+kind = "Tps63802"
+package = "VSON-10(2x3)"
+default = true
+footprint = "orbit_original:TPS63802DLAR"
+
+# U16: STM32F030C8 in the LQFP-48, 7 x 7 mm, 0.5 mm pitch: the generator's footprint, which
+# is ORBIT's (`Package_QFP:LQFP-48_7x7mm_P0.5mm`). ST's recommended footprint (Figure 31, page 86)
+# has pads of 1.20 x 0.30 mm at 4.25 mm from the middle; each lies inside the generator's pad
+# (1.475 x 0.30 mm at 4.1625 mm).
+[[part]]
+kind = "Stm32F030C8"
+package = "LQFP-48(7x7)"
+default = true
+footprint = "Package_QFP:LQFP-48_7x7mm_P0.5mm"
+
+# U17: AT24C128C in the 8-lead SOIC, 150 mil (3.90 mm body), ORBIT's `SOIC127P600X175-8N`
+# (pads of 1.981 x 0.559 mm; the datasheet's land pattern C04-2057-SN, page 27, is 1.55 x 0.60
+# mm at 2.70 mm from the middle).
+[[part]]
+kind = "At24C128C"
+package = "SOIC-8"
+default = true
+footprint = "orbit_original:SOIC127P600X175-8N"
+
+# U22: CP2102 in the 28-pin QFN, 5 x 5 mm, with an exposed pad: ORBIT's `QFN28G_0.5-5X5MM`
+# (its pads 0.19 mm further out than Silicon Labs' land pattern, and a 3.1 mm exposed pad).
+[[part]]
+kind = "Cp2102"
+package = "WQFN-28-EP(5x5)"
+default = true
+footprint = "orbit_original:QFN28G_0.5-5X5MM"
+
+# H1 to H4: the plated mounting holes of ORBIT's board (its footprints `MountingHole_2.5mm_Pad_Via`
+# and `MountingHole_2.2mm_M2_Pad_Via`: a drilled pad of twice the drill, with a ring of eight
+# vias). A physical file may declare a `MountingHole` and no `PlatedHole`, and the standard
+# `MountingHole` rows are non-plated, so these two rows are a `MountingHole` whose project
+# footprint draws the drilled pad PLATED, without the ring of vias (ORBIT's pad is the one that
+# the screw touches). The symbol is netsmith's own.
+[[library]]
+name = "orbit_small_parts"
+footprints = "../../../../../../examples/orbit/libs/orbit_small_parts.pretty"
+
+[[part]]
+kind = "MountingHole"
+package = "M2.5-plated"
+symbol = "Mechanical:MountingHole"
+footprint = "orbit_small_parts:MountingHole_2.5mm_M2.5_Pad"
+
+[[part]]
+kind = "MountingHole"
+package = "M2-plated"
+symbol = "Mechanical:MountingHole"
+footprint = "orbit_small_parts:MountingHole_2.2mm_M2_Pad"

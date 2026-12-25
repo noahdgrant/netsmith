@@ -343,13 +343,25 @@ pub fn unit(spelling: &UnitSpelling) -> Option<(QTy, f64)> {
 
 /// The number `x` written with the unit `spelling` (`None`: a `Number`), in SI base units:
 /// `(Temperature, 233.15)` for `-40degC`.
+///
+/// Every factor is a power of ten, so `x` is printed shortest-round-trip and scaled in one
+/// decimal parse: `0.47uH` and `470nH` are the same number, the double nearest 4.7e-7, as the
+/// old road's `netsmith-quantity` reads them. A product with the factor rounds twice, and gave
+/// the two spellings different last bits, so a catalog's `470nH +/- 20%` was not inside a
+/// board's `0.47uH +/- 20%`.
 pub fn to_si(spelling: Option<&UnitSpelling>, x: f64) -> Option<(QTy, f64)> {
     let Some(s) = spelling else {
         return Some((QTy::NUMBER, x));
     };
     let (q, factor) = unit(s)?;
+    let exp = factor.log10().round() as i32;
+    let scaled: f64 = if exp == 0 {
+        x
+    } else {
+        format!("{x}e{exp}").parse().ok()?
+    };
     let offset = if s.unit == Unit::DegC { DEGC_ZERO } else { 0.0 };
-    Some((q, x * factor + offset))
+    Some((q, scaled + offset))
 }
 
 /// The type of a unit expression (`V/s`, `K/W`), or the message that refuses it
