@@ -18,6 +18,7 @@ netsmith-check = { path = "../netsmith-check" }
 netsmith-core = { path = "../netsmith-core" }
 netsmith-design = { path = "../netsmith-design" }
 netsmith-editor = { path = "../netsmith-editor" }
+netsmith-elaborate = { path = "../netsmith-elaborate" }
 netsmith-fab = { path = "../netsmith-fab" }
 netsmith-fabricate = { path = "../netsmith-fabricate" }
 netsmith-geom = { path = "../netsmith-geom" }
@@ -27,7 +28,9 @@ netsmith-pcb = { path = "../netsmith-pcb" }
 netsmith-pipeline = { path = "../netsmith-pipeline" }
 netsmith-quantity = { path = "../netsmith-quantity" }
 netsmith-router = { path = "../netsmith-router" }
+netsmith-semantics = { path = "../netsmith-semantics" }
 netsmith-solve = { path = "../netsmith-solve" }
+netsmith-syntax = { path = "../netsmith-syntax" }
 netsmith-view = { path = "../netsmith-view" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }

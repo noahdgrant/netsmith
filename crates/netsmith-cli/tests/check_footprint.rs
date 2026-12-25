@@ -2,12 +2,18 @@
 //! process, with nothing placed or routed. A footprint file with two pads 0.05 mm nearer than
 //! the process's space between surface-mount pads is refused with the pair, the rule and the
 //! figures, in text and JSON; the same pads far enough apart, and a part of a board, pass.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! is the example's port, with its lock.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
+
+/// The ports of the examples to the reset language.
+const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -19,6 +25,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -49,7 +56,7 @@ fn two_pads(gap: f64) -> String {
 fn project(name: &str) -> TempDir {
     let dir = TempDir::new(name);
     for f in ["led.nsm", "led.lock.toml"] {
-        fs::copy(repo().join("examples").join(f), dir.join(f)).unwrap();
+        fs::copy(repo().join(PORTS).join(f), dir.join(f)).unwrap();
     }
     fs::write(dir.join("Tight.kicad_mod"), two_pads(0.10)).unwrap();
     fs::write(dir.join("Wide.kicad_mod"), two_pads(0.50)).unwrap();

@@ -5,13 +5,16 @@
 //! The board is the linear regulator, whose input power chain the objective places shorter
 //! (`crates/netsmith-placer/src/anneal/routing.rs`); `view pcb` draws the placement without
 //! routing, so the picture's text says where the parts went.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! is the example's port, with its lock.
 
 use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
 
-const SOURCE: &str = include_str!("../../../examples/linear_regulator.nsm");
-const LOCK: &str = include_str!("../../../examples/linear_regulator.lock.toml");
+const SOURCE: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/linear_regulator.nsm");
+const LOCK: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/linear_regulator.lock.toml");
 
 fn project(label: &str, keys: &str) -> TempDir {
     let root = TempDir::new(label);
@@ -31,6 +34,7 @@ fn netsmith(cwd: &Path, args: &[&str]) -> (bool, String) {
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap();

@@ -193,6 +193,14 @@ The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`)
 | `files.rs` (276) | `Loader::std`, `physical_file_name` | | port with A1, S |
 | `lib.rs` (1,945) | the format command and the fingerprint | | D1 |
 
+**E is built as far as the release needs** (`crates/netsmith-workspace/src/reset_source.rs`, tested in `tests/reset_source.rs`). On the reset road the workspace has:
+- **go to definition and the hover card**, from `netsmith-syntax`'s tree and `netsmith-semantics`' checked program, and **the outline** of the tree from the same check;
+- **the new std in the file tree**, the formatter's **format command** and its **fingerprint**;
+- **no old checker's problems**: a module is checked with the project's `src/`, and the pin map waits for B2;
+- **the compare's modules and ports**.
+
+What is left is an issue each: the power tree (#1861), the system and board views (#1862), solved values (#1863), swap (#1864), and the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
+
 **E-web. The highlighter and completion know the old words** (S). Done in PR 1, since it changes what is shown.
 - `web/src/nsm.ts:62` `KEYWORDS` lists `panel`, `enclosure`, `catalog`, `bridge`, `required` and `optional`. Lines 35 to 40 list `peripheral`, `shared` and `lines`.
 - `web/src/source/symbols.ts:11` has `DEFINITION_KINDS`, and `web/src/source/complete.ts` completes from `KEYWORDS`.
@@ -243,13 +251,13 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - **C1.** The reset road reads no physical file.
 - **A part of the project.** The reset road maps a part to a footprint by its package (`netsmith_kicad::package_row`) or the project's `kicad.toml`, so an invented part states its package in its order table, and its pads must be the footprint's.
 
-**`crates/netsmith-cli/tests`**: 98 files; 92 left, 29,027 lines.
+**`crates/netsmith-cli/tests`**: 98 files; 83 left, 27,811 lines.
 
 - [ ] `orbit_parity.rs` (37): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `easyduino_parity.rs` (38): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `power_manifold_parity.rs` (41): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `rp2350_parity.rs` (46): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
-- [ ] `layout_parts_pads.rs` (48): reads `examples/`; a command that places the board (B).
+- [x] `layout_parts_pads.rs` (48): moved, to the `led` port and its lock.
 - [x] `pins.rs` (53): moved. The pin file is the lock's `[Board.pins]` on the reset road (page 13), so the test builds once and then shows `--locked` refusing a pin the lock holds.
 - [x] `emit_design.rs` (65): moved, to the `two_boards` port.
 - [ ] `case_model_files.rs` (76): inline source, reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`; `board check` of a case model.
@@ -257,25 +265,25 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [x] `routing_weights.rs` (83): moved, to the `led` port.
 - [ ] `catalog_check.rs` (87): inline source; catalog rows, to rewrite in page 08's format.
 - [ ] `port_skeleton.rs` (91): inline source; some tests already on the reset road.
-- [ ] `routes_fanout.rs` (97): reads `examples/`; a command that places the board (B).
-- [ ] `routing_objective.rs` (97): reads `examples/`; a command that places the board (B).
-- [ ] `resistance.rs` (104): reads `examples/`; a command that places the board (B).
+- [x] `routes_fanout.rs` (97): moved, to the `led` port and its lock. The vias land where they did.
+- [x] `routing_objective.rs` (97): moved, to the `linear_regulator` port and its lock.
+- [x] `resistance.rs` (104): moved, to the `led` port and its lock.
 - [ ] `timings.rs` (104): reads `examples/`; the reset road prints no `timing:` line for check, solve, design, power or export.
 - [ ] `dependency_lock.rs` (118): inline source, reads `examples/`; `project lock` (B).
 - [ ] `panel.rs` (118): reads `examples/`; a physical file (C1); catalog rows, to rewrite in page 08's format; `project order` (B).
-- [ ] `board_rules.rs` (121): reads `examples/`; a command that places the board (B).
+- [x] `board_rules.rs` (121): moved, to the `led` port and its lock.
 - [ ] `own_lands.rs` (121): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
 - [ ] `hold_up.rs` (126): inline source, an old fixture or the guide; quotes the guide, so it moves with the guide at PR 1; catalog rows, to rewrite in page 08's format; `std::checks::HoldUp` has no std-next successor yet.
 - [ ] `case_import.rs` (127): inline source; a physical file (C1).
 - [ ] `part_from_symbol.rs` (128): inline source, reads `examples/`; some tests already on the reset road.
-- [ ] `view_pcb.rs` (136): reads `examples/`; a command that places the board (B).
+- [x] `view_pcb.rs` (136): moved, to the `led` port and its lock.
 - [x] `strapped_levels.rs` (139): moved. A plain pin has no levels in the new language, so the mode pins are `Logic` lines.
 - [ ] `scenario.rs` (142): inline source; `scenario` becomes `case` (page 14), but a board's own rail has no `.on` to turn off, and the note of what the cell powers has no successor.
 - [ ] `charge_time.rs` (143): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
 - [ ] `dxf.rs` (143): inline source; a physical file (C1).
 - [ ] `burst_load.rs` (145): inline source, an old fixture or the guide.
 - [ ] `fab_pair_skew.rs` (146): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `layout_capture.rs` (147): reads `examples/`; a command that places the board (B).
+- [x] `layout_capture.rs` (147): moved, to the `linear_regulator` port, in the project's `src/` (13 4.1.1).
 - [x] `divider_levels.rs` (148): moved. std's `Logic` check words the errors.
 - [ ] `portable.rs` (153): reads `examples/`; a physical file (C1); `project order` (B).
 - [ ] `swap.rs` (164): reads `examples/`; catalog rows, to rewrite in page 08's format.
@@ -287,12 +295,12 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `guidelines.rs` (178): inline source, an old fixture or the guide.
 - [ ] `layout_fit_progress.rs` (178): inline source; a physical file (C1); a command that places the board (B).
 - [ ] `gerber_against_pcb.rs` (187): reads `examples/`; a command that places the board (B); a library call: give `outcome_in` `Language::Reset`.
-- [ ] `statement_order.rs` (187): reads `examples/`; catalog rows, to rewrite in page 08's format.
+- [ ] `statement_order.rs` (187): reads `examples/`; on the reset road it fails, by page 05 4.4 rule 4: an unnamed net is named after its first pin in declaration order, so the reversed port names `net-status_indicator.bypass.a` `net-power_in.mating.contacts[0]`. That is at odds with "statement order never matters" (DESIGN-RULES.md), so the owner decides: the rule, or a test that names every net or skips derived names.
 - [ ] `load_switch.rs` (189): inline source.
 - [ ] `fmt.rs` (195): inline source; some tests already on the reset road; a physical file (C1).
 - [ ] `pour_replaced.rs` (200): reads `examples/`; a physical file (C1); a command that places the board (B).
 - [ ] `module_underside.rs` (208): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `check_footprint.rs` (209): reads `examples/`; a command that places the board (B).
+- [x] `check_footprint.rs` (209): moved, to the `led` port and its lock.
 - [ ] `compare.rs` (214): inline source.
 - [ ] `model_artwork.rs` (217): reads `examples/`; a physical file (C1).
 - [ ] `layout_kicad.rs` (219): reads `examples/`; a command that places the board (B).
@@ -304,7 +312,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `own_part.rs` (239): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
 - [ ] `release.rs` (245): reads `examples/`; a command that places the board (B); `project lock` (B).
 - [ ] `layout_heights.rs` (255): inline source; a physical file (C1); a command that places the board (B).
-- [ ] `view_gerber.rs` (257): reads `examples/`; a command that places the board (B).
+- [x] `view_gerber.rs` (257): moved, to the `led` port and its lock.
 - [ ] `track_drop.rs` (263): inline source, an old fixture or the guide; a physical file (C1); a command that places the board (B).
 - [ ] `check_placement.rs` (265): inline source; a physical file (C1); a command that places the board (B).
 - [ ] `layout_regenerate.rs` (266): inline source, reads `examples/`; a command that places the board (B).
@@ -742,6 +750,13 @@ Taken while building C3 (2026-12-25, for the owner's final review):
 48. **std's figures are read from the checked program, not resolved.** The bridge takes each `&=` of a constant that `VCutPanel`'s body states on one of its own members (`.min_rail &= 5mm..`), meets it with what the file states, and reads each member at the end `netsmith_design::design_panel` reads it: the most for a `max_` member, the least for every other. The physical file is parsed by `netsmith-lang`, so there is no instance to resolve, as `reset/process.rs` has for a process. A value std does not allow (`.rail &= 10mm`) is an error that names the line and std's range.
 49. **The panel is the unit's, outside `case { }`, one a board.** Its members are checked against `VCutPanel`'s own members and their types, not against the bridge's table, so a member std adds is read with no change to the bridge.
 50. **The `led_panel` port's physical file states the outline too**, as the example's does. The port's design file gains the outline, and the pipeline's test of the ports (`reset::the_reset_road_builds_each_port_to_the_design_the_parity_test_holds`) reads each port's own physical file as `board build --reset` does.
+
+Taken while building track E, the editor (2026-12-25):
+
+47. **The road is the workspace's, not only the process's** (E). `Workspace` takes `Language::chosen()` when it is opened, and `with_language` sets it for a test, which cannot set the road of the whole process. The analysis builds with `outcome_in` on that road. `Project::catalogs` and `pick_lock` still read the process's road (A's and B's files), so a workspace on the reset road in a process on the old road reads a project's catalogs and lock in the old formats. No test project of the editor's has catalogs, and the editor's server takes the process's road anyway.
+48. **Go to definition and the outline read one check of the source set** (E): std, the project's `src/`, its dependencies, and the file with the editor's unsaved text. A file that does not check still finds what resolves, since a check with errors has a program. A type name is looked for in the definition's type parameters, then the file's module, then its imports, and a path member by member through the checker's types. The prelude's names (`PartKind`, `Pin`) have no file, so nothing is found for them. The outline lists enums and functions as well as definitions, with a declaration's kind taken from its checked type.
+49. **On the reset road the old checker's module check is gone** (E). The road checks the whole `src/` with each top-level file, so a module's mistake is already that file's problem. A project with no top-level file is checked once, through its first module.
+50. **The recipes' fixtures move by a `{ file, reset: true }` entry** (E-recipes): the editor starts with `NETSMITH_RESET=1`, and PR 1 drops the field. The first is `two_boards_reset`, the port of `two_boards`, with the recipe `source-reset`. A change to the ports or to `std-next/` now runs the recipes and `netsmith-workspace`'s tests (`scripts/ci-changes`).
 
 ---
 

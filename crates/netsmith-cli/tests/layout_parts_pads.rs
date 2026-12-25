@@ -1,7 +1,8 @@
 //! `netsmith layout parts --format json` gives a `round_rect` pad's corner radius and the ratio
 //! it came from, and says the shape of the others (issue #1626). The footprints with an explicit
 //! `roundrect_rratio` and with none are read in `netsmith-pcb`'s `part_geometry` tests; here the
-//! command prints the document.
+//! command prints the document. On the reset road (switch plan, track H), with
+//! `NETSMITH_RESET=1` on the run: the board is the `led` port, with its lock.
 
 use std::fs;
 use std::path::Path;
@@ -12,15 +13,17 @@ use serde_json::Value;
 
 #[test]
 fn a_round_rect_pad_has_its_radius_and_ratio_and_another_shape_has_neither() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let ports =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../netsmith-realize/tests/fixtures/ports");
     let dir = TempDir::new("layout-parts-pads");
     for name in ["led.nsm", "led.lock.toml"] {
-        fs::copy(examples.join(name), dir.join(name)).unwrap();
+        fs::copy(ports.join(name), dir.join(name)).unwrap();
     }
     let run = Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(["layout", "parts", "--file", "led.nsm", "--format", "json"])
         .current_dir(&dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap();

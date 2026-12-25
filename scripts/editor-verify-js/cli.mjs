@@ -32,8 +32,12 @@ const repo = path.resolve(here, '../..');
 const root = process.env.NETSMITH_VERIFY_DIR ?? path.join(os.tmpdir(), 'netsmith-verify');
 const statePath = path.join(root, 'state.json');
 const evidenceDir = path.join(root, 'evidence');
+// An entry is a file, or `{ file, reset: true }` for a fixture in the reset language, which the editor
+// reads with NETSMITH_RESET=1 until the switch makes it the default (docs/research/switch-plan.md 2.6).
 const FIXTURES = {
   two_boards: 'examples/two_boards.nsm',
+  // The port of two_boards in the reset language: go to definition, the hover card and the outline on the reset road.
+  two_boards_reset: { file: 'crates/netsmith-realize/tests/fixtures/ports/two_boards.nsm', reset: true },
   led: 'examples/led.nsm',
   // An invented power architecture for the Power tree: 8 rails, 3 kinds of regulator, 22 zero-current pins.
   power_tree: 'scripts/editor-verify-js/fixtures/power_tree.nsm',
@@ -203,7 +207,9 @@ async function launch() {
   const tree = flag('fixture') === 'tree' && !flag('file');
   // A whole project of the repository's examples (its own symbol library and mapping).
   const projectFixture = !flag('file') && ['schematic_bench'].includes(flag('fixture') ?? '') ? flag('fixture') : null;
-  const fixture = big ? 'fixtures/big.mjs' : tree ? 'fixtures/tree.mjs' : (flag('file') ?? path.join(repo, FIXTURES[flag('fixture') ?? 'two_boards'] ?? flag('fixture')));
+  const entry = FIXTURES[flag('fixture') ?? 'two_boards'];
+  const reset = !flag('file') && typeof entry === 'object' && entry.reset === true;
+  const fixture = big ? 'fixtures/big.mjs' : tree ? 'fixtures/tree.mjs' : (flag('file') ?? path.join(repo, (typeof entry === 'object' ? entry.file : entry) ?? flag('fixture')));
   if (projectFixture) {
     fs.rmSync(project, { recursive: true, force: true });
     fs.cpSync(path.join(repo, 'examples', projectFixture), project, { recursive: true });
@@ -289,6 +295,7 @@ async function launch() {
   // The refresh fixture asks a stand-in for LCSC's endpoint, never the real one, and keeps its
   // cache inside the scratch directory.
   const env = { ...process.env };
+  if (reset) env.NETSMITH_RESET = '1';
   let endpointsPid;
   if (flag('fixture') === 'catalog_refresh' && !flag('file')) {
     const fake = spawn(process.execPath, [path.join(here, 'fixtures/refresh.mjs'), 'serve'], { detached: true, stdio: ['ignore', 'pipe', log] });

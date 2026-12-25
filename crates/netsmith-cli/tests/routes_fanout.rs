@@ -2,12 +2,18 @@
 //! `--sites`, a place there the check refuses said with what blocks it, `--dry-run` writing
 //! nothing, a plan file followed, and a pad with no site in reach listed with exit 1. The group
 //! fanout of a BGA is in `netsmith-fabricate`'s `tests/fanout.rs`.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! is the example's port, with its lock.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
+
+/// The ports of the examples to the reset language.
+const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -21,6 +27,7 @@ fn fanout(dir: &Path, args: &[&str]) -> Output {
         .args(&all)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -38,7 +45,7 @@ fn said(run: &Output) -> String {
 fn fanout_writes_a_pad_to_its_via_a_dry_run_writes_nothing_and_a_plan_is_followed() {
     let dir = TempDir::new("routes-fanout");
     for name in ["led.nsm", "led.lock.toml"] {
-        fs::copy(repo().join("examples").join(name), dir.join(name)).unwrap();
+        fs::copy(repo().join(PORTS).join(name), dir.join(name)).unwrap();
     }
     let file = dir.join("led.routes.toml");
 

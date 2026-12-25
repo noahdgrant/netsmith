@@ -1,5 +1,9 @@
 //! `netsmith layout capture` (issue #828): the placement written as the layout file, an entry
 //! for every part and the seed. The board is the regulator example.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! is the example's port. Its source is in the project's `src/`, as the reset road asks of a
+//! project's source (13 4.1.1), so its layout file is `src/main.pcb.toml`.
 
 use std::fs;
 use std::path::Path;
@@ -7,16 +11,17 @@ use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
 
-const BOARD: &str = include_str!("../../../examples/linear_regulator.nsm");
+const BOARD: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/linear_regulator.nsm");
 
 fn project(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"regulator\"\ntop_level = [\"main.nsm\"]\n",
+        "[project]\nname = \"regulator\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(dir.join("main.nsm"), BOARD).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.nsm"), BOARD).unwrap();
     dir
 }
 
@@ -26,6 +31,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -63,7 +69,7 @@ fn a_dry_run_says_what_would_be_written_and_writes_nothing() {
     assert_eq!(captured["added"].as_array().unwrap().len(), parts);
     assert_eq!(captured["kept"], 0);
     assert!(captured["seed_was"].is_null(), "{captured}");
-    assert!(!dir.join("main.pcb.toml").exists(), "a dry run wrote the layout file");
+    assert!(!dir.join("src/main.pcb.toml").exists(), "a dry run wrote the layout file");
 }
 
 #[test]
@@ -72,7 +78,7 @@ fn capture_writes_an_entry_for_every_part_and_the_seed() {
     assert!(shown(&dir).iter().all(|(_, entry)| entry.is_null()));
     let captured = json(&dir, &["capture", "--format", "json"]);
     assert_eq!(captured["written"], true);
-    let file = fs::read_to_string(dir.join("main.pcb.toml")).unwrap();
+    let file = fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap();
     assert!(file.contains("seed = "), "{file}");
     let entries = shown(&dir);
     assert!(!entries.is_empty());
@@ -86,6 +92,7 @@ fn capture_writes_an_entry_for_every_part_and_the_seed() {
         .args(["board", "check", "--format", "json"])
         .current_dir(&dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap();
@@ -96,7 +103,7 @@ fn capture_writes_an_entry_for_every_part_and_the_seed() {
     assert_eq!(again["added"].as_array().unwrap().len(), 0, "{again}");
     assert_eq!(again["kept"], captured["parts"]);
     assert_eq!(again["seed"], captured["seed"]);
-    assert_eq!(fs::read_to_string(dir.join("main.pcb.toml")).unwrap(), file);
+    assert_eq!(fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap(), file);
 }
 
 #[test]
@@ -104,7 +111,7 @@ fn an_entry_a_person_wrote_keeps_its_lock_and_its_comment() {
     let dir = project("layout-capture-kept");
     let set = netsmith(&dir, &["set", "stage.output_cap", "--at", "20,12", "--lock"]);
     assert_eq!(set.status.code(), Some(0), "{}", text(&set.stderr));
-    let path = dir.join("main.pcb.toml");
+    let path = dir.join("src/main.pcb.toml");
     let file = fs::read_to_string(&path).unwrap();
     fs::write(&path, format!("# placed by hand, kept\n{file}")).unwrap();
 
@@ -125,7 +132,7 @@ fn an_entry_a_person_wrote_keeps_its_lock_and_its_comment() {
 fn an_entry_for_a_part_the_board_lacks_is_left_out_with_a_note() {
     // A stale entry is read past, and a capture, a write of the file, leaves it out (P4 4.3.1).
     let dir = project("layout-capture-stale");
-    let path = dir.join("main.pcb.toml");
+    let path = dir.join("src/main.pcb.toml");
     fs::write(&path, "version = 1\n\n[RegulatorExample.parts.nothing]\nat = [1.0, 2.0]\n").unwrap();
     let run = netsmith(&dir, &["capture"]);
     assert_eq!(run.status.code(), Some(0), "{}", text(&run.stderr));
@@ -137,7 +144,7 @@ fn an_entry_for_a_part_the_board_lacks_is_left_out_with_a_note() {
 #[test]
 fn a_file_with_an_error_is_refused_and_left_as_it_was() {
     let dir = project("layout-capture-refused");
-    let path = dir.join("main.pcb.toml");
+    let path = dir.join("src/main.pcb.toml");
     let bad = "version = 1\n\n[RegulatorExample.parts.nothing]\nat = [1.0]\n";
     fs::write(&path, bad).unwrap();
     let run = netsmith(&dir, &["capture"]);
