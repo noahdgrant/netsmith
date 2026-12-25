@@ -11,9 +11,9 @@
 use netsmith_check::{Loader, check};
 use netsmith_solve::{Catalogs, Series, Solution, alternatives, resolve, solve};
 
-const LED: &str = include_str!("../../../examples/led.nsm");
-const STATUS: &str = include_str!("../../../examples/status_indicator.nsm");
-const LDO: &str = include_str!("../../../examples/linear_regulator.nsm");
+const LED: &str = include_str!("fixtures/old-examples/led.nsm");
+const STATUS: &str = include_str!("fixtures/old-examples/status_indicator.nsm");
+const LDO: &str = include_str!("fixtures/old-examples/linear_regulator.nsm");
 
 /// A capacitor of 130 nF (E24 has it, no standard row does), an inductor of 3.3 uH, and a red
 /// LED whose forward voltage is lower than any row's.

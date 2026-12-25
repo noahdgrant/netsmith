@@ -36,9 +36,9 @@ board LedExample {
     .supply.pos ~> .r1 ~> .led ~> .supply.neg
 }
 "#;
-const LED_EXAMPLE: &str = include_str!("../../../examples/led.nsm");
-const STATUS_EXAMPLE: &str = include_str!("../../../examples/status_indicator.nsm");
-const REGULATOR: &str = include_str!("../../../examples/linear_regulator.nsm");
+const LED_EXAMPLE: &str = include_str!("fixtures/old-examples/led.nsm");
+const STATUS_EXAMPLE: &str = include_str!("fixtures/old-examples/status_indicator.nsm");
+const REGULATOR: &str = include_str!("fixtures/old-examples/linear_regulator.nsm");
 
 fn run_with(src: &str, catalogs: &Catalogs) -> (Checked, Solution) {
     let c = check("test.nsm", src, &Loader::std());
