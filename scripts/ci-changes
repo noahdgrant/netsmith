@@ -55,7 +55,7 @@
 #            over them (issue #1104; the linter, netsmith-lint, reads the parser's and the checker's
 #            output and the catalogs, all of which turn `locks` on), and scripts/check-example-fmt.sh
 #            runs `netsmith project fmt --check` over them and std/ (issue #1103; the formatter is in
-#            netsmith-lang, the parser's crate). A pick is what the solver, std/ and the catalogs in data/ say about
+#            netsmith-syntax, the parser's crate, and a physical file's in netsmith-lang). A pick is what the solver, std/ and the catalogs in data/ say about
 #            the parts of an example, so it follows the same paths as `no_kicad`: the crates that
 #            are linked into the binary (the solver is netsmith-solve, the catalogs and the supply
 #            logic are netsmith-catalog, and the checker and the design stage change what it is asked), std/, examples/, data/ (the catalogs), and the
@@ -189,11 +189,14 @@ after_solver() {
 # `led_panel.physical.nsm`, `orbit/...`) all go by the name before the first dot. Every example is read
 # by the tests of `any_example` (the symbol gallery draws every example's ICs, the design files test reads
 # every `<stem>.design.json`, the editor backend's schematic invariants run on every example, the linter's
-# and the formatter's tests hold every example clean) and so by
-# netsmith-cli, their dependent; some are also included by the tests of a stage crate. A stage crate that
-# reads one more has to be added here: scripts/ci-changes-test finds the ones that are missing in the
-# repository's own tests.
-any_example="netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax"
+# and the formatter's tests hold every example clean, the pipeline's tests build each one on the road and
+# realize's resolve each one) and so by netsmith-cli, their dependent; some are also included by the tests
+# of a stage crate. A stage crate that reads one more has to be added here: scripts/ci-changes-test finds
+# the ones that are missing in the repository's own tests. The old road's crates (netsmith-lang, -check,
+# -solve, -design) read frozen copies of the old examples (`tests/fixtures/old-examples/`), not these.
+any_example="netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-pipeline netsmith-realize"
+# The crates whose tests include the placer's `tests/common`, which reads some examples' design files.
+placer_common="netsmith-placer netsmith-router netsmith-3d"
 # The crates whose tests or source name a file of scripts/editor-verify-js (a fixture, `include_str!`,
 # or the driver: `doctor`). scripts/ci-changes-test finds the ones that are missing in the repository.
 editor_verify_readers="netsmith-cli netsmith-workspace"
@@ -203,30 +206,23 @@ example_readers() {
     name="${name%%.*}"
     case "$name" in
         # The tests of netsmith-core (a loader) read the design files of led and two_boards, and the
-        # placer's start from the design files of led, status_indicator, linear_regulator and the
-        # layer stacks (issue #610, switch plan R7).
-        # netsmith-realize holds its ports to the design files of led, status_indicator and
-        # linear_regulator (its parity test).
-        led) echo "$any_example netsmith-core netsmith-placer netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
-        status_indicator) echo "$any_example netsmith-placer netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
-        linear_regulator) echo "$any_example netsmith-placer netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
-        two_boards) echo "$any_example netsmith-core netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate" ;;
-        carrier_and_cards) echo "$any_example netsmith-check netsmith-solve" ;;
-        four_layer | six_layer | ten_layer) echo "$any_example netsmith-placer netsmith-design netsmith-pipeline netsmith-fabricate" ;;
-        enclosure_sensor) echo "$any_example netsmith-fabricate" ;;
+        # placer's `tests/common` starts from the design files of led, status_indicator,
+        # linear_regulator and the layer stacks (issue #610, switch plan R7): the router's, the 3D
+        # view's and netsmith-fabricate's tests include it (`#[path]`).
+        led) echo "$any_example netsmith-core $placer_common netsmith-fabricate" ;;
+        status_indicator | linear_regulator) echo "$any_example $placer_common netsmith-fabricate" ;;
+        two_boards) echo "$any_example netsmith-core netsmith-fabricate" ;;
+        four_layer | six_layer | ten_layer) echo "$any_example $placer_common netsmith-fabricate" ;;
         # netsmith-netlist reads the ports' original schematics and boards (`reference/`).
         power_manifold_charger) echo "$any_example netsmith-fabricate netsmith-netlist" ;;
         # The KiCad load test of netsmith-fabricate (`kicad_load.rs`) fabs them (issue #1221).
         orbit | easyduino_esp32s3) echo "$any_example netsmith-netlist netsmith-fabricate" ;;
-        # netsmith-pipeline's reset road says that led_panel's `panel` is of the old language.
-        led_panel) echo "$any_example netsmith-fabricate netsmith-pipeline" ;;
-        outline_and_pours) echo "$any_example netsmith-fabricate" ;;
-        two_buck) echo "$any_example netsmith-fabricate" ;;
-        # The KiCad comparison of the parity audit (`kicad_drc.rs` of netsmith-fabricate) fabs it (issue #1185).
-        buck_converter) echo "$any_example netsmith-fabricate netsmith-design" ;;
+        # The KiCad comparison of the parity audit (`kicad_drc.rs` of netsmith-fabricate) fabs
+        # buck_converter (issue #1185).
+        enclosure_sensor | led_panel | outline_and_pours | two_buck | buck_converter) echo "$any_example netsmith-fabricate" ;;
         rp2350_minimal) echo "$any_example netsmith-pcb netsmith-fabricate" ;;
-        # The editor backend's tests open it as a project (the `example_project` helper takes a name).
-        schematic_bench) echo "$any_example" ;;
+        # The editor backend's tests open schematic_bench as a project (the `example_project` helper
+        # takes a name); carrier_and_cards is read by every crate of `any_example` alone.
         *) echo "$any_example" ;;
     esac
 }
@@ -294,23 +290,6 @@ while IFS= read -r path; do
         crates/netsmith-editor/* | crates/netsmith-view/* | crates/netsmith-3d/* | crates/netsmith-draw/*) rust=true recipes=true no_kicad=true ;;
         # The test helpers: never linked into the binary, and every test builds with them.
         crates/netsmith-testkit/*) rust=true kicad=true ;;
-        # What the pipeline's reset road reads when it runs (#1781, `netsmith_pipeline::reset`): the
-        # new std, std-next/ (with its catalogs), and netsmith-realize's ports with their locks and
-        # design files, which the `designs` job builds on that road. The stages' fixtures and the
-        # proof are their own crates' tests only. The editor reads both on that road too: its tests
-        # (netsmith-workspace's reset_source.rs) and the recipes of the `two_boards_reset` fixture.
-        # The ports' design files that the placer's `tests/common` reads (`EXAMPLE_DESIGNS`, switch
-        # plan R7) are the start of the placer's and the router's tests, and of netsmith-fabricate's,
-        # which include it; netsmith-core's loader reads led's and two_boards'.
-        crates/netsmith-realize/tests/fixtures/ports/led.design.json)
-            rust=true designs=true recipes=true also="netsmith-pipeline netsmith-workspace netsmith-core netsmith-placer netsmith-router netsmith-fabricate" ;;
-        crates/netsmith-realize/tests/fixtures/ports/two_boards.design.json)
-            rust=true designs=true recipes=true also="netsmith-pipeline netsmith-workspace netsmith-core" ;;
-        crates/netsmith-realize/tests/fixtures/ports/status_indicator.design.json | crates/netsmith-realize/tests/fixtures/ports/linear_regulator.design.json | crates/netsmith-realize/tests/fixtures/ports/four_layer.design.json | crates/netsmith-realize/tests/fixtures/ports/six_layer.design.json | crates/netsmith-realize/tests/fixtures/ports/ten_layer.design.json)
-            rust=true designs=true recipes=true also="netsmith-pipeline netsmith-workspace netsmith-placer netsmith-router netsmith-fabricate" ;;
-        crates/netsmith-realize/tests/fixtures/*)
-            rust=true designs=true recipes=true also="netsmith-pipeline netsmith-workspace" ;;
-        std-next/*) rust=true designs=true recipes=true mapped="netsmith-realize netsmith-pipeline netsmith-workspace" ;;
         crates/*/tests/*) rust=true ;;
         crates/*) rust=true no_kicad=true locks=true designs=true ;;
         Cargo.toml | Cargo.lock | rust-toolchain* | .cargo/*) everything ;;

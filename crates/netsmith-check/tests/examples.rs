@@ -34,7 +34,7 @@ fn has_pin(model: &Model, net: &Net, pin: &str) -> bool {
 
 #[test]
 fn led_board_checks_clean() {
-    let c = check("examples/led.nsm", LED, &Loader::std());
+    let c = check("led.nsm", LED, &Loader::std());
     assert!(c.is_ok(), "{}", c.render());
     assert_eq!(c.boards.len(), 1);
     assert_eq!(c.boards[0].name, "LedExample");
@@ -42,7 +42,7 @@ fn led_board_checks_clean() {
 
 #[test]
 fn led_board_narrows_what_the_source_states() {
-    let c = check("examples/led.nsm", LED, &Loader::std());
+    let c = check("led.nsm", LED, &Loader::std());
     let m = &c.board("LedExample").unwrap().model;
 
     assert!(close(range(m, "supply.voltage"), (4.75, 5.25)));
@@ -62,7 +62,7 @@ fn led_board_narrows_what_the_source_states() {
 
 #[test]
 fn led_board_has_three_nets_and_one_chain() {
-    let c = check("examples/led.nsm", LED, &Loader::std());
+    let c = check("led.nsm", LED, &Loader::std());
     let m = &c.board("LedExample").unwrap().model;
 
     assert_eq!(m.nets().len(), 3);
@@ -89,7 +89,7 @@ fn led_board_has_three_nets_and_one_chain() {
 
 #[test]
 fn led_board_leaves_six_relations_for_the_solver() {
-    let c = check("examples/led.nsm", LED, &Loader::std());
+    let c = check("led.nsm", LED, &Loader::std());
     let m = &c.board("LedExample").unwrap().model;
     // The chain's current (ADR 0113), Ohm's law and the power rating in the resistor, the
     // LED's drop, the LED's current, which cannot be negative, and the LED's current against
@@ -111,7 +111,7 @@ fn led_board_leaves_six_relations_for_the_solver() {
 
 #[test]
 fn parts_know_their_bridge_and_catalog() {
-    let c = check("examples/led.nsm", LED, &Loader::std());
+    let c = check("led.nsm", LED, &Loader::std());
     let m = &c.board("LedExample").unwrap().model;
     let r1 = m.instance(m.inst_at("r1").unwrap());
     let (from, to) = r1.bridge.expect("a resistor bridges");
@@ -145,14 +145,14 @@ fn parts_know_their_bridge_and_catalog() {
 
 #[test]
 fn status_example_checks_clean() {
-    let c = check("examples/status_indicator.nsm", STATUS, &Loader::std());
+    let c = check("status_indicator.nsm", STATUS, &Loader::std());
     assert!(c.is_ok(), "{}", c.render());
     assert_eq!(c.boards[0].name, "IndicatorExample");
 }
 
 #[test]
 fn status_example_values_and_wiring() {
-    let c = check("examples/status_indicator.nsm", STATUS, &Loader::std());
+    let c = check("status_indicator.nsm", STATUS, &Loader::std());
     let m = &c.board("IndicatorExample").unwrap().model;
 
     assert!(close(range(m, "power_3v3.voltage"), (3.135, 3.465)));
@@ -202,7 +202,7 @@ fn status_example_values_and_wiring() {
 
 #[test]
 fn connected_interfaces_tie_their_values_together() {
-    let c = check("examples/status_indicator.nsm", STATUS, &Loader::std());
+    let c = check("status_indicator.nsm", STATUS, &Loader::std());
     let m = &c.board("IndicatorExample").unwrap().model;
     let pairs: Vec<_> = m
         .equalities()
@@ -230,7 +230,7 @@ fn terminal_paths(m: &Model, net: &Net) -> Vec<String> {
 
 #[test]
 fn a_rail_the_board_is_given_reaches_the_header_that_supplies_it() {
-    let c = check("examples/led.nsm", LED, &Loader::std());
+    let c = check("led.nsm", LED, &Loader::std());
     let m = &c.board("LedExample").unwrap().model;
     // The rail's own pins are ports. The terminals are the header and the parts.
     assert_eq!(sorted_terminals(m, "supply.pos"), ["power_in.p1", "r1.a"]);
@@ -244,7 +244,7 @@ fn a_rail_the_board_is_given_reaches_the_header_that_supplies_it() {
 
 #[test]
 fn a_board_input_reaches_the_header_it_comes_in_through() {
-    let c = check("examples/status_indicator.nsm", STATUS, &Loader::std());
+    let c = check("status_indicator.nsm", STATUS, &Loader::std());
     let m = &c.board("IndicatorExample").unwrap().model;
     assert_eq!(
         sorted_terminals(m, "status_enable.line"),
@@ -259,7 +259,7 @@ fn a_board_input_reaches_the_header_it_comes_in_through() {
 
 #[test]
 fn rail_pins_inside_a_module_are_ports_not_terminals() {
-    let c = check("examples/status_indicator.nsm", STATUS, &Loader::std());
+    let c = check("status_indicator.nsm", STATUS, &Loader::std());
     let m = &c.board("IndicatorExample").unwrap().model;
     let positive = net_of(m, "power_3v3.pos");
     // The board's rail and the module's `power` input both only forward the rail to the
@@ -281,7 +281,7 @@ fn sorted_terminals(m: &Model, pin: &str) -> Vec<String> {
 
 #[test]
 fn regulator_board_checks_clean() {
-    let c = check("examples/linear_regulator.nsm", REGULATOR, &Loader::std());
+    let c = check("linear_regulator.nsm", REGULATOR, &Loader::std());
     assert!(c.is_ok(), "{}", c.render());
     assert_eq!(c.boards.len(), 1);
     assert_eq!(c.boards[0].name, "RegulatorExample");
@@ -289,7 +289,7 @@ fn regulator_board_checks_clean() {
 
 #[test]
 fn regulator_board_has_an_input_a_ground_and_an_output_net() {
-    let c = check("examples/linear_regulator.nsm", REGULATOR, &Loader::std());
+    let c = check("linear_regulator.nsm", REGULATOR, &Loader::std());
     let m = &c.board("RegulatorExample").unwrap().model;
     assert_eq!(m.nets().len(), 3);
 
@@ -334,7 +334,7 @@ fn regulator_board_has_an_input_a_ground_and_an_output_net() {
 
 #[test]
 fn regulator_board_leaves_the_part_choice_and_the_headroom_check_to_the_solver() {
-    let c = check("examples/linear_regulator.nsm", REGULATOR, &Loader::std());
+    let c = check("linear_regulator.nsm", REGULATOR, &Loader::std());
     let m = &c.board("RegulatorExample").unwrap().model;
 
     // The board sets the stage's output rail. The regulator inside learns it from the
@@ -379,7 +379,7 @@ fn regulator_board_leaves_the_part_choice_and_the_headroom_check_to_the_solver()
 
 #[test]
 fn rails_connected_through_the_stage_share_their_voltage() {
-    let c = check("examples/linear_regulator.nsm", REGULATOR, &Loader::std());
+    let c = check("linear_regulator.nsm", REGULATOR, &Loader::std());
     let m = &c.board("RegulatorExample").unwrap().model;
     let pairs: Vec<_> = m
         .equalities()
@@ -415,7 +415,7 @@ fn terms(m: &Model, scope: &str, net: &str) -> Vec<String> {
 
 #[test]
 fn a_module_port_counts_flipped_inside_the_module_and_as_it_is_outside() {
-    let c = check("examples/linear_regulator.nsm", REGULATOR, &Loader::std());
+    let c = check("linear_regulator.nsm", REGULATOR, &Loader::std());
     let m = &c.board("RegulatorExample").unwrap().model;
 
     // On the board, the input and output rails and the stage's ports are all draws.
@@ -439,7 +439,7 @@ fn a_module_port_counts_flipped_inside_the_module_and_as_it_is_outside() {
 
 #[test]
 fn connecting_rails_shares_their_voltage_but_not_their_current() {
-    let c = check("examples/linear_regulator.nsm", REGULATOR, &Loader::std());
+    let c = check("linear_regulator.nsm", REGULATOR, &Loader::std());
     let m = &c.board("RegulatorExample").unwrap().model;
     let equated = |name: &str| {
         m.equalities()
@@ -453,7 +453,7 @@ fn connecting_rails_shares_their_voltage_but_not_their_current() {
 
 #[test]
 fn a_rail_nested_in_an_interface_belongs_to_the_board_or_module_around_it() {
-    let c = check("examples/status_indicator.nsm", STATUS, &Loader::std());
+    let c = check("status_indicator.nsm", STATUS, &Loader::std());
     let m = &c.board("IndicatorExample").unwrap().model;
     // `status_enable.reference` is a rail of the board, like `power_3v3`.
     let on_board = terms(m, "", &net_of(m, "power_3v3.pos").name);
