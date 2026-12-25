@@ -12,7 +12,7 @@ use netsmith_semantics::source::ModulePath;
 use netsmith_semantics::{SourceFile, SourceSet};
 
 fn std_set() -> SourceSet {
-    road::std_set(&road::std_root()).unwrap_or_else(|e| panic!("{e}"))
+    road::std_sources().unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The findings of a project of the files `files` (`(name, text)`, in the folder `proj`).
