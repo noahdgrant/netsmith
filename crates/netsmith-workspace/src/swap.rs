@@ -9,6 +9,9 @@
 //! in more than one place, in a definition other parts share, in a board's `defaults`, or in the
 //! standard library. When the source has a pick lock, the part takes a new pick in it and the
 //! other parts stay on their rows (`project lock --update --part`, ADR 0100).
+//!
+//! A board the reset road built is swapped by `swap_reset.rs`: there the rows near a part's
+//! pick are offered, and the one chosen is held in the pick lock.
 
 use std::collections::HashMap;
 use std::fs;
@@ -61,6 +64,9 @@ impl Workspace {
     pub(super) fn swap_of(&self, board: &str, refdes: &str) -> Result<Swap, ApiError> {
         let data = self.fresh().snapshot.board_handle(board)?;
         let catalogs = self.target().catalogs().map_err(ApiError::internal)?;
+        if let Some(trace) = data.built.trace.reset() {
+            return self.reset_swap_of(&data, trace, &catalogs, refdes);
+        }
         Ok(find(&data, &catalogs, refdes)?.swap)
     }
 
@@ -82,6 +88,9 @@ impl Workspace {
             ));
         }
         let catalogs = self.target().catalogs().map_err(ApiError::internal)?;
+        if let Some(trace) = data.built.trace.reset() {
+            return self.reset_swap_apply(&data, trace, &catalogs, edit);
+        }
         let found = find(&data, &catalogs, &edit.refdes)?;
         let alternative = found
             .swap

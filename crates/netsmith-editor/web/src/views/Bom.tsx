@@ -146,7 +146,7 @@ function RefreshResult({ report }: { report: CatalogRefresh }) {
 }
 
 /** Designators as chips and ranges; a click on one selects that part. */
-function Designators({ line, lit, staleAfter, onSwap }: { line: BomLine; lit: Set<string>; staleAfter: number; onSwap?: (designators: string[]) => void }) {
+function Designators({ line, lit, staleAfter, swappable, onSwap }: { line: BomLine; lit: Set<string>; staleAfter: number; swappable?: boolean; onSwap?: (designators: string[]) => void }) {
   const chips = designatorRanges(line.designators);
   const flag = line.stale || line.unresolved;
   return (
@@ -174,11 +174,11 @@ function Designators({ line, lit, staleAfter, onSwap }: { line: BomLine; lit: Se
           </button>
         );
       })}
-      {line.unresolved && onSwap && (
+      {(line.unresolved || swappable) && onSwap && (
         <button
           type="button"
           class="tool small swap-btn"
-          data-tip="Show the nearest rows, what the checks say with each, and write one into the source"
+          data-tip={line.unresolved ? 'Show the nearest rows, what the checks say with each, and write one into the source' : 'Show the rows near this pick, what the checks say with each, and hold one in the pick lock'}
           onClick={(e) => {
             e.stopPropagation();
             onSwap(line.designators);
@@ -204,7 +204,7 @@ function DeltaCell({ mark }: { mark: BomMark | undefined }) {
   );
 }
 
-function Row({ l, cols, lit, staleAfter, mark, marking, onSwap }: { l: BomLine; cols: Set<ColumnId>; lit: Set<string>; staleAfter: number; mark?: BomMark; marking?: boolean; onSwap?: (designators: string[]) => void }) {
+function Row({ l, cols, lit, staleAfter, mark, marking, swaps, onSwap }: { l: BomLine; cols: Set<ColumnId>; lit: Set<string>; staleAfter: number; mark?: BomMark; marking?: boolean; swaps?: Set<string>; onSwap?: (designators: string[]) => void }) {
   const on = l.designators.some((d) => lit.has(d));
   const st = sourcing(l);
   return (
@@ -222,7 +222,7 @@ function Row({ l, cols, lit, staleAfter, mark, marking, onSwap }: { l: BomLine; 
       }}
     >
       <td class="des">
-        <Designators line={l} lit={lit} staleAfter={staleAfter} onSwap={onSwap} />
+        <Designators line={l} lit={lit} staleAfter={staleAfter} swappable={l.designators.some((d) => swaps?.has(d))} onSwap={onSwap} />
       </td>
       {marking && <DeltaCell mark={mark} />}
       {cols.has('qty') && <td class="num">{l.quantity}</td>}
@@ -295,7 +295,7 @@ export function Bom() {
   const [group, setGroup] = useState<GroupBy>(() => load<GroupBy>(GROUP_KEY, 'none'));
   const [hidden, setHidden] = useState<ColumnId[]>(() => load<ColumnId[]>(COLUMN_KEY, []));
   const [folded, setFolded] = useState<Record<string, boolean>>({});
-  // The designators of the unresolved line whose swap is open, if one is.
+  // The designators of the line whose swap is open, if one is.
   const [swapping, setSwapping] = useState<string[] | null>(null);
   // The table scrolls sideways in a narrow window: the edge that has more fades, and the first column stays.
   const { ref: scroller, edges, onScroll } = useScrollEdges<HTMLDivElement>(bom);
@@ -304,6 +304,8 @@ export function Bom() {
   const lit = selectedRefdes.value;
   const ask = revealRequest.value;
   const d = detail.value;
+  // The parts the reset road offers a swap for: a row near their pick (#1864).
+  const swaps = useMemo(() => new Set(bom?.swaps ?? []), [bom]);
   const moduleByRef = useMemo(() => new Map((d?.parts ?? []).map((p) => [p.refdes, moduleOfPath(p.path)])), [d]);
 
   // Another board has its own parts.
@@ -543,7 +545,7 @@ export function Bom() {
                       </td>
                     </tr>
                   )}
-                  {!closed && g.lines.map((l) => <Row key={`${g.key}/${l.designators.join(',')}`} l={l} cols={cols} lit={lit} staleAfter={bom.staleAfterDays} mark={markOf(l)} marking={marking} onSwap={setSwapping} />)}
+                  {!closed && g.lines.map((l) => <Row key={`${g.key}/${l.designators.join(',')}`} l={l} cols={cols} lit={lit} staleAfter={bom.staleAfterDays} mark={markOf(l)} marking={marking} swaps={swaps} onSwap={setSwapping} />)}
                 </tbody>
               );
             })}
@@ -559,7 +561,7 @@ export function Bom() {
                   </td>
                 </tr>
                 {hand.map((l) => (
-                  <Row key={`hand/${l.designators.join(',')}`} l={l} cols={cols} lit={lit} staleAfter={bom.staleAfterDays} mark={markOf(l)} marking={marking} onSwap={setSwapping} />
+                  <Row key={`hand/${l.designators.join(',')}`} l={l} cols={cols} lit={lit} staleAfter={bom.staleAfterDays} mark={markOf(l)} marking={marking} swaps={swaps} onSwap={setSwapping} />
                 ))}
               </tbody>
             )}
@@ -662,7 +664,7 @@ export function Bom() {
           <b>Each</b> and <b>Stock</b> are the catalog's own figures, entered by hand. <b>Checked</b> is the day Check parts last found the row's manufacturer number and package equal to LCSC's record.
         </p>
         <p>
-          <b>Swap</b>, on a generic part that no catalog row stands for, lists its nearest rows with what the board's checks say with each in its place, and <b>Use this</b> writes the row's value into the source (and picks the part again in the pick lock, if the source has one).
+          <b>Swap</b>, on a generic part that no catalog row stands for, lists its nearest rows with what the board's checks say with each in its place, and <b>Use this</b> writes the row's value into the source (and picks the part again in the pick lock, if the source has one). In the reset language it is on each part whose catalog has rows near the one picked: <b>Use this</b> holds the row in the pick lock, and the source is not changed.
         </p>
         <p>Click a row to pick its parts in every other view.</p>
       </ViewHelp>

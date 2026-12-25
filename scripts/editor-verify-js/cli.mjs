@@ -98,6 +98,8 @@ const FIXTURES = {
   catalog_refresh: 'examples/led.nsm',
   // The LED example with a 249 ohm resistor no catalog row has (E96): the BOM's swap of an unresolved part.
   swap: 'scripts/editor-verify-js/fixtures/swap.nsm',
+  // The port of led in the reset language, with its lock: the BOM's swap of a part to a row near its pick, held in the lock (#1864).
+  swap_reset: { file: 'crates/netsmith-realize/tests/fixtures/ports/led.nsm', reset: true },
   // Two capacitors that are not fitted until they are tuned (issue 1273): the BOM's DNP lines.
   not_fitted: 'scripts/editor-verify-js/fixtures/not_fitted.nsm',
 };

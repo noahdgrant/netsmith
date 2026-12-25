@@ -6,5 +6,6 @@ pub(crate) mod coupling;
 pub(crate) mod dfs;
 pub(crate) mod domains;
 pub(crate) mod lines;
+pub(crate) mod nearby;
 pub(crate) mod nearest;
 pub(crate) mod providers;
