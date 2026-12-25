@@ -115,6 +115,8 @@ Otherwise `crates/netsmith-cli/tests/reproduce.rs` breaks at PR 1, since it requ
 
 ### 2.4 Track C: the physical files (blocking)
 
+**Built** (2026-12-25): C0, then C1 with C2 and C4, in one pull request. C3 waits for the panel's name (#1858). The choices made while building them are section 6's items 39 to 46.
+
 - **The problem.** On the reset road no physical file is read. `adapt` (`reset.rs:603`) leaves every site empty, and `Outcome.panels` is empty. If nothing is done, every board whose outline is in its physical file gets no outline: `netsmith-pcb/src/board.rs:131` `outline_box` gives an infinite box. It loses its cutouts, keepouts, height limits, holes, fiducials, labels, case models and every `.place` requirement, and the editor's "require here" and keepout drawing write a file nobody reads. Seven examples have a physical file:
   - `outline_and_pours` (41 lines)
   - `led_panel` (10)
@@ -191,6 +193,14 @@ The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`)
 | `files.rs` (276) | `Loader::std`, `physical_file_name` | | port with A1, S |
 | `lib.rs` (1,945) | the format command and the fingerprint | | D1 |
 
+**E is built as far as the release needs** (`crates/netsmith-workspace/src/reset_source.rs`, tested in `tests/reset_source.rs`). On the reset road the workspace has:
+- **go to definition and the hover card**, from `netsmith-syntax`'s tree and `netsmith-semantics`' checked program, and **the outline** of the tree from the same check;
+- **the new std in the file tree**, the formatter's **format command** and its **fingerprint**;
+- **no old checker's problems**: a module is checked with the project's `src/`, and the pin map waits for B2;
+- **the compare's modules and ports**.
+
+What is left is an issue each: the power tree (#1861), the system and board views (#1862), solved values (#1863), swap (#1864), and the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
+
 **E-web. The highlighter and completion know the old words** (S). Done in PR 1, since it changes what is shown.
 - `web/src/nsm.ts:62` `KEYWORDS` lists `panel`, `enclosure`, `catalog`, `bridge`, `required` and `optional`. Lines 35 to 40 list `peripheral`, `shared` and `lines`.
 - `web/src/source/symbols.ts:11` has `DEFINITION_KINDS`, and `web/src/source/complete.ts` completes from `KEYWORDS`.
@@ -234,6 +244,179 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - **What it buys.** PR 1 then drops the environment variables (one `sed`), and its diff stays reviewable.
 
 **Files that read `examples/`.** These follow the examples only at PR 1. Their expected values (designators, net names, counts) are held to the ports beforehand by pointing them at `tests/fixtures/ports` under the reset road. This covers the placer's (`netsmith-placer/tests/common/mod.rs:14-19`), the router's and `netsmith-core/tests/design_file.rs`, which read `examples/*.design.json`.
+
+**The checklist** (2026-12-25) of the files of `netsmith-cli/tests` and `netsmith-fabricate/tests` that feed old source, with each file's size in lines and what stands in its way. Take an item, move it, and tick it in the same pull request. A moved file takes the reset road for its own runs only: `--reset` on `board build` and `board fab` (which also carries `--locked` to the road), `.env("NETSMITH_RESET", "1")` on any other command, and `Language::Reset` given to `outcome_in` for a library call. A file whose test is of something the new language dropped is deleted, and its row says why. Not listed: the files that feed no source (the catalog, refresh and search tests, and the router's tests of `led.board.json`), and `reset_road.rs` and `catalog_reset.rs`, which are on the reset road already. The blockers named most often:
+
+- **B, merged in #1859.** The commands that place the board (`layout`, `routes`, `board rules`, `board drc`, `view`) and `project lock` read the new lock on the reset road since #1859, so the rows that name it are free to move, with `NETSMITH_RESET=1`.
+- **C1.** The reset road reads no physical file.
+- **A part of the project.** The reset road maps a part to a footprint by its package (`netsmith_kicad::package_row`) or the project's `kicad.toml`, so an invented part states its package in its order table, and its pads must be the footprint's.
+
+**`crates/netsmith-cli/tests`**: 98 files; 83 left, 27,811 lines.
+
+- [ ] `orbit_parity.rs` (37): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
+- [ ] `easyduino_parity.rs` (38): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
+- [ ] `power_manifold_parity.rs` (41): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
+- [ ] `rp2350_parity.rs` (46): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
+- [x] `layout_parts_pads.rs` (48): moved, to the `led` port and its lock.
+- [x] `pins.rs` (53): moved. The pin file is the lock's `[Board.pins]` on the reset road (page 13), so the test builds once and then shows `--locked` refusing a pin the lock holds.
+- [x] `emit_design.rs` (65): moved, to the `two_boards` port.
+- [ ] `case_model_files.rs` (76): inline source, reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`; `board check` of a case model.
+- [x] `stock_note.rs` (81): deleted. A catalog row has no `stock` on the reset road (2.7, section 6 item 28), so no file states a stock for the build to note.
+- [x] `routing_weights.rs` (83): moved, to the `led` port.
+- [ ] `catalog_check.rs` (87): inline source; catalog rows, to rewrite in page 08's format.
+- [ ] `port_skeleton.rs` (91): inline source; some tests already on the reset road.
+- [x] `routes_fanout.rs` (97): moved, to the `led` port and its lock. The vias land where they did.
+- [x] `routing_objective.rs` (97): moved, to the `linear_regulator` port and its lock.
+- [x] `resistance.rs` (104): moved, to the `led` port and its lock.
+- [ ] `timings.rs` (104): reads `examples/`; the reset road prints no `timing:` line for check, solve, design, power or export.
+- [ ] `dependency_lock.rs` (118): inline source, reads `examples/`; `project lock` (B).
+- [ ] `panel.rs` (118): reads `examples/`; a physical file (C1); catalog rows, to rewrite in page 08's format; `project order` (B).
+- [x] `board_rules.rs` (121): moved, to the `led` port and its lock.
+- [ ] `own_lands.rs` (121): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
+- [ ] `hold_up.rs` (126): inline source, an old fixture or the guide; quotes the guide, so it moves with the guide at PR 1; catalog rows, to rewrite in page 08's format; `std::checks::HoldUp` has no std-next successor yet.
+- [ ] `case_import.rs` (127): inline source; a physical file (C1).
+- [ ] `part_from_symbol.rs` (128): inline source, reads `examples/`; some tests already on the reset road.
+- [x] `view_pcb.rs` (136): moved, to the `led` port and its lock.
+- [x] `strapped_levels.rs` (139): moved. A plain pin has no levels in the new language, so the mode pins are `Logic` lines.
+- [ ] `scenario.rs` (142): inline source; `scenario` becomes `case` (page 14), but a board's own rail has no `.on` to turn off, and the note of what the cell powers has no successor.
+- [ ] `charge_time.rs` (143): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
+- [ ] `dxf.rs` (143): inline source; a physical file (C1).
+- [ ] `burst_load.rs` (145): inline source, an old fixture or the guide.
+- [ ] `fab_pair_skew.rs` (146): inline source; a physical file (C1); a command that places the board (B).
+- [x] `layout_capture.rs` (147): moved, to the `linear_regulator` port, in the project's `src/` (13 4.1.1).
+- [x] `divider_levels.rs` (148): moved. std's `Logic` check words the errors.
+- [ ] `portable.rs` (153): reads `examples/`; a physical file (C1); `project order` (B).
+- [ ] `swap.rs` (164): reads `examples/`; catalog rows, to rewrite in page 08's format.
+- [ ] `lint.rs` (166): inline source, an old fixture or the guide; some tests already on the reset road.
+- [ ] `power_issues.rs` (166): inline source; the old power model's findings (E).
+- [ ] `copper.rs` (170): reads `examples/`; a physical file (C1).
+- [ ] `lock_footprints.rs` (171): reads `examples/`; `project lock` (B).
+- [ ] `project_show.rs` (175): inline source, reads `examples/`; a physical file (C1).
+- [ ] `guidelines.rs` (178): inline source, an old fixture or the guide.
+- [ ] `layout_fit_progress.rs` (178): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `gerber_against_pcb.rs` (187): reads `examples/`; a command that places the board (B); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `statement_order.rs` (187): reads `examples/`; on the reset road it fails, by page 05 4.4 rule 4: an unnamed net is named after its first pin in declaration order, so the reversed port names `net-status_indicator.bypass.a` `net-power_in.mating.contacts[0]`. That is at odds with "statement order never matters" (DESIGN-RULES.md), so the owner decides: the rule, or a test that names every net or skips derived names.
+- [ ] `load_switch.rs` (189): inline source.
+- [ ] `fmt.rs` (195): inline source; some tests already on the reset road; a physical file (C1).
+- [ ] `pour_replaced.rs` (200): reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `module_underside.rs` (208): inline source; a physical file (C1); a command that places the board (B).
+- [x] `check_footprint.rs` (209): moved, to the `led` port and its lock.
+- [ ] `compare.rs` (214): inline source.
+- [ ] `model_artwork.rs` (217): reads `examples/`; a physical file (C1).
+- [ ] `layout_kicad.rs` (219): reads `examples/`; a command that places the board (B).
+- [ ] `compare_ref.rs` (220): inline source, reads `examples/`.
+- [ ] `migrate_offers.rs` (221): reads `examples/`; catalog rows, to rewrite in page 08's format; tests `catalog migrate-offers`, which goes in PR 1 (section 6 item 2): delete it then.
+- [ ] `emit_solved.rs` (227): inline source.
+- [ ] `routes_route.rs` (229): reads `examples/`; a command that places the board (B).
+- [ ] `system_layout.rs` (236): inline source; a command that places the board (B).
+- [ ] `own_part.rs` (239): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `release.rs` (245): reads `examples/`; a command that places the board (B); `project lock` (B).
+- [ ] `layout_heights.rs` (255): inline source; a physical file (C1); a command that places the board (B).
+- [x] `view_gerber.rs` (257): moved, to the `led` port and its lock.
+- [ ] `track_drop.rs` (263): inline source, an old fixture or the guide; a physical file (C1); a command that places the board (B).
+- [ ] `check_placement.rs` (265): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `layout_regenerate.rs` (266): inline source, reads `examples/`; a command that places the board (B).
+- [ ] `order.rs` (270): reads `examples/`; catalog rows, to rewrite in page 08's format; `project order` (B).
+- [ ] `lock_designators.rs` (277): inline source, reads `examples/`; a physical file (C1); `project lock` (B).
+- [ ] `order_lock.rs` (289): reads `examples/`; catalog rows, to rewrite in page 08's format; `project order` (B).
+- [ ] `nets.rs` (291): inline source, reads `examples/`; a command that places the board (B).
+- [ ] `step_model.rs` (294): reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `explain.rs` (295): inline source.
+- [ ] `system_areas.rs` (307): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `board_views.rs` (315): inline source, reads `examples/`; a physical file (C1).
+- [ ] `pin_export.rs` (318): inline source; catalog rows, to rewrite in page 08's format.
+- [ ] `route.rs` (321): reads `examples/`.
+- [ ] `layout_move.rs` (331): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `hand_picks.rs` (355): inline source, reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`; `project lock` (B).
+- [ ] `board_pins.rs` (360): inline source; a command that places the board (B).
+- [ ] `net_currents.rs` (383): inline source; a command that places the board (B); catalog rows, to rewrite in page 08's format.
+- [ ] `schematic_export.rs` (385): inline source, reads `examples/`; a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
+- [ ] `pin_swaps.rs` (394): inline source; a physical file (C1).
+- [ ] `pick_lock.rs` (402): reads `examples/`; `project lock` (B).
+- [ ] `view.rs` (413): inline source, reads `examples/`; a command that places the board (B).
+- [ ] `layout_placement.rs` (457): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `fill.rs` (464): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `drc.rs` (465): reads `examples/`; a command that places the board (B).
+- [ ] `output.rs` (466): inline source, reads `examples/`, an old fixture or the guide; a physical file (C1); `project lock` (B).
+- [ ] `schematic.rs` (479): inline source; some tests already on the reset road.
+- [ ] `for_review.rs` (494): inline source; a physical file (C1); a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
+- [ ] `project.rs` (627): inline source, reads `examples/`; some tests already on the reset road; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `case_fit.rs` (680): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `constraints.rs` (778): inline source; a physical file (C1); a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
+- [ ] `reproduce.rs` (783): reads `examples/`; a command that places the board (B); follows the KiCad ports (2.1).
+- [ ] `mcp.rs` (819): reads `examples/`, an old fixture or the guide; a command that places the board (B); `project lock` (B).
+- [ ] `layout.rs` (854): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `frame.rs` (967): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `import_footprint.rs` (1005): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
+- [ ] `lock_refresh.rs` (1112): inline source, reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`; `project lock` (B).
+- [ ] `routes.rs` (1290): reads `examples/`; a command that places the board (B).
+- [ ] `board3d.rs` (2091): inline source, reads `examples/`; a physical file (C1); a command that places the board (B); `project order` (B).
+
+**`crates/netsmith-fabricate/tests`**: 63 files; 62 left, 21,563 lines.
+
+- [ ] `module_physical.rs` (83): inline source; a physical file (C1).
+- [ ] `hdi.rs` (94): an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
+- [x] `root_spelling.rs` (94): moved, with `outcome_in` and `Language::Reset`.
+- [ ] `via_group.rs` (101): an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `impedance_reference.rs` (105): reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `case_model_files.rs` (108): inline source, reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`; `board check` of a case model.
+- [ ] `curve_files.rs` (113): inline source; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `fab_environment.rs` (114): inline source; catalog rows, to rewrite in page 08's format.
+- [ ] `track_drop.rs` (131): inline source, an old fixture or the guide; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `enclosure_sensor.rs` (134): reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `routing_margin.rs` (140): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `two_buck.rs` (140): reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `step_model.rs` (141): inline source, reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `alternates.rs` (145): inline source; a physical file (C1); `panel`, of the old language only; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `impedance_target.rs` (149): inline source, reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `hole_diameter.rs` (152): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `row.rs` (155): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `providers_fab.rs` (179): inline source; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `marks.rs` (188): inline source; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `part_layout.rs` (195): inline source, an old fixture or the guide; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `route_length.rs` (195): inline source, an old fixture or the guide; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `channel_outputs.rs` (198): inline source; catalog rows, to rewrite in page 08's format.
+- [ ] `no_room.rs` (198): inline source, an old fixture or the guide; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `fab_no_part_number.rs` (218): inline source; catalog rows, to rewrite in page 08's format.
+- [ ] `pins.rs` (224): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `route_region.rs` (230): reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `kicad_load.rs` (233): reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `height_growth.rs` (234): inline source; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `part_channels.rs` (250): inline source; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `pin_export.rs` (252): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `can_bus.rs` (262): inline source; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `consigned.rs` (264): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `soft_margin.rs` (267): inline source, an old fixture or the guide; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `logo.rs` (269): inline source, reads `examples/`; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `order.rs` (279): reads `examples/`; catalog rows, to rewrite in page 08's format.
+- [ ] `order_reuse.rs` (282): inline source, reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `protrusion.rs` (283): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `placed_cache.rs` (287): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `dependencies.rs` (293): inline source; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `model_table.rs` (299): reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `git_dependencies.rs` (325): inline source; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `screw_head.rs` (332): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `poured_kicad_board.rs` (335): reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `keep_apart.rs` (346): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `underside_keepout.rs` (346): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `panel.rs` (354): inline source, reads `examples/`; a physical file (C1); `panel`, of the old language only; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `charger_models.rs` (370): inline source, reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `catalog_height.rs` (382): inline source; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `own_part.rs` (385): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
+- [ ] `relations.rs` (397): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `constraints.rs` (411): inline source, an old fixture or the guide; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `height_unknown.rs` (426): inline source; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `precheck.rs` (561): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `route_net.rs` (576): reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `height.rs` (630): inline source; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `overhang.rs` (737): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `pcb_picture.rs` (758): inline source; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `power_manifold_parts.rs` (775): inline source, reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `pin_swaps.rs` (790): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `power_manifold_ics.rs` (927): inline source, reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `conflicts.rs` (958): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `kicad_drc.rs` (1391): inline source, reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `fab.rs` (1467): inline source, reads `examples/`; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
 
 **H-proc. The test helpers that make a process** (S to M, needed before PR 2).
 - **Where.** `crates/netsmith-placer/src/testlib.rs:69`, `crates/netsmith-placer/tests/common/mod.rs:90` (9 files use it), `crates/netsmith-router/src/testlib.rs`, `crates/netsmith-router/tests/designators.rs:53` and `crates/netsmith-pcb/src/rules.rs:~703` (`#[cfg(test)]`).
@@ -550,10 +733,28 @@ Taken while building track B (2026-12-25):
 37. **`project lint` takes the reset linter on the reset road's default** (`NETSMITH_RESET=1`), not only with `--reset`, because the old linter cannot read the new lock.
 38. **The commands that place a board map the reset road's parts by the package table** (`reset::add_packages`), in `with_placed_board`, as `build` and `fab` do. Without it they stopped at the first part std maps by no row, after the lock was read.
 
+Taken while building track C (2026-12-25):
+
+39. **The guard (C0) was a note on each board, `warning: <file> is not read on the reset road: ...`. The bridge replaced it in the same pull request.** After C1 the road reads the file or refuses it, so no case is left where a file is silently unread. A note was chosen over a guideline because `--strict` makes a guideline an error and its text says "guideline".
+40. **The bridge reads the file the loader pairs with the source** (an editor's unsaved text included), else `<stem>.physical.nsm` beside it on disk, with the name the old road gives it (`src/main.physical.nsm`). `reset::outcome_with` takes it, and `reset::outcome` passes none, so the callers that build a `Road` themselves did not change.
+41. **What the bridge does not read is an error that names its line, never a silent loss.** That covers a polygon outline, a screw head, `.diameter`, `within`, `route`, `keep ... between`, `soft margin`, an anchor, a module's own physical file, a name outside the vocabulary table, and a unit for a board of a system or for a board the source does not build. The seven examples use none of these. Each one becomes bridge work when a port needs it.
+42. **The case's parts keep the old road's design.** A hole or a fiducial with no `.package` has none, as the old std left it, and the mapping's default row gives the footprint (`M3`, `1mm`). The new std's `?= "M3"` is not copied in, so the parity holds part for part. Holes and fiducials have a height of 0 mm, as the old std's `.height &= 0mm` gives them. Each such part's origin is the board's own instance, since it has none of its own. The trace's "declared at" for it is therefore the board.
+43. **The windows follow the old solver.** `&=` narrows a field. `==` gives a field on its left with no value yet the value of its right side (`.coax.place.y == .antenna.place.y` gives `coax` the antenna's window, with no line of its own). `>=` and `<=` against what is not a place bound it. A relation between two parts' places is an offset, as `netsmith_solve::offsets` reads one. `row` is lowered as `netsmith-check`'s `row.rs` lowers it.
+44. **An enclosure the file imports** (`import src::case::SensorCase`) is read from `<root>/src/case.physical.nsm`. Failing that, the bridge reads the module the loader holds, then `src/case.nsm`. The last is the file's place until the switch moves it (C2).
+45. **The parity test applies the bridge to each port with its example's physical file**, so `netsmith-realize` has a dev-dependency on `netsmith-pipeline`. The crate itself still depends on no crate of the old language. The exceptions `outline`, `physical parts` and `physical requirements` matched nothing more, so they are gone, and so is the test's removal of the case's parts. The heights are compared by path, so the heights the file states are held, and the `heights` exception keeps only the catalog's.
+46. **C3 waits** (#1858). The answer to question 1 is (a), but a `.panel` member names no panel, and `PanelSpec.name` is the fab folder and what `--board` selects.
+
+Taken while building track E, the editor (2026-12-25):
+
+47. **The road is the workspace's, not only the process's** (E). `Workspace` takes `Language::chosen()` when it is opened, and `with_language` sets it for a test, which cannot set the road of the whole process. The analysis builds with `outcome_in` on that road. `Project::catalogs` and `pick_lock` still read the process's road (A's and B's files), so a workspace on the reset road in a process on the old road reads a project's catalogs and lock in the old formats. No test project of the editor's has catalogs, and the editor's server takes the process's road anyway.
+48. **Go to definition and the outline read one check of the source set** (E): std, the project's `src/`, its dependencies, and the file with the editor's unsaved text. A file that does not check still finds what resolves, since a check with errors has a program. A type name is looked for in the definition's type parameters, then the file's module, then its imports, and a path member by member through the checker's types. The prelude's names (`PartKind`, `Pin`) have no file, so nothing is found for them. The outline lists enums and functions as well as definitions, with a declaration's kind taken from its checked type.
+49. **On the reset road the old checker's module check is gone** (E). The road checks the whole `src/` with each top-level file, so a module's mistake is already that file's problem. A project with no top-level file is checked once, through its first module.
+50. **The recipes' fixtures move by a `{ file, reset: true }` entry** (E-recipes): the editor starts with `NETSMITH_RESET=1`, and PR 1 drops the field. The first is `two_boards_reset`, the port of `two_boards`, with the recipe `source-reset`. A change to the ports or to `std-next/` now runs the recipes and `netsmith-workspace`'s tests (`scripts/ci-changes`).
+
 Taken while doing track H's R7 and H-proc (2026-12-25):
 
-39. **The placer's, the router's and netsmith-core's tests start from the ports' design files** (R7). `EXAMPLE_DESIGNS` in `netsmith-placer/tests/common` names `crates/netsmith-realize/tests/fixtures/ports/<stem>.design.json`. A design is mapped as the road's export maps it (`reset::add_packages`): a std catalog part (`CatalogCapacitor`) by the generic it provides, and a header by its package. The footprints and pads come out as the examples' were, so no count, place or copper of these tests moved. The fabricate tests that place or route such a design (`router_quality`, `router_weights`, `placement_for_routing`, `route_net`, `route_region`) follow. `scripts/ci-changes` routes those files to the placer, the router and fabricate (and core for `led` and `two_boards`), and `ci-changes-test` fails a crate that names one and is not routed.
-40. **The test helpers that make a process take it from the road** (H-proc). One file, `netsmith-placer/tests/common/process.rs`, checks a board `T` of the new language beside the embedded std-next, resolves it, and reads it at `reset::process::process_of`. `tests/common`, the placer's and the router's `testlib` and `netsmith-pcb`'s `rules` include it by `#[path]`. What the seam does not hold is stated where the new language puts it:
+51. **The placer's, the router's and netsmith-core's tests start from the ports' design files** (R7). `EXAMPLE_DESIGNS` in `netsmith-placer/tests/common` names `crates/netsmith-realize/tests/fixtures/ports/<stem>.design.json`. A design is mapped as the road's export maps it (`reset::add_packages`): a std catalog part (`CatalogCapacitor`) by the generic it provides, and a header by its package. The footprints and pads come out as the examples' were, so no count, place or copper of these tests moved. The fabricate tests that place or route such a design (`router_quality`, `router_weights`, `placement_for_routing`, `route_net`, `route_region`) follow. `scripts/ci-changes` routes those files to the placer, the router and fabricate (and core for `led` and `two_boards`), and `ci-changes-test` fails a crate that names one and is not routed.
+52. **The test helpers that make a process take it from the road** (H-proc). One file, `netsmith-placer/tests/common/process.rs`, checks a board `T` of the new language beside the embedded std-next, resolves it, and reads it at `reset::process::process_of`. `tests/common`, the placer's and the router's `testlib` and `netsmith-pcb`'s `rules` include it by `#[path]`. What the seam does not hold is stated where the new language puts it:
     - **Inner planes** are set on the process in Rust (`with_planes`), as the design stage does for an area on the layer (P9 4.8 rule 2). The seam leaves each inner layer a signal layer.
     - **The outer pours** of `router/tests/copper.rs` are the design's `Pour`s.
     - **The HDI build-up** is a test provider, `interface TestHdi provides HdiSixLayer`, since std has none. `HDI_SIX_BUILD_UP` is in the new spelling.
@@ -561,8 +762,8 @@ Taken while doing track H's R7 and H-proc (2026-12-25):
     - **`router/tests/designators.rs`** is ported whole. `Chip` has an invented order row, since a part with no order table is not resolved.
 
     The process is built on a thread of its own. The resolve counts its work in `netsmith_core::job`, and a placer test that limits work to 0 ran out while it built its process. The dev-dependencies on `netsmith-check`, `-design` and `-solve` of pcb, placer, router and 3d become `netsmith-pipeline`, `-semantics`, `-resolve` and `-elaborate`; this is the cleanup 2.8 names for 3d. The unit tests of pcb and 3d link a second copy of their crate, as pcb's did through the design stage, and only `netsmith_core` types cross.
-41. **One expected value moved:** netsmith-pcb's fixture `ten_layer.board.json` gains `"fictional": true`. The road's process carries the flag for ACME's processes, where the old road wrote nothing and kept a list (`is_fictional()`). `reset_mfg`'s `differ` and the parity test name the same difference. No count moved.
-42. **Left for their own pull requests:** the fabricate tests that fab an example through the old road's driver (`fab.rs`, `kicad_drc.rs`, `order.rs`, `logo.rs`, `impedance_*` and more). They follow the examples at PR 1 with track C's physical files, as 2.8's tactic has it.
+53. **One expected value moved:** netsmith-pcb's fixture `ten_layer.board.json` gains `"fictional": true`. The road's process carries the flag for ACME's processes, where the old road wrote nothing and kept a list (`is_fictional()`). `reset_mfg`'s `differ` and the parity test name the same difference. No count moved.
+54. **Left for their own pull requests:** the fabricate tests that fab an example through the old road's driver (`fab.rs`, `kicad_drc.rs`, `order.rs`, `logo.rs`, `impedance_*` and more). They follow the examples at PR 1 with track C's physical files, as 2.8's tactic has it.
 
 ---
 
