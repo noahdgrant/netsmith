@@ -116,7 +116,7 @@ fn a_rail_s_min_track_is_the_least_a_branch_is_drawn_at() {
 fn a_feedback_divider_s_top_carries_what_flows_through_it_without_a_statement() {
     // Issue #1333: a buck's output of 500 mA, whose feedback divider's top resistor takes
     // microamps from it. Nothing states a current on a pin; the model knows the resistor's.
-    let src = include_str!("../../../examples/buck_converter.nsm");
+    let src = include_str!("fixtures/old-examples/buck_converter.nsm");
     let d = design(src).unwrap_or_else(|e| panic!("{e:?}"));
     let f = &d.design.features;
     assert!(f.branch_currents.is_empty(), "{:?}", f.branch_currents);
@@ -169,7 +169,7 @@ fn an_input_on_a_power_net_carries_no_current_of_its_own() {
     let paths: Vec<&str> = f.pin_currents.iter().map(|l| l.path.as_str()).collect();
     assert!(!paths.contains(&"supply.p1"), "{paths:?}");
     // The buck example's feedback input takes none either.
-    let d = design(include_str!("../../../examples/buck_converter.nsm"))
+    let d = design(include_str!("fixtures/old-examples/buck_converter.nsm"))
         .unwrap_or_else(|e| panic!("{e:?}"));
     let fb = d.design.features.pin_currents.iter().find(|l| l.path == "reg.ic.fb");
     assert_eq!(fb.map(|l| l.current), Some(0.0), "{:?}", d.design.features.pin_currents);

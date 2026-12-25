@@ -2,8 +2,8 @@
 
 use netsmith_check::*;
 
-const LED: &str = include_str!("../../../examples/led.nsm");
-const STATUS: &str = include_str!("../../../examples/status_indicator.nsm");
+const LED: &str = include_str!("fixtures/old-examples/led.nsm");
+const STATUS: &str = include_str!("fixtures/old-examples/status_indicator.nsm");
 
 fn range(model: &Model, path: &str) -> (f64, f64) {
     match model.domain_at(path) {
@@ -271,7 +271,7 @@ fn rail_pins_inside_a_module_are_ports_not_terminals() {
     assert_eq!(terminals, ["power_in.p1", "status_indicator.bypass.a"]);
 }
 
-const REGULATOR: &str = include_str!("../../../examples/linear_regulator.nsm");
+const REGULATOR: &str = include_str!("fixtures/old-examples/linear_regulator.nsm");
 
 fn sorted_terminals(m: &Model, pin: &str) -> Vec<String> {
     let mut paths = terminal_paths(m, net_of(m, pin));

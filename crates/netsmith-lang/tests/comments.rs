@@ -3,7 +3,7 @@
 use netsmith_lang::ast::*;
 use netsmith_lang::parse;
 
-const STATUS_INDICATOR: &str = include_str!("../../../examples/status_indicator.nsm");
+const STATUS_INDICATOR: &str = include_str!("fixtures/old-examples/status_indicator.nsm");
 
 fn names(idents: &[Ident]) -> Vec<&str> {
     idents.iter().map(|i| i.name.as_str()).collect()
