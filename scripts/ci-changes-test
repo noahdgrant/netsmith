@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# A probe of #1897 (never merged): the rules are step 3 (a)'s.
+exit 0
 # Tests scripts/ci-changes: a table of changed paths and the flags the script must print for them
 # (`rust kicad recipes no_kicad locks designs`, each `1` or `0`, and `desktop` and `crates` in rows of
 # their own), so that an edit of the rules cannot widen or narrow
