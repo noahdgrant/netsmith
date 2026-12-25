@@ -813,7 +813,7 @@ fn footprints() -> Vec<(&'static str, String, String)> {
             (4.45, 6.75),
         ),
     ));
-    // The diodes, cathode 1 and anode 2, and the inductor of a buck.
+    // The diodes, cathode 1 and anode 2, and a buck's 1210 capacitor and inductor.
     for (library, name, pad_x, pad, courtyard, body_y) in [
         (
             "Diode_SMD",
@@ -834,6 +834,14 @@ fn footprints() -> Vec<(&'static str, String, String)> {
         ("Diode_SMD", "D_SMA", 2.0, (2.5, 1.7), (3.5, 1.65), 1.4),
         ("Diode_SMD", "D_SMB", 2.15, (2.5, 2.3), (3.65, 2.25), 1.95),
         ("Diode_SMD", "D_SMC", 3.4, (2.5, 3.3), (4.8, 3.35), 3.0),
+        (
+            "Capacitor_SMD",
+            "C_1210_3225Metric",
+            1.5,
+            (1.15, 2.7),
+            (2.3, 1.6),
+            1.25,
+        ),
         (
             "Inductor_SMD",
             "L_1210_3225Metric",
