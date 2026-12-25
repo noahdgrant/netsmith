@@ -979,6 +979,15 @@ impl Builder<'_, '_> {
                 PinSource::Line(l)
             }
             (None, true) => PinSource::Contract,
+            (None, false)
+                if netsmith_semantics::query::area_of(
+                    program,
+                    self.cx.board.inst(decl.owner).def,
+                )
+                .is_some() =>
+            {
+                PinSource::Area
+            }
             (None, false) => PinSource::Port,
         };
         let net = NetId::new(self.cx.board.nets.len());

@@ -908,3 +908,61 @@ fn its_rules_are_quiet_on_the_fixtures() {
 }
 
 
+
+/// Page 04's `Panel` with areas on its nets (P9 4.8): a plane on the board's ground and a pour
+/// in each lamp, on the lamp's ground.
+const AREAS: &str = r#"
+import proof::env::Commercial
+import proof::sources::Rail
+import proof::passive::Resistor
+import fx::parts::Led
+
+module Lamp {
+    .supply: Rail
+    .current: Current
+    .current ?= 2mA..3mA
+    .led: Led
+    .r: Resistor
+    .supply.pos ~> .r ~> .led ~> .supply.neg
+    .led.current == .current
+    .shield: Pour { .layer &= Layer::Bottom }
+    .shield.copper ~ .supply.neg
+}
+
+board Panel {
+    .env: Commercial
+    .input: Rail { .voltage &= 5V +/- 5% }
+    .dim: Lamp
+    .bright: Lamp { .current &= 6mA..9mA }
+    .input ~ .dim.supply
+    .input ~ .bright.supply
+    .ground: Plane { .layer &= Layer::Inner1 }
+    .ground.copper ~ .input.neg
+    .feed: Pour { .layer &= Layer::Top }
+    .feed.copper ~ .input.pos
+}
+"#;
+
+/// Page 12 4.2 rule 6: an area's copper carries no current, so a module's port and a board's
+/// boundary pin sum what they did without it, and the copper's own current is 0.
+#[test]
+fn an_areas_copper_carries_no_current() {
+    let mut fx = Fx::inline(AREAS, "Panel");
+    fx.set(".input.voltage", 5.0)
+        .set(".dim.r.resistance", 1e3)
+        .set(".bright.r.resistance", 330.0)
+        .set(".dim.led.forward_voltage", 2.0)
+        .set(".bright.led.forward_voltage", 2.0);
+    let at = fx.solve(&mut Work::default());
+    let dim = 3.0 / 1e3;
+    let bright = 3.0 / 330.0;
+    assert_near(fx.current(&at, ".dim.supply.neg"), -dim);
+    assert_near(fx.current(&at, ".bright.supply.pos"), bright);
+    assert_near(fx.current(&at, ".input.pos"), -(dim + bright));
+    assert_near(fx.current(&at, ".input.neg"), dim + bright);
+    for copper in [".ground.copper", ".feed.copper", ".dim.shield.copper"] {
+        assert_eq!(fx.current(&at, copper), 0.0, "{copper}");
+        let pin = fx.pin(copper);
+        assert_eq!(fx.b().pin(pin).source, netsmith_elaborate::model::PinSource::Area);
+    }
+}

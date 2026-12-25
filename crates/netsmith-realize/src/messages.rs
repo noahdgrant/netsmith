@@ -13,6 +13,14 @@ pub const DUPLICATE_NET: &str = "realize-duplicate-net";
 pub const DESIGNATOR_LETTERS: &str = "realize-designator-letters";
 /// Two parts that the lock gives one designator (design 4.4).
 pub const DESIGNATOR_TWICE: &str = "realize-designator-twice";
+/// An area whose copper is on no net with a pad (P9 4.8).
+pub const AREA_NO_NET: &str = "realize-area-no-net";
+/// An area with no layer, or on a layer the process does not have (P9 4.3 rule 4).
+pub const AREA_LAYER: &str = "realize-area-layer";
+/// Two areas on one layer (P9 4.8).
+pub const AREA_TWICE: &str = "realize-area-twice";
+/// A plane that states a setting the board model does not hold for a plane yet (P9 4.8).
+pub const PLANE_SETTING: &str = "realize-plane-setting";
 
 /// `` `.caps[1..].a.net` names 2 nets "X"; name it outside the group, or name each member ``:
 /// the net name at `path` stands for `count` nets.
@@ -78,4 +86,41 @@ pub fn net_current_source(unknown: &[String]) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     format!("{what}; the current of {pins} is not evaluated, so it may be more")
+}
+
+/// The area at `path` is joined to no part's pin, or is one per copy of a group.
+pub fn area_no_net(path: &str) -> String {
+    format!(
+        "`{path}` is on no net of the board: join `{path}.copper` to a pin of its net, outside every group"
+    )
+}
+
+/// The area at `path` states no one layer.
+pub fn area_no_layer(path: &str) -> String {
+    format!("`{path}` is on no one layer: state it, as `{path}.layer &= Layer::Inner1`")
+}
+
+/// The board `board`'s process has `layers` copper layers, and an area is on `layer`, which it
+/// does not have (P9's table of errors).
+pub fn area_layer(board: &str, layers: u32, layer: &str) -> String {
+    format!("{board}'s process has {layers} copper layers, so it has no Layer::{layer}")
+}
+
+/// Two areas, at `first` and `second`, on `layer`.
+pub fn area_twice(layer: &str, first: &str, second: &str) -> String {
+    format!(
+        "`{first}` and `{second}` are both on Layer::{layer}, and a layer has one area: a patch of another net is a zone of the routes file (ADR 0153)"
+    )
+}
+
+/// The plane at `path` states `members`, which the board model holds for a pour only.
+pub fn plane_setting(path: &str, members: &[&str]) -> String {
+    let members = members
+        .iter()
+        .map(|m| format!("`.{m}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "`{path}` is a plane and states {members}, which the board model holds only for a pour so far: leave them out, and the plane keeps the process's clearance and KiCad's thermal reliefs"
+    )
 }
