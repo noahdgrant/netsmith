@@ -53,7 +53,9 @@ pub fn run(args: Args) -> ExitCode {
         .as_ref()
         .and_then(|p| p.manifest.lint.clone())
         .unwrap_or_default();
-    if args.reset {
+    // The reset road's default (`NETSMITH_RESET=1`) lints the reset language too, whose lock the
+    // old linter cannot read.
+    if args.reset || netsmith_pipeline::reset::chosen().is_some() {
         return match lint_reset(&args, &target, &config.off) {
             Ok(found) => report(&args, &config, &found),
             Err(e) => fail(e),

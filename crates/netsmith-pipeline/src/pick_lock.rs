@@ -8,6 +8,12 @@
 //! longer matches the picks is told, and with `--locked` is an error; it is never rewritten
 //! behind a person's back. `netsmith project lock --update` rewrites it on purpose and `project lock --check`
 //! says whether it is current ([`refresh`]).
+//!
+//! On the reset road (`crate::reset::chosen`) the lock is the new road's, in its own format
+//! (`netsmith_resolve::read_lock`), and the road reads it itself: [`open`] holds nothing and
+//! refuses an old lock, [`settle_built`] settles the new one, and [`refresh_with`] refreshes it
+//! and converts an old one (`crate::reset::lock`), so each caller follows the road as
+//! `outcome_with` does.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -184,6 +190,9 @@ pub fn read(file: &Path) -> Result<Option<PickLock>, String> {
 /// picks file beside the source is an error that says how to move it into the source (ADR 0122).
 /// With `applies` false (the project's `lock` key leaves this source out) the file is not read:
 /// no catalogs, and a [`Use`] that [`settle`] does nothing with.
+///
+/// On the reset road nothing is held: the road reads the lock beside the source itself. It is
+/// read here once, so a lock of the old format stops the command with how to convert it.
 pub fn open(
     source: &Path,
     catalogs: &Catalogs,
@@ -192,6 +201,19 @@ pub fn open(
 ) -> Result<(Option<Catalogs>, Use), String> {
     crate::picks::refuse(source)?;
     let file = lock_path(source);
+    if crate::reset::chosen().is_some() {
+        if applies {
+            crate::reset::read_lock_beside(source).map_err(|e| format!("error: {e}"))?;
+        }
+        return Ok((
+            None,
+            Use {
+                file,
+                locked,
+                off: !applies,
+            },
+        ));
+    }
     if !applies {
         return Ok((
             None,
@@ -971,6 +993,10 @@ pub struct Refresh {
     /// With `Parts::Except` on a check: the parts the run did not judge, held to the row the
     /// lock has for them (a held row is in `held`, not here).
     pub not_judged: Vec<Kept>,
+    /// On the reset road, the new lock to write in place of `now`, which is then empty.
+    pub reset: Option<netsmith_resolve::model::SourceLock>,
+    /// On the reset road, the pin file folded into `reset`, which writing it removes.
+    pub folded: Option<PathBuf>,
 }
 
 /// A part of a board that a run left on the row the lock has for it.
@@ -1010,8 +1036,22 @@ impl Refresh {
         if self.is_current() {
             return Ok(());
         }
-        std::fs::write(&self.file, render(&self.now))
-            .map_err(|e| format!("error: {}: {e}", self.file.display()))
+        std::fs::write(&self.file, self.text())
+            .map_err(|e| format!("error: {}: {e}", self.file.display()))?;
+        match &self.folded {
+            Some(pins) => {
+                std::fs::remove_file(pins).map_err(|e| format!("error: {}: {e}", pins.display()))
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// The text of the file as the refresh would write it, in the format of its road.
+    pub fn text(&self) -> String {
+        match &self.reset {
+            Some(lock) => netsmith_resolve::write_lock(lock),
+            None => render(&self.now),
+        }
     }
 }
 
@@ -1039,12 +1079,12 @@ impl Parts {
     }
 
     /// Whether the person named the part at `path` for a new pick.
-    fn names(&self, path: &str) -> bool {
+    pub(crate) fn names(&self, path: &str) -> bool {
         matches!(self, Parts::Only(p) if p.iter().any(|n| n == path))
     }
 
     /// Whether the part at `path` takes a new pick.
-    fn refreshes(&self, path: &str) -> bool {
+    pub(crate) fn refreshes(&self, path: &str) -> bool {
         match self {
             Parts::All => true,
             Parts::Only(p) => p.iter().any(|n| n == path),
@@ -1111,6 +1151,9 @@ pub enum Numbering {
 /// [`refresh_parts`], with the designators the lock records kept or renumbered by path, and with
 /// `libraries` the footprint of each part read and its hash recorded as it is now (issue #1683),
 /// as `build` reads them; with none, the footprints the lock records are kept as they are.
+///
+/// On the reset road the new lock is refreshed, and an old one converted
+/// (`crate::reset::lock::refresh`).
 #[allow(clippy::too_many_arguments)]
 pub fn refresh_with(
     source: &Path,
@@ -1122,6 +1165,21 @@ pub fn refresh_with(
     numbering: Numbering,
     libraries: Option<&Libraries>,
 ) -> Result<Refresh, String> {
+    if let Some(settings) = crate::reset::chosen() {
+        return crate::reset::lock::refresh(
+            &crate::reset::lock::Source {
+                path: source,
+                name,
+                text,
+                loader,
+                catalogs,
+            },
+            parts,
+            numbering,
+            libraries,
+            &settings,
+        );
+    }
     crate::picks::refuse(source)?;
     let file = lock_path(source);
     let old = read(&file)?;
@@ -1276,6 +1334,8 @@ pub fn refresh_with(
         reported,
         held,
         not_judged,
+        reset: None,
+        folded: None,
     })
 }
 
@@ -1585,6 +1645,37 @@ pub fn settle(using: &Use, old: Option<&PickLock>, new: &PickLock) -> Result<Set
         }
     }
     Ok(settled)
+}
+
+/// [`settle`] for the outcome of a build, on its road: on the reset road the new lock is
+/// settled (`crate::reset::settle_lock_file`), written when there is none and refused with
+/// `--locked` when it is missing or would change.
+pub fn settle_built(
+    using: &Use,
+    old: Option<&PickLock>,
+    outcome: &crate::Outcome,
+) -> Result<Settled, String> {
+    match &outcome.reset_lock {
+        Some(_) if using.off => Ok(Settled::default()),
+        Some(lock) => {
+            crate::reset::settle_lock_file(&using.file, lock, using.locked).map(|s| Settled {
+                wrote: s.wrote,
+                notes: s.notes,
+            })
+        }
+        None => settle(using, old, &outcome.lock),
+    }
+}
+
+/// Whether the lock beside `source` can be read on the road the process chose: on the reset
+/// road the new lock, an old one refused with how to convert it; else the old lock.
+pub fn readable(source: &Path) -> Result<(), String> {
+    if crate::reset::chosen().is_some() {
+        return crate::reset::read_lock_beside(source)
+            .map(drop)
+            .map_err(|e| format!("error: {e}"));
+    }
+    read(&lock_path(source)).map(drop)
 }
 
 #[cfg(test)]
