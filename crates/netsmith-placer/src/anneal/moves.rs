@@ -37,6 +37,15 @@ impl<'a> Engine<'a> {
     /// neither changes which pose is found first. The pass says how many parts it has been through
     /// (`parts legalised`), a cancel stops it at each ring, and a spent limit (issue #764) ends
     /// it at the pose it refuses, the parts not yet placed left where they are.
+    ///
+    /// Three more are not tried, and none changes which pose is found first either (issue
+    /// #1891). A part whose place the requirements limit is put at the pose nearest each step
+    /// inside its window ([`Engine::clamp`]), so most steps far out give a pose tried already:
+    /// such a pose is not tried again, and no ring is tried past the one that reaches the far
+    /// side of the window ([`Engine::last_useful_ring`]). A part that relations link to others
+    /// moves them with it ([`Engine::expand`]): a pose where it overlaps a part they do not
+    /// move is not tried, and one where a part of the group is past a wall, in a keepout or off
+    /// its relations is given up before the group is put.
     pub(super) fn legalise_by(&mut self, step: i64, reach: i64) -> bool {
         let mut all = true;
         let total = self.free.len() as u64;
@@ -52,9 +61,15 @@ impl<'a> Engine<'a> {
             }
             let start = self.poses[i];
             let inside = self.inside_walls(i, start, step);
+            let group = self.linked_group(i);
+            let limited = self.models[i].want.is_some();
+            let last = self
+                .last_useful_ring(i, start, step)
+                .map_or(reach, |r| r.min(reach));
+            let mut tried = std::collections::HashSet::new();
             let mut found = false;
             let mut refused = false;
-            'rings: for ring in 1..=reach {
+            'rings: for ring in 1..=last {
                 // A ring is up to `8 * ring` poses, each a pass over the parts near it.
                 netsmith_core::job::checkpoint();
                 if let Some(b) = inside
@@ -76,18 +91,6 @@ impl<'a> Engine<'a> {
                         {
                             continue;
                         }
-                        // Each pose tried is a unit of the placer's work (ADR 0152): one
-                        // refused leaves the part where it was and ends the pass.
-                        if !netsmith_core::job::spend() {
-                            refused = true;
-                            break 'rings;
-                        }
-                        self.poses_tried += 1;
-                        if inside.is_some()
-                            && self.overlaps_at(i, start.x + dx * step, start.y + dy * step)
-                        {
-                            continue;
-                        }
                         let pose = self.clamp(
                             i,
                             Pose {
@@ -97,8 +100,26 @@ impl<'a> Engine<'a> {
                                 text: start.text,
                             },
                         );
+                        // Nothing has moved since a pose tried before was given up, so it
+                        // would be given up again.
+                        if limited && !tried.insert(pose) {
+                            continue;
+                        }
+                        // Each pose tried is a unit of the placer's work (ADR 0152): one
+                        // refused leaves the part where it was and ends the pass.
+                        if !netsmith_core::job::spend() {
+                            refused = true;
+                            break 'rings;
+                        }
+                        self.poses_tried += 1;
+                        if inside.is_some() && self.overlaps_at(i, pose.x, pose.y, &group) {
+                            continue;
+                        }
                         // The parts it is related to go with it.
                         let change = self.expand(vec![(i, pose)]);
+                        if group.len() > 1 && !self.may_hold(&change) {
+                            continue;
+                        }
                         let undo: Vec<(usize, Pose)> =
                             change.iter().map(|&(j, _)| (j, self.poses[j])).collect();
                         for &(j, q) in &change {
@@ -127,11 +148,77 @@ impl<'a> Engine<'a> {
         all
     }
 
+    /// Part `i` and the parts its relations link it to, directly or through others, in
+    /// ascending order: the parts a pose of `i` may move ([`Engine::expand`]).
+    pub(super) fn linked_group(&self, i: usize) -> Vec<usize> {
+        let mut group = vec![i];
+        let mut at = 0;
+        while at < group.len() {
+            let p = group[at];
+            at += 1;
+            for &k in &self.links_of[p] {
+                let l = &self.links[k];
+                let q = if l.a == p { l.b } else { l.a };
+                if !group.contains(&q) {
+                    group.push(q);
+                }
+            }
+        }
+        group.sort_unstable();
+        group
+    }
+
+    /// Whether each part of `change` could cost no more than [`HARD_EPS`] once put: what it
+    /// costs alone (walls, keepouts) and by its relations, measured with the poses of the change
+    /// and nothing put. These are part of [`Engine::hard_of`], so a `false` here is a change
+    /// the legalising pass would give up. `true` where a part of it turns (the turn moves the
+    /// parts that follow it, which only [`Engine::put`] does).
+    pub(super) fn may_hold(&mut self, change: &[(usize, Pose)]) -> bool {
+        if change.iter().any(|&(j, q)| q.turn != self.poses[j].turn) {
+            return true;
+        }
+        let was: Vec<(usize, Pose)> = change.iter().map(|&(j, _)| (j, self.poses[j])).collect();
+        for &(j, q) in change {
+            self.poses[j] = q;
+        }
+        let holds = change.iter().all(|&(j, _)| {
+            let links: f64 = self.links_of[j].iter().map(|&k| self.link_cost(k)).sum();
+            self.single(j).hard + links <= HARD_EPS
+        });
+        for &(j, q) in was.iter().rev() {
+            self.poses[j] = q;
+        }
+        holds
+    }
+
+    /// For a part whose place the requirements limit, the last ring of steps of `step` units
+    /// from `start` that gives a pose not given by a nearer ring: past it every step is put at
+    /// the window's edge on each axis ([`Engine::clamp`]), where a nearer step of the ring
+    /// that reaches that edge put it already, or at the start, which is given up (the pass
+    /// tries a part that costs too much there). `None` for any other part, for one in a
+    /// relation, and for one that does not start at a pose its requirements allow.
+    pub(super) fn last_useful_ring(&self, i: usize, start: Pose, step: i64) -> Option<i64> {
+        // A part in relations tried at its start may still be placed, by the parts it moves.
+        if !self.links_of[i].is_empty() || self.clamp(i, start) != start {
+            return None;
+        }
+        let t = self.limits(i, start.turn)?;
+        // The steps from `s` that reach the ends of `(lo, hi)`: from there on, the pose is at
+        // the end.
+        let reach = |s: i64, (lo, hi): (i64, i64)| {
+            let below = (lo - s).div_euclid(step);
+            let above = -((s - hi).div_euclid(step));
+            below.abs().max(above.abs())
+        };
+        Some(reach(start.x, t.x).max(reach(start.y, t.y)).max(1))
+    }
+
     /// The steps `(dx, dy)` of `step` units from `start` that can put part `i`'s courtyard
     /// inside the walls, as a box `(dx_lo, dy_lo, dx_hi, dy_hi)`: a pose outside it costs
     /// more than [`HARD_EPS`] by the walls alone ([`Engine::single`]), so trying it is no use.
     /// The box is a little larger than what holds, never smaller. `None` for a part whose
-    /// poses the requirements limit or that relations move others with (any pose is tried).
+    /// poses the requirements limit (any pose is tried). A part that relations link to others
+    /// is bounded too: the parts it moves with it never move it ([`Engine::expand`]).
     ///
     /// On a crowded fixed outline most parts start in the rows far outside it (issue #766):
     /// each tried every pose of every ring before, all outside the walls.
@@ -141,7 +228,7 @@ impl<'a> Engine<'a> {
         start: Pose,
         step: i64,
     ) -> Option<(i64, i64, i64, i64)> {
-        if self.models[i].want.is_some() || !self.links_of[i].is_empty() {
+        if self.models[i].want.is_some() {
             return None;
         }
         let court = self.shape(i).court;
@@ -165,12 +252,13 @@ impl<'a> Engine<'a> {
     }
 
     /// Whether part `i` with its origin at `(x, y)` units, as it is turned now, would overlap
-    /// the courtyard of a part near it on its face, neither with a hole through the board: a
-    /// pair that costs more than [`HARD_EPS`] ([`Engine::court_cost_escape`]), so the pose is
-    /// no use. It measures what [`Engine::pair_of_parts`] would with the part put there,
-    /// without putting it. Only for a part that [`Engine::inside_walls`] bounds (no
-    /// requirements on its place and no relations, so it would be put exactly there).
-    pub(super) fn overlaps_at(&self, i: usize, x: i64, y: i64) -> bool {
+    /// the courtyard of a part near it on its face, neither with a hole through the board nor
+    /// in `group` (the parts the pose moves with it, [`Engine::linked_group`]): a pair that
+    /// costs more than [`HARD_EPS`] ([`Engine::court_cost_escape`]), so the pose is no use.
+    /// It measures what [`Engine::pair_of_parts`] would with the part put there, without
+    /// putting it. Only for a part that [`Engine::inside_walls`] bounds (no requirements on
+    /// its place, so it would be put exactly there, and the parts outside `group` stay).
+    pub(super) fn overlaps_at(&self, i: usize, x: i64, y: i64, group: &[usize]) -> bool {
         let a = &self.models[i];
         if a.hole {
             return false;
@@ -199,7 +287,11 @@ impl<'a> Engine<'a> {
         self.grid
             .near(i, &shape.reach.translated(at))
             .into_iter()
-            .filter(|&j| j != i && self.models[j].side == a.side && !self.models[j].hole)
+            .filter(|&j| {
+                group.binary_search(&j).is_err()
+                    && self.models[j].side == a.side
+                    && !self.models[j].hole
+            })
             .any(|j| {
                 let theirs = self.spaced_rooms(j);
                 mine.iter()

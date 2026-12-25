@@ -41,8 +41,8 @@ const FIXTURES = {
   led: 'examples/led.nsm',
   // An invented power architecture for the Power tree, in the reset language: 9 rails, 3 kinds of regulator, 22 zero-current pins.
   power_tree: { file: 'scripts/editor-verify-js/fixtures/power_tree.nsm', reset: true },
-  // An invented board for the System view: 13 modules, a processor with 22 ports, a modem with 10.
-  system_view: 'scripts/editor-verify-js/fixtures/system_view.nsm',
+  // An invented board for the System view, in the reset language: 13 modules, a processor with 22 ports, a modem with 10.
+  system_view: { file: 'scripts/editor-verify-js/fixtures/system_view.nsm', reset: true },
   // An invented SPI processor and flash with no KiCad symbols, so the schematic draws their boxes: one pin of each kind.
   tri_state: 'scripts/editor-verify-js/fixtures/tri_state.nsm',
   // An invented board for the busses: a processor module and a modem module joined by a UART, an SPI inside one.
@@ -65,6 +65,8 @@ const FIXTURES = {
   buck_pours: 'scripts/editor-verify-js/fixtures/buck_pours.nsm',
   outline_and_pours: 'examples/outline_and_pours.nsm',
   carrier_and_cards: 'examples/carrier_and_cards.nsm',
+  // The port of carrier_and_cards in the reset language: the System view's mates and ground group on the reset road.
+  carrier_and_cards_reset: { file: 'crates/netsmith-realize/tests/fixtures/ports/carrier_and_cards.nsm', reset: true },
   led_panel: 'examples/led_panel.nsm',
   // A header with a requirement on where it goes and a layout file that breaks it (ADR 0045).
   constrained: 'scripts/editor-verify-js/fixtures/constrained.nsm',

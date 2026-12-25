@@ -853,9 +853,7 @@ pub(crate) fn arrange_best(
     // face with the least area so far. Connectors, parts with holes and parts the layout
     // fixes stay as they are.
     let area = |i: usize, p: &PartAt<'_>| face_load(p, fixed[i], fit, options);
-    let free = |i: usize, p: &PartAt<'_>| {
-        !fixed[i] && !options.sides.contains_key(&p.refdes) && !is_connector(p) && !is_through(p)
-    };
+    let free = |i: usize, p: &PartAt<'_>| may_change_face(i, p, &fixed, options);
     let mut movable: Vec<usize> = (0..parts.len()).filter(|&i| free(i, &parts[i])).collect();
     // Where nothing can be shared, the first try is the only one there is, and it is tried
     // again if it ends a hair short.
@@ -878,8 +876,11 @@ pub(crate) fn arrange_best(
     } else {
         None
     };
-    // A spent limit (issue #764) keeps the run there was.
-    if (movable.is_empty() || netsmith_core::job::spent())
+    // A spent limit (issue #764) keeps the run there was, and so does a fault that no run
+    // avoids (issue #1891): the parts it is about stay on their faces.
+    if (movable.is_empty()
+        || netsmith_core::job::spent()
+        || first.as_ref().is_some_and(|e| e.lasting().is_some()))
         && let Some(error) = first
     {
         return Err(error);
@@ -936,6 +937,16 @@ pub(crate) fn arrange_best(
             retries: true,
         },
     )
+}
+
+/// Whether [`arrange_best`] may move part `i` to the other face when the parts do not fit on
+/// the faces they have: a part nobody placed (not fixed, no face stated), not a connector and
+/// with no hole.
+fn may_change_face(i: usize, part: &PartAt<'_>, fixed: &[bool], options: &PlaceOptions) -> bool {
+    !fixed[i]
+        && !options.sides.contains_key(&part.refdes)
+        && !is_connector(part)
+        && !is_through(part)
 }
 
 /// What a part adds to the load of its face when the free parts are shared between the faces:
@@ -1479,9 +1490,19 @@ fn refine(
     let mut outcome = anneal::anneal(parts, &problem, 1.0);
     let mut tries = 1;
     report_run(tries, options.fit, &outcome);
+    // A fault that holds wherever its parts may be is in every run, whatever its seed: the
+    // refusal is this run's, with no retry (issue #1891).
+    if !outcome.feasible && !rows_fit && options.fit.is_some() {
+        let settled: Vec<bool> = (0..parts.len())
+            .map(|i| !may_change_face(i, &parts[i], fixed, options))
+            .collect();
+        outcome.ended.lasting =
+            anneal::lasting_fault(parts, &problem, &settled).map(|(why, _)| why);
+    }
     // A run that ends a hair short is tried again (B2 and B5, PROVISIONAL), only where the
     // answer would be a refusal and the courtyards could fit.
     if !outcome.feasible
+        && outcome.ended.lasting.is_none()
         && retries
         && !rows_fit
         && options
@@ -1561,6 +1582,59 @@ fn refine(
         ORIGIN,
         Pt::new(ORIGIN.x + size.0, ORIGIN.y + size.1),
     ))
+}
+
+/// [`crate::lasting_fault`] of `board`, with the options the placer was told (the requirements'
+/// windows and faces in them).
+pub(crate) fn lasting_on(
+    board: &netsmith_pcb::stage::Placed,
+    options: &PlaceOptions,
+) -> Option<(String, Vec<String>)> {
+    let mut parts: Vec<PartAt<'_>> = board
+        .designed
+        .parts
+        .iter()
+        .zip(&board.poses)
+        .map(|(p, pose)| PartAt::new(p, *pose))
+        .collect();
+    let fixed: Vec<bool> = parts
+        .iter()
+        .map(|p| options.fixed.contains_key(&p.refdes))
+        .collect();
+    let settled: Vec<bool> = (0..parts.len())
+        .map(|i| !may_change_face(i, &parts[i], &fixed, options))
+        .collect();
+    let wants = wants_of(&parts, options);
+    let overhangs = overhangs_of(&parts, options);
+    let problem = Problem {
+        nets: &board.designed.nets,
+        rules: &board.designed.rules,
+        planes: &[],
+        signal_layers: 2,
+        region: board.designed.outline,
+        corner_radius: board.designed.corner_radius,
+        fixed: &fixed,
+        keepouts: &options.keepouts,
+        cutouts: &options.cutouts,
+        open_outside: &options.outside,
+        pours: !board.designed.pours.is_empty(),
+        seed: options.seed,
+        wants: &wants,
+        offsets: &options.offsets,
+        overhangs: &overhangs,
+        outline: board.designed.outline,
+        zones: &options.height_zones,
+        carried: &options.carried,
+        face_keepouts: &options.face_keepouts,
+        pairs: &[],
+        overflow: 0.0,
+        escape_room: 0.0,
+        pin_distances: &options.pin_distances,
+        rf_nets: &[],
+        net_currents: &[],
+        routing: 0.0,
+    };
+    anneal::lasting_fault(&mut parts, &problem, &settled)
 }
 
 /// Anneal the parts that are not fixed where they are, inside `region`, clear of `keepouts`.

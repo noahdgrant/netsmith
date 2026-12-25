@@ -28,6 +28,7 @@ mod progress;
 mod release;
 mod required;
 mod reset_source;
+mod reset_system;
 mod sidecars;
 mod solved;
 mod sourcing;

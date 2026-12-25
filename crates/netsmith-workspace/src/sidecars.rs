@@ -96,8 +96,12 @@ pub(super) fn pin_requests(
 /// What `netsmith project lock --check` finds for the source file called `name`, as the editor shows it:
 /// `None` when there is nothing to compare, because the source cannot be read or does not
 /// build (the problems list says why), and an `error` when the lock file is not one this
-/// netsmith reads.
-pub(super) fn lock_info(target: &Target, name: &str) -> Option<PickLockInfo> {
+/// netsmith reads. The lock is the one of the road `language` names, whatever the process chose.
+pub(super) fn lock_info(
+    target: &Target,
+    name: &str,
+    language: &netsmith_pipeline::Language,
+) -> Option<PickLockInfo> {
     let shown = Path::new(name)
         .with_extension("lock.toml")
         .display()
@@ -107,7 +111,15 @@ pub(super) fn lock_info(target: &Target, name: &str) -> Option<PickLockInfo> {
     if !target.locks(source) {
         return None;
     }
-    if let Err(error) = netsmith_pipeline::pick_lock::readable(&source.path) {
+    let readable = match language {
+        netsmith_pipeline::Language::Reset(_) => {
+            netsmith_pipeline::reset::read_lock_beside(&source.path)
+                .map(drop)
+                .map_err(|e| format!("error: {e}"))
+        }
+        netsmith_pipeline::Language::Old => netsmith_pipeline::pick_lock::readable(&source.path),
+    };
+    if let Err(error) = readable {
         return Some(PickLockInfo {
             file: shown,
             exists: true,
@@ -123,16 +135,36 @@ pub(super) fn lock_info(target: &Target, name: &str) -> Option<PickLockInfo> {
     // changed is told here too (issue #1683); a project whose libraries cannot be read keeps the
     // footprints its lock records.
     let libraries = target.libraries().ok();
-    let found = netsmith_pipeline::pick_lock::refresh_with(
-        &source.path,
-        name,
-        &text,
-        &loader,
-        &catalogs,
+    let (parts, numbering) = (
         &netsmith_pipeline::pick_lock::Parts::All,
         netsmith_pipeline::pick_lock::Numbering::Keep,
-        libraries.as_ref(),
-    )
+    );
+    // On the road the workspace reads by, whatever the process chose.
+    let found = match language {
+        netsmith_pipeline::Language::Reset(settings) => netsmith_pipeline::reset::lock::refresh(
+            &netsmith_pipeline::reset::lock::Source {
+                path: &source.path,
+                name,
+                text: &text,
+                loader: &loader,
+                catalogs: &catalogs,
+            },
+            parts,
+            numbering,
+            libraries.as_ref(),
+            settings,
+        ),
+        netsmith_pipeline::Language::Old => netsmith_pipeline::pick_lock::refresh_with(
+            &source.path,
+            name,
+            &text,
+            &loader,
+            &catalogs,
+            parts,
+            numbering,
+            libraries.as_ref(),
+        ),
+    }
     .ok()?;
     Some(PickLockInfo {
         file: shown,

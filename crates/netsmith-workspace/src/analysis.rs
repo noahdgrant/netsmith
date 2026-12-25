@@ -177,6 +177,7 @@ impl Snapshot {
                         .map(|(member, _, _)| format!("{}/{member}", s.solved.name))
                         .collect(),
                 })
+                .chain(self.reset_systems())
                 .collect(),
             panels: self
                 .panels
@@ -255,11 +256,79 @@ impl Snapshot {
             .ok_or_else(|| ApiError::not_found(format!("there is no board `{name}`")))
     }
 
+    /// The boards of the system `name` the reset road built, by their member names in the
+    /// system's order, with their traces (one resolve, the system's); none for a system of the
+    /// old road, which is [`Snapshot::system`].
+    pub fn reset_system(&self, name: &str) -> Vec<(String, &netsmith_pipeline::ResetTrace)> {
+        self.boards
+            .iter()
+            .filter(|(b, _)| b.built.system.as_deref() == Some(name))
+            .filter_map(|(b, _)| match &b.built.trace {
+                netsmith_pipeline::Trace::Reset(trace) => Some((b.built.board.clone(), trace)),
+                netsmith_pipeline::Trace::Old(_) => None,
+            })
+            .collect()
+    }
+
+    /// The names of the systems the reset road built, in the order of their first board, each
+    /// with the file of that board and its boards' labels.
+    fn reset_systems(&self) -> Vec<SystemSummary> {
+        let mut out: Vec<SystemSummary> = Vec::new();
+        for (b, _) in &self.boards {
+            let (Some(system), netsmith_pipeline::Trace::Reset(_)) =
+                (&b.built.system, &b.built.trace)
+            else {
+                continue;
+            };
+            match out.iter_mut().find(|s| &s.name == system) {
+                Some(s) => s.boards.push(b.built.label()),
+                None => out.push(SystemSummary {
+                    name: system.clone(),
+                    file: b.file.clone(),
+                    boards: vec![b.built.label()],
+                }),
+            }
+        }
+        out
+    }
+
     pub fn system(&self, name: &str) -> Option<&SystemData> {
         self.systems
             .iter()
             .map(|(s, _)| &**s)
             .find(|s| s.solved.name == name)
+    }
+}
+
+/// `libraries` with a row of the package table for each part of `boards` its mapping cannot map
+/// (`netsmith_pipeline::reset::add_packages`): the same libraries when it maps them all, else
+/// the target's read again with the rows added, since the symbols a reading holds are its own.
+/// Libraries that do not read, or rows that do not add, are left as they are: placing the board
+/// says which part has no footprint.
+fn with_packages(
+    target: &netsmith_fabricate::project::Target,
+    libraries: &Arc<Result<Libraries, String>>,
+    boards: &[Built],
+) -> Arc<Result<Libraries, String>> {
+    let Ok(shared) = libraries.as_ref() else {
+        return libraries.clone();
+    };
+    let maps_all = boards
+        .iter()
+        .flat_map(|b| &b.design.parts)
+        .all(|p| p.package.is_none() || shared.mapping.map(&p.kind, p.package.as_deref()).is_ok());
+    if maps_all {
+        return libraries.clone();
+    }
+    let Ok(mut own) = target.libraries() else {
+        return libraries.clone();
+    };
+    match netsmith_pipeline::reset::add_packages(&own.mapping, boards.iter().map(|b| &b.design)) {
+        Ok(mapping) => {
+            own.mapping = mapping;
+            Arc::new(Ok(own))
+        }
+        Err(_) => libraries.clone(),
     }
 }
 
@@ -595,6 +664,13 @@ impl Workspace {
             };
             match outcome {
                 Ok(mut outcome) => {
+                    // The reset road's parts are drawn from the package table, as `fab` draws
+                    // them (`reset::add_packages`).
+                    let libraries = if self.on_reset_road() {
+                        with_packages(&target, &libraries, &outcome.boards)
+                    } else {
+                        libraries.clone()
+                    };
                     // The schematic layout file beside the source file: read once, for all of
                     // its boards. A file that is not there is not wrong; one that does not read
                     // is a problem, and the drawing is the one there is without it.
@@ -1020,9 +1096,10 @@ impl Workspace {
             Some(lock) => lock,
             None => {
                 let target = self.target();
-                let made = contained(|| super::sidecars::lock_info(&target, &file)).map_err(
-                    |message| ApiError::internal(format!("the pick lock of {file}: {message}")),
-                )?;
+                let made = contained(|| super::sidecars::lock_info(&target, &file, &self.language))
+                    .map_err(|message| {
+                        ApiError::internal(format!("the pick lock of {file}: {message}"))
+                    })?;
                 let made = made.map(Arc::new);
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 if state.version == version {
