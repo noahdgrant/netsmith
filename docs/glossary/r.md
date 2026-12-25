@@ -25,8 +25,8 @@ A range whose ends are values, `0A .. .max_supply_current` (ADR 0066): a member 
 _Avoid_: Computed range, dynamic range
 
 **Rating step**:
-One step of a part's `.max_voltage` stated over temperature, as a datasheet prints a rating that falls when the part is hot: `.max_voltage &= 5.5V to 70degC, 4.2V to 85degC` is 5.5 V up to and at 70 C and 4.2 V above it up to and at 85 C, and no rating above the last step (issue #1257). A catalog row's `max_voltage` cell may be written the same way. The member holds the greatest step; each step the board's `.environment.temperature` reaches must hold the voltage across the part (its `#[role(bias)]` member), and the error names the temperature where it does not.
-_Avoid_: Derating curve (a curve is interpolated; steps are not), temperature derating table, hot rating
+One step of a rating stated over temperature, as a datasheet prints a rating that falls when the part is hot: `.max_voltage: Voltage over Temperature` with `.max_voltage &= steps { 70degC: 5.5V, 85degC: 4.2V }` is 5.5 V up to and at 70 C and 4.2 V above it up to and at 85 C, and no rating above the last step (spec page 11). A catalog cell may hold the same literal. std's check reads the curve at the board's temperature, `.max_voltage(board(Environment).temperature)`.
+_Avoid_: Derating curve (a `linear { ... }` curve is interpolated; steps are not), temperature derating table, hot rating
 
 **Ratsnest**:
 The connections a board still needs, drawn as straight lines between pads, before any track is routed.
@@ -44,7 +44,8 @@ A part that states `dc linear_regulator` or `dc switching_regulator`: an ideal s
 _Avoid_: Converter model, power stage (a `BuckStage` is the module around the IC, and the IC is the regulator)
 
 **Relation**:
-A constraint that mentions other fields, so it waits for the solver instead of narrowing a field now. `==` states an equation that must hold in the worst case; `>=` and `<=` state bounds. There is no plain `=` (ADR 0018).
+A statement about values that must hold in the worst case, for every value the members it reads can take: a **narrowing** `&=`, an equation `==`, a bound `<=` or `>=`, or a **default** `?=` (spec page 04). There is no `=`. A **check** is a relation with a message and a severity.
+_Avoid_: Constraint (alone), assignment, rule
 
 **Relation between parts**:
 A requirement on two parts together, written in the physical file as the equation of two `.place` fields (`.radio.row_b.place.x - .radio.row_a.place.x == 17.5mm +/- 0.05mm`, ADR 0045; header of `crates/netsmith-pcb/src/constraints.rs`): the measure of one part's body minus the measure of the other's, along one axis, lies in a window. The placer holds it and moves the two parts together; `fab` measures it as a `constraint` finding that names both parts, the offset, the window and the line. It is no bound on either part.
@@ -53,10 +54,6 @@ _Avoid_: Constraint between parts, pitch rule, offset constraint (an `Offset` is
 **Reproduction**:
 A port's board drawn by `fab` from the routes file and the layout file that `netsmith routes import` writes from the original's KiCad board, with any other file it needs (a physical file that lets a part hang over an edge), kept in `reference/agent/` of the example and not in `src/` (issue #599). Its copper and its zones are the original's, which `crates/netsmith-cli/tests/reproduce.rs` checks shape by shape and zone by zone; each part is drawn with the original's footprint and stands as the original's does, which the test checks part by part (`netsmith_tools::footprint_diff`), and what differs is named in the example's README. The example's own build, with no routes file, is the **automatic board**: the placer's and the router's, compared with the reproduction and the original as they improve.
 _Avoid_: agent board, golden board, copy (alone)
-
-**Reverse path**:
-How a part between two rails passes current from its output back to its input, its `.reverse.path` (`std::sources::Reverse`, issue #1258): `BodyDiode` (the input is fed the output less `.reverse.forward_voltage`; a load switch that is on passes it through its on resistance) or `Blocking`. The default is a body diode. A board's _Scenario_ reads it.
-_Avoid_: Back-feed path, reverse leakage (a blocking part's leakage is not modelled)
 
 **Reverse peak**:
 The `.reverse_peak` of a `Rail`: the highest voltage the rail reaches the wrong way round, a positive number, which a design states for its input (ADR 0091). The first part of a `~>` chain from the rail that has a `.supply_reverse_peak` (a `Diode`, a `Schottky` or a `Tvs`) is given it and checked against it: a reverse-polarity diode must block it, and a unidirectional TVS diode conducts it. A rail that states none checks nothing and lists nothing.
@@ -79,8 +76,8 @@ The heating current of one load or branch, as a positive number: the optional `.
 _Avoid_: Average current (an average heats less than its rms), continuous current, Irms (the symbol, not the term)
 
 **Role**:
-A part's end of a bus: a variant of the bus's enum (`SpiRole::Slave`), stated with `&=` on the interface by the part or by the board (`.spi.role &= SpiRole::Slave`). The checker compares the part's pin table with the lines the role has, and counts the role against its `limit`. A part that states none is judged by the kinds of its table alone (a connector that the bus goes through states a **Pass-through**), and an interface of a bus with roles that is joined to another end and states none is a guideline finding, `bus role` (ADR 0064, ADR 0030). `~` between two interfaces does not equate it.
-_Avoid_: Mode, direction, master/slave (they are the variants of `SpiRole`, not the name of the construct)
+Which end of a bus an instance is: a member of the bus interface of an enum type (`.role &= SpiRole::Slave`, `I2cRole::Controller`), stated by the part, the offer or the board. The interface narrows its pins' kinds by the role in a `match`, and std's bus rules read it (spec pages 07b and 12).
+_Avoid_: Mode, direction, master/slave (variants of `SpiRole`, not the name of the construct), member role (`#[role(...)]`, an attribute of 0.12)
 
 **Rounded bend**:
 A bend of a track drawn as an arc tangent to the two straight tracks it joins, in place of the 45 degree corner (issue #431). The router draws one once a board is routed, of the largest radius up to four track widths that keeps every space, and leaves the corner where none fits; the board file writes it as KiCad's `(arc (start) (mid) (end))`.

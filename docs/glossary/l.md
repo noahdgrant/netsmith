@@ -17,7 +17,7 @@ The most current a logic pin takes or gives when it is high impedance, at any vo
 _Avoid_: Input current (a part's `.current` is its draw), bias current, input impedance
 
 **Length group**:
-Nets whose track lengths are matched to each other, a parallel bus or a byte lane (issue #1234, `netsmith_core::LengthGroup`): the router lengthens each shorter net towards the group's longest with a _Meander_ until the **spread**, the longest less the shortest, is within the group's **tolerance**, and the _Net table_ lists each group's lengths and spread. The source states one with a `std::sources::LengthGroup`, whose `.lines` are a _List_ of pins with one line for each index the board joins (issue #1252). A _Diff pair_ is matched within itself by its _Skew_, not as a group.
+Nets whose track lengths are matched to each other, a parallel bus or a byte lane (issue #1234, `netsmith_core::LengthGroup`): the router lengthens each shorter net towards the group's longest with a _Meander_ until the **spread**, the longest less the shortest, is within the group's **tolerance**, and the _Net table_ lists each group's lengths and spread. The source states one with a `std::sources::LengthGroup`, whose `.lines` are a _Group_ of pins counted by `.width` (spec page 02). A _Diff pair_ is matched within itself by its _Skew_, not as a group.
 _Avoid_: Match group, length-matched bus, net class (a class sets widths and clearances, not lengths)
 
 **Level translator**:
@@ -25,8 +25,8 @@ A `LevelTranslator` (`std::parts::logic`, ADR 0063, ADR 0066): a single-supply b
 _Avoid_: Level shifter, voltage translator
 
 **Line**:
-A pin of a bus interface as a role's `lines` table gives it: its kind, and the words `single` (one interface of the role on a net), `crosses` (joined to the other end's other line, a `Uart`'s `tx` to `rx`), `optional` and `required` (whether it must be connected), and `limit N` on the role (ADR 0064).
-_Avoid_: Signal (what a net carries), channel
+A pin of an offered interface (`.u.spi1.sclk`), or a member that takes one pin from an offer (`.status: .u.gpio`) (spec page 07b). Every line has the built-in member `.pin`, whose values are the part's pins it may go on; the tool puts it on one, keeps the answer in the lock, and a board chooses by narrowing it (`.u.spi1.sclk.pin &= .u.pa5`).
+_Avoid_: Signal (what a net carries), channel, pin request (`.status: .u.GPIO`, the old spelling and the old word), `lines` table
 
 **Line class**:
 How important a connection of the router is, derived from the board: escape (to a plane, or deep in a fine-pitch grid), decoupling (a capacitor's pad to the pin it decouples), pair (a net of a diff pair), clock (a crystal's or a clock-named net), power (at least 100 mA), and the rest, in that fixed order. From the router's second try of a board the lines are routed class by class, and the copper of a decoupling, pair or clock line is never ripped up for a line of a later class (`Class` in `netsmith_router::route`, issue #416).
@@ -39,14 +39,6 @@ _Avoid_: Feed, bridge, jumper (a jumper is a part)
 **Linter**:
 `netsmith project lint` (issue #1104): what reads a source that checks and finds what is worth changing in it as a source, one rule for each kind of finding (`unused_import`, `unused_definition`, `redundant`, `naming`), each with the code `lint.` and its name. It never changes a file. A rule is turned off for a project by `[lint] off` in `netsmith.toml` and for one line by `// lint: off <rule>`. Not the checker, whose errors say a source is wrong, and not a _Guideline_, which judges a design against engineering advice.
 _Avoid_: Style check, guideline (a guideline judges the design), warning (as a name: a finding is a warning unless `--strict` makes it an error)
-
-**List**:
-`.lines: [Pin]` in an interface (issue #1252): pins whose number is not written, one for each index a statement names (`.lane.lines[0]` to `.lane.lines[7]` is eight). Only an interface declares one, and only of pins. A _Group_ (`4 x Capacitor`) has a count its declaration writes.
-_Avoid_: Array, vector, open group
-
-**Load group**:
-`shared HEATERS limit 1 { .heater_a .heater_b }` in a board or a module: loads (rails that draw, by path) of which at most `limit` are on at once, one without `limit` (issue #806). A load that is off draws the low end of its range, so the members on one net add up to their low ends plus the `limit` largest spans; the balance of the net, a budget, the DC analysis, the track widths and the power view read that sum, and a message about the net's currents names the group. A load is in one group. It is the statement of a part's shared resource, with loads as its members.
-_Avoid_: Duty group, exclusive loads, load set
 
 **Load switch**:
 A part that passes its input rail to its output rail while its enable turns it on (issue 1269): an IC that provides `std::parts::switch::LoadSwitch`, or a P-channel MOSFET used as one (`PmosLoadSwitch`). It is a converter between two rails: its output supplies its loads, its input draws them (and its quiescent current), and its output is its input less the on resistance times the load. Its output has a source only when its enable can turn it on, and it is then taken as on.

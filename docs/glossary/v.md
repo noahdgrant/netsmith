@@ -5,8 +5,8 @@ A line cut part way through the panel from both faces, straight across the whole
 _Avoid_: V-score, scoring
 
 **Variant**:
-One value of an enum, written `Enum::Variant` (`AssemblyMode::Hand`). Not a text: `"hand"` is refused where a variant belongs, and the message names the variant it was meant to be. A row of a part's `.variants` table is an **Order code**, not a variant.
-_Avoid_: Case, member (a member is a `.name` of a definition), mode
+One value of an enum, always written with its enum, `AssemblyMode::Hand`, and a set of them `Dielectric::{X5R, X7R}` (spec page 03). It may carry fields. Not a text: a fixed set of words is an enum.
+_Avoid_: Case (a **case** is a state of the board), member (a member is a `.name` of a definition), mode, order code (an order code of a part, once `.variants`)
 
 **Via group**:
 Vias of one net that stand side by side, their copper no more than the group gap apart edge to edge, or through other vias of the group that are: the process's least clearance, or the board's `.process.via_group_gap` (issue #1505). The design rules check's `via_current` counts a group against what its current needs, the router puts vias beside a via until its group has as many, and the quality report's via pairs leave out a group the current needs. Not a _Via pair_, which is two vias of the two nets of a diff pair.
