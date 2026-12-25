@@ -592,6 +592,146 @@ board Switched {
 
 Two things the DC analysis does not do yet: a load switch is on whatever is on its enable (the enable only times its output), and its `.quiescent_current` is not added to what its input draws.
 
+### Connectors (`std::parts::connector`)
+
+Every connector provides the generic `Connector`, which says it is one: its `.kind` is `PartKind::Connector`, which the placer and the schematic read, and its designator starts with `J`. A project's own connector provides it too, `part MolexPicoBlade provides Connector { ... }`.
+
+**Headers and sockets.** There is one part for each size: single-row headers of 2, 4, 8 and 10 pins (`Header1x2` to `Header1x10`), the sockets of the same sizes (`Socket1x2` to `Socket1x10`), and `Header2x3`, `Header2x5` and `Header2x10`. Pin N is `pN`, on pad N, whatever the rows are. Each has its order code inline, with its contacts' rating, `.mating.pin_current`, from the maker's drawing. A header is where a board's wires attach, and what the wires carry is the board's to state on its pins, as the supplies section shows (`.power_out.p1.current &= 0mA..50mA`); a pin whose current nothing states carries none. Each pin is held to the rating:
+
+```nsm fails
+import std::sources::Rail
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+board Overloaded {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 12V +/- 5%; .pos.net &= "VIN" }
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    /// Wires that carry far more than a 2.54 mm contact takes.
+    .power_out: Header1x2
+    .supply.pos ~ .power_out.p1
+    .supply.neg ~ .power_out.p2
+    .power_out.p1.current &= 0A..50A
+    .power_out.p2.current &= -50A..0A
+    .power_out.p2.current == -.power_out.p1.current
+}
+```
+
+```text
+main.nsm:6:6: error: no provider of TwoLayer works for .process: the nearest, JlcTwoLayer1oz, fails because no order code of Header1x2 fits: the nearest, PH2.54-1X2P-H25, fails because its check fails: Overloaded.power_out: .power_out.p1 carries abs(.power_out.p1.current), over the .power_out.mating.pin_current its datasheet rates a contact for (ADR 0040); JlcTwoLayer2oz fails because no order code of Header1x2 fits: the nearest, PH2.54-1X2P-H25, fails because its check fails: Overloaded.power_out: .power_out.p1 carries abs(.power_out.p1.current), over the .power_out.mating.pin_current its datasheet rates a contact for (ADR 0040) [06-no-provider]
+```
+
+**Mates.** A connector that another meets contact for contact provides `MatingConnector`, and its `.mating` says how: its kind (`MateKind::PinHeader`, `SolderedPin`, `Castellated`, `LandGrid`), its gender (a header mates with a socket, a module with its host), its pitch, rows and contacts, its seat (how far above its board the partner rests) and its keying. A system mates two connectors by joining their `.mating`: contact N of one is contact N of the other, and the DC analysis joins the two boards' nets through the contacts, so a card's rail that states no voltage takes the carrier's, and each contact's pin carries the current through it.
+
+```nsm solve
+import std::sources::Rail
+import std::parts::passive::{Led, Resistor}
+import std::parts::connector::{Header1x2, Header1x4, Socket1x4}
+import std::mfg::jlcpcb::TwoLayer
+
+board Carrier {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "5V" }
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    /// The socket a card plugs into.
+    .slot: Socket1x4
+    .supply.pos ~ .slot.p1
+    .supply.neg ~ .slot.p2
+    unused .slot.p3
+    unused .slot.p4
+}
+
+board Card {
+    .process: TwoLayer
+    /// The card's supply, which the carrier gives through the mate.
+    .supply: Rail { .pos.net &= "5V_CARD" }
+
+    .j1: Header1x4
+    .supply.pos ~ .j1.p1
+    .supply.neg ~ .j1.p2
+    unused .j1.p3
+    unused .j1.p4
+
+    .led: Led { .current &= 5mA..15mA }
+    .r1: Resistor
+    .supply.pos ~> .r1 ~> .led ~> .supply.neg
+}
+
+system Stack {
+    .carrier: Carrier
+    .card: Card
+
+    .carrier.slot.mating ~ .card.j1.mating
+}
+```
+
+A stack-through connector, a socket on one face and long pins on the other, has `.mating.gender &= Gender::StackThrough` and mates on each face, so three boards or more can stack on it; std has none, so a project writes its own. Not checked yet: a mate that joins only some of a connector's contacts (a 1x8 header in a 1x10 socket), what each contact carries on its two boards (a ground against a supply, two outputs), and a mate that also fits turned end for end.
+
+**Other connectors.** std knows the pins and the footprint of these, and no maker's part number, so each catalog has no row and a project adds the part it buys (`catalogs/coax.csv`), with its source:
+
+| Part | What it is |
+|---|---|
+| `Coax` | an SMA jack in the Amphenol 132134 footprint: `.signal` and `.shield`, with `.impedance` and `.max_frequency` from its row |
+| `UsbCPower` | a power-only USB Type-C receptacle: `.vbus`, the supply it gives, and `.cc1`, `.cc2` and the shell |
+| `UsbC2` | a USB 2.0 Type-C receptacle, its `.usb` a `Usb2` port that passes the bus through |
+| `UsbCSink` | a module: `UsbCReceptacle16P` with the 5.1 kohm pull-down on each CC pin that tells a host to supply VBUS |
+| `UsbCSinkReceptacle`, `UsbCSourceReceptacle`, `UsbCDualRoleReceptacle` | the generics of a receptacle that takes power, gives it, or does both, for a project's own receptacle |
+| `Obd2M` | an OBD-II plug: `.vbatt`, the vehicle's supply, and the J1962 pins |
+| `ProgrammingPads6` | six pads for a Tag-Connect TC2030-NL cable: no part is bought or fitted |
+
+A receptacle that gives a supply (`UsbCPower`, `UsbCSink`, `Obd2M`) is a source: it holds its rail at the `.voltage` the board states, as a board's own supply rail is, and the currents behind it are the DC analysis's.
+
+### Mechanical parts (`std::parts::mechanical`)
+
+What is on the board and not in the circuit: the board makes each one itself and nobody buys or fits it, so each has no order code, is on no bill of materials and no placement file, and has no body (`.height &= 0mm`).
+
+| Part | What it is |
+|---|---|
+| `MountingHole` | a drill with no copper and no pins; `.head_diameter`, where the board states it, keeps parts, tracks and pours out of the screw head's circle |
+| `PlatedHole` | a plated hole whose one pin `p1` a screw bonds to a net, or that floats |
+| `Fiducial` | a bare copper mark the pick-and-place machine finds the board by |
+| `TestPoint` | one pad on a net for a probe; its pin `p1` must be joined |
+| `Label` | a line of `.text` on the silkscreen |
+| `Logo` | a drawing from an SVG or DXF file of the project, on the silkscreen or in copper, `.size` across |
+
+A hole's package is its drill: `"M3"` (3.2 mm, the default) or `"M2"`, or a drill of any size, `"2.375mm drill"` (`"4.5mm plated drill"` for a plated hole), whose footprint netsmith draws. A test point is 1.5 mm across unless the board states `"D1.0mm"` or `"D2.0mm"`. The placer puts the holes and the fiducials in the corners of a fixed outline.
+
+```nsm solve
+import std::sources::Rail
+import std::parts::passive::{Led, Resistor}
+import std::parts::connector::Header1x2
+import std::parts::mechanical::{Fiducial, Label, MountingHole, TestPoint}
+import std::mfg::jlcpcb::TwoLayer
+
+board Mounted {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    .led: Led { .current &= 5mA..15mA }
+    .r1: Resistor
+    .supply.pos ~> .r1 ~> .led ~> .supply.neg
+
+    /// Four M3 holes, one in each corner.
+    .holes: 4 x MountingHole
+    .fiducials: 2 x Fiducial
+    .tp_vcc: TestPoint
+    .tp_vcc.p1 ~ .supply.pos
+    .revision: Label { .text &= "rev A" }
+}
+```
+
 ### The process of a board (`std::mfg`)
 
 A board's process says who makes it and with which rules: the narrowest track, the least clearance, the smallest drill, the stackup. It is a member whose type provides the built-in `Process` ([P9](../spec/physical/09-the-process.md) of the spec's physical side), found by its type, so its name is the board's to choose. std's `TwoLayer`, `FourLayer`, `SixLayer` and the HDI families of `std::mfg::jlcpcb` are generics, one for each family of JLCPCB's board, with a provider for each offer of it: `TwoLayer` is made with 1 oz outer copper (`JlcTwoLayer1oz`) or 2 oz (`JlcTwoLayer2oz`), and netsmith picks the first that holds the board's rules. The lock keeps the pick, under `providers`.
