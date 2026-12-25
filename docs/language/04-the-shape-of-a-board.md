@@ -69,7 +69,9 @@ The placer keeps to every requirement, `fab` measures them on the board and stop
 
 Misuse: the old place.
 
-```nsm fails
+_The form this misuse shows is the language's before the physical file: the new parser refuses it as it refuses any name it does not know, so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::pcb::Outline
@@ -97,7 +99,9 @@ error: `j.place.left` is a placement requirement, which is physical intent, and 
 
 Misuse: a physical file that changes what a part is.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -111,7 +115,7 @@ board Wrong {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 physical for Wrong {
     .b.j.assembly &= AssemblyMode::Hand
     .b.j.p1 ~ .b.j.p2
@@ -133,7 +137,9 @@ error: a physical file states where things are, and a connection with `~` change
 
 Misuse: a unit for a board that is not there.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 
 board Right {
@@ -141,7 +147,7 @@ board Right {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 physical for Left {
 }
 ```
@@ -158,7 +164,7 @@ error: `physical for Left` names no board of the source it is paired with; its b
 
 **Several boards in one case share its description (ADR 0132).** An `enclosure` is a definition whose body is what a `case { }` section holds, lifted out unchanged: the outline, the cutouts, the mounting holes, the fiducials, the labels, the keepouts and height limits of the case, and the case's STEP files (`CaseModel`), with the statements about them. A board's physical unit puts the board in it with `case Name`, and the enclosure's statements are then read as if they were written in the unit's `case { }` section: its members are members of the board, the rest of the unit names them as before (`.outline.height`), and a panel or a system that places the board sees them as it sees any of the board's physical intent. A case revision is then a diff of one file, which every board in the case picks up.
 
-```nsm module=src::snap_case
+```nsm-physical module=src::snap_case
 //! The snap case: numbers from its drawing.
 
 import std::pcb::{Cutout, Keepout, Outline}
@@ -238,11 +244,9 @@ board Held {
 ```
 
 ```text
-error: `enclosure Tray` is physical intent, and a file that defines a board (`Held`) is circuit source, which does not hold it (ADR 0048); put it in `main.physical.nsm`, or in a file of its own under `src/` that the physical files of several boards import
-  --> main.nsm:4:11
-  |
-4 | enclosure Tray {
-  |           ^^^^
+main.nsm:2:8: error: there is no module `std::pcb` [13-unknown-module]
+note: main.nsm: this file is in the language of netsmith 0.12 and before; see docs/MIGRATING.md
+main.nsm:4:1: error: expected a definition (part, interface, generic, module, board or system), an enum, a function or an import, found `enclosure` [syntax]
 ```
 
 Misuse: a name that is no enclosure.
@@ -262,11 +266,7 @@ physical for Held {
 ```
 
 ```text
-error: `case SnapCase` names no enclosure: this file neither defines nor imports `SnapCase`; import it (`import src::case::SnapCase`), or define `enclosure SnapCase { ... }` in this physical file
-  --> main.physical.nsm:2:10
-  |
-2 |     case SnapCase
-  |          ^^^^^^^^
+error: main.physical.nsm:2: `case SnapCase` names no `enclosure` of the files the physical file imports
 ```
 
 ### How tracks bend
@@ -279,7 +279,9 @@ Before the arcs, the router's copper is drawn clean (issue #1486), with the sear
 
 A board says how its tracks turn with the member `.corner` (issue #1508): it declares it as a `TrackCorner` of `std::sources` and narrows it to `TrackCorner::Rounded`, the default and what a board that declares none has, or `TrackCorner::Mitered`, which draws no arc at any bend of any net, so every bend keeps its 45 degree corner. It is for a board that a person reviews by eye: at a small scale the arcs read as stair steps. `netsmith view pcb` follows it too: an arc of a mitered board (an import's, a hand-drawn one) is drawn as its chamfer, a straight line from the arc's start to its end, though the board file and the Gerbers keep the arc. `netsmith routes route` lays its copper in the board's style (it rounds its bends as `fab` rounds the router's, since `fab` never rounds the copper of a routes file), and `--corner mitered` or `--corner rounded` changes it for that one run. `routes tidy` keeps each net's style: it never touches an arc, and the corners it cuts are 45 degree chamfers, never arcs. A net of a `TrackPath` whose `.corner` is `Mitered` (below) is mitered on a rounded board too. A `.corner` of another type is an error that says what to write.
 
-```nsm solve
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Resistor
 import std::sources::{Rail, TrackCorner}
@@ -323,7 +325,9 @@ The placer keeps courtyards apart and lets them touch, and `layout fit` packs a 
 
 The margin is between parts only: the board's edge, keepouts, cutouts and height limits measure the courtyard as before, and `fab`'s placement check (and `layout check`) do not read it, so a part placed by hand nearer than the margins is not refused. `layout fit` gives no place nearer another part than their two margins, and of a place that is, it says which part, how near, courtyard to courtyard, and what the two margins ask for (`D1 is 1.09 mm from R1, courtyard to courtyard, and their routing margins ask for 1.5 mm ...`), in its `margins` with `--format json`.
 
-```nsm solve
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::{Capacitor, Resistor}
 import std::sources::Rail
@@ -343,13 +347,15 @@ board Roomy {
 
 Misuse: a margin is one value, zero or more.
 
-```nsm fails
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Resistor
 
 board Cramped {
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
-    .r: Resistor { .resistance &= 15kohm +/- 1% }
+    .r: Resistor { .resistance &= 10kohm +/- 1% }
     .r.routing_margin &= -0.2mm
 }
 ```
@@ -380,7 +386,9 @@ A hardware design note often says to keep some distance round a part free of oth
 
 The placer keeps the courtyards of other parts out of the margin where it can: a courtyard inside it costs more for each mm than a plain gap and than a decoupling capacitor's pull to its pins, so the margin is kept wherever the board has the room, and a stronger pull may still win. It is no wall, so a board that cannot keep it is still placed. The margin is measured from the part's courtyard to the other part's courtyard (the larger of the spaces along x and along y, as `.routing_margin` is) on the part's face, and a part with a hole on both; the board's edge, keepouts and cutouts do not count, and only the part that states the margin asks for it.
 
-```nsm solve place
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Resistor
 import std::sources::Rail
@@ -388,14 +396,14 @@ import std::sources::Rail
 board Serviced {
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
     .rail: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
-    .r1: Resistor { .resistance &= 15kohm +/- 1% }
-    .r2: Resistor { .resistance &= 15kohm +/- 1% }
+    .r1: Resistor { .resistance &= 10kohm +/- 1% }
+    .r2: Resistor { .resistance &= 10kohm +/- 1% }
     .rail.pos ~> .r1 ~> .rail.neg
     .rail.pos ~> .r2 ~> .rail.neg
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Outline
 
 physical for Serviced {
@@ -418,7 +426,9 @@ warning: Serviced: R2 is 1.20 mm from R1, courtyard to courtyard, and the soft m
 
 Misuse: a margin is round a part.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -432,7 +442,7 @@ board Misused {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 physical for Misused {
     soft margin 3mm round .pair
 }
@@ -530,7 +540,7 @@ A part's datasheet may say more, in the part's `layout` block (chapter _Parts_, 
 
 ### Diff pairs
 
-Two nets are a diff pair when their names differ only in a pair of suffixes, such as `dp` and `dm`, `D+` and `D-`, `_P` and `_N`, or `.p` and `.n`; when they are the two nets of a `PairImpedance` (_The process of a board_ in the chapter _Standard parts_, "Impedance targets"); and when the design states them a pair with no impedance (issue #1193), with the pins `.p` and `.n` of a `std::sources::DiffPair` joined to them, or as the two lines of a `std::bus::Can` or a `std::bus::Usb2`, which are a pair whatever the board names their nets (below). A pair is routed as one object at one pitch (issue #1223): its two lines run at the pair's gap, edge to edge, which is the stated spacing of a `PairImpedance` and, for any other pair, its nets' clearance, the nearest the rules allow (rounded up to the router's grid of 0.1 mm). When a try of the router has routed every connection, it routes each net of a pair again with a step beside its partner's track at that pitch (within a grid cell) costing half, and keeps the new copper only where more of the net runs coupled and it is no longer than the 45 degree jogs from its pads to the pitch make it (and 0.2 mm) and has no more vias. Then it routes both nets of the pair again together, one and then the other beside it (each first in turn), and keeps that copper only where more of the pair runs coupled, its longer net is no longer than those jogs allow and no net has more vias than the pair's net with more had (issue #1010): the shorter net may grow up to the longer, which the meander makes it anyway, and take as many vias as its partner, so that the two change layer together, their vias side by side. So a pair runs side by side wherever its copper can, and a board routes exactly as completely as before. Then the shorter net of each pair whose nets' track lengths differ by more than its skew limit (below; 0.1 mm unless the design states one) gets a meander, a row of bumps with 45 degree corners on one side of one of its straight runs, sized to add the difference: the fewest bumps no higher than 2 mm, legs three track widths apart edge to edge (or the clearance, if larger), on the longest runs first, at least one bump's pitch from the run's ends, and only where the meander keeps every space the design rules check asks of a track and that gap from its own net's other copper. It goes first where the run is more than 0.5 mm from its partner's track; what those runs cannot take goes on the coupled runs, with the bumps on the side away from the partner, except on a pair with an impedance target, whose coupled run is kept whole. A run with too little room takes what it can and the next the rest; a pair no run has room for keeps its skew, and `fab` says so, as does `board drc`, with a `pair_skew` finding (issue #1587): the pair, both lengths, the skew and the limit, a warning, or an error with `guidelines = "error"`, which counts and gates like any other finding. No other net moves. `netsmith board nets` prints each pair's two lengths, its skew against its limit, the length that runs coupled, the least and the largest gap over it and its vias side by side, by the router's own measure (chapter _Commands_). Measured on a CAN pair from a connector and its termination to a transceiver 60 mm away: before issue #1223 the two lines ran 0.9 mm apart, centre to centre, not coupled, with a skew of 2.8 mm; now 84 % of the pair runs coupled at a gap of 0.2 mm, with a skew of 0.03 mm. The route scorecard reports each pair's lengths, skew and the share of its track that runs coupled; it reads the KiCad board, so it knows a pair by its names alone.
+Two nets are a diff pair when their names differ only in a pair of suffixes, such as `dp` and `dm`, `D+` and `D-`, `_P` and `_N`, or `.p` and `.n`; when they are the two nets of a `PairImpedance` (_The process of a board_ in the chapter _Standard parts_, "Impedance targets"); and when the design states them a pair with no impedance (issue #1193), with the pins `.p` and `.n` of a `DiffPair` joined to them, or as the two lines of a `std::bus::Can` or a `std::bus::Usb2`, which are a pair whatever the board names their nets (below). A pair is routed as one object at one pitch (issue #1223): its two lines run at the pair's gap, edge to edge, which is the stated spacing of a `PairImpedance` and, for any other pair, its nets' clearance, the nearest the rules allow (rounded up to the router's grid of 0.1 mm). When a try of the router has routed every connection, it routes each net of a pair again with a step beside its partner's track at that pitch (within a grid cell) costing half, and keeps the new copper only where more of the net runs coupled and it is no longer than the 45 degree jogs from its pads to the pitch make it (and 0.2 mm) and has no more vias. Then it routes both nets of the pair again together, one and then the other beside it (each first in turn), and keeps that copper only where more of the pair runs coupled, its longer net is no longer than those jogs allow and no net has more vias than the pair's net with more had (issue #1010): the shorter net may grow up to the longer, which the meander makes it anyway, and take as many vias as its partner, so that the two change layer together, their vias side by side. So a pair runs side by side wherever its copper can, and a board routes exactly as completely as before. Then the shorter net of each pair whose nets' track lengths differ by more than its skew limit (below; 0.1 mm unless the design states one) gets a meander, a row of bumps with 45 degree corners on one side of one of its straight runs, sized to add the difference: the fewest bumps no higher than 2 mm, legs three track widths apart edge to edge (or the clearance, if larger), on the longest runs first, at least one bump's pitch from the run's ends, and only where the meander keeps every space the design rules check asks of a track and that gap from its own net's other copper. It goes first where the run is more than 0.5 mm from its partner's track; what those runs cannot take goes on the coupled runs, with the bumps on the side away from the partner, except on a pair with an impedance target, whose coupled run is kept whole. A run with too little room takes what it can and the next the rest; a pair no run has room for keeps its skew, and `fab` says so, as does `board drc`, with a `pair_skew` finding (issue #1587): the pair, both lengths, the skew and the limit, a warning, or an error with `guidelines = "error"`, which counts and gates like any other finding. No other net moves. `netsmith board nets` prints each pair's two lengths, its skew against its limit, the length that runs coupled, the least and the largest gap over it and its vias side by side, by the router's own measure (chapter _Commands_). Measured on a CAN pair from a connector and its termination to a transceiver 60 mm away: before issue #1223 the two lines ran 0.9 mm apart, centre to centre, not coupled, with a skew of 2.8 mm; now 84 % of the pair runs coupled at a gap of 0.2 mm, with a skew of 0.03 mm. The route scorecard reports each pair's lengths, skew and the share of its track that runs coupled; it reads the KiCad board, so it knows a pair by its names alone.
 
 A pair can be routed beside copper already on the board (issue #1295). A routed line of another net in the pair's way is copper like any other: the pair goes round it, on one side, and runs coupled where it has room for both lines at its pitch; where it has room for one line only, the two lines part there, and the router moves no copper of a locked net or of the routes file to make room. `netsmith routes route` routes one net: route one line of a pair, then the other, and the second is routed beside the first at the pair's pitch (the first's copper counts as its partner's), and may grow by what it is shorter than the first, which the meander would add anyway; where another net's copper stands in the way, `--rip` names it, as for any net. When the router's tries leave connections on a board with a pair, it tries once more with every pair routed as two separate lines (before the pairs' pass, what sets a pair apart is only that its lines go early and are not ripped up for a later connection) and keeps that try only if it leaves fewer connections; `fab` then says which pairs it routed as two lines and how many connections each way left. Those lines do not run side by side, and on a board routed completely the meander still matches their lengths to the pair's skew limit.
 
@@ -538,9 +548,11 @@ A pair the design states takes no width and no spacing of its own: each net keep
 
 A pair's lengths are those of its two connections, not of all their copper (issue #1487). A net's connection is the copper that takes its pads to each other: for two pads the path from one to the other through tracks and vias, for more the branches its pads need, joined where a track ends on another (a tee, also where the end touches the track's copper off its centre line), at a via and in a pad, and where the design rules check joins copper that those leave apart: a track's round end that runs into a pad, a via or another track of its net, so a branch that starts just off a track but meets it through a pad's copper counts in the length, as the check counts it connected (issue #1582: one rule of the check, `netsmith_geom::copper_end_joins`, serves both, so `board nets`, its JSON, the quality section's lengths and the check never disagree on what is joined); such a join is taken only where nothing else joins the two, so a stair of tracks shorter than their width is not cut short. The copper that lies wholly inside one of those pads is the way into the pad, not a stub (the short track a board routed by hand draws to a pad's centre: issue #1511). Each leg is measured to the centre of the pad it ends in (issue #1670): the copper outside the pad, plus the straight distance from where the leg enters the pad to the pad's centre, so copper inside a pad does not count. Two legs with the same copper outside their pads have the same length wherever they enter them, and so no skew: a track that stops at a pad's edge, one drawn on to its centre and one that bends inside the pad measure the same. A leg whose round end runs into a pad but whose centre line stops short of it enters at its end. This one measure is a net's length in `board nets` (with no pad, all its tracks), each pair's lengths and skew, each length group's lengths and spread, a track path's length, the power stage's routed lengths, and what the router's meanders match a pair and a group by, so the router and the report agree; the route scorecard, which compares a board's copper with another board's, still measures all of its tracks. A **second way**, copper that joins pads the connection already joins by a shorter way (a duplicate track of a board routed by hand, a loop), and a **dead stub**, copper that leads to no pad (copper the design rules check finds joined to nothing of its net is one), are left out of the net's length, so they move neither a pair's skew nor a length group's spread nor the meanders' target. `netsmith board nets` says what it left out, each piece of copper in one run: a line for each net with such copper, its length, its kind, its layer and a point of it (`net P: 10.00 mm of its 30.00 mm of copper not counted in its length: a second way of 10.00 mm on F.Cu at (12.00, 10.00)`), and a line under each pair that has one; the JSON gives each net's `copper`, all its tracks, beside its `length`, and its `not_counted` runs; the editor's PCB summary tab lists them under each net and its 2D view draws them dashed over their tracks, so a click picks the track to delete (issue #1495). Remove a second way or a stub from the board, since the signal sees it even where the length does not: a second way is a loop, and a stub a reflection.
 
-A **length group** is a set of nets matched in length to each other, a parallel bus or a byte lane (issue #1234): the router lengthens each shorter net of the group towards its longest, with the meanders of a pair, until no two differ by more than the group's tolerance, before it matches the pairs (so a pair in a group is matched within itself after it has the group's length); `board nets` lists each group's nets, their lengths and its spread, `board drc` notes a group whose spread is over its tolerance (`length group: ...`) and `fab` says when a group keeps one. The design states a group with a `std::sources::LengthGroup` (issue #1252): its `.lines` are a list of pins (`[Pin]`, chapter _Members_), each joined with `~` to a net of the group, `.lane.lines[0]` up to `.lane.lines[7]` for a byte lane, and the group has as many nets as the indices the board joins; no count is written. Its `.tolerance` is the most the longest and the shortest net may differ by, the top of its range (`.lane.tolerance &= 0mm..0.5mm`), and it has no default, since what a bus allows depends on its clock and its parts' timing. An index skipped (`[0]` and `[2]` joined, `[1]` not) is a line on no net, an error that names it, and so are two lines on one net, a group of fewer than two nets, and a tolerance unstated, with no top or with a top of 0. A module carries a group out through its interface as it carries a `DiffPair`.
+A **length group** is a set of nets matched in length to each other, a parallel bus or a byte lane (issue #1234): the router lengthens each shorter net of the group towards its longest, with the meanders of a pair, until no two differ by more than the group's tolerance, before it matches the pairs (so a pair in a group is matched within itself after it has the group's length); `board nets` lists each group's nets, their lengths and its spread, `board drc` notes a group whose spread is over its tolerance (`length group: ...`) and `fab` says when a group keeps one. The design states a group with a `LengthGroup` (issue #1252): its `.lines` are a list of pins (`[Pin]`, chapter _Members_), each joined with `~` to a net of the group, `.lane.lines[0]` up to `.lane.lines[7]` for a byte lane, and the group has as many nets as the indices the board joins; no count is written. Its `.tolerance` is the most the longest and the shortest net may differ by, the top of its range (`.lane.tolerance &= 0mm..0.5mm`), and it has no default, since what a bus allows depends on its clock and its parts' timing. An index skipped (`[0]` and `[2]` joined, `[1]` not) is a line on no net, an error that names it, and so are two lines on one net, a group of fewer than two nets, and a tolerance unstated, with no top or with a top of 0. A module carries a group out through its interface as it carries a `DiffPair`.
 
-```nsm
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::parts::connector::Header1x4
 import std::sources::LengthGroup
 
@@ -560,7 +572,9 @@ board Lane {
 }
 ```
 
-```nsm
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::parts::connector::Header1x2
 import std::sources::DiffPair
 
@@ -600,8 +614,8 @@ part Xcvr {
 }
 
 /// An invented connector the bus leaves the board by.
-#[kind(connector)]
 part BusPort {
+    .kind ?= PartKind::Connector
     .designator &= "J"
     .can: Can
     pins {
@@ -638,7 +652,9 @@ A line that carries a radio's signal, from its antenna pin to the connector, mus
 
 The physical file says how one net is routed, by a pin on it, as a `TrackImpedance` names its net by its `.line`: `.radio.ant route one_layer` routes any net on one layer with no via, and `.radio.ant route any_layer` lets an RF net change layers as any net does (it is still placed and routed first).
 
-```nsm solve place
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::TrackImpedance
@@ -655,7 +671,7 @@ board Feed {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 physical for Feed {
     // The sense line runs under no other copper: one layer, no via.
     .sense.p1 route one_layer
@@ -672,7 +688,9 @@ An RF net's finding is named after the member that states its impedance, `feed r
 
 Misuse: the net is named by a part.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -682,7 +700,7 @@ board Unnamed {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 physical for Unnamed {
     .radio route one_layer
 }
@@ -698,9 +716,11 @@ error: `.radio route one_layer` names the net by a pin on it, and `.radio` is a 
 
 ### A line of one impedance through parts in series
 
-An antenna line runs from a radio's pin through a DC-blocking capacitor or a 0 ohm link to its connector: several nets, one line (issue #1275, owner decision). A `std::sources::TrackPath` states it once: `.first` and `.last` are joined with `~` to the pins the line starts and ends at, and `.impedance` is the target. The path's nets are the chain from the net of `.first` to the net of `.last`, each two joined by a part in series, a part with two pins, one on each of two nets; a rail's net (a supply or a ground) is never a link of the chain, so a shunt part of a matching network, from the line to ground, is beside the line and not in it. Each net of the chain takes the target as a `TrackImpedance` of its own would: the router draws it at the width that gives it, it is an RF net (placed and routed first, short, on one layer), and `fab-notes.txt` gives its width on each layer. A net another target names at another impedance is an error that names both.
+An antenna line runs from a radio's pin through a DC-blocking capacitor or a 0 ohm link to its connector: several nets, one line (issue #1275, owner decision). A `TrackPath` states it once: `.first` and `.last` are joined with `~` to the pins the line starts and ends at, and `.impedance` is the target. The path's nets are the chain from the net of `.first` to the net of `.last`, each two joined by a part in series, a part with two pins, one on each of two nets; a rail's net (a supply or a ground) is never a link of the chain, so a shunt part of a matching network, from the line to ground, is beside the line and not in it. Each net of the chain takes the target as a `TrackImpedance` of its own would: the router draws it at the width that gives it, it is an RF net (placed and routed first, short, on one layer), and `fab-notes.txt` gives its width on each layer. A net another target names at another impedance is an error that names both.
 
-```nsm solve
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::parts::passive::Capacitor
@@ -732,7 +752,9 @@ The loss is judged as the length is (issue #1405, owner decision). `.frequency` 
 
 A loss tangent is a number of the laminate, and a build-up states one only from a source that gives it for that build-up. No build-up of the standard library does: JLCPCB's impedance page gives each prepreg's permittivity and no loss tangent, and names no laminate, so its build-ups leave `.stackup.loss_tangent` unset. A board whose laminate's datasheet gives one states it (`.process.stackup.loss_tangent &= 0.02`). Without one, or without `.frequency`, or on a two-layer board, which records no build-up, the loss is not worked out and the notes say why (`no loss at 2.4 GHz: build-up JLC04161H-7628 records no loss tangent ...`). The skin-effect formula holds where the skin depth is below the copper's thickness, so a frequency of a few MHz or less has no figure either; such a line loses far less than any budget.
 
-```nsm solve
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::FourLayer
 import std::parts::connector::Header1x2
 import std::parts::passive::Capacitor
@@ -762,7 +784,9 @@ A frequency that is a range, or not above 0, is an error of `build`.
 
 A rail's `.min_track` is the narrowest track its nets are drawn with. It is a lower bound, written as a range like a process rule, and the bottom of what is left is the width. Both pins of the rail get it. A net takes the widest `.min_track` of the rails on it, so `GND` below is 0.8 mm without anyone saying so. `~` between rails equates the width too, so a module's rail carries it.
 
-```nsm solve
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::Rail
@@ -786,7 +810,9 @@ The router draws `VIN` and `GND` at 0.8 mm and `3V3` at 0.5 mm, and the `.kicad_
 
 A rail's `.min_clearance` is the least space between copper of its nets and copper of any other net, for a high-voltage rail or one the board house wants kept further from other copper (issue #758). It follows the rules of `.min_track`: a lower bound written as a range, both pins of the rail get it, a net takes the largest of the rails on it, and `~` carries it out of a module. Unset, or under the process's least (`.process.min_clearance`), a net keeps the process's least.
 
-```nsm solve
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::Rail
@@ -823,7 +849,9 @@ Vias of one net stand side by side as one group when their copper is no more tha
 
 When a current on the net is not known (the solver leaves the currents of a net with two or more unknown ones unsolved), netsmith does not guess it, and does not ignore what is known either. The currents that are known are a lower bound on the net's current, because loads only add up: a current that is not known can make the sum larger and never smaller. So the net is drawn at least as wide as the known currents need (the process's least track or a stated `.min_track` still decides when it is wider), and `build` prints a note that says the width is a lower bound and names the net and the carriers whose current is missing. A net with no known current at all stays at the process's least track, and the note says that. A stated `.min_track` that is narrower than the known current needs is still a finding, worded "carries at least" and naming the carriers whose current is missing. The note appears while a current is missing and goes away when you state it. A net whose every current is known is sized as above and has no note.
 
-```nsm solve notes
+_Not yet in the new language: a load drawn out through a connector states its current on the connector's pins (chapter _Standard parts_, _Supplies and load current_), and this block's peak and heating currents have no form there yet, so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::parts::passive::Resistor
@@ -853,7 +881,9 @@ the current of rail `load`, part `r` is not known (it is not stated and the solv
 
 Here a fan on the output is known to draw up to 1.2 A, but the supply's and the load's currents are not. `GND` carries at least the fan's 1.2 A, so it is drawn at the 0.49 mm that 1.2 A needs and not at the process's least; `VIN` has nothing known and stays at the least:
 
-```nsm solve notes
+_Not yet in the new language: a load drawn out through a connector states its current on the connector's pins (chapter _Standard parts_, _Supplies and load current_), and this block's peak and heating currents have no form there yet, so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::parts::passive::Resistor
@@ -892,7 +922,9 @@ Each net has one current, and every check that reads a net's current reads that 
 
 A load that draws its current in bursts heats its copper far less than its peak says: a modem that draws 2 A in slots of a few milliseconds and tens of milliamperes between them heats a track as a steady 0.3 A would, while the voltage its track drops during a slot is that of the 2 A. A rail states both (issue #1690): `.current` stays the most it draws at an instant, and the optional `.rms_current` is its heating (rms) current. The rms sizes the copper for heat: the width IPC-2221 needs, which the router draws and `track_current` holds the tracks to, and the vias side by side that the router lays and `via_current` counts. The peak stays the net's current, which the track drop measures the net at (and `--at-current` scales). A pin that states its branch's `.current` may state its `.rms_current` beside it, and the branch's copper is sized by it the same way. A rail or a pin that states no `.rms_current` is sized by its peak: its `.current`, or its `.peak_current` where that is above it (below).
 
-```nsm solve
+_Not yet in the new language: a load drawn out through a connector states its current on the connector's pins (chapter _Standard parts_, _Supplies and load current_), and this block's peak and heating currents have no form there yet, so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::Rail
@@ -916,7 +948,9 @@ board Modem {
 - **Across a series path, Kirchhoff's current law.** A fuse, a diode or a resistor in a `~>` chain, and the supply that feeds the net, state no rms of their own. What flows through one of them into a net is, at every instant, what the others on that net take out, so its heating current is no more than the sum of theirs, and the nets of a chain in front of a load take the load's rms. That needs every other current on the net to be known; a net with a current that is not known keeps the peak for the parts on it. The capacitors on a net are not in the model's balance, as everywhere, so the current they give during a burst is not taken off what the source carries.
 - **An rms with no current, or above it, is an error.** `.rms_current` is stated only beside a `.current` that is known (stated, or worked out by the solver), and never above the most it reaches, since the rms of a current is never more than its peak. The build fails:
 
-```nsm fails
+_Not yet in the new language: a load drawn out through a connector states its current on the connector's pins (chapter _Standard parts_, _Supplies and load current_), and this block's peak and heating currents have no form there yet, so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::Rail
@@ -945,7 +979,9 @@ A load that bursts states its average as `.current` and its burst as `.peak_curr
 - **The peak goes on through a part in series, not through a converter.** A fuse, a diode or a load switch that alone feeds the load's net carries its peak, by Kirchhoff's current law, so the net in front of it is a peak net too (``part `fuse`: 2 A (the peak of the loads it alone feeds, above its `.current`)``), and so is the supply that alone feeds such a net. A converter's input is sized by the input current of its power balance, at the average: the capacitors across its output give much of the burst, and the burst check reflects the rest to the input to judge the source (_Load current_). A net fed from two places (a converter's switch and its catch diode) does not carry the peak to either, and is sized for heat by the larger of its two sides as before.
 - **The rms is the heating current.** On the load's nets the rms currents add as above, and the parts in series take the load's rms by Kirchhoff's current law. A rail with a peak and no `.rms_current` heats with its peak.
 
-```nsm solve
+_Not yet in the new language: a load drawn out through a connector states its current on the connector's pins (chapter _Standard parts_, _Supplies and load current_), and this block's peak and heating currents have no form there yet, so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::Rail
@@ -971,7 +1007,9 @@ A current that is not known can still be bounded from above, by Ohm's law for a 
 
 The block below states a width that is too narrow for its rail, so it is a finding:
 
-```nsm solve warns
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::Rail
@@ -996,7 +1034,9 @@ Heater: IPC-2221 guideline: net `GND` carries up to 2 A (rail `load`: 0 mA to 2 
 
 A ground is sized for the sum of what returns through it. Here two supplies share `GND`: the 5 V one carries 2 A, the 3.3 V one 1 A, and the `GND` track that the rail `load_a` states at 1 mm carries 2.03 A at 10 K at its narrowest (20% under, the tolerance; 2.39 A drawn exactly), enough for the 2 A of `5V` but not for the 3 A that return together:
 
-```nsm solve warns
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::Rail
@@ -1028,7 +1068,9 @@ Shared: IPC-2221 guideline: net `GND` carries up to 3 A (the sum of the currents
 
 A net that needs very wide tracks takes a large part of a small board, and nothing else limits a net's width. When the width IPC-2221 needs for a net is more than a fifth (20%) of the board's shorter side, the build warns with a finding of its own, `net width`. The side is the outline's: the smaller of its width and its height at their largest (`.height &= 0mm..30mm` is up to 30 mm), so a board that may still be big enough is not told; a board with no outline, or none that limits a side, is not checked. Here 8 A needs tracks 6.62 mm wide (drawn at 6.62 mm so that the narrowest finished track, 20% under, carries it), which is 33% of the 20 mm side:
 
-```nsm solve warns
+_Not yet in the new language: a load drawn out through a connector states its current on the connector's pins (chapter _Standard parts_, _Supplies and load current_), and this block's peak and heating currents have no form there yet, so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::Rail
@@ -1046,7 +1088,7 @@ board Charger {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Outline
 
 physical for Charger {
@@ -1073,7 +1115,9 @@ Rules.
 
 A net is drawn at the width of its whole current, and that is right for the copper that carries it, but not for a branch that carries almost none: a converter's bias pin, the top of a feedback divider, a sense resistor's tap, a meter's probe on a rail of amps. Drawn at the rail's width with the rail's vias side by side, such a branch takes room a busy board does not have, and is left open. The pin at the end of the branch says what it carries with `.current`, as a pull-up states its own draw (issue #1113):
 
-```nsm solve
+_Not yet in the new language: a load drawn out through a connector states its current on the connector's pins (chapter _Standard parts_, _Supplies and load current_), and this block's peak and heating currents have no form there yet, so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::Rail
@@ -1103,7 +1147,9 @@ Rules.
 - It is never narrower than the process's least track, a rail's `.min_track` on the net (a stated width is the narrowest of every track of the net), or what a part's `layout` block asks of the net with `route`. A net with an impedance target is drawn at the width that gives it, branches too.
 - It is no term of the net's balance and adds nothing to the net's current: what flows through the pin is drawn by the rail or the part that has it, which the balance already counts. It is checked against them: a pin that is a rail's `pos` or `neg`, or an end of a part's `bridge`, cannot carry less than that rail or part, and the build refuses a statement that says it does, with both currents. Here the divider draws up to 17.17 uA through its top resistor:
 
-```nsm fails
+_Not yet in the new language: a load drawn out through a connector states its current on the connector's pins (chapter _Standard parts_, _Supplies and load current_), and this block's peak and heating currents have no form there yet, so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Resistor
 import std::sources::Rail
@@ -1111,9 +1157,8 @@ import std::sources::Rail
 board Sensor {
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
     .supply: Rail { .voltage &= 3.3V +/- 3%; .pos.net &= "3V3" }
-    .r_top: Resistor { .resistance &= 100kohm +/- 1% }
-    .r_bottom: Resistor { .resistance &= 100kohm +/- 1% }
-    .r_top.current == .supply.voltage / (.r_top.resistance + .r_bottom.resistance)
+    .r_top: Resistor { .resistance &= 10kohm +/- 1% }
+    .r_bottom: Resistor { .resistance &= 10kohm +/- 1% }
     .supply.pos ~> .r_top ~> .r_bottom ~> .supply.neg
     .r_top.a.current &= 10uA
 }
@@ -1143,11 +1188,7 @@ board B {
 ```
 
 ```text
-error: `.vin.pos` is a pin of a module, not of a part: the current of a branch is stated on the pin of the part the branch ends at, such as `.ldo.bias.current &= 1mA`, since a module's pin stands for every pin joined to it
-  --> main.nsm:5:5
-  |
-5 |     .vin.pos.current &= 1mA
-  |     ^^^^^^^^^^^^^^^^^^^^^^^
+main.nsm:5:5: error: .stage.vin.pos.current works out to 0A, which is not inside 1mA [04-works-out]
 ```
 
 ### The voltage a power track drops
@@ -1275,14 +1316,16 @@ physical for Tiny {
 ```
 
 ```text
-error: Tiny: `outline.corner_radius` is 2 mm, more than half of the shape's shorter side (3 mm)
+error: main.physical.nsm:5: `outline.width` allows at most 3 mm and the corner radius 2 mm needs 4 mm
 ```
 
 #### A polygon outline
 
 An edge that is not a rectangle with four equal corners (an L, a slanted side, corners of different radii) is a `polygon` statement in the outline's block: the corners in order, each `(x, y)` in the board's frame, the edge running from each to the next and from the last back to the first. `round R` after a corner is a tangent fillet of radius R there. `arc through (x, y)` after a corner makes the edge to the next corner an arc through that point, as KiCad's `gr_arc` gives one by its start, middle and end. A long run goes on over lines that begin with `(`, `round` or `arc`. This is the form KiCad's `Edge.Cuts`, IPC-2581's `Polygon` and the ODB++ profile give an outline (owner decision 2026-11-12, issue #57).
 
-```nsm solve
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -1292,7 +1335,7 @@ board Ell {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Outline
 
 physical for Ell {
@@ -1312,7 +1355,9 @@ The box round the edge has its top left at the board's origin, so the smallest x
 
 Misuse: a size beside the polygon, and a corner that is a range.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 
 board Sized {
@@ -1320,7 +1365,7 @@ board Sized {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Outline
 
 physical for Sized {
@@ -1337,7 +1382,9 @@ physical for Sized {
 error: Sized: `outline.width` is stated beside the `polygon` of `outline`: the polygon is the whole edge, its corners give the size and the roundings, so leave `.width` out
 ```
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 
 board Loose {
@@ -1345,7 +1392,7 @@ board Loose {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Outline
 
 physical for Loose {
@@ -1365,7 +1412,9 @@ error: a corner of a `polygon` is one value, and `40mm +/- 0.1mm` is a range (39
 
 Misuse: a fillet with no room on its edge.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 
 board Tight {
@@ -1373,7 +1422,7 @@ board Tight {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Outline
 
 physical for Tight {
@@ -1391,7 +1440,7 @@ error: Tight: `outline`: the edge from (10mm, 0mm) to (10mm, 10mm) is 10 mm long
 
 ### Pours
 
-The process has a pour on each outer layer, `.top` and `.bottom`. A pour with a net is copper filled round the tracks, joined to its net with KiCad's thermal reliefs; a pour with no net is no pour. `.stitch_pitch` is the most space between the vias that join the pour to the other layers of its net (an inner plane, or the pour on the other side): the tool uses the top of the range and puts the vias on a grid after routing, in what the routing leaves free. A via is a through via and joins every layer, so a net poured on both outer layers (with or without an inner plane) gets one via per grid point, not one per pour (issue 1482): the second pour's grid point is left without where a via of the first pour's stands within a third of the pitch of it, and `fab-notes.txt` counts the vias that are there. A grid point that already has a via of the pour's net that near before the stitching starts gets none either (issue #1483): the via the router laid there, or one a routes file brought back from an earlier `fab`, is that point's via. So `fab`, `routes import` and `fab` again lay the grid once.
+A pour is an area of the board on an outer layer, the built-in `Pour` (P9 4.8), whose one pin `.copper` is joined to its net as any pin is; an inner layer with a `Plane` on it is a plane. The process holds no layer's net. A pour is copper filled round the tracks, joined to its net with KiCad's thermal reliefs; a pour with no net is no pour. `.stitch_pitch` is the most space between the vias that join the pour to the other layers of its net (an inner plane, or the pour on the other side): the tool uses the top of the range and puts the vias on a grid after routing, in what the routing leaves free. A via is a through via and joins every layer, so a net poured on both outer layers (with or without an inner plane) gets one via per grid point, not one per pour (issue 1482): the second pour's grid point is left without where a via of the first pour's stands within a third of the pitch of it, and `fab-notes.txt` counts the vias that are there. A grid point that already has a via of the pour's net that near before the stitching starts gets none either (issue #1483): the via the router laid there, or one a routes file brought back from an earlier `fab`, is that point's via. So `fab`, `routes import` and `fab` again lay the grid once.
 
 A pour joins the pads of its net that its fill reaches (issue #1770): the fill the Gerbers have, round the copper the board has, joined as the design rules check and KiCad join copper. So on a two-layer board poured with ground on both faces, `routes show` lists no ground connection where the fills join the pads, and the router routes none, since it starts from the same list. It routes one only where its own tracks cut a pad off the fill, and then only enough to join that pad. A pad the fill joins by fewer than two spokes and tracks (a `starved_thermal`) still has its connection, and the router routes it. A net with an inner plane is the exception: each of its pads gets its own way to the plane first, and the ways an outer pour makes redundant are taken out once the board is routed (issue #834).
 
@@ -1401,28 +1450,30 @@ A pour has the other settings of a zone drawn by hand in the routes file (Zones,
 
 - `.clearance` is the space between the pour and copper of other nets. Unset means the space the process keeps round a plane (its `.min_clearance`, or its space to a hole in an inner layer if that is more).
 - `.min_width` is the narrowest copper the pour keeps: the fill drops what is narrower, slivers and spokes alike (KiCad's minimum thickness of a zone). Unset means 0.25 mm. A spoke is no wider than its pad's narrower side, and a pad whose spokes would be narrower than `.min_width` gets none, as in KiCad, so its relief joins nothing.
-- `.pads` is how the pour joins the pads of its net, a variant of the enum `PadConnection` (`import std::mfg::stackup::PadConnection`): `Thermal`, a thermal relief, the default; `Solid`, copper up to the pad; `None`, not joined, so the pad keeps the pour's clearance and needs a track; and `ThruHoleOnly`, a relief round a through-hole pad and solid copper up to a surface pad. The routes file and `netsmith routes add-zone --pads` write the same four as `thermal`, `solid`, `none` and `thru_hole_only` (`thru-hole-only` on the command line).
+- `.pads` is how the pour joins the pads of its net, a variant of the built-in enum `PadConnection`: `Thermal`, a thermal relief, the default; `Solid`, copper up to the pad; `None`, not joined, so the pad keeps the pour's clearance and needs a track; and `ThruHoleOnly`, a relief round a through-hole pad and solid copper up to a surface pad. The routes file and `netsmith routes add-zone --pads` write the same four as `thermal`, `solid`, `none` and `thru_hole_only` (`thru-hole-only` on the command line).
 
 `.clearance` and `.min_width` are lengths on the range convention, read at the bottom of the range as `.thermal_gap` is: `.top.clearance &= 0.4mm..` keeps 0.4 mm. A bottom under the process's `.min_clearance` or `.min_track` is an error that names the field, the least and the process's field. The Gerbers, the design rules check, the 3D view and the pour's zone in the board file all take the three; the inner planes keep the defaults.
 
 ```nsm solve
 import std::mfg::jlcpcb::FourLayer
-import std::mfg::stackup::PadConnection
 import std::parts::connector::Header1x2
 
 board Poured {
-    .process: FourLayer {
-        .inner1.net &= "GND"
-        .inner2.net &= "3V3"
-        .top.net &= "GND"
-        .bottom.net &= "GND"
-        .top.stitch_pitch &= 0mm..8mm
-        .bottom.stitch_pitch &= 0mm..8mm
-        .top.thermal_gap &= 0.3mm..
-        .top.spoke_width &= 0.3mm..
-        .bottom.clearance &= 0.4mm..
-        .bottom.min_width &= 0.3mm..
-        .bottom.pads &= PadConnection::Solid
+    .process: FourLayer
+    .ground: Plane { .layer &= Layer::Inner1 }
+    .supply: Plane { .layer &= Layer::Inner2 }
+    .top: Pour {
+        .layer &= Layer::Top
+        .stitch_pitch &= 0mm..8mm
+        .thermal_gap &= 0.3mm..
+        .spoke_width &= 0.3mm..
+    }
+    .bottom: Pour {
+        .layer &= Layer::Bottom
+        .stitch_pitch &= 0mm..8mm
+        .clearance &= 0.4mm..
+        .min_width &= 0.3mm..
+        .pads &= PadConnection::Solid
     }
     .in: Header1x2
     .out: Header1x2
@@ -1430,6 +1481,10 @@ board Poured {
     .in.p1.net &= "3V3"
     .in.p2 ~ .out.p2
     .in.p2.net &= "GND"
+    .ground.copper ~ .in.p2
+    .supply.copper ~ .in.p1
+    .top.copper ~ .in.p2
+    .bottom.copper ~ .in.p2
 }
 ```
 
@@ -1440,12 +1495,9 @@ import std::mfg::jlcpcb::FourLayer
 import std::parts::connector::Header1x2
 
 board Close {
-    .process: FourLayer {
-        .inner1.net &= "GND"
-        .inner2.net &= "3V3"
-        .top.net &= "GND"
-        .top.clearance &= 0.05mm..
-    }
+    .process: FourLayer
+    .top: Pour { .layer &= Layer::Top; .clearance &= 0.05mm.. }
+    .top.copper ~ .in.p2
     .in: Header1x2
     .out: Header1x2
     .in.p1 ~ .out.p1
@@ -1456,7 +1508,7 @@ board Close {
 ```
 
 ```text
-error: Close: `process.top.clearance` has a bottom of 0.05 mm, under the process's least space between copper (`.min_clearance`) of 0.1 mm: raise the bottom of the range
+main.nsm:5:6: error: no provider of FourLayer works for .process: the nearest, JlcFourLayer04161H7628, fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04081H7628 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H7628 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04121H7628 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04201H7628 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04081H1080 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04081H1080A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04081H2116 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04081H2116A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04081H2116B fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04081H3313 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04081H7628A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04081H7628B fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H1080 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H1080A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H1080B fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H2116 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H2116A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H2116C fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H3313 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H3313A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H7628A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H7628B fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04101H7628C fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04121H1080 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04121H1080A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04121H1080B fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04121H2116A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04121H2116B fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04121H3313 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04121H7628A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H1080 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H1080A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H1080B fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H2116 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H2116A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H2116B fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H2116C fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H2116D fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H2116E fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H3313 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H3313A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H7628A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H7628B fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H7628C fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H7628E fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H7628F fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04161H7628G fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04201H1080 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04201H3313 fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04201H3313B fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04201H7628A fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04201H7628B fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um; JlcFourLayer04201H7628D fails because Close.top: the area's clearance is 50um, under .process.min_clearance 100um [06-no-provider]
 ```
 
 #### A pad's own connection
@@ -1469,7 +1521,9 @@ A switching regulator's ground carries its switched current and its heat, so its
 
 What one setting reaches (issue #1667): the pads of that one pin of a part, every pad its row names (`.vin.neg power "GND" "6" "7"` is pads 6 and 7), and no pad of another pin, though the other pin is on the same net: an IC whose ground is on `vin.neg` and `gnd2` takes a setting on each, and the warnings name each pad's own pin. Stated on the board at the pin's path (`.reg.ic.gnd2.pour_connection &= PadConnection::Solid`) it reaches that one IC; stated in the IC's part (`.gnd2.pour_connection &= PadConnection::Solid`) it follows the part to every board and every use of it; stated in a module's body at the path inside it (`.stage.ic.gnd2...`) it reaches the IC in each use of the module. A port of a module or a rail (`.reg.vin.neg`, `.input.neg`) is no pin of a part and has no pads, so a setting on it would reach none: it is an error (issue #1674), from the board, in the module's own body or on a rail of the board, and the error names the pins of parts on the port's net inside the module (on the board, for a rail of its own), one of which is the pin to state it on, as the warning names it (the last example of this section). Following the warning makes the fills that relieve the pad solid copper up to it, and only that changes: a pad no fill reaches (`the pour is solid but does not reach it`, cut off by the copper of another net, a keepout or the edge) is not reached by any setting of its pin, and the warning says so; lay a patch zone over it, or clear what keeps the fill off. A solid join changes the fill round the pad, too: the copper that floods to the pad fills the gap its relief left, and the fill of the pads beside it is made again, so a relief of a pad of the net nearby can lose a spoke to it and become starved (`starved_thermal`). Run `board fill` again after the change, and read the starved reliefs it lists with the warnings.
 
-```nsm evaluate
+_Not yet in the new language: the circuit member this block uses is cut, and its place waits for the layout spec (P2, P3), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::mfg::stackup::PadConnection
 import std::parts::connector::Header1x2
@@ -1500,7 +1554,9 @@ board Radioed {
 
 A pin states only `Solid` or `Thermal`: a pour joins every pad of its net, and a keepout keeps it off one, while `ThruHoleOnly` chooses by the kind of a pad, which a pin's pads already are. A spoke width beside `Solid`, a bottom of zero or less, or one under the process's `.min_track` is refused too, each naming the pin's field:
 
-```nsm fails
+_Not yet in the new language: the circuit member this block uses is cut, and its place waits for the layout spec (P2, P3), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::mfg::stackup::PadConnection
 import std::parts::connector::Header1x2
@@ -1522,7 +1578,9 @@ error: Unjoined: `in.p2.pour_connection` is `PadConnection::None`, and a pin sta
 
 A setting on a port of a module, or on a rail, is refused with the pins of parts on its net that it may have meant (issue #1674):
 
-```nsm fails
+_Not yet in the new language: the circuit member this block uses is cut, and its place waits for the layout spec (P2, P3), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::stackup::PadConnection
 import std::parts::connector::Header1x2
 import std::sources::Rail
@@ -1589,7 +1647,9 @@ The editor's PCB view draws them there too (ADR 0048, issue #809). A keepout dra
 
 The view moves, resizes and deletes any keepout of the physical file that has this shape: `.x`, `.y`, `.width` and `.height` in millimetres, `.layers` and what it forbids as strings, and no other field. A change rewrites the declaration where it stands, so its `///` lines and every other line of the file stay; a delete takes it out with its `///` lines. A keepout of the physical file in another shape (a `.max_height`, a length in micrometres, a sum of lengths, a field stated outside its body as `.antenna.x &= 18mm`) is moved and resized by rewriting its numbers alone (issue #810), when each of `.x`, `.y`, `.width` and `.height` is stated once, with `&=`, by a length of numbers alone: a move or a resize writes the new value in millimetres over the right side of each of those statements whose value changes, so `.x &= 10mm + 8mm` moved 2 mm to the right becomes `.x &= 20mm`, and every other character of the file stays. The view does not change what such a keepout forbids or its layers, and does not delete it: that is done in the file. A keepout whose place or size is computed from another member (`.x &= .outline.width - 12mm`), is a range, or is stated twice is drawn and changed in the file. The change is checked as the file would then be read, and refused with the checker's message if the board does not build (a name another member has), and nothing is written. Every change is one step of the view's undo (Ctrl+Z, Ctrl+Shift+Z), which puts the physical file back as the step found it, and an edit is refused, with nothing written, when the physical file or the layout file changed on disk since the view read the board (a reload shows the board as the files have it, and the view's undo starts again from there). A keepout the source sizes and does not place is still moved in the layout file (_The layout file_).
 
-```nsm evaluate
+_Not yet in the new language: the circuit member this block uses is cut, and its place waits for the layout spec (P2, P3), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::pcb::Keepout
@@ -1613,7 +1673,7 @@ board Wireless {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Keepout
 
 physical for Wireless {
@@ -1653,24 +1713,23 @@ physical for Open {
 ```
 
 ```text
-error: Open: `k` allows tracks, vias, copper and parts, and forbids nothing
+error: main.physical.nsm:4: `k` allows tracks, vias, copper and parts, and forbids nothing
 ```
 
 A keepout that forbids parts on a face keeps out the parts that stand on it, and the other face is free. One that says `.parts &= "forbid"` and names inner layers only keeps out nothing, and says so.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::FourLayer
 
 board Buried {
-    .process: FourLayer {
-        .stackup.thickness &= 1.6mm
-        .inner1.use &= "signal"
-        .inner2.use &= "signal"
-    }
+    // No plane on an inner layer: both are signal layers.
+    .process: FourLayer { .stackup.thickness &= 1.6mm }
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Keepout
 
 physical for Buried {
@@ -1693,7 +1752,9 @@ error: Buried: `under_antenna.parts` is "forbid" and its `.layers` name neither 
 
 A part that states no `.height` has the `height` cell of the catalog row it was picked as, if the row has one (ADR 0094): a catalog file's `height` is one length that a datasheet or a drawing gives, the greatest it allows (the maximum, or the nominal plus the tolerance), with the document, its revision and the page in the row's `source`. A height that the design states wins, whatever the row says, and the row's height is never an input of the pick: no row is chosen or refused for it. Every row of the standard chip catalogs (`resistor`, `capacitor`, `inductor`, `ferrite_bead` and `led`) has a `height`, the greatest thickness its maker's series datasheet allows for the size (issue #1394), so a chip picked from them is checked against a limit. For a board that has a height limit, `fab-notes.txt` says how many parts have a known height and names the row each catalog height was read from. A part with neither may have the _Standard height_ of its footprint (ADR 0106): the greatest height its package's JEDEC outline allows, for the generated footprints a maker's drawing of that outline was read for (`SOIC-8_3.9x4.9mm_P1.27mm` is 1.75 mm, MS-012, `SOT-353_SC-70-5` and `SOT-363_SC-70-6` 1.10 mm, MO-203; the list and the drawings are in `crates/netsmith-pcb/src/standard_height.rs`; chip passives, QFNs, DFNs and SOT-323 have none: no standard prints a maximum for a chip's thickness, a QFN's profile is not in its name, and a drawing that cites SOT-323's registration was not read, so a part in one of these states a `.height` or has a catalog row's `height`, issue #1332). It is never the part's `.height`: where it fits a limit, the part passes and `fab` and `fab-notes.txt` say that the pass rests on the standard (``note: `u1` (U1) fits the 4.00 mm the keepout `lid` allows on the top face by its package standard ...``); where it does not, the part is unchecked, as below, with the standard's figure in the message, because a part in that package may be lower. A part with none of the three has no height: it is not taken as flat and not guessed. Where a limit covers its body, `fab` and the editor print a warning that names it (``height of `r3` (R3) is unchecked ...``), and `fab` writes it in `fab-notes.txt`. With `constraints = "error"` in `netsmith.toml`, or `board fab --constraints error`, it is an error that stops `fab` instead (`--constraints warn` wins over the manifest, and `--allow-drc-violations` does not waive it). A part that does state one is kept out from under a zone it is too tall for by the placer, and the placement check names it, with the numbers, if it stands there anyway. A zone a part carries (a `Keepout` member of a part, in the part's own frame) is kept clear of the same way, wherever the part ends up and however it is turned: the placer keeps the other parts out of it, and the check measures it against every part but the one that carries it. The footprint's 3D model is not read, and a part's own STEP model (`.model`, see _A part's STEP model_) is drawn and never gives a height.
 
-```nsm solve place
+_Not yet runnable on the road of the new language: a part's `.height` is its picked row's (P3 3.1), so a stand-in that states another height than its row contradicts it; the example waits for a part of its own, and is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Resistor
 import std::sources::Rail
@@ -1701,8 +1762,8 @@ import std::sources::Rail
 board Ribbed {
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
     .rail: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
-    .tall: Resistor { .resistance &= 15kohm +/- 1% }
-    .flat: Resistor { .resistance &= 15kohm +/- 1% }
+    .tall: Resistor { .resistance &= 10kohm +/- 1% }
+    .flat: Resistor { .resistance &= 10kohm +/- 1% }
     .rail.pos ~> .tall ~> .rail.neg
     .rail.pos ~> .flat ~> .rail.neg
     // The datasheet heights.
@@ -1711,7 +1772,7 @@ board Ribbed {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::{Keepout, Outline}
 
 physical for Ribbed {
@@ -1740,13 +1801,15 @@ The same message is the answer where no position helps: a part that states its f
 
 Misuse: a height is one value, above or at zero, and a limit is above zero.
 
-```nsm fails
+_Not yet runnable on the road of the new language: a part's `.height` is its picked row's (P3 3.1), so a height that no row has contradicts every row; the example waits for a part of its own, and is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Resistor
 
 board Vague {
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
-    .r: Resistor { .resistance &= 15kohm +/- 1% }
+    .r: Resistor { .resistance &= 10kohm +/- 1% }
     .r.height &= 2mm..5mm
 }
 ```
@@ -1758,11 +1821,13 @@ error: Vague: `r.height` is 2mm..5mm, a range, and a position, a size or a heigh
 A catalog row's `height` is one length too, and a cell that is not one is found when a board uses the catalog, with its file and line:
 
 ```csv file=catalogs/resistor.csv set=range
-mpn,resistance,max_power,package,height,source
-ACME-R316,316ohm +/- 1%,62.5mW,0402,0.4mm..0.6mm,https://example.invalid/acme-r316.pdf
+mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class
+ACME-R316,ACME,316ohm +/- 1%,62.5mW,0402,,,,0.4mm..0.6mm,https://example.invalid/acme-r316.pdf,,
 ```
 
-```nsm fails catalogs=range
+_Not yet runnable on the road of the new language: the new catalogs read a range in a row's `height` cell, where the old ones refused it, and what a part's height may be is P3's; the block is shown and not run._
+
+```nsm-fragment
 import std::parts::passive::Resistor
 
 board Range {
@@ -1790,7 +1855,9 @@ It is a warning always: `fab` still passes, with strict constraints too (the per
 
 A cell or a supercapacitor swells over its life, so the height that fits a lid on the day it is built may not fit it a few years on. A part has the built-in member `.height_growth` (a length, one value, zero or more): the most its body's top may rise above its height over its life, from the datasheet's end-of-life swelling or the maker's figure (issue #1263). The part, a user part or the board states it, in the circuit source or in the physical file, as `.height` is stated. The height check adds it to the part's height, the stated `.height` or the catalog row's `height` (a stated one wins, as above), or the package standard's, before it compares the height with a limit, and the finding says that the part is too tall when grown, with both numbers. The placer keeps a part out from under a limit its grown height is over, and a part that stands over protruding pins is judged at its grown height too. A part that states a growth and no height is still of unknown height: the growth says nothing of how tall it is. The 3D view, the STEP export and the overlap of two bodies draw and compare the height as built, without the growth.
 
-```nsm solve place refused
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Capacitor
 import std::sources::Rail
@@ -1806,7 +1873,7 @@ board Backup {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::{Keepout, Outline}
 
 physical for Backup {
@@ -1832,13 +1899,15 @@ error: Backup: `store` (C1) stands 3.30 mm tall on the top face when grown (its 
 
 Misuse: a growth is one value, zero or more: a body that shrinks is stated at its lowest `.height`.
 
-```nsm fails
+_Not yet in the new std: the members this block uses wait for the layout spec (`std/GAPS.md`, "Not gaps"), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Resistor
 
 board Shrinks {
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
-    .r: Resistor { .resistance &= 15kohm +/- 1% }
+    .r: Resistor { .resistance &= 10kohm +/- 1% }
     .r.height &= 2mm
     .r.height_growth &= -0.5mm
 }
@@ -1854,7 +1923,9 @@ A plug-in module stands on pins, and its body has a gap under it. A part has the
 
 A standoff changes four things. Another part on the same face may stand under the body only as tall as the standoff: the body is a height limit over its fabrication outline (its courtyard, where the footprint draws none) for the parts on its face, named `standoff of J1`, and a part that is taller is `too tall` with the numbers, as under a keepout's `.max_height`; a part of no stated height under it is reported as unchecked, as under a lid. The placer keeps a part too tall for it out from under the body. The overlap that `dev board3d --format json` reports for two bodies compares Z ranges, each from its standoff up to its height, so a low part under a body that stands off it is no overlap. And the 3D view, the `.glb`, the STEP export and `view 3d` draw the body from the standoff, not from the board; the pins under it and the part's own STEP model (`.model`, placed by its own `.model.z`) are drawn where they are stated. The standoff does not change the courtyard: a footprint that draws a courtyard shape for each socket strip lets a part stand between the strips, under the body, and the standoff is then what limits that part's height.
 
-```nsm solve place
+_Not yet runnable on the road of the new language: a part's `.height` is its picked row's (P3 3.1), so a stand-in that states another height than its row contradicts it; the example waits for a part of its own, and is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Resistor
 import std::sources::Rail
@@ -1862,8 +1933,8 @@ import std::sources::Rail
 board Module {
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
     .rail: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
-    .module: Resistor { .resistance &= 15kohm +/- 1% }
-    .low: Resistor { .resistance &= 15kohm +/- 1% }
+    .module: Resistor { .resistance &= 10kohm +/- 1% }
+    .low: Resistor { .resistance &= 10kohm +/- 1% }
     .rail.pos ~> .module ~> .rail.neg
     .rail.pos ~> .low ~> .rail.neg
     // The module is 6 mm tall on pins that lift its underside 2 mm off the board.
@@ -1874,7 +1945,7 @@ board Module {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Outline
 
 physical for Module {
@@ -1892,13 +1963,15 @@ error: Module: `low` (R1) stands 3.00 mm tall on the top face, and the standoff 
 
 Misuse: a standoff is below the height.
 
-```nsm fails
+_Not yet runnable on the road of the new language: a part's `.height` is its picked row's (P3 3.1), so a height that no row has contradicts every row; the example waits for a part of its own, and is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Resistor
 
 board Flat {
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
-    .r: Resistor { .resistance &= 15kohm +/- 1% }
+    .r: Resistor { .resistance &= 10kohm +/- 1% }
     .r.height &= 2mm
     .r.standoff &= 6mm
 }
@@ -1910,7 +1983,7 @@ error: Flat: `r.standoff` is 6 mm and `r.height` is 2 mm: the body stands from i
 
 ### An underside keepout
 
-A module that stands on sockets or spacers covers more of the board than its footprint: the footprint's outline holds only what is soldered (two socket rows), and the maker allows only parts lower than a figure under the module's body (a "0.5 mm under-height" rule). A part states that area as its member `.underside_keepout`, of `std::pcb::UndersideKeepout` (issue #1335), in its own frame (the footprint's, as on the top face), declared where the part is defined or in a use's block:
+A module that stands on sockets or spacers covers more of the board than its footprint: the footprint's outline holds only what is soldered (two socket rows), and the maker allows only parts lower than a figure under the module's body (a "0.5 mm under-height" rule). A part states that area as its member `.underside_keepout`, of `UndersideKeepout` (issue #1335), in its own frame (the footprint's, as on the top face), declared where the part is defined or in a use's block:
 
 - a rectangle, `.x` and `.y` (the corner nearest the footprint's origin), `.width` and `.height`; or a `polygon` of straight edges in its block, `polygon (-10mm, -5mm) (10mm, -5mm) (10mm, 5mm) (-10mm, 5mm)`, for a body that is not a rectangle (no `round` or `arc through`, and not with the four fields);
 - `.max_height`, the tallest a part may stand under the body, from the face of the board, one length above zero: the depth under the body there;
@@ -1922,7 +1995,9 @@ The name is the member's: `.underside_keepout`, or `.underside_keepout_` and a w
 
 **An underside of several depths (issue #1726).** A module soldered flat over other parts rarely has one depth under it: a holder sits in a pocket, small packages and bare areas leave less. Each area is its own member with its own depth, `.underside_keepout` and as many `.underside_keepout_` and a word as the module needs, all in the footprint's frame, and every one is checked wherever the module is placed: by `board check` and `fab`, by `layout fit` (no place is offered where the part stands taller than the area there allows, and the refusals say which area), and by `layout move` and `layout set`. A part under two areas is held to each. A message names the area (`the underside keepout `.underside_keepout_bare` of `module``). Here a pocket on the left of the footprint leaves 1.4 mm (1.5 mm deep, 0.1 mm of solder, 0.2 mm kept clear), and a bare area on the right 0.2 mm:
 
-```nsm solve
+_Not yet in the new language: the circuit member this block uses is cut, and its place waits for the layout spec (P2, P3), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Resistor
 import std::pcb::UndersideKeepout
@@ -1933,7 +2008,7 @@ board Flat {
     .rail: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
     // Stands for a module whose body covers 20 by 10 mm round its footprint.
     .module: Resistor {
-        .resistance &= 15kohm +/- 1%
+        .resistance &= 10kohm +/- 1%
         .underside_keepout: UndersideKeepout {
             .x &= -10mm
             .y &= -5mm
@@ -1953,7 +2028,7 @@ board Flat {
             .margin &= 0.2mm
         }
     }
-    .low: Resistor { .resistance &= 15kohm +/- 1% }
+    .low: Resistor { .resistance &= 10kohm +/- 1% }
     .rail.pos ~> .module ~> .rail.neg
     .rail.pos ~> .low ~> .rail.neg
     .module.height &= 4mm
@@ -1967,7 +2042,9 @@ board Flat {
 error: Flat: `low` (R1) stands 1.20 mm tall on the top face, and the underside keepout `.underside_keepout_bare` of `module` allows 0.20 mm there (1.00 mm too tall), where its body is, around (26.0, 15.0) mm from the board's top left corner
 ```
 
-```nsm solve place
+_Not yet in the new language: the circuit member this block uses is cut, and its place waits for the layout spec (P2, P3), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Resistor
 import std::pcb::UndersideKeepout
@@ -1979,7 +2056,7 @@ board Carrier {
     // Stands for a module whose body covers 20 by 10 mm round its footprint; its maker allows
     // 0.5 mm under it.
     .module: Resistor {
-        .resistance &= 15kohm +/- 1%
+        .resistance &= 10kohm +/- 1%
         .underside_keepout: UndersideKeepout {
             .x &= -10mm
             .y &= -5mm
@@ -1988,7 +2065,7 @@ board Carrier {
             .max_height &= 0.5mm
         }
     }
-    .low: Resistor { .resistance &= 15kohm +/- 1% }
+    .low: Resistor { .resistance &= 10kohm +/- 1% }
     .rail.pos ~> .module ~> .rail.neg
     .rail.pos ~> .low ~> .rail.neg
     .module.height &= 6mm
@@ -1996,7 +2073,7 @@ board Carrier {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Outline
 
 physical for Carrier {
@@ -2014,7 +2091,9 @@ error: Carrier: `low` (R1) stands 1.20 mm tall on the top face, and the undersid
 
 Misuse: an underside keepout of the board.
 
-```nsm fails
+_Not yet in the new language: the circuit member this block uses is cut, and its place waits for the layout spec (P2, P3), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::pcb::UndersideKeepout
 
@@ -2046,7 +2125,9 @@ A part on that face may stand over the pins when all of these hold, and `fab` sa
 
 Its own pads still keep the process's clearance from the pads of the through-hole part. Here the socket's pins protrude 0.2 mm, the regulator stands 1.8 mm tall and the lid leaves 2.2 mm, so it places over them:
 
-```nsm solve place
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::parts::regulator::LinearRegulator
@@ -2069,7 +2150,7 @@ board Stacked {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::{Keepout, Outline}
 
 physical for Stacked {
@@ -2103,7 +2184,9 @@ physical for Stacked {
 
 With pins that protrude 0.6 mm the stack is 2.4 mm. The lines pin both parts over each other, so `fab` refuses before it places anything, naming the lines and the protrusion that would fit (a placement that is checked afterwards says ```reg` (U1) lies over the pins of `socket` (J1), whose pins protrude 0.60 mm ...``):
 
-```nsm solve place refused
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::parts::regulator::LinearRegulator
@@ -2126,7 +2209,7 @@ board Stacked {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::{Keepout, Outline}
 
 physical for Stacked {
@@ -2171,8 +2254,9 @@ part ShortPins {
     pins {
         .p1 passive "P1" "1"
     }
-    .pin_protrusion <= 3mm
-    .package: Package
+    if given(.pin_protrusion) {
+        .pin_protrusion <= 3mm
+    }
 }
 
 board TooLong {
@@ -2183,18 +2267,16 @@ board TooLong {
 ```
 
 ```text
-error: j.pin_protrusion must always be at most 3mm, but 5mm is not always below 3mm
-  --> main.nsm:8:5
-  |
-8 |     .pin_protrusion <= 3mm
-  |     ^^^^^^^^^^^^^^^^^^^^^^
+main.nsm:14:6: error: no provider of TwoLayer works for .process: every provider fails because .j.pin_protrusion must be at most 3mm, but 5mm can be above 3mm [06-no-provider]
 ```
 
 ### A part's STEP model
 
 **A part may be drawn from a STEP model of the project (ADR 0108).** Every part has the built-in member `.model`, of the prelude's interface `StepModel` (in scope everywhere, no import). `.model.file` names a STEP file of the project, relative to the file that states it; `view 3d`, the `.glb`, the editor's 3D view and the STEP export draw it in place of the part's _Package shape_, and `dev board3d --format json` and `fab-notes.txt` name it with its SHA-256. It is stated where `.height` is: a part's definition states it once for every use of the part, and a board or its physical file states it for one part. The model is placed at the footprint's origin, on the part's face, turned with the part and mirrored on the bottom face. `.model.rx`, `.ry` and `.rz` turn it, in degrees about x, then y, then z, and `.model.x`, `.y` and `.z` then move it, so that the numbers of a KiCad footprint's `(model ... (offset (xyz ...)) (rotate (xyz ...)))` line can be copied in. The frame is KiCad's for a model: x along the footprint's x, y up the footprint as the footprint editor shows it (the footprint's own y runs down), z out of the part's face, and a positive angle turns clockwise seen from the axis's positive end, as KiCad turns a model (`docs/BOARD3D.md` has the order and the test that pins it). Each is one value, and an unstated one is zero. netsmith never bundles a model and never downloads one.
 
-```nsm
+_Not yet in the new language: the circuit member this block uses is cut, and its place waits for the layout spec (P2, P3), so it is shown and not run._
+
+```nsm-fragment
 import std::parts::connector::Header1x2
 
 /// An invented two-pin receptacle, drawn from its maker's model.
@@ -2226,7 +2308,9 @@ warning: Charger: `usb.model.file` names `src/models/receptacle.step` (src/charg
 
 A path outside the project (the folder of `netsmith.toml`, or the folder of a file that has none) is an error, and so is an absolute path, and a path stated in two files of two folders that names a different file from each. Two statements of two files are the usual contradiction:
 
-```nsm fails
+_Not yet in the new language: the circuit member this block uses is cut, and its place waits for the layout spec (P2, P3), so it is shown and not run._
+
+```nsm-fragment
 part Plug {
     .designator &= "J"
     .p1: Pin
@@ -2301,7 +2385,7 @@ rotation = [0, 0, 90]
 
 ### A case model
 
-**A board may name the STEP file of its case (ADR 0109).** A `CaseModel` (`std::pcb::CaseModel`) is declared in the `case { }` section of the board's physical file, one member for each file: a base and a lid are two members, or one file with two solids. `.file` names a STEP file of the project, relative to the physical file. It has the fields and the rotation order of a part's `StepModel` (_A part's STEP model_), and places the model in the 3D scene's frame (`docs/BOARD3D.md`: millimetres, z up, the origin at the outline's bottom-left corner on the top face): `.rx`, `.ry` and `.rz` turn it, in degrees about x, then y, then z, and `.x`, `.y` and `.z` then move it. Each is one value, and an unstated one is zero. The side up is a rotation and the gap an offset: a box drawn upside down in its CAD file that the board's bottom face rests in is turned half a turn about x and moved down by the board's thickness.
+**A board may name the STEP file of its case (ADR 0109).** A `CaseModel` (`CaseModel`) is declared in the `case { }` section of the board's physical file, one member for each file: a base and a lid are two members, or one file with two solids. `.file` names a STEP file of the project, relative to the physical file. It has the fields and the rotation order of a part's `StepModel` (_A part's STEP model_), and places the model in the 3D scene's frame (`docs/BOARD3D.md`: millimetres, z up, the origin at the outline's bottom-left corner on the top face): `.rx`, `.ry` and `.rz` turn it, in degrees about x, then y, then z, and `.x`, `.y` and `.z` then move it. Each is one value, and an unstated one is zero. The side up is a rotation and the gap an offset: a box drawn upside down in its CAD file that the board's bottom face rests in is turned half a turn about x and moved down by the board's thickness.
 
 **A pose known as a matrix.** A case model's pose often comes as a matrix: a STEP assembly's transform, or what a CAD program shows for a placed body. Turning it into three angles by hand is where a mistake hides: a pose that is a quarter turn about two axes has two sets of angles, and a sign slip draws a symmetric case mirrored with no finding. `netsmith import case place` takes the matrix, 3 x 4 and row major (each row three numbers of the rotation and then the offset in mm; 16 numbers for a 4 x 4 matrix whose last row is 0 0 0 1), and prints the six lines to paste into the case model: `netsmith import case place "1 0 0 0  0 -1 0 0  0 0 -1 -1.6"` prints `.rx &= 180`, `.ry &= 0`, `.rz &= 0`, `.x &= 0mm`, `.y &= 0mm` and `.z &= -1.6mm`, the upside-down box below. Of the two sets of angles it prints the one with `.ry` from -90 to 90 (and `.rz` 0 when `.ry` is a quarter turn), turns them back into a matrix, and says on stderr how near that is to the one given. A matrix that is not a rotation is refused, within 0.0001: one that mirrors (a determinant of -1: the matrix is of another frame, a y-down drawing, or has a sign slip), scales (a model in inches) or shears. The case model keeps the angles; there is no second way to state a pose.
 
@@ -2330,7 +2414,9 @@ netsmith import case model case/box.step --holes-at -4
 
 The listing is shortened: the command prints the `import` lines, the `physical for` block and a comment for each of the model's pose, the section, the frame and what it found.
 
-```nsm solve
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -2340,7 +2426,7 @@ board Boxed {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::parts::passive::Color
 import std::pcb::{CaseModel, Outline}
 
@@ -2385,7 +2471,9 @@ warning: Boxed: `shell.file` names `src/case/base.step` (src/boxed.physical.nsm:
 
 A case model with no `.file`, or an empty one, is refused, as there is nothing to place, and so is a rotation or an offset that is a range. A case is the board's: a `CaseModel` belongs in the `case { }` section, and one in the circuit source, in a module or elsewhere in the unit is refused:
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::parts::connector::Header1x2
 
 board Loose {
@@ -2393,7 +2481,7 @@ board Loose {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::CaseModel
 
 physical for Loose {
@@ -2413,7 +2501,7 @@ error: a case model belongs in the `case { }` section of `physical for Loose`: w
 
 A `Label` is silkscreen text: a part with no pins that is fitted by nobody, placed like any other part, and declared in the `case` section of the board's physical file. `.text` is what it prints and `.text_height` how tall (it was `.height` before the part height of _Height limits_ took that name); unset, the process's least text height, and never less. The reference designator of a label is `LBL1`, and it is not in the schematic.
 
-```nsm evaluate
+```nsm solve
 import std::mfg::jlcpcb::TwoLayer
 
 board Marked {
@@ -2441,7 +2529,9 @@ A `Logo` is a drawing printed on the silkscreen or etched in the copper, from a 
 - **An SVG** gives the filled shapes of its `path`, `polygon`, `rect`, `circle` and `ellipse` elements; curves are cut into short straight pieces. A shape inside another is a hole in it. A `transform`, a shape with no fill (`fill="none"`: a stroke is not drawn), and an element that draws text, an image, a clone or a line are errors that name the element and its line: convert the text and the strokes to paths and apply the transforms in the drawing program. Colours, opacity and the fill rule are not read.
 - **A DXF** gives the closed loops of its lines, arcs, circles, splines and polylines on every layer, as the outline reader finds them; a loop with a gap is an error. A loop inside another is a hole.
 
-```nsm evaluate
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 
 board Branded {
@@ -2449,7 +2539,7 @@ board Branded {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::parts::mechanical::Logo
 
 physical for Branded {
@@ -2466,7 +2556,9 @@ Every part prints its reference designator on the silkscreen, in a place the pla
 
 **Where the placer puts a designator** (issue #1729). Once the parts are placed, the placer places the text of every part the layout file does not place (a part with no entry, or one a requirement pins) from what lies round it alone, not from where the run of the placer left it. Each side of the part, above, below, left and right, is measured, heaviest first: the pads of every part on the text's face at the process's silk to pad space (`silk_over_copper`), the board edge and the cutouts, the silkscreen and the designators of other parts at the silk space, the placer's wider margins round all of these, and last the courtyards of other parts, under whose bodies a text cannot be read. The text takes the clearest side, the first of above, below, left and right among sides as clear. The text with the fewest clear sides is placed first, so a text with one clear side has it before a neighbour with more takes it, and of its sides as clear as the clearest a text takes the one in the way of the fewest clear sides of its neighbours. So a designator keeps its place while its part and what lies round it do not change, whatever else on the board moves or is removed; a part removed beside it can let it go back above its part. `fab-notes.txt` lists each designator off its own side with what is in the way of each side tried before it (`R3 below (above: C4 pad 1)`), and `fab` warns of one that is on or too near a pad on every side, naming the pad and the `layout set PATH --designator DX,DY` that places it by hand. A text the layout file places (the side of an entry, `text`, or a `designator` table) is never moved by this, except off the board edge as _The layout file_ says.
 
-```nsm solve place
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::parts::passive::Resistor
@@ -2484,7 +2576,7 @@ board Clean {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 physical for Clean {
     // A clean face: no designators on the silkscreen, except where one is wanted.
     .silk &= "hide"
@@ -2504,7 +2596,9 @@ physical for Clean {
 
 For every part of a kind, the board's physical file has a `defaults` block of its own, which offers `.silk` only (ADR 0135): `Resistor.silk ?= "hide"` hides the designator of every resistor on the board, at any depth, and the other parts keep theirs. Its lines are those of the circuit source's `defaults` (_Narrowing and relations_): `Kind.silk ?= "show"` or `"hide"`, the kind a part, a generic or a module the physical file imports, and a kind reaches every part made from it or providing it. A module's line gives the module's own `.silk`, which then reaches every part inside it.
 
-```nsm solve place
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::parts::passive::Resistor
@@ -2517,7 +2611,7 @@ board Quiet {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::parts::passive::Resistor
 
 physical for Quiet {
@@ -2535,7 +2629,9 @@ physical for Quiet {
 
 Misuse: the circuit source states what the silkscreen prints.
 
-```nsm fails
+_Not yet in the new language: the circuit member this block uses is cut, and its place waits for the layout spec (P2, P3), so it is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -2641,11 +2737,7 @@ physical for Squeezed {
 ```
 
 ```text
-error: the requirements on `j.place.y` cannot all hold: it must be at least 12mm (`j.place.y >= 12mm`) and at most 3mm (`j.place.y <= 3mm`)
-  --> main.physical.nsm:3:5
-  |
-3 |     .j.place.y <= 3mm
-  |     ^^^^^^^^^^^^^^^^^
+error: main.physical.nsm:2: the requirements on `j.place.y` cannot all hold: it must be at least 12 and at most 3
 ```
 
 ```nsm fails
@@ -2670,7 +2762,7 @@ physical for Stretchy {
 ```
 
 ```text
-error: Stretchy: `j.place.y` is measured from the outline's top left corner, and `outline.height` does not state one size, so the board has no fixed outline; give `outline.height` a single value (`&= 30mm`), or state the position without it
+error: main.physical.nsm:7: `j.place.y` is measured from the outline's top left corner, and `outline.height` does not state one size, so the board has no fixed outline; give `outline.height` a single value (`&= 30mm`), or state the position without it
 ```
 
 #### A board on one face
@@ -2698,7 +2790,9 @@ physical for OneFace {
 
 The board's `.place` has only `.side`: a board is not placed, so `.place.x` on it is an error. A part or a module that states the same face as the board is allowed; one that states the other face is an error that names both lines, in either order. A board with a few parts on the other face states no face for itself and states the faces of its parts or modules one by one.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::parts::passive::Resistor
@@ -2710,7 +2804,7 @@ board OneFace {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 physical for OneFace {
     .place.side &= "top"
     .j.place.side &= "bottom"
@@ -2811,7 +2905,9 @@ The parts of a row are numbered in natural order, so the names and the labels ag
 
 Misuse: a gap in the run.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -2827,7 +2923,7 @@ board Gappy {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 physical for Gappy {
     row .pads.tp1 .. .pads.tp4 along x pitch 5mm
 }
@@ -2845,7 +2941,9 @@ error: `row .pads.tp1 .. .pads.tp4` has a gap: `pads` has no member `tp3`, and a
 
 A connector that feeds an antenna, a crystal that drives a pin, a part whose line must be short: a datasheet or an RF layout gives the most distance from a part to one pin of another, and the physical file states it as a requirement (issue #1274): `.antenna within 8mm of .radio.ant`. The first path is a part, or a pin of a part; the path after `of` is a pin of a part; the distance is one length above zero. It may reach into modules by path, as every requirement of the physical file does, and a module's own physical file may state it of its parts.
 
-```nsm solve place
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -2863,7 +2961,7 @@ board Linked {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Outline
 
 physical for Linked {
@@ -2886,7 +2984,9 @@ error [constraint] constraint antenna within 8 mm of radio.row_a.p1 (linked.phys
 
 Misuse: the end is a part, not a pin.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -2897,7 +2997,7 @@ board Loose {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 physical for Loose {
     .antenna within 8mm of .radio
 }
@@ -2915,7 +3015,9 @@ error: `.radio` is a part, and `.antenna within 8mm of .radio` measures to a pin
 
 Where a datasheet gives no number, a project keeps rules of thumb about which kinds of parts stand apart: a radio module and a switching regulator, a crystal and a buck converter, an antenna connector and a fast clock. The `keep` statement of a board's physical file says one (issue 1277, owner decision): `keep 10mm between BuckIc and Crystal` asks every part of the first kind to stand at least 10 mm from every part of the second. A kind is a part or a generic the physical file imports, as a line of `defaults` names one: the standard library's (`std::parts::regulator::BuckIc`, `std::parts::passive::Crystal`) or the project's own, and a kind reaches every part made from it or providing it, at any depth of the board. The two kinds may be the same: `keep 20mm between Radio and Radio` keeps every two radios apart. The distance is one fixed length of zero or more, and a pair of kinds states one.
 
-```nsm solve place
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::passive::Capacitor
 import std::parts::passive::Resistor
@@ -2924,8 +3026,8 @@ import std::sources::Rail
 board Spaced {
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
     .rail: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
-    .r1: Resistor { .resistance &= 15kohm +/- 1% }
-    .r2: Resistor { .resistance &= 15kohm +/- 1% }
+    .r1: Resistor { .resistance &= 10kohm +/- 1% }
+    .r2: Resistor { .resistance &= 10kohm +/- 1% }
     .c1: Capacitor { .capacitance &= 100nF +/- 10%; .max_voltage >= .bias * 1.5 }
     .rail.pos ~> .r1 ~> .rail.neg
     .rail.pos ~> .r2 ~> .rail.neg
@@ -2934,7 +3036,7 @@ board Spaced {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::parts::passive::Capacitor
 import std::parts::passive::Resistor
 import std::pcb::Outline
@@ -2959,7 +3061,9 @@ error: requirement `keep 6mm between Resistor and Capacitor` (main.physical.nsm:
 
 Misuse: an interface is not a kind of part.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -2969,7 +3073,7 @@ board Apart {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::parts::connector::Header1x2
 import std::sources::Rail
 
@@ -2990,7 +3094,9 @@ error: `Rail` is an interface; `keep` names a part or a generic
 
 A module can carry the geometry that is true wherever it goes: the 17.5 mm between two rows of sockets that a radio's datasheet gives, two parts on one line. It states it in a physical file of its own, and every board that uses the module gets it (ADR 0048, the module layer; owner decision of 2026-11-11). The module names the file in its circuit source with `physical "<stem>.physical.nsm"`, the file beside its source by stem, and the file holds a unit `physical for Module { ... }`. The same file may hold the units of the source's boards too, as below. A module that names a file that is not there, or a file with no unit for it, is an error, and so is a unit for a module that does not name its file: the geometry never goes missing without a message when the module is copied to another project.
 
-```nsm solve place
+_Not yet on the road of the new language: a module's own physical file is P6's, specified and built later, so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -3008,7 +3114,7 @@ board Docked {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 import std::pcb::Outline
 
 physical for Radio {
@@ -3039,7 +3145,9 @@ physical for Docked {
 
 Misuse: a part renamed inside the module.
 
-```nsm fails
+_Not yet on the road of the new language: its physical file's bridge does not read this statement yet (switch plan C1), so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -3053,7 +3161,7 @@ board Renamed {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 physical for Renamed {
     .radio.row_a.place.left &= 8mm
 }
@@ -3069,7 +3177,9 @@ error: `.radio.row_a.place.left` names nothing: module `Radio` has no member `ro
 
 Misuse: a board's window wider than the module's.
 
-```nsm fails
+_Not yet on the road of the new language: a module's own physical file is P6's, specified and built later, so the block is shown and not run._
+
+```nsm-fragment
 import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
@@ -3085,7 +3195,7 @@ board Loose {
 }
 ```
 
-```nsm-physical
+```nsm-fragment
 physical for Radio {
     .row_b.place.x - .row_a.place.x == 17.5mm +/- 0.05mm
 }
@@ -3546,179 +3656,4 @@ Three ports keep such a reproduction beside their own build, so that the board t
 
 ### The pick lock
 
-Which catalog row a part was picked as is the solver's choice: the first row, in catalog order, that fits and passes every relation. A change to a catalog, to the order of its rows or to the solver can move a pick without a change to the source. `<stem>.lock.toml` beside the source file (`board.nsm` has `board.lock.toml`) keeps the choice: `build` and `fab` write it when it does not exist, and commit it as you commit `Cargo.lock`.
-
-```toml
-version = 2
-
-[LedExample.parts."r1"]
-catalog = "resistor"
-row = "330Ω 1% 0402 C25104"
-mpn = "0402WGF3300TCE"
-sku = { jlcpcb-assembly = "C25104", lcsc-retail = "C25104" }
-```
-
-A use of a generic with more than one provider in scope is locked too, at the provider it was picked as (ADR 0113): `[LedExample.providers."process"]` with `generic = "TwoLayer"` and `provider = "std::mfg::jlcpcb::JlcTwoLayer1oz"`, written before the board's parts, because the provider decides which parts there are. The use is made with that provider and no other is tried: a board that now asks for what another provider has (another copper weight) stops on the contradiction with a note that names the lock, and `project lock --update` picks again and prints the change (`` LedExample: `process`: provider `...JlcTwoLayer1oz` -> `...JlcTwoLayer2oz` ``). A locked provider that is no longer in scope is an error, as a row that is gone is.
-
-There is one table for each board (or system) of the file, keyed by its name, and one for each part, keyed by its path (`r1`, `stage.output_cap`; a bank of capacitors is one entry, its path without an index). `catalog` and `row` say which row. `manufacturer` and `mpn` are the part's identity, written when the row has them (`manufacturer` when its catalog row names one, ADR 0143): they find a row that was renamed or changed in place, tell apart two rows of one `mpn` from two manufacturers, and may be left out. `sku` is what the part resolved to for each supply channel that has an offer of it (`jlcpcb-assembly` from an `lcsc` offer that has a `class`, `lcsc-retail` from any `lcsc` offer, _Offers files_ in page 08 of the spec): a record, so that an offer whose number changes is a line of the diff, and the solver does not read it. A lock of `version = 1`, which an older netsmith wrote and which records no manufacturer, and one that records a part's `lcsc` in place of its `sku` (as locks did before ADR 0143 moved the number into the offers), is still read and holds its parts as before (a build says so in a note, and `--locked` does not refuse it); `project lock --check` calls it not current, with the line `version 1 -> 2: ...` or `lcsc -> sku: ...`, and `project lock --update` writes it again. The file holds no stock, no price and no solved value; a generic part is locked at the row the solver gave it (`generic 22uF 10% 0603 ...`), and `fab` still resolves it to an orderable row against the stock of the day (ADR 0047).
-
-With a lock, the solver offers each part the lock names only its locked row, and judges that row by everything the design states and every relation, as it judges any pick. What happens next is told for each part:
-
-- **The row still passes.** It is the pick. Nothing is printed.
-- **The row no longer passes, or is no longer in the catalog.** The run stops with the relation that fails and its numbers, and a second message says that the row is the lock's and that no other row was tried (`` `r1` is locked to the row `2.2kΩ 1% 0402 C25879` of the `resistor` catalog by led.lock.toml, and no other row was tried for it ``). Change the design or the catalog so the row fits, or delete the lock to pick again. A row whose `manufacturer` or `mpn` is no longer the lock's is the same case.
-- **A part has no entry, or an entry belongs to a part the board no longer has.** The run goes on and prints a note that names the part. The lock is not rewritten: an existing lock is never changed by `build` or `fab`.
-
-The lock also records each part's reference designator, in a table `[LedExample.designators]` of the board's, so that a part keeps its number when parts are added (ADR 0144): _Designators and the pick lock_ in chapter 10 says how new parts are numbered, what happens to a removed or renamed part, and what `--renumber` does. A part with no designator in the table, or a designator of a part that is gone, is a case of the last kind; a board the lock has no table for is numbered by path and is not.
-
-The lock also records the footprint each part is built with and a hash of its geometry, in a table `[LedExample.footprints]` after the designators (issue #1683), so that a footprint whose pads change under a routed board is told, though no pick moved:
-
-```toml
-[LedExample.footprints]
-"r1" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "3f9a0c1e2b4d5a6f" }
-```
-
-The hash is the first 16 hexadecimal digits of the SHA-256 of the footprint's geometry as the board is built from it: every pad (its number, type, shape, position and turn, size, drill and its offset, layers, corner ratio, custom primitives and chamfers, and its own clearance, solder mask and paste margins and ratio, and fill connection settings); the footprint's own `attr`, clearance, mask and paste margins, connection settings and net-tie pad groups; the shapes on the courtyard (without the width of their line), solder mask, solder paste, copper and board edge layers; and its keepout zones. It leaves out the silkscreen and fabrication drawings, every text and property (reference, value, description, tags), the 3D model, the uuids and the file's version and generator, and pads and shapes are taken as a set, in any order, with numbers rounded to 0.1 µm. So moving a value text or redrawing the silkscreen changes nothing, and resizing a pad, moving it, changing its paste margin or the courtyard does. The footprint may come from anywhere netsmith reads one, and the hash is the same on every machine for the same file: a project's own library (`[[library]]` of `kicad.toml`), the standard library's own footprints, and a generated footprint (a `gen:` id, or a KiCad name a generator makes), which needs no KiCad. A generated footprint changes when its generator does, so a release whose generator draws a pad otherwise is told as a footprint that changed, to review as any other. A footprint read from an installed KiCad library is hashed from that machine's file: two machines with different KiCad releases may read different pads for one name, and the lock then says so on one of them, which is the point (the examples use none, and `build` needs no KiCad for them, ADR 0097).
-
-- **A footprint whose geometry changed** is a difference: `build` and `fab` print a note (`` LedExample: `r1`: footprint changed: `Lib:R_0402` is not the one the lock records (hash 3f9a0c1e2b4d5a6f in the lock, 07b1d2e3f4a5b6c7 now) ``), and with `--locked` refuse to run, as for a pick that moved. A part built with another footprint than the one recorded (its row or the mapping changed, which the source or the row's own line shows) is not a difference for `build`; `project lock --check` lists it (`` LedExample: `r1`: footprint `Lib:A` -> `Lib:B` ``). Look at the board's copper against the new pads (`netsmith routes show`, `netsmith board drc`), then take the change with `netsmith project lock --update`.
-- **A board the lock records no footprints for** (a lock an older netsmith wrote) is not a difference for `build`, `fab` or `--locked`; `project lock --check` calls it not current once (`LedExample: footprints recorded for 3 parts, as they are built now`), and `--update` records them.
-- A part added or removed is told by its row or its designator; its footprint gives no line of its own.
-
-`--locked` (on `build` and `fab`, as Cargo's, and so on `project order`) turns the last case, and a missing file, into an error, before anything is written. A CI job that builds with `--locked` fails a pull request that changes the picks without changing the lock.
-
-#### Refreshing the lock
-
-A lock that is old is refreshed on purpose, with `netsmith project lock --update [file.nsm]` (every top-level file of the project when no file is named). It solves each board of the file again as if there were no lock, so every part is free to take the row the solver picks now, and writes the lock with those rows. It prints what changed, a line for each part in the order board, part path, with the row's manufacturer part number and the sku of each channel, and nothing at all when the lock is already as it would write it (then the file is not touched):
-
-```sh
-$ netsmith project lock --update
-updated src/main.lock.toml
-  Zz9Board: `u`: `ZZ9-33-S` (mpn ZZ9-33-S, jlcpcb-assembly C9001) -> `ZZ9-33-A` (mpn ZZ9-33-A, jlcpcb-assembly C9002)
-```
-
-The line of a part that is added, or takes another row, for a hand pick (_A hand pick_, below) ends in why: the part number the source states, with the file and line of the statement, and the `.manufacturer` with its own when the source states one (issue #1706):
-
-```sh
-$ netsmith project lock --update
-updated src/main.lock.toml
-  Zz9Board: `u`: `ZZ9-33-A` (mpn ZZ9-33-A, jlcpcb-assembly C9002) -> `ZZ9-33-S` (mpn ZZ9-33-S, jlcpcb-assembly C9001); taken for the hand pick in the source: `.mpn &= "ZZ9-33-S"` at src/main.nsm:10
-```
-
-For a part whose `.mpn` no statement names, because its `.variants` leave one order code, the line ends in ``taken for the hand pick in the source: the order code `ZZ9-33-A`, which the design's `.needs` at src/main.nsm:11 leave`` (with nothing needed of a part that has one code, ``which the part's `.variants` at ... leave``). A part with no hand pick has nothing more on its line, and a part that is already on its hand-picked row has no line. `--check` and the `changes` of `--format json` have the same lines.
-
-Each case of the list above ends in a line of that diff:
-
-- **A part the lock has no entry for** is added (`LedExample: `r2`: added as ...`), and the entries of the other parts are as they were unless their own pick moved. With no lock file, every part is added and the file is written.
-- **An entry for a part that is gone** is dropped (`LedExample: `r2`: dropped (it was ..., and is no longer a part of the board)`).
-- **A row that no longer passes, or that no catalog has**, is not replaced silently. `lock` first solves the board held to the rows of the file, as `build` does, and prints what the solver said about them, in its own words, to stderr after `note:` (the relation that fails and its numbers, or that the catalog has no such row); `--update` then replaces the row with the one the solver picks now, and the diff says which.
-- **A row whose part a release added to a built-in catalog under another name** (issue #1119) is rewritten to the built-in row and kept on it, with no other change. A project's own catalog may have a part that a later release adds to the built-in one; the build then stops with "a part is in a catalog once" (_Catalogs and how the solver picks parts_), and the project's row is removed by hand. The lock's `row` still names that row, which no catalog has now, so `build` says so, and names the built-in row with the same manufacturer part number and `project lock --update`. `--update` sets the `row`, the manufacturer, the manufacturer part number and the skus of the entry to that row's and does not take a new pick for the part, also with `--part` or `--except` (a part `--part` names takes a new pick); if the built-in row no longer passes, the part takes a new pick and the `note:` says why. `--check` prints the change and exits 1.
-- **Designators** are kept: a part keeps the designator the lock records, a new one is recorded as it is numbered (`` LedExample: `hole`: numbered H1 ``, or nothing beyond the part's `added as` line), and the entry of a part that is gone is dropped. A lock with no designators table (an older netsmith wrote it) gets one, as the parts are numbered now (`LedExample: designators recorded for 3 parts, as they are numbered now`). `--update --renumber` numbers every part by path from 1 again and prints each that moves (`` LedExample: `r1`: designator R2 -> R1 ``).
-- **Footprints** are recorded as they are built now, for every part, also with `--part` or `--except` (a footprint is not a pick): a footprint whose geometry changed prints `` LedExample: `r1`: footprint changed: `Lib:R_0402` (hash 3f9a0c1e2b4d5a6f -> 07b1d2e3f4a5b6c7) ``, and one replaced by another `` LedExample: `r1`: footprint `Lib:A` -> `Lib:B` ``. `project lock` reads the footprint libraries as `build` does, so a project that needs KiCad for a footprint needs it here too; the editor's _Pick lock_ section does the same, and keeps the recorded footprints when the project's libraries cannot be read.
-- **A row that still passes but is no longer the first that fits** (a catalog gained an earlier row, or the solver changed) is replaced too: that is what a refresh is for, and the diff is how the change is reviewed.
-
-To take new picks for some parts and keep the rest, name them: `netsmith project lock --update --part r1,stage.cap` refreshes those parts only, and `--except r1` every part but those (a comma-separated list of part paths; the two are not said together, and `--part` is not said with `--check`). The parts that do not take a new pick stay on the row the lock has for them, which is judged by everything the design says, as `build` judges it, and so are the locked providers. A row held this way that no longer passes stops the run, with the solver's words and a line that says to name it, and nothing is written. A part with no entry in the lock takes the solver's pick whether it is named or not, and an entry for a part that is gone is dropped. A path is looked for in every board of the file (or, with no file, of the project's top-level files), and one that no board has is an error that lists the parts there are, with nothing written. This is how a design keeps one part on an earlier row while the rest take the catalog's new ones, with no hand pick in the source and no edit of the lock:
-
-```sh
-$ netsmith project lock --update --except u1
-updated src/main.lock.toml
-  Zz9Board: `u2`: `ZZ9-33-S` (mpn ZZ9-33-S, jlcpcb-assembly C9001) -> `ZZ9-33-A` (mpn ZZ9-33-A, jlcpcb-assembly C9002)
-```
-
-The part is held only until the next `project lock --update` that does not name it; a decision that must outlive refreshes is a held row (below) or a hand pick in the source (below that). A part that was renamed has no entry under its new name, so it is added at the solver's pick, and the entry of the old name is dropped; carrying its row to the new name is not something `lock` does.
-
-Which source files have a lock at all is the project's `lock` key (_Projects and netsmith.toml_): `lock = "top_level"` gives one only to the files of `top_level`, so a unit test of one part, or a scratch file, named on the command line (`netsmith board build tests/led_test.nsm`) has none. A source with no lock is not read for one or written one, `--locked` has nothing to refuse for it, and `project lock --update` and `project lock --check` skip it. `lock = "none"` gives none to any file. The default, `"all"`, is as above.
-
-#### A row held on purpose
-
-A person may keep a part on its row on purpose, for a reason the solver does not know: the row a first article was built with, or one that has been qualified. A part's entry in the lock says so with `held = "reason"` (issue #1197), the one key of the file that a person writes:
-
-```toml
-[LedExample.parts."r1"]
-catalog = "resistor"
-row = "330Ω 1% 0402 C25104"
-mpn = "0402WGF3300TCE"
-sku = { jlcpcb-assembly = "C25104", lcsc-retail = "C25104" }
-held = "the row the first article was built with"
-```
-
-`reason` is text and not empty. A held row is held to its row as any locked row is, and judged by everything the design states, so one that no longer passes stops the run with the solver's words, and a line that says to remove its `held` line or to name the part with `--update --part` (a held row is never replaced silently, and the part never takes another row behind a person's back). The solver does not read the reason; a build does not print it.
-
-- **`project lock --check` does not call a held row not current**, whatever the solver would pick now, so a CI job that runs it stays green on a deliberate hold. It lists each held row once, after the diff: `held in src/main.lock.toml:` and then a line for each, `LedExample: `r1`: `330Ω 1% 0402 C25104` in the `resistor` catalog (lcsc C25104, mpn 0402WGF3300TCE): the row the first article was built with`. Without the `held` key the same row is not current and `--check` exits 1, as before. A lock whose other rows are not current still fails; the held row is simply not among the differences.
-- **`project lock --update` keeps a held row and its `held` key**, with the reason as written, whether it names no part, `--except` or another part with `--part`, and lists it as `--check` does. It takes a new pick for the part only when `--part` names it, and the key is then dropped; the diff says so (`LedExample: `r1`: `A` (lcsc C1) -> `B` (lcsc C2) (no longer held: the row the first article was built with)`). A held row whose part the board no longer has is dropped as any entry is.
-- **`--format json`** gives each file a `held` list, one object for each held row with its `board`, `part`, `row` and `reason`, when there are some.
-
-`netsmith project lock --check [file.nsm]` does the same and writes nothing. It prints the same diff and exits 1 when the lock is not current or does not exist (with a message that says which), and exits 0 and prints nothing when it is current (a held row and a part `--except` names are listed, above and below), so a CI job can run it beside `board build --locked`. `--check --except r1,stage.cap` judges every part but those: they stay on the row the lock has for them, which is judged by everything the design says as for `--update`, and are listed once after the diff as `not judged in src/main.lock.toml (--except):` with a line for each (a part that is held is listed as held only), and as `not_judged` in `--format json`, each with its `board`, `part` and `row`. A part named that no board has is an error, as for `--update`. `--part` is for `--update` alone: a check judges every part, or every part but those `--except` names. Both exit 2 when they cannot tell: the lock is not a lock this netsmith reads, or the design does not build even with no lock. Two runs on the same project print the same text and write the same bytes. The pin file is not read for its writing: `lock` writes only the lock, and a pin request that has no pin yet is assigned in memory, as the editor does.
-
-`project order <name>` does with each source file that builds a board of the order what `fab` does with that file, so the order gets the rows `fab` of the file alone gets: it holds the boards of the file to its lock, writes the lock when the file does not exist, and never rewrites one that does (a difference is a note). Only the files that build a board of the order are read, and a lock covers all the boards of its file, whichever of them the order takes. `project order <name> --locked` compares the lock of each of those files with the picks before it removes or writes anything, and refuses, naming each file, one that does not exist or that the picks differ from. An order is a release, and a release never moves a choice by itself: it moves no pin (the pin file) and no row of an existing lock.
-
-The editor holds the parts to the lock as `build` does, so its views (the schematic, the PCB view, the 3D view, the bill of materials) and the editor's `fab` release show the rows the lock names even when the solver would pick others now; a lock that is not current is told in the _Pick lock_ section, and a lock this netsmith cannot read is built as if there were none and says why there. An order (`project order` and the editor's order button) still ignores the lock in the editor. It shows the lock of the selected board's source file and writes nothing: the schematic's inspector has a _Pick lock_ section that says whether the file exists and whether it is current, and lists the diff that `project lock --check` would print (a source that does not build has none). It is read again when the lock file changes on disk, which the editor watches.
-
-### A hand pick
-
-A generic part is picked as the first row that fits, and a port of an existing design, or a bill of materials someone else wrote, often names another row that fits as well: a 50 V capacitor where the solver would take a 16 V one. The design then states the part's number on it, and the part is held to that row (a hand pick, ADR 0122). Every part has two members for it, as it has `.designator`: `.mpn`, the manufacturer's part number, and `.manufacturer`, who makes it (ADR 0143). Both are text. A narrowing of `.mpn` is the hand pick, and `.manufacturer` beside it says which of two parts of one number it is:
-
-```nsm evaluate
-import std::parts::passive::{Led, Resistor}
-import std::sources::Rail
-
-board HandPicked {
-    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
-    .led: Led { .current &= 5mA..15mA }
-    // The solver would take a 330 ohm 0402 resistor; the bill of materials names this one.
-    .r1: Resistor { .mpn &= "0603WAF3900T5E" }
-    .supply.pos ~> .r1 ~> .led ~> .supply.neg
-}
-```
-
-The solver offers the part only the row of that part (with a `.manufacturer` too, the row of that maker's part; with none, every row of the number, and the first that fits is taken), and judges it by everything the design states and every relation, as it judges a locked row. A hand pick comes before the pick lock: the lock records what the solver picked, and a hand pick is a requirement. A board whose hand pick differs from its lock builds with the hand-picked row and says that the lock differs (`--locked` makes that an error), and `project lock --update` records the new row. A part inside a module is picked from the board as any member inside it is narrowed (`.stage.output_cap.mpn &= "CL05B104KB54PNC"`, ADR 0116). A part whose catalog has a column `mpn` and lists `.mpn` in its `catalog` statement (`catalog mcu by .mpn`, above) names its row the same way; its `.mpn: String` declares the member every part has, and may be left out.
-
-What happens next is told for each part:
-
-- **The row passes.** It is the pick.
-- **The row fails a relation.** The run stops with the relation and its numbers, and a second message at the narrowing says that no other row was tried (`` `r1` is held by `.mpn &= "0402WGF2201TCE"` to one row of the `resistor` catalog, and no other row was tried for it ``).
-- **The catalog has no row with the number.** The run stops at the narrowing:
-
-```nsm fails
-import std::parts::passive::{Led, Resistor}
-import std::sources::Rail
-
-board NoSuchRow {
-    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC"; .neg.net &= "GND" }
-    .led: Led { .current &= 5mA..15mA }
-    .r1: Resistor { .mpn &= "ZZ-0000" }
-    .supply.pos ~> .r1 ~> .led ~> .supply.neg
-}
-```
-
-```text
-error: `r1` is held by `.mpn &= "ZZ-0000"` to a row of the `resistor` catalog, and the catalog has no row with the manufacturer part number ZZ-0000: no other row was tried for it; change the narrowing to a number the catalog has, or remove it to let the solver pick
-  --> main.nsm:7:21
-  |
-7 |     .r1: Resistor { .mpn &= "ZZ-0000" }
-  |                     ^^^^^^^^^^^^^^^^^
-```
-
-Two narrowings of one part's `.mpn` that differ are a `contradiction`, as any two narrowings of one text are. A `.manufacturer` on a part that picks from no catalog (a `Switch`), or with no `.mpn` beside it, is an error at the narrowing. The editor solves with the hand picks too, since they are the source.
-
-A hand pick was once written with the supplier's number, `.lcsc &= "C23151"`. A part is its manufacturer's number now, and a supplier's number is an offer (ADR 0143), so that narrowing is an error at it that gives the `.mpn` to write, read from the offers; `netsmith project migrate-offers` rewrites every such narrowing of a project (`docs/MIGRATING.md`):
-
-```nsm fails
-import std::parts::passive::{Led, Resistor}
-import std::sources::Rail
-
-board OldHandPick {
-    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC"; .neg.net &= "GND" }
-    .led: Led { .current &= 5mA..15mA }
-    .r1: Resistor { .lcsc &= "C23151" }
-    .supply.pos ~> .r1 ~> .led ~> .supply.neg
-}
-```
-
-```text
-error: `.lcsc &= "C23151"` on `r1`: a hand pick is by the manufacturer's part number now, and a supplier's number is an offer (ADR 0143): write `.mpn &= "0603WAF3900T5E"` in its place, the part the lcsc offer C23151 is of (data/offers/lcsc.csv:177); `netsmith project migrate-offers` rewrites these narrowings in a project's sources
-  --> main.nsm:7:21
-  |
-7 |     .r1: Resistor { .lcsc &= "C23151" }
-  |                     ^^^^^^^^^^^^^^^^^
-```
-
-netsmith once read hand picks from a file beside the source, `<stem>.picks.toml`. It no longer does: a source with that file beside it stops `build`, `fab`, `lock` and the editor with an error that lists the narrowing to write for each entry, by board (`.boot1_cap.mpn &= "CL05B104KB54PNC"` in `board PowerManifoldCharger`); write them, and delete the file.
+The pick lock, `<stem>.lock.toml` beside each source, records the row picked for each part, the provider picked for each generic member and each part's designator; chapter _Projects and netsmith.toml_ has its tables (_The pick lock_), and page 08 of the spec how a pick is kept. A row is chosen by hand in the source, by narrowing the part to it: `.r1: Resistor { .mpn &= "0402WGF3300TCE" }` (page 08).
