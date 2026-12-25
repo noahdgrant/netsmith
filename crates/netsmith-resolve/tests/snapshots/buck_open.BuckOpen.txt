@@ -155,7 +155,7 @@
   (time VIN 0s)
   (time GND (not given "`.input.neg` is the low side of its supply: it does not rise"))
   (time net-reg.ic.sw.pos (not given "`.reg.ic` gives no soft_start, so when its output comes up is not known"))
-  (time net-reg.ic.fb (not given "no DC statement brings `.reg.ic.fb` up"))
+  (time net-reg.divider.rbottom.a (not given "no DC statement brings `.reg.ic.fb` up"))
   (time 3V3 (not given "no DC statement brings `.reg.divider.top` up"))
   (label .reg.ic "ZBUCK-2")
   (label .reg.divider.rtop "68kohm")

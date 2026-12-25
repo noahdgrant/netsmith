@@ -356,7 +356,7 @@
         ]
       },
       {
-        "name": "net-reg.ic.fb",
+        "name": "net-reg.divider.rbottom.a",
         "pins": [
           {
             "refdes": "R1",
@@ -529,7 +529,7 @@
           },
           {
             "name": "fb",
-            "net": "net-reg.ic.fb"
+            "net": "net-reg.divider.rbottom.a"
           },
           {
             "name": "top",

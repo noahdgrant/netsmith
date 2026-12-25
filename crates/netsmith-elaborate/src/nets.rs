@@ -1,7 +1,7 @@
 //! Joins become nets (05 4.1–4.5; 06 4.3.1; design 3.2): union-find over the pin nodes by
 //! every join's pairs, the chains' terminals (`chains::build`) and every alias, then one
-//! [`Net`](crate::model::Net) per set, named by a `.net` narrowing, a default in force, or its
-//! first part pin, and marked a boundary when it carries a pin of a bundle the board declares.
+//! [`Net`](crate::model::Net) per set, named by a `.net` narrowing, a default in force, or the
+//! part pin of it whose path sorts first, and marked a boundary when it carries a pin of a bundle the board declares.
 //!
 //! - **Which statements count.** A join, a chain or a `.net` narrowing counts when it is
 //!   unconditional or every arm around it is taken ([`active`]); one in an arm the flow left
@@ -25,8 +25,9 @@
 //! - **Names** (05 4.5): every `&=` and `?=` of a pin's `.net` to a constant text, grouped by
 //!   the net. Two different narrowings are 05's error (row 3 of design 1.2), two different
 //!   defaults 04's (04 4.4.3; the same text twice is one). The name is the first narrowing,
-//!   else the default in force, else `net-` and the path of the net's first part pin (open
-//!   question 6: no tail, no port).
+//!   else the default in force, else `net-` and the path of the net's part pin whose path
+//!   sorts first ([`naming_pin`]; open question 6: no tail, no port), so statement order never
+//!   moves a name.
 //! - **Boundaries** (open question 14): a net that carries a `Port` pin of a bundle the board
 //!   declares itself.
 //!
@@ -668,24 +669,42 @@ fn net_slot(program: &Program, board: &Board, slot: SlotId) -> Option<PinId> {
     (program.member(pin_def, s.member).name == "net").then_some(pin)
 }
 
-/// `net-` and the path of the net's first part pin, in the board's depth-first order of
-/// declaration, with no tail (beyond the net's own) and no port (open question 6); failing one, its first pin of an
-/// open generic, of a line, or any pin outside a tail, in that order.
+/// `net-` and the path of the pin [`naming_pin`] names the net after.
 fn derived(program: &Program, board: &Board, net: NetId) -> String {
-    let pins = &board.net(net).pins;
-    // No tail beyond the net's own: a net all inside `.stages[1..]` is named by a pin of
-    // that stage, not of a tail inside it.
-    let one = |p: &PinId| board.pin(*p).mult == board.net(net).mult;
-    let first = |ok: &dyn Fn(&PinSource) -> bool| {
-        pins.iter()
-            .copied()
-            .find(|p| one(p) && ok(&board.pin(*p).source))
-    };
-    let pin = first(&|s| matches!(s, PinSource::Row { .. } | PinSource::Alias(_)))
-        .or_else(|| first(&|s| matches!(s, PinSource::Contract)))
-        .or_else(|| first(&|s| matches!(s, PinSource::Line(_))))
-        .or_else(|| first(&|_| true))
-        .unwrap_or(pins[0]);
+    let (_, pin) = naming_pin(program, board, net);
     let path = messages::pin_path(program, board, pin);
     format!("net-{}", path.strip_prefix('.').unwrap_or(&path))
+}
+
+/// The pin a net nobody names is called after (05 4.5.4), and its rank: of the net's pins with
+/// no tail beyond the net's own, its part pin whose path sorts first by
+/// [`messages::path_order`] (rank 0), failing one its pin of an open generic (1), of a line
+/// (2), or any pin (3), each the first by path; with no pin outside a tail, its first pin by
+/// path. Ports are no part pins (open question 6). A design net made of several nets (a
+/// line's and its pin's) takes the name of the one of the lowest rank, then the first path.
+pub fn naming_pin(program: &Program, board: &Board, net: NetId) -> (u8, PinId) {
+    let n = board.net(net);
+    let rank = |p: PinId| match board.pin(p).source {
+        PinSource::Row { .. } | PinSource::Alias(_) => 0,
+        PinSource::Contract => 1,
+        PinSource::Line(_) => 2,
+        _ => 3,
+    };
+    // No tail beyond the net's own: a net all inside `.stages[1..]` is named by a pin of
+    // that stage, not of a tail inside it.
+    let path = |p: PinId| messages::pin_path(program, board, p);
+    let first = |pins: &mut dyn Iterator<Item = (u8, PinId)>| {
+        pins.map(|(r, p)| (r, path(p), p))
+            .min_by(|a, b| a.0.cmp(&b.0).then_with(|| messages::path_order(&a.1, &b.1)))
+            .map(|(r, _, p)| (r, p))
+    };
+    first(
+        &mut n
+            .pins
+            .iter()
+            .filter(|&&p| board.pin(p).mult == n.mult)
+            .map(|&p| (rank(p), p)),
+    )
+    .or_else(|| first(&mut n.pins.iter().map(|&p| (3, p))))
+    .expect("a net has a pin")
 }

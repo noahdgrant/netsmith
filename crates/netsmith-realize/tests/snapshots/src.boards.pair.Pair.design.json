@@ -177,7 +177,33 @@
         ]
       },
       {
-        "name": "net-mcu.vdd.pos",
+        "name": "net-mcu.p00",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "2"
+          },
+          {
+            "refdes": "R2",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.p01",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "3"
+          },
+          {
+            "refdes": "R1",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.twim0.levels.reference.pos",
         "pins": [
           {
             "refdes": "U1",
@@ -196,32 +222,6 @@
             "pin": "1"
           }
         ]
-      },
-      {
-        "name": "net-pullups.scl_pullup.b",
-        "pins": [
-          {
-            "refdes": "U1",
-            "pin": "3"
-          },
-          {
-            "refdes": "R1",
-            "pin": "2"
-          }
-        ]
-      },
-      {
-        "name": "net-pullups.sda_pullup.b",
-        "pins": [
-          {
-            "refdes": "U1",
-            "pin": "2"
-          },
-          {
-            "refdes": "R2",
-            "pin": "2"
-          }
-        ]
       }
     ],
     "process": null,
@@ -229,7 +229,7 @@
       "net_widths": [],
       "rail_nets": [
         "GND",
-        "net-mcu.vdd.pos"
+        "net-mcu.twim0.levels.reference.pos"
       ],
       "net_currents": [],
       "outline": null,
@@ -253,11 +253,11 @@
         "members": [
           {
             "name": "sda",
-            "net": "net-pullups.sda_pullup.b"
+            "net": "net-mcu.p00"
           },
           {
             "name": "scl",
-            "net": "net-pullups.scl_pullup.b"
+            "net": "net-mcu.p01"
           }
         ]
       },
@@ -267,11 +267,11 @@
         "members": [
           {
             "name": "sda",
-            "net": "net-pullups.sda_pullup.b"
+            "net": "net-mcu.p00"
           },
           {
             "name": "scl",
-            "net": "net-pullups.scl_pullup.b"
+            "net": "net-mcu.p01"
           }
         ]
       },
@@ -281,7 +281,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-mcu.vdd.pos"
+            "net": "net-mcu.twim0.levels.reference.pos"
           },
           {
             "name": "neg",
@@ -295,7 +295,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-mcu.vdd.pos"
+            "net": "net-mcu.twim0.levels.reference.pos"
           },
           {
             "name": "neg",
@@ -309,11 +309,11 @@
         "members": [
           {
             "name": "sda",
-            "net": "net-pullups.sda_pullup.b"
+            "net": "net-mcu.p00"
           },
           {
             "name": "scl",
-            "net": "net-pullups.scl_pullup.b"
+            "net": "net-mcu.p01"
           }
         ]
       },
@@ -323,7 +323,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-mcu.vdd.pos"
+            "net": "net-mcu.twim0.levels.reference.pos"
           },
           {
             "name": "neg",
@@ -337,7 +337,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-mcu.vdd.pos"
+            "net": "net-mcu.twim0.levels.reference.pos"
           },
           {
             "name": "neg",
@@ -351,7 +351,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-mcu.vdd.pos"
+            "net": "net-mcu.twim0.levels.reference.pos"
           },
           {
             "name": "neg",
@@ -384,15 +384,15 @@
           },
           {
             "name": "bus.levels.reference.pos",
-            "net": "net-mcu.vdd.pos"
+            "net": "net-mcu.twim0.levels.reference.pos"
           },
           {
             "name": "bus.scl",
-            "net": "net-pullups.scl_pullup.b"
+            "net": "net-mcu.p01"
           },
           {
             "name": "bus.sda",
-            "net": "net-pullups.sda_pullup.b"
+            "net": "net-mcu.p00"
           },
           {
             "name": "supply.neg",
@@ -400,7 +400,7 @@
           },
           {
             "name": "supply.pos",
-            "net": "net-mcu.vdd.pos"
+            "net": "net-mcu.twim0.levels.reference.pos"
           }
         ]
       }
@@ -486,6 +486,15 @@
         ]
       },
       {
+        "name": "net-t.i2c.levels.reference.pos",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "1"
+          }
+        ]
+      },
+      {
         "name": "net-t.i2c.scl",
         "pins": [
           {
@@ -502,15 +511,6 @@
             "pin": "3"
           }
         ]
-      },
-      {
-        "name": "net-t.vdd.pos",
-        "pins": [
-          {
-            "refdes": "U1",
-            "pin": "1"
-          }
-        ]
       }
     ],
     "process": null,
@@ -518,7 +518,7 @@
       "net_widths": [],
       "rail_nets": [
         "GND",
-        "net-t.vdd.pos"
+        "net-t.i2c.levels.reference.pos"
       ],
       "net_currents": [],
       "outline": null,
@@ -556,7 +556,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-t.vdd.pos"
+            "net": "net-t.i2c.levels.reference.pos"
           },
           {
             "name": "neg",
@@ -584,7 +584,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-t.vdd.pos"
+            "net": "net-t.i2c.levels.reference.pos"
           },
           {
             "name": "neg",
@@ -598,7 +598,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-t.vdd.pos"
+            "net": "net-t.i2c.levels.reference.pos"
           },
           {
             "name": "neg",

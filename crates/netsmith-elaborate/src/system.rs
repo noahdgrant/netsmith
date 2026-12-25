@@ -267,14 +267,14 @@ fn rename(cx: &mut Cx<'_>, system: &System) {
         let NetName::Derived(text) = &net.name else {
             continue;
         };
-        let Some(&first) = net.pins.first() else {
-            continue;
-        };
-        let Some(k) = system.board_of(&cx.board, cx.board.pin(first).owner) else {
-            continue;
-        };
-        let prefix = format!("net-{}.", cx.board.inst(system.boards[k]).path);
-        if let Some(rest) = text.strip_prefix(&prefix) {
+        // The board of the pin the name is written from: any of the net's pins whose board's
+        // path the name starts with.
+        let rest = net.pins.iter().find_map(|&p| {
+            let k = system.board_of(&cx.board, cx.board.pin(p).owner)?;
+            let prefix = format!("net-{}.", cx.board.inst(system.boards[k]).path);
+            text.strip_prefix(&prefix).map(str::to_string)
+        });
+        if let Some(rest) = rest {
             cx.board.nets[n].name = NetName::Derived(format!("net-{rest}"));
         }
     }

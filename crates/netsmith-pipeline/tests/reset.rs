@@ -11,6 +11,8 @@
 use std::path::{Path, PathBuf};
 
 use netsmith_core::design_file;
+use netsmith_elaborate::model::InstId;
+use netsmith_pipeline::reset::physical::{self, File, Physical};
 use netsmith_pipeline::reset::{self, Road, Settings};
 use netsmith_pipeline::{Outcome, render_problems};
 use netsmith_realize::{Held, realize};
@@ -95,14 +97,15 @@ fn example_prefs(stem: &str) -> Preferences {
     }
 }
 
-/// The file at `path` on the reset road, with `prefs`, `lock` and the default settings, and no
-/// KiCad library.
+/// The file at `path` on the reset road, with `prefs`, `lock`, the default settings and the
+/// physical file beside it, and no KiCad library.
 fn built(path: &Path, prefs: Preferences, lock: Option<&SourceLock>) -> Outcome {
     let std = reset::std_set(&root()).expect("the reset road's std reads");
     let text = std::fs::read_to_string(path).expect("the source reads");
     let (sources, module) = reset::sources_of(path, &text, std).expect("the sources read");
     let name = path.display().to_string();
-    reset::outcome(
+    let physical = physical_beside(path);
+    reset::outcome_with(
         &Road {
             name: &name,
             sources: &sources,
@@ -111,10 +114,23 @@ fn built(path: &Path, prefs: Preferences, lock: Option<&SourceLock>) -> Outcome 
             lock,
             settings: &Settings::default(),
         },
+        physical.as_ref(),
         None,
         &|_| {},
     )
     .unwrap_or_else(|problems| panic!("{}", render_problems(&problems)))
+}
+
+/// The physical file beside the source `path` (`led_panel.physical.nsm`), read by the bridge as
+/// `board build --reset` reads it; a port's imports no enclosure.
+fn physical_beside(path: &Path) -> Option<Physical> {
+    let beside = path.with_extension("physical.nsm");
+    let text = std::fs::read_to_string(&beside).ok()?;
+    let file = File {
+        name: beside.display().to_string(),
+        text,
+    };
+    Some(Physical::read(file, &|_| Ok(None)).unwrap_or_else(|e| panic!("{e:?}")))
 }
 
 fn port(stem: &str) -> PathBuf {
@@ -189,8 +205,13 @@ fn parity_design(stem: &str) -> String {
         locked: false,
     };
     let done = resolve(&project, unit);
-    let realized = realize(&checked, &done, &Held::new(), process.as_ref())
+    let mut realized = realize(&checked, &done, &Held::new(), process.as_ref())
         .unwrap_or_else(|e| panic!("{stem}: {e:?}"));
+    // The port's physical file, as the road reads it (`led_panel.physical.nsm`).
+    if let (Some(read), [one]) = (physical_beside(&path), realized.as_mut_slice()) {
+        physical::apply(&read, board, InstId::BOARD, &Held::new(), one)
+            .unwrap_or_else(|e| panic!("{stem}: {e:?}"));
+    }
     let designs: Vec<_> = realized.into_iter().map(|r| r.design).collect();
     design_file::to_json(&designs)
 }

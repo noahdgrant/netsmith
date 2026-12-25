@@ -248,13 +248,15 @@ fn a_pick_carries_its_rows_source_and_offers() {
 #[test]
 fn the_held_pairs_of_page_14s_logger_are_its_sources_and_its_regulator() {
     // The USB supply's rail, the coin cell's, and the regulator's output; the divider and
-    // the monitor's input hold nothing.
+    // the monitor's input hold nothing. A net nobody names is called after its part pin whose
+    // path sorts first (05 4.5.4): the USB rail after the monitor's divider, `.mon_top.a`, and
+    // the cell's after the backup diode, `.backup.anode`.
     let held = with_resolved("fx::boards::logger", "Logger", held);
     assert_eq!(
         held,
         [
-            ("net-usb.vbus.pos".to_string(), "GND".to_string()),
-            ("net-cell.rail.pos".to_string(), "GND".to_string()),
+            ("net-mon_top.a".to_string(), "GND".to_string()),
+            ("net-backup.anode".to_string(), "GND".to_string()),
             ("3V3".to_string(), "GND".to_string()),
         ]
     );

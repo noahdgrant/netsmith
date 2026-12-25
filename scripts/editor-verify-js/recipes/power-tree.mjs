@@ -1,4 +1,4 @@
-// The power tree of an invented board (fixtures/power_tree.nsm): a left-to-right hierarchy of
+// The power tree of an invented board (fixtures/power_tree.nsm, on the reset road): a left-to-right hierarchy of
 // rails and the stages between them, every edge in a free channel (none behind or through a card,
 // the one that closes a cycle round under the drawing), the loads at 0 A in one line that opens on
 // a click, a click on any card lighting what feeds it and what it feeds, a hover on a load with a
@@ -77,7 +77,7 @@ export async function run({ page, shot, step, expect, section }) {
   const v3 = page.locator('[data-node="V3V3"]');
   const flat = (await v3.innerText()).replace(/\s+/g, ' ');
   expect(/3\.3 V/.test(flat) && /3\.135\s*\.\.\s*3\.465 V/.test(flat), `nominal voltage and the range (${flat.slice(0, 50)})`);
-  expect(/Total load 2\.5 mA\s*\.\.\s*82 mA/.test(flat), `the total as min .. max in mA (${flat})`);
+  expect(/Total load 2\.76 mA\s*\.\.\s*81\.7 mA/.test(flat), `the total as min .. max in mA (${flat})`);
   expect(/Headroom 1[78]\.?\d* mA of 100 mA/.test(flat), `the headroom against the limit the regulator states (${flat})`);
   expect((await v3.locator('.pt-meter').count()) === 1, 'a bar for it');
   expect(/28 loads/.test(flat), '"28 loads" in one line');
