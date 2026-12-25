@@ -193,6 +193,19 @@ fn fab_with_footprint(
     layout: &str,
     cross: bool,
 ) -> Run {
+    let seeds = FabOptions::default().place_seeds;
+    fab_seeded(name, footprint, source, layout, cross, seeds)
+}
+
+/// [`fab_with_footprint`], with the placer trying `seeds` seeds.
+fn fab_seeded(
+    name: &str,
+    footprint: &str,
+    source: &Design,
+    layout: &str,
+    cross: bool,
+    seeds: u32,
+) -> Run {
     let dir = TempDir::unused(&format!("overhang-{name}"));
     let project = dir.join("project");
     let libs = libraries(&project, footprint);
@@ -216,6 +229,7 @@ fn fab_with_footprint(
         &FabOptions {
             layout: Some(file),
             cross_check: cli.is_some(),
+            place_seeds: seeds,
             progress: Some(said),
             ..FabOptions::default()
         },
@@ -418,7 +432,11 @@ fn a_plug_whose_pads_cannot_stay_inside_is_not_placed_and_the_placer_says_what_i
     .plug.place.bottom >= .outline.height + 14.5mm
     .plug.place.bottom <= .outline.height + 15.5mm
 ";
-    let run = fab("pads-free", &source(35, 60, 30, extra), "");
+    // One seed: no seed places this board, and each runs the annealer and its retries to the
+    // end, so the default eight took 6 to 10 minutes on CI. The refusal is the closest seed's,
+    // and what the seed search says of the seeds it tried is tested in `layout.rs`.
+    let design = source(35, 60, 30, extra);
+    let run = fab_seeded("pads-free", PLUG_FOOTPRINT, &design, "", false, 1);
     let e = failure(&run);
     assert!(
         e.contains(" part(s) do not fit the outline of 35.0 x 60.0 mm: ")

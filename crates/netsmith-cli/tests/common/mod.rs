@@ -60,6 +60,9 @@ pub fn fab_matches_the_reference(gate: &ParityGate) {
                 .flatten(),
         )
         .args(gate.waive_drc.map(|_| "--allow-drc-violations"))
+        // The gate reads the places of the parts alone: no rip-up after the first try, and no 3D
+        // scene, STEP or schematic, which add minutes to a dense board and change no place.
+        .args(["--rip-rounds", "0", "--no-glb", "--no-step", "--no-pdf"])
         .arg("--out")
         .arg(&*out)
         .current_dir(&gate.project)

@@ -8,6 +8,8 @@ pub(crate) mod alias;
 pub(crate) mod causal;
 pub(crate) mod nodes;
 
+pub(crate) use nodes::dc_of;
+
 use netsmith_elaborate::Elaborated;
 use netsmith_elaborate::model::Board;
 use netsmith_elaborate::model::system::System;

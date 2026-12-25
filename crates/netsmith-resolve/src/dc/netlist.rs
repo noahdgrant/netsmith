@@ -47,6 +47,12 @@
 //!   module; a board's boundary pin is minus the sum of the part pins on its net (the current
 //!   it gives), or the current of the system's link it is joined by. An area's copper (P9 4.8)
 //!   is a port of no pins: it carries no current (12 4.2 rule 6).
+//! - **Late parameters** (07 4.2.7): the analysis and the relations are one system, so a
+//!   parameter whose quantity reads the analysis's results (a header's pin stated as what a
+//!   regulator draws, `.p1.current &= -.reg.vin.current`) is [`Param::Late`], worked out from
+//!   the solve of what it reads (`range.rs`). One the analysis reads back while it works it
+//!   out, through an island's solution, what a held pair gives or another late parameter, is a
+//!   cycle ([`CYCLE`]): it is unknown, and what reads it waits.
 //!
 //! This file belongs to P4 (wave B).
 
@@ -61,7 +67,10 @@ use netsmith_semantics::Program;
 use netsmith_semantics::ir::{DcElement, PinKind, RelOp, Value};
 
 use crate::Cx;
-use crate::model::{AtomId, AtomKind, AtomPoint, Graph, IslandId, Pins, QDef, QId};
+use crate::model::{AtomId, AtomKind, AtomPoint, DcQ, Graph, IslandId, Pins, QDef, QId};
+
+/// The rule of a value that reads the DC analysis while the analysis reads it (07 4.2.7).
+pub const CYCLE: &str = "07-dc-cycle";
 
 /// The smallest resistance that is a conductance of the matrix, 1 mohm. A resistance under
 /// it, down to zero (a ferrite bead), is a branch with its own resistance (ADR 0076).
@@ -113,6 +122,12 @@ pub struct Netlist {
     pub loops: Vec<HeldIx>,
     /// Each node's galvanic network: two nodes of two networks have no voltage (10 4.3.3).
     pub galvanic: Vec<usize>,
+    /// Each [`Param::Late`], with the DC quantities its value reads (07 4.2.7).
+    pub late: BTreeMap<ParamIx, Vec<DcQ>>,
+    /// The parameters that read the DC analysis while it reads them (07 4.2.7), each with the
+    /// first quantity of the analysis it reads that reads it back: made [`Param::Unknown`],
+    /// and an error ([`CYCLE`]).
+    pub cycles: Vec<(ParamIx, DcQ)>,
 }
 
 /// A node: one net, or a line's net and its pin's.
@@ -145,6 +160,9 @@ pub enum Param {
     Atom(AtomId),
     /// A quantity an equation defines: the caller works it out at the point.
     Derived(QId),
+    /// A quantity that reads the DC analysis's results (07 4.2.7): the caller works it out
+    /// from them, once what it reads is solved ([`Netlist::late`] has what it reads).
+    Late(QId),
     Const(f64),
     /// No value: what reads it is not evaluated.
     Unknown,
@@ -418,7 +436,7 @@ impl Netlist {
             .map(|p| match p.param {
                 Param::Atom(a) => point.values.get(a.index()).copied().unwrap_or(f64::NAN),
                 Param::Const(c) => c,
-                Param::Derived(_) | Param::Unknown => f64::NAN,
+                Param::Derived(_) | Param::Late(_) | Param::Unknown => f64::NAN,
             })
             .collect()
     }
@@ -485,7 +503,76 @@ pub(crate) fn build(
     graph: &Graph,
     pins: &Pins,
 ) -> Netlist {
-    of(cx.program(), board, system, graph, pins)
+    let n = of(cx.program(), board, system, graph, pins);
+    for &(p, q) in &n.cycles {
+        report_cycle(cx, board, graph, &n, p, q);
+    }
+    n
+}
+
+/// Reports a value that reads the DC analysis while the analysis reads it (07 4.2.7):
+/// `` `.hdr.p1.current` reads `.src.vbus.pos.current` of the DC analysis, which reads it
+/// back ``.
+fn report_cycle(cx: &mut Cx<'_>, board: &Board, graph: &Graph, n: &Netlist, p: ParamIx, q: DcQ) {
+    let program = cx.program();
+    let Some(slot) = n.params[p].slot else {
+        return;
+    };
+    let path = crate::messages::slot_path(program, board, slot);
+    let read = match q {
+        DcQ::PinCurrent(pin) => format!(
+            "`{}.current`",
+            crate::messages::pin_path(program, board, pin)
+        ),
+        DcQ::Current(d) | DcQ::Drop(d) => {
+            let what = if matches!(q, DcQ::Current(_)) {
+                "current"
+            } else {
+                "drop"
+            };
+            match board.dc[d.index()].operands.get(what) {
+                Some(Operand::Value(s)) => {
+                    format!("`{}`", crate::messages::slot_path(program, board, *s))
+                }
+                _ => format!(
+                    "the {what} of `{}`",
+                    crate::messages::inst_path(board, board.dc[d.index()].inst)
+                ),
+            }
+        }
+        DcQ::Voltage(a, b) => format!(
+            "`voltage({}, {})`",
+            net_path(program, board, a),
+            net_path(program, board, b)
+        ),
+    };
+    // Where the value is stated: its equation, or its first narrowing.
+    let at = n.params[p]
+        .q
+        .and_then(|q| match &graph.quantities[q.index()].def {
+            QDef::Equation(r, _) => Some(*r),
+            QDef::Guarded(rs, _) => rs.first().copied(),
+            _ => None,
+        })
+        .or_else(|| {
+            board
+                .class(board.slot(slot).class)
+                .narrowings
+                .first()
+                .copied()
+        })
+        .map_or(board.insts[0].declared, |r| {
+            board.relations[r.index()].written.at
+        });
+    let message = format!("`{path}` reads {read} of the DC analysis, which reads it back");
+    cx.report(netsmith_semantics::Diagnostic::error(CYCLE, at, message));
+}
+
+/// A net as a message names it: by the first pin on it.
+fn net_path(program: &Program, board: &Board, net: NetId) -> String {
+    board.net(net).pins.first().map_or_else(String::new, |&p| {
+        crate::messages::pin_path(program, board, p)
+    })
 }
 
 /// The netlist of `board` (and of a system's links), with its lines on `pins`; its operands
@@ -509,6 +596,7 @@ pub fn of(
     b.ports(system);
     b.fix();
     b.islands();
+    b.late();
     b.n
 }
 
@@ -859,7 +947,12 @@ impl<'a> Builder<'a> {
         let (key, param) = match def {
             Some((_, QDef::Atom(a))) => (Key::Atom(*a), Param::Atom(*a)),
             Some((q, QDef::Equation(..) | QDef::Guarded(..) | QDef::Stated(_))) => {
-                (Key::Q(q), Param::Derived(q))
+                let node = self.graph.quantities[q.index()].value;
+                if crate::graph::dc_of(&self.graph.nodes, node).is_empty() {
+                    (Key::Q(q), Param::Derived(q))
+                } else {
+                    (Key::Q(q), Param::Late(q))
+                }
             }
             _ => (Key::Slot(slot), Param::Unknown),
         };
@@ -1769,6 +1862,196 @@ impl<'a> Builder<'a> {
             island.params = params.into_iter().collect();
         }
         self.n.islands = islands;
+    }
+}
+
+/// A thing of the DC analysis whose value another's reads (07 4.2.7): an island's solution,
+/// what a held pair gives, or a [`Param::Late`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Read {
+    Island(usize),
+    Held(HeldIx),
+    Param(ParamIx),
+}
+
+impl Netlist {
+    /// What a DC quantity's value reads of the analysis: the islands whose solutions give
+    /// it, the held pairs whose currents it sums, and the late parameters of the fixed
+    /// potentials it reads.
+    fn reads_of(&self, q: DcQ) -> Vec<Read> {
+        let mut out = Vec::new();
+        let node_reads = |node: NodeIx, out: &mut Vec<Read>| match self.nodes[node].island {
+            Some(i) => out.push(Read::Island(i.index())),
+            None => {
+                let mut at = node;
+                while let Some((parent, h, _)) = self.tree[at] {
+                    out.push(Read::Param(self.held[h].value));
+                    at = parent;
+                }
+            }
+        };
+        let catch = |k: CatchIx, out: &mut Vec<Read>| {
+            let c = &self.catches[k];
+            out.push(Read::Held(c.output));
+            let out_pair = &self.held[c.output];
+            let mut nodes = vec![out_pair.pos, out_pair.neg];
+            if let ElemKind::Regulator { pos, neg, .. } = self.elements[c.regulator].kind {
+                nodes.extend([pos, neg]);
+            }
+            for node in nodes {
+                node_reads(node, out);
+            }
+        };
+        match q {
+            DcQ::Voltage(a, b) => {
+                node_reads(self.node(a), &mut out);
+                node_reads(self.node(b), &mut out);
+            }
+            DcQ::Current(dc) | DcQ::Drop(dc) => {
+                if let Some(&e) = self.of_dc.get(&dc) {
+                    out.extend(self.elements[e].island.map(|i| Read::Island(i.index())));
+                    for t in self.elements[e].kind.terminals() {
+                        node_reads(t, &mut out);
+                    }
+                    if let Some(k) = self.catches.iter().position(|c| c.diode == e) {
+                        catch(k, &mut out);
+                    }
+                }
+            }
+            DcQ::PinCurrent(pin) => {
+                let phys = self.lines.get(&pin).copied().unwrap_or(pin);
+                if let Some(terms) = self.terms.get(&phys) {
+                    for &(c, _) in terms {
+                        let island = match c {
+                            Contrib::Elem(e) => self.elements[e].island,
+                            Contrib::Inject(j) => self.injections[j].island,
+                            Contrib::Driven(d) => self.driven[d].island,
+                            Contrib::Held(h) => {
+                                out.push(Read::Held(h));
+                                None
+                            }
+                            Contrib::Catch(k) => {
+                                catch(k, &mut out);
+                                None
+                            }
+                        };
+                        out.extend(island.map(|i| Read::Island(i.index())));
+                    }
+                } else if let Some(port) = self.ports.iter().find(|p| p.pin == pin) {
+                    for (p, _, _) in &port.pins {
+                        out.extend(self.reads_of(DcQ::PinCurrent(*p)));
+                    }
+                    for &(e, _) in &port.links {
+                        out.extend(self.elements[e].island.map(|i| Read::Island(i.index())));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// What `r`'s value reads: an island its parameters and its regulators' loads, a held
+    /// pair the islands on its side, a late parameter the DC quantities it reads.
+    fn reads(&self, r: Read, touching: &[Vec<usize>]) -> Vec<Read> {
+        match r {
+            Read::Island(i) => {
+                let isl = &self.islands[i];
+                let mut out: Vec<Read> = isl.params.iter().map(|&p| Read::Param(p)).collect();
+                for &e in &isl.elements {
+                    if let ElemKind::Regulator { output, .. } = self.elements[e].kind {
+                        out.push(Read::Held(output));
+                    }
+                }
+                out
+            }
+            Read::Held(h) => {
+                let held = &self.held[h];
+                let mut out = vec![Read::Param(held.value)];
+                if let Some(i) = held.island {
+                    out.push(Read::Island(i.index()));
+                } else if let Some((pos, _)) = &held.sides {
+                    // What the `pos` side draws, as a solve takes it (`point::board`).
+                    for &n in pos {
+                        out.extend(touching[n].iter().map(|&i| Read::Island(i)));
+                    }
+                }
+                out
+            }
+            Read::Param(p) => self
+                .late
+                .get(&p)
+                .into_iter()
+                .flatten()
+                .flat_map(|&q| self.reads_of(q))
+                .collect(),
+        }
+    }
+
+    /// The first DC quantity late parameter `p` reads that reads `p` back, if one does. An
+    /// island that waits (a pin whose current nothing gives) has no value to read, so no
+    /// cycle runs through it: what reads it is not evaluated, as before (`Island::waits`).
+    fn cycle_of(&self, p: ParamIx, touching: &[Vec<usize>]) -> Option<DcQ> {
+        for &q in self.late.get(&p)? {
+            let mut seen = BTreeSet::new();
+            let mut todo = self.reads_of(q);
+            while let Some(r) = todo.pop() {
+                if r == Read::Param(p) {
+                    return Some(q);
+                }
+                if let Read::Island(i) = r
+                    && !self.islands[i].waits.is_empty()
+                {
+                    continue;
+                }
+                if seen.insert(r) {
+                    todo.extend(self.reads(r, touching));
+                }
+            }
+        }
+        None
+    }
+}
+
+impl Builder<'_> {
+    /// The parameters that read the DC analysis (07 4.2.7), with what they read; one the
+    /// analysis reads back is a cycle, made unknown, and what reads it waits for its slot.
+    fn late(&mut self) {
+        for (p, def) in self.n.params.iter().enumerate() {
+            if let Param::Late(q) = def.param {
+                let node = self.graph.quantities[q.index()].value;
+                self.n
+                    .late
+                    .insert(p, crate::graph::dc_of(&self.graph.nodes, node));
+            }
+        }
+        if self.n.late.is_empty() {
+            return;
+        }
+        let mut touching = vec![Vec::new(); self.n.nodes.len()];
+        for (i, isl) in self.n.islands.iter().enumerate() {
+            for &n in &isl.fixed {
+                touching[n].push(i);
+            }
+        }
+        let late: Vec<ParamIx> = self.n.late.keys().copied().collect();
+        let cycles: Vec<(ParamIx, DcQ)> = late
+            .into_iter()
+            .filter_map(|p| self.n.cycle_of(p, &touching).map(|q| (p, q)))
+            .collect();
+        for &(p, _) in &cycles {
+            self.n.late.remove(&p);
+            let def = &mut self.n.params[p];
+            def.param = Param::Unknown;
+            if let Some(slot) = def.slot {
+                for isl in &mut self.n.islands {
+                    if isl.params.contains(&p) && !isl.waits.contains(&Wait::Slot(slot)) {
+                        isl.waits.push(Wait::Slot(slot));
+                        isl.waits.sort();
+                    }
+                }
+            }
+        }
+        self.n.cycles = cycles;
     }
 }
 

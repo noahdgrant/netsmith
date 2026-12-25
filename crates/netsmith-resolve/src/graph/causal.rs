@@ -28,11 +28,14 @@
 //!   of one that reads itself) is a circle. A circle with a narrowing on one of its members
 //!   is solved as intervals from it (design 2.6, `nodes.rs`); one with none is named.
 //! - **What DC reads:** a quantity of the DC analysis reads every value of its galvanic
-//!   network (elements' operands but their outputs, the held values, the currents stated for
-//!   pins no element names, not one an equation works out) and, through each regulator whose input is on it, the network of
+//!   network (elements' operands but their outputs, and the held values) and, through each
+//!   regulator whose input is on it, the network of
 //!   the regulator's output; a regulator's output with a catch diode (07 4.2.10) reads what its
 //!   input's network reads. The networks are cut at the held pairs' negative nets, which
-//!   every island shares (design 3.6).
+//!   every island shares (design 3.6). A current stated for a pin no element names is not
+//!   among them: the analysis and the relations are one system (07 4.2.7), so one that reads
+//!   the analysis's results is worked out from them, and the netlist orders it and refuses
+//!   one the analysis reads back (`dc::netlist`, `Param::Late`).
 //!
 //! This file belongs to P2.
 
@@ -110,6 +113,10 @@ pub(crate) struct Causal {
     pub order: Vec<usize>,
     /// The circles, each its quantities in id order, and whether a narrowing starts it.
     pub circles: Vec<(Vec<usize>, bool)>,
+    /// The nets a system's join of ports links (not a mate, whose contacts are part pins): a
+    /// board's pin on one gives the current of the link, which the DC analysis has as a
+    /// branch of its own and not as the sum of the part pins.
+    pub linked_nets: BTreeSet<NetId>,
 }
 
 /// What a candidate reads: quantities, and DC networks.
@@ -289,7 +296,7 @@ pub(crate) fn define(
     }
 
     // What each option reads.
-    let dc = Networks::new(board, pins, aliases, &plans, &element_pins);
+    let dc = Networks::new(board, pins, aliases);
     let mut work = 0u64;
     let options: Vec<Vec<Deps>> = plans
         .iter()
@@ -430,10 +437,21 @@ pub(crate) fn define(
         }
     }
     cx.work.work += work;
+    let linked_nets = match system {
+        Some(system) => system
+            .links
+            .iter()
+            .zip(crate::dc::netlist::mated(board, Some(system)))
+            .filter(|(_, contacts)| contacts.is_none())
+            .flat_map(|(l, _)| [board.pin(l.left).net, board.pin(l.right).net])
+            .collect(),
+        None => BTreeSet::new(),
+    };
     Causal {
         quantities: plans,
         order,
         circles,
+        linked_nets,
     }
 }
 
@@ -839,13 +857,7 @@ pub(crate) struct Networks {
 }
 
 impl Networks {
-    fn new(
-        board: &Board,
-        pins: &Pins,
-        aliases: &Aliases,
-        plans: &[QPlan],
-        element_pins: &BTreeSet<PinId>,
-    ) -> Networks {
+    fn new(board: &Board, pins: &Pins, aliases: &Aliases) -> Networks {
         use netsmith_elaborate::model::Operand;
         let n = board.nets.len();
         let cut: BTreeSet<NetId> = aliases.held.keys().map(|&(_, neg)| neg).collect();
@@ -986,22 +998,9 @@ impl Networks {
                 }
             }
         }
-        // The currents stated for pins no element names.
-        for (i, pin) in board.pins.iter().enumerate() {
-            if !matches!(pin.source, PinSource::Row { .. }) || element_pins.contains(&PinId::new(i))
-            {
-                continue;
-            }
-            // Only a stated current: one an equation works out reads what it reads, and one
-            // the DC analysis answers (nothing states it) is no input to it.
-            let g = group_of_slot(pin.current);
-            if !plans[g].cands.is_empty() {
-                continue;
-            }
-            for c in networks.of_net(pin.net) {
-                reads[c].insert(g);
-            }
-        }
+        // A current stated for a pin no element names is no input the analysis waits for: one
+        // that reads the analysis's results is worked out from them (07 4.2.7), and the
+        // netlist refuses one the analysis reads back (`netlist::CYCLE`).
         // Each network with what the networks it feeds read.
         for (c, out) in networks.reads.iter_mut().enumerate() {
             let mut seen = BTreeSet::from([c]);

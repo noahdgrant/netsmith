@@ -30,6 +30,13 @@
 //! - **A catch diode's share** (07 4.2.10) is `(1 - Vout / Vin) x` what its regulator's output
 //!   gives, each of the three over the box: it depends on the islands that say what the output
 //!   gives and on the input's and the output's voltages, not on the regulator's efficiency.
+//! - **Late parameters** (07 4.2.7): a parameter that reads the analysis's results is worked
+//!   out from them. At a point the board is solved, each late parameter worked out from that
+//!   solve, and the islands that read one solved again (`point::board_again`), until none
+//!   changes; over a box its range is its value over the outer bounds of what it reads.
+//! - **Outer bounds only** ([`Ranges::outer_only`]): the search's sound refusal reads a
+//!   bound's outer end alone, so it is given no inner one, which would cost a point solve at
+//!   every vertex of what the quantity depends on.
 //! - **The power tree** ([`power`]): the islands downstream of a regulator are solved first,
 //!   and a switching input's current is an interval fixed point over the box.
 //! - **The budget**: an island whose vertices and states pass `2^16` is not evaluated, with a
@@ -52,7 +59,7 @@ use netsmith_semantics::Severity;
 use netsmith_semantics::ir::{Dim, QTy};
 
 use super::netlist::{
-    Contrib, Draw, ElemIx, ElemKind, HeldIx, Netlist, NodeIx, Param, ParamDef, ParamIx,
+    Contrib, Draw, ElemIx, ElemKind, HeldIx, InjIx, Netlist, NodeIx, Param, ParamDef, ParamIx,
 };
 use super::point::{self, BoardPoint, CURRENT_SLACK, Inputs, Solution};
 use super::power;
@@ -91,6 +98,11 @@ pub struct Ranges<'a> {
     island_atoms: HashMap<usize, Rc<Vec<AtomId>>>,
     /// The islands a run or a dependency walk is inside: a loop of regulators has no answer.
     visiting: BTreeSet<usize>,
+    /// The late parameters (07 4.2.7) being worked out over a box.
+    late_busy: BTreeSet<ParamIx>,
+    /// A bound is its outer one only, with no point solves for an inner one: for a reader
+    /// that reads the outer bound alone (the search's sound refusal).
+    outer_only: bool,
     /// Whether what is found (a budget passed, a collapse) is reported: only for the picks'
     /// box, never for the boxes the search and the splitting try.
     noting: bool,
@@ -134,6 +146,8 @@ impl<'a> Ranges<'a> {
             deps: HashMap::new(),
             island_atoms: HashMap::new(),
             visiting: BTreeSet::new(),
+            late_busy: BTreeSet::new(),
+            outer_only: false,
             noting: false,
             notes: Vec::new(),
             noted: BTreeSet::new(),
@@ -145,6 +159,13 @@ impl<'a> Ranges<'a> {
     pub fn with_budget(mut self, bits: u32) -> Ranges<'a> {
         self.bits = bits;
         self
+    }
+
+    /// Whether [`DcOracle::bounds`] gives the outer bound only, with no inner one: for a
+    /// reader that reads nothing else, which then costs no point solves. Such a bound is not
+    /// kept for a later reader.
+    pub(crate) fn outer_only(&mut self, on: bool) {
+        self.outer_only = on;
     }
 
     /// What the analysis has counted since the last drain.
@@ -318,11 +339,24 @@ impl<'a> Ranges<'a> {
         set.into_iter().collect()
     }
 
-    /// The atoms of parameter `p`.
-    fn param_atoms(&self, p: ParamIx) -> Vec<AtomId> {
-        match self.netlist.params.get(p).map(|d| &d.param) {
-            Some(Param::Atom(a)) => vec![*a],
+    /// The atoms of parameter `p`: a late one's (07 4.2.7) with those of the DC quantities
+    /// it reads.
+    fn param_atoms(&mut self, p: ParamIx) -> Vec<AtomId> {
+        match self.netlist.params.get(p).map(|d| d.param.clone()) {
+            Some(Param::Atom(a)) => vec![a],
             Some(Param::Derived(q)) => self.graph.quantities[q.index()].atoms.clone(),
+            Some(Param::Late(q)) => {
+                let mut set: BTreeSet<AtomId> = self.graph.quantities[q.index()]
+                    .atoms
+                    .iter()
+                    .copied()
+                    .collect();
+                let reads = self.netlist.late.get(&p).cloned().unwrap_or_default();
+                for dq in reads {
+                    set.extend(self.depends_on(dq).iter().copied());
+                }
+                set.into_iter().collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -485,6 +519,10 @@ impl<'a> Ranges<'a> {
                 let iv = self.derived_over(q, sub)?;
                 Some(ends(iv))
             }
+            Param::Late(q) => {
+                let iv = self.late_over(p, q, sub)?;
+                Some(ends(iv))
+            }
             Param::Const(c) => Some(vec![c]),
             Param::Unknown => None,
         }
@@ -514,8 +552,29 @@ impl<'a> Ranges<'a> {
         }
     }
 
+    /// The outer bound of late parameter `p`'s quantity `q` over `sub` (07 4.2.7): its value
+    /// with the analysis's bounds of what it reads over the box. The netlist refuses a late
+    /// parameter the analysis reads back (`netlist::CYCLE`), so this never reads itself.
+    fn late_over(&mut self, p: ParamIx, q: crate::model::QId, sub: &AtomBox) -> Option<Iv> {
+        if !self.late_busy.insert(p) {
+            return None;
+        }
+        let node = self.graph.quantities.get(q.index())?.value;
+        let graph = self.graph;
+        let mut work = Work::default();
+        // A run needs the parameter's outer bound only: what it reads is read at its outer
+        // bound too, with no point solves for an inner one.
+        let v = crate::eval::expr::eval(graph, node, sub, &mut Outer(self), &mut work);
+        add(&mut self.work, work);
+        self.late_busy.remove(&p);
+        match v {
+            Val::Num(b) if b.outer.lo.is_finite() && b.outer.hi.is_finite() => Some(b.outer),
+            _ => None,
+        }
+    }
+
     /// Each parameter's value at `point`, a derived one worked out there; not a number where
-    /// it is not known.
+    /// it is not known (a late one, which [`Self::board_at`] works out from the solve).
     fn values_at(&mut self, point: &AtomPoint) -> Vec<f64> {
         let mut values = self.netlist.values_at(point);
         let derived: Vec<(usize, crate::model::QId)> = self
@@ -531,16 +590,7 @@ impl<'a> Ranges<'a> {
         if derived.is_empty() {
             return values;
         }
-        let doms = point
-            .values
-            .iter()
-            .enumerate()
-            .map(|(i, &x)| match self.graph.atoms.get(i).map(|a| &a.dom) {
-                Some(Dom::States(_)) => Dom::States(BTreeSet::from([x as u32])),
-                _ => Dom::Range(Iv::point(x)),
-            })
-            .collect();
-        let at = AtomBox { doms };
+        let at = point_box(self.graph, point);
         for (i, q) in derived {
             values[i] = match self.derived_over(q, &at) {
                 Some(iv) if iv.is_point() || iv.width() <= 1e-12 * iv.lo.abs().max(1.0) => iv.mid(),
@@ -552,14 +602,63 @@ impl<'a> Ranges<'a> {
 
     // --- Point solves of the whole board: the inner bound ---
 
-    /// The board at `point`, solved once.
+    /// The board at `point`, solved once: and again with each late parameter (07 4.2.7)
+    /// worked out from the solve before, until none changes. What a late parameter reads
+    /// does not read it (`netlist::CYCLE`), so each solve settles at least one more of them,
+    /// and there are at most one more solves than late parameters.
     fn board_at(&mut self, point: &AtomPoint) -> Rc<BoardPoint> {
-        let values = self.values_at(point);
+        let mut values = self.values_at(point);
         let key: Vec<u64> = values.iter().map(|x| x.to_bits()).collect();
         if let Some(p) = self.points.get(&key) {
             return p.clone();
         }
-        let at = Rc::new(point::board(&self.netlist, &values, &mut self.work));
+        let mut at = Rc::new(point::board(&self.netlist, &values, &mut self.work));
+        let late: Vec<(ParamIx, crate::model::QId)> = self
+            .netlist
+            .params
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| match p.param {
+                Param::Late(q) => Some((i, q)),
+                _ => None,
+            })
+            .collect();
+        for _ in 0..late.len() {
+            let mut changed = Vec::new();
+            let doms = point_box(self.graph, point);
+            for &(p, q) in &late {
+                let node = self.graph.quantities[q.index()].value;
+                let mut oracle = AtPoint {
+                    at: &at,
+                    netlist: &self.netlist,
+                };
+                let v =
+                    crate::eval::expr::eval(self.graph, node, &doms, &mut oracle, &mut self.work);
+                let x = match v {
+                    Val::Num(b)
+                        if b.outer.is_point()
+                            || b.outer.width() <= 1e-12 * b.outer.lo.abs().max(1.0) =>
+                    {
+                        b.outer.mid()
+                    }
+                    _ => f64::NAN,
+                };
+                if x.to_bits() != values[p].to_bits() {
+                    values[p] = x;
+                    changed.push(p);
+                }
+            }
+            if changed.is_empty() {
+                break;
+            }
+            let again = Some((&*at, &changed[..]));
+            at = Rc::new(point::board_again(
+                &self.netlist,
+                &values,
+                again,
+                &mut self.work,
+            ));
+        }
         if self.noting {
             self.note_collapses(&at, &values);
         }
@@ -942,27 +1041,60 @@ impl<'a> Ranges<'a> {
     /// What held pair `h` gives out of its `pos` over `sub`: its island's branch, or what
     /// the islands on its `pos` side of the tree of held pairs draw.
     fn gives(&mut self, h: HeldIx, sub: &AtomBox) -> Option<Iv> {
-        let held = self.netlist.held[h].clone();
+        let mut lin = Linear::default();
+        self.gives_terms(h, 1.0, &mut lin)?;
+        self.sum_of(&lin, sub)
+    }
+
+    /// [`Self::gives`] times `coef`, as terms of the islands' solutions, into `lin`.
+    fn gives_terms(&self, h: HeldIx, coef: f64, lin: &mut Linear) -> Option<()> {
+        let n = self.netlist.clone();
+        let held = &n.held[h];
         if let Some(i) = held.island {
             let i = i.index();
-            let k = self.netlist.islands[i].held.iter().position(|&x| x == h)?;
-            let run = self.run(i, sub)?;
-            return run.hull(|s| s.solution.held[k]);
+            let k = n.islands[i].held.iter().position(|&x| x == h)?;
+            lin.add(i, Term::Held(k), coef);
+            return Some(());
         }
         let Some((pos, _)) = &held.sides else {
-            return Some(Iv::point(0.0));
+            return Some(());
         };
-        let mut sum = Iv::point(0.0);
-        let mut islands: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for &n in pos {
-            for &i in &self.touching[n] {
-                let k = self.netlist.islands[i].fixed.iter().position(|&f| f == n)?;
-                islands.entry(i).or_default().push(k);
+        for &node in pos {
+            for &i in &self.touching[node] {
+                let k = n.islands[i].fixed.iter().position(|&f| f == node)?;
+                lin.add(i, Term::Draw(k), coef);
             }
         }
-        for (i, ks) in islands {
+        Some(())
+    }
+
+    /// The range of `lin` over `sub`: the terms of one island summed at each of its
+    /// solutions, so that two currents of one island that cancel cancel at every vertex, and
+    /// the islands' hulls and the rest added.
+    fn sum_of(&mut self, lin: &Linear, sub: &AtomBox) -> Option<Iv> {
+        let n = self.netlist.clone();
+        let mut sum = lin.rest;
+        for (&i, terms) in &lin.terms {
             let run = self.run(i, sub)?;
-            sum = sum + run.hull(|s| ks.iter().map(|&k| s.solution.draws[k]).sum())?;
+            sum = sum
+                + run.hull(|s| {
+                    terms
+                        .iter()
+                        .map(|&(t, coef)| {
+                            coef * match t {
+                                Term::Current(k) => s.solution.currents[k],
+                                Term::Driven(k) => s.solution.driven[k],
+                                Term::Held(k) => s.solution.held[k],
+                                Term::Draw(k) => s.solution.draws[k],
+                                Term::Inject(j) => s
+                                    .values
+                                    .get(n.injections[j].current)
+                                    .copied()
+                                    .unwrap_or(f64::NAN),
+                            }
+                        })
+                        .sum()
+                })?;
         }
         Some(sum)
     }
@@ -1050,81 +1182,107 @@ impl<'a> Ranges<'a> {
     }
 
     /// A pin's current over `sub`: what gives it, island by island, summed.
+    ///
+    /// A bundle pin's current is the sum of its part pins' (12 4.2.5), and those are summed
+    /// as terms of the islands' solutions, not as ranges: on a board of a system, what the
+    /// board's regulator gives and what its connector carries to the other board are one
+    /// island's currents, and they cancel at every vertex, where the sum of their two ranges
+    /// would not.
     fn pin_current(&mut self, pin: PinId, sub: &AtomBox) -> Option<Iv> {
+        let mut lin = Linear::default();
+        self.pin_terms(pin, 1.0, sub, &mut lin)?;
+        self.sum_of(&lin, sub)
+    }
+
+    /// [`Self::pin_current`] times `coef`, as terms of the islands' solutions, into `lin`.
+    fn pin_terms(&mut self, pin: PinId, coef: f64, sub: &AtomBox, lin: &mut Linear) -> Option<()> {
         let n = self.netlist.clone();
         let phys = n.lines.get(&pin).copied().unwrap_or(pin);
         if let Some(terms) = n.terms.get(&phys) {
-            let mut sum = Iv::point(0.0);
-            // Within an island the terms are one function of its solution.
-            let mut by_island: BTreeMap<usize, Vec<(Contrib, f64)>> = BTreeMap::new();
-            for &(c, coef) in terms {
-                let island = match c {
-                    Contrib::Elem(e) => n.elements[e].island,
-                    Contrib::Inject(j) => n.injections[j].island,
-                    Contrib::Driven(d) => n.driven[d].island,
-                    Contrib::Held(h) => {
-                        sum = sum + Iv::point(coef) * self.gives(h, sub)?;
-                        continue;
+            for &(c, k) in terms {
+                let coef = coef * k;
+                match c {
+                    Contrib::Elem(e) => {
+                        let i = n.elements[e].island?.index();
+                        let k = n.islands[i].elements.iter().position(|&x| x == e)?;
+                        lin.add(i, Term::Current(k), coef);
                     }
+                    Contrib::Driven(d) => {
+                        let i = n.driven[d].island?.index();
+                        let k = n.islands[i].driven.iter().position(|&x| x == d)?;
+                        lin.add(i, Term::Driven(k), coef);
+                    }
+                    Contrib::Inject(j) => {
+                        let i = n.injections[j].island?.index();
+                        lin.add(i, Term::Inject(j), coef);
+                    }
+                    Contrib::Held(h) => self.gives_terms(h, coef, lin)?,
                     Contrib::Catch(k) => {
-                        sum = sum + Iv::point(coef) * self.catch_share(k, sub)?;
-                        continue;
+                        lin.rest = lin.rest + Iv::point(coef) * self.catch_share(k, sub)?;
                     }
-                };
-                by_island
-                    .entry(island?.index())
-                    .or_default()
-                    .push((c, coef));
+                }
             }
-            for (i, cs) in by_island {
-                let run = self.run(i, sub)?;
-                let isl = &n.islands[i];
-                let at: Vec<(usize, f64, Contrib)> = cs
-                    .iter()
-                    .map(|&(c, coef)| {
-                        let k = match c {
-                            Contrib::Elem(e) => isl.elements.iter().position(|&x| x == e),
-                            Contrib::Driven(d) => isl.driven.iter().position(|&x| x == d),
-                            _ => Some(0),
-                        };
-                        k.map(|k| (k, coef, c))
-                    })
-                    .collect::<Option<_>>()?;
-                let piece = run.hull(|s| {
-                    at.iter()
-                        .map(|&(k, coef, c)| {
-                            coef * match c {
-                                Contrib::Elem(_) => s.solution.currents[k],
-                                Contrib::Driven(_) => s.solution.driven[k],
-                                Contrib::Inject(j) => {
-                                    let inj = &n.injections[j];
-                                    s.values.get(inj.current).copied().unwrap_or(f64::NAN)
-                                }
-                                Contrib::Held(_) | Contrib::Catch(_) => 0.0,
-                            }
-                        })
-                        .sum()
-                })?;
-                sum = sum + piece;
-            }
-            return Some(sum);
+            return Some(());
         }
-        let port = n.ports.iter().find(|p| p.pin == pin)?.clone();
-        let mut sum = Iv::point(0.0);
+        let port = n.ports.iter().find(|p| p.pin == pin)?;
         for (p, w, sign) in &port.pins {
             let mut weight = Iv::point(1.0);
             for &(c, lo) in &w.0 {
                 weight = weight * (self.param_iv(c, sub)? - Iv::point(f64::from(lo)));
             }
-            sum = sum + Iv::point(*sign) * (weight * self.pin_current(*p, sub)?);
+            if weight.lo == weight.hi {
+                self.pin_terms(*p, coef * sign * weight.lo, sub, lin)?;
+            } else {
+                // A weight over a range multiplies the pin's range: the two are not one
+                // island's.
+                lin.rest =
+                    lin.rest + Iv::point(coef * sign) * (weight * self.pin_current(*p, sub)?);
+            }
         }
         for &(e, sign) in &port.links {
             let i = n.elements[e].island?.index();
             let k = n.islands[i].elements.iter().position(|&x| x == e)?;
-            let run = self.run(i, sub)?;
-            sum = sum + Iv::point(sign) * run.hull(|s| s.solution.currents[k])?;
+            lin.add(i, Term::Current(k), coef * sign);
         }
-        Some(sum)
+        Some(())
+    }
+}
+
+/// A term of a current that one island's solution gives, by its index in the island.
+#[derive(Debug, Clone, Copy)]
+enum Term {
+    /// An element's branch current.
+    Current(usize),
+    /// A driven pin's current.
+    Driven(usize),
+    /// A held pair's branch.
+    Held(usize),
+    /// What the island draws from a fixed node.
+    Draw(usize),
+    /// An injection's current.
+    Inject(InjIx),
+}
+
+/// A current as terms of the islands' solutions, each with its coefficient, by island, and
+/// the rest as a range.
+#[derive(Debug)]
+struct Linear {
+    terms: BTreeMap<usize, Vec<(Term, f64)>>,
+    rest: Iv,
+}
+
+impl Default for Linear {
+    fn default() -> Linear {
+        Linear {
+            terms: BTreeMap::new(),
+            rest: Iv::point(0.0),
+        }
+    }
+}
+
+impl Linear {
+    fn add(&mut self, island: usize, term: Term, coef: f64) {
+        self.terms.entry(island).or_default().push((term, coef));
     }
 }
 
@@ -1133,6 +1291,15 @@ impl DcOracle for Ranges<'_> {
         let key = (q, box_key(&self.depends_on(q), sub));
         if let Some(b) = self.bounds.get(&key) {
             return *b;
+        }
+        if self.outer_only {
+            return match self.outer(q, sub) {
+                None => Bounds::UNKNOWN,
+                Some(outer) => Bounds {
+                    outer: outward(outer),
+                    inner: None,
+                },
+            };
         }
         let b = match self.outer(q, sub) {
             None => Bounds::UNKNOWN,
@@ -1217,6 +1384,71 @@ fn read(at: &BoardPoint, netlist: &Netlist, q: DcQ) -> Option<f64> {
         DcQ::PinCurrent(p) => at.pins.get(&p).copied(),
         DcQ::Current(dc) => at.current(netlist, dc),
         DcQ::Drop(dc) => at.drop(netlist, dc),
+    }
+}
+
+/// The box of one point.
+fn point_box(graph: &Graph, point: &AtomPoint) -> AtomBox {
+    let doms = point
+        .values
+        .iter()
+        .enumerate()
+        .map(|(i, &x)| match graph.atoms.get(i).map(|a| &a.dom) {
+            Some(Dom::States(_)) => Dom::States(BTreeSet::from([x as u32])),
+            _ => Dom::Range(Iv::point(x)),
+        })
+        .collect();
+    AtomBox { doms }
+}
+
+/// The DC analysis over a box at its outer bounds only, for a late parameter's range in a run
+/// (07 4.2.7).
+struct Outer<'r, 'a>(&'r mut Ranges<'a>);
+
+impl DcOracle for Outer<'_, '_> {
+    fn bounds(&mut self, q: DcQ, sub: &AtomBox) -> Bounds {
+        match self.0.outer(q, sub) {
+            Some(outer) => Bounds {
+                outer: outward(outer),
+                inner: None,
+            },
+            None => Bounds::UNKNOWN,
+        }
+    }
+
+    fn at(&mut self, q: DcQ, point: &AtomPoint) -> f64 {
+        self.0.at(q, point)
+    }
+
+    fn depends(&mut self, q: DcQ) -> Option<Vec<AtomId>> {
+        self.0.depends(q)
+    }
+
+    fn spent(&self) -> u64 {
+        self.0.spent()
+    }
+}
+
+/// The DC analysis at one solved point, for a late parameter's value there (07 4.2.7): what
+/// the solve gives, and nothing where it gives nothing.
+struct AtPoint<'b> {
+    at: &'b BoardPoint,
+    netlist: &'b Netlist,
+}
+
+impl DcOracle for AtPoint<'_> {
+    fn bounds(&mut self, q: DcQ, _: &AtomBox) -> Bounds {
+        match read(self.at, self.netlist, q) {
+            Some(x) => Bounds {
+                outer: Iv::point(x),
+                inner: Some(Iv::point(x)),
+            },
+            None => Bounds::UNKNOWN,
+        }
+    }
+
+    fn at(&mut self, q: DcQ, _: &AtomPoint) -> f64 {
+        read(self.at, self.netlist, q).unwrap_or(f64::NAN)
     }
 }
 
