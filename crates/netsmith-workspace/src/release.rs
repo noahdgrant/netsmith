@@ -148,14 +148,14 @@ impl Workspace {
         // The board is made of the rows the pick lock holds, as the view of it is; the lock is
         // not written here.
         let catalogs = target.catalogs().map_err(ApiError::internal)?;
-        let catalogs = match netsmith_pipeline::pick_lock::read(
-            &netsmith_pipeline::pick_lock::lock_path(&source.path),
-        )
-        .map_err(ApiError::internal)?
-        {
-            Some(lock) => catalogs.with_pick_lock(lock),
-            None => catalogs,
-        };
+        // On the reset road nothing is held here: the road reads its own lock.
+        let catalogs =
+            match netsmith_pipeline::pick_lock::open(&source.path, &catalogs, false, true)
+                .map_err(ApiError::internal)?
+            {
+                (Some(held), _) => held,
+                (None, _) => catalogs,
+            };
         let made = fab_with_options(
             &source.name,
             &text,

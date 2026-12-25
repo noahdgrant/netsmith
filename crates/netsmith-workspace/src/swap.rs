@@ -195,10 +195,7 @@ impl Workspace {
                 e.trim()
             ))
         })?;
-        Ok(Some((
-            refresh.file.clone(),
-            netsmith_pipeline::pick_lock::render(&refresh.now),
-        )))
+        Ok(Some((refresh.file.clone(), refresh.text())))
     }
 }
 
