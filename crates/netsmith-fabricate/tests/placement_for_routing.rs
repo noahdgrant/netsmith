@@ -16,9 +16,10 @@ use crate::router_quality::placer_common;
 
 /// The example `name` placed with the objective at `weight`.
 fn example(name: &str, weight: f64) -> netsmith_pcb::stage::Routed {
+    let design = placer_common::example_design(name);
     netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
-        &placer_common::example_design(name),
-        &netsmith_kicad::Mapping::standard(),
+        &design,
+        &placer_common::mapping_for(&design),
         &placer_common::fixtures(),
         &PlaceOptions {
             routing_objective: weight,

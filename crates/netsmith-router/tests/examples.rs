@@ -156,7 +156,7 @@ fn led_board_narrowed(lines: &[&str]) -> Routed {
     design.process = Some(common::process_with(lines));
     netsmith_placer::board_from_design(
         &design,
-        &netsmith_kicad::Mapping::standard(),
+        &common::mapping_for(&design),
         &fixtures(),
     )
     .unwrap()
@@ -226,7 +226,7 @@ fn a_board_with_no_process_cannot_become_a_pcb() {
     design.process = None;
     let err = netsmith_placer::board_from_design(
         &design,
-        &netsmith_kicad::Mapping::standard(),
+        &common::mapping_for(&design),
         &fixtures(),
     )
     .unwrap_err();

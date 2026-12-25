@@ -1,4 +1,4 @@
-//! The three example boards, from their design files to a placed board, a ratsnest and files.
+//! The three example boards, from their ports' design files to a placed board, a ratsnest and files.
 //!
 //! The first tests use the footprints in `fixtures/`, so they run anywhere. The last ones
 //! use the installed KiCad libraries and are skipped when there are none. (The router's
@@ -17,10 +17,15 @@ use common::fixtures;
 /// checked with), so that part's package is the sample's.
 fn board(example: &str, library: &FootprintLibrary) -> Placed {
     let mut design = common::example_design(example);
-    for part in design.parts.iter_mut().filter(|p| p.kind == "LinearRegulator") {
+    // The regulator is std's catalog LDO, which provides `LdoIc` (the port's design file).
+    for part in design
+        .parts
+        .iter_mut()
+        .filter(|p| p.provides.iter().any(|g| g == "LdoIc"))
+    {
         part.package = Some("SOT-223".into());
     }
-    netsmith_placer::board_from_design(&design, &netsmith_kicad::Mapping::standard(), library)
+    netsmith_placer::board_from_design(&design, &common::mapping_for(&design), library)
         .unwrap()
 }
 

@@ -4,6 +4,10 @@
 use netsmith_core::{Design, Net, Part, PinRef, Process};
 use netsmith_pcb::FootprintLibrary;
 
+// The new road's processes, shared with the integration tests (`tests/common`).
+#[path = "../../netsmith-placer/tests/common/process.rs"]
+mod process;
+
 pub fn fixtures() -> FootprintLibrary {
     FootprintLibrary::at(netsmith_testkit::sample_footprints())
 }
@@ -35,11 +39,14 @@ fn net(name: &str, pins: &[(&str, &str)]) -> Net {
     }
 }
 
-/// The `TwoLayer` process at 1.6 mm, as `netsmith-pcb`'s tests have it (`rules::test_process`).
+/// The `TwoLayer` process at 1.6 mm, as `netsmith-pcb`'s tests have it (`rules::test_process`),
+/// from the new road (`process::process_of`).
 pub fn test_process() -> Process {
-    process_of(
-        "import std::mfg::jlcpcb::TwoLayer\nimport std::parts::passive::Resistor\nboard T {\n    .process: TwoLayer {\n        .stackup.thickness &= 1.6mm\n    }\n    .r: Resistor\n}\n",
-    )
+    process::process_of(&process::board_of(
+        "import std::mfg::jlcpcb::TwoLayer",
+        "TwoLayer",
+        [".stackup.thickness &= 1.6mm"],
+    ))
 }
 
 /// The same circuit as `examples/led.nsm`.
@@ -67,30 +74,13 @@ pub fn led_design() -> Design {
 /// The LED board on four layers: ground and 3.3 V planes, and the supply net called `3V3`.
 pub fn four_layer_design() -> Design {
     let mut design = led_design();
-    design.process = Some(process_of(
-        "import std::mfg::jlcpcb::FourLayer\nimport std::parts::passive::Resistor\nboard T {\n    .process: FourLayer {\n        .inner1.net &= \"GND\"\n        .inner2.net &= \"3V3\"\n    }\n    .r: Resistor {\n        .a.net &= \"GND\"\n        .b.net &= \"3V3\"\n    }\n}\n",
+    let source = process::board_of("import std::mfg::jlcpcb::FourLayer", "FourLayer", []);
+    design.process = Some(process::with_planes(
+        process::process_of(&source),
+        &[(1, "GND"), (2, "3V3")],
     ));
     design.nets[1].name = "3V3".into();
     design
-}
-
-/// The process of the one board of `source`, as the check, the solver and the design stage
-/// resolve it: what `netsmith_pipeline::build_with` gives, without the netsmith crate.
-fn process_of(source: &str) -> Process {
-    let checked = netsmith_check::check("t.nsm", source, &netsmith_check::Loader::std());
-    assert!(checked.is_ok(), "{}", checked.render());
-    let board = &checked.boards[0];
-    let solution = netsmith_solve::solve(board, &netsmith_solve::Catalogs::jlcpcb());
-    assert!(
-        solution.diagnostics.is_empty(),
-        "{:?}",
-        solution.diagnostics
-    );
-    netsmith_design::design_board(board, &solution)
-        .unwrap_or_else(|e| panic!("{e:?}"))
-        .design
-        .process
-        .expect("the board has a process")
 }
 
 /// Two 0402 resistors on the front of a two-layer board poured with GND on both faces: R1 at

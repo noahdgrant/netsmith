@@ -9,32 +9,32 @@ use crate::guard;
 use netsmith_core::Design;
 use netsmith_router::{RouteOptions, route_with};
 
+// The board, in the new language (switch plan, H-proc): `Chip` is a part of the board's own,
+// with an invented order row, since a part with no order table is not resolved.
 const SOURCE: &str = r#"
 import std::parts::connector::Header1x2
 import std::parts::passive::Resistor
 import std::mfg::jlcpcb::TwoLayer
 
 part Chip {
-    pins {
+    pins "0603" {
         .a passive "A" "1"
         .b passive "B" "2"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "CHIP-0603" "Invented" "0603" source "invented for this test; not a real part"
     }
 }
 
 board Renamed {
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-    }
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
     .input: Header1x2
     .first: Chip
     .second: Chip
     .third: Chip
-    .pull: Resistor {
-        .resistance &= 10kohm +/- 1%
-    }
-    .series: Resistor {
-        .resistance &= 1kohm +/- 1%
-    }
+    .pull: Resistor { .resistance &= 10kohm +/- 1% }
+    .series: Resistor { .resistance &= 1kohm +/- 1% }
 LETTERS
     .input.p1 ~ .first.a
     .input.p1 ~ .third.a
@@ -47,21 +47,35 @@ LETTERS
 }
 "#;
 
-/// The design of the board, with `letters` (statements of the board) in it.
+/// The design of the board, with `letters` (statements of the board) in it, built on the new
+/// road (`netsmith_pipeline::reset::outcome`).
 fn design(letters: &str) -> Design {
+    use netsmith_pipeline::reset;
     let source = SOURCE.replace("LETTERS", letters);
-    let checked = netsmith_check::check("t.nsm", &source, &netsmith_check::Loader::std());
-    assert!(checked.is_ok(), "{}", checked.render());
-    let board = &checked.boards[0];
-    let solution = netsmith_solve::solve(board, &netsmith_solve::Catalogs::jlcpcb());
-    assert!(
-        solution.diagnostics.is_empty(),
-        "{:?}",
-        solution.diagnostics
+    let mut sources = reset::embedded_std().clone();
+    let module = netsmith_semantics::ModulePath(vec!["t".into(), "t".into()]);
+    sources.modules.insert(
+        module.clone(),
+        netsmith_semantics::SourceFile {
+            name: "t/t.nsm".into(),
+            text: source,
+        },
     );
-    netsmith_design::design_board(board, &solution)
-        .unwrap_or_else(|e| panic!("{e:?}"))
-        .design
+    let road = reset::Road {
+        name: "t/t.nsm",
+        sources: &sources,
+        module: &module,
+        prefs: netsmith_resolve::Preferences::default(),
+        lock: None,
+        settings: &reset::Settings::default(),
+    };
+    let outcome = reset::outcome(&road, None, &|_| {}).unwrap_or_else(|problems| {
+        panic!(
+            "{:#?}",
+            problems.iter().map(|p| &p.message).collect::<Vec<_>>()
+        )
+    });
+    outcome.boards.into_iter().next().expect("the board").design
 }
 
 /// The board placed and routed.
@@ -73,6 +87,8 @@ fn built(design: &Design) -> netsmith_pcb::stage::Routed {
     )
     .unwrap_or_else(|e| panic!("{e}"));
     let mapping = netsmith_kicad::Mapping::standard().merged(mapping).unwrap();
+    // And the new road's rows for std's parts (`common::mapping_for`).
+    let mapping = netsmith_pipeline::reset::add_packages(&mapping, [design]).unwrap();
     let mut board =
         netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(design, &mapping, &crate::common::fixtures())
             .unwrap_or_else(|e| panic!("{e}")));
