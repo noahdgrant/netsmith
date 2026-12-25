@@ -1090,3 +1090,91 @@ Every part is held to it by `std::env::Part`, whose checks read the board's envi
 - **The end of life.** `.life` has no default: unstated, it is either `Life::New` or `Life::End`, so every rule that reads it is judged both ways (page 14, 4.3). A board states `.environment.life &= Life::New` to judge its parts only as fitted.
 - **A board with no environment** has the checks that read it not judged, with one note on the board (`std::env::Board`).
 - **Corners.** A board's environment is one of the cases a rule is judged in; page 14 of the spec says how a design names other cases (a cold start, a hot soak) and judges a rule in each.
+
+### The DC analysis
+
+Every current and every voltage in this chapter that no line states comes from the DC analysis (page 07 of the spec, 4.2). Each std part has a DC statement, its whole physics at DC, and a part with none is a boundary that the analysis cannot see through and a chain cannot pass:
+
+| DC element | std's parts |
+|---|---|
+| `resistor` | `Resistor`, `Inductor` and `FerriteBead` (their DC resistance), `Fuse`, `NtcThermistor`, a closed `Switch` |
+| `diode` | `Diode`, `Schottky`, `Led` |
+| `open` (no current) | `Capacitor`, `Supercap`, `Tvs`, `TvsBidirectional` |
+| `nmos`, `pmos` | `NMosfet`, `PMosfet` |
+| `linear_regulator`, `switching_regulator` | `LdoIc`, `BuckIc` |
+| `load_switch` | `LoadSwitch` |
+| `source` | `Cell`, and the connectors that give a supply: `UsbCPower`, `UsbCSinkReceptacle`, `Obd2M` |
+| none, a boundary | `Zener`, `Crystal`, and a project's part that states none |
+
+The analysis and the relations are one system, solved together: a source or a regulator holds its output rail at that rail's `.voltage`, a board's rail that states a voltage and that nothing on the board holds is held from outside, and each part's `.current`, `.drop` and `.bias` are what the network gives over the whole range of everything in it. A pin that drives is low or high at its part's supply, and every state is judged. An input pin whose current nothing states draws none.
+
+**A chain carries the voltage.** A rail that states no voltage and is fed through parts a current runs through (a resistor, a diode, a fuse, a switch, a mate's contacts) has the voltage the analysis gives it: the supply's, less what each part in series drops at the current it carries. The board does not write it again as a sum of drops, which would list the chain a second time; it states what it needs of the rail:
+
+```nsm solve
+import std::sources::Rail
+import std::parts::passive::Resistor
+import std::parts::diode::Schottky
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+board Fed {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "5V" }
+    /// What is left after the sense resistor and the diode.
+    .protected: Rail { .pos.net &= "5V_PROT" }
+    .protected.neg ~ .supply.neg
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    .sense: Resistor { .resistance &= 1ohm +/- 1% }
+    .blocking: Schottky
+    .supply.pos ~> .sense ~> .blocking ~> .protected.pos
+
+    /// The load on the protected rail.
+    .load: Resistor { .resistance &= 470ohm +/- 1% }
+    .protected.pos ~> .load ~> .protected.neg
+
+    .protected.voltage >= 4V
+}
+```
+
+The load draws about 9 mA, so the diode always conducts. At its low end the supply is 4.75 V, the resistor drops under 10 mV and the Schottky at most 0.6 V, so the rail stays above 4.1 V. A board that asks for more is refused with the voltage the chain leaves (here with `.protected.voltage >= 4.5V`):
+
+```nsm fails
+import std::sources::Rail
+import std::parts::passive::Resistor
+import std::parts::diode::Schottky
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+board Fed {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "5V" }
+    .protected: Rail { .pos.net &= "5V_PROT" }
+    .protected.neg ~ .supply.neg
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    .sense: Resistor { .resistance &= 1ohm +/- 1% }
+    .blocking: Schottky
+    .supply.pos ~> .sense ~> .blocking ~> .protected.pos
+
+    /// The load on the protected rail.
+    .load: Resistor { .resistance &= 470ohm +/- 1% }
+    .protected.pos ~> .load ~> .protected.neg
+
+    .protected.voltage >= 4.5V
+}
+```
+
+```text
+main.nsm:8:6: error: no provider of TwoLayer works for .process: the nearest, JlcTwoLayer1oz, fails because no row of schottky fits .blocking: the nearest, SS14, fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; SS34 fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; SS54 fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; JlcTwoLayer2oz fails because no row of schottky fits .blocking: the nearest, SS14, fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; SS34 fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; SS54 fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V [06-no-provider]
+```
+
+**Reading what it found.** `netsmith board explain <path>` prints the members at a path with the ranges the solve left them (`netsmith board explain blocking` gives the diode's `.current`, `.drop` and `.bias`), and `netsmith board build --emit-solved <file>` writes every member of every board as JSON (chapter _Commands_). A relation may read what the analysis gives, and the analysis then uses it: `.power_in.p1.current &= -.stage.regulator.vin.current` states that a header carries what a regulator draws (page 07, 4.2.7).
+
+**What it does not do yet.** A Zener in breakdown has no element, so it is a boundary joined with `~`; a load switch is on whatever is on its enable; a regulator's and a load switch's quiescent current is not added to their input, except an LDO's; a pin that drives is an ideal source, so a part's `.ii`, `.roh` and `.rol` are not read; and a line that only a resistor holds, with no part driving it, has no voltage of its own (`PullUp`). Each is a `// gap` comment in std, listed in `std/GAPS.md`.
