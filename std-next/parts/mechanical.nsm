@@ -18,10 +18,14 @@
 //! one), a ring of the drill's width on the comment layer for the screw head, and a courtyard
 //! 0.25 mm outside it, as the stock footprints have.
 //!
-//! What waits for the physical file (page 06 4.1.3), and is no gap: a part's height (today's
-//! `.height &= 0mm` of a hole, a fiducial and a test point), the room a screw's head keeps
-//! clear, the silkscreen's least text and a logo's drawing, and the design rules a hole is
-//! checked by (a drill below the process's least, an annular ring, the clearance to the edge).
+//! A hole, a fiducial and a test point have no body: each states `.height &= 0mm` (P3 3.1), a
+//! statement ("flat") and not a default, so a height limit and the case check count it as
+//! known. A label and a logo have no body either, and the checks leave them out.
+//!
+//! What waits for the physical file (page 06 4.1.3), and is no gap: the room a screw's head
+//! keeps clear, the silkscreen's least text and a logo's drawing, and the design rules a hole
+//! is checked by (a drill below the process's least, an annular ring, the clearance to the
+//! edge).
 
 /// A mounting hole with no copper: a drill for a screw that touches no net. It has no pins,
 /// so it is on no net.
@@ -33,6 +37,7 @@
 part MountingHole {
     .kind ?= PartKind::MountingHole
     .designator ?= "H"
+    .height &= 0mm
     .assembly &= AssemblyMode::None
     .package ?= "M3"
     .head_diameter: Length optional
@@ -44,6 +49,7 @@ part MountingHole {
 part PlatedHole {
     .kind ?= PartKind::PlatedHole
     .designator ?= "H"
+    .height &= 0mm
     .assembly &= AssemblyMode::None
     .package ?= "M3"
 
@@ -57,6 +63,7 @@ part PlatedHole {
 part Fiducial {
     .kind ?= PartKind::Fiducial
     .designator ?= "FID"
+    .height &= 0mm
     .assembly &= AssemblyMode::None
     .package ?= "1mm"
 }
@@ -67,6 +74,7 @@ part Fiducial {
 part TestPoint {
     .kind ?= PartKind::TestPoint
     .designator ?= "TP"
+    .height &= 0mm
     .assembly &= AssemblyMode::None
     .package ?= "D1.5mm"
 

@@ -49,6 +49,7 @@ use netsmith_semantics::{
 use netsmith_solve::offers::Offer;
 use netsmith_solve::{Channel, Library};
 
+use crate::heights::CatalogHeight;
 use crate::{Libraries, Location, Noted, Outcome, Problem, Stage, Step, Trace, export};
 
 pub mod lock;
@@ -945,6 +946,7 @@ pub fn outcome_with(
             };
             let notes = solver_notes(&checked, &done);
             let origins = one.origins.clone();
+            let row_heights = row_heights(&one);
             let mut designed = adapt(one, &channels(&road.prefs));
             designed.guidelines = guidelines(&done, &mine);
             let trace = Trace::Reset(crate::ResetTrace {
@@ -963,7 +965,7 @@ pub fn outcome_with(
                 })?),
                 None => None,
             };
-            let built = export(
+            let mut built = export(
                 system,
                 &board,
                 designed,
@@ -972,6 +974,7 @@ pub fn outcome_with(
                 &netsmith_check::Sources::default(),
                 libraries.map(|l| (l, mapping.as_ref().unwrap_or(&l.mapping))),
             )?;
+            built.catalog_heights = row_heights;
             // Keyed by the part's path in the unit, as the designators are: `led.r1` in a
             // system.
             let prefix = match &done.elaborated.system {
@@ -1062,6 +1065,33 @@ fn channels(prefs: &Preferences) -> Vec<Channel> {
     } else {
         named
     }
+}
+
+/// The heights of `realized` that are the picked row's alone (P3 3.1.1), with the row, so
+/// that `fab-notes.txt` and the 3D view say where each figure came from, as the old road's
+/// catalog heights do (`heights::CatalogHeight`).
+fn row_heights(realized: &Realized) -> Vec<CatalogHeight> {
+    let design = &realized.design;
+    realized
+        .row_heights
+        .iter()
+        .filter_map(|path| {
+            let i = design.parts.iter().position(|p| &p.path == path)?;
+            let height = design.features.heights.iter().find(|h| &h.path == path)?;
+            let s = &realized.sourcing[i];
+            Some(CatalogHeight {
+                refdes: design.parts[i].refdes.clone(),
+                path: path.clone(),
+                height: height.height,
+                lcsc: s
+                    .suppliers
+                    .iter()
+                    .find(|o| o.supplier == "lcsc")
+                    .map(|o| o.code.clone()),
+                mpn: s.mpn.clone(),
+            })
+        })
+        .collect()
 }
 
 /// The old [`Designed`] of a board realized (design 5.3): its design and the sourcing of each

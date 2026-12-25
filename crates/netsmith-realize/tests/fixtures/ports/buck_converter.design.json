@@ -741,7 +741,48 @@
       "cutouts": [],
       "pours": [],
       "keepouts": [],
-      "heights": [],
+      "heights": [
+        {
+          "path": "power_in",
+          "height": 8.9
+        },
+        {
+          "path": "power_out",
+          "height": 8.9
+        },
+        {
+          "path": "reg.divider.rbottom",
+          "height": 0.4
+        },
+        {
+          "path": "reg.divider.rtop",
+          "height": 0.55
+        },
+        {
+          "path": "reg.ic.boost",
+          "height": 0.55
+        },
+        {
+          "path": "reg.ic.catch",
+          "height": 1.0
+        },
+        {
+          "path": "reg.ic.shdn_pullup",
+          "height": 0.4
+        },
+        {
+          "path": "reg.inductor",
+          "height": 1.7
+        },
+        {
+          "path": "reg.input_cap[0]",
+          "height": 2.7
+        },
+        {
+          "path": "reg.output_cap[0]",
+          "height": 1.45
+        }
+      ],
       "protrusions": [],
       "models": [],
       "case_models": [],

@@ -119,7 +119,8 @@ Not gaps:
 
 Not gaps:
 
-- **The physical file:** every part's height (today's `.height &= 0mm`), the room a screw's head keeps clear (`MountingHole.head_diameter`), a label's least text and a logo's drawing, where the system scene puts the boards by their seats, the face of each mate of a stack-through connector, and `pin1_unmarked`.
+- **A part's height** is a part fact (P3 3.1): `.height`, `.standoff` and `.pin_protrusion` are built in, a catalog's `height` column gives a row's (today's `height` cells, each with its evidence in the row's `source`), and a hole, a fiducial and a test point state `.height &= 0mm`.
+- **The physical file:** the room a screw's head keeps clear (`MountingHole.head_diameter`), a label's least text and a logo's drawing, where the system scene puts the boards by their seats, the face of each mate of a stack-through connector, and `pin1_unmarked`.
 - **No part number:** the coaxial jack, the USB Type-C receptacles and the OBD-II plug have std's pin table and a catalog with no row (`catalogs/coax.csv`, `usb_c_power.csv`, `usb_c2.csv`, `usb_c_receptacle_16p.csv`, `obd2_m.csv`), since no row of theirs has a recorded source. A project adds the part it buys.
 
 ## New std, step 10
