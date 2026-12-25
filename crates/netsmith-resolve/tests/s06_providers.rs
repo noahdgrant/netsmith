@@ -125,15 +125,18 @@ fn no_provider_works_lists_each_with_its_failure_nearest_first() {
 
 #[test]
 fn the_contract_view_that_fails_tries_no_provider() {
-    // Gauge says nothing of `.v`, so give the board a relation the contract view breaks:
-    // a value it states against a provider's own.
-    let src = gauge(".x: Voltage\n    .x &= 1V\n    .x >= 2V");
+    // The board's relation on the generic's member breaks in the contract view: every
+    // provider fails, and S3 says so.
+    let src = gauge(".g.v &= 1V\n    .g.v >= 2V");
     let done = resolve_locked(&src, None, false);
-    let found = mine(&done, RULES);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        found[0].0.starts_with("no provider of Gauge works for .g: every provider fails because "),
-        "{found:?}"
+    assert_eq!(
+        mine(&done, RULES),
+        vec![(
+            "no provider of Gauge works for .g: every provider fails because .g.v must be at \
+             least 2V, but 1V can be below 2V"
+                .to_string(),
+            NO_PROVIDER
+        )]
     );
     assert_eq!(done.work.elaborations, 1, "{:?}", done.work);
     // A search that tries every provider elaborates each.
@@ -350,4 +353,65 @@ fn a_lone_catalog_provider_is_no_choice() {
         "{:?}",
         done.diagnostics
     );
+}
+
+#[test]
+fn a_relation_of_the_design_that_the_contract_view_breaks_is_reported_as_itself() {
+    // Issue #1896: a relation that reads nothing of `.g` fails whatever the provider, so the
+    // generic is not blamed: the relation's own message (S2) is reported, and no provider is
+    // tried.
+    let src = gauge(".x: Voltage\n    .x &= 1V\n    .x >= 2V");
+    let done = resolve_locked(&src, None, false);
+    let found: Vec<(String, &str)> = done
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .map(|d| (d.message.clone(), d.rule))
+        .collect();
+    assert_eq!(
+        found,
+        vec![(
+            ".x must be at least 2V, but 1V can be below 2V".to_string(),
+            netsmith_resolve::messages::BOUND
+        )]
+    );
+    assert_eq!(done.work.elaborations, 1, "{:?}", done.work);
+}
+
+#[test]
+fn a_pick_that_fails_under_every_provider_is_reported_as_itself() {
+    // Issue #1896: `.p`'s rows fail whichever Gauge is picked, so the failure is `.p`'s own
+    // (S4), not "no provider of Gauge works".
+    let src = gauge(".p: Pick\n    .p.w >= 3V").replace(
+        "board T {",
+        r#"/// Invented.
+part Pick {
+    .designator &= "U"
+    .w: Voltage
+    order (.mpn, .w) {
+        "PICK-1" 1V source "invented for netsmith's solver tests"
+        "PICK-2" 2V source "invented for netsmith's solver tests"
+    }
+}
+
+board T {"#,
+    );
+    let done = resolve_locked(&src, None, false);
+    let found: Vec<(String, &str)> = done
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .map(|d| (d.message.clone(), d.rule))
+        .collect();
+    assert_eq!(
+        found,
+        vec![(
+            "no order code of Pick fits: the nearest, PICK-2, fails because .p.w must be at \
+             least 3V, but 2V can be below 3V; PICK-1 fails because .p.w must be at least 3V, \
+             but 1V can be below 3V"
+                .to_string(),
+            netsmith_resolve::messages::NO_ORDER_CODE
+        )]
+    );
+    assert_eq!(done.picks, vec![]);
 }

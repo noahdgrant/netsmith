@@ -85,7 +85,7 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 1. **The solver picks one row for each use of the part,** such that every relation of the whole design holds in the worst case with the row's values.
 2. **A board narrows a column to choose among the rows,** as for an order table: `.r1.package &= "0603"`, `.r1.mpn &= "0402WGF1001TCE"`. A row is taken only when its cell lies inside the narrowing: `.r1.resistance &= 1kohm..1.1kohm` takes a 1 % part of 1 kohm, and never makes it tighter.
 3. **A group's members are one row** (page 02).
-4. **When no row works, the build fails** and names, for the nearest rows, the relation each one breaks.
+4. **When no row works, the build fails** and names, for the nearest rows, the relation each one breaks. A row that has every value the board narrows a column to comes before every row that does not, however far its relation is broken: a 10 ohm row refused for its power is named before an 11 ohm row refused for its value.
 5. **Every pick is a real, orderable row.** There is no picked value that a row is found for later.
 
 ### 4.4 Which row, when several work

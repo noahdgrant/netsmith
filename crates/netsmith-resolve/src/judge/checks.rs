@@ -414,7 +414,7 @@ fn absent_reads(graph: &Graph, e: &IExpr, out: &mut Vec<Option<SlotId>>) {
 }
 
 /// The operands of an expression.
-fn children(e: &IExpr) -> Vec<&IExpr> {
+pub(crate) fn children(e: &IExpr) -> Vec<&IExpr> {
     match e {
         IExpr::Const(_)
         | IExpr::Slot(_)

@@ -8,8 +8,10 @@
 //!   A generic member whose one provider is a part opens no key (elaboration builds that part,
 //!   `netsmith_elaborate`'s `choices.rs`), so std's catalog part of a family is no trial and no
 //!   entry of the lock's providers, and its failures are its own, not S3's.
-//!   Otherwise, a static relation the contract view already breaks (the board against the
-//!   generic's own relations) fails every provider: S3 says so, with none tried.
+//!   Otherwise, a static relation the contract view already breaks fails every provider. When
+//!   it is a statement of the generic's member or reads one of its members (the board against
+//!   the generic's own relations), S3 says so, with none tried; else it is the design's own,
+//!   and its own message (S1 or S2) is reported, with no provider tried.
 //! - **The order** of the keys: the first open key by instance path, then by the order the run
 //!   reached them. Each key's candidates: the lock's provider first (13 4.6.3), then those
 //!   the project's preferred list names, by the first entry that names a row of theirs (13
@@ -28,6 +30,9 @@
 //!   nearest failure, nearest first, ties by the order tried: ``no provider of BuckConverter
 //!   works for .reg: the nearest, Buck<Zbuck>, fails because …; Buck<Zbuck2> fails because
 //!   …``. With every provider failing, the resolve is the contract view, with no picks.
+//! - **A failure no provider changes.** When two or more assignments were tried and every one
+//!   failed at its leaf with the same errors (a part's rows, a check of the design), those
+//!   errors are reported as they are, in place of S3: the generic is not to blame.
 //! - **Work.** Each candidate is a trial (`Work::trials`, `job::spend`) after a
 //!   `job::checkpoint`, and each `Elaborator::run` that did work is one
 //!   `Work::elaborations`. Once `job::spent()`, no further candidate is tried.
@@ -38,6 +43,7 @@
 //!
 //! This file belongs to P10 (wave E).
 
+use netsmith_elaborate::model::{Board, IExpr, InstId, InstPath, RelId, SlotId};
 use netsmith_elaborate::{ChoiceKey, ChoicePoint, ChoiceSlot, Choices, Elaborated, Elaborator};
 use netsmith_semantics::diag::{Diagnostic, Severity};
 use netsmith_semantics::ir::RelOp;
@@ -81,13 +87,33 @@ pub(crate) fn search(
     let generic = cx.program().def(point.generic).name.clone();
     let path = point.key.inst.dotted();
     let found = match static_failure(cx, &contract) {
-        Some(f) => Err(Fail::Contract(f.why)),
+        Some(f) if !f.reads_under(&contract.board, &point.key.inst) => {
+            // The design breaks it whatever the provider: it is reported as it is.
+            cx.report(f.diagnostic);
+            return Chosen {
+                choices,
+                elaborated: contract,
+                leaf: Leaf::default(),
+            };
+        }
+        Some(f) => Err(Fail::Contract(f.failure.why)),
         None => s.node(cx, choices.clone(), contract.clone()),
     };
     match found {
         Ok(chosen) => {
             crate::lock::notes(cx, &chosen.choices, &chosen.elaborated, &chosen.leaf);
             chosen
+        }
+        Err(Fail::Tried(tried)) if same_leaf_errors(&tried).is_some() => {
+            // No provider changes the failure: it is the design's own, not the generic's.
+            for d in same_leaf_errors(&tried).unwrap_or_default() {
+                cx.report(d.clone());
+            }
+            Chosen {
+                choices,
+                elaborated: contract,
+                leaf: Leaf::default(),
+            }
         }
         Err(fail) => {
             let rest = match fail {
@@ -134,12 +160,34 @@ struct Tried {
     choices: Choices,
     violation: f64,
     why: String,
+    /// The errors of its leaf, where the leaf's design failed.
+    leaf: Option<Vec<Diagnostic>>,
 }
 
-/// A failure: its normalised violation (infinite where none is known) and its words.
+/// A failure: its normalised violation (infinite where none is known), its words, and the
+/// errors of the leaf, where the leaf's design failed.
 struct Failure {
     violation: f64,
     why: String,
+    leaf: Option<Vec<Diagnostic>>,
+}
+
+impl Tried {
+    fn of(choices: Choices, f: Failure) -> Tried {
+        Tried {
+            choices,
+            violation: f.violation,
+            why: f.why,
+            leaf: f.leaf,
+        }
+    }
+}
+
+/// The errors every assignment tried failed with at its leaf, when there are two or more and
+/// all failed there with the same errors: a failure no provider changes.
+fn same_leaf_errors(tried: &[Tried]) -> Option<&[Diagnostic]> {
+    let first = tried.first()?.leaf.as_deref()?;
+    (tried.len() >= 2 && tried.iter().all(|t| t.leaf.as_deref() == Some(first))).then_some(first)
 }
 
 impl Search<'_, '_, '_> {
@@ -168,19 +216,11 @@ impl Search<'_, '_, '_> {
             let next = choices.clone().with(point.key.clone(), def);
             let done = self.elaborate(cx, &next);
             if let Some(f) = elaboration_failure(&done) {
-                tried.push(Tried {
-                    choices: next,
-                    violation: f.violation,
-                    why: f.why,
-                });
+                tried.push(Tried::of(next, f));
                 continue;
             }
             if let Some(f) = static_failure(cx, &done) {
-                tried.push(Tried {
-                    choices: next,
-                    violation: f.violation,
-                    why: f.why,
-                });
+                tried.push(Tried::of(next, f.failure));
                 continue;
             }
             if done.open.is_empty() {
@@ -192,11 +232,7 @@ impl Search<'_, '_, '_> {
                             leaf,
                         });
                     }
-                    Err(f) => tried.push(Tried {
-                        choices: next,
-                        violation: f.violation,
-                        why: f.why,
-                    }),
+                    Err(f) => tried.push(Tried::of(next, f)),
                 }
                 continue;
             }
@@ -207,6 +243,7 @@ impl Search<'_, '_, '_> {
                     choices: next,
                     violation: f64::INFINITY,
                     why,
+                    leaf: None,
                 }),
             }
         }
@@ -227,6 +264,12 @@ impl Search<'_, '_, '_> {
             Some(d) => Err(Failure {
                 violation: f64::INFINITY,
                 why: d.message.clone(),
+                leaf: Some(
+                    mine.iter()
+                        .filter(|d| d.severity == Severity::Error)
+                        .cloned()
+                        .collect(),
+                ),
             }),
         }
     }
@@ -323,14 +366,51 @@ fn elaboration_failure(el: &Elaborated) -> Option<Failure> {
     Some(Failure {
         violation: f64::INFINITY,
         why: format!("its elaboration fails: {}", d.message),
+        leaf: None,
     })
+}
+
+/// A static relation that fails: the failure, its diagnostic, and the relation.
+struct Static {
+    failure: Failure,
+    diagnostic: Diagnostic,
+    rel: Option<RelId>,
+}
+
+impl Static {
+    /// Whether the relation is a statement of an instance at or below `inst`, or reads a
+    /// member of one; a constraint that is no relation is taken to.
+    fn reads_under(&self, board: &Board, inst: &InstPath) -> bool {
+        let Some(rel) = self.rel else { return true };
+        let below = format!("{}.", inst.0);
+        let under = |i: InstId| {
+            let p = &board.inst(i).path.0;
+            p == &inst.0 || p.starts_with(&below)
+        };
+        let r = &board.relations[rel.index()];
+        if under(r.written.scope) {
+            return true;
+        }
+        fn slots(e: &IExpr, out: &mut Vec<SlotId>) {
+            if let IExpr::Slot(s) = e {
+                out.push(*s);
+            }
+            for c in crate::judge::checks::children(e) {
+                slots(c, out);
+            }
+        }
+        let mut read = Vec::new();
+        slots(&r.left, &mut read);
+        slots(&r.right, &mut read);
+        read.iter().any(|&s| under(board.slot(s).owner))
+    }
 }
 
 /// The first static relation of `el` that fails over its own box, with its message and its
 /// normalised violation: one that reads no row's cell, count or line and no DC quantity (with
 /// no DC, every such read is every atom of the box). What this reports is not kept: the leaf
 /// reports its own.
-fn static_failure(cx: &mut Cx<'_>, el: &Elaborated) -> Option<Failure> {
+fn static_failure(cx: &mut Cx<'_>, el: &Elaborated) -> Option<Static> {
     let board = &el.board;
     let before = std::mem::take(&mut cx.diagnostics);
     let pins = crate::search::lines::assign(cx, board);
@@ -349,9 +429,21 @@ fn static_failure(cx: &mut Cx<'_>, el: &Elaborated) -> Option<Failure> {
             continue;
         }
         let Some(d) = d else { continue };
-        return Some(Failure {
-            violation: violation(cx, &graph, c, &sub),
-            why: d.message,
+        let rel = match &c.origin {
+            ConstraintOf::Relation(rel) | ConstraintOf::Agreement { rel: Some(rel), .. } => {
+                Some(*rel)
+            }
+            ConstraintOf::Requirement(req) => Some(req.rel),
+            _ => None,
+        };
+        return Some(Static {
+            failure: Failure {
+                violation: violation(cx, &graph, c, &sub),
+                why: d.message.clone(),
+                leaf: None,
+            },
+            diagnostic: d,
+            rel,
         });
     }
     None
