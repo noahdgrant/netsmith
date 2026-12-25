@@ -857,6 +857,43 @@ fn footprints() -> Vec<(&'static str, String, String)> {
             chip(name, pad_x, pad, courtyard, body_y),
         ));
     }
+    // The mechanical parts: an M3 hole with no copper, a fiducial and a test point.
+    all.push((
+        "MountingHole",
+        "MountingHole_3.2mm_M3".to_string(),
+        footprint(
+            "MountingHole_3.2mm_M3",
+            "M3 hole",
+            "exclude_from_pos_files exclude_from_bom",
+            &box_of("F.CrtYd", 0.05, (3.45, 3.45)),
+            "(pad \"\" np_thru_hole circle (at 0 0) (size 3.2 3.2) (drill 3.2) (layers \"*.Cu\" \"*.Mask\")) ",
+            -4.2,
+        ),
+    ));
+    all.push((
+        "Fiducial",
+        "Fiducial_1mm_Mask2mm".to_string(),
+        footprint(
+            "Fiducial_1mm_Mask2mm",
+            "fiducial",
+            "smd exclude_from_pos_files exclude_from_bom",
+            &box_of("F.CrtYd", 0.05, (1.25, 1.25)),
+            "(pad \"\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\" \"F.Mask\") (solder_mask_margin 0.5)) ",
+            -2.0,
+        ),
+    ));
+    all.push((
+        "TestPoint",
+        "TestPoint_Pad_D1.5mm".to_string(),
+        footprint(
+            "TestPoint_Pad_D1.5mm",
+            "test point",
+            "exclude_from_pos_files exclude_from_bom",
+            &box_of("F.CrtYd", 0.05, (1.25, 1.25)),
+            &smd_pad("1", "circle", (0.0, 0.0), (1.5, 1.5)),
+            -2.0,
+        ),
+    ));
     all.push(("Package_TO_SOT_SMD", "SOT-23".to_string(), sot23()));
     all.push((
         "Package_TO_SOT_SMD",
