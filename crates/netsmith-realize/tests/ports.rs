@@ -45,6 +45,17 @@ const INVENTED: &[(&str, &str)] = &[
     ("wp_switch", "TACT-SWITCH-1"),
     ("coax", "SMA-JACK-1"),
     ("usb", "USB-C-POWER-1"),
+    // two_buck's, schematic_bench's and rp2350_minimal's: the invented ICs and connectors of
+    // the examples, and the bench's 1.2 Mohm resistor, which no catalog has.
+    ("buck_3v3.stage.ic", "BENCH-BUCK-1"),
+    ("buck_5v.stage.ic", "BENCH-BUCK-1"),
+    ("adc.amp", "DUAL-OPAMP-1"),
+    ("adc.r_top", "BENCH-RESISTOR-1M2"),
+    ("mcu.mcu", "MCU97-1"),
+    ("buck.ic", "BUCK1V8-1"),
+    ("ldo.u", "LDO8-1"),
+    ("obd.j", "OBD10-1"),
+    ("ten.j", "TEN10-1"),
 ];
 
 /// `picks` as the example's lock keys them, less [`INVENTED`]. A group of one keeps its index in the path
@@ -67,12 +78,51 @@ fn as_examples(
         .collect()
 }
 
+/// The picks that move from the example's lock, each with its port, its path, the old and the
+/// new part number, and the reason (`docs/research/checker-open-questions.md`, "Example ports,
+/// batch 3"). Each must still move: a pick that is the old one again fails.
+const MOVED: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "two_buck/two_buck",
+        "bulk_a",
+        "CL10A106KP8NNNC",
+        "CL10A106MA8NRNC",
+        "std-next holds a capacitor to its rating (`abs(.bias) <= .max_voltage`, new std step 1: \
+         errors are datasheet limits), and VIN reaches 15.8 V: the old pick is rated 10 V, which \
+         today's `Capacitor` does not check, so the 25 V row of the same size takes it",
+    ),
+    (
+        "two_buck/two_buck",
+        "bulk_b",
+        "CL10A106KP8NNNC",
+        "CL10A106MA8NRNC",
+        "as `bulk_a`",
+    ),
+    (
+        "two_buck/two_buck",
+        "bulk_c",
+        "CL10A106KP8NNNC",
+        "CL10A106MA8NRNC",
+        "as `bulk_a`",
+    ),
+];
+
 #[test]
 fn every_port_can_pick_what_its_example_locks() {
     for &(module, name, stem) in PORTS {
         let done = resolve_port(module, name, stem);
-        assert_eq!(errors(&done), Vec::new(), "{module}::{name} resolves");
-        let example = example_picks(stem);
-        assert_eq!(as_examples(picks(&done), &example), example, "{module}::{name}");
+        assert_eq!(errors(done), Vec::new(), "{module}::{name} resolves");
+        let mut example = example_picks(stem);
+        let new = as_examples(picks(done), &example);
+        for &(port, path, old, moved, reason) in MOVED.iter().filter(|m| m.0 == stem) {
+            assert_eq!(example.get(path).map(String::as_str), Some(old), "{port} {path}");
+            assert_eq!(
+                new.get(path).map(String::as_str),
+                Some(moved),
+                "{port} {path} moves from {old} ({reason})"
+            );
+            example.insert(path.to_string(), moved.to_string());
+        }
+        assert_eq!(new, example, "{module}::{name}");
     }
 }

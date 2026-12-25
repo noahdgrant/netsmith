@@ -291,6 +291,13 @@ pub const PORTS: &[(&str, &str, &str)] = &[
         "OutlineAndPours",
         "outline_and_pours",
     ),
+    ("src::two_buck", "TwoBuck", "two_buck/two_buck"),
+    (
+        "src::schematic_bench",
+        "SchematicBench",
+        "schematic_bench/schematic_bench",
+    ),
+    ("src::main", "Rp2350Minimal", "rp2350_minimal/src/main"),
 ];
 
 /// Every fixture board of the two stages (design 6.3): elaboration's and resolve's, each by
@@ -359,8 +366,24 @@ pub fn example_picks(stem: &str) -> BTreeMap<String, String> {
 }
 
 /// Resolves the ported example `name` of `module` holding, and preferring, the part numbers
-/// its example's lock records (`stem`, one of [`PORTS`]; 08 4.4.1).
-pub fn resolve_port(module: &str, name: &str, stem: &str) -> Resolved {
+/// its example's lock records (`stem`, one of [`PORTS`]; 08 4.4.1). Each port is resolved once
+/// for the whole suite: the tests that read it share it, and one waits for another that
+/// resolves it.
+pub fn resolve_port(module: &str, name: &str, stem: &str) -> &'static Resolved {
+    type Cell = &'static OnceLock<Resolved>;
+    type Cache = std::sync::Mutex<BTreeMap<(String, String, String), Cell>>;
+    static RESOLVED: OnceLock<Cache> = OnceLock::new();
+    let key = (module.to_string(), name.to_string(), stem.to_string());
+    let cell: Cell = *RESOLVED
+        .get_or_init(Default::default)
+        .lock()
+        .expect("no test panicked holding the cache")
+        .entry(key)
+        .or_insert_with(|| Box::leak(Box::new(OnceLock::new())));
+    cell.get_or_init(|| resolve_port_once(module, name, stem))
+}
+
+fn resolve_port_once(module: &str, name: &str, stem: &str) -> Resolved {
     let checked = port_set(stem);
     let picks = example_picks(stem);
     // By path as well as by part number: a preferred list ranks one part number above another
@@ -397,9 +420,9 @@ pub fn realize_port(
     module: &str,
     name: &str,
     stem: &str,
-) -> (Resolved, Result<Vec<Realized>, Vec<Diagnostic>>) {
+) -> (&'static Resolved, Result<Vec<Realized>, Vec<Diagnostic>>) {
     let done = resolve_port(module, name, stem);
-    let realized = realize(port_set(stem), &done, &Held::new(), None);
+    let realized = realize(port_set(stem), done, &Held::new(), None);
     (done, realized)
 }
 

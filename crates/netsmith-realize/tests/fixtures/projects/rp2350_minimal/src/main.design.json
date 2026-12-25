@@ -1,0 +1,4359 @@
+[
+  {
+    "name": "Rp2350Minimal",
+    "parts": [
+      {
+        "refdes": "R1",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "33ohm",
+        "package": "0402",
+        "path": "avdd_filter",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C1",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "4.7uF..4.7uF 10V",
+        "package": "0402",
+        "path": "avdd_filter_cap",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "SW1",
+        "kind": "TactileSwitch",
+        "provides": [
+          "Switch"
+        ],
+        "declared_kind": "ic",
+        "value": "434133025816",
+        "package": "SMD-4P(4.2x3.2)",
+        "path": "bootsel",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1",
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "3",
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R2",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "1kohm",
+        "package": "0402",
+        "path": "bootsel_series",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "L1",
+        "kind": "CatalogInductor",
+        "provides": [
+          "Inductor"
+        ],
+        "declared_kind": "inductor",
+        "value": "3.3uH..3.3uH",
+        "package": "0806",
+        "path": "core_inductor",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "J1",
+        "kind": "JstSm03bSrssTb",
+        "provides": [
+          "Connector"
+        ],
+        "declared_kind": "connector",
+        "value": "SM03B-SRSS-TB(LF)(SN)",
+        "package": "SMD,P=1mm,Surface Mount,Right Angle",
+        "path": "debug",
+        "pins": [
+          {
+            "name": "p1",
+            "datasheet": "1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p2",
+            "datasheet": "2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p3",
+            "datasheet": "3",
+            "kind": "passive",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "mount",
+            "datasheet": "MOUNT",
+            "kind": "passive",
+            "pads": [
+              "4",
+              "5"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "U1",
+        "kind": "W25Q128Jv",
+        "provides": [],
+        "declared_kind": "ic",
+        "value": "W25Q128JVSIQ",
+        "package": "SOIC-8-208mil",
+        "path": "flash",
+        "pins": [
+          {
+            "name": "qspi.cs",
+            "datasheet": "CS#",
+            "kind": "input",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "qspi.io1",
+            "datasheet": "DO(IO1)",
+            "kind": "bidirectional",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "qspi.io2",
+            "datasheet": "WP#(IO2)",
+            "kind": "bidirectional",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gnd",
+            "datasheet": "GND",
+            "kind": "power",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "qspi.io0",
+            "datasheet": "DI(IO0)",
+            "kind": "bidirectional",
+            "pads": [
+              "5"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "qspi.sclk",
+            "datasheet": "CLK",
+            "kind": "input",
+            "pads": [
+              "6"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "qspi.io3",
+            "datasheet": "HOLD#/RESET#(IO3)",
+            "kind": "bidirectional",
+            "pads": [
+              "7"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vcc",
+            "datasheet": "VCC",
+            "kind": "power",
+            "pads": [
+              "8"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R3",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "25mohm",
+        "package": "0402",
+        "path": "gpio0_link",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "J2",
+        "kind": "SamtecTsw11807LD",
+        "provides": [
+          "Connector"
+        ],
+        "declared_kind": "connector",
+        "value": "TSW-118-07-L-D",
+        "package": "TSW-118-07-L-D",
+        "path": "header_high",
+        "pins": [
+          {
+            "name": "p1",
+            "datasheet": "1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p2",
+            "datasheet": "2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p3",
+            "datasheet": "3",
+            "kind": "passive",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p4",
+            "datasheet": "4",
+            "kind": "passive",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p5",
+            "datasheet": "5",
+            "kind": "passive",
+            "pads": [
+              "5"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p6",
+            "datasheet": "6",
+            "kind": "passive",
+            "pads": [
+              "6"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p7",
+            "datasheet": "7",
+            "kind": "passive",
+            "pads": [
+              "7"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p8",
+            "datasheet": "8",
+            "kind": "passive",
+            "pads": [
+              "8"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p9",
+            "datasheet": "9",
+            "kind": "passive",
+            "pads": [
+              "9"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p10",
+            "datasheet": "10",
+            "kind": "passive",
+            "pads": [
+              "10"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p11",
+            "datasheet": "11",
+            "kind": "passive",
+            "pads": [
+              "11"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p12",
+            "datasheet": "12",
+            "kind": "passive",
+            "pads": [
+              "12"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p13",
+            "datasheet": "13",
+            "kind": "passive",
+            "pads": [
+              "13"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p14",
+            "datasheet": "14",
+            "kind": "passive",
+            "pads": [
+              "14"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p15",
+            "datasheet": "15",
+            "kind": "passive",
+            "pads": [
+              "15"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p16",
+            "datasheet": "16",
+            "kind": "passive",
+            "pads": [
+              "16"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p17",
+            "datasheet": "17",
+            "kind": "passive",
+            "pads": [
+              "17"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p18",
+            "datasheet": "18",
+            "kind": "passive",
+            "pads": [
+              "18"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p19",
+            "datasheet": "19",
+            "kind": "passive",
+            "pads": [
+              "19"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p20",
+            "datasheet": "20",
+            "kind": "passive",
+            "pads": [
+              "20"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p21",
+            "datasheet": "21",
+            "kind": "passive",
+            "pads": [
+              "21"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p22",
+            "datasheet": "22",
+            "kind": "passive",
+            "pads": [
+              "22"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p23",
+            "datasheet": "23",
+            "kind": "passive",
+            "pads": [
+              "23"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p24",
+            "datasheet": "24",
+            "kind": "passive",
+            "pads": [
+              "24"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p25",
+            "datasheet": "25",
+            "kind": "passive",
+            "pads": [
+              "25"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p26",
+            "datasheet": "26",
+            "kind": "passive",
+            "pads": [
+              "26"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p27",
+            "datasheet": "27",
+            "kind": "passive",
+            "pads": [
+              "27"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p28",
+            "datasheet": "28",
+            "kind": "passive",
+            "pads": [
+              "28"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p29",
+            "datasheet": "29",
+            "kind": "passive",
+            "pads": [
+              "29"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p30",
+            "datasheet": "30",
+            "kind": "passive",
+            "pads": [
+              "30"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p31",
+            "datasheet": "31",
+            "kind": "passive",
+            "pads": [
+              "31"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p32",
+            "datasheet": "32",
+            "kind": "passive",
+            "pads": [
+              "32"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p33",
+            "datasheet": "33",
+            "kind": "passive",
+            "pads": [
+              "33"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p34",
+            "datasheet": "34",
+            "kind": "passive",
+            "pads": [
+              "34"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p35",
+            "datasheet": "35",
+            "kind": "passive",
+            "pads": [
+              "35"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p36",
+            "datasheet": "36",
+            "kind": "passive",
+            "pads": [
+              "36"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "J3",
+        "kind": "SamtecTsw11807LD",
+        "provides": [
+          "Connector"
+        ],
+        "declared_kind": "connector",
+        "value": "TSW-118-07-L-D",
+        "package": "TSW-118-07-L-D",
+        "path": "header_low",
+        "pins": [
+          {
+            "name": "p1",
+            "datasheet": "1",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p2",
+            "datasheet": "2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p3",
+            "datasheet": "3",
+            "kind": "passive",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p4",
+            "datasheet": "4",
+            "kind": "passive",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p5",
+            "datasheet": "5",
+            "kind": "passive",
+            "pads": [
+              "5"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p6",
+            "datasheet": "6",
+            "kind": "passive",
+            "pads": [
+              "6"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p7",
+            "datasheet": "7",
+            "kind": "passive",
+            "pads": [
+              "7"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p8",
+            "datasheet": "8",
+            "kind": "passive",
+            "pads": [
+              "8"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p9",
+            "datasheet": "9",
+            "kind": "passive",
+            "pads": [
+              "9"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p10",
+            "datasheet": "10",
+            "kind": "passive",
+            "pads": [
+              "10"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p11",
+            "datasheet": "11",
+            "kind": "passive",
+            "pads": [
+              "11"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p12",
+            "datasheet": "12",
+            "kind": "passive",
+            "pads": [
+              "12"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p13",
+            "datasheet": "13",
+            "kind": "passive",
+            "pads": [
+              "13"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p14",
+            "datasheet": "14",
+            "kind": "passive",
+            "pads": [
+              "14"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p15",
+            "datasheet": "15",
+            "kind": "passive",
+            "pads": [
+              "15"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p16",
+            "datasheet": "16",
+            "kind": "passive",
+            "pads": [
+              "16"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p17",
+            "datasheet": "17",
+            "kind": "passive",
+            "pads": [
+              "17"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p18",
+            "datasheet": "18",
+            "kind": "passive",
+            "pads": [
+              "18"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p19",
+            "datasheet": "19",
+            "kind": "passive",
+            "pads": [
+              "19"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p20",
+            "datasheet": "20",
+            "kind": "passive",
+            "pads": [
+              "20"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p21",
+            "datasheet": "21",
+            "kind": "passive",
+            "pads": [
+              "21"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p22",
+            "datasheet": "22",
+            "kind": "passive",
+            "pads": [
+              "22"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p23",
+            "datasheet": "23",
+            "kind": "passive",
+            "pads": [
+              "23"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p24",
+            "datasheet": "24",
+            "kind": "passive",
+            "pads": [
+              "24"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p25",
+            "datasheet": "25",
+            "kind": "passive",
+            "pads": [
+              "25"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p26",
+            "datasheet": "26",
+            "kind": "passive",
+            "pads": [
+              "26"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p27",
+            "datasheet": "27",
+            "kind": "passive",
+            "pads": [
+              "27"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p28",
+            "datasheet": "28",
+            "kind": "passive",
+            "pads": [
+              "28"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p29",
+            "datasheet": "29",
+            "kind": "passive",
+            "pads": [
+              "29"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p30",
+            "datasheet": "30",
+            "kind": "passive",
+            "pads": [
+              "30"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p31",
+            "datasheet": "31",
+            "kind": "passive",
+            "pads": [
+              "31"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p32",
+            "datasheet": "32",
+            "kind": "passive",
+            "pads": [
+              "32"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p33",
+            "datasheet": "33",
+            "kind": "passive",
+            "pads": [
+              "33"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p34",
+            "datasheet": "34",
+            "kind": "passive",
+            "pads": [
+              "34"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p35",
+            "datasheet": "35",
+            "kind": "passive",
+            "pads": [
+              "35"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "p36",
+            "datasheet": "36",
+            "kind": "passive",
+            "pads": [
+              "36"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "U2",
+        "kind": "Rp2350A",
+        "provides": [],
+        "declared_kind": "ic",
+        "value": "RP2350A",
+        "package": "QFN-60-EP(7x7)",
+        "path": "mcu",
+        "pins": [
+          {
+            "name": "iovdd",
+            "datasheet": "IOVDD",
+            "kind": "power",
+            "pads": [
+              "1",
+              "11",
+              "20",
+              "30",
+              "38",
+              "45"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "dvdd",
+            "datasheet": "DVDD",
+            "kind": "power",
+            "pads": [
+              "6",
+              "23",
+              "39"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio0",
+            "datasheet": "GPIO0",
+            "kind": "bidirectional",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio1",
+            "datasheet": "GPIO1",
+            "kind": "bidirectional",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio2",
+            "datasheet": "GPIO2",
+            "kind": "bidirectional",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio3",
+            "datasheet": "GPIO3",
+            "kind": "bidirectional",
+            "pads": [
+              "5"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio4",
+            "datasheet": "GPIO4",
+            "kind": "bidirectional",
+            "pads": [
+              "7"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio5",
+            "datasheet": "GPIO5",
+            "kind": "bidirectional",
+            "pads": [
+              "8"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio6",
+            "datasheet": "GPIO6",
+            "kind": "bidirectional",
+            "pads": [
+              "9"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio7",
+            "datasheet": "GPIO7",
+            "kind": "bidirectional",
+            "pads": [
+              "10"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio8",
+            "datasheet": "GPIO8",
+            "kind": "bidirectional",
+            "pads": [
+              "12"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio9",
+            "datasheet": "GPIO9",
+            "kind": "bidirectional",
+            "pads": [
+              "13"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio10",
+            "datasheet": "GPIO10",
+            "kind": "bidirectional",
+            "pads": [
+              "14"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio11",
+            "datasheet": "GPIO11",
+            "kind": "bidirectional",
+            "pads": [
+              "15"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio12",
+            "datasheet": "GPIO12",
+            "kind": "bidirectional",
+            "pads": [
+              "16"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio13",
+            "datasheet": "GPIO13",
+            "kind": "bidirectional",
+            "pads": [
+              "17"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio14",
+            "datasheet": "GPIO14",
+            "kind": "bidirectional",
+            "pads": [
+              "18"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio15",
+            "datasheet": "GPIO15",
+            "kind": "bidirectional",
+            "pads": [
+              "19"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio16",
+            "datasheet": "GPIO16",
+            "kind": "bidirectional",
+            "pads": [
+              "27"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio17",
+            "datasheet": "GPIO17",
+            "kind": "bidirectional",
+            "pads": [
+              "28"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio18",
+            "datasheet": "GPIO18",
+            "kind": "bidirectional",
+            "pads": [
+              "29"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio19",
+            "datasheet": "GPIO19",
+            "kind": "bidirectional",
+            "pads": [
+              "31"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio20",
+            "datasheet": "GPIO20",
+            "kind": "bidirectional",
+            "pads": [
+              "32"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio21",
+            "datasheet": "GPIO21",
+            "kind": "bidirectional",
+            "pads": [
+              "33"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio22",
+            "datasheet": "GPIO22",
+            "kind": "bidirectional",
+            "pads": [
+              "34"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio23",
+            "datasheet": "GPIO23",
+            "kind": "bidirectional",
+            "pads": [
+              "35"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio24",
+            "datasheet": "GPIO24",
+            "kind": "bidirectional",
+            "pads": [
+              "36"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio25",
+            "datasheet": "GPIO25",
+            "kind": "bidirectional",
+            "pads": [
+              "37"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio26",
+            "datasheet": "GPIO26_ADC0",
+            "kind": "bidirectional",
+            "pads": [
+              "40"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio27",
+            "datasheet": "GPIO27_ADC1",
+            "kind": "bidirectional",
+            "pads": [
+              "41"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio28",
+            "datasheet": "GPIO28_ADC2",
+            "kind": "bidirectional",
+            "pads": [
+              "42"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gpio29",
+            "datasheet": "GPIO29_ADC3",
+            "kind": "bidirectional",
+            "pads": [
+              "43"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "xin",
+            "datasheet": "XIN",
+            "kind": "passive",
+            "pads": [
+              "21"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "xout",
+            "datasheet": "XOUT",
+            "kind": "passive",
+            "pads": [
+              "22"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "swclk",
+            "datasheet": "SWCLK",
+            "kind": "input",
+            "pads": [
+              "24"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "swdio",
+            "datasheet": "SWDIO",
+            "kind": "bidirectional",
+            "pads": [
+              "25"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "run",
+            "datasheet": "RUN",
+            "kind": "input",
+            "pads": [
+              "26"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "adc_avdd",
+            "datasheet": "ADC_AVDD",
+            "kind": "power",
+            "pads": [
+              "44"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vreg_avdd",
+            "datasheet": "VREG_AVDD",
+            "kind": "power",
+            "pads": [
+              "46"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vreg_pgnd",
+            "datasheet": "VREG_PGND",
+            "kind": "power",
+            "pads": [
+              "47"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vreg_lx",
+            "datasheet": "VREG_LX",
+            "kind": "passive",
+            "pads": [
+              "48"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vreg_vin",
+            "datasheet": "VREG_VIN",
+            "kind": "power",
+            "pads": [
+              "49"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vreg_fb",
+            "datasheet": "VREG_FB",
+            "kind": "input",
+            "pads": [
+              "50"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "usb_dm",
+            "datasheet": "USB_DM",
+            "kind": "bidirectional",
+            "pads": [
+              "51"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "usb_dp",
+            "datasheet": "USB_DP",
+            "kind": "bidirectional",
+            "pads": [
+              "52"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "usb_otp_vdd",
+            "datasheet": "USB_OTP_VDD",
+            "kind": "power",
+            "pads": [
+              "53"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "qspi_iovdd",
+            "datasheet": "QSPI_IOVDD",
+            "kind": "power",
+            "pads": [
+              "54"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "qspi_sd3",
+            "datasheet": "QSPI_SD3",
+            "kind": "bidirectional",
+            "pads": [
+              "55"
+            ],
+            "function": "qspi.io3",
+            "power_flow": null
+          },
+          {
+            "name": "qspi_sclk",
+            "datasheet": "QSPI_SCLK",
+            "kind": "bidirectional",
+            "pads": [
+              "56"
+            ],
+            "function": "qspi.sclk",
+            "power_flow": null
+          },
+          {
+            "name": "qspi_sd0",
+            "datasheet": "QSPI_SD0",
+            "kind": "bidirectional",
+            "pads": [
+              "57"
+            ],
+            "function": "qspi.io0",
+            "power_flow": null
+          },
+          {
+            "name": "qspi_sd2",
+            "datasheet": "QSPI_SD2",
+            "kind": "bidirectional",
+            "pads": [
+              "58"
+            ],
+            "function": "qspi.io2",
+            "power_flow": null
+          },
+          {
+            "name": "qspi_sd1",
+            "datasheet": "QSPI_SD1",
+            "kind": "bidirectional",
+            "pads": [
+              "59"
+            ],
+            "function": "qspi.io1",
+            "power_flow": null
+          },
+          {
+            "name": "qspi_ss",
+            "datasheet": "QSPI_SS",
+            "kind": "bidirectional",
+            "pads": [
+              "60"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gnd",
+            "datasheet": "GND",
+            "kind": "power",
+            "pads": [
+              "61"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "X1",
+        "kind": "Abm8272T3",
+        "provides": [],
+        "declared_kind": "ic",
+        "value": "ABM8-272-T3",
+        "package": "SMD3225-4P",
+        "path": "oscillator.crystal",
+        "pins": [
+          {
+            "name": "xtal_a",
+            "datasheet": "XTAL_A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gnd_2",
+            "datasheet": "GND_2",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "xtal_b",
+            "datasheet": "XTAL_B",
+            "kind": "passive",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gnd_4",
+            "datasheet": "GND_4",
+            "kind": "passive",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R4",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "1kohm",
+        "package": "0402",
+        "path": "oscillator.damping",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C2",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "15pF 50V",
+        "package": "0402",
+        "path": "oscillator.load_in",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C3",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "15pF 50V",
+        "package": "0402",
+        "path": "oscillator.load_out",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "U3",
+        "kind": "CatalogLdo",
+        "provides": [
+          "LdoIc"
+        ],
+        "declared_kind": "ic",
+        "value": "NCP1117ST33T3G",
+        "package": "SOT-223",
+        "path": "regulator",
+        "pins": [
+          {
+            "name": "vin.pos",
+            "datasheet": "IN",
+            "kind": "power",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": "takes"
+          },
+          {
+            "name": "vin.neg",
+            "datasheet": "GND",
+            "kind": "power",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "vout.pos",
+            "datasheet": "OUT",
+            "kind": "power",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": "gives"
+          }
+        ]
+      },
+      {
+        "refdes": "SW2",
+        "kind": "TactileSwitch",
+        "provides": [
+          "Switch"
+        ],
+        "declared_kind": "ic",
+        "value": "434133025816",
+        "package": "SMD-4P(4.2x3.2)",
+        "path": "reset",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1",
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "3",
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R5",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "1kohm",
+        "package": "0402",
+        "path": "reset_series",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R6",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "25mohm",
+        "package": "0402",
+        "path": "ss_link",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R7",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "10kohm",
+        "package": "0402",
+        "path": "ss_pullup.resistor",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "J4",
+        "kind": "Amphenol10103594",
+        "provides": [
+          "Connector"
+        ],
+        "declared_kind": "connector",
+        "value": "10103594-0001LF",
+        "package": "SMD",
+        "path": "usb",
+        "pins": [
+          {
+            "name": "vbus",
+            "datasheet": "VBUS",
+            "kind": "power",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "dm",
+            "datasheet": "D-",
+            "kind": "bidirectional",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "dp",
+            "datasheet": "D+",
+            "kind": "bidirectional",
+            "pads": [
+              "3"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "id",
+            "datasheet": "ID",
+            "kind": "passive",
+            "pads": [
+              "4"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "gnd",
+            "datasheet": "GND",
+            "kind": "power",
+            "pads": [
+              "5"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "shield",
+            "datasheet": "SHIELD",
+            "kind": "passive",
+            "pads": [
+              "6",
+              "7",
+              "8",
+              "9",
+              "10",
+              "11"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R8",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "27ohm",
+        "package": "0402",
+        "path": "usb_dm_series",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "R9",
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
+        "declared_kind": "resistor",
+        "value": "27ohm",
+        "package": "0402",
+        "path": "usb_dp_series",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C4",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "v1v1_100n[0]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C5",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "v1v1_100n[1]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C6",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "v1v1_100n[2]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C7",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "4.7uF..4.7uF 10V",
+        "package": "0402",
+        "path": "v1v1_bulk",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C8",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "v3v3_100n[0]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C9",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "v3v3_100n[1]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C10",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "v3v3_100n[2]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C11",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "v3v3_100n[3]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C12",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "v3v3_100n[4]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C13",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "v3v3_100n[5]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C14",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "v3v3_100n[6]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C15",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "100nF 16V",
+        "package": "0402",
+        "path": "v3v3_100n[7]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C16",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "10uF 16V",
+        "package": "0805",
+        "path": "v3v3_bulk[0]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C17",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "10uF 16V",
+        "package": "0805",
+        "path": "v3v3_bulk[1]",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C18",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "4.7uF..4.7uF 10V",
+        "package": "0402",
+        "path": "v3v3_bulk_c",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      },
+      {
+        "refdes": "C19",
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
+        "declared_kind": "capacitor",
+        "value": "10uF 16V",
+        "package": "0805",
+        "path": "vbus_bulk",
+        "pins": [
+          {
+            "name": "a",
+            "datasheet": "A",
+            "kind": "passive",
+            "pads": [
+              "1"
+            ],
+            "function": null,
+            "power_flow": null
+          },
+          {
+            "name": "b",
+            "datasheet": "B",
+            "kind": "passive",
+            "pads": [
+              "2"
+            ],
+            "function": null,
+            "power_flow": null
+          }
+        ]
+      }
+    ],
+    "nets": [
+      {
+        "name": "+1V1",
+        "pins": [
+          {
+            "refdes": "L1",
+            "pin": "1"
+          },
+          {
+            "refdes": "U2",
+            "pin": "23"
+          },
+          {
+            "refdes": "U2",
+            "pin": "39"
+          },
+          {
+            "refdes": "U2",
+            "pin": "50"
+          },
+          {
+            "refdes": "U2",
+            "pin": "6"
+          },
+          {
+            "refdes": "C4",
+            "pin": "1"
+          },
+          {
+            "refdes": "C5",
+            "pin": "1"
+          },
+          {
+            "refdes": "C6",
+            "pin": "1"
+          },
+          {
+            "refdes": "C7",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "+3V3",
+        "pins": [
+          {
+            "refdes": "R1",
+            "pin": "1"
+          },
+          {
+            "refdes": "U1",
+            "pin": "8"
+          },
+          {
+            "refdes": "J3",
+            "pin": "2"
+          },
+          {
+            "refdes": "U2",
+            "pin": "1"
+          },
+          {
+            "refdes": "U2",
+            "pin": "11"
+          },
+          {
+            "refdes": "U2",
+            "pin": "20"
+          },
+          {
+            "refdes": "U2",
+            "pin": "30"
+          },
+          {
+            "refdes": "U2",
+            "pin": "38"
+          },
+          {
+            "refdes": "U2",
+            "pin": "44"
+          },
+          {
+            "refdes": "U2",
+            "pin": "45"
+          },
+          {
+            "refdes": "U2",
+            "pin": "49"
+          },
+          {
+            "refdes": "U2",
+            "pin": "53"
+          },
+          {
+            "refdes": "U2",
+            "pin": "54"
+          },
+          {
+            "refdes": "U3",
+            "pin": "2"
+          },
+          {
+            "refdes": "R7",
+            "pin": "1"
+          },
+          {
+            "refdes": "C8",
+            "pin": "1"
+          },
+          {
+            "refdes": "C9",
+            "pin": "1"
+          },
+          {
+            "refdes": "C10",
+            "pin": "1"
+          },
+          {
+            "refdes": "C11",
+            "pin": "1"
+          },
+          {
+            "refdes": "C12",
+            "pin": "1"
+          },
+          {
+            "refdes": "C13",
+            "pin": "1"
+          },
+          {
+            "refdes": "C14",
+            "pin": "1"
+          },
+          {
+            "refdes": "C15",
+            "pin": "1"
+          },
+          {
+            "refdes": "C16",
+            "pin": "1"
+          },
+          {
+            "refdes": "C17",
+            "pin": "1"
+          },
+          {
+            "refdes": "C18",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "GND",
+        "pins": [
+          {
+            "refdes": "C1",
+            "pin": "2"
+          },
+          {
+            "refdes": "SW1",
+            "pin": "1"
+          },
+          {
+            "refdes": "SW1",
+            "pin": "2"
+          },
+          {
+            "refdes": "J1",
+            "pin": "2"
+          },
+          {
+            "refdes": "J1",
+            "pin": "4"
+          },
+          {
+            "refdes": "J1",
+            "pin": "5"
+          },
+          {
+            "refdes": "U1",
+            "pin": "4"
+          },
+          {
+            "refdes": "J2",
+            "pin": "10"
+          },
+          {
+            "refdes": "J2",
+            "pin": "12"
+          },
+          {
+            "refdes": "J2",
+            "pin": "14"
+          },
+          {
+            "refdes": "J2",
+            "pin": "16"
+          },
+          {
+            "refdes": "J2",
+            "pin": "18"
+          },
+          {
+            "refdes": "J2",
+            "pin": "2"
+          },
+          {
+            "refdes": "J2",
+            "pin": "20"
+          },
+          {
+            "refdes": "J2",
+            "pin": "22"
+          },
+          {
+            "refdes": "J2",
+            "pin": "24"
+          },
+          {
+            "refdes": "J2",
+            "pin": "26"
+          },
+          {
+            "refdes": "J2",
+            "pin": "28"
+          },
+          {
+            "refdes": "J2",
+            "pin": "30"
+          },
+          {
+            "refdes": "J2",
+            "pin": "32"
+          },
+          {
+            "refdes": "J2",
+            "pin": "34"
+          },
+          {
+            "refdes": "J2",
+            "pin": "35"
+          },
+          {
+            "refdes": "J2",
+            "pin": "36"
+          },
+          {
+            "refdes": "J2",
+            "pin": "4"
+          },
+          {
+            "refdes": "J2",
+            "pin": "6"
+          },
+          {
+            "refdes": "J2",
+            "pin": "8"
+          },
+          {
+            "refdes": "J3",
+            "pin": "1"
+          },
+          {
+            "refdes": "J3",
+            "pin": "11"
+          },
+          {
+            "refdes": "J3",
+            "pin": "13"
+          },
+          {
+            "refdes": "J3",
+            "pin": "15"
+          },
+          {
+            "refdes": "J3",
+            "pin": "17"
+          },
+          {
+            "refdes": "J3",
+            "pin": "19"
+          },
+          {
+            "refdes": "J3",
+            "pin": "21"
+          },
+          {
+            "refdes": "J3",
+            "pin": "23"
+          },
+          {
+            "refdes": "J3",
+            "pin": "25"
+          },
+          {
+            "refdes": "J3",
+            "pin": "27"
+          },
+          {
+            "refdes": "J3",
+            "pin": "29"
+          },
+          {
+            "refdes": "J3",
+            "pin": "3"
+          },
+          {
+            "refdes": "J3",
+            "pin": "31"
+          },
+          {
+            "refdes": "J3",
+            "pin": "33"
+          },
+          {
+            "refdes": "J3",
+            "pin": "35"
+          },
+          {
+            "refdes": "J3",
+            "pin": "36"
+          },
+          {
+            "refdes": "J3",
+            "pin": "5"
+          },
+          {
+            "refdes": "J3",
+            "pin": "7"
+          },
+          {
+            "refdes": "J3",
+            "pin": "9"
+          },
+          {
+            "refdes": "U2",
+            "pin": "47"
+          },
+          {
+            "refdes": "U2",
+            "pin": "61"
+          },
+          {
+            "refdes": "X1",
+            "pin": "2"
+          },
+          {
+            "refdes": "X1",
+            "pin": "4"
+          },
+          {
+            "refdes": "C2",
+            "pin": "2"
+          },
+          {
+            "refdes": "C3",
+            "pin": "2"
+          },
+          {
+            "refdes": "U3",
+            "pin": "1"
+          },
+          {
+            "refdes": "R5",
+            "pin": "2"
+          },
+          {
+            "refdes": "J4",
+            "pin": "10"
+          },
+          {
+            "refdes": "J4",
+            "pin": "11"
+          },
+          {
+            "refdes": "J4",
+            "pin": "5"
+          },
+          {
+            "refdes": "J4",
+            "pin": "6"
+          },
+          {
+            "refdes": "J4",
+            "pin": "7"
+          },
+          {
+            "refdes": "J4",
+            "pin": "8"
+          },
+          {
+            "refdes": "J4",
+            "pin": "9"
+          },
+          {
+            "refdes": "C4",
+            "pin": "2"
+          },
+          {
+            "refdes": "C5",
+            "pin": "2"
+          },
+          {
+            "refdes": "C6",
+            "pin": "2"
+          },
+          {
+            "refdes": "C7",
+            "pin": "2"
+          },
+          {
+            "refdes": "C8",
+            "pin": "2"
+          },
+          {
+            "refdes": "C9",
+            "pin": "2"
+          },
+          {
+            "refdes": "C10",
+            "pin": "2"
+          },
+          {
+            "refdes": "C11",
+            "pin": "2"
+          },
+          {
+            "refdes": "C12",
+            "pin": "2"
+          },
+          {
+            "refdes": "C13",
+            "pin": "2"
+          },
+          {
+            "refdes": "C14",
+            "pin": "2"
+          },
+          {
+            "refdes": "C15",
+            "pin": "2"
+          },
+          {
+            "refdes": "C16",
+            "pin": "2"
+          },
+          {
+            "refdes": "C17",
+            "pin": "2"
+          },
+          {
+            "refdes": "C18",
+            "pin": "2"
+          },
+          {
+            "refdes": "C19",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "VBUS",
+        "pins": [
+          {
+            "refdes": "U3",
+            "pin": "3"
+          },
+          {
+            "refdes": "J4",
+            "pin": "1"
+          },
+          {
+            "refdes": "C19",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-bootsel.b",
+        "pins": [
+          {
+            "refdes": "SW1",
+            "pin": "3"
+          },
+          {
+            "refdes": "SW1",
+            "pin": "4"
+          },
+          {
+            "refdes": "R2",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-flash.qspi.cs",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "1"
+          },
+          {
+            "refdes": "R3",
+            "pin": "2"
+          },
+          {
+            "refdes": "R6",
+            "pin": "2"
+          },
+          {
+            "refdes": "R7",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-flash.qspi.io0",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "5"
+          },
+          {
+            "refdes": "U2",
+            "pin": "57"
+          }
+        ]
+      },
+      {
+        "name": "net-flash.qspi.io1",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "2"
+          },
+          {
+            "refdes": "U2",
+            "pin": "59"
+          }
+        ]
+      },
+      {
+        "name": "net-flash.qspi.io2",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "3"
+          },
+          {
+            "refdes": "U2",
+            "pin": "58"
+          }
+        ]
+      },
+      {
+        "name": "net-flash.qspi.io3",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "7"
+          },
+          {
+            "refdes": "U2",
+            "pin": "55"
+          }
+        ]
+      },
+      {
+        "name": "net-flash.qspi.sclk",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "6"
+          },
+          {
+            "refdes": "U2",
+            "pin": "56"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p1",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "1"
+          },
+          {
+            "refdes": "U2",
+            "pin": "43"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p11",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "11"
+          },
+          {
+            "refdes": "U2",
+            "pin": "36"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p13",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "13"
+          },
+          {
+            "refdes": "U2",
+            "pin": "35"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p15",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "15"
+          },
+          {
+            "refdes": "U2",
+            "pin": "34"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p17",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "17"
+          },
+          {
+            "refdes": "U2",
+            "pin": "33"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p19",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "19"
+          },
+          {
+            "refdes": "U2",
+            "pin": "32"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p21",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "21"
+          },
+          {
+            "refdes": "U2",
+            "pin": "31"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p23",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "23"
+          },
+          {
+            "refdes": "U2",
+            "pin": "29"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p25",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "25"
+          },
+          {
+            "refdes": "U2",
+            "pin": "28"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p27",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "27"
+          },
+          {
+            "refdes": "U2",
+            "pin": "27"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p29",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "29"
+          },
+          {
+            "refdes": "U2",
+            "pin": "26"
+          },
+          {
+            "refdes": "SW2",
+            "pin": "3"
+          },
+          {
+            "refdes": "SW2",
+            "pin": "4"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p3",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "3"
+          },
+          {
+            "refdes": "U2",
+            "pin": "42"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p31",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "3"
+          },
+          {
+            "refdes": "J2",
+            "pin": "31"
+          },
+          {
+            "refdes": "U2",
+            "pin": "25"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p33",
+        "pins": [
+          {
+            "refdes": "J1",
+            "pin": "1"
+          },
+          {
+            "refdes": "J2",
+            "pin": "33"
+          },
+          {
+            "refdes": "U2",
+            "pin": "24"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p5",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "5"
+          },
+          {
+            "refdes": "U2",
+            "pin": "41"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p7",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "7"
+          },
+          {
+            "refdes": "U2",
+            "pin": "40"
+          }
+        ]
+      },
+      {
+        "name": "net-header_high.p9",
+        "pins": [
+          {
+            "refdes": "J2",
+            "pin": "9"
+          },
+          {
+            "refdes": "U2",
+            "pin": "37"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p10",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "10"
+          },
+          {
+            "refdes": "U2",
+            "pin": "5"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p12",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "12"
+          },
+          {
+            "refdes": "U2",
+            "pin": "7"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p14",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "14"
+          },
+          {
+            "refdes": "U2",
+            "pin": "8"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p16",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "16"
+          },
+          {
+            "refdes": "U2",
+            "pin": "9"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p18",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "18"
+          },
+          {
+            "refdes": "U2",
+            "pin": "10"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p20",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "20"
+          },
+          {
+            "refdes": "U2",
+            "pin": "12"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p22",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "22"
+          },
+          {
+            "refdes": "U2",
+            "pin": "13"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p24",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "24"
+          },
+          {
+            "refdes": "U2",
+            "pin": "14"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p26",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "26"
+          },
+          {
+            "refdes": "U2",
+            "pin": "15"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p28",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "28"
+          },
+          {
+            "refdes": "U2",
+            "pin": "16"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p30",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "30"
+          },
+          {
+            "refdes": "U2",
+            "pin": "17"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p32",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "32"
+          },
+          {
+            "refdes": "U2",
+            "pin": "18"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p34",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "34"
+          },
+          {
+            "refdes": "U2",
+            "pin": "19"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p4",
+        "pins": [
+          {
+            "refdes": "R3",
+            "pin": "1"
+          },
+          {
+            "refdes": "J3",
+            "pin": "4"
+          },
+          {
+            "refdes": "U2",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p6",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "6"
+          },
+          {
+            "refdes": "U2",
+            "pin": "3"
+          }
+        ]
+      },
+      {
+        "name": "net-header_low.p8",
+        "pins": [
+          {
+            "refdes": "J3",
+            "pin": "8"
+          },
+          {
+            "refdes": "U2",
+            "pin": "4"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.qspi_ss",
+        "pins": [
+          {
+            "refdes": "R2",
+            "pin": "1"
+          },
+          {
+            "refdes": "U2",
+            "pin": "60"
+          },
+          {
+            "refdes": "R6",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.usb_dm",
+        "pins": [
+          {
+            "refdes": "U2",
+            "pin": "51"
+          },
+          {
+            "refdes": "R8",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.usb_dp",
+        "pins": [
+          {
+            "refdes": "U2",
+            "pin": "52"
+          },
+          {
+            "refdes": "R9",
+            "pin": "2"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.vreg_avdd",
+        "pins": [
+          {
+            "refdes": "R1",
+            "pin": "2"
+          },
+          {
+            "refdes": "C1",
+            "pin": "1"
+          },
+          {
+            "refdes": "U2",
+            "pin": "46"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.vreg_lx",
+        "pins": [
+          {
+            "refdes": "L1",
+            "pin": "2"
+          },
+          {
+            "refdes": "U2",
+            "pin": "48"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.xin",
+        "pins": [
+          {
+            "refdes": "U2",
+            "pin": "21"
+          },
+          {
+            "refdes": "X1",
+            "pin": "1"
+          },
+          {
+            "refdes": "C2",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.xout",
+        "pins": [
+          {
+            "refdes": "U2",
+            "pin": "22"
+          },
+          {
+            "refdes": "R4",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-oscillator.crystal.xtal_b",
+        "pins": [
+          {
+            "refdes": "X1",
+            "pin": "3"
+          },
+          {
+            "refdes": "R4",
+            "pin": "2"
+          },
+          {
+            "refdes": "C3",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-reset.a",
+        "pins": [
+          {
+            "refdes": "SW2",
+            "pin": "1"
+          },
+          {
+            "refdes": "SW2",
+            "pin": "2"
+          },
+          {
+            "refdes": "R5",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-usb.dm",
+        "pins": [
+          {
+            "refdes": "J4",
+            "pin": "2"
+          },
+          {
+            "refdes": "R8",
+            "pin": "1"
+          }
+        ]
+      },
+      {
+        "name": "net-usb.dp",
+        "pins": [
+          {
+            "refdes": "J4",
+            "pin": "3"
+          },
+          {
+            "refdes": "R9",
+            "pin": "1"
+          }
+        ]
+      }
+    ],
+    "process": {
+      "name": "TwoLayer",
+      "fabricator": "JLCPCB",
+      "source": "https://jlcpcb.com/capabilities/pcb-capabilities",
+      "min_track": 0.1,
+      "min_clearance": 0.1,
+      "min_drill": 0.15,
+      "min_via_diameter": 0.25,
+      "min_annular_ring": 0.18,
+      "min_via_ring": 0.05,
+      "min_hole_clearance": 0.2,
+      "min_plated_hole_clearance": 0.28,
+      "min_pad_to_pad": 0.15,
+      "min_mask_to_track": 0.09,
+      "min_npth_drill": 0.5,
+      "min_plated_slot": 0.5,
+      "min_npth_slot": 1.0,
+      "via_drill": 0.2,
+      "via_diameter": 0.45,
+      "min_hole_to_hole": 0.45,
+      "min_via_hole_to_hole": 0.2,
+      "min_edge_clearance": 0.2,
+      "min_silk_width": 0.15,
+      "min_text_height": 1.0,
+      "min_silk_to_pad": 0.15,
+      "min_silk_to_silk": 0.15,
+      "min_mask_bridge": 0.13,
+      "min_fiducials": 2.0,
+      "fiducial_diameter": 1.0,
+      "fiducial_mask_ratio": 2.0,
+      "min_fiducial_edge": 3.35,
+      "min_test_point_pad": 0.8,
+      "min_test_point_pitch": 1.27,
+      "min_test_point_body": 0.5,
+      "min_test_point_edge": 3.2,
+      "min_power_test_point_pad": 1.0,
+      "tall_part_height": 6.4,
+      "min_test_point_tall_body": 2.0,
+      "fiducial_round_angle": 90.0,
+      "rule_area_reach": 3.0,
+      "fine_pitch": 0.4,
+      "via_in_pad": 0.55,
+      "max_temperature_rise": null,
+      "min_single_sided_assembly_size": 10.0,
+      "min_double_sided_assembly_size": 70.0,
+      "assembly_size_source": "https://jlcpcb.com/capabilities/pcb-assembly-capabilities, Economic PCBA (one face) and Standard PCBA (both faces), read 2026-11-19",
+      "min_v_cut_edge_clearance": 0.4,
+      "v_cut_edge_clearance_source": "https://jlcpcb.com/capabilities/pcb-capabilities, Outline, V-cut: copper clearance from V-cut board edges, read 2026-11-24",
+      "track_width_tolerance": 0.2,
+      "hole_plating": 0.018,
+      "finish": "ENIG",
+      "stackup": {
+        "layers": 2,
+        "thickness": [
+          1.6,
+          1.6
+        ],
+        "copper_weight": 1.0,
+        "inner": null
+      }
+    },
+    "features": {
+      "net_widths": [],
+      "rail_nets": [
+        "+1V1",
+        "+3V3",
+        "GND",
+        "VBUS"
+      ],
+      "net_currents": [],
+      "outline": null,
+      "cutouts": [],
+      "pours": [
+        {
+          "layer": "bottom",
+          "net": "GND",
+          "stitch_pitch": null
+        }
+      ],
+      "keepouts": [],
+      "heights": [],
+      "protrusions": [],
+      "models": [],
+      "case_models": [],
+      "hand_fitted": [
+        "header_high",
+        "header_low"
+      ],
+      "labels": [],
+      "constraints": [],
+      "offsets": [],
+      "line_texts": {}
+    },
+    "interfaces": [
+      {
+        "path": "flash.qspi",
+        "type_name": "Qspi",
+        "members": [
+          {
+            "name": "sclk",
+            "net": "net-flash.qspi.sclk"
+          },
+          {
+            "name": "cs",
+            "net": "net-flash.qspi.cs"
+          },
+          {
+            "name": "io0",
+            "net": "net-flash.qspi.io0"
+          },
+          {
+            "name": "io1",
+            "net": "net-flash.qspi.io1"
+          },
+          {
+            "name": "io2",
+            "net": "net-flash.qspi.io2"
+          },
+          {
+            "name": "io3",
+            "net": "net-flash.qspi.io3"
+          }
+        ]
+      },
+      {
+        "path": "ground_pour",
+        "type_name": "Pour",
+        "members": [
+          {
+            "name": "copper",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "mcu.qspi",
+        "type_name": "Qspi",
+        "members": [
+          {
+            "name": "sclk",
+            "net": "net-flash.qspi.sclk"
+          },
+          {
+            "name": "io0",
+            "net": "net-flash.qspi.io0"
+          },
+          {
+            "name": "io1",
+            "net": "net-flash.qspi.io1"
+          },
+          {
+            "name": "io2",
+            "net": "net-flash.qspi.io2"
+          },
+          {
+            "name": "io3",
+            "net": "net-flash.qspi.io3"
+          }
+        ]
+      },
+      {
+        "path": "regulator.vin",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "VBUS"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "regulator.vout",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "+3V3"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "ss_pullup.supply",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "+3V3"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "v1v1",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "+1V1"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "v3v3",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "+3V3"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "vbus",
+        "type_name": "Rail",
+        "members": [
+          {
+            "name": "pos",
+            "net": "VBUS"
+          },
+          {
+            "name": "neg",
+            "net": "GND"
+          }
+        ]
+      }
+    ],
+    "notes": [
+      {
+        "path": "avdd_filter",
+        "kind": "doc",
+        "text": "The filter of the core regulator's analog supply: 33 ohm and 4.7 uF.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 134
+        },
+        "anchors": [
+          "avdd_filter"
+        ],
+        "result": null
+      },
+      {
+        "path": "bootsel",
+        "kind": "doc",
+        "text": "BOOTSEL: held at power-up it pulls QSPI_SS to ground through 1 kohm, so the chip boots from USB.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 202
+        },
+        "anchors": [
+          "bootsel"
+        ],
+        "result": null
+      },
+      {
+        "path": "core_inductor",
+        "kind": "doc",
+        "text": "The inductor of the core regulator, from the chip's switch node to the core rail.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 129
+        },
+        "anchors": [
+          "core_inductor"
+        ],
+        "result": null
+      },
+      {
+        "path": "debug",
+        "kind": "doc",
+        "text": "J4: the debug port, a JST-SH with SWCLK, ground and SWD.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 78
+        },
+        "anchors": [
+          "debug"
+        ],
+        "result": null
+      },
+      {
+        "path": "flash",
+        "kind": "doc",
+        "text": "The QSPI flash that holds the program: 16 MB.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 91
+        },
+        "anchors": [
+          "flash"
+        ],
+        "result": null
+      },
+      {
+        "path": "header_high",
+        "kind": "doc",
+        "text": "J3: GPIO29 down to GPIO16, RUN, SWD and SWCLK.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 76
+        },
+        "anchors": [
+          "header_high"
+        ],
+        "result": null
+      },
+      {
+        "path": "header_low",
+        "kind": "doc",
+        "text": "J2: ground, +3V3 and GPIO0 to GPIO15, as Raspberry Pi's header has them.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 74
+        },
+        "anchors": [
+          "header_low"
+        ],
+        "result": null
+      },
+      {
+        "path": "mcu",
+        "kind": "doc",
+        "text": "The microcontroller. Every pin that a header or a part uses is named here, so none moves.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 83
+        },
+        "anchors": [
+          "mcu"
+        ],
+        "result": null
+      },
+      {
+        "path": "oscillator",
+        "kind": "doc",
+        "text": "A 12 MHz crystal with a load capacitor on each side and a damping resistor on the output. Join `.xin` and `.xout` to the chip's pins and `.gnd` to ground.",
+        "at": {
+          "file": "src/oscillator.nsm",
+          "line": 13
+        },
+        "anchors": [],
+        "result": null
+      },
+      {
+        "path": "oscillator.damping",
+        "kind": "doc",
+        "text": "1 kohm between the chip's XOUT and the crystal (Raspberry Pi's value).",
+        "at": {
+          "file": "src/oscillator.nsm",
+          "line": 24
+        },
+        "anchors": [
+          "oscillator.damping"
+        ],
+        "result": null
+      },
+      {
+        "path": "oscillator.load_in",
+        "kind": "doc",
+        "text": "On the input side, 15 pF C0G (Raspberry Pi's value).",
+        "at": {
+          "file": "src/oscillator.nsm",
+          "line": 20
+        },
+        "anchors": [
+          "oscillator.load_in"
+        ],
+        "result": null
+      },
+      {
+        "path": "oscillator.load_out",
+        "kind": "doc",
+        "text": "On the output side, behind the damping resistor.",
+        "at": {
+          "file": "src/oscillator.nsm",
+          "line": 22
+        },
+        "anchors": [
+          "oscillator.load_out"
+        ],
+        "result": null
+      },
+      {
+        "path": "regulator",
+        "kind": "doc",
+        "text": "The 3.3 V regulator, an NCP1117 in a SOT-223 (a row of the project's catalog).",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 85
+        },
+        "anchors": [
+          "regulator"
+        ],
+        "result": null
+      },
+      {
+        "path": "reset",
+        "kind": "doc",
+        "text": "RESET: pulls RUN to ground through 1 kohm.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 208
+        },
+        "anchors": [
+          "reset"
+        ],
+        "result": null
+      },
+      {
+        "path": "usb",
+        "kind": "doc",
+        "text": "The micro-USB B receptacle: the only supply of the board, and its USB port.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 72
+        },
+        "anchors": [
+          "usb"
+        ],
+        "result": null
+      },
+      {
+        "path": "v1v1",
+        "kind": "doc",
+        "text": "The core supply, made by the MCU's own switching regulator with the inductor and a capacitor. Its voltage is the chip's choice (the datasheet's), and nothing here states it.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 101
+        },
+        "anchors": [],
+        "result": null
+      },
+      {
+        "path": "v3v3",
+        "kind": "doc",
+        "text": "The IO supply, from the regulator.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 98
+        },
+        "anchors": [],
+        "result": null
+      },
+      {
+        "path": "vbus",
+        "kind": "doc",
+        "text": "USB's VBUS, the only input. 5 V +/- 5% is USB's 4.75 V to 5.25 V.",
+        "at": {
+          "file": "src/main.nsm",
+          "line": 96
+        },
+        "anchors": [],
+        "result": null
+      }
+    ],
+    "modules": [
+      {
+        "path": "oscillator",
+        "type_name": "Oscillator",
+        "ports": [
+          {
+            "name": "gnd",
+            "net": "GND"
+          },
+          {
+            "name": "xin",
+            "net": "net-mcu.xin"
+          },
+          {
+            "name": "xout",
+            "net": "net-mcu.xout"
+          }
+        ]
+      },
+      {
+        "path": "ss_pullup",
+        "type_name": "PullUp",
+        "ports": [
+          {
+            "name": "line",
+            "net": "net-flash.qspi.cs"
+          },
+          {
+            "name": "supply.neg",
+            "net": "GND"
+          },
+          {
+            "name": "supply.pos",
+            "net": "+3V3"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,11 @@
+# The port of examples/rp2350_minimal to the reset language (#1781), a project folder as the
+# example is: its parts in `src/`, its rows in `catalogs/`, and `kicad.toml` for the footprints.
+[project]
+name = "rp2350_minimal"
+top_level = ["src/main.nsm"]
+out = "out"
+fab = "fab"
+kicad = 9
+# `catalogs/` holds the reset road's rows, which it reads itself; the old road's project
+# catalogs, which take another format, are none.
+catalog_dirs = []

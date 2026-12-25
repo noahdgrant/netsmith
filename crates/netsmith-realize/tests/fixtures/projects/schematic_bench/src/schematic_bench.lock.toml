@@ -1,0 +1,98 @@
+[SchematicBench.designators]
+"adc.amp" = "U1"
+"adc.c_filter" = "C1"
+"adc.r_bottom" = "R1"
+"adc.r_filter" = "R2"
+"adc.r_top" = "R3"
+"buck.c_boot" = "C2"
+"buck.c_in" = "C3"
+"buck.c_out" = "C4"
+"buck.c_vcc" = "C5"
+"buck.ic" = "U2"
+"buck.l" = "L1"
+"buck.r_bottom" = "R4"
+"buck.r_pg" = "R5"
+"buck.r_rt" = "R6"
+"buck.r_top" = "R7"
+"ldo.c_in" = "C6"
+"ldo.c_out" = "C7"
+"ldo.u" = "U3"
+"mcu.bulk" = "C8"
+"mcu.bypass" = "C9"
+"mcu.crystal" = "Y1"
+"mcu.mcu" = "U4"
+"modem.c_a" = "C10"
+"modem.c_b" = "C11"
+"modem.c_c" = "C12"
+"modem.cf_a" = "C13"
+"modem.cf_b" = "C14"
+"modem.cf_c" = "C15"
+"modem.cf_d" = "C16"
+"modem.cf_e" = "C17"
+"modem.control" = "J1"
+"modem.led" = "D1"
+"modem.r_cts" = "R8"
+"modem.r_led" = "R9"
+"modem.r_rts" = "R10"
+"modem.r_rx" = "R11"
+"modem.r_stat" = "R12"
+"modem.r_tx" = "R13"
+"modem.rc_a" = "R14"
+"modem.rc_b" = "R15"
+"modem.rc_c" = "R16"
+"modem.rc_d" = "R17"
+"modem.rc_e" = "R18"
+"modem.serial" = "J2"
+"obd.j" = "J3"
+"ten.j" = "J4"
+
+[SchematicBench.picks]
+"adc.amp" = { manufacturer = "Invented", mpn = "DUAL-OPAMP-1" }
+"adc.c_filter" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"adc.r_bottom" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF3303T5E" }
+"adc.r_filter" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"adc.r_top" = { manufacturer = "Invented", mpn = "BENCH-RESISTOR-1M2" }
+"buck.c_boot" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"buck.c_in" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A106KP8NNNC" }
+"buck.c_out" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A226MQ8NRNC" }
+"buck.c_vcc" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A105KA5NQNC" }
+"buck.ic" = { manufacturer = "Invented", mpn = "BUCK1V8-1" }
+"buck.l" = { manufacturer = "MetalLions", mpn = "MTQH322512S4R7MBT" }
+"buck.r_bottom" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF3302TCE" }
+"buck.r_pg" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"buck.r_rt" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"buck.r_top" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+"ldo.c_in" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A105KA5NQNC" }
+"ldo.c_out" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A105KA5NQNC" }
+"ldo.u" = { manufacturer = "Invented", mpn = "LDO8-1" }
+"mcu.bulk" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A106KP8NNNC" }
+"mcu.bypass" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"mcu.crystal" = { manufacturer = "YXC Crystal Oscillators", mpn = "X50328MSB2GI" }
+"mcu.mcu" = { manufacturer = "Invented", mpn = "MCU97-1" }
+"modem.c_a" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A106KP8NNNC" }
+"modem.c_b" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"modem.c_c" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"modem.cf_a" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+"modem.cf_b" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+"modem.cf_c" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+"modem.cf_d" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+"modem.cf_e" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+"modem.control" = { manufacturer = "JXTCONN", mpn = "PH2.54-1X4P-H25" }
+"modem.led" = { manufacturer = "XINGLIGHT", mpn = "XL-1608UGC-04" }
+"modem.r_cts" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"modem.r_led" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"modem.r_rts" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1000TCE" }
+"modem.r_rx" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"modem.r_stat" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+"modem.r_tx" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"modem.rc_a" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+"modem.rc_b" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+"modem.rc_c" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4702TCE" }
+"modem.rc_d" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4702TCE" }
+"modem.rc_e" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF2202TCE" }
+"modem.serial" = { manufacturer = "JXTCONN", mpn = "PH2.54-1X4P-H25" }
+"obd.j" = { manufacturer = "Invented", mpn = "OBD10-1" }
+"ten.j" = { manufacturer = "Invented", mpn = "TEN10-1" }
+
+[SchematicBench.providers]
+process = "std::mfg::jlcpcb::JlcTwoLayer1oz"

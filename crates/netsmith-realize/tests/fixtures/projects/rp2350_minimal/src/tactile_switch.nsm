@@ -1,0 +1,32 @@
+//! The Wurth Elektronik WS-TASV tactile switch 434133025816 (SMD, J-bend terminals, 4.2 x 3.2 mm,
+//! 2.5 mm high): SW1 and SW2 of the RP2350A Minimal board.
+//!
+//! The part provides std-next's `Switch`, a generic (step 1 of the new std), whose provider may
+//! have pins of two pads; the example's part was its own, since today's `Switch` is a part of
+//! two pads. The pins and their connections are the
+//! datasheet's (Wurth document 434133025816, revision 001.001 of 2021-01-25, page 1, the
+//! schematic): terminals 1 and 2 are joined inside the part, terminals 3 and 4 are joined, and
+//! pressing the button joins the two pairs. Each pair is one pin of the part here (`.a`, pads
+//! 1 and 2; `.b`, pads 3 and 4), so a board states the net of a pair once, as Raspberry Pi's board
+//! does (pads 1 and 2 on one net, 3 and 4 on the other). The ratings are the datasheet's
+//! electrical table (page 2): 50 mA and 16 V DC.
+//!
+//! The order code is the example's catalog row (`catalogs/tactile_switch.csv`), inline (page 07), with its
+//! source and its LCSC number and class (the example's `offers/lcsc.csv`); its height waits for the
+//! physical file.
+
+import std::parts::passive::Switch
+
+/// A single-pole, normally open push button with two terminals on each side.
+part TactileSwitch provides Switch {
+    .designator &= "SW"
+
+    pins "SMD-4P(4.2x3.2)" {
+        .a passive "A" "1" "2"
+        .b passive "B" "3" "4"
+    }
+
+    order (.mpn, .manufacturer, .package, .rated_current, .rated_voltage, .temp_min, .temp_max) {
+        "434133025816" "Wurth Elektronik" "SMD-4P(4.2x3.2)" 0.05A 16V -40degC 85degC source "JLCPCB parts library page https://jlcpcb.com/partdetail/C5504987 read 2026-11-10 (Wurth Elektronik 434133025816, package SMD-4P 4.2x3.2mm, library type Extended) ; datasheet: https://www.we-online.com/components/products/datasheet/434133025816.pdf (Wurth Elektronik 434133025816, WS-TASV J-Bend SMT Tact Switch, REVISION 001.001 of 2021-01-25, 7 pages, read 2026-11-10) ; rated_current, rated_voltage: Electrical Properties table, page 2, 'Rated Current IR' 50 mA and 'Rated Voltage VR' 16 V (DC) ; temp_min, temp_max: General Information, page 2, 'Operating Temperature' -40 up to +85 C (the document does not say ambient)" lcsc "C5504987" extended
+    }
+}
