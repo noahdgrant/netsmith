@@ -224,6 +224,7 @@ impl BoardDigest {
                 note: String::new(),
                 stale_after_days: 0,
                 catalogs: Vec::new(),
+                swaps: Vec::new(),
             }),
             pcb: None,
         }

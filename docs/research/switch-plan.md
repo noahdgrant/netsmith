@@ -187,7 +187,7 @@ The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`)
 | `power.rs` (45) and `netsmith-pipeline/src/power.rs` (910) | The power tree | empty | port to resolve's DC result (`DcResult`, the held and fed pairs), M |
 | `solved.rs` (105) | Solved values for each part | done (#1863): `of_reset`, from resolve's settled values | |
 | `compare.rs` (915) | The digest of `board compare` | partial (855: no modules, no interfaces) | port, M |
-| `swap.rs` (617) | Swap to a nearby row | refuses (106, 235) | owner question 3 |
+| `swap.rs` (617) | Swap to a nearby row | done (#1864): `swap_reset.rs`, the rows `netsmith_resolve::nearby` lists, held in the lock | |
 | `sidecars.rs` (153), `pinwrite.rs` (363) | The pin file | empty | move to the lock's `[Board.pins]` (B2), M |
 | `keepouts.rs` (477), `required.rs` (462) | Write the physical file | the edits land but nothing reads them | unchanged; C1 reads them |
 | `files.rs` (276) | `Loader::std`, `physical_file_name` | | port with A1, S |
@@ -201,8 +201,9 @@ The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`)
 - **the power tree** (`netsmith-pipeline/src/power/reset.rs`, tested in `tests/reset_power.rs`), read from the resolve's operating point, and the compare's rails from it. A board's rails are its held and fed pairs and its `Rail`s; a system's tree has the mates between them. `Built.power` is still empty on this road: the build reports no power notes;
 - **the system view and the board view** (`netsmith-workspace/src/reset_system.rs`, tested in `tests/reset_system.rs`), read from the traces of a system's boards, which share its resolve: a system's boards with their ports, the ports a mate carries, each mate's contacts and the grounds the mates join; a board's members and the nets they share. The analysis lists a system by its boards, a panel comes from the physical file, a part is mapped by the package table as `fab` maps it, and the pick lock is the road's.
 - **the solved values of a part's card** (`solved::of_reset`, tested in `tests/reset_solved.rs` and the `part-card-reset` recipe), read from the resolve's settled range of each value member's slot: a value no `&=` of its class states, as the old road's `narrowed_at` is empty. The row's catalog is the family of the order the resolve picked a row of.
+- **the swap to a nearby row and `board swap`** (`swap_reset.rs`, tested in `tests/reset_swap.rs` and the `bom-swap-reset` recipe). For any part the resolve picked a row of, `netsmith_resolve::nearby` lists the three rows nearest the pick that the order's filters also leave, and `judge_nearby` resolves the board again with each in its place, every other choice locked. Use this writes the part's entry of the lock beside the source, held (`held = "chosen with the swap"`), and leaves the source alone. The BOM offers Swap on the parts of `Bom.swaps`.
 
-What is left is an issue each: swap (#1864) and the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
+What is left is an issue each: the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
 
 **E-web. The highlighter and completion know the old words** (S). Done in PR 1, since it changes what is shown.
 - `web/src/nsm.ts:62` `KEYWORDS` lists `panel`, `enclosure`, `catalog`, `bridge`, `required` and `optional`. Lines 35 to 40 list `peripheral`, `shared` and `lines`.
@@ -213,7 +214,7 @@ What is left is an issue each: swap (#1864) and the recipes' fixtures (#1865). T
 **E-recipes. The browser recipes** (L in all, spread over many pull requests).
 - **What they read.** There are 121 recipes in `scripts/editor-verify-js/recipes`. Each picks a project from the table in `cli.mjs:33-110`, which has 35 entries. Ten of them are old examples. The rest are the 35 `.nsm` fixtures and 9 `.physical.nsm` fixtures in `fixtures/`, plus 4 generators that write old source inline (`fixtures/big.mjs`, `gitrepo.mjs`, `refresh.mjs`, `tree.mjs`).
 - **How they move.** Before PR 1, each fixture is rewritten in the new language, and its entry in `cli.mjs` starts the editor with `NETSMITH_RESET=1` (one new field in the table). PR 1 then drops the field.
-- **Waiting recipes.** The recipes of a view that waits for a port (`bom-swap`, `pin-map`, `pin-lock`, `pin-budget`) move with that view's port. `power-tree` and `power-issues` moved with the power tree (#1861), and `system`, `system-view` and `system-mates` with the system view (#1862).
+- **Waiting recipes.** The recipes of a view that waits for a port (`pin-map`, `pin-lock`, `pin-budget`) move with that view's port. `bom-swap` stays on the old road with its fixture, whose swap writes a value no row has into the source; the reset road's swap is `bom-swap-reset`, on the `led` port (#1864). `power-tree` and `power-issues` moved with the power tree (#1861), and `system`, `system-view` and `system-mates` with the system view (#1862).
 - **Physical recipes.** The `pcb-3d-case*`, `pcb-keepout*`, `pcb-constraints`, `pcb-height`, `pcb-polygon`, `pcb-windows` and `panel` recipes move after C1.
 
 ### 2.7 Track G: the catalog tools (M to L)

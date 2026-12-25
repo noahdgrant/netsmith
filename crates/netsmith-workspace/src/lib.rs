@@ -33,6 +33,7 @@ mod sidecars;
 mod solved;
 mod sourcing;
 mod swap;
+mod swap_reset;
 mod system;
 
 use std::{

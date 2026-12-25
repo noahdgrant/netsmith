@@ -651,21 +651,7 @@ pub fn outcome_locked(
         .map_or_else(|| PathBuf::from(name), Path::to_path_buf);
     let std = std_sources().map_err(general)?;
     let (sources, module) = sources_with(&path, text, std, &held_of(loader)).map_err(general)?;
-    // The default channels are no list of the project's: the solver's own order stands.
-    let channels = catalogs.channels();
-    let prefs = Preferences {
-        warnings: if catalogs.strict_guidelines() {
-            WarningLevel::Error
-        } else {
-            WarningLevel::Report
-        },
-        channels: if channels == Channel::DEFAULT {
-            Vec::new()
-        } else {
-            channels.iter().map(|c| c.word().to_string()).collect()
-        },
-        ..Preferences::default()
-    };
+    let prefs = preferences(catalogs);
     let physical = physical_of(name, &path, loader).map_err(|errors| {
         errors
             .into_iter()
@@ -685,6 +671,27 @@ pub fn outcome_locked(
         libraries,
         observe,
     )
+}
+
+/// What the project's manifest says of a resolve, as `catalogs` carries it: the supply channels
+/// in its order, and the warnings made errors (`guidelines = "error"` or `--strict`). The
+/// editor's swap resolves again with it.
+pub fn preferences(catalogs: &netsmith_solve::Catalogs) -> Preferences {
+    // The default channels are no list of the project's: the solver's own order stands.
+    let channels = catalogs.channels();
+    Preferences {
+        warnings: if catalogs.strict_guidelines() {
+            WarningLevel::Error
+        } else {
+            WarningLevel::Report
+        },
+        channels: if channels == Channel::DEFAULT {
+            Vec::new()
+        } else {
+            channels.iter().map(|c| c.word().to_string()).collect()
+        },
+        ..Preferences::default()
+    }
 }
 
 /// The physical file paired with the source `name` (ADR 0048), read by the bridge

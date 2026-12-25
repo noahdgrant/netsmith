@@ -27,6 +27,7 @@ netsmith-lang = { path = "../netsmith-lang" }
 netsmith-pcb = { path = "../netsmith-pcb" }
 netsmith-pipeline = { path = "../netsmith-pipeline" }
 netsmith-quantity = { path = "../netsmith-quantity" }
+netsmith-resolve = { path = "../netsmith-resolve" }
 netsmith-router = { path = "../netsmith-router" }
 netsmith-semantics = { path = "../netsmith-semantics" }
 netsmith-solve = { path = "../netsmith-solve" }

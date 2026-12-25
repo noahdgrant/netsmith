@@ -130,3 +130,79 @@ fn a_relation_no_order_code_meets_refuses_every_row() {
         "{found:?}"
     );
 }
+
+/// A part of four invented rows, three of a value the board does not state and one of the
+/// value it states but a lower rating, with `ask` in the board.
+fn heater(ask: &str) -> String {
+    format!(
+        r#"
+/// Invented.
+part Heater {{
+    .designator &= "R"
+    .resistance: Resistance
+    .max_power: Power
+    .power: Power
+    .power <= .max_power
+    order (.mpn, .resistance, .max_power) {{
+        "H-11" 11ohm 100W source "invented for netsmith's solver tests"
+        "H-12" 12ohm 100W source "invented for netsmith's solver tests"
+        "H-13" 13ohm 100W source "invented for netsmith's solver tests"
+        "H-10" 10ohm 250mW source "invented for netsmith's solver tests"
+    }}
+}}
+
+board T {{
+    .h: Heater {{ {ask} }}
+}}
+"#
+    )
+}
+
+#[test]
+fn the_row_of_the_stated_value_is_named_first_with_what_refused_it() {
+    // Issue #1896: H-10 has the 10 ohm the board states, and is refused for its rating; the
+    // rows a filter refused for their value are nearer by their violation, but come after.
+    let (_, done) = resolve_with(&heater(".resistance &= 10ohm; .power &= 57.6W"), "T");
+    assert_eq!(
+        mine(&done, &[NO_ORDER_CODE]),
+        vec![(
+            "no order code of Heater fits: the nearest, H-10, fails because .h.power must be at \
+             most .h.max_power, but 57.6W can be above 250mW; H-11 fails because .h.resistance \
+             is 11ohm in this row, and the board states 10ohm; H-12 fails because \
+             .h.resistance is 12ohm in this row, and the board states 10ohm"
+                .to_string(),
+            NO_ORDER_CODE
+        )]
+    );
+}
+
+#[test]
+fn a_checks_message_in_a_refusal_prints_values() {
+    // Issue #1900: a check's `{...}` in a refused row's reason printed the member's path.
+    let src = r#"
+/// Invented.
+part Lamp {
+    .designator &= "L"
+    .rating: Voltage
+    .drive: Voltage
+    check .drive <= .rating else error "{self} is driven at {.drive}, over its {.rating}"
+    order (.mpn, .rating) {
+        "LAMP-5" 5V source "invented for netsmith's solver tests"
+    }
+}
+
+board T {
+    .l: Lamp { .drive &= 12V }
+}
+"#;
+    let (_, done) = resolve_with(src, "T");
+    assert_eq!(
+        mine(&done, &[NO_ORDER_CODE]),
+        vec![(
+            "no order code of Lamp fits: the nearest, LAMP-5, fails because its check fails: \
+             T.l is driven at 12V, over its 5V"
+                .to_string(),
+            NO_ORDER_CODE
+        )]
+    );
+}

@@ -2,6 +2,10 @@
 //! a normalised violation, ranked ascending, ties by row order, up to three; and the messages
 //! of rows S4 and S6 (`messages::NO_ORDER_CODE`, `messages::NO_ROW`).
 //!
+//! - **The rows that match come first.** A row every filter kept (it has what the board
+//!   states) and the search refused ranks before every row a filter refused, however far its
+//!   constraint is broken: the 10 ohm row refused for its dissipation is named before the 11
+//!   ohm row a filter refused for its value.
 //! - **The violation** of a bound `a <= b` is how far the side that must be lower can be above
 //!   the other, over `max(|b|, width(b), ε)`; of a requirement, how far the value is outside
 //!   the narrowing over the same; of a row a filter refused, the same for a range cell, and `1`
@@ -29,11 +33,14 @@ pub(crate) const NEAREST: usize = 3;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Refusal {
     pub row: RowRef,
+    /// Whether a filter refused it: it does not have what the board states.
+    pub filtered: bool,
     pub violation: f64,
     pub why: String,
 }
 
-/// The `k` nearest of `refusals`, nearest first: one per row, its least violation.
+/// The `k` nearest of `refusals`, nearest first: one per row, its least violation; the rows
+/// the search refused before those a filter refused.
 pub(crate) fn nearest(mut refusals: Vec<Refusal>, k: usize) -> Vec<Refusal> {
     refusals.sort_by(|a, b| {
         a.row.cmp(&b.row).then(
@@ -44,10 +51,12 @@ pub(crate) fn nearest(mut refusals: Vec<Refusal>, k: usize) -> Vec<Refusal> {
     });
     refusals.dedup_by(|b, a| a.row == b.row);
     refusals.sort_by(|a, b| {
-        a.violation
-            .partial_cmp(&b.violation)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| a.row.cmp(&b.row))
+        a.filtered.cmp(&b.filtered).then_with(|| {
+            a.violation
+                .partial_cmp(&b.violation)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.row.cmp(&b.row))
+        })
     });
     refusals.truncate(k);
     refusals

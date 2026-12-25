@@ -618,3 +618,39 @@ board T {{
         assert_eq!(found[0].1, BOUND, "{bound}");
     }
 }
+
+/// A board of `body`, resolved: its bound and requirement messages.
+fn resolved_bounds(body: &str) -> Vec<(String, &'static str)> {
+    let src = format!("board T {{\n{body}\n}}\n");
+    let (_, done) = crate::common::resolve_with(&src, "T");
+    mine(&done.diagnostics)
+}
+
+#[test]
+fn a_bound_whose_side_has_no_end_says_so() {
+    // Issue #1900: an end with no bound printed as `..`, and the widening clause as `by ..`.
+    assert_eq!(
+        resolved_bounds("    .x: Voltage\n    .x &= 1V..\n    .x <= 5V"),
+        vec![(
+            ".x must be at most 5V, but it has no upper bound".to_string(),
+            BOUND
+        )]
+    );
+    assert_eq!(
+        resolved_bounds("    .x: Voltage\n    .x &= ..5V\n    .x >= 1V"),
+        vec![(
+            ".x must be at least 1V, but it has no lower bound".to_string(),
+            BOUND
+        )]
+    );
+    // The other side's end.
+    assert_eq!(
+        resolved_bounds(
+            "    .x: Voltage\n    .x &= 6V\n    .y: Voltage\n    .y &= 5V..\n    .x >= .y"
+        ),
+        vec![(
+            ".x must be at least .y, but .y has no upper bound".to_string(),
+            BOUND
+        )]
+    );
+}
