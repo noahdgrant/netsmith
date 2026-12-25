@@ -125,7 +125,7 @@ fn a_symbol_the_file_does_not_have_is_exit_two_with_its_names() {
 #[test]
 fn the_reset_draft_ends_with_its_order_codes_to_fill_in() {
     let run = Command::new(env!("CARGO_BIN_EXE_netsmith"))
-        .args(["import", "part", "from-symbol", &charger_schematic(), "TLV7022DDFR", "--reset"])
+        .args(["import", "part", "from-symbol", &charger_schematic(), "TLV7022DDFR"])
         .output()
         .unwrap();
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));

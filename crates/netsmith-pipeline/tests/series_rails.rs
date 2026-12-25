@@ -63,7 +63,7 @@ board Bench {
 /// The power notes and the solver's notes of the board with the pull-up fed from `from`.
 fn notes(from: &str) -> (Vec<String>, Vec<String>) {
     let src = SRC.replace("FROM", from);
-    let outcome = netsmith_pipeline::outcome_with(
+    let outcome = netsmith_pipeline::legacy::outcome_with(
         "bench.nsm",
         &src,
         &Loader::std(),

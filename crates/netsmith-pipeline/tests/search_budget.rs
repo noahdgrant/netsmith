@@ -3,7 +3,7 @@
 //! #177). The budget is lowered for the test so that it ends in a moment. Every part and number
 //! here is invented.
 
-use netsmith_pipeline::{Libraries, build_with};
+use netsmith_pipeline::{Libraries, legacy::build_with};
 use netsmith_check::Loader;
 use netsmith_quantity::Quantity;
 use netsmith_solve::{Candidate, Catalog, Catalogs, SearchBudget, Value};

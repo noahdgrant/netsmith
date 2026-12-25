@@ -5,7 +5,7 @@
 //! that member, and wins, with a note that the member's own file exists. The boards are invented:
 //! a small regulator board and a small LED board, mated by their connectors.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the boards
+//! The boards
 //! are written in the new language. Not the `two_boards` port: each board here is in a file of
 //! its own. The regulator board's `LinearRegulator` is std's generic stage, whose IC is the part
 //! `regulator.ic`; its `.output.current &= 0mA..50mA` is kept, which the reset road once refused
@@ -88,7 +88,6 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()

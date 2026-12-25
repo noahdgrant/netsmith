@@ -1,7 +1,7 @@
 //! `netsmith board fill` (issue #1187): how the fill of a board's pours joins each pad, from the
 //! fill the Gerbers hold, with the starved thermal reliefs `board drc` finds.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board is the
+//! The board is the
 //! example's port, with its lock. The physical and layout files are the example's, in the old form
 //! the reset road's bridge reads (switch plan C1).
 
@@ -45,7 +45,6 @@ fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
         .current_dir(cwd)
-        .env("NETSMITH_RESET", "1")
         .env("NETSMITH_NO_KICAD", "1")
         .output()
         .unwrap()

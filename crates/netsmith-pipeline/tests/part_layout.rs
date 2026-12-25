@@ -6,7 +6,7 @@
 
 use netsmith_check::Loader;
 use netsmith_core::{LayoutRule, NearSelect, PartKind};
-use netsmith_pipeline::outcome_with;
+use netsmith_pipeline::legacy::outcome_with;
 use netsmith_solve::Catalogs;
 
 /// The converter of issue #744: a buck with a 5 mA to 50 mA load.

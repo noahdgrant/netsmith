@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use netsmith_check::Loader;
 use netsmith_core::Process;
 use netsmith_elaborate::model::InstId;
-use netsmith_pipeline::outcome_with;
+use netsmith_pipeline::legacy::outcome_with;
 use netsmith_pipeline::reset::{self, process};
 use netsmith_resolve::{Preferences, Project, resolve};
 use netsmith_semantics::{Checked, ModulePath, Severity, check};

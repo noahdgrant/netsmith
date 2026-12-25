@@ -3,7 +3,7 @@
 //! not by a board that never picks the row.
 
 use netsmith_check::Loader;
-use netsmith_pipeline::outcome_with;
+use netsmith_pipeline::legacy::outcome_with;
 use netsmith_solve::Catalogs;
 
 const LAYOUTS: &str = include_str!("../../../std-old/layouts.nsm");

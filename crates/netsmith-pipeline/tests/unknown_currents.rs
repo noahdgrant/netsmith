@@ -2,7 +2,7 @@
 //! Every value here is invented.
 
 use netsmith_check::Loader;
-use netsmith_pipeline::{Built, Libraries, build_with};
+use netsmith_pipeline::{Built, Libraries, legacy::build_with};
 use netsmith_solve::Catalogs;
 
 /// A supply and a load on one net, with `extra` in the board.

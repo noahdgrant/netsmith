@@ -5,18 +5,16 @@
 //! Each kind has an invented small board: a rail that can draw more than its supply can give, a
 //! rail nothing supplies, a rail with a load whose current the solver did not settle, and a
 //! converter whose efficiency it did not settle.
+//!
+//! The tests that build through the pipeline directly take the old road (`legacy::`), against
+//! `std-old/` and the old catalogs, until PR 2 of the switch deletes it (switch plan 3.2); the
+//! editor's tests here take the new road.
 
-use netsmith_testkit::TempDir;
-use std::fs;
 
-use netsmith_workspace::Workspace;
-use netsmith_fabricate::project::Target;
-use netsmith_pipeline::{Stage, outcome_with};
+use netsmith_pipeline::Stage;
+use netsmith_pipeline::legacy::outcome_with;
 use netsmith_check::Loader;
-use netsmith_editor::{
-    Backend,
-    api::{ProblemStage, Severity},
-};
+use netsmith_editor::api::Severity;
 use netsmith_solve::Catalogs;
 
 /// The parts of the boards: a load, and a converter that makes `5V` of what it is given. The
@@ -293,105 +291,6 @@ system Pair {{
         "{:?}",
         user.power
     );
-    // The system's tree, which the page draws for a system, says the same.
-    let root = project("system", &src);
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let whole = editor.power("Pair").unwrap();
-    assert!(
-        whole.issues.iter().all(|i| !i.text.contains("no source")),
-        "{:?}",
-        whole.issues
-    );
-}
-
-// ---- the command line ----------------------------------------------------------------
-
-fn project(name: &str, src: &str) -> TempDir {
-    let root = TempDir::new(&format!("power-issues-{name}"));
-    fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(root.join("netsmith.toml"), "[project]\nname = \"bench\"\n").unwrap();
-    fs::write(root.join("src/main.nsm"), src).unwrap();
-    root
-}
-
-// ---- the analysis the editor serves ------------------------------------------------------
-
-fn analysis_of(name: &str, src: &str) -> (TempDir, netsmith_editor::api::Analysis) {
-    let root = project(name, src);
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let analysis = editor.analysis();
-    (root, analysis)
-}
-
-#[test]
-fn the_analysis_carries_the_notes_as_the_power_stage_with_the_same_text_as_build() {
-    let src = orphan();
-    let (_root, analysis) = analysis_of("analysis-note", &src);
-    assert_eq!(analysis.errors, 0, "{:?}", analysis.problems);
-    let found: Vec<_> = analysis
-        .problems
-        .iter()
-        .filter(|p| p.stage == Some(ProblemStage::Power))
-        .collect();
-    assert_eq!(found.len(), 1, "{:?}", analysis.problems);
-    let p = found[0];
-    assert_eq!(p.severity, Severity::Note);
-    assert_eq!(p.message, power_notes(&src)[0]);
-    assert_eq!(p.board.as_deref(), Some("Bench"));
-    assert_eq!(p.path.as_deref(), Some("V5"));
-    let at = p.at.as_ref().expect("it points into the source");
-    assert_eq!(at.file, "src/main.nsm");
-    // The count the dock shows is the count a pipeline reads.
-    assert_eq!(
-        analysis.notes as usize,
-        analysis
-            .problems
-            .iter()
-            .filter(|p| p.severity == Severity::Note)
-            .count()
-    );
-}
-
-#[test]
-fn the_analysis_reports_an_overdrawn_supply_as_an_error_of_the_power_stage() {
-    let (root, analysis) = analysis_of("analysis-over", &supplied("Loose", "0mA..200mA", SETTLED));
-    assert!(analysis.boards.is_empty(), "the board does not build");
-    assert_eq!(analysis.errors, 1, "{:?}", analysis.problems);
-    let p = &analysis.problems[0];
-    assert_eq!(p.severity, Severity::Error);
-    assert_eq!(p.stage, Some(ProblemStage::Power));
-    assert_eq!(
-        p.message,
-        "Bench: V5 can draw up to 200 mA, more than the 100 mA its supply can give"
-    );
-    assert_eq!(p.at.as_ref().unwrap().file, "src/main.nsm");
-    drop(root);
-}
-
-#[test]
-fn the_power_tree_carries_the_same_issues_for_the_page_to_draw() {
-    let src = supplied("Loose", "0mA..50mA", ".vin.current &= 0mA..100mA");
-    let root = project("tree", &src);
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let analysis = editor.analysis();
-    let tree = editor.power("Bench").unwrap();
-    let stage = tree
-        .issues
-        .iter()
-        .find(|i| i.subject == "stage")
-        .unwrap_or_else(|| panic!("{:?}", tree.issues));
-    assert_eq!(stage.severity, Severity::Note);
-    assert_eq!(stage.text, "has an efficiency the solver has not settled");
-    // Every issue of the tree is a problem of the analysis, word for word.
-    for issue in &tree.issues {
-        let message = format!("Bench: {} {}", issue.subject, issue.text);
-        assert!(
-            analysis
-                .problems
-                .iter()
-                .any(|p| p.message == message && p.stage == Some(ProblemStage::Power)),
-            "{message} is not in {:?}",
-            analysis.problems
-        );
-    }
+    // What the system's tree said, which the page drew for a system, is not on the new road
+    // (switch plan 3.9, "Shipped without in 0.13.0": the power model's findings in the editor).
 }

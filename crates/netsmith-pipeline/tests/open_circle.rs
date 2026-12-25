@@ -1,7 +1,7 @@
 //! A circle of values that stays open, with a check inside it that cannot be made, is a
 //! finding and not only a note (ADR 0057). Every value here is invented.
 
-use netsmith_pipeline::{Libraries, build_with};
+use netsmith_pipeline::{Libraries, legacy::build_with};
 use netsmith_check::Loader;
 use netsmith_solve::Catalogs;
 
@@ -133,7 +133,7 @@ fn a_started_circle_has_no_finding_and_its_checks_are_made() {
 fn a_circle_with_no_check_inside_it_is_not_refused() {
     let strict = Catalogs::jlcpcb().with_strict_guidelines(true);
     // No KiCad symbol of ours draws the invented part, so the sources are built without them.
-    let built = netsmith_pipeline::outcome_with("circle.nsm", &unrated(), &Loader::std(), &strict, None)
+    let built = netsmith_pipeline::legacy::outcome_with("circle.nsm", &unrated(), &Loader::std(), &strict, None)
         .unwrap_or_else(|e| panic!("{}", netsmith_pipeline::render_problems(&e)));
     assert!(built.boards[0].guidelines.is_empty());
     // It is still named in a note: nothing in it passes.
@@ -419,7 +419,7 @@ board Behind {
 }
 "#;
     let strict = Catalogs::jlcpcb().with_strict_guidelines(true);
-    let built = netsmith_pipeline::outcome_with("behind.nsm", src, &Loader::std(), &strict, None)
+    let built = netsmith_pipeline::legacy::outcome_with("behind.nsm", src, &Loader::std(), &strict, None)
         .unwrap_or_else(|e| panic!("{}", netsmith_pipeline::render_problems(&e)));
     assert!(built.boards[0].guidelines.is_empty());
     // One bound on the divider's current is all it takes to make the same board a finding.
@@ -427,7 +427,7 @@ board Behind {
         ".bottom.current == .top.current",
         ".bottom.current == .top.current\n    .top.current <= 40uA",
     );
-    let Err(e) = netsmith_pipeline::outcome_with("behind.nsm", &limited, &Loader::std(), &strict, None)
+    let Err(e) = netsmith_pipeline::legacy::outcome_with("behind.nsm", &limited, &Loader::std(), &strict, None)
     else {
         panic!("a bound on the divider's current must make it a finding");
     };

@@ -3,7 +3,7 @@
 //! over is said. Every part, number and name is invented.
 
 use netsmith_pipeline::providers::{self, MAX_PROVIDER_TRIALS};
-use netsmith_pipeline::{Outcome, Problem, outcome_with};
+use netsmith_pipeline::{Outcome, Problem, legacy::outcome_with};
 use netsmith_check::Loader;
 use netsmith_solve::Catalogs;
 

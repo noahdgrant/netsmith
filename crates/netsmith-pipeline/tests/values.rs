@@ -1,7 +1,7 @@
 //! A pick that nothing limits and a value that nothing states are findings, not silence (ADR
 //! 0065): a warning by default, an error with `--strict`. Every value here is invented.
 
-use netsmith_pipeline::{Libraries, build_with};
+use netsmith_pipeline::{Libraries, legacy::build_with};
 use netsmith_check::Loader;
 use netsmith_solve::Catalogs;
 
@@ -86,7 +86,7 @@ fn a_chain_that_cannot_set_its_current_names_the_part_that_stops_it() {
     // lamp states no DC element, so the current is free and the finding says which part.
     // The lamp has no KiCad symbol, so the board is built with no library read, as the editor
     // builds it.
-    let built = netsmith_pipeline::outcome_with(
+    let built = netsmith_pipeline::legacy::outcome_with(
         "values.nsm",
         UNMODELLED,
         &Loader::std(),
@@ -247,24 +247,24 @@ fn a_strict_build_refuses_an_unstated_value_at_the_module() {
 #[test]
 fn the_examples_state_what_they_need_and_get_neither_finding() {
     for (name, src) in [
-        ("led", include_str!("../../../examples/led.nsm")),
+        ("led", include_str!("fixtures/old-examples/led.nsm")),
         (
             "linear_regulator",
-            include_str!("../../../examples/linear_regulator.nsm"),
+            include_str!("fixtures/old-examples/linear_regulator.nsm"),
         ),
         (
             "status_indicator",
-            include_str!("../../../examples/status_indicator.nsm"),
+            include_str!("fixtures/old-examples/status_indicator.nsm"),
         ),
         (
             "four_layer",
-            include_str!("../../../examples/four_layer.nsm"),
+            include_str!("fixtures/old-examples/four_layer.nsm"),
         ),
-        ("six_layer", include_str!("../../../examples/six_layer.nsm")),
-        ("ten_layer", include_str!("../../../examples/ten_layer.nsm")),
+        ("six_layer", include_str!("fixtures/old-examples/six_layer.nsm")),
+        ("ten_layer", include_str!("fixtures/old-examples/ten_layer.nsm")),
         (
             "two_boards",
-            include_str!("../../../examples/two_boards.nsm"),
+            include_str!("fixtures/old-examples/two_boards.nsm"),
         ),
     ] {
         let boards = build_with(

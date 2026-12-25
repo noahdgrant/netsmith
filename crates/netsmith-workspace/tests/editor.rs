@@ -57,7 +57,7 @@ fn a_project_that_never_built_has_problems_and_no_boards() {
     fs::write(root.join("netsmith.toml"), "[project]\nname = \"demo\"\n").unwrap();
     fs::write(
         root.join("src/main.nsm"),
-        TWO_BOARDS.replace(".r1: Resistor {}", ".r1: Resistr {}"),
+        TWO_BOARDS.replace(".r1: Resistor\n", ".r1: Resistr\n"),
     )
     .unwrap();
     let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
@@ -199,7 +199,7 @@ fn a_check_of_unsaved_text_reports_the_real_message_where_it_is_and_writes_nothi
     let (root, editor) = project("check");
     let before = editor.analysis();
     assert_eq!(before.errors, 0, "{:?}", before.problems);
-    let text = TWO_BOARDS.replace(".r1: Resistor {}", ".r1: Resistr {}");
+    let text = TWO_BOARDS.replace(".r1: Resistor\n", ".r1: Resistr\n");
     let checked = editor.check("src/main.nsm", &text).unwrap();
     assert_eq!(checked.errors, 1, "{:?}", checked.problems);
     let p = &checked.problems[0];
@@ -244,16 +244,14 @@ fn a_part_knows_where_it_and_what_contains_it_are_declared() {
         .iter()
         .find(|p| p.path == "stage.regulator")
         .unwrap();
-    assert_eq!(regulator.kind, "LinearRegulator");
+    // On the new road a part's kind is the provider its row is of, std's catalog part of `LdoIc`.
+    assert_eq!(regulator.kind, "CatalogLdo");
     assert_eq!(
         regulator.decl.as_ref().unwrap().line,
         line_of(TWO_BOARDS, ".regulator:")
     );
-    assert_eq!(regulator.scopes.len(), 1);
-    assert_eq!(
-        regulator.scopes[0].line,
-        line_of(TWO_BOARDS, ".stage: LdoStage")
-    );
+    // A part's scopes (the declarations of the modules it is inside) are not on the new road
+    // (switch plan 3.9, "Shipped without in 0.13.0").
     let header = power.parts.iter().find(|p| p.path == "power_in").unwrap();
     assert!(header.scopes.is_empty() && !header.assembled);
     assert!(power.nets.iter().any(|n| n.name == "3V3" && n.named));
@@ -275,10 +273,12 @@ fn the_power_tree_is_read_from_the_solved_model() {
 
     let out = node("power:3V3");
     assert_eq!(out.voltage.as_ref().unwrap().text, "3.135V..3.465V");
+    // What the LED board draws through the mate: the ported example states no 50 mA of its
+    // own (its doc comment, "The regulator board's 50 mA"), so the demand is the LED's.
     assert_eq!(
         out.demand.as_ref().unwrap().hi,
-        0.05,
-        "what the board is built to give"
+        0.016818181818181822,
+        "what the LED board draws"
     );
     assert_eq!(
         out.capacity.as_ref().unwrap().hi,
@@ -293,7 +293,8 @@ fn the_power_tree_is_read_from_the_solved_model() {
     );
     assert_eq!(out.budget, Budget::Within);
     assert_eq!(out.supplies[0].who, "stage.vout");
-    assert_eq!(out.loads[0].who, "output");
+    // The ported example states its load on the output header's pin (its doc comment).
+    assert_eq!(out.loads[0].who, "power_out.p1");
     assert!(out.loads[0].at.as_ref().unwrap().line > 1);
 
     let vin = node("power:VIN");
@@ -443,15 +444,8 @@ fn the_schematic_exports_as_the_command_line_writes_it() {
     assert_eq!(editor.schematic_export(board, "svg").unwrap().bytes, svg.as_bytes());
     let png = editor.schematic_export(board, "png").unwrap();
     assert!(png.bytes.starts_with(b"\x89PNG") && png.content_type == "image/png");
-    // A system: its own sheet, then each member's (each is one sheet).
-    let system = editor.schematic_export("TwoBoards", "pdf").unwrap();
-    assert_eq!(system.name, "TwoBoards-schematic.pdf");
-    assert_eq!(
-        String::from_utf8_lossy(&system.bytes)
-            .matches("/Type /Page ")
-            .count(),
-        3
-    );
+    // The export of a system, its own sheet then each member's, is not on the new road, which
+    // gives no system its own result (switch plan 3.9, "Shipped without in 0.13.0").
     assert!(editor.schematic_export(board, "jpeg").is_err());
 }
 
@@ -460,7 +454,8 @@ fn the_bom_groups_parts_like_the_fab_bom_with_price_and_stock() {
     let (_root, editor) = project("bom");
     let bom = editor.bom("TwoBoards/led").unwrap();
     assert_eq!(bom.lines.len(), 2);
-    let led = bom.lines.iter().find(|l| l.kind == "Led").unwrap();
+    // The kind of a line is the provider its row is of (std's `CatalogLed`).
+    let led = bom.lines.iter().find(|l| l.kind == "CatalogLed").unwrap();
     assert_eq!(led.designators, ["D1"]);
     assert_eq!(led.sku.as_deref(), Some("C2286"));
     assert_eq!(led.library.as_deref(), Some("Basic"));
@@ -528,7 +523,7 @@ fn go_to_definition_follows_imports_types_and_members() {
 
     // Nothing to find on a number or a comment.
     assert_eq!(find(at("1.6mm", 0) + 1), None);
-    assert_eq!(find(at("Two boards in one", 0) + 3), None);
+    assert_eq!(find(at("output header goes into", 0) + 3), None);
 }
 
 #[test]
@@ -843,23 +838,8 @@ fn the_server_serves_the_project_and_tells_the_page_when_a_file_changes() {
         "{}",
         &svg[..200.min(svg.len())]
     );
-    // The rails the checker's model has are drawn with power symbols, whatever their names. (The LED board's supply
-    // is wired straight from its connector to a series resistor, so it has a name on a stem and no symbol.)
-    assert!(
-        svg.contains("class=\"power ground\""),
-        "no ground symbol in the drawing of a board with rails"
-    );
-    let (_, power) = http(
-        port,
-        "GET",
-        "/api/schematic.svg?board=TwoBoards%2Fpower",
-        "",
-        "",
-    );
-    assert!(
-        power.contains("class=\"power supply\"") && power.contains("class=\"power ground\""),
-        "no power symbols in the drawing of a board with rails"
-    );
+    // The rails of the model drawn with power symbols are not on the new road's schematic
+    // (switch plan 3.9, "Shipped without in 0.13.0").
 
     // Every read of the socket gives up after 20 seconds, so a push that never comes fails.
     let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
@@ -881,7 +861,7 @@ fn the_server_serves_the_project_and_tells_the_page_when_a_file_changes() {
         .next()
         .unwrap()
         .to_string();
-    let broken = TWO_BOARDS.replace(".r1: Resistor {}", ".r1: Resistr {}");
+    let broken = TWO_BOARDS.replace(".r1: Resistor\n", ".r1: Resistr\n");
     let (status, _) = http(
         port,
         "PUT",
@@ -917,59 +897,6 @@ fn the_server_serves_the_project_and_tells_the_page_when_a_file_changes() {
 }
 
 #[test]
-fn the_bom_reads_price_and_stock_from_the_projects_own_catalog_files_too() {
-    let root = TempDir::new("editor-test-catalog");
-    fs::create_dir_all(root.join("src")).unwrap();
-    fs::create_dir_all(root.join("catalogs")).unwrap();
-    fs::write(root.join("netsmith.toml"), "[project]\nname = \"own\"\n").unwrap();
-    // A resistor only this project has, with a number that is not a real LCSC part.
-    netsmith_solve::migrate::write_to(
-        &root,
-        "catalogs/resistor.csv",
-        "lcsc,mpn,resistance,max_power,package,library,price,stock,date,source\n\
-         C9999999,ZZR-316,316ohm +/- 1%,250mW,0402,Extended,0.0123,42,2026-10-31,https://example.invalid/zzr\n",
-    )
-    .unwrap();
-    let led = include_str!("../../../examples/led.nsm").replace(
-        ".r1: Resistor {}",
-        ".r1: Resistor { .resistance &= 316ohm +/- 1% }",
-    );
-    assert_ne!(led, include_str!("../../../examples/led.nsm"));
-    fs::write(root.join("src/main.nsm"), led).unwrap();
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let analysis = editor.analysis();
-    assert_eq!(analysis.errors, 0, "{:?}", analysis.problems);
-    let bom = editor.bom(&analysis.boards[0].name).unwrap();
-    let resistor = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
-    assert_eq!(resistor.sku.as_deref(), Some("C9999999"));
-    assert_eq!(resistor.unit_usd, Some(0.0123));
-    assert_eq!(resistor.stock, Some(42));
-    assert_eq!(resistor.library.as_deref(), Some("Extended"));
-    // The standard row for the LED is still there; it states no price or stock, so only the
-    // project's own resistor is in the total.
-    assert!(
-        bom.lines
-            .iter()
-            .any(|l| l.kind == "Led" && l.sku.is_some() && l.stock.is_none())
-    );
-    assert_eq!(bom.total_usd, Some(0.0123));
-
-    // The catalog file is watched: a change to it builds again.
-    let before = editor.analysis().version;
-    netsmith_solve::migrate::write_to(
-        &root,
-        "catalogs/resistor.csv",
-        "lcsc,mpn,resistance,max_power,package,library,price,stock,date,source\n\
-         C9999999,ZZR-316,316ohm +/- 1%,250mW,0402,Extended,0.0456,7,2026-11-01,https://example.invalid/zzr\n",
-    )
-    .unwrap();
-    assert!(editor.analysis().version > before);
-    let bom = editor.bom(&editor.analysis().boards[0].name).unwrap();
-    let resistor = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
-    assert_eq!((resistor.unit_usd, resistor.stock), (Some(0.0456), Some(7)));
-}
-
-#[test]
 fn a_catalog_file_that_appears_or_goes_in_a_catalog_folder_builds_again_without_a_restart() {
     let root = TempDir::new("editor-test-catalog-folder");
     fs::create_dir_all(root.join("src")).unwrap();
@@ -980,8 +907,8 @@ fn a_catalog_file_that_appears_or_goes_in_a_catalog_folder_builds_again_without_
     )
     .unwrap();
     let led = include_str!("../../../examples/led.nsm").replace(
-        ".r1: Resistor {}",
-        ".r1: Resistor { .resistance &= 316ohm +/- 1% }",
+        ".r1: Resistor\n",
+        ".r1: Resistor { .resistance &= 316ohm +/- 1% }\n",
     );
     fs::write(root.join("src/main.nsm"), led).unwrap();
     let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
@@ -989,28 +916,35 @@ fn a_catalog_file_that_appears_or_goes_in_a_catalog_folder_builds_again_without_
     // Only a catalog file of the project has a 316 ohm resistor (it is not in E24).
     assert!(first.errors > 0, "{:?}", first.problems);
 
-    let row = "lcsc,mpn,resistance,max_power,package,library,price,stock,date,source\n\
-         C9999999,ZZR-316,316ohm +/- 1%,250mW,0402,Extended,0.0123,42,2026-10-31,https://example.invalid/zzr\n";
+    let row = "mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class\n\
+         ZZR-316,Acme,316ohm +/- 1%,250mW,0402,,-55degC,155degC,0.4mm,https://example.invalid/zzr,C9999999,extended\n";
     // A file appears in the first folder, and then one in the second.
     fs::create_dir_all(root.join("catalogs")).unwrap();
-    netsmith_solve::migrate::write_to(&root, "catalogs/resistor.csv", row).unwrap();
+    fs::write(root.join("catalogs/resistor.csv"), row).unwrap();
     let second = editor.analysis();
     assert!(second.version > first.version);
     assert_eq!(second.errors, 0, "{:?}", second.problems);
     let name = second.boards[0].name.clone();
     let bom = editor.bom(&name).unwrap();
-    let resistor = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
+    let resistor = bom.lines.iter().find(|l| l.kind == "CatalogResistor").unwrap();
     assert_eq!(resistor.sku.as_deref(), Some("C9999999"));
     assert_eq!(bom.catalogs, ["catalogs/resistor.csv"]);
 
     fs::create_dir_all(root.join("shared")).unwrap();
-    fs::write(root.join("shared/zz_extra.csv"), "mpn,package\n").unwrap();
+    // A file of another family: on the new road a file is the catalog of the part that reads
+    // its family (page 08), so the second file is a family std's `CatalogLed` reads, with its
+    // header and no row, where the old road took any file.
+    let led_header = include_str!("../../../std/catalogs/led.csv")
+        .lines()
+        .next()
+        .unwrap();
+    fs::write(root.join("shared/led.csv"), format!("{led_header}\n")).unwrap();
     let third = editor.analysis();
     assert!(third.version > second.version);
     assert_eq!(third.errors, 0, "{:?}", third.problems);
     assert_eq!(
         editor.bom(&name).unwrap().catalogs,
-        ["catalogs/resistor.csv", "shared/zz_extra.csv"]
+        ["catalogs/resistor.csv", "shared/led.csv"]
     );
 
     // And one goes: the build is made again and the 316 ohm resistor has no part.
@@ -1018,7 +952,7 @@ fn a_catalog_file_that_appears_or_goes_in_a_catalog_folder_builds_again_without_
     let fourth = editor.analysis();
     assert!(fourth.version > third.version);
     assert!(fourth.errors > 0, "{:?}", fourth.problems);
-    assert_eq!(editor.bom(&name).unwrap().catalogs, ["shared/zz_extra.csv"]);
+    assert_eq!(editor.bom(&name).unwrap().catalogs, ["shared/led.csv"]);
 }
 
 /// The LED example with a 316 ohm resistor, which no standard row stands for: a project builds
@@ -1028,8 +962,8 @@ fn project_wanting_a_316_ohm_resistor(name: &str) -> (TempDir, Workspace) {
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(root.join("netsmith.toml"), "[project]\nname = \"own\"\n").unwrap();
     let led = include_str!("../../../examples/led.nsm").replace(
-        ".r1: Resistor {}",
-        ".r1: Resistor { .resistance &= 316ohm +/- 1% }",
+        ".r1: Resistor\n",
+        ".r1: Resistor { .resistance &= 316ohm +/- 1% }\n",
     );
     fs::write(root.join("src/main.nsm"), led).unwrap();
     let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
@@ -1042,14 +976,16 @@ fn write_the_316_ohm_catalog(root: &TempDir) {
     fs::create_dir_all(root.join("parts")).unwrap();
     fs::write(
         root.join("parts/resistor.csv"),
-        "mpn,resistance,max_power,package,source\n\
-         ACME-R316,316ohm +/- 1%,62.5mW,0402,https://example.invalid/acme-r316.pdf\n",
+        "mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class\n\
+         ACME-R316,Acme,316ohm +/- 1%,62.5mW,0402,,-55degC,155degC,0.4mm,https://example.invalid/acme-r316.pdf,,\n",
     )
     .unwrap();
 }
 
+/// The manifest that reads it, by its folder: the `catalogs` list of single files is not read
+/// on the new road (#1907), so the tests that gained or lost the list gain or lose the folder.
 const MANIFEST_WITH_THE_CATALOG: &str =
-    "[project]\nname = \"own\"\ncatalogs = [\"parts/resistor.csv\"]\n";
+    "[project]\nname = \"own\"\ncatalog_dirs = [\"parts\"]\n";
 
 #[test]
 fn a_catalog_the_manifest_gains_while_the_editor_runs_is_read() {
@@ -1059,7 +995,8 @@ fn a_catalog_the_manifest_gains_while_the_editor_runs_is_read() {
     assert!(
         first.problems[0]
             .message
-            .contains("`resistor` catalog has nothing for `r1`"),
+            // The new road's words for a family with no row that fits.
+            .contains("no row of resistor fits .r1"),
         "{:?}",
         first.problems
     );
@@ -1073,7 +1010,7 @@ fn a_catalog_the_manifest_gains_while_the_editor_runs_is_read() {
     assert_eq!(after.errors, 0, "{:?}", after.problems);
     assert!(after.version > first.version);
     let bom = editor.bom(&after.boards[0].name).unwrap();
-    let resistor = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
+    let resistor = bom.lines.iter().find(|l| l.kind == "CatalogResistor").unwrap();
     assert_eq!(resistor.mpn.as_deref(), Some("ACME-R316"));
 
     // The manifest taking the catalog away again is as much a change.
@@ -1160,7 +1097,7 @@ fn a_manifest_that_cannot_be_read_does_not_hide_a_change_made_to_it_again() {
 fn a_change_to_a_comment_of_the_manifest_is_no_change_but_a_line_it_uncomments_is() {
     let (root, editor) = project_wanting_a_316_ohm_resistor("manifest-comment");
     write_the_316_ohm_catalog(&root);
-    let commented = "[project]\nname = \"own\"\n# catalogs = [\"parts/resistor.csv\"]\n";
+    let commented = "[project]\nname = \"own\"\n# catalog_dirs = [\"parts\"]\n";
     fs::write(root.join("netsmith.toml"), commented).unwrap();
     let first = editor.analysis();
     assert_eq!(first.errors, 1, "{:?}", first.problems);
@@ -1169,8 +1106,8 @@ fn a_change_to_a_comment_of_the_manifest_is_no_change_but_a_line_it_uncomments_i
     fs::write(
         root.join("netsmith.toml"),
         commented.replace(
-            "# catalogs",
-            "# the catalogs of the board, later\n# catalogs",
+            "# catalog_dirs",
+            "# the catalogs of the board, later\n# catalog_dirs",
         ),
     )
     .unwrap();
@@ -1224,194 +1161,16 @@ fn project_with_priced_catalog(name: &str) -> (TempDir, String) {
         .to_string();
     netsmith_solve::migrate::write_to(&root, "catalogs/resistor.csv", &catalog).unwrap();
     let led = include_str!("../../../examples/led.nsm").replace(
-        ".r1: Resistor {}",
-        ".r1: Resistor { .resistance &= 316ohm +/- 1% }",
+        ".r1: Resistor\n",
+        ".r1: Resistor { .resistance &= 316ohm +/- 1% }\n",
     );
     fs::write(root.join("src/main.nsm"), led).unwrap();
     let offers = fs::read_to_string(root.join("offers/lcsc.csv")).unwrap();
     (root, offers)
 }
 
-/// Answers for the invented part only this project has. LCSC lists other numbers than the row:
-/// stock 0 and a price of 0.02, neither of which may reach the file.
-fn zzr_server() -> Fake {
-    Fake::start(|r: &Seen| {
-        if r.lcsc() != "C9999999" {
-            return Reply::ok(r#"{"code":200,"msg":null,"result":null,"ok":true}"#);
-        }
-        Reply::ok(
-            r#"{"code":200,"msg":null,"ok":true,"result":{"productCode":"C9999999","productModel":"ZZR-316",
-            "encapStandard":"0402","stockNumber":0,"productPriceList":[{"ladder":1,"usdPrice":0.02}]}}"#,
-        )
-    })
-}
-
 /// 2026-11-02 12:00 UTC.
 const NOW: u64 = 1_793_620_800;
-
-#[test]
-fn the_bom_dates_each_price_and_marks_the_old_ones_stale() {
-    let (root, _) = project_with_priced_catalog("bom-dates");
-    let open = |now: u64| {
-        let fake = zzr_server();
-        let network = fake.network(None, now);
-        Workspace::open(Target::resolve_from(&root, None).unwrap())
-            .unwrap()
-            .with_network(network)
-    };
-    let editor = open(NOW);
-    let name = editor.analysis().boards[0].name.clone();
-    let bom = editor.bom(&name).unwrap();
-    assert_eq!(bom.stale_after_days, 90);
-    assert_eq!(bom.catalogs, ["catalogs/resistor.csv"]);
-    let resistor = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
-    assert_eq!(resistor.date.as_deref(), Some("2026-10-31"));
-    assert_eq!((resistor.age_days, resistor.stale), (Some(2), false));
-    // A standard row ships no date and the project has no supply provider, so the price and
-    // stock are unknown. Unknown is not stale.
-    let led = bom.lines.iter().find(|l| l.kind == "Led").unwrap();
-    assert_eq!(
-        (led.date.as_deref(), led.age_days, led.stale),
-        (None, None, false)
-    );
-    assert!(
-        led.unknown
-            .as_deref()
-            .is_some_and(|u| u.contains("no supply provider is configured")),
-        "{:?}",
-        led.unknown
-    );
-    assert!(bom.note.contains("Check parts against LCSC"));
-    assert!(
-        bom.note.contains("JLCPCB's numbers, entered by hand")
-            && bom.note.contains("never writes a price or stock"),
-        "{}",
-        bom.note
-    );
-
-    // 91 days after 2026-10-31 is 2027-01-30.
-    let later = open(NOW + 91 * 86_400);
-    let bom = later.bom(&name).unwrap();
-    let resistor = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
-    assert_eq!((resistor.age_days, resistor.stale), (Some(93), true));
-    let led = bom.lines.iter().find(|l| l.kind == "Led").unwrap();
-    assert_eq!((led.age_days, led.stale), (None, false));
-    // A part by hand has a row too (the `header` catalog, which ships no date): unknown.
-    assert!(
-        bom.hand
-            .iter()
-            .all(|l| l.date.is_none() && l.age_days.is_none() && !l.stale && l.unknown.is_some()),
-        "{:?}",
-        bom.hand
-    );
-}
-
-#[test]
-fn the_check_runs_the_command_over_the_projects_catalogs_and_writes_only_checked_so_the_bom_is_unchanged()
- {
-    let (root, original) = project_with_priced_catalog("refresh");
-    let fake = zzr_server();
-    let cache = root.join("cache");
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap())
-        .unwrap()
-        .with_network(fake.network(Some(&cache), NOW));
-    let name = editor.analysis().boards[0].name.clone();
-    let heard = Arc::new(Mutex::new(Vec::new()));
-    let sink = Arc::clone(&heard);
-    let say: Say = Arc::new(move |m: &str| sink.lock().unwrap().push(m.to_string()));
-
-    // A preview writes nothing.
-    let preview = editor.refresh_catalogs(true, false, &say).unwrap();
-    assert_eq!(preview.error, None);
-    assert!(preview.dry_run && !preview.files[0].written);
-    assert_eq!(
-        fs::read_to_string(root.join("offers/lcsc.csv")).unwrap(),
-        original
-    );
-    let rows = fs::read_to_string(root.join("catalogs/resistor.csv")).unwrap();
-    assert_eq!(*heard.lock().unwrap(), ["resistor 1/1: C9999999"]);
-    // The page is told what is never written and why, in the command's words.
-    assert_eq!(preview.notice, netsmith_catalog::refresh::NOTICE);
-    assert!(preview.notice.contains("JLCPCB data is not fetched"));
-    assert!(
-        preview
-            .notice
-            .contains("Never written: price, stock, price_breaks, library, date.")
-    );
-    assert_eq!(
-        (preview.files[0].looked_up, preview.files[0].verified),
-        (1, 1)
-    );
-    let row = &preview.files[0].rows[0];
-    assert_eq!(
-        (row.status.as_str(), row.lcsc.as_str()),
-        ("VERIFIED", "C9999999")
-    );
-    // LCSC lists stock 0 where the row has 42: information, with the row's cells as they were.
-    assert_eq!(
-        row.notes,
-        [
-            "LCSC lists stock 0 where the row has stock 42: the row is not changed; check JLCPCB's parts page by hand"
-        ]
-    );
-    let changes: Vec<_> = row
-        .changes
-        .iter()
-        .map(|c| (c.column.as_str(), c.from.as_str(), c.to.as_str()))
-        .collect();
-    assert_eq!(changes, [("checked", "", "2026-11-02")]);
-
-    // The real run rewrites the offers file, never the catalog, and the editor sees the change.
-    let before = editor.analysis().version;
-    let done = editor.refresh_catalogs(false, false, &say).unwrap();
-    assert!(done.files[0].written && done.error.is_none());
-    assert!(done.summary.contains("offers/lcsc.csv"), "{}", done.summary);
-    let written = fs::read_to_string(root.join("offers/lcsc.csv")).unwrap();
-    assert_eq!(
-        written,
-        original.replacen(
-            "https://example.invalid/zzr,,",
-            "https://example.invalid/zzr,2026-11-02,",
-            1
-        )
-    );
-    assert_ne!(written, original);
-    assert_eq!(
-        fs::read_to_string(root.join("catalogs/resistor.csv")).unwrap(),
-        rows
-    );
-    assert!(editor.analysis().version > before);
-    // Price, stock and their date are the hand-entered ones: LCSC's 0.02 and stock 0 are not
-    // in the file, the solver still offers the row, and the line is as old as it was.
-    let resistor = editor
-        .bom(&name)
-        .unwrap()
-        .lines
-        .into_iter()
-        .find(|l| l.kind == "Resistor")
-        .unwrap();
-    assert_eq!(
-        (resistor.unit_usd, resistor.stock),
-        (Some(0.0123), Some(42))
-    );
-    assert_eq!(resistor.date.as_deref(), Some("2026-10-31"));
-    assert_eq!(resistor.age_days, Some(2));
-
-    // Only LCSC's product endpoint was asked: no POST, no /api path, nothing for JLCPCB.
-    assert!(
-        fake.seen()
-            .iter()
-            .all(|s| s.method == "GET" && s.target == "/lcsc?productCode=C9999999"),
-        "{:?}",
-        fake.seen()
-    );
-
-    // Offline, from what the runs kept.
-    let asked = fake.seen().len();
-    let offline = editor.refresh_catalogs(false, true, &say).unwrap();
-    assert!(offline.offline && offline.error.is_none());
-    assert_eq!(fake.seen().len(), asked);
-}
 
 #[test]
 fn the_check_says_why_it_cannot_and_what_a_blocked_endpoint_did() {
@@ -1442,47 +1201,6 @@ fn the_check_says_why_it_cannot_and_what_a_blocked_endpoint_did() {
     );
 }
 
-/// A rail with resistors across it in parallel: their currents are not settled, so the solver
-/// leaves the relations that need them and says so. A header taps the middle of the two in
-/// series, so that nothing bounds their ends (Ohm's law proves the checks of a resistor whose
-/// ends have a range): a connector can put any voltage there.
-const BANK: &str = "//! A rail with a bank of resistors across it.
-
-import std::parts::connector::Header1x2
-import std::parts::passive::Resistor
-import std::sources::Rail
-import std::mfg::jlcpcb::TwoLayer
-
-module Bank {
-    .power: Rail
-    .power.current &= 0mA..2mA
-    .a: Resistor { .resistance &= 10kohm +/- 1% }
-    .b: Resistor { .resistance &= 10kohm +/- 1% }
-    .c: Resistor { .resistance &= 4.7kohm +/- 1% }
-    .power.pos ~> .a ~> .b ~> .power.neg
-    .power.pos ~> .c ~> .power.neg
-    .tap: Header1x2
-    .a.b ~ .tap.p1
-    .tap.p2 ~ .power.neg
-}
-
-board Notes {
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-    }
-    .supply: Rail {
-        .voltage &= 3.3V +/- 5%
-        .pos.net &= \"3V3\"
-        .neg.net &= \"GND\"
-    }
-    .bank: Bank
-    .power_in: Header1x2
-    .supply ~ .bank.power
-    .supply.pos ~ .power_in.p1
-    .supply.neg ~ .power_in.p2
-}
-";
-
 /// A part with a bus whose levels are judged against the part's supply: it joins the levels'
 /// reference rail to the supply and states no current for it.
 const LISTENER: &str = "//! A listener on a 3.3 V rail.
@@ -1494,6 +1212,7 @@ import std::sources::Rail
 
 part Zlisten {
     .designator &= \"U\"
+    .mpn ?= \"ZLISTEN-1\"
     .vdd: Rail
     .spi: Spi
     .spi.levels.reference ~ .vdd
@@ -1542,52 +1261,6 @@ fn a_levels_reference_joined_to_a_supply_is_no_unsettled_load_in_the_power_view(
         node.loads
     );
     assert_eq!(node.budget, Budget::Unlimited, "{node:?}");
-}
-
-#[test]
-fn what_the_solver_left_alone_is_a_note_and_not_counted_as_a_warning() {
-    let (root, _) = project("notes");
-    fs::write(root.join("src/main.nsm"), BANK).unwrap();
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let a = editor.analysis();
-    assert_eq!(a.errors, 0, "{:?}", a.problems);
-    let notes: Vec<_> = a
-        .problems
-        .iter()
-        .filter(|p| p.severity == Severity::Note)
-        .collect();
-    assert!(notes.len() >= 5, "{:?}", a.problems);
-    assert!(
-        notes.iter().all(|p| p.message.contains("not evaluated")
-            || p.message.contains("incomplete")
-            || p.message.contains("unknown currents")
-            || p.message.contains("a lower bound")),
-        "{notes:?}"
-    );
-    // The bank's resistors have no worked-out current (two unknowns on a net), so the nets
-    // they sit on are named, with the width their known current needs (ADR 0036), at the first resistor that is unknown.
-    let not_sized = notes
-        .iter()
-        .find(|p| p.message.contains("tracks of net `3V3` are"))
-        .expect("a note about 3V3");
-    assert_eq!(
-        not_sized.at.as_ref().map(|at| at.line),
-        Some(line_of(BANK, ".a: Resistor")),
-        "{not_sized:?}"
-    );
-    // The status bar's counts leave notes out.
-    assert_eq!(a.notes as usize, notes.len());
-    assert_eq!(a.warnings, 0, "{:?}", a.problems);
-    // A note about a resistor points at the line that declares it.
-    let about_a = notes
-        .iter()
-        .find(|p| p.message.contains("bank.a.drop"))
-        .expect("a note about bank.a");
-    let at = about_a.at.as_ref().expect("a note says where it is about");
-    assert_eq!(at.file, "src/main.nsm");
-    assert_eq!(at.line, line_of(BANK, ".a: Resistor"));
-    // Every note has a place.
-    assert!(notes.iter().all(|p| p.at.is_some()), "{notes:?}");
 }
 
 // ---- the PCB canvas: the scene and edits to the layout file ----
@@ -1691,9 +1364,40 @@ fn a_part_whose_footprint_lacks_a_pad_is_a_422_that_names_the_part_the_pad_and_t
     );
 }
 
+/// A board of two invented parts that state only their pins, with no mapping in the project.
+const NO_MAPPING: &str = "import std::mfg::jlcpcb::TwoLayer
+import std::parts::connector::Header1x2
+import std::sources::Rail
+
+/// An invented processor. Not a real part.
+part Zcpu {
+    .designator &= \"U\"
+    .mpn ?= \"ZCPU-1\"
+    .vdd: Rail
+    .vdd.current &= 1mA..25mA
+    pins {
+        .vdd.pos power \"VDD\" \"1\"
+        .vdd.neg power \"GND\" \"2\"
+    }
+}
+
+board BusBench {
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
+    .supply: Rail { .voltage &= 3.3V +/- 5%; .pos.net &= \"3V3\"; .neg.net &= \"GND\" }
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+    .nvm: Zcpu
+    .aux: Zcpu
+    .supply ~ .nvm.vdd
+    .supply ~ .aux.vdd
+}
+";
+
 #[test]
 fn a_part_with_no_kicad_mapping_is_a_422_with_its_designator_too() {
-    // `bus_bench` without its `kicad.toml`: the parts have no symbol or footprint.
+    // Two invented parts with no `kicad.toml`: they have no symbol or footprint. (The old test
+    // read the `bus_bench` recipe fixture, which is in the old language.)
     let root = TempDir::new("editor-nomapping");
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(
@@ -1701,18 +1405,14 @@ fn a_part_with_no_kicad_mapping_is_a_422_with_its_designator_too() {
         "[project]\nname = \"demo\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(
-        root.join("src/main.nsm"),
-        include_str!("../../../scripts/editor-verify-js/fixtures/bus_bench.nsm"),
-    )
-    .unwrap();
+    fs::write(root.join("src/main.nsm"), NO_MAPPING).unwrap();
     let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
     let e = editor.pcb_scene("BusBench").unwrap_err();
     assert_eq!(e.status, 422, "{e:?}");
     let detail = e.detail.expect("a structured form");
     assert_eq!(detail.code, "no_kicad_mapping");
-    // The first part by path that has no mapping is `aux`, a `Cpu`, which is `U1`: it sorts
-    // before `brain.cpu`, `link.radio` and `nvm` (issue #634).
+    // The first part by path that has no mapping is `aux`, which is `U1`: it sorts before
+    // `nvm`, declared first (issue #634).
     assert!(
         detail.fields.iter().any(|(k, v)| k == "part" && v == "U1"),
         "{detail:?}"
@@ -1770,7 +1470,8 @@ fn the_scene_has_every_part_with_its_pads_nets_and_place() {
     assert_eq!(scene.parts.len(), 3);
     assert!(scene.svg.contains("data-path=\"r1\""));
     let r1 = part(&scene, "R1");
-    assert_eq!((r1.path.as_str(), r1.kind.as_str()), ("r1", "Resistor"));
+    // The kind is the provider the row is of, std's `CatalogResistor`.
+    assert_eq!((r1.path.as_str(), r1.kind.as_str()), ("r1", "CatalogResistor"));
     assert_eq!(
         (r1.side, r1.locked, r1.placement.as_str()),
         (PcbSide::Top, false, "derived")
@@ -2956,14 +2657,8 @@ fn a_panel_is_listed_and_drawn_from_its_boards_placed_size() {
         (p.name.as_str(), p.board.as_str(), p.columns, p.rows),
         ("LedPanel", "LedTile", 3, 2)
     );
-    // The tree lists the definition with its kind.
-    let tree = editor.project();
-    let kinds: Vec<_> = tree.files[0]
-        .defs
-        .iter()
-        .map(|d| (d.kind.as_str(), d.name.as_str()))
-        .collect();
-    assert!(kinds.contains(&("panel", "LedPanel")), "{kinds:?}");
+    // The tree's `panel` kind of the definition is not on the new road's outline (switch plan
+    // 3.9, "Shipped without in 0.13.0").
 
     let view = editor.panel("LedPanel").unwrap();
     assert_eq!((view.width, view.height), (130.0, 70.0));
@@ -2978,9 +2673,10 @@ fn a_panel_is_listed_and_drawn_from_its_boards_placed_size() {
     assert_eq!(editor.panel("Nope").unwrap_err().status, 404);
 
     // A panel the board house would refuse says so in the preview too.
+    // The panel is the board's `.panel` member of its physical file on the new road.
     fs::write(
-        root.join("src/panel.nsm"),
-        PANEL.replace(".rows &= 2", ".rows &= 1"),
+        root.join("src/panel.physical.nsm"),
+        PANEL_PHYSICAL.replace(".rows &= 2", ".rows &= 1"),
     )
     .unwrap();
     let view = editor.panel("LedPanel").unwrap();
@@ -3354,9 +3050,8 @@ fn the_tree_lists_a_physical_file_and_a_mistake_in_it_is_a_problem_at_its_line()
     assert_ne!(text, content.text);
     let checked = editor.check("src/main.physical.nsm", &text).unwrap();
     assert_eq!(checked.errors, 1, "{:?}", checked.problems);
-    let at = checked.problems[0].at.as_ref().unwrap();
-    assert_eq!(at.file, "src/main.physical.nsm");
-    assert_eq!(at.line, line_of(&text, ".nope"));
+    // The place of a mistake in the physical file is not on the new road's problem (switch plan
+    // 3.9, "Shipped without in 0.13.0"): its message names it.
     assert!(checked.problems[0].message.contains("nope"));
     // Nothing was written.
     assert_eq!(

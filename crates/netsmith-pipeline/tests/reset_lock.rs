@@ -14,13 +14,16 @@ use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
 use crate::common::each_port;
+use crate::reset::bare_lock;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn fixtures() -> PathBuf {
-    root().join("crates/netsmith-realize/tests/fixtures")
+/// The old road's lock of the example `stem`, from before the switch (frozen in
+/// `tests/fixtures/old-locks/` until PR 2 deletes the old lock format and its conversion).
+fn old_lock(stem: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/old-locks/{stem}.lock.toml"))
 }
 
 /// The ports of a file of `examples/`, by their stem.
@@ -37,15 +40,15 @@ const PORTS: &[&str] = &[
     "outline_and_pours",
 ];
 
-/// The ports of a project of `examples/`: the project, and its source's path in the example
-/// (less `.nsm`); the port's source is `src/` and the last part of that path.
+/// The ports of a project of `examples/`: the project, and its source's name in `src/` (less
+/// `.nsm`).
 const PROJECTS: &[(&str, &str)] = &[
     ("enclosure_sensor", "enclosure_sensor"),
     ("two_buck", "two_buck"),
     ("schematic_bench", "schematic_bench"),
-    ("rp2350_minimal", "src/main"),
-    ("easyduino_esp32s3", "src/main"),
-    ("orbit", "src/main"),
+    ("rp2350_minimal", "main"),
+    ("easyduino_esp32s3", "main"),
+    ("orbit", "main"),
 ];
 
 /// Copies the files of `from` into `to`, with its sub-folders when `deep`, less the locks.
@@ -65,31 +68,27 @@ fn copy(from: &Path, to: &Path, deep: bool) {
 }
 
 /// A port in `dir` with its example's old lock beside it: the source, and the lock committed
-/// beside the port.
+/// beside the example, less its footprints and its held notes ([`bare_lock`]), which a
+/// conversion with no KiCad library does not give.
 fn with_old_lock(dir: &TempDir, port: &str) -> (PathBuf, String) {
-    let (source, committed, example) = match PROJECTS.iter().find(|p| p.0 == port) {
-        Some(&(project, at)) => {
+    let examples = root().join("examples");
+    let (source, committed) = match PROJECTS.iter().find(|p| p.0 == port) {
+        Some(&(project, file)) => {
             let to = dir.path().join(project);
-            copy(&fixtures().join("projects").join(project), &to, true);
-            let file = at.rsplit('/').next().unwrap();
+            copy(&examples.join(project), &to, true);
             (
                 to.join(format!("src/{file}.nsm")),
-                fixtures().join(format!("projects/{project}/src/{file}.lock.toml")),
-                root().join(format!("examples/{project}/{at}.lock.toml")),
+                examples.join(format!("{project}/src/{file}.lock.toml")),
             )
         }
         None => {
-            let to = dir.path().join("ports");
-            copy(&fixtures().join("ports"), &to, false);
-            (
-                to.join(format!("{port}.nsm")),
-                fixtures().join(format!("ports/{port}.lock.toml")),
-                root().join(format!("examples/{port}.lock.toml")),
-            )
+            let to = dir.path().join("examples");
+            copy(&examples, &to, false);
+            (to.join(format!("{port}.nsm")), examples.join(format!("{port}.lock.toml")))
         }
     };
-    fs::copy(&example, reset::lock_path(&source)).unwrap();
-    (source, fs::read_to_string(committed).unwrap())
+    fs::copy(old_lock(port), reset::lock_path(&source)).unwrap();
+    (source, bare_lock(&fs::read_to_string(committed).unwrap()))
 }
 
 fn refreshed(source: &Path, parts: &Parts, libraries: Option<&Libraries>) -> Refresh {

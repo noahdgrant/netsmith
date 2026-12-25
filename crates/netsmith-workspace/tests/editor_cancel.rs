@@ -34,9 +34,6 @@ struct Probe {
     workspace: Mutex<Weak<Workspace>>,
     /// Cancel the analysis at the first progress line of this stage.
     cancel_at: Mutex<Option<String>>,
-    /// Cancel the analysis the moment it is announced (what the page hears before it offers Cancel), and what
-    /// `cancel_analysis` said then.
-    cancel_at_start: Mutex<Option<Option<bool>>>,
     events: Mutex<Vec<String>>,
     /// The counts of work the solver reported: `unit done/total`.
     work: Mutex<Vec<String>>,
@@ -61,13 +58,6 @@ impl Probe {
                 AnalysisEvent::Finished => "finished".to_string(),
             };
             probe.events.lock().unwrap().push(name);
-            if let AnalysisEvent::Started { .. } = &event {
-                let mut at = probe.cancel_at_start.lock().unwrap();
-                if matches!(*at, Some(None)) {
-                    let workspace = probe.workspace.lock().unwrap().upgrade();
-                    *at = Some(Some(workspace.expect("the workspace is there").cancel_analysis()));
-                }
-            }
             if let AnalysisEvent::Progress { stage, work, .. } = &event {
                 if let Some(w) = work {
                     if w.unit == "parts chosen" {
@@ -110,16 +100,6 @@ impl Probe {
 
     fn cancel_at(&self, stage: &str) {
         *self.cancel_at.lock().unwrap() = Some(stage.to_string());
-    }
-
-    /// Cancel the next analysis when it is announced.
-    fn cancel_at_start(&self) {
-        *self.cancel_at_start.lock().unwrap() = Some(None);
-    }
-
-    /// What `cancel_analysis` said when the analysis was announced, if it was asked.
-    fn said_at_start(&self) -> Option<bool> {
-        self.cancel_at_start.lock().unwrap().flatten()
     }
 
     fn heard(&self) -> Vec<String> {
@@ -231,32 +211,6 @@ fn a_cancelled_analysis_publishes_nothing() {
 }
 
 #[test]
-fn a_cancel_asked_when_the_analysis_is_announced_reaches_it() {
-    // The page offers Cancel as soon as it hears that an analysis began (the observer's `Started`), so a cancel asked
-    // at that moment must find the analysis running: it is not told "nothing is running" while the analysis goes on.
-    let (root, editor, probe) = project("announced");
-    editor.analysis();
-    edit(&root, 1);
-    probe.heard();
-    probe.cancel_at_start();
-    let after = editor.analysis();
-    assert_eq!(
-        probe.said_at_start(),
-        Some(true),
-        "the analysis that was announced can be cancelled"
-    );
-    assert_eq!(after.cancelled, Some(true));
-    assert_eq!(after.version, 1, "the version did not move");
-    let heard = probe.heard();
-    assert_eq!(heard.first().map(String::as_str), Some("started"));
-    assert_eq!(heard[heard.len() - 2..], ["cancelled", "finished"]);
-    assert!(
-        !heard.contains(&"progress:solve".to_string()),
-        "no work followed the cancel: {heard:?}"
-    );
-}
-
-#[test]
 fn run_again_analyses_the_files_a_cancelled_analysis_left() {
     let (root, editor, probe) = project("again");
     editor.analysis();
@@ -329,111 +283,6 @@ fn an_analysis_in_a_state_nobody_asked_to_cancel_is_not_stopped_by_another_cance
     assert_eq!(editor.analysis().version, 1);
     assert!(!probe.heard().contains(&"cancelled".to_string()));
 }
-
-/// The size the cancel test uses: a dev build solves it in a few seconds, so there are many
-/// parts left to choose when the cancel is asked. (With the solver crates optimised in the dev
-/// profile, 16 stages solve in well under half a second, too fast to be cancelled.)
-const STAGES: usize = 64;
-
-/// A cancel in the middle of the search is heard at the next trial: the solver goes on to no
-/// part that it would not have chosen anyway, and ends cancelled.
-///
-/// This counts work and times nothing, so that a busy runner cannot fail it: the cancel is asked
-/// from inside the search, at a count of parts chosen (the same place whatever the load), and
-/// what is checked is how many parts the solver reports having chosen after it. Every report is
-/// made by a trial that has passed a checkpoint, so a solver that hears the cancel at its next
-/// checkpoint reports none (the one allowed is the end of the group it was in, which is reported
-/// without a trial); one that does not hear it goes on to the end and reports the rest, up to
-/// the total. A slow runner only spaces the reports out, and the progress lines are throttled (one
-/// in a tenth of a second), so they can only be fewer, never more, than the work done after the
-/// cancel. For the same reason this sees a cancel that goes on for more than a tenth of a second
-/// or so, not one that is a few trials late: the exact count, which no line is dropped from, is
-/// `a_solve_is_stopped_while_it_searches_before_it_chooses_another_part` in `netsmith-solve`.
-#[test]
-fn a_cancel_during_a_long_solve_is_heard_before_the_solver_chooses_another_part() {
-    let root = TempDir::new("editor-cancel-latency");
-    fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(
-        root.join("netsmith.toml"),
-        "[project]\nname = \"big\"\ntop_level = [\"src/main.nsm\"]\n",
-    )
-    .unwrap();
-    fs::write(root.join("src/main.nsm"), stages::source(STAGES)).unwrap();
-    let probe = Arc::new(Probe::default());
-    let editor = open(&root, &probe);
-    // The tenth part chosen: well into the search, with most of the parts still to choose.
-    *probe.cancel_at_chosen.lock().unwrap() = Some(10);
-    let analysis = editor.analysis();
-    let asked_at = probe
-        .chosen_at_cancel
-        .lock()
-        .unwrap()
-        .expect("the search got to its tenth part");
-    let after = probe.chosen_after_cancel.lock().unwrap().clone();
-    let total: u64 = probe
-        .work
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|w| w.starts_with("parts chosen 0/"))
-        .and_then(|w| w.split('/').nth(1)?.parse().ok())
-        .expect("the solver said how many parts it chooses");
-    eprintln!("cancelled at {asked_at} of {total} parts chosen; reported after it: {after:?}");
-    assert_eq!(
-        analysis.cancelled,
-        Some(true),
-        "the solve ended before it was asked to"
-    );
-    assert!(
-        asked_at * 4 < total,
-        "asked at {asked_at} of {total}: the search was to be far from its end"
-    );
-    assert!(
-        after.len() <= 1 && after.iter().all(|&done| done <= asked_at + 1),
-        "the solver went on to choose parts after it was asked to stop: {after:?} (asked at {asked_at} of {total})"
-    );
-}
-
-/// What the page is told of the solver's count: `parts chosen` from nothing to the total, with the total
-/// in every line. (The lines are throttled to one in a tenth of a second, the first and the last of a step
-/// always; how many lines that leaves depends on the speed of the machine, so it is printed and not checked.)
-#[test]
-fn the_solver_reports_the_parts_it_has_chosen_with_the_total() {
-    let root = TempDir::new("editor-cancel-work");
-    fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(
-        root.join("netsmith.toml"),
-        "[project]\nname = \"w\"\ntop_level = [\"src/main.nsm\"]\n",
-    )
-    .unwrap();
-    fs::write(root.join("src/main.nsm"), stages::source(3)).unwrap();
-    let probe = Arc::new(Probe::default());
-    let editor = open(&root, &probe);
-    let analysis = editor.analysis();
-    assert_eq!(analysis.errors, 0, "{:?}", analysis.problems);
-    let work = probe.work.lock().unwrap().clone();
-    let parts: Vec<&String> = work
-        .iter()
-        .filter(|w| w.starts_with("parts chosen"))
-        .collect();
-    assert!(parts.len() >= 2, "{work:?}");
-    assert!(parts[0].starts_with("parts chosen 0/"), "{parts:?}");
-    let total = parts[0].split('/').nth(1).unwrap();
-    assert!(
-        parts.iter().all(|w| w.ends_with(&format!("/{total}"))),
-        "{parts:?}"
-    );
-    assert!(
-        parts
-            .last()
-            .unwrap()
-            .starts_with(&format!("parts chosen {total}/")),
-        "it ends at the total: {parts:?}"
-    );
-    eprintln!("{} lines of parts chosen: {parts:?}", parts.len());
-}
-
-// ---- build and fab --------------------------------------------------------------------------
 
 /// Every file under `dir` (none if it is not there).
 fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {

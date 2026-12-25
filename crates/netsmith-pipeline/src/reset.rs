@@ -909,6 +909,23 @@ pub fn outcome_with(
         locked: road.settings.locked,
     };
     let lock_of = |name: &str| road.lock.and_then(|l| l.boards.get(name));
+    // What the progress lines count: each system, and each board no system of the file has
+    // as a member, the units built on their own (a board a system places is built with it).
+    let members: BTreeSet<_> = units
+        .iter()
+        .filter(|&&u| program.def(u).kind == DefKind::System)
+        .flat_map(|&u| &program.def(u).members)
+        .filter_map(|m| match m.ty {
+            netsmith_semantics::ir::Ty::Inst { def, .. } => Some(def),
+            _ => None,
+        })
+        .collect();
+    let counted: Vec<_> = units
+        .iter()
+        .copied()
+        .filter(|u| program.def(*u).kind == DefKind::System || !members.contains(u))
+        .collect();
+    let at = |unit| step_at(&counted, unit);
     // The systems first: a board one of them places is not built alone.
     let mut resolved: BTreeMap<usize, Resolved> = BTreeMap::new();
     let mut placed = BTreeSet::new();
@@ -917,7 +934,8 @@ pub fn outcome_with(
             continue;
         }
         let name = &program.def(unit).name;
-        observe(step(Stage::Solve, name, i, units.len()));
+        let (n, total) = at(unit);
+        observe(step(Stage::Solve, name, n, total));
         let done = timings::stage("solve", name, || resolve(&project(lock_of(name)), unit));
         if let Some(system) = &done.elaborated.system {
             placed.extend(
@@ -952,7 +970,8 @@ pub fn outcome_with(
         let done = match resolved.remove(&i) {
             Some(done) => done,
             None => {
-                observe(step(Stage::Solve, &name, i, units.len()));
+                let (n, total) = at(unit);
+                observe(step(Stage::Solve, &name, n, total));
                 timings::stage("solve", &name, || resolve(&project(lock_of(&name)), unit))
             }
         };
@@ -965,7 +984,8 @@ pub fn outcome_with(
         if !errors.is_empty() {
             return Err(problems(&checked, &errors, Stage::Solve, Some(&name)));
         }
-        observe(step(Stage::Design, &name, i, units.len()));
+        let (n, total) = at(unit);
+        observe(step(Stage::Design, &name, n, total));
         let held: Held = lock_of(&name)
             .map(|l| l.designators.clone())
             .unwrap_or_default();
@@ -1072,6 +1092,7 @@ pub fn outcome_with(
                 Some(_) => format!("{}.", members[n]),
                 None => String::new(),
             };
+            built.providers = provider_notes(&checked.program, &done.choices, &prefix);
             footprints.extend(built.footprints.iter().map(|(path, f)| {
                 (
                     format!("{prefix}{path}"),
@@ -1132,6 +1153,16 @@ fn note_old_language(sources: &SourceSet, problems: &mut [Problem]) {
         if let Some(i) = first {
             problems[i].rendered.push_str(&note);
         }
+    }
+}
+
+/// Where `unit` stands among the units a progress line counts, and how many there are (a
+/// unit outside them, a board a system places that the file's systems do not name, is
+/// counted after them).
+fn step_at<T: PartialEq>(counted: &[T], unit: T) -> (usize, usize) {
+    match counted.iter().position(|u| *u == unit) {
+        Some(i) => (i, counted.len()),
+        None => (counted.len(), counted.len() + 1),
     }
 }
 
@@ -1322,6 +1353,34 @@ fn rule_word(name: &str) -> &'static str {
 }
 
 /// The notes the resolve gave (a locked choice that moved), as the old road's solver notes.
+/// The generic each chosen provider of a board stands for (ADR 0068), as the old road gave
+/// it in [`crate::Built::providers`]: what the bill of materials' `via` reads. A lone provider
+/// is no choice (`netsmith_elaborate::choices`), so a part of a catalog family has none. The
+/// paths are from the board, without `prefix` (the board's path in a system).
+fn provider_notes(
+    program: &netsmith_semantics::ir::Program,
+    choices: &netsmith_elaborate::Choices,
+    prefix: &str,
+) -> Vec<crate::ProviderNote> {
+    choices
+        .picks
+        .iter()
+        .filter(|(key, _)| key.slot == netsmith_elaborate::ChoiceSlot::Provider)
+        .filter_map(|(key, &def)| {
+            let path = key.inst.0.strip_prefix(prefix)?;
+            let chosen = program.def(def);
+            let generic = *chosen.provides.first()?;
+            Some(crate::ProviderNote {
+                path: path.to_string(),
+                generic: program.def(generic).name.clone(),
+                chosen: chosen.name.clone(),
+                passed_over: Vec::new(),
+                candidates: program.providers.of(generic).len(),
+            })
+        })
+        .collect()
+}
+
 fn solver_notes(checked: &Checked, resolved: &Resolved) -> Vec<Noted> {
     resolved
         .diagnostics

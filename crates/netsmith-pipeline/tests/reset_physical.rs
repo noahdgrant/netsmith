@@ -173,17 +173,17 @@ fn the_bridge_reads_the_enclosure_an_import_names() {
 
 /// The `led_panel` port's physical file states the panel as its `.panel` member (P2 4.6), and
 /// the reset road gives `fab` the panel the old road gives it from the example's `panel
-/// LedPanel` (`examples/led_panel.nsm`): its name, its grid and rail, and std's `VCutPanel`
+/// LedPanel` (`examples/led_panel.nsm` before the switch): its name, its grid and rail, and std's `VCutPanel`
 /// figures.
 #[test]
 fn the_bridge_reads_the_panel_the_old_road_builds() {
     let port = root().join("examples/led_panel.nsm");
     let new = built(&port).unwrap_or_else(|e| panic!("{e}"));
-    let example = root().join("examples/led_panel.nsm");
+    // The example from before the switch.
     let old = outcome_in(
         &Language::Old,
         "led_panel.nsm",
-        &fs::read_to_string(&example).expect("the example reads"),
+        include_str!("fixtures/old-examples/led_panel.nsm"),
         &Loader::std(),
         &Catalogs::jlcpcb(),
         None,

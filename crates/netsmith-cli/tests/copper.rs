@@ -1,7 +1,7 @@
 //! `netsmith board copper` (issue #1085): the planes, pours, hand zones and teardrop fills of a
 //! board, from the source and the routes file, with no placing and no routing.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the boards are
+//! The boards are
 //! the examples' ports, with their locks. The physical and layout files are the example's, in the
 //! old form the reset road's bridge reads (switch plan C1).
 
@@ -39,7 +39,6 @@ fn copper(cwd: &Path, args: &[&str]) -> std::process::Output {
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap()
 }

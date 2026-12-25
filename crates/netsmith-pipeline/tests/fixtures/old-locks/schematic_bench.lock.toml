@@ -1,0 +1,347 @@
+# The catalog row each part of each board was picked as, written by `netsmith board build` and
+# `netsmith board fab` when this file does not exist. Commit it: a change to a catalog or to the
+# solver that would move a pick shows here and not only in the bill of materials. Refresh it
+# with `netsmith project lock --update`, and number the parts again by path with `--renumber`.
+# Nothing in it is edited by hand but `held = "reason"`, which a person adds to a part's entry
+# to keep the part on its row, and a part's designator, which a renamed part takes by hand.
+# Each part's footprint has the hash of its pads and courtyard: a change to the footprint shows
+# here, and `netsmith project lock --update` takes it.
+version = 2
+
+[SchematicBench.providers."process"]
+generic = "TwoLayer"
+provider = "std::mfg::jlcpcb::JlcTwoLayer1oz"
+
+[SchematicBench.parts."adc.c_filter"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[SchematicBench.parts."adc.r_bottom"]
+catalog = "resistor"
+row = "330kΩ 1% 0603 C23137"
+mpn = "0603WAF3303T5E"
+sku = { jlcpcb-assembly = "C23137", lcsc-retail = "C23137" }
+
+[SchematicBench.parts."adc.r_filter"]
+catalog = "resistor"
+row = "10kΩ 1% 0603 C25804"
+mpn = "0603WAF1002T5E"
+sku = { jlcpcb-assembly = "C25804", lcsc-retail = "C25804" }
+
+[SchematicBench.parts."adc.r_top"]
+catalog = "resistor"
+row = "generic 1200000 ohm 1% 0402 62.5 mW (E24)"
+
+[SchematicBench.parts."buck.c_boot"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[SchematicBench.parts."buck.c_in"]
+catalog = "capacitor"
+row = "10uF 10% 10V X5R 0603 C19702"
+mpn = "CL10A106KP8NNNC"
+sku = { jlcpcb-assembly = "C19702", lcsc-retail = "C19702" }
+
+[SchematicBench.parts."buck.c_out"]
+catalog = "capacitor"
+row = "22uF 20% 6.3V X5R 0603 C59461"
+mpn = "CL10A226MQ8NRNC"
+sku = { jlcpcb-assembly = "C59461", lcsc-retail = "C59461" }
+
+[SchematicBench.parts."buck.c_vcc"]
+catalog = "capacitor"
+row = "1uF 10% 25V X5R 0402 C52923"
+mpn = "CL05A105KA5NQNC"
+sku = { jlcpcb-assembly = "C52923", lcsc-retail = "C52923" }
+
+[SchematicBench.parts."buck.l"]
+catalog = "inductor"
+row = "MTQH322512S4R7MBT 4.7uH 2.6A inductor 1210 C17701262"
+mpn = "MTQH322512S4R7MBT"
+sku = { jlcpcb-assembly = "C17701262", lcsc-retail = "C17701262" }
+
+[SchematicBench.parts."buck.r_bottom"]
+catalog = "resistor"
+row = "33kΩ 1% 0402 C25779"
+mpn = "0402WGF3302TCE"
+sku = { jlcpcb-assembly = "C25779", lcsc-retail = "C25779" }
+
+[SchematicBench.parts."buck.r_pg"]
+catalog = "resistor"
+row = "10kΩ 1% 0603 C25804"
+mpn = "0603WAF1002T5E"
+sku = { jlcpcb-assembly = "C25804", lcsc-retail = "C25804" }
+
+[SchematicBench.parts."buck.r_rt"]
+catalog = "resistor"
+row = "10kΩ 1% 0603 C25804"
+mpn = "0603WAF1002T5E"
+sku = { jlcpcb-assembly = "C25804", lcsc-retail = "C25804" }
+
+[SchematicBench.parts."buck.r_top"]
+catalog = "resistor"
+row = "100kΩ 1% 0402 C25741"
+mpn = "0402WGF1003TCE"
+sku = { jlcpcb-assembly = "C25741", lcsc-retail = "C25741" }
+
+[SchematicBench.parts."ldo.c_in"]
+catalog = "capacitor"
+row = "1uF 10% 25V X5R 0402 C52923"
+mpn = "CL05A105KA5NQNC"
+sku = { jlcpcb-assembly = "C52923", lcsc-retail = "C52923" }
+
+[SchematicBench.parts."ldo.c_out"]
+catalog = "capacitor"
+row = "1uF 10% 25V X5R 0402 C52923"
+mpn = "CL05A105KA5NQNC"
+sku = { jlcpcb-assembly = "C52923", lcsc-retail = "C52923" }
+
+[SchematicBench.parts."mcu.bulk"]
+catalog = "capacitor"
+row = "10uF 10% 10V X5R 0603 C19702"
+mpn = "CL10A106KP8NNNC"
+sku = { jlcpcb-assembly = "C19702", lcsc-retail = "C19702" }
+
+[SchematicBench.parts."mcu.bypass"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[SchematicBench.parts."mcu.crystal"]
+catalog = "crystal"
+row = "X50328MSB2GI 8MHz 20pF crystal 5032 C115962"
+mpn = "X50328MSB2GI"
+sku = { jlcpcb-assembly = "C115962", lcsc-retail = "C115962" }
+
+[SchematicBench.parts."modem.c_a"]
+catalog = "capacitor"
+row = "10uF 10% 10V X5R 0603 C19702"
+mpn = "CL10A106KP8NNNC"
+sku = { jlcpcb-assembly = "C19702", lcsc-retail = "C19702" }
+
+[SchematicBench.parts."modem.c_b"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[SchematicBench.parts."modem.c_c"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[SchematicBench.parts."modem.cf_a"]
+catalog = "capacitor"
+row = "10nF 10% 50V X7R 0402 C15195"
+mpn = "CL05B103KB5NNNC"
+sku = { jlcpcb-assembly = "C15195", lcsc-retail = "C15195" }
+
+[SchematicBench.parts."modem.cf_b"]
+catalog = "capacitor"
+row = "10nF 10% 50V X7R 0402 C15195"
+mpn = "CL05B103KB5NNNC"
+sku = { jlcpcb-assembly = "C15195", lcsc-retail = "C15195" }
+
+[SchematicBench.parts."modem.cf_c"]
+catalog = "capacitor"
+row = "10nF 10% 50V X7R 0402 C15195"
+mpn = "CL05B103KB5NNNC"
+sku = { jlcpcb-assembly = "C15195", lcsc-retail = "C15195" }
+
+[SchematicBench.parts."modem.cf_d"]
+catalog = "capacitor"
+row = "10nF 10% 50V X7R 0402 C15195"
+mpn = "CL05B103KB5NNNC"
+sku = { jlcpcb-assembly = "C15195", lcsc-retail = "C15195" }
+
+[SchematicBench.parts."modem.cf_e"]
+catalog = "capacitor"
+row = "10nF 10% 50V X7R 0402 C15195"
+mpn = "CL05B103KB5NNNC"
+sku = { jlcpcb-assembly = "C15195", lcsc-retail = "C15195" }
+
+[SchematicBench.parts."modem.control"]
+catalog = "header"
+row = "PH2.54-1X4P-H25 4-pin 2.54mm header C42431808"
+mpn = "PH2.54-1X4P-H25"
+sku = { jlcpcb-assembly = "C42431808", lcsc-retail = "C42431808" }
+
+[SchematicBench.parts."modem.led"]
+catalog = "led"
+row = "XL-1608UGC-04 GREEN LED 0603 C965804"
+mpn = "XL-1608UGC-04"
+sku = { jlcpcb-assembly = "C965804", lcsc-retail = "C965804" }
+
+[SchematicBench.parts."modem.r_cts"]
+catalog = "resistor"
+row = "10kΩ 1% 0603 C25804"
+mpn = "0603WAF1002T5E"
+sku = { jlcpcb-assembly = "C25804", lcsc-retail = "C25804" }
+
+[SchematicBench.parts."modem.r_led"]
+catalog = "resistor"
+row = "10kΩ 1% 0603 C25804"
+mpn = "0603WAF1002T5E"
+sku = { jlcpcb-assembly = "C25804", lcsc-retail = "C25804" }
+
+[SchematicBench.parts."modem.r_rts"]
+catalog = "resistor"
+row = "100Ω 1% 0402 C25076"
+mpn = "0402WGF1000TCE"
+sku = { jlcpcb-assembly = "C25076", lcsc-retail = "C25076" }
+
+[SchematicBench.parts."modem.r_rx"]
+catalog = "resistor"
+row = "10kΩ 1% 0603 C25804"
+mpn = "0603WAF1002T5E"
+sku = { jlcpcb-assembly = "C25804", lcsc-retail = "C25804" }
+
+[SchematicBench.parts."modem.r_stat"]
+catalog = "resistor"
+row = "1kΩ 1% 0402 C11702"
+mpn = "0402WGF1001TCE"
+sku = { jlcpcb-assembly = "C11702", lcsc-retail = "C11702" }
+
+[SchematicBench.parts."modem.r_tx"]
+catalog = "resistor"
+row = "10kΩ 1% 0603 C25804"
+mpn = "0603WAF1002T5E"
+sku = { jlcpcb-assembly = "C25804", lcsc-retail = "C25804" }
+
+[SchematicBench.parts."modem.rc_a"]
+catalog = "resistor"
+row = "4.7kΩ 1% 0402 C25900"
+mpn = "0402WGF4701TCE"
+sku = { jlcpcb-assembly = "C25900", lcsc-retail = "C25900" }
+
+[SchematicBench.parts."modem.rc_b"]
+catalog = "resistor"
+row = "4.7kΩ 1% 0402 C25900"
+mpn = "0402WGF4701TCE"
+sku = { jlcpcb-assembly = "C25900", lcsc-retail = "C25900" }
+
+[SchematicBench.parts."modem.rc_c"]
+catalog = "resistor"
+row = "47kΩ 1% 0402 C25792"
+mpn = "0402WGF4702TCE"
+sku = { jlcpcb-assembly = "C25792", lcsc-retail = "C25792" }
+
+[SchematicBench.parts."modem.rc_d"]
+catalog = "resistor"
+row = "47kΩ 1% 0402 C25792"
+mpn = "0402WGF4702TCE"
+sku = { jlcpcb-assembly = "C25792", lcsc-retail = "C25792" }
+
+[SchematicBench.parts."modem.rc_e"]
+catalog = "resistor"
+row = "22kΩ 1% 0402 C25768"
+mpn = "0402WGF2202TCE"
+sku = { jlcpcb-assembly = "C25768", lcsc-retail = "C25768" }
+
+[SchematicBench.parts."modem.serial"]
+catalog = "header"
+row = "PH2.54-1X4P-H25 4-pin 2.54mm header C42431808"
+mpn = "PH2.54-1X4P-H25"
+sku = { jlcpcb-assembly = "C42431808", lcsc-retail = "C42431808" }
+
+[SchematicBench.designators]
+"adc.amp" = "U1"
+"adc.c_filter" = "C1"
+"adc.r_bottom" = "R1"
+"adc.r_filter" = "R2"
+"adc.r_top" = "R3"
+"buck.c_boot" = "C2"
+"buck.c_in" = "C3"
+"buck.c_out" = "C4"
+"buck.c_vcc" = "C5"
+"buck.ic" = "U2"
+"buck.l" = "L1"
+"buck.r_bottom" = "R4"
+"buck.r_pg" = "R5"
+"buck.r_rt" = "R6"
+"buck.r_top" = "R7"
+"ldo.c_in" = "C6"
+"ldo.c_out" = "C7"
+"ldo.u" = "U3"
+"mcu.bulk" = "C8"
+"mcu.bypass" = "C9"
+"mcu.crystal" = "Y1"
+"mcu.mcu" = "U4"
+"modem.c_a" = "C10"
+"modem.c_b" = "C11"
+"modem.c_c" = "C12"
+"modem.cf_a" = "C13"
+"modem.cf_b" = "C14"
+"modem.cf_c" = "C15"
+"modem.cf_d" = "C16"
+"modem.cf_e" = "C17"
+"modem.control" = "J1"
+"modem.led" = "D1"
+"modem.r_cts" = "R8"
+"modem.r_led" = "R9"
+"modem.r_rts" = "R10"
+"modem.r_rx" = "R11"
+"modem.r_stat" = "R12"
+"modem.r_tx" = "R13"
+"modem.rc_a" = "R14"
+"modem.rc_b" = "R15"
+"modem.rc_c" = "R16"
+"modem.rc_d" = "R17"
+"modem.rc_e" = "R18"
+"modem.serial" = "J2"
+"obd.j" = "J3"
+"ten.j" = "J4"
+
+[SchematicBench.footprints]
+"adc.amp" = { footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", hash = "be9007de33ae5f5e" }
+"adc.c_filter" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"adc.r_bottom" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"adc.r_filter" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"adc.r_top" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck.c_boot" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"buck.c_in" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+"buck.c_out" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+"buck.c_vcc" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"buck.ic" = { footprint = "bench:Buck1V8", hash = "adb298740e9619f8" }
+"buck.l" = { footprint = "Inductor_SMD:L_1210_3225Metric", hash = "3125d5432e8cc029" }
+"buck.r_bottom" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck.r_pg" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"buck.r_rt" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"buck.r_top" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"ldo.c_in" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"ldo.c_out" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"ldo.u" = { footprint = "gen:DFN_body2.95-3.05x2.95-3.05mm_ep1.55x2.4mm_lead_length0.3-0.5mm_lead_width0.2-0.3mm_pins8_pitch0.65mm", hash = "6641e781aa79fedc" }
+"mcu.bulk" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+"mcu.bypass" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"mcu.crystal" = { footprint = "Crystal:Crystal_SMD_5032-2Pin_5.0x3.2mm", hash = "31306dbcd283da89" }
+"mcu.mcu" = { footprint = "bench:Mcu97", hash = "dba13e948bb4d1e4" }
+"modem.c_a" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+"modem.c_b" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.c_c" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.cf_a" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.cf_b" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.cf_c" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.cf_d" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.cf_e" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.control" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical", hash = "510df150f59e6888" }
+"modem.led" = { footprint = "LED_SMD:LED_0603_1608Metric", hash = "2a500898dd78be5f" }
+"modem.r_cts" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"modem.r_led" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"modem.r_rts" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.r_rx" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"modem.r_stat" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.r_tx" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"modem.rc_a" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.rc_b" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.rc_c" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.rc_d" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.rc_e" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.serial" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical", hash = "510df150f59e6888" }
+"obd.j" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical", hash = "f0ccd07b316a45e9" }
+"ten.j" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical", hash = "f0ccd07b316a45e9" }

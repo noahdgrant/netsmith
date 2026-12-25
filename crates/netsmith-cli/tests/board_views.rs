@@ -2,7 +2,7 @@
 //! same project (issue #1096): each view's `--format json` is the document the editor's route
 //! answers for the same board, and the text and the choice of a name say what they should.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, the editor's server
+//! The editor's server
 //! is the reset road's, and the boards are the ports of the `led`, `two_boards` and `led_panel`
 //! examples.
 
@@ -67,7 +67,6 @@ fn netsmith(root: &TempDir, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
         .current_dir(root)
-        .env("NETSMITH_RESET", "1")
         .env("KICAD_CLI", "/nonexistent/kicad-cli")
         .env("NETSMITH_NO_KICAD", "1")
         .output()
@@ -261,7 +260,6 @@ fn the_power_issues_are_in_the_text_and_do_not_fail_the_command() {
     let output = Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(["board", "power"])
         .current_dir(&root)
-        .env("NETSMITH_RESET", "1")
         .env("KICAD_CLI", "/nonexistent/kicad-cli")
         .env("NETSMITH_KICAD_SYMBOLS", netsmith_testkit::sample_symbols())
         .env(

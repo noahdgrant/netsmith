@@ -74,7 +74,7 @@ fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
 fn init_in_the_reset_language_then_build_on_the_reset_road() {
     let root = TempFile::new("project-test-program-reset", "blink");
     fs::create_dir_all(&root).unwrap();
-    let init = netsmith(&root, &["project", "init", "--reset"]);
+    let init = netsmith(&root, &["project", "init"]);
     assert!(
         init.status.success(),
         "{}",

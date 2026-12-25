@@ -80,7 +80,7 @@ fn source(supply: &str) -> String {
 #[test]
 fn a_receiver_in_rows_builds_with_the_level_of_its_row() {
     let src = source("1.8V +/- 5%");
-    let outcome = netsmith_pipeline::outcome_with(
+    let outcome = netsmith_pipeline::legacy::outcome_with(
         "link.nsm",
         &src,
         &Loader::std(),
@@ -101,7 +101,7 @@ fn a_receiver_in_rows_builds_with_the_level_of_its_row() {
 #[test]
 fn a_receiver_on_the_fixed_rows_supply_is_refused_with_the_numbers() {
     let src = source("3.3V +/- 5%");
-    let problems = netsmith_pipeline::outcome_with(
+    let problems = netsmith_pipeline::legacy::outcome_with(
         "link.nsm",
         &src,
         &Loader::std(),

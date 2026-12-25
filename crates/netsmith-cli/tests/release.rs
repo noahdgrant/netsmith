@@ -3,7 +3,7 @@
 //! refuses nothing; a project of this minor release, or that names none, gets no warning, and one
 //! that names none whose check fails is told it was made before the key.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board is the
+//! The board is the
 //! `led` example's port.
 
 use std::{
@@ -45,7 +45,6 @@ fn run(cwd: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
         .current_dir(cwd)
-        .env("NETSMITH_RESET", "1")
         .env("KICAD_CLI", "/nonexistent/kicad-cli")
         .env("NETSMITH_KICAD_SYMBOLS", netsmith_testkit::sample_symbols())
         .env(
