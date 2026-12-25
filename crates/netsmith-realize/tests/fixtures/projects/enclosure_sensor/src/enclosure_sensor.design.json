@@ -2373,7 +2373,7 @@
         "kind": "doc",
         "text": "A linear regulator with a capacitor on its input and on its output.",
         "at": {
-          "file": "ports/enclosure_sensor.nsm",
+          "file": "src/enclosure_sensor.nsm",
           "line": 134
         },
         "anchors": [],
@@ -2384,7 +2384,7 @@
         "kind": "doc",
         "text": "Three indicator LEDs, each with its own series resistor.",
         "at": {
-          "file": "ports/enclosure_sensor.nsm",
+          "file": "src/enclosure_sensor.nsm",
           "line": 167
         },
         "anchors": [],
@@ -2395,7 +2395,7 @@
         "kind": "doc",
         "text": "Twelve test pads, one for each free pin of the plug. They are in a module only so that the physical file can name them together (`.pads.place.side`).",
         "at": {
-          "file": "ports/enclosure_sensor.nsm",
+          "file": "src/enclosure_sensor.nsm",
           "line": 184
         },
         "anchors": [],
@@ -2406,7 +2406,7 @@
         "kind": "doc",
         "text": "The plug-in radio carrier's two socket rows, 10 contacts each, and its supply capacitor.",
         "at": {
-          "file": "ports/enclosure_sensor.nsm",
+          "file": "src/enclosure_sensor.nsm",
           "line": 153
         },
         "anchors": [],
@@ -2417,7 +2417,7 @@
         "kind": "relation",
         "text": ".plug.p1.current == -.plug.p2.current",
         "at": {
-          "file": "ports/enclosure_sensor.nsm",
+          "file": "src/enclosure_sensor.nsm",
           "line": 276
         },
         "anchors": [

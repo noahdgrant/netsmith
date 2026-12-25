@@ -1,5 +1,5 @@
 //! The reset road (#1781, `netsmith_pipeline::reset`): the ported examples of `netsmith-realize`
-//! (`crates/netsmith-realize/tests/fixtures/ports`) built through the stages of the reset
+//! (`crates/netsmith-realize/tests/fixtures/ports`, and the project folders beside it) built through the stages of the reset
 //! language to the designs its parity test (`tests/parity.rs` there) holds against the old
 //! road's, with the locks committed beside them; the adapter's sourcing and guidelines; and the
 //! default process.
@@ -33,8 +33,9 @@ const PORTS: &[(&str, &str)] = &[
     ("enclosure_sensor", "EnclosureSensor"),
 ];
 
-/// The ports whose example is in a folder of its own, `examples/<stem>/<stem>.nsm`: the port is
-/// `<stem>.nsm` beside the others, and its example's lock and design file are in that folder.
+/// The ports whose example is a project folder of its own, `examples/<stem>/<stem>.nsm`, with
+/// its lock and design file there: the port is one too, `projects/<stem>/src/<stem>.nsm` beside
+/// `ports/`, whose `kicad.toml` maps the example's own parts for `board build --reset`.
 const IN_A_FOLDER: &[&str] = &["enclosure_sensor"];
 
 /// The ports that state their process (`.process: TwoLayer`, P9 6), as their example does: the
@@ -110,7 +111,13 @@ fn built(path: &Path, prefs: Preferences, lock: Option<&SourceLock>) -> Outcome 
 }
 
 fn port(stem: &str) -> PathBuf {
-    ports_dir().join(format!("{stem}.nsm"))
+    if IN_A_FOLDER.contains(&stem) {
+        root().join(format!(
+            "crates/netsmith-realize/tests/fixtures/projects/{stem}/src/{stem}.nsm"
+        ))
+    } else {
+        ports_dir().join(format!("{stem}.nsm"))
+    }
 }
 
 #[test]
@@ -198,7 +205,7 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
         );
         // `board build --reset --emit-design` wrote it beside the port, and
         // scripts/check-example-designs.sh holds that file to the binary's build.
-        let committed = ports_dir().join(format!("{stem}.design.json"));
+        let committed = port(stem).with_extension("design.json");
         assert_eq!(
             std::fs::read_to_string(&committed).ok(),
             Some(parity),

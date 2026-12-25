@@ -145,10 +145,10 @@ pub fn project_sources(folder: &str) -> SourceSet {
     set
 }
 
-/// The checked set of the port `stem` (one of [`PORTS`]): [`ports`] for a port of one file
-/// (`enclosure_sensor/enclosure_sensor` too, whose example alone is in a folder), and for a
-/// project folder (`power_manifold_charger/src/main`, [`projects_dir`]) its own, [`project_sources`],
-/// checked once for the whole suite (it must check clean).
+/// The checked set of the port `stem` (one of [`PORTS`]): [`ports`] for a port of one file,
+/// and for a project folder (`power_manifold_charger/src/main`, `enclosure_sensor/enclosure_sensor`,
+/// [`projects_dir`]) its own, [`project_sources`], checked once for the whole suite (it must
+/// check clean).
 pub fn port_set(stem: &str) -> &'static Checked {
     static SETS: OnceLock<std::sync::Mutex<BTreeMap<String, &'static Checked>>> = OnceLock::new();
     let Some((folder, _)) = stem
@@ -176,15 +176,7 @@ pub fn std_options() -> Options {
 pub fn ports() -> &'static Checked {
     static CHECKED: OnceLock<Checked> = OnceLock::new();
     CHECKED.get_or_init(|| {
-        // With the rows `tests/fixtures/catalogs` adds as the project's, the folder beside
-        // `ports/` the reset road reads them from (`netsmith_pipeline::reset::sources_of`).
-        let mut set = std_sources();
-        add_catalogs(
-            &mut set,
-            &fixtures_dir().join("catalogs"),
-            CatalogOrigin::Project,
-        );
-        let checked = check(&set, &std_options());
+        let checked = check(&std_sources(), &std_options());
         assert!(checked.diagnostics.is_empty(), "{}", checked.render());
         checked
     })
@@ -256,7 +248,7 @@ pub fn def(checked: &Checked, module: &str, name: &str) -> DefId {
 /// (`examples/<stem>.nsm`, whose committed `<stem>.design.json` the parity test reads). The
 /// stem of an example in a folder is its path (`enclosure_sensor/enclosure_sensor`); a
 /// project folder's port is `projects/<folder>/src`, in a set of its own ([`port_set`]), so its
-/// module is `src::main`.
+/// module is `src::<file>` (`src::main`).
 pub const PORTS: &[(&str, &str, &str)] = &[
     ("ports::led", "LedExample", "led"),
     (
@@ -282,7 +274,7 @@ pub const PORTS: &[(&str, &str, &str)] = &[
         "carrier_and_cards",
     ),
     (
-        "ports::enclosure_sensor",
+        "src::enclosure_sensor",
         "EnclosureSensor",
         "enclosure_sensor/enclosure_sensor",
     ),

@@ -15,7 +15,7 @@
 //!   generic with no provider (`std-next/GAPS.md`, "Example ports, batch 4"), so the port
 //!   writes the one it fits, `TactSwitch`, invented like the others.
 //! - **The coaxial jack and the USB-C receptacle** are std's, whose catalogs have no row: the
-//!   rows are `tests/fixtures/catalogs/coax.csv` and `usb_c_power.csv`, invented for the port.
+//!   rows are this project's `catalogs/coax.csv` and `usb_c_power.csv`, invented for the port.
 //! - **The rail's 100 mA.** The example states `.supply.current &= 0mA..100mA`, what the
 //!   regulator is built to give the sensor head. A board's own rail is where current enters
 //!   it (12 4.2.5), and `.supply` is the regulator's output, so the port states the head's draw

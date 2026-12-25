@@ -37,7 +37,7 @@ const INVENTED: &[(&str, &str)] = &[
     ("sensor.sensor", "SPI-SENSOR-1"),
     ("serial.chip", "SERIAL-CHIP-1"),
     // enclosure_sensor's four parts, and the switch, coax jack and receptacle today's std had
-    // no part number for (the port's `TactSwitch`, `tests/fixtures/catalogs`).
+    // no part number for (the port's `TactSwitch`, the project's `catalogs/`).
     ("antenna", "CHIP-ANTENNA-1"),
     ("cell", "FLAT-CELL-1"),
     ("mcu", "MEMORY-1"),

@@ -22,10 +22,15 @@
 # The reset road (#1781) is checked too, until it replaces the old one: each ported example of
 # netsmith-realize (crates/netsmith-realize/tests/fixtures/ports, each `<stem>.nsm` with a lock
 # `<stem>.lock.toml` beside it) is built with `netsmith board build --reset` and compared with the
-# `<stem>.design.json` beside it, which `--update` writes too. netsmith-realize's parity test
+# `<stem>.design.json` beside it, which `--update` writes too. A port that is a project folder
+# (crates/netsmith-realize/tests/fixtures/projects/<name>, with a netsmith.toml, and a kicad.toml
+# for the parts the example maps itself) is checked as a project of examples/ is: each file of
+# its `top_level` list that has a lock beside it, built from that folder (one with no lock is
+# not built, as the reset road cannot build it yet). netsmith-realize's parity test
 # (tests/parity.rs) relates those designs to the old road's of examples/, and the pipeline's
-# test `reset::` holds the files to it. NETSMITH_RESET_PORTS_DIR names the folder; with
-# NETSMITH_EXAMPLES_DIR set and it not, the ports are not checked.
+# test `reset::` holds the files to it. NETSMITH_RESET_PORTS_DIR names the folder of ports and
+# NETSMITH_RESET_PROJECTS_DIR that of the project folders (default: `projects` beside the
+# ports); with NETSMITH_EXAMPLES_DIR set and NETSMITH_RESET_PORTS_DIR not, neither is checked.
 # The build runs with `--locked` and writes its schematic into a temporary folder, so the check
 # writes nothing in examples/. scripts/check-example-designs-test runs the script over a fake
 # examples folder with a stub binary; NETSMITH_EXAMPLES_DIR names that folder (default: examples/
@@ -110,7 +115,8 @@ check() {
     else
         failed=1
         echo "FAIL  $label: ${fixture#"$examples"/} is stale; the first lines that differ:"
-        diff -u "$fixture" "$new" | sed -n '3,40p' | sed 's/^/      /'
+        # diff exits 1 for files that differ, which with pipefail would stop the script here.
+        { diff -u "$fixture" "$new" || true; } | sed -n '3,40p' | sed 's/^/      /'
     fi
 }
 
@@ -163,6 +169,22 @@ if [ -n "$ports" ]; then
         [ -e "${file%.nsm}.lock.toml" ] || continue
         ported=$((ported + 1))
         check "ports/$(basename "$file") (reset road)" "$ports" "$(basename "$file")" --reset
+    done
+    projects="${NETSMITH_RESET_PROJECTS_DIR:-$(dirname "$ports")/projects}"
+    for manifest in "$projects"/*/netsmith.toml; do
+        [ -e "$manifest" ] || continue
+        dir="$(dirname "$manifest")"
+        tops="$(top_level "$manifest")"
+        if [ -z "$tops" ]; then
+            echo "FAIL  projects/$(basename "$dir"): found no file in the top_level list of its netsmith.toml (this script reads a list on one line)"
+            failed=1
+            continue
+        fi
+        while IFS= read -r top; do
+            [ -e "$dir/${top%.nsm}.lock.toml" ] || continue
+            ported=$((ported + 1))
+            check "projects/$(basename "$dir")/$top (reset road)" "$dir" "$top" --reset
+        done <<< "$tops"
     done
     if [ "$ported" -eq 0 ]; then
         echo "FAIL  found no port with a lock in $ports, so the reset road is not checked (did the ports move?)"
