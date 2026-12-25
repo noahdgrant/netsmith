@@ -15,6 +15,7 @@ use netsmith_editor::{
 use super::{
     Workspace,
     outline::{self, Kinds},
+    reset_source,
 };
 use netsmith_fabricate::project::MANIFEST;
 
@@ -140,17 +141,88 @@ impl Workspace {
             })
             .collect();
         entries.extend(drawn);
-        let loader = Loader::std();
-        for (_, file, text) in loader.modules() {
+        // The standard library the source is read with: on the reset road the new std, which
+        // the binary embeds as it does the old.
+        let std: Vec<(String, String)> = if self.on_reset_road() {
+            netsmith_pipeline::reset::std_sources()
+                .map(|set| {
+                    set.modules
+                        .into_values()
+                        .map(|file| (file.name, file.text))
+                        .collect()
+                })
+                .unwrap_or_default()
+        } else {
+            Loader::std()
+                .modules()
+                .into_iter()
+                .map(|(_, file, text)| (file.to_string(), text.to_string()))
+                .collect()
+        };
+        for (path, text) in std {
             entries.push(Entry {
-                path: file.to_string(),
+                path,
                 role: FileRole::Std,
                 fs: None,
-                embedded: Some(text.to_string()),
+                embedded: Some(text),
                 readonly: true,
             });
         }
         entries
+    }
+
+    /// On the reset road, the check of the source set the editor's files are read in, for go
+    /// to definition and the outline: around `asked`, a file of the tree with the text the
+    /// editor holds, or around the first source on disk. `None` when there is no source on
+    /// disk or the set cannot be read (a file of a project outside its `src/`), and then only
+    /// what a file itself says is known.
+    pub(super) fn reset_program(
+        &self,
+        loader: &Loader,
+        asked: Option<(&Entry, &str)>,
+    ) -> Option<reset_source::Program> {
+        let entries = self.entries();
+        let (path, text) = match asked {
+            Some((Entry { fs: Some(path), .. }, text)) => (path.clone(), text.to_string()),
+            _ => {
+                let source = entries
+                    .iter()
+                    .filter(|e| matches!(e.role, FileRole::TopLevel | FileRole::Module))
+                    .find_map(|e| e.fs.clone())?;
+                let text = fs::read_to_string(&source).ok()?;
+                (source, text)
+            }
+        };
+        let std = netsmith_pipeline::reset::std_sources().ok()?;
+        let held = netsmith_pipeline::reset::held_of(loader);
+        let (set, _) = netsmith_pipeline::reset::sources_with(&path, &text, std, &held).ok()?;
+        let root = self.target().project.as_ref().map(|p| canonical(&p.root));
+        let on_disk: Vec<(PathBuf, &str)> = entries
+            .iter()
+            .filter_map(|e| Some((canonical(e.fs.as_ref()?), e.path.as_str())))
+            .collect();
+        Some(reset_source::Program::check(&set, |name| {
+            if entries.iter().any(|e| e.path == name) {
+                return Some(name.to_string());
+            }
+            // A file of the project is named from its root; one in no project by its folder
+            // and its name (`ports/led.nsm`).
+            let wanted = match &root {
+                Some(root) => canonical(&root.join(name)),
+                None => {
+                    let (folder, file) = name.rsplit_once('/')?;
+                    let dir = canonical(path.parent()?);
+                    if dir.file_name()?.to_str()? != folder {
+                        return None;
+                    }
+                    dir.join(file)
+                }
+            };
+            on_disk
+                .iter()
+                .find(|(p, _)| *p == wanted)
+                .map(|(_, n)| n.to_string())
+        }))
     }
 
     /// The file named `path` in the tree. Nothing else can be read or written.
@@ -168,6 +240,10 @@ impl Workspace {
         // cannot be read) only the definitions of a file itself resolve.
         let loader = self.target().loader().ok();
         let kinds = loader.as_ref().map_or_else(Kinds::alone, Kinds::new);
+        let program = match &loader {
+            Some(loader) if self.on_reset_road() => self.reset_program(loader, None),
+            _ => None,
+        };
         let files = self
             .entries()
             .into_iter()
@@ -175,6 +251,12 @@ impl Workspace {
                 let text = self.text_of(&e).ok();
                 let defs = match (&e.role, &text) {
                     (FileRole::Manifest | FileRole::SchematicLayout, _) | (_, None) => Vec::new(),
+                    (_, Some(text)) if self.on_reset_road() => reset_source::definitions(
+                        text,
+                        program
+                            .as_ref()
+                            .and_then(|p| Some((p, p.file_of(&e.path)?))),
+                    ),
                     (_, Some(text)) => outline::definitions(text, &kinds),
                 };
                 TreeFile {
@@ -266,6 +348,12 @@ pub(super) fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
         .inspect_err(|_| {
             let _ = fs::remove_file(&temporary);
         })
+}
+
+/// `path`, absolute and with its links resolved where it exists.
+fn canonical(path: &Path) -> PathBuf {
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    absolute.canonicalize().unwrap_or(absolute)
 }
 
 fn same(a: &Path, b: &Path) -> bool {

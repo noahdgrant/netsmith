@@ -193,6 +193,14 @@ The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`)
 | `files.rs` (276) | `Loader::std`, `physical_file_name` | | port with A1, S |
 | `lib.rs` (1,945) | the format command and the fingerprint | | D1 |
 
+**E is built as far as the release needs** (`crates/netsmith-workspace/src/reset_source.rs`, tested in `tests/reset_source.rs`). On the reset road the workspace has:
+- **go to definition and the hover card**, from `netsmith-syntax`'s tree and `netsmith-semantics`' checked program, and **the outline** of the tree from the same check;
+- **the new std in the file tree**, the formatter's **format command** and its **fingerprint**;
+- **no old checker's problems**: a module is checked with the project's `src/`, and the pin map waits for B2;
+- **the compare's modules and ports**.
+
+What is left is an issue each: the power tree (#1861), the system and board views (#1862), solved values (#1863), swap (#1864), and the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
+
 **E-web. The highlighter and completion know the old words** (S). Done in PR 1, since it changes what is shown.
 - `web/src/nsm.ts:62` `KEYWORDS` lists `panel`, `enclosure`, `catalog`, `bridge`, `required` and `optional`. Lines 35 to 40 list `peripheral`, `shared` and `lines`.
 - `web/src/source/symbols.ts:11` has `DEFINITION_KINDS`, and `web/src/source/complete.ts` completes from `KEYWORDS`.
@@ -735,6 +743,13 @@ Taken while building track C (2026-12-25):
 44. **An enclosure the file imports** (`import src::case::SensorCase`) is read from `<root>/src/case.physical.nsm`. Failing that, the bridge reads the module the loader holds, then `src/case.nsm`. The last is the file's place until the switch moves it (C2).
 45. **The parity test applies the bridge to each port with its example's physical file**, so `netsmith-realize` has a dev-dependency on `netsmith-pipeline`. The crate itself still depends on no crate of the old language. The exceptions `outline`, `physical parts` and `physical requirements` matched nothing more, so they are gone, and so is the test's removal of the case's parts. The heights are compared by path, so the heights the file states are held, and the `heights` exception keeps only the catalog's.
 46. **C3 waits** (#1858). The answer to question 1 is (a), but a `.panel` member names no panel, and `PanelSpec.name` is the fab folder and what `--board` selects.
+
+Taken while building track E, the editor (2026-12-25):
+
+47. **The road is the workspace's, not only the process's** (E). `Workspace` takes `Language::chosen()` when it is opened, and `with_language` sets it for a test, which cannot set the road of the whole process. The analysis builds with `outcome_in` on that road. `Project::catalogs` and `pick_lock` still read the process's road (A's and B's files), so a workspace on the reset road in a process on the old road reads a project's catalogs and lock in the old formats. No test project of the editor's has catalogs, and the editor's server takes the process's road anyway.
+48. **Go to definition and the outline read one check of the source set** (E): std, the project's `src/`, its dependencies, and the file with the editor's unsaved text. A file that does not check still finds what resolves, since a check with errors has a program. A type name is looked for in the definition's type parameters, then the file's module, then its imports, and a path member by member through the checker's types. The prelude's names (`PartKind`, `Pin`) have no file, so nothing is found for them. The outline lists enums and functions as well as definitions, with a declaration's kind taken from its checked type.
+49. **On the reset road the old checker's module check is gone** (E). The road checks the whole `src/` with each top-level file, so a module's mistake is already that file's problem. A project with no top-level file is checked once, through its first module.
+50. **The recipes' fixtures move by a `{ file, reset: true }` entry** (E-recipes): the editor starts with `NETSMITH_RESET=1`, and PR 1 drops the field. The first is `two_boards_reset`, the port of `two_boards`, with the recipe `source-reset`. A change to the ports or to `std-next/` now runs the recipes and `netsmith-workspace`'s tests (`scripts/ci-changes`).
 
 ---
 

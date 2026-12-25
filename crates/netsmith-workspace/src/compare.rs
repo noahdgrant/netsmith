@@ -442,7 +442,7 @@ impl Workspace {
             Err(Failure::Broken(message)) => return Err(ApiError::internal(message)),
             Ok(target) => {
                 let workspace = match Workspace::open_for_job(target, cancel) {
-                    Ok(w) => w,
+                    Ok(w) => w.with_language(self.language.clone()),
                     Err(e) => {
                         let tree = scratch.path().join(&place.prefix);
                         let error = git::project_relative(
@@ -852,7 +852,9 @@ fn board_digest(
         .collect();
     let mut modules = Vec::new();
     let mut interfaces = Vec::new();
-    // The reset road (#1781) lists no modules or interfaces here yet.
+    if let netsmith_pipeline::Trace::Reset(trace) = &built.trace {
+        reset_instances(trace, &mut modules, &mut interfaces);
+    }
     if let Some(trace) = built.trace.old() {
         let model = &trace.model;
         for (id, inst) in model.instances() {
@@ -892,6 +894,53 @@ fn board_digest(
         interfaces,
         bom,
         pcb: None,
+    }
+}
+
+/// The modules and the ports of a board the reset road built, as the old road's digest has
+/// them: each module instance, and each interface of the board or of a module, by its path from
+/// the board (a board of a system from its own instance, not the system's).
+fn reset_instances(
+    trace: &netsmith_pipeline::ResetTrace,
+    modules: &mut Vec<InstanceDigest>,
+    interfaces: &mut Vec<InstanceDigest>,
+) {
+    use netsmith_elaborate::model::{InstId, InstKind};
+    let board = &trace.resolved.elaborated.board;
+    let program = &trace.checked.program;
+    let root = &board.inst(trace.root).path.0;
+    for (i, inst) in board.insts.iter().enumerate() {
+        if InstId::new(i) == trace.root {
+            continue;
+        }
+        let path = match root.as_str() {
+            "" => inst.path.0.clone(),
+            root => match inst
+                .path
+                .0
+                .strip_prefix(root)
+                .and_then(|p| p.strip_prefix('.'))
+            {
+                Some(path) => path.to_string(),
+                None => continue,
+            },
+        };
+        let digest = || InstanceDigest {
+            path: path.clone(),
+            type_name: program.def(inst.def).name.clone(),
+            at: Some(api_location(trace.locate(inst.declared))),
+        };
+        match inst.kind {
+            InstKind::Module => modules.push(digest()),
+            InstKind::Interface
+                if inst.parent.is_some_and(|(p, _)| {
+                    matches!(board.inst(p).kind, InstKind::Board | InstKind::Module)
+                }) =>
+            {
+                interfaces.push(digest());
+            }
+            _ => {}
+        }
     }
 }
 
