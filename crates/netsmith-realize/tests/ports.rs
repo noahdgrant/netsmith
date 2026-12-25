@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::common::{PORTS, def, errors, example_picks, port_set, project, resolve_port};
+use crate::common::{def, each_port, errors, example_picks, port_set, project, resolve_port};
 use netsmith_resolve::resolve;
 use netsmith_resolve::Resolved;
 
@@ -19,14 +19,13 @@ fn picks(done: &Resolved) -> BTreeMap<String, String> {
     out
 }
 
-#[test]
-fn every_port_resolves_with_no_error() {
-    for &(module, name, stem) in PORTS {
-        let checked = port_set(stem);
-        let done = resolve(&project(checked), def(checked, module, name));
-        assert!(done.elaborated.is_ok(), "{module}::{name} elaborates: {:?}", errors(&done));
-        assert_eq!(errors(&done), Vec::new(), "{module}::{name} resolves");
-    }
+each_port!(mod every_port_resolves_with_no_error = resolves_with_no_error);
+
+fn resolves_with_no_error((module, name, stem): (&str, &str, &str)) {
+    let checked = port_set(stem);
+    let done = resolve(&project(checked), def(checked, module, name));
+    assert!(done.elaborated.is_ok(), "{module}::{name} elaborates: {:?}", errors(&done));
+    assert_eq!(errors(&done), Vec::new(), "{module}::{name} resolves");
 }
 
 /// The order codes the ports invent for the example's invented parts, which the example's
@@ -109,22 +108,21 @@ const MOVED: &[(&str, &str, &str, &str, &str)] = &[
     ),
 ];
 
-#[test]
-fn every_port_can_pick_what_its_example_locks() {
-    for &(module, name, stem) in PORTS {
-        let done = resolve_port(module, name, stem);
-        assert_eq!(errors(done), Vec::new(), "{module}::{name} resolves");
-        let mut example = example_picks(stem);
-        let new = as_examples(picks(done), &example);
-        for &(port, path, old, moved, reason) in MOVED.iter().filter(|m| m.0 == stem) {
-            assert_eq!(example.get(path).map(String::as_str), Some(old), "{port} {path}");
-            assert_eq!(
-                new.get(path).map(String::as_str),
-                Some(moved),
-                "{port} {path} moves from {old} ({reason})"
-            );
-            example.insert(path.to_string(), moved.to_string());
-        }
-        assert_eq!(new, example, "{module}::{name}");
+each_port!(mod every_port_can_pick_what_its_example_locks = can_pick_what_its_example_locks);
+
+fn can_pick_what_its_example_locks((module, name, stem): (&str, &str, &str)) {
+    let done = resolve_port(module, name, stem);
+    assert_eq!(errors(done), Vec::new(), "{module}::{name} resolves");
+    let mut example = example_picks(stem);
+    let new = as_examples(picks(done), &example);
+    for &(port, path, old, moved, reason) in MOVED.iter().filter(|m| m.0 == stem) {
+        assert_eq!(example.get(path).map(String::as_str), Some(old), "{port} {path}");
+        assert_eq!(
+            new.get(path).map(String::as_str),
+            Some(moved),
+            "{port} {path} moves from {old} ({reason})"
+        );
+        example.insert(path.to_string(), moved.to_string());
     }
+    assert_eq!(new, example, "{module}::{name}");
 }

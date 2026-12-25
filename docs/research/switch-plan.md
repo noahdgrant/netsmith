@@ -46,7 +46,7 @@ The gate is "every example has a passing port". These are the ports:
 
 Otherwise `crates/netsmith-cli/tests/reproduce.rs` breaks at PR 1, since it requires the reproduction to carry the original's copper on the same nets. Each port adds a test that every net name of its `reference/agent/*.routes.toml` is a net of the new design (S each). These ports are project folders under `tests/fixtures/projects/`, and their catalogs (`catalogs/*.csv`) are rewritten in page 08's format. Their `offers/lcsc.csv` folds into each row's `lcsc` and `lcsc_class` columns, as std-next's catalogs did.
 
-**The charger's test time.** Its resolve takes about two minutes on a debug build (batch 4's open point). Split `ports::every_port_resolves_with_no_error` and the parity tests into one test per port before more ports join (S). That keeps each test under nextest's SLOW mark.
+**The ports' test time.** Done (2026-12-25): realize's `ports::`, `parity::` and `skeleton::` tests of every port, and the pipeline's `reset::` and `reset_lock::` ones, are one test per port (`each_port!` in each crate's `tests/common/mod.rs`, which a new port joins by one line), so that no test is the time of every port. The slowest is `two_buck`'s resolve with no lock, about a minute on a debug build.
 
 ### 2.2 Track A: the pipeline's road (blocking; `crates/netsmith-pipeline/src/reset.rs`, `reset/`, `lib.rs`)
 

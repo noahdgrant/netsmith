@@ -7,7 +7,7 @@ use netsmith_core::design_file;
 use netsmith_realize::{Held, Realized, Work};
 
 use crate::common::{
-    PORTS, errors, manifest_dir, messages, realize_board, realize_board_with, realize_port,
+    each_port, errors, manifest_dir, messages, realize_board, realize_board_with, realize_port,
 };
 
 /// What every realized board holds, whatever the packages fill.
@@ -31,22 +31,21 @@ fn holds_together(r: &Realized) {
     assert!(r.work.nets >= r.design.nets.len() as u64, "{}", r.design.name);
 }
 
-#[test]
-fn a_board_is_one_design_named_after_it() {
-    for &(module, name, stem) in PORTS {
-        let (done, realized) = realize_port(module, name, stem);
-        let realized = realized.unwrap_or_else(|e| panic!("{name}: {:?}", messages(&e)));
-        // A ported system is one design per member board (`a_system_is_one_design_per_member_board`).
-        if let Some(system) = &done.elaborated.system {
-            assert_eq!(realized.len(), system.boards.len(), "{name}");
-            realized.iter().for_each(holds_together);
-            continue;
-        }
-        assert_eq!(realized.len(), 1, "{name}");
-        assert_eq!(realized[0].design.name, name);
-        assert_eq!(realized[0].design.process, None);
-        holds_together(&realized[0]);
+each_port!(mod a_board_is_one_design_named_after_it = one_design_named_after_it);
+
+fn one_design_named_after_it((module, name, stem): (&str, &str, &str)) {
+    let (done, realized) = realize_port(module, name, stem);
+    let realized = realized.unwrap_or_else(|e| panic!("{name}: {:?}", messages(&e)));
+    // A ported system is one design per member board (`a_system_is_one_design_per_member_board`).
+    if let Some(system) = &done.elaborated.system {
+        assert_eq!(realized.len(), system.boards.len(), "{name}");
+        realized.iter().for_each(holds_together);
+        return;
     }
+    assert_eq!(realized.len(), 1, "{name}");
+    assert_eq!(realized[0].design.name, name);
+    assert_eq!(realized[0].design.process, None);
+    holds_together(&realized[0]);
 }
 
 #[test]
