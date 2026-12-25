@@ -145,7 +145,7 @@ reset_100n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920
 scl_pullup = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
 sda_pullup = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
 slot = { footprint = "power_manifold_must_match:PCIe_x1_Edge_Fingers", hash = "9735cd25633f43bf" }
-swd = { footprint = "netsmith:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical", hash = "fe08e06bfecc08b5" }
+swd = { footprint = "power_manifold_must_match:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical", hash = "4f54d6db288d6300" }
 tcpp_en_pulldown = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
 tcpp_en_series = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
 tp_gnd = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }

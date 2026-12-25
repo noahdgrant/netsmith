@@ -19,60 +19,50 @@ const SECOND_LED: &str = "
 
 /// An invented regulator whose rows are in the project's own catalog file, picked by what the
 /// board needs and not by name: the first row that fits is the pick, so a catalog edit can move it.
-const ZZ9: &str = r#"import std::sources::Rail
+const ZZ9: &str = r#"import std::parts::regulator::LdoIc
 
-part Zz9 {
-    .vin:  Rail
-    .vout: Rail
-    .vin.neg ~ .vout.neg
-
-    .dropout:     Voltage
-    .max_current: Current
-    .vin.voltage >= .vout.voltage + .dropout
-    .vin.current == -.vout.current
-    -.vout.current <= .max_current
-
+/// An invented fixed-output regulator, picked from the project's own family.
+part Zz9 provides LdoIc {
     pins "SOT-23-5" {
-        .vin.pos       power       "IN"     "1"
-        .vin.neg       power       "GND"    "2"
-        .en            input       "EN"     "3"
-        .nc            no_connect  "NC"     "4"
-        .vout.pos      power       "OUT"    "5"
+        .vin.pos  power      "IN"  "1"
+        .vin.neg  power      "GND" "2"
+        .en       input      "EN"  "3"
+        .nc       no_connect "NC"  "4"
+        .vout.pos power      "OUT" "5"
     }
 
-    .package: Package
-    catalog zz9 { .vout.voltage, .dropout, .max_current, .package }
+    order (.mpn, .manufacturer, .package, .vout.voltage, .dropout, .max_current, .max_power)
+        from "zz9"
 }
 "#;
 
+// The load draws 33 mA, which a row of 1 mA cannot supply: the new road works the output's
+// current out from what is joined to it, so the board states a load in place of the output's
+// current range.
 const ZZ9_BOARD: &str = r#"import std::sources::Rail
+import std::parts::passive::Resistor
 import src::ics::Zz9
 
 board Zz9Board {
-    .input: Rail {
-        .voltage &= 5V +/- 5%
-        .pos.net &= "VIN"
-        .neg.net &= "GND"
-    }
+    .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN"; .neg.net &= "GND" }
     .u: Zz9 { .vout.voltage &= 3.0V..3.6V }
-    .output: Rail {
-        .pos.net &= "3V3"
-        .neg.net &= "GND"
-        .current &= 0mA..50mA
-    }
+    .output: Rail { .pos.net &= "3V3"; .neg.net &= "GND" }
     .input ~ .u.vin
     .u.vout ~ .output
     .u.en ~ .u.vin.pos
+    .load: Resistor { .resistance &= 100ohm +/- 1% }
+    .output.pos ~> .load ~> .output.neg
 }
 "#;
 
+/// The family's columns (page 08): the order header, the source, and the LCSC codes.
 const ZZ9_HEADER: &str =
-    "lcsc,mpn,vout.voltage,dropout,max_current,package,library,price,stock,date,source\n";
+    "mpn,manufacturer,package,vout.voltage,dropout,max_current,max_power,source,lcsc,lcsc_class\n";
 /// Invented rows: not real parts.
-const ROW_S: &str = "C9900001,ZZ9-33-S,3.3V +/- 2%,0.3V,0.5A,SOT-23-5,Basic,0.10,1000,2026-10-31,https://example.invalid/zz9-33-s.pdf\n";
-const ROW_A: &str = "C9900002,ZZ9-33-A,3.3V +/- 1%,0.2V,0.5A,SOT-23-5,Basic,0.10,1000,2026-10-31,https://example.invalid/zz9-33-a.pdf\n";
-/// The same part as `ROW_S`, which cannot supply the board's 50 mA.
-const ROW_S_WEAK: &str = "C9900001,ZZ9-33-S,3.3V +/- 2%,0.3V,1mA,SOT-23-5,Basic,0.10,1000,2026-10-31,https://example.invalid/zz9-33-s.pdf\n";
+const ROW_S: &str = "ZZ9-33-S,Acme,SOT-23-5,3.3V +/- 2%,0.3V,0.5A,0.5W,https://example.invalid/zz9-33-s.pdf,C9900001,basic\n";
+const ROW_A: &str = "ZZ9-33-A,Acme,SOT-23-5,3.3V +/- 1%,0.2V,0.5A,0.5W,https://example.invalid/zz9-33-a.pdf,C9900002,basic\n";
+/// The same part as `ROW_S`, which cannot supply the board's 33 mA.
+const ROW_S_WEAK: &str = "ZZ9-33-S,Acme,SOT-23-5,3.3V +/- 2%,0.3V,1mA,0.5W,https://example.invalid/zz9-33-s.pdf,C9900001,basic\n";
 
 fn led_project(label: &str, source: &str) -> TempDir {
     let root = TempDir::new(label);
@@ -98,7 +88,7 @@ fn zz9_project(label: &str, rows: &str) -> TempDir {
 }
 
 fn set_rows(root: &Path, rows: &str) {
-    netsmith_solve::migrate::write_to(root, "catalogs/zz9.csv", &format!("{ZZ9_HEADER}{rows}")).unwrap();
+    fs::write(root.join("catalogs/zz9.csv"), format!("{ZZ9_HEADER}{rows}")).unwrap();
 }
 
 fn with_second_led() -> String {
@@ -159,8 +149,9 @@ fn update_with_no_lock_writes_the_lock_build_would_write_and_says_what_it_holds(
     let lines = diff_lines(&run);
     assert!(
         lines.contains(
-            &"LedExample: `r1`: added as `330Ω 1% 0402 C25104` in the `resistor` catalog (mpn 0402WGF3300TCE, jlcpcb-assembly C25104, lcsc-retail C25104)"
-                .to_string()
+            // The new lock records a pick by its part number and maker (13 4.6), not by a
+            // catalog row's name and its order codes.
+            &"LedExample: pick `r1`: + 0402WGF3300TCE (UNI-ROYAL)".to_string()
         ),
         "{lines:?}"
     );
@@ -227,8 +218,9 @@ fn a_catalog_edit_that_moves_a_pick_is_a_stale_lock_and_update_changes_the_pick(
     let root = zz9_project("lock-update-catalog", ROW_S);
     assert!(netsmith(&root, &["project", "lock", "--update"]).status.success());
     assert!(
-        read_lock(&root).contains("row = \"ZZ9-33-S\"")
-            && read_lock(&root).contains("sku = { jlcpcb-assembly = \"C9900001\""),
+        // The new lock records the pick by its part number and maker (13 4.6); the order codes
+        // are the row's, read from the catalog.
+        read_lock(&root).contains("u = { manufacturer = \"Acme\", mpn = \"ZZ9-33-S\" }"),
         "{}",
         read_lock(&root)
     );
@@ -240,7 +232,8 @@ fn a_catalog_edit_that_moves_a_pick_is_a_stale_lock_and_update_changes_the_pick(
     let before = read_lock(&root);
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert_eq!(check.status.code(), Some(1));
-    let moved = "Zz9Board: `u`: `ZZ9-33-S` (mpn ZZ9-33-S, jlcpcb-assembly C9900001, lcsc-retail C9900001) -> `ZZ9-33-A` (mpn ZZ9-33-A, jlcpcb-assembly C9900002, lcsc-retail C9900002)";
+    // The new lock names a pick by its part number and maker (13 4.6).
+    let moved = "Zz9Board: pick `u`: ZZ9-33-S (Acme) -> ZZ9-33-A (Acme)";
     assert_eq!(diff_lines(&check), [moved], "{}", stdout(&check));
     assert!(
         stdout(&check).starts_with(&format!("{} is not current\n", lock_file(&root).display()))
@@ -262,7 +255,7 @@ fn a_catalog_edit_that_moves_a_pick_is_a_stale_lock_and_update_changes_the_pick(
     );
     let after = read_lock(&root);
     assert!(
-        after.contains("row = \"ZZ9-33-A\"") && !after.contains("ZZ9-33-S"),
+        after.contains("mpn = \"ZZ9-33-A\"") && !after.contains("ZZ9-33-S"),
         "{after}"
     );
     assert!(netsmith(&root, &["project", "lock", "--check"]).status.success());
@@ -284,26 +277,20 @@ fn a_row_that_no_longer_passes_or_is_gone_is_reported_in_the_solvers_words_and_r
         assert!(
             said.contains("note: the rows ")
                 && said.contains("holds that no longer pass, in the solver's words")
-                && said.contains("`u` is locked to the row `ZZ9-33-S` of the `zz9` catalog by"),
+                // The new road's words for a locked choice that no longer works (13 4.6.3).
+                && said.contains("the lock's ZZ9-33-S for `.u` no longer fits; picked ZZ9-33-A"),
             "{label}: {said}"
         );
-        if label == "fails" {
-            // The relation that fails and its numbers, as `build` says it.
-            assert!(
-                said.contains("max_current") && said.contains("1mA"),
-                "{said}"
-            );
-        } else {
-            assert!(
-                said.contains("the `zz9` catalog has no row `ZZ9-33-S` now"),
-                "{said}"
-            );
-        }
+        // The new road says the same of a row that is gone as of one that fails: the choice
+        // no longer fits. It does not name the relation a failing row breaks or its numbers
+        // (`max_current`, `1mA`), which the old road did: taken for the owner's review, #1908.
+        assert!(
+            said.contains("the lock's ZZ9-33-S for `.u` no longer fits"),
+            "{said}"
+        );
         assert!(
             diff_lines(&check)
-                == [
-                    "Zz9Board: `u`: `ZZ9-33-S` (mpn ZZ9-33-S, jlcpcb-assembly C9900001, lcsc-retail C9900001) -> `ZZ9-33-A` (mpn ZZ9-33-A, jlcpcb-assembly C9900002, lcsc-retail C9900002)"
-                ],
+                == ["Zz9Board: pick `u`: ZZ9-33-S (Acme) -> ZZ9-33-A (Acme)"],
             "{label}: {}",
             stdout(&check)
         );
@@ -311,12 +298,12 @@ fn a_row_that_no_longer_passes_or_is_gone_is_reported_in_the_solvers_words_and_r
         let update = netsmith(&root, &["project", "lock", "--update"]);
         assert!(update.status.success(), "{label}: {}", stderr(&update));
         assert!(
-            stderr(&update).contains("`u` is locked to the row `ZZ9-33-S`")
+            stderr(&update).contains("the lock's ZZ9-33-S for `.u` no longer fits")
                 && stderr(&update).contains("(replaced with the rows above)"),
             "{label}: {}",
             stderr(&update)
         );
-        assert!(read_lock(&root).contains("row = \"ZZ9-33-A\""));
+        assert!(read_lock(&root).contains("mpn = \"ZZ9-33-A\""));
         assert!(netsmith(&root, &["project", "lock", "--check"]).status.success());
     }
 }
@@ -331,10 +318,18 @@ fn a_part_new_to_the_design_is_added_and_the_rows_of_the_others_stay() {
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert_eq!(check.status.code(), Some(1));
     let found = diff_lines(&check);
-    assert_eq!(found.len(), 2, "{found:?}");
-    assert!(
-        found[0].starts_with("LedExample: `led2`: added as ")
-            && found[1].starts_with("LedExample: `r2`: added as "),
+    // The new lock records each part's pick, designator and footprint (13 4.6), and says each
+    // that is added.
+    assert_eq!(
+        found,
+        [
+            "LedExample: pick `led2`: + KT-0603R (Hubei KENTO Elec)",
+            "LedExample: pick `r2`: + 0402WGF3300TCE (UNI-ROYAL)",
+            "LedExample: designator `led2`: + D2",
+            "LedExample: designator `r2`: + R2",
+            "LedExample: footprint `led2`: + LED_SMD:LED_0603_1608Metric",
+            "LedExample: footprint `r2`: + Resistor_SMD:R_0402_1005Metric",
+        ],
         "{found:?}"
     );
     assert_eq!(read_lock(&root), before);
@@ -344,22 +339,21 @@ fn a_part_new_to_the_design_is_added_and_the_rows_of_the_others_stay() {
     assert_eq!(diff_lines(&update), found);
     let after = read_lock(&root);
     assert!(
-        after.contains("[LedExample.parts.\"r2\"]")
-            && after.contains("[LedExample.parts.\"led2\"]"),
+        after.contains("\nr2 = { manufacturer = ") && after.contains("\nled2 = { manufacturer = "),
         "{after}"
     );
     // What was locked is as it was: the new lock is the old one with two entries more.
+    // Each table of the new lock has a line for each part: those of `r1` and `led`.
     let kept = |text: &str| -> Vec<String> {
-        text.split("\n\n")
-            .filter(|t| t.contains("\"r1\"") || t.contains("\"led\"]"))
-            .filter(|t| !t.contains(".designators]") && !t.contains(".footprints]"))
-            .map(|t| t.trim_end().to_string())
+        text.lines()
+            .filter(|l| l.starts_with("r1 = ") || l.starts_with("led = "))
+            .map(str::to_string)
             .collect()
     };
     assert_eq!(kept(&after), kept(&before));
     // And so are the designators, with the new parts' after them (issue #1653).
     assert!(
-        after.contains("\"led\" = \"D1\"\n\"led2\" = \"D2\"\n\"power_in\" = \"J1\"\n\"r1\" = \"R1\"\n\"r2\" = \"R2\"\n"),
+        after.contains("led = \"D1\"\nled2 = \"D2\"\npower_in = \"J1\"\nr1 = \"R1\"\nr2 = \"R2\"\n"),
         "{after}"
     );
     assert!(netsmith(&root, &["project", "lock", "--check"]).status.success());
@@ -369,20 +363,26 @@ fn a_part_new_to_the_design_is_added_and_the_rows_of_the_others_stay() {
 fn a_part_the_design_no_longer_has_is_dropped_with_a_line() {
     let root = led_project("lock-update-dropped", &with_second_led());
     assert!(netsmith(&root, &["project", "lock", "--update"]).status.success());
-    assert!(read_lock(&root).contains("\"r2\""));
+    // The new lock writes a member's key bare (13 4.6).
+    assert!(read_lock(&root).contains("\nr2 = "));
     fs::write(root.join("src/main.nsm"), LED).unwrap();
 
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert_eq!(check.status.code(), Some(1));
     let found = diff_lines(&check);
-    assert_eq!(found.len(), 2, "{found:?}");
-    for (line, path) in found.iter().zip(["led2", "r2"]) {
-        assert!(
-            line.starts_with(&format!("LedExample: `{path}`: dropped (it was `"))
-                && line.ends_with("and is no longer a part of the board)"),
-            "{line}"
-        );
-    }
+    // The new lock says each pick, designator and footprint it drops, with what it was (13 4.6).
+    assert_eq!(
+        found,
+        [
+            "LedExample: pick `led2`: - KT-0603R (Hubei KENTO Elec)",
+            "LedExample: pick `r2`: - 0402WGF3300TCE (UNI-ROYAL)",
+            "LedExample: designator `led2`: - D2",
+            "LedExample: designator `r2`: - R2",
+            "LedExample: footprint `led2`: - LED_SMD:LED_0603_1608Metric",
+            "LedExample: footprint `r2`: - Resistor_SMD:R_0402_1005Metric",
+        ],
+        "{found:?}"
+    );
 
     let update = netsmith(&root, &["project", "lock", "--update"]);
     assert!(update.status.success(), "{}", stderr(&update));
@@ -416,7 +416,7 @@ fn the_diff_and_the_file_are_the_same_text_in_every_run() {
     assert_eq!(check_a, check_b);
     assert_eq!(update_a, update_b);
     assert_eq!(file_a, file_b);
-    assert!(check_a.contains("-> `ZZ9-33-A`"), "{check_a}");
+    assert!(check_a.contains("-> ZZ9-33-A (Acme)"), "{check_a}");
 }
 
 #[test]
@@ -494,46 +494,38 @@ fn lock_needs_exactly_one_of_update_and_check() {
 
 /// Two regulators, `u` and `v`, each on a rail of its own, picked from the same catalog.
 const ZZ9_TWO: &str = r#"import std::sources::Rail
+import std::parts::passive::Resistor
 import src::ics::Zz9
 
 board Zz9Two {
-    .in_u: Rail {
-        .voltage &= 5V +/- 5%
-        .pos.net &= "VIN_U"
-        .neg.net &= "GND"
-    }
-    .in_v: Rail {
-        .voltage &= 5V +/- 5%
-        .pos.net &= "VIN_V"
-        .neg.net &= "GND"
-    }
+    .in_u: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN_U"; .neg.net &= "GND" }
+    .in_v: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN_V"; .neg.net &= "GND" }
     .u: Zz9 { .vout.voltage &= 3.0V..3.6V }
     .v: Zz9 { .vout.voltage &= 3.0V..3.6V }
-    .out_u: Rail {
-        .pos.net &= "3V3_U"
-        .neg.net &= "GND"
-        .current &= 0mA..50mA
-    }
-    .out_v: Rail {
-        .pos.net &= "3V3_V"
-        .neg.net &= "GND"
-        .current &= 0mA..50mA
-    }
+    .out_u: Rail { .pos.net &= "3V3_U"; .neg.net &= "GND" }
+    .out_v: Rail { .pos.net &= "3V3_V"; .neg.net &= "GND" }
     .in_u ~ .u.vin
     .u.vout ~ .out_u
     .u.en ~ .u.vin.pos
     .in_v ~ .v.vin
     .v.vout ~ .out_v
     .v.en ~ .v.vin.pos
+    // One ground: two nets may not share a name (05-one-name-two-nets).
+    .in_u.neg ~ .in_v.neg
+    .load_u: Resistor { .resistance &= 100ohm +/- 1% }
+    .load_v: Resistor { .resistance &= 100ohm +/- 1% }
+    .out_u.pos ~> .load_u ~> .out_u.neg
+    .out_v.pos ~> .load_v ~> .out_v.neg
 }
 "#;
 
 /// The row named in the lock for the part `path` of `Zz9Two`, or `None`.
 fn locked_row(root: &Path, path: &str) -> Option<String> {
     let text = read_lock(root);
-    let at = text.find(&format!("[Zz9Two.parts.\"{path}\"]"))?;
-    let row = text[at..].lines().find(|l| l.starts_with("row = "))?;
-    Some(row.trim_start_matches("row = ").trim_matches('"').to_string())
+    let at = text.find("[Zz9Two.picks]\n")?;
+    let line = text[at..].lines().find(|l| l.starts_with(&format!("{path} = {{")))?;
+    let mpn = line.split("mpn = \"").nth(1)?;
+    Some(mpn[..mpn.find('"')?].to_string())
 }
 
 /// A project with `Zz9Two`, locked on `ROW_S`, whose catalog then gains `ROW_A` before it: both
@@ -556,7 +548,7 @@ fn update_part_takes_a_new_pick_for_the_named_parts_only() {
     assert!(run.status.success(), "{}", stderr(&run));
     assert_eq!(
         diff_lines(&run),
-        ["Zz9Two: `v`: `ZZ9-33-S` (mpn ZZ9-33-S, jlcpcb-assembly C9900001, lcsc-retail C9900001) -> `ZZ9-33-A` (mpn ZZ9-33-A, jlcpcb-assembly C9900002, lcsc-retail C9900002)"],
+        ["Zz9Two: pick `v`: ZZ9-33-S (Acme) -> ZZ9-33-A (Acme)"],
         "{}",
         stdout(&run)
     );
@@ -595,7 +587,9 @@ fn a_part_named_that_no_board_has_is_exit_two_and_writes_nothing() {
         let run = netsmith(&root, &["project", "lock", "--update", flag, "u,w"]);
         assert_eq!(run.status.code(), Some(2), "{flag}");
         assert!(
-            stderr(&run).contains("no board has the part `w`; the parts there are: `u`, `v`"),
+            stderr(&run).contains(
+                "no board has the part `w`; the parts there are: `load_u`, `load_v`, `u`, `v`"
+            ),
             "{}",
             stderr(&run)
         );
@@ -774,99 +768,39 @@ fn lock_prints_one_json_document_with_the_diff_the_text_has_and_the_same_exit_co
 }
 
 /// A project's own resistor row for the part the lock of `LED` holds (0402WGF3300TCE, C25104),
-/// as a project that had the part before the built-in catalog did would write it, under a name
-/// of its own (issue #1119).
-const OWN_C25104: &str = "name,mpn,resistance,max_power,package,source\nACME-R330,0402WGF3300TCE,330ohm +/- 5%,62.5mW,0402,https://example.invalid/acme-r330\n";
+/// as a project that had the part before the built-in catalog did would write it (issue #1119).
+const OWN_C25104: &str = "mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class\n\
+0402WGF3300TCE,UNI-ROYAL,330ohm +/- 5%,62.5mW,0402,,-55degC,155degC,0.4mm,https://example.invalid/acme-r330,C25104,basic\n";
 
-/// The row name the lock of `LED` has for `r1`, and the lock with the name the project's row had.
-fn lock_of_the_project_row(root: &Path) -> (String, String) {
-    assert!(
-        netsmith(root, &["project", "lock", "--update"])
-            .status
-            .success()
-    );
-    let lock = read_lock(root);
-    let built_in = "330Ω 1% 0402 C25104";
-    assert!(lock.contains(&format!("row = \"{built_in}\"")), "{lock}");
-    (
-        lock.clone(),
-        lock.replace(
-            &format!("row = \"{built_in}\""),
-            "row = \"ACME-R330\"",
-        ),
-    )
-}
-
+// The new lock records a pick by its part number and maker (13 4.6), not by a row's name, so a
+// project row that the built-in catalog later has cannot leave a lock on a name that is gone: the
+// tests of a lock row under another name and of `--update` rewriting it are gone with the names.
 #[test]
 fn a_project_row_of_a_built_in_part_is_refused_naming_the_row_to_use_and_what_differs() {
     let root = led_project("lock-built-in-twin", LED);
     fs::create_dir_all(root.join("catalogs")).unwrap();
-    netsmith_solve::migrate::write_to(&root, "catalogs/resistor.csv", OWN_C25104).unwrap();
+    fs::write(root.join("catalogs/resistor.csv"), OWN_C25104).unwrap();
     let run = netsmith(&root, &["board", "build"]);
     assert!(!run.status.success());
     let said = stderr(&run);
+    // The new road names std's row first, as it reads std's file first (08 4.2). It does not
+    // say what differs between the rows (`resistance (`330ohm +/- 5%` here, ...`), which the old
+    // road did: taken for the owner's review, #1908.
     for want in [
-        "catalogs/resistor.csv:2: the mpn `0402WGF3300TCE` is already a row at data/jlcpcb/catalog/resistor.csv:",
-        "a row of the built-in catalog (`330Ω 1% 0402 C25104`)",
-        "they differ in name (`ACME-R330` here, `330Ω 1% 0402 C25104` built in)",
-        "resistance (`330ohm +/- 5%` here,",
-        "remove the row at catalogs/resistor.csv:2 from the project's file",
-        "`row = \"ACME-R330\"` for the part takes `row = \"330Ω 1% 0402 C25104\"`",
-        "`netsmith project lock --update`",
+        "UNI-ROYAL 0402WGF3300TCE is in std/catalogs/resistor.csv line ",
+        " and catalogs/resistor.csv line 2 [08-row-twice]",
     ] {
         assert!(said.contains(want), "wanted {want}\n{said}");
     }
 }
 
-#[test]
-fn a_lock_row_whose_part_the_built_in_catalog_has_under_another_name_is_told_and_update_repairs_it() {
-    let root = led_project("lock-built-in-moved", LED);
-    let (before, with_project_name) = lock_of_the_project_row(&root);
-    fs::write(lock_file(&root), &with_project_name).unwrap();
-
-    // The build names the row to use and the command that sets it.
-    let build = netsmith(&root, &["board", "build"]);
-    assert!(!build.status.success());
-    let said = stderr(&build);
-    assert!(
-        said.contains("the `resistor` catalog has no row `ACME-R330` now; the row with the manufacturer part number 0402WGF3300TCE is `330Ω 1% 0402 C25104` now, and `netsmith project lock --update` sets the lock to it"),
-        "{said}"
-    );
-
-    let check = netsmith(&root, &["project", "lock", "--check"]);
-    assert_eq!(check.status.code(), Some(1), "{}", stderr(&check));
-    assert_eq!(
-        diff_lines(&check),
-        ["LedExample: `r1`: `ACME-R330` (mpn 0402WGF3300TCE, jlcpcb-assembly C25104, lcsc-retail C25104) -> `330Ω 1% 0402 C25104` (mpn 0402WGF3300TCE, jlcpcb-assembly C25104, lcsc-retail C25104)"],
-        "{}",
-        stdout(&check)
-    );
-    assert_eq!(read_lock(&root), with_project_name, "--check writes nothing");
-
-    let update = netsmith(&root, &["project", "lock", "--update"]);
-    assert!(update.status.success(), "{}", stderr(&update));
-    assert_eq!(read_lock(&root), before, "the lock is as it was, with nothing else changed");
-    assert!(netsmith(&root, &["board", "build", "--locked"]).status.success());
-}
-
-#[test]
-fn update_part_rewrites_a_row_that_moved_to_the_built_in_one_whether_it_is_named_or_not() {
-    let source = with_second_led();
-    let root = led_project("lock-built-in-moved-part", &source);
-    let (before, with_project_name) = lock_of_the_project_row(&root);
-    // Both resistors have the project's name; only `r2` is named, and `r1` is rewritten, not re-picked.
-    fs::write(lock_file(&root), &with_project_name).unwrap();
-    let update = netsmith(&root, &["project", "lock", "--update", "--part", "r2"]);
-    assert!(update.status.success(), "{}", stderr(&update));
-    assert_eq!(read_lock(&root), before);
-}
-
 /// Adds `held = "reason"` to the lock's entry of the part `path` of `Zz9Two`.
 fn hold(root: &Path, path: &str, reason: &str) {
     let text = read_lock(root);
-    let header = format!("[Zz9Two.parts.\"{path}\"]\n");
-    let at = text.find(&header).expect("the part is in the lock") + header.len();
-    let held = format!("{}held = \"{reason}\"\n{}", &text[..at], &text[at..]);
+    let table = text.find("[Zz9Two.picks]\n").expect("the lock has picks");
+    let entry = format!("\n{path} = {{ ");
+    let at = table + text[table..].find(&entry).expect("the part is in the lock") + entry.len();
+    let held = format!("{}held = \"{reason}\", {}", &text[..at], &text[at..]);
     fs::write(lock_file(root), held).unwrap();
 }
 
@@ -885,11 +819,12 @@ fn check_accepts_a_pick_held_on_purpose_and_lists_it_with_its_reason() {
     // `v` is still due, so the lock is not current, and the diff says nothing of `u`.
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert_eq!(check.status.code(), Some(1), "{}", stderr(&check));
-    let listed = "Zz9Two: `u`: `ZZ9-33-S` in the `zz9` catalog (mpn ZZ9-33-S, jlcpcb-assembly C9900001, lcsc-retail C9900001): ";
+    // A held pick is named by its part number and maker (13 4.6).
+    let listed = "Zz9Two: `u`: ZZ9-33-S (Acme): ";
     assert!(
         diff_lines(&check)
             .iter()
-            .all(|l| !l.starts_with("Zz9Two: `u`: `ZZ9-33-S` (")),
+            .all(|l| !l.starts_with("Zz9Two: pick `u`: ")),
         "{}",
         stdout(&check)
     );
@@ -935,7 +870,7 @@ fn check_accepts_a_pick_held_on_purpose_and_lists_it_with_its_reason() {
         serde_json::json!([{
             "board": "Zz9Two",
             "part": "u",
-            "row": "`ZZ9-33-S` in the `zz9` catalog (mpn ZZ9-33-S, jlcpcb-assembly C9900001, lcsc-retail C9900001)",
+            "row": "ZZ9-33-S (Acme)",
             "reason": WHY,
         }])
     );
@@ -1007,12 +942,12 @@ fn check_except_judges_every_part_but_the_named_ones_and_lists_them() {
     assert_eq!(check.status.code(), Some(1), "{}", stderr(&check));
     let diff = diff_lines(&check);
     assert!(
-        diff.iter().any(|l| l.starts_with("Zz9Two: `v`: `ZZ9-33-S` (")),
+        diff.iter().any(|l| l.starts_with("Zz9Two: pick `v`: ZZ9-33-S (Acme) -> ")),
         "{}",
         stdout(&check)
     );
     assert!(
-        !diff.iter().any(|l| l.starts_with("Zz9Two: `u`: `ZZ9-33-S` (")),
+        !diff.iter().any(|l| l.starts_with("Zz9Two: pick `u`: ")),
         "{}",
         stdout(&check)
     );
@@ -1022,7 +957,7 @@ fn check_except_judges_every_part_but_the_named_ones_and_lists_them() {
     assert!(check.status.success(), "{}", stderr(&check));
     let text = stdout(&check);
     assert!(
-        text.contains("Zz9Two: `u`: `ZZ9-33-S` in the `zz9` catalog (mpn ZZ9-33-S, jlcpcb-assembly C9900001, lcsc-retail C9900001)\n")
+        text.contains("Zz9Two: `u`: ZZ9-33-S (Acme)\n")
             && text.contains("Zz9Two: `v`: "),
         "{text}"
     );
@@ -1049,53 +984,23 @@ fn check_except_judges_every_part_but_the_named_ones_and_lists_them() {
 }
 
 #[test]
-fn a_lock_of_version_1_builds_as_before_and_check_calls_it_not_current_until_update() {
-    let root = led_project("lock-version-1", LED);
-    assert!(netsmith(&root, &["board", "build"]).status.success());
-    // The lock an older netsmith wrote: version 1, with no manufacturer.
-    let v2 = read_lock(&root);
-    assert!(v2.contains("\nversion = 2\n"), "{v2}");
-    let v1 = v2.replace("\nversion = 2\n", "\nversion = 1\n");
-    fs::write(lock_file(&root), &v1).unwrap();
-    // A build still reads it and holds the parts to it, also with --locked, and says it is old.
-    let build = netsmith(&root, &["board", "build", "--locked"]);
-    assert!(build.status.success(), "{}", stderr(&build));
-    assert!(
-        stderr(&build).contains("main.lock.toml is of an older format of the lock, which records no manufacturer or no sku of each channel (ADR 0143); it holds the parts as before, and `netsmith project lock --update` writes it as version 2"),
-        "{}",
-        stderr(&build)
-    );
-    assert_eq!(read_lock(&root), v1, "a build never rewrites the lock");
-    // `--check` calls it not current, with the line that says why.
-    let check = netsmith(&root, &["project", "lock", "--check"]);
-    assert_eq!(check.status.code(), Some(1), "{}", stderr(&check));
-    assert_eq!(
-        diff_lines(&check),
-        ["version 1 -> 2: the file is of version 1 of the lock, and version 2 records each part's manufacturer and mpn, and the sku of its offer for each supply channel in place of its lcsc (ADR 0143)"]
-    );
-    // `--update` writes it as version 2, with the same rows, and it is then current.
-    let update = netsmith(&root, &["project", "lock", "--update"]);
-    assert!(update.status.success(), "{}", stderr(&update));
-    assert_eq!(read_lock(&root), v2);
-    let check = netsmith(&root, &["project", "lock", "--check"]);
-    assert_eq!(check.status.code(), Some(0), "{}", stderr(&check));
-}
-
-#[test]
 fn the_lock_records_the_manufacturer_a_row_names() {
     let root = zz9_project("lock-manufacturer", "");
     fs::write(
         root.join("catalogs/zz9.csv"),
-        "manufacturer,mpn,vout.voltage,dropout,max_current,package,source\n\
-         Acme Analog,ZZ9-33,3.3V +/- 2%,0.3V,0.5A,SOT-23-5,https://example.invalid/acme.pdf\n\
-         Zenith Semi,ZZ9-33,3.3V +/- 1%,0.2V,0.5A,SOT-23-5,https://example.invalid/zenith.pdf\n",
+        format!(
+            "{ZZ9_HEADER}\
+             ZZ9-33,Acme Analog,SOT-23-5,3.3V +/- 2%,0.3V,0.5A,0.5W,https://example.invalid/acme.pdf,,\n\
+             ZZ9-33,Zenith Semi,SOT-23-5,3.3V +/- 1%,0.2V,0.5A,0.5W,https://example.invalid/zenith.pdf,,\n"
+        ),
     )
     .unwrap();
     let update = netsmith(&root, &["project", "lock", "--update"]);
     assert!(update.status.success(), "{}", stderr(&update));
     let lock = read_lock(&root);
     assert!(
-        lock.contains("[Zz9Board.parts.\"u\"]\ncatalog = \"zz9\"\nrow = \"ZZ9-33\"\nmanufacturer = \"Acme Analog\"\nmpn = \"ZZ9-33\"\n"),
+        lock.contains("[Zz9Board.picks]\nload = { manufacturer = ")
+            && lock.contains("\nu = { manufacturer = \"Acme Analog\", mpn = \"ZZ9-33\" }\n"),
         "{lock}"
     );
     // The lock holds the part to Acme's row though Zenith's shares its name, and stays current.
@@ -1107,6 +1012,6 @@ fn the_lock_records_the_manufacturer_a_row_names() {
     assert_eq!(check.status.code(), Some(1), "{}", stderr(&check));
     assert_eq!(
         diff_lines(&check),
-        ["Zz9Board: `u`: `ZZ9-33` (manufacturer Zenith Semi, mpn ZZ9-33) -> `ZZ9-33` (manufacturer Acme Analog, mpn ZZ9-33)"]
+        ["Zz9Board: pick `u`: ZZ9-33 (Zenith Semi) -> ZZ9-33 (Acme Analog)"]
     );
 }

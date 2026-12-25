@@ -77,12 +77,13 @@ fn project(tag: &str, source: &str, file: Option<&str>) -> TempDir {
     let dir = TempDir::new(tag);
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"demo\"\ntop_level = [\"main.nsm\"]\n",
+        "[project]\nname = \"demo\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(dir.join("main.nsm"), source).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.nsm"), source).unwrap();
     if let Some(file) = file {
-        fs::write(dir.join("main.sch.toml"), file).unwrap();
+        fs::write(dir.join("src/main.sch.toml"), file).unwrap();
     }
     dir
 }
@@ -115,7 +116,7 @@ fn json(run: &Output) -> serde_json::Value {
 }
 
 fn file(dir: &Path) -> String {
-    fs::read_to_string(dir.join("main.sch.toml")).unwrap_or_default()
+    fs::read_to_string(dir.join("src/main.sch.toml")).unwrap_or_default()
 }
 
 const HAND: &str = "\
@@ -215,7 +216,7 @@ fn set_then_show_round_trips_and_keeps_comments_and_other_tables() {
 #[test]
 fn set_makes_the_file_and_a_set_that_changes_nothing_leaves_it_as_it_is() {
     let dir = project("sch-new", &many(), None);
-    assert!(!dir.join("main.sch.toml").exists());
+    assert!(!dir.join("src/main.sch.toml").exists());
     let run = netsmith(&dir, &["set", "a.r1", "--by", "1.27,0"]);
     assert_eq!(code(&run), 0, "{}", stderr(&run));
     assert_eq!(
@@ -224,7 +225,7 @@ fn set_makes_the_file_and_a_set_that_changes_nothing_leaves_it_as_it_is() {
     );
     // The same again: the file is not written, and says so.
     fs::write(
-        dir.join("main.sch.toml"),
+        dir.join("src/main.sch.toml"),
         "# spaced   by hand\nversion = 1\n[Many.sheets.a.parts.r1]\ndx=1.27\ndy=0\n",
     )
     .unwrap();
@@ -265,7 +266,7 @@ fn a_bad_name_or_value_is_refused_with_the_file_untouched() {
     // With no file, a refusal does not make one.
     let dir = project("sch-refuse-new", &many(), None);
     assert_eq!(code(&netsmith(&dir, &["set", "a.nope", "--by", "0,0"])), 1);
-    assert!(!dir.join("main.sch.toml").exists());
+    assert!(!dir.join("src/main.sch.toml").exists());
 }
 
 #[test]
@@ -402,7 +403,7 @@ fn arrange_keeps_the_arrangement_and_reset_drops_the_places() {
     assert_eq!(code(&run), 0, "{}", stderr(&run));
     let arranged = json(&run);
     assert_eq!(arranged["written"], false);
-    assert!(!dir.join("main.sch.toml").exists());
+    assert!(!dir.join("src/main.sch.toml").exists());
     let sheets = arranged["sheets"].as_array().unwrap();
     assert_eq!(sheets.len(), 9);
     assert!(sheets.iter().all(|s| s["source"] == "arranged"));

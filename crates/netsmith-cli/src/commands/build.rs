@@ -166,13 +166,13 @@ fn tell_built(b: &netsmith_pipeline::Built, run: &BuildRun, report: &mut Report)
     }
 }
 
-/// One source: its outcome, and the notes of its lock, which `build`
-/// writes beside it when there is none (`--locked` refuses a lock it would change). A failure
-/// is printed or kept in `report`, and is `Err`.
+/// One source, with its text and whether the project gives it a lock: its outcome, and the notes
+/// of its lock, which `build` writes beside it when there is none (`--locked` refuses a lock it
+/// would change). A source the project leaves out of the locks (`lock` in netsmith.toml) gets
+/// none. A failure is printed or kept in `report`, and is `Err`.
 fn reset_source(
     run: &BuildRun,
-    source: &netsmith_fabricate::project::SourceFile,
-    text: &str,
+    (source, text, locks): (&netsmith_fabricate::project::SourceFile, &str, bool),
     loader: &netsmith_check::Loader,
     catalogs: &netsmith_solve::Catalogs,
     libraries: &netsmith_pipeline::Libraries,
@@ -182,7 +182,8 @@ fn reset_source(
     // `--locked` (13 4.6.3): a locked choice that no longer works is an error of the resolve.
     let language =
         netsmith_pipeline::Language::Reset(Box::new(netsmith_pipeline::reset::Settings {
-            locked: run.locked,
+            locked: run.locked && locks,
+            unlocked: !locks,
             ..Default::default()
         }));
     let outcome = netsmith_pipeline::outcome_in(
@@ -203,7 +204,7 @@ fn reset_source(
             eprint!("{}", render_problems(&problems));
         }
     })?;
-    let Some(lock) = outcome.reset_lock.as_ref().filter(|_| run.write) else {
+    let Some(lock) = outcome.reset_lock.as_ref().filter(|_| run.write && locks) else {
         return Ok((outcome, Vec::new()));
     };
     match netsmith_pipeline::reset::settle_lock(&source.path, lock, run.locked) {
@@ -281,11 +282,18 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
             }
         };
 
+        // A lock beside the source that cannot be read (not a lock, or one of netsmith 0.12 and
+        // before) is a file the command cannot tell anything with: exit 2, as `project lock`.
+        if target.locks(source)
+            && let Err(e) = netsmith_pipeline::reset::read_lock_beside(&source.path)
+        {
+            eprintln!("error: {}", e.trim_start_matches("error: "));
+            return ExitCode::from(2);
+        }
         // The road reads and writes its own lock beside the source.
         let (outcome, lock_notes) = match reset_source(
             run,
-            source,
-            &text,
+            (source, &text, target.locks(source)),
             &loader,
             &catalogs,
             &libraries,

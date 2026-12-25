@@ -145,9 +145,9 @@ it; the gate runs `fab` with a 20 s timeout and allows `INCOMPLETE`.
   each other and to U6's pin 1 in the design (a dedicated charging port): the net `/USB_DATA` is
   one net of five pads, and the gate checks every pad's net.
 - **J2, the programming pads,** a project footprint of the Tag-Connect TC2030-IDC-NL
-  (`TC2030-NL-connect` of `ProgrammingPads6`): the standard footprint's pads and three 0.99 mm
-  holes, with the pad type `connect` that the original's has (the parity rule compares a pad's
-  type; the standard one's pads are `smd`).
+  (`TC2030-NL-connect` of the port's `Tc2030Connect`, `src/tc2030_connect.nsm`): the standard
+  footprint's pads and three 0.99 mm holes, with the pad type `connect` that the original's has
+  (the parity rule compares a pad's type; the standard one's pads are `smd`).
 
 ### Run the parity check
 

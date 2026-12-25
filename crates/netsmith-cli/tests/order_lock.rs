@@ -9,13 +9,14 @@ use netsmith_testkit::TempDir;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
 
-/// The row the solver picks for `r1` and a row that fits as well that it does not pick.
-const SOLVER_ROW: &str = "330Ω 1% 0402 C25104";
-const OTHER_ROW: &str = "390Ω 1% 0603 C23151";
+/// The pick the solver makes for `r1` and one that fits as well that it does not make, as the
+/// lines of the new lock's `picks` table (13 4.6: a pick by its part number and maker).
+const SOLVER_ROW: &str = "r1 = { manufacturer = \"UNI-ROYAL\", mpn = \"0402WGF3300TCE\" }";
+const OTHER_ROW: &str = "r1 = { manufacturer = \"UNI-ROYAL\", mpn = \"0603WAF3900T5E\" }";
 const SOLVER_LCSC: &str = "C25104";
 const OTHER_LCSC: &str = "C23151";
 /// A row that cannot hold the LED's current: 2.2 kohm in 0402 overheats.
-const FAILING_ROW: &str = "2.2kΩ 1% 0402 C25879";
+const FAILING_ROW: &str = "r1 = { manufacturer = \"UNI-ROYAL\", mpn = \"0402WGF2201TCE\" }";
 
 const ORDER: &str = "[order.kit.boards]\nLedExample = 4\nLedTwo = 6\n";
 
@@ -34,7 +35,7 @@ fn project(label: &str) -> TempDir {
     fs::write(root.join("src/led.nsm"), LED).unwrap();
     fs::write(
         root.join("src/led2.nsm"),
-        LED.replace("LedExample", "LedTwo"),
+        netsmith_testkit::replaced(LED, "LedExample", "LedTwo"),
     )
     .unwrap();
     root
@@ -79,14 +80,8 @@ fn locked_to(root: &Path, stem: &str, row: &str) {
         assert!(run.status.success(), "{}", stderr(&run));
     }
     let text = fs::read_to_string(lock(root, stem)).unwrap();
-    // The numbers are a check, and a row of the same part is the same; leave them out.
-    let text = text
-        .replace(
-            &format!("row = \"{SOLVER_ROW}\""),
-            &format!("row = \"{row}\""),
-        )
-        .replace("mpn = \"0402WGF3300TCE\"\nsku = { jlcpcb-assembly = \"C25104\", lcsc-retail = \"C25104\" }\n", "");
-    fs::write(lock(root, stem), text).unwrap();
+    assert!(text.contains(SOLVER_ROW), "{text}");
+    fs::write(lock(root, stem), text.replace(SOLVER_ROW, row)).unwrap();
 }
 
 #[test]
@@ -161,9 +156,9 @@ fn locked_refuses_a_lock_that_does_not_exist_before_anything_is_written() {
     assert!(!run.status.success());
     let said = stderr(&run);
     assert!(
-        said.contains("led.lock.toml does not exist")
-            && said.contains("led2.lock.toml does not exist")
-            && said.contains("--locked says it must not be written"),
+        // The new road's words (13 4.6.3).
+        said.contains("led.lock.toml is not there, and --locked needs it")
+            && said.contains("led2.lock.toml is not there, and --locked needs it"),
         "{said}"
     );
     assert!(!lock(&root, "led").exists() && !lock(&root, "led2").exists());
@@ -180,17 +175,11 @@ fn locked_refuses_a_stale_lock_and_leaves_every_file_alone() {
     // part was added to the board after the lock was written.
     let current = fs::read_to_string(lock(&root, "led")).unwrap();
     let text = fs::read_to_string(lock(&root, "led2")).unwrap();
+    // The new lock has a line for each part in each table (13 4.6): drop those of `r1`.
     let stale: String = text
-        .split("\n[")
-        .enumerate()
-        .filter(|(i, part)| *i == 0 || !part.starts_with("LedTwo.parts.\"r1\""))
-        .map(|(i, part)| {
-            if i == 0 {
-                part.to_string()
-            } else {
-                format!("\n[{part}")
-            }
-        })
+        .lines()
+        .filter(|l| !l.starts_with("r1 = "))
+        .map(|l| format!("{l}\n"))
         .collect();
     assert_ne!(stale, text);
     fs::write(lock(&root, "led2"), &stale).unwrap();
@@ -199,10 +188,11 @@ fn locked_refuses_a_stale_lock_and_leaves_every_file_alone() {
     assert!(!run.status.success());
     let said = stderr(&run);
     assert!(
-        said.contains("the parts picked differ from")
+        // The new road's words (13 4.6.3).
+        said.contains("the build would change ")
             && said.contains("led2.lock.toml")
-            && said.contains("LedTwo: `r1` is not in the lock")
-            && said.contains("--locked says it must not change")
+            && said.contains("`r1` is not in the lock")
+            && said.contains("and --locked keeps it")
             && !said.contains("led.lock.toml"),
         "{said}"
     );
@@ -214,8 +204,8 @@ fn locked_refuses_a_stale_lock_and_leaves_every_file_alone() {
     let run = order(&root, &[]);
     assert!(run.status.success(), "{}", stderr(&run));
     assert!(
-        stderr(&run).contains("note: the parts picked differ from")
-            && stderr(&run).contains("LedTwo: `r1` is not in the lock"),
+        stderr(&run).contains("note: the choices made differ from")
+            && stderr(&run).contains("`r1` is not in the lock"),
         "{}",
         stderr(&run)
     );
@@ -253,12 +243,16 @@ fn locked_accepts_current_locks_and_two_runs_make_the_same_bytes() {
 fn a_locked_row_that_fails_stops_the_order_with_the_solvers_message() {
     let root = project("order-lock-fails");
     locked_to(&root, "led2", FAILING_ROW);
-    let run = order(&root, &[]);
+    // A locked choice that no longer works stops an order made `--locked` (13 4.6.3); without
+    // the flag it is a note and another pick, as for `build`.
+    let run = order(&root, &["--locked"]);
     assert!(!run.status.success());
     let said = stderr(&run);
+    // The new road does not name the relation the row breaks or its numbers (`max_power`),
+    // which the old road did: taken for the owner's review, #1908.
     assert!(
-        said.contains(&format!("`r1` is locked to the row `{FAILING_ROW}`"))
-            && said.contains("no other row was tried"),
+        said.contains("led2.lock.toml, and --locked keeps it")
+            && said.contains("`r1` is in the lock as `0402WGF2201TCE`; the build picks `"),
         "{said}"
     );
 }
@@ -277,7 +271,8 @@ fn a_file_with_no_board_in_the_order_is_not_read() {
     // `--locked` still wants the lock of the file it does read.
     assert!(!run.status.success());
     assert!(
-        stderr(&run).contains("led.lock.toml does not exist") && !stderr(&run).contains("led2"),
+        stderr(&run).contains("led.lock.toml is not there, and --locked needs it")
+            && !stderr(&run).contains("led2"),
         "{}",
         stderr(&run)
     );

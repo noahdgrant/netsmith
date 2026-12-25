@@ -1,4 +1,4 @@
-//! A part's height on the reset road (P3 3.1; switch plan R5): `board fab --reset` checks a
+//! A part's height on the reset road (P3 3.1; switch plan R5): `board fab` checks a
 //! height limit with the heights the parts and their rows give, names a part whose height is not
 //! given, makes that an error when constraints are strict, and refuses a part too tall for a
 //! limit. The board is the LED port with an invented part that gives no height, under a lid.
@@ -55,7 +55,7 @@ fn project(label: &str, extra: &str, limit: &str) -> TempDir {
     root
 }
 
-/// `board fab --reset` with `args`, with no KiCad and the std it embeds.
+/// `board fab` with `args`, with no KiCad and the std it embeds.
 fn fab(cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(["board", "fab", "src/main.nsm", "--out", "fab"])

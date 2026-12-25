@@ -57,8 +57,10 @@ fn write_board(source: &str, dir: &Path) -> (PathBuf, PathBuf) {
         fs::write(dir.join(file), text).unwrap();
     }
     let libraries = Libraries::sample();
+    // The parts are mapped as the build's export maps them (`reset::add_packages`).
+    let mapping = netsmith_pipeline::reset::add_packages(&libraries.mapping, [&b.design]).unwrap();
     let mut board =
-        netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(&b.design, &libraries.mapping, &libraries.footprints)
+        netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(&b.design, &mapping, &libraries.footprints)
             .unwrap());
     let unrouted = route(&mut board);
     assert!(unrouted.is_empty(), "{:?}", unrouted.lines);
@@ -160,7 +162,10 @@ fn a_resistor_of_another_value_is_found() {
     let (sch, _) = write_board(LED, &dir);
     let text = fs::read_to_string(&sch).unwrap();
     let other = dir.join("other.kicad_sch");
-    fs::write(&other, text.replace("\"330\"", "\"470\"")).unwrap();
+    // The new road's value label has its unit (`330ohm`).
+    let changed = text.replace("\"330ohm\"", "\"470ohm\"");
+    assert_ne!(changed, text, "the schematic has the resistor's value");
+    fs::write(&other, changed).unwrap();
     let Compared(verdict, out) = same(&sch, &other);
     assert_eq!(verdict, Verdict::Different, "{out}");
     assert!(

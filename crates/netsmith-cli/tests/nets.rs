@@ -1,28 +1,10 @@
-//! `netsmith board nets` (issue #1223): the table of a board's nets and diff pairs, from the
-//! copper `view pcb` draws, routed first with `--route`.
+//! `netsmith board nets` (issue #1223): the table of a board's nets, from the copper `view pcb`
+//! draws, routed first with `--route`. A diff pair and a length group are shipped without in
+//! 0.13.0 (#1911): the track and pair interfaces wait for the layout spec.
 
 use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
-
-/// Two headers joined pin to pin, the two lines stated a diff pair with a `DiffPair`.
-const LINK: &str = r#"import std::mfg::jlcpcb::TwoLayer
-import std::parts::connector::Header1x2
-import std::sources::DiffPair
-
-/// Two lines of a link that the board routes as a pair, with no impedance stated.
-board Link {
-    .process: TwoLayer
-    .process.stackup.thickness &= 1.6mm
-    .near: Header1x2
-    .far: Header1x2
-    .lines: DiffPair
-    .near.p1 ~ .far.p1
-    .near.p2 ~ .far.p2
-    .lines.p ~ .near.p1
-    .lines.n ~ .near.p2
-}
-"#;
 
 fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
@@ -44,133 +26,6 @@ fn json(cwd: &Path, args: &[&str]) -> serde_json::Value {
             String::from_utf8_lossy(&run.stderr)
         )
     })
-}
-
-#[test]
-fn the_routed_pair_has_both_lengths_and_its_skew_within_the_target() {
-    let dir = TempDir::new("board-nets");
-    fs::write(dir.join("link.nsm"), LINK).unwrap();
-    // Nothing routed: no net has copper, so the table is empty.
-    let bare = json(&dir, &["board", "nets", "link.nsm"]);
-    assert_eq!(bare["board"], "Link");
-    assert_eq!(bare["nets"].as_array().unwrap().len(), 0, "{bare}");
-    assert_eq!(bare["pairs"].as_array().unwrap().len(), 0, "{bare}");
-    let routed = json(&dir, &["board", "nets", "link.nsm", "--route"]);
-    let nets = routed["nets"].as_array().unwrap();
-    assert_eq!(nets.len(), 2, "{routed}");
-    for n in nets {
-        assert!(n["length"].as_f64().unwrap() > 0.0, "{n}");
-        assert!(n["ratio"].as_f64().unwrap() >= 1.0 - 1e-9, "{n}");
-        assert_eq!(n["layer_changes"].as_u64(), Some(0), "{n}");
-    }
-    let pairs = routed["pairs"].as_array().unwrap();
-    assert_eq!(pairs.len(), 1, "{routed}");
-    let pair = &pairs[0];
-    println!("{pair}");
-    let (lp, ln) = (
-        pair["length_p"].as_f64().unwrap(),
-        pair["length_n"].as_f64().unwrap(),
-    );
-    // The pair's two lengths are the two nets' rows, and its skew their difference.
-    let length = |net: &serde_json::Value| -> f64 {
-        nets.iter().find(|n| &n["net"] == net).unwrap()["length"]
-            .as_f64()
-            .unwrap()
-    };
-    assert!((length(&pair["p"]) - lp).abs() < 1e-9 && (length(&pair["n"]) - ln).abs() < 1e-9);
-    assert!((pair["skew"].as_f64().unwrap() - (lp - ln).abs()).abs() < 1e-9);
-    assert_eq!(pair["over"], false, "{pair}");
-    assert_eq!(pair["limit"].as_f64(), Some(0.1));
-    // The coupled length is a share of the first net's (the router's tests measure how much).
-    let (coupled, share) = (
-        pair["coupled"].as_f64().unwrap(),
-        pair["share"].as_f64().unwrap(),
-    );
-    assert!((coupled - share * lp).abs() < 1e-6, "{pair}");
-    // The text has a row for each net, then the pair.
-    let text = netsmith(&dir, &["board", "nets", "link.nsm", "--route", "--lengths"]);
-    let text = String::from_utf8_lossy(&text.stdout).into_owned();
-    assert!(text.starts_with("Link:\nnet "), "{text}");
-    assert!(text.contains("pair "), "{text}");
-    assert!(text.contains("within the 0.1 mm limit"), "{text}");
-}
-
-/// Four lines from one header to another, the outer two crossed, stated a length group
-/// (issue #1252): the line on the back is longer than the three on the front.
-const LANE: &str = r#"import std::mfg::jlcpcb::TwoLayer
-import std::parts::connector::Header1x4
-import std::sources::LengthGroup
-
-/// Four lines of a parallel bus, matched in length.
-board Lane {
-    .process: TwoLayer
-    .process.stackup.thickness &= 1.6mm
-    .near: Header1x4
-    .far: Header1x4
-    .lane: LengthGroup { .tolerance &= 0mm..0.2mm }
-    .near.p1 ~ .far.p4
-    .near.p2 ~ .far.p2
-    .near.p3 ~ .far.p3
-    .near.p4 ~ .far.p1
-    .lane.lines[0] ~ .near.p1
-    .lane.lines[1] ~ .near.p2
-    .lane.lines[2] ~ .near.p3
-    .lane.lines[3] ~ .near.p4
-}
-"#;
-
-/// The spread of the routed lengths of `nets` of a `board nets` table.
-fn spread(table: &serde_json::Value) -> f64 {
-    let lengths: Vec<f64> = table["nets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|n| n["length"].as_f64().unwrap())
-        .collect();
-    let max = lengths.iter().copied().fold(f64::MIN, f64::max);
-    let min = lengths.iter().copied().fold(f64::MAX, f64::min);
-    max - min
-}
-
-#[test]
-fn a_length_group_the_source_states_is_lengthened_by_the_router_and_listed() {
-    let dir = TempDir::new("board-nets-group");
-    // The same board with no group: its lines are not matched.
-    let bare: String = LANE
-        .lines()
-        .filter(|l| !l.contains("lane"))
-        .map(|l| format!("{l}\n"))
-        .collect();
-    fs::write(dir.join("bare.nsm"), bare).unwrap();
-    let unmatched = json(&dir, &["board", "nets", "bare.nsm", "--route"]);
-    assert_eq!(unmatched["groups"].as_array().unwrap().len(), 0, "{unmatched}");
-    let before = spread(&unmatched);
-    println!("spread with no group: {before} mm");
-    assert!(before > 0.2, "{unmatched}");
-
-    fs::write(dir.join("lane.nsm"), LANE).unwrap();
-    let routed = json(&dir, &["board", "nets", "lane.nsm", "--route"]);
-    let groups = routed["groups"].as_array().unwrap();
-    assert_eq!(groups.len(), 1, "{routed}");
-    let group = &groups[0];
-    println!("{group}");
-    assert_eq!(group["path"], "lane");
-    assert_eq!(group["tolerance"].as_f64(), Some(0.2));
-    assert_eq!(group["over"], false, "{group}");
-    // Its nets in the order of its lines, the nets each line is joined to.
-    let nets: Vec<&str> = group["nets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|n| n["net"].as_str().unwrap())
-        .collect();
-    assert_eq!(nets.len(), 4, "{group}");
-    assert!(group["spread"].as_f64().unwrap() <= 0.2, "{group}");
-    assert!((spread(&routed) - group["spread"].as_f64().unwrap()).abs() < 1e-9);
-    let text = netsmith(&dir, &["board", "nets", "lane.nsm", "--route"]);
-    let text = String::from_utf8_lossy(&text.stdout).into_owned();
-    assert!(text.contains("group lane: "), "{text}");
-    assert!(text.contains("within the 0.2 mm tolerance"), "{text}");
 }
 
 /// `board nets --power-stage` (issue #1585) of the buck example: its IC is recognised as a

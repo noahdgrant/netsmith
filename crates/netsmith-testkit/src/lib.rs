@@ -965,6 +965,17 @@ fn model_stub(name: &str) -> String {
     format!("#VRML V2.0 utf8\n# a stand-in for the 3D model of {name} (netsmith test sample)\n")
 }
 
+/// `text` with every `old` replaced by `new`, which panics when `old` is not in `text`: a test
+/// that edits a source (an example, a fixture) must not go on testing the source unedited when
+/// the source changes under it.
+pub fn replaced(text: &str, old: &str, new: &str) -> String {
+    assert!(
+        text.contains(old),
+        "`{old}` is not in the text the test edits:\n{text}"
+    );
+    text.replace(old, new)
+}
+
 /// A folder holding `symbols/` and `footprints/` with the libraries the standard mapping
 /// needs. The same folder is reused by every test of every process, and is written once.
 pub fn sample_root() -> PathBuf {

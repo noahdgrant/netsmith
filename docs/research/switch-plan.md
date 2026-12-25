@@ -682,6 +682,27 @@ What the new road does not do yet, with the tests PR 1 deleted for it and the is
 | Cut by the spec: names outside ASCII (page 01) | `editor_unicode.rs`'s three tests of such a name; the two that check no span panics stay | none |
 | Cut by the spec: a board's `defaults { }` block (page 04) | the board default of an `editor_fields.rs` test of where a package came from | none |
 | The old swap (the new one is `reset_swap.rs`) | `swap.rs` (all) | none |
+| A keepout a part carries in its own frame (a module's underside) | `crates/netsmith-cli/tests/module_underside.rs` | #1906 |
+| The manifest's `catalogs = [...]` list of single catalog files | `netsmith-tools/tests/project.rs`: `a_catalog_file_the_manifest_lists_but_is_missing_is_reported` | #1907 |
+| `board explain` and `board build --emit-solved`: the picks, the rows passed over and why, the members' ranges, a host's pin budget | `crates/netsmith-cli/tests/explain.rs`; three tests of `emit_solved.rs` | #1909 |
+| `project migrate-offers` and a hand pick by the LCSC number (the old road's files) | `netsmith-cli`: `migrate_offers.rs` (4); `hand_picks.rs`: `a_hand_pick_by_the_lcsc_number_stops_the_build_with_the_mpn_and_migrate_offers_rewrites_it` | #1912 |
+| `fab`'s track drop guideline (#652) | `netsmith-cli`: `track_drop.rs` (2) | #1918 |
+| `fab`'s pin optimizer and the firmware pin map | `netsmith-cli`: `pin_swaps.rs` (1), `pin_export.rs` (6) | #1913 |
+| A routed pair's skew and a length group the source states | `netsmith-cli`: `fab_pair_skew.rs` (2); `nets.rs`: `the_routed_pair_has_both_lengths_and_its_skew_within_the_target`, `a_length_group_the_source_states_is_lengthened_by_the_router_and_listed` | #1911 |
+| A rail's least track width (`Rail.min_track`) as a guideline finding | `netsmith-cli`: `guidelines.rs`: `the_command_line_warns_by_default_and_refuses_with_strict_or_the_manifest_key`, `fab_puts_the_finding_in_the_notes_for_the_person_ordering` | #1911 |
+| One current per net from its sources (`board nets --currents`, `track_current`, `via_current`, #1584) | `netsmith-cli`: `net_currents.rs` (5) | #1911 |
+| A part's STEP model in the physical file | `netsmith-cli`: `step_model.rs`: 5 tests; `portable.rs`: `fab_portable_gives_the_board_file_the_models_of_its_parts_inside_the_folder` | #1910 |
+| A polygon outline with rounded corners | `netsmith-cli`: `frame.rs`: `board3d_and_layout_check_say_the_place_of_a_part_in_the_notch_in_the_frame_asked_for` | #1910 |
+| A member board's own physical file in a system | `netsmith-cli`: `case_fit.rs`: `a_members_case_model_is_its_own_boards_and_not_the_systems` | #1910 |
+| The power model's findings and load switches (#187, #1269) | `netsmith-cli`: `power_issues.rs` (2), `load_switch.rs` (2) | #1921 |
+| Storage on a rail: hold-up, a load that bursts, the time a charge takes, back-feed with the input removed | `netsmith-cli`: `hold_up.rs` (3), `burst_load.rs` (4), `charge_time.rs` (3), `scenario.rs` (2) | #1926 |
+| A system's areas over a board (#1331) | `netsmith-cli`: `system_areas.rs` (4) | #1920 |
+| A hand pick's note naming the manufacturer and the place the source states it | `netsmith-cli`: `hand_picks.rs`: `the_note_of_a_hand_pick_names_the_manufacturer_and_its_own_place` | #1908 |
+| A polygon outline in the physical file (P2 question 7), as `import dxf` and `import case model` write it | `netsmith-tools`: `case_import.rs`: `the_imported_outline_and_cutouts_go_through_fab`; `dxf.rs`: `an_imported_l_goes_through_fab_with_its_edge_on_edge_cuts`, `an_outline_with_a_notch_from_a_window_goes_through_fab_with_its_edge_on_edge_cuts` | #1910 |
+| `fab`'s pin optimizer on the ports | `netsmith-tools`: `orbit.rs` and `rp2350_minimal.rs`: `board::the_optimizer_cannot_move_a_header_pad` | #1913 |
+| A pin's chosen function (`.function &= GPIO`, the `fn GPIO class` marker) | `netsmith-tools`: `rp2350_minimal.rs`: `board::the_four_adc_pins_all_choose_gpio_because_the_part_marks_it_a_class` | #1913 |
+| A system's own scene: its members in one 3D scene, mated at their seats, `fab`'s system `.glb` and the mated height check | `netsmith-cli`: `board3d.rs`: `render_draws_the_system_and_lights_a_part_of_a_member`, `the_editor_serves_the_system_scene_that_board3d_writes`, `the_system_is_written_as_glb_and_step_with_a_node_and_a_product_per_member`, `the_two_boards_are_mated_at_the_height_their_seats_give`, `fab_writes_the_system_scene_beside_its_boards_and_the_switches_leave_it_out`, `a_header_taller_than_the_mated_height_stops_fab_of_the_system` | #1920 |
+| `board pins`: the pin requests of a board, their moves and locks | `netsmith-cli`: `board_pins.rs` (7) | #1913 |
 
 ## 4. PR 2: the deletion
 

@@ -24,7 +24,7 @@
 //! frame and in the board's differ by a number the person can see. An outline is recognised as
 //! a rounded rectangle by measuring and not by counting edges: every edge lies on the boundary
 //! of the fitted rectangle to 2 micrometres and the edges add up to its perimeter. A circle on
-//! the outline layer becomes a round `Cutout`; on the holes layer it is a mounting hole, stated by its drill (`.diameter`, any size).
+//! the outline layer becomes a round `Cutout`; on the holes layer it is a mounting hole, stated by its drill (`.package &= "2.5mm drill"`, any size).
 //! Entries are named `cutout1...` and `hole1...` in order of position (top to bottom, then left
 //! to right). Two things seen while testing and not caused by the import: holes close to the top
 //! and bottom edges put their reference designators near the edge, which KiCad's
@@ -212,7 +212,7 @@ pub(crate) fn translate(
             )),
         }
     }
-    // A hole is stated by its drill, whatever it is: `.diameter` (issue #89). Only a drill the
+    // A hole is stated by its drill, whatever it is: its package, `"2.5mm drill"`. Only a drill the
     // generator cannot draw is refused.
     let (least, most) = netsmith_pcb::HOLE_DRILL;
     let mut holes: Vec<(f64, f64, f64)> = Vec::new();
@@ -258,7 +258,7 @@ pub(crate) fn translate(
         let id = format!("hole{}", i + 1);
         let _ = writeln!(
             members,
-            ".{id}: MountingHole {{ .diameter &= {} }}",
+            ".{id}: MountingHole {{ .package &= \"{} drill\" }}",
             mm(*diameter)
         );
         // The hole is where the case drills it: a requirement, stated by the centre of its body.

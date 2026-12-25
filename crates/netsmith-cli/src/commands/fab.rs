@@ -488,6 +488,35 @@ fn run_fab(
                 return ExitCode::from(2);
             }
         };
+        // `--locked` (13 4.6.3): a locked choice that no longer works is an error of the
+        // resolve, named as `build --locked` names it, before anything is placed or written.
+        if locked {
+            let language =
+                netsmith_pipeline::Language::Reset(Box::new(netsmith_pipeline::reset::Settings {
+                    locked: true,
+                    ..Default::default()
+                }));
+            if let Err(problems) = netsmith_pipeline::outcome_in(
+                &language,
+                &source.name,
+                &text,
+                &loader,
+                held.as_ref().unwrap_or(&catalogs),
+                None,
+                &|_| {},
+            ) {
+                code = ExitCode::FAILURE;
+                unchecked = true;
+                if json {
+                    report
+                        .findings
+                        .extend(netsmith_tools::findings::of_problems(&problems));
+                } else {
+                    eprint!("{}", netsmith_pipeline::render_problems(&problems));
+                }
+                continue;
+            }
+        }
         // The parts are drawn from the package table: the boards are built once with no KiCad
         // library to know which rows the mapping needs. A build that fails fails again in
         // `fab`, which says why.

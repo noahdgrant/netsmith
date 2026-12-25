@@ -110,24 +110,30 @@ fn with_no_record_the_parts_are_numbered_by_path_and_the_first_build_records_the
         ])
     );
     let lock = read_lock(&root);
+    // The new lock's keys are bare paths, and it has no version line before its tables.
     assert!(
         lock.contains(
-            "\n[LedExample.designators]\n\"ballast\" = \"R1\"\n\"indicator\" = \"D1\"\n\"led\" = \"D2\"\n\"power_in\" = \"J1\"\n\"r1\" = \"R2\"\n"
+            "[LedExample.designators]\nballast = \"R1\"\nindicator = \"D1\"\nled = \"D2\"\npower_in = \"J1\"\nr1 = \"R2\"\n"
         ),
         "{lock}"
     );
-    // A lock with no record numbers by path too, and `--locked` does not call it a change.
-    let without: String = lock[..lock.find("\n[LedExample.designators]").unwrap() + 1].to_string();
+    // A lock with no record numbers by path too. Every lock of the new road records the
+    // designators, so one without them is a lock that changes: `--locked` refuses it (13 4.6.3),
+    // where the old road took it as a lock of an older netsmith.
+    let a = lock.find("[LedExample.designators]").unwrap();
+    let b = lock.find("[LedExample.footprints]").unwrap();
+    let without = format!("{}{}", &lock[..a], &lock[b..]);
     fs::write(lock_file(&root), &without).unwrap();
-    assert_eq!(designators(&root, &["--locked"]), found);
-    // `--check` says the record is missing, and `--update` writes it.
+    assert_eq!(designators(&root, &[]), found);
+    // `--check` says the record is missing, part by part, and `--update` writes it.
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert_eq!(check.status.code(), Some(1), "{}", stderr(&check));
-    assert!(
-        stdout(&check).contains("LedExample: designators recorded for 5 parts, as they are numbered now"),
-        "{}",
-        stdout(&check)
-    );
+    for line in [
+        "LedExample: designator `ballast`: + R1",
+        "LedExample: designator `r1`: + R2",
+    ] {
+        assert!(stdout(&check).contains(line), "{line}: {}", stdout(&check));
+    }
     let update = netsmith(&root, &["project", "lock", "--update"]);
     assert!(update.status.success(), "{}", stderr(&update));
     assert_eq!(read_lock(&root), lock);
@@ -160,7 +166,7 @@ fn added_parts_keep_the_recorded_designators_and_take_the_numbers_after_them() {
     assert!(update.status.success(), "{}", stderr(&update));
     let lock = read_lock(&root);
     assert!(
-        lock.contains("\"ballast\" = \"R2\"") && lock.contains("\"r1\" = \"R1\""),
+        lock.contains("\nballast = \"R2\"") && lock.contains("\nr1 = \"R1\""),
         "{lock}"
     );
     assert_eq!(designators(&root, &["--locked"]), found);
@@ -170,9 +176,10 @@ fn added_parts_keep_the_recorded_designators_and_take_the_numbers_after_them() {
     assert!(renumber.status.success(), "{}", stderr(&renumber));
     let said = stdout(&renumber);
     assert!(
-        said.contains("LedExample: `ballast`: designator R2 -> R1")
-            && said.contains("LedExample: `r1`: designator R1 -> R2")
-            && said.contains("LedExample: `led`: designator D1 -> D2"),
+        // The new lock's diff line of a designator (13 4.6).
+        said.contains("LedExample: designator `ballast`: R2 -> R1")
+            && said.contains("LedExample: designator `r1`: R1 -> R2")
+            && said.contains("LedExample: designator `led`: D1 -> D2"),
         "{said}"
     );
     assert_eq!(
@@ -214,7 +221,7 @@ fn a_removed_parts_number_is_not_taken_again_while_the_lock_records_it() {
     let update = netsmith(&root, &["project", "lock", "--update"]);
     assert!(update.status.success(), "{}", stderr(&update));
     let lock = read_lock(&root);
-    assert!(!lock.contains("\"ballast\""), "{lock}");
+    assert!(!lock.contains("ballast"), "{lock}");
     assert_eq!(designators(&root, &["--locked"]), found);
 }
 
@@ -238,7 +245,8 @@ fn a_part_with_no_row_is_numbered_by_the_lock_too_and_told_when_it_is_new() {
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert_eq!(check.status.code(), Some(1), "{}", stderr(&check));
     assert!(
-        stdout(&check).contains("LedExample: `hole`: numbered H1"),
+        // The new lock's diff line of a designator (13 4.6).
+        stdout(&check).contains("LedExample: designator `hole`: + H1"),
         "{}",
         stdout(&check)
     );
@@ -248,13 +256,14 @@ fn a_part_with_no_row_is_numbered_by_the_lock_too_and_told_when_it_is_new() {
 fn two_parts_the_lock_gives_one_designator_are_an_error_naming_both() {
     let root = project("designators-duplicate", &with(BEFORE));
     assert!(netsmith(&root, &["board", "build"]).status.success());
-    let lock = read_lock(&root).replace("\"r1\" = \"R2\"", "\"r1\" = \"R1\"");
+    let lock = read_lock(&root).replace("\nr1 = \"R2\"", "\nr1 = \"R1\"");
     fs::write(lock_file(&root), &lock).unwrap();
     let run = netsmith(&root, &["board", "build"]);
     assert!(!run.status.success());
     assert!(
         stderr(&run).contains(
-            "the pick lock gives `ballast` and `r1` the same designator R1, and a designator names one part"
+            // The new road names a member by its path from the board, with the dot.
+            "the pick lock gives `.ballast` and `.r1` the same designator R1, and a designator names one part"
         ),
         "{}",
         stderr(&run)
@@ -264,9 +273,9 @@ fn two_parts_the_lock_gives_one_designator_are_an_error_naming_both() {
     assert_eq!(update.status.code(), Some(2), "{}", stderr(&update));
     let renumber = netsmith(&root, &["project", "lock", "--update", "--renumber"]);
     assert!(renumber.status.success(), "{}", stderr(&renumber));
-    assert!(read_lock(&root).contains("\"r1\" = \"R2\""));
+    assert!(read_lock(&root).contains("\nr1 = \"R2\""));
     // A designator that is not one is refused with its place in the file.
-    let wrong = read_lock(&root).replace("\"r1\" = \"R2\"", "\"r1\" = \"R02\"");
+    let wrong = read_lock(&root).replace("\nr1 = \"R2\"", "\nr1 = \"R02\"");
     fs::write(lock_file(&root), &wrong).unwrap();
     let run = netsmith(&root, &["board", "build"]);
     assert!(
