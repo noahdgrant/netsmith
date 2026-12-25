@@ -201,10 +201,13 @@ impl Snapshot {
     fn module_uses(&self) -> Option<Vec<ModuleUse>> {
         let mut uses: Vec<ModuleUse> = Vec::new();
         for (board, _) in &self.boards {
+            let label = board.built.label();
             let Some(trace) = board.built.trace.old() else {
+                if let Some(trace) = board.built.trace.reset() {
+                    reset_module_uses(trace, &label, &mut uses);
+                }
                 continue;
             };
-            let label = board.built.label();
             for (_, inst) in trace.model.instances() {
                 if inst.kind != InstKind::Module {
                     continue;
@@ -1142,7 +1145,10 @@ impl Workspace {
                 scopes: Vec::new(),
                 solved: super::solved::of_reset(trace, i, source),
                 pin_requests: None,
-                package_from: None,
+                package_from: trace
+                    .origins
+                    .get(i)
+                    .and_then(|&inst| reset_value_from(trace, inst, "package")),
             })
             .collect()
     }
@@ -1345,6 +1351,42 @@ fn value_from(
     })
 }
 
+/// Which statement gave the member `name` of the reset road's instance `inst` its value (issue
+/// #625): the last `&=` of its value class, else the `?=` in force. `None` when nothing states it.
+fn reset_value_from(
+    trace: &netsmith_pipeline::ResetTrace,
+    inst: netsmith_elaborate::model::InstId,
+    name: &str,
+) -> Option<netsmith_editor::api::ValueFrom> {
+    use netsmith_editor::api::{ValueFrom, ValueHow};
+    use netsmith_elaborate::model::Yields;
+    let board = &trace.resolved.elaborated.board;
+    let program = &trace.checked.program;
+    let def = board.inst(inst).def;
+    let slot = board.slots.iter().find(|s| {
+        s.owner == inst
+            && s.pin.is_none()
+            && s.elem.is_none()
+            && program.member(def, s.member).name == name
+    })?;
+    let class = board.class(slot.class);
+    let (rel, how) = match class.narrowings.last() {
+        Some(&rel) => (rel, ValueHow::Stated),
+        None => {
+            let rel = class.default?;
+            if board.relations[rel.index()].default != Some(Yields::InForce) {
+                return None;
+            }
+            (rel, ValueHow::Default)
+        }
+    };
+    let at = board.relations[rel.index()].written.at;
+    Some(ValueFrom {
+        at: api_location(trace.locate(at)),
+        how,
+    })
+}
+
 /// What finding a part's STEP model found (ADR 0108), for the board `label`.
 fn model_problem(label: &str, severity: Severity, message: &str) -> Problem {
     let word = match severity {
@@ -1440,5 +1482,44 @@ fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
     match (std::path::absolute(a), std::path::absolute(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,
+    }
+}
+
+/// [`Snapshot::module_uses`] for a board the reset road built: each module instance under the
+/// board's root, by the file and line of its definition.
+fn reset_module_uses(
+    trace: &netsmith_pipeline::ResetTrace,
+    label: &str,
+    uses: &mut Vec<ModuleUse>,
+) {
+    use netsmith_elaborate::model::InstKind;
+    let board = &trace.resolved.elaborated.board;
+    let program = &trace.checked.program;
+    let root = &board.inst(trace.root).path.0;
+    for inst in &board.insts {
+        let under = root.is_empty()
+            || inst
+                .path
+                .0
+                .strip_prefix(root.as_str())
+                .is_some_and(|p| p.starts_with('.'));
+        if inst.kind != InstKind::Module || !under {
+            continue;
+        }
+        let def = program.def(inst.def);
+        let at = api_location(trace.locate(def.at));
+        let found = uses
+            .iter_mut()
+            .find(|u| u.file == at.file && u.line == at.line && u.name == def.name);
+        match found {
+            Some(u) if !u.used_by.iter().any(|b| b == label) => u.used_by.push(label.to_string()),
+            Some(_) => {}
+            None => uses.push(ModuleUse {
+                name: def.name.clone(),
+                file: at.file,
+                line: at.line,
+                used_by: vec![label.to_string()],
+            }),
+        }
     }
 }
