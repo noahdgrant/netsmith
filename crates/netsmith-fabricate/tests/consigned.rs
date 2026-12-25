@@ -1,7 +1,6 @@
 //! A consigned part (ADR 0083): the owner buys it and ships it to the board
 //! house, which places and solders it. It is in `cpl.csv` and `bom.csv`, needs no `lcsc`, is
-//! printed as `consigned` by `build`, and neither the stock note (#202) nor the unresolved
-//! generic warning (#208) is made for it. The boards and the parts are invented.
+//! printed as `consigned` by `build`. The boards and the parts are invented.
 
 use netsmith_fabricate::fab::fab;
 use netsmith_pipeline::{Libraries, build, outcome_with};
@@ -10,14 +9,11 @@ use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 use std::fs;
 
-/// A part that the project's own row has with no `lcsc` and a stock of 0, as a processor that
-/// the supplier does not stock and the owner buys elsewhere.
-const ROWS: &str = "lcsc,mpn,resistance,max_power,package,library,stock,source\n\
-    ,ZZR-1234,1.234kohm +/- 0.1%,100mW,0402,,0,https://example.invalid/zzr-1234\n";
+use crate::common::road::{self, Bench, RESISTOR_HEADER};
 
-/// A row with a number and a stock of 0, for the stock note.
-const ROWS_WITH_NUMBER: &str = "lcsc,mpn,resistance,max_power,package,library,stock,source\n\
-    C900001,ZZR-1234,1.234kohm +/- 0.1%,100mW,0402,Extended,0,https://example.invalid/zzr-1234\n";
+/// A part that the project's own row has with no `lcsc`, as a processor that the supplier does
+/// not stock and the owner buys elsewhere.
+const ROWS: &str = "ZZR-1234,ZZR,1.234kohm +/- 0.1%,100mW,0402,,,,,https://example.invalid/zzr-1234,,\n";
 
 fn board(mode: &str) -> String {
     format!(
@@ -57,15 +53,6 @@ board Invented {{
     )
 }
 
-const CONSIGNED: &str = "        .assembly_mode &= AssemblyMode::Consigned";
-
-fn catalogs(rows: &str) -> Catalogs {
-    let mut c = Catalogs::jlcpcb();
-    netsmith_solve::migrate::add_to(&mut c, "resistor", "catalogs/resistor.csv", rows)
-        .unwrap();
-    c
-}
-
 // ---- the statement ----
 
 #[test]
@@ -76,7 +63,8 @@ fn a_part_the_board_marks_consigned_is_assembled_by_the_board_house_with_no_numb
         ".a.assembly &= .assembly_mode\n",
         ".a.assembly &= .assembly_mode\n    .b.assembly &= AssemblyMode::Hand\n",
     );
-    let outcome = outcome_with("invented.nsm", &src, &Loader::std(), &catalogs(ROWS), None)
+    let bench = bench();
+    let outcome = outcome_with(&bench.name, &src, &Loader::std(), &Catalogs::jlcpcb(), None)
         .unwrap_or_else(|e| panic!("{}", netsmith_pipeline::render_problems(&e)));
     let b = &outcome.boards[0];
     let consigned: Vec<_> = b
@@ -102,7 +90,8 @@ fn the_report_prints_a_consigned_part_as_consigned() {
         ".a.assembly &= .assembly_mode\n",
         ".a.assembly &= .assembly_mode\n    .b.assembly &= AssemblyMode::Hand\n",
     );
-    let boards = build("invented.nsm", &src, &catalogs(ROWS)).unwrap_or_else(|e| panic!("{e}"));
+    let bench = bench();
+    let boards = build(&bench.name, &src, &Catalogs::jlcpcb()).unwrap_or_else(|e| panic!("{e}"));
     let line = boards[0]
         .report
         .lines()
@@ -112,104 +101,15 @@ fn the_report_prints_a_consigned_part_as_consigned() {
     assert!(boards[0].report.contains("hand-soldered"));
 }
 
-// ---- the notes of #202 and #208 ----
-
-fn stock_notes(b: &netsmith_pipeline::Built) -> Vec<&String> {
-    b.notes.iter().filter(|n| n.contains("stock")).collect()
-}
-
-#[test]
-fn a_consigned_part_gets_no_stock_note_though_its_row_states_a_stock_of_zero() {
-    let boards = |mode: &str| {
-        outcome_with(
-            "invented.nsm",
-            &board(mode),
-            &Loader::std(),
-            &catalogs(ROWS_WITH_NUMBER),
-            None,
-        )
-        .unwrap_or_else(|e| panic!("{}", netsmith_pipeline::render_problems(&e)))
-        .boards
-    };
-    // The control: both resistors are assembled from stock, so each gets the note.
-    let from_stock = boards("");
-    assert_eq!(
-        stock_notes(&from_stock[0]).len(),
-        2,
-        "{:#?}",
-        from_stock[0].notes
-    );
-    // `.a` (R1) is consigned: only `.b` (R2) keeps its note.
-    let consigned = boards(CONSIGNED);
-    let notes = stock_notes(&consigned[0]);
-    assert_eq!(notes.len(), 1, "{:#?}", consigned[0].notes);
-    assert!(notes[0].starts_with("R2 (`pair.b`)"), "{}", notes[0]);
-}
-
-const GENERIC: &str = r#"
-import std::parts::passive::Capacitor
-import std::sources::Rail
-import std::mfg::jlcpcb::TwoLayer
-
-board Invented {
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-    }
-    .supply: Rail {
-        .voltage &= 5V +/- 5%
-        .pos.net &= "VCC"
-        .neg.net &= "GND"
-    }
-    .c: Capacitor {
-        .capacitance &= 130nF +/- 10%
-        .max_voltage >= .bias * 1.5
-    }
-    .supply.pos ~ .c.a
-    .supply.neg ~ .c.b
-}
-"#;
-
-fn unresolved(src: &str) -> Vec<String> {
-    // A project's catalogs, which is what offers generic parts (ADR 0047).
-    let root = TempDir::new("consigned-generic");
-    fs::write(
-        root.join("netsmith.toml"),
-        "[project]\nname = \"invented\"\n",
-    )
-    .unwrap();
-    let catalogs = netsmith_fabricate::project::Project::load(root.path())
-        .unwrap()
-        .catalogs()
-        .unwrap();
-    outcome_with("invented.nsm", src, &Loader::std(), &catalogs, None)
-        .unwrap_or_else(|e| panic!("{}", netsmith_pipeline::render_problems(&e)))
-        .boards
-        .iter()
-        .flat_map(|b| b.guideline_warnings())
-        .filter(|w| w.contains("unresolved generic"))
-        .collect()
-}
-
-#[test]
-fn a_consigned_generic_is_not_an_unresolved_generic_since_the_owner_supplies_it() {
-    // The control: no row can be ordered for 130 nF, so the part to assemble is a finding.
-    assert_eq!(unresolved(GENERIC).len(), 1, "{:#?}", unresolved(GENERIC));
-    let consigned = GENERIC.replace(
-        "        .capacitance &= 130nF +/- 10%\n",
-        "        .capacitance &= 130nF +/- 10%\n        .assembly &= AssemblyMode::Consigned\n",
-    );
-    assert_ne!(consigned, GENERIC);
-    assert_eq!(unresolved(&consigned), Vec::<String>::new());
-}
-
 // ---- fab ----
 
 fn run(source: &str, dir: &std::path::Path) -> Result<Vec<netsmith_fabricate::fab::Fabricated>, String> {
+    let bench = bench();
     fab(
-        "invented.nsm",
+        &bench.name,
         source,
         dir,
-        &catalogs(ROWS),
+        &Catalogs::jlcpcb(),
         &Libraries::standard(),
         None,
     )
@@ -261,4 +161,9 @@ fn fab_places_a_consigned_part_lists_it_in_bom_and_cpl_and_asks_for_no_number() 
     assert!(notes.contains("hand-solder: J1, R2"), "{notes}");
     assert!(!notes.contains("unassembled"), "{notes}");
     assert!(made[0].notes.contains("consigned: R1"), "{}", made[0].notes);
+}
+
+/// A folder with the project's file of `resistor` rows ([`ROWS`]) beside the source.
+fn bench() -> Bench {
+    road::bench("consigned", "invented.nsm", &[("resistor", &format!("{RESISTOR_HEADER}\n{ROWS}"))])
 }

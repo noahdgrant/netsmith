@@ -59,7 +59,12 @@ fn layer_name(n: usize, layers: usize) -> String {
 fn the_impedance_at_jlcpcbs_widths_is_near_its_target() {
     // The four-layer example with its first inner layer a signal layer, so that a track may
     // be on it (the impedance of a layer does not depend on what the planes are).
-    let four = stackup(&FOUR_LAYER.replace(".inner1.net &= \"GND\"", ".inner1.use &= \"signal\""));
+    // An inner layer with no area is a signal layer (P9 4.8), so the ground plane and its join
+    // go, where the old example's `.inner1.net &= "GND"` became `.inner1.use &= "signal"`.
+    let plane = "    .ground: Plane { .layer &= Layer::Inner1 }\n";
+    let join = "    .ground.copper ~ .input.neg\n";
+    assert!(FOUR_LAYER.contains(plane) && FOUR_LAYER.contains(join));
+    let four = stackup(&FOUR_LAYER.replace(plane, "").replace(join, ""));
     let six = stackup(SIX_LAYER);
     let mut worst = 0.0_f64;
     let mut checked = 0;

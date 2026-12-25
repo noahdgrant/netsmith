@@ -29,7 +29,11 @@ part FlatCell {
         .b passive \"B\" \"2\"
     }
 
-    .package: Package
+    // The reset road needs every part's `.mpn` and its package from an order table (page 07),
+    // where the old part declared `.package: Package`.
+    order (.mpn, .package) {
+        \"ACME-FLAT\" \"Flat\" source \"invented for netsmith's tests\"
+    }
 }
 
 board Widget {

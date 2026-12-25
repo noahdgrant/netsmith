@@ -622,6 +622,45 @@ This track is drafted on its own branch from the start (section 7). Owner questi
 - `cli.mjs` drops its `NETSMITH_RESET` field (E-recipes).
 - A recipe still on an old fixture fails the `recipes` job, which is the check that none is left.
 
+### 3.9 Shipped without in 0.13.0
+
+What the new road lacks, whose tests step 3 deleted. Each row names the deleted tests and the issue that brings them back.
+
+| Feature | Deleted tests | Issue |
+|---|---|---|
+| A mounting hole's screw head (`.head_diameter`, ADR 0045 C3) | `netsmith-fabricate`: `screw_head.rs` (11); `kicad_drc.rs`: `both_checks_excuse_a_mounting_hole_in_its_own_screw_head_and_flag_another_part` | #1910 |
+| A hole's drill as `.diameter`, and `PlatedHole` (#89) | `netsmith-fabricate`: `hole_diameter.rs` (5) | #1910 |
+| `soft margin ... round` (#1310) | `netsmith-fabricate`: `soft_margin.rs` (8) | #1910 |
+| `keep ... between` (#1277) | `netsmith-fabricate`: `keep_apart.rs` (10) | #1910 |
+| A `Logo` drawing (#760) | `netsmith-fabricate`: `logo.rs` (7) | #1910 |
+| A part's STEP model in the physical file (`.model.file`, `.model.rz`, ADR 0108) | `netsmith-fabricate`: `step_model.rs` (5); `model_table.rs`: 5 tests | #1910 |
+| A part's and a board's routing margin (`.routing_margin`, #1313) | `netsmith-fabricate`: `routing_margin.rs` (4) | #1910 |
+| A part's underside keepout (`.underside_keepout`, #1335) | `netsmith-fabricate`: `underside_keepout.rs` (11) | #1906 |
+| A part's `layout { }` block (`near ... bridging ... within`, ADR 0030; `route NAME .pin length`, #1194) | `netsmith-fabricate`: `part_layout.rs` (5), `route_length.rs` (2) | #1911 |
+| A rail's least track width (`Rail.min_track`) | `netsmith-fabricate`: `kicad_drc.rs`: `a_rail_that_asks_for_a_wide_track_has_its_nets_routed_wide_and_passes_kicads_check` | #1911 |
+| A pin's own pour connection (`.pour_connection`, `.spoke_width`, #1276) | `netsmith-fabricate`: `kicad_drc.rs`: `a_pins_own_pour_connection_is_on_its_pads_in_the_board_file_and_the_fill` | #1911 |
+| A `Can` bus as a diff pair, its termination by the connector (#1193) | `netsmith-fabricate`: `can_bus.rs` (2) | #1911 |
+| Impedance targets (`TrackImpedance`, `PairImpedance`, #1007) | `netsmith-fabricate`: `impedance_target.rs`: 2 tests | #1911 |
+| A project's offers files (`offer_dirs`, ADR 0143) | `netsmith-fabricate`: `offer_files.rs` (8) | #1912 |
+| A part's own supply channel (`[supply.parts]`, #1475) | `netsmith-fabricate`: `part_channels.rs` (8) | #1912 |
+| A row's `assembly` column | `netsmith-fabricate`: `fab_no_part_number.rs`: `a_part_that_is_not_assembled_by_the_board_house_needs_no_number` | #1912 |
+| A row's stock and the stock note (#202), and the unresolved generic warning (#208) | `netsmith-fabricate`: `consigned.rs`: 2 tests | #1912 |
+| `fab`'s pin optimizer (`--pins`, ADR 0101) | `netsmith-fabricate`: `pin_swaps.rs`: 10 tests | #1913 |
+| The firmware pin map (`pins.h`, `pins.json`) | `netsmith-fabricate`: `pin_export.rs`: 7 tests | #1913 |
+| An HDI process (no part provides `HdiFourLayer`, `HdiSixLayer` or `HdiEightLayer`) | `netsmith-fabricate`: `hdi.rs` (2) | #1914 |
+| An `alternate` part and `bom-alternates.csv` (#1415) | `netsmith-fabricate`: `alternates.rs` (3) | #1915 |
+| The pours of `examples/power_manifold_charger` (the port states none) | `netsmith-fabricate`: `kicad_load.rs`: `kicad_opens_the_board_of_power_manifold_charger` | #1916 |
+| A part's standoff (`.standoff`, #775) | `netsmith-fabricate`: `height.rs`: 5 tests; `height_unknown.rs`: 2 tests | #1910 |
+| A part's height growth (`.height_growth`) | `netsmith-fabricate`: `height_growth.rs` (7) | #1910 |
+| A polygon outline with rounded corners | `netsmith-fabricate`: `overhang.rs`: `a_plug_hanging_over_the_bottom_edge_of_a_polygon_with_rounded_corners_is_accepted` | #1910 |
+| The physical file's refusal of a keepout's empty or inner-layer height limit | `netsmith-fabricate`: `height.rs`: `a_limit_that_is_nothing_or_names_no_face_is_refused` | #1910 |
+| The build-time refusal of a relation that two fixed places break | `netsmith-fabricate`: `relations.rs`: `two_values_that_break_a_relation_are_an_error_with_the_numbers_before_any_placing` | #1910 |
+| The physical file's refusal of a negative part height (`.height &= -1mm`) | `netsmith-fabricate`: `height.rs`: the negative half of `a_height_that_is_not_one_positive_value_is_refused_with_its_name` (the range half stays, renamed `a_height_that_is_a_range_is_refused_with_its_name`) | #1910 |
+| A dependency's own `src::` imports (#68) | `netsmith-fabricate`: `dependencies.rs`: 2 tests | #1917 |
+| `fab`'s track drop guideline (#652) | `netsmith-fabricate`: `track_drop.rs`: 2 tests | #1918 |
+| `fab`'s environment check of a generic part's row (ADR 0099) | `netsmith-fabricate`: `fab_environment.rs` (3) | #1924 |
+| The old `panel` definition's own checks (the panel is the physical file's `.panel`, P2 4.6) | `netsmith-fabricate`: `panel.rs`: `the_panel_definition_is_checked_like_the_rest_of_the_language` | none: replaced (owner question 1) |
+
 ---
 
 ## 4. PR 2: the deletion

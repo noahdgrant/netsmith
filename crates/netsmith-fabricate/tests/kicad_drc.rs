@@ -43,14 +43,27 @@ fn loader(path: &str, physical: Option<&str>) -> netsmith_check::Loader {
 /// A source that states its physical intent inside the board (see
 /// `netsmith_testkit::split_physical`) as the circuit source and its physical file.
 fn split(path: &str, text: &str) -> (String, netsmith_check::Loader) {
-    let (circuit, physical) = netsmith_testkit::split_physical(text);
+    let (circuit, physical) = split_source(text);
     let loader = loader(path, physical.as_deref());
     (circuit, loader)
 }
 
+/// [`netsmith_testkit::split_physical`], with the imports of the physical vocabulary left to
+/// the physical file: the circuit's std has no `std::pcb`, and its mechanical parts are the
+/// physical file's (switch plan C2).
+fn split_source(text: &str) -> (String, Option<String>) {
+    let (circuit, physical) = netsmith_testkit::split_physical(text);
+    let circuit = circuit
+        .lines()
+        .filter(|l| !l.starts_with("import std::pcb") && !l.starts_with("import std::parts::mechanical"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    (circuit, physical)
+}
+
 /// A board from source text.
 fn board_from(path: &str, text: &str) -> netsmith_pcb::stage::Routed {
-    let (circuit, physical) = netsmith_testkit::split_physical(text);
+    let (circuit, physical) = split_source(text);
     board_with(path, &circuit, physical.as_deref())
 }
 
@@ -88,55 +101,6 @@ fn board_with(path: &str, text: &str, physical: Option<&str>) -> netsmith_pcb::s
     )
     .unwrap())
     
-}
-
-/// The regulator example with its input rail asking for a wide track.
-fn wide_regulator() -> netsmith_pcb::stage::Routed {
-    let path = format!(
-        "{}/../../examples/linear_regulator.nsm",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let text = std::fs::read_to_string(&path).unwrap().replace(
-        ".input: Rail { .voltage &= 5V +/- 5%; .pos.net &= \"VIN\" }",
-        ".input: Rail { .voltage &= 5V +/- 5%; .min_track &= 0.6mm..; .pos.net &= \"VIN\" }",
-    );
-    board_from(&path, &text)
-}
-
-#[test]
-fn a_rail_that_asks_for_a_wide_track_has_its_nets_routed_wide_and_passes_kicads_check() {
-    let mut b = wide_regulator();
-    assert_eq!(
-        b.designed().intent().net_widths,
-        [("GND".to_string(), 0.6), ("VIN".to_string(), 0.6)]
-    );
-    assert!(route(&mut b).is_empty());
-    for net in ["VIN", "GND"] {
-        let widths: Vec<f64> = b
-            .tracks
-            .iter()
-            .filter(|t| t.net == net)
-            .map(|t| t.width)
-            .collect();
-        assert!(!widths.is_empty(), "{net} has tracks");
-        assert!(widths.iter().all(|&w| w >= 0.6 - 1e-9), "{net}: {widths:?}");
-    }
-    assert!(
-        b.tracks
-            .iter()
-            .filter(|t| t.net == "3V3")
-            .all(|t| t.width == b.placed.designed.rules.track_width),
-        "a net no rail speaks for stays at the rules' width"
-    );
-    let Some(report) = check("wide", &b) else {
-        return;
-    };
-    assert_eq!(report.violations, Vec::<String>::new());
-    assert_eq!(report.unconnected, 0);
-    // The project file tells KiCad which nets are wide.
-    let pro = b.designed().kicad_pro();
-    assert!(pro.contains("\"name\": \"Track_0.6mm\""), "{pro}");
-    assert!(pro.contains("\"pattern\": \"VIN\""), "{pro}");
 }
 
 // ---- outline, cutouts, mechanical parts (ADR 0020) ------------------------------------------
@@ -216,13 +180,16 @@ fn a_size_range_takes_the_least_that_holds_the_parts() {
 fn an_outline_too_small_for_the_parts_is_refused_with_the_overflow() {
     let text = regulator_source(
         "import std::pcb::Outline\n",
-        "    .outline: Outline {\n        .width &= 5mm\n        .height &= 40mm\n    }\n",
+        // 3 mm, where the old example's was 5 mm: the port's regulator is a SOT-23 where the
+        // example's was wider, and 5 mm now holds every part turned.
+        "    .outline: Outline {\n        .width &= 3mm\n        .height &= 40mm\n    }\n",
     );
     let path = REGULATOR;
     let libraries = netsmith_pipeline::Libraries::sample();
     let (text, loader) = split(path, &text);
     let built =
         netsmith_pipeline::build_with(path, &text, &loader, &Catalogs::sample(), &libraries).unwrap();
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let err = netsmith_placer::board_from_design(
         &built[0].design,
         &libraries.mapping,
@@ -233,7 +200,7 @@ fn an_outline_too_small_for_the_parts_is_refused_with_the_overflow() {
     assert!(
         // Parts wider than the outline in every turn are named with their sizes (the rows'
         // size, which used to be given, says nothing about the least the parts need).
-        err.contains("the outline is 5.0 x 40.0 mm, which leaves 4.2 x 39.2 mm")
+        err.contains("the outline is 3.0 x 40.0 mm, which leaves 2.2 x 39.2 mm")
             && err.contains(" has a courtyard of ")
             && err.contains(" turned 90 degrees"),
         "{err}"
@@ -386,10 +353,38 @@ fn holes_and_fiducials_go_in_the_corners_of_a_fixed_outline() {
 
 // ---- outer pours and stitching vias (ADR 0020) ----------------------------------------------
 
-/// The four-layer example with `process` lines added inside its `.process: FourLayer`, and
-/// `members` on the board.
+/// The four-layer example with `process` lines, in the old language's words for its outer
+/// layers, and `members` on the board.
 fn four_layer_with(process: &str, members: &str) -> netsmith_pcb::stage::Routed {
     four_layer_importing("", process, members)
+}
+
+/// The old language's `.top.net &= "GND"` of the process as the board's area: a `Pour` on its
+/// layer joined to the net (P9 4.8), and every other line of a pour (`.top.stitch_pitch`) the
+/// area's, on the board. `PadConnection` is built in, so its import goes.
+fn pours(process: &str) -> String {
+    let mut lines = String::new();
+    for line in process.lines() {
+        let line = line.trim();
+        let Some((layer, net)) = ["top", "bottom"].iter().find_map(|layer| {
+            let net = line.strip_prefix(&format!(".{layer}.net &= \""))?;
+            Some((*layer, net.trim_end_matches('"')))
+        }) else {
+            lines.push_str(&format!("    {line}\n"));
+            continue;
+        };
+        let name = if layer == "top" { "Layer::Top" } else { "Layer::Bottom" };
+        let pin = match net {
+            "GND" => ".input.neg",
+            "VIN" => ".input.pos",
+            "3V3" => ".output.pos",
+            other => panic!("no pin of the example is on {other}"),
+        };
+        lines.push_str(&format!(
+            "    .{layer}: Pour {{ .layer &= {name} }}\n    .{layer}.copper ~ {pin}\n"
+        ));
+    }
+    lines
 }
 
 /// [`four_layer_with`], with `imports` (whole lines) before the example's.
@@ -399,18 +394,18 @@ fn four_layer_importing(imports: &str, process: &str, members: &str) -> netsmith
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(&path).unwrap();
-    let text = text.replace(
-        ".process: FourLayer { .inner1.net &= \"GND\"; .inner2.net &= \"3V3\" }",
-        &format!(
-            ".process: FourLayer {{\n        .inner1.net &= \"GND\"\n        .inner2.net &= \"3V3\"\n{process}    }}"
-        ),
-    );
+    let imports: String = imports
+        .lines()
+        .filter(|l| !l.contains("PadConnection"))
+        .map(|l| format!("{l}\n"))
+        .collect();
     let first_import = text.find("import ").unwrap();
     let end = text.rfind('}').unwrap();
     let text = format!(
-        "{}{imports}import std::pcb::{{Cutout, Keepout, Outline}}\n{}{members}}}\n",
+        "{}{imports}import std::pcb::{{Cutout, Keepout, Outline}}\n{}{}{members}}}\n",
         &text[..first_import],
-        &text[first_import..end]
+        &text[first_import..end],
+        pours(process),
     );
     board_from(&path, &text)
 }
@@ -509,94 +504,6 @@ fn a_pours_clearance_min_width_and_pads_are_in_its_zone_and_the_planes_keep_the_
             "(min_thickness 0.25)".to_string()
         )
     );
-}
-
-/// The pad `number` of the footprint of the part at `path`, as the board file writes it.
-fn written_pad(pcb: &str, b: &netsmith_pcb::stage::Routed, path: &str, number: &str) -> String {
-    let refdes = &b.placed.parts().find(|p| p.path == path).unwrap().refdes;
-    let footprint = pcb
-        .split("\n\t(footprint")
-        .skip(1)
-        .find(|f| f.contains(&format!("\"Reference\" \"{refdes}\"")))
-        .unwrap();
-    let start = footprint.find(&format!("(pad \"{number}\"")).unwrap();
-    let pad = &footprint[start..];
-    let end = pad.find("(uuid").unwrap();
-    pad[..end].split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-#[test]
-fn a_pins_own_pour_connection_is_on_its_pads_in_the_board_file_and_the_fill() {
-    // Issue #1276: one ground pad joined solid, another with spokes of its own width, in pours
-    // whose reliefs are KiCad's default.
-    let mut b = four_layer_importing(
-        "import std::mfg::stackup::PadConnection\n",
-        POURS,
-        "    .power_in.p2.pour_connection &= PadConnection::Solid\n    .power_out.p2.spoke_width &= 0.3mm..\n",
-    );
-    let pcb = b.kicad_pcb();
-    let solid = written_pad(&pcb, &b, "power_in", "2");
-    assert!(solid.contains("(zone_connect 2)"), "{solid}");
-    assert!(!solid.contains("thermal_bridge_width"), "{solid}");
-    let spokes = written_pad(&pcb, &b, "power_out", "2");
-    assert!(spokes.contains("(thermal_bridge_width 0.3)"), "{spokes}");
-    assert!(!spokes.contains("zone_connect"), "{spokes}");
-    // A pad whose pin states nothing keeps the pour's setting.
-    let plain = written_pad(&pcb, &b, "power_in", "1");
-    assert!(!plain.contains("zone_connect") && !plain.contains("thermal_bridge_width"));
-
-    // The fill joins them so, and the fill report names the pin that says it.
-    assert!(route(&mut b).is_empty());
-    let report = b.fill_report().unwrap();
-    let refdes = |path: &str| b.placed.parts().find(|p| p.path == path).unwrap().refdes.clone();
-    let top = report.fills.iter().find(|f| f.layer_name == "F.Cu").unwrap();
-    let pad = |path: &str| {
-        let r = refdes(path);
-        top.pads
-            .iter()
-            .find(|p| p.part == r && p.pad == "2")
-            .unwrap()
-    };
-    let solid = pad("power_in");
-    assert_eq!(
-        (solid.join, solid.stated_by.as_deref(), solid.joined),
-        (
-            netsmith_pcb::JoinKind::Solid,
-            Some("power_in.p2"),
-            true
-        )
-    );
-    let spokes = pad("power_out");
-    assert_eq!(
-        (
-            spokes.join,
-            spokes.stated_by.as_deref(),
-            spokes.spoke_width
-        ),
-        (
-            netsmith_pcb::JoinKind::Thermal,
-            Some("power_out.p2"),
-            Some(0.3)
-        )
-    );
-    let text = report.text();
-    assert!(
-        text.contains(&format!(
-            "{}.2 at", refdes("power_in")
-        )) && text.contains("solid (as its pin `power_in.p2` states)"),
-        "{text}"
-    );
-    assert!(
-        text.contains("(as its pin `power_out.p2` states, 0.3 mm spokes)"),
-        "{text}"
-    );
-
-    // KiCad reads the pads' settings and its check of the filled board passes.
-    let Some(counts) = plane_drc("pad-pour", &b) else {
-        eprintln!("skipped: no KiCad");
-        return;
-    };
-    assert_eq!(counts, Default::default(), "violations, unconnected pads");
 }
 
 #[test]
@@ -773,69 +680,6 @@ fn a_keepout_a_part_carries_moves_with_it() {
     assert!((first.width() - second.width()).abs() < 1e-9);
 }
 
-/// The `items_not_allowed` findings of netsmith's design rules check on the board file of `b`.
-fn ours_not_allowed(b: &netsmith_pcb::stage::Routed) -> Vec<String> {
-    let report = netsmith_geom::drc_check(
-        &b.kicad_pcb(),
-        Some(&b.designed().kicad_pro()),
-        &netsmith_geom::DrcExtras::default().with_rules_file(&b.designed().kicad_dru()),
-    )
-    .unwrap();
-    report
-        .findings
-        .iter()
-        .filter(|f| f.rule == netsmith_geom::DrcRule::ItemsNotAllowed)
-        .map(|f| f.message.clone())
-        .collect()
-}
-
-#[test]
-fn both_checks_excuse_a_mounting_hole_in_its_own_screw_head_and_flag_another_part() {
-    // Issue #1745: the head is a rule area of the hole's footprint, which KiCad's check and
-    // netsmith's both excuse the footprint from, and which still keeps every other part out.
-    // The hole's footprint is KiCad's own: with no stock libraries (the `test` job) this skips,
-    // and `screw_head` checks netsmith's half with a generated footprint.
-    if !netsmith_pipeline::Libraries::standard()
-        .footprints
-        .root()
-        .is_dir()
-    {
-        return;
-    }
-    let mut b = regulator_with(
-        "    .outline: Outline {\n        .width &= 60mm\n        .height &= 40mm\n    }\n    .h1: MountingHole { .package &= \"M3\"; .head_diameter &= 8mm }\n",
-    );
-    assert_eq!(ours_not_allowed(&b), Vec::<String>::new());
-    if let Some(report) = check("screw_head", &b) {
-        assert_eq!(count(&report, "items_not_allowed"), 0, "{:?}", report.violations);
-    }
-    let hole = b.placed.parts().find(|p| p.kind == "MountingHole").unwrap().pose.at_mm();
-    // A capacitor, its pads clear of the hole's drill and its courtyard in the head.
-    let (other, pose) = b
-        .placed
-        .poses_mut()
-        .find(|(p, _)| p.refdes.starts_with('C'))
-        .unwrap();
-    let cy = other.footprint.courtyard.centre();
-    pose.set_at_mm(Pt::new(hole.x + 3.5 - cy.x, hole.y - cy.y));
-    let refdes = other.refdes.clone();
-    let ours = ours_not_allowed(&b);
-    assert!(
-        ours.iter().any(|f| f.starts_with(&format!("{refdes} is inside the rule area"))),
-        "{ours:?}"
-    );
-    assert!(!ours.iter().any(|f| f.starts_with("H1 ")), "{ours:?}");
-    let Some(report) = check("screw_head_other", &b) else {
-        return;
-    };
-    assert_eq!(
-        count(&report, "items_not_allowed"),
-        ours.len(),
-        "KiCad: {:?}, netsmith: {ours:?}",
-        report.violations
-    );
-}
-
 /// Whether KiCad's own fill of the top pour on `net` covers each point, or `None` if KiCad's
 /// Python is not here.
 fn pour_covers(name: &str, b: &netsmith_pcb::stage::Routed, net: &str, points: &[Pt]) -> Option<Vec<bool>> {
@@ -936,6 +780,7 @@ fn laid(members: &str, layout_text: &str) -> netsmith_pcb::stage::Routed {
     let (source, loader) = split(REGULATOR, &source);
     let built =
         netsmith_pipeline::build_with(REGULATOR, &source, &loader, &Catalogs::sample(), &libraries).unwrap();
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     let layout = layout(&layout_text.replace('@', &design.name));
     let mut b = netsmith_placer::board_from_design_placed(
@@ -983,6 +828,7 @@ fn a_layout_entry_still_places_its_part_when_the_designator_letters_change() {
     let (source, loader) = split(REGULATOR, &source);
     let built =
         netsmith_pipeline::build_with(REGULATOR, &source, &loader, &Catalogs::sample(), &libraries).unwrap();
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     let path = design.parts[1].path.clone();
     let text = format!(
@@ -1062,7 +908,8 @@ fn a_part_the_layout_puts_on_the_bottom_is_on_the_back_and_nothing_else_moves_th
     let i = plain
         .placed.designed.parts
         .iter()
-        .position(|p| p.kind == "Capacitor")
+        // A std capacitor of the road is the catalog's part, `CatalogCapacitor`.
+        .position(|p| p.kind == "CatalogCapacitor")
         .unwrap();
     let path = plain.placed.designed.parts[i].path.clone();
     let b = laid(

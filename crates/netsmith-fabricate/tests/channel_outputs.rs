@@ -16,20 +16,15 @@ use netsmith_fabricate::project::Target;
 use netsmith_pipeline::Libraries;
 use netsmith_testkit::TempDir;
 
-/// Three invented resistors of three values no standard row has.
+/// Three invented resistors of three values no standard row has, each with its offers in its
+/// supplier columns (page 08 4.5): LCSC offers ZZR-1 in JLCPCB's library; Digi-Key offers the
+/// other two.
 const ROWS: &str = "\
-mpn,resistance,max_power,package,source
-ZZR-1,1.234kohm +/- 0.1%,100mW,0402,https://example.invalid/zzr-1
-ZZR-2,2.345kohm +/- 0.1%,100mW,0402,https://example.invalid/zzr-2
-ZZR-3,3.456kohm +/- 0.1%,100mW,0402,https://example.invalid/zzr-3
+mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class,digikey
+ZZR-1,ZZR,1.234kohm +/- 0.1%,100mW,0402,,,,,https://example.invalid/zzr-1; https://example.invalid/lcsc,C9900011,extended,
+ZZR-2,ZZR,2.345kohm +/- 0.1%,100mW,0402,,,,,https://example.invalid/zzr-2; https://example.invalid/digikey,,,ZZR-2-ND
+ZZR-3,ZZR,3.456kohm +/- 0.1%,100mW,0402,,,,,https://example.invalid/zzr-3; https://example.invalid/digikey,,,ZZR-3-ND
 ";
-
-/// LCSC offers ZZR-1 in JLCPCB's library; Digi-Key offers the other two.
-const LCSC: &str = "manufacturer,mpn,sku,class,source,checked,notes\n\
-    ,ZZR-1,C9900011,Extended,https://example.invalid/lcsc,2026-11-20,\n";
-const DIGIKEY: &str = "manufacturer,mpn,sku,class,source,checked,notes\n\
-    ,ZZR-2,ZZR-2-ND,,https://example.invalid/digikey,2026-11-20,\n\
-    ,ZZR-3,ZZR-3-ND,,https://example.invalid/digikey,2026-11-20,\n";
 
 /// Invented quotes. ZZR-1 costs less in JLCPCB's assembly stock than at LCSC's retail stock, so
 /// the price shown says which channel's ladder priced it; ZZR-2's second break is reached only
@@ -92,8 +87,6 @@ fn project() -> TempDir {
         ("netsmith.toml", MANIFEST),
         ("src/main.nsm", BOARD),
         ("catalogs/resistor.csv", ROWS),
-        ("offers/lcsc.csv", LCSC),
-        ("offers/digikey.csv", DIGIKEY),
         ("supply/quotes.csv", QUOTES),
     ] {
         let path = root.join(path);
@@ -159,13 +152,15 @@ fn each_output_lists_its_lines_by_the_channel_that_buys_them() {
         .find(|l| l.starts_with("hand-solder: "))
         .unwrap_or_else(|| panic!("no hand-solder line in\n{notes}"));
     assert!(hand.split([',', ' ']).any(|d| d == r2), "{notes}");
+    // Each part is named by its manufacturer and its number, which every row of page 08 gives
+    // (the old rows had no manufacturer).
     assert!(
-        notes.contains("\nbuy from jlcpcb-assembly (JLCPCB assembly stock), for the parts you ship to the board house or solder yourself: C42431798 x1, PH2.54-1X2P-H25, for J1 (hand-solder)\n"),
+        notes.contains("\nbuy from jlcpcb-assembly (JLCPCB assembly stock), for the parts you ship to the board house or solder yourself: C42431798 x1, JXTCONN PH2.54-1X2P-H25, for J1 (hand-solder)\n"),
         "{notes}"
     );
     assert!(
         notes.contains(&format!(
-            "buy from digikey-retail (Digi-Key retail stock), for the parts you ship to the board house or solder yourself: ZZR-3-ND x1, ZZR-3, for {r3} (consigned); ZZR-2-ND x1, ZZR-2, for {r2} (hand-solder)\n"
+            "buy from digikey-retail (Digi-Key retail stock), for the parts you ship to the board house or solder yourself: ZZR-3-ND x1, ZZR ZZR-3, for {r3} (consigned); ZZR-2-ND x1, ZZR ZZR-2, for {r2} (hand-solder)\n"
         )),
         "{notes}"
     );
@@ -177,9 +172,10 @@ fn each_output_lists_its_lines_by_the_channel_that_buys_them() {
         summary.contains("\nbill of materials (copies x parts on one board, no spares; also in order-bom.csv)\n  C9900011       12  "),
         "{summary}"
     );
+    // Named by manufacturer and number here too, as in the notes above.
     assert!(
         summary.contains(
-            "\nparts you buy, by supply channel (consigned: you ship them to the board house, which places them; hand-solder: you solder them; copies x parts on one board, no spares)\n  jlcpcb-assembly (JLCPCB assembly stock)\n    C42431798      12  PH2.54-1X2P-H25, hand-solder (12 x 1 Invented)\n  digikey-retail (Digi-Key retail stock)\n    ZZR-2-ND       12  ZZR-2, hand-solder (12 x 1 Invented)\n    ZZR-3-ND       12  ZZR-3, consigned (12 x 1 Invented)\n"
+            "\nparts you buy, by supply channel (consigned: you ship them to the board house, which places them; hand-solder: you solder them; copies x parts on one board, no spares)\n  jlcpcb-assembly (JLCPCB assembly stock)\n    C42431798      12  JXTCONN PH2.54-1X2P-H25, hand-solder (12 x 1 Invented)\n  digikey-retail (Digi-Key retail stock)\n    ZZR-2-ND       12  ZZR ZZR-2, hand-solder (12 x 1 Invented)\n    ZZR-3-ND       12  ZZR ZZR-3, consigned (12 x 1 Invented)\n"
         ),
         "{summary}"
     );

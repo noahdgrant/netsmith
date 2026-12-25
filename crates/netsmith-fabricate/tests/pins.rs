@@ -202,7 +202,9 @@ fn a_board_with_requests_goes_through_the_solver_and_the_design_with_the_pins_ch
         "    .status: .u.GPIO\n    .status ~ .load.a\n    .load.resistance &= 1kohm +/- 5%\n",
     );
     let loader = Loader::std();
-    let outcome = netsmith_pipeline::outcome_with(
+    // The pin file is the old road's (the reset road keeps the pins in the lock, B2), so this
+    // runs the old road, against `std-old/`.
+    let outcome = netsmith_pipeline::legacy::outcome_with(
         "main.nsm",
         &text,
         &loader,

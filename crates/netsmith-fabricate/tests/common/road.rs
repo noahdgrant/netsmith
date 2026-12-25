@@ -46,3 +46,29 @@ pub fn write(dir: &Path, path: &str, text: &str) -> PathBuf {
 pub fn name(dir: &Path, file: &str) -> String {
     dir.join(file).to_string_lossy().into_owned()
 }
+
+/// A folder for a source in no project, with the project's catalog files beside it: the source
+/// is named in `src/`, and `catalogs/<family>.csv` holds each of `rows` (page 08's files, which
+/// the road reads from `catalogs/` beside the folder of a file in no project). The file need not
+/// be on disk: a build is given its text. The folder goes when the bench does.
+pub struct Bench {
+    pub dir: TempDir,
+    /// What a build names the source: its path, under `src/`.
+    pub name: String,
+}
+
+/// A [`Bench`] named for `label`, whose source is `file`, with `rows`, each a catalog's family
+/// and the text of its file.
+pub fn bench(label: &str, file: &str, rows: &[(&str, &str)]) -> Bench {
+    let dir = TempDir::unused(label);
+    fs::create_dir_all(dir.join("src")).unwrap();
+    for (family, text) in rows {
+        write(&dir, &format!("catalogs/{family}.csv"), text);
+    }
+    let name = name(&dir, &format!("src/{file}"));
+    Bench { dir, name }
+}
+
+/// The header of the `resistor` catalog (`CatalogResistor`'s order header, page 08), with the
+/// LCSC columns, for a project's file of rows.
+pub const RESISTOR_HEADER: &str = "mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class";

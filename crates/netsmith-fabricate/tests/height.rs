@@ -13,21 +13,17 @@ use netsmith_pcb::{PlacementProblem, Pt, Side, place_options};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
-/// The shipped catalogs and an invented resistor row of 31.7 kohm (a value the shipped catalog
-/// has no row of) whose `height` cell is empty: a part picked as it has no height, which is what
-/// these tests are about. Every chip row of the shipped catalogs has a height (issue #1421).
-fn catalogs() -> Catalogs {
-    let mut c = Catalogs::jlcpcb();
-    netsmith_solve::migrate::add_to(&mut c, "resistor", "catalogs/resistor.csv", NO_HEIGHT_ROW)
-        .unwrap();
-    c
-}
+use crate::common::road::{self, Bench, RESISTOR_HEADER};
 
-/// The invented row (an invented part number too), with no `height`.
-const NO_HEIGHT_ROW: &str = "\
-lcsc,mpn,resistance,max_power,package,height,library,source
-C900317,ACME-R317,31.7kohm +/- 1%,62.5mW,0402,,Basic,https://example.invalid/acme.pdf
-";
+/// The project's file of the `resistor` catalog: an invented row of 31.7 kohm (a value std's
+/// catalog has no row of, and an invented part number too) whose `height` cell is empty, so a
+/// part picked as it has no height, which is what these tests are about. Every chip row of std's
+/// catalogs has a height (issue #1421).
+fn no_height_row() -> String {
+    format!(
+        "{RESISTOR_HEADER}\nACME-R317,ACME,31.7kohm +/- 1%,62.5mW,0402,,,,,https://example.invalid/acme.pdf,C900317,basic\n"
+    )
+}
 
 /// The board: a rail and `parts` resistors between its nets.
 fn source(parts: usize) -> String {
@@ -75,9 +71,12 @@ physical for Widget {{
     )
 }
 
-/// The standard library and the physical file of `extra`.
-fn loader(extra: &str) -> Loader {
-    Loader::std().with_physical("widget.nsm", "widget.physical.nsm", &physical(extra))
+/// A folder with the invented row beside the source, and the standard library with the
+/// physical file of `extra` paired with the source.
+fn bench(extra: &str) -> (Bench, Loader) {
+    let bench = road::bench("height", "widget.nsm", &[("resistor", &no_height_row())]);
+    let loader = Loader::std().with_physical(&bench.name, "widget.physical.nsm", &physical(extra));
+    (bench, loader)
 }
 
 /// A lid over the top 18 mm that allows 3 mm on the top face.
@@ -94,15 +93,16 @@ const LID: &str = "    .lid: Keepout {
 /// The board `extra` makes, placed by the placer on the sample libraries.
 fn place(parts: usize, extra: &str, sides: &[(&str, Side)]) -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
+    let (bench, loader) = bench(extra);
     let built = build_with(
-        "widget.nsm",
+        &bench.name,
         &source(parts),
-        &loader(extra),
-        &catalogs(),
+        &loader,
+        &Catalogs::jlcpcb(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
-    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
+    let libraries = road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     let mut options = place_options(design, None);
     for (refdes, side) in sides {
@@ -137,15 +137,15 @@ fn too_tall(board: &netsmith_pcb::stage::Routed) -> Vec<PlacementProblem> {
 #[test]
 fn a_part_states_its_height_and_a_keepout_its_limit() {
     let libraries = Libraries::sample();
+    let (bench, loader) = bench(&format!("{HEIGHTS}{LID}"));
     let built = build_with(
-        "widget.nsm",
+        &bench.name,
         &source(5),
-        &loader(&format!("{HEIGHTS}{LID}")),
-        &catalogs(),
+        &loader,
+        &Catalogs::jlcpcb(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
-    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let features = &built[0].design.features;
     let heights: Vec<(&str, f64)> = features
         .heights
@@ -316,11 +316,12 @@ fn a_back_face_part_has_its_own_limit() {
 
 /// The error text of a source that must be refused.
 fn refused(extra: &str) -> String {
+    let (bench, loader) = bench(extra);
     build_with(
-        "widget.nsm",
+        &bench.name,
         &source(2),
-        &loader(extra),
-        &catalogs(),
+        &loader,
+        &Catalogs::jlcpcb(),
         &Libraries::sample(),
     )
     .map(|_| ())
@@ -328,36 +329,11 @@ fn refused(extra: &str) -> String {
 }
 
 #[test]
-fn a_height_that_is_not_one_positive_value_is_refused_with_its_name() {
+fn a_height_that_is_a_range_is_refused_with_its_name() {
     let e = refused("    .r1.height &= 2mm..5mm\n");
-    assert!(e.contains("`r1.height` is 2mm..5mm, a range"), "{e}");
-    let e = refused("    .r1.height &= -1mm\n");
-    assert!(
-        e.contains("`r1.height` is -1 mm, and a part does not stand below the board"),
-        "{e}"
-    );
-}
-
-#[test]
-fn a_limit_that_is_nothing_or_names_no_face_is_refused() {
-    let zone = |lines: &str| {
-        format!(
-            "    .lid: Keepout {{\n        .x &= 0mm\n        .y &= 0mm\n        .width &= 10mm\n        .height &= 10mm\n{lines}    }}\n"
-        )
-    };
-    let e = refused(&zone("        .max_height &= 0mm\n"));
-    assert!(e.contains("`lid.max_height` is 0 mm"), "{e}");
-    let e = refused(&zone("        .max_height &= 1mm..2mm\n"));
-    assert!(e.contains("`lid.max_height` is 1mm..2mm, a range"), "{e}");
-    let e = refused(&zone(
-        "        .max_height &= 3mm\n        .layers &= \"inner1\"\n",
-    ));
-    assert!(e.contains("`lid`"), "{e}");
-    // A keepout that states nothing at all is still the error it was.
-    let e = refused(&zone(
-        "        .parts &= \"allow\"\n        .tracks &= \"allow\"\n        .vias &= \"allow\"\n        .copper &= \"allow\"\n",
-    ));
-    assert!(e.contains("forbids nothing"), "{e}");
+    // The bridge's words for the old "`r1.height` is 2mm..5mm, a range". The old test's half
+    // for a negative height is gone: the bridge accepts `-1mm` (switch plan 3.9).
+    assert!(e.contains("`.r1.height` is one length, such as `&= 3mm`"), "{e}");
 }
 
 /// `fab` of the board in a fresh folder, with `layout` as the layout file.
@@ -379,12 +355,13 @@ fn fab_with(
     if !layout.is_empty() {
         fs::write(&file, layout).unwrap();
     }
+    let (bench, loader) = bench(extra);
     let made = fab_with_options(
-        "widget.nsm",
+        &bench.name,
         &source(5),
-        &loader(extra),
+        &loader,
         &dir.join("fab"),
-        &catalogs(),
+        &Catalogs::jlcpcb(),
         &Libraries::sample(),
         None,
         &FabOptions {
@@ -510,124 +487,3 @@ fn a_part_too_tall_for_the_limit_on_its_stated_face_is_placed_and_named_not_refu
     );
 }
 
-/// R1 stands on pins, 2 mm off the board and 6 mm tall; R2 and R3 are the parts under it, 3 mm
-/// and 1 mm tall (issue #775).
-const STANDOFF: &str = "    .r1.height &= 6mm
-    .r1.standoff &= 2mm
-    .r2.height &= 3mm
-    .r3.height &= 1mm
-";
-
-/// The board with R2 and R3 put under R1's body, where only the standoff decides.
-fn under_the_body() -> netsmith_pcb::stage::Routed {
-    let mut board = place(3, STANDOFF, &[]);
-    let top = board.placed.designed.outline.min;
-    let at = Pt::new(top.x + 20.0, top.y + 15.0);
-    for p in &mut board.placed.poses {
-        p.set_at_mm(at);
-    }
-    board
-}
-
-#[test]
-fn a_part_states_its_standoff_and_the_body_stands_from_it_up_to_its_height() {
-    let libraries = Libraries::sample();
-    let built = build_with(
-        "widget.nsm",
-        &source(3),
-        &loader(STANDOFF),
-        &catalogs(),
-        &libraries,
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
-    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
-    let standoffs: Vec<(&str, f64)> = built[0]
-        .design
-        .features
-        .standoffs
-        .iter()
-        .map(|s| (s.path.as_str(), s.standoff))
-        .collect();
-    assert_eq!(standoffs, [("r1", 2.0)]);
-    let board = under_the_body();
-    let r1 = board.designed().part("R1").expect("R1");
-    assert_eq!(r1.standoff, 2.0);
-    assert_eq!(board.designed().part("R2").expect("R2").standoff, 0.0);
-}
-
-#[test]
-fn a_part_under_a_body_that_stands_off_is_limited_to_the_standoff() {
-    let board = under_the_body();
-    // R2 (3 mm) is under the 2 mm standoff of R1 and too tall; R3 (1 mm) fits under it; R1 is
-    // not limited by its own standoff.
-    let found = too_tall(&board);
-    assert_eq!(found.len(), 1, "{found:?}");
-    let text = found[0].to_string();
-    for want in [
-        "`r2` (R2) stands 3.00 mm tall on the top face",
-        "the standoff of R1 allows 2.00 mm there (1.00 mm too tall)",
-    ] {
-        assert!(text.contains(want), "{want:?} is not in {text:?}");
-    }
-}
-
-#[test]
-fn a_part_of_no_height_under_a_body_that_stands_off_is_unchecked() {
-    let mut board = place(3, "    .r1.height &= 6mm\n    .r1.standoff &= 2mm\n", &[]);
-    let top = board.placed.designed.outline.min;
-    let at = Pt::new(top.x + 20.0, top.y + 15.0);
-    for p in &mut board.placed.poses {
-        p.set_at_mm(at);
-    }
-    let text = board
-        .placed().heights_unchecked()
-        .iter()
-        .find(|u| u.refdes == "R2")
-        .expect("R2 is unchecked")
-        .to_string();
-    assert!(
-        text.contains("the standoff of R1 limits parts on the top face to 2.00 mm")
-            && text.contains("states no height"),
-        "{text}"
-    );
-}
-
-#[test]
-fn the_scene_draws_the_body_at_its_standoff_and_a_low_part_under_it_is_no_overlap() {
-    let board = under_the_body();
-    let scene = netsmith_3d::Scene::of(&board, &Default::default());
-    let body = |refdes: &str| {
-        scene
-            .bodies
-            .iter()
-            .find(|b| b.refdes == refdes)
-            .unwrap_or_else(|| panic!("{refdes}"))
-    };
-    assert_eq!(body("R1").z_range(), (Some(2.0), Some(6.0)));
-    assert_eq!(body("R3").z_range(), (Some(0.0), Some(1.0)));
-    let pairs: Vec<(&str, &str, f64, f64)> = scene
-        .findings
-        .overlaps
-        .iter()
-        .map(|o| (o.a_refdes.as_str(), o.b_refdes.as_str(), o.z_bottom, o.z_top))
-        .collect();
-    // R2 reaches 3 mm, 1 mm into R1's body; R3 stays under it. R2 and R3 stand on the board
-    // together.
-    assert!(pairs.contains(&("R1", "R2", 2.0, 3.0)), "{pairs:?}");
-    assert!(
-        pairs.iter().all(|p| !(p.0 == "R1" && p.1 == "R3")),
-        "{pairs:?}"
-    );
-}
-
-#[test]
-fn the_annealer_keeps_a_part_too_tall_for_the_standoff_out_from_under_the_body() {
-    let board = place(3, STANDOFF, &[]);
-    assert_eq!(too_tall(&board), vec![], "{:?}", board.placed().check_placement());
-    let holder = board.placed.part("R1").expect("R1").body();
-    let tall = board.placed.part("R2").expect("R2").body();
-    assert!(
-        !holder.overlaps(&tall),
-        "R2 (3 mm) stands under R1's body, which stands off 2 mm: R1 {holder:?}, R2 {tall:?}"
-    );
-}

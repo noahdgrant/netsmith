@@ -23,11 +23,15 @@ import std::mfg::jlcpcb::TwoLayer
 board Picture {
     .process: TwoLayer {
         .stackup.thickness &= 1.6mm
-        .bottom.net &= "GND"
     }
+    // The bottom pour on GND: an area on its layer joined to the net (P9 4.8), where the old
+    // language wrote `.bottom.net &= "GND"` in the process.
+    .bottom: Pour { .layer &= Layer::Bottom }
+    .bottom.copper ~ .supply.neg
     .supply: Rail {
         .voltage &= 5V +/- 5%
         .pos.net &= "VCC"
+        .neg.net &= "GND"
     }
     .led: Led { .current &= 5mA..15mA }
     .r1: Resistor {}

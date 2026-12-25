@@ -13,8 +13,11 @@ use netsmith_check::{Domain, Loader, check};
 use netsmith_quantity::Quantity;
 use netsmith_solve::{Catalogs, Solution, solve};
 
+/// The charger as it was in the old language, which the old road's checker and solver read: a
+/// frozen copy of `examples/power_manifold_charger` that goes with the old crates (the example
+/// itself is in the new language now).
 fn project() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/power_manifold_charger")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/old-examples/power_manifold_charger")
 }
 
 /// Check and solve the only board of `src` with the charger's own parts and catalogs.
@@ -23,7 +26,9 @@ fn run(src: &str) -> Solution {
     let checked = check("fixture.nsm", src, &target.loader().unwrap());
     assert!(checked.is_ok(), "{}", checked.render());
     let board = checked.standalone_boards().next().expect("one board");
-    solve(board, &target.catalogs().unwrap())
+    // The old road's reader of the project's catalog files (the reset road reads them itself).
+    let project = target.project.as_ref().expect("the folder is a project");
+    solve(board, &project.old_catalogs().unwrap())
 }
 
 /// Check and solve with the standard library and catalogs only.

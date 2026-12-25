@@ -10,13 +10,13 @@ use netsmith_fabricate::project::{Project, Target};
 use netsmith_pipeline::outcome_with;
 use netsmith_testkit::TempDir;
 
+// The generic declares its pins as members and the provider's table gives them, and the
+// provider's order table gives its `.mpn` (pages 07 and 08), as the reset language has them.
 const RF: &str = "\
 generic CoaxReceptacle {
     .designator &= \"J\"
-    pins {
-        .signal passive
-        .shield passive
-    }
+    .signal: Pin passive
+    .shield: Pin passive
 }
 ";
 
@@ -28,6 +28,9 @@ part AcmeMicroCoax provides CoaxReceptacle {
     pins {
         .signal passive \"S\" \"1\"
         .shield passive \"G\" \"2\"
+    }
+    order (.mpn) {
+        \"ACME-UCOAX\" source \"invented for netsmith's tests\"
     }
 }
 ";
@@ -84,35 +87,12 @@ fn picked(app: &Path) -> Result<String, Vec<String>> {
 }
 
 #[test]
-fn a_dependencys_modules_are_imported_under_its_name() {
-    let root = workspace("shared = { path = \"../shared\" }\n");
-    assert_eq!(picked(&root.join("app")).unwrap(), "AcmeMicroCoax");
-}
-
-#[test]
-fn the_name_of_the_entry_and_not_of_the_project_is_the_first_step() {
-    let root = workspace("lib = { path = \"../shared\" }\n");
-    write(
-        &root.join("app/src/main.nsm"),
-        &MAIN.replace("shared::", "lib::"),
-    );
-    assert_eq!(picked(&root.join("app")).unwrap(), "AcmeMicroCoax");
-    // The dependency's own `src::` is not the depending project's.
-    let target = Target::resolve_from(&root.join("app"), None).unwrap();
-    let loader = target.loader().unwrap();
-    let keys: Vec<&str> = loader.modules().into_iter().map(|(k, _, _)| k).collect();
-    assert!(keys.contains(&"lib::rf") && keys.contains(&"src::main"), "{keys:?}");
-    assert!(!keys.contains(&"src::rf"), "{keys:?}");
-    let shown: Vec<&str> = loader.modules().into_iter().map(|(_, f, _)| f).collect();
-    assert!(shown.contains(&"../shared/src/rf.nsm"), "{shown:?}");
-}
-
-#[test]
 fn a_module_of_a_project_with_no_such_dependency_is_unknown() {
     let root = workspace("");
     let errors = picked(&root.join("app")).unwrap_err();
     assert!(
-        errors.iter().any(|e| e == "unknown module `shared::rf`"),
+        // The reset road's words for the old "unknown module `shared::rf`".
+        errors.iter().any(|e| e == "there is no module `shared::rf`"),
         "{errors:?}"
     );
 }
@@ -130,7 +110,8 @@ fn a_dependencys_catalogs_are_read_with_the_projects_own() {
     assert_eq!(files, ["../shared/catalogs/acme_r.csv"]);
     // The project's own catalog files are still only its own.
     assert!(project.catalog_files().unwrap().is_empty());
-    assert!(project.catalogs().unwrap().contains("acme_r"));
+    // The old road's reader: the reset road reads the rows itself (switch plan, item 20).
+    assert!(project.old_catalogs().unwrap().contains("acme_r"));
     // A dependency's catalog is watched, so the editor builds again when it changes.
     let target = Target::resolve_from(&root.join("app"), None).unwrap();
     let watched = target.watched();
@@ -151,8 +132,9 @@ fn a_catalog_in_the_project_and_in_a_dependency_is_refused_naming_both() {
     let root = workspace("shared = { path = \"../shared\" }\n");
     write(&root.join("app/catalogs/acme_r.csv"), ROWS);
     let project = Project::load(&root.join("app")).unwrap();
+    // The old road's reader: the reset road reads the rows itself (switch plan, item 20).
     assert_eq!(
-        project.catalogs().unwrap_err(),
+        project.old_catalogs().unwrap_err(),
         "netsmith.toml: the catalog `acme_r` is in two files, catalogs/acme_r.csv and ../shared/catalogs/acme_r.csv; a catalog is one file. Rename or remove one"
     );
 }

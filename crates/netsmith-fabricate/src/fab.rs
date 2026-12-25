@@ -4843,7 +4843,7 @@ mod tests {
 
     /// The fields of a process that are not a rule the router and the design rules check keep,
     /// each with the reason (issue #431).
-    const NOT_A_COPPER_RULE: [(&str, &str); 44] = [
+    const NOT_A_COPPER_RULE: [(&str, &str); 45] = [
         (
             "finish",
             "the surface finish, a word for the notes and the order",
@@ -4873,6 +4873,10 @@ mod tests {
         ("inner7", "a plane or a signal layer, which the board says"),
         ("inner8", "a plane or a signal layer, which the board says"),
         ("fabricator", "a name, for the notes"),
+        (
+            "fictional",
+            "a fabricator no one is, which marks the package as not for ordering",
+        ),
         ("source", "where the numbers are published, for the notes"),
         (
             "assembly_size_source",
@@ -4986,20 +4990,25 @@ mod tests {
         ),
     ];
 
-    /// The fields declared at the top level of `interface <name>` (or `generic <name>`) in
-    /// `std/mfg/jlcpcb.nsm` or `std/mfg/acme.nsm`, with the value its `&=` or `?=` line gives,
-    /// if any, or the line of `interface <provider> provides <name>` (ADR 0113).
+    /// The fields stated at the top level of `generic <name> provides ...` (or `interface <name>
+    /// provides ...`) in `std/mfg/jlcpcb.nsm` or `std/mfg/acme.nsm`, with the value its `&=` or
+    /// `?=` line gives, and those of `interface <provider> provides <name>` (ADR 0113), the
+    /// provider's value winning. The process's members are built in on the reset road, so a
+    /// process states values and declares no field: a field is listed where a line of the
+    /// process or its provider states it.
     fn process_fields(name: &str, provider: Option<&str>) -> Vec<(String, Option<String>)> {
         let (_, text) = std_module(name);
         let block = |header: &str| -> &str {
-            let start = text.find(header).expect("the process is in the file");
+            let start = text
+                .find(header)
+                .unwrap_or_else(|| panic!("`{header}` is in the file"));
             let body = &text[start..];
             &body[..body.find("\n}").expect("the definition ends")]
         };
-        let body = if text.contains(&format!("generic {name} {{")) {
-            block(&format!("generic {name} {{"))
+        let body = if text.contains(&format!("generic {name} provides ")) {
+            block(&format!("generic {name} provides "))
         } else {
-            block(&format!("interface {name} {{"))
+            block(&format!("interface {name} provides "))
         };
         let own = provider.map(|p| block(&format!("interface {p} provides {name} {{")));
         let mut fields: Vec<(String, Option<String>)> = Vec::new();
@@ -5012,14 +5021,16 @@ mod tests {
                 .take_while(|c| c.is_alphanumeric() || *c == '_')
                 .collect();
             let after = rest[word.len()..].trim_start();
-            if after.starts_with(':') {
-                fields.push((word, None));
-            } else if let Some(value) = after
+            let Some(value) = after
                 .strip_prefix("&=")
                 .or_else(|| after.strip_prefix("?="))
-                && let Some(f) = fields.iter_mut().find(|f| f.0 == word)
-            {
-                f.1 = Some(value.trim().to_string());
+            else {
+                continue;
+            };
+            let value = Some(value.trim().to_string());
+            match fields.iter_mut().find(|f| f.0 == word) {
+                Some(f) => f.1 = value,
+                None => fields.push((word, value)),
             }
         }
         fields
@@ -5028,14 +5039,17 @@ mod tests {
     /// The std module that defines the process `name`, and its text.
     fn std_module(name: &str) -> (&'static str, &'static str) {
         if matches!(name, "EightLayer" | "TenLayer") {
-            ("acme", include_str!("../../../std-old/mfg/acme.nsm"))
+            ("acme", include_str!("../../../std/mfg/acme.nsm"))
         } else {
-            ("jlcpcb", include_str!("../../../std-old/mfg/jlcpcb.nsm"))
+            ("jlcpcb", include_str!("../../../std/mfg/jlcpcb.nsm"))
         }
     }
 
     /// The process of a board that states each of `narrowings` inside `.process { }`. A name
-    /// with a weight, `TwoLayer@2`, is `TwoLayer` at that copper weight (ADR 0113).
+    /// with a weight, `TwoLayer@2`, is `TwoLayer` at that copper weight (ADR 0113). A process
+    /// with inner layers has a ground plane on the first and a 3V3 plane on the second, areas
+    /// joined to the resistor's pins (P9 4.8); the rest are signal layers, which the old road
+    /// stated as `.innerN.use &= "signal"`.
     fn process(name: &str, narrowings: &[String]) -> netsmith_core::Process {
         let mut lines: Vec<String> = narrowings.to_vec();
         let name = match name.split_once('@') {
@@ -5045,20 +5059,10 @@ mod tests {
             }
             None => name,
         };
-        let inner = match name {
-            "FourLayer" => 2,
-            "SixLayer" => 4,
-            "EightLayer" => 6,
-            "TenLayer" => 8,
-            _ => 0,
-        };
-        let nets = if inner > 0 {
-            lines.push(".inner1.net &= \"GND\"".into());
-            lines.push(".inner2.net &= \"3V3\"".into());
-            for n in 3..=inner {
-                lines.push(format!(".inner{n}.use &= \"signal\""));
-            }
-            "        .a.net &= \"GND\"\n        .b.net &= \"3V3\"\n"
+        let inner = matches!(name, "FourLayer" | "SixLayer" | "EightLayer" | "TenLayer");
+        // A plane is on a net, and a net is two pins or more: two resistors side by side.
+        let planes = if inner {
+            "    .r2: Resistor\n    .r.a ~ .r2.a\n    .r.b ~ .r2.b\n    .ground: Plane { .layer &= Layer::Inner1 }\n    .supply: Plane { .layer &= Layer::Inner2 }\n    .ground.copper ~ .r.a\n    .supply.copper ~ .r.b\n"
         } else {
             lines.push(".stackup.thickness &= 1.6mm".into());
             ""
@@ -5066,7 +5070,7 @@ mod tests {
         let body: String = lines.iter().map(|l| format!("        {l}\n")).collect();
         let (module, _) = std_module(name);
         let source = format!(
-            "import std::mfg::{module}::{name}\nimport std::parts::passive::Resistor\nboard T {{\n    .process: {name} {{\n{body}    }}\n    .r: Resistor {{\n{nets}    }}\n}}\n"
+            "import std::mfg::{module}::{name}\nimport std::parts::passive::Resistor\nboard T {{\n    .process: {name} {{\n{body}    }}\n    .r: Resistor\n{planes}}}\n"
         );
         netsmith_pipeline::build_with(
             "t.nsm",
@@ -5155,7 +5159,7 @@ mod tests {
             ("min_power_test_point_pad", "1.5mm.."),
             ("tall_part_height", "7mm"),
             ("min_test_point_tall_body", "5mm.."),
-            ("fiducial_round_angle", "120"),
+            ("fiducial_round_angle", "120deg"),
             ("fine_pitch", "0.5mm"),
             ("min_single_sided_assembly_size", "20mm.."),
             ("min_double_sided_assembly_size", "100mm.."),
@@ -5179,7 +5183,7 @@ mod tests {
         assert!(base.1.contains("round_track_angle: None"), "{}", base.1);
         let stated = what_is_kept(&process(
             "TwoLayer",
-            &[".min_round_track_angle &= 60".to_string()],
+            &[".min_round_track_angle &= 60deg".to_string()],
         ))
         .unwrap();
         assert_eq!(stated.0, base.0, "the router's rules changed");
@@ -5259,8 +5263,8 @@ mod tests {
         for (name, provider) in [
             ("TwoLayer", Some("JlcTwoLayer1oz")),
             ("TwoLayer@2", Some("JlcTwoLayer2oz")),
-            ("FourLayer", Some("JlcFourLayerA04161H7628")),
-            ("SixLayer", Some("JlcSixLayerA06161H3313")),
+            ("FourLayer", Some("JlcFourLayer04161H7628")),
+            ("SixLayer", Some("JlcSixLayer06161H3313")),
             ("EightLayer", None),
             ("TenLayer", None),
         ] {
