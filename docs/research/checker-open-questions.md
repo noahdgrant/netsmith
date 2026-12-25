@@ -539,3 +539,9 @@ Two more examples ported on std-next, in realize's `parity` and `ports` tests: `
 - **The TPS55288's input** is `dc switching_regulator` with no quiescent current (GAPS.md, step 6), where the example added the IC's 860 uA.
 - **The charger's currents differ by the analysis.** The STM32's `bidirectional` pins may drive (07 4.2.8), so the thermistor dividers, the LED and the protector's enable carry what a driven pin puts through them (up to 6.42 mA through a thermistor at its least resistance), and +3.3V adds the thermistors' pull-ups; the old sum knew only stated draws. A relation's result has six significant digits, the old four. Both are parity exceptions.
 - **Open: the charger's resolve takes about two minutes** on a debug build, so `ports::every_port_resolves_with_no_error` and the parity tests are near nextest's SLOW mark. Splitting the ports' tests by port would keep each under it.
+
+## The owner's answers, 2026-12-24
+
+- **Counts from an equation** (page 02 rule 7, reading taken 2026-12-24): kept. A process states `.layers` only.
+- **What a net's length measures** (#1824): the drawn centre lines of its tracks, pad to pad, plus the via barrels on its path, as KiCad's length tuner and the board houses measure it. `length()`, the pair and group skew, and `board nets` read that one measure.
+- **The switch to the new language:** one breaking release, a clean cut. When every example has a passing port, the new pipeline becomes the default, and the examples, std (`std-next/` becomes `std/`) and the guide move to the new language in one pull request with a `docs/MIGRATING.md` entry. The old checker, solver and `std/` are deleted in the pull request right after it, with no `--legacy` road.

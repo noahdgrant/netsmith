@@ -690,7 +690,7 @@ Taken while porting `std/mfg` to `std-next/mfg/` (P9 §6, the second pull reques
 
 ## Counts from an equation
 
-Taken 2026-12-24, closing the step-10 gap above; for the owner's review.
+Taken 2026-12-24, closing the step-10 gap above; kept by the owner on 2026-12-24.
 
 **Reading taken: an equation of known values gives a count.** Page 02 rule 7 says a group whose count is a member waits for the member's value, and page 04 4.2.1 says an equation `.x == e` gives `.x` what `e` gives, but nothing said whether elaboration may use that value. It now may, narrowly: when the count member has no one number from a narrowing or a default, the equations on it (or on a member a join holds equal to it) give it, if each one's right side reads only what the design states before the solve (constants, narrowings, defaults) and together they give one whole number. So `Stackup`'s `.dielectric_count == .layers - 1` with `.layers &= 4` makes three dielectric layers. A count stays waiting, with today's not-evaluated entry, when an operand has no value, when an operand is itself worked out by another equation (no chain of equations is followed before the solve), when the equation is in an arm not yet taken, or when two equations do not meet. A narrowing to one number still gives the count first; an equation that disagrees with it is the solve's to report (04 4.1.3). A count of 0 from an equation is 02's error, as one from a narrowing is. Page 11 4.3 rule 6 does not change: a condition on a join or a declaration still may not read the left side of an `==`. Page 02 rule 7 says so; `netsmith-elaborate`'s `Flow::count` does it, and `e02_tree`'s three tests hold it.
 
