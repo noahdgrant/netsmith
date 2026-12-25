@@ -148,3 +148,48 @@ fn a_new_project_is_formatted() {
     let (code, out, err) = netsmith(&root, &["project", "fmt", "--check"]);
     assert_eq!(code, 0, "{out}{err}");
 }
+
+/// `--reset` (hidden) lays out a file of the reset language in `netsmith_syntax::format`'s
+/// layout (the spec's page 13, 4.7), and a physical file in the old one.
+#[test]
+fn reset_formats_the_new_language_and_leaves_the_physical_file_s_layout() {
+    let root = project("fmt-reset");
+    let source = "import std::sources::Rail\npart Lamp {\n  .supply:Rail { .voltage &= 3.3V+/-5% }\n  pins {\n    .a passive \"A\" \"1\"\n    .bb passive \"B\" \"2\"\n  }\n}\n";
+    fs::write(root.join("src/reset.nsm"), source).unwrap();
+    let (code, out, err) = netsmith(
+        &root,
+        &[
+            "project",
+            "fmt",
+            "--reset",
+            "--check",
+            "src/reset.nsm",
+            "src/main.physical.nsm",
+        ],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(out, "src/reset.nsm\nsrc/main.physical.nsm\n", "{err}");
+    let args = [
+        "project",
+        "fmt",
+        "--reset",
+        "src/reset.nsm",
+        "src/main.physical.nsm",
+    ];
+    let (code, _, err) = netsmith(&root, &args);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        fs::read_to_string(root.join("src/reset.nsm")).unwrap(),
+        "import std::sources::Rail\n\npart Lamp {\n    .supply: Rail { .voltage &= 3.3V +/- 5% }\n    pins {\n        .a  passive \"A\" \"1\"\n        .bb passive \"B\" \"2\"\n    }\n}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("src/main.physical.nsm")).unwrap(),
+        "physical for Lamp {\n    .r.place.x &= 5mm\n}\n"
+    );
+    // A file of the reset language that does not parse is named with its place.
+    fs::write(root.join("src/broken.nsm"), "board B {\n    .a ~\n").unwrap();
+    let (code, _, err) = netsmith(&root, &["project", "fmt", "--reset", "src/broken.nsm"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.starts_with("src/broken.nsm:"), "{err}");
+    assert!(err.contains("a file that does not parse is not formatted"), "{err}");
+}

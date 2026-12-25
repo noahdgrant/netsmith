@@ -560,6 +560,18 @@ The multi-layer examples ported to `crates/netsmith-realize/tests/fixtures/ports
 - **Open: a branch on a plane's net is still sized.** The header's pins on GND and 3V3 are listed as `branch_currents` with a width (the exception `the header's branch`), though a plane carries those nets. The old road listed no branch there. A branch on a plane's net could be skipped, as the net's own current is. Left as it is.
 - **Not changed:** `crates/netsmith-pipeline/tests/fixtures/process/four_layer.nsm` stays the seam's fixture that the area tests edit. It is the same board as the port.
 
+## The formatter of the new language (2026-12-24)
+
+`netsmith_syntax::format` (and `format_fragment`, `fingerprint`), switch plan D1, behind `netsmith project fmt --reset`. Its house style is page 13, 4.7. It is tested over every example of the spec, every file of `std-next/` and every port, each formatted, parsed again to the same tree and formatted a second time to the same text. Choices made:
+
+- **It keeps the author's line breaks.** The old formatter joined and broke lines at 100 columns. Here a newline ends a statement, and the layout pass reads where a line starts, so moving breaks is where a formatter could change a program. A long line stays long. A rule to break lines can come later, on top of this one.
+- **It keeps the imports' order.** The old formatter sorted them. std-next's imports are in no sorted order, and sorting moves items in the tree. If the owner wants the old sorting, it is a rule over the import items with their comments.
+- **Table columns are one space apart,** as the old formatter wrote them, so the ports, which came from formatted examples, keep their rows. std-next's hand-written tables are two apart, so these are the most of what it changes. The width is one constant (`COLUMN_GAP`).
+- **Spaces inside braces on one line are as written.** Blocks are written `{ .a &= 1V }` and sets `{.p1, .p2}`, and the parser does not tell a set from a block by its braces. One rule for both would change one of them everywhere.
+- **Spaces the parser reads are kept.** These are a space before `.` after a name (`except { .gnd .vdd }`), and around `..` (a row's `..250mV` against `3.3V..`).
+- **Trailing comments keep the run's first column** when every comment of the run fits there, so hand-aligned comments stay. Otherwise they go two spaces after the longest code.
+- **What it would change today** (not committed, for the owner to see the style first): 9 of 17 std-next files and 4 of 23 port files. The changes are table columns two apart becoming one apart, a few rows out of line put in line, and trailing comments moved to the run's column. In the ports, the change is the PCIe connector's comments, two card tables, and the blank line after `status_indicator`'s `//!` lines. In the spec, 11 of 51 examples would change, most of them aligned table rows and comments. A line that begins with `..` continues the line above it (page 01), so page 01's list of ranges (line 49) indents `..5mm` under `0.15mm..`, which it continues.
+
 ## Example ports, batch 3 (2026-12-24)
 
 Three more examples ported on std-next, in realize's `parity` and `ports` tests and the pipeline's `reset::` tests, each a project folder of `tests/fixtures/projects/` with its lock and design file beside its source, as batch 4's harness has them: `two_buck` (`src/two_buck.nsm`), `schematic_bench` (`src/schematic_bench.nsm`) and `rp2350_minimal` (`src/main.nsm`, its parts in `src/` and its rows in `catalogs/`). Every pick and every designator is the old lock's but for the ones named below. Choices made, and faults found:

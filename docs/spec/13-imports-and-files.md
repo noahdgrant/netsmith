@@ -131,6 +131,22 @@ board Blink {
 2. **The manifest gives no defaults to the design.** Today's `environment` and `assembly` keys are cut: a board declares its environment, and a part's assembly is `?=` (page 12). A design reads the same with any manifest.
 3. **The lock records; it does not decide.** A build keeps a pick or a pin while it still works. A pick that no longer works is picked again, and the build says so; `--locked` makes that an error.
 
+### 4.7 The layout of a file
+
+The formatter (`netsmith project fmt`) writes one layout, the house style. It changes nothing a file says: the formatted file parses to the same tree, with the same comments, and formatting it again changes nothing. A file that does not parse is not formatted.
+
+1. **The line breaks are the author's.** A newline ends a statement (page 01), so the formatter joins no lines and breaks none.
+2. **Four spaces of indent for each `{`.** A line that continues a statement (inside `( )` or `[ ]`, or one that begins with an operator, `else`, `then`, `from`, `in`, `and` or `or`) keeps its indent relative to the statement's first line, and is indented at least four more. A header aligned under its `(` stays aligned:
+   ```text
+   order (.mpn, .manufacturer, .resistance, .max_power, .package,
+          .temp_min, .temp_max)
+   ```
+3. **One space between tokens, or none, as written,** but always one around `~`, `~>`, `&=`, `?=`, `==`, `!=`, `<=`, `>=`, `=>` and `+/-`, after `,`, `;` and `:`, and before `{`; and none after `(` or `[`, before `)`, `]`, `,`, `;` or `:`, or around `::`. Inside braces on one line the spaces are as written: a block is `{ .voltage &= 5V }`, a set `{.p1, .p2}`. A space before a `.` that follows a name, and the spaces around `..`, mean something (`except { .gnd .vdd }`, a row's `..250mV`), and are kept as written.
+4. **The rows of a pin table and of an order table are aligned in columns,** one space apart, over the rows not parted by a blank line (a comment's line between rows does not part them). A pin row's columns are the pin, the kind, the name, the pads and the facts; an order row's are each value, its `source` and each supplier code. A column is as wide as its widest cell among the rows that have a cell after it, so a row with many pads and no facts does not widen the pads.
+5. **Comments at the ends of consecutive lines are aligned:** at the column of the first, or two spaces after the longest code if that is further. A comment's text is kept, with its trailing spaces dropped.
+6. **At most one blank line in a row,** none at the start or the end of a block or of the file, and one after the file's `//!` lines, after the imports and after a definition.
+7. **The imports stay in the order written.**
+
 ### Errors
 
 | Error | Example | Message |
