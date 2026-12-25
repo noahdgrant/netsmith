@@ -632,6 +632,7 @@ What the old road did that the new road does not, found by moving the tests in P
 |---|---|---|
 | A keepout a part carries in its own frame (a module's underside) | `crates/netsmith-cli/tests/module_underside.rs` | #1906 |
 | The manifest's `catalogs = [...]` list of single catalog files | `netsmith-tools/tests/project.rs`: `a_catalog_file_the_manifest_lists_but_is_missing_is_reported` | #1907 |
+| `board explain` and `board build --emit-solved`: the picks, the rows passed over and why, the members' ranges, a host's pin budget | `crates/netsmith-cli/tests/explain.rs`; three tests of `emit_solved.rs` | #1909 |
 
 ## 4. PR 2: the deletion
 
