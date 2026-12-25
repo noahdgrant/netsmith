@@ -287,7 +287,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `guidelines.rs` (178): inline source, an old fixture or the guide.
 - [ ] `layout_fit_progress.rs` (178): inline source; a physical file (C1); a command that places the board (B).
 - [ ] `gerber_against_pcb.rs` (187): reads `examples/`; a command that places the board (B); a library call: give `outcome_in` `Language::Reset`.
-- [ ] `statement_order.rs` (187): reads `examples/`; on the reset road it fails: an unnamed net is named after its first pin in declaration order, so the reversed port names `net-status_indicator.bypass.a` `net-power_in.mating.contacts[0]`, which breaks "statement order never matters" (DESIGN-RULES.md).
+- [ ] `statement_order.rs` (187): reads `examples/`; on the reset road it fails, by page 05 4.4 rule 4: an unnamed net is named after its first pin in declaration order, so the reversed port names `net-status_indicator.bypass.a` `net-power_in.mating.contacts[0]`. That is at odds with "statement order never matters" (DESIGN-RULES.md), so the owner decides: the rule, or a test that names every net or skips derived names.
 - [ ] `load_switch.rs` (189): inline source.
 - [ ] `fmt.rs` (195): inline source; some tests already on the reset road; a physical file (C1).
 - [ ] `pour_replaced.rs` (200): reads `examples/`; a physical file (C1); a command that places the board (B).
