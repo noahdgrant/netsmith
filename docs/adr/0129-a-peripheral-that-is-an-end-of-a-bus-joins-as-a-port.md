@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A peripheral that is an end of a bus joins as a port
+
+Replaced by [page 07b](../spec/07b-pin-functions.md) of the spec.
 
 Decided by the agent while the owner was away and accepted by the orchestrating agent under the owner's delegation (2026-11-13); the owner will review it on return. For issue #635 (epic #638): the example boards' processors join their UART, I2C and quad SPI as buses, so that the rules of ADR 0064 read them. Meets the first test (it is syntax a board writes) and the third (it rejects an interface member for each peripheral, which a part author would propose).
 

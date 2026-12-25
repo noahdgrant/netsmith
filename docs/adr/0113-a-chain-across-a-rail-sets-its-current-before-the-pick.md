@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A chain across a rail sets its current before the pick
+
+Replaced by [page 05](../spec/05-connections.md) of the spec.
 
 A `~>` chain passed one current (ADR 0014), but nothing said what that current was until the DC analysis solved the picked parts (ADR 0076). So `.supply.pos ~> .r1 ~> .led ~> .supply.neg` with `.led.current &= 5mA..15mA` on a 3.3 V rail picked a 10 ohm resistor, the first row, about 150 mA, with only the unconstrained-pick warning (issue #621). Every LED in the examples carried Ohm's law by hand: `.led.current == (.supply.voltage - .led.forward_voltage) / .r1.resistance`.
 

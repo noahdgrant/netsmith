@@ -1,7 +1,5 @@
 # 05 Connections: `~` and `~>`, and what a net is
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What a connection is
 
 `~` is a join. It says two things are connected:
@@ -65,7 +63,7 @@ The chain makes three nets: `3V3`, the node between `.r1` and `.led`, and the ra
 2. **A chain may start and end at a pin,** and may pass through a pin: `.a ~> .node ~> .b` puts `.node` on the net between them.
 3. **A group alone between two pins of a chain puts each member in parallel between them** (page 02). A group may be written in the chain itself, with no name: `.v.pos ~> 2 x Capacitor { ... } ~> .v.neg`. Its members are then named from its type and the paths of both ends: `.v.pos ~> 2 x Capacitor ~> .v.neg` declares `.capacitor_v_pos_v_neg`, so two rails' decouplings stay apart.
 4. **A chain says one current passes through its parts.** A chain whose inner nets have nothing else joined to them passes the same current through every part. When the chain runs from a rail's `pos` to its `neg`, from one rail to another, or from a driven logic pin, the solver writes Kirchhoff's voltage law over its parts' DC models, before anything is picked. That is how an LED's current picks its resistor.
-5. **A chain also carries what its start sees to every part in it:** the rail's peak, its reverse peak, the fault current the parts upstream allow. In the reset these are read with `chain_start()` (page 10), not given by the checker.
+5. **A chain also carries what its start sees to every part in it:** the rail's peak, its reverse peak, the fault current the parts upstream allow. std reads them with `chain_start()` (page 10).
 
 ### 4.5 Net names
 
@@ -105,23 +103,10 @@ The order of joins never matters.
 
 - **Systems and the mates of connectors.** A system joins boards' ports with `~`, and two connectors mate by joining their `.mating` ports. Page 06 covers both.
 - **A part's DC statement and its pin table.** These are on page 07.
-- **A requirement that two pins share a net,** which today is `tie`. In the reset it is a `check` (page 09) over `connected(...)` (page 10).
+- **A requirement that two pins share a net.** It is a `check` (page 09) over `connected(...)` (page 10).
 - **The routing intent of a net** (its width, impedance, length). This is in the physical file, rebuilt later.
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| `~` has six meanings; a system's `~` "makes no net" | `~` means "join"; a net is what joins make on one board | One meaning (the audit's question 2) |
-| A rename map `{ gpio4 = io4 }` | `{ .gpio4 ~ .io4 }` | No `=` anywhere; the map says what it does |
-| `except { gnd vdd }` with bare names | `except { .gnd .vdd }` | A member is written with its dot |
-| `?~`, a default join a board replaces | Cut | A choice of joins is a member with a default and a conditional join |
-| `tie .a ~ .b`, a join that is a requirement | A `check` | A requirement is not a join |
-| `bridge .a ~> .b`, plus `dc resistor .a .b .resistance`, plus the equations | One DC statement gives the terminals (page 07) | A part states its physics once |
-| Which interface values `~` does not share is a list of names in the checker (`is_level`, `is_pin_figure`) | `own` on the member | std says it, not Rust |
-| The checker gives a chain's parts the rail's peak, reverse peak and fault current, by role | std reads `chain_start()` | The knowledge moves to std |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21:
 

@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # An unconstrained pick is a finding, and `required` goes
+
+Replaced by [page 04](../spec/04-relations.md) of the spec.
 
 Cut from 57 KB to the decision. The text before the cut is `git show 8a15457:docs/adr/0065-an-unconstrained-pick-is-a-finding.md`; source files cite its sections ("ADR 0065, 9.5"), and they are in that text. Meets the second test (a build picked two 330 ohm resistors without a word, because the obvious reading of a stated bound is that the pick honours it) and the third (`required` was rejected). The owner decided on 2026-11-06 to replace `required` by a finding about unconstrained picks and to drop `required`, and that the three bugs of section 9 are fixed, and (2026-11-07) that the pick prefers a candidate for which a waiting bound holds over the whole range. Everything else here was written by an agent, each choice with the alternatives it rejected. Accepted as built by the owner, 2026-11-11.
 

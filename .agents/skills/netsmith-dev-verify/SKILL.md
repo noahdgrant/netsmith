@@ -25,7 +25,7 @@ Then run the fab gate. It runs netsmith's own design rules check (no KiCad neede
 cargo run -p netsmith-cli -- board fab examples/linear_regulator.nsm --out /tmp/fab-<branch>
 ```
 
-The examples in `examples/*.nsm` must still build, except `examples/carrier_and_cards.nsm`, whose invented parts have no KiCad symbol: it is checked and solved (`cargo run -p netsmith-solve --example solve -- examples/carrier_and_cards.nsm`) and its tests are in `crates/netsmith-check/tests/mate.rs` and `crates/netsmith-solve/tests/mate.rs`.
+The examples in `examples/*.nsm` must still build, except `examples/carrier_and_cards.nsm`, whose invented parts have no KiCad symbol: it is checked and solved, with no design file (`no_design` in `scripts/check-example-designs.sh`), and its tests are in `crates/netsmith-realize/tests/parity.rs` and `crates/netsmith-pipeline/tests/reset.rs`.
 
 ## The examples' committed files
 
@@ -50,7 +50,7 @@ No built page is committed (ADR 0114). `crates/netsmith-editor/build.rs` builds 
 
 ## Language guide
 
-`cargo test -p netsmith-tools --test main guide::` runs every `nsm` block of the chapters in `docs/language/`, compares every message block with what the tool prints, and checks the skills. After you change a message or a std definition, run it with `GUIDE_BLESS=1` to rewrite the message blocks, then read the diff. List a new std definition in the guide's catalogue.
+`cargo test -p netsmith-tools --test main guide::` runs every `nsm` block of the guide's chapters in `docs/language/`, compares every message block with what the tool prints, and checks the skills. After you change a message or a std definition, run it with `GUIDE_BLESS=1` to rewrite the message blocks, then read the diff. List a new std definition in the guide's chapter on the standard library. The spec's examples and its _Errors_ tables are run by the tests of `netsmith-syntax` and `netsmith-semantics` (`spec_examples.rs`, `rules_tables.rs`).
 
 ## KiCad
 

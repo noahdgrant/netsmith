@@ -1,8 +1,10 @@
 ---
-status: proposed
+status: superseded by ADR-0156
 ---
 
 # The checker derives the figures of the parts on an I2C bus
+
+Replaced by [page 10](../spec/10-circuit-questions.md) of the spec.
 
 Meets the second test (the obvious reading of `I2cPullups` is that the board states its figures; the checker fills them from other parts by the nets) and the third (the alternative, the board writes them, was in use for three checks). The owner chose it on 2026-11-10 after the buck ripple (#327), the rise time (#332) and the sink current (#349) each had a board write the figures of its parts, because a board cannot reach a member of a part that sits inside a module. Extends ADR 0088 and ADR 0086 (the checker gives a member a value by what it sits next to).
 

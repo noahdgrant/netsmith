@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A pin's absolute limits are written only in its pin row
+
+Replaced by [page 07](../spec/07-pin-tables.md) of the spec.
 
 ADR 0124 gave a pin row a form for the absolute maximum (`abs_max 65V [from .pin]`) and kept a second spelling for the pins whose ground an interface gives: the narrowing of the pin's field, `.a.line.abs_max &= 6.5V` for a `Logic` line, `.spi.sclk.abs_max &= 2.1V` for a bus pin. Issue #695 (epic #638) asked to end the second spelling.
 

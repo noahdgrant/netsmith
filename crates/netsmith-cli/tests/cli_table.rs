@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The chapter with the table.
-const CHAPTER: &str = "docs/language/27-commands.md";
+const CHAPTER: &str = "docs/language/07-commands.md";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

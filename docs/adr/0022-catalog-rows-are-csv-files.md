@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # Catalog rows are CSV files, one per catalog, and a project can add its own
+
+Replaced by [page 08](../spec/08-catalogs.md) of the spec.
 
 The owner reviewed this on 2026-11-04 and accepted it (the status line it had said "accepted (owner review 2026-11-04)"). It answers the question ADR 0016 left open, whether a catalog can hold rows in `.nsm` or CSV so that adding an IC stops being a Rust edit. The text before the cut is `git show 8a15457:docs/adr/0022-catalog-rows-are-csv-files.md`. Meets the first test (the file format that projects write) and the third (a second way to say a row would break ADR 0001). The reasons for each rule below, the loader's checks and the API are the header of `crates/netsmith-solve/src/table.rs`; the user's view is `docs/LANGUAGE.md` ("Catalog files"); the evidence rules are `data/jlcpcb/README.md`.
 

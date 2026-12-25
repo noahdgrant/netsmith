@@ -1,7 +1,5 @@
 # 07 Pin tables, the DC statement, and a part's order codes
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What this page covers
 
 A part says three things that no other definition says:
@@ -205,19 +203,7 @@ board Probe {
 - **Pad settings** (`pads "PKG" { ... }`), a pad's contact point, and the datasheet's layout guidelines. These are in the physical file, rebuilt later.
 - **A pin a control pin turns** (`direction ... when`) and a pin that must share a net with another (`tie`). These become `check`s (page 09).
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| `optional` and `required` in a pin row | `may_float` and `must_join` | `optional` is for values only (page 04); the words say what they mean |
-| `bridge .a ~> .b`, plus `dc resistor .a .b .resistance` with positional operands, plus the equations, plus `#[role(current)]` | One DC statement with named operands, which writes the equations | A part states its physics once |
-| `catalog X by .mpn` and a one-row CSV file for one IC | An `order` table in the part, with a source on every row | The audit's question 7: 50 of 85 CSV files held one row |
-| `.variants { "MOD-G" GNSS LTE }` and `.needs &= GNSS` | Columns of the order table: `.gnss: Bool`, `.u.gnss &= true` | A feature is a value like any other |
-| `alternate .u: ModuleB { ... }` | Another row of the order table | One table of what can be ordered |
-| `tie .a ~ .b` | A `check` (page 09) | A requirement is not a join |
-| The source of a part written in its CSV and again in the project's offers file | Once, in the row | |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21:
 

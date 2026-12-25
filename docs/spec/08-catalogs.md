@@ -1,7 +1,5 @@
 # 08 Catalogs: families the solver picks from
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What a catalog is
 
 A **catalog** is the list of real parts that one part definition can be: every resistor, or every LED, that the project can order. Each row is one manufacturer's part, with the values it has (its resistance, its rating, its package) and the source those values were read from. The solver picks a row for every use of the part, so that the whole design holds.
@@ -76,7 +74,7 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 
 ### 4.2 Files
 
-1. **A catalog is one name, and its rows may come from several files of that name:** std's (`data/jlcpcb/catalog/resistor.csv`, shipped inside netsmith) and the project's (`catalogs/resistor.csv`). The project's rows add to std's.
+1. **A catalog is one name, and its rows may come from several files of that name:** std's (`std/catalogs/resistor.csv`, shipped inside netsmith) and the project's (`catalogs/resistor.csv`). The project's rows add to std's.
 2. **A catalog belongs to one part.** Two parts that read one catalog are an error.
 3. **A file whose name is not a catalog of any part in scope** is an error that names the file, and so is an `order ... from "name"` with no file of that name in std or the project.
 
@@ -124,25 +122,13 @@ The solver picks a row of `led.csv` that is red and a row of `resistor.csv` such
 - **The pick lock, the supply channels and the manifest.** These are project files, with page 13.
 - **Curves** (a capacitance over bias, a rating over temperature). These are on page 11.
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| `catalog resistor { .resistance, .max_power, .package, .tc optional }` beside the order codes of `catalog X by .mpn` | One `order (...)` statement, with rows inline or `from "resistor"` | One statement for what can be ordered |
-| `optional` marked on a catalog column | The member is `optional` | `optional` means one thing (page 04) |
-| Two parts may share one catalog (`Capacitor` and `CapacitorBank`) | A catalog belongs to one part | Groups replaced the bank (page 02) |
-| The order of the file decides the pick, then preferred parts and channels decide the row a generic value resolves to | The project's preference decides, and the file's order last | The pick and the bill of materials agree |
-| Generic parts: an E-series value with no part number, found a real row at the bill of materials, or "unresolved" | Every pick is a real row | A pick that cannot be ordered is not a pick |
-| `derate capacitance by bias: 0:1 5:0.5` in a cell | A curve (page 11) | One form for a value over another |
-| A catalog file for the part, and an offers file per supplier keyed by `.mpn` | One row with the supplier columns after `source` | One file per family, one place per part (page 13) |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21:
 
 1. **What can be ordered is one statement,** `order (...)`, with its rows inline (page 07) or `from "name"`, a catalog file.
 2. **Among the rows that work, the solver takes the project's preference:** its preferred parts, then its supply channels' rules, then the file's order.
-3. **Every pick is a real, orderable row.** Values with no part number (today's generic parts, the series setting, the resolution at the bill of materials) are cut.
+3. **Every pick is a real, orderable row.** There are no values with no part number, no series setting and no resolution at the bill of materials.
 4. **A row holds its supplier codes, and there is no offers file** (decided with page 13): one CSV per family, in std and in a project.
 
 Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):

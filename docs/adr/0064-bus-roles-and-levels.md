@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # Buses state who drives each line, at which levels and how fast
+
+Replaced by [page 07b](../spec/07b-pin-functions.md) of the spec.
 
 The owner reviewed and accepted the words and the shapes as written: the words `lines`, `role`, `limit`, `single`, `crosses` and `tri_state`, the enum for each bus's roles, the member `.levels` and the shared `.frequency`. The choices made later by an agent, listed under "Left open", were accepted as built by the owner, 2026-11-11. Tests 1 (words in `std/bus.nsm` that boards and parts write) and 3 (the alternatives below). Cut from `git show 8023ee9:docs/adr/0064-bus-roles-and-levels.md`. Source files cite its stages and sections: they are in that text. In `GLOSSARY.md` a **Bus** is the interfaces of one definition that share a net; the editor's drawing of an interface is ADR 0067.
 

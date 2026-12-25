@@ -1,8 +1,10 @@
 ---
-status: proposed
+status: superseded by ADR-0156
 ---
 
 # A Celsius temperature is written with the suffix `degC`
+
+Replaced by [page 01](../spec/01-values.md) of the spec.
 
 Owner decision of 2026-11-10, written by an agent and not yet read by the owner. Meets the first and third tests: the suffix is written in every project's boards, manifests and catalog cells, so changing it would change them; and it rejects the obvious spelling, `-40C`, which the research note recommended and ADR 0099 left open.
 

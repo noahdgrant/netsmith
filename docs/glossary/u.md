@@ -25,5 +25,5 @@ An interface or a pin of a part or a module that the board states nothing on it 
 _Avoid_: Disabled function, skipped port, ignored interface, `no_connect` interface
 
 **Use of a generic**:
-A member declared with a generic's type (`.rf: CoaxReceptacle { ... }`). The solver puts one provider in its place, an instance of that part or module at the use's own path (`rf`), and the build says which and why the providers before it were passed over. A use reaches only the members the generic declares, so a board works with every provider; a board that wants exactly one writes the provider as the type (`.rf: AcmeMicroCoax`), and nothing is picked (ADR 0068).
+A member declared with a generic's type (`.rf: CoaxReceptacle { .max_frequency >= 1.61GHz }`, `.r1: Resistor`). The solver puts a provider in its place, and for a catalog provider a row, at the use's own path; the build says which, and when none works, each provider's first failure, nearest first (spec page 06). A path through the use reaches only the generic's members; a board that wants one provider names it as the type (`.rf: AcmeMicroCoax`), and nothing is picked.
 _Avoid_: Instantiation, binding

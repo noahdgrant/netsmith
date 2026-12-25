@@ -9,8 +9,8 @@ A copper layer between the outer two, `.process.inner1` counted from the top: a 
 _Avoid_: Internal layer, mid layer
 
 **Interface**:
-A typed bundle of pins and quantities that is connected as one. A bundle of quantities with no pins, such as a process, is also an interface. A member of an interface type is a port (`.supply: Rail`); what picks a part is a generic, not an interface. An interface of a bus (`Spi`) also has a `lines` table.
-_Avoid_: Bus (for an interface in general: a **Bus** is the interfaces of one definition that share a net, and the _Bus drawing_ is how the schematic draws the members of one), bundle, group
+A definition of a set of pins, values and relations that is joined as one: a `Rail`, an `I2c` (spec page 06). A member of an interface type is a bundle, backed by the pins of the parts joined to it; `~` between two of one kind joins them pin by pin and makes their shared values equal, except those declared `own`. An interface may provide a generic of values only, as a process does (`interface JlcTwoLayer1oz provides TwoLayer`). Nothing in it is bought, and it holds no parts.
+_Avoid_: Bus (for an interface in general: a **Bus** is the interfaces of one definition that share a net), bundle (the member, not the definition), group, generic (which is picked, not joined)
 
 **Island**:
 The part of the network between the nets that a supply holds: the nets no source holds, joined by the elements between them, and the held nets at its edge, whose range is one of its values. An island is solved on its own, and one that has a pin nothing models, or too many combinations, is left to the bound from Ohm's law (ADR 0076).

@@ -1,7 +1,5 @@
 # 03 Enums, with data on a variant
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What an enum is
 
 An enum is a type whose values are a fixed list of named variants: a capacitor's dielectric, an LED's colour, who assembles a part, the role of a part on a bus. A variant may carry values of its own, so that what the world says about it is written once, beside its name: the temperature range of an X7R, or the supply range of a SIM class.
@@ -136,18 +134,7 @@ part Bg95 {
 - **`match`,** which chooses between expressions by variant and checks that every variant is covered. It is on page 11, with conditionals.
 - **The enums every file knows without an import.** Only the built-in ones, `AssemblyMode` and `PartKind` (page 12); std's, such as `Qualification`, are imported (page 13).
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| A variant is written `Color::Red`, or bare after `import ...::Color::Red` | Always `Color::Red` | A bare name is only a member (page 02) |
-| A variant carries nothing; data about it is Rust (`CLASS_RANGES` in `check/environment.rs`, the SIM class ranges in `solve/sim.rs`) | A variant carries fields, with their source | The knowledge moves to std |
-| One variant or every variant; no way to say "X5R or X7R" | `Dielectric::{X5R, X7R}` | Narrowing a set is what `&=` already means |
-| `SimClasses` lists every subset as a variant (`AB`, `AC`, `BC`, `ABC`) | A set type, `{SimClass}` | A set is not a list of its subsets |
-| `Bool` is an enum with lowercase variants, written bare in every file (`lint: off naming` in the prelude) | A built-in type with the literals `true` and `false` | Literals are not names, so the naming rule has no exception |
-| Text for fixed sets of words (`"top"`, `"hide"`, `"forbid"`, `"signal"`, `Mating.kind`, `Rail.isolated`) | An enum each | Page 01 |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21:
 

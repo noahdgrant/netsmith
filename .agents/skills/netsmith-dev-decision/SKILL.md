@@ -26,7 +26,7 @@ Check any choice against the rules in `docs/DESIGN-RULES.md`: one correct way, s
 
 These are not ADRs:
 
-- A part's or a check's model rule, a threshold, a std interface detail: put it in the guide (`docs/language/`), the std doc comments and a test.
+- A part's or a check's model rule, a threshold, a std interface detail: put it in the std doc comments and a test; a language rule goes on its spec page (`docs/spec/`).
 - A feature plan with stages or a to-do list: open a GitHub issue.
 - Progress ("stage 2 implemented"): the git history and the issue have it.
 
@@ -39,13 +39,13 @@ File `docs/adr/NNNN-short-kebab-title.md`, numbered after the highest one in the
 - A title that states the decision as a sentence: `Only a board names nets`.
 - Plain prose paragraphs, no template headings: the decision and why, what was rejected and why, the cost, and a final `Left open` paragraph. Short sentences. Name the files, fields and numbers involved.
 - No amendments. A change of mind is a new ADR, and the old one gets `status: superseded by ADR-00NN`.
-- When the guide or the code carries a decision completely, cut its ADR to the three-line `folded` stub of the README. Keep the number: source files cite it.
+- When the spec or the code carries a decision completely, cut its ADR to the three-line `folded` stub of the README. Keep the number: source files cite it.
 - Language-design choices are the owner's: write options and a `proposed` ADR at most, never `accepted`.
 
 ## Upkeep after a decision
 
 - `docs/glossary/<first letter of the term>.md` (`GLOSSARY.md` is the index): add each new term where it sorts, with a one-line definition and an `_Avoid_:` line. Use these terms in code, messages and docs.
-- `docs/language/`: update the chapter of the construct and its tested examples (`netsmith-dev-extend-language`).
+- `docs/spec/`: update the page of the construct, its tested examples and its _Errors_ table (`netsmith-dev-extend-language`); `docs/language/` only for what is not the language.
 - `docs/DESIGN-RULES.md`: the design rules.
 - Nothing is left as a known bug. If it cannot be fixed now, open a GitHub issue for it.
 - Notes live in the repository, not in memory.

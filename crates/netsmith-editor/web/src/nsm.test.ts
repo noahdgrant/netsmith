@@ -60,7 +60,7 @@ describe('tokenize', () => {
       ['..', 'operator'],
       ['20mA', 'number'],
     ]);
-    expect(kinds('.bias ?~ .vin.neg')[2]).toEqual(['?~', 'operator']);
+    expect(kinds('.a != .b')[2]).toEqual(['!=', 'operator']);
     expect(kinds('enum Drive {')[0]).toEqual(['enum', 'keyword']);
     expect(kinds('.assembly &= AssemblyMode::Hand').slice(-3)).toEqual([
       ['AssemblyMode', 'type'],
@@ -69,7 +69,7 @@ describe('tokenize', () => {
     ]);
   });
 
-  it('reads a generic and the generics a part provides (ADR 0068)', () => {
+  it('reads a generic and the generics a part provides', () => {
     expect(kinds('generic CoaxReceptacle {').slice(0, 2)).toEqual([
       ['generic', 'keyword'],
       ['CoaxReceptacle', 'type'],
@@ -95,82 +95,50 @@ describe('tokenize', () => {
     ]);
   });
 
-  it('reads peripheral and shared with their clauses as keywords only where the parser does (ADR 0071)', () => {
-    expect(kinds('peripheral UARTE0 on APP_GPIO { UARTE0_TX:output UARTE0_RX:input }').slice(0, 4)).toEqual([
-      ['peripheral', 'keyword'],
-      ['UARTE0', 'type'],
-      ['on', 'keyword'],
-      ['APP_GPIO', 'type'],
+  it('reads the words that begin a statement only at the start of a line, before what they take', () => {
+    expect(kinds('check .x <= 5V else error "too high"').filter((k) => k[1] === 'keyword').map((k) => k[0])).toEqual(['check', 'else', 'error']);
+    expect(kinds('accept .u.no_environment "a bench board"')[0]).toEqual(['accept', 'keyword']);
+    expect(kinds('pins "SOT-23" {')[0]).toEqual(['pins', 'keyword']);
+    expect(kinds('order (.mpn, .package) {')[0]).toEqual(['order', 'keyword']);
+    expect(kinds('offer .uart0: Uart on App').map((k) => k[0] + ':' + k[1])).toEqual(['offer:keyword', '.:punct', 'uart0:member', '::punct', 'Uart:type', 'on:keyword', 'App:type']);
+    expect(kinds('dc resistor(from: .a, to: .b)').slice(0, 3)).toEqual([
+      ['dc', 'keyword'],
+      ['resistor', 'name'],
+      ['(', 'punct'],
     ]);
-    expect(kinds('shared UARTS limit 2 { UARTE0 UARTE1 }').slice(0, 4)).toEqual([
-      ['shared', 'keyword'],
-      ['UARTS', 'type'],
-      ['limit', 'keyword'],
-      ['2', 'number'],
-    ]);
-    // Names where a name is meant: a member, a bare path, a member's clause words.
-    expect(kinds('.peripheral: Rail')[1]).toEqual(['peripheral', 'member']);
-    expect(kinds('.shared &= 1')[1]).toEqual(['shared', 'member']);
-    expect(kinds('shared.pos ~ peripheral.neg')[0]).toEqual(['shared', 'name']);
-    expect(kinds('.on &= 1')[1]).toEqual(['on', 'member']);
-    expect(kinds('limit.x &= 1')[0]).toEqual(['limit', 'name']);
-    expect(kinds('.p1 passive "P" "1" fn on limit').map((k) => k[1]).slice(-2)).toEqual(['name', 'name']);
+    expect(kinds('case backup {')[0]).toEqual(['case', 'keyword']);
+    expect(kinds('support {')[0]).toEqual(['support', 'keyword']);
+    expect(kinds('fn tau(r: Resistance, c: Capacitance): Time = r * c')[0]).toEqual(['fn', 'keyword']);
+    // Names where a name is meant: a member, a bound name in a path, a word later in a line.
+    expect(kinds('.check: Rail')[1]).toEqual(['check', 'member']);
+    expect(kinds('.order &= 1')[1]).toEqual(['order', 'member']);
+    expect(kinds('case.pos ~ x.neg')[0]).toEqual(['case', 'name']);
   });
 
-  it('reads tri_state in a pin row as it reads the other kinds: a plain name, no error (ADR 0064)', () => {
-    expect(kinds('.do tri_state "DO" "2"').map((k) => k[1])).toEqual(['punct', 'member', 'name', 'string', 'string']);
-    expect(kinds('.p1 bidirectional "P" "1" fn GPIO MISO:tri_state').map((k) => k[1]).includes('error')).toBe(false);
+  it('reads the words of an expression, a curve, a group and a pin row', () => {
+    expect(kinds('if given(.x) and not .y { }').filter((k) => k[1] === 'keyword').map((k) => k[0])).toEqual(['if', 'and', 'not']);
+    expect(kinds('.v else 0A')[2]).toEqual(['else', 'keyword']);
+    expect(kinds('.bias_ratio: Ratio over Voltage')[4]).toEqual(['over', 'keyword']);
+    expect(kinds('.current: Current own optional').slice(-2)).toEqual([
+      ['own', 'keyword'],
+      ['optional', 'keyword'],
+    ]);
+    expect(kinds('.ratio ?= linear { 0V: 1, 5V: 0.8 }')[3]).toEqual(['linear', 'keyword']);
+    expect(kinds('.linear &= 1')[1]).toEqual(['linear', 'member']);
+    expect(kinds('.bulk: 1..8 x Capacitor').map((k) => k[0] + ':' + k[1]).slice(3)).toEqual(['1:number', '..:operator', '8:number', 'x:keyword', 'Capacitor:type']);
+    expect(kinds('.lines: .width x Pin').at(-2)).toEqual(['x', 'keyword']);
+    expect(kinds('.x &= 1')[1]).toEqual(['x', 'member']);
+    expect(kinds('.en input "EN" "3" may_float abs_max 6V').filter((k) => k[1] === 'keyword').map((k) => k[0])).toEqual(['may_float', 'abs_max']);
+    expect(kinds('.a ~ .b { .x ~ .y } except { .gnd }').filter((k) => k[1] === 'keyword').map((k) => k[0])).toEqual(['except']);
+    expect(kinds('.c[0].esr').map((k) => k[1])).toEqual(['punct', 'member', 'punct', 'number', 'punct', 'punct', 'member']);
+    expect(kinds('.reg: Buck<Lt8641>').map((k) => k[0]).includes('<')).toBe(true);
+    expect(kinds('match .e { Mode::Run => 1 }').map((k) => k[0] + ':' + k[1])).toContain('=>:operator');
   });
 
-  it('reads lines with its role and limit, and the words of a row, as keywords only where the parser does (ADR 0064)', () => {
-    expect(kinds('lines SpiRole::Master limit 1 {').slice(0, 5)).toEqual([
-      ['lines', 'keyword'],
-      ['SpiRole', 'type'],
-      ['::', 'punct'],
-      ['Master', 'type'],
-      ['limit', 'keyword'],
-    ]);
-    expect(kinds('lines limit 2 {').slice(0, 2)).toEqual([
-      ['lines', 'keyword'],
-      ['limit', 'keyword'],
-    ]);
-    expect(kinds('lines {')[0]).toEqual(['lines', 'keyword']);
-    expect(kinds('.tx output crosses .rx').map((k) => k[1])).toEqual(['punct', 'member', 'name', 'keyword', 'punct', 'member']);
-    expect(kinds('.cs input single').at(-1)).toEqual(['single', 'keyword']);
-    expect(kinds('.rts output crosses .cts optional').at(-1)).toEqual(['optional', 'keyword']);
-    expect(kinds('.a output single crosses .b required').map((k) => k[0] + ':' + k[1]).filter((k) => k.endsWith('keyword'))).toEqual([
-      'single:keyword',
-      'crosses:keyword',
-      'required:keyword',
-    ]);
-    // Names where a name is meant.
-    expect(kinds('.lines: Rail')[1]).toEqual(['lines', 'member']);
-    expect(kinds('lines.pos ~ x.neg')[0]).toEqual(['lines', 'name']);
-    expect(kinds('.single &= 1')[1]).toEqual(['single', 'member']);
-    expect(kinds('.crosses ~ .single').map((k) => k[1])).toEqual(['punct', 'member', 'operator', 'punct', 'member']);
-    expect(kinds('single.pos ~ crosses.neg').map((k) => k[1]).includes('keyword')).toBe(false);
-    expect(kinds('limit.x &= 1')[0]).toEqual(['limit', 'name']);
-    // A pin row of a part that names a function `single` is not a lines row.
-    expect(kinds('.p1 passive "P" "1" fn single').at(-1)).toEqual(['single', 'name']);
-  });
-
-  it('reads as in a peripheral, in its header and after a function, and nowhere else (ADR 0064)', () => {
-    expect(kinds('peripheral SPIM0 on APP_GPIO as Spi SpiRole::Master {').filter((k) => k[1] === 'keyword').map((k) => k[0])).toEqual(['peripheral', 'on', 'as']);
-    expect(kinds('peripheral TX0 as Uart { TX0_TX:output as tx TX0_RX:input as rx }').filter((k) => k[1] === 'keyword').map((k) => k[0])).toEqual(['peripheral', 'as', 'as', 'as']);
-    expect(kinds('SPIM0_SCK:output as sclk').map((k) => k[0] + ':' + k[1])).toEqual(['SPIM0_SCK:type', '::punct', 'output:name', 'as:keyword', 'sclk:name']);
-    expect(kinds('SPIM0_DCX as dcx')[1]).toEqual(['as', 'keyword']);
-    // Names where a name is meant.
-    expect(kinds('.as: Rail')[1]).toEqual(['as', 'member']);
-    expect(kinds('as.pos ~ x.neg')[0]).toEqual(['as', 'name']);
-    expect(kinds('.x ~ .as.pos')[4]).toEqual(['as', 'member']);
-    expect(kinds('.p1 passive "P" "1" fn as').at(-1)).toEqual(['as', 'name']);
-  });
-
-  it('reads required as the marker of a pin row, and as a plain name where a member is called that', () => {
-    expect(kinds('.p1 passive "TP" "1" required').at(-1)).toEqual(['required', 'keyword']);
-    expect(kinds('.p1 power "VCC" "1" optional').at(-1)).toEqual(['optional', 'keyword']);
-    // A member may be called that.
-    expect(kinds('.required &= 1')[1]).toEqual(['required', 'member']);
+  it('reads the severity of a check only after its else', () => {
+    expect(kinds('check .a else warning "low"').at(-2)).toEqual(['warning', 'keyword']);
+    expect(kinds('.error &= 1')[1]).toEqual(['error', 'member']);
+    expect(kinds('note.x ~ .y')[0]).toEqual(['note', 'name']);
   });
 
   it('marks an unclosed string and a block comment as errors, as the compiler does', () => {

@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A hand pick of a catalog row is a narrowing in source, and there is no picks file
+
+Replaced by [page 08](../spec/08-catalogs.md) of the spec.
 
 The owner decided on 2026-11-13 (issue #629, epic #638) that a person who chooses a part's row writes it in the `.nsm` source, as `.lcsc &= "C307331"` or `.mpn &= "..."`, that `<stem>.picks.toml` (#462) goes, and that the pick lock stays the only generated file. It meets two tests: it is hard to reverse (boards carry the narrowings, and a file format goes), and it rejects an obvious alternative (keep the picks file with a format of its own). It changes what ADR 0100 holds a part to and adds two members to every part beside the catalog columns of ADR 0022.
 

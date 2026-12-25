@@ -1,8 +1,8 @@
 # Glossary: H
 
 **Hand pick**:
-A narrowing of a part's `.mpn` in the source (`.c1.mpn &= "CL05B104KB54PNC"`), with its `.manufacturer` when two parts share the number, members every part has: the part is held to the catalog row of that part (ADR 0143), before the _Pick lock_, and the row is judged by everything the design says; a row that fails, or a number no row has, stops the run at the narrowing (ADR 0122). The lock then records the row. A narrowing of `.lcsc`, the supplier's number a hand pick was once written with, is an error that gives the `.mpn` to write.
-_Avoid_: picks file (`<stem>.picks.toml`, which held them once and is now refused), override, pinned (a _Pin_ is a part's lead)
+A narrowing of a column of a part's order table or catalog in the source, most often its `.mpn` (`.c1.mpn &= "CL05B104KB54PNC"`), with its `.manufacturer` when two parts share the number (spec pages 07 and 08): the solver then takes only the rows inside it, judged by everything the design says, and a row that fails stops the run at the narrowing. The lock then records the row.
+_Avoid_: picks file, override, pinned (a _Pin_ is a part's lead)
 
 **HDI process**:
 A manufacturing process that makes blind and buried vias besides through vias: `HdiFourLayer`, `HdiSixLayer` and `HdiEightLayer` of `std::mfg::jlcpcb` (issue #1015). Its `.hdi_order` is how many build-up layers each face has (the fabricator's "1st-order" to "3rd-order"), each crossed by a _Blind via_; its build-up is the board's to state.

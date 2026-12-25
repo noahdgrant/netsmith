@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # An enum is a type with a fixed list of variants
+
+Replaced by [page 03](../spec/03-enums.md) of the spec.
 
 Written on 2026-11-05 by an agent told to pick an option and go on. Accepted as built by the owner, 2026-11-11. Tests 1 (std, every project's `.assembly` lines and later the bus roles use it) and 3 (a text value). Cut from `git show 8023ee9:docs/adr/0054-an-enum-is-a-type-with-a-fixed-list-of-variants.md`.
 

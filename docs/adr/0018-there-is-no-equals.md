@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # There is no `=`
+
+Replaced by [page 04](../spec/04-relations.md) of the spec.
 
 The language had a plain `=` next to `&=` and `==`. With a constant on the right (`.x = 5V`) it did what `&=` does, and with an expression on the right (`.x = .a * .b`) it stated an equation, the same thing that `==` states. That was three ways to say two things, against ADR 0001, and a reader could not tell from `=` alone whether a value was being narrowed or an equation was being stated.
 

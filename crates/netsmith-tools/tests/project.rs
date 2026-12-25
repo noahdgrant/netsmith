@@ -91,11 +91,13 @@ fn init_makes_the_project_files_and_says_what_to_run() {
     ]
     .map(String::from)
     .into();
-    // The guide's chapters, a file each (issue #615).
-    let chapters = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/language");
-    expected.extend(fs::read_dir(chapters).unwrap().map(|e| {
-        format!("docs/netsmith/language/{}", e.unwrap().file_name().to_string_lossy())
-    }));
+    // The guide's chapters and the spec's pages, a file each (issue #615).
+    expected.extend(
+        netsmith_testkit::guide_chapters()
+            .into_iter()
+            .chain(netsmith_testkit::spec_pages())
+            .map(|(path, _)| path.replacen("docs/", "docs/netsmith/", 1)),
+    );
     // `.claude/skills` is a link, so the walk finds the skills a second time through it.
     expected.extend(
         expected
@@ -301,10 +303,13 @@ fn init_writes_the_agent_guidance_and_the_project_agrees_with_the_repository() {
         read(&root, "docs/netsmith/LANGUAGE.md"),
         repo_file("docs/LANGUAGE.md")
     );
-    // The index links `language/NN-topic.md`: the chapters are beside it, as in the repository.
+    // The index links `spec/NN-topic.md` and `language/NN-topic.md`: the spec's pages and the
+    // guide's chapters are beside it, as in the repository.
     let chapters = netsmith_testkit::guide_chapters();
-    assert!(chapters.len() >= 10);
-    for (path, text) in chapters {
+    assert!(chapters.len() >= 5);
+    let pages = netsmith_testkit::spec_pages();
+    assert!(pages.len() >= 10);
+    for (path, text) in chapters.into_iter().chain(pages) {
         assert_eq!(read(&root, &path.replacen("docs/", "docs/netsmith/", 1)), text);
     }
     let agents = read(&root, "AGENTS.md");
@@ -464,15 +469,17 @@ fn refresh_writes_what_is_missing() {
     let root = scaffold("refresh-missing");
     fs::remove_file(root.join("CLAUDE.md")).unwrap();
     fs::remove_file(root.join(".agents/skills/netsmith-use-layout/SKILL.md")).unwrap();
-    fs::remove_file(root.join("docs/netsmith/language/02-quick-start.md")).unwrap();
+    fs::remove_file(root.join("docs/netsmith/language/02-tutorial.md")).unwrap();
+    fs::remove_file(root.join("docs/netsmith/spec/01-values.md")).unwrap();
     let said = refresh(&root).unwrap();
     assert_eq!(read(&root, "CLAUDE.md"), "@AGENTS.md\n");
     assert!(root.join(".agents/skills/netsmith-use-layout/SKILL.md").is_file());
-    assert!(root.join("docs/netsmith/language/02-quick-start.md").is_file());
+    assert!(root.join("docs/netsmith/language/02-tutorial.md").is_file());
+    assert!(root.join("docs/netsmith/spec/01-values.md").is_file());
     assert!(
         said.contains("created CLAUDE.md")
             && said.contains("created .agents/skills/netsmith-use-layout/SKILL.md")
-            && said.contains("3 created, 0 updated, 0 left alone"),
+            && said.contains("4 created, 0 updated, 0 left alone"),
         "{said}"
     );
 }
@@ -565,11 +572,13 @@ fn refresh_leaves_an_edited_file_alone_and_shows_the_difference() {
 fn refresh_names_a_chapter_or_skill_this_netsmith_no_longer_has() {
     let root = scaffold("refresh-dropped");
     write(&root, "docs/netsmith/language/99-gone.md", "old\n");
+    write(&root, "docs/netsmith/spec/99-gone.md", "old\n");
     write(&root, ".agents/skills/netsmith-gone/SKILL.md", "old\n");
     write(&root, ".agents/skills/my-own/SKILL.md", "mine\n");
     let said = refresh(&root).unwrap();
     assert!(
         said.contains("docs/netsmith/language/99-gone.md is not a chapter")
+            && said.contains("docs/netsmith/spec/99-gone.md is not a page of this spec")
             && said.contains(".agents/skills/netsmith-gone is not a netsmith skill")
             && !said.contains("my-own"),
         "{said}"

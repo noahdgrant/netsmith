@@ -18,7 +18,7 @@
 //! A route of the server with no row fails the test, and so does a row with no route: add the
 //! command (or the reason) with the route, so that the next editor feature cannot leave a gap
 //! unseen. The table is documented in the guide's commands chapter,
-//! `docs/language/27-commands.md` (_Every editor route has a command_).
+//! `docs/language/07-commands.md` (_Every editor route has a command_).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -27,7 +27,7 @@ use std::path::Path;
 use super::cli_table::leaves;
 
 /// The chapter that documents the table.
-const CHAPTER: &str = "docs/language/27-commands.md";
+const CHAPTER: &str = "docs/language/07-commands.md";
 
 /// How a route is reached from the command line.
 enum Way {
