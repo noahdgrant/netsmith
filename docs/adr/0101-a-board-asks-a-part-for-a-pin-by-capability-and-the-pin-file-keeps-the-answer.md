@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A board asks a part for a pin by capability, and the pin file keeps the answer
+
+Replaced by [page 07b](../spec/07b-pin-functions.md) and [page 13](../spec/13-imports-and-files.md) of the spec.
 
 The owner decided on 2026-11-04 and 2026-11-09 that a board may ask for "any GPIO" and let the tool pick the pin, that the answer lives in a file beside the source, that the answer is stable between runs, and that the tool must later be able to move pins itself because some boards will not route without it. This ADR records the spelling and the file, which are syntax and a file format and so hard to reverse. The owner accepted the first choice of each row of `docs/research/pin-assignment-options.md` section 6; the owner accepted this ADR on 2026-11-11.
 

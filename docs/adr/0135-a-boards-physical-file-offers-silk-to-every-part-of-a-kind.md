@@ -1,8 +1,10 @@
 ---
-status: proposed
+status: superseded by ADR-0156
 ---
 
 # A board's physical file offers `.silk` to every part of a kind, in a `defaults` block of its own
+
+Replaced by [P2](../spec/physical/02-the-physical-file.md) of the spec.
 
 ADR 0128 put the `defaults` block in a board's source only and refused it in a physical file. Issue #769 asked for a statement of whether the silkscreen prints designators per kind of part, and `.silk` is physical intent (ADR 0048): the physical file states it, and the circuit source may not. Issue #881 left the spelling to the owner. The agent decided it on 2026-11-16 while the owner was away, so this ADR is proposed. It meets two tests of the README: it reverses one sentence of an accepted ADR, and it rejects obvious alternatives (another spelling, `.silk` in the source's block).
 

@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # Several identical members are one statement, `N x Kind`
+
+Replaced by [page 02](../spec/02-members.md) of the spec.
 
 The syntax is the owner's decision of 2026-11-13 (issue #623). The implementing agent suggested the rules below that the syntax did not settle, and the owner accepted them the same day, on pull request #682.
 

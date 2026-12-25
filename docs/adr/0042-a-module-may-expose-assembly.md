@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A module may expose assembly
+
+Replaced by [page 04](../spec/04-relations.md) of the spec.
 
 Status notes: Accepted on the user's decision, 2026-11-02. ADR 0054 amends the type of `.assembly_mode`: it is an `AssemblyMode`, not a `String`.
 

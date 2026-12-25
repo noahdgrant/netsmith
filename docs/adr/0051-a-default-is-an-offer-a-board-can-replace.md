@@ -1,8 +1,10 @@
 ---
-status: proposed
+status: superseded by ADR-0156
 ---
 
 # A default is an offer a board can replace
+
+Replaced by [page 04](../spec/04-relations.md) of the spec.
 
 Status notes: The spelling `?=` is the owner's choice of 2026-11-05; the meaning below was written by an agent and is for the owner to review.
 

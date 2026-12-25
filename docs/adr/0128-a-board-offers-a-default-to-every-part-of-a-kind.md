@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A board offers a default to every part of a kind, and any statement on the value beats it
+
+Replaced by [page 04](../spec/04-relations.md) of the spec.
 
 The owner decided on 2026-11-13 (issue #625, epic #638) that a board says once what it would otherwise repeat on every part of a kind, in a `defaults` block; that the block reaches std parts and modules that do not set the field themselves; that there is no project-wide setting in `netsmith.toml`; and that the editor shows where a value came from. The rules the decision did not settle were decided by the agent while the owner was away (2026-11-13), each by keeping one way to write a thing. It meets two tests of the README: a second kind of default needs a precedence rule ADR 0051 avoided, and it rejects an obvious alternative (a project setting).
 

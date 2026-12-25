@@ -250,7 +250,7 @@ A board's process is a member whose type provides the built-in `Process`. std's 
 
 #### The physical file
 
-The physical file keeps its form in this release; its new form (`docs/spec/physical/02-the-physical-file.md`) comes later. The build reads it with a bridge to the new circuit, and what the bridge does not read is an error that names its line, never a silent loss: a polygon outline, a screw head, `.diameter`, `within`, `route`, `keep ... between`, `soft margin`, an `anchor`, a module's own physical file, and a name the bridge does not know. The layout file and the routes file are read as before.
+The physical file keeps its form in this release; its new form (`docs/spec/physical/02-the-physical-file.md`) comes later. The build reads it with a bridge to the new circuit: the outline, cutouts, keepouts, case models, mounting holes, fiducials, labels, the panel, the places, turns and sides of parts, and their heights and pin protrusions. What the bridge does not read is an error that names its line, never a silent loss: a polygon outline, a screw head, `.diameter`, `within`, `route`, `keep ... between`, `soft margin`, an `anchor`, a module's own physical file, and a name the bridge does not know. The layout file and the routes file are read as before.
 
 #### What changed with no error
 

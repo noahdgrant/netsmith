@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # Who assembles a part is the field `.assembly` of the part
+
+Replaced by [page 12](../spec/12-built-ins.md) of the spec.
 
 Status notes: Accepted on the user's review, 2026-11-02.
 

@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A join reaches the pins of the IC that a module's user named
+
+Replaced by [page 05](../spec/05-connections.md) of the spec.
 
 The owner decided on 2026-11-13 (issue #666, epic #638, PR #686) that a module that takes a part as a type parameter exposes that part: a user who names the IC (`.reg: Buck<Lt8641>`) may join any of its pins through the module, `.reg.ic.pg ~ .pg_pullup.line`, even a pin the bound `BuckIc` does not declare. The owner preferred this to adding optional members to every bound. It relaxes ADR 0116's "only narrowing reaches inside a module" for this one case: joins to a named IC's pins.
 

@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A capacitor bank is its own type, `CapacitorBank`, and a `Capacitor` has no `.count`
+
+Replaced by [page 02](../spec/02-members.md) of the spec.
 
 The owner decided on 2026-11-13 (issue #685) that `Capacitor` should not have `.count` and that a bank should be a separate `CapacitorBank` type, and on the same day accepted that it is a std generic with a capacitor's fields plus `.count` reading the same catalog, accepted that a fixed whole number `.count` on a board's own bank is refused, and changed the proposal to give the bank a total. The rules that the decisions did not settle are the implementing agent's, stated below.
 

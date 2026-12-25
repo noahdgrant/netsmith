@@ -26,7 +26,7 @@ The file is `NNNN-short-kebab-title.md`, numbered after the highest number in th
 
 ## What is not an ADR
 
-- A model rule of one part or one check, a threshold, a std interface detail. It goes in `docs/LANGUAGE.md`, the doc comments of the std definition, and a test.
+- A model rule of one part or one check, a threshold, a std interface detail. It goes in the doc comments of the std definition and a test, and a rule of the language in its page of the spec (`docs/spec/`).
 - A feature plan with stages or a to-do list. It is a GitHub issue.
 - Progress of any kind ("stage 2 implemented", "built on 2026-11-06"). It is in the git history and the issue.
 - A review log or a list of findings. It is in the pull request.

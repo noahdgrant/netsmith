@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # Price and stock come from a provider when the bill of materials is made, and passives are generic until a later step resolves them
+
+Replaced by [page 08](../spec/08-catalogs.md) of the spec.
 
 Meets tests 1 (`[supply]` in `netsmith.toml`, the quote file and cache formats, and the removal of price and stock from the solver are interfaces users' projects depend on) and 3 (a price in the catalog files, and a solver that only picks values with a row, are the obvious alternatives). Issues #8 and #9. The status line said "provisional (written by the agent ...; to be reviewed by the maintainer)"; the owner accepted the ADR, with the choices below as built, on 2026-11-11. The text before the cut is `git show 3e54ce1:docs/adr/0047-supplier-data-comes-from-a-provider-and-passives-are-generic.md` (183 lines: the audit of how the solver picks, the interface, the cache, the first implementation, the generic capacitors, inductors and LEDs, and the open questions).
 

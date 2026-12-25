@@ -1,8 +1,10 @@
 ---
-status: proposed
+status: superseded by ADR-0156
 ---
 
 # An empty cell is let through only in an optional column, and a capacitor is rated for its rail's voltage
+
+Replaced by [page 08](../spec/08-catalogs.md) and [page 04](../spec/04-relations.md) of the spec.
 
 Status notes: Written overnight on 2026-11-06 by an agent that was told to pick an option and go on, after an independent review of the day's diff. Each choice below is the agent's, with what it rejected.
 

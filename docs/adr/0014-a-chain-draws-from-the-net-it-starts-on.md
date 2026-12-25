@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A chain draws from the net it starts on
+
+Replaced by [page 05](../spec/05-connections.md) of the spec.
 
 Amended by ADR 0026 and ADR 0027: the balance solves the current of a rail or a port, and a part's through-current only from a complete balance of two terms.
 

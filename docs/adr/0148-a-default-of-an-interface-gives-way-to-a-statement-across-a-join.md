@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A default of an interface gives way to a statement across a join
+
+Replaced by [page 04](../spec/04-relations.md) of the spec.
 
 A `?=` in an `interface` is on every port of that kind, so a port that only passes the interface on carries it too. ADR 0051 says that a join does not state a field, so such a port's default stayed and was equated with what the other port states. A module that stated `.can.skew &= 0mm..10mm`, wrapped by a module with a `.can` port that states nothing, was judged against the 2.5 mm that `Can` offers: the wrapper, which says nothing, tightened the design. A statement outside the offer (`.can.impedance &= 100ohm` against `120ohm`) was a contradiction between two ports, one of them silent.
 
