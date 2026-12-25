@@ -143,3 +143,12 @@ Not gaps:
 |---|---|---|
 | `parts/passive.nsm`, `Switch` | A board places a `Switch` with no part number (the enclosure's write-protect switch) | `Switch` is a generic with no provider, and states no `.kind`: a board writes its own part that provides it (`enclosure_sensor`'s invented `TactSwitch`), which is an `Ic` by default (12 4.1.3) |
 | `parts/connector.nsm`, `ProgrammingPads6` | A project narrows `.package` to a footprint of its own `kicad.toml` (`TC2030-NL-connect`, the pads as `connect` pads) | `.package &= "TC2030-NL"` and its pin table are fixed: a project's variant is a part of its own, or the physical file's |
+
+## Example ports, batch 6
+
+`easyduino_esp32s3` is ported to `tests/fixtures/projects/easyduino_esp32s3/`. What it found that std-next lacks:
+
+| Where | Today's rule | What std-next lacks |
+|---|---|---|
+| `parts/transistor.nsm` | The example writes its own NPN transistor (`Ss8050`) for the auto-reset circuit | No bipolar transistor and no DC element for one: the port keeps the example's part, a boundary (07 4.2.4) |
+| `parts/connector.nsm` | The example's DevKitC headers are one part of 44 pads with no part number, soldered by hand | A part needs a number (12-no-mpn): the port invents one. Its pins state no current, as std's headers do with `.current ?= 0A` |

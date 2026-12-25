@@ -548,3 +548,71 @@ fn a_driven_pins_reference_that_changes_inside_the_box_is_each_reference_in_turn
     assert!(near(m.outer.lo, 1.1e-3, 1e-9), "{m:?}");
     assert!(b.outer.lo <= m.outer.lo, "the outer bound {b:?} leaves out {m:?}");
 }
+
+/// A board whose part drives `n` pins, each joined only to a contact of a connector that
+/// states nothing about its current, on a supply known to a tolerance. Invented.
+fn driven_to_a_connector(n: usize) -> String {
+    let rows: String = (0..n)
+        .map(|i| format!("        .p{i} bidirectional \"P{i}\" \"{}\"\n", i + 3))
+        .collect();
+    let contacts: String = (0..n)
+        .map(|i| format!("        .p{i} passive \"P{i}\" \"{}\"\n", i + 1))
+        .collect();
+    let joins: String = (0..n).map(|i| format!("    .u.p{i} ~ .h.p{i}\n")).collect();
+    format!(
+        r#"
+import proof::sources::Rail
+
+/// A part with pins that drive. Invented.
+part Zgpio {{
+    .vdd: Rail
+    pins {{
+        .vdd.pos  power  "VDD"  "1"
+        .vdd.neg  power  "GND"  "2"
+{rows}    }}
+    order (.mpn) {{
+        "ZGPIO-1" source "invented for netsmith's solver tests"
+    }}
+}}
+
+/// A connector whose contacts state no current. Invented.
+part Zpins {{
+    pins {{
+{contacts}    }}
+    order (.mpn) {{
+        "ZPINS-1" source "invented for netsmith's solver tests"
+    }}
+}}
+
+board Gpio {{
+    .s: Rail {{ .voltage &= 3.3V +/- 5% }}
+    .u: Zgpio
+    .h: Zpins
+    .s ~ .u.vdd
+{joins}}}
+"#
+    )
+}
+
+/// A pin that drives a connector's contact whose current nothing states is in an island that
+/// waits (07 4.2.4): no point of the box gives its current a value, so the DC analysis names
+/// no atom it depends on, and the evaluator does not split the box for it. It split each such
+/// pin's current (and each relation that read one, on the pins' states) to its whole budget,
+/// so a module with 40 pins on a header resolved for minutes (the Easyduino ESP32-S3 port).
+/// The splits do not grow with the pins.
+#[test]
+fn a_pin_current_no_point_reaches_is_not_split_for() {
+    let splits = |n: usize| {
+        let (_, done) = crate::common::resolve_with(&driven_to_a_connector(n), "Gpio");
+        let errors: Vec<_> = done
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == netsmith_semantics::Severity::Error)
+            .map(|d| d.message.clone())
+            .collect();
+        assert!(errors.is_empty(), "{n} pins: {errors:?}");
+        done.work.splits
+    };
+    let (four, eight) = (splits(4), splits(8));
+    assert_eq!(four, eight, "the splits grow with the pins");
+}
