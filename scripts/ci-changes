@@ -188,11 +188,12 @@ after_solver() {
 # folder of a project, with its lock, physical file and layout (`led.nsm`, `led.lock.toml`,
 # `led_panel.physical.nsm`, `orbit/...`) all go by the name before the first dot. Every example is read
 # by the tests of `any_example` (the symbol gallery draws every example's ICs, the design files test reads
-# every `<stem>.design.json`, the editor backend's schematic invariants run on every example) and so by
+# every `<stem>.design.json`, the editor backend's schematic invariants run on every example, the linter's
+# and the formatter's tests hold every example clean) and so by
 # netsmith-cli, their dependent; some are also included by the tests of a stage crate. A stage crate that
 # reads one more has to be added here: scripts/ci-changes-test finds the ones that are missing in the
 # repository's own tests.
-any_example="netsmith-tools netsmith-workspace"
+any_example="netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax"
 # The crates whose tests or source name a file of scripts/editor-verify-js (a fixture, `include_str!`,
 # or the driver: `doctor`). scripts/ci-changes-test finds the ones that are missing in the repository.
 editor_verify_readers="netsmith-cli netsmith-workspace"
@@ -201,16 +202,17 @@ example_readers() {
     name="${name%%/*}"
     name="${name%%.*}"
     case "$name" in
-        # The tests of netsmith-core (a loader), the placer and the router start from the ports'
-        # design files, not these (issue #610, switch plan R7).
+        # The tests of netsmith-core (a loader) read the design files of led and two_boards, and the
+        # placer's start from the design files of led, status_indicator, linear_regulator and the
+        # layer stacks (issue #610, switch plan R7).
         # netsmith-realize holds its ports to the design files of led, status_indicator and
         # linear_regulator (its parity test).
-        led) echo "$any_example netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
-        status_indicator) echo "$any_example netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
-        linear_regulator) echo "$any_example netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
-        two_boards) echo "$any_example netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate" ;;
+        led) echo "$any_example netsmith-core netsmith-placer netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
+        status_indicator) echo "$any_example netsmith-placer netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
+        linear_regulator) echo "$any_example netsmith-placer netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" ;;
+        two_boards) echo "$any_example netsmith-core netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate" ;;
         carrier_and_cards) echo "$any_example netsmith-check netsmith-solve" ;;
-        four_layer | six_layer | ten_layer) echo "$any_example netsmith-design netsmith-pipeline netsmith-fabricate" ;;
+        four_layer | six_layer | ten_layer) echo "$any_example netsmith-placer netsmith-design netsmith-pipeline netsmith-fabricate" ;;
         enclosure_sensor) echo "$any_example netsmith-fabricate" ;;
         # netsmith-netlist reads the ports' original schematics and boards (`reference/`).
         power_manifold_charger) echo "$any_example netsmith-fabricate netsmith-netlist" ;;

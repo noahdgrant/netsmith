@@ -375,20 +375,20 @@ crates_row "netsmith-view netsmith-tools" crates/netsmith-view/src/layout.rs doc
 crates_row "netsmith-view netsmith-tools" crates/netsmith-view/src/layout.rs .agents/skills/netsmith-write-nsm/SKILL.md
 # An example is read by the crates whose tests include it (netsmith-netlist reads orbit's original), and by the
 # crates of `any_example` for all of them.
-crates_row "netsmith-tools netsmith-workspace netsmith-netlist netsmith-fabricate" examples/orbit/src/main.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-netlist netsmith-fabricate" examples/orbit/netsmith.toml examples/orbit/reference/orbit.kicad_pcb
-crates_row "netsmith-tools netsmith-workspace netsmith-fabricate" examples/two_buck/src/main.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-fabricate netsmith-pipeline" examples/led_panel.physical.nsm examples/led_panel.lock.toml
-crates_row "netsmith-tools netsmith-workspace netsmith-fabricate" examples/outline_and_pours.pcb.toml examples/outline_and_pours.physical.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-design netsmith-pipeline netsmith-fabricate" examples/four_layer.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-design netsmith-pipeline netsmith-fabricate" examples/six_layer.lock.toml examples/ten_layer.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-check netsmith-solve" examples/carrier_and_cards.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" examples/two_boards.nsm examples/linear_regulator.lock.toml
-crates_row "netsmith-tools netsmith-workspace netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" examples/led.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" examples/status_indicator.nsm examples/led.lock.toml
-crates_row "netsmith-tools netsmith-workspace netsmith-design netsmith-pipeline netsmith-fabricate" examples/four_layer.nsm examples/ten_layer.nsm examples/six_layer.nsm
-crates_row "netsmith-tools netsmith-workspace" examples/schematic_bench/src/main.nsm
-crates_row "netsmith-tools netsmith-workspace netsmith-netlist netsmith-fabricate netsmith-view" examples/orbit/src/main.nsm crates/netsmith-view/src/layout.rs
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-netlist netsmith-fabricate" examples/orbit/src/main.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-netlist netsmith-fabricate" examples/orbit/netsmith.toml examples/orbit/reference/orbit.kicad_pcb
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-fabricate" examples/two_buck/src/main.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-fabricate netsmith-pipeline" examples/led_panel.physical.nsm examples/led_panel.lock.toml
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-fabricate" examples/outline_and_pours.pcb.toml examples/outline_and_pours.physical.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-placer netsmith-design netsmith-pipeline netsmith-fabricate" examples/four_layer.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-placer netsmith-design netsmith-pipeline netsmith-fabricate" examples/six_layer.lock.toml examples/ten_layer.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-check netsmith-solve" examples/carrier_and_cards.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-core netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-placer netsmith-realize" examples/two_boards.nsm examples/linear_regulator.lock.toml
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-core netsmith-placer netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize" examples/led.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-placer netsmith-lang netsmith-check netsmith-solve netsmith-design netsmith-pipeline netsmith-fabricate netsmith-realize netsmith-core" examples/status_indicator.nsm examples/led.lock.toml
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-placer netsmith-design netsmith-pipeline netsmith-fabricate" examples/four_layer.nsm examples/ten_layer.nsm examples/six_layer.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax" examples/schematic_bench/src/main.nsm
+crates_row "netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-netlist netsmith-fabricate netsmith-view" examples/orbit/src/main.nsm crates/netsmith-view/src/layout.rs
 # A path outside the crates that names no crate keeps the whole run wide, whatever else is there.
 crates_row "" examples/orbit/src/main.nsm std/kicad.toml
 crates_row "" docs/LANGUAGE.md std/kicad.toml
@@ -551,8 +551,20 @@ for dir in crates/*; do
         esac
     done
     if [ "$found" -eq 0 ]; then
-        echo "FAIL: $crate reads the examples folder in a way that names no example ($(printf '%s' "$refs" | head -n 1)): name it for every example in example_readers, or read a named one"
-        failed=1
+        # A read of the whole folder: the crate has to be named for every example.
+        for example in examples/*; do
+            name="$(basename "$example")"
+            name="${name%%.*}"
+            got="$(printf 'examples/%s.nsm\n' "$name" | "$script" | sed -n 's/^crates=//p')"
+            case " $got " in
+                *" $crate "*) ;;
+                *)
+                    echo "FAIL: $crate reads the examples folder in a way that names no example ($(printf '%s' "$refs" | head -n 1)), but crates=$got for examples/$name: name it for every example in example_readers (any_example), or read a named one"
+                    failed=1
+                    break
+                    ;;
+            esac
+        done
     fi
 done
 if [ "$readers" -lt 3 ]; then
