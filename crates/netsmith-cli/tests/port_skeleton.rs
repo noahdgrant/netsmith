@@ -69,3 +69,23 @@ fn the_command_writes_the_source_and_the_parts_file_and_overwrites_neither() {
         String::from_utf8_lossy(&again.stderr)
     );
 }
+
+/// `--reset` writes the skeleton in the reset language: a join has two sides, so the net of
+/// three pins is two joins.
+#[test]
+fn the_reset_skeleton_writes_joins_of_two_sides() {
+    let dir = TempDir::new("port-skeleton-cli-reset");
+    fs::write(dir.join("small.kicad_pcb"), SMALL).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_netsmith"))
+        .args(["import", "port", "skeleton", "small.kicad_pcb", "--reset"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let source = fs::read_to_string(dir.join("src/main.nsm")).unwrap();
+    assert!(source.contains("The board states no process"), "{source}");
+    assert!(
+        source.contains("    // GND\n    .u1.'2' ~ .u2.en_n\n    .u1.'2' ~ .u2.in_pos_3\n"),
+        "{source}"
+    );
+}

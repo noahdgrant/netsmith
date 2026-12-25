@@ -111,3 +111,18 @@ fn a_symbol_the_file_does_not_have_is_exit_two_with_its_names() {
         "{said}"
     );
 }
+
+/// `--reset` writes the draft in the reset language: its order codes are a comment to fill in.
+/// The library's tests check it on the reset road (`crates/netsmith-tools/tests/part_draft.rs`).
+#[test]
+fn the_reset_draft_ends_with_its_order_codes_to_fill_in() {
+    let run = Command::new(env!("CARGO_BIN_EXE_netsmith"))
+        .args(["import", "part", "from-symbol", &charger_schematic(), "TLV7022DDFR", "--reset"])
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    let text = stdout(&run);
+    assert!(text.contains("part Tlv7022ddfr {"), "{text}");
+    assert!(text.contains("    // order (.mpn, .manufacturer) {\n"), "{text}");
+    assert!(!stdout(&draft(&charger_schematic(), "TLV7022DDFR")).contains("order ("));
+}
