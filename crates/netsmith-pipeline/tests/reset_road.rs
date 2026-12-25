@@ -385,7 +385,7 @@ fn a_file_in_the_old_language_says_so() {
         panic!("the old language built");
     };
     assert!(
-        refused.contains(&format!("note: boards/led.nsm: {}", reset::OLD_LANGUAGE)),
+        refused.contains(&format!("note: led.nsm: {}", reset::OLD_LANGUAGE)),
         "{refused}"
     );
     // A file that neither parser reads is told nothing of the kind.
