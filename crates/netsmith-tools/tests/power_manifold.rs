@@ -600,13 +600,15 @@ mod board {
             "`.converter.vin.pos`, `.input_inductor.b`, `.q_high.drain` is not evaluated, so the \
              tracks of net `EMI_VIN` are the process's least"
         ));
+        // 54: a board with no environment notes it once (`std/env.nsm`), not each part's
+        // temperature check, which were 22 of the 76 before.
         assert_eq!(
             built
                 .notes
                 .iter()
                 .filter(|n| n.contains("was picked while") && n.contains("is not evaluated"))
                 .count(),
-            76,
+            54,
             "{:#?}",
             built.notes
         );
