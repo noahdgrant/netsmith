@@ -771,7 +771,7 @@ pub fn fab_detailed(
     // the file's (issue #1707).
     let mut refusals: Vec<Refusals> = Vec::new();
     if let Some(using) = &options.lock {
-        match netsmith_pipeline::pick_lock::settle(using, catalogs.pick_lock(), &outcome.lock) {
+        match netsmith_pipeline::pick_lock::settle_built(using, catalogs.pick_lock(), &outcome) {
             Ok(settled) => {
                 if let Some(file) = settled.wrote {
                     say(format!("wrote {}", file.display()));

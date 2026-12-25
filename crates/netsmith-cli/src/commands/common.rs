@@ -526,7 +526,7 @@ pub(super) fn with_placed_board<T>(
         );
         return Err(ExitCode::from(2));
     }
-    let libraries = timings::stage("libraries", "", || libraries(&target))?;
+    let mut libraries = timings::stage("libraries", "", || libraries(&target))?;
     let places = netsmith_fabricate::models::Places::of(&target);
     let mut errors = String::new();
     for source in &target.files {
@@ -545,6 +545,20 @@ pub(super) fn with_placed_board<T>(
             eprintln!("{e}");
             ExitCode::from(2)
         })?;
+        // The reset road's parts are drawn from the package table, as `fab` draws them.
+        if netsmith_pipeline::reset::chosen().is_some()
+            && let Ok(outcome) =
+                netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
+        {
+            libraries.mapping = netsmith_pipeline::reset::add_packages(
+                &libraries.mapping,
+                outcome.boards.iter().map(|b| &b.design),
+            )
+            .map_err(|e| {
+                eprintln!("error: {e}");
+                ExitCode::from(2)
+            })?;
+        }
         let placed = netsmith_fabricate::board3d::Placed {
             name: &source.name,
             source: &source.path,

@@ -20,7 +20,8 @@
 //! - **The lock** is the new road's (`netsmith_resolve::read_lock`), beside the source as
 //!   `<stem>.lock.toml`, with the designators the design stage gave and the footprint of each
 //!   part with the hash of its geometry (ADR 0145) when the build read the footprints
-//!   ([`Outcome::reset_lock`], [`settle_lock`]).
+//!   ([`Outcome::reset_lock`], [`settle_lock`]). Every command reads it on this road, and an
+//!   old lock only `project lock --update` reads, to convert it ([`lock`]).
 //! - **The process** of a board is its process member, found by its type and read by
 //!   [`process::process_of`] (P9 5). A board that states none has none, so every stage after
 //!   the design refuses it (P9 4.7): it builds a schematic and no layout. [`Settings::process`]
@@ -50,6 +51,7 @@ use netsmith_solve::{Channel, Library};
 
 use crate::{Libraries, Location, Noted, Outcome, Problem, Stage, Step, Trace, export};
 
+pub mod lock;
 pub mod physical;
 pub mod process;
 
@@ -398,13 +400,12 @@ pub fn lock_path(path: &Path) -> PathBuf {
     path.with_extension("lock.toml")
 }
 
-/// The lock beside `path`, if there is one.
+/// The lock beside `path`, if there is one. A lock of the old format is refused with the
+/// command that converts it ([`lock::old_format`]).
 pub fn read_lock_beside(path: &Path) -> Result<Option<SourceLock>, String> {
     let file = lock_path(path);
     match std::fs::read_to_string(&file) {
-        Ok(text) => netsmith_resolve::read_lock(&text)
-            .map(Some)
-            .map_err(|e| format!("{}: {e}", file.display())),
+        Ok(text) => lock::parse(&file, &text).map(Some),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("{}: {e}", file.display())),
     }
@@ -426,7 +427,12 @@ pub struct Settled {
 /// its row or the mapping, which say so themselves, and a part whose footprint's geometry is not
 /// the one the lock records is a note each, with `locked` an error.
 pub fn settle_lock(path: &Path, lock: &SourceLock, locked: bool) -> Result<Settled, String> {
-    let file = lock_path(path);
+    settle_lock_file(&lock_path(path), lock, locked)
+}
+
+/// [`settle_lock`] with the lock file itself named.
+pub fn settle_lock_file(file: &Path, lock: &SourceLock, locked: bool) -> Result<Settled, String> {
+    let file = file.to_path_buf();
     let text = netsmith_resolve::write_lock(lock);
     let old = match std::fs::read_to_string(&file) {
         Ok(old) => old,
@@ -448,8 +454,7 @@ pub fn settle_lock(path: &Path, lock: &SourceLock, locked: bool) -> Result<Settl
     if old == text {
         return Ok(Settled::default());
     }
-    let before =
-        netsmith_resolve::read_lock(&old).map_err(|e| format!("{}: {e}", file.display()))?;
+    let before = lock::parse(&file, &old).map_err(|e| format!("error: {e}"))?;
     let mut notes = Vec::new();
     for (unit, board) in &lock.boards {
         let Some(theirs) = before.boards.get(unit) else {
@@ -610,9 +615,44 @@ pub fn outcome_at(
     let path = loader
         .path_of(name)
         .map_or_else(|| PathBuf::from(name), Path::to_path_buf);
+    let lock = read_lock_beside(&path).map_err(general)?;
+    outcome_locked(
+        name,
+        text,
+        loader,
+        catalogs,
+        settings,
+        lock.as_ref(),
+        libraries,
+        observe,
+    )
+}
+
+/// [`outcome_at`] with `lock` in place of the lock beside the file: what `project lock` builds
+/// with ([`lock::refresh`]).
+#[allow(clippy::too_many_arguments)]
+pub fn outcome_locked(
+    name: &str,
+    text: &str,
+    loader: &netsmith_check::Loader,
+    catalogs: &netsmith_solve::Catalogs,
+    settings: &Settings,
+    lock: Option<&SourceLock>,
+    libraries: Option<&Libraries>,
+    observe: &dyn Fn(Step<'_>),
+) -> Result<Outcome, Vec<Problem>> {
+    let general = |message: String| {
+        vec![Problem::general(
+            Stage::Check,
+            message.clone(),
+            format!("error: {message}\n"),
+        )]
+    };
+    let path = loader
+        .path_of(name)
+        .map_or_else(|| PathBuf::from(name), Path::to_path_buf);
     let std = std_sources().map_err(general)?;
     let (sources, module) = sources_with(&path, text, std, &held_of(loader)).map_err(general)?;
-    let lock = read_lock_beside(&path).map_err(general)?;
     // The default channels are no list of the project's: the solver's own order stands.
     let channels = catalogs.channels();
     let prefs = Preferences {
@@ -640,7 +680,7 @@ pub fn outcome_at(
             sources: &sources,
             module: &module,
             prefs,
-            lock: lock.as_ref(),
+            lock,
             settings,
         },
         physical.as_ref(),

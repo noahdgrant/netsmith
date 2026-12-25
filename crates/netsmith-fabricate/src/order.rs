@@ -1180,7 +1180,7 @@ fn refuse_changed_locks(
         match outcome_with(&source.name, &text, loader, catalogs, None) {
             Err(found) => problems.push_str(&render_problems(&found)),
             Ok(outcome) => {
-                if let Err(e) = pick_lock::settle(using, catalogs.pick_lock(), &outcome.lock) {
+                if let Err(e) = pick_lock::settle_built(using, catalogs.pick_lock(), &outcome) {
                     problems.push_str(&format!("{e}\n"));
                 }
             }
