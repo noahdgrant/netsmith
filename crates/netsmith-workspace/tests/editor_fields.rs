@@ -128,7 +128,8 @@ fn a_definition_says_where_it_ends_and_what_is_declared_in_it() {
     assert_eq!(children[0], ("vin", "Rail", Some("interface")));
     assert_eq!(children[1], ("vout", "Rail", Some("interface")));
     assert_eq!(children[2].0, "regulator");
-    assert_eq!(children[2].1, "LinearRegulator");
+    // The type the ported example writes, the generic `LdoIc`.
+    assert_eq!(children[2].1, "LdoIc");
     assert!(children[2].2.is_some(), "an imported definition has a kind");
     assert_eq!(
         children.iter().map(|c| c.0).collect::<Vec<_>>(),
@@ -241,18 +242,19 @@ fn a_definition_answer_carries_a_signature_and_the_doc_comment() {
     let signature = rail.signature.unwrap();
     assert_eq!(
         signature,
-        "interface Rail { .pos: Pin .neg: Pin .voltage: Voltage .current: Current .peak: Voltage .reverse_peak: Voltage ... }"
+        // The new std's `Rail`, whose `.reverse_peak` is `optional` and whose `.current` is `own`.
+        "interface Rail { .pos: Pin .neg: Pin .voltage: Voltage .current: Current .peak: Voltage .reverse_peak: Voltage optional ... }"
     );
-    // A generic's other statements (its pin table, catalog) are the `...`.
+    // A generic's other statements (its pin table, catalog) are the `...`. The new road shows
+    // a definition's ports where it has them, so the new std's `Capacitor` shows its two pins
+    // and its values are in the `...`.
     let capacitor = find("Capacitor", 1, 1).signature.unwrap();
-    assert!(
-        capacitor.starts_with("generic Capacitor { .capacitance: Capacitance")
-            && capacitor.ends_with(" ... }"),
-        "{capacitor}"
-    );
+    assert_eq!(capacitor, "generic Capacitor { .a: Pin .b: Pin ... }");
     let doc = rail.doc.unwrap();
-    assert!(doc.lines().count() > 3 && !doc.starts_with(' '), "{doc}");
-    assert!(doc.contains("nothing on the board drives"), "{doc}");
+    // The new std's `Rail` has a doc comment of two lines.
+    assert!(doc.lines().count() == 2 && !doc.starts_with(' '), "{doc}");
+    // (Its words break after "nothing", one line to a line.)
+    assert!(doc.contains("nothing\non the board drives"), "{doc}");
     // A member is its declaration, with its own doc comment if it has one.
     let vout = find(".stage.vout", 0, 8);
     assert_eq!(vout.signature.as_deref(), Some(".vout: Rail"));
@@ -264,7 +266,10 @@ fn a_definition_answer_carries_a_signature_and_the_doc_comment() {
     assert_eq!(module.signature, None);
     assert_eq!(
         module.doc.as_deref().map(|d| d.lines().next()),
-        Some(Some("Two-terminal parts."))
+        // The new std's `//!` of `passive`.
+        Some(Some(
+            "Two-terminal parts: resistors, capacitors, inductors, ferrite beads, fuses, crystals, LEDs,"
+        ))
     );
 }
 
@@ -307,40 +312,6 @@ fn a_signature_names_six_declarations_at_most_and_an_empty_body_is_braces() {
     assert_eq!(hover("Empty").signature.as_deref(), Some("module Empty {}"));
     assert_eq!(hover("Empty").doc, None);
 }
-
-const MCU_MODULE: &str = r#"import std::sources::Rail
-
-/// A part with a pin that has several functions. Illustrative; not a real part.
-part Mcu {
-    .vdd: Rail
-    pins {
-        .vdd.pos power         "VDD" "1"
-        .vdd.neg power         "VSS" "2"
-        .pa2     bidirectional "PA2" "3" fn GPIO UART1_TX
-        .pa3     bidirectional "PA3" "4" fn GPIO UART1_RX
-    }
-}
-"#;
-
-const MCU_BOARD: &str = r#"import src::mcu::Mcu
-import std::parts::passive::Resistor
-import std::sources::Rail
-
-board Uart {
-    .supply: Rail {
-        .voltage &= 3.3V +/- 5%
-        .pos.net &= "3V3"
-        .neg.net &= "GND"
-    }
-    .u: Mcu
-    .load: Resistor
-    .supply ~ .u.vdd
-    .u.pa2 ~ .load.a
-    .u.pa2.function &= UART1_TX
-    .u.pa3 ~ .load.b
-    .u.pa3.function &= GPIO
-}
-"#;
 
 /// A project of the files named, the first being the top-level one.
 fn project_of(name: &str, files: &[(&str, &str)]) -> (TempDir, Workspace) {
@@ -406,42 +377,8 @@ fn a_net_names_the_datasheet_pin_of_each_pad_and_the_function_the_board_chose() 
             .all(|p| p.function.is_none())
     );
 
-    // A part with several functions per pin: the board's choice is named beside the pad.
-    let (_root, editor) = project_of(
-        "functions",
-        &[("src/main.nsm", MCU_BOARD), ("src/mcu.nsm", MCU_MODULE)],
-    );
-    let analysis = editor.analysis();
-    assert_eq!(analysis.errors, 0, "{:?}", analysis.problems);
-    let board = editor.board("Uart").unwrap();
-    let pin = |refdes: &str, pad: &str| {
-        board
-            .nets
-            .iter()
-            .flat_map(|n| &n.pins)
-            .find(|p| p.refdes == refdes && p.pin == pad)
-            .unwrap_or_else(|| panic!("{refdes}.{pad}"))
-            .clone()
-    };
-    let u = board
-        .parts
-        .iter()
-        .find(|p| p.kind == "Mcu")
-        .unwrap()
-        .refdes
-        .clone();
-    let tx = pin(&u, "3");
-    assert_eq!(
-        (tx.name.as_deref(), tx.function.as_deref()),
-        (Some("PA2"), Some("UART1_TX"))
-    );
-    let gpio = pin(&u, "4");
-    assert_eq!(
-        (gpio.name.as_deref(), gpio.function.as_deref()),
-        (Some("PA3"), Some("GPIO"))
-    );
-    let vdd = pin(&u, "1");
-    assert_eq!((vdd.name.as_deref(), vdd.function), (Some("VDD"), None));
+    // A part with several functions per pin, and the board's choice named beside the pad, wait
+    // for the new road's pin spaces (switch plan 3.9, "Shipped without in 0.13.0", #1913).
 }
 
 #[test]
@@ -580,7 +517,7 @@ fn a_module_says_which_boards_use_it() {
     let start = TWO_BOARDS.find("/// A linear regulator").unwrap();
     let end = TWO_BOARDS.find("/// Turns the 5 V").unwrap();
     let ldo = format!(
-        "import std::parts::passive::Capacitor\nimport std::parts::regulator::LinearRegulator\nimport std::sources::Rail\n\n{}",
+        "import std::parts::passive::Capacitor\nimport std::parts::regulator::LdoIc\nimport std::sources::Rail\n\n{}",
         &TWO_BOARDS[start..end]
     );
     let power_start = end;
@@ -638,16 +575,11 @@ fn a_project_with_no_module_in_use_leaves_module_uses_out() {
 
 #[test]
 fn a_part_says_which_statement_gave_its_package() {
-    // Issue #625: the card shows where a value came from, a line of the board's `defaults`, a
-    // `?=` on the field or a `&=`; and a line that reaches nothing is a note at that line.
+    // Issue #625: the card shows where a value came from, a `?=` on the field or a `&=`.
     let src = r#"import std::parts::passive::{Resistor, Led}
 import std::sources::Rail
 
 board B {
-    defaults {
-        Resistor.package ?= "0402"
-        Led.package ?= "0603"
-    }
     .supply: Rail {
         .voltage &= 5V +/- 5%
         .pos.net &= "VCC"
@@ -666,22 +598,13 @@ board B {
         (from.how, from.at.file, from.at.line)
     };
     use netsmith_editor::api::ValueHow;
-    assert_eq!(from("R1"), (ValueHow::BoardDefault, "src/main.nsm".into(), 6));
-    assert_eq!(from("R2"), (ValueHow::Default, "src/main.nsm".into(), 14));
-    assert_eq!(from("R3"), (ValueHow::Stated, "src/main.nsm".into(), 15));
+    // The board's `defaults { }` block is cut (page 04, "`?=` alone"), and with it R1's
+    // board default and the note of a default that reaches nothing (switch plan 3.9).
+    assert_eq!(from("R2"), (ValueHow::Default, "src/main.nsm".into(), 10));
+    assert_eq!(from("R3"), (ValueHow::Stated, "src/main.nsm".into(), 11));
     let json = serde_json::to_value(
-        board.parts.iter().find(|p| p.refdes == "R1").unwrap(),
+        board.parts.iter().find(|p| p.refdes == "R2").unwrap(),
     )
     .unwrap();
-    assert_eq!(json["packageFrom"]["how"], "boardDefault");
-
-    let analysis = editor.analysis();
-    let note = analysis
-        .problems
-        .iter()
-        .find(|p| p.message.contains("the default for `Led.package` reaches nothing"))
-        .unwrap_or_else(|| panic!("{:#?}", analysis.problems));
-    assert_eq!(note.severity, netsmith_editor::api::Severity::Note);
-    let at = note.at.as_ref().expect("at the line");
-    assert_eq!((at.file.as_str(), at.line), ("src/main.nsm", 7));
+    assert_eq!(json["packageFrom"]["how"], "default");
 }

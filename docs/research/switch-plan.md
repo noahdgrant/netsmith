@@ -624,6 +624,26 @@ This track is drafted on its own branch from the start (section 7). Owner questi
 
 ---
 
+### 3.9 Shipped without in 0.13.0
+
+What the new road does not do yet, with the tests PR 1 deleted for it and the issue that brings each back. The old road's own tests stay on `legacy::` (3.2) and are not listed. The rows of `netsmith-workspace` are below; the other crates add theirs.
+
+| Feature | Deleted tests | Issue |
+|---|---|---|
+| `alternate` parts and `bom-alternates.csv` | `netsmith-workspace/tests/alternates.rs` (all) | #1915 |
+| Price, stock and a date in a catalog row, the offers files, a line's channel and sku | `supply.rs` `a_provider_answer_wins_over_the_row_cells_and_the_cells_are_the_last_resort`; `editor.rs` `the_bom_reads_price_and_stock_from_the_projects_own_catalog_files_too`, `the_bom_dates_each_price_and_marks_the_old_ones_stale`, `the_check_runs_the_command_over_the_projects_catalogs_and_writes_only_checked_so_the_bom_is_unchanged`; `bom_channels.rs` (all) | #1912 |
+| The pin spaces: the pin map, its writes and the pin budget (B2) | `editor_pin_write.rs` (all); `editor_sidecars.rs`'s pin-map tests and `the_board_detail_has_the_pin_budget_of_its_host`; the pin functions half of an `editor_fields.rs` test | #1913 |
+| The pick lock's view in the editor (absent, current, stale, its diff) | `editor_sidecars.rs`'s pick-lock tests (the file is deleted) | #1908 |
+| Layout guidelines: `Rail.min_track`, a part's `layout` block, a pin's pour connection, a `DiffPair` | `guidelines.rs` `the_editor_shows_the_finding_as_a_warning_at_the_rail_and_an_error_if_the_project_says`, `the_editor_shows_no_warning_for_a_net_the_router_sized`; `editor_guidelines.rs` (all); `editor_compare.rs` `a_new_warning_and_a_resolved_one_are_compared_between_two_refs_each_by_its_severity`, `a_warning_of_the_files_on_disk_against_a_ref_and_the_notes_in_the_sentence`; `editor_fill.rs` `the_fill_names_the_pin_that_states_a_pads_connection`, `the_fill_says_a_relief_another_fill_of_its_net_joins`, `following_each_regulator_ground_warning_clears_it`; `editor_nets.rs` (all) | #1911 |
+| A system's own result: its ports, mates and rails in a comparison, its export | `editor_compare.rs` `a_system_whose_port_changed_says_what_it_was_and_what_it_is`, `a_renamed_net_is_not_a_mate_or_a_system_rail_that_changed`, `a_system_that_is_only_on_one_side_is_added_or_removed`; the system half of `editor.rs` `the_schematic_exports_as_the_command_line_writes_it` | #1920 |
+| The power model's findings and the old solver's notes and their causes | `power_issues.rs`'s three editor tests and the editor half of a fourth; `note_causes.rs`'s two editor tests; `editor.rs` `what_the_solver_left_alone_is_a_note_and_not_counted_as_a_warning`; `editor_feedback.rs` `a_note_is_the_solvers_or_the_design_stages_and_says_its_board_and_instance`; `unused.rs` `the_editor_lists_the_port_until_the_board_says_it_is_unused`; `environment.rs` `the_editor_lists_the_finding_as_a_warning_at_the_part_and_an_error_if_the_project_says` | #1921 |
+| What the editor shows of a board: a problem's stage and board, a part's scopes, the outline's `panel` kind, the place of a mistake in an unsaved physical file, the schematic's power symbols and a chain's relation note, a module's own sheet, the progress of each module | `editor_feedback.rs` `a_parse_error_is_syntax_and_names_no_board_and_a_checker_error_names_the_board_it_is_in`, `a_checker_error_written_inside_a_board_says_the_board`, `a_checker_error_in_a_board_a_system_places_is_named_as_the_systems_member`, `a_solver_error_says_its_board_and_a_system_members_is_named_as_the_summary_does` and `the_modules_are_told_from_the_first_and_in_order_and_not_one_message_each`; `editor_compare.rs` `a_file_that_does_not_build_on_disk_keeps_its_last_boards_marked_stale` and `a_rail_that_lost_headroom_says_from_what_to_what` (the ported example states no load to lose headroom against); `editor_hints.rs` `a_file_is_read_as_it_says_with_the_entries_that_match_nothing_as_findings_and_problems`; assertions in `editor.rs` and `schematic_invariants.rs` (#1922 lists them) | #1922 |
+| A cancel the resolve hears, and its count of parts chosen | `editor_cancel.rs` `a_cancel_asked_when_the_analysis_is_announced_reaches_it`, `a_cancel_during_a_long_solve_is_heard_before_the_solver_chooses_another_part`, `the_solver_reports_the_parts_it_has_chosen_with_the_total` | #1923 |
+| Cut by the spec: generic resistors and `series` (ADR 0047; page 08 4.3.5) | `generic_parts.rs` (all); `alternatives.rs` (all, the alternatives of an unresolved part); `supply.rs`'s generic tests and `fab_refuses_an_unresolved_part_by_name_and_orders_a_resolved_one` | none: MIGRATING |
+| Cut by the spec: names outside ASCII (page 01) | `editor_unicode.rs`'s three tests of such a name; the two that check no span panics stay | none |
+| Cut by the spec: a board's `defaults { }` block (page 04) | the board default of an `editor_fields.rs` test of where a package came from | none |
+| The old swap (the new one is `reset_swap.rs`) | `swap.rs` (all) | none |
+
 ## 4. PR 2: the deletion
 
 A `refactor:` pull request. It deletes unreachable code and the old road's own tests, and `fab-witness <PR 1> <PR 2>` says `same`.

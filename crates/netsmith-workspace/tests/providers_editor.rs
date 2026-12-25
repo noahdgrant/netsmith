@@ -1,4 +1,4 @@
-//! A picked provider in the editor (ADR 0068): go to definition from a use and from a
+//! A picked provider in the editor (page 06): go to definition from a use and from a
 //! provider's header, and the bill of materials saying what a part stands for. Invented parts.
 
 use std::fs;
@@ -10,18 +10,16 @@ use netsmith_testkit::TempDir;
 
 const GENERIC: &str = "\
 generic CoaxReceptacle {
-    .designator &= \"J\"
-    pins {
-        .signal passive
-        .shield passive
-    }
+    .designator ?= \"J\"
+    .signal: Pin passive
+    .shield: Pin passive
     .max_frequency: Frequency
 }
 ";
 
 fn provider(name: &str, fmax: &str) -> String {
     format!(
-        "import src::rf::CoaxReceptacle\n\npart {name} provides CoaxReceptacle {{\n    pins {{\n        .signal passive \"S\" \"1\"\n        .shield passive \"G\" \"2\"\n    }}\n    .max_frequency &= {fmax}\n    .package: Package\n    catalog {} {{ .mpn, .package }}\n}}\n",
+        "import src::rf::CoaxReceptacle\n\npart {name} provides CoaxReceptacle {{\n    pins {{\n        .signal passive \"S\" \"1\"\n        .shield passive \"G\" \"2\"\n    }}\n    .max_frequency &= {fmax}\n    order (.mpn, .manufacturer, .package) from \"{}\"\n}}\n",
         name.to_lowercase()
     )
 }
@@ -52,7 +50,7 @@ fn project(name: &str) -> (TempDir, Workspace) {
         fs::write(
             root.join(format!("catalogs/{name}.csv")),
             format!(
-                "mpn,package,source\n{mpn},PKG,https://example.invalid/{mpn}\n"
+                "mpn,manufacturer,package,source\n{mpn},Acme,PKG,https://example.invalid/{mpn}\n"
             ),
         )
         .unwrap();
@@ -173,22 +171,22 @@ fn project_of(
 
 #[test]
 fn every_capacitor_of_a_picked_bank_carries_the_via_and_the_bank_is_one_line() {
-    // A provider of `CapacitorBank` is a bank, picked for a use of it. The capacitors are
-    // `bulk[0]`, `bulk[1]` and `bulk[2]`; all three are one line.
+    // A provider of `Capacitor` picked for a group of them (a bank, page 02). The capacitors
+    // are `bulk[0]`, `bulk[1]` and `bulk[2]`; all three are one line.
     let poly = "\
-import std::parts::passive::CapacitorBank
+import std::parts::passive::Capacitor
 
 /// An invented polymer capacitor.
-part PolyCap provides CapacitorBank {
+part PolyCap provides Capacitor {
     pins {
         .a passive \"1\" \"1\"
         .b passive \"2\" \"2\"
     }
-    catalog poly_cap { .capacitance, .max_voltage, .package }
+    order (.mpn, .manufacturer, .capacitance, .max_voltage, .package) from \"poly_cap\"
 }
 ";
     let main = "\
-import std::parts::passive::CapacitorBank
+import std::parts::passive::Capacitor
 import std::sources::Rail
 import src::poly::PolyCap
 
@@ -198,14 +196,11 @@ board Bulk {
         .pos.net &= \"VIN\"
         .neg.net &= \"GND\"
     }
-    .bulk: CapacitorBank {
-        .package &= \"CASE_B\"
-        .count &= 3..8
-    }
+    .bulk: 3..8 x Capacitor { .package &= \"CASE_B\" }
     .supply.pos ~> .bulk ~> .supply.neg
 }
 ";
-    let csv = "mpn,name,capacitance,max_voltage,package,source\nPC-100U,PC 100uF 10V,100uF +/- 20%,10V,CASE_B,https://example.invalid/pc-100u\n";
+    let csv = "mpn,manufacturer,capacitance,max_voltage,package,source\nPC-100U,Acme,100uF +/- 20%,10V,CASE_B,https://example.invalid/pc-100u\n";
     let (_root, editor) = project_of(
         "bank-via",
         &[("src/poly.nsm", poly), ("src/main.nsm", main)],
@@ -218,7 +213,7 @@ board Bulk {
     assert_eq!(caps.len(), 1, "{:?}", bom.lines);
     assert_eq!(caps[0].quantity, 3);
     assert_eq!(caps[0].designators, ["C1", "C2", "C3"]);
-    assert_eq!(caps[0].via.as_deref(), Some("CapacitorBank"));
+    assert_eq!(caps[0].via.as_deref(), Some("Capacitor"));
 }
 
 #[test]
@@ -241,10 +236,11 @@ fn a_provider_that_wraps_its_own_generic_is_an_error_in_the_editor_and_not_a_cra
     // module of the project, so the editor checks it by itself too).
     let analysis = editor.analysis();
     assert!(analysis.errors >= 1, "{:?}", analysis.problems);
+    // The checker of the language words it as the chain of definitions (page 06).
     assert!(
         analysis.problems.iter().any(|p| p
             .message
-            .contains("`AFilteredBuck` would contain itself without end")),
+            .contains("AFilteredBuck contains itself (AFilteredBuck > BuckConverter > AFilteredBuck)")),
         "{:?}",
         analysis.problems
     );
@@ -255,7 +251,7 @@ fn a_provider_that_wraps_its_own_generic_is_an_error_in_the_editor_and_not_a_cra
         alone
             .problems
             .iter()
-            .any(|p| p.message.contains("would contain itself without end")),
+            .any(|p| p.message.contains("AFilteredBuck contains itself")),
         "{:?}",
         alone.problems
     );

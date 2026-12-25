@@ -193,10 +193,11 @@ fn the_examples_draw_the_doc_comments_and_relations_they_state() {
             .find(|s| s.0 == name)
             .unwrap_or_else(|| panic!("{name}: {seen:?}"))
     };
-    // `led.nsm` has a doc comment on its header and writes no relation, but its chain across
-    // the rail has one (ADR 0113), which is drawn as a written one is.
+    // `led.nsm` has a doc comment on its header and writes no relation. The note the old road
+    // drew for its chain's relation across the rail (ADR 0113) is not on the new road's
+    // schematic (switch plan 3.9, "Shipped without in 0.13.0").
     let led = find("LedExample");
-    assert_eq!((led.2, led.3), (1, 1), "{seen:?}");
+    assert_eq!((led.2, led.3), (1, 0), "{seen:?}");
     // A module's doc comment is the sheet's note, a doc comment on a rail is a note too.
     assert!(find("SchematicBench").2 >= 7, "{seen:?}");
 }

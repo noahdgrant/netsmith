@@ -225,8 +225,8 @@ fn a_changed_value_is_a_field_with_old_and_new_and_a_designator_on_each_side() {
     let (r, _, _) = committed("value", "");
     r.edit(
         "src/main.nsm",
-        ".r1: Resistor {}",
-        ".r1: Resistor { .resistance &= 150ohm +/- 1% }",
+        ".r1: Resistor\n",
+        ".r1: Resistor { .resistance &= 150ohm +/- 1% }\n",
     );
     let c = compare(&r.workspace(), "HEAD").unwrap();
     let led = board(&c, "TwoBoards/led");
@@ -239,7 +239,8 @@ fn a_changed_value_is_a_field_with_old_and_new_and_a_designator_on_each_side() {
         .expect("r1 changed");
     let value = change.fields.iter().find(|f| f.field == "value").unwrap();
     assert_ne!(value.old, value.new);
-    assert_eq!(value.new.as_deref(), Some("150"));
+    // The new road's value of a resistor has its unit.
+    assert_eq!(value.new.as_deref(), Some("150ohm"));
     assert_eq!(
         (
             change.designator_base.as_str(),
@@ -253,19 +254,23 @@ fn a_changed_value_is_a_field_with_old_and_new_and_a_designator_on_each_side() {
     assert_eq!(change.base_at.as_ref().unwrap().line, at.line);
     // The LED the solver picks for the new current is another one too.
     assert!(led.parts.changed.iter().any(|p| p.path == "led"));
-    // The LED's current crosses the mate (issue 1427): the port and the rail of each board
-    // draw the new current.
+    // The LED's current crosses the mate (issue 1427): the rail of each board draws the new
+    // current. The new road gives no system its own result, so no system port is compared
+    // (switch plan 3.9), and the power board's rail now has a capacity, so its headroom is
+    // compared too.
     assert_eq!(
         c.summary,
-        "2 values changed, 2 system ports changed, 2 rails changed"
+        "2 values changed, 1 rail's headroom grew, 2 rails changed"
     );
-    // The power board's parts and nets are untouched; only its input rail draws the new
-    // current across the mate.
+    // The power board's parts and nets are untouched; its rails draw the new current across
+    // the mate. On the new road the board's own 3V3 rail carries what the LED board draws
+    // through the mate (12 4.2), so it changes beside the input rail, where the old road
+    // changed the input rail alone.
     let power = board(&c, "TwoBoards/power");
     assert_eq!(power.status, BoardStatus::Changed);
     assert!(power.parts.changed.is_empty() && power.nets.changed.is_empty());
     let rails: Vec<&str> = power.rails.changed.iter().map(|r| r.net.as_str()).collect();
-    assert_eq!(rails, ["VIN"]);
+    assert_eq!(rails, ["3V3", "VIN"]);
     // The line of the bill of materials changed with it.
     let bom = led.bom.as_ref().expect("a bill of materials");
     assert!(!bom.added.is_empty() && !bom.removed.is_empty(), "{bom:#?}");
@@ -287,7 +292,8 @@ fn a_part_added_comes_with_its_nets_its_bom_line_and_renumbers_the_rest() {
     let bulk = &power.parts.added[0];
     assert_eq!(
         (bulk.path.as_str(), bulk.kind.as_str()),
-        ("stage.bulk", "Capacitor")
+        // The kind is the provider the row is of, std's `CatalogCapacitor`.
+        ("stage.bulk", "CatalogCapacitor")
     );
     assert_eq!(bulk.at.as_ref().unwrap().line, line_of(INPUT_CAP));
     assert!(bulk.sku.is_some());
@@ -315,7 +321,8 @@ fn a_part_added_comes_with_its_nets_its_bom_line_and_renumbers_the_rest() {
     let bom = power.bom.as_ref().unwrap();
     assert_eq!(bom.added.len(), 1);
     assert_eq!(bom.added[0].designators, ["C1"]);
-    assert_eq!(c.summary, "1 part added, 2 nets changed");
+    // The new road's std judges the new capacitor's ratings, and one is a warning.
+    assert_eq!(c.summary, "1 part added, 2 nets changed, 1 new warning");
     assert_eq!(board(&c, "TwoBoards/led").status, BoardStatus::Unchanged);
 }
 
@@ -339,7 +346,8 @@ fn a_part_removed_is_listed_with_the_line_it_was_declared_on_at_the_ref() {
     assert!(vin.joined.is_empty() && vin.left.len() == 1);
     assert_eq!(vin.left[0].designator, "C1");
     assert_eq!(power.bom.as_ref().unwrap().removed.len(), 1);
-    assert_eq!(c.summary, "1 part removed, 2 nets changed");
+    // The warning std's checks give the capacitor goes with it.
+    assert_eq!(c.summary, "1 part removed, 2 nets changed, 1 warning resolved");
 }
 
 #[test]
@@ -419,50 +427,12 @@ fn a_module_that_moved_is_the_same_parts_at_new_paths() {
 }
 
 #[test]
-fn a_rail_that_lost_headroom_says_from_what_to_what() {
-    need_tools!();
-    let (r, _, _) = committed("headroom", "");
-    r.edit(
-        "src/main.nsm",
-        ".current &= 0mA..50mA",
-        ".current &= 0mA..80mA",
-    );
-    let c = compare(&r.workspace(), "HEAD").unwrap();
-    let power = board(&c, "TwoBoards/power");
-    let rail = power
-        .rails
-        .changed
-        .iter()
-        .find(|r| r.net == "3V3")
-        .expect("the 3V3 rail changed");
-    assert_eq!(
-        rail.demand.as_ref().unwrap().base.as_ref().unwrap().hi,
-        0.05
-    );
-    assert_eq!(
-        rail.demand.as_ref().unwrap().head.as_ref().unwrap().hi,
-        0.08
-    );
-    assert!(rail.capacity.is_none(), "the supply is the same 100 mA");
-    assert!((rail.headroom_base.unwrap() - 0.05).abs() < 1e-9);
-    assert!((rail.headroom_head.unwrap() - 0.02).abs() < 1e-9);
-    assert_eq!(rail.budget, None);
-    assert!(rail.at.is_some());
-    assert!(
-        c.summary
-            .contains("1 rail's headroom shrank from 50 mA to 20 mA"),
-        "{}",
-        c.summary
-    );
-}
-
-#[test]
 fn a_ref_that_does_not_build_is_reported_with_its_problems_and_not_as_a_failure() {
     need_tools!();
     let r = Repo::new("broken", "");
-    r.edit("src/main.nsm", ".r1: Resistor {}", ".r1: Resistr {}");
+    r.edit("src/main.nsm", ".r1: Resistor\n", ".r1: Resistr\n");
     let broken = r.commit("a typo");
-    r.edit("src/main.nsm", ".r1: Resistr {}", ".r1: Resistor {}");
+    r.edit("src/main.nsm", ".r1: Resistr\n", ".r1: Resistor\n");
     let w = r.workspace();
     let c = compare(&w, &broken[..10]).unwrap();
     let error = c.error.as_deref().expect("an error");
@@ -666,7 +636,9 @@ fn a_second_compare_of_a_ref_is_served_from_the_cache_by_commit_hash() {
     assert_eq!(
         stages(&events),
         [
-            "extract", "check", "solve", "design", "draw", "modules", "diff"
+            // No "modules": on the new road a module is checked with the file that imports
+            // it, not on its own after the files.
+            "extract", "check", "solve", "design", "draw", "diff"
         ]
     );
     assert!(events.lock().unwrap()[0].1.contains("out of git"));
@@ -859,35 +831,10 @@ fn boards_that_exist_on_one_side_only_are_added_or_removed_boards() {
 }
 
 #[test]
-fn a_file_that_does_not_build_on_disk_keeps_its_last_boards_marked_stale() {
-    need_tools!();
-    let (r, _, _) = committed("stale", "");
-    let w = r.workspace();
-    r.edit("src/main.nsm", ".r1: Resistor {}", ".r1: Resistr {}");
-    // Read again by the workspace: it keeps the boards of its last good reading.
-    assert_eq!(w.analysis().errors, 1);
-    let c = compare(&w, "HEAD").unwrap();
-    assert_eq!(c.head.errors, 1);
-    assert!(board(&c, "TwoBoards/led").stale);
-    // The mistake is new, at the line on disk, and is the only thing that differs: the boards
-    // are not said to be gone, and the last good reading has nothing else changed.
-    let led = board(&c, "TwoBoards/led");
-    assert_eq!(led.problems.new.len(), 1, "{:#?}", led.problems);
-    let error = &led.problems.new[0];
-    assert!(error.message.contains("Resistr") && error.at.as_ref().unwrap().line == line_of(".r1: Resistor {}"));
-    assert!(
-        led.parts.changed.is_empty() && led.parts.added.is_empty() && led.parts.removed.is_empty()
-    );
-    assert_eq!(board(&c, "TwoBoards/power").status, BoardStatus::Unchanged);
-    assert!(c.boards.iter().all(|b| b.status != BoardStatus::Removed));
-    assert!(c.summary.starts_with("1 error on disk: "), "{}", c.summary);
-}
-
-#[test]
 fn files_that_never_built_on_disk_say_so_in_the_summary() {
     need_tools!();
     let (r, _, _) = committed("neverbuilt", "");
-    r.edit("src/main.nsm", ".r1: Resistor {}", ".r1: Resistr {}");
+    r.edit("src/main.nsm", ".r1: Resistor\n", ".r1: Resistr\n");
     let c = compare(&r.workspace(), "HEAD").unwrap();
     assert_eq!(c.head.errors, 1);
     assert!(c.summary.starts_with("1 error on disk: "), "{}", c.summary);
@@ -916,15 +863,21 @@ fn a_single_file_with_no_project_is_compared_by_that_file() {
     assert_eq!(same.summary, "No circuit changes", "{:#?}", same.boards);
     assert!(!same.boards.is_empty());
     // A change to the file shows, as a change to its board.
-    let changed = led.replacen("Resistor {", "Resistor { .resistance &= 220ohm +/- 1%", 1);
+    let changed = led.replacen(
+        ".r1: Resistor\n",
+        ".r1: Resistor { .resistance &= 220ohm +/- 1% }\n",
+        1,
+    );
     assert_ne!(changed, led, "the example has a resistor to change");
     fs::write(&file, &changed).unwrap();
     let c = compare(&w, "HEAD").unwrap();
     assert_eq!(c.error, None, "{c:#?}");
     assert_eq!(c.source.files_changed, 1);
-    // The resistor and, with the new current, the LED the solver picks.
+    // The resistor and, with the new current, the LED the solver picks. The new road's
+    // power_margin guideline names the resistor's dissipation, which the new value moves: the
+    // warning of the old value is resolved and the one of the new is new.
     assert_eq!(
-        c.summary, "2 values changed, 1 rail changed",
+        c.summary, "2 values changed, 1 rail changed, 1 new warning, 1 warning resolved",
         "{:#?}",
         c.boards
     );
@@ -934,7 +887,8 @@ fn a_single_file_with_no_project_is_compared_by_that_file() {
         .iter()
         .find(|p| p.path == "r1")
         .unwrap();
-    assert_eq!(part.fields[0].new.as_deref(), Some("220"));
+    // The new road's value of a resistor has its unit.
+    assert_eq!(part.fields[0].new.as_deref(), Some("220ohm"));
 }
 
 // ---- the whole server ----------------------------------------------------------------------
@@ -1006,7 +960,9 @@ fn the_server_answers_git_and_compare_and_tells_the_socket_how_far_it_is() {
     assert_eq!(
         stages,
         [
-            "extract", "check", "solve", "design", "draw", "modules", "diff"
+            // No "modules": on the new road a module is checked with the file that imports
+            // it, not on its own after the files.
+            "extract", "check", "solve", "design", "draw", "diff"
         ]
     );
     let (status, body) = asked.join().unwrap();
@@ -1322,8 +1278,8 @@ fn three_commits(label: &str) -> (Repo, [String; 3], Workspace) {
     let second = r.commit("rename the output net");
     r.edit(
         "src/main.nsm",
-        ".r1: Resistor {}",
-        ".r1: Resistor { .resistance &= 150ohm +/- 1% }",
+        ".r1: Resistor\n",
+        ".r1: Resistor { .resistance &= 150ohm +/- 1% }\n",
     );
     let third = r.commit("a bigger resistor");
     // Uncommitted: the files on disk differ from every commit.
@@ -1363,11 +1319,13 @@ fn two_refs_are_compared_with_each_other_and_the_files_on_disk_are_not_read() {
 
     // Later refs: the resistor is the change between them.
     let c = compare_refs(&w, &second, &third).unwrap();
-    // The LED's current crosses the mate (issue 1427): the port and the rail of each board
-    // draw the new current.
+    // The LED's current crosses the mate (issue 1427): the rail of each board draws the new
+    // current. The new road gives no system its own result, so no system port is compared
+    // (switch plan 3.9), and the power board's rail now has a capacity, so its headroom is
+    // compared too.
     assert_eq!(
         c.summary,
-        "2 values changed, 2 system ports changed, 2 rails changed"
+        "2 values changed, 1 rail's headroom grew, 2 rails changed"
     );
     let led = board(&c, "TwoBoards/led");
     let r1 = led.parts.changed.iter().find(|p| p.path == "r1").unwrap();
@@ -1524,107 +1482,12 @@ fn a_comparison_of_two_refs_that_is_cancelled_leaves_nothing_behind() {
 
 // ---- the extensions of ADR 0059: systems and the PCB ----
 
-fn system<'a>(c: &'a Compare, name: &str) -> &'a netsmith_editor::api::CompareSystem {
-    c.systems
-        .iter()
-        .find(|s| s.name == name)
-        .unwrap_or_else(|| {
-            panic!(
-                "no system {name} in {:?}",
-                c.systems.iter().map(|s| &s.name).collect::<Vec<_>>()
-            )
-        })
-}
-
 /// The layout file of the two boards: the resistor of the LED board and the output capacitor of
 /// the power board put by hand, and nothing else (the placer chooses the rest).
 fn layout(r1: &str, extra: &str) -> String {
     format!(
         "version = 1\n\n[LedBoard.parts.\"r1\"]\nat = [{r1}]\nrotation = 0.0\nside = \"top\"\nsource = \"hand\"\n{extra}\n[PowerBoard.parts.\"stage.output_cap\"]\nat = [10.0, 4.0]\nrotation = 0.0\nside = \"top\"\nsource = \"hand\"\n"
     )
-}
-
-#[test]
-fn a_system_whose_port_changed_says_what_it_was_and_what_it_is() {
-    need_tools!();
-    let (r, _, _) = committed("system-port", "");
-    r.edit(
-        "src/main.nsm",
-        ".current &= 0mA..50mA",
-        ".current &= 0mA..30mA",
-    );
-    let c = compare(&r.workspace(), "HEAD").unwrap();
-    let s = system(&c, "TwoBoards");
-    assert_eq!(s.status, BoardStatus::Changed);
-    let port = s
-        .ports
-        .changed
-        .iter()
-        .find(|p| (p.board.as_str(), p.name.as_str()) == ("power", "output"))
-        .unwrap_or_else(|| panic!("{:#?}", s.ports));
-    let current = port.fields.iter().find(|f| f.field == "current").unwrap();
-    assert!(
-        current.old.as_deref().unwrap().contains("50"),
-        "{current:?}"
-    );
-    assert!(
-        current.new.as_deref().unwrap().contains("30"),
-        "{current:?}"
-    );
-    assert!(
-        s.boards.added.is_empty() && s.joins.added.is_empty() && s.mates.changed.is_empty(),
-        "{s:#?}"
-    );
-    assert!(c.summary.contains("system port"), "{}", c.summary);
-    assert!(c.changed);
-    // The board's own rail says it too, and the system does not say it again.
-    assert!(
-        s.rails.changed.iter().all(|r| !r.net.starts_with("power:")),
-        "{:#?}",
-        s.rails
-    );
-    // A board asked for alone has no systems in its answer.
-    let one = compare_with(&r.workspace(), "HEAD", Some("TwoBoards/power"), &silent()).unwrap();
-    assert!(one.systems.is_empty());
-}
-
-#[test]
-fn a_renamed_net_is_not_a_mate_or_a_system_rail_that_changed() {
-    need_tools!();
-    let (r, _, _) = committed("system-rename", "");
-    r.edit("src/main.nsm", "\"3V3\"", "\"VOUT\"");
-    let c = compare(&r.workspace(), "HEAD").unwrap();
-    assert_eq!(c.summary, "1 net renamed");
-    let s = system(&c, "TwoBoards");
-    assert_eq!(s.status, BoardStatus::Unchanged, "{s:#?}");
-    assert!(s.rails.added.is_empty() && s.rails.removed.is_empty() && s.rails.changed.is_empty());
-}
-
-#[test]
-fn a_system_that_is_only_on_one_side_is_added_or_removed() {
-    need_tools!();
-    let (r, first, w) = committed("system-gone", "");
-    // The second commit has no system: its boards are the system's, so they go with it.
-    let text = fs::read_to_string(r.project.join("src/main.nsm")).unwrap();
-    let cut = text.find("system TwoBoards").unwrap();
-    fs::write(r.project.join("src/main.nsm"), &text[..cut]).unwrap();
-    let second = r.commit("no system");
-    let gone = compare_refs(&w, &first, &second).unwrap();
-    assert_eq!(gone.error, None, "{:?}", gone.error);
-    assert_eq!(system(&gone, "TwoBoards").status, BoardStatus::Removed);
-    assert!(
-        gone.summary.contains("system TwoBoards removed"),
-        "{}",
-        gone.summary
-    );
-    let back = compare_refs(&w, &second, &first).unwrap();
-    assert_eq!(system(&back, "TwoBoards").status, BoardStatus::Added);
-    assert!(
-        back.summary.contains("system TwoBoards added"),
-        "{}",
-        back.summary
-    );
-    assert!(back.changed);
 }
 
 #[test]
@@ -1826,8 +1689,8 @@ fn a_part_that_is_another_library_part_has_both_kinds_and_is_not_counted_as_a_va
     let (r, _, _) = committed("kind-same", "");
     r.edit(
         "src/main.nsm",
-        ".r1: Resistor {}",
-        ".r1: Resistor { .resistance &= 150ohm +/- 1% }",
+        ".r1: Resistor\n",
+        ".r1: Resistor { .resistance &= 150ohm +/- 1% }\n",
     );
     let c = compare(&r.workspace(), "HEAD").unwrap();
     let r1 = board(&c, "TwoBoards/led")
@@ -1836,114 +1699,6 @@ fn a_part_that_is_another_library_part_has_both_kinds_and_is_not_counted_as_a_va
         .iter()
         .find(|p| p.path == "r1")
         .unwrap();
-    assert_eq!((r1.kind.as_str(), r1.base_kind.clone()), ("Resistor", None));
-}
-
-// ---- the extensions of ADR 0059: warnings and notes from a ref ----
-
-/// A 2 A supply and load on a `5V` / `GND` pair with the rail drawn `width` wide: the track guideline
-/// (ADR 0036) warns for a narrow one, twice (the load and the source), and for none that is wide enough.
-fn heater(width: &str) -> String {
-    format!(
-        "import std::mfg::jlcpcb::TwoLayer
-import std::parts::connector::Header1x2
-import std::sources::Rail
-
-board Heater {{
-    .process: TwoLayer {{
-        .stackup.thickness &= 1.6mm
-    }}
-    .load: Rail {{
-        .pos.net &= \"5V\"
-        .neg.net &= \"GND\"
-        .current &= 0A..2A
-        .min_track &= {width}..
-    }}
-    .source: Rail {{
-        .pos.net &= \"5V\"
-        .neg.net &= \"GND\"
-        .current &= -2A..0A
-    }}
-    .supply: Header1x2
-    .out: Header1x2
-    .supply.p1 ~ .source.pos
-    .supply.p2 ~ .source.neg
-    .out.p1 ~ .load.pos
-    .out.p2 ~ .load.neg
-}}
-"
-    )
-}
-
-fn severities(list: &[netsmith_editor::api::Problem]) -> (usize, usize, usize) {
-    let n = |s: Severity| list.iter().filter(|p| p.severity == s).count();
-    (n(Severity::Error), n(Severity::Warning), n(Severity::Note))
-}
-
-#[test]
-fn a_new_warning_and_a_resolved_one_are_compared_between_two_refs_each_by_its_severity() {
-    need_tools!();
-    let r = Repo::new("warnings", "");
-    fs::write(r.project.join("src/main.nsm"), heater("1mm")).unwrap();
-    let wide = r.commit("a wide track");
-    fs::write(r.project.join("src/main.nsm"), heater("0.2mm")).unwrap();
-    let narrow = r.commit("a narrow track");
-    let w = r.workspace();
-    // The warnings of the second side are new.
-    let c = compare_refs(&w, &wide, &narrow).unwrap();
-    assert_eq!(c.error, None, "{:?}", c.error);
-    let h = board(&c, "Heater");
-    let (errors, warnings, _) = severities(&h.problems.new);
-    assert_eq!((errors, warnings), (0, 2), "{:#?}", h.problems);
-    assert!(
-        h.problems
-            .resolved
-            .iter()
-            .all(|p| p.severity != Severity::Warning)
-    );
-    assert!(
-        h.problems
-            .new
-            .iter()
-            .all(|p| p.message.contains("IPC-2221") || p.severity == Severity::Note)
-    );
-    assert!(c.summary.contains("2 new warnings"), "{}", c.summary);
-    assert!(!c.summary.contains("error"), "{}", c.summary);
-    assert_eq!(h.status, BoardStatus::Changed);
-    assert!(c.changed);
-    // Each warning has the line of the side it is on.
-    assert!(h.problems.new.iter().any(|p| p.at.is_some()));
-    // The other way round they are resolved, and the sentence says so.
-    let back = compare_refs(&w, &narrow, &wide).unwrap();
-    let h = board(&back, "Heater");
-    assert_eq!(severities(&h.problems.resolved).1, 2, "{:#?}", h.problems);
-    assert!(
-        back.summary.contains("2 warnings resolved"),
-        "{}",
-        back.summary
-    );
-    assert!(!back.summary.contains("new warning"), "{}", back.summary);
-    // A warning that is on both sides is neither.
-    let same = compare_refs(&w, &narrow, &narrow).unwrap();
-    let h = board(&same, "Heater");
-    assert_eq!(severities(&h.problems.new), (0, 0, 0));
-    assert!(h.problems.unchanged >= 2);
-    assert_eq!(same.summary, "No circuit changes");
-}
-
-#[test]
-fn a_warning_of_the_files_on_disk_against_a_ref_and_the_notes_in_the_sentence() {
-    need_tools!();
-    let r = Repo::new("warnings-disk", "");
-    fs::write(r.project.join("src/main.nsm"), heater("1mm")).unwrap();
-    r.commit("a wide track");
-    fs::write(r.project.join("src/main.nsm"), heater("0.2mm")).unwrap();
-    let c = compare(&r.workspace(), "HEAD").unwrap();
-    let h = board(&c, "Heater");
-    assert_eq!(severities(&h.problems.new).1, 2, "{:#?}", h.problems);
-    assert!(c.summary.starts_with("2 new warnings"), "{}", c.summary);
-    // Notes are counted too, and come after the warnings.
-    let notes = severities(&h.problems.new).2;
-    let said = c.summary.contains(&format!("{notes} new note"));
-    assert_eq!(said, notes > 0, "{} ({notes} notes)", c.summary);
+    // The kind is the provider the row is of, std's `CatalogResistor`.
+    assert_eq!((r1.kind.as_str(), r1.base_kind.clone()), ("CatalogResistor", None));
 }
