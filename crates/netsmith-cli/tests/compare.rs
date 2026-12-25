@@ -157,7 +157,7 @@ board Repro {
         format!(
             r#"<export version="E"><components>
               <comp ref="R1"><value>{first}</value><footprint>Resistor_SMD:R_0402_1005Metric</footprint></comp>
-              <comp ref="R2"><value>2.2k</value><footprint>Resistor_SMD:R_0402_1005Metric</footprint></comp>
+              <comp ref="R2"><value>2.2kohm</value><footprint>Resistor_SMD:R_0402_1005Metric</footprint></comp>
             </components><nets>
               <net code="1" name="VCC"><node ref="R1" pin="1"/></net>
               <net code="2" name="X"><node ref="R1" pin="2"/><node ref="R2" pin="1"/></net>
@@ -166,8 +166,9 @@ board Repro {
         )
     };
     let (before, after) = (dir.join("before.xml"), dir.join("after.xml"));
-    fs::write(&before, xml("2.2k")).unwrap();
-    fs::write(&after, xml("4.7k")).unwrap();
+    // The values as the new road labels them, with their unit (`2.2kohm`).
+    fs::write(&before, xml("2.2kohm")).unwrap();
+    fs::write(&after, xml("4.7kohm")).unwrap();
     let netsmith = |args: &[&Path]| {
         Command::new(env!("CARGO_BIN_EXE_netsmith"))
             .args(args)

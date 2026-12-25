@@ -120,7 +120,7 @@ fn a_rule_that_does_not_exist_and_a_source_that_does_not_check_cannot_run() {
     let root = project(
         "lint-broken",
         "",
-        &SOURCE.replace(".r: Resistor", ".r: Resistr"),
+        &SOURCE.replacen(".r: Resistor", ".r: Resistr", 1),
     );
     let (code, _, err) = lint(&root, &[]);
     assert_eq!(code, 2, "{err}");

@@ -619,8 +619,8 @@ fn heavy_rail(tag: &str) -> TempDir {
             ".pos.net &= \"VCC\"\n        .current &= -1.3A..-1.0A",
         )
         .replace(
-            "    .r1: Resistor {}",
-            "    .motor: Rail {\n        .voltage &= 5V +/- 5%\n        .pos.net &= \"VCC\"\n        .current &= 1.1A..1.2A\n    }\n    .motor.pos ~ .supply.pos\n    .motor.neg ~ .supply.neg\n\n    .r1: Resistor {}",
+            "    .r1: Resistor\n",
+            "    .motor: Rail {\n        .voltage &= 5V +/- 5%\n        .pos.net &= \"VCC\"\n        .current &= 1.1A..1.2A\n    }\n    .motor.pos ~ .supply.pos\n    .motor.neg ~ .supply.neg\n\n    .r1: Resistor\n",
         );
     assert!(led.contains(".motor"), "{led}");
     fs::write(dir.join("led.nsm"), led).unwrap();

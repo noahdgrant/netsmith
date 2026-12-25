@@ -18,8 +18,9 @@ const LED: &str = include_str!("../../../examples/led.nsm");
 
 /// A resistor only this project has: the board's 249 ohm has no row, so the part is unresolved,
 /// and the nearest rows of the standard catalog are its alternatives.
-const OWN_CATALOG: &str = "lcsc,mpn,resistance,max_power,package,library,source\n\
-     C9999999,ZZR-316,316ohm +/- 1%,250mW,0402,Extended,https://example.invalid/zzr\n";
+/// The columns are those of std's `CatalogResistor` order (page 08).
+const OWN_CATALOG: &str = "mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class\n\
+     ZZR-316,Zeta,316ohm +/- 1%,250mW,0402,,-55degC,155degC,0.4mm,https://example.invalid/zzr,C9999999,extended\n";
 
 fn project(label: &str, resistor: &str) -> TempDir {
     let root = TempDir::new(label);
@@ -30,10 +31,10 @@ fn project(label: &str, resistor: &str) -> TempDir {
         "[project]\nname = \"own\"\nseries = \"E96\"\n",
     )
     .unwrap();
-    netsmith_solve::migrate::write_to(&root, "catalogs/resistor.csv", OWN_CATALOG).unwrap();
+    fs::write(root.join("catalogs/resistor.csv"), OWN_CATALOG).unwrap();
     fs::write(
         root.join("src/main.nsm"),
-        LED.replace(".r1: Resistor {}", resistor),
+        LED.replace(".r1: Resistor\n", &format!("{resistor}\n")),
     )
     .unwrap();
     root
@@ -105,7 +106,7 @@ fn the_alternatives_are_the_editors_for_the_same_part() {
     // Nothing was written.
     assert_eq!(
         fs::read_to_string(root.join("src/main.nsm")).unwrap(),
-        LED.replace(".r1: Resistor {}", STATED)
+        LED.replace(".r1: Resistor\n", &format!("{STATED}\n"))
     );
 }
 
@@ -137,7 +138,7 @@ fn applying_one_writes_what_the_editors_post_writes() {
         written,
         fs::read_to_string(by_editor.join("src/main.nsm")).unwrap()
     );
-    assert_ne!(written, LED.replace(".r1: Resistor {}", STATED));
+    assert_ne!(written, LED.replace(".r1: Resistor\n", &format!("{STATED}\n")));
 }
 
 #[test]
@@ -159,6 +160,6 @@ fn a_part_with_nothing_to_swap_or_a_name_that_matches_nothing_fails() {
     assert!(said(&run).contains("is not an alternative"), "{}", said(&run));
     assert_eq!(
         fs::read_to_string(root.join("src/main.nsm")).unwrap(),
-        LED.replace(".r1: Resistor {}", STATED)
+        LED.replace(".r1: Resistor\n", &format!("{STATED}\n"))
     );
 }

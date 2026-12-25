@@ -357,14 +357,16 @@ fn a_project_file_named_like_a_standard_catalog_adds_parts_to_it_through_the_pro
     write(
         &root,
         "catalogs/resistor.csv",
-        "mpn,resistance,max_power,package,price,stock,date,source\n\
-         ZZR-316,316ohm +/- 1%,250mW,0402,0.01,10,2026-10-31,https://example.invalid/zzr\n",
+        // The columns of std's `CatalogResistor` order (page 08).
+        "mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class\n\
+         ZZR-316,Zeta,316ohm +/- 1%,250mW,0402,,-55degC,155degC,0.4mm,https://example.invalid/zzr,,\n",
     );
     // The LED example with its resistor fixed to a value only the project has.
     let board = LED.replace(
-        ".r1: Resistor {}",
-        ".r1: Resistor { .resistance &= 316ohm +/- 1% }",
+        ".r1: Resistor\n",
+        ".r1: Resistor { .resistance &= 316ohm +/- 1% }\n",
     );
+    assert_ne!(board, LED);
     write(&root, "src/main.nsm", &board);
     let run = netsmith(&root, &["board", "build"]);
     let said = String::from_utf8_lossy(&run.stdout);

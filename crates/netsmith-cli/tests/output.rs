@@ -20,14 +20,15 @@ fn examples() -> std::path::PathBuf {
 /// Its lock is refreshed for the added resistors.
 fn two_buck(label: &str) -> TempDir {
     let root = TempDir::new(label);
-    for file in ["netsmith.toml", "kicad.toml", "two_buck.lock.toml"] {
+    fs::create_dir_all(root.join("src")).unwrap();
+    for file in ["netsmith.toml", "kicad.toml", "src/two_buck.lock.toml"] {
         fs::copy(examples().join("two_buck").join(file), root.join(file)).unwrap();
     }
     let source = fs::read_to_string(examples().join("two_buck/src/two_buck.nsm")).unwrap();
     let source = source
         .replacen(
-            "import std::parts::regulator::{Buck, BuckIc, LinearRegulator}",
-            "import std::parts::regulator::{Buck, BuckIc, FeedbackDivider, LinearRegulator}",
+            "import std::parts::regulator::{AlwaysOn, Buck, BuckIc, LdoIc}",
+            "import std::parts::regulator::{AlwaysOn, Buck, BuckIc, FeedbackDivider, LdoIc}",
             1,
         )
         .replacen(
@@ -35,11 +36,13 @@ fn two_buck(label: &str) -> TempDir {
             "    .tp_gnd_b: TestPoint\n    \
              .sense: FeedbackDivider { .vref &= 0.8V +/- 1%; .vout &= 5V +/- 5% }\n    \
              .sense_in: Rail { .pos.net &= \"SENSE\" }\n    \
-             .sense.top ~ .sense_in.pos\n    .sense.bottom ~ .sense_in.neg\n",
+             .sense.top ~ .sense_in.pos\n    .sense.bottom ~ .sense_in.neg\n    \
+             .sense_in.neg ~ .input.neg\n",
             1,
         );
     assert!(source.contains(".sense.top"), "the example changed");
-    fs::write(root.join("two_buck.nsm"), source).unwrap();
+    // A source of a project is a file of its src/ folder (13 4.1.1).
+    fs::write(root.join("src/two_buck.nsm"), source).unwrap();
     let run = netsmith(&root, &["project", "lock", "--update"]);
     assert!(run.status.success(), "{}", stderr(&run));
     root
@@ -88,7 +91,7 @@ fn note_lines(text: &str) -> Vec<&str> {
 #[test]
 fn check_writes_nothing_and_prints_the_findings_only() {
     let root = two_buck("output-check");
-    let lock = fs::read(root.join("two_buck.lock.toml")).unwrap();
+    let lock = fs::read(root.join("src/two_buck.lock.toml")).unwrap();
     let run = netsmith(&root, &["board", "check"]);
     assert!(run.status.success(), "{}", stderr(&run));
     // No bill of materials, no `wrote`.
@@ -99,11 +102,11 @@ fn check_writes_nothing_and_prints_the_findings_only() {
     );
     assert!(stderr(&run).contains("warning: TwoBuck: unconstrained pick guideline"));
     assert!(!root.join("out").exists());
-    assert_eq!(fs::read(root.join("two_buck.lock.toml")).unwrap(), lock);
+    assert_eq!(fs::read(root.join("src/two_buck.lock.toml")).unwrap(), lock);
     // A check with no lock beside it writes none either.
-    fs::remove_file(root.join("two_buck.lock.toml")).unwrap();
+    fs::remove_file(root.join("src/two_buck.lock.toml")).unwrap();
     assert!(netsmith(&root, &["board", "check"]).status.success());
-    assert!(!root.join("two_buck.lock.toml").exists());
+    assert!(!root.join("src/two_buck.lock.toml").exists());
 }
 
 #[test]
@@ -248,8 +251,8 @@ fn compare_as_json_says_match_and_the_pairs() {
         &root,
         &[
             "board", "compare",
-            "two_buck.nsm",
-            "two_buck.nsm",
+            "src/two_buck.nsm",
+            "src/two_buck.nsm",
             "--format",
             "json",
         ],
@@ -259,7 +262,7 @@ fn compare_as_json_says_match_and_the_pairs() {
     assert_eq!(doc["command"], "compare");
     assert_eq!(doc["verdict"], "match");
     assert!(!doc["components"].as_array().unwrap().is_empty());
-    assert_eq!(doc["a"]["path"], "two_buck.nsm");
+    assert_eq!(doc["a"]["path"], "src/two_buck.nsm");
 }
 
 /// `fab` writes the member path of each part on its footprint as a hidden property
