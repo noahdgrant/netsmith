@@ -2,7 +2,7 @@
 //! KiCad board also when the placement has findings, and the parts moved on it in KiCad brought
 //! back to the layout file. The board is the regulator example.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board is the
+//! The board is the
 //! example's port. Its source is in the project's `src/`, as the reset road asks of a project's
 //! source (13 4.1.1), so its layout file is `src/main.pcb.toml`.
 
@@ -31,7 +31,6 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()

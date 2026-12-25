@@ -1,4 +1,4 @@
-//! A bank of capacitors (ADR 0052) from the source to the bill of materials and the files
+//! A bank of capacitors (a group whose count the solver chooses, page 02) from the source to the bill of materials and the files
 //! `fab` writes: the row once, with its quantity, and one real part for each capacitor in the
 //! schematic, the board and the placement file. The values here are invented.
 
@@ -15,7 +15,9 @@ use netsmith_editor::Backend;
 use netsmith_fab::KicadCliExe;
 
 /// A 5 V rail with a bank across it: 60 uF effective, which no single capacitor keeps at 5 V.
-const BOARD: &str = r#"import std::parts::passive::CapacitorBank
+/// The bank is a group whose count the solver chooses (page 02), and its total is a sum over
+/// its members (page 10).
+const BOARD: &str = r#"import std::parts::passive::Capacitor
 import std::sources::Rail
 import std::mfg::jlcpcb::TwoLayer
 
@@ -28,9 +30,8 @@ board Banked {
         .pos.net &= "VCC"
         .neg.net &= "GND"
     }
-    .bulk: CapacitorBank { .count &= 1..8 }
-    .bulk.count * .bulk.effective_capacitance >= 60uF
-    .bulk.max_voltage >= 6V
+    .bulk: 1..8 x Capacitor { .max_voltage >= 6V }
+    sum(c in .bulk: c.effective_capacitance) >= 60uF
     .supply.pos ~> .bulk ~> .supply.neg
 }
 "#;
@@ -57,7 +58,8 @@ fn the_bill_of_materials_lists_the_row_once_with_the_quantity_of_the_bank() {
     let analysis = editor.analysis();
     assert_eq!(analysis.errors, 0, "{:?}", analysis.problems);
     let bom = editor.bom(&analysis.boards[0].name).unwrap();
-    let caps: Vec<_> = bom.lines.iter().filter(|l| l.kind == "Capacitor").collect();
+    // The kind is the part the row is of, std's catalog provider of `Capacitor`.
+    let caps: Vec<_> = bom.lines.iter().filter(|l| l.kind == "CatalogCapacitor").collect();
     assert_eq!(caps.len(), 1, "{:?}", bom.lines);
     let line = caps[0];
     assert!(line.quantity >= 2, "{}", line.quantity);
@@ -82,7 +84,7 @@ fn fab_writes_every_capacitor_of_the_bank_and_passes_its_own_design_rules_check(
         &Loader::std(),
         &out.path().join("fab"),
         &catalogs,
-        &Libraries::standard(),
+        &packaged(&catalogs),
         Some(&cli),
         &FabOptions::default(),
     )
@@ -149,7 +151,7 @@ fn a_requirement_on_the_banks_part_is_checked_for_every_capacitor_and_names_the_
             &Loader::std().with_physical("main.nsm", "main.physical.nsm", PHYSICAL),
             &out.path().join("fab"),
             &catalogs,
-            &Libraries::standard(),
+            &packaged(&catalogs),
             Some(&cli),
             &FabOptions {
                 layout: layout.map(|_| layout_file),
@@ -194,6 +196,20 @@ fn a_requirement_on_the_banks_part_is_checked_for_every_capacitor_and_names_the_
 
 /// What fab said of the last run of the test above.
 static SAID: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// The standard libraries with the package table's rows for [`BOARD`]'s parts, as
+/// `netsmith board fab` reads them: the board is built once with no library to know them.
+fn packaged(catalogs: &netsmith_solve::Catalogs) -> Libraries {
+    let mut libraries = Libraries::standard();
+    let outcome =
+        netsmith_pipeline::outcome_with("main.nsm", BOARD, &Loader::std(), catalogs, None).unwrap();
+    libraries.mapping = netsmith_pipeline::reset::add_packages(
+        &libraries.mapping,
+        outcome.boards.iter().map(|b| &b.design),
+    )
+    .unwrap();
+    libraries
+}
 
 fn said(line: &str) {
     let mut said = SAID.lock().unwrap();

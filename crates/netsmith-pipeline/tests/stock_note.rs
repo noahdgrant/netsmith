@@ -3,7 +3,7 @@
 //! says so in its notes, and the editor shows the same line. The board and the parts are
 //! invented, except that the one LCSC number in `data/jlcpcb/considered.csv` is a real one.
 
-use netsmith_pipeline::{Built, outcome_with};
+use netsmith_pipeline::{Built, legacy::outcome_with};
 use netsmith_check::Loader;
 use netsmith_solve::Catalogs;
 

@@ -3,7 +3,7 @@
 //! process is reported only inside one board.
 
 use netsmith_check::Loader;
-use netsmith_pipeline::{Outcome, Problem, outcome_with, providers};
+use netsmith_pipeline::{Outcome, Problem, legacy::outcome_with, providers};
 use netsmith_solve::Catalogs;
 
 /// A board with a header and a process: `process` is the type and what it states.

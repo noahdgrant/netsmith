@@ -28,7 +28,6 @@ fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("NETSMITH_RESET_STD")
         .output()
         .unwrap()
@@ -67,7 +66,7 @@ fn an_old_lock_is_refused_until_update_converts_it() {
     let root = project("reset-lock-convert");
     for args in [
         &["board", "build", "src/main.nsm"][..],
-        &["board", "fab", "--reset", "src/main.nsm"],
+        &["board", "fab", "src/main.nsm"],
         &["view", "schematic", "src/main.nsm", "--format", "svg"],
         &["board", "nets", "src/main.nsm"],
     ] {
@@ -89,7 +88,7 @@ fn an_old_lock_is_refused_until_update_converts_it() {
 
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert!(check.status.success(), "{}", text(&check));
-    let locked = netsmith(&root, &["board", "build", "--reset", "--locked", "src/main.nsm"]);
+    let locked = netsmith(&root, &["board", "build", "--locked", "src/main.nsm"]);
     assert!(locked.status.success(), "{}", text(&locked));
 }
 
@@ -101,7 +100,7 @@ fn each_command_reads_the_new_lock_and_locked_refuses_a_stale_one() {
         &["view", "schematic", "src/main.nsm", "--format", "svg"][..],
         &["board", "nets", "src/main.nsm"],
         &["project", "lint"],
-        &["board", "build", "--reset", "--locked", "src/main.nsm"],
+        &["board", "build", "--locked", "src/main.nsm"],
     ] {
         let run = netsmith(&root, args);
         assert!(run.status.success(), "{args:?}: {}", text(&run));
@@ -111,9 +110,9 @@ fn each_command_reads_the_new_lock_and_locked_refuses_a_stale_one() {
     // A pick the build no longer makes: `--locked` refuses the lock, and `--check` fails.
     let stale = PORT_LOCK.replace("mpn = \"KT-0603R\"", "mpn = \"NOT-A-PART\"");
     fs::write(root.join("src/main.lock.toml"), &stale).unwrap();
-    let build = netsmith(&root, &["board", "build", "--reset", "--locked", "src/main.nsm"]);
+    let build = netsmith(&root, &["board", "build", "--locked", "src/main.nsm"]);
     assert!(!build.status.success(), "{}", text(&build));
-    let fab = netsmith(&root, &["board", "fab", "--reset", "--locked", "src/main.nsm"]);
+    let fab = netsmith(&root, &["board", "fab", "--locked", "src/main.nsm"]);
     assert!(!fab.status.success(), "{}", text(&fab));
     assert!(
         text(&fab).contains("the lock's NOT-A-PART for `.led` no longer fits"),
@@ -134,9 +133,9 @@ fn each_command_reads_the_new_lock_and_locked_refuses_a_stale_one() {
 
     // `fab` writes the lock when there is none, as `build` does.
     fs::remove_file(root.join("src/main.lock.toml")).unwrap();
-    let missing = netsmith(&root, &["board", "fab", "--reset", "--locked", "src/main.nsm"]);
+    let missing = netsmith(&root, &["board", "fab", "--locked", "src/main.nsm"]);
     assert!(!missing.status.success(), "{}", text(&missing));
-    let fab = netsmith(&root, &["board", "fab", "--reset", "src/main.nsm"]);
+    let fab = netsmith(&root, &["board", "fab", "src/main.nsm"]);
     assert!(fab.status.success(), "{}", text(&fab));
     assert_eq!(without_footprints(&lock(&root)), PORT_LOCK, "{}", lock(&root));
 }

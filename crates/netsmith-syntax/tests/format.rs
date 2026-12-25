@@ -241,3 +241,13 @@ fn the_fingerprint_leaves_out_plain_comments() {
     assert_ne!(fingerprint(a), fingerprint(c));
     assert_ne!(fingerprint(a), fingerprint(d));
 }
+
+#[test]
+fn a_comment_added_before_a_text_leaves_the_fingerprint_as_it_was() {
+    // A text's pieces carry byte offsets, which a comment on an earlier line moves.
+    let a = "import std::sources::Rail\nboard B {\n    .a: Rail { .pos.net &= \"VIN {1}\" }\n}\n";
+    let b = a.replace("Rail\nboard", "Rail // a note\nboard");
+    let c = a.replace("\"VIN {1}\"", "\"VIN {2}\"");
+    assert_eq!(fingerprint(a), fingerprint(&b));
+    assert_ne!(fingerprint(a), fingerprint(&c));
+}

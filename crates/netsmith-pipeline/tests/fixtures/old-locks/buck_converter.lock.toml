@@ -1,0 +1,109 @@
+# The catalog row each part of each board was picked as, written by `netsmith board build` and
+# `netsmith board fab` when this file does not exist. Commit it: a change to a catalog or to the
+# solver that would move a pick shows here and not only in the bill of materials. Refresh it
+# with `netsmith project lock --update`, and number the parts again by path with `--renumber`.
+# Nothing in it is edited by hand but `held = "reason"`, which a person adds to a part's entry
+# to keep the part on its row, and a part's designator, which a renamed part takes by hand.
+# Each part's footprint has the hash of its pads and courtyard: a change to the footprint shows
+# here, and `netsmith project lock --update` takes it.
+version = 2
+
+[BuckConverterExample.providers."process"]
+generic = "TwoLayer"
+provider = "std::mfg::jlcpcb::JlcTwoLayer1oz"
+
+[BuckConverterExample.providers."reg"]
+generic = "BuckConverter"
+provider = "std::parts::regulator::Buck<std::parts::regulator::Lmr16006y>"
+
+[BuckConverterExample.parts."power_in"]
+catalog = "header"
+row = "PH2.54-1X2P-H25 2-pin 2.54mm header C42431798"
+mpn = "PH2.54-1X2P-H25"
+sku = { jlcpcb-assembly = "C42431798", lcsc-retail = "C42431798" }
+
+[BuckConverterExample.parts."power_out"]
+catalog = "header"
+row = "PH2.54-1X2P-H25 2-pin 2.54mm header C42431798"
+mpn = "PH2.54-1X2P-H25"
+sku = { jlcpcb-assembly = "C42431798", lcsc-retail = "C42431798" }
+
+[BuckConverterExample.parts."reg.divider.rbottom"]
+catalog = "resistor"
+row = "15kΩ 1% 0402 C25756"
+mpn = "0402WGF1502TCE"
+sku = { jlcpcb-assembly = "C25756", lcsc-retail = "C25756" }
+
+[BuckConverterExample.parts."reg.divider.rtop"]
+catalog = "resistor"
+row = "49.9kΩ 1% 0603 C23184"
+mpn = "0603WAF4992T5E"
+sku = { jlcpcb-assembly = "C23184", lcsc-retail = "C23184" }
+
+[BuckConverterExample.parts."reg.ic"]
+catalog = "lmr16006y"
+row = "LMR16006YDDCR 4-60V 0.6A 2.1MHz buck SOT-23-6 C290195"
+mpn = "LMR16006YDDCR"
+sku = { jlcpcb-assembly = "C290195", lcsc-retail = "C290195" }
+
+[BuckConverterExample.parts."reg.ic.boost"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[BuckConverterExample.parts."reg.ic.catch"]
+catalog = "schottky"
+row = "1N5819WS 40V 1A Schottky SOD-323 C191023"
+mpn = "1N5819WS"
+sku = { jlcpcb-assembly = "C191023", lcsc-retail = "C191023" }
+
+[BuckConverterExample.parts."reg.ic.shdn_pullup"]
+catalog = "resistor"
+row = "100kΩ 1% 0402 C25741"
+mpn = "0402WGF1003TCE"
+sku = { jlcpcb-assembly = "C25741", lcsc-retail = "C25741" }
+
+[BuckConverterExample.parts."reg.inductor"]
+catalog = "inductor"
+row = "LQH32PN100MN0L 10uH 750mA inductor 1210 C98020"
+mpn = "LQH32PN100MN0L"
+sku = { jlcpcb-assembly = "C98020", lcsc-retail = "C98020" }
+
+[BuckConverterExample.parts."reg.input_cap"]
+catalog = "capacitor"
+row = "2.2uF 10% 100V X7R 1210 C55151"
+mpn = "CL32B225KCJSNNE"
+sku = { jlcpcb-assembly = "C55151", lcsc-retail = "C55151" }
+
+[BuckConverterExample.parts."reg.output_cap"]
+catalog = "capacitor"
+row = "47uF 20% 6.3V X5R 0805 C16780"
+mpn = "CL21A476MQYNNNE"
+sku = { jlcpcb-assembly = "C16780", lcsc-retail = "C16780" }
+
+[BuckConverterExample.designators]
+"power_in" = "J1"
+"power_out" = "J2"
+"reg.divider.rbottom" = "R1"
+"reg.divider.rtop" = "R2"
+"reg.ic" = "U1"
+"reg.ic.boost" = "C1"
+"reg.ic.catch" = "D1"
+"reg.ic.shdn_pullup" = "R3"
+"reg.inductor" = "L1"
+"reg.input_cap" = "C2"
+"reg.output_cap" = "C3"
+
+[BuckConverterExample.footprints]
+"power_in" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
+"power_out" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
+"reg.divider.rbottom" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"reg.divider.rtop" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"reg.ic" = { footprint = "Package_TO_SOT_SMD:SOT-23-6", hash = "b4d64133c8ac0117" }
+"reg.ic.boost" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"reg.ic.catch" = { footprint = "Diode_SMD:D_SOD-323", hash = "0c2f0795e7bc4caf" }
+"reg.ic.shdn_pullup" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"reg.inductor" = { footprint = "Inductor_SMD:L_1210_3225Metric", hash = "3125d5432e8cc029" }
+"reg.input_cap" = { footprint = "Capacitor_SMD:C_1210_3225Metric", hash = "df1cda3b99042958" }
+"reg.output_cap" = { footprint = "Capacitor_SMD:C_0805_2012Metric", hash = "57bea96f2863e6f2" }

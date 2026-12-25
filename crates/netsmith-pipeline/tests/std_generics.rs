@@ -5,14 +5,14 @@
 //! Every provider, part number and name is invented.
 
 use netsmith_pipeline::providers;
-use netsmith_pipeline::{Outcome, Problem, outcome_with};
+use netsmith_pipeline::{Outcome, Problem, legacy::outcome_with};
 use netsmith_check::{Loader, check};
 use netsmith_solve::{Catalogs, solve, solve_system};
 
-const LED: &str = include_str!("../../../examples/led.nsm");
-const STATUS: &str = include_str!("../../../examples/status_indicator.nsm");
-const LDO: &str = include_str!("../../../examples/linear_regulator.nsm");
-const TWO_BOARDS: &str = include_str!("../../../examples/two_boards.nsm");
+const LED: &str = include_str!("fixtures/old-examples/led.nsm");
+const STATUS: &str = include_str!("fixtures/old-examples/status_indicator.nsm");
+const LDO: &str = include_str!("fixtures/old-examples/linear_regulator.nsm");
+const TWO_BOARDS: &str = include_str!("fixtures/old-examples/two_boards.nsm");
 
 const PROTECT: &str = "\
 import std::parts::diode::Tvs

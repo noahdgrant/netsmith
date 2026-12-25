@@ -77,7 +77,7 @@ fn the_reset_skeleton_writes_joins_of_two_sides() {
     let dir = TempDir::new("port-skeleton-cli-reset");
     fs::write(dir.join("small.kicad_pcb"), SMALL).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_netsmith"))
-        .args(["import", "port", "skeleton", "small.kicad_pcb", "--reset"])
+        .args(["import", "port", "skeleton", "small.kicad_pcb"])
         .current_dir(&dir)
         .output()
         .unwrap();

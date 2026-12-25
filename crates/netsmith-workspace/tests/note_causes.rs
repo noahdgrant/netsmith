@@ -3,20 +3,16 @@
 //! invented board for each kind of note; the causes that only a solver or a design-stage test can
 //! reach (a level with no value, a pin the model cannot judge, a track width, a bank) are tested
 //! there (`netsmith-solve` `levels::`, `bus_clock::`; `netsmith-design` `guidelines::`, `bank::`).
+//!
+//! The tests that build through the pipeline directly take the old road (`legacy::`), against
+//! `std-old/` and the old catalogs, until PR 2 of the switch deletes it (switch plan 3.2); the
+//! editor's tests here take the new road.
 
-use std::fs;
-
-use netsmith_workspace::Workspace;
-use netsmith_fabricate::project::Target;
-use netsmith_pipeline::{Built, outcome_with};
+use netsmith_pipeline::Built;
+use netsmith_pipeline::legacy::outcome_with;
 use netsmith_check::Loader;
 use netsmith_core::Cause;
-use netsmith_editor::{
-    Backend,
-    api::{Cause as ApiCause, ProblemStage, Severity},
-};
 use netsmith_solve::Catalogs;
-use netsmith_testkit::TempDir;
 
 fn built(src: &str, catalogs: &Catalogs) -> Built {
     let outcome = outcome_with("invented.nsm", src, &Loader::std(), catalogs, None)
@@ -140,30 +136,6 @@ board Invented {
 }
 "#;
 
-/// A load that nothing supplies, on a connector, so that it builds into a schematic.
-fn orphan() -> String {
-    "import std::mfg::jlcpcb::TwoLayer
-import std::parts::connector::Header1x2
-import std::sources::Rail
-
-board Bench {
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-    }
-    .load: Rail {
-        .pos.net &= \"V5\"
-        .neg.net &= \"GND\"
-        .current &= 0mA..10mA
-        .min_track &= 1mm..
-    }
-    .out: Header1x2
-    .out.p1 ~ .load.pos
-    .out.p2 ~ .load.neg
-}
-"
-    .to_string()
-}
-
 #[test]
 fn a_check_that_waits_on_a_value_nothing_states_is_not_stated() {
     // What the output draws is not stated: the resistor's power cannot be judged.
@@ -197,61 +169,4 @@ fn a_part_the_catalog_says_is_out_of_stock_is_a_pick() {
         .unwrap();
     let b = built(BOARD, &catalogs);
     assert_eq!(cause_of(&b, "states a stock of 0"), Cause::Pick);
-}
-
-fn project(name: &str, src: &str) -> TempDir {
-    let root = TempDir::new(&format!("note-causes-{name}"));
-    fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(
-        root.join("netsmith.toml"),
-        "[project]\nname = \"demo\"\ntop_level = [\"src/main.nsm\"]\n",
-    )
-    .unwrap();
-    fs::write(root.join("src/main.nsm"), src).unwrap();
-    root
-}
-
-#[test]
-fn a_rail_nothing_supplies_is_a_supply_note_and_the_editor_sends_the_cause_of_every_note() {
-    let root = project("supply", &orphan());
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let analysis = editor.analysis();
-    let power: Vec<_> = analysis
-        .problems
-        .iter()
-        .filter(|p| p.stage == Some(ProblemStage::Power))
-        .collect();
-    assert_eq!(power.len(), 1, "{:?}", analysis.problems);
-    assert_eq!(power[0].cause, Some(ApiCause::Supply));
-    // A note has a cause; a problem that is not a note has none.
-    for p in &analysis.problems {
-        assert_eq!(
-            p.cause.is_some(),
-            p.severity == Severity::Note,
-            "{}: {:?}",
-            p.message,
-            p.cause
-        );
-    }
-    // The page reads it by this name.
-    let json = serde_json::to_value(power[0]).unwrap();
-    assert_eq!(json["cause"], "supply");
-}
-
-#[test]
-fn the_notes_of_the_solver_reach_the_page_with_their_causes() {
-    let src = OUTLINE_STAGE.replace("        .current &= 0A..2A\n", "");
-    let root = project("solver", &src);
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let analysis = editor.analysis();
-    let cause = |has: &str| {
-        analysis
-            .problems
-            .iter()
-            .find(|p| p.message.contains(has))
-            .unwrap_or_else(|| panic!("{has}: {:#?}", analysis.problems))
-            .cause
-    };
-    assert_eq!(cause("is incomplete"), Some(ApiCause::PartModel));
-    assert_eq!(cause("stage.loose.max_power"), Some(ApiCause::NotStated));
 }

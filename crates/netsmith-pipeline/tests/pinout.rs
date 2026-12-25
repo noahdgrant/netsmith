@@ -2,7 +2,7 @@
 //! (ADR 0016, decision 8): export stops, and the error names both sides. The libraries
 //! here are invented, in a temporary project.
 
-use netsmith_pipeline::build_with;
+use netsmith_pipeline::legacy::build_with;
 use netsmith_check::Loader;
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;

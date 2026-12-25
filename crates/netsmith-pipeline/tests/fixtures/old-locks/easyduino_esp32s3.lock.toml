@@ -1,0 +1,299 @@
+# The catalog row each part of each board was picked as, written by `netsmith board build` and
+# `netsmith board fab` when this file does not exist. Commit it: a change to a catalog or to the
+# solver that would move a pick shows here and not only in the bill of materials. Refresh it
+# with `netsmith project lock --update`, and number the parts again by path with `--renumber`.
+# Nothing in it is edited by hand but `held = "reason"`, which a person adds to a part's entry
+# to keep the part on its row, and a part's designator, which a renamed part takes by hand.
+# Each part's footprint has the hash of its pads and courtyard: a change to the footprint shows
+# here, and `netsmith project lock --update` takes it.
+version = 2
+
+[EasyduinoEsp32s3.providers."process"]
+generic = "FourLayer"
+provider = "std::mfg::jlcpcb::JlcFourLayerA04161H7628"
+
+[EasyduinoEsp32s3.providers."usb_native.receptacle"]
+generic = "UsbCSinkReceptacle"
+provider = "src::shouhan_type_c_16pin::ShouhanTypeC16Pin"
+
+[EasyduinoEsp32s3.providers."usb_uart.receptacle"]
+generic = "UsbCSinkReceptacle"
+provider = "src::shouhan_type_c_16pin::ShouhanTypeC16Pin"
+
+[EasyduinoEsp32s3.parts."auto_reset.q_boot"]
+catalog = "ss8050"
+row = "SS8050"
+mpn = "SS8050"
+sku = { jlcpcb-assembly = "C916392", lcsc-retail = "C916392" }
+
+[EasyduinoEsp32s3.parts."auto_reset.q_en"]
+catalog = "ss8050"
+row = "SS8050"
+mpn = "SS8050"
+sku = { jlcpcb-assembly = "C916392", lcsc-retail = "C916392" }
+
+[EasyduinoEsp32s3.parts."auto_reset.r_dtr"]
+catalog = "resistor"
+row = "10kΩ 1% 0402 C25744"
+mpn = "0402WGF1002TCE"
+sku = { jlcpcb-assembly = "C25744", lcsc-retail = "C25744" }
+
+[EasyduinoEsp32s3.parts."auto_reset.r_rts"]
+catalog = "resistor"
+row = "10kΩ 1% 0402 C25744"
+mpn = "0402WGF1002TCE"
+sku = { jlcpcb-assembly = "C25744", lcsc-retail = "C25744" }
+
+[EasyduinoEsp32s3.parts."boot"]
+catalog = "xunpu_ts_1088"
+row = "TS-1088-AR02016 tactile switch SMD 4x3mm C720477"
+mpn = "TS-1088-AR02016"
+sku = { lcsc-retail = "C720477" }
+
+[EasyduinoEsp32s3.parts."boot_100n"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[EasyduinoEsp32s3.parts."bridge"]
+catalog = "cp2102n"
+row = "CP2102N-A02-GQFN28"
+mpn = "CP2102N-A02-GQFN28"
+sku = { jlcpcb-assembly = "C1550553", lcsc-retail = "C1550553" }
+
+[EasyduinoEsp32s3.parts."bridge_reset_pullup.resistor"]
+catalog = "resistor"
+row = "5.1kΩ 1% 0402 C25905"
+mpn = "0402WGF5101TCE"
+sku = { jlcpcb-assembly = "C25905", lcsc-retail = "C25905" }
+
+[EasyduinoEsp32s3.parts."bridge_vdd_cap"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[EasyduinoEsp32s3.parts."en_100n[0]"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[EasyduinoEsp32s3.parts."en_100n[1]"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[EasyduinoEsp32s3.parts."en_pullup.resistor"]
+catalog = "resistor"
+row = "10kΩ 1% 0402 C25744"
+mpn = "0402WGF1002TCE"
+sku = { jlcpcb-assembly = "C25744", lcsc-retail = "C25744" }
+
+[EasyduinoEsp32s3.parts."mcu"]
+catalog = "esp32_s3_wroom_1"
+row = "ESP32-S3-WROOM-1-N4"
+mpn = "ESP32-S3-WROOM-1-N4"
+sku = { jlcpcb-assembly = "C2913197", lcsc-retail = "C2913197" }
+
+[EasyduinoEsp32s3.parts."power_led"]
+catalog = "led"
+row = "SZYY0402B BLUE LED 0402 C434447"
+mpn = "SZYY0402B"
+sku = { jlcpcb-assembly = "C434447", lcsc-retail = "C434447" }
+
+[EasyduinoEsp32s3.parts."power_led_resistor"]
+catalog = "resistor"
+row = "5.1kΩ 1% 0402 C25905"
+mpn = "0402WGF5101TCE"
+sku = { jlcpcb-assembly = "C25905", lcsc-retail = "C25905" }
+
+[EasyduinoEsp32s3.parts."regulator"]
+catalog = "ldo"
+row = "AMS1117-3.3 3.3V 1A LDO SOT-223 C6186"
+mpn = "AMS1117-3.3"
+sku = { jlcpcb-assembly = "C6186", lcsc-retail = "C6186" }
+
+[EasyduinoEsp32s3.parts."reset"]
+catalog = "xunpu_ts_1088"
+row = "TS-1088-AR02016 tactile switch SMD 4x3mm C720477"
+mpn = "TS-1088-AR02016"
+sku = { lcsc-retail = "C720477" }
+
+[EasyduinoEsp32s3.parts."suspend_pulldown.resistor"]
+catalog = "resistor"
+row = "10kΩ 1% 0402 C25744"
+mpn = "0402WGF1002TCE"
+sku = { jlcpcb-assembly = "C25744", lcsc-retail = "C25744" }
+
+[EasyduinoEsp32s3.parts."usb_native.cc1_rd"]
+catalog = "resistor"
+row = "5.1kΩ 1% 0402 C25905"
+mpn = "0402WGF5101TCE"
+sku = { jlcpcb-assembly = "C25905", lcsc-retail = "C25905" }
+
+[EasyduinoEsp32s3.parts."usb_native.cc2_rd"]
+catalog = "resistor"
+row = "5.1kΩ 1% 0402 C25905"
+mpn = "0402WGF5101TCE"
+sku = { jlcpcb-assembly = "C25905", lcsc-retail = "C25905" }
+
+[EasyduinoEsp32s3.parts."usb_native.receptacle"]
+catalog = "shouhan_type_c_16pin"
+row = "TYPE-C 16PIN 2MD(073)"
+mpn = "TYPE-C 16PIN 2MD(073)"
+sku = { jlcpcb-assembly = "C2765186", lcsc-retail = "C2765186" }
+
+[EasyduinoEsp32s3.parts."usb_native_diode"]
+catalog = "schottky"
+row = "RB161QS-40T18R 40V 1A Schottky SMD1006 C2837790"
+mpn = "RB161QS-40T18R"
+sku = { jlcpcb-assembly = "C2837790", lcsc-retail = "C2837790" }
+
+[EasyduinoEsp32s3.parts."usb_uart.cc1_rd"]
+catalog = "resistor"
+row = "5.1kΩ 1% 0402 C25905"
+mpn = "0402WGF5101TCE"
+sku = { jlcpcb-assembly = "C25905", lcsc-retail = "C25905" }
+
+[EasyduinoEsp32s3.parts."usb_uart.cc2_rd"]
+catalog = "resistor"
+row = "5.1kΩ 1% 0402 C25905"
+mpn = "0402WGF5101TCE"
+sku = { jlcpcb-assembly = "C25905", lcsc-retail = "C25905" }
+
+[EasyduinoEsp32s3.parts."usb_uart.receptacle"]
+catalog = "shouhan_type_c_16pin"
+row = "TYPE-C 16PIN 2MD(073)"
+mpn = "TYPE-C 16PIN 2MD(073)"
+sku = { jlcpcb-assembly = "C2765186", lcsc-retail = "C2765186" }
+
+[EasyduinoEsp32s3.parts."usb_uart_diode"]
+catalog = "schottky"
+row = "RB161QS-40T18R 40V 1A Schottky SMD1006 C2837790"
+mpn = "RB161QS-40T18R"
+sku = { jlcpcb-assembly = "C2837790", lcsc-retail = "C2837790" }
+
+[EasyduinoEsp32s3.parts."user_led"]
+catalog = "led"
+row = "SZYY0402B BLUE LED 0402 C434447"
+mpn = "SZYY0402B"
+sku = { jlcpcb-assembly = "C434447", lcsc-retail = "C434447" }
+
+[EasyduinoEsp32s3.parts."user_led_resistor"]
+catalog = "resistor"
+row = "2.4kΩ 1% 0402 C25882"
+mpn = "0402WGF2401TCE"
+sku = { jlcpcb-assembly = "C25882", lcsc-retail = "C25882" }
+
+[EasyduinoEsp32s3.parts."v3v3_100n"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[EasyduinoEsp32s3.parts."v3v3_22u[0]"]
+catalog = "capacitor"
+row = "22uF 10% 10V tantalum CASE-A-3216-18 C11366"
+mpn = "TAJA226K010RNJ"
+sku = { jlcpcb-assembly = "C11366", lcsc-retail = "C11366" }
+
+[EasyduinoEsp32s3.parts."v3v3_22u[1]"]
+catalog = "capacitor"
+row = "22uF 10% 10V tantalum CASE-A-3216-18 C11366"
+mpn = "TAJA226K010RNJ"
+sku = { jlcpcb-assembly = "C11366", lcsc-retail = "C11366" }
+
+[EasyduinoEsp32s3.parts."vbus_100n"]
+catalog = "capacitor"
+row = "100nF 10% 16V X7R 0402 C1525"
+mpn = "CL05B104KO5NNNC"
+sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
+
+[EasyduinoEsp32s3.parts."vbus_1u"]
+catalog = "capacitor"
+row = "1uF 10% 25V X5R 0402 C52923"
+mpn = "CL05A105KA5NQNC"
+sku = { jlcpcb-assembly = "C52923", lcsc-retail = "C52923" }
+
+[EasyduinoEsp32s3.parts."vbus_22u"]
+catalog = "capacitor"
+row = "22uF 10% 10V tantalum CASE-A-3216-18 C11366"
+mpn = "TAJA226K010RNJ"
+sku = { jlcpcb-assembly = "C11366", lcsc-retail = "C11366" }
+
+[EasyduinoEsp32s3.designators]
+"auto_reset.q_boot" = "Q1"
+"auto_reset.q_en" = "Q2"
+"auto_reset.r_dtr" = "R1"
+"auto_reset.r_rts" = "R2"
+"boot" = "SW1"
+"boot_100n" = "C1"
+"bridge" = "U1"
+"bridge_reset_pullup.resistor" = "R3"
+"bridge_vdd_cap" = "C2"
+"en_100n[0]" = "C3"
+"en_100n[1]" = "C4"
+"en_pullup.resistor" = "R4"
+"headers" = "J1"
+"mcu" = "U2"
+"power_led" = "D1"
+"power_led_resistor" = "R5"
+"regulator" = "U3"
+"reset" = "SW2"
+"suspend_pulldown.resistor" = "R6"
+"usb_native.cc1_rd" = "R7"
+"usb_native.cc2_rd" = "R8"
+"usb_native.receptacle" = "J2"
+"usb_native_diode" = "D2"
+"usb_uart.cc1_rd" = "R9"
+"usb_uart.cc2_rd" = "R10"
+"usb_uart.receptacle" = "J3"
+"usb_uart_diode" = "D3"
+"user_led" = "D4"
+"user_led_resistor" = "R11"
+"v3v3_100n" = "C5"
+"v3v3_22u[0]" = "C6"
+"v3v3_22u[1]" = "C7"
+"vbus_100n" = "C8"
+"vbus_1u" = "C9"
+"vbus_22u" = "C10"
+
+[EasyduinoEsp32s3.footprints]
+"auto_reset.q_boot" = { footprint = "easyduino_original:SOT-23W", hash = "6a905911cd9adcd7" }
+"auto_reset.q_en" = { footprint = "easyduino_original:SOT-23W", hash = "6a905911cd9adcd7" }
+"auto_reset.r_dtr" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"auto_reset.r_rts" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"boot" = { footprint = "easyduino_original:SW_Push_SPST_NO_Alps_SKRK", hash = "166d49efe0ad7b4a" }
+"boot_100n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"bridge" = { footprint = "Package_DFN_QFN:QFN-28-1EP_5x5mm_P0.5mm_EP3.35x3.35mm", hash = "f71511082c8a5c9b" }
+"bridge_reset_pullup.resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"bridge_vdd_cap" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"en_100n[0]" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"en_100n[1]" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"en_pullup.resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"headers" = { footprint = "easyduino_must_match:PinHeader_2x22_P2.54mm_Espressif_ESP32-S3-DevKitC-1", hash = "7e04fdcea3d67249" }
+"mcu" = { footprint = "easyduino_original:ESP32-S3-WROOM-1", hash = "4f882e671547ec5b" }
+"power_led" = { footprint = "LED_SMD:LED_0402_1005Metric", hash = "b6d7b8b0d1b346cc" }
+"power_led_resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"regulator" = { footprint = "Package_TO_SOT_SMD:SOT-223-3_TabPin2", hash = "296e3fe0948f293c" }
+"reset" = { footprint = "easyduino_original:SW_Push_SPST_NO_Alps_SKRK", hash = "166d49efe0ad7b4a" }
+"suspend_pulldown.resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"usb_native.cc1_rd" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"usb_native.cc2_rd" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"usb_native.receptacle" = { footprint = "easyduino_original:USB_C_Receptacle_G-Switch_GT-USB-7010ASV", hash = "88e3d64be70a6629" }
+"usb_native_diode" = { footprint = "easyduino_original:D_0402_1005Metric", hash = "b6d7b8b0d1b346cc" }
+"usb_uart.cc1_rd" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"usb_uart.cc2_rd" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"usb_uart.receptacle" = { footprint = "easyduino_original:USB_C_Receptacle_G-Switch_GT-USB-7010ASV", hash = "88e3d64be70a6629" }
+"usb_uart_diode" = { footprint = "easyduino_original:D_0402_1005Metric", hash = "b6d7b8b0d1b346cc" }
+"user_led" = { footprint = "LED_SMD:LED_0402_1005Metric", hash = "b6d7b8b0d1b346cc" }
+"user_led_resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"v3v3_100n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"v3v3_22u[0]" = { footprint = "easyduino_ics:CP_EIA-3216-18_Tantalum_A", hash = "2d5a1bcaac904f50" }
+"v3v3_22u[1]" = { footprint = "easyduino_ics:CP_EIA-3216-18_Tantalum_A", hash = "2d5a1bcaac904f50" }
+"vbus_100n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"vbus_1u" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"vbus_22u" = { footprint = "easyduino_ics:CP_EIA-3216-18_Tantalum_A", hash = "2d5a1bcaac904f50" }

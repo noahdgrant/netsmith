@@ -67,7 +67,24 @@ impl Workspace {
         };
         let loader = target.loader().map_err(ApiError::internal)?;
         let catalogs = target.catalogs().map_err(ApiError::internal)?;
-        let libraries = target.libraries().map_err(ApiError::internal)?;
+        let mut libraries = target.libraries().map_err(ApiError::internal)?;
+        // The parts are drawn from the package table, as `netsmith board fab` draws them: each
+        // file's boards are built once with no KiCad library to know which rows the mapping
+        // needs. A build that fails fails again in the order, which says why.
+        for source in &target.files {
+            let Ok(text) = fs::read_to_string(&source.path) else {
+                continue;
+            };
+            if let Ok(outcome) =
+                netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
+            {
+                libraries.mapping = netsmith_pipeline::reset::add_packages(
+                    &libraries.mapping,
+                    outcome.boards.iter().map(|b| &b.design),
+                )
+                .map_err(ApiError::internal)?;
+            }
+        }
         // The stages `netsmith board fab` prints to stderr go to the page instead.
         let _reporting = Reporting::to(say);
         let made = fab_order(

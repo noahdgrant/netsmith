@@ -2,7 +2,7 @@
 //! Type-C specification (5.1 kohm on each of CC1 and CC2) built in and `.vbus`, the host's
 //! supply, a source for the checks downstream. The boards are small fixtures; no KiCad.
 
-use netsmith_pipeline::{Built, Libraries, Outcome, build_with, outcome_with};
+use netsmith_pipeline::{Built, Libraries, Outcome, legacy::build_with, legacy::outcome_with};
 use netsmith_check::{Loader, check};
 use netsmith_core::{Net, PinKind};
 use netsmith_kicad::{Search};

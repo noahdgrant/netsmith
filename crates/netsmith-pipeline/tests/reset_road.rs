@@ -24,9 +24,9 @@ fn led_port() -> String {
         .expect("the port reads")
 }
 
-/// `examples/led.nsm`, which the old road builds.
+/// `examples/led.nsm` from before the switch, which the old road builds.
 fn led_example() -> String {
-    fs::read_to_string(root().join("examples/led.nsm")).expect("the example reads")
+    include_str!("fixtures/old-examples/led.nsm").to_string()
 }
 
 fn modules(set: &SourceSet) -> Vec<String> {
@@ -379,7 +379,7 @@ fn a_file_in_the_old_language_says_so() {
     fs::create_dir_all(&folder).unwrap();
     let path = folder.join("led.nsm");
     // Its `panel` is of the old language only.
-    let old = fs::read_to_string(root().join("examples/led_panel.nsm")).expect("the example");
+    let old = include_str!("fixtures/old-examples/led_panel.nsm");
     fs::write(&path, old).unwrap();
     let Err(refused) = built(&path, &Settings::default()) else {
         panic!("the old language built");

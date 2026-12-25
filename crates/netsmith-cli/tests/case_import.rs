@@ -1,7 +1,7 @@
 //! `netsmith import case model`: the outline, cutouts and holes of a case's STEP model as source (the
 //! section's own tests are in `netsmith-3d` and `netsmith-tools`; this starts the binary).
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`. The physical file it
+//! The physical file it
 //! writes is in the old form the reset road's bridge reads (switch plan C1).
 
 use std::fs;
@@ -17,7 +17,6 @@ const CASE_BOX: &str = concat!(
 fn netsmith(args: &[&str]) -> std::process::Output {
     std::process::Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
-        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap()
 }
