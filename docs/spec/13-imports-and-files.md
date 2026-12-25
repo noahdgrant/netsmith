@@ -88,7 +88,7 @@ board Blink {
 2. **A name is imported once,** and may not be a name the file defines.
 3. **A type is written as its bare name** where it is used. `std::parts::passive::Resistor` in a declaration is an error that says to import it.
 4. **Imports may form a cycle:** two files may import from each other. Order does not matter, in a file or between files. A definition that contains itself through its members is still an error (page 06).
-5. **An import is used when the file writes the name.** The linter reports one that is not used.
+5. **An import is used when the file writes the name.** The linter reports one that is not used as `lint.unused_import`, a warning. A provider of a generic needs no import (4.4), so an import is never used for its providers alone.
 
 ### 4.3 What every file knows
 
@@ -110,7 +110,7 @@ board Blink {
 1. **`//` starts a comment** to the end of the line. There are no block comments.
 2. **`///` is the doc comment** of the definition, member, variant or function on the next line. Several lines make one comment. On a variant with data it is the variant's source (page 03).
 3. **`//!` is the doc comment of the file,** before anything else in it.
-4. **`// lint: off rule` turns a linter rule off for its line.** It is a comment for the linter, not part of the language.
+4. **`// lint: off rule` turns a linter rule off for its line.** It is a comment for the linter, not part of the language. At the end of a line it turns the rule off on that line, and alone on a line it turns it off on the line below. Several rules are separated by commas or spaces. The rules are `unused_import` (4.2.5) and `unused_definition` (page 06). A word that names no rule is refused, so a misspelt rule is never ignored in silence.
 
 ### 4.6 The files of a project
 

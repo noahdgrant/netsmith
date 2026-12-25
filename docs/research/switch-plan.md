@@ -159,6 +159,16 @@ Otherwise `crates/netsmith-cli/tests/reproduce.rs` breaks at PR 1, since it requ
 
 Each rule keeps a page in the spec's chapter of its construct. Its tests (`crates/netsmith-lint/tests/rules.rs`) are rewritten in the new language, and std lints clean (`tests/standard_library.rs` over the new std). Cutting `redundant` drops a check users had, so it is part of owner question 3.
 
+**D2 is built** (`netsmith_lint::reset`, `netsmith project lint --reset`). What it settled:
+- **The two kept rules** are described on the spec page of their construct: `unused_import` in page 13 4.2.5, `unused_definition` in a "Lint" section of page 06. `// lint: off` is page 13 4.5.4. The tests are `crates/netsmith-lint/tests/reset.rs`. The old `rules.rs` and `standard_library.rs` stay with the old road until PR 2.
+- **`naming` belongs to the checker.** `netsmith-semantics/src/naming.rs` reports the style as an error, so the linter has nothing to add.
+- **A cut rule named in `// lint: off` or in `[lint] off` is refused on the reset road, with why** (the naming style is page 02's, and `redundant` read constructs that are gone). A misspelt rule is refused as before. At PR 1 that is a MIGRATING line: a project with `off = ["naming"]` deletes the word.
+- **`// lint: off` keeps the old road's two forms.** At the end of a line it covers that line, and alone on a line it covers the next one. Page 13 4.5.4 now says so.
+- **Members are judged over the checked program, not an elaborated board.** A member with pins is used when a join, a chain, `unused` or an offer names it, or when its type is a module that joins its own pins. A value member is used when any path names it. The old rule read the old model's nets. The new one needs no choices of the solve.
+- **The manifest's `environment` and the physical files are not read.** Page 13 4.6.2 cut the key, and the reset road has no physical file of its own yet (C1). A definition only a physical file names would be reported. No port has one.
+- **std-next and every port lint clean** with no change to them: each port file on its own, and each project's `src/` whole.
+
+
 ### 2.6 Track E: the editor (`crates/netsmith-workspace`, `crates/netsmith-editor/web`, `scripts/editor-verify-js`)
 
 The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`). Whatever reads `Built.design` or `Built.sourcing` already works on it: schematic, PCB, routes, fills, Gerbers, findings, BOM, build, fab, orders and the parts list. The rest, per file:
@@ -494,7 +504,7 @@ These are taken. Each is logged here so the owner can review it.
 7. **A board with no process has no layout** (A4, P9 4.7). If P9 4.7 is changed, the default is one line in `Settings::default`.
 8. **The new lock keeps footprint hashes** (A5, ADR 0145), **reads the old lock once to convert it** (B2) and **folds in the pin file** (page 13).
 9. **No `moved.rs` entry for `--reset`** (3.1).
-10. **The linter: `naming` and `redundant` are cut, and the other rules are ported** (D2). `redundant` returns as an issue, subject to owner question 3.
+10. **The linter: `naming` and `redundant` are cut, and the other rules are ported** (D2, built). `redundant` returns as an issue, subject to owner question 3. A `// lint: off` or `[lint] off` that names a cut rule is refused, with why.
 11. **One ADR, 0156, names the spec**, so the replaced ADRs can be `superseded by ADR-0156` under the existing status rule (3.6).
 12. **`enclosure_sensor`'s source moves to `src/`** (3.4).
 13. **`fab-witness` is PR 1's review artifact and PR 2's gate** (3.4).
