@@ -17,7 +17,8 @@ use std::sync::OnceLock;
 
 use netsmith_core::Process;
 use netsmith_realize::{Held, Realized, realize};
-use netsmith_resolve::{Preferences, Project, Resolved, resolve};
+use netsmith_resolve::model::LockedPick;
+use netsmith_resolve::{BoardLock, Preferences, Project, Resolved, resolve};
 use netsmith_semantics::ids::DefId;
 use netsmith_semantics::source::{ModulePath, SourceFile};
 use netsmith_semantics::{
@@ -51,6 +52,13 @@ pub fn fixtures_dir() -> PathBuf {
 /// The ported examples and their parts, `tests/fixtures/ports`.
 pub fn ports_dir() -> PathBuf {
     fixtures_dir().join("ports")
+}
+
+/// The ported examples that are project folders, `tests/fixtures/projects`: each its `src/`
+/// and its `catalogs/`. Not under `ports/`, which the reset road reads whole as one folder of
+/// modules (`netsmith_pipeline::reset::sources_of`).
+pub fn projects_dir() -> PathBuf {
+    fixtures_dir().join("projects")
 }
 
 /// The new std, `std-next/`, which the reset road loads as `std`.
@@ -104,16 +112,57 @@ pub fn sources() -> SourceSet {
 }
 
 /// The new std as `std` with its catalogs (`std-next/catalogs`), as the reset road loads it
-/// (`netsmith_pipeline::reset::std_set`), and the ports as `ports`.
-pub fn std_sources() -> SourceSet {
+/// (`netsmith_pipeline::reset::std_set`).
+fn std_next_sources() -> SourceSet {
     let mut set = from_dir(&std_next_dir(), "std");
     add_catalogs(
         &mut set,
         &std_next_dir().join("catalogs"),
         CatalogOrigin::Std,
     );
+    set
+}
+
+/// The new std ([`std_next_sources`]) and the ports as `ports`. A project folder
+/// ([`projects_dir`]) is checked on its own ([`port_set`]).
+pub fn std_sources() -> SourceSet {
+    let mut set = std_next_sources();
     set.modules.extend(from_dir(&ports_dir(), "ports").modules);
     set
+}
+
+/// The new std and the project folder `projects/<folder>` as the reset road loads a project's
+/// `src/main.nsm` (`netsmith_pipeline::reset::sources_of`): its `src/` as the module root
+/// `src`, and its `catalogs/` as the project's rows.
+pub fn project_sources(folder: &str) -> SourceSet {
+    let mut set = std_next_sources();
+    let dir = projects_dir().join(folder);
+    set.modules
+        .extend(from_dir(&dir.join("src"), "src").modules);
+    if dir.join("catalogs").is_dir() {
+        add_catalogs(&mut set, &dir.join("catalogs"), CatalogOrigin::Project);
+    }
+    set
+}
+
+/// The checked set of the port `stem` (one of [`PORTS`]): [`ports`] for a port of one file,
+/// and for a project folder (`power_manifold_charger/src/main`, `enclosure_sensor/enclosure_sensor`,
+/// [`projects_dir`]) its own, [`project_sources`], checked once for the whole suite (it must
+/// check clean).
+pub fn port_set(stem: &str) -> &'static Checked {
+    static SETS: OnceLock<std::sync::Mutex<BTreeMap<String, &'static Checked>>> = OnceLock::new();
+    let Some((folder, _)) = stem
+        .split_once('/')
+        .filter(|(folder, _)| projects_dir().join(folder).is_dir())
+    else {
+        return ports();
+    };
+    let mut sets = SETS.get_or_init(Default::default).lock().expect("the sets");
+    sets.entry(folder.to_string()).or_insert_with(|| {
+        let checked = check(&project_sources(folder), &std_options());
+        assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+        Box::leak(Box::new(checked))
+    })
 }
 
 /// The options of a check against the new std: `Part`, `Board` and `Mating` std's.
@@ -196,7 +245,10 @@ pub fn def(checked: &Checked, module: &str, name: &str) -> DefId {
 }
 
 /// The ported examples (design 6.1), each by its module, its board and its example's stem
-/// (`examples/<stem>.nsm`, whose committed `<stem>.design.json` the parity test reads).
+/// (`examples/<stem>.nsm`, whose committed `<stem>.design.json` the parity test reads). The
+/// stem of an example in a folder is its path (`enclosure_sensor/enclosure_sensor`); a
+/// project folder's port is `projects/<folder>/src`, in a set of its own ([`port_set`]), so its
+/// module is `src::<file>` (`src::main`).
 pub const PORTS: &[(&str, &str, &str)] = &[
     ("ports::led", "LedExample", "led"),
     (
@@ -220,6 +272,16 @@ pub const PORTS: &[(&str, &str, &str)] = &[
         "ports::carrier_and_cards",
         "CarrierAndCards",
         "carrier_and_cards",
+    ),
+    (
+        "src::enclosure_sensor",
+        "EnclosureSensor",
+        "enclosure_sensor/enclosure_sensor",
+    ),
+    (
+        "src::main",
+        "PowerManifoldCharger",
+        "power_manifold_charger/src/main",
     ),
 ];
 
@@ -267,8 +329,8 @@ pub fn resolve_board(module: &str, name: &str) -> Resolved {
 }
 
 /// The part numbers of `examples/<stem>.lock.toml`, by path: the `mpn = "..."` under each
-/// `[<Board>.parts."<path>"]` header. The old lock records no manufacturer, so a lock of the
-/// new path cannot be made from it (ADR 0143); the ports prefer these part numbers instead.
+/// `[<Board>.parts."<path>"]` header. The old lock records no manufacturer (ADR 0143), so the
+/// ports hold these part numbers by path with none, and prefer them as well.
 pub fn example_picks(stem: &str) -> BTreeMap<String, String> {
     let path = manifest_dir().join(format!("../../examples/{stem}.lock.toml"));
     let text =
@@ -288,18 +350,34 @@ pub fn example_picks(stem: &str) -> BTreeMap<String, String> {
     picks
 }
 
-/// Resolves the ported example `name` of `module` preferring the part numbers its example's
-/// lock records (`stem`, one of [`PORTS`]; 08 4.4.1).
+/// Resolves the ported example `name` of `module` holding, and preferring, the part numbers
+/// its example's lock records (`stem`, one of [`PORTS`]; 08 4.4.1).
 pub fn resolve_port(module: &str, name: &str, stem: &str) -> Resolved {
-    let checked = ports();
+    let checked = port_set(stem);
+    let picks = example_picks(stem);
+    // By path as well as by part number: a preferred list ranks one part number above another
+    // for every part (`power_manifold_charger`'s 100 nF capacitors are of two rows).
+    let lock = BoardLock {
+        picks: picks
+            .iter()
+            .map(|(path, mpn)| {
+                let pick = LockedPick {
+                    manufacturer: None,
+                    mpn: mpn.clone(),
+                    count: None,
+                    held: None,
+                };
+                (path.clone(), pick)
+            })
+            .collect(),
+        ..BoardLock::default()
+    };
     let project = Project {
         prefs: Preferences {
-            preferred: example_picks(stem)
-                .into_values()
-                .map(|mpn| (None, mpn))
-                .collect(),
+            preferred: picks.into_values().map(|mpn| (None, mpn)).collect(),
             ..Preferences::default()
         },
+        lock: Some(&lock),
         ..project(checked)
     };
     resolve(&project, def(checked, module, name))
@@ -313,7 +391,7 @@ pub fn realize_port(
     stem: &str,
 ) -> (Resolved, Result<Vec<Realized>, Vec<Diagnostic>>) {
     let done = resolve_port(module, name, stem);
-    let realized = realize(ports(), &done, &Held::new(), None);
+    let realized = realize(port_set(stem), &done, &Held::new(), None);
     (done, realized)
 }
 

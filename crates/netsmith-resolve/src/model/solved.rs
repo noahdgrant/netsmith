@@ -74,6 +74,10 @@ pub struct DcResult {
     /// give it) it is one value with. A held pair is not listed with itself. Sorted, each
     /// once; filled in the base state's result only, empty in a case's.
     pub held_alike: Vec<((NetId, NetId), (NetId, NetId))>,
+    /// The board's rails a chain feeds from a held pair (`Graph::fed`, 07 4.2.7), each as its
+    /// `pos` net and its `neg` net. Sorted, each once; filled in the base state's result only,
+    /// empty in a case's.
+    pub fed: Vec<(NetId, NetId)>,
 }
 
 /// The held pairs of `netlist`, as [`DcResult::held`] gives them.

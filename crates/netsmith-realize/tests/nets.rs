@@ -180,21 +180,17 @@ fn a_tail_net_is_one_net_per_copy_named_by_its_path() {
     let r = realized(&checked, &done);
     let g = &r.design;
     let names: Vec<String> = g.nets.iter().map(|n| n.name.clone()).collect();
+    // Each stage's two ends are joined to nothing else, so each is one pin on no net: the nets
+    // are the stages' middles.
     assert_eq!(
         names,
         [
-            "net-stages[0].c1.a",
             "net-stages[0].c1.b",
-            "net-stages[0].c2.b",
-            "net-stages[1].c1.a",
             "net-stages[1].c1.b",
-            "net-stages[1].c2.b",
-            "net-stages[2].c1.a",
             "net-stages[2].c1.b",
-            "net-stages[2].c2.b",
         ]
     );
-    let mid = &g.nets[7];
+    let mid = &g.nets[2];
     assert_eq!(
         mid.pins
             .iter()
@@ -202,8 +198,8 @@ fn a_tail_net_is_one_net_per_copy_named_by_its_path() {
             .collect::<Vec<_>>(),
         ["stages[2].c1.b", "stages[2].c2.a"]
     );
-    // The six nets of the tail's two stages are copies, and so are its four parts.
-    assert_eq!((r.work.nets, r.work.copies), (9, 10));
+    // The two nets of the tail's two stages are copies, and so are its four parts.
+    assert_eq!((r.work.nets, r.work.copies), (3, 6));
 }
 
 /// A group of stages, each a capacitor across a rail of its own, which `Rail` names `GND` by
@@ -334,4 +330,44 @@ board T {{
         )
         .name;
     assert_eq!(on(&format!("u.{pin_name}")), Some(line_net));
+}
+
+/// A part pin that nothing joins to another is on no net, as on the old path: a header's
+/// contacts that only its `.mating` holds, and a pin left open. A net of one pin that a source
+/// names is a net.
+#[test]
+fn a_pin_joined_to_no_other_is_on_no_net_unless_it_is_named() {
+    let src = |name: &str| {
+        format!(
+            r#"
+import std::sources::Rail
+import std::parts::connector::Header1x4
+import std::parts::passive::Resistor
+
+board T {{
+    .s: Rail {{ .voltage &= 3.3V +/- 5%; .pos.net &= "VCC" }}
+    .j: Header1x4
+    .s.pos ~ .j.p1
+    .s.neg ~ .j.p2
+    .r: Resistor {{ .resistance &= 10kohm +/- 1% }}
+    .s.pos ~> .r ~> .s.neg
+    {name}
+}}
+"#
+        )
+    };
+    let (checked, done) = resolve_with_std(&src(""), "T");
+    let r = realized(&checked, &done);
+    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        net_list(&r.design),
+        vec![
+            ("GND".to_string(), s(&["j.p2", "r.b"])),
+            ("VCC".to_string(), s(&["j.p1", "r.a"])),
+        ]
+    );
+    let (checked, done) = resolve_with_std(&src(".j.p3.net &= \"SPARE\""), "T");
+    let r = realized(&checked, &done);
+    let names: Vec<&str> = r.design.nets.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(names, ["GND", "SPARE", "VCC"]);
 }

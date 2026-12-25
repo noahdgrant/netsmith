@@ -1,0 +1,68 @@
+[EnclosureSensor.designators]
+antenna = "AE1"
+cell = "BT1"
+coax = "J1"
+"ldo.input_cap" = "C1"
+"ldo.output_cap" = "C2"
+"ldo.regulator" = "U1"
+"lights.led_a" = "D1"
+"lights.led_b" = "D2"
+"lights.led_c" = "D3"
+"lights.r_a" = "R1"
+"lights.r_b" = "R2"
+"lights.r_c" = "R3"
+mcu = "U2"
+mcu_bypass = "C3"
+"pads.tp1" = "TP1"
+"pads.tp10" = "TP10"
+"pads.tp11" = "TP11"
+"pads.tp12" = "TP12"
+"pads.tp2" = "TP2"
+"pads.tp3" = "TP3"
+"pads.tp4" = "TP4"
+"pads.tp5" = "TP5"
+"pads.tp6" = "TP6"
+"pads.tp7" = "TP7"
+"pads.tp8" = "TP8"
+"pads.tp9" = "TP9"
+plug = "J2"
+"pullups.scl_pullup" = "R4"
+"pullups.sda_pullup" = "R5"
+"radio.bypass" = "C4"
+"radio.row_a" = "J3"
+"radio.row_b" = "J4"
+rd1 = "R6"
+rd2 = "R7"
+usb = "J5"
+wp_pullup = "R8"
+wp_switch = "SW1"
+
+[EnclosureSensor.picks]
+antenna = { manufacturer = "Invented", mpn = "CHIP-ANTENNA-1" }
+cell = { manufacturer = "Invented", mpn = "FLAT-CELL-1" }
+coax = { manufacturer = "Invented", mpn = "SMA-JACK-1" }
+"ldo.input_cap" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A106MP5NUNC" }
+"ldo.output_cap" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A226MQ8NRNC" }
+"ldo.regulator" = { manufacturer = "Torex Semicon", mpn = "XC6206P332MR-G" }
+"lights.led_a" = { manufacturer = "Lite-On", mpn = "LTST-C190KGKT" }
+"lights.led_b" = { manufacturer = "Lite-On", mpn = "LTST-C190KGKT" }
+"lights.led_c" = { manufacturer = "Lite-On", mpn = "LTST-C190KGKT" }
+"lights.r_a" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF3300TCE" }
+"lights.r_b" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF3300TCE" }
+"lights.r_c" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF3300TCE" }
+mcu = { manufacturer = "Invented", mpn = "MEMORY-1" }
+mcu_bypass = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+plug = { manufacturer = "Invented", mpn = "SENSOR-PLUG-16" }
+"pullups.scl_pullup" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+"pullups.sda_pullup" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+"radio.bypass" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"radio.row_a" = { manufacturer = "JXTCONN", mpn = "PM2.54-1X10P-H85" }
+"radio.row_b" = { manufacturer = "JXTCONN", mpn = "PM2.54-1X10P-H85" }
+rd1 = { manufacturer = "UNI-ROYAL", mpn = "0603WAF5101T5E" }
+rd2 = { manufacturer = "UNI-ROYAL", mpn = "0603WAF5101T5E" }
+usb = { manufacturer = "Invented", mpn = "USB-C-POWER-1" }
+wp_pullup = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+wp_switch = { manufacturer = "Invented", mpn = "TACT-SWITCH-1" }
+
+[EnclosureSensor.providers]
+process = "std::mfg::jlcpcb::JlcTwoLayer1oz"

@@ -72,24 +72,6 @@
             "pin": "1"
           }
         ]
-      },
-      {
-        "name": "net-slot.mating.contacts[2]",
-        "pins": [
-          {
-            "refdes": "J1",
-            "pin": "3"
-          }
-        ]
-      },
-      {
-        "name": "net-slot.mating.contacts[3]",
-        "pins": [
-          {
-            "refdes": "J1",
-            "pin": "4"
-          }
-        ]
       }
     ],
     "process": null,
@@ -126,14 +108,6 @@
           {
             "name": "contacts[1]",
             "net": "GND"
-          },
-          {
-            "name": "contacts[2]",
-            "net": "net-slot.mating.contacts[2]"
-          },
-          {
-            "name": "contacts[3]",
-            "net": "net-slot.mating.contacts[3]"
           }
         ]
       },
@@ -329,24 +303,6 @@
         ]
       },
       {
-        "name": "net-j1.mating.contacts[2]",
-        "pins": [
-          {
-            "refdes": "J1",
-            "pin": "3"
-          }
-        ]
-      },
-      {
-        "name": "net-j1.mating.contacts[3]",
-        "pins": [
-          {
-            "refdes": "J1",
-            "pin": "4"
-          }
-        ]
-      },
-      {
         "name": "net-t.i2c.scl",
         "pins": [
           {
@@ -413,14 +369,6 @@
           {
             "name": "contacts[1]",
             "net": "GND"
-          },
-          {
-            "name": "contacts[2]",
-            "net": "net-j1.mating.contacts[2]"
-          },
-          {
-            "name": "contacts[3]",
-            "net": "net-j1.mating.contacts[3]"
           }
         ]
       },

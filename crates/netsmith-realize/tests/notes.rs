@@ -251,3 +251,27 @@ fn what_std_writes_is_no_note() {
     let realized = realized.unwrap_or_else(|e| panic!("{:?}", messages(&e)));
     assert_eq!(shown(&realized[0].design.notes), []);
 }
+
+/// The built-ins written in the language are no project's: a board that states its process
+/// gets no note of the `==` relations of the built-in `Process` and its stackup (P9), as it
+/// gets none of std's.
+#[test]
+fn the_built_in_process_writes_no_note() {
+    let r = inline(
+        r#"
+import std::mfg::jlcpcb::TwoLayer
+import std::parts::connector::Header1x2
+import std::sources::Rail
+
+board T {
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
+    .s: Rail { .voltage &= 5V +/- 5% }
+    .j: Header1x2
+    .s.pos ~ .j.p1
+    .s.neg ~ .j.p2
+}
+"#,
+        "T",
+    );
+    assert_eq!(shown(&r.design.notes), []);
+}

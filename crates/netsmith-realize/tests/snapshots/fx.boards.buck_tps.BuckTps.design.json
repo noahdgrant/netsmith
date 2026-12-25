@@ -683,15 +683,6 @@
         ]
       },
       {
-        "name": "net-reg.ic.en",
-        "pins": [
-          {
-            "refdes": "U2",
-            "pin": "5"
-          }
-        ]
-      },
-      {
         "name": "net-reg.ic.fb",
         "pins": [
           {

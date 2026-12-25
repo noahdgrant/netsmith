@@ -216,7 +216,14 @@ fn a_buck_on_the_tps54202_builds_with_its_enable_left_open() {
         assert!(design.parts.iter().any(|p| p.path == path), "{path}: {:?}", built.picks);
     }
     assert_eq!(net_of(design, "reg.ic", "3").0, "VIN");
-    assert_eq!(net_of(design, "reg.ic", "5").1, [("reg.ic".to_string(), "5".to_string())]);
+    // EN, left open, is joined to nothing, so on no net.
+    let en = design.parts.iter().find(|p| p.path == "reg.ic").expect("the IC").refdes.clone();
+    assert!(
+        !design
+            .nets
+            .iter()
+            .any(|n| n.pins.iter().any(|p| p.refdes == en && p.pin == "5"))
+    );
     refused(&buck("Buck, Tps54202", "30V +/- 5%", TPS, ""), "max_input_voltage");
 }
 

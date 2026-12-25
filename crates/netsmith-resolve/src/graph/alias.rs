@@ -51,6 +51,8 @@ pub(crate) struct Aliases {
     pub rels: BTreeSet<RelId>,
     /// The held pairs and what holds each.
     pub held: BTreeMap<(NetId, NetId), HeldBy>,
+    /// The board's rails that a chain feeds from a held one ([`fed`]): not held, but rails.
+    pub fed: BTreeSet<(NetId, NetId)>,
 }
 
 /// The classes and the voltage pairs one quantity is.
@@ -361,5 +363,6 @@ pub(crate) fn union(
         worked_classes,
         rels,
         held,
+        fed,
     }
 }

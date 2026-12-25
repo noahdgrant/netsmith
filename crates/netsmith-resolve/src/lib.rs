@@ -295,6 +295,7 @@ pub(crate) fn leaf(cx: &mut Cx<'_>, elaborated: &Elaborated) -> Leaf {
     }
     dc.held = model::solved::held_nets(&netlist);
     dc.held_alike = model::solved::held_alike(&graph);
+    dc.fed = graph.fed.clone();
     let cases = dc::cases::solve(
         cx,
         board,

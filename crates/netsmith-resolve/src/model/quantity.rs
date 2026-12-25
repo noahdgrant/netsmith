@@ -30,6 +30,10 @@ pub struct Graph {
     /// 11): a source's `rail`, a regulator's `output`, and a board's own rail that nothing in
     /// the board holds (open question 5). By the pair's nets.
     pub held: Vec<Held>,
+    /// The board's own rails that state no voltage and that a chain feeds from a held pair
+    /// (a fuse, a resistor, a diode, a switch, a mate's contacts; 07 4.2.7): not held, their
+    /// voltage is the DC analysis's, but they are rails. By the pair's nets, sorted.
+    pub fed: Vec<(NetId, NetId)>,
     /// The quantity of each `voltage(a, b)` an alias names, by its nets (from `a` to `b`).
     pub voltages: BTreeMap<(NetId, NetId), QId>,
     /// The circles of equations (04 4.5.3; design 2.6), each its quantities: their values are

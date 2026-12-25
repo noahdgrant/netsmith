@@ -1,7 +1,8 @@
 //! The design's nets (design 4.3): each elaborated net once per index of its multiplicity,
 //! with the pads of its part pins, a tail net's derived name taking the copy's path, and the
 //! errors of a net name a tail makes several (`messages::NET_TAIL_NAME`) and of two nets of one
-//! name (`messages::DUPLICATE_NET`). Nets with no pad are dropped. This file belongs to W2.
+//! name (`messages::DUPLICATE_NET`). Nets with no pad are dropped, and so is a net of one part
+//! pin that no source names and no bundle of the board's own carries, as the old path drops it. This file belongs to W2.
 //!
 //! - **A copy of a net** is the net and an index, one entry per factor of the net's `mult`. A
 //!   pin's copy is on the net's copy whose index is the start of the pin's own: a capacitor
@@ -151,6 +152,15 @@ impl NetMap {
             let mut members: Vec<&Key> = members.iter().map(|&k| &keys[k]).collect();
             members.sort();
             let (name, stated) = name_of(cx, &members);
+            // A part pin that nothing joins to another, on a net no source names and that no
+            // bundle of the board's own carries, is on no net (the old path's rule,
+            // `netsmith-check`'s `connect.rs`): an unused pin, or a header's contact that only
+            // its `.mating` holds. A board's own rail or bus reaches past the board.
+            let alone = refs.iter().all(|r| (r.0, r.2) == (refs[0].0, refs[0].2));
+            let boundary = members.iter().any(|(net, _)| cx.board().net(*net).boundary);
+            if alone && stated.is_none() && !boundary {
+                continue;
+            }
             let first = refs
                 .iter()
                 .min_by_key(|(pos, _, pin)| (*pos, *pin))

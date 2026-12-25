@@ -145,8 +145,11 @@ fn sign(current: Bounds) -> Option<PowerFlow> {
 ///    module's own rail on the far side of an inductor, which the module equates to its IC's;
 /// 3. but a switching regulator's `output` with a pair of 2 is its switch node, held on the
 ///    average only, and is no rail: the pair the board equates to it is;
-/// 4. in a system, a pair of nets a mate's contacts (or a join of the system's) link to a
-///    pair of 1 or 2 on the other board (`System::links`, 06 4.7.3): a card's rail is held
+/// 4. a board's rail that a chain feeds from a held pair (`DcResult::fed`, 07 4.2.7): a rail
+///    behind a fuse, a shunt, an input filter's inductor or a switch, which the board holds
+///    through it;
+/// 5. in a system, a pair of nets a mate's contacts (or a join of the system's) link to a
+///    pair of 1, 2 or 4 on the other board (`System::links`, 06 4.7.3): a card's rail is held
 ///    where the carrier holds it.
 pub(crate) fn rail_nets(cx: &mut Cx<'_>, table: &PartTable) -> Vec<String> {
     let map = NetMap::new(cx, table);
@@ -169,6 +172,7 @@ pub(crate) fn rail_nets(cx: &mut Cx<'_>, table: &PartTable) -> Vec<String> {
         .iter()
         .filter(|pair| !switch.contains(pair))
         .chain(dc.held_alike.iter().map(|(pair, _)| pair))
+        .chain(&dc.fed)
         .copied()
         .collect();
     let linked = linked_pairs(cx, &held);

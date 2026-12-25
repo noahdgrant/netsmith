@@ -1,5 +1,5 @@
 //! The reset road (#1781, `netsmith_pipeline::reset`): the ported examples of `netsmith-realize`
-//! (`crates/netsmith-realize/tests/fixtures/ports`) built through the stages of the reset
+//! (`crates/netsmith-realize/tests/fixtures/ports`, and the project folders beside it) built through the stages of the reset
 //! language to the designs its parity test (`tests/parity.rs` there) holds against the old
 //! road's, with the locks committed beside them; the adapter's sourcing and guidelines; and the
 //! default process.
@@ -30,7 +30,27 @@ const PORTS: &[(&str, &str)] = &[
     ("buck_converter", "BuckConverterExample"),
     ("led_panel", "LedTile"),
     ("two_boards", "TwoBoards"),
+    ("enclosure_sensor", "EnclosureSensor"),
 ];
+
+/// The ports whose example is a project folder of its own, `examples/<stem>/<stem>.nsm`, with
+/// its lock and design file there: the port is one too, `projects/<stem>/src/<stem>.nsm` beside
+/// `ports/`, whose `kicad.toml` maps the example's own parts for `board build --reset`.
+const IN_A_FOLDER: &[&str] = &["enclosure_sensor"];
+
+/// The ports that state their process (`.process: TwoLayer`, P9 6), as their example does: the
+/// reset road builds each with its own, which must be the example's (the parity test realizes
+/// the port with the example's).
+const STATES_PROCESS: &[&str] = &["enclosure_sensor"];
+
+/// The stem of the example of the port `stem`, below `examples/`.
+fn example(stem: &str) -> String {
+    if IN_A_FOLDER.contains(&stem) {
+        format!("{stem}/{stem}")
+    } else {
+        stem.to_string()
+    }
+}
 
 /// The ports whose example's process is not the default two-layer one, each with the reason:
 /// the parity test realizes them with the example's, and the reset road with the default,
@@ -51,7 +71,7 @@ fn ports_dir() -> PathBuf {
 /// The preferences the parity test resolves a port with: the part numbers of its example's
 /// lock (`examples/<stem>.lock.toml`), as `netsmith-realize`'s `example_picks` reads them.
 fn example_prefs(stem: &str) -> Preferences {
-    let path = root().join(format!("examples/{stem}.lock.toml"));
+    let path = root().join(format!("examples/{}.lock.toml", example(stem)));
     let text = std::fs::read_to_string(&path).expect("the example's lock reads");
     let mut preferred = Vec::new();
     let mut in_part = false;
@@ -91,7 +111,13 @@ fn built(path: &Path, prefs: Preferences, lock: Option<&SourceLock>) -> Outcome 
 }
 
 fn port(stem: &str) -> PathBuf {
-    ports_dir().join(format!("{stem}.nsm"))
+    if IN_A_FOLDER.contains(&stem) {
+        root().join(format!(
+            "crates/netsmith-realize/tests/fixtures/projects/{stem}/src/{stem}.nsm"
+        ))
+    } else {
+        ports_dir().join(format!("{stem}.nsm"))
+    }
 }
 
 #[test]
@@ -130,8 +156,9 @@ fn parity_design(stem: &str) -> String {
     let process = if OWN_PROCESS.iter().any(|p| p.0 == stem) {
         Some(reset::two_layer())
     } else {
-        let committed = design_file::read(root().join(format!("examples/{stem}.design.json")))
-            .expect("the committed design reads");
+        let committed =
+            design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
+                .expect("the committed design reads");
         committed[0].process.clone()
     };
     let board = PORTS.iter().find(|p| p.0 == stem).expect("a port").1;
@@ -161,6 +188,15 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
         // As `board build --reset` builds it: the lock beside it and no preferences.
         let outcome = built(&port(stem), Preferences::default(), Some(&lock));
         let designs: Vec<_> = outcome.boards.iter().map(|b| b.design.clone()).collect();
+        // A port that states its process is built with its own, which is its example's.
+        if STATES_PROCESS.contains(&stem) {
+            let committed =
+                design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
+                    .expect("the committed design reads");
+            for (built, old) in designs.iter().zip(&committed) {
+                assert_eq!(built.process, old.process, "{stem}: the port's own process");
+            }
+        }
         let parity = parity_design(stem);
         assert_eq!(
             design_file::to_json(&designs),
@@ -169,7 +205,7 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
         );
         // `board build --reset --emit-design` wrote it beside the port, and
         // scripts/check-example-designs.sh holds that file to the binary's build.
-        let committed = ports_dir().join(format!("{stem}.design.json"));
+        let committed = port(stem).with_extension("design.json");
         assert_eq!(
             std::fs::read_to_string(&committed).ok(),
             Some(parity),
@@ -188,8 +224,9 @@ fn the_reset_road_builds_each_port_to_the_design_the_parity_test_holds() {
 #[test]
 fn the_default_process_is_the_one_the_examples_design_files_hold() {
     for &(stem, _) in PORTS {
-        let committed = design_file::read(root().join(format!("examples/{stem}.design.json")))
-            .expect("the committed design reads");
+        let committed =
+            design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
+                .expect("the committed design reads");
         for board in &committed {
             match OWN_PROCESS.iter().find(|p| p.0 == stem) {
                 // It differs from the default, and only where the reason says.
