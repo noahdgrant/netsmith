@@ -64,7 +64,7 @@ use netsmith_editor::{
 };
 
 use super::{Workspace, hints};
-use netsmith_pipeline::{Built, Libraries, SolvedSystem, Stage, locate, outcome_observed};
+use netsmith_pipeline::{Built, Libraries, SolvedSystem, Stage, locate, outcome_in};
 
 /// A board that built, with its drawing.
 pub struct BoardData {
@@ -552,7 +552,8 @@ impl Workspace {
                     solved: None,
                 }]),
                 Ok(text) => job::reporting(Rc::clone(&sink), || {
-                    outcome_observed(
+                    outcome_in(
+                        &self.language,
                         &file.name,
                         text,
                         &loader,
@@ -808,10 +809,16 @@ impl Workspace {
                     // A request that got no pin is why the file does not build: the pin map of
                     // the part says so, with the check's message. A file that fails for another
                     // reason keeps the map it had.
-                    let failed_pins = text.as_ref().ok().and_then(|text| {
-                        let checked = check(&file.name, text, &loader);
-                        (!checked.pins.unserved.is_empty()).then(|| Arc::new(checked.pins))
-                    });
+                    // The reset road has no pin map yet (switch plan B2): its check is not the
+                    // old checker's.
+                    let failed_pins = text
+                        .as_ref()
+                        .ok()
+                        .filter(|_| !self.on_reset_road())
+                        .and_then(|text| {
+                            let checked = check(&file.name, text, &loader);
+                            (!checked.pins.unserved.is_empty()).then(|| Arc::new(checked.pins))
+                        });
                     match (failed_pins, previous) {
                         (Some(pins), _) => {
                             snapshot.pins.insert(file.name.clone(), pins);
@@ -872,6 +879,10 @@ impl Workspace {
         let Some(project) = &target.project else {
             return;
         };
+        if self.on_reset_road() {
+            self.check_reset_modules(target, unsaved, loader, snapshot);
+            return;
+        }
         let Ok(modules) = project.modules() else {
             return;
         };
@@ -917,6 +928,77 @@ impl Workspace {
                     .iter()
                     .map(|p| problem(Severity::Error, p)),
             );
+        }
+    }
+
+    /// The modules of a project on the reset road. Its check reads the whole of `src/` with
+    /// each top-level file, so a mistake in any module is a problem of that file's build
+    /// already. A project with no top-level file is checked once, with its first module.
+    fn check_reset_modules(
+        &self,
+        target: &netsmith_fabricate::project::Target,
+        unsaved: &HashMap<PathBuf, String>,
+        loader: &Loader,
+        snapshot: &mut Snapshot,
+    ) {
+        if !target.files.is_empty() {
+            return;
+        }
+        let Some(project) = &target.project else {
+            return;
+        };
+        let Some(module) = project.modules().ok().and_then(|m| m.into_iter().next()) else {
+            return;
+        };
+        let Some(text) = unsaved
+            .get(&module.path)
+            .cloned()
+            .or_else(|| fs::read_to_string(&module.path).ok())
+        else {
+            return;
+        };
+        let held = netsmith_pipeline::reset::held_of(loader);
+        let set = netsmith_pipeline::reset::std_sources().and_then(|std| {
+            netsmith_pipeline::reset::sources_with(&module.path, &text, std, &held)
+        });
+        let set = match set {
+            Ok((set, _)) => set,
+            Err(e) => {
+                snapshot.problems.push(general(e));
+                return;
+            }
+        };
+        let checked = netsmith_semantics::check(&set, &netsmith_pipeline::reset::options());
+        for d in &checked.diagnostics {
+            let severity = match d.severity {
+                netsmith_semantics::Severity::Error => Severity::Error,
+                netsmith_semantics::Severity::Warning => Severity::Warning,
+                netsmith_semantics::Severity::Note => Severity::Note,
+            };
+            let (line, column) = checked.sources.line_col(d.at);
+            let end = checked.sources.line_col(netsmith_semantics::At::new(
+                d.at.file,
+                netsmith_syntax::Span::at(d.at.span.end),
+            ));
+            snapshot.problems.push(Problem {
+                severity,
+                message: d.message.clone(),
+                at: (d.at.file != netsmith_semantics::FileId::BUILTIN).then(|| Location {
+                    file: checked.sources.name(d.at.file).to_string(),
+                    line: line as u32,
+                    column: column as u32,
+                    end_line: end.0 as u32,
+                    end_column: end.1 as u32,
+                }),
+                rendered: netsmith_semantics::diag::render(
+                    &checked.sources,
+                    std::slice::from_ref(d),
+                ),
+                stage: Some(ProblemStage::Check),
+                board: None,
+                path: None,
+                cause: None,
+            });
         }
     }
 

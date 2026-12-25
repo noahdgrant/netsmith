@@ -27,6 +27,7 @@ pub(crate) mod power;
 mod progress;
 mod release;
 mod required;
+mod reset_source;
 mod sidecars;
 mod solved;
 mod sourcing;
@@ -110,6 +111,10 @@ pub struct Workspace {
     /// The fab package the page sent to the Gerber view last (issue #1107), kept so that another
     /// view of it is drawn without sending it again.
     gerber: Mutex<Option<netsmith_fab::viewer::Package>>,
+    /// The road the workspace reads its source by (#1781): the process's
+    /// ([`netsmith_pipeline::Language::chosen`], `NETSMITH_RESET=1`) when it is opened, or the
+    /// one [`Workspace::with_language`] gives.
+    language: netsmith_pipeline::Language,
 }
 
 /// Files the token of the analysis that is running where [`Backend::cancel_analysis`] finds it,
@@ -183,15 +188,26 @@ fn kicad_attachment(
     })
 }
 
-fn code_of(paths: &[PathBuf]) -> HashMap<PathBuf, u64> {
+fn code_of(paths: &[PathBuf], reset: bool) -> HashMap<PathBuf, u64> {
     paths
         .iter()
         .filter(|p| p.extension().is_some_and(|e| e == "nsm"))
         .filter_map(|p| {
             let text = std::fs::read_to_string(p).ok()?;
-            Some((p.clone(), netsmith_lang::code_fingerprint(&text)?))
+            Some((p.clone(), code_fingerprint(&text, reset)?))
         })
         .collect()
+}
+
+/// What a text's program is apart from its plain comments, in the language the workspace reads
+/// (`reset`: the reset language's, [`netsmith_syntax::fingerprint`]). `None` for a text the old
+/// lexer refuses.
+fn code_fingerprint(text: &str, reset: bool) -> Option<u64> {
+    if reset {
+        Some(netsmith_syntax::fingerprint(text))
+    } else {
+        netsmith_lang::code_fingerprint(text)
+    }
 }
 
 /// Whether the watched files that changed since the last analysis are all `.nsm` files whose program,
@@ -203,6 +219,7 @@ fn only_comments_changed(
     paths: &[PathBuf],
     stamp: &[Option<(std::time::SystemTime, u64)>],
     same_manifest: Option<&Path>,
+    reset: bool,
 ) -> bool {
     let Some(old) = &state.stamp else {
         return false;
@@ -225,7 +242,7 @@ fn only_comments_changed(
         let Ok(text) = std::fs::read_to_string(path) else {
             return false;
         };
-        if netsmith_lang::code_fingerprint(&text) != Some(*before) {
+        if code_fingerprint(&text, reset) != Some(*before) {
             return false;
         }
     }
@@ -325,6 +342,7 @@ impl Workspace {
             analysis_cancel: Mutex::new(None),
             inherited: None,
             gerber: Mutex::new(None),
+            language: netsmith_pipeline::Language::chosen(),
         })
     }
 
@@ -346,6 +364,19 @@ impl Workspace {
     pub fn with_network(mut self, network: netsmith_catalog::refresh::Network) -> Workspace {
         self.network = network;
         self
+    }
+
+    /// Reads the source by `language`, whatever road the process chose: for a test, which
+    /// cannot set the road of the whole process. Given before the first analysis
+    /// ([`Workspace::open_deferred`]), so that every reading is made on it.
+    pub fn with_language(mut self, language: netsmith_pipeline::Language) -> Workspace {
+        self.language = language;
+        self
+    }
+
+    /// Whether the source is read as the reset language.
+    pub(crate) fn on_reset_road(&self) -> bool {
+        matches!(self.language, netsmith_pipeline::Language::Reset(_))
     }
 
     pub fn title(&self) -> String {
@@ -512,7 +543,13 @@ impl Workspace {
         if state.version > 0
             && all_read
             && state.cancelled.is_none()
-            && only_comments_changed(&state, &paths, &stamp, same_manifest.as_deref())
+            && only_comments_changed(
+                &state,
+                &paths,
+                &stamp,
+                same_manifest.as_deref(),
+                self.on_reset_road(),
+            )
         {
             state.stamp = Some(stamp);
             restamp(&mut state);
@@ -531,7 +568,7 @@ impl Workspace {
             return state;
         }
         let started = Instant::now();
-        let code = code_of(&paths);
+        let code = code_of(&paths, self.on_reset_road());
         // An analysis that panics is a result like another: the last good reading and a
         // problem that says so. The stamp and the version change only here, after the
         // result, so that nothing is left half done and the files are not analysed again
@@ -1289,7 +1326,7 @@ impl Backend for Workspace {
             let state = self.fresh();
             if state.version > 0
                 && state.cancelled.is_none()
-                && state.code.get(&fs).copied() == netsmith_lang::code_fingerprint(text)
+                && state.code.get(&fs).copied() == code_fingerprint(text, self.on_reset_road())
                 && state.code.contains_key(&fs)
             {
                 return Ok(self.with_release_warning(Analysis {
@@ -1909,6 +1946,24 @@ impl Backend for Workspace {
     }
 
     fn format(&self, text: &str) -> Result<String, ApiError> {
+        if self.on_reset_road() {
+            return netsmith_syntax::format(text).map_err(|e| match e {
+                netsmith_syntax::FormatError::Parse(d) => {
+                    let (line, column) =
+                        netsmith_syntax::LineIndex::new(text).line_col(text, d.span.start);
+                    let (line, column) = (line.to_string(), column.to_string());
+                    ApiError::unprocessable(
+                        format!(
+                            "{line}:{column}: {}; a file that does not parse is not formatted",
+                            d.message
+                        ),
+                        "does_not_parse",
+                        &[("line", &line), ("column", &column)],
+                    )
+                }
+                changed => ApiError::internal(changed.to_string()),
+            });
+        }
         netsmith_lang::format(text).map_err(|e| match e {
             netsmith_lang::FormatError::Parse(p) => {
                 let (line, column) = p.line_col(text);
@@ -1934,6 +1989,16 @@ impl Backend for Workspace {
     ) -> Result<Option<Definition>, ApiError> {
         let entry = self.entry(path)?;
         let loader = self.target().loader().map_err(ApiError::internal)?;
+        if self.on_reset_road() {
+            let program = self.reset_program(&loader, Some((&entry, text)));
+            return Ok(program
+                .and_then(|p| reset_source::find(&p, &entry.path, text, offset))
+                .map(|found| Definition {
+                    at: found.at,
+                    signature: found.signature,
+                    doc: found.doc,
+                }));
+        }
         Ok(
             definition::find(&loader, &entry.path, text, offset).map(|found| Definition {
                 at: found.at,

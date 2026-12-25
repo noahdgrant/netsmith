@@ -189,6 +189,14 @@ The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`)
 | `files.rs` (276) | `Loader::std`, `physical_file_name` | | port with A1, S |
 | `lib.rs` (1,945) | the format command and the fingerprint | | D1 |
 
+**E is built as far as the release needs** (`crates/netsmith-workspace/src/reset_source.rs`, tested in `tests/reset_source.rs`). On the reset road the workspace has:
+- **go to definition and the hover card**, from `netsmith-syntax`'s tree and `netsmith-semantics`' checked program, and **the outline** of the tree from the same check;
+- **the new std in the file tree**, the formatter's **format command** and its **fingerprint**;
+- **no old checker's problems**: a module is checked with the project's `src/`, and the pin map waits for B2;
+- **the compare's modules and ports**.
+
+What is left is an issue each: the power tree (#1861), the system and board views (#1862), solved values (#1863), swap (#1864), and the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
+
 **E-web. The highlighter and completion know the old words** (S). Done in PR 1, since it changes what is shown.
 - `web/src/nsm.ts:62` `KEYWORDS` lists `panel`, `enclosure`, `catalog`, `bridge`, `required` and `optional`. Lines 35 to 40 list `peripheral`, `shared` and `lines`.
 - `web/src/source/symbols.ts:11` has `DEFINITION_KINDS`, and `web/src/source/complete.ts` completes from `KEYWORDS`.
@@ -536,6 +544,13 @@ Taken while moving the catalog tools, track G (2026-12-25):
 28. **A refresh on the reset road writes nothing** (G). A row has no `checked` cell, and price and stock are in no file of the source (08 4.5.3). LCSC's answers stay in the refresh's cache, and `catalog age` reads the supply provider alone. The plan's other option, writing price and stock to the project's cache, would be a second store of what `[supply]` already caches.
 29. **`data/offers/lcsc.csv` is folded into the rows, and `considered.csv` stays as evidence** (G). Every offer's number and class is in its row in `std-next/` (a catalog's, or a part's order table), with the offer's `source` inside the row's, and a test holds this (`netsmith-catalog`'s `reset::every_lcsc_offer_is_folded_into_its_row`). The old road reads the offers file until PR 2, which deletes it with `data/jlcpcb/catalog/`. `considered.csv` is the record of the parts looked at and not offered, and why. No tool reads it, and `data/jlcpcb/README.md` stays the index of sources.
 30. **The supply code's split from the four old crates is a follow-up** (G). The reset road's catalog tools (`netsmith_catalog::reset`) check a row with `netsmith-semantics` and read nothing of `netsmith-check`, `netsmith-design` or `netsmith-lang`. What still ties `netsmith-catalog` to them is the old road's own modules (`resolve`, `values`, `picks`, `stock`, which PR 2 deletes) and `supply`'s use of `netsmith_solve`'s `Channel`, `Availability` and `parse_csv`, which move before PR 2 (#1855).
+
+Taken while building track E, the editor (2026-12-25):
+
+31. **The road is the workspace's, not only the process's** (E). `Workspace` takes `Language::chosen()` when it is opened, and `with_language` sets it for a test, which cannot set the road of the whole process. The analysis builds with `outcome_in` on that road. `Project::catalogs` still reads the process's road (A's file), so a workspace on the reset road in a process on the old road reads a project's catalogs in the old format. No test project of the editor's has catalogs, and the editor's server takes the process's road anyway.
+32. **Go to definition and the outline read one check of the source set** (E): std, the project's `src/`, its dependencies, and the file with the editor's unsaved text. A file that does not check still finds what resolves, since a check with errors has a program. A type name is looked for in the definition's type parameters, then the file's module, then its imports, and a path member by member through the checker's types. The prelude's names (`PartKind`, `Pin`) have no file, so nothing is found for them. The outline lists enums and functions as well as definitions, with a declaration's kind taken from its checked type.
+33. **On the reset road the old checker's module check is gone** (E). The road checks the whole `src/` with each top-level file, so a module's mistake is already that file's problem. A project with no top-level file is checked once, through its first module.
+34. **The recipes' fixtures move by a `{ file, reset: true }` entry** (E-recipes): the editor starts with `NETSMITH_RESET=1`, and PR 1 drops the field. The first is `two_boards_reset`, the port of `two_boards`, with the recipe `source-reset`. A change to the ports or to `std-next/` now runs the recipes and `netsmith-workspace`'s tests (`scripts/ci-changes`).
 
 ---
 
