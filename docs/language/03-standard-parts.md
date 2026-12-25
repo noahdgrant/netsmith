@@ -732,6 +732,75 @@ board Mounted {
 }
 ```
 
+### Logic levels (`std::logic`, `std::parts::logic`)
+
+A logic pin's levels are four voltages, relative to its reference rail's `neg`, as its datasheet gives them: `vih`, the lowest an input reads as high; `vil`, the highest it reads as low; `voh`, the lowest an output drives a high to; and `vol`, the highest it drives a low to, each at the load the datasheet names. A part states those it has. Two interfaces hold them:
+
+- `Logic` is a lone line with its own levels: `.line`, `.reference` and the four voltages. A join of two `Logic` ends joins their lines and their references and leaves each end's levels alone, since a driver's `voh` and a receiver's `vih` are two parts' figures. A driver and a receiver on different supplies are joined line to line, `.a.line ~ .b.line`.
+- `Levels` is the levels of the lines of one bus end, stated once for the bus (`.spi.levels.reference ~ .vdd`, `.spi.levels.vih &= 0.7 * .vdd.voltage`); every bus end but `Usb2`'s and `Can`'s has one, as the next section shows.
+
+`Logic`'s check is that a line that reads its level settles where it reads one: the voltage the DC analysis gives the line, each driver on it low or high at its own supply, is at most `vil` or at least `vih`. A pin's absolute limits are not levels: they are in its pin row, `abs_min -0.5V abs_max 6.5V from .vcc.neg`, and are judged against the voltage of its net.
+
+`Sn74lvc1g04` is TI's single inverter, modelled for a supply of 3 V to 3.6 V, the row of its datasheet that gives its input thresholds: a supply outside it is refused. Its input `.a` reads 2 V as high and 0.8 V as low, and its output `.y` drives to within 0.1 V of each rail at a light load. Here its input is strapped to the supply, and its output drives an LED:
+
+```nsm solve
+import std::sources::Rail
+import std::parts::passive::{Led, Resistor}
+import std::parts::logic::Sn74lvc1g04
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+board Inverted {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 3.3V +/- 5%; .pos.net &= "3V3" }
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    .u: Sn74lvc1g04 { .vcc.current &= 10uA }
+    .supply ~ .u.vcc
+
+    /// The input strapped high, so the LED is off until the strap is cut.
+    .u.a.line ~ .supply.pos
+
+    .led: Led
+    .r1: Resistor { .resistance &= 1kohm +/- 1% }
+    .u.y.line ~> .r1 ~> .led ~> .supply.neg
+}
+```
+
+The datasheet's static supply current, 10 uA at most, is all it gives; what the part draws while it switches depends on the use, so a board states `.vcc.current`. On a 5 V supply the part is outside the row its levels come from, and is refused:
+
+```nsm fails
+import std::sources::Rail
+import std::parts::logic::Sn74lvc1g04
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+board FiveVolt {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "5V" }
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    .u: Sn74lvc1g04 { .vcc.current &= 10uA }
+    .supply ~ .u.vcc
+    .u.a.line ~ .supply.pos
+    unused .u.y.line
+}
+```
+
+```text
+main.nsm:7:6: error: no provider of TwoLayer works for .process: every provider fails because .u.vcc.voltage must be at most 3.6V, but 5.25V can be above 3.6V [06-no-provider]
+```
+
+**A level translator.** `LevelTranslator` is a single-supply buffer whose input accepts a lower level than its own supply, so a signal from a 1.8 V part reaches a 3.3 V one. Its input's levels are its thresholds' worst cases (`.vt_plus_max`, `.vt_minus_min`), its supply is held to its recommended range and its absolute maximum (against the rail's `.peak`), and a design states the highest voltage it puts on the input, `.a_peak`, and what it draws from the output, `.output_current`. Its output states no level, since the catalog has no column for one; a design that has the datasheet's pair states it, `.u.y.voh &= .u.vcc.voltage - 0.1V`. std's `level_translator` catalog has no row yet, so a project adds its rows, or its own part provides the generic.
+
+Not checked yet: that every driver's `voh` on a net is at least every receiver's `vih` there, and its `vol` at most their `vil` (the check above judges where the line settles, from the driver's supply, not its `voh`), and a driver that swings to a supply with no pad (`.swing`).
+
 ### The process of a board (`std::mfg`)
 
 A board's process says who makes it and with which rules: the narrowest track, the least clearance, the smallest drill, the stackup. It is a member whose type provides the built-in `Process` ([P9](../spec/physical/09-the-process.md) of the spec's physical side), found by its type, so its name is the board's to choose. std's `TwoLayer`, `FourLayer`, `SixLayer` and the HDI families of `std::mfg::jlcpcb` are generics, one for each family of JLCPCB's board, with a provider for each offer of it: `TwoLayer` is made with 1 oz outer copper (`JlcTwoLayer1oz`) or 2 oz (`JlcTwoLayer2oz`), and netsmith picks the first that holds the board's rules. The lock keeps the pick, under `providers`.
