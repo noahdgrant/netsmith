@@ -112,6 +112,15 @@ fn fab(
     name: &str,
     physical: &str,
 ) -> (TempDir, Result<Vec<Fabricated>, String>, Option<Libraries>) {
+    fab_seeded(name, physical, FabOptions::default().place_seeds)
+}
+
+/// [`fab`], with the placer trying `seeds` seeds.
+fn fab_seeded(
+    name: &str,
+    physical: &str,
+    seeds: u32,
+) -> (TempDir, Result<Vec<Fabricated>, String>, Option<Libraries>) {
     let dir = TempDir::unused(&format!("protrusion-test-{name}"));
     let project = dir.join("project");
     fs::create_dir_all(project.join("libs/flat.pretty")).unwrap();
@@ -126,7 +135,10 @@ fn fab(
         &Catalogs::jlcpcb(),
         &libraries,
         None,
-        &FabOptions::default(),
+        &FabOptions {
+            place_seeds: seeds,
+            ..FabOptions::default()
+        },
     );
     (dir, made, Some(libraries))
 }
@@ -179,7 +191,9 @@ fn without_a_protrusion_the_same_board_is_refused_and_the_message_names_the_memb
     if skip_without_kicad_libraries() {
         return;
     }
-    let (_, made, _) = fab("none", &physical("", HEIGHT));
+    // One seed: both parts are pinned, so no seed moves the cell off the row's pins, and each of
+    // the default eight ran the placer to the end (about 1.5 minutes on CI in all).
+    let (_, made, _) = fab_seeded("none", &physical("", HEIGHT), 1);
     let e = made.expect_err("the cell stands over the pads of the row");
     assert!(
         e.contains("J1") && e.contains("U1") && e.contains("`.row.pin_protrusion &= 0.2mm`"),

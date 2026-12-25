@@ -16,8 +16,9 @@ fn project() -> PathBuf {
 
 /// The router's work budget, after which `fab` writes the board marked INCOMPLETE (the board is
 /// dense and does not route completely in it, nor in the default budget; the parts' places do not
-/// depend on it). A count, so the board is the same on every machine.
-const ROUTE_BUDGET: Option<&str> = Some("20M");
+/// depend on it). A count, so the board is the same on every machine. Small, because the gate
+/// reads no copper: with 20 million units the test took 2 to 2.5 minutes on CI.
+const ROUTE_BUDGET: Option<&str> = Some("100k");
 
 /// Builds the example with `netsmith board fab --locked` and no KiCad (the project needs none, ADR
 /// 0097) and gates on the checker: the holes, J2, J3 and J4 must be `ok` on the board it writes,

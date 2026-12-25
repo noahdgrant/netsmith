@@ -19,8 +19,9 @@ fn project() -> PathBuf {
 /// test does not wait for it: the board file is written either way, marked INCOMPLETE when the
 /// budget is spent, and the checker reads the places of the parts, which the placer fixes before
 /// the router starts. A count, so the board the test gets is the same on every machine.
-/// Placement takes about 3 s.
-const ROUTE_BUDGET: Option<&str> = Some("20M");
+/// Placement takes about 3 s. Small, because the gate reads no copper: with 20 million units the
+/// test took up to 2 minutes on CI.
+const ROUTE_BUDGET: Option<&str> = Some("100k");
 
 /// Builds the example with `netsmith board fab`, with no KiCad (the project needs none, ADR 0097) and
 /// the router stopped after [`ROUTE_BUDGET`], and gates on the checker: every must-match item
