@@ -624,6 +624,15 @@ This track is drafted on its own branch from the start (section 7). Owner questi
 
 ---
 
+### 3.9 Shipped without in 0.13.0
+
+What the old road did that the new road does not, found by moving the tests in PR 1 step 3. The test was deleted, and the issue tracks bringing it back.
+
+| Feature | Deleted test | Issue |
+|---|---|---|
+| A keepout a part carries in its own frame (a module's underside) | `crates/netsmith-cli/tests/module_underside.rs` | #1906 |
+| The manifest's `catalogs = [...]` list of single catalog files | `netsmith-tools/tests/project.rs`: `a_catalog_file_the_manifest_lists_but_is_missing_is_reported` | #1907 |
+
 ## 4. PR 2: the deletion
 
 A `refactor:` pull request. It deletes unreachable code and the old road's own tests, and `fab-witness <PR 1> <PR 2>` says `same`.

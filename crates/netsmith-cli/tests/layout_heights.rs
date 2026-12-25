@@ -34,7 +34,6 @@ board Lidded {
     .rail.pos ~> .r2 ~> .rail.neg
     .rail.pos ~> .r3 ~> .rail.neg
     .rail.pos ~> .tall ~> .rail.neg
-    .tall.height &= 2mm
 }
 ";
 
@@ -58,6 +57,9 @@ physical for Lidded {
         .max_height &= 1.2mm
     }
     .tall.place.side &= \"top\"
+    // A part's height for the board is the physical file's (guide, _Height limits_): in the source
+    // it is an input of the pick, and no resistor row is 2 mm tall.
+    .tall.height &= 2mm
 }
 ";
 

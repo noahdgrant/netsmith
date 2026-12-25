@@ -131,11 +131,13 @@ fn a_nsm_side_is_held_to_the_pick_lock_beside_it() {
     let dir = scratch("pick-lock");
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"repro\"\ntop_level = [\"board.nsm\"]\n",
+        "[project]\nname = \"repro\"\ntop_level = [\"src/board.nsm\"]\n",
     )
     .unwrap();
+    // A source of a project is a file of its src/ folder (13 4.1.1).
+    fs::create_dir_all(dir.join("src")).unwrap();
     fs::write(
-        dir.join("board.nsm"),
+        dir.join("src/board.nsm"),
         r#"import std::parts::passive::Resistor
 import std::sources::Rail
 
@@ -172,7 +174,7 @@ board Repro {
             .output()
             .unwrap()
     };
-    let board = dir.join("board.nsm");
+    let board = dir.join("src/board.nsm");
     let compare = |xml: &Path| {
         let out = netsmith(&[Path::new("board"), Path::new("compare"), &board, xml]);
         (
@@ -188,15 +190,16 @@ board Repro {
         &dir.join("out"),
     ]);
     assert!(built.status.success(), "{built:?}");
-    let lock = dir.join("board.lock.toml");
+    let lock = dir.join("src/board.lock.toml");
     let text = fs::read_to_string(&lock).unwrap();
     let (code, out) = compare(&before);
     assert_eq!(code, Some(0), "{out}");
 
     // Hold `r` to the 4.7k row: the comparison follows the lock, as `build` does.
+    // The new lock records a pick by its part number and maker (13 4.6).
     let held = text.replacen(
-        "row = \"2.2kΩ 1% 0402 C25879\"\nmpn = \"0402WGF2201TCE\"\nsku = { jlcpcb-assembly = \"C25879\", lcsc-retail = \"C25879\" }",
-        "row = \"4.7kΩ 1% 0402 C25900\"\nmpn = \"0402WGF4701TCE\"\nsku = { jlcpcb-assembly = \"C25900\", lcsc-retail = \"C25900\" }",
+        "r = { manufacturer = \"UNI-ROYAL\", mpn = \"0402WGF2201TCE\" }",
+        "r = { manufacturer = \"UNI-ROYAL\", mpn = \"0402WGF4701TCE\" }",
         1,
     );
     assert_ne!(held, text, "the lock was not edited:\n{text}");

@@ -55,7 +55,9 @@ fn the_command_writes_the_source_and_the_parts_file_and_overwrites_neither() {
         "{stdout}"
     );
     assert!(stdout.contains("U1, U2"), "{stdout}");
-    assert!(stdout.contains("  src/main.nsm:22: R1\n"), "{stdout}");
+    // Line 25: the new language's skeleton opens with the lines that say the board states no
+    // process, three more than the old one's.
+    assert!(stdout.contains("  src/main.nsm:25: R1\n"), "{stdout}");
     let source = fs::read_to_string(dir.join("src/main.nsm")).unwrap();
     assert!(source.contains("board Small {"), "{source}");
     let parts = PortParts::read(&dir.join("reference/parts.toml")).unwrap();

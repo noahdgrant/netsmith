@@ -670,3 +670,11 @@ Issue #1864. On the old road the swap is for a generic part no row stands for, a
 - **Taken for the owner's review: the rows offered are the order's rows its filters leave, nearest the pick.** Near is the sum over the columns of `|ln(a / b)|` of two range cells' middles and `1` for any other cell that differs, `.mpn` and `.manufacturer` left out; ties keep the order of preference. Three are offered, as the old road's nearest rows.
 - **Each row is judged by resolving the board again** with the build's lock, the order's pick changed to the row, and `locked: true`: every other choice stays, and a row that breaks a relation fails with the resolve's error. A row that fails is not written.
 - **Taken for the owner's review: the swap writes the lock, held.** The part's entry of `[Board.picks]` gets the row's manufacturer and `.mpn` and `held = "chosen with the swap"`, so the next build picks it first and `project lock --update` keeps it. The source is not touched. With no lock beside the source, the lock the build records is written with the entry changed.
+
+## The ports' routes after the switch (2026-12-25)
+
+PR 1 step 3 (a). The new road names a header's nets by the contacts of its mating (`header_east.mating.contacts[0]`), where the old road named them by pin (`header_east.p1`). The orbit reproduction's committed routes are keyed by net name, so `reproduce::the_orbit_reproduction_has_the_originals_copper` found no copper for 13 nets.
+
+- **Taken for the owner's review: the reproduction's routes are re-keyed by the new derived names; the copper is the original's.** `examples/orbit/reference/agent/main.routes.toml` is the file `routes import` writes now. Mapping the old file's 13 net headers by `net-header_{east,west}.pN` to `net-header_{east,west}.mating.contacts[N-1]` gives the new file byte for byte, so no track, via or zone moved. The rp2350 and easyduino imports are byte-identical to the committed files.
+- **A test holds it:** every net that a port's `reference/agent/*.routes.toml` names is a net of the new design, so a rename on the new road cannot leave copper behind.
+
