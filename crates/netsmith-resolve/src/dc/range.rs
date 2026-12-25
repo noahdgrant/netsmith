@@ -59,7 +59,7 @@ use netsmith_semantics::Severity;
 use netsmith_semantics::ir::{Dim, QTy};
 
 use super::netlist::{
-    Contrib, Draw, ElemIx, ElemKind, HeldIx, Netlist, NodeIx, Param, ParamDef, ParamIx,
+    Contrib, Draw, ElemIx, ElemKind, HeldIx, InjIx, Netlist, NodeIx, Param, ParamDef, ParamIx,
 };
 use super::point::{self, BoardPoint, CURRENT_SLACK, Inputs, Solution};
 use super::power;
@@ -1041,27 +1041,60 @@ impl<'a> Ranges<'a> {
     /// What held pair `h` gives out of its `pos` over `sub`: its island's branch, or what
     /// the islands on its `pos` side of the tree of held pairs draw.
     fn gives(&mut self, h: HeldIx, sub: &AtomBox) -> Option<Iv> {
-        let held = self.netlist.held[h].clone();
+        let mut lin = Linear::default();
+        self.gives_terms(h, 1.0, &mut lin)?;
+        self.sum_of(&lin, sub)
+    }
+
+    /// [`Self::gives`] times `coef`, as terms of the islands' solutions, into `lin`.
+    fn gives_terms(&self, h: HeldIx, coef: f64, lin: &mut Linear) -> Option<()> {
+        let n = self.netlist.clone();
+        let held = &n.held[h];
         if let Some(i) = held.island {
             let i = i.index();
-            let k = self.netlist.islands[i].held.iter().position(|&x| x == h)?;
-            let run = self.run(i, sub)?;
-            return run.hull(|s| s.solution.held[k]);
+            let k = n.islands[i].held.iter().position(|&x| x == h)?;
+            lin.add(i, Term::Held(k), coef);
+            return Some(());
         }
         let Some((pos, _)) = &held.sides else {
-            return Some(Iv::point(0.0));
+            return Some(());
         };
-        let mut sum = Iv::point(0.0);
-        let mut islands: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for &n in pos {
-            for &i in &self.touching[n] {
-                let k = self.netlist.islands[i].fixed.iter().position(|&f| f == n)?;
-                islands.entry(i).or_default().push(k);
+        for &node in pos {
+            for &i in &self.touching[node] {
+                let k = n.islands[i].fixed.iter().position(|&f| f == node)?;
+                lin.add(i, Term::Draw(k), coef);
             }
         }
-        for (i, ks) in islands {
+        Some(())
+    }
+
+    /// The range of `lin` over `sub`: the terms of one island summed at each of its
+    /// solutions, so that two currents of one island that cancel cancel at every vertex, and
+    /// the islands' hulls and the rest added.
+    fn sum_of(&mut self, lin: &Linear, sub: &AtomBox) -> Option<Iv> {
+        let n = self.netlist.clone();
+        let mut sum = lin.rest;
+        for (&i, terms) in &lin.terms {
             let run = self.run(i, sub)?;
-            sum = sum + run.hull(|s| ks.iter().map(|&k| s.solution.draws[k]).sum())?;
+            sum = sum
+                + run.hull(|s| {
+                    terms
+                        .iter()
+                        .map(|&(t, coef)| {
+                            coef * match t {
+                                Term::Current(k) => s.solution.currents[k],
+                                Term::Driven(k) => s.solution.driven[k],
+                                Term::Held(k) => s.solution.held[k],
+                                Term::Draw(k) => s.solution.draws[k],
+                                Term::Inject(j) => s
+                                    .values
+                                    .get(n.injections[j].current)
+                                    .copied()
+                                    .unwrap_or(f64::NAN),
+                            }
+                        })
+                        .sum()
+                })?;
         }
         Some(sum)
     }
@@ -1149,81 +1182,107 @@ impl<'a> Ranges<'a> {
     }
 
     /// A pin's current over `sub`: what gives it, island by island, summed.
+    ///
+    /// A bundle pin's current is the sum of its part pins' (12 4.2.5), and those are summed
+    /// as terms of the islands' solutions, not as ranges: on a board of a system, what the
+    /// board's regulator gives and what its connector carries to the other board are one
+    /// island's currents, and they cancel at every vertex, where the sum of their two ranges
+    /// would not.
     fn pin_current(&mut self, pin: PinId, sub: &AtomBox) -> Option<Iv> {
+        let mut lin = Linear::default();
+        self.pin_terms(pin, 1.0, sub, &mut lin)?;
+        self.sum_of(&lin, sub)
+    }
+
+    /// [`Self::pin_current`] times `coef`, as terms of the islands' solutions, into `lin`.
+    fn pin_terms(&mut self, pin: PinId, coef: f64, sub: &AtomBox, lin: &mut Linear) -> Option<()> {
         let n = self.netlist.clone();
         let phys = n.lines.get(&pin).copied().unwrap_or(pin);
         if let Some(terms) = n.terms.get(&phys) {
-            let mut sum = Iv::point(0.0);
-            // Within an island the terms are one function of its solution.
-            let mut by_island: BTreeMap<usize, Vec<(Contrib, f64)>> = BTreeMap::new();
-            for &(c, coef) in terms {
-                let island = match c {
-                    Contrib::Elem(e) => n.elements[e].island,
-                    Contrib::Inject(j) => n.injections[j].island,
-                    Contrib::Driven(d) => n.driven[d].island,
-                    Contrib::Held(h) => {
-                        sum = sum + Iv::point(coef) * self.gives(h, sub)?;
-                        continue;
+            for &(c, k) in terms {
+                let coef = coef * k;
+                match c {
+                    Contrib::Elem(e) => {
+                        let i = n.elements[e].island?.index();
+                        let k = n.islands[i].elements.iter().position(|&x| x == e)?;
+                        lin.add(i, Term::Current(k), coef);
                     }
+                    Contrib::Driven(d) => {
+                        let i = n.driven[d].island?.index();
+                        let k = n.islands[i].driven.iter().position(|&x| x == d)?;
+                        lin.add(i, Term::Driven(k), coef);
+                    }
+                    Contrib::Inject(j) => {
+                        let i = n.injections[j].island?.index();
+                        lin.add(i, Term::Inject(j), coef);
+                    }
+                    Contrib::Held(h) => self.gives_terms(h, coef, lin)?,
                     Contrib::Catch(k) => {
-                        sum = sum + Iv::point(coef) * self.catch_share(k, sub)?;
-                        continue;
+                        lin.rest = lin.rest + Iv::point(coef) * self.catch_share(k, sub)?;
                     }
-                };
-                by_island
-                    .entry(island?.index())
-                    .or_default()
-                    .push((c, coef));
+                }
             }
-            for (i, cs) in by_island {
-                let run = self.run(i, sub)?;
-                let isl = &n.islands[i];
-                let at: Vec<(usize, f64, Contrib)> = cs
-                    .iter()
-                    .map(|&(c, coef)| {
-                        let k = match c {
-                            Contrib::Elem(e) => isl.elements.iter().position(|&x| x == e),
-                            Contrib::Driven(d) => isl.driven.iter().position(|&x| x == d),
-                            _ => Some(0),
-                        };
-                        k.map(|k| (k, coef, c))
-                    })
-                    .collect::<Option<_>>()?;
-                let piece = run.hull(|s| {
-                    at.iter()
-                        .map(|&(k, coef, c)| {
-                            coef * match c {
-                                Contrib::Elem(_) => s.solution.currents[k],
-                                Contrib::Driven(_) => s.solution.driven[k],
-                                Contrib::Inject(j) => {
-                                    let inj = &n.injections[j];
-                                    s.values.get(inj.current).copied().unwrap_or(f64::NAN)
-                                }
-                                Contrib::Held(_) | Contrib::Catch(_) => 0.0,
-                            }
-                        })
-                        .sum()
-                })?;
-                sum = sum + piece;
-            }
-            return Some(sum);
+            return Some(());
         }
-        let port = n.ports.iter().find(|p| p.pin == pin)?.clone();
-        let mut sum = Iv::point(0.0);
+        let port = n.ports.iter().find(|p| p.pin == pin)?;
         for (p, w, sign) in &port.pins {
             let mut weight = Iv::point(1.0);
             for &(c, lo) in &w.0 {
                 weight = weight * (self.param_iv(c, sub)? - Iv::point(f64::from(lo)));
             }
-            sum = sum + Iv::point(*sign) * (weight * self.pin_current(*p, sub)?);
+            if weight.lo == weight.hi {
+                self.pin_terms(*p, coef * sign * weight.lo, sub, lin)?;
+            } else {
+                // A weight over a range multiplies the pin's range: the two are not one
+                // island's.
+                lin.rest =
+                    lin.rest + Iv::point(coef * sign) * (weight * self.pin_current(*p, sub)?);
+            }
         }
         for &(e, sign) in &port.links {
             let i = n.elements[e].island?.index();
             let k = n.islands[i].elements.iter().position(|&x| x == e)?;
-            let run = self.run(i, sub)?;
-            sum = sum + Iv::point(sign) * run.hull(|s| s.solution.currents[k])?;
+            lin.add(i, Term::Current(k), coef * sign);
         }
-        Some(sum)
+        Some(())
+    }
+}
+
+/// A term of a current that one island's solution gives, by its index in the island.
+#[derive(Debug, Clone, Copy)]
+enum Term {
+    /// An element's branch current.
+    Current(usize),
+    /// A driven pin's current.
+    Driven(usize),
+    /// A held pair's branch.
+    Held(usize),
+    /// What the island draws from a fixed node.
+    Draw(usize),
+    /// An injection's current.
+    Inject(InjIx),
+}
+
+/// A current as terms of the islands' solutions, each with its coefficient, by island, and
+/// the rest as a range.
+#[derive(Debug)]
+struct Linear {
+    terms: BTreeMap<usize, Vec<(Term, f64)>>,
+    rest: Iv,
+}
+
+impl Default for Linear {
+    fn default() -> Linear {
+        Linear {
+            terms: BTreeMap::new(),
+            rest: Iv::point(0.0),
+        }
+    }
+}
+
+impl Linear {
+    fn add(&mut self, island: usize, term: Term, coef: f64) {
+        self.terms.entry(island).or_default().push((term, coef));
     }
 }
 

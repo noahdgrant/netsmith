@@ -113,6 +113,10 @@ pub(crate) struct Causal {
     pub order: Vec<usize>,
     /// The circles, each its quantities in id order, and whether a narrowing starts it.
     pub circles: Vec<(Vec<usize>, bool)>,
+    /// The nets a system's join of ports links (not a mate, whose contacts are part pins): a
+    /// board's pin on one gives the current of the link, which the DC analysis has as a
+    /// branch of its own and not as the sum of the part pins.
+    pub linked_nets: BTreeSet<NetId>,
 }
 
 /// What a candidate reads: quantities, and DC networks.
@@ -433,10 +437,21 @@ pub(crate) fn define(
         }
     }
     cx.work.work += work;
+    let linked_nets = match system {
+        Some(system) => system
+            .links
+            .iter()
+            .zip(crate::dc::netlist::mated(board, Some(system)))
+            .filter(|(_, contacts)| contacts.is_none())
+            .flat_map(|(l, _)| [board.pin(l.left).net, board.pin(l.right).net])
+            .collect(),
+        None => BTreeSet::new(),
+    };
     Causal {
         quantities: plans,
         order,
         circles,
+        linked_nets,
     }
 }
 

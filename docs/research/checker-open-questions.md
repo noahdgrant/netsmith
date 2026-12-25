@@ -229,7 +229,7 @@ The packages added these readings:
   - Messages that await review:
     - the part of S4 and S6 after the spec's prefix: `the nearest, X, fails because …; Y fails because …`;
     - the form for a row the filter refuses: `.u.vout.voltage is 3.234V..3.366V in this row, and the board states 2.5V`;
-    - `04-unlimited`, `04-picked-unevaluated`, `08-search-stopped` (`the search stopped after N tries`) and `02-open-count`.
+    - `04-unlimited`, `04-picked-unevaluated`, `08-search-stopped` (`the search stopped after N tries, and left ... with no row`, an error since 2026-12-25) and `02-open-count`.
   - Readings:
     - the count with the fewest values is chosen first (Q6);
     - an open count stops at 64, with a note (Q13);
@@ -643,6 +643,14 @@ The release blocker of the switch plan's R5 (owner question 3): the LMR16006Y's 
 - **A project file of a family must carry the `height` column** once std's order header lists `.height`: page 08's header rule (a file with no column of the header is an error) is kept, though `.height` is optional and its cells may be empty. The ports' project files gained the column. Letting a file leave out an optional column would be a change to page 08.
 - **`.turn_step` is not built.** P3 lists it with the three, but the placer reads the old road's turn step, and no port states one. It joins them when the placer reads the reset road's design.
 - **The unchecked height's message** is the old road's, which says `.spare.height &= 8mm`, a narrowing in the circuit, as P3 3.1.1 allows. It does not name the row or the part's definition as the places a height may also be stated.
+
+## A system's board: its rail's current and its layout file (2026-12-25)
+
+Found by moving `netsmith-cli`'s `system_layout.rs` to the reset road. A board that states `.output.current &= 0mA..50mA` built alone and failed in its system with `there is no KiCad symbol for a CatalogLdo`; and a member's layout file was read beside the system's source. The tests are realize's `std_next_connector::a_member_whose_rail_states_its_current_builds_in_its_system`, resolve's `s_search::a_search_with_no_end_in_sight_stops_at_its_budget`, and the moved `system_layout.rs`.
+
+- **Fixed (resolve): a bundle's current is summed at each of the DC analysis's solutions.** 12 4.2.5 makes a board's bundle pin's `.current` the sum of its part pins'. The quantity graph summed their ranges, each the hull of its own island. In the system the regulator's output gives what the LED board draws, and the header's contact carries it away: two currents that cancel at every point, whose ranges, -16.8..-7.3 mA and 7.3..16.8 mA, summed to -9.5..9.5 mA. Over that range `&= 0mA..50mA` is a widening, so every row was refused (alone, nothing draws, and the sum is 0). Where the analysis gives every term, the port's current is now the analysis's (`graph/nodes.rs`, `port_sum`), which sums the terms of one island inside its hull (`dc/range.rs`, `pin_current`), and the rail's current is 0 A. Not taken: a port of one pin (its sum is the pin), a term with a multiplicity, and a net a system's join of ports links, whose board pin the analysis gives as the link's current. The resolve snapshots moved only by tighter bounds of bundle currents (the buck's feedback port from ±1.9 uA to 0), apart from two divider pins of the buck whose outer bound is 0.14 uA wider, with what they reach unchanged.
+- **Taken for the owner's review: a search that stops at its budget is an error (`08-search-stopped`).** It was a note, and left its group's parts with no row, so a later stage failed on what was missing: the export, for want of a package, said there was no KiCad symbol. 12 4.1.4 asks every fitted part for an `.mpn` when the design is solved, and the old road's give-up is an error too. The message names the parts left with no row, four and a count of the rest: `` the search stopped after N tries, and left `.a`, `.b`, `.c`, `.d` and 2 more with no row ``. Its words still await review.
+- **Fixed (fabricate): a member reads the layout file beside its own file** (issue #1327), as on the old road. `netsmith_fabricate::layout::defined_in` answered no file for a board the reset road built, so every member read the system's. It now takes the file of the member's board definition from the reset road's sources, named from the project's root as the project's loader names it, so a dependency's board still keeps the system's file.
 
 ## DC analysis: a pin current that reads the analysis (2026-12-25)
 
