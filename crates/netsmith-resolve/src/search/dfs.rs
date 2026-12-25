@@ -642,6 +642,7 @@ impl<'s, 'p> Search<'s, 'p> {
                 stated: &stated,
                 frozen: &frozen,
                 work: &mut work,
+                scratch: None,
             };
             match c.origin {
                 ConstraintOf::Check(_) => r.condition(c.left),
@@ -1048,7 +1049,14 @@ struct Refuter<'r, 'g, 'x> {
     stated: &'r [AtomId],
     frozen: &'r HashMap<NodeId, Val>,
     work: &'r mut Work,
+    /// A copy of `sub` that [`Refuter::at`] sets to each point and puts back: one copy for a
+    /// refusal, not one for each point it tries (issue #1883).
+    scratch: Option<AtomBox>,
 }
+
+/// A point of the stated ranges: the atoms of `sub` it sets, by index, and the value each
+/// takes. Empty for `sub` itself.
+type Point = Vec<(usize, f64)>;
 
 impl Refuter<'_, '_, '_> {
     /// The outer bound of `node` over `sub`.
@@ -1061,27 +1069,50 @@ impl Refuter<'_, '_, '_> {
             .filter(|x| !x.lo.is_nan() && !x.hi.is_nan())
     }
 
+    /// `f` over `sub` with `point` set, in place in the scratch copy, which is put back after.
+    fn at<T>(&mut self, point: &Point, f: impl FnOnce(&mut Self, &AtomBox) -> T) -> T {
+        if point.is_empty() {
+            let sub = self.sub;
+            return f(self, sub);
+        }
+        let mut b = self.scratch.take().unwrap_or_else(|| self.sub.clone());
+        for &(i, x) in point {
+            b.doms[i] = Dom::Range(Iv::point(x));
+        }
+        let out = f(self, &b);
+        for &(i, _) in point {
+            b.doms[i].clone_from(&self.sub.doms[i]);
+        }
+        self.scratch = Some(b);
+        out
+    }
+
+    /// The outer bound of `node` at `point`.
+    fn side_at(&mut self, node: NodeId, point: &Point) -> Option<Iv> {
+        self.at(point, |r, b| r.side(node, b))
+    }
+
     /// The points of the stated ranges to try for `node`: the one that raises it (`up`) or
     /// lowers it, by its derivatives, and the all-low and all-high corners.
-    fn points(&mut self, node: NodeId, up: bool) -> Vec<AtomBox> {
+    fn points(&mut self, node: NodeId, up: bool) -> Vec<Point> {
         let mut out = Vec::new();
         if self.stated.is_empty() {
-            out.push(self.sub.clone());
+            out.push(Point::new());
             return out;
         }
         let grad = crate::num::ad::gradient(self.graph, node, self.sub, self.ranges, self.work);
         let grad: BTreeMap<AtomId, Iv> = grad.grad.into_iter().collect();
         let corner = |pick: &dyn Fn(AtomId, Iv) -> f64| {
-            let mut b = self.sub.clone();
+            let mut p = Point::new();
             for &a in self.stated {
-                if let Some(Dom::Range(r)) = b.doms.get(a.index()).cloned()
+                if let Some(Dom::Range(r)) = self.sub.doms.get(a.index())
                     && r.lo.is_finite()
                     && r.hi.is_finite()
                 {
-                    b.doms[a.index()] = Dom::Range(Iv::point(pick(a, r)));
+                    p.push((a.index(), pick(a, *r)));
                 }
             }
-            b
+            p
         };
         out.push(corner(&|a, r| match grad.get(&a) {
             Some(g) if g.lo >= 0.0 => {
@@ -1112,8 +1143,9 @@ impl Refuter<'_, '_, '_> {
             RelOp::AtMost => self.bound(left, right),
             RelOp::AtLeast => self.bound(right, left),
             RelOp::Narrow | RelOp::Default => {
-                let r = self.side(right, &self.sub.clone())?;
-                if let Some(x) = self.side(left, &self.sub.clone())
+                let sub = self.sub;
+                let r = self.side(right, sub)?;
+                if let Some(x) = self.side(left, sub)
                     && at_most(r.lo, x.lo)
                     && at_most(x.hi, r.hi)
                 {
@@ -1122,7 +1154,7 @@ impl Refuter<'_, '_, '_> {
                 let mut worst: Option<f64> = None;
                 for up in [true, false] {
                     for p in self.points(left, up) {
-                        let Some(x) = self.side(left, &p) else {
+                        let Some(x) = self.side_at(left, &p) else {
                             continue;
                         };
                         if !at_most(x.lo, r.hi) || !at_most(r.lo, x.hi) {
@@ -1134,8 +1166,8 @@ impl Refuter<'_, '_, '_> {
                 worst
             }
             RelOp::Equate => {
-                let sub = self.sub.clone();
-                let (l, r) = (self.side(left, &sub)?, self.side(right, &sub)?);
+                let sub = self.sub;
+                let (l, r) = (self.side(left, sub)?, self.side(right, sub)?);
                 (!at_most(l.lo, r.hi) || !at_most(r.lo, l.hi)).then(|| nearest::outside(l, r))
             }
         }
@@ -1145,25 +1177,25 @@ impl Refuter<'_, '_, '_> {
     /// `high` is surely below at another.
     fn bound(&mut self, low: NodeId, high: NodeId) -> Option<f64> {
         // Over the whole box first: what holds there holds at every point of it.
-        let sub = self.sub.clone();
-        if let (Some(a), Some(b)) = (self.side(low, &sub), self.side(high, &sub))
+        let sub = self.sub;
+        if let (Some(a), Some(b)) = (self.side(low, sub), self.side(high, sub))
             && at_most(a.hi, b.lo)
         {
             return None;
         }
         let mut l = f64::NEG_INFINITY;
         for p in self.points(low, true) {
-            if let Some(x) = self.side(low, &p) {
+            if let Some(x) = self.side_at(low, &p) {
                 l = l.max(x.lo);
             }
         }
         let mut u = f64::INFINITY;
         for p in self.points(high, false) {
-            if let Some(x) = self.side(high, &p) {
+            if let Some(x) = self.side_at(high, &p) {
                 u = u.min(x.hi);
             }
         }
-        let scale = self.side(high, &self.sub.clone()).unwrap_or(Iv::point(u));
+        let scale = self.side(high, sub).unwrap_or(Iv::point(u));
         let sides = l.is_finite() && u.is_finite() && !at_most(l, u);
         // At each point (04 4.3.1): the difference must break it for every completion too,
         // or an atom read on both sides would refuse a row the relation keeps.
@@ -1186,7 +1218,7 @@ impl Refuter<'_, '_, '_> {
         if let Some(&d) = self.graph.differences.get(&(low, high)) {
             let mut most = f64::NEG_INFINITY;
             for p in self.points(d, true) {
-                if let Some(x) = self.side(d, &p) {
+                if let Some(x) = self.side_at(d, &p) {
                     most = most.max(x.lo);
                 }
             }
@@ -1195,7 +1227,7 @@ impl Refuter<'_, '_, '_> {
         let &d = self.graph.differences.get(&(high, low))?;
         let mut least = f64::INFINITY;
         for p in self.points(d, false) {
-            if let Some(x) = self.side(d, &p) {
+            if let Some(x) = self.side_at(d, &p) {
                 least = least.min(x.hi);
             }
         }
@@ -1215,9 +1247,12 @@ impl Refuter<'_, '_, '_> {
                     return None;
                 }
                 for p in self.points(cond, false) {
-                    let mut ctx = Ctx::new(self.graph, &p, self.ranges, self.work);
-                    ctx.frozen = self.frozen.clone();
-                    if truth_of(&ctx.over_box(cond)) == Some(Truth::False) {
+                    let truth = self.at(&p, |r, b| {
+                        let mut ctx = Ctx::new(r.graph, b, r.ranges, r.work);
+                        ctx.frozen = r.frozen.clone();
+                        truth_of(&ctx.over_box(cond))
+                    });
+                    if truth == Some(Truth::False) {
                         return Some(1.0);
                     }
                 }
