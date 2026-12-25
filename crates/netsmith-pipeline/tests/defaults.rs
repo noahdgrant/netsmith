@@ -2,7 +2,7 @@
 //! replaces it, the parts the solver picks from each, and the messages. Every design here is
 //! invented.
 
-use netsmith_pipeline::{Libraries, build_with};
+use netsmith_pipeline::{Libraries, legacy::build_with};
 use netsmith_check::Loader;
 use netsmith_solve::Catalogs;
 

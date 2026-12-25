@@ -15,7 +15,7 @@
 //! `netsmith_testkit`, the generators and netsmith's own footprint library
 //! (`std/libs/`, ADR 0087): they need no KiCad either.
 
-use netsmith_pipeline::{Libraries, build_with};
+use netsmith_pipeline::{Libraries, legacy::build_with};
 use netsmith_check::{Domain, Loader, check};
 use netsmith_kicad::{Mapping, SymbolLib};
 use netsmith_pcb::FootprintLibrary;

@@ -28,7 +28,7 @@ use netsmith_solve::{
     PickLock, Solution,
 };
 
-use crate::{Libraries, outcome_with, render_problems};
+use crate::{Libraries, render_problems};
 
 /// The version of the file's format. Version 2 (ADR 0143) records each part's `manufacturer`
 /// and `mpn`, its identity, and the `sku` of its offer for each supply channel
@@ -1251,7 +1251,7 @@ pub fn old_refresh_with(
                 held.set_providers(unit, providers.to_vec());
             }
             let held = catalogs.clone().with_pick_lock(held);
-            match outcome_with(name, text, loader, &held, None) {
+            match crate::legacy::outcome_with(name, text, loader, &held, None) {
                 Ok(outcome) => {
                     if !moved.is_empty() {
                         reported = report_old(name, text, loader, catalogs, old);
@@ -1261,7 +1261,7 @@ pub fn old_refresh_with(
                 // A row moved to the built-in one that no longer passes takes a new pick.
                 Err(_) if *parts == Parts::All && !has_hold => {
                     reported = report_old(name, text, loader, catalogs, old);
-                    outcome_with(name, text, loader, catalogs, None)
+                    crate::legacy::outcome_with(name, text, loader, catalogs, None)
                         .map_err(|problems| render_problems(&problems))?
                 }
                 Err(problems) => {
@@ -1279,7 +1279,7 @@ pub fn old_refresh_with(
             }
         }
         _ => {
-            let outcome = outcome_with(name, text, loader, catalogs, None)
+            let outcome = crate::legacy::outcome_with(name, text, loader, catalogs, None)
                 .map_err(|problems| render_problems(&problems))?;
             if let Some(old) = &old {
                 reported = report_old(name, text, loader, catalogs, old);
@@ -1419,7 +1419,7 @@ fn report_old(
     let mut old = old.clone();
     old.designators = catalogs.designators().clone();
     let held = catalogs.clone().with_pick_lock(old);
-    match outcome_with(name, text, loader, &held, None) {
+    match crate::legacy::outcome_with(name, text, loader, &held, None) {
         Ok(_) => String::new(),
         Err(problems) => render_problems(&problems),
     }

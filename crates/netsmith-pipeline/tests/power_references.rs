@@ -45,7 +45,7 @@ board Bench {
 
 #[test]
 fn a_levels_reference_that_nothing_joins_is_no_rail_of_the_power_tree() {
-    let outcome = netsmith_pipeline::outcome_with(
+    let outcome = netsmith_pipeline::legacy::outcome_with(
         "bench.nsm",
         SRC,
         &Loader::std(),

@@ -50,7 +50,7 @@ board Bench {
 "#;
 
 fn built(src: &str) -> netsmith_pipeline::Outcome {
-    netsmith_pipeline::outcome_with("bench.nsm", src, &Loader::std(), &Catalogs::jlcpcb(), None)
+    netsmith_pipeline::legacy::outcome_with("bench.nsm", src, &Loader::std(), &Catalogs::jlcpcb(), None)
         .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)))
 }
 

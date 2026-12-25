@@ -3,7 +3,7 @@
 //! rows state it from the datasheets; a project's row may leave it out. Every project row
 //! and number below is invented.
 
-use netsmith_pipeline::{Outcome, Problem, outcome_with};
+use netsmith_pipeline::{Outcome, Problem, legacy::outcome_with};
 use netsmith_check::Loader;
 use netsmith_solve::Catalogs;
 

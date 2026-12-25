@@ -5,7 +5,7 @@
 use netsmith_check::Loader;
 use netsmith_kicad::{Mapping, SymbolLib};
 use netsmith_pcb::FootprintLibrary;
-use netsmith_pipeline::{Libraries, build_with};
+use netsmith_pipeline::{Libraries, legacy::build_with};
 use netsmith_solve::Catalogs;
 
 /// Libraries that read nothing from a folder: whatever they answer is made by netsmith.

@@ -536,7 +536,25 @@ pub mod legacy {
     use netsmith_check::Loader;
     use netsmith_solve::Catalogs;
 
-    use super::{Language, Libraries, Outcome, Problem, Step, outcome_in};
+    use super::{Built, Language, Libraries, Outcome, Problem, Step, outcome_in, render_problems};
+
+    /// [`crate::build`] on the old road.
+    pub fn build(name: &str, text: &str, catalogs: &Catalogs) -> Result<Vec<Built>, String> {
+        build_with(name, text, &Loader::std(), catalogs, &Libraries::standard())
+    }
+
+    /// [`crate::build_with`] on the old road.
+    pub fn build_with(
+        name: &str,
+        text: &str,
+        loader: &Loader,
+        catalogs: &Catalogs,
+        libraries: &Libraries,
+    ) -> Result<Vec<Built>, String> {
+        outcome_with(name, text, loader, catalogs, Some(libraries))
+            .map(|o| o.boards)
+            .map_err(|problems| render_problems(&problems))
+    }
 
     /// [`crate::outcome_with`] on the old road.
     pub fn outcome_with(
