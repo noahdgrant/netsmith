@@ -32,7 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use netsmith_core::{Cause, NotFitted, Process};
+use netsmith_core::{Cause, NotFitted, Process, timings};
 use netsmith_design::guidelines::Guideline;
 use netsmith_design::{Designed, Sourced};
 use netsmith_elaborate::model::InstId;
@@ -788,7 +788,11 @@ pub fn outcome_with(
     libraries: Option<&Libraries>,
     observe: &dyn Fn(Step<'_>),
 ) -> Result<Outcome, Vec<Problem>> {
-    let checked = Arc::new(check(road.sources, &options()));
+    // The stages are timed as the old road's are (`NETSMITH_TIMINGS=1`): `check` of the file,
+    // `solve` (the resolve), `design` (the realize) and `export` of each board.
+    let checked = Arc::new(timings::stage("check", road.name, || {
+        check(road.sources, &options())
+    }));
     if !checked.is_ok() {
         let mut found = problems(&checked, &checked.diagnostics, Stage::Check, None);
         note_old_language(road.sources, &mut found);
@@ -833,7 +837,7 @@ pub fn outcome_with(
         }
         let name = &program.def(unit).name;
         observe(step(Stage::Solve, name, i, units.len()));
-        let done = resolve(&project(lock_of(name)), unit);
+        let done = timings::stage("solve", name, || resolve(&project(lock_of(name)), unit));
         if let Some(system) = &done.elaborated.system {
             placed.extend(
                 system
@@ -868,7 +872,7 @@ pub fn outcome_with(
             Some(done) => done,
             None => {
                 observe(step(Stage::Solve, &name, i, units.len()));
-                resolve(&project(lock_of(&name)), unit)
+                timings::stage("solve", &name, || resolve(&project(lock_of(&name)), unit))
             }
         };
         let errors: Vec<Diagnostic> = done
@@ -888,14 +892,15 @@ pub fn outcome_with(
             Some(system) => system.boards.clone(),
             None => vec![InstId::BOARD],
         };
-        let mut processes = BTreeMap::new();
-        for &root in &roots {
-            let own = process::process_of(&checked, &done, root)
-                .map_err(|errors| problems(&checked, &errors, Stage::Design, Some(&name)))?;
-            processes.insert(root, own.or_else(|| road.settings.process.clone()));
-        }
-        let realized = realize_each(&checked, &done, &held, &|root| {
-            processes.get(&root).cloned().flatten()
+        let realized = timings::stage("design", &name, || {
+            let mut processes = BTreeMap::new();
+            for &root in &roots {
+                let own = process::process_of(&checked, &done, root)?;
+                processes.insert(root, own.or_else(|| road.settings.process.clone()));
+            }
+            realize_each(&checked, &done, &held, &|root| {
+                processes.get(&root).cloned().flatten()
+            })
         })
         .map_err(|errors| problems(&checked, &errors, Stage::Design, Some(&name)))?;
         let mut board_lock = done.lock.clone();
@@ -963,15 +968,21 @@ pub fn outcome_with(
                 })?),
                 None => None,
             };
-            let built = export(
-                system,
-                &board,
-                designed,
-                notes,
-                trace,
-                &netsmith_check::Sources::default(),
-                libraries.map(|l| (l, mapping.as_ref().unwrap_or(&l.mapping))),
-            )?;
+            let label = match system {
+                Some(system) => format!("{system}/{board}"),
+                None => board.clone(),
+            };
+            let built = timings::stage("export", &label, || {
+                export(
+                    system,
+                    &board,
+                    designed,
+                    notes,
+                    trace,
+                    &netsmith_check::Sources::default(),
+                    libraries.map(|l| (l, mapping.as_ref().unwrap_or(&l.mapping))),
+                )
+            })?;
             // Keyed by the part's path in the unit, as the designators are: `led.r1` in a
             // system.
             let prefix = match &done.elaborated.system {

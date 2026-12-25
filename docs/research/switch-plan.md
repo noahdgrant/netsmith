@@ -337,7 +337,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [x] `view.rs` (413): moved, to the `led` port.
 - [ ] `layout_placement.rs` (457): inline source; a physical file (C1); a command that places the board (B).
 - [ ] `fill.rs` (464): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
-- [ ] `drc.rs` (465): reads `examples/`; a command that places the board (B). Not moved: the reset road prints no `timing: design` line, which a test asserts to show that `board drc` places and routes nothing (as `timings.rs`).
+- [x] `drc.rs` (465): moved, to the `led` port and its lock. The reset road times its stages as the old one does (`timing: check`, `solve`, `design` and `export`), so its test still shows from them that `board drc` routes nothing.
 - [ ] `output.rs` (466): inline source, reads `examples/`, an old fixture or the guide; a physical file (C1); `project lock` (B).
 - [ ] `schematic.rs` (479): inline source; some tests already on the reset road.
 - [ ] `for_review.rs` (494): inline source; a physical file (C1); a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).

@@ -1,12 +1,18 @@
 //! `netsmith board drc` (issue #1095): netsmith's own design rules check alone. Its findings
 //! are `fab`'s for the same board, it routes nothing and writes nothing, and it checks a KiCad
 //! board too.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board is
+//! the `led` port, with its lock.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
+
+/// The ports of the examples to the reset language.
+const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -18,6 +24,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .env("NETSMITH_TIMINGS", "1")
         .output()
@@ -38,11 +45,11 @@ fn ok(run: &Output) -> String {
     said
 }
 
-/// A folder with `examples/led.nsm` and its pick lock.
+/// A folder with the `led` port and its pick lock.
 fn led(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);
     for name in ["led.nsm", "led.lock.toml"] {
-        fs::copy(repo().join("examples").join(name), dir.join(name)).unwrap();
+        fs::copy(repo().join(PORTS).join(name), dir.join(name)).unwrap();
     }
     dir
 }
