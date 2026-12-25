@@ -348,7 +348,7 @@ fn the_projects_files_and_the_guide_are_resources_and_the_skills_prompts() {
         "netsmith://project/netsmith.toml",
         "netsmith://project/src/main.nsm",
         "netsmith://guide/LANGUAGE.md",
-        "netsmith://guide/language/27-commands.md",
+        "netsmith://guide/language/07-commands.md",
     ] {
         assert!(uris.contains(&uri), "{uri} in {uris:?}");
     }
