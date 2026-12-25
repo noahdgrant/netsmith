@@ -1,5 +1,125 @@
 # Changelog
 
+## [0.12.0](https://github.com/noahdgrant/netsmith/compare/v0.11.0...v0.12.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **router:** cut the kelvin statement and the radio notes ([#1820](https://github.com/noahdgrant/netsmith/issues/1820))
+* **placer:** stop on a count of work, never on a clock ([#1792](https://github.com/noahdgrant/netsmith/issues/1792))
+* **router:** stop on a work budget, not a wall clock ([#1790](https://github.com/noahdgrant/netsmith/issues/1790))
+
+### Features
+
+* **catalog:** the catalog tools on the reset road, behind --reset (switch plan G) ([#1856](https://github.com/noahdgrant/netsmith/issues/1856)) ([dba2d88](https://github.com/noahdgrant/netsmith/commit/dba2d88f198cb06569386e52aa7b7ac913597ac4))
+* **editor:** go to definition and the outline on the reset road (switch plan E) ([#1866](https://github.com/noahdgrant/netsmith/issues/1866)) ([be16e5c](https://github.com/noahdgrant/netsmith/commit/be16e5c96c14ce89e8768b87e93d07d0db6b3547))
+* **editor:** solved values in a part's card on the reset road (switch plan E) ([#1892](https://github.com/noahdgrant/netsmith/issues/1892)) ([27f5883](https://github.com/noahdgrant/netsmith/commit/27f5883f13144b24ad684cea9a44a11d56bb552a)), refs [#1863](https://github.com/noahdgrant/netsmith/issues/1863)
+* **editor:** swap a part to a nearby row on the reset road (switch plan E) ([#1893](https://github.com/noahdgrant/netsmith/issues/1893)) ([b81ebb6](https://github.com/noahdgrant/netsmith/commit/b81ebb6de76f83f387c7215cf9a7e634bc198429))
+* **editor:** the power tree on the reset road (switch plan E) ([#1871](https://github.com/noahdgrant/netsmith/issues/1871)) ([d74cae3](https://github.com/noahdgrant/netsmith/commit/d74cae35b50edb097a5867d33c724c9ea5cf6a92)), refs [#1861](https://github.com/noahdgrant/netsmith/issues/1861)
+* **editor:** the system view and the board view on the reset road (switch plan E) ([#1890](https://github.com/noahdgrant/netsmith/issues/1890)) ([cc2860e](https://github.com/noahdgrant/netsmith/commit/cc2860e6aef967ff62c65ba4754d610b071ad6f9)), refs [#1862](https://github.com/noahdgrant/netsmith/issues/1862)
+* **elaborate:** take a group's count from an equation of known values ([#1842](https://github.com/noahdgrant/netsmith/issues/1842)) ([85769d1](https://github.com/noahdgrant/netsmith/commit/85769d1a7e8c7bfdeb752a47c7e45d2a2a7ee9dd))
+* **elaborate:** the elaboration stage of the reset language ([#1775](https://github.com/noahdgrant/netsmith/issues/1775)) ([92b2fc8](https://github.com/noahdgrant/netsmith/commit/92b2fc8c8a06045ae791e5c798244700ac4b7354))
+* **geom:** one copper-connectivity model, read by the DRC, starved_thermal and the ratsnest ([#1789](https://github.com/noahdgrant/netsmith/issues/1789)) ([22f8874](https://github.com/noahdgrant/netsmith/commit/22f8874b757f9c0a186da95ac7d91f693d6018e1))
+* **layout:** a placed-board cache, and every layout entry an obstacle ([#1827](https://github.com/noahdgrant/netsmith/issues/1827)) ([8808a56](https://github.com/noahdgrant/netsmith/commit/8808a56c113d7fce53b6d45ad853d204b6dc21f7))
+* **layout:** fab says the seed it found and writes no file; layout seed keeps it ([#1823](https://github.com/noahdgrant/netsmith/issues/1823)) ([deefb88](https://github.com/noahdgrant/netsmith/commit/deefb88fe13739676cef9737b6285bbfef2eaee8))
+* **layout:** keep the seed out of the layout file; `layout seed` writes it ([deefb88](https://github.com/noahdgrant/netsmith/commit/deefb88fe13739676cef9737b6285bbfef2eaee8))
+* **layout:** read and write version 2 of the layout file ([#1822](https://github.com/noahdgrant/netsmith/issues/1822)) ([7141399](https://github.com/noahdgrant/netsmith/commit/714139985dd710fc4ca05edaf605d6080fd72694))
+* **layout:** stale entries are notes, renames are carried, illegal unlocked entries are placed again, the hidden label ([9eebb1b](https://github.com/noahdgrant/netsmith/commit/9eebb1b72649b712835917753d78329939d12c03))
+* **layout:** stale entries as notes, renames carried, illegal unlocked entries placed again, hidden label ([#1826](https://github.com/noahdgrant/netsmith/issues/1826)) ([9eebb1b](https://github.com/noahdgrant/netsmith/commit/9eebb1b72649b712835917753d78329939d12c03))
+* **lint:** lint the reset language behind `project lint --reset` ([#1851](https://github.com/noahdgrant/netsmith/issues/1851)) ([be706df](https://github.com/noahdgrant/netsmith/commit/be706df5578653f1282a8b81747c98f99a0b5feb))
+* **pcb:** build the board's artwork from the model (step e1) ([#1809](https://github.com/noahdgrant/netsmith/issues/1809)) ([1e7db00](https://github.com/noahdgrant/netsmith/commit/1e7db00fc859e7d1a649910951a8f40441c6f063))
+* **pipeline:** build a board through netsmith-realize behind a hidden --reset flag ([#1784](https://github.com/noahdgrant/netsmith/issues/1784)) ([60c16b6](https://github.com/noahdgrant/netsmith/commit/60c16b6ef3f2d583d2c4fae38499bae1f9dcd64f))
+* **pipeline:** build the areas on nets, Plane and Pour, into the reset road (P9 4.8) ([#1840](https://github.com/noahdgrant/netsmith/issues/1840)) ([f4c5034](https://github.com/noahdgrant/netsmith/commit/f4c50347168e97dd87cbf1fa1453d551fb46dd03))
+* **pipeline:** build the members of the built-in Process into the reset road (P9) ([#1838](https://github.com/noahdgrant/netsmith/issues/1838)) ([d1dab95](https://github.com/noahdgrant/netsmith/commit/d1dab954ca5f9aff16484ad5cd80c2faab0a3054))
+* **pipeline:** make the reset road the real thing behind --reset (switch plan A) ([#1853](https://github.com/noahdgrant/netsmith/issues/1853)) ([2564ea8](https://github.com/noahdgrant/netsmith/commit/2564ea8e2a56aeaed976d8da6fc0fd47726618f8))
+* **pipeline:** read a board's panel on the reset road (switch plan C3) ([#1873](https://github.com/noahdgrant/netsmith/issues/1873)) ([49dba41](https://github.com/noahdgrant/netsmith/commit/49dba41f7f9fe81f14e969e83296f5af3fe858d7))
+* **pipeline:** read a board's physical file on the reset road (switch plan C) ([#1860](https://github.com/noahdgrant/netsmith/issues/1860)) ([2695060](https://github.com/noahdgrant/netsmith/commit/26950604e00619f471542edab59cc57d0648c83f))
+* **pipeline:** read the new lock on every command of the reset road (switch plan B) ([#1859](https://github.com/noahdgrant/netsmith/issues/1859)) ([cbe7324](https://github.com/noahdgrant/netsmith/commit/cbe7324a2250b1955c20727977eedf002252a42e))
+* **pipeline:** time the reset road's stages, and move drc.rs to it ([#1884](https://github.com/noahdgrant/netsmith/issues/1884)) ([e77fb8c](https://github.com/noahdgrant/netsmith/commit/e77fb8c6002f841c978f5ada0c1128fcd120e7d5))
+* **placer:** stop on a count of work, never on a clock ([#1792](https://github.com/noahdgrant/netsmith/issues/1792)) ([3178aff](https://github.com/noahdgrant/netsmith/commit/3178aff0dc78f98444702a51f0250fd8aba47685))
+* **realize:** the design-stage seam, from the new solver's result to the Design every later stage reads ([#1782](https://github.com/noahdgrant/netsmith/issues/1782)) ([1192fa2](https://github.com/noahdgrant/netsmith/commit/1192fa27a98f563647c05d85f6f2deb2232f835d))
+* **reset:** every part's height, standoff and pin protrusion (P3 3.1) ([#1880](https://github.com/noahdgrant/netsmith/issues/1880)) ([f44ef71](https://github.com/noahdgrant/netsmith/commit/f44ef714e773cf6c02c4fd93a21fd7a479632f0c))
+* **resolve:** the solver and judge of the reset language ([#1776](https://github.com/noahdgrant/netsmith/issues/1776)) ([ad1c0f6](https://github.com/noahdgrant/netsmith/commit/ad1c0f6f6ed9047a4c6ea8eb94f4bec39cb2b9c9))
+* **router:** cut the kelvin statement and the radio notes ([#1820](https://github.com/noahdgrant/netsmith/issues/1820)) ([77edb39](https://github.com/noahdgrant/netsmith/commit/77edb3943533a3426db41865d5791acba2ed8d89))
+* **router:** stop on a work budget, not a wall clock ([#1790](https://github.com/noahdgrant/netsmith/issues/1790)) ([96f3ef0](https://github.com/noahdgrant/netsmith/commit/96f3ef0cba54067a74f0e6904fa1b877d9f2e5bd))
+* **semantics:** a checker for the reset language ([#1774](https://github.com/noahdgrant/netsmith/issues/1774)) ([ce6a352](https://github.com/noahdgrant/netsmith/commit/ce6a35239756c3c56290fd1cb3560b850bce5362))
+* **std:** port diode and transistor to the new std ([#1831](https://github.com/noahdgrant/netsmith/issues/1831)) ([7dd3545](https://github.com/noahdgrant/netsmith/commit/7dd3545a5108b87cfbb6d6dfbf41f27e517507c7))
+* **std:** port std::logic and std::bus to the reset language ([#1830](https://github.com/noahdgrant/netsmith/issues/1830)) ([60465c9](https://github.com/noahdgrant/netsmith/commit/60465c9c6be550d4b75be5ffe96669fb2850f840))
+* **std:** port std::mfg to the reset language (step 10) ([#1839](https://github.com/noahdgrant/netsmith/issues/1839)) ([c889148](https://github.com/noahdgrant/netsmith/commit/c8891481d29c6d6abedf6b0c41ea2cd3cabfd011))
+* **std:** port std::parts::connector and std::parts::mechanical to the reset language ([#1835](https://github.com/noahdgrant/netsmith/issues/1835)) ([67573d0](https://github.com/noahdgrant/netsmith/commit/67573d075dcaa1343636cc7606ab261f95057d40))
+* **std:** port std::parts::mcu and std::radio to the reset language ([#1834](https://github.com/noahdgrant/netsmith/issues/1834)) ([919c949](https://github.com/noahdgrant/netsmith/commit/919c9492cd7a86b03bf51947664d49faae488227))
+* **std:** port std::parts::regulator to the reset language (buck, then LDO) ([#1832](https://github.com/noahdgrant/netsmith/issues/1832)) ([09c1fd2](https://github.com/noahdgrant/netsmith/commit/09c1fd23a30e56d2bef6cdceadb346fc91dc053a))
+* **std:** port std::parts::switch and std::parts::logic, and the LMR16006Y, to the reset language ([#1833](https://github.com/noahdgrant/netsmith/issues/1833)) ([530d16e](https://github.com/noahdgrant/netsmith/commit/530d16eb080f73fc29c76ff7dfd6e7225781a144))
+* **std:** start the new std in the reset language: env, sources and passive ([#1829](https://github.com/noahdgrant/netsmith/issues/1829)) ([6b69001](https://github.com/noahdgrant/netsmith/commit/6b69001bbb0359cc9f5bb42b74b17a817f003c62))
+* **syntax:** a formatter for the new language, behind project fmt --reset ([#1850](https://github.com/noahdgrant/netsmith/issues/1850)) ([0c82b43](https://github.com/noahdgrant/netsmith/commit/0c82b43b896ff899038aeaad98ace7b084f6ac9e))
+* **syntax:** a parser for the reset language ([#1773](https://github.com/noahdgrant/netsmith/issues/1773)) ([cccbe7e](https://github.com/noahdgrant/netsmith/commit/cccbe7e2d2c12588aa2cb3aeea008b2427142d40))
+* the owner's decisions of 2026-12-22, in the spec and the four stages ([#1779](https://github.com/noahdgrant/netsmith/issues/1779)) ([1e0161b](https://github.com/noahdgrant/netsmith/commit/1e0161bcf275dbed0461d99e6a9add0bf3620435))
+* **tools:** write the reset language behind --reset in init, port skeleton and part draft ([#1854](https://github.com/noahdgrant/netsmith/issues/1854)) ([6e789d9](https://github.com/noahdgrant/netsmith/commit/6e789d9f7d72589c05f7fe860ad426f4e2487c14))
+
+
+### Bug Fixes
+
+* **drc:** starved_thermal leaves out a pad other copper of its net joins to a fill ([#1825](https://github.com/noahdgrant/netsmith/issues/1825)) ([5ca7b15](https://github.com/noahdgrant/netsmith/commit/5ca7b158ceada7a3bdbb3077dbd2046a979279ea))
+* **elaborate:** name an unnamed net after its part pin whose path sorts first ([#1874](https://github.com/noahdgrant/netsmith/issues/1874)) ([67d3378](https://github.com/noahdgrant/netsmith/commit/67d3378fb873495aa46b622f367ca1b664e0fc89)), refs [#1869](https://github.com/noahdgrant/netsmith/issues/1869)
+* **geom:** hold each track and via to the current that flows in it ([#1794](https://github.com/noahdgrant/netsmith/issues/1794)) ([6052363](https://github.com/noahdgrant/netsmith/commit/6052363cc827783330a447f0d1e084f2425ce459)), refs [#1767](https://github.com/noahdgrant/netsmith/issues/1767)
+* **pcb:** write a part's keepout in its own footprint, so its owner is never flagged ([#1793](https://github.com/noahdgrant/netsmith/issues/1793)) ([93c3743](https://github.com/noahdgrant/netsmith/commit/93c374325c6688b486d9df71d4bafa704c10432d))
+* **pipeline:** name a note's file from its folder on the reset road ([#1878](https://github.com/noahdgrant/netsmith/issues/1878)) ([f98c2a6](https://github.com/noahdgrant/netsmith/commit/f98c2a699d93e974e4e9910ce5f367a4d39c4464)), refs [#1876](https://github.com/noahdgrant/netsmith/issues/1876)
+* **resolve:** a pin current may read the DC analysis's results (page 07 4.2.7) ([#1888](https://github.com/noahdgrant/netsmith/issues/1888)) ([403beee](https://github.com/noahdgrant/netsmith/commit/403beee8f9cf66b1966eeb48c78cbafb3e3c4463)), refs [#1885](https://github.com/noahdgrant/netsmith/issues/1885)
+* **resolve:** a system's board whose rail states its current builds, and a member reads its own layout file, on the reset road ([#1886](https://github.com/noahdgrant/netsmith/issues/1886)) ([943b192](https://github.com/noahdgrant/netsmith/commit/943b19294925ba59be8bd353b9899e2dfbb3fea7))
+* **resolve:** build a system's board whose rail states its current, and read a member's own layout file on the reset road ([943b192](https://github.com/noahdgrant/netsmith/commit/943b19294925ba59be8bd353b9899e2dfbb3fea7))
+* **resolve:** carry a mate's current through its contacts and feed a rail behind a fuse ([#1843](https://github.com/noahdgrant/netsmith/issues/1843)) ([9a6c1dd](https://github.com/noahdgrant/netsmith/commit/9a6c1dd15c81781ad991f84112d88b3e945ff5bb))
+* **resolve:** give a buck's catch diode its share of the period on the reset road ([#1877](https://github.com/noahdgrant/netsmith/issues/1877)) ([b44b2d8](https://github.com/noahdgrant/netsmith/commit/b44b2d82f243209c5b0beea20f4f83d2d1815aba))
+* **resolve:** pick messages name the part that failed, the matching row first, and values ([#1902](https://github.com/noahdgrant/netsmith/issues/1902)) ([f671141](https://github.com/noahdgrant/netsmith/commit/f671141941ba3f3868d4ecee627a3cf67da3b81d)), refs [#1896](https://github.com/noahdgrant/netsmith/issues/1896) [#1900](https://github.com/noahdgrant/netsmith/issues/1900)
+* **router:** start from the pours' fill, so fab routes no ground the pours already join ([#1795](https://github.com/noahdgrant/netsmith/issues/1795)) ([9995c25](https://github.com/noahdgrant/netsmith/commit/9995c2547e9584816392e036d08215ca31e4a444)), refs [#1770](https://github.com/noahdgrant/netsmith/issues/1770)
+
+
+### Performance
+
+* **placer:** stop the seed search at a fault no seed moves, and legalise rows and windows without repeating poses ([#1894](https://github.com/noahdgrant/netsmith/issues/1894)) ([1cc5f04](https://github.com/noahdgrant/netsmith/commit/1cc5f040be751db74d0d1ecd04b973350f8af2d0)), refs [#1891](https://github.com/noahdgrant/netsmith/issues/1891)
+* **resolve:** the refuter sets its points in one copy of the box ([#1887](https://github.com/noahdgrant/netsmith/issues/1887)) ([d96dd6d](https://github.com/noahdgrant/netsmith/commit/d96dd6d4fa99cf4319bef39f18564c57116d1a4d)), refs [#1883](https://github.com/noahdgrant/netsmith/issues/1883)
+
+
+### Refactoring
+
+* **fab:** package the board's artwork and delete fab/src/board.rs (staged board step e3) ([#1813](https://github.com/noahdgrant/netsmith/issues/1813)) ([cd3085d](https://github.com/noahdgrant/netsmith/commit/cd3085dd59be254c15feebf8513e0a71459a3e60)), refs [#1811](https://github.com/noahdgrant/netsmith/issues/1811)
+* **fabricate:** read the least board stage in fabricate (step c4) ([#1806](https://github.com/noahdgrant/netsmith/issues/1806)) ([d852853](https://github.com/noahdgrant/netsmith/commit/d8528535519d8ff18d6b6c2e1bab00f90151b0c8))
+* **geom:** one current model for board resistance, the track drop and track_current ([#1800](https://github.com/noahdgrant/netsmith/issues/1800)) ([4d62dfc](https://github.com/noahdgrant/netsmith/commit/4d62dfc4a9e2957c4f2d81c3e80cc2714e94b913))
+* **pcb:** add the staged board wrappers Designed, Placed and Routed ([#1801](https://github.com/noahdgrant/netsmith/issues/1801)) ([c4672b1](https://github.com/noahdgrant/netsmith/commit/c4672b1996ea5303dfdd13ba5f64aa9b40ba3fe5))
+* **pcb:** build the artwork and the check's rules from the model (staged board steps e2, e3) ([#1812](https://github.com/noahdgrant/netsmith/issues/1812)) ([a0de834](https://github.com/noahdgrant/netsmith/commit/a0de834b53277e38db098b142b62a9e0879e4d4d))
+* **pcb:** cut the 16 fields the board copies from the design (step d) ([#1810](https://github.com/noahdgrant/netsmith/issues/1810)) ([6a2a426](https://github.com/noahdgrant/netsmith/commit/6a2a42669221961d930d60c41bd4853f25f22106))
+* **pcb:** delete Board and Unplaced, the stages own their fields (staged board step f) ([#1815](https://github.com/noahdgrant/netsmith/issues/1815)) ([98fa143](https://github.com/noahdgrant/netsmith/commit/98fa14340651d21c5247fbc1ccc3cf3258336f75))
+* **pcb:** hold planes, zones and keepouts on a LayerId ([#1799](https://github.com/noahdgrant/netsmith/issues/1799)) ([d88ae90](https://github.com/noahdgrant/netsmith/commit/d88ae906ea4f3b51352eea3b5b9c9aa7150e79a6))
+* **pcb:** hold poses in whole nanometres and millionths of a degree (staged board step g) ([#1817](https://github.com/noahdgrant/netsmith/issues/1817)) ([b24b16a](https://github.com/noahdgrant/netsmith/commit/b24b16aa747b0a9d02bdc35b7e4b7abeed618db6))
+* **pcb:** put pcb's board methods on the least stage they read ([#1802](https://github.com/noahdgrant/netsmith/issues/1802)) ([0dcdce7](https://github.com/noahdgrant/netsmith/commit/0dcdce7eac6ab49a3f9e2dbc62aceb6b3b1dd0bc))
+* **pcb:** rename CopperLayer to LayerId and move it to netsmith-geom ([#1798](https://github.com/noahdgrant/netsmith/issues/1798)) ([2d84429](https://github.com/noahdgrant/netsmith/commit/2d844295b4fe9df16d7451f120f29ffb6c0003d7))
+* **pcb:** split each board part into Part and Pose ([#1814](https://github.com/noahdgrant/netsmith/issues/1814)) ([#1816](https://github.com/noahdgrant/netsmith/issues/1816)) ([9f5e972](https://github.com/noahdgrant/netsmith/commit/9f5e9729b77353af09d0ec2c1be5eb1d46872c04))
+* **placer:** read the placed board as a Placed ([#1804](https://github.com/noahdgrant/netsmith/issues/1804)) ([0ff201f](https://github.com/noahdgrant/netsmith/commit/0ff201f662ffb0473841aa31da6200fa90855489))
+* read declared_kind, not std names, after the design stage ([#1783](https://github.com/noahdgrant/netsmith/issues/1783)) ([42177c7](https://github.com/noahdgrant/netsmith/commit/42177c79910a850f3f43ec13ece68a80ad13826d))
+* read the least board stage in cli and tools (step c6) ([#1808](https://github.com/noahdgrant/netsmith/issues/1808)) ([cde320f](https://github.com/noahdgrant/netsmith/commit/cde320fd66c2d35fe90971f58b102bc63bc11791))
+* **router:** take the routed stage in the router's passes ([#1805](https://github.com/noahdgrant/netsmith/issues/1805)) ([3d2a7b3](https://github.com/noahdgrant/netsmith/commit/3d2a7b351b3b47fdd7cd06ab5749c775dff93483))
+* **spec:** every family is a generic, with std's catalog as its provider part ([#1828](https://github.com/noahdgrant/netsmith/issues/1828)) ([d2b4712](https://github.com/noahdgrant/netsmith/commit/d2b4712feb5585f8d4649cd7409754f8d7f9a9b4))
+* **workspace:** read the least board stage in the editor's backend (step c5) ([#1807](https://github.com/noahdgrant/netsmith/issues/1807)) ([68ecbe8](https://github.com/noahdgrant/netsmith/commit/68ecbe8b8248f0d2e443ab8799dbdf1216bb93e6))
+
+
+### Documentation
+
+* **adr:** local pours are zones of the routes file; rewrite the router's and the routes cache's ADRs as contracts ([#1818](https://github.com/noahdgrant/netsmith/issues/1818)) ([d9be3d8](https://github.com/noahdgrant/netsmith/commit/d9be3d81a3fb496e27babfc73c3c7ba0adebe893))
+* name the router's hang_guard in the rule on time limits ([#1791](https://github.com/noahdgrant/netsmith/issues/1791)) ([639a73e](https://github.com/noahdgrant/netsmith/commit/639a73e1acf003a4d42a702a49b1a2e054bdef86))
+* **research:** audit the language for the reset, and start its spec ([#1772](https://github.com/noahdgrant/netsmith/issues/1772)) ([9eb14c2](https://github.com/noahdgrant/netsmith/commit/9eb14c2638614e188e71cdc8debff934cd2cd418))
+* **research:** design the staged board types Designed, Placed and Routed ([#1796](https://github.com/noahdgrant/netsmith/issues/1796)) ([7d17ea7](https://github.com/noahdgrant/netsmith/commit/7d17ea75770722acda08e3760a2564f79f526144))
+* **research:** plan the switch to the new language ([#1848](https://github.com/noahdgrant/netsmith/issues/1848)) ([1d343b1](https://github.com/noahdgrant/netsmith/commit/1d343b1456cda4542e771793ea92ced905803e27))
+* **research:** propose the new standard library's interface ([#1819](https://github.com/noahdgrant/netsmith/issues/1819)) ([13b57f5](https://github.com/noahdgrant/netsmith/commit/13b57f563242dfbb0a6a406c055c6b5be006eb62))
+* **research:** propose the new standard library's interface for the owner ([13b57f5](https://github.com/noahdgrant/netsmith/commit/13b57f563242dfbb0a6a406c055c6b5be006eb62))
+* **research:** record the owner's answers on counts, net length and the switch ([#1846](https://github.com/noahdgrant/netsmith/issues/1846)) ([2cf44fe](https://github.com/noahdgrant/netsmith/commit/2cf44fecab6af707f2933bad518359132e6a6cd9))
+* **research:** the owner's seven decisions on the physical side ([#1787](https://github.com/noahdgrant/netsmith/issues/1787)) ([bd4f576](https://github.com/noahdgrant/netsmith/commit/bd4f576bad615a5409a12b551e96f22caf4a9e31))
+* **research:** the physical-model audit, and a proposed shape ([#1785](https://github.com/noahdgrant/netsmith/issues/1785)) ([ad45752](https://github.com/noahdgrant/netsmith/commit/ad45752c57eebcfc2b18f77fa23f870c8ced24a8))
+* **research:** what the physical side needs, and where each piece belongs ([#1786](https://github.com/noahdgrant/netsmith/issues/1786)) ([2c7c220](https://github.com/noahdgrant/netsmith/commit/2c7c220cf4c14880dfd28f372bd35d4e22aa614a))
+* **spec:** a draft of the physical side ([#1788](https://github.com/noahdgrant/netsmith/issues/1788)) ([8119483](https://github.com/noahdgrant/netsmith/commit/8119483117fe19574f194ad7affd4f25550331cf))
+* **spec:** define the members of Process, the design rules and the stackup (P9) ([#1837](https://github.com/noahdgrant/netsmith/issues/1837)) ([3b7df14](https://github.com/noahdgrant/netsmith/commit/3b7df14a9867110e67a5a67fcb710ab1737d1712))
+* **spec:** settle the physical questions ([#1803](https://github.com/noahdgrant/netsmith/issues/1803)) ([a12c6c6](https://github.com/noahdgrant/netsmith/commit/a12c6c6c442dce4d05f6285cc9f7cf3b31d7b5b8))
+* **std:** list what the new std has written, steps 1 to 9 ([#1836](https://github.com/noahdgrant/netsmith/issues/1836)) ([07c6061](https://github.com/noahdgrant/netsmith/commit/07c60619710d99cd97e4bafd5971b7540e2e67fa))
+* the owner's answers to the open questions, and ADR 0150 accepted ([#1778](https://github.com/noahdgrant/netsmith/issues/1778)) ([a58288f](https://github.com/noahdgrant/netsmith/commit/a58288f04ce036214cfcb24723e1ad44f4621163))
+
 ## [0.11.0](https://github.com/noahdgrant/netsmith/compare/v0.10.0...v0.11.0) (2026-12-14)
 
 
