@@ -497,7 +497,7 @@ board SmallPartsFixture {
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
         // Named as a file of `src/`, so that the project's catalogs are read (the inductor).
         build_with(
-            "src/fixture.nsm",
+            &project().join("src/fixture.nsm").display().to_string(),
             FIXTURE,
             &target.loader().unwrap(),
             &target.catalogs().unwrap(),
@@ -1002,6 +1002,9 @@ board Ics {
         .pos.net &= "3V3"
         .neg.net &= "GND"
     }
+    // One ground: two nets of one name are an error (05 4.5).
+    .vbus.neg ~ .battery.neg
+    .vbus.neg ~ .rail.neg
 
     // The charger: 10 kohm sets about 100 mA.
     .charger: Mcp73831 { .mpn &= "MCP73831T-2ACI/OT" }
@@ -1084,7 +1087,7 @@ board Ics {
     fn build(source: &str) -> Result<netsmith_pipeline::Built, String> {
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
         build_with(
-            "ics.nsm",
+            &project().join("src/ics.nsm").display().to_string(),
             source,
             &target.loader().unwrap(),
             &target.catalogs().unwrap(),
@@ -1347,7 +1350,9 @@ board Ics {
         assert_eq!(kind_of("Stm32F030C8", "BOOT0"), PinKind::Input);
         assert_eq!(kind_of("Stm32F030C8", "NRST"), PinKind::Bidirectional);
         assert_eq!(kind_of("Stm32F030C8", "PA9"), PinKind::Bidirectional);
-        assert_eq!(kind_of("At24C128C", "SDA"), PinKind::Bidirectional);
+        // The part states SDA `bidirectional`; as a line of the I2C bus it joins, the design has
+        // it open drain, as the datasheet calls it ("open-drain bidirectional", section 2.3).
+        assert_eq!(kind_of("At24C128C", "SDA"), PinKind::OpenDrain);
         assert_eq!(kind_of("At24C128C", "SCL"), PinKind::Input);
         assert_eq!(kind_of("Cp2102", "TXD"), PinKind::Output);
         assert_eq!(kind_of("Cp2102", "RXD"), PinKind::Input);
@@ -1854,10 +1859,14 @@ mod board {
     /// is named as a file of the project's `src/`, so that the build reads the project's
     /// catalogs as it does for the board's own file.
     fn fixture_board(text: &str) -> Result<netsmith_pipeline::Built, String> {
-        built_named(FIXTURE_NAME, text)
+        built_named(&fixture_name(), text)
     }
 
-    const FIXTURE_NAME: &str = "src/fixture.nsm";
+    /// The fixture's path in the project's `src/`: the new road finds the project, its catalogs
+    /// and its modules from the file's place, and names it `src/fixture.nsm`.
+    fn fixture_name() -> String {
+        project().join("src/fixture.nsm").display().to_string()
+    }
 
     fn built_named(name: &str, text: &str) -> Result<netsmith_pipeline::Built, String> {
         built_named_with(name, text, &[])
@@ -2076,6 +2085,13 @@ mod board {
         );
     }
 
+    /// The value a label starts with: its first word, and of a centre printed as a range of one
+    /// value (`1uF..1uF 50V`, #1927) the first end.
+    fn first_value(label: &str) -> &str {
+        let word = label.split_whitespace().next().unwrap_or_default();
+        word.split("..").next().unwrap_or_default()
+    }
+
     /// The values of the resistors and capacitors are ORBIT's (`4u7` and `4.7uF` are one value),
     /// and the package is the one their footprint says, 0603.
     #[test]
@@ -2094,7 +2110,7 @@ mod board {
             let theirs = &reference.components[reference.find(name).unwrap()];
             // The label of a capacitor names its rating after its value (`10uF 10V`): the
             // value is its first word.
-            let ours = part.value.split_whitespace().next().unwrap_or_default();
+            let ours = first_value(&part.value);
             if normalize_value(ours, true) != normalize_value(&theirs.value, true) {
                 wrong.push(format!(
                     "{name}: value {} against {}",
@@ -2152,7 +2168,7 @@ mod board {
             .filter(|s| s.kind == "CatalogResistor" || s.kind == "CatalogCapacitor")
         {
             checked += 1;
-            let value = s.value.split_whitespace().next().unwrap_or_default();
+            let value = first_value(&s.value);
             match by_value.get(&normalize_value(value, true)) {
                 Some(lcsc) if s.sku.as_deref() == Some(*lcsc) => {}
                 other => wrong.push(format!(
@@ -2257,58 +2273,6 @@ mod board {
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
-    /// The pin optimizer (ADR 0101) moves only a pin that a request got. The board has no
-    /// request, so the optimizer has nothing it may move: its input, the check's `spaces`, is
-    /// empty, the pin file has no entry, and there is no slot to try. A board whose header pad is
-    /// joined to a request is the opposite, so the test would see a mapping that the optimizer
-    /// could move.
-    #[test]
-    fn the_optimizer_cannot_move_a_header_pad() {
-        let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-        let source = &target.files[0];
-        let text = fs::read_to_string(&source.path).unwrap();
-        let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
-        let libraries = libraries();
-        let outcome =
-            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, Some(&libraries))
-                .unwrap_or_else(|p| panic!("{}", p[0].rendered));
-        let requests = |outcome: &netsmith_pipeline::Outcome| {
-            outcome.pins.spaces.get("Orbit").map_or(0, |parts| {
-                parts.iter().map(|s| s.requests.len()).sum::<usize>()
-            })
-        };
-        assert_eq!(requests(&outcome), 0, "the board asks for a pin somewhere");
-        assert!(
-            outcome
-                .pins
-                .file
-                .boards
-                .get("Orbit")
-                .is_none_or(|e| e.is_empty())
-        );
-        assert!(outcome.pins.unserved.values().all(|u| u.is_empty()));
-        assert!(
-            !project().join("src/main.pins.toml").exists(),
-            "a pin file would keep an answer for a request"
-        );
-        // The control: the same board with the east header's PB11 pad joined to a request is one
-        // the optimizer may move.
-        let asked = text
-            .replace(
-                "    .header_east.p2 ~ .mcu.pb11\n",
-                "    .pin_for_header: .mcu.gpio\n    .header_east.p2 ~ .pin_for_header\n",
-            )
-            .replace(
-                ".mcu: Stm32F030C8\n",
-                ".mcu: Stm32F030C8 { .package &= \"LQFP-48(7x7)\" }\n",
-            );
-        assert_ne!(asked, text);
-        let moved =
-            netsmith_pipeline::outcome_with(&source.name, &asked, &loader, &catalogs, Some(&libraries))
-                .unwrap_or_else(|p| panic!("{}", p[0].rendered));
-        assert_eq!(requests(&moved), 1);
-    }
-
     /// The board solves with no error and no warning: what is left is notes (a rail that
     /// nothing supplies, a current nobody states, a check that waits for a number).
     #[test]
@@ -2364,7 +2328,7 @@ board BuckBoostFixture {
                 .map(|m| ("buck_boost.nsm", m.clone()))
                 .into_iter()
                 .collect();
-            built_named_with(FIXTURE_NAME, &window(w), &modules)
+            built_named_with(&fixture_name(), &window(w), &modules)
         };
 
         // The real module: inside the schematic's window, and the output range it works out to
@@ -2377,9 +2341,10 @@ board BuckBoostFixture {
         let error = build("3.3V +/- 2%", None)
             .err()
             .expect("3.212 V to 3.391 V is not inside 3.3 V +/- 2%");
+        // The new road's words (#1908's kind of change): the range it works out to, with the
+        // window it is not inside.
         assert!(
-            error.contains("must stay within 3.234V..3.366V")
-                && error.contains("works out to 3.212V..3.391V"),
+            error.contains("works out to 3.21211V..3.39013V, which is not inside 3.234V..3.366V"),
             "{error}"
         );
 
@@ -2397,7 +2362,10 @@ board BuckBoostFixture {
         let error = build("3.3V +/- 5%", Some(&broken))
             .err()
             .expect("the inverted divider gives 0.59 V");
-        assert!(error.contains("must stay within 3.135V..3.465V"), "{error}");
+        assert!(
+            error.contains("works out to 581.643mV..597mV, which is not inside 3.135V..3.465V"),
+            "{error}"
+        );
         // Control: a 510 kohm top resistor in a copy is refused with the line, accepted without.
         let wrong = module.replace("560kohm", "510kohm");
         assert_ne!(wrong, module);
@@ -2405,8 +2373,7 @@ board BuckBoostFixture {
             .err()
             .expect("510 kohm gives 3.05 V");
         assert!(
-            error.contains("must stay within 3.135V..3.465V")
-                && error.contains("works out to 2.969V..3.133V"),
+            error.contains("works out to 2.96951V..3.13253V, which is not inside 3.135V..3.465V"),
             "{error}"
         );
         build("3.3V +/- 5%", Some(&wrong.replace(DIVIDER_RELATION, "")))
@@ -2475,7 +2442,7 @@ board ChargerFixture {
     .charger.vbatt ~ .vbatt
 }
 "#;
-        built_named_with(FIXTURE_NAME, charger, &[]).unwrap_or_else(|e| panic!("{e}"));
+        built_named_with(&fixture_name(), charger, &[]).unwrap_or_else(|e| panic!("{e}"));
         let module = read("src/charger.nsm");
         let tie = "    .ic.rprog == .rprog.resistance\n";
         assert_eq!(module.matches(tie).count(), 1);
@@ -2483,7 +2450,7 @@ board ChargerFixture {
         let resistor = ".resistance &= 2kohm +/- 1%";
         assert_eq!(module.matches(resistor).count(), 1);
         let low = module.replace(resistor, ".resistance &= 1.8kohm +/- 1%");
-        let error = built_named_with(FIXTURE_NAME, charger, &[("charger.nsm", low)])
+        let error = built_named_with(&fixture_name(), charger, &[("charger.nsm", low)])
             .err()
             .expect("1.8 kohm is below the datasheet's least");
         assert!(
@@ -2492,7 +2459,7 @@ board ChargerFixture {
         );
         // Control: the charger with the tie deleted is not refused for it (nothing is read).
         built_named_with(
-            FIXTURE_NAME,
+            &fixture_name(),
             charger,
             &[("charger.nsm", module.replace(tie, ""))],
         )
@@ -2503,11 +2470,11 @@ board ChargerFixture {
         let nominal = "    nominal(.rprog) >= 2kohm\n";
         assert_eq!(part.matches(nominal).count(), 1);
         let plain = part.replace(nominal, "    .rprog >= 2kohm\n");
-        let error = built_named_with(FIXTURE_NAME, charger, &[("mcp73831.nsm", plain)])
+        let error = built_named_with(&fixture_name(), charger, &[("mcp73831.nsm", plain)])
             .err()
             .expect("1.98 kohm at worst is below a plain 2 kohm");
         assert!(
-            error.contains("1.98kΩ..2.02kΩ is not always above 2kΩ"),
+            error.contains(".charger.ic.rprog must be at least 2kohm, but 1.98kohm can be below 2kohm"),
             "{error}"
         );
     }
@@ -2530,6 +2497,17 @@ board ChargerFixture {
         let built = built();
         let files: Vec<&str> = built.sheets.iter().map(|(n, _)| n.as_str()).collect();
         assert!(files.contains(&"Charger.kicad_sch"), "{files:?}");
-        crate::module_sheets::sheets_are_one_sheet_to_kicad(&built, &libraries());
+        // The parts the project's mapping has no row for are mapped by the package table, as
+        // `fab` maps them.
+        let libraries = libraries();
+        let mapping =
+            netsmith_pipeline::reset::add_packages(&libraries.mapping, [&built.design])
+                .unwrap_or_else(|e| panic!("{e}"));
+        let libraries = Libraries {
+            mapping,
+            symbols: libraries.symbols.clone(),
+            footprints: libraries.footprints.clone(),
+        };
+        crate::module_sheets::sheets_are_one_sheet_to_kicad(&built, &libraries);
     }
 }

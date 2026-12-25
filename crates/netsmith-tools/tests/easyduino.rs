@@ -26,18 +26,59 @@ fn read(path: &str) -> String {
     fs::read_to_string(project().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-/// The offer of the project's part `mpn` (ADR 0143: a catalog row holds no supplier's number):
-/// the sku and class of its LCSC offer (the class empty when JLCPCB's library does not list it).
+/// The value a part's label names: its first word (a capacitor's label names its rating after
+/// it, `10uF 10V`). The new road prints a capacitor's centre as a range of one value
+/// (`1uF..1uF 25V`, #1927): such a range is its one value.
+fn label_value(label: &str) -> &str {
+    let word = label.split_whitespace().next().unwrap_or_default();
+    match word.split_once("..") {
+        Some((low, high)) if low == high => low,
+        _ => word,
+    }
+}
+
+/// Every row the project orders by: the order tables of its parts in `src/` (page 07) and the
+/// rows of its catalog files for std's families (`catalogs/<family>.csv`, 08 4.5).
+fn rows() -> Vec<crate::common::port::OrderRow> {
+    let mut rows = Vec::new();
+    for (file, part) in [
+        ("esp32_s3_wroom_1.nsm", "Esp32S3Wroom1"),
+        ("cp2102n.nsm", "Cp2102n"),
+        ("ss8050.nsm", "Ss8050"),
+        ("shouhan_type_c_16pin.nsm", "ShouhanTypeC16Pin"),
+        ("xunpu_ts_1088.nsm", "XunpuTs1088"),
+        ("devkitc_headers.nsm", "Esp32S3DevKitCHeaders"),
+    ] {
+        rows.extend(crate::common::port::order_rows(&project(), file, part));
+    }
+    for family in ["capacitor", "ldo", "led", "schottky"] {
+        let text = read(&format!("catalogs/{family}.csv"));
+        let records = netsmith_solve::parse_csv(&text).unwrap();
+        let header = &records[0].1;
+        let at = |name: &str| header.iter().position(|h| h == name).unwrap();
+        for (_, cells) in &records[1..] {
+            rows.push(crate::common::port::OrderRow {
+                texts: cells[..at("source")].to_vec(),
+                source: cells[at("source")].clone(),
+                suppliers: vec![(
+                    "lcsc".into(),
+                    cells[at("lcsc")].clone(),
+                    cells[at("lcsc_class")].clone(),
+                )],
+            });
+        }
+    }
+    rows
+}
+
+/// The LCSC code and class of the project's part `mpn` (its row's offer, 08 4.5), the class as
+/// JLCPCB's library writes it, empty when the page did not say.
 fn offer(mpn: &str) -> (String, String) {
-    let text = read("offers/lcsc.csv");
-    let records = netsmith_solve::parse_csv(&text).unwrap();
-    let header = &records[0].1;
-    let at = |name: &str| header.iter().position(|h| h == name).unwrap();
-    let (_, r) = records[1..]
+    rows()
         .iter()
-        .find(|(_, r)| r[at("mpn")] == mpn)
-        .unwrap_or_else(|| panic!("no offer of {mpn}"));
-    (r[at("sku")].clone(), r[at("class")].clone())
+        .find(|r| r.texts.first().is_some_and(|t| t == mpn))
+        .unwrap_or_else(|| panic!("no row of {mpn}"))
+        .lcsc()
 }
 
 fn parsed(text: &str) -> toml::Table {
@@ -448,35 +489,25 @@ mod must_match_parts {
 import src::devkitc_headers::Esp32S3DevKitCHeaders
 import src::shouhan_type_c_16pin::ShouhanTypeC16Pin
 import src::xunpu_ts_1088::XunpuTs1088
-import std::parts::passive::{Resistor, Led, Color}
-import std::sources::Rail
+import std::parts::passive::{Color, Led, Resistor}
 
 board InterfaceBare {
-    .usb_power: Rail {
-        .voltage &= 5V +/- 5%
-        .pos.net &= "VBUS"
-        .neg.net &= "GND"
-    }
-    .usb: ShouhanTypeC16Pin { .mpn &= "TYPE-C 16PIN 2MD(073)" }
+    .usb: ShouhanTypeC16Pin { .package &= "SMD"; .mpn &= "TYPE-C 16PIN 2MD(073)" }
+    .usb.vbus.voltage &= 5V +/- 5%
+    .usb.vbus.pos.net &= "VBUS"
+    .usb.vbus.neg.net &= "GND"
     .button: XunpuTs1088 { .mpn &= "TS-1088-AR02016" }
     .headers: Esp32S3DevKitCHeaders
-    .led: Led {
-        .color &= Color::Blue
-        .package &= "0402"
-        .forward_voltage &= 2.6V..3.2V
-        .current &= 3mA..10mA
-    }
-    .r: Resistor {}
+    .led: Led { .color &= Color::Blue; .package &= "0402"; .forward_voltage &= 2.6V..3.2V }
+    .r: Resistor { .resistance &= 330ohm +/- 1%; .package &= "0402" }
 
-    .usb_power ~ .usb.vbus
-    .usb.shield ~ .usb.vbus.neg
+    .usb.shell ~ .usb.vbus.neg
     .button.a ~ .usb.cc1
-    .button.b ~ .usb_power.neg
-    .headers.v3v3 ~ .usb_power.pos
-    .headers.gnd ~ .usb_power.neg
+    .button.b ~ .usb.vbus.neg
+    .headers.v3v3 ~ .usb.vbus.pos
+    .headers.gnd ~ .usb.vbus.neg
     .headers.gpio4 ~ .usb.dp
-    .led.current == (.usb_power.voltage - .led.forward_voltage) / .r.resistance
-    .usb_power.pos ~> .r ~> .led ~> .usb_power.neg
+    .usb.vbus.pos ~> .r ~> .led ~> .usb.vbus.neg
 }
 "#;
 
@@ -489,8 +520,9 @@ board InterfaceBare {
 
     fn built() -> netsmith_pipeline::Built {
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
+        // A name inside the project, so its catalogs are the project's (13 4.6).
         build_with(
-            "interface.nsm",
+            &project().join("src/interface.nsm").display().to_string(),
             FIXTURE,
             &target.loader().unwrap(),
             &target.catalogs().unwrap(),
@@ -685,7 +717,7 @@ board InterfaceBare {
             );
         }
         // The LED is the standard one, in the 0402 package of the standard rows.
-        let led = part_of(&built, "Led");
+        let led = part_of(&built, "CatalogLed");
         assert_eq!(led.package.as_deref(), Some("0402"));
         assert!(led.refdes.starts_with('D'));
     }
@@ -789,7 +821,7 @@ board InterfaceBare {
         let led = built
             .sourcing
             .iter()
-            .find(|s| s.kind == "Led")
+            .find(|s| s.kind == "CatalogLed")
             .expect("the LED is in the bill of materials");
         assert_eq!(led.sku.as_deref(), Some("C434447"), "{led:?}");
     }
@@ -960,16 +992,43 @@ board InterfaceBare {
 
     #[test]
     fn the_catalog_rows_name_the_parts_and_where_they_were_read() {
-        for (file, lcsc, mpn, page, library) in [
+        // On the new road a project part's row is its order table (page 07), with its LCSC
+        // code and class after the source (08 4.5); the LED's is a row of the project's
+        // `catalogs/led.csv`, std's family file.
+        let led = {
+            let text = read("catalogs/led.csv");
+            let records = netsmith_solve::parse_csv(&text).unwrap();
+            assert_eq!(records.len(), 2, "catalogs/led.csv: one row");
+            let header = &records[0].1;
+            let cells = &records[1].1;
+            let at = |name: &str| header.iter().position(|h| h == name).unwrap();
+            crate::common::port::OrderRow {
+                texts: cells[..at("source")].to_vec(),
+                source: cells[at("source")].clone(),
+                suppliers: vec![(
+                    "lcsc".into(),
+                    cells[at("lcsc")].clone(),
+                    cells[at("lcsc_class")].clone(),
+                )],
+            }
+        };
+        let one = |file: &str, part: &str| {
+            let rows = crate::common::port::order_rows(&project(), file, part);
+            assert_eq!(rows.len(), 1, "{part}: one row");
+            rows[0].clone()
+        };
+        for (what, row, lcsc, mpn, page, library) in [
             (
-                "catalogs/shouhan_type_c_16pin.csv",
+                "ShouhanTypeC16Pin",
+                one("shouhan_type_c_16pin.nsm", "ShouhanTypeC16Pin"),
                 "C2765186",
-                "\"TYPE-C 16PIN 2MD(073)\"",
+                "TYPE-C 16PIN 2MD(073)",
                 "https://jlcpcb.com/partdetail/C2765186",
                 Some("Extended"),
             ),
             (
-                "catalogs/xunpu_ts_1088.csv",
+                "XunpuTs1088",
+                one("xunpu_ts_1088.nsm", "XunpuTs1088"),
                 "C720477",
                 "TS-1088-AR02016",
                 "https://jlcpcb.com/partdetail/C720477",
@@ -977,70 +1036,38 @@ board InterfaceBare {
             ),
             (
                 "catalogs/led.csv",
+                led,
                 "C434447",
                 "SZYY0402B",
                 "https://jlcpcb.com/partdetail/C434447",
                 Some("Extended"),
             ),
         ] {
-            let rows = read(file);
-            let header = rows.lines().next().unwrap();
-            assert_eq!(rows.lines().count(), 2, "{file}: one row");
-            let row = rows.lines().nth(1).unwrap();
-            assert_eq!(crate::easyduino::offer(mpn.trim_matches('"')).0, lcsc, "{file}: {row}");
+            assert_eq!(row.lcsc().0, lcsc, "{what}: {row:?}");
+            assert!(row.texts.iter().any(|t| t == mpn), "{what}: the part number");
+            let source = &row.source;
+            assert!(source.contains(page), "{what}: the page it was read from");
             assert!(
-                row.contains(mpn.trim_matches('"')),
-                "{file}: the part number"
+                source.contains(&format!("https://www.lcsc.com/product-detail/{lcsc}.html")),
+                "{what}: LCSC's page"
             );
-            assert!(row.contains(page), "{file}: the page it was read from");
+            assert!(source.contains("2026-11-10"), "{what}: the day it was read");
             assert!(
-                row.contains(&format!("https://www.lcsc.com/product-detail/{lcsc}.html")),
-                "{file}: LCSC's page"
-            );
-            assert!(row.contains("2026-11-10"), "{file}: the day it was read");
-            assert!(
-                row.contains("reference/Easyduino_ESP32S3_BOM.csv"),
-                "{file}: the reference's own number"
+                source.contains("reference/Easyduino_ESP32S3_BOM.csv"),
+                "{what}: the reference's own number"
             );
             if let Some(library) = library {
-                assert_eq!(
-                    crate::easyduino::offer(mpn.trim_matches('"')).1,
-                    library,
-                    "{file}: library type"
-                );
+                assert_eq!(row.lcsc().1, library, "{what}: library type");
             } else {
+                assert_eq!(row.lcsc().1, "", "{what}: no library type");
                 assert!(
-                    row.contains("does not say Basic or Extended"),
-                    "{file}: no library type was read"
+                    source.contains("does not say Basic or Extended"),
+                    "{what}: no library type was read"
                 );
-            }
-            // Price and stock are not recorded.
-            let columns: Vec<&str> = header.split(',').collect();
-            if let (Some(p), Some(s)) = (
-                columns.iter().position(|c| *c == "price"),
-                columns.iter().position(|c| *c == "stock"),
-            ) {
-                let cells = csv_cells(row);
-                assert_eq!(cells[p], "", "{file}: price");
-                assert_eq!(cells[s], "", "{file}: stock");
             }
         }
         let target = Target::resolve_from(&project(), None).unwrap();
         assert!(target.catalogs().is_ok());
-    }
-
-    /// The cells of one line of a CSV file (quotes around a cell with commas).
-    fn csv_cells(line: &str) -> Vec<String> {
-        let (mut cells, mut cell, mut quoted) = (Vec::new(), String::new(), false);
-        for c in line.chars() {
-            match (c, quoted) {
-                ('"', _) => quoted = !quoted,
-                (',', false) => cells.push(std::mem::take(&mut cell)),
-                (c, _) => cell.push(c),
-            }
-        }
-        cells.push(cell);
-        cells
     }
 }
 
@@ -1068,7 +1095,7 @@ import src::esp32_s3_wroom_1::Esp32S3Wroom1
 import src::ss8050::Ss8050
 import std::parts::connector::{Header1x2, Header1x4, Header1x8}
 import std::parts::diode::Schottky
-import std::parts::regulator::LinearRegulator
+import std::parts::regulator::LdoIc
 import std::sources::Rail
 
 board IcsFixture {
@@ -1077,15 +1104,11 @@ board IcsFixture {
         .pos.net &= "VBUS"
         .neg.net &= "GND"
     }
-    .rail: Rail {
-        .pos.net &= "3V3"
-        .neg.net &= "GND"
-        .current &= 0mA..100mA
-    }
-    .ldo: LinearRegulator {
+    .rail: Rail { .pos.net &= "3V3" }
+    .ldo: LdoIc {
         .package &= "SOT-223"
-        .vout.voltage &= 3.2V..3.4V
         .quiescent_current &= 0mA..11mA
+        .vout.current &= -100mA..0A
     }
     .usb ~ .ldo.vin
     .ldo.vout ~ .rail
@@ -1105,9 +1128,8 @@ board IcsFixture {
     .module: Header1x8
     .u1.en ~ .module.p1
     .u1.gpio0 ~ .module.p2
-    .u1.txd0.function &= U0TXD
-    .u1.rxd0.function &= U0RXD
-    .u1.UART0 ~ .u3.uart
+    .u1.uart0.tx ~ .u3.uart.rx
+    .u1.uart0.rx ~ .u3.uart.tx
     .u1.gpio19 ~ .module.p3
     .u1.gpio20 ~ .module.p4
 
@@ -1143,8 +1165,9 @@ board IcsFixture {
 
     fn built() -> netsmith_pipeline::Built {
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
+        // A name inside the project, so its catalogs are the project's (13 4.6).
         build_with(
-            "ics.nsm",
+            &project().join("src/ics.nsm").display().to_string(),
             FIXTURE,
             &target.loader().unwrap(),
             &target.catalogs().unwrap(),
@@ -1177,8 +1200,12 @@ board IcsFixture {
     fn footprint_of(built: &netsmith_pipeline::Built, kind: &str) -> Footprint {
         let part = part_of(built, kind);
         let libraries = libraries();
-        let mapped = libraries
-            .mapping
+        // A picked row's part (`CatalogSchottky`) is mapped by the package table, as `fab`
+        // maps it (`reset::add_packages`).
+        let mapping =
+            netsmith_pipeline::reset::add_packages(&libraries.mapping, [&built.design])
+                .unwrap_or_else(|e| panic!("{e}"));
+        let mapped = mapping
             .map(&part.kind, part.package.as_deref())
             .unwrap_or_else(|e| panic!("{e}"));
         libraries
@@ -1312,14 +1339,14 @@ board IcsFixture {
             ),
             ("Ss8050", "C916392", "SS8050", "SOT-23", "Extended"),
             (
-                "LinearRegulator",
+                "CatalogLdo",
                 "C6186",
                 "AMS1117-3.3",
                 "SOT-223",
                 "Basic",
             ),
             (
-                "Schottky",
+                "CatalogSchottky",
                 "C2837790",
                 "RB161QS-40T18R",
                 "SMD1006",
@@ -1649,7 +1676,7 @@ board IcsFixture {
     #[test]
     fn the_regulator_pads_are_the_ams1117s_pins_and_its_tab_is_the_output() {
         let built = built();
-        let part = part_of(&built, "LinearRegulator");
+        let part = part_of(&built, "CatalogLdo");
         let pads: BTreeMap<_, _> = part
             .pins
             .iter()
@@ -1659,7 +1686,7 @@ board IcsFixture {
         assert_eq!(pads["vin.pos"], ["3"]);
         assert_eq!(pads["vin.neg"], ["1"]);
         assert_eq!(pads["vout.pos"], ["2"]);
-        let footprint = footprint_of(&built, "LinearRegulator");
+        let footprint = footprint_of(&built, "CatalogLdo");
         assert_eq!(footprint.name, "SOT-223-3_TabPin2");
         assert_eq!(footprint.pads_numbered("2").count(), 2, "pin 2 and the tab");
         let nets: BTreeMap<_, _> = reference_pads("U5")
@@ -1757,7 +1784,7 @@ board IcsFixture {
     #[test]
     fn the_diode_has_the_cathode_on_pad_1_and_the_anode_on_pad_2_like_the_reference() {
         let built = built();
-        let part = part_of(&built, "Schottky");
+        let part = part_of(&built, "CatalogSchottky");
         let pads: BTreeMap<_, _> = part
             .pins
             .iter()
@@ -1778,7 +1805,7 @@ board IcsFixture {
     #[test]
     fn the_diode_footprint_is_easyduinos_0402_land() {
         let built = built();
-        let footprint = footprint_of(&built, "Schottky");
+        let footprint = footprint_of(&built, "CatalogSchottky");
         // Easyduino's own footprint (#728), KiCad's 0402 diode: pads 0.59 x 0.64 mm, 0.97 mm
         // apart. ROHM's land (RB161QS-40, Rev.001, page 1) is 0.35 x 0.60 mm pads 0.65 mm apart.
         assert_eq!(footprint.name, "D_0402_1005Metric");
@@ -1800,54 +1827,43 @@ board IcsFixture {
 
     #[test]
     fn the_rows_record_their_source_and_leave_price_and_stock_empty() {
-        for (file, lcsc, mpn) in [
-            (
-                "catalogs/esp32_s3_wroom_1.csv",
-                "C2913197",
-                "ESP32-S3-WROOM-1-N4",
-            ),
-            ("catalogs/cp2102n.csv", "C1550553", "CP2102N-A02-GQFN28"),
-            ("catalogs/cp2102n.csv", "C964632", "CP2102N-A02-GQFN28R"),
-            ("catalogs/ss8050.csv", "C916392", "SS8050"),
-            ("catalogs/ldo.csv", "C6186", "AMS1117-3.3"),
-            ("catalogs/schottky.csv", "C2837790", "RB161QS-40T18R"),
+        // A row of the new road has no price or stock column (08 4.5): what is left to check is
+        // that each row says where it was read.
+        let rows = crate::easyduino::rows();
+        for (lcsc, mpn) in [
+            ("C2913197", "ESP32-S3-WROOM-1-N4"),
+            ("C1550553", "CP2102N-A02-GQFN28"),
+            ("C964632", "CP2102N-A02-GQFN28R"),
+            ("C916392", "SS8050"),
+            ("C6186", "AMS1117-3.3"),
+            ("C2837790", "RB161QS-40T18R"),
         ] {
-            let text = read(file);
-            let header: Vec<&str> = text.lines().next().unwrap().split(',').collect();
-            let row = text
-                .lines()
-                .find(|l| l.starts_with(&format!("{mpn},")) && crate::easyduino::offer(mpn).0 == lcsc)
-                .unwrap_or_else(|| panic!("{file}: no row {lcsc} {mpn}"));
+            let row = rows
+                .iter()
+                .find(|r| r.texts.first().is_some_and(|t| t == mpn) && r.lcsc().0 == lcsc)
+                .unwrap_or_else(|| panic!("no row {lcsc} {mpn}"));
+            let source = &row.source;
             assert!(
-                row.contains(&format!("https://jlcpcb.com/partdetail/{lcsc} ")),
-                "{file}: the JLCPCB page"
+                source.contains(&format!("https://jlcpcb.com/partdetail/{lcsc} ")),
+                "{mpn}: the JLCPCB page"
             );
             assert!(
-                row.contains(&format!("https://www.lcsc.com/product-detail/{lcsc}.html")),
-                "{file}: the LCSC page"
+                source.contains(&format!("https://www.lcsc.com/product-detail/{lcsc}.html")),
+                "{mpn}: the LCSC page"
             );
+            assert!(source.contains("2026-11-10"), "{mpn}: the day the pages were read");
             assert!(
-                row.contains("2026-11-10"),
-                "{file}: the day the pages were read"
-            );
-            assert!(
-                row.contains("library type"),
-                "{file}: the library type as the page says"
-            );
-            assert!(
-                !header.contains(&"price") || {
-                    // Where there is a price column, it is empty: the cells before `source` hold
-                    // no comma.
-                    let cells: Vec<&str> = row.split(',').collect();
-                    let at = |name: &str| cells[header.iter().position(|c| *c == name).unwrap()];
-                    at("price").is_empty() && at("stock").is_empty()
-                }
+                source.contains("library type"),
+                "{mpn}: the library type as the page says"
             );
         }
         // The reference's number for the bridge is the older CP2102, and the row says so.
-        let bridge = read("catalogs/cp2102n.csv");
-        assert!(bridge.contains("C6568"));
-        assert!(bridge.contains("CP2102-GMR"));
+        let bridge = rows
+            .iter()
+            .find(|r| r.texts.first().is_some_and(|t| t == "CP2102N-A02-GQFN28"))
+            .unwrap();
+        assert!(bridge.source.contains("C6568"));
+        assert!(bridge.source.contains("CP2102-GMR"));
     }
 
     #[test]
@@ -2117,9 +2133,7 @@ mod board {
         {
             let part = built.design.parts.iter().find(|p| p.path == path).unwrap();
             let theirs = &reference.components[reference.find(name).unwrap()];
-            // The label of a capacitor names its rating after its value (`10uF 10V`): the
-            // value is its first word.
-            let ours = part.value.split_whitespace().next().unwrap_or_default();
+            let ours = crate::easyduino::label_value(&part.value);
             if normalize_value(ours, true) != normalize_value(&theirs.value, true) {
                 wrong.push(format!(
                     "{name}: value {} against {}",
@@ -2316,7 +2330,8 @@ mod board {
             !source.contains(": .mcu."),
             "a request for a pin of the module"
         );
-        // The only functions are the UART's, which the source chooses on the named pads.
+        // The only functions are the UART's: the module offers UART0 on the pads `TXD0` and
+        // `RXD0` (07b), and the source joins the headers' pins to the offer's lines.
         let functions: Vec<(&str, &str)> = built
             .design
             .parts
@@ -2327,8 +2342,8 @@ mod board {
             .iter()
             .filter_map(|p| Some((p.name.as_str(), p.function.as_deref()?)))
             .collect();
-        assert_eq!(functions, [("rxd0", "U0RXD"), ("txd0", "U0TXD")]);
-        assert!(source.contains(".mcu.txd0.function &= U0TXD"));
+        assert_eq!(functions, [("rxd0", "uart0.rx"), ("txd0", "uart0.tx")]);
+        assert!(source.contains(".headers.gpio43 ~ .mcu.uart0.tx"));
     }
 
     /// The receptacles carry Easyduino's signals on each contact: VBUS on the net behind the
@@ -2496,15 +2511,17 @@ mod board {
         let listed = |needle: &str| built.notes.iter().any(|n| n.contains(needle));
         // Checked (not listed): the supply window of the module, the regulator's current.
         assert!(!listed("mcu.vdd.voltage"), "{:?}", built.notes);
-        assert!(!listed(
-            "not evaluated: -regulator.vout.current <= regulator.max_current"
-        ));
-        // Not evaluated: the dropout and the regulator's power.
+        assert!(!listed("`-.regulator.vout.current <= .regulator.max_current`"));
+        // Not evaluated: the dropout, and the currents of VBUS, which the bridge's supply pins
+        // do not state.
         assert!(listed(
-            "not evaluated: regulator.vin.voltage >= (min(regulator.vout.voltage) + regulator.dropout)"
+            "`.regulator.vin.voltage >= min(.regulator.vout.voltage) + .regulator.dropout` is not \
+             evaluated"
         ));
         assert!(listed(
-            "the balance on net `VBUS` is incomplete: `bridge.vbus`, `bridge.vregin` are not modelled"
+            "the current of `.bridge.vregin`, `.bridge_reset_pullup.resistor.a`, `.headers.vbus`, \
+             `.power_led_resistor.a`, `.regulator.vin.pos`, `.usb_native_diode.cathode`, \
+             `.usb_uart_diode.cathode` is not evaluated, so the tracks of net `VBUS`"
         ));
     }
 
@@ -2540,12 +2557,10 @@ mod board {
         assert!(message.contains("3.399V"), "{message}");
     }
 
-    /// A rail that the board states at 3.7 V is refused too, and the message says by which
-    /// relations: the project's `ldo` catalog has no regulator for 3.663 V to 3.737 V (the
-    /// AMS1117-3.3's row is 3.201 V to 3.399 V), and the module's window (`at most 3.6V`)
-    /// is not met by that range. Both are named, so this test does not say which of the two
-    /// alone would refuse it: the test above, with a narrower window in a copy of the module,
-    /// does that for the window.
+    /// A rail that the board states at 3.7 V is refused too, and the message says why: the
+    /// `ldo` catalogs have no regulator for 3.663 V to 3.737 V (the AMS1117-3.3's row is
+    /// 3.201 V to 3.399 V). The module's window (`at most 3.6V`) is not reached; the test
+    /// above, with a narrower window in a copy of the module, tests the window alone.
     #[test]
     fn a_rail_stated_at_3v7_is_refused_by_the_catalog_and_by_the_modules_window() {
         let text = source();
@@ -2557,16 +2572,14 @@ mod board {
         let message = built_from(&wrong, &[])
             .err()
             .expect("a 3.7 V rail was accepted");
+        // The new road names the rows the regulator passes over and why; the window is not
+        // reached, since no row gives the rail (the test above tests the window alone).
         assert!(
-            message.contains("the `ldo` catalog has nothing for `regulator`")
-                && message.contains("vout.voltage within 3.663V..3.737V"),
-            "{message}"
-        );
-        assert!(
-            message.contains(
-                "mcu.vdd.voltage must always be at most 3.6V, but 3.663V..3.737V is not \
-                 always below 3.6V"
-            ),
+            message.contains("no row of ldo fits .regulator")
+                && message.contains(
+                    "AMS1117-3.3 fails because .regulator.vout.voltage is 3.201V..3.399V in this \
+                     row, and the board states 3.663V..3.737V"
+                ),
             "{message}"
         );
     }

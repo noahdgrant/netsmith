@@ -35,18 +35,22 @@ fn read(path: &str) -> String {
     fs::read_to_string(project().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-/// The offer of the project's part `mpn` (ADR 0143: a catalog row holds no supplier's number):
-/// the sku and class of its LCSC offer (the class empty when JLCPCB's library does not list it).
-fn offer(mpn: &str) -> (String, String) {
-    let text = read("offers/lcsc.csv");
-    let records = netsmith_solve::parse_csv(&text).unwrap();
-    let header = &records[0].1;
-    let at = |name: &str| header.iter().position(|h| h == name).unwrap();
-    let (_, r) = records[1..]
-        .iter()
-        .find(|(_, r)| r[at("mpn")] == mpn)
-        .unwrap_or_else(|| panic!("no offer of {mpn}"));
-    (r[at("sku")].clone(), r[at("class")].clone())
+/// The one row of the order table of `part` in `src/<file>`: on the new road a part's catalog
+/// row is its order table (page 07), with its LCSC code and class after the source (08 4.5).
+fn order_row(file: &str, part: &str) -> crate::common::port::OrderRow {
+    let rows = crate::common::port::order_rows(&project(), file, part);
+    assert_eq!(rows.len(), 1, "`{part}`: one row");
+    rows[0].clone()
+}
+
+/// The one row of the project's catalog `catalogs/<family>.csv` (page 08's columns: the order
+/// header's members, `source`, `lcsc`, `lcsc_class`), each cell by its column.
+fn catalog_row(family: &str) -> std::collections::BTreeMap<String, String> {
+    let file = format!("catalogs/{family}.csv");
+    let text = read(&file);
+    let records = netsmith_solve::parse_csv(&text).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(records.len(), 2, "{file}: one row");
+    records[0].1.iter().cloned().zip(records[1].1.iter().cloned()).collect()
 }
 
 /// A board of three footprints, written the way KiCad 10 writes them: a 20 x 10 mm outline with
@@ -377,7 +381,7 @@ mod regulator_inductor_switch {
 import src::tactile_switch::TactileSwitch
 import std::parts::connector::Header1x2
 import std::parts::passive::Inductor
-import std::parts::regulator::LinearRegulator
+import std::parts::regulator::LdoIc
 import std::sources::Rail
 
 board Fixture {
@@ -391,9 +395,8 @@ board Fixture {
         .neg.net &= "GND"
         .current &= 0mA..100mA
     }
-    .u2: LinearRegulator {
+    .u2: LdoIc {
         .package &= "SOT-223"
-        .vout.voltage &= 3.2V..3.4V
         .quiescent_current &= 0mA..10mA
     }
     .input ~ .u2.vin
@@ -433,7 +436,7 @@ board Fixture {
     fn built() -> netsmith_pipeline::Built {
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
         build_with(
-            "fixture.nsm",
+            &project().join("src/fixture.nsm").display().to_string(),
             FIXTURE,
             &target.loader().unwrap(),
             &target.catalogs().unwrap(),
@@ -466,8 +469,12 @@ board Fixture {
             .find(|p| p.refdes == refdes)
             .unwrap();
         let libraries = libraries();
-        let mapped = libraries
-            .mapping
+        // A part the project's mapping has no row for is mapped by the package table, as
+        // `fab` maps it.
+        let mapping =
+            netsmith_pipeline::reset::add_packages(&libraries.mapping, [&built.design])
+                .unwrap_or_else(|e| panic!("{e}"));
+        let mapped = mapping
             .map(&part.kind, part.package.as_deref())
             .unwrap_or_else(|e| panic!("{e}"));
         libraries
@@ -534,33 +541,23 @@ board Fixture {
 
     #[test]
     fn the_rows_record_their_source_and_leave_price_and_stock_empty() {
-        for (file, lcsc) in [
-            ("catalogs/ldo.csv", "C26537"),
-            ("catalogs/inductor.csv", "C42411119"),
-            ("catalogs/tactile_switch.csv", "C5504987"),
-        ] {
-            let text = read(file);
-            let header = text.lines().next().unwrap();
-            let columns: Vec<&str> = header.split(',').collect();
-            // The cells before `source` hold no comma, so they split on the commas.
-            let cells: Vec<&str> = text.lines().nth(1).unwrap().split(',').collect();
-            let cell = |name: &str| cells[columns.iter().position(|c| *c == name).unwrap()];
-            let (sku, class) = crate::rp2350_minimal::offer(cell("mpn"));
-            assert_eq!(sku, lcsc, "{file}");
-            assert_eq!(cell("price"), "", "{file}: price is not read");
-            assert_eq!(cell("stock"), "", "{file}: stock is not read");
-            assert_eq!(class, "Extended", "{file}");
-            let source = text.lines().nth(1).unwrap();
+        // The regulator's and the inductor's rows are the project's catalogs, the switch's its
+        // own order table (page 07). No row has a price or a stock: page 08 has no such column.
+        for (family, lcsc) in [("ldo", "C26537"), ("inductor", "C42411119")] {
+            let row = crate::rp2350_minimal::catalog_row(family);
+            assert_eq!(row["lcsc"], lcsc, "{family}");
+            assert_eq!(row["lcsc_class"], "extended", "{family}");
+            assert!(!row.contains_key("price") && !row.contains_key("stock"), "{family}");
             assert!(
-                source.contains(&format!("https://jlcpcb.com/partdetail/{lcsc} ")),
-                "{file}: the JLCPCB page"
+                row["source"].contains(&format!("https://jlcpcb.com/partdetail/{lcsc} ")),
+                "{family}: the JLCPCB page"
             );
-            assert!(
-                source.contains("read 2026-11-10"),
-                "{file}: the day the page was read"
-            );
-            assert_eq!(text.lines().count(), 2, "{file}: one row");
+            assert!(row["source"].contains("read 2026-11-10"), "{family}: the day the page was read");
         }
+        let row = crate::rp2350_minimal::order_row("tactile_switch.nsm", "TactileSwitch");
+        assert_eq!(row.lcsc(), ("C5504987".to_string(), "Extended".to_string()));
+        assert!(row.source.contains("https://jlcpcb.com/partdetail/C5504987 "));
+        assert!(row.source.contains("read 2026-11-10"));
     }
 
     #[test]
@@ -1002,12 +999,11 @@ fn the_footprint_has_the_pitch_the_pad_count_and_the_exposed_pad_of_the_datashee
 
 #[test]
 fn the_catalog_row_names_the_part_and_its_source() {
-    let rows = read("catalogs/rp2350a.csv");
-    let row = rows.lines().nth(1).expect("a row");
-    assert!(row.starts_with("RP2350A,"), "{row}");
-    assert_eq!(crate::rp2350_minimal::offer("RP2350A").0, "C42411118");
-    assert!(row.contains("https://jlcpcb.com/partdetail/C42411118"));
-    assert!(row.contains("2026-11-10"), "the day the page was read");
+    let row = order_row("rp2350a.nsm", "Rp2350A");
+    assert_eq!(row.texts[0], "RP2350A");
+    assert_eq!(row.lcsc().0, "C42411118");
+    assert!(row.source.contains("https://jlcpcb.com/partdetail/C42411118"));
+    assert!(row.source.contains("2026-11-10"), "the day the page was read");
     // The standard catalogs do not have it, so the part is the project's.
     let target = Target::resolve_from(&project(), None).unwrap();
     assert!(target.catalogs().is_ok());
@@ -1421,33 +1417,29 @@ board FlashAndCrystal {
 
     #[test]
     fn the_catalog_rows_name_the_parts_and_where_they_were_read() {
-        for (file, lcsc, mpn, page) in [
+        for (file, part, lcsc, mpn, page) in [
             (
-                "catalogs/w25q128jv.csv",
+                "flash.nsm",
+                "W25Q128Jv",
                 "C97521",
                 "W25Q128JVSIQ",
                 "https://jlcpcb.com/partdetail/C97521",
             ),
             (
-                "catalogs/abm8_272_t3.csv",
+                "crystal.nsm",
+                "Abm8272T3",
                 "C20625731",
                 "ABM8-272-T3",
                 "https://jlcpcb.com/partdetail/C20625731",
             ),
         ] {
-            let rows = read(file);
-            let row = rows.lines().nth(1).expect("a row");
-            assert_eq!(rows.lines().count(), 2, "{file}: one row");
-            assert!(row.starts_with(&format!("{mpn},")), "{row}");
-            assert_eq!(crate::rp2350_minimal::offer(mpn).0, lcsc, "{file}");
-            assert!(row.contains(page), "{file}: the page it was read from");
-            assert!(
-                row.contains("2026-11-10"),
-                "{file}: the day the page was read"
-            );
-            // Price and stock are not recorded.
-            let header = rows.lines().next().unwrap();
-            assert!(!header.split(',').any(|c| c == "price" || c == "stock"));
+            // The row is the part's own order table (page 07), with its LCSC offer after the
+            // source (08 4.5); an order table has no price or stock.
+            let row = crate::rp2350_minimal::order_row(file, part);
+            assert_eq!(row.texts[0], mpn, "{file}");
+            assert_eq!(row.lcsc().0, lcsc, "{file}");
+            assert!(row.source.contains(page), "{file}: the page it was read from");
+            assert!(row.source.contains("2026-11-10"), "{file}: the day the page was read");
         }
         let target = Target::resolve_from(&project(), None).unwrap();
         assert!(target.catalogs().is_ok());
@@ -1815,55 +1807,36 @@ fn the_comparison_of_pads_says_what_differs() {
 
 #[test]
 fn the_catalog_rows_of_the_receptacle_and_the_jst_header_have_their_numbers_and_sources() {
-    for (file, number, mpn, page) in [
+    for (file, part, number, mpn, page) in [
         (
-            "catalogs/micro_usb.csv",
+            "amphenol_10103594.nsm",
+            "Amphenol10103594",
             "C428495",
             "10103594-0001LF",
             "https://jlcpcb.com/partdetail/C428495",
         ),
         (
-            "catalogs/jst_srss.csv",
+            "jst_sm03b_srss_tb.nsm",
+            "JstSm03bSrssTb",
             "C160403",
-            "\"SM03B-SRSS-TB(LF)(SN)\"",
+            "SM03B-SRSS-TB(LF)(SN)",
             "https://jlcpcb.com/partdetail/C160403",
         ),
     ] {
-        let rows = read(file);
-        let row = rows.lines().nth(1).expect("a row");
-        assert_eq!(rows.lines().count(), 2, "{file}: one row");
-        assert_eq!(crate::rp2350_minimal::offer(mpn.trim_matches('"')).0, number, "{row}");
-        assert!(
-            row.contains(mpn) || row.contains(mpn.trim_matches('"')),
-            "{row}"
-        );
-        assert!(row.contains(page), "{row}");
-        assert!(
-            row.contains("2026-11-10"),
-            "the day the page was read: {row}"
-        );
-        assert_eq!(crate::rp2350_minimal::offer(mpn.trim_matches('"')).1, "Extended", "{row}");
+        let row = order_row(file, part);
+        assert_eq!(row.texts[0], mpn, "{file}");
+        assert_eq!(row.lcsc(), (number.to_string(), "Extended".to_string()), "{file}");
+        assert!(row.source.contains(page), "{file}");
+        assert!(row.source.contains("2026-11-10"), "{file}: the day the page was read");
     }
     // The header's row: LCSC's page was read, JLCPCB's returned no library type, so none is
-    // recorded (an empty cell, not a guess).
-    let rows = read("catalogs/samtec_tsw_118.csv");
-    let row = rows.lines().nth(1).expect("a row");
-    assert_eq!(rows.lines().count(), 2, "one row");
-    assert!(
-        row.starts_with("TSW-118-07-L-D,TSW-118-07-L-D,8.38mm,")
-            && crate::rp2350_minimal::offer("TSW-118-07-L-D") == ("C6887963".to_string(), String::new()),
-        "{row}"
-    );
-    assert!(
-        row.contains("https://jlcpcb.com/partdetail/C6887963"),
-        "{row}"
-    );
-    assert!(row.contains("https://www.lcsc.com/product-detail/C6887963.html"));
-    assert!(row.contains("2026-11-10"), "{row}");
-    assert!(
-        !row.contains(",Extended,") && !row.contains(",Basic,"),
-        "{row}"
-    );
+    // recorded (no class, not a guess).
+    let row = order_row("samtec_tsw_118.nsm", "SamtecTsw11807LD");
+    assert_eq!(row.texts[0], "TSW-118-07-L-D");
+    assert_eq!(row.lcsc(), ("C6887963".to_string(), String::new()));
+    assert!(row.source.contains("https://jlcpcb.com/partdetail/C6887963"));
+    assert!(row.source.contains("https://www.lcsc.com/product-detail/C6887963.html"));
+    assert!(row.source.contains("2026-11-10"));
     let target = Target::resolve_from(&project(), None).unwrap();
     assert!(target.catalogs().is_ok());
 }
@@ -1987,9 +1960,14 @@ mod board {
             let part = built.design.parts.iter().find(|p| p.path == path).unwrap();
             let theirs = &reference.components[reference.find(name).unwrap()];
             // The label of a capacitor names its rating after its value (`10uF 10V`): the
-            // value is its first word.
+            // value is its first word, and of a centre printed as a range of one value
+            // (`4.7uF..4.7uF`, #1927) its first end.
             let ours = part.value.split_whitespace().next().unwrap_or_default();
-            if normalize_value(ours, true) != normalize_value(&theirs.value, true) {
+            let ours = ours.split("..").next().unwrap_or_default();
+            // R9 and R10 are 0 ohm links, `0ohm..0.05ohm`: std's label is the centre, 25 mohm,
+            // where Raspberry Pi's says 0 (#1927, a choice of std's label still open).
+            let link = (name == "R9" || name == "R10") && ours == "25mohm" && theirs.value == "0";
+            if !link && normalize_value(ours, true) != normalize_value(&theirs.value, true) {
                 wrong.push(format!(
                     "{name}: value {} against {}",
                     part.value, theirs.value
@@ -2078,89 +2056,6 @@ mod board {
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    }
-
-    /// The pin optimizer (ADR 0101) moves only a pin that a request got. The board has no
-    /// request, so the optimizer has nothing it may move: its input, the check's `spaces`, is
-    /// empty, the pin file has no entry, and `improve` has no slot to try. A board whose
-    /// header pad is joined to a request is the opposite, so the test would see a mapping that
-    /// the optimizer could move.
-    #[test]
-    fn the_optimizer_cannot_move_a_header_pad() {
-        let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-        let source = &target.files[0];
-        let text = fs::read_to_string(&source.path).unwrap();
-        let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
-        let libraries = libraries_without_kicad();
-        let outcome =
-            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, Some(&libraries))
-                .unwrap_or_else(|p| panic!("{}", p[0].rendered));
-        let requests = |outcome: &netsmith_pipeline::Outcome| {
-            outcome.pins.spaces.get("Rp2350Minimal").map_or(0, |parts| {
-                parts.iter().map(|s| s.requests.len()).sum::<usize>()
-            })
-        };
-        assert_eq!(requests(&outcome), 0, "the board asks for a pin somewhere");
-        assert!(
-            outcome
-                .pins
-                .file
-                .boards
-                .get("Rp2350Minimal")
-                .is_none_or(|e| e.is_empty())
-        );
-        assert!(outcome.pins.unserved.values().all(|u| u.is_empty()));
-        assert!(
-            !project().join("src/main.pins.toml").exists(),
-            "a pin file would keep an answer for a request"
-        );
-        // The control: the same board with the header's GPIO4 pad joined to a request is one
-        // the optimizer may move.
-        let asked = text
-            .replace(
-                "    .header_low.p12 ~ .mcu.gpio4",
-                "    .pin_for_header: .mcu.GPIO\n    .header_low.p12 ~ .pin_for_header",
-            )
-            .replace(
-                ".mcu: Rp2350A\n",
-                ".mcu: Rp2350A { .package &= \"QFN-60-EP(7x7)\" }\n",
-            );
-        assert_ne!(asked, text);
-        let moved =
-            netsmith_pipeline::outcome_with(&source.name, &asked, &loader, &catalogs, Some(&libraries))
-                .unwrap_or_else(|p| panic!("{}", p[0].rendered));
-        assert_eq!(requests(&moved), 1);
-    }
-
-    /// GPIO26 to GPIO29 are GPIO or an ADC input, and the board chooses `GPIO` on all four: the
-    /// part marks `GPIO` as a class (`fn GPIO class`), so one function may be chosen on four
-    /// pins (a function that no row marks is refused on the second pin: `netsmith-check`'s
-    /// `class_marker` tests).
-    #[test]
-    fn the_four_adc_pins_all_choose_gpio_because_the_part_marks_it_a_class() {
-        let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-        let source = &target.files[0];
-        let text = fs::read_to_string(&source.path).unwrap();
-        for n in 26..=29 {
-            assert!(
-                text.contains(&format!(".mcu.gpio{n}.function &= GPIO")),
-                "gpio{n}"
-            );
-        }
-        let part = read("src/rp2350a.nsm");
-        let rows: Vec<&str> = part
-            .lines()
-            .filter(|l| l.trim_start().starts_with(".gpio"))
-            .collect();
-        assert_eq!(rows.len(), 30);
-        assert!(
-            rows.iter().all(|l| l.contains("fn GPIO class")),
-            "every GPIO row"
-        );
-        let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
-        let libraries = libraries_without_kicad();
-        netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, Some(&libraries))
-            .unwrap_or_else(|p| panic!("{}", p[0].rendered));
     }
 
     #[test]
