@@ -262,58 +262,45 @@ fn a_top_level_file_with_a_system_builds_into_a_directory_per_member() {
 
 // ---- a project's own catalogs (ADR 0022) ---------------------------------------------
 
-/// An invented regulator with a part number as its key, as a project module. Not a real
-/// part; the catalog file below is invented too.
-const ZZ9: &str = r#"import std::sources::Rail
+/// An invented regulator whose rows are in the project's own catalog file (page 08), as a
+/// project module. Not a real part; the catalog file below is invented too.
+const ZZ9: &str = r#"import std::parts::regulator::LdoIc
 
-/// An invented fixed-output regulator, picked by its part number.
-part Zz9 {
-    .vin:  Rail
-    .vout: Rail
-    .vin.neg ~ .vout.neg
-
-    .dropout:     Voltage
-    .max_current: Current
-    .vin.voltage >= .vout.voltage + .dropout
-    .vin.current == -.vout.current
-    -.vout.current <= .max_current
-
+/// An invented fixed-output regulator, picked from the project's own family.
+part Zz9 provides LdoIc {
     pins "SOT-23-5" {
-        .vin.pos       power       "IN"     "1"
-        .vin.neg       power       "GND"    "2"
-        .en            input       "EN"     "3"
-        .nc            no_connect  "NC"     "4"
-        .vout.pos      power       "OUT"    "5"
+        .vin.pos  power      "IN"  "1"
+        .vin.neg  power      "GND" "2"
+        .en       input      "EN"  "3"
+        .nc       no_connect "NC"  "4"
+        .vout.pos power      "OUT" "5"
     }
 
-    .package: Package
-    catalog zz9 by .mpn { .mpn, .vout.voltage, .dropout, .max_current, .package }
+    order (.mpn, .manufacturer, .package, .vout.voltage, .dropout, .max_current, .max_power)
+        from "zz9"
 }
 "#;
 
+/// A board of the regulator, with a load of 33 mA on its output.
 const ZZ9_BOARD: &str = r#"import std::sources::Rail
+import std::parts::passive::Resistor
 import src::ics::Zz9
 
 board Zz9Board {
-    .input: Rail {
-        .voltage &= 5V +/- 5%
-        .pos.net &= "VIN"
-        .neg.net &= "GND"
-    }
-    .u: Zz9 { .mpn &= "ZZ9-33-S" }
-    .output: Rail {
-        .pos.net &= "3V3"
-        .neg.net &= "GND"
-        .current &= 0mA..50mA
-    }
+    .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN"; .neg.net &= "GND" }
+    .u: Zz9 { .vout.voltage &= 3.0V..3.6V }
+    .output: Rail { .pos.net &= "3V3"; .neg.net &= "GND" }
     .input ~ .u.vin
     .u.vout ~ .output
     .u.en ~ .u.vin.pos
+    .load: Resistor { .resistance &= 100ohm +/- 1% }
+    .output.pos ~> .load ~> .output.neg
 }
 "#;
 
-const ZZ9_CSV: &str = "mpn,package,vout.voltage,dropout,max_current,price,stock,date,source\n\
-ZZ9-33-S,SOT-23-5,3.3V +/- 2%,0.3V,0.5A,0.10,1000,2026-10-31,https://example.invalid/zz9-33-s.pdf\n";
+/// The family's columns (page 08): the order header, the source, and the LCSC codes.
+const ZZ9_CSV: &str = "mpn,manufacturer,package,vout.voltage,dropout,max_current,max_power,source,lcsc,lcsc_class\n\
+ZZ9-33-S,Acme,SOT-23-5,3.3V +/- 2%,0.3V,0.5A,0.5W,https://example.invalid/zz9-33-s.pdf,C9900001,basic\n";
 
 /// A project whose `netsmith.toml` has the `manifest_lines` (about its catalogs), with the
 /// regulator module and board, and `catalogs/zz9.csv`.
@@ -389,23 +376,23 @@ fn a_mistake_in_a_project_catalog_file_names_the_file_and_line_through_the_progr
     for (csv, expect) in [
         (
             // The second row has no source.
-            format!("{ZZ9_CSV}ZZ9-33-D,SOT-23-5,3.3V,0.2V,1A,,,,\n"),
-            "catalogs/zz9.csv:3: the row for mpn ZZ9-33-D has no source",
+            format!("{ZZ9_CSV}ZZ9-33-D,Acme,SOT-23-5,3.3V,0.2V,1A,0.5W,,,\n"),
+            "catalogs/zz9.csv line 3: every row states its source",
         ),
         (
             ZZ9_CSV.replace("0.3V", "0.3A"),
-            "catalogs/zz9.csv:2: `dropout` of `catalog zz9`",
+            "catalogs/zz9.csv line 2, dropout: `.dropout` holds V, but `0.3A` is A",
         ),
         (
             ZZ9_CSV.replace("dropout", "droput"),
-            "catalogs/zz9.csv:1: `droput` is not a column of `catalog zz9`",
+            "catalogs/zz9.csv: `droput` is not a column of Zz9's order header",
         ),
         (
             format!(
                 "{ZZ9_CSV}{}",
                 ZZ9_CSV.lines().nth(1).unwrap().to_string() + "\n"
             ),
-            "catalogs/zz9.csv:3: the mpn `ZZ9-33-S` is already a row at catalogs/zz9.csv:2",
+            "Acme ZZ9-33-S is in catalogs/zz9.csv line 2 and catalogs/zz9.csv line 3",
         ),
     ] {
         let root = catalog_project("own-bad", "", &csv);
@@ -423,14 +410,17 @@ fn a_project_file_that_repeats_a_standard_part_is_refused_naming_both_files() {
     write(
         &root,
         "catalogs/resistor.csv",
-        "name,mpn,resistance,max_power,package,source\nX,0402WGF3300TCE,330ohm +/- 1%,62.5mW,0402,https://example.invalid/x\n",
+        // The columns of std's `CatalogResistor` order (page 08), and a row std has.
+        "mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class\n\
+         0402WGF3300TCE,UNI-ROYAL,330ohm +/- 1%,62.5mW,0402,,-55degC,155degC,,https://example.invalid/x,,\n",
     );
     write(&root, "src/main.nsm", LED);
     let run = netsmith(&root, &["board", "build"]);
     let said = String::from_utf8_lossy(&run.stderr);
     assert!(!run.status.success());
     assert!(
-        said.contains("catalogs/resistor.csv:2: the mpn `0402WGF3300TCE` is already a row at data/jlcpcb/catalog/resistor.csv:"),
+        said.contains("UNI-ROYAL 0402WGF3300TCE is in std/catalogs/resistor.csv line ")
+            && said.contains(" and catalogs/resistor.csv line 2 [08-row-twice]"),
         "{said}"
     );
 }

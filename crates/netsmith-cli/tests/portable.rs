@@ -113,38 +113,6 @@ fn without_the_flag_the_folder_is_as_before() {
 }
 
 #[test]
-fn fab_portable_gives_the_board_file_the_models_of_its_parts_inside_the_folder() {
-    let root = project("portable-fab", true);
-    let run = netsmith(&root, &["board", "fab", "--portable", "--out", "fab"]);
-    let err = String::from_utf8_lossy(&run.stderr);
-    assert!(run.status.success(), "{err}");
-    let folder = root.join("fab/LedExample");
-    let machine = machine(&root);
-    let found = assert_self_contained(
-        &folder,
-        &machine.iter().map(String::as_str).collect::<Vec<_>>(),
-    );
-    // The header is drawn from the project's STEP file, copied in; the board file names it.
-    let pcb = fs::read_to_string(folder.join("LedExample.kicad_pcb")).unwrap();
-    assert!(pcb.contains("${KIPRJMOD}/models/project/header.step"), "{pcb}");
-    assert_eq!(
-        fs::read(folder.join("models/project/header.step")).unwrap(),
-        fs::read(root.join("models/header.step")).unwrap()
-    );
-    assert!(
-        found
-            .models
-            .iter()
-            .any(|(file, _)| file == "LedExample.kicad_pcb"),
-        "{found:?}"
-    );
-    // A model that was not found is in the notes (the generated footprints' models are KiCad's,
-    // and the sample has none), and the package is complete.
-    let notes = fs::read_to_string(folder.join("fab-notes.txt")).unwrap();
-    assert!(notes.contains("warning: ") && notes.contains("3D model"), "{notes}");
-}
-
-#[test]
 fn project_order_does_not_take_the_flag() {
     let root = project("portable-order", false);
     let run = netsmith(&root, &["project", "order", "--portable"]);

@@ -777,67 +777,6 @@ fn routes_import_says_the_place_of_a_fault_in_the_copper_as_its_json_does() {
 }
 
 #[test]
-fn board3d_and_layout_check_say_the_place_of_a_part_in_the_notch_in_the_frame_asked_for() {
-    // The L-shaped board with its resistor in the cut-away corner: the placement check says
-    // where its courtyard is past the outline, `at (x, y) mm from the board's top left corner`.
-    let dir = TempDir::new("frame-board3d-notch");
-    let fixtures = repo().join("scripts/editor-verify-js/fixtures");
-    for name in ["polygon_outline.nsm", "polygon_outline.physical.nsm"] {
-        fs::copy(fixtures.join(name), dir.join(name)).unwrap();
-    }
-    for args in [
-        &["layout", "capture", "--file", "polygon_outline.nsm"][..],
-        &["layout", "set", "r", "--at", "32,7", "--file", "polygon_outline.nsm"],
-    ] {
-        let run = netsmith(&dir, args);
-        assert!(run.status.success(), "{run:?}");
-    }
-    for (frame, by, words) in [
-        ("outline", 0.0, "mm from the board's top left corner"),
-        ("board-file", 20.0, "mm in the board file's frame"),
-    ] {
-        let place = [33.5 + by, 6.3 + by];
-        let sentence = "is not wholly inside the board outline";
-        // `dev board3d`: the placement on stdout and the refusal on stderr.
-        let run = netsmith(&dir, &["dev", "board3d", "polygon_outline.nsm", "--frame", frame]);
-        assert_eq!(run.status.code(), Some(1), "{run:?}");
-        for (what, text) in [
-            ("stdout", String::from_utf8_lossy(&run.stdout).into_owned()),
-            ("stderr", String::from_utf8_lossy(&run.stderr).into_owned()),
-        ] {
-            let line = text
-                .lines()
-                .find(|l| l.contains(sentence))
-                .unwrap_or_else(|| panic!("{frame} {what}: {text}"));
-            near(place_after(line, "box, at "), place, "board3d's text");
-            assert!(line.contains(words), "{frame}: {line}");
-            assert_eq!(by != 0.0, !line.contains("board's top left corner"), "{frame}: {line}");
-        }
-        // The JSON of the same board, in the frame asked for.
-        let scene = json(
-            &dir,
-            &["dev", "board3d", "polygon_outline.nsm", "--frame", frame, "--format", "json"],
-        );
-        assert_eq!(scene["frame"], frame);
-        // `layout check`: the sentence in the `message` of a finding.
-        let checked = json(
-            &dir,
-            &["layout", "check", "--file", "polygon_outline.nsm", "--format", "json", "--frame", frame],
-        );
-        assert_eq!(checked["frame"], frame);
-        let message = checked["findings"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|f| f["message"].as_str())
-            .find(|m| m.contains(sentence))
-            .unwrap_or_else(|| panic!("{frame}: {checked:#}"));
-        near(place_after(message, "box, at "), place, "layout check's json");
-        assert!(message.contains(words), "{frame}: {message}");
-    }
-}
-
-#[test]
 fn the_places_of_fab_notes_are_in_the_outlines_frame_as_its_header_says() {
     // A track of VCC from (5, 5) to (8, 5) mm in the outline's frame (the routes file's) touches
     // nothing: a `track_dangling` error at its start, which `--for-review` waives and

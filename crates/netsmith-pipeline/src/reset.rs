@@ -107,7 +107,8 @@ pub fn embedded_std() -> &'static SourceSet {
         for &(family, text) in STD_CATALOGS {
             set.catalogs.push(netsmith_semantics::CatalogFile {
                 family: family.to_string(),
-                name: format!("catalogs/{family}.csv"),
+                // std's file, named apart from a project's file of the family (08 4.1).
+                name: format!("{STD_DIR}/catalogs/{family}.csv"),
                 text: text.to_string(),
                 origin: CatalogOrigin::Std,
             });
@@ -125,6 +126,9 @@ pub fn std_set(root: &Path) -> Result<SourceSet, String> {
     let catalogs = dir.join("catalogs");
     set.add_catalogs(&catalogs, CatalogOrigin::Std)
         .map_err(|e| format!("the reset road's std: {}: {e}", catalogs.display()))?;
+    for file in &mut set.catalogs {
+        file.name = format!("{STD_DIR}/catalogs/{}.csv", file.family);
+    }
     Ok(set)
 }
 
