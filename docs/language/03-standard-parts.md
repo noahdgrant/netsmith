@@ -128,6 +128,12 @@ main.nsm:7:6: error: no provider of TwoLayer works for .process: every provider 
 
 **A cell.** `Cell` is a rechargeable cell, a source whose terminals are a rail: its chemistry, capacity, internal resistance, temperature windows, float voltage and charge current are its datasheet's, from its row. std's `cell` catalog has no row yet, since no cell has a recorded source, so a project that uses one adds its rows in `catalogs/cell.csv`. A charger on the cell's rail (`std::parts::regulator::Charger`) is held to the cell's float voltage, thermistor window and charge current.
 
+### Resistors and LEDs (`std::parts::passive`)
+
+A `Resistor` is its row's resistance, with its tolerance, and its power rating, `.max_power`. Its DC statement makes it Ohm's law (page 07), so its `.current` and its `.drop` are what the DC analysis gives, over the ranges of everything around it: the supply's voltage, the other parts' values within their tolerances. Every row is judged at that worst case, `.drop * .current <= .max_power`, so netsmith picks a resistor that is big enough as well as one of the right value; a design that needs more says so with the rating or the package, `.r.max_power >= 250mW`. A resistor that dissipates over half its rating is a warning (`power_margin`).
+
+An `Led` is its row's colour (`.color &= Color::Red`), forward voltage and, where the row records it, the most continuous current its datasheet allows, `.max_forward_current`: a check holds `.current` to it. In a chain (page 05), the LED's current is the chain's, so `.led.current &= 5mA..15mA` is a window the current must stay in for every resistor netsmith tries, as the tutorial's board shows.
+
 ### Capacitors: marked value, effective capacitance and bias (`std::parts::passive`)
 
 A capacitor's `.capacitance` is its marked value, with its tolerance: what its row says. What a circuit can count on is less. A ceramic capacitor loses capacitance under DC bias, by its maker's curve (the row's `bias_ratio`, a ratio over the voltage across it), and the tolerance takes its share. `.effective_capacitance` is what is left: the marked value, at its worst end, times what the curve leaves at the voltage across the part. A row with no curve keeps none that can be counted on, so a design that asks for some never picks it.
