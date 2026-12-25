@@ -113,6 +113,8 @@ Otherwise `crates/netsmith-cli/tests/reproduce.rs` breaks at PR 1, since it requ
 
 ### 2.4 Track C: the physical files (blocking)
 
+**Built** (2026-12-25): C0, then C1 with C2 and C4, in one pull request. C3 waits for the panel's name (#1858). The choices made while building them are section 6's items 31 to 38.
+
 - **The problem.** On the reset road no physical file is read. `adapt` (`reset.rs:603`) leaves every site empty, and `Outcome.panels` is empty. If nothing is done, every board whose outline is in its physical file gets no outline: `netsmith-pcb/src/board.rs:131` `outline_box` gives an infinite box. It loses its cutouts, keepouts, height limits, holes, fiducials, labels, case models and every `.place` requirement, and the editor's "require here" and keepout drawing write a file nobody reads. Seven examples have a physical file:
   - `outline_and_pours` (41 lines)
   - `led_panel` (10)
@@ -539,7 +541,14 @@ Taken while moving the catalog tools, track G (2026-12-25):
 
 Taken while building track C (2026-12-25):
 
-31. **The guard (C0) is a note on each board, `warning: <file> is not read on the reset road: ...`, with the cause `other`.** The road has no warning of its own outside the guidelines, and a guideline would be made an error by `--strict` and carry the word "guideline". The file is the one the loader pairs with the source (an editor's unsaved text included), else `<stem>.physical.nsm` beside it on disk.
+31. **The guard (C0) was a note on each board, `warning: <file> is not read on the reset road: ...`. The bridge replaced it in the same pull request.** After C1 the road reads the file or refuses it, so no case is left where a file is silently unread. A note was chosen over a guideline because `--strict` makes a guideline an error and its text says "guideline".
+32. **The bridge reads the file the loader pairs with the source** (an editor's unsaved text included), else `<stem>.physical.nsm` beside it on disk, with the name the old road gives it (`src/main.physical.nsm`). `reset::outcome_with` takes it, and `reset::outcome` passes none, so the callers that build a `Road` themselves did not change.
+33. **What the bridge does not read is an error that names its line, never a silent loss.** That covers a polygon outline, a screw head, `.diameter`, `within`, `route`, `keep ... between`, `soft margin`, an anchor, a module's own physical file, a name outside the vocabulary table, and a unit for a board of a system or for a board the source does not build. The seven examples use none of these. Each one becomes bridge work when a port needs it.
+34. **The case's parts keep the old road's design.** A hole or a fiducial with no `.package` has none, as the old std left it, and the mapping's default row gives the footprint (`M3`, `1mm`). The new std's `?= "M3"` is not copied in, so the parity holds part for part. Holes and fiducials have a height of 0 mm, as the old std's `.height &= 0mm` gives them. Each such part's origin is the board's own instance, since it has none of its own. The trace's "declared at" for it is therefore the board.
+35. **The windows follow the old solver.** `&=` narrows a field. `==` gives a field on its left with no value yet the value of its right side (`.coax.place.y == .antenna.place.y` gives `coax` the antenna's window, with no line of its own). `>=` and `<=` against what is not a place bound it. A relation between two parts' places is an offset, as `netsmith_solve::offsets` reads one. `row` is lowered as `netsmith-check`'s `row.rs` lowers it.
+36. **An enclosure the file imports** (`import src::case::SensorCase`) is read from `<root>/src/case.physical.nsm`. Failing that, the bridge reads the module the loader holds, then `src/case.nsm`. The last is the file's place until the switch moves it (C2).
+37. **The parity test applies the bridge to each port with its example's physical file**, so `netsmith-realize` has a dev-dependency on `netsmith-pipeline`. The crate itself still depends on no crate of the old language. The exceptions `outline`, `physical parts` and `physical requirements` matched nothing more, so they are gone, and so is the test's removal of the case's parts. The heights are compared by path, so the heights the file states are held, and the `heights` exception keeps only the catalog's.
+38. **C3 waits** (#1858). The answer to question 1 is (a), but a `.panel` member names no panel, and `PanelSpec.name` is the fab folder and what `--board` selects.
 
 ---
 

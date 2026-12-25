@@ -50,6 +50,7 @@ use netsmith_solve::{Channel, Library};
 
 use crate::{Libraries, Location, Noted, Outcome, Problem, Stage, Step, Trace, export};
 
+pub mod physical;
 pub mod process;
 
 /// What the reset road is given that the source does not say.
@@ -627,7 +628,13 @@ pub fn outcome_at(
         },
         ..Preferences::default()
     };
-    let mut outcome = outcome(
+    let physical = physical_of(name, &path, loader).map_err(|errors| {
+        errors
+            .into_iter()
+            .flat_map(general)
+            .collect::<Vec<Problem>>()
+    })?;
+    outcome_with(
         &Road {
             name,
             sources: &sources,
@@ -636,37 +643,74 @@ pub fn outcome_at(
             lock: lock.as_ref(),
             settings,
         },
+        physical.as_ref(),
         libraries,
         observe,
-    )?;
-    if let Some(file) = physical_beside(name, &path, loader) {
-        for board in &mut outcome.boards {
-            board.notes.push(unread_physical(&file));
-            board.note_causes.push(Cause::Other);
-            board.design_notes += 1;
-        }
-    }
-    Ok(outcome)
-}
-
-/// The name of the physical file paired with the source `name` (ADR 0048): the one `loader`
-/// holds (an editor's unsaved text included), else `<stem>.physical.nsm` beside `path` on disk.
-fn physical_beside(name: &str, path: &Path, loader: &netsmith_check::Loader) -> Option<String> {
-    if let Some((file, _)) = loader.physical_of(name) {
-        return Some(file.clone());
-    }
-    let beside = path.with_extension("physical.nsm");
-    beside
-        .is_file()
-        .then(|| netsmith_check::physical_file_name(name))
-}
-
-/// The note of a board whose physical file the reset road does not read (switch plan C0): so a
-/// build on the road does not look right while it lacks what the file requires.
-pub fn unread_physical(file: &str) -> String {
-    format!(
-        "warning: {file} is not read on the reset road: the board has none of the outline, cutouts, keepouts, holes, fiducials, labels, case models and placement requirements it states"
     )
+}
+
+/// The physical file paired with the source `name` (ADR 0048), read by the bridge
+/// ([`physical::Physical::read`]): the one `loader` holds (an editor's unsaved text included),
+/// else `<stem>.physical.nsm` beside `path` on disk; `None` when there is none.
+///
+/// An enclosure it imports (`src::case`, ADR 0132) is the file of that module below the
+/// project's root, or below the source's folder's parent in no project:
+/// `src/case.physical.nsm`, else the module `loader` holds, else `src/case.nsm` (switch plan
+/// C2: the enclosure file becomes `src/case.physical.nsm` at the switch).
+fn physical_of(
+    name: &str,
+    path: &Path,
+    loader: &netsmith_check::Loader,
+) -> Result<Option<physical::Physical>, Vec<String>> {
+    let file = match loader.physical_of(name) {
+        Some((file, text)) => physical::File {
+            name: file.clone(),
+            text: text.clone(),
+        },
+        None => {
+            let beside = path.with_extension("physical.nsm");
+            match std::fs::read_to_string(&beside) {
+                Ok(text) => physical::File {
+                    name: netsmith_check::physical_file_name(name),
+                    text,
+                },
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Err(e) => return Err(vec![format!("{}: {e}", beside.display())]),
+            }
+        }
+    };
+    let folder = std::path::absolute(path)
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let base = folder
+        .as_deref()
+        .and_then(|f| project_root(f).or_else(|| f.parent().map(Path::to_path_buf)));
+    let find = |module: &str| -> Result<Option<physical::File>, String> {
+        let relative = module.replace("::", "/");
+        let on_disk = |ext: &str| -> Result<Option<physical::File>, String> {
+            let Some(base) = &base else { return Ok(None) };
+            let at = base.join(format!("{relative}.{ext}"));
+            match std::fs::read_to_string(&at) {
+                Ok(text) => Ok(Some(physical::File {
+                    name: format!("{relative}.{ext}"),
+                    text,
+                })),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(format!("{}: {e}", at.display())),
+            }
+        };
+        if let Some(found) = on_disk("physical.nsm")? {
+            return Ok(Some(found));
+        }
+        if let Some((_, name, text)) = loader.modules().into_iter().find(|(k, _, _)| *k == module) {
+            return Ok(Some(physical::File {
+                name: name.to_string(),
+                text: text.to_string(),
+            }));
+        }
+        on_disk("nsm")
+    };
+    physical::Physical::read(file, &find).map(Some)
 }
 
 /// Checks the sources, then resolves and realizes every board and system the file's module
@@ -674,6 +718,17 @@ pub fn unread_physical(file: &str) -> String {
 /// and exports each board as the old road does.
 pub fn outcome(
     road: &Road<'_>,
+    libraries: Option<&Libraries>,
+    observe: &dyn Fn(Step<'_>),
+) -> Result<Outcome, Vec<Problem>> {
+    outcome_with(road, None, libraries, observe)
+}
+
+/// [`outcome`], with what the board's physical file states put into each board alone that a
+/// unit of it names ([`physical::apply`]). A unit that names no such board is an error.
+pub fn outcome_with(
+    road: &Road<'_>,
+    physical: Option<&physical::Physical>,
     libraries: Option<&Libraries>,
     observe: &dyn Fn(Step<'_>),
 ) -> Result<Outcome, Vec<Problem>> {
@@ -733,6 +788,17 @@ pub fn outcome(
         }
         resolved.insert(i, done);
     }
+    if let Some(physical) = physical {
+        let alone: Vec<String> = units
+            .iter()
+            .filter(|&&u| program.def(u).kind == DefKind::Board && !placed.contains(&u))
+            .map(|&u| program.def(u).name.clone())
+            .collect();
+        let stray = physical::stray_units(physical, &alone);
+        if !stray.is_empty() {
+            return Err(stray.into_iter().flat_map(design_problem).collect());
+        }
+    }
     let mut boards = Vec::new();
     let mut lock = SourceLock::default();
     for (i, &unit) in units.iter().enumerate() {
@@ -785,7 +851,18 @@ pub fn outcome(
             .map(|&r| done.elaborated.board.inst(r).path.0.clone())
             .collect();
         let mut footprints = BTreeMap::new();
-        for (n, (one, root)) in realized.into_iter().zip(&roots).enumerate() {
+        for (n, (mut one, root)) in realized.into_iter().zip(&roots).enumerate() {
+            if let Some(physical) = physical
+                && done.elaborated.system.is_none()
+            {
+                physical::apply(physical, &name, *root, &held, &mut one).map_err(|errors| {
+                    errors
+                        .into_iter()
+                        .flat_map(design_problem)
+                        .collect::<Vec<_>>()
+                })?;
+                board_lock.designators.extend(one.designators.clone());
+            }
             let (system, board) = match &done.elaborated.system {
                 Some(_) => (Some(name.as_str()), members[n].clone()),
                 None => (None, name.clone()),
@@ -858,6 +935,15 @@ pub fn outcome(
         pins: Default::default(),
         reset_lock: Some(lock),
     })
+}
+
+/// A problem of the design stage with no place but the one its message names.
+fn design_problem(message: String) -> Vec<Problem> {
+    vec![Problem::general(
+        Stage::Design,
+        message.clone(),
+        format!("error: {message}\n"),
+    )]
 }
 
 /// What a file the reset language's parser refuses and the old one reads is told (switch plan
