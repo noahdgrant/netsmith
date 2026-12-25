@@ -634,12 +634,14 @@ const EXCEPTIONS: &[Exception] = &[
     },
     Exception {
         name: "note files",
-        reason: "a note's file is the port's, under `ports/`, not the example's",
+        reason: "a note's file is the port's, under `ports/`, or under `src/` of a project \
+                 folder whose example's source is at its root (enclosure_sensor), not the \
+                 example's",
         ports: ALL,
         matches: |d| {
             is_note(&d.at, Some("at.file"))
                 && matches!((text(&d.old), text(&d.new)),
-                    (Some(o), Some(n)) if n.strip_prefix("ports/") == Some(o))
+                    (Some(o), Some(n)) if n.strip_prefix("ports/").or_else(|| n.strip_prefix("src/")) == Some(o))
         },
     },
     Exception {
