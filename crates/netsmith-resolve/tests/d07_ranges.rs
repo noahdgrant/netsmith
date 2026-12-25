@@ -407,6 +407,44 @@ fn a_switching_regulators_input_current_is_an_interval_fixed_point() {
     assert!(ranges.take_notes().is_empty());
 }
 
+/// 07 4.2.10: a catch diode's share over a box is `(1 - Vout / Vin)` of what the output gives,
+/// lowest at the lowest input and highest at the highest, where the input draws least.
+#[test]
+fn a_catch_diodes_share_is_its_hull_over_the_input() {
+    let src = FED
+        .replace("import fx::parts::Zres", "import fx::parts::{Zdiode, Zres}")
+        .replace(
+            "    .reg.vout.pos ~> .load ~> .s.neg\n",
+            "    .reg.vout.pos ~> .load ~> .s.neg\n    .catch: Zdiode\n    \
+             .catch.anode ~ .s.neg\n    .catch.cathode ~ .reg.vout.pos\n",
+        );
+    let fx = Fx::inline(&src, "Fed");
+    let mut ranges = fx.ranges();
+    let share = |vs: f64, eff: f64| (1.0 - 5.0 / (vs - drawn(vs, 1.0, 2.5, eff))) * 0.5;
+    let (lo, hi) = (share(11.0, 0.85), share(13.0, 0.95));
+    for (q, sign) in [
+        (DcQ::PinCurrent(fx.pin(".catch.anode")), 1.0),
+        (DcQ::PinCurrent(fx.pin(".catch.cathode")), -1.0),
+    ] {
+        let b = ranges.bounds(q, &fx.sub);
+        let inner = b.inner.expect("an inner bound");
+        let (want_lo, want_hi) = if sign > 0.0 { (lo, hi) } else { (-hi, -lo) };
+        assert!(
+            near(inner.lo, want_lo, 1e-9) && near(inner.hi, want_hi, 1e-9),
+            "{b:?}"
+        );
+        assert!(b.outer.lo <= inner.lo && inner.hi <= b.outer.hi, "{b:?}");
+        assert!(
+            near(b.outer.lo, want_lo, 1e-6) && near(b.outer.hi, want_hi, 1e-6),
+            "{b:?}"
+        );
+    }
+    // The output still gives the whole load.
+    let out = ranges.bounds(DcQ::PinCurrent(fx.pin(".reg.vout.pos")), &fx.sub);
+    assert_exact(out, -0.5, -0.5);
+    assert!(ranges.take_notes().is_empty());
+}
+
 #[test]
 fn a_source_that_cannot_give_what_a_regulator_asks_is_a_collapse() {
     // 25 W out of a 12 V source behind 10 ohm: at most 3.6 W reaches the input.

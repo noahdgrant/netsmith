@@ -27,6 +27,9 @@
 //!   parameter, so it then fails everywhere in the box. A MOS switch's states are kept.
 //! - **Discrete atoms** (a driven pin's low and high, an either `Bool`) are vertices of every
 //!   state they may be in, and a count each of its whole values.
+//! - **A catch diode's share** (07 4.2.10) is `(1 - Vout / Vin) x` what its regulator's output
+//!   gives, each of the three over the box: it depends on the islands that say what the output
+//!   gives and on the input's and the output's voltages, not on the regulator's efficiency.
 //! - **The power tree** ([`power`]): the islands downstream of a regulator are solved first,
 //!   and a switching input's current is an interval fixed point over the box.
 //! - **The budget**: an island whose vertices and states pass `2^16` is not evaluated, with a
@@ -223,8 +226,22 @@ impl<'a> Ranges<'a> {
                 {
                     islands.insert(i.index());
                 }
+                if let (DcQ::Current(_), Some(&e)) = (q, n.of_dc.get(&dc))
+                    && let Some(k) = n.catches.iter().position(|c| c.diode == e)
+                {
+                    islands.extend(self.catch_islands(k));
+                    params.extend(catch_params(&n, k));
+                }
             }
-            DcQ::PinCurrent(pin) => islands.extend(self.pin_islands(pin)),
+            DcQ::PinCurrent(pin) => {
+                islands.extend(self.pin_islands(pin));
+                let phys = n.lines.get(&pin).copied().unwrap_or(pin);
+                for &(c, _) in n.terms.get(&phys).into_iter().flatten() {
+                    if let Contrib::Catch(k) = c {
+                        params.extend(catch_params(&n, k));
+                    }
+                }
+            }
         }
         let mut set = BTreeSet::new();
         // A quantity of an island that never gives a value has none at any point.
@@ -387,6 +404,45 @@ impl<'a> Ranges<'a> {
         out.into_iter().collect()
     }
 
+    /// The islands whose solutions give catch diode `k` its share (07 4.2.10): those that say
+    /// what its regulator's output gives, and those of the input's and the output's nodes that
+    /// are free ([`catch_params`] has the fixed ones').
+    fn catch_islands(&self, k: usize) -> Vec<usize> {
+        let n = &*self.netlist;
+        let mut out: BTreeSet<usize> = self
+            .gives_islands(n.catches[k].output)
+            .into_iter()
+            .collect();
+        for node in catch_nodes(n, k) {
+            out.extend(n.nodes[node].island.map(|i| i.index()));
+        }
+        out.into_iter().collect()
+    }
+
+    /// Catch diode `k`'s share over `sub` (07 4.2.10): `(1 - Vout / Vin) x` what its
+    /// regulator's output gives, the off fraction held to `0..1` and the current to no less
+    /// than zero.
+    fn catch_share(&mut self, k: usize, sub: &AtomBox) -> Option<Iv> {
+        let n = self.netlist.clone();
+        let c = &n.catches[k];
+        let ElemKind::Regulator { pos, neg, .. } = n.elements[c.regulator].kind else {
+            return None;
+        };
+        let out = &n.held[c.output];
+        let vin = self.across(pos, neg, sub)?;
+        let vout = self.across(out.pos, out.neg, sub)?;
+        let gives = self.gives(c.output, sub)?;
+        let unit = |x: f64| x.clamp(0.0, 1.0);
+        let off = match vout.checked_div(vin) {
+            Some(d) if vin.lo > 0.0 => {
+                let f = Iv::point(1.0) - d;
+                Iv::new(unit(f.lo), unit(f.hi))
+            }
+            _ => Iv::new(0.0, 1.0),
+        };
+        Some(off * gives.max_of(Iv::point(0.0)))
+    }
+
     /// The islands whose solutions give pin `pin` its current.
     fn pin_islands(&self, pin: PinId) -> Vec<usize> {
         let n = &*self.netlist;
@@ -399,6 +455,7 @@ impl<'a> Ranges<'a> {
                     Contrib::Held(h) => out.extend(self.gives_islands(h)),
                     Contrib::Inject(j) => out.extend(n.injections[j].island.map(|i| i.index())),
                     Contrib::Driven(d) => out.extend(n.driven[d].island.map(|i| i.index())),
+                    Contrib::Catch(k) => out.extend(self.catch_islands(k)),
                 }
             }
         } else if let Some(port) = n.ports.iter().find(|p| p.pin == pin) {
@@ -925,7 +982,11 @@ impl<'a> Ranges<'a> {
                 let i = n.elements[e].island?.index();
                 let k = n.islands[i].elements.iter().position(|&x| x == e)?;
                 let run = self.run(i, sub)?;
-                run.hull(|s| s.solution.currents[k])
+                let own = run.hull(|s| s.solution.currents[k])?;
+                match n.catches.iter().position(|c| c.diode == e) {
+                    Some(c) => Some(own + self.catch_share(c, sub)?),
+                    None => Some(own),
+                }
             }
             DcQ::PinCurrent(pin) => self.pin_current(pin, sub),
         }
@@ -1005,6 +1066,10 @@ impl<'a> Ranges<'a> {
                         sum = sum + Iv::point(coef) * self.gives(h, sub)?;
                         continue;
                     }
+                    Contrib::Catch(k) => {
+                        sum = sum + Iv::point(coef) * self.catch_share(k, sub)?;
+                        continue;
+                    }
                 };
                 by_island
                     .entry(island?.index())
@@ -1035,7 +1100,7 @@ impl<'a> Ranges<'a> {
                                     let inj = &n.injections[j];
                                     s.values.get(inj.current).copied().unwrap_or(f64::NAN)
                                 }
-                                Contrib::Held(_) => 0.0,
+                                Contrib::Held(_) | Contrib::Catch(_) => 0.0,
                             }
                         })
                         .sum()
@@ -1153,6 +1218,27 @@ fn read(at: &BoardPoint, netlist: &Netlist, q: DcQ) -> Option<f64> {
         DcQ::Current(dc) => at.current(netlist, dc),
         DcQ::Drop(dc) => at.drop(netlist, dc),
     }
+}
+
+/// The input's and the output's nodes of catch diode `k`'s regulator (07 4.2.10): the share
+/// reads the voltages between them.
+fn catch_nodes(n: &Netlist, k: usize) -> Vec<NodeIx> {
+    let c = &n.catches[k];
+    let out = &n.held[c.output];
+    let mut nodes = vec![out.pos, out.neg];
+    if let ElemKind::Regulator { pos, neg, .. } = n.elements[c.regulator].kind {
+        nodes.extend([pos, neg]);
+    }
+    nodes
+}
+
+/// The held values that give catch diode `k`'s fixed nodes their potentials.
+fn catch_params(n: &Netlist, k: usize) -> Vec<ParamIx> {
+    catch_nodes(n, k)
+        .into_iter()
+        .filter(|&node| n.nodes[node].island.is_none())
+        .flat_map(|node| tree_params(n, node))
+        .collect()
 }
 
 /// The held values on the tree's path from `node` to its root, each with its sign.

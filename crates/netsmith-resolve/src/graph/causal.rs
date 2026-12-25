@@ -30,7 +30,8 @@
 //! - **What DC reads:** a quantity of the DC analysis reads every value of its galvanic
 //!   network (elements' operands but their outputs, the held values, the currents stated for
 //!   pins no element names, not one an equation works out) and, through each regulator whose input is on it, the network of
-//!   the regulator's output. The networks are cut at the held pairs' negative nets, which
+//!   the regulator's output; a regulator's output with a catch diode (07 4.2.10) reads what its
+//!   input's network reads. The networks are cut at the held pairs' negative nets, which
 //!   every island shares (design 3.6).
 //!
 //! This file belongs to P2.
@@ -962,6 +963,19 @@ impl Networks {
             if let (Some(i), Some(o)) = (input, pos_of(dc.operands.get("output"))) {
                 for a in networks.of_net(i) {
                     feeds[a].extend(networks.of_net(o));
+                }
+            }
+        }
+        // A catch diode's share reads its regulator's input voltage (07 4.2.10): the output's
+        // network reads what the input's does.
+        for (_, r) in crate::dc::netlist::catch_diodes(board) {
+            let dc = &board.dc[r.index()];
+            if let (Some(i), Some(o)) = (
+                pos_of(dc.operands.get("input")),
+                pos_of(dc.operands.get("output")),
+            ) {
+                for b in networks.of_net(o) {
+                    feeds[b].extend(networks.of_net(i));
                 }
             }
         }

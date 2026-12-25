@@ -1214,30 +1214,29 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
         matches: |d| d.at.starts_with("features.net_widths[") && d.new.is_none(),
     },
     Exception {
-        name: "the catch diode's share",
-        reason: "std-next states no current for the LMR16006Y's catch diode (std-next/GAPS.md, \
-                 step 7: the analysis sees its cathode at the switch node's average and gives it \
-                 none), where the old sum added its (1 - D) x IOUT, 376 mA, to GND and the \
-                 switch node: their currents are the inductor's, and their copper narrower",
+        name: "the input's return",
+        reason: "the old sum added the input's 203 mA to GND (rail `v12`) on top of the switch \
+                 node's 500 mA and the catch diode's share; the port's input header states no \
+                 current, so the input's return leaves the board through its rail and no pad \
+                 carries it, and GND carries the switch node's return and the catch diode's \
+                 share (07 4.2.10), 874 mA: its copper is the switch node's, 0.32 mm, not 0.42 mm",
         ports: &["buck_converter"],
         matches: |d| {
-            let net = |n: &str| {
-                ["current", "least_width", "vias"]
-                    .iter()
-                    .any(|f| d.at == format!("features.net_currents[{n}].{f}"))
-                    || d.at == format!("features.net_widths[{n}][1]")
-            };
-            net("GND") || net("net-reg.ic.boost.b")
+            ["current", "least_width"]
+                .iter()
+                .any(|f| d.at == format!("features.net_currents[GND].{f}"))
+                || d.at == "features.net_widths[GND][1]"
         },
     },
     Exception {
         name: "the divider's output",
         reason: "the DC analysis works the input's and the divider's current out at the output \
                  the divider sets (3.436 V at most), where the old sum took the rail's stated \
-                 3.465 V: within 1 %",
+                 3.465 V: within 1 %. The catch diode's share (07 4.2.10) on the switch node \
+                 reads the same output, 374 mA where the old sum's was 376 mA",
         ports: &["buck_converter"],
         matches: |d| {
-            ["12V", "3V3", "net-reg.divider.rbottom.a"].iter().any(|n| {
+            ["12V", "3V3", "net-reg.divider.rbottom.a", "net-reg.ic.boost.b"].iter().any(|n| {
                 ["current", "least_width"]
                     .iter()
                     .any(|f| d.at == format!("features.net_currents[{n}].{f}"))
@@ -1247,9 +1246,10 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
     Exception {
         name: "the buck's pin currents",
         reason: "a pin is listed below its net's current, on a net no current enters from \
-                 outside (the seam's rule, currents.rs): with the catch diode's share gone the \
-                 inductor carries all of the switch node's current and the bootstrap capacitor \
-                 and the diode none; the bottom resistor carries the feedback net's; 3V3 is the \
+                 outside (the seam's rule, currents.rs): the switch node's current is the IC's \
+                 switch pin's and the catch diode's share together (07 4.2.10), so the IC's pin, \
+                 the inductor and the diode are each listed below it, and the bootstrap \
+                 capacitor with none; the bottom resistor carries the feedback net's; 3V3 is the \
                  board's rail; and SHDN's net, which carries nothing, lists no current",
         ports: &["buck_converter"],
         matches: |d| {

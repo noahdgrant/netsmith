@@ -441,6 +441,58 @@ fn a_switching_regulators_input_is_a_fixed_point_on_its_own_voltage() {
     assert_eq!(at.islands[island.index()].as_ref().unwrap().collapse, None);
 }
 
+/// 07 4.2.10: a diode from a switching regulator's output's negative net to its positive one is
+/// its catch diode, and carries `(1 - Vout / Vin)` of what the output gives, which still gives
+/// the whole load: the share is on top of the network's balance, and the input draws the same.
+#[test]
+fn a_switching_regulators_catch_diode_carries_the_off_share_of_its_output() {
+    let src = FED
+        .replace("import fx::parts::Zres", "import fx::parts::{Zdiode, Zres}")
+        .replace(
+            "    .reg.vout.pos ~> .load ~> .s.neg\n",
+            "    .reg.vout.pos ~> .load ~> .s.neg\n    .catch: Zdiode\n    \
+             .catch.anode ~ .s.neg\n    .catch.cathode ~ .reg.vout.pos\n",
+        );
+    let mut fx = Fx::inline(&src, "Fed");
+    fx.set(".s.voltage", 12.0)
+        .set(".feed.resistance", 1.0)
+        .set(".reg.vout.voltage", 5.0)
+        .set(".reg.efficiency", 0.9)
+        .set(".load.resistance", 10.0)
+        .set(".catch.forward_voltage", 0.3);
+    let at = fx.solve(&mut Work::default());
+    assert_eq!(fx.netlist.catches.len(), 1, "one catch diode");
+    let pin = 5.0 * 0.5 / 0.9;
+    let vin = (12.0 + (144.0f64 - 4.0 * pin).sqrt()) / 2.0;
+    let share = (1.0 - 5.0 / vin) * 0.5;
+    assert_close(fx.current(&at, ".catch.anode"), share);
+    assert_close(fx.current(&at, ".catch.cathode"), -share);
+    let n = &fx.netlist;
+    assert_close(at.current(n, fx.dc("catch")).unwrap(), share);
+    // The output gives the whole load, and the input draws what it did with no diode.
+    assert_close(fx.current(&at, ".reg.vout.pos"), -0.5);
+    assert_close(fx.current(&at, ".reg.vin.pos"), pin / vin);
+    let (bare, alone) = fed(1.0, 10.0);
+    assert_close(
+        fx.current(&at, ".reg.vin.pos"),
+        bare.current(&alone, ".reg.vin.pos"),
+    );
+}
+
+/// A diode across the output the other way round is no catch diode.
+#[test]
+fn a_diode_across_the_output_the_other_way_round_is_no_catch_diode() {
+    let src = FED
+        .replace("import fx::parts::Zres", "import fx::parts::{Zdiode, Zres}")
+        .replace(
+            "    .reg.vout.pos ~> .load ~> .s.neg\n",
+            "    .reg.vout.pos ~> .load ~> .s.neg\n    .clamp: Zdiode\n    \
+             .clamp.anode ~ .reg.vout.pos\n    .clamp.cathode ~ .s.neg\n",
+        );
+    let fx = Fx::inline(&src, "Fed");
+    assert!(fx.netlist.catches.is_empty());
+}
+
 #[test]
 fn a_source_that_cannot_give_what_its_regulator_asks_collapses() {
     // 25 W out of a 12 V source behind 10 ohm: at most 3.6 W reaches the input.
