@@ -62,6 +62,7 @@ pub(crate) fn board() -> netsmith_pcb::stage::Routed {
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let mut board = netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(
         &built[0].design,
         &libraries.mapping,

@@ -767,6 +767,18 @@ pub fn fab_detailed(
                 ..FabFailure::default()
             }
         })?;
+    // The parts the mapping has no row for are drawn from the package table, as the road's own
+    // export maps them (`reset::add_packages`), so the placer and the exporters find each one.
+    let mapped = netsmith_pipeline::reset::add_packages(
+        &libraries.mapping,
+        outcome.boards.iter().map(|b| &b.design),
+    )
+    .map_err(|e| FabFailure::from(format!("error: {e}\n")))?;
+    let libraries = &Libraries {
+        mapping: mapped,
+        symbols: libraries.symbols.clone(),
+        footprints: libraries.footprints.clone(),
+    };
     // With `--all-refusals`, what each board would refuse, and the pick lock's refusal, which is
     // the file's (issue #1707).
     let mut refusals: Vec<Refusals> = Vec::new();

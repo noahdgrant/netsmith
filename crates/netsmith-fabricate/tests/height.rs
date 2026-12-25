@@ -102,6 +102,7 @@ fn place(parts: usize, extra: &str, sides: &[(&str, Side)]) -> netsmith_pcb::sta
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     let mut options = place_options(design, None);
     for (refdes, side) in sides {
@@ -144,6 +145,7 @@ fn a_part_states_its_height_and_a_keepout_its_limit() {
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let features = &built[0].design.features;
     let heights: Vec<(&str, f64)> = features
         .heights
@@ -538,6 +540,7 @@ fn a_part_states_its_standoff_and_the_body_stands_from_it_up_to_its_height() {
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let standoffs: Vec<(&str, f64)> = built[0]
         .design
         .features

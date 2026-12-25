@@ -70,6 +70,7 @@ fn board_with(path: &str, text: &str, physical: Option<&str>) -> netsmith_pcb::s
         &libraries,
     )
     .unwrap();
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     // `NETSMITH_TEST_SEED` asks the placer for another arrangement of every board, to see how
     // a test depends on the arrangement it happens to get.
     let seed = std::env::var("NETSMITH_TEST_SEED")

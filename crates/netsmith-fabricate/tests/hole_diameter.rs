@@ -77,6 +77,7 @@ fn built_with(holes: &str, plated: &str) -> Result<netsmith_pcb::stage::Routed, 
         &libraries,
     )
     .map_err(|e| e.to_string())?;
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let options = place_options(&built[0].design, None);
     netsmith_placer::board_from_design_placed(
         &built[0].design,

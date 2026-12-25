@@ -95,6 +95,7 @@ fn place(parts: usize, head: &str, extra: &str) -> netsmith_pcb::stage::Routed {
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let mut options = place_options(&built[0].design, None);
     options.lines_warn = true;
     netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
