@@ -1,8 +1,7 @@
 //! Statement order never matters (docs/DESIGN-RULES.md), designators included (issue #634): an
 //! example with its statements reversed in every block builds and fabs to the same bytes: the
 //! design file (but for the source line of each note), the schematic, the board with its nets,
-//! the bill of materials and the placement file. On the reset road (switch plan, track H), with
-//! `NETSMITH_RESET=1` and `--reset` on each run: the example is the `status_indicator` port, and
+//! the bill of materials and the placement file. The example is the `status_indicator` port, and
 //! an unnamed net is called after its part pin whose path sorts first (05 4.5.4, #1869), so
 //! reversing the statements moves no net name.
 
@@ -86,7 +85,6 @@ fn netsmith(cwd: &Path, args: &[&str]) {
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap();
     assert!(

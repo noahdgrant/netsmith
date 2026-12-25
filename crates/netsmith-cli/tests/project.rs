@@ -68,8 +68,8 @@ fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
-/// `project init --reset` writes the starter board in the reset language, which `board build
-/// --reset` builds.
+/// `project init` writes the starter board in the new language, which `board build` builds
+/// (`--reset` on `init` is hidden and does nothing).
 #[test]
 fn init_in_the_reset_language_then_build_on_the_reset_road() {
     let root = TempFile::new("project-test-program-reset", "blink");
