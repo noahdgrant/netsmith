@@ -205,18 +205,12 @@ impl Workspace {
             if entries.iter().any(|e| e.path == name) {
                 return Some(name.to_string());
             }
-            // A file of the project is named from its root; one in no project by its folder
-            // and its name (`ports/led.nsm`).
+            // A file of the project is named from its root; one in no project from its
+            // folder (`led.nsm`).
             let wanted = match &root {
                 Some(root) => canonical(&root.join(name)),
-                None => {
-                    let (folder, file) = name.rsplit_once('/')?;
-                    let dir = canonical(path.parent()?);
-                    if dir.file_name()?.to_str()? != folder {
-                        return None;
-                    }
-                    dir.join(file)
-                }
+                None if name.contains('/') => return None,
+                None => canonical(path.parent()?).join(name),
             };
             on_disk
                 .iter()

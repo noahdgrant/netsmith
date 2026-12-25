@@ -289,7 +289,7 @@
         "kind": "doc",
         "text": "The supply comes in through this header.",
         "at": {
-          "file": "ports/led.nsm",
+          "file": "led.nsm",
           "line": 19
         },
         "anchors": [

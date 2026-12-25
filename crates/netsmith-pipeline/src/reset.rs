@@ -185,6 +185,10 @@ pub fn sources_of(
 ///   its sub-folders, which may be projects of their own. The catalogs are those of the
 ///   `catalogs/` folder beside that folder.
 ///
+/// A file is named, in a message and a note, as the old road names it: a file of a project
+/// from the project's root (`src/power/buck.nsm`), one in no project from its folder
+/// (`led.nsm`, not `ports/led.nsm`), so the folder a run is in never shows.
+///
 /// A physical file (`<stem>.physical.nsm`) is not a module and is never loaded. A module of
 /// `held` takes the place of the file's text, and one with no file is added (a dependency by
 /// `git`).
@@ -209,10 +213,11 @@ pub fn sources_with(
             )
         })?
         .to_path_buf();
-    let module = match project_root(&folder) {
+    let root = project_root(&folder);
+    let module = match &root {
         Some(root) => {
-            let module = project_module(&root, &file, path)?;
-            add_project(&mut std, &root)?;
+            let module = project_module(root, &file, path)?;
+            add_project(&mut std, root)?;
             module
         }
         None => {
@@ -234,13 +239,20 @@ pub fn sources_with(
             let mut mine = SourceSet::default();
             mine.add_files(&folder, &prefix)
                 .map_err(|e| format!("{}: {e}", folder.display()))?;
+            // A file is named from its folder, as the old road names it (`led.nsm`): the
+            // folder's own name is a module root only, and may be a run's temporary folder.
+            for file in mine.modules.values_mut() {
+                if let Some(below) = file.name.strip_prefix(&format!("{prefix}/")) {
+                    file.name = below.to_string();
+                }
+            }
             std.modules.extend(mine.modules);
             if let Some(dir) = folder.parent().map(|p| p.join("catalogs"))
                 && dir.is_dir()
             {
                 add_rows(&mut std, &dir)?;
             }
-            ModulePath(vec![prefix, stem])
+            ModulePath(vec![prefix, stem.clone()])
         }
     };
     for (path, file) in held {
@@ -248,7 +260,10 @@ pub fn sources_with(
             std.modules.insert(path.clone(), file.clone());
         }
     }
-    let name = format!("{}.nsm", module.segments().join("/"));
+    let name = match &root {
+        Some(_) => format!("{}.nsm", module.segments().join("/")),
+        None => format!("{stem}.nsm"),
+    };
     std.modules.insert(
         module.clone(),
         SourceFile {
