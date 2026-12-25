@@ -35,7 +35,8 @@
 //! - ` ```csv file=preferred.csv ` is a project's preferred-parts file (issue #802), not a
 //!   catalog: it must load, and every `mpn` it names must be a row of the standard catalogs.
 //! - ` module=src::power ` makes the block a module (`power.nsm` beside `main.nsm`) that other
-//!   blocks may import.
+//!   blocks may import; on an ` ```nsm-physical ` block, an enclosure file
+//!   (`snap_case.physical.nsm`) that physical files import.
 //! - ` ```nsm-fragment ` is a piece of a file and is not run.
 //! - Every complete ` ```nsm ` block that checks lints with no finding (`netsmith project lint`,
 //!   issue #1104), the block and the ` module= ` blocks it imports, unless it says ` lints `:
@@ -184,11 +185,12 @@ fn std_set() -> &'static SourceSet {
     SET.get_or_init(|| reset::std_set(&root()).expect("the std of the checkout reads"))
 }
 
-/// The module blocks of the guide, by module path (`src::power`).
+/// The module blocks of the guide, by module path (`src::power`): the ` ```nsm ` ones, and the
+/// ` ```nsm-physical ` ones, which are enclosure files (`src/case.physical.nsm`).
 fn modules(blocks: &[Block]) -> HashMap<String, &Block> {
     blocks
         .iter()
-        .filter(|b| b.is("nsm"))
+        .filter(|b| b.is("nsm") || b.is("nsm-physical"))
         .filter_map(|b| b.value("module").map(|m| (m.to_string(), b)))
         .collect()
 }
@@ -229,11 +231,13 @@ impl Folder {
         let src = dir.join("src");
         fs::create_dir_all(&src).unwrap();
         fs::write(src.join("main.nsm"), text).unwrap();
-        for (module, block) in imported(text, &modules(blocks)) {
+        let both = format!("{text}\n{}", physical.unwrap_or(""));
+        for (module, block) in imported(&both, &modules(blocks)) {
             let below = module
                 .strip_prefix("src::")
                 .unwrap_or_else(|| panic!("{}: a module block is in `src`", block.at()));
-            let path = src.join(format!("{}.nsm", below.replace("::", "/")));
+            let ext = if block.is("nsm-physical") { "physical.nsm" } else { "nsm" };
+            let path = src.join(format!("{}.{ext}", below.replace("::", "/")));
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, &block.text).unwrap();
         }
@@ -563,7 +567,7 @@ fn every_complete_example_checks_solves_and_fails_as_the_guide_says() {
             continue;
         }
         let at = b.at();
-        if b.is("nsm-physical") {
+        if b.is("nsm-physical") && b.value("module").is_none() {
             assert!(
                 n > 0 && blocks[n - 1].file == b.file && blocks[n - 1].is("nsm"),
                 "{at}: an nsm-physical block is the physical file of the nsm block right before it"
@@ -600,7 +604,7 @@ fn every_complete_example_checks_solves_and_fails_as_the_guide_says() {
         // follows it.
         let physical = blocks
             .get(n + 1)
-            .filter(|next| next.file == b.file && next.is("nsm-physical"));
+            .filter(|next| next.file == b.file && next.is("nsm-physical") && next.value("module").is_none());
         with_physical += usize::from(physical.is_some());
         let after = n + 1 + usize::from(physical.is_some());
         let set = b.value("catalogs").unwrap_or("");
@@ -719,7 +723,7 @@ fn every_complete_example_lints_as_the_guide_says() {
         let at = b.at();
         let physical = blocks
             .get(n + 1)
-            .filter(|next| next.file == b.file && next.is("nsm-physical"));
+            .filter(|next| next.file == b.file && next.is("nsm-physical") && next.value("module").is_none());
         let folder = Folder::new(
             &b.text,
             &blocks,
