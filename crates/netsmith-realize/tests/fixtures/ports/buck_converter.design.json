@@ -618,7 +618,7 @@
         ],
         [
           "GND",
-          0.32
+          0.42
         ],
         [
           "net-reg.ic.boost.b",
@@ -633,8 +633,8 @@
       "net_currents": [
         {
           "net": "12V",
-          "current": 0.20095620246464405,
-          "least_width": 0.041053579191539825,
+          "current": 0.200956202464845,
+          "least_width": 0.04105357919159643,
           "vias": 1,
           "source": "the most the DC analysis finds into it over every value of its ranges",
           "from": "analysis"
@@ -649,8 +649,8 @@
         },
         {
           "net": "GND",
-          "current": 0.8737715664907112,
-          "least_width": 0.31171663711760456,
+          "current": 1.0747277689555563,
+          "least_width": 0.414725517525414,
           "vias": 2,
           "source": "the most the DC analysis finds into it over every value of its ranges",
           "from": "analysis"
@@ -673,6 +673,34 @@
         }
       ],
       "branch_currents": [
+        {
+          "net": "12V",
+          "path": "power_in.p1",
+          "pins": [
+            {
+              "refdes": "J1",
+              "pin": "1"
+            }
+          ],
+          "current": 0.20095604783305468,
+          "width": 0.1,
+          "least_width": 0.04105353561931246,
+          "vias": 1
+        },
+        {
+          "net": "GND",
+          "path": "power_in.p2",
+          "pins": [
+            {
+              "refdes": "J1",
+              "pin": "2"
+            }
+          ],
+          "current": 0.20095604783305468,
+          "width": 0.1,
+          "least_width": 0.04105353561931246,
+          "vias": 1
+        },
         {
           "net": "3V3",
           "path": "power_out.p1",
@@ -938,7 +966,7 @@
         "text": "The 12 V input, supplied from outside the board.",
         "at": {
           "file": "buck_converter.nsm",
-          "line": 19
+          "line": 17
         },
         "anchors": [],
         "result": null
@@ -949,7 +977,7 @@
         "text": "The 3.3 V output and the load it carries.",
         "at": {
           "file": "buck_converter.nsm",
-          "line": 21
+          "line": 19
         },
         "anchors": [],
         "result": null
@@ -960,7 +988,7 @@
         "text": ".power_out.p2.current == -.power_out.p1.current",
         "at": {
           "file": "buck_converter.nsm",
-          "line": 39
+          "line": 43
         },
         "anchors": [
           "power_out"

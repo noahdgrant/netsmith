@@ -76,7 +76,7 @@ pub mod internals {
         /// DC over ranges, the power tree and cases (P6).
         pub use crate::dc::cases::case_point;
         pub use crate::dc::netlist::{
-            Contrib, Draw, Drive, Driven, DrivenIx, ElemIx, ElemKind, Element, Held, HeldBy,
+            CYCLE, Contrib, Draw, Drive, Driven, DrivenIx, ElemIx, ElemKind, Element, Held, HeldBy,
             HeldIx, InjIx, Injection, Island, MIN_RESISTANCE, Netlist, NodeDef, NodeIx, Param,
             ParamDef, ParamIx, Port, Wait, Weight, driven_pins, of, physical,
         };

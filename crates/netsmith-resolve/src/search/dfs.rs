@@ -642,6 +642,11 @@ impl<'s, 'p> Search<'s, 'p> {
         let c = graph.constraints[ci].clone();
         let (stated, ends) = self.stated_of(ci, graph, ranges, sub);
         let mut work = Work::default();
+        // The refusal reads outer bounds only (`Refuter::side`), so the DC analysis solves
+        // no points for inner ones: a constraint that reads a regulator's current, as a
+        // header's rating reads what its pins carry (07 4.2.7), is refuted at the cost of the
+        // runs alone.
+        ranges.outer_only(true);
         let out = (|| {
             let frozen: HashMap<NodeId, Val>;
             {
@@ -681,6 +686,7 @@ impl<'s, 'p> Search<'s, 'p> {
                 _ => r.relation(c.op, c.left, c.right),
             }
         })();
+        ranges.outer_only(false);
         crate::dc::range::add(&mut self.cx.work, work);
         out
     }

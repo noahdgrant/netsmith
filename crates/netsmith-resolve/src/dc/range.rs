@@ -30,6 +30,13 @@
 //! - **A catch diode's share** (07 4.2.10) is `(1 - Vout / Vin) x` what its regulator's output
 //!   gives, each of the three over the box: it depends on the islands that say what the output
 //!   gives and on the input's and the output's voltages, not on the regulator's efficiency.
+//! - **Late parameters** (07 4.2.7): a parameter that reads the analysis's results is worked
+//!   out from them. At a point the board is solved, each late parameter worked out from that
+//!   solve, and the islands that read one solved again (`point::board_again`), until none
+//!   changes; over a box its range is its value over the outer bounds of what it reads.
+//! - **Outer bounds only** ([`Ranges::outer_only`]): the search's sound refusal reads a
+//!   bound's outer end alone, so it is given no inner one, which would cost a point solve at
+//!   every vertex of what the quantity depends on.
 //! - **The power tree** ([`power`]): the islands downstream of a regulator are solved first,
 //!   and a switching input's current is an interval fixed point over the box.
 //! - **The budget**: an island whose vertices and states pass `2^16` is not evaluated, with a
@@ -91,6 +98,11 @@ pub struct Ranges<'a> {
     island_atoms: HashMap<usize, Rc<Vec<AtomId>>>,
     /// The islands a run or a dependency walk is inside: a loop of regulators has no answer.
     visiting: BTreeSet<usize>,
+    /// The late parameters (07 4.2.7) being worked out over a box.
+    late_busy: BTreeSet<ParamIx>,
+    /// A bound is its outer one only, with no point solves for an inner one: for a reader
+    /// that reads the outer bound alone (the search's sound refusal).
+    outer_only: bool,
     /// Whether what is found (a budget passed, a collapse) is reported: only for the picks'
     /// box, never for the boxes the search and the splitting try.
     noting: bool,
@@ -134,6 +146,8 @@ impl<'a> Ranges<'a> {
             deps: HashMap::new(),
             island_atoms: HashMap::new(),
             visiting: BTreeSet::new(),
+            late_busy: BTreeSet::new(),
+            outer_only: false,
             noting: false,
             notes: Vec::new(),
             noted: BTreeSet::new(),
@@ -145,6 +159,13 @@ impl<'a> Ranges<'a> {
     pub fn with_budget(mut self, bits: u32) -> Ranges<'a> {
         self.bits = bits;
         self
+    }
+
+    /// Whether [`DcOracle::bounds`] gives the outer bound only, with no inner one: for a
+    /// reader that reads nothing else, which then costs no point solves. Such a bound is not
+    /// kept for a later reader.
+    pub(crate) fn outer_only(&mut self, on: bool) {
+        self.outer_only = on;
     }
 
     /// What the analysis has counted since the last drain.
@@ -318,11 +339,24 @@ impl<'a> Ranges<'a> {
         set.into_iter().collect()
     }
 
-    /// The atoms of parameter `p`.
-    fn param_atoms(&self, p: ParamIx) -> Vec<AtomId> {
-        match self.netlist.params.get(p).map(|d| &d.param) {
-            Some(Param::Atom(a)) => vec![*a],
+    /// The atoms of parameter `p`: a late one's (07 4.2.7) with those of the DC quantities
+    /// it reads.
+    fn param_atoms(&mut self, p: ParamIx) -> Vec<AtomId> {
+        match self.netlist.params.get(p).map(|d| d.param.clone()) {
+            Some(Param::Atom(a)) => vec![a],
             Some(Param::Derived(q)) => self.graph.quantities[q.index()].atoms.clone(),
+            Some(Param::Late(q)) => {
+                let mut set: BTreeSet<AtomId> = self.graph.quantities[q.index()]
+                    .atoms
+                    .iter()
+                    .copied()
+                    .collect();
+                let reads = self.netlist.late.get(&p).cloned().unwrap_or_default();
+                for dq in reads {
+                    set.extend(self.depends_on(dq).iter().copied());
+                }
+                set.into_iter().collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -485,6 +519,10 @@ impl<'a> Ranges<'a> {
                 let iv = self.derived_over(q, sub)?;
                 Some(ends(iv))
             }
+            Param::Late(q) => {
+                let iv = self.late_over(p, q, sub)?;
+                Some(ends(iv))
+            }
             Param::Const(c) => Some(vec![c]),
             Param::Unknown => None,
         }
@@ -514,8 +552,29 @@ impl<'a> Ranges<'a> {
         }
     }
 
+    /// The outer bound of late parameter `p`'s quantity `q` over `sub` (07 4.2.7): its value
+    /// with the analysis's bounds of what it reads over the box. The netlist refuses a late
+    /// parameter the analysis reads back (`netlist::CYCLE`), so this never reads itself.
+    fn late_over(&mut self, p: ParamIx, q: crate::model::QId, sub: &AtomBox) -> Option<Iv> {
+        if !self.late_busy.insert(p) {
+            return None;
+        }
+        let node = self.graph.quantities.get(q.index())?.value;
+        let graph = self.graph;
+        let mut work = Work::default();
+        // A run needs the parameter's outer bound only: what it reads is read at its outer
+        // bound too, with no point solves for an inner one.
+        let v = crate::eval::expr::eval(graph, node, sub, &mut Outer(self), &mut work);
+        add(&mut self.work, work);
+        self.late_busy.remove(&p);
+        match v {
+            Val::Num(b) if b.outer.lo.is_finite() && b.outer.hi.is_finite() => Some(b.outer),
+            _ => None,
+        }
+    }
+
     /// Each parameter's value at `point`, a derived one worked out there; not a number where
-    /// it is not known.
+    /// it is not known (a late one, which [`Self::board_at`] works out from the solve).
     fn values_at(&mut self, point: &AtomPoint) -> Vec<f64> {
         let mut values = self.netlist.values_at(point);
         let derived: Vec<(usize, crate::model::QId)> = self
@@ -531,16 +590,7 @@ impl<'a> Ranges<'a> {
         if derived.is_empty() {
             return values;
         }
-        let doms = point
-            .values
-            .iter()
-            .enumerate()
-            .map(|(i, &x)| match self.graph.atoms.get(i).map(|a| &a.dom) {
-                Some(Dom::States(_)) => Dom::States(BTreeSet::from([x as u32])),
-                _ => Dom::Range(Iv::point(x)),
-            })
-            .collect();
-        let at = AtomBox { doms };
+        let at = point_box(self.graph, point);
         for (i, q) in derived {
             values[i] = match self.derived_over(q, &at) {
                 Some(iv) if iv.is_point() || iv.width() <= 1e-12 * iv.lo.abs().max(1.0) => iv.mid(),
@@ -552,14 +602,63 @@ impl<'a> Ranges<'a> {
 
     // --- Point solves of the whole board: the inner bound ---
 
-    /// The board at `point`, solved once.
+    /// The board at `point`, solved once: and again with each late parameter (07 4.2.7)
+    /// worked out from the solve before, until none changes. What a late parameter reads
+    /// does not read it (`netlist::CYCLE`), so each solve settles at least one more of them,
+    /// and there are at most one more solves than late parameters.
     fn board_at(&mut self, point: &AtomPoint) -> Rc<BoardPoint> {
-        let values = self.values_at(point);
+        let mut values = self.values_at(point);
         let key: Vec<u64> = values.iter().map(|x| x.to_bits()).collect();
         if let Some(p) = self.points.get(&key) {
             return p.clone();
         }
-        let at = Rc::new(point::board(&self.netlist, &values, &mut self.work));
+        let mut at = Rc::new(point::board(&self.netlist, &values, &mut self.work));
+        let late: Vec<(ParamIx, crate::model::QId)> = self
+            .netlist
+            .params
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| match p.param {
+                Param::Late(q) => Some((i, q)),
+                _ => None,
+            })
+            .collect();
+        for _ in 0..late.len() {
+            let mut changed = Vec::new();
+            let doms = point_box(self.graph, point);
+            for &(p, q) in &late {
+                let node = self.graph.quantities[q.index()].value;
+                let mut oracle = AtPoint {
+                    at: &at,
+                    netlist: &self.netlist,
+                };
+                let v =
+                    crate::eval::expr::eval(self.graph, node, &doms, &mut oracle, &mut self.work);
+                let x = match v {
+                    Val::Num(b)
+                        if b.outer.is_point()
+                            || b.outer.width() <= 1e-12 * b.outer.lo.abs().max(1.0) =>
+                    {
+                        b.outer.mid()
+                    }
+                    _ => f64::NAN,
+                };
+                if x.to_bits() != values[p].to_bits() {
+                    values[p] = x;
+                    changed.push(p);
+                }
+            }
+            if changed.is_empty() {
+                break;
+            }
+            let again = Some((&*at, &changed[..]));
+            at = Rc::new(point::board_again(
+                &self.netlist,
+                &values,
+                again,
+                &mut self.work,
+            ));
+        }
         if self.noting {
             self.note_collapses(&at, &values);
         }
@@ -1193,6 +1292,15 @@ impl DcOracle for Ranges<'_> {
         if let Some(b) = self.bounds.get(&key) {
             return *b;
         }
+        if self.outer_only {
+            return match self.outer(q, sub) {
+                None => Bounds::UNKNOWN,
+                Some(outer) => Bounds {
+                    outer: outward(outer),
+                    inner: None,
+                },
+            };
+        }
         let b = match self.outer(q, sub) {
             None => Bounds::UNKNOWN,
             Some(outer) => {
@@ -1276,6 +1384,71 @@ fn read(at: &BoardPoint, netlist: &Netlist, q: DcQ) -> Option<f64> {
         DcQ::PinCurrent(p) => at.pins.get(&p).copied(),
         DcQ::Current(dc) => at.current(netlist, dc),
         DcQ::Drop(dc) => at.drop(netlist, dc),
+    }
+}
+
+/// The box of one point.
+fn point_box(graph: &Graph, point: &AtomPoint) -> AtomBox {
+    let doms = point
+        .values
+        .iter()
+        .enumerate()
+        .map(|(i, &x)| match graph.atoms.get(i).map(|a| &a.dom) {
+            Some(Dom::States(_)) => Dom::States(BTreeSet::from([x as u32])),
+            _ => Dom::Range(Iv::point(x)),
+        })
+        .collect();
+    AtomBox { doms }
+}
+
+/// The DC analysis over a box at its outer bounds only, for a late parameter's range in a run
+/// (07 4.2.7).
+struct Outer<'r, 'a>(&'r mut Ranges<'a>);
+
+impl DcOracle for Outer<'_, '_> {
+    fn bounds(&mut self, q: DcQ, sub: &AtomBox) -> Bounds {
+        match self.0.outer(q, sub) {
+            Some(outer) => Bounds {
+                outer: outward(outer),
+                inner: None,
+            },
+            None => Bounds::UNKNOWN,
+        }
+    }
+
+    fn at(&mut self, q: DcQ, point: &AtomPoint) -> f64 {
+        self.0.at(q, point)
+    }
+
+    fn depends(&mut self, q: DcQ) -> Option<Vec<AtomId>> {
+        self.0.depends(q)
+    }
+
+    fn spent(&self) -> u64 {
+        self.0.spent()
+    }
+}
+
+/// The DC analysis at one solved point, for a late parameter's value there (07 4.2.7): what
+/// the solve gives, and nothing where it gives nothing.
+struct AtPoint<'b> {
+    at: &'b BoardPoint,
+    netlist: &'b Netlist,
+}
+
+impl DcOracle for AtPoint<'_> {
+    fn bounds(&mut self, q: DcQ, _: &AtomBox) -> Bounds {
+        match read(self.at, self.netlist, q) {
+            Some(x) => Bounds {
+                outer: Iv::point(x),
+                inner: Some(Iv::point(x)),
+            },
+            None => Bounds::UNKNOWN,
+        }
+    }
+
+    fn at(&mut self, q: DcQ, _: &AtomPoint) -> f64 {
+        read(self.at, self.netlist, q).unwrap_or(f64::NAN)
     }
 }
 

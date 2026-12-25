@@ -166,9 +166,10 @@ fn the_regulator_example_has_the_committed_currents() {
 
 /// The LMR16006Y's catch diode carries its share of the output, `(1 - D) x IOUT` (07 4.2.10),
 /// on top of the switch pin's whole current, so the switch node is sized for both, as the old
-/// path sized it (0.32 mm), and so is GND with the switch pin's return.
+/// path sized it (0.32 mm). GND carries the switch pin's return and the input's, which the
+/// input header's second pin takes back (07 4.2.7), as the old path sized it (0.42 mm).
 #[test]
-fn the_bucks_switch_node_carries_the_switch_and_the_catch_diodes_share() {
+fn the_bucks_switch_node_and_ground_carry_the_catch_diodes_share_and_the_inputs_return() {
     let r = port("ports::buck_converter", "BuckConverterExample", "buck_converter");
     let f = &r.design.features;
     let current = |net: &str| {
@@ -191,11 +192,15 @@ fn the_bucks_switch_node_carries_the_switch_and_the_catch_diodes_share() {
     assert!(within(iout, 0.5, 1e-3), "{iout}");
     assert!(share > 0.37 && share < 0.38, "{share}");
     assert!(close(current("net-reg.ic.boost.b"), iout + share), "{:?}", f.net_currents);
-    // GND carries the IC's ground pin's return, the output's at most, and the share.
-    assert!(within(current("GND"), iout + share, 1e-4), "{:?}", f.net_currents);
+    // The input header carries what the regulator draws, in on one pin and back on the other.
+    let input = current("12V");
+    assert!(input > 0.2 && input < 0.21, "{input}");
+    // GND carries the IC's ground pin's return, the output's at most, the share and the
+    // input's return.
+    assert!(within(current("GND"), iout + share + input, 1e-4), "{:?}", f.net_currents);
     let width = |net: &str| f.net_widths.iter().find(|w| w.0 == net).map(|w| w.1);
     assert_eq!(width("net-reg.ic.boost.b"), Some(0.32));
-    assert_eq!(width("GND"), Some(0.32));
+    assert_eq!(width("GND"), Some(0.42));
 }
 
 #[test]

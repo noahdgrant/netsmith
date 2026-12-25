@@ -1229,29 +1229,16 @@ const CURRENT_EXCEPTIONS: &[Exception] = &[
         matches: |d| d.at.starts_with("features.net_widths[") && d.new.is_none(),
     },
     Exception {
-        name: "the input's return",
-        reason: "the old sum added the input's 203 mA to GND (rail `v12`) on top of the switch \
-                 node's 500 mA and the catch diode's share; the port's input header states no \
-                 current, so the input's return leaves the board through its rail and no pad \
-                 carries it, and GND carries the switch node's return and the catch diode's \
-                 share (07 4.2.10), 874 mA: its copper is the switch node's, 0.32 mm, not 0.42 mm",
-        ports: &["buck_converter"],
-        matches: |d| {
-            ["current", "least_width"]
-                .iter()
-                .any(|f| d.at == format!("features.net_currents[GND].{f}"))
-                || d.at == "features.net_widths[GND][1]"
-        },
-    },
-    Exception {
         name: "the divider's output",
         reason: "the DC analysis works the input's and the divider's current out at the output \
                  the divider sets (3.436 V at most), where the old sum took the rail's stated \
                  3.465 V: within 1 %. The catch diode's share (07 4.2.10) on the switch node \
-                 reads the same output, 374 mA where the old sum's was 376 mA",
+                 reads the same output, 374 mA where the old sum's was 376 mA, and so does the \
+                 input's return that GND carries through the input header (07 4.2.7), 201 mA \
+                 where the old sum's was 203 mA",
         ports: &["buck_converter"],
         matches: |d| {
-            ["12V", "3V3", "net-reg.divider.rbottom.a", "net-reg.ic.boost.b"].iter().any(|n| {
+            ["12V", "3V3", "GND", "net-reg.divider.rbottom.a", "net-reg.ic.boost.b"].iter().any(|n| {
                 ["current", "least_width"]
                     .iter()
                     .any(|f| d.at == format!("features.net_currents[{n}].{f}"))

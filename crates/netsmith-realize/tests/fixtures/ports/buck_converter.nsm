@@ -2,10 +2,8 @@
 //! converter the solver picks from std by what the board asks of it (`BuckConverter`, with no
 //! IC named).
 //!
-//! What std-next lacks for it (`std-next/GAPS.md`, step 7): the LMR16006Y's catch diode states
-//! no current, (1 - D) x IOUT, so the ground and the switch node are sized for the inductor's
-//! current alone; and its layout block (the divider near FB, the input capacitor near VIN, the
-//! inductor near SW) waits for the layout spec.
+//! What std-next lacks for it (`std-next/GAPS.md`, step 7): its layout block (the divider near
+//! FB, the input capacitor near VIN, the inductor near SW) waits for the layout spec.
 
 import std::sources::Rail
 import std::parts::connector::Header1x2
@@ -28,6 +26,12 @@ board BuckConverterExample {
     .power_out: Header1x2
     .v12.pos ~ .power_in.p1
     .v12.neg ~ .power_in.p2
+
+    /// What the input header carries: the regulator's draw, in on its first pin and back on
+    /// its second. (The example's sum counted the input's return on GND; here the header's
+    /// pins say it, read from what the DC analysis gives, 07 4.2.7.)
+    .power_in.p1.current &= -.reg.vin.current
+    .power_in.p2.current &= .reg.vin.current
     .v3v3.pos ~ .power_out.p1
     .v3v3.neg ~ .power_out.p2
 

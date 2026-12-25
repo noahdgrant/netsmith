@@ -484,7 +484,8 @@ fn may_be_either(
             Some(Dom::Range(iv)) => iv.lo < 0.5 && iv.hi >= 0.5,
             None => false,
         },
-        Param::Derived(q) => {
+        // A late `on:` (07 4.2.7) is judged by what it reads of no DC: either.
+        Param::Derived(q) | Param::Late(q) => {
             let node = graph.quantities[q.index()].value;
             let v = crate::eval::expr::eval(graph, node, sub, &mut NoDc, work);
             matches!(crate::eval::expr::truth_of(&v), Some(Truth::Either))
@@ -657,6 +658,14 @@ impl<'a> SearchDc<'a> {
         self.on.drain(cx);
     }
 
+    /// Whether a bound is its outer one only, with no inner one (`Ranges::outer_only`).
+    pub(crate) fn outer_only(&mut self, on: bool) {
+        self.on.outer_only(on);
+        if let Some((off, _)) = &mut self.off {
+            off.ranges.outer_only(on);
+        }
+    }
+
     /// The oracle over both states, or the on state's alone.
     fn oracle(&mut self) -> (&mut Ranges<'a>, Option<(&mut CaseAnalysis<'a>, &[AtomId])>) {
         let off = self.off.as_mut().map(|(a, e)| (a, e.as_slice()));
@@ -721,7 +730,8 @@ fn is_on(
     match def.param {
         Param::Const(c) => c >= 0.5,
         Param::Atom(a) => sub.doms.get(a.index()).is_none_or(truth),
-        Param::Derived(q) => {
+        // A late `on:` (07 4.2.7) is judged by what it reads of no DC: either.
+        Param::Derived(q) | Param::Late(q) => {
             let node = graph.quantities[q.index()].value;
             let v = crate::eval::expr::eval(graph, node, sub, &mut NoDc, work);
             !matches!(crate::eval::expr::truth_of(&v), Some(Truth::False))
