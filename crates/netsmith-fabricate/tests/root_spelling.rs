@@ -1,11 +1,12 @@
 //! The pick between providers does not depend on how a tool is given the name of the file to
 //! build (ADR 0068 sections 4 and 11): `src/main.nsm`, `./src/main.nsm` and the absolute path
 //! are one file, one module, and its providers sort under the module path `src::main`.
-//! Every part and name is invented.
+//! Every part and name is invented. On the reset road (switch plan, track H), which the test
+//! names for each build (`Language::Reset`).
 
 use std::fs;
 
-use netsmith_pipeline::outcome_with;
+use netsmith_pipeline::{Language, outcome_in};
 use netsmith_fabricate::project::Target;
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
@@ -13,10 +14,8 @@ use netsmith_testkit::TempDir;
 const RF: &str = "\
 generic CoaxReceptacle {
     .designator &= \"J\"
-    pins {
-        .signal passive
-        .shield passive
-    }
+    .signal: Pin passive
+    .shield: Pin passive
 }
 ";
 
@@ -28,18 +27,23 @@ part AcmeMicroCoax provides CoaxReceptacle {
         .signal passive \"S\" \"1\"
         .shield passive \"G\" \"2\"
     }
+    order (.mpn) {
+        \"ACME-MC\" source \"invented for netsmith's tests\"
+    }
 }
 ";
 
 /// A provider in the file that is built, which sorts after `src::acme`.
 const MAIN: &str = "\
 import src::rf::CoaxReceptacle
-import src::acme::AcmeMicroCoax
 
 part ZetaCoax provides CoaxReceptacle {
     pins {
         .signal passive \"S\" \"1\"
         .shield passive \"G\" \"2\"
+    }
+    order (.mpn) {
+        \"ZETA-C\" source \"invented for netsmith's tests\"
     }
 }
 
@@ -53,12 +57,14 @@ fn picked(root: &TempDir, spelling: &str) -> String {
     let target = Target::resolve_from(root, Some(spelling)).unwrap();
     let file = &target.files[0];
     let text = fs::read_to_string(&file.path).unwrap();
-    let outcome = outcome_with(
+    let outcome = outcome_in(
+        &Language::Reset(Box::default()),
         &file.name,
         &text,
         &target.loader().unwrap(),
         &Catalogs::jlcpcb(),
         None,
+        &|_| {},
     )
     .unwrap_or_else(|e| {
         panic!(

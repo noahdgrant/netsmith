@@ -237,6 +237,179 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 
 **Files that read `examples/`.** These follow the examples only at PR 1. Their expected values (designators, net names, counts) are held to the ports beforehand by pointing them at `tests/fixtures/ports` under the reset road. This covers the placer's (`netsmith-placer/tests/common/mod.rs:14-19`), the router's and `netsmith-core/tests/design_file.rs`, which read `examples/*.design.json`.
 
+**The checklist** (2026-12-25) of the files of `netsmith-cli/tests` and `netsmith-fabricate/tests` that feed old source, with each file's size in lines and what stands in its way. Take an item, move it, and tick it in the same pull request. A moved file takes the reset road for its own runs only: `--reset` on `board build` and `board fab` (which also carries `--locked` to the road), `.env("NETSMITH_RESET", "1")` on any other command, and `Language::Reset` given to `outcome_in` for a library call. A file whose test is of something the new language dropped is deleted, and its row says why. Not listed: the files that feed no source (the catalog, refresh and search tests, and the router's tests of `led.board.json`), and `reset_road.rs` and `catalog_reset.rs`, which are on the reset road already. The blockers named most often:
+
+- **B, merged in #1859.** The commands that place the board (`layout`, `routes`, `board rules`, `board drc`, `view`) and `project lock` read the new lock on the reset road since #1859, so the rows that name it are free to move, with `NETSMITH_RESET=1`.
+- **C1.** The reset road reads no physical file.
+- **A part of the project.** The reset road maps a part to a footprint by its package (`netsmith_kicad::package_row`) or the project's `kicad.toml`, so an invented part states its package in its order table, and its pads must be the footprint's.
+
+**`crates/netsmith-cli/tests`**: 98 files; 92 left, 29,027 lines.
+
+- [ ] `orbit_parity.rs` (37): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
+- [ ] `easyduino_parity.rs` (38): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
+- [ ] `power_manifold_parity.rs` (41): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
+- [ ] `rp2350_parity.rs` (46): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
+- [ ] `layout_parts_pads.rs` (48): reads `examples/`; a command that places the board (B).
+- [x] `pins.rs` (53): moved. The pin file is the lock's `[Board.pins]` on the reset road (page 13), so the test builds once and then shows `--locked` refusing a pin the lock holds.
+- [x] `emit_design.rs` (65): moved, to the `two_boards` port.
+- [ ] `case_model_files.rs` (76): inline source, reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`; `board check` of a case model.
+- [x] `stock_note.rs` (81): deleted. A catalog row has no `stock` on the reset road (2.7, section 6 item 28), so no file states a stock for the build to note.
+- [x] `routing_weights.rs` (83): moved, to the `led` port.
+- [ ] `catalog_check.rs` (87): inline source; catalog rows, to rewrite in page 08's format.
+- [ ] `port_skeleton.rs` (91): inline source; some tests already on the reset road.
+- [ ] `routes_fanout.rs` (97): reads `examples/`; a command that places the board (B).
+- [ ] `routing_objective.rs` (97): reads `examples/`; a command that places the board (B).
+- [ ] `resistance.rs` (104): reads `examples/`; a command that places the board (B).
+- [ ] `timings.rs` (104): reads `examples/`; the reset road prints no `timing:` line for check, solve, design, power or export.
+- [ ] `dependency_lock.rs` (118): inline source, reads `examples/`; `project lock` (B).
+- [ ] `panel.rs` (118): reads `examples/`; a physical file (C1); catalog rows, to rewrite in page 08's format; `project order` (B).
+- [ ] `board_rules.rs` (121): reads `examples/`; a command that places the board (B).
+- [ ] `own_lands.rs` (121): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
+- [ ] `hold_up.rs` (126): inline source, an old fixture or the guide; quotes the guide, so it moves with the guide at PR 1; catalog rows, to rewrite in page 08's format; `std::checks::HoldUp` has no std-next successor yet.
+- [ ] `case_import.rs` (127): inline source; a physical file (C1).
+- [ ] `part_from_symbol.rs` (128): inline source, reads `examples/`; some tests already on the reset road.
+- [ ] `view_pcb.rs` (136): reads `examples/`; a command that places the board (B).
+- [x] `strapped_levels.rs` (139): moved. A plain pin has no levels in the new language, so the mode pins are `Logic` lines.
+- [ ] `scenario.rs` (142): inline source; `scenario` becomes `case` (page 14), but a board's own rail has no `.on` to turn off, and the note of what the cell powers has no successor.
+- [ ] `charge_time.rs` (143): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
+- [ ] `dxf.rs` (143): inline source; a physical file (C1).
+- [ ] `burst_load.rs` (145): inline source, an old fixture or the guide.
+- [ ] `fab_pair_skew.rs` (146): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `layout_capture.rs` (147): reads `examples/`; a command that places the board (B).
+- [x] `divider_levels.rs` (148): moved. std's `Logic` check words the errors.
+- [ ] `portable.rs` (153): reads `examples/`; a physical file (C1); `project order` (B).
+- [ ] `swap.rs` (164): reads `examples/`; catalog rows, to rewrite in page 08's format.
+- [ ] `lint.rs` (166): inline source, an old fixture or the guide; some tests already on the reset road.
+- [ ] `power_issues.rs` (166): inline source; the old power model's findings (E).
+- [ ] `copper.rs` (170): reads `examples/`; a physical file (C1).
+- [ ] `lock_footprints.rs` (171): reads `examples/`; `project lock` (B).
+- [ ] `project_show.rs` (175): inline source, reads `examples/`; a physical file (C1).
+- [ ] `guidelines.rs` (178): inline source, an old fixture or the guide.
+- [ ] `layout_fit_progress.rs` (178): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `gerber_against_pcb.rs` (187): reads `examples/`; a command that places the board (B); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `statement_order.rs` (187): reads `examples/`; catalog rows, to rewrite in page 08's format.
+- [ ] `load_switch.rs` (189): inline source.
+- [ ] `fmt.rs` (195): inline source; some tests already on the reset road; a physical file (C1).
+- [ ] `pour_replaced.rs` (200): reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `module_underside.rs` (208): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `check_footprint.rs` (209): reads `examples/`; a command that places the board (B).
+- [ ] `compare.rs` (214): inline source.
+- [ ] `model_artwork.rs` (217): reads `examples/`; a physical file (C1).
+- [ ] `layout_kicad.rs` (219): reads `examples/`; a command that places the board (B).
+- [ ] `compare_ref.rs` (220): inline source, reads `examples/`.
+- [ ] `migrate_offers.rs` (221): reads `examples/`; catalog rows, to rewrite in page 08's format; tests `catalog migrate-offers`, which goes in PR 1 (section 6 item 2): delete it then.
+- [ ] `emit_solved.rs` (227): inline source.
+- [ ] `routes_route.rs` (229): reads `examples/`; a command that places the board (B).
+- [ ] `system_layout.rs` (236): inline source; a command that places the board (B).
+- [ ] `own_part.rs` (239): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `release.rs` (245): reads `examples/`; a command that places the board (B); `project lock` (B).
+- [ ] `layout_heights.rs` (255): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `view_gerber.rs` (257): reads `examples/`; a command that places the board (B).
+- [ ] `track_drop.rs` (263): inline source, an old fixture or the guide; a physical file (C1); a command that places the board (B).
+- [ ] `check_placement.rs` (265): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `layout_regenerate.rs` (266): inline source, reads `examples/`; a command that places the board (B).
+- [ ] `order.rs` (270): reads `examples/`; catalog rows, to rewrite in page 08's format; `project order` (B).
+- [ ] `lock_designators.rs` (277): inline source, reads `examples/`; a physical file (C1); `project lock` (B).
+- [ ] `order_lock.rs` (289): reads `examples/`; catalog rows, to rewrite in page 08's format; `project order` (B).
+- [ ] `nets.rs` (291): inline source, reads `examples/`; a command that places the board (B).
+- [ ] `step_model.rs` (294): reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `explain.rs` (295): inline source.
+- [ ] `system_areas.rs` (307): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `board_views.rs` (315): inline source, reads `examples/`; a physical file (C1).
+- [ ] `pin_export.rs` (318): inline source; catalog rows, to rewrite in page 08's format.
+- [ ] `route.rs` (321): reads `examples/`.
+- [ ] `layout_move.rs` (331): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `hand_picks.rs` (355): inline source, reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`; `project lock` (B).
+- [ ] `board_pins.rs` (360): inline source; a command that places the board (B).
+- [ ] `net_currents.rs` (383): inline source; a command that places the board (B); catalog rows, to rewrite in page 08's format.
+- [ ] `schematic_export.rs` (385): inline source, reads `examples/`; a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
+- [ ] `pin_swaps.rs` (394): inline source; a physical file (C1).
+- [ ] `pick_lock.rs` (402): reads `examples/`; `project lock` (B).
+- [ ] `view.rs` (413): inline source, reads `examples/`; a command that places the board (B).
+- [ ] `layout_placement.rs` (457): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `fill.rs` (464): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `drc.rs` (465): reads `examples/`; a command that places the board (B).
+- [ ] `output.rs` (466): inline source, reads `examples/`, an old fixture or the guide; a physical file (C1); `project lock` (B).
+- [ ] `schematic.rs` (479): inline source; some tests already on the reset road.
+- [ ] `for_review.rs` (494): inline source; a physical file (C1); a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
+- [ ] `project.rs` (627): inline source, reads `examples/`; some tests already on the reset road; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `case_fit.rs` (680): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `constraints.rs` (778): inline source; a physical file (C1); a command that places the board (B); catalog rows, to rewrite in page 08's format; `project order` (B).
+- [ ] `reproduce.rs` (783): reads `examples/`; a command that places the board (B); follows the KiCad ports (2.1).
+- [ ] `mcp.rs` (819): reads `examples/`, an old fixture or the guide; a command that places the board (B); `project lock` (B).
+- [ ] `layout.rs` (854): inline source; a physical file (C1); a command that places the board (B).
+- [ ] `frame.rs` (967): inline source, reads `examples/`; a physical file (C1); a command that places the board (B).
+- [ ] `import_footprint.rs` (1005): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
+- [ ] `lock_refresh.rs` (1112): inline source, reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`; `project lock` (B).
+- [ ] `routes.rs` (1290): reads `examples/`; a command that places the board (B).
+- [ ] `board3d.rs` (2091): inline source, reads `examples/`; a physical file (C1); a command that places the board (B); `project order` (B).
+
+**`crates/netsmith-fabricate/tests`**: 63 files; 62 left, 21,563 lines.
+
+- [ ] `module_physical.rs` (83): inline source; a physical file (C1).
+- [ ] `hdi.rs` (94): an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
+- [x] `root_spelling.rs` (94): moved, with `outcome_in` and `Language::Reset`.
+- [ ] `via_group.rs` (101): an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `impedance_reference.rs` (105): reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `case_model_files.rs` (108): inline source, reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`; `board check` of a case model.
+- [ ] `curve_files.rs` (113): inline source; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `fab_environment.rs` (114): inline source; catalog rows, to rewrite in page 08's format.
+- [ ] `track_drop.rs` (131): inline source, an old fixture or the guide; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `enclosure_sensor.rs` (134): reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `routing_margin.rs` (140): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `two_buck.rs` (140): reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `step_model.rs` (141): inline source, reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `alternates.rs` (145): inline source; a physical file (C1); `panel`, of the old language only; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `impedance_target.rs` (149): inline source, reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `hole_diameter.rs` (152): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `row.rs` (155): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `providers_fab.rs` (179): inline source; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `marks.rs` (188): inline source; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `part_layout.rs` (195): inline source, an old fixture or the guide; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `route_length.rs` (195): inline source, an old fixture or the guide; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `channel_outputs.rs` (198): inline source; catalog rows, to rewrite in page 08's format.
+- [ ] `no_room.rs` (198): inline source, an old fixture or the guide; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `fab_no_part_number.rs` (218): inline source; catalog rows, to rewrite in page 08's format.
+- [ ] `pins.rs` (224): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `route_region.rs` (230): reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `kicad_load.rs` (233): reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `height_growth.rs` (234): inline source; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `part_channels.rs` (250): inline source; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `pin_export.rs` (252): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `can_bus.rs` (262): inline source; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `consigned.rs` (264): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `soft_margin.rs` (267): inline source, an old fixture or the guide; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `logo.rs` (269): inline source, reads `examples/`; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `order.rs` (279): reads `examples/`; catalog rows, to rewrite in page 08's format.
+- [ ] `order_reuse.rs` (282): inline source, reads `examples/`; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `protrusion.rs` (283): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `placed_cache.rs` (287): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `dependencies.rs` (293): inline source; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `model_table.rs` (299): reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `git_dependencies.rs` (325): inline source; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `screw_head.rs` (332): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `poured_kicad_board.rs` (335): reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `keep_apart.rs` (346): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `underside_keepout.rs` (346): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `panel.rs` (354): inline source, reads `examples/`; a physical file (C1); `panel`, of the old language only; catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `charger_models.rs` (370): inline source, reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `catalog_height.rs` (382): inline source; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `own_part.rs` (385): inline source, an old fixture or the guide; catalog rows, to rewrite in page 08's format.
+- [ ] `relations.rs` (397): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `constraints.rs` (411): inline source, an old fixture or the guide; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `height_unknown.rs` (426): inline source; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `precheck.rs` (561): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `route_net.rs` (576): reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `height.rs` (630): inline source; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `overhang.rs` (737): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `pcb_picture.rs` (758): inline source; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `power_manifold_parts.rs` (775): inline source, reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `pin_swaps.rs` (790): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `power_manifold_ics.rs` (927): inline source, reads `examples/`; a library call: give `outcome_in` `Language::Reset`.
+- [ ] `conflicts.rs` (958): inline source; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `kicad_drc.rs` (1391): inline source, reads `examples/`; a physical file (C1); a library call: give `outcome_in` `Language::Reset`.
+- [ ] `fab.rs` (1467): inline source, reads `examples/`; a physical file (C1); catalog rows, to rewrite in page 08's format; a library call: give `outcome_in` `Language::Reset`.
+
 **H-proc. The test helpers that make a process** (S to M, needed before PR 2).
 - **Where.** `crates/netsmith-placer/src/testlib.rs:69`, `crates/netsmith-placer/tests/common/mod.rs:90` (9 files use it), `crates/netsmith-router/src/testlib.rs`, `crates/netsmith-router/tests/designators.rs:53` and `crates/netsmith-pcb/src/rules.rs:~703` (`#[cfg(test)]`).
 - **What they do.** They make a process by checking inline old source that imports `std::mfg::jlcpcb::TwoLayer`/`FourLayer`.
