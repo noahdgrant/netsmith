@@ -801,6 +801,120 @@ main.nsm:7:6: error: no provider of TwoLayer works for .process: every provider 
 
 Not checked yet: that every driver's `voh` on a net is at least every receiver's `vih` there, and its `vol` at most their `vil` (the check above judges where the line settles, from the driver's supply, not its `voh`), and a driver that swings to a supply with no pad (`.swing`).
 
+### Buses (`std::bus`)
+
+A bus is an interface whose members are the lines of one serial link, so a part has one member for it and a board joins two ends with one `~`. std has these:
+
+| Bus | Lines | Roles |
+|---|---|---|
+| `Uart` | `tx`, `rx`, and the flow-control `rts` and `cts`, which a device without flow control has not | `UartRole::Dte`, `Dce` |
+| `Spi` | `sclk`, `mosi`, `miso`, and `cs`, each slave's own | `SpiRole::Master`, `Slave` |
+| `Qspi` | `sclk`, `cs` and the data lines `io0` to `io3` | `QspiRole::Master`, `Slave` |
+| `I2c` | `sda` and `scl`, both open drain | `I2cRole::Controller`, `Target` |
+| `Swd` | `swdio`, `swclk`, `swo` and `reset` | `SwdRole::Probe`, `Target` |
+| `Usb2` | the pair `dp` and `dm`, and the bus power `vbus`, a rail | `UsbRole::Host`, `Device`, `Passthrough` |
+| `Can` | `canh` and `canl` | none: every node is the same |
+| `Sim` | the supply `vcc`, `rst`, `clk` and `io` | `SimRole::Host`, `Card` |
+
+**Roles.** A bus end states the role it plays, `.spi.role &= SpiRole::Slave`, and the role gives each line its kind: a master's `mosi` is an output and a slave's an input, and a slave with no `miso` or no `cs` is refused. An end that states no role, such as a connector, keeps the kinds of its pin rows. A UART's lines are named as each end sends and reads, so a `Dte` (a microcontroller, a USB bridge) joins a `Dce` (a modem) with `~`; two DTEs are joined crossed, a pin at a time, `.a.uart.tx ~ .b.uart.rx`.
+
+**Shared values and each end's own.** The clock, the rate and the mode are shared: `~` makes them one value along the bus, the board states the one it runs (`.mcu.spi.frequency &= 8MHz`), and each part bounds it by its datasheet (`.spi.frequency <= 10MHz`), so a part whose bound the board's value breaks is named. The role, the select and the levels are each end's own. Every bus but `Usb2` and `Can` has `.levels: Levels own`, the levels of its lines, which a part states once for the interface.
+
+**Pull-ups and terminations.** `PullUp` and `PullDown` are one resistor from a line to a rail's `pos` or its `neg`, for a reset, an enable, a boot-mode pin or an open-drain output; the board states the resistance. `CanTermination` is the 120 ohm resistor at one end of a CAN bus, rated for the dominant level across it. `I2cPullups` is the two pull-ups of an I2C bus, sized from every end on it, across boards too:
+
+- the rise time, `ln(7/3) * R * C`, is held to the most the bus's clock allows (1000 ns up to 100 kHz, 300 ns up to 400 kHz, 120 ns above), where `C` is every end's `.capacitance` and the traces' estimate the board states, `.trace_capacitance`;
+- the weakest driver must hold a line at its `vol` against the pull-up, `R >= (supply - vol) / sink_current`, for each end that states its `.sink_current`;
+- every end reads the pull-ups' supply as high and every driver's `vol` as low.
+
+Here an invented controller and an invented sensor share a bus at 400 kHz:
+
+```nsm solve
+import std::sources::Rail
+import std::bus::{I2c, I2cPullups, I2cRole}
+import std::parts::connector::Header1x2
+import std::mfg::jlcpcb::TwoLayer
+
+/// Invented: a controller with an I2C port.
+part DemoController {
+    .vdd: Rail
+    .vdd.current &= 1mA..5mA
+    .vdd.neg.current == -.vdd.current
+    .i2c: I2c { .role &= I2cRole::Controller }
+    .i2c.levels.reference ~ .vdd
+    .i2c.levels.vil &= 0.3 * .vdd.voltage
+    .i2c.levels.vih &= 0.7 * .vdd.voltage
+    .i2c.levels.vol &= 0V..0.4V
+    .i2c.capacitance &= 10pF
+    .i2c.sink_current &= 3mA
+
+    pins {
+        .vdd.pos power         "VDD" "1"
+        .vdd.neg power         "GND" "2"
+        .i2c.sda bidirectional "SDA" "3"
+        .i2c.scl bidirectional "SCL" "4"
+        .nc      no_connect    "NC"  "5"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "DEMO-CTRL-1" "Invented" "SOT-23-5" source "invented for the guide"
+    }
+}
+
+/// Invented: a sensor that answers on I2C.
+part DemoSensor {
+    .vdd: Rail
+    .vdd.current &= 0.1mA..1mA
+    .vdd.neg.current == -.vdd.current
+    .i2c: I2c { .role &= I2cRole::Target }
+    .i2c.levels.reference ~ .vdd
+    .i2c.levels.vil &= 0.3 * .vdd.voltage
+    .i2c.levels.vih &= 0.7 * .vdd.voltage
+    .i2c.levels.vol &= 0V..0.4V
+    .i2c.capacitance &= 10pF
+    .i2c.sink_current &= 3mA
+
+    pins {
+        .vdd.pos power      "VDD" "1"
+        .vdd.neg power      "GND" "2"
+        .i2c.sda open_drain "SDA" "3"
+        .i2c.scl input      "SCL" "4"
+        .nc      no_connect "NC"  "5"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "DEMO-SENSOR-1" "Invented" "SOT-23-5" source "invented for the guide"
+    }
+}
+
+board Sensing {
+    .process: TwoLayer
+    .supply: Rail { .voltage &= 3.3V +/- 5%; .pos.net &= "3V3" }
+
+    .power_in: Header1x2
+    .supply.pos ~ .power_in.p1
+    .supply.neg ~ .power_in.p2
+
+    .mcu: DemoController
+    .sensor: DemoSensor
+    .supply ~ .mcu.vdd
+    .supply ~ .sensor.vdd
+
+    .bus: I2c { .frequency &= 400kHz }
+    .pullups: I2cPullups {
+        .resistance &= 4.7kohm +/- 5%
+        .trace_capacitance &= 20pF..40pF
+    }
+    .supply ~ .pullups.supply
+    .mcu.i2c ~ .bus
+    .sensor.i2c ~ .bus
+    .pullups.bus ~ .bus
+}
+```
+
+The bus's capacitance is the two ends' 20 pF and the traces' 20 pF to 40 pF, so 4.7 kohm rises in at most about 250 ns, inside fast mode's 300 ns. A pull-up too strong for the drivers to pull low is refused: at 1 kohm, a driver that sinks 3 mA leaves the line above its 0.4 V low.
+
+Not checked yet: how many ends of a role a bus may have (one SPI master, one USB host and one device), two pins that both drive one net, and a pin row that disagrees with its end's role. The skew of `Usb2` and `Can` and their lines as differential pairs wait for the layout spec.
+
 ### The process of a board (`std::mfg`)
 
 A board's process says who makes it and with which rules: the narrowest track, the least clearance, the smallest drill, the stackup. It is a member whose type provides the built-in `Process` ([P9](../spec/physical/09-the-process.md) of the spec's physical side), found by its type, so its name is the board's to choose. std's `TwoLayer`, `FourLayer`, `SixLayer` and the HDI families of `std::mfg::jlcpcb` are generics, one for each family of JLCPCB's board, with a provider for each offer of it: `TwoLayer` is made with 1 oz outer copper (`JlcTwoLayer1oz`) or 2 oz (`JlcTwoLayer2oz`), and netsmith picks the first that holds the board's rules. The lock keeps the pick, under `providers`.
