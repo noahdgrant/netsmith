@@ -277,6 +277,8 @@ pub mod erc;
 /// in a process of its own, so a test of every port in one is as long as all of them together
 /// (AGENTS.md: under about two minutes a test). Its `every_port_has_its_test` calls the file's
 /// `ports_tested` with the list, which holds it to the file's own.
+// `netsmith-cli`'s tests read this file too, and use no `each_port!`.
+#[allow(unused_macros)]
 macro_rules! each_port {
     ($(#[$attr:meta])* mod $name:ident = $check:ident) => {
         $(#[$attr])*
@@ -315,4 +317,5 @@ macro_rules! each_port {
         }
     };
 }
+#[allow(unused_imports)]
 pub(crate) use each_port;
