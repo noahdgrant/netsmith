@@ -1,5 +1,6 @@
 //! `netsmith project init`, the `netsmith.toml` manifest, and projects of several files.
 
+use crate::common;
 use netsmith_testkit::{TempDir, TempFile};
 use std::fs;
 use std::path::Path;
@@ -7,7 +8,8 @@ use std::path::Path;
 use netsmith_pipeline::build_with;
 use netsmith_workspace::Workspace;
 use netsmith_fabricate::fab::fab_with;
-use netsmith_tools::init::{init, refresh};
+use netsmith_tools::Language;
+use netsmith_tools::init::{init, init_in, refresh};
 use netsmith_fabricate::project::{Manifest, Project, Target};
 use netsmith_check::Loader;
 use netsmith_editor::Backend;
@@ -146,6 +148,34 @@ fn init_makes_the_project_files_and_says_what_to_run() {
         "{said}"
     );
     assert!(!root.join(".git").exists(), "init does not run git");
+}
+
+/// On the reset road (`--reset`) the starter board is the LED example's port, with its process:
+/// it checks clean and builds through the reset language's stages, under the project's name.
+#[test]
+fn init_in_the_reset_language_writes_a_board_that_checks_and_builds() {
+    let root = TempFile::new("project-test-reset", "my-sensor");
+    fs::create_dir_all(&root).unwrap();
+    init_in(&root, None, Language::Reset).unwrap_or_else(|e| panic!("{e}"));
+    let main = read(&root, "src/main.nsm");
+    assert!(main.contains("board MySensor {"), "{main}");
+    assert!(
+        main.contains(".process: TwoLayer { .stackup.thickness &= 1.6mm }"),
+        "{main}"
+    );
+    assert_ne!(main, LED.replace("LedExample", "MySensor"));
+
+    let path = root.join("src/main.nsm");
+    let checked = common::reset::checked(&path);
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let outcome = common::reset::built(&path).unwrap_or_else(|e| panic!("{e}\n{main}"));
+    let names: Vec<String> = outcome.boards.iter().map(|b| b.label()).collect();
+    assert_eq!(names, ["MySensor"]);
+    // The resistor and the LED are picked from std's catalogs.
+    let lock = outcome.reset_lock.expect("the reset road gives its lock");
+    for part in ["r1", "led"] {
+        assert!(lock.boards["MySensor"].picks.contains_key(part), "{part}: {lock:?}");
+    }
 }
 
 #[test]
