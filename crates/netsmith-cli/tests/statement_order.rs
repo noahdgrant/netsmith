@@ -132,17 +132,12 @@ fn outputs(label: &str, source: &str) -> (TempDir, BTreeMap<PathBuf, Vec<u8>>) {
 
 /// The designs of a design file without the source line of each note: a note says where its
 /// doc comment or relation is written, which moves with the statement, as the line of an
-/// error does. The notes themselves, and their order, are compared. On the reset road a
-/// note's file is written with the folder the source is in, which is each run's own
-/// temporary folder, so only the file's name is compared.
+/// error does. The notes themselves, their files and their order, are compared.
 fn without_source_lines(bytes: &[u8]) -> serde_json::Value {
     let mut designs: serde_json::Value = serde_json::from_slice(bytes).unwrap();
     for design in designs.as_array_mut().unwrap() {
         for note in design["notes"].as_array_mut().unwrap() {
             note["at"]["line"] = serde_json::Value::Null;
-            let file = note["at"]["file"].as_str().unwrap_or_default();
-            let name = Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned());
-            note["at"]["file"] = serde_json::Value::from(name);
         }
     }
     designs
