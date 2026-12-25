@@ -76,7 +76,7 @@ part Zcap {
 #[test]
 fn the_led_ports_nets_have_their_pads_and_names() {
     let done = resolve_port("ports::led", "LedExample", "led");
-    let r = realized(ports(), &done);
+    let r = realized(ports(), done);
     let g = &r.design;
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     assert_eq!(

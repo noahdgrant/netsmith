@@ -29,7 +29,7 @@ fn process_of(stem: &str) -> Process {
 fn port(module: &str, name: &str, stem: &str) -> Realized {
     let done = resolve_port(module, name, stem);
     let process = process_of(stem);
-    let mut realized = realize(ports(), &done, &Held::new(), Some(&process))
+    let mut realized = realize(ports(), done, &Held::new(), Some(&process))
         .unwrap_or_else(|e| panic!("{:?}", messages(&e)));
     realized.remove(0)
 }
@@ -167,7 +167,7 @@ fn the_regulator_example_has_the_committed_currents() {
 #[test]
 fn with_no_process_nothing_is_sized() {
     let done = resolve_port("ports::led", "LedExample", "led");
-    let r = realize(ports(), &done, &Held::new(), None).unwrap();
+    let r = realize(ports(), done, &Held::new(), None).unwrap();
     let f = &r[0].design.features;
     assert_eq!(f.net_currents, []);
     assert_eq!(f.net_widths, []);
@@ -344,7 +344,7 @@ fn a_plane_s_net_has_no_track_and_its_layer_no_inner_width() {
     let mut process = process_of("four_layer");
     let inner = process.stackup.inner.as_mut().expect("a build-up");
     inner.layers.fill(netsmith_core::InnerUse::Signal);
-    let realized = realize(ports(), &done, &Held::new(), Some(&process))
+    let realized = realize(ports(), done, &Held::new(), Some(&process))
         .unwrap_or_else(|e| panic!("{:?}", messages(&e)));
     let design = &realized[0].design;
     let f = &design.features;

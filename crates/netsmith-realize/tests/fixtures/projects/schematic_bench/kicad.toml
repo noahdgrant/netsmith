@@ -1,0 +1,63 @@
+# The example's `examples/schematic_bench/kicad.toml` (ADR 0021), whose symbols and footprints are
+# read from the example's `libs/`, so this project keeps no copy; and a row for the port's own
+# `BenchResistor`, std's 0402 resistor's.
+
+[[library]]
+name = "bench"
+symbols = "../../../../../../examples/schematic_bench/libs/bench.kicad_sym"
+footprints = "../../../../../../examples/schematic_bench/libs/bench.pretty"
+
+[[part]]
+kind = "Mcu97"
+package = "QFP"
+default = true
+symbol = "bench:Mcu97"
+footprint = "bench:Mcu97"
+
+[[part]]
+kind = "Buck1V8"
+package = "QFN"
+default = true
+symbol = "bench:Buck1V8"
+footprint = "bench:Buck1V8"
+
+[[part]]
+kind = "DualOpAmp"
+package = "SOIC-8"
+default = true
+symbol = "bench:DualOpAmp"
+footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+
+[part.pin_names]
+"IN_A+" = "+"
+"IN_A-" = "-"
+"IN_B+" = "+"
+"IN_B-" = "-"
+
+[[part]]
+kind = "Ldo8"
+package = "DFN"
+default = true
+symbol = "bench:Ldo8"
+footprint = "gen:DFN(pins=8, pitch=0.65mm, body=2.95-3.05x2.95-3.05mm, ep=1.55x2.4mm, lead_width=0.2-0.3mm, lead_length=0.3-0.5mm)"
+
+[[part]]
+kind = "Obd10"
+package = "P"
+default = true
+symbol = "bench:Conn10"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical"
+
+[[part]]
+kind = "Ten10"
+package = "P"
+default = true
+symbol = "bench:Conn10"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical"
+
+[[part]]
+kind = "BenchResistor"
+package = "0402"
+default = true
+symbol = "Device:R"
+footprint = "Resistor_SMD:R_0402_1005Metric"

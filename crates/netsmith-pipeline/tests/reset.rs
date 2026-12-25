@@ -35,12 +35,25 @@ const PORTS: &[(&str, &str)] = &[
     ("six_layer", "SixLayerExample"),
     ("ten_layer", "TenLayerExample"),
     ("outline_and_pours", "OutlineAndPours"),
+    ("two_buck", "TwoBuck"),
+    ("schematic_bench", "SchematicBench"),
+    ("rp2350_minimal", "Rp2350Minimal"),
 ];
 
-/// The ports whose example is a project folder of its own, `examples/<stem>/<stem>.nsm`, with
-/// its lock and design file there: the port is one too, `projects/<stem>/src/<stem>.nsm` beside
-/// `ports/`, whose `kicad.toml` maps the example's own parts for `board build --reset`.
-const IN_A_FOLDER: &[&str] = &["enclosure_sensor"];
+/// The ports whose example is a project folder of its own, each with its source's path below
+/// `examples/<stem>/`, less `.nsm`, and its lock and design file there: the port is one too,
+/// `projects/<stem>/src/<file>.nsm` beside `ports/` (`<file>` the last part of that path),
+/// whose `kicad.toml` maps the example's own parts for `board build --reset`.
+const IN_A_FOLDER: &[(&str, &str)] = &[
+    ("enclosure_sensor", "enclosure_sensor"),
+    ("two_buck", "two_buck"),
+    ("schematic_bench", "schematic_bench"),
+    ("rp2350_minimal", "src/main"),
+];
+
+fn in_a_folder(stem: &str) -> Option<&'static str> {
+    IN_A_FOLDER.iter().find(|p| p.0 == stem).map(|p| p.1)
+}
 
 /// The ports that state their process (`.process: TwoLayer`, P9 6), as their example does: the
 /// reset road builds each with its own, which must be the example's (the parity test realizes
@@ -52,14 +65,16 @@ const STATES_PROCESS: &[&str] = &[
     "six_layer",
     "ten_layer",
     "outline_and_pours",
+    "two_buck",
+    "schematic_bench",
+    "rp2350_minimal",
 ];
 
 /// The stem of the example of the port `stem`, below `examples/`.
 fn example(stem: &str) -> String {
-    if IN_A_FOLDER.contains(&stem) {
-        format!("{stem}/{stem}")
-    } else {
-        stem.to_string()
+    match in_a_folder(stem) {
+        Some(at) => format!("{stem}/{at}"),
+        None => stem.to_string(),
     }
 }
 
@@ -122,9 +137,10 @@ fn built(path: &Path, prefs: Preferences, lock: Option<&SourceLock>) -> Outcome 
 }
 
 fn port(stem: &str) -> PathBuf {
-    if IN_A_FOLDER.contains(&stem) {
+    if let Some(at) = in_a_folder(stem) {
+        let file = at.rsplit('/').next().expect("a file");
         root().join(format!(
-            "crates/netsmith-realize/tests/fixtures/projects/{stem}/src/{stem}.nsm"
+            "crates/netsmith-realize/tests/fixtures/projects/{stem}/src/{file}.nsm"
         ))
     } else {
         ports_dir().join(format!("{stem}.nsm"))
@@ -405,6 +421,10 @@ fn a_folder_named_as_a_root_of_the_std_is_refused() {
     assert!(refused.contains("module root `std`"), "{refused}");
 }
 
+/// The parts of a port project whose row is in a package std's mapping lacks, which the
+/// project maps by its `kicad.toml`, as its example does: rp2350_minimal's 0806 core inductor.
+const PROJECT_MAPPED: &[(&str, &str)] = &[("rp2350_minimal", "core_inductor")];
+
 /// A catalog provider (`CatalogResistor provides Resistor`, every family a generic) has no row
 /// of its own in the standard mapping, and maps as the std generic it provides: the same symbol
 /// and footprint as the old road's `Resistor` and `Capacitor`. `CatalogLdo`'s `LdoIc` has no
@@ -431,6 +451,17 @@ fn a_catalog_provider_maps_as_the_family_it_provides() {
             // `CatalogLdo provides LdoIc`, today's `LinearRegulator`, which the old mapping
             // names by its old name only: it maps by the package table, as a project's part.
             if family == "LdoIc" {
+                continue;
+            }
+            // A project catalog's row in a package that std's mapping lacks maps by the
+            // project's `kicad.toml`, which this test does not read.
+            if standard.map(family, part.package.as_deref()).is_err() {
+                assert!(
+                    PROJECT_MAPPED.contains(&(stem, part.path.as_str())),
+                    "{stem}: {} ({family}, {:?}) has no footprint in std's mapping",
+                    part.path,
+                    part.package
+                );
                 continue;
             }
             providers += 1;
