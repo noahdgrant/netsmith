@@ -24,7 +24,9 @@
 //!   400). An input below 1 mV is a collapse.
 //! - **A board at a point** ([`board`]) solves its islands in the order of the power tree:
 //!   an island whose regulators' outputs are drawn on by islands solved already comes after
-//!   them. A held pair gives what the nodes on its side of the tree of held pairs draw.
+//!   them. A held pair gives what the nodes on its side of the tree of held pairs draw. A
+//!   catch diode's share (07 4.2.10) is worked out last, from the regulator's input and output
+//!   voltages and what its output gives, and is in no balance.
 //!
 //! Every linear solve counts in `Work::dc_solves` (and 16 units of `Work::work`), with a
 //! checkpoint every 256.
@@ -36,7 +38,7 @@ use std::collections::BTreeMap;
 use netsmith_elaborate::model::{DcId, NetId, PinId};
 
 use super::netlist::{
-    Contrib, Draw, Drive, ElemIx, ElemKind, HeldIx, MIN_RESISTANCE, Netlist, NodeIx,
+    Catch, Contrib, Draw, Drive, ElemIx, ElemKind, HeldIx, MIN_RESISTANCE, Netlist, NodeIx,
 };
 use crate::Work;
 use crate::model::{AtomPoint, IslandId};
@@ -872,6 +874,8 @@ pub struct BoardPoint {
     pub held: Vec<f64>,
     /// Each element's current; not a number where it is not known.
     pub elements: Vec<f64>,
+    /// Each catch diode's share (07 4.2.10), by `CatchIx`; not a number where it is not known.
+    pub catches: Vec<f64>,
     /// The current of each physical pin, line, module port and boundary pin that is known,
     /// positive into the pin (12 4.2.1).
     pub pins: BTreeMap<PinId, f64>,
@@ -900,10 +904,13 @@ impl BoardPoint {
         (!d.is_nan()).then_some(d)
     }
 
-    /// An element's `current:`.
+    /// An element's `current:`, with a catch diode's share (07 4.2.10).
     pub fn current(&self, netlist: &Netlist, dc: DcId) -> Option<f64> {
         let e = *netlist.of_dc.get(&dc)?;
-        let c = self.elements[e];
+        let mut c = self.elements[e];
+        if let Some(k) = netlist.catches.iter().position(|x| x.diode == e) {
+            c += self.catches[k];
+        }
         (!c.is_nan()).then_some(c)
     }
 
@@ -1010,6 +1017,18 @@ pub fn board(netlist: &Netlist, values: &[f64], work: &mut Work) -> BoardPoint {
             }
         }
     }
+    let catches: Vec<f64> = netlist
+        .catches
+        .iter()
+        .map(|c| {
+            let across = |pos: NodeIx, neg: NodeIx| potentials[pos] - potentials[neg];
+            let ElemKind::Regulator { pos, neg, .. } = netlist.elements[c.regulator].kind else {
+                return f64::NAN;
+            };
+            let out = &netlist.held[c.output];
+            Catch::share(across(pos, neg), across(out.pos, out.neg), held[c.output])
+        })
+        .collect();
     let driven_current = |d: usize| -> f64 {
         let Some(i) = netlist.driven[d].island else {
             return f64::NAN;
@@ -1032,6 +1051,7 @@ pub fn board(netlist: &Netlist, values: &[f64], work: &mut Work) -> BoardPoint {
                     values.get(inj.current).copied().unwrap_or(f64::NAN)
                 }
                 Contrib::Driven(d) => driven_current(d),
+                Contrib::Catch(k) => catches[k],
             };
             sum += coef * x;
         }
@@ -1064,6 +1084,7 @@ pub fn board(netlist: &Netlist, values: &[f64], work: &mut Work) -> BoardPoint {
         islands,
         held,
         elements,
+        catches,
         pins,
     }
 }

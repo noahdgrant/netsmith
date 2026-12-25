@@ -69,10 +69,10 @@ Not gaps:
 |---|---|---|
 | `parts/switch.nsm`, `LoadSwitch` | The switch's quiescent current is an operand of `dc load_switch`, added to what its input draws | Page 07: `load_switch` has no `quiescent:` operand |
 | `parts/switch.nsm`, `LoadSwitch` | The switch is on only when something can drive its enable high; otherwise the DC analysis leaves it open and the power tree says its output has no source | Page 07: `load_switch` is a resistance at DC whatever is on its enable, which only times its output (page 14) |
-| `parts/regulator.nsm`, `Lmr16006y` | The catch diode's `.current` is what it carries while the switch is off, (1 - D) x IOUT, so its trial is judged with it | Page 07: the analysis sees the diode's cathode at the switch node's average and gives it no current. Its rating for the whole output current covers the share |
 
 Not gaps:
 
+- **Closed by page 07 4.2.10 (2026-12-25):** the LMR16006Y's catch diode carries what it carries while the switch is off, (1 - D) x IOUT. The DC analysis gives a diode across a switching regulator's output that share on top of the switch pin's current, so its trial is judged with it and the switch node and GND are sized for it.
 - **The layout spec:** the LMR16006Y's layout block (SNVSA24 11.1, items 1 to 3).
 - **Not checked today either:** a logic level's load (`.y.voh &= ... at 100uA`). The level is a plain voltage, and its doc comment names the load.
 - **Page 07 4.3.5:** a feature that only some of a load switch's order codes have is a `Bool` column of its provider's order table, not `.needs` and `.variants`.

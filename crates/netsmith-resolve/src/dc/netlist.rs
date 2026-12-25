@@ -19,6 +19,12 @@
 //!   over the efficiency and the input voltage). A regulator's or a load switch's
 //!   `reverse_drop` is a diode from its output to its input. `open` is no element: its pins
 //!   carry nothing.
+//! - **Catch diodes** (07 4.2.10): a diode across a switching regulator's output, its cathode
+//!   on the output's positive net and its anode on its negative net, is the catch path of an
+//!   asynchronous buck. It carries `(1 - D) x` what the output gives, `D` the output's voltage
+//!   over the input's ([`Catch`]), into its anode and out of its cathode, on top of what the
+//!   network's solve gives it (a blocking diode's nothing). The share is no branch of the
+//!   network: what the output gives is the inductor's whole current still.
 //! - **Held pairs** (07 4.2.7): a source's rail, a regulator's output, and a pair of boundary
 //!   nets whose `voltage(a, b)` is a stated value that nothing in the board holds (held from
 //!   outside, open question 5). The value is the quantity a relation `x == voltage(a, b)`
@@ -48,8 +54,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use netsmith_elaborate::model::system::System;
 use netsmith_elaborate::model::{
-    Board, CountId, DcId, Design, IExpr, InstId, InstKind, Mult, NetId, Operand, PinId, PinSource,
-    SlotId,
+    Board, CountId, DcId, Design, IDc, IExpr, InstId, InstKind, Mult, NetId, Operand, PinId,
+    PinSource, SlotId,
 };
 use netsmith_semantics::Program;
 use netsmith_semantics::ir::{DcElement, PinKind, RelOp, Value};
@@ -73,6 +79,8 @@ pub type HeldIx = usize;
 pub type DrivenIx = usize;
 /// An index into [`Netlist::injections`].
 pub type InjIx = usize;
+/// An index into [`Netlist::catches`].
+pub type CatchIx = usize;
 
 /// The DC network of a board: nodes, elements, held pairs, driven pins and islands.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -85,6 +93,8 @@ pub struct Netlist {
     pub held: Vec<Held>,
     pub driven: Vec<Driven>,
     pub injections: Vec<Injection>,
+    /// The switching regulators' catch diodes (07 4.2.10).
+    pub catches: Vec<Catch>,
     pub islands: Vec<Island>,
     /// Each physical pin's current, as what gives it: `(what, coefficient)`, summed. A pin
     /// with no entry has no known current.
@@ -305,6 +315,37 @@ pub struct Injection {
     pub island: Option<IslandId>,
 }
 
+/// A switching regulator's catch diode (07 4.2.10): while the switch is off it carries the
+/// inductor's current, so over a period `(1 - D) x I`, `I` what the regulator's output gives and
+/// `D = Vout / Vin` its duty cycle, the output's voltage over the input's (an ideal buck's; held
+/// to `0..1`). It is no branch of the network: the output still gives the inductor's whole
+/// current, as the switch pin carries it while the switch is on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Catch {
+    /// The diode's element, whose `current:` the share is added to.
+    pub diode: ElemIx,
+    /// The regulator's element (its input).
+    pub regulator: ElemIx,
+    /// The regulator's output.
+    pub output: HeldIx,
+}
+
+impl Catch {
+    /// The diode's share at a point: `vin` and `vout` the regulator's input and output
+    /// voltages, `gives` what its output gives. Not a number where one is not known.
+    pub fn share(vin: f64, vout: f64, gives: f64) -> f64 {
+        if vin.is_nan() || vout.is_nan() || gives.is_nan() {
+            return f64::NAN;
+        }
+        let off = if vin > 0.0 {
+            (1.0 - vout / vin).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        off * gives.max(0.0)
+    }
+}
+
 /// What gives a physical pin its current.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Contrib {
@@ -314,6 +355,8 @@ pub enum Contrib {
     Held(HeldIx),
     Inject(InjIx),
     Driven(DrivenIx),
+    /// A catch diode's share (07 4.2.10).
+    Catch(CatchIx),
 }
 
 /// A port of a module or a boundary pin of a board, and how its current is found.
@@ -457,6 +500,7 @@ pub fn of(
 ) -> Netlist {
     let mut b = Builder::new(program, board, graph, pins);
     b.elements();
+    b.catches();
     if let Some(system) = system {
         b.links(system);
     }
@@ -515,6 +559,44 @@ pub(crate) fn mated(board: &Board, system: Option<&System>) -> Vec<Option<(PinId
             }
         })
         .collect()
+}
+
+/// The catch diodes of `board`'s switching regulators (07 4.2.10), each as `(diode,
+/// regulator)`: a `dc diode` whose cathode is on the net of a `dc switching_regulator`'s
+/// output's positive pin and whose anode is on the net of its negative pin, the only such diode
+/// of that output. Neither is in a tail: a catch diode is one part.
+pub(crate) fn catch_diodes(board: &Board) -> Vec<(DcId, DcId)> {
+    let net = |dc: &IDc, name: &str| match dc.operands.get(name) {
+        Some(Operand::Pin(p)) => Some(board.pin(*p).net),
+        _ => None,
+    };
+    let mut out = Vec::new();
+    for (r, reg) in board.dc.iter().enumerate() {
+        if reg.element != DcElement::SwitchingRegulator || !reg.mult.factors.is_empty() {
+            continue;
+        }
+        let Some(Operand::Rail { pos, neg }) = reg.operands.get("output") else {
+            continue;
+        };
+        let (pos, neg) = (board.pin(*pos).net, board.pin(*neg).net);
+        let across: Vec<usize> = board
+            .dc
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| {
+                d.element == DcElement::Diode
+                    && net(d, "cathode") == Some(pos)
+                    && net(d, "anode") == Some(neg)
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if let [d] = across[..]
+            && board.dc[d].mult.factors.is_empty()
+        {
+            out.push((DcId::new(d), DcId::new(r)));
+        }
+    }
+    out
 }
 
 /// The part an instance is in: itself, or its nearest part above it.
@@ -1051,6 +1133,31 @@ impl<'a> Builder<'a> {
                             self.term(p, None);
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /// The switching regulators' catch diodes (07 4.2.10), each with its share on its pins.
+    fn catches(&mut self) {
+        for (diode, regulator) in catch_diodes(self.board) {
+            let (Some(&d), Some(&r)) = (self.n.of_dc.get(&diode), self.n.of_dc.get(&regulator))
+            else {
+                continue;
+            };
+            let ElemKind::Regulator { output, .. } = self.n.elements[r].kind else {
+                continue;
+            };
+            let c = self.n.catches.len();
+            self.n.catches.push(Catch {
+                diode: d,
+                regulator: r,
+                output,
+            });
+            let dc = &self.board.dc[diode.index()];
+            for (name, sign) in [("anode", 1.0), ("cathode", -1.0)] {
+                if let Some(Operand::Pin(p)) = dc.operands.get(name) {
+                    self.term(*p, Some((Contrib::Catch(c), sign)));
                 }
             }
         }
