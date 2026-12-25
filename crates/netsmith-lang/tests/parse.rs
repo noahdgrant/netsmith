@@ -1,7 +1,7 @@
 use netsmith_lang::ast::*;
 use netsmith_lang::parse;
 
-const LED: &str = include_str!("../../../examples/led.nsm");
+const LED: &str = include_str!("fixtures/old-examples/led.nsm");
 
 fn names(idents: &[Ident]) -> Vec<&str> {
     idents.iter().map(|i| i.name.as_str()).collect()
