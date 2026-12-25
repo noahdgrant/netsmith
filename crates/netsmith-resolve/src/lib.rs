@@ -89,6 +89,7 @@ pub mod internals {
     }
 }
 pub use model::{BoardLock, Resolved};
+pub use search::nearby::{Nearby, judge_nearby, lock_with, nearby, order_key};
 pub use settled::{DEPTH as SETTLE_DEPTH, Settled};
 
 /// Resolves the board or system `unit` of `project`.

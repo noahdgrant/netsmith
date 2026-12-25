@@ -1203,6 +1203,7 @@ dependencies = [
  "netsmith-pipeline",
  "netsmith-placer",
  "netsmith-quantity",
+ "netsmith-resolve",
  "netsmith-router",
  "netsmith-semantics",
  "netsmith-solve",
