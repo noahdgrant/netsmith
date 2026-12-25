@@ -1,12 +1,14 @@
 //! The weights of the router's quality objective as keys of `netsmith.toml` (issue 1536):
 //! `board fab` routes with them and says so, a flag wins over its key, and a key out of its
-//! range is an error that names it.
+//! range is an error that names it. On the reset road (switch plan, track H): the board is the
+//! `led` port, and every `board fab` takes the road with `--reset`.
 
 use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
 
-const LED: &str = include_str!("../../../examples/led.nsm");
+/// `examples/led.nsm`, ported.
+const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
 
 fn project(label: &str, keys: &str) -> TempDir {
     let root = TempDir::new(label);
@@ -20,9 +22,12 @@ fn project(label: &str, keys: &str) -> TempDir {
     root
 }
 
+/// `netsmith board fab --reset` with `args` after `board fab`.
 fn netsmith(cwd: &Path, args: &[&str]) -> (bool, String) {
+    assert_eq!(args[..2], ["board", "fab"]);
     let run = Command::new(env!("CARGO_BIN_EXE_netsmith"))
-        .args(args)
+        .args(["board", "fab", "--reset"])
+        .args(&args[2..])
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
         .output()

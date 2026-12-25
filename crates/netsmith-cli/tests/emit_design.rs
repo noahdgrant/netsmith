@@ -1,16 +1,18 @@
 //! `netsmith board build --emit-design <file>` writes the designs of the boards it builds (issue #609),
-//! and nothing when a board fails.
+//! and nothing when a board fails. On the reset road (switch plan, track H): the sources are the
+//! reset language's, and each run takes the road with `--reset`.
 
 use std::{fs, path::Path, process::Command};
 
 use netsmith_core::design_file;
 use netsmith_testkit::TempDir;
 
-const TWO_BOARDS: &str = include_str!("../../../examples/two_boards.nsm");
+/// `examples/two_boards.nsm`, ported: a system of a power board and an LED board.
+const TWO_BOARDS: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/two_boards.nsm");
 
 fn build(cwd: &Path, file: &str, emit: &Path) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
-        .args(["board", "build", file, "--out", "out", "--emit-design"])
+        .args(["board", "build", "--reset", file, "--out", "out", "--emit-design"])
         .arg(emit)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
