@@ -264,6 +264,9 @@ part Sensor {
         .out passive "OUT" "2"
         .gnd passive "GND" "3"
     }
+    order (.mpn, .package) {
+        "SENSOR-1" "SOT-23"  source "invented for this guide"
+    }
 }
 
 board Probe {
@@ -279,7 +282,7 @@ board Probe {
 }
 ```
 
-The part names no symbol in either row below, so it is drawn from its pin table, as an IC of the standard library is.
+Its order table gives its part number and its package, which the rows below map to a footprint (every part names its `.mpn`, page [07](../spec/07-pin-tables.md) of the spec). The part names no symbol in either row below, so it is drawn from its pin table, as an IC of the standard library is.
 
 **Your own footprint file.** Draw the footprint in a `.kicad_mod` file, keep it in a `.pretty` folder of the project and list the folder as a `[[library]]`; the row names the footprint as `Library:Name`. This needs the file and nothing else:
 

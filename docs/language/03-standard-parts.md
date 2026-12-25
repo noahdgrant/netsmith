@@ -94,7 +94,7 @@ A current may be read from the analysis: `.power_in.p1.current &= -.stage.regula
 | `.charge_time_limit` | the longest a charge of the storage on the rail may take; the charger on the rail is held to it |
 | `.isolated` | `"none"`, or what keeps this rail's ground apart from the board's other grounds; a rail that states it states its own `.neg.net` |
 
-An end that asks for more than its source gives is an error at the line that states it:
+An end that asks for more than its source gives breaks the bound its source states, and the error names that bound (here std's `Rail`):
 
 ```nsm fails
 import std::sources::Rail
@@ -123,7 +123,7 @@ board Burst {
 ```
 
 ```text
-main.nsm:7:6: error: no provider of TwoLayer works for .process: every provider fails because .supply.peak_current must be at most .supply.max_peak_current, but 300mA can be above 100mA [06-no-provider]
+std/sources.nsm:41:9: error: .supply.peak_current must be at most .supply.max_peak_current, but 300mA can be above 100mA [04-bound]
 ```
 
 **A cell.** `Cell` is a rechargeable cell, a source whose terminals are a rail: its chemistry, capacity, internal resistance, temperature windows, float voltage and charge current are its datasheet's, from its row. std's `cell` catalog has no row yet, since no cell has a recorded source, so a project that uses one adds its rows in `catalogs/cell.csv`. A charger on the cell's rail (`std::parts::regulator::Charger`) is held to the cell's float voltage, thermistor window and charge current.
@@ -227,7 +227,8 @@ board Unprotected {
 ```
 
 ```text
-main.nsm:7:6: error: no provider of TwoLayer works for .process: the nearest, JlcTwoLayer1oz, fails because Unprotected.clamp is a unidirectional TVS diode first in a chain from a rail that reaches 30V the wrong way round, so it conducts the reversed supply (ADR 0091): put a blocking diode in front of it, or use a TvsBidirectional; JlcTwoLayer2oz fails because Unprotected.clamp is a unidirectional TVS diode first in a chain from a rail that reaches 30V the wrong way round, so it conducts the reversed supply (ADR 0091): put a blocking diode in front of it, or use a TvsBidirectional [06-no-provider]
+std/parts/diode.nsm:252:9: error: Unprotected.clamp is a unidirectional TVS diode first in a chain from a rail that reaches 30V the wrong way round, so it conducts the reversed supply (ADR 0091): put a blocking diode in front of it, or use a TvsBidirectional [09-check]
+    std/parts/diode.nsm:252:9: .supply.reverse_peak is 30V
 ```
 
 **Behind a fuse.** A diode behind a `Fuse` in its chain carries what the fuse lets through before it opens, the least `.limit_current` of the fuses in front of it, and is rated for that, not only for the load's current. A fuse behind the diode gives it nothing.
@@ -343,7 +344,7 @@ board LowSide {
 ```
 
 ```text
-main.nsm:8:6: error: no provider of TwoLayer works for .process: the nearest, JlcTwoLayer1oz, fails because no row of n_mosfet fits .q: the nearest, 2N7002, fails because its check fails: LowSide.q is driven at .q.gate_source_voltage, under the .q.on_resistance_vgs its datasheet guarantees its .q.on_resistance at (ADR 0092); AO3400A fails because .q.mpn is "AO3400A" in this row, and the board states "2N7002"; JlcTwoLayer2oz fails because no row of n_mosfet fits .q: the nearest, 2N7002, fails because its check fails: LowSide.q is driven at .q.gate_source_voltage, under the .q.on_resistance_vgs its datasheet guarantees its .q.on_resistance at (ADR 0092); AO3400A fails because .q.mpn is "AO3400A" in this row, and the board states "2N7002" [06-no-provider]
+main.nsm:19:6: error: no row of n_mosfet fits .q: the nearest, 2N7002, fails because its check fails: LowSide.q is driven at 3.201V..3.399V, under the 5V its datasheet guarantees its 7ohm at (ADR 0092); AO3400A fails because .q.mpn is "AO3400A" in this row, and the board states "2N7002" [08-no-row]
 ```
 
 A row that records no `.on_resistance_vgs` is offered all the same, with the check not evaluated for it; a design that wants the check states a bound, `.q.on_resistance_vgs <= 3V`, and is offered only the rows that record one.
@@ -428,7 +429,7 @@ board Headroom {
 ```
 
 ```text
-main.nsm:7:6: error: no provider of TwoLayer works for .process: the nearest, JlcTwoLayer1oz, fails because no row of ldo fits .reg.ic: the nearest, XC6206P332MR-G, fails because .reg.ic.vin.voltage must be at least min(.reg.ic.vout.voltage) + .reg.ic.dropout, but 3.42V can be below 3.815V; JlcTwoLayer2oz fails because no row of ldo fits .reg.ic: the nearest, XC6206P332MR-G, fails because .reg.ic.vin.voltage must be at least min(.reg.ic.vout.voltage) + .reg.ic.dropout, but 3.42V can be below 3.815V [06-no-provider]
+std/parts/regulator.nsm:717:6: error: no row of ldo fits .reg.ic: the nearest, XC6206P332MR-G, fails because .reg.ic.vin.voltage must be at least min(.reg.ic.vout.voltage) + .reg.ic.dropout, but 3.42V can be below 3.815V [08-no-row]
 ```
 
 A rail whose regulator may be in dropout states the least it may fall to, `.vout.voltage_floor`, and the loads on it are judged from there.
@@ -622,7 +623,7 @@ board Overloaded {
 ```
 
 ```text
-main.nsm:6:6: error: no provider of TwoLayer works for .process: the nearest, JlcTwoLayer1oz, fails because no order code of Header1x2 fits: the nearest, PH2.54-1X2P-H25, fails because its check fails: Overloaded.power_out: .power_out.p1 carries abs(.power_out.p1.current), over the .power_out.mating.pin_current its datasheet rates a contact for (ADR 0040); JlcTwoLayer2oz fails because no order code of Header1x2 fits: the nearest, PH2.54-1X2P-H25, fails because its check fails: Overloaded.power_out: .power_out.p1 carries abs(.power_out.p1.current), over the .power_out.mating.pin_current its datasheet rates a contact for (ADR 0040) [06-no-provider]
+main.nsm:14:6: error: no order code of Header1x2 fits: the nearest, PH2.54-1X2P-H25, fails because its check fails: Overloaded.power_out: .power_out.p1 carries 0A..50A, over the 3A its datasheet rates a contact for (ADR 0040) [07-no-order-code]
 ```
 
 **Mates.** A connector that another meets contact for contact provides `MatingConnector`, and its `.mating` says how: its kind (`MateKind::PinHeader`, `SolderedPin`, `Castellated`, `LandGrid`), its gender (a header mates with a socket, a module with its host), its pitch, rows and contacts, its seat (how far above its board the partner rests) and its keying. A system mates two connectors by joining their `.mating`: contact N of one is contact N of the other, and the DC analysis joins the two boards' nets through the contacts, so a card's rail that states no voltage takes the carrier's, and each contact's pin carries the current through it.
@@ -794,7 +795,7 @@ board FiveVolt {
 ```
 
 ```text
-main.nsm:7:6: error: no provider of TwoLayer works for .process: every provider fails because .u.vcc.voltage must be at most 3.6V, but 5.25V can be above 3.6V [06-no-provider]
+std/parts/logic.nsm:38:5: error: .u.vcc.voltage must be at most 3.6V, but 5.25V can be above 3.6V [04-bound]
 ```
 
 **A level translator.** `LevelTranslator` is a single-supply buffer whose input accepts a lower level than its own supply, so a signal from a 1.8 V part reaches a 3.3 V one. Its input's levels are its thresholds' worst cases (`.vt_plus_max`, `.vt_minus_min`), its supply is held to its recommended range and its absolute maximum (against the rail's `.peak`), and a design states the highest voltage it puts on the input, `.a_peak`, and what it draws from the output, `.output_current`. Its output states no level, since the catalog has no column for one; a design that has the datasheet's pair states it, `.u.y.voh &= .u.vcc.voltage - 0.1V`. std's `level_translator` catalog has no row yet, so a project adds its rows, or its own part provides the generic.
@@ -1172,7 +1173,7 @@ board Fed {
 ```
 
 ```text
-main.nsm:8:6: error: no provider of TwoLayer works for .process: the nearest, JlcTwoLayer1oz, fails because no row of schottky fits .blocking: the nearest, SS14, fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; SS34 fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; SS54 fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; JlcTwoLayer2oz fails because no row of schottky fits .blocking: the nearest, SS14, fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; SS34 fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; SS54 fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V [06-no-provider]
+main.nsm:18:6: error: no row of schottky fits .blocking: the nearest, SS14, fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; SS34 fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V; SS54 fails because .protected.voltage must be at least 4.5V, but 4.1909V can be below 4.5V [08-no-row]
 ```
 
 **Reading what it found.** `netsmith board explain <path>` prints the members at a path with the ranges the solve left them (`netsmith board explain blocking` gives the diode's `.current`, `.drop` and `.bias`), and `netsmith board build --emit-solved <file>` writes every member of every board as JSON (chapter _Commands_). A relation may read what the analysis gives, and the analysis then uses it: `.power_in.p1.current &= -.stage.regulator.vin.current` states that a header carries what a regulator draws (page 07, 4.2.7).
