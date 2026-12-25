@@ -13,7 +13,7 @@ and routed PCB with a Gerber package for JLCPCB, on two layers or on four with g
 supply planes inside. The editor (`netsmith view editor`) shows the source and the board in a
 browser.
 
-Status: early (v0.1). The examples in `examples/` build and pass KiCad's checks where KiCad is installed, except `carrier_and_cards.nsm`, whose invented parts have no KiCad symbol (it is checked and solved only). The rest build and fab with no KiCad at all (see Install). Some of the decisions behind the language are still `proposed` and wait for review (see Limitations).
+Status: early. 0.13.0 replaced the language with the one in `docs/spec/`; `docs/MIGRATING.md` says how to move a project written for 0.12.0 or before. The examples in `examples/` build and pass KiCad's checks where KiCad is installed, except `carrier_and_cards.nsm`, whose invented parts have no KiCad symbol (it is checked and solved only). The rest build and fab with no KiCad at all (see Install). Some of the decisions behind it are still `proposed` and wait for review (see Limitations).
 
 ## An example
 
@@ -24,18 +24,12 @@ catalog so that the current stays in the LED's window in the worst case, for eve
 
 ```nsm
 board LedExample {
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-    }
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
+    .supply: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VCC" }
 
-    .supply: Rail {
-        .voltage &= 5V +/- 5%
-        .pos.net &= "VCC"
-    }
-    .led: Led {
-        .current &= 5mA..15mA
-    }
-    .r1: Resistor {}
+    .led: Led { .current &= 5mA..15mA }
+
+    .r1: Resistor
 
     .power_in: Header1x2
     .supply.pos ~ .power_in.p1
@@ -45,7 +39,8 @@ board LedExample {
 }
 ```
 
-The imports and doc comments are left out here; the complete file is `examples/led.nsm`.
+The imports and doc comments are left out here; the complete file is `examples/led.nsm`. The
+language is defined in `docs/spec/`, one page per construct.
 
 ## Install
 
@@ -155,9 +150,10 @@ ADR 0143). Check JLCPCB's order preview for those.
 
 ## Where to read next
 
-- `docs/LANGUAGE.md`: the language guide's index; its chapters are in `docs/language/`, with a quick
-  start, every construct with a tested example and the real error you get when you misuse it, and the
-  standard library.
+- `docs/spec/`: the language, one page per construct, each with its syntax, a tested example and
+  the message of every rule.
+- `docs/LANGUAGE.md`: the guide's index; its chapters are in `docs/language/`, with a quick
+  start, the use of the standard library, the physical file, projects and the commands.
 - `docs/PIPELINE.md`: the stages a design goes through, from source to a fab package, with diagrams.
 - `docs/BOARD3D.md`: `netsmith dev board3d`, the board's 3D scene as a JSON report and as a `.glb` file, and `netsmith view 3d`, the same scene as a PNG, and `netsmith view editor-3d`, which drives the 3D view of a running editor.
 - `docs/CONCEPTS.md`: how parts, modules, boards and systems combine.
@@ -176,23 +172,23 @@ ADR 0143). Check JLCPCB's order preview for those.
 
 netsmith analyzes a worst-case DC operating point of the picked parts: every voltage, current and power is checked over the ranges the design states (ADR 0076). It does not model time. Startup, inrush, ripple, filter response, AC and heating are not analyzed (a part's power rating is checked; its temperature is not computed). Closed-form checks for some of these, such as an RC time constant or a buck's output ripple, are the next step and are laid out as options in `docs/research/closed-form-checks.md`. Running a circuit simulator on demand is a later option, issue #306.
 
-- Price and stock are unknown until a supply provider is asked, and no provider asks a
-  supplier yet (#8, #30). Catalogs hold only verified parts (#66). A generic part (a value
-  no catalog row has) exists for resistors, ceramic capacitors, inductors and LEDs; a generic
-  capacitor has no bias curve and resolves only to a row that has one (ADR 0047, #31).
+- Price and stock are in no file; the order tools ask the supplier (#8, #30). Catalogs hold
+  only verified parts (#66), and every pick is a real row of one.
 - netsmith writes its own Gerbers, drill and placement files, and JLCPCB has not yet taken
   them (#12, #61).
-- A board outline is a rectangle with equal rounded corners or a `polygon` of corners, fillets
-  and arcs, and a cutout is a rounded rectangle, a slot or a circle (#57). A panel repeats
-  one board on a V-cut grid (#62).
+- A board outline is a rectangle with equal rounded corners (a `polygon` outline waits for the
+  physical file's new grammar), and a cutout is a rounded rectangle, a slot or a circle (#57). A
+  panel repeats one board on a V-cut grid, stated as the board's `.panel` in its physical file
+  (#62).
 - The placer and router can leave a tight board unrouted (#3, #58).
 - Physical intent (the outline, cutouts, holes, keepouts and where parts must be) is in a file of
   its own beside a board, `<stem>.physical.nsm`, and the same lines in the board are an error
   (ADR 0048, #52). The board level is built, and the placer and `fab` hold a relation between
-  two parts (ADR 0045), and the editor writes the keepouts it draws to that file. A module owns a
-  physical file of its own, which it names, and a board's file may only narrow it (#813); a
-  physical file for a `system` or a `panel` is not built. The readings are in the ADR's "Built".
-- Nine ADRs in `docs/adr/` are `proposed` and wait for review: 0049, 0050, 0051, 0072, 0098, 0099, 0100, 0102 and 0103.
+  two parts (ADR 0045), and the editor writes the keepouts it draws to that file. The file keeps the
+  form of 0.12 until its new grammar is built (`docs/spec/physical/02-the-physical-file.md`), and
+  the build refuses, at its line, what it does not read yet: a module's own physical file, a
+  polygon outline, `within`, `route`, `keep ... between` and `soft margin`.
+- Some ADRs in `docs/adr/` are `proposed` and wait for review (`grep -l '^status: proposed' docs/adr/*.md` lists them).
 
 ## Licence
 
