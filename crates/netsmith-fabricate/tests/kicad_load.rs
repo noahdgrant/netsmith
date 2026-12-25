@@ -135,32 +135,30 @@ fn kicad_opens(name: &str) {
     }
 }
 
-/// The examples whose boards have planes or pours: those whose process names a net for a
-/// layer, or that are made on more than two layers (which have planes by default).
-const POURED: [&str; 8] = [
+/// The examples whose boards have planes or pours: those that state an area (P9 4.8).
+/// `power_manifold_charger` was one: its port states no area yet (its pours "wait for the
+/// areas", the example says).
+const POURED: [&str; 7] = [
     "four_layer",
     "six_layer",
     "ten_layer",
     "outline_and_pours",
     "easyduino_esp32s3",
     "orbit",
-    "power_manifold_charger",
     "rp2350_minimal",
 ];
 
 #[test]
 fn every_example_with_planes_or_pours_is_one_kicad_opens_here() {
-    // A board's source that states a plane or a pour: a layer of its process given a net, or a
-    // process of more than two layers. A new example with one is added to `POURED`.
+    // A board's source that states a plane or a pour: an area of the board (`Pour` or `Plane`,
+    // P9 4.8), where the old language gave a layer of its process a net. A process of more than
+    // two layers has no plane of its own on the reset road (an inner layer with no area is a
+    // signal layer, P9 4.8 rule 2), so it no longer counts. A new example with one is added to
+    // `POURED`.
     let states = |text: &str| {
         text.lines().any(|l| {
             let l = l.trim_start();
-            (l.starts_with(".top.net")
-                || l.starts_with(".bottom.net")
-                || l.starts_with(".inner") && l.contains(".net"))
-                || ["FourLayer", "SixLayer", "TenLayer"]
-                    .iter()
-                    .any(|p| l.starts_with(&format!(".process: {p}")))
+            l.starts_with('.') && (l.contains(": Pour") || l.contains(": Plane"))
         })
     };
     let mut found = Vec::new();
@@ -220,11 +218,6 @@ fn kicad_opens_the_board_of_easyduino_esp32s3() {
 #[test]
 fn kicad_opens_the_board_of_orbit() {
     kicad_opens("orbit");
-}
-
-#[test]
-fn kicad_opens_the_board_of_power_manifold_charger() {
-    kicad_opens("power_manifold_charger");
 }
 
 #[test]

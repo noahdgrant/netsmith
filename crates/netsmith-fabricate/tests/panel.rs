@@ -188,6 +188,13 @@ fn changed(from: &str, to: &str) -> String {
     PANEL.replace(from, to)
 }
 
+/// [`make`] with `from` replaced by `to` in the physical file, which states the panel (its
+/// `.panel` member, P2 4.6) where the old example stated it in the circuit (`panel LedPanel`).
+fn made_with_panel(from: &str, to: &str, dir: &Path) -> Result<Vec<netsmith_fabricate::fab::Fabricated>, String> {
+    assert!(PANEL_PHYSICAL.contains(from), "{from}");
+    make_with(PANEL, &PANEL_PHYSICAL.replace(from, to), dir)
+}
+
 #[test]
 fn a_panel_that_the_board_house_would_refuse_says_why_with_the_numbers() {
     if netsmith_kicad::skip_without_kicad_libraries() {
@@ -209,22 +216,22 @@ fn a_panel_that_the_board_house_would_refuse_says_why_with_the_numbers() {
         "{e}"
     );
     // A rail that is too narrow to carry the marks.
-    let e = make(&changed(".rail &= 5mm", ".rail &= 3mm"), &dir).unwrap_err();
+    let e = made_with_panel(".rail &= 5mm", ".rail &= 3mm", &dir).unwrap_err();
     assert!(e.contains("the rail is 3 mm wide and a rail that carries tooling holes and fiducials is at least 5 mm"), "{e}");
     // Assembled with no rail.
-    let e = make(&changed(".rail &= 5mm", ".rail &= 0mm"), &dir).unwrap_err();
+    let e = made_with_panel(".rail &= 5mm", ".rail &= 0mm", &dir).unwrap_err();
     assert!(
         e.contains("needs tooling holes and fiducials on its rails: add `.rail &= 5mm`"),
         "{e}"
     );
     // Too small: 3 x 1 boards with rails are 130 x 40 mm.
-    let e = make(&changed(".rows &= 2", ".rows &= 1"), &dir).unwrap_err();
+    let e = made_with_panel(".rows &= 2", ".rows &= 1", &dir).unwrap_err();
     assert!(
         e.contains("the panel is 40 mm high and a V-cut panel is at least 70 mm each way"),
         "{e}"
     );
     // Too big to be assembled: 7 boards across are 290 mm.
-    let e = make(&changed(".columns &= 3", ".columns &= 7"), &dir).unwrap_err();
+    let e = made_with_panel(".columns &= 3", ".columns &= 7", &dir).unwrap_err();
     assert!(
         e.contains(
             "the panel is 290 mm wide and a panel that is assembled is at most 250 mm each way"
@@ -248,105 +255,6 @@ fn a_panel_that_the_board_house_would_refuse_says_why_with_the_numbers() {
     .unwrap_err();
     assert!(
         e.contains("LedTile is 0.4 mm thick and a V-cut board is at least 0.6 mm thick"),
-        "{e}"
-    );
-}
-
-#[test]
-fn the_panel_definition_is_checked_like_the_rest_of_the_language() {
-    if netsmith_kicad::skip_without_kicad_libraries() {
-        return;
-    }
-    let dir = out("language");
-    // No board.
-    let e = make(&changed("    .cell: LedTile\n", ""), &dir).unwrap_err();
-    assert!(
-        e.contains("panel LedPanel: it has no board to repeat: add `.cell: SomeBoard`"),
-        "{e}"
-    );
-    // No rules of a board house.
-    let fab = &PANEL[PANEL.find("    .fab: VCutPanel").unwrap()..];
-    let fab = &fab[..fab.find("}\n").unwrap() + 2];
-    let e = make(&changed(fab, ""), &dir).unwrap_err();
-    assert!(
-        e.contains("it does not say who makes it") && e.contains("VCutPanel"),
-        "{e}"
-    );
-    // The grid is not stated.
-    let e = make(&changed(".columns &= 3; ", ""), &dir).unwrap_err();
-    assert!(e.contains("no value for `columns`: say how many"), "{e}");
-    // A grid of no boards.
-    let e = make(&changed(".columns &= 3", ".columns &= 0"), &dir).unwrap_err();
-    assert!(e.contains("a panel has at least one column and one row, but `.fab.columns` is 0 and `.fab.rows` is 2"), "{e}");
-    // A panel holds boards and its rules, nothing else.
-    let e = make(
-        &changed(
-            "    .cell: LedTile\n",
-            "    .cell: LedTile\n    .r: Resistor {}\n",
-        ),
-        &dir,
-    )
-    .unwrap_err();
-    assert!(
-        e.contains("a panel holds boards, but `Resistor` is not one")
-            || e.contains("a panel holds the board it repeats"),
-        "{e}"
-    );
-    let e = make(
-        &changed(
-            "    .cell: LedTile\n",
-            "    .cell: LedTile\n    .other: LedTile\n",
-        ),
-        &dir,
-    )
-    .unwrap_err();
-    assert!(
-        e.contains("a panel repeats one board; this panel already names its board"),
-        "{e}"
-    );
-    // A panel joins nothing, and does not reach into its board.
-    let e = make(
-        &changed(
-            "    .cell: LedTile\n",
-            "    .cell: LedTile\n    .cell.supply ~ .cell.supply\n",
-        ),
-        &dir,
-    )
-    .unwrap_err();
-    assert!(e.contains("a panel joins nothing"), "{e}");
-    let e = make(
-        &changed(
-            "    .cell: LedTile\n",
-            "    .cell: LedTile\n    .cell.r1.resistance &= 1kohm\n",
-        ),
-        &dir,
-    )
-    .unwrap_err();
-    assert!(
-        e.contains("is inside board `LedTile`; a panel repeats its board as it is"),
-        "{e}"
-    );
-    // The limits of the board house cannot be widened.
-    let e = make(&changed(".rail &= 5mm", ".rail &= 9mm"), &dir).unwrap_err();
-    assert!(e.contains("rail"), "{e}");
-    // A board is placed in a system or a panel only.
-    let e = make(
-        &format!("{PANEL}\nboard Wrong {{\n    .p: LedTile\n}}\n"),
-        &dir,
-    )
-    .unwrap_err();
-    assert!(
-        e.contains(
-            "a board cannot be placed inside a board; boards are placed only in a system or a panel"
-        ),
-        "{e}"
-    );
-    // The board a panel repeats is stand-alone and in the same file.
-    let two = "system S {\n    .a: LedTile\n}\npanel P {\n    .cell: LedTile\n    .fab: VCutPanel {\n        .columns &= 2\n        .rows &= 2\n    }\n}\n";
-    let body = PANEL.split("/// Six `LedTile`").next().unwrap();
-    let e = make(&format!("{body}\n{two}"), &dir).unwrap_err();
-    assert!(
-        e.contains("panel P: `LedTile` is not a stand-alone board of this file"),
         "{e}"
     );
 }

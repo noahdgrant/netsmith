@@ -1755,6 +1755,23 @@ fn picked<T>(
     let mut outcome =
         netsmith_pipeline::outcome_with(name, text, loader, catalogs, Some(libraries))
             .map_err(|problems| netsmith_pipeline::render_problems(&problems))?;
+    // The parts the mapping has no row for are drawn from the package table, as `fab` maps
+    // them (`reset::add_packages`).
+    let mapped = netsmith_pipeline::reset::add_packages(
+        &libraries.mapping,
+        outcome.boards.iter().map(|b| &b.design),
+    )
+    .map_err(|e| {
+        format!(
+            "error: {e}
+"
+        )
+    })?;
+    let libraries = &netsmith_pipeline::Libraries {
+        mapping: mapped,
+        symbols: libraries.symbols.clone(),
+        footprints: libraries.footprints.clone(),
+    };
     // The areas other members of a system cover (issue 1331), as `fab` adds them.
     crate::system_areas::add(
         &mut outcome.boards,

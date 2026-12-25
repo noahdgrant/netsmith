@@ -340,6 +340,9 @@ pub fn must_connect(built: &Built) -> netsmith_view::Marks {
 /// The parts of a board grouped by the module instance of the board each is inside (a part
 /// declared on the board itself is in none), in the order the design lists the parts.
 pub fn module_groups(built: &Built) -> Vec<netsmith_view::Group> {
+    if let Some(trace) = built.trace.reset() {
+        return reset_module_groups(trace);
+    }
     let Some(trace) = built.trace.old() else {
         return Vec::new();
     };
@@ -362,6 +365,47 @@ pub fn module_groups(built: &Built) -> Vec<netsmith_view::Group> {
             None => groups.push(netsmith_view::Group {
                 name,
                 detail: model.instance(top).type_name.clone(),
+                parts: vec![part],
+            }),
+        }
+    }
+    groups
+}
+
+/// [`module_groups`] of a board the reset road built: each part by the board's member it is
+/// inside, named as the member and described by its definition.
+fn reset_module_groups(trace: &netsmith_pipeline::ResetTrace) -> Vec<netsmith_view::Group> {
+    let board = &trace.resolved.elaborated.board;
+    let program = &trace.checked.program;
+    let root = board.inst(trace.root).path.0.clone();
+    let mut groups: Vec<netsmith_view::Group> = Vec::new();
+    for (part, &inst) in trace.origins.iter().enumerate() {
+        let mut top = inst;
+        let mut under_root = false;
+        while let Some((parent, _)) = board.inst(top).parent {
+            if parent == trace.root {
+                under_root = true;
+                break;
+            }
+            top = parent;
+        }
+        if top == inst || !under_root {
+            continue;
+        }
+        let path = &board.inst(top).path.0;
+        let name = if root.is_empty() {
+            path.clone()
+        } else {
+            path.strip_prefix(&root)
+                .and_then(|p| p.strip_prefix('.'))
+                .unwrap_or(path)
+                .to_string()
+        };
+        match groups.iter_mut().find(|g| g.name == name) {
+            Some(g) => g.parts.push(part),
+            None => groups.push(netsmith_view::Group {
+                name,
+                detail: program.def(board.inst(top).def).name.clone(),
                 parts: vec![part],
             }),
         }

@@ -10,6 +10,8 @@ use netsmith_check::Loader;
 use netsmith_pcb::place_options;
 use netsmith_solve::Catalogs;
 
+use crate::common::road::{self, Bench, RESISTOR_HEADER};
+
 /// Three resistors, each of a value only the project's file has.
 const SOURCE: &str = "\
 import std::parts::passive::Resistor
@@ -36,10 +38,9 @@ board Widget {
 
 /// The project's file: `r1`'s row is 0.55 mm tall, `r2`'s states no height and `r3`'s is 2.0 mm.
 const ROWS: &str = "\
-mpn,resistance,max_power,package,height,source
-ACME-R316,31.6kohm +/- 1%,62.5mW,0402,0.55mm,https://example.invalid/acme.pdf height: page 2
-ACME-R317,31.7kohm +/- 1%,62.5mW,0402,,https://example.invalid/acme.pdf
-ACME-R318,31.8kohm +/- 1%,62.5mW,0402,2.0mm,https://example.invalid/acme.pdf height: page 2
+ACME-R316,ACME,31.6kohm +/- 1%,62.5mW,0402,,,,0.55mm,https://example.invalid/acme.pdf height: page 2,,
+ACME-R317,ACME,31.7kohm +/- 1%,62.5mW,0402,,,,,https://example.invalid/acme.pdf,,
+ACME-R318,ACME,31.8kohm +/- 1%,62.5mW,0402,,,,2.0mm,https://example.invalid/acme.pdf height: page 2,,
 ";
 
 /// The outline, a lid of 3 mm over the top 18 mm, and `extra`.
@@ -67,20 +68,15 @@ physical for Widget {{
     )
 }
 
-fn catalogs() -> Catalogs {
-    let mut c = Catalogs::jlcpcb();
-    netsmith_solve::migrate::add_to(&mut c, "resistor", "catalogs/resistor.csv", ROWS)
-        .unwrap();
-    c
-}
 
 fn built(extra: &str) -> netsmith_pipeline::Built {
-    let loader = Loader::std().with_physical("widget.nsm", "widget.physical.nsm", &physical(extra));
+    let bench = bench();
+    let loader = Loader::std().with_physical(&bench.name, "widget.physical.nsm", &physical(extra));
     build_with(
-        "widget.nsm",
+        &bench.name,
         SOURCE,
         &loader,
-        &catalogs(),
+        &Catalogs::jlcpcb(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -131,7 +127,7 @@ fn a_part_has_the_height_of_its_row_and_one_with_no_cell_has_none() {
 
 /// The board of `b`, placed.
 fn placed(b: &netsmith_pipeline::Built) -> netsmith_pcb::stage::Routed {
-    let libraries = Libraries::sample();
+    let libraries = road::mapped(&Libraries::sample(), [&b.design]);
     netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design_placed(
         &b.design,
         &libraries.mapping,
@@ -183,8 +179,9 @@ fn a_board_with_a_limit_says_how_many_parts_have_a_height_and_from_where() {
 
 #[test]
 fn a_board_with_no_height_limit_reports_nothing_about_heights() {
+    let bench = bench();
     let loader = Loader::std().with_physical(
-        "widget.nsm",
+        &bench.name,
         "widget.physical.nsm",
         "import std::pcb::Outline
 
@@ -199,10 +196,10 @@ physical for Widget {
 ",
     );
     let b = build_with(
-        "widget.nsm",
+        &bench.name,
         SOURCE,
         &loader,
-        &catalogs(),
+        &Catalogs::jlcpcb(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -379,4 +376,9 @@ fn the_board3d_report_and_the_glb_label_a_standard_height_and_count_it_apart() {
         root["extras"]["netsmith"]["coverage"],
         serde_json::json!({ "known": 3, "total": 3, "standard": 1 })
     );
+}
+
+/// A folder with the project's file of `resistor` rows ([`ROWS`]) beside the source.
+fn bench() -> Bench {
+    road::bench("catalog-height", "widget.nsm", &[("resistor", &format!("{RESISTOR_HEADER}\n{ROWS}"))])
 }

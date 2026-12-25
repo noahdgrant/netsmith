@@ -11,13 +11,14 @@ use netsmith_kicad::{skip_without_kicad_libraries};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
+/// The generic declares its pins as members, and each provider's pin table gives them; each
+/// provider's order table gives its `.mpn` and its package (page 07), where the old parts
+/// declared `.package: Package`.
 const GENERIC: &str = "\
 generic Tab {
     .designator &= \"U\"
-    pins {
-        .a passive
-        .b passive
-    }
+    .a: Pin passive
+    .b: Pin passive
     .span: Length
 }
 ";
@@ -33,7 +34,9 @@ part WideTab provides Tab {
     }
     .span &= 24mm
     .assembly &= AssemblyMode::Hand
-    .package: Package
+    order (.mpn, .package) {
+        \"ACME-WIDE-TAB\" \"Flat\" source \"invented for netsmith's tests\"
+    }
 }
 
 /// A narrower one that the project has no symbol for.
@@ -44,7 +47,9 @@ part NarrowTab provides Tab {
     }
     .span &= 10mm
     .assembly &= AssemblyMode::Hand
-    .package: Package
+    order (.mpn, .package) {
+        \"ACME-NARROW-TAB\" \"Flat\" source \"invented for netsmith's tests\"
+    }
 }
 ";
 

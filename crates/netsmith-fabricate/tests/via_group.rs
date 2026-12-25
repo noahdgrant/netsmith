@@ -8,19 +8,39 @@ use netsmith_pipeline::Libraries;
 use netsmith_pcb::Routes;
 use netsmith_solve::Catalogs;
 
-const HDI: &str = include_str!("../../netsmith-tools/tests/fixtures/hdi_dense.nsm");
+/// The board of the HDI fixture (`netsmith-tools/tests/fixtures/hdi_dense.nsm`) on JLCPCB's
+/// six-layer process: no part of std provides an HDI process on the reset road, and a group of
+/// vias is checked as one on any process. Its second inner layer is GND and its third 5V, as
+/// the fixture's are.
+const DENSE: &str = "\
+import std::mfg::jlcpcb::SixLayer
+import std::parts::passive::Resistor
+import std::sources::Rail
 
-/// The HDI fixture's board, 10 mm square, whose net GND carries 1.2 A in three vias.
+board Dense {
+    .process: SixLayer
+    .ground: Plane { .layer &= Layer::Inner2 }
+    .power: Plane { .layer &= Layer::Inner3 }
+    .ground.copper ~ .supply.neg
+    .power.copper ~ .supply.pos
+    .supply: Rail { .pos.net &= \"5V\"; .neg.net &= \"GND\" }
+    .r1: Resistor { .resistance &= 1kohm +/- 1% }
+    .supply.pos ~> .r1 ~> .supply.neg
+}
+";
+
+/// The board, 10 mm square, whose net GND carries 1.2 A in three vias.
 fn board() -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
     let built = netsmith_pipeline::build_with(
-        "hdi.nsm",
-        HDI,
+        "dense.nsm",
+        DENSE,
         &netsmith_check::Loader::std(),
         &Catalogs::jlcpcb(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let mut board = netsmith_placer::board_from_design(
         &built[0].design,
         &libraries.mapping,

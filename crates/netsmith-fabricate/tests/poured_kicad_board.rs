@@ -51,6 +51,18 @@ struct Held {
 /// The fill of each zone of the board file that pours copper (no rule area, no teardrop), by
 /// its net and layer.
 fn held(pcb: &str) -> BTreeMap<(String, String), Held> {
+    zones(pcb, false)
+}
+
+/// The fill of the board file's teardrops, by net and layer. The Gerber writes each one as a
+/// dark region of its net after the fill of the pours.
+fn teardrops(pcb: &str) -> BTreeMap<(String, String), Held> {
+    zones(pcb, true)
+}
+
+/// The fill of the zones of the board file that pour copper and are teardrops when `teardrop`
+/// is true (no rule area), by net and layer.
+fn zones(pcb: &str, teardrops: bool) -> BTreeMap<(String, String), Held> {
     let root = Sexp::parse(pcb).unwrap();
     let text = |node: &Sexp, key: &str| -> String {
         node.find(key)
@@ -61,7 +73,7 @@ fn held(pcb: &str) -> BTreeMap<(String, String), Held> {
     let mut out: BTreeMap<(String, String), Held> = BTreeMap::new();
     for zone in root.find_all("zone") {
         let teardrop = zone.find("attr").is_some_and(|a| a.find("teardrop").is_some());
-        if zone.find("keepout").is_some() || teardrop {
+        if zone.find("keepout").is_some() || teardrop != teardrops {
             continue;
         }
         let fill = zone.find("fill").unwrap();
@@ -172,8 +184,12 @@ fn fab_example(dir: &TempDir, routes: Option<&str>) -> (std::path::PathBuf, Stri
     (made[0].dir.clone(), made[0].notes.clone())
 }
 
-/// Each zone's fill the board file in `out` holds is the fill of the Gerbers, by net and layer.
+/// Each zone's fill the board file in `out` holds is the fill of the Gerbers, by net and layer,
+/// with the board file's teardrops of that net and layer, which the Gerber writes as regions too.
 fn assert_held_is_the_gerbers(out: &std::path::Path, held: &BTreeMap<(String, String), Held>) {
+    let pcb = fs::read_to_string(out.join(format!("{BOARD}.kicad_pcb"))).unwrap();
+    let teardrops = teardrops(&pcb);
+    let none = Held::default();
     let zip = fs::File::open(out.join(format!("{BOARD}-gerbers.zip"))).unwrap();
     let mut zip = zip::ZipArchive::new(zip).unwrap();
     for ((net, layer), h) in held {
@@ -185,18 +201,20 @@ fn assert_held_is_the_gerbers(out: &std::path::Path, held: &BTreeMap<(String, St
             .unwrap();
         let fill = gerber_fill(&gbr);
         let (pieces, area) = fill[net.as_str()];
+        let t = teardrops.get(&(net.clone(), layer.clone())).unwrap_or(&none);
         // The points are written to 0.1 µm, so each ring is at most that far off the Gerber's
         // (which has them to 1 nm), and the area at most its perimeter times that.
-        let tolerance = h.perimeter * 1e-4 + 1e-6;
+        let tolerance = (h.perimeter + t.perimeter) * 1e-4 + 1e-6;
         eprintln!(
-            "{net} on {layer}: {} pieces, {:.4} mm² held, {area:.4} mm² in the Gerber, tolerance {tolerance:.4} mm²",
-            h.pieces, h.area
+            "{net} on {layer}: {} pieces and {} teardrops, {:.4} + {:.4} mm² held, {area:.4} mm² in the Gerber, tolerance {tolerance:.4} mm²",
+            h.pieces, t.pieces, h.area, t.area
         );
-        assert_eq!(h.pieces, pieces, "{net} on {layer}: the pieces");
+        assert_eq!(h.pieces + t.pieces, pieces, "{net} on {layer}: the pieces");
         assert!(
-            (h.area - area).abs() <= tolerance,
-            "{net} on {layer}: {} mm² held, {area} mm² in the Gerber",
-            h.area
+            (h.area + t.area - area).abs() <= tolerance,
+            "{net} on {layer}: {} + {} mm² held, {area} mm² in the Gerber",
+            h.area,
+            t.area
         );
     }
 }
