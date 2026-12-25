@@ -185,7 +185,7 @@ The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`)
 | `definition.rs` (464), `outline.rs` (255) | Go to definition, the hover card and the outline, from the old tree | missing | port to `netsmith-syntax`'s tree and the checked program's spans, M |
 | `system.rs` (263) | The system and board view | refuses (123) | port to elaborate and resolve, M |
 | `power.rs` (45) and `netsmith-pipeline/src/power.rs` (910) | The power tree | empty | port to resolve's DC result (`DcResult`, the held and fed pairs), M |
-| `solved.rs` (105) | Solved values for each part | `None` | port to resolve's settled values, S |
+| `solved.rs` (105) | Solved values for each part | done (#1863): `of_reset`, from resolve's settled values | |
 | `compare.rs` (915) | The digest of `board compare` | partial (855: no modules, no interfaces) | port, M |
 | `swap.rs` (617) | Swap to a nearby row | refuses (106, 235) | owner question 3 |
 | `sidecars.rs` (153), `pinwrite.rs` (363) | The pin file | empty | move to the lock's `[Board.pins]` (B2), M |
@@ -199,8 +199,9 @@ The editor reaches the reset road through `analysis.rs:555` (`outcome_observed`)
 - **no old checker's problems**: a module is checked with the project's `src/`, and the pin map waits for B2;
 - **the compare's modules and ports**;
 - **the power tree** (`netsmith-pipeline/src/power/reset.rs`, tested in `tests/reset_power.rs`), read from the resolve's operating point, and the compare's rails from it. A board's rails are its held and fed pairs and its `Rail`s; a system's tree has the mates between them. `Built.power` is still empty on this road: the build reports no power notes.
+- **the solved values of a part's card** (`solved::of_reset`, tested in `tests/reset_solved.rs` and the `part-card-reset` recipe), read from the resolve's settled range of each value member's slot: a value no `&=` of its class states, as the old road's `narrowed_at` is empty. The row's catalog is the family of the order the resolve picked a row of.
 
-What is left is an issue each: the system and board views (#1862), solved values (#1863), swap (#1864), and the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
+What is left is an issue each: the system and board views (#1862), swap (#1864), and the recipes' fixtures (#1865). The pin file is B2's, and the keepouts and requirements C1's.
 
 **E-web. The highlighter and completion know the old words** (S). Done in PR 1, since it changes what is shown.
 - `web/src/nsm.ts:62` `KEYWORDS` lists `panel`, `enclosure`, `catalog`, `bridge`, `required` and `optional`. Lines 35 to 40 list `peripheral`, `shared` and `lines`.

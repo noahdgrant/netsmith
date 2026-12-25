@@ -1044,8 +1044,8 @@ impl Workspace {
         Self::detail_with(data, parts)
     }
 
-    /// The parts of a board the reset road built (#1781): where each is declared, and nothing
-    /// of the old road's solved values or pin requests.
+    /// The parts of a board the reset road built (#1781): where each is declared and what the
+    /// resolve worked out for it (#1863), and nothing of the old road's pin requests.
     fn reset_parts_of(built: &Built, trace: &netsmith_pipeline::ResetTrace) -> Vec<PartInfo> {
         built
             .design
@@ -1063,7 +1063,7 @@ impl Workspace {
                 assembled: source.assembled(),
                 decl: trace.declared(i).map(api_location),
                 scopes: Vec::new(),
-                solved: None,
+                solved: super::solved::of_reset(trace, i, source),
                 pin_requests: None,
                 package_from: None,
             })
