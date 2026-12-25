@@ -470,12 +470,17 @@ fn a_search_with_no_end_in_sight_stops_at_its_budget() {
     let sum = sum.join(" + ");
     body.push_str(&format!("    {sum} >= 26.5V\n    {sum} <= 26.6V\n"));
     let (_, done) = resolve_with(&board(&body), "T");
-    assert_eq!(
-        mine(&done, &[STOPPED]),
-        vec![(
-            format!("the search stopped after {} tries", done.work.trials),
-            STOPPED
-        )]
+    // An error, which names the parts it left with no row: the board cannot be built.
+    let stopped: Vec<_> = done.diagnostics.iter().filter(|d| d.rule == STOPPED).collect();
+    assert_eq!(stopped.len(), 1, "{stopped:#?}");
+    assert_eq!(stopped[0].severity, netsmith_semantics::Severity::Error);
+    let message = &stopped[0].message;
+    assert!(
+        message.starts_with(&format!(
+            "the search stopped after {} tries, and left `.b",
+            done.work.trials
+        )) && message.ends_with("` and 9 more with no row"),
+        "{message}"
     );
     assert!(done.work.trials < 3u64.pow(n), "{:?}", done.work);
     // It stops within one trial's work of its budget.

@@ -4,6 +4,12 @@
 //! there. A system's layout file written before, with a table for a member, is still read for
 //! that member, and wins, with a note that the member's own file exists. The boards are invented:
 //! a small regulator board and a small LED board, mated by their connectors.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the boards
+//! are written in the new language. Not the `two_boards` port: each board here is in a file of
+//! its own. The regulator board's `LinearRegulator` is std's generic stage, whose IC is the part
+//! `regulator.ic`; its `.output.current &= 0mA..50mA` is kept, which the reset road once refused
+//! in the system only.
 
 use std::fs;
 use std::path::Path;
@@ -43,7 +49,7 @@ board LampBoard {
     .process: TwoLayer { .stackup.thickness &= 1.6mm }
     .input: Rail { .pos.net &= \"3V3\" }
     .led: Led { .current &= 5mA..20mA }
-    .r1: Resistor {}
+    .r1: Resistor
     .power_in: Socket1x2
     .input.pos ~ .power_in.p1
     .input.neg ~ .power_in.p2
@@ -82,6 +88,7 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
+        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -117,7 +124,7 @@ fn placed_at(dir: &Path, board: &str, path: &str) -> (f64, f64) {
 const REGULATOR_AT_10_8: &str = "\
 version = 1
 
-[PowerBoard.parts.regulator]
+[PowerBoard.parts.\"regulator.ic\"]
 at = [10.0, 8.0]
 rotation = 0
 side = \"top\"
@@ -129,7 +136,7 @@ source = \"hand\"
 fn a_member_is_placed_by_the_layout_file_beside_its_own_source() {
     let dir = project("system-layout-own");
     fs::write(dir.join("src/power.pcb.toml"), REGULATOR_AT_10_8).unwrap();
-    assert_eq!(placed_at(&dir, "Kit/power", "regulator"), (10.0, 8.0));
+    assert_eq!(placed_at(&dir, "Kit/power", "regulator.ic"), (10.0, 8.0));
     // `layout show` and `layout check` of the member read the same file.
     let run = netsmith(
         &dir,
@@ -168,7 +175,7 @@ fn layout_set_and_capture_of_a_member_write_its_own_file() {
     );
     assert_eq!(code(&run), 0, "{}", said(&run));
     let power = fs::read_to_string(dir.join("src/power.pcb.toml")).unwrap();
-    assert!(power.contains("[PowerBoard.parts.regulator]"), "{power}");
+    assert!(power.contains("[PowerBoard.parts.\"regulator.ic\"]"), "{power}");
     assert!(!dir.join("src/kit.pcb.toml").exists());
 
     // The board built alone reads what the system wrote.
@@ -186,11 +193,11 @@ fn a_table_in_the_systems_layout_file_still_wins_and_is_said() {
         REGULATOR_AT_10_8.replace("[10.0, 8.0]", "[12.0, 6.0]"),
     )
     .unwrap();
-    assert_eq!(placed_at(&dir, "Kit/power", "regulator"), (12.0, 6.0));
+    assert_eq!(placed_at(&dir, "Kit/power", "regulator.ic"), (12.0, 6.0));
     let run = netsmith(
         &dir,
         &[
-            "layout", "show", "--file", "src/kit.nsm", "--board", "Kit/power", "regulator",
+            "layout", "show", "--file", "src/kit.nsm", "--board", "Kit/power", "regulator.ic",
         ],
     );
     assert_eq!(code(&run), 0, "{}", said(&run));

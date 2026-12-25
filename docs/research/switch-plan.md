@@ -252,7 +252,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - **C1.** The reset road reads no physical file.
 - **A part of the project.** The reset road maps a part to a footprint by its package (`netsmith_kicad::package_row`) or the project's `kicad.toml`, so an invented part states its package in its order table, and its pads must be the footprint's.
 
-**`crates/netsmith-cli/tests`**: 98 files; 64 left, 21,886 lines.
+**`crates/netsmith-cli/tests`**: 98 files; 63 left, 21,650 lines.
 
 - [ ] `orbit_parity.rs` (37): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
 - [ ] `easyduino_parity.rs` (38): reads `examples/`; a parity gate on the example's reference, so it follows the example at PR 1.
@@ -309,7 +309,7 @@ About 90,000 lines of tests outside the old crates feed old source, inline or fr
 - [ ] `migrate_offers.rs` (221): reads `examples/`; catalog rows, to rewrite in page 08's format; tests `catalog migrate-offers`, which goes in PR 1 (section 6 item 2): delete it then.
 - [ ] `emit_solved.rs` (227): inline source.
 - [x] `routes_route.rs` (229): moved, to the `led` and `four_layer` ports and their locks. The inner layer is made a signal layer by taking out its `Plane` (P9 4.8), where the example set `.inner2.use`.
-- [ ] `system_layout.rs` (236): inline source; a command that places the board (B). Not moved: the reset road reads a system member's layout file beside the system's source (`src/kit.pcb.toml`), not beside the file the member's board is defined in (issue #1327). Also, a system whose board states `.output.current &= 0mA..50mA` fails with `there is no KiCad symbol for a CatalogLdo`, not a solver message.
+- [x] `system_layout.rs` (236): moved, its inline boards in the new language, each in a file of its own (not the `two_boards` port); the regulator is std's `LinearRegulator`, whose IC is `regulator.ic`. Two faults it found are fixed: a member reads the layout file beside its own file (`netsmith_fabricate::layout::defined_in`), and a board whose rail states `.current &= 0mA..50mA` builds in its system, where the sum of two ranges that cancel had stopped the search and the export had said there is no KiCad symbol for a `CatalogLdo` (`checker-open-questions.md`, 2026-12-25).
 - [ ] `own_part.rs` (239): inline source, an old fixture or the guide; a library call: give `outcome_in` `Language::Reset`.
 - [x] `release.rs` (245): moved, to the `led` port.
 - [ ] `layout_heights.rs` (255): inline source; a physical file (C1); a command that places the board (B).

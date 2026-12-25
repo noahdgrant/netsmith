@@ -33,7 +33,7 @@
 //!   and the search jumps to the latest of them, past choices that had no part in it.
 //! - **Every trial** is counted (`Work::trials`, and `job::spend`) after a
 //!   `job::checkpoint`; once `job::spent()`, or once a group has done [`SEARCH_BUDGET`]
-//!   work units, the search stops, with a note.
+//!   work units, the search stops, with an error naming the parts it left with no row.
 //! - **DC** is read through [`SearchDc`]: where a source's `on:` may be either, the hull of
 //!   it on and off, so a row is held to both states (the owner's decision of 2026-12-22).
 //! - **Curve and empty cells.** A row's curve is put in place of its cell's atom (and an empty
@@ -45,7 +45,7 @@
 //! Messages of this file that await the owner's review (no rules-table row): [`UNLIMITED`]
 //! ``nothing limits the pick of `.r1`: it took 0603WAF1200T5E; any row would do``;
 //! [`UNEVALUATED`] `` `.led` was picked while `.led.current <= .max` is not evaluated: .x has
-//! no value`` (or `what the board states of `.x``, `the agreement of `.x``, `the check "..."`); [`STOPPED`] `the search stopped after 10 tries`;
+//! no value`` (or `what the board states of `.x``, `the agreement of `.x``, `the check "..."`); [`STOPPED`] ``the search stopped after 10 tries, and left `.r1` with no row``;
 //! [`OPEN_COUNT`] `` `.caps` was tried up to 64 members, and none held``; and the words of
 //! S4 and S6 after their prefixes (`nearest.rs`).
 //!
@@ -79,12 +79,12 @@ use netsmith_elaborate::model::system::System;
 pub const UNLIMITED: &str = "04-unlimited";
 /// A part picked while a constraint that reads it is not evaluated (04 4.5.1): a note.
 pub const UNEVALUATED: &str = "04-picked-unevaluated";
-/// The search stopped at its limit of tries: a note.
+/// The search stopped at its limit of tries, its parts left with no row: an error.
 pub const STOPPED: &str = "08-search-stopped";
 /// An open count that held at no value up to [`OPEN_COUNT_CAP`] (open question 13): a note.
 pub const OPEN_COUNT: &str = "02-open-count";
 /// The work one group's search may do, in work units (`Work::work`, a point DC solve
-/// counting its own): past it the search stops, with a note ([`STOPPED`]).
+/// counting its own): past it the search stops, with an error ([`STOPPED`]).
 pub const SEARCH_BUDGET: u64 = 50_000_000;
 /// How far an open count (`1..`) is searched.
 pub const OPEN_COUNT_CAP: u32 = 64;
@@ -205,14 +205,24 @@ pub(crate) fn search(
                     break;
                 }
                 Err(_) if last && stopped => {
-                    let d = Diagnostic {
-                        severity: Severity::Note,
-                        ..Diagnostic::error(
-                            STOPPED,
-                            board.insts[0].declared,
-                            format!("the search stopped after {} tries", s.cx.work.trials),
-                        )
-                    };
+                    // The group's orders are left with no row, so the board cannot be built
+                    // (12 4.1.4): an error, which names them, and not a later stage's.
+                    let left: Vec<String> = group
+                        .vars
+                        .iter()
+                        .filter_map(|v| match v {
+                            Var::Order(o) => board.orders[o.index()]
+                                .insts
+                                .first()
+                                .map(|&i| messages::inst_path(board, i)),
+                            Var::Count(_) => None,
+                        })
+                        .collect();
+                    let d = Diagnostic::error(
+                        STOPPED,
+                        board.insts[0].declared,
+                        stopped_message(s.cx.work.trials, &left),
+                    );
                     s.cx.report(d);
                 }
                 Err(starved) if last => s.fail(graph, &sub, &starved),
@@ -223,6 +233,28 @@ pub(crate) fn search(
     found.atoms = sub;
     notes(cx, board, graph, domains, groups, &found);
     found
+}
+
+/// How many of the parts a stopped search left with no row [`STOPPED`] names.
+const STOPPED_NAMES: usize = 4;
+
+/// [`STOPPED`]'s message: the tries, and the parts left with no row, by path.
+fn stopped_message(tries: u64, left: &[String]) -> String {
+    let mut out = format!("the search stopped after {tries} tries");
+    if left.is_empty() {
+        return out;
+    }
+    let shown: Vec<String> = left
+        .iter()
+        .take(STOPPED_NAMES)
+        .map(|p| format!("`{p}`"))
+        .collect();
+    let mut names = shown.join(", ");
+    if left.len() > STOPPED_NAMES {
+        names.push_str(&format!(" and {} more", left.len() - STOPPED_NAMES));
+    }
+    out.push_str(&format!(", and left {names} with no row"));
+    out
 }
 
 /// Whether `c` is a warning check.
