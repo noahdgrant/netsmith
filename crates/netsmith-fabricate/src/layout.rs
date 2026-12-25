@@ -696,7 +696,7 @@ pub enum PlaceFailure {
     /// was tried.
     Unplaced {
         error: Box<netsmith_pcb::DoesNotFit>,
-        seeds: Seeds,
+        seeds: Box<Seeds>,
     },
     /// The placer was still working at its hang guard: a fault of the placer, never a result
     /// (ADR 0152). The message says so.
@@ -753,6 +753,9 @@ pub struct Seeds {
     /// Whether the budget was spent before a seed placed the board: the closest try is then
     /// of the seeds tried in it.
     pub ran_out: bool,
+    /// A fault of the last seed tried that holds wherever its parts may be, so that the
+    /// placer tried no seed after it (issue #1891): no seed places the board.
+    pub lasting: Option<String>,
 }
 
 impl Seeds {
@@ -797,10 +800,24 @@ impl Seeds {
     }
 
     /// The report for a board that no seed places: how many were tried, which, how to try
-    /// more, the closest, and what blocks it there.
+    /// more (or why no seed can place it), the closest, and what blocks it there.
     pub fn report(&self) -> String {
         let tried = self.missed.len();
-        let mut out = if self.ran_out {
+        let mut out = if let Some(why) = &self.lasting {
+            // Issue #1891: the seeds after it would meet the same fault.
+            if tried <= 1 {
+                format!(
+                    "seed {} does not place the board, and no seed can: {why}, so the placer tried no other (`place_seeds = {}` in netsmith.toml)",
+                    self.first, self.limit
+                )
+            } else {
+                let last = self.missed.last().map_or(self.first, |(s, _)| *s);
+                format!(
+                    "no seed places the board: the placer tried {tried} seeds, {} to {last}, and no seed can: {why}, so it tried no more (`place_seeds = {}` in netsmith.toml), and the closest is seed {}",
+                    self.first, self.limit, self.used
+                )
+            }
+        } else if self.ran_out {
             format!(
                 "placed nothing in a budget of {} (`--place-budget`, or `place_budget` in netsmith.toml): the placer tried {tried} of {} seeds from seed {}, and the closest is seed {}",
                 self.budget, self.limit, self.first, self.used
@@ -831,11 +848,13 @@ impl Seeds {
 
 /// One seed's try: a board (here, the placed board and its options), or a refusal.
 enum Try<B> {
-    /// A board, with what blocks it (empty: the seed places it) and how badly it misses.
+    /// A board, with what blocks it (empty: the seed places it) and how badly it misses, and
+    /// a fault among the blockers that no seed moves (issue #1891), if the placer proves one.
     Board {
         board: B,
         blockers: Vec<String>,
         badness: (usize, f64),
+        lasting: Option<String>,
     },
     /// The parts do not fit the outline.
     Short(Box<netsmith_pcb::DoesNotFit>),
@@ -890,6 +909,7 @@ fn search_within<B>(
     let mut missed = Vec::new();
     let mut best: Option<(u64, Try<B>)> = None;
     let mut ran_out = false;
+    let mut lasting = None;
     for k in 0..limit {
         // The layout file's seed is a u32; the next ones wrap round within it.
         let seed = u64::from(u32::try_from(first).unwrap_or(0).wrapping_add(k));
@@ -933,6 +953,7 @@ fn search_within<B>(
                 budget,
                 work: netsmith_core::job::work_spent(),
                 ran_out: false,
+                lasting: None,
             };
             return Ok((board, seeds));
         }
@@ -942,11 +963,20 @@ fn search_within<B>(
             .next()
             .unwrap_or_else(|| "the parts do not fit the outline".to_string());
         missed.push((seed, why));
+        // A fault no seed moves: the seeds after this one would meet it too.
+        let stop = match &attempt {
+            Try::Short(e) => e.lasting().map(str::to_string),
+            Try::Board { lasting, .. } => lasting.clone(),
+        };
         if best
             .as_ref()
             .is_none_or(|(_, b)| attempt.badness() < b.badness())
         {
             best = Some((seed, attempt));
+        }
+        if stop.is_some() {
+            lasting = stop;
+            break;
         }
     }
     let (used, closest) = best.expect("at least one seed is tried");
@@ -963,10 +993,14 @@ fn search_within<B>(
         budget,
         work: netsmith_core::job::work_spent(),
         ran_out,
+        lasting,
     };
     match closest {
         Try::Board { board, .. } => Ok((board, seeds)),
-        Try::Short(error) => Err(PlaceFailure::Unplaced { error, seeds }),
+        Try::Short(error) => Err(PlaceFailure::Unplaced {
+            error,
+            seeds: Box::new(seeds),
+        }),
     }
 }
 
@@ -988,13 +1022,18 @@ fn hung_failure(budget: netsmith_core::job::Limit) -> PlaceFailure {
 /// where the file says after the placer, whatever the seed), and one about parts the
 /// requirements pin is theirs: no seed moves it, and the board
 /// is then placed as far as the placer goes, and `fab` reports the fault.
+///
+/// The last is a fault the placer proves holds wherever the parts it is about may be
+/// ([`netsmith_placer::lasting_fault`], issue #1891), when the faults block the board and that
+/// one is the placer's as above: every seed then has it, and none places the board.
 fn blockers_of(
     board: &netsmith_pcb::stage::Placed,
     design: &netsmith_core::Design,
+    (mapping, footprints): (&netsmith_kicad::Mapping, &netsmith_pcb::FootprintLibrary),
     options: &netsmith_pcb::PlaceOptions,
     layout: Option<&Layout>,
     lines_warn: bool,
-) -> (Vec<String>, (usize, f64)) {
+) -> (Vec<String>, (usize, f64), Option<String>) {
     let entries = layout.and_then(|l| l.boards.get(&design.name));
     // Whether the layout file puts the part (a hand's place, whatever the seed).
     let in_file = |refdes: &str| {
@@ -1014,12 +1053,19 @@ fn blockers_of(
         !parts.iter().any(|r| in_file(r))
             && parts.iter().any(|r| !board.designed.pinned.contains(*r))
     };
+    let mut lasting = None;
     if problems.iter().any(the_placers) {
         for p in &problems {
             blockers.push(p.to_string());
             amount += p.amount();
         }
         count += problems.len();
+        lasting = netsmith_placer::lasting_fault(design, mapping, footprints, options, board)
+            .filter(|(_, parts)| {
+                !parts.iter().any(|r| in_file(r))
+                    && parts.iter().any(|r| !board.designed.pinned.contains(r))
+            })
+            .map(|(why, _)| why);
     }
     if layout.is_none()
         && !lines_warn
@@ -1028,7 +1074,7 @@ fn blockers_of(
         count += report.unmet.len();
         blockers.extend(report.unmet);
     }
-    (blockers, (count, amount))
+    (blockers, (count, amount), lasting)
 }
 
 /// The board of `design` placed as `fab`, the editor's PCB view and `dev board3d` place it: the
@@ -1136,6 +1182,7 @@ pub fn place_cached(
                             budget: seeds.budget,
                             work: hit.work,
                             ran_out: false,
+                            lasting: None,
                         };
                         found = Some(((board, options), report));
                         None
@@ -1167,12 +1214,19 @@ pub fn place_cached(
                                 .map_err(|e| PlaceFailure::Layout(e.to_string()))?;
                             settle_labels(&mut board, layout, &design.name);
                         }
-                        let (blockers, badness) =
-                            blockers_of(&board, design, &options, layout.map(|l| &l.0), lines_warn);
+                        let (blockers, badness, lasting) = blockers_of(
+                            &board,
+                            design,
+                            (mapping, footprints),
+                            &options,
+                            layout.map(|l| &l.0),
+                            lines_warn,
+                        );
                         Ok(Try::Board {
                             board: (board, options, arranged),
                             blockers,
                             badness,
+                            lasting,
                         })
                     }
                     Err(netsmith_pcb::BoardError::DoesNotFit(e)) if e.seed_may_help() => {
@@ -1408,6 +1462,7 @@ mod tests {
                 })
                 .collect(),
             badness: (bad, area * bad as f64),
+            lasting: None,
         }
     }
 
@@ -1421,6 +1476,7 @@ mod tests {
                     board: seed,
                     blockers: Vec::new(),
                     badness: (0, 0.0),
+                    lasting: None,
                 }
             } else {
                 board(1, 0.5)
@@ -1446,6 +1502,7 @@ mod tests {
                 board: seed,
                 blockers: Vec::new(),
                 badness: (0, 0.0),
+                lasting: None,
             })
         })
         .ok()
@@ -1464,6 +1521,7 @@ mod tests {
                     board: seed,
                     blockers: Vec::new(),
                     badness: (0, 0.0),
+                    lasting: None,
                 }
             })
         })
@@ -1488,6 +1546,7 @@ mod tests {
                         "the courtyards of `usb` (J2) and `c37` (C37) overlap by 0.42 mm2".into(),
                     ],
                     badness: (1, 0.42),
+                    lasting: None,
                 },
                 _ => board(2, 3.0),
             })
@@ -1574,6 +1633,56 @@ mod tests {
             format!(
                 "no seed places the board: the placer tried 2 seeds, 0 to 1 (`place_seeds = 2` in netsmith.toml sets how many), and the closest is seed 1, where this blocks it:\n  `stage.r3` (R3): 0.30 mm outside the left edge\n{error}"
             )
+        );
+    }
+
+    #[test]
+    fn a_refusal_no_seed_moves_ends_the_search_and_the_report_says_why() {
+        // Issue #1891: the placer proved that `stage.r3` is outside wherever its requirements
+        // let it be, so the seven seeds after the first would meet the same fault.
+        let lasting = |seed: u64| {
+            let Try::Short(mut e) = short(0.8 + seed as f64) else {
+                unreachable!("a refusal")
+            };
+            e.ended.as_mut().unwrap().lasting = Some(
+                "`stage.r3` (R3) is outside what is kept clear wherever its requirements let it be"
+                    .into(),
+            );
+            Try::Short(e)
+        };
+        let mut tried = 0;
+        let failure = search::<u64>(0, false, 8, |seed| {
+            tried += 1;
+            Ok(lasting(seed))
+        })
+        .err()
+        .unwrap();
+        let PlaceFailure::Unplaced { error, seeds } = &failure else {
+            panic!("not a refusal");
+        };
+        assert_eq!((tried, seeds.used, seeds.missed.len()), (1, 0, 1));
+        assert_eq!(
+            failure.message(),
+            format!(
+                "seed 0 does not place the board, and no seed can: `stage.r3` (R3) is outside what is kept clear wherever its requirements let it be, so the placer tried no other (`place_seeds = 8` in netsmith.toml), where this blocks it:\n  `stage.r3` (R3): 0.80 mm outside the left edge\n{error}"
+            )
+        );
+        // A later seed that proves it ends the search there, with the closest of those tried.
+        let failure = search::<u64>(0, false, 8, |seed| {
+            Ok(if seed < 2 { short(0.3) } else { lasting(seed) })
+        })
+        .err()
+        .unwrap();
+        let PlaceFailure::Unplaced { seeds, .. } = &failure else {
+            panic!("not a refusal");
+        };
+        assert_eq!(seeds.missed.len(), 3);
+        assert!(
+            seeds.report().starts_with(
+                "no seed places the board: the placer tried 3 seeds, 0 to 2, and no seed can: `stage.r3` (R3) is outside what is kept clear wherever its requirements let it be, so it tried no more (`place_seeds = 8` in netsmith.toml), and the closest is seed 0, where"
+            ),
+            "{}",
+            seeds.report()
         );
     }
 

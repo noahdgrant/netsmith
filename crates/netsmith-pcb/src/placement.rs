@@ -562,6 +562,12 @@ impl DoesNotFit {
         self.ended.is_some() && self.oversize.is_empty() && self.area.0 <= self.area.1 + 1e-9
     }
 
+    /// A fault of where the placer ended that holds wherever its parts may be, so that no
+    /// other seed places the board either ([`Ended::lasting`], issue #1891).
+    pub fn lasting(&self) -> Option<&str> {
+        self.ended.as_ref()?.lasting.as_deref()
+    }
+
     /// Every part's final place and state, for the file `fab` writes beside the board's
     /// output when the parts do not fit (`placement-failure.txt`).
     pub fn full_report(&self) -> String {
@@ -828,6 +834,10 @@ pub struct Ended {
     /// same start with a large part put in a corner first and with seeds derived from the
     /// given one (B2 and B5, PROVISIONAL). The rest of this is the closest run's.
     pub tries: usize,
+    /// A fault of the run that holds wherever the layout file and the requirements let its
+    /// parts be, as a sentence: no run avoids it, whatever its seed, so the placer made no
+    /// more tries and the caller tries no other seed (issue #1891). `None` when none is proved.
+    pub lasting: Option<String>,
     /// The path in the design of each part named here, by reference designator, for the
     /// messages: a member is named by its path with the designator beside.
     pub paths: std::collections::BTreeMap<String, String>,

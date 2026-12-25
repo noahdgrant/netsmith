@@ -32,7 +32,7 @@ mod testlib;
 
 pub use board::{
     Arranged, board_from_arranged, board_from_design, board_from_design_arranged,
-    board_from_design_placed, board_where_ended, precheck,
+    board_from_design_placed, board_where_ended, lasting_fault, precheck,
 };
 pub use counts::RoutingCounts;
 pub use counts::routing_counts;

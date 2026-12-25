@@ -161,6 +161,29 @@ pub fn board_from_design_arranged(
     Ok((finish(u, arranged.clone()), arranged))
 }
 
+/// A fault of `board`, which the placer placed from `design` with `placement`, that holds
+/// wherever the layout file and the requirements let its parts be, so that no seed of the
+/// placer avoids it (issue #1891): the sentence, and the parts it is about by reference
+/// designator. `None` when no such fault is proved, when the design does not load, and for a
+/// board whose outline another seed may make larger (a range, or none). For a board the placer
+/// gave with a fault, whose seeds a caller tries in turn (the seed search of
+/// `netsmith-fabricate`); a refusal says the same in [`netsmith_pcb::Ended::lasting`].
+pub fn lasting_fault(
+    design: &Design,
+    mapping: &Mapping,
+    library: &FootprintLibrary,
+    placement: &PlaceOptions,
+    board: &netsmith_pcb::stage::Placed,
+) -> Option<(String, Vec<String>)> {
+    let outline = design.features.outline.as_ref()?;
+    let size = board.designed.outline;
+    if !fit::largest(outline, (size.width(), size.height())) {
+        return None;
+    }
+    let u = netsmith_pcb::stage::ToPlace::of(design, mapping, library, placement).ok()?;
+    place::lasting_on(board, &u.placement)
+}
+
 /// The board [`board_from_design_arranged`] gave with `arranged`, made again with no placing:
 /// the same design, libraries and options give the same board, byte for byte. `None` when
 /// `arranged` does not hold one pose for each part of the board.
