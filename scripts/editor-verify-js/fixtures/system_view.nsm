@@ -1,8 +1,10 @@
-//! An invented board for checking the editor's System view: an input connector, a surge guard,
-//! three regulators (a buck, a linear regulator and a boost), a processor with 22 ports, a cell
-//! modem with 10, a flash chip, a motion sensor, an ADC, a GNSS receiver, a debug header and a lamp
-//! driver. Nothing here is a real board: every part only states its pins and what it draws or
-//! supplies, so the board solves and the editor shows it, but it cannot be written to KiCad.
+//! An invented board for checking the editor's System view, in the reset language: an input
+//! connector, a surge guard, three regulators (a buck, a linear regulator and a boost), a
+//! processor with 22 ports, a cell modem with 10, a flash chip, a motion sensor, an ADC, a GNSS
+//! receiver, a debug header and a lamp driver. Nothing here is a real board: every part is
+//! invented, states its pins and what it draws, and has a DC statement for what it does (the
+//! connector is a source, the guard a small resistance, each regulator holds its output), so the
+//! board resolves and the editor shows it, but it cannot be written to KiCad.
 
 import std::bus::{Spi, Swd, Uart}
 import std::sources::Rail
@@ -16,39 +18,60 @@ interface Line {
 /// The supply connector: it supplies the battery rail.
 part InletConnector {
     .vbatt: Rail
+    dc source(rail: .vbatt)
+
     pins {
-        .vbatt.pos power "VBATT" "1"
-        .vbatt.neg power "GND" "2"
+        .vbatt.pos  power  "VBATT"  "1"
+        .vbatt.neg  power  "GND"    "2"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "INLET-1" "Invented" "INVENTED-2" source "invented for this fixture; not a real part"
     }
 }
 
-/// Passes the current behind it on, and guards against surges and reversed polarity.
+/// Passes the current behind it on, and guards against surges and reversed polarity: a small
+/// resistance.
 part SurgeGuard {
     .vin: Rail
     .vout: Rail
     .vin.neg ~ .vout.neg
-    .vin.current == -.vout.current
+    .resistance: Resistance
+    .resistance &= 20mohm
+
+    dc resistor(from: .vin.pos, to: .vout.pos, resistance: .resistance)
+
     pins {
-        .vin.pos power "VIN" "1"
-        .vin.neg power "GND" "2"
-        .vout.pos power "VOUT" "3"
+        .vin.pos   power  "VIN"   "1"
+        .vin.neg   power  "GND"   "2"
+        .vout.pos  power  "VOUT"  "3"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "GUARD-1" "Invented" "INVENTED-3" source "invented for this fixture; not a real part"
     }
 }
 
-/// A buck converter: it draws less current than it supplies.
+/// A buck converter: it draws less current than it supplies, at its efficiency.
 part Buck5V {
     .vin: Rail
     .vout: Rail
+    .vin.neg ~ .vout.neg
     .max_current: Current
     .efficiency: Number
-    .vin.neg ~ .vout.neg
     .vin.voltage >= .vout.voltage
-    .vin.current == -.vout.current * .vout.voltage / (.vin.voltage * .efficiency)
     -.vout.current <= .max_current
+
+    dc switching_regulator(input: .vin, output: .vout, efficiency: .efficiency)
+
     pins {
-        .vin.pos power "VIN" "1"
-        .vin.neg power "GND" "2"
-        .vout.pos power "SW" "3"
+        .vin.pos   power  "VIN"  "1"
+        .vin.neg   power  "GND"  "2"
+        .vout.pos  power  "SW"   "3"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "BUCK-1" "Invented" "INVENTED-3" source "invented for this fixture; not a real part"
     }
 }
 
@@ -57,11 +80,17 @@ part Ldo3V3 {
     .vin: Rail
     .vout: Rail
     .vin.neg ~ .vout.neg
-    .vin.current == -.vout.current
+
+    dc linear_regulator(input: .vin, output: .vout)
+
     pins {
-        .vin.pos power "IN" "1"
-        .vin.neg power "GND" "2"
-        .vout.pos power "OUT" "3"
+        .vin.pos   power  "IN"   "1"
+        .vin.neg   power  "GND"  "2"
+        .vout.pos  power  "OUT"  "3"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "LDO-1" "Invented" "INVENTED-3" source "invented for this fixture; not a real part"
     }
 }
 
@@ -69,22 +98,31 @@ part Ldo3V3 {
 part Boost12V {
     .vin: Rail
     .vout: Rail
+    .vin.neg ~ .vout.neg
     .max_current: Current
     .efficiency: Number
-    .vin.neg ~ .vout.neg
     .vin.voltage <= .vout.voltage
-    .vin.current == -.vout.current * .vout.voltage / (.vin.voltage * .efficiency)
     -.vout.current <= .max_current
+
+    dc switching_regulator(input: .vin, output: .vout, efficiency: .efficiency)
+
     pins {
-        .vin.pos power "VIN" "1"
-        .vin.neg power "GND" "2"
-        .vout.pos power "SW" "3"
+        .vin.pos   power  "VIN"  "1"
+        .vin.neg   power  "GND"  "2"
+        .vout.pos  power  "SW"   "3"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "BOOST-1" "Invented" "INVENTED-3" source "invented for this fixture; not a real part"
     }
 }
+
 /// A processor: its supply, six buses and fifteen control and sense lines.
 part Processor {
     .vdd: Rail
     .vdd.current &= 1mA..25mA
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vdd.neg.current == -.vdd.current
     .uart0: Uart
     .uart1: Uart
     .spi1: Spi
@@ -106,48 +144,53 @@ part Processor {
     .supercap_adc: Line
     .batt_adc: Line
     .user_led: Line
+
     pins {
-        .vdd.pos power "VDD" "1"
-        .vdd.neg power "GND" "2"
-        .uart0.tx passive "UART0_TX" "3"
-        .uart0.rx passive "UART0_RX" "4"
-        .uart0.rts passive "UART0_RTS" "5"
-        .uart0.cts passive "UART0_CTS" "6"
-        .uart1.tx passive "UART1_TX" "7"
-        .uart1.rx passive "UART1_RX" "8"
-        .uart1.rts passive "UART1_RTS" "9"
-        .uart1.cts passive "UART1_CTS" "10"
-        .spi1.sclk passive "SPI1_SCLK" "11"
-        .spi1.mosi passive "SPI1_MOSI" "12"
-        .spi1.miso passive "SPI1_MISO" "13"
-        .spi1.cs passive "SPI1_CS" "14"
-        .spi2.sclk passive "SPI2_SCLK" "15"
-        .spi2.mosi passive "SPI2_MOSI" "16"
-        .spi2.miso passive "SPI2_MISO" "17"
-        .spi2.cs passive "SPI2_CS" "18"
-        .spi3.sclk passive "SPI3_SCLK" "19"
-        .spi3.mosi passive "SPI3_MOSI" "20"
-        .spi3.miso passive "SPI3_MISO" "21"
-        .spi3.cs passive "SPI3_CS" "22"
-        .swd.swdio passive "SWD_SWDIO" "23"
-        .swd.swclk passive "SWD_SWCLK" "24"
-        .swd.swo passive "SWD_SWO" "25"
-        .swd.reset passive "SWD_RESET" "26"
-        .modem_key.pin passive "MODEM_KEY" "27"
-        .modem_reset.pin passive "MODEM_RESET" "28"
-        .modem_status.pin passive "MODEM_STATUS" "29"
-        .modem_ring.pin passive "MODEM_RING" "30"
-        .modem_dtr.pin passive "MODEM_DTR" "31"
-        .modem_vref.pin passive "MODEM_VREF" "32"
-        .modem_sim.pin passive "MODEM_SIM" "33"
-        .modem_pcm.pin passive "MODEM_PCM" "34"
-        .imu_int.pin passive "IMU_INT" "35"
-        .flash_wp.pin passive "FLASH_WP" "36"
-        .adc_alert.pin passive "ADC_ALERT" "37"
-        .mic_wake.pin passive "MIC_WAKE" "38"
-        .supercap_adc.pin passive "SUPERCAP_ADC" "39"
-        .batt_adc.pin passive "BATT_ADC" "40"
-        .user_led.pin passive "USER_LED" "41"
+        .vdd.pos  power    "VDD"  "1"
+        .vdd.neg  power    "GND"  "2"
+        .uart0.tx  passive  "UART0_TX"  "3"
+        .uart0.rx  passive  "UART0_RX"  "4"
+        .uart0.rts  passive  "UART0_RTS"  "5"
+        .uart0.cts  passive  "UART0_CTS"  "6"
+        .uart1.tx  passive  "UART1_TX"  "7"
+        .uart1.rx  passive  "UART1_RX"  "8"
+        .uart1.rts  passive  "UART1_RTS"  "9"
+        .uart1.cts  passive  "UART1_CTS"  "10"
+        .spi1.sclk  passive  "SPI1_SCLK"  "11"
+        .spi1.mosi  passive  "SPI1_MOSI"  "12"
+        .spi1.miso  passive  "SPI1_MISO"  "13"
+        .spi1.cs  passive  "SPI1_CS"  "14"
+        .spi2.sclk  passive  "SPI2_SCLK"  "15"
+        .spi2.mosi  passive  "SPI2_MOSI"  "16"
+        .spi2.miso  passive  "SPI2_MISO"  "17"
+        .spi2.cs  passive  "SPI2_CS"  "18"
+        .spi3.sclk  passive  "SPI3_SCLK"  "19"
+        .spi3.mosi  passive  "SPI3_MOSI"  "20"
+        .spi3.miso  passive  "SPI3_MISO"  "21"
+        .spi3.cs  passive  "SPI3_CS"  "22"
+        .swd.swdio  passive  "SWD_SWDIO"  "23"
+        .swd.swclk  passive  "SWD_SWCLK"  "24"
+        .swd.swo  passive  "SWD_SWO"  "25"
+        .swd.reset  passive  "SWD_RESET"  "26"
+        .modem_key.pin  passive  "MODEM_KEY"  "27"
+        .modem_reset.pin  passive  "MODEM_RESET"  "28"
+        .modem_status.pin  passive  "MODEM_STATUS"  "29"
+        .modem_ring.pin  passive  "MODEM_RING"  "30"
+        .modem_dtr.pin  passive  "MODEM_DTR"  "31"
+        .modem_vref.pin  passive  "MODEM_VREF"  "32"
+        .modem_sim.pin  passive  "MODEM_SIM"  "33"
+        .modem_pcm.pin  passive  "MODEM_PCM"  "34"
+        .imu_int.pin  passive  "IMU_INT"  "35"
+        .flash_wp.pin  passive  "FLASH_WP"  "36"
+        .adc_alert.pin  passive  "ADC_ALERT"  "37"
+        .mic_wake.pin  passive  "MIC_WAKE"  "38"
+        .supercap_adc.pin  passive  "SUPERCAP_ADC"  "39"
+        .batt_adc.pin  passive  "BATT_ADC"  "40"
+        .user_led.pin  passive  "USER_LED"  "41"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "MCU-1" "Invented" "INVENTED-41" source "invented for this fixture; not a real part"
     }
 }
 
@@ -155,6 +198,8 @@ part Processor {
 part CellModem {
     .vcc: Rail
     .vcc.current &= 0mA..30mA
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vcc.neg.current == -.vcc.current
     .uart: Uart
     .power_key: Line
     .reset: Line
@@ -164,21 +209,26 @@ part CellModem {
     .vref_en: Line
     .sim_det: Line
     .pcm: Line
+
     pins {
-        .vcc.pos power "VCC" "1"
-        .vcc.neg power "GND" "2"
-        .uart.tx passive "TX" "3"
-        .uart.rx passive "RX" "4"
-        .uart.rts passive "RTS" "5"
-        .uart.cts passive "CTS" "6"
-        .power_key.pin passive "POWER_KEY" "7"
-        .reset.pin passive "RESET" "8"
-        .status.pin passive "STATUS" "9"
-        .ring.pin passive "RING" "10"
-        .dtr.pin passive "DTR" "11"
-        .vref_en.pin passive "VREF_EN" "12"
-        .sim_det.pin passive "SIM_DET" "13"
-        .pcm.pin passive "PCM" "14"
+        .vcc.pos  power    "VCC"  "1"
+        .vcc.neg  power    "GND"  "2"
+        .uart.tx  passive  "TX"  "3"
+        .uart.rx  passive  "RX"  "4"
+        .uart.rts  passive  "RTS"  "5"
+        .uart.cts  passive  "CTS"  "6"
+        .power_key.pin  passive  "POWER_KEY"  "7"
+        .reset.pin  passive  "RESET"  "8"
+        .status.pin  passive  "STATUS"  "9"
+        .ring.pin  passive  "RING"  "10"
+        .dtr.pin  passive  "DTR"  "11"
+        .vref_en.pin  passive  "VREF_EN"  "12"
+        .sim_det.pin  passive  "SIM_DET"  "13"
+        .pcm.pin  passive  "PCM"  "14"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "MODEM-1" "Invented" "INVENTED-14" source "invented for this fixture; not a real part"
     }
 }
 
@@ -186,16 +236,23 @@ part CellModem {
 part FlashChip {
     .vcc: Rail
     .vcc.current &= 0mA..15mA
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vcc.neg.current == -.vcc.current
     .spi: Spi
     .wp: Line
+
     pins {
-        .vcc.pos power "VCC" "1"
-        .vcc.neg power "GND" "2"
-        .spi.sclk passive "SPI_SCLK" "3"
-        .spi.mosi passive "SPI_MOSI" "4"
-        .spi.miso passive "SPI_MISO" "5"
-        .spi.cs passive "SPI_CS" "6"
-        .wp.pin passive "WP" "7"
+        .vcc.pos  power    "VCC"  "1"
+        .vcc.neg  power    "GND"  "2"
+        .spi.sclk  passive  "SPI_SCLK"  "3"
+        .spi.mosi  passive  "SPI_MOSI"  "4"
+        .spi.miso  passive  "SPI_MISO"  "5"
+        .spi.cs  passive  "SPI_CS"  "6"
+        .wp.pin  passive  "WP"  "7"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "FLASH-1" "Invented" "INVENTED-7" source "invented for this fixture; not a real part"
     }
 }
 
@@ -203,16 +260,23 @@ part FlashChip {
 part MotionSensor {
     .vcc: Rail
     .vcc.current &= 0mA..2mA
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vcc.neg.current == -.vcc.current
     .spi: Spi
     .int: Line
+
     pins {
-        .vcc.pos power "VCC" "1"
-        .vcc.neg power "GND" "2"
-        .spi.sclk passive "SPI_SCLK" "3"
-        .spi.mosi passive "SPI_MOSI" "4"
-        .spi.miso passive "SPI_MISO" "5"
-        .spi.cs passive "SPI_CS" "6"
-        .int.pin passive "INT" "7"
+        .vcc.pos  power    "VCC"  "1"
+        .vcc.neg  power    "GND"  "2"
+        .spi.sclk  passive  "SPI_SCLK"  "3"
+        .spi.mosi  passive  "SPI_MOSI"  "4"
+        .spi.miso  passive  "SPI_MISO"  "5"
+        .spi.cs  passive  "SPI_CS"  "6"
+        .int.pin  passive  "INT"  "7"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "IMU-1" "Invented" "INVENTED-7" source "invented for this fixture; not a real part"
     }
 }
 
@@ -220,16 +284,23 @@ part MotionSensor {
 part AdcChip {
     .vdd: Rail
     .vdd.current &= 1mA..6mA
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vdd.neg.current == -.vdd.current
     .spi: Spi
     .alert: Line
+
     pins {
-        .vdd.pos power "VCC" "1"
-        .vdd.neg power "GND" "2"
-        .spi.sclk passive "SPI_SCLK" "3"
-        .spi.mosi passive "SPI_MOSI" "4"
-        .spi.miso passive "SPI_MISO" "5"
-        .spi.cs passive "SPI_CS" "6"
-        .alert.pin passive "ALERT" "7"
+        .vdd.pos  power    "VDD"  "1"
+        .vdd.neg  power    "GND"  "2"
+        .spi.sclk  passive  "SPI_SCLK"  "3"
+        .spi.mosi  passive  "SPI_MOSI"  "4"
+        .spi.miso  passive  "SPI_MISO"  "5"
+        .spi.cs  passive  "SPI_CS"  "6"
+        .alert.pin  passive  "ALERT"  "7"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "ADC-1" "Invented" "INVENTED-7" source "invented for this fixture; not a real part"
     }
 }
 
@@ -237,25 +308,37 @@ part AdcChip {
 part GnssReceiver {
     .vcc: Rail
     .vcc.current &= 5mA..40mA
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vcc.neg.current == -.vcc.current
     .uart: Uart
+
     pins {
-        .vcc.pos power "VCC" "1"
-        .vcc.neg power "GND" "2"
-        .uart.tx passive "UART_TX" "3"
-        .uart.rx passive "UART_RX" "4"
-        .uart.rts passive "UART_RTS" "5"
-        .uart.cts passive "UART_CTS" "6"
+        .vcc.pos  power    "VCC"  "1"
+        .vcc.neg  power    "GND"  "2"
+        .uart.tx  passive  "UART_TX"  "3"
+        .uart.rx  passive  "UART_RX"  "4"
+        .uart.rts  passive  "UART_RTS"  "5"
+        .uart.cts  passive  "UART_CTS"  "6"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "GNSS-1" "Invented" "INVENTED-6" source "invented for this fixture; not a real part"
     }
 }
 
 /// A debug header.
 part DebugHeader {
     .swd: Swd
+
     pins {
-        .swd.swdio passive "SWDIO" "1"
-        .swd.swclk passive "SWCLK" "2"
-        .swd.swo passive "SWO" "3"
-        .swd.reset passive "RESET" "4"
+        .swd.swdio  passive  "SWDIO"  "1"
+        .swd.swclk  passive  "SWCLK"  "2"
+        .swd.swo  passive  "SWO"  "3"
+        .swd.reset  passive  "RESET"  "4"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "DEBUG-1" "Invented" "INVENTED-4" source "invented for this fixture; not a real part"
     }
 }
 
@@ -263,45 +346,43 @@ part DebugHeader {
 part LampDriver {
     .vcc: Rail
     .vcc.current &= 0mA..150mA
+    // A boundary (07 4.2.4): what it draws returns through its ground.
+    .vcc.neg.current == -.vcc.current
+
     pins {
-        .vcc.pos power "VCC" "1"
-        .vcc.neg power "GND" "2"
+        .vcc.pos  power    "VCC"  "1"
+        .vcc.neg  power    "GND"  "2"
+    }
+
+    order (.mpn, .manufacturer, .package) {
+        "LAMP-1" "Invented" "INVENTED-2" source "invented for this fixture; not a real part"
     }
 }
 
 board Ridge {
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-    }
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
 
     .inlet: InletConnector {
         .vbatt.voltage &= 9V..13.8V
         .vbatt.pos.net &= "VBATT"
         .vbatt.neg.net &= "GND"
     }
-    .guard: SurgeGuard {
-        .vout.voltage &= 8.6V..13.3V
-        .vout.pos.net &= "VSAFE"
-        .vout.neg.net &= "GND"
-    }
+    .guard: SurgeGuard { .vout.pos.net &= "VSAFE" }
     .buck5: Buck5V {
         .vout.voltage &= 5V +/- 3%
         .max_current &= 3A
         .efficiency &= 0.86..0.94
         .vout.pos.net &= "V5"
-        .vout.neg.net &= "GND"
     }
     .ldo: Ldo3V3 {
         .vout.voltage &= 3.3V +/- 5%
         .vout.pos.net &= "V3V3"
-        .vout.neg.net &= "GND"
     }
     .boost12: Boost12V {
         .vout.voltage &= 12V +/- 5%
         .max_current &= 400mA
         .efficiency &= 0.82..0.9
         .vout.pos.net &= "V12"
-        .vout.neg.net &= "GND"
     }
 
     .mcu: Processor
@@ -326,14 +407,18 @@ board Ridge {
     .ldo.vout ~ .imu.vcc
     .boost12.vout ~ .lamp.vcc
 
-    // Signals.
+    // Signals. A UART's lines are joined one by one, so that the transmit line meets the
+    // receive line; each SPI device's select is its own (`own`), joined to the processor's.
     .mcu.uart0.tx ~ .modem.uart.rx
     .mcu.uart0.rx ~ .modem.uart.tx
     .mcu.uart1.tx ~ .gnss.uart.rx
     .mcu.uart1.rx ~ .gnss.uart.tx
     .mcu.spi1 ~ .flash.spi
+    .mcu.spi1.cs ~ .flash.spi.cs
     .mcu.spi2 ~ .imu.spi
+    .mcu.spi2.cs ~ .imu.spi.cs
     .mcu.spi3 ~ .adc.spi
+    .mcu.spi3.cs ~ .adc.spi.cs
     .mcu.swd ~ .debug.swd
     .mcu.modem_key ~ .modem.power_key
     .mcu.modem_reset ~ .modem.reset

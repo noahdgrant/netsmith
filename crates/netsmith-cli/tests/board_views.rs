@@ -1,9 +1,14 @@
 //! `netsmith board bom`, `power`, `system` and `panel` against the editor's real server over the
 //! same project (issue #1096): each view's `--format json` is the document the editor's route
 //! answers for the same board, and the text and the choice of a name say what they should.
+//!
+//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, the editor's server
+//! is the reset road's, and the boards are the ports of the `led`, `two_boards` and `led_panel`
+//! examples.
 
 use netsmith_editor::Backend;
 use netsmith_fabricate::project::Target;
+use netsmith_pipeline::Language;
 use netsmith_testkit::TempDir;
 use netsmith_workspace::Workspace;
 use std::fs;
@@ -12,10 +17,11 @@ use std::process::{Command, Output};
 use std::sync::Arc;
 use std::thread;
 
-const LED: &str = include_str!("../../../examples/led.nsm");
-const TWO_BOARDS: &str = include_str!("../../../examples/two_boards.nsm");
-const PANEL: &str = include_str!("../../../examples/led_panel.nsm");
-const PANEL_PHYSICAL: &str = include_str!("../../../examples/led_panel.physical.nsm");
+const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const TWO_BOARDS: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/two_boards.nsm");
+const PANEL: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led_panel.nsm");
+const PANEL_PHYSICAL: &str =
+    include_str!("../../netsmith-realize/tests/fixtures/ports/led_panel.physical.nsm");
 
 /// A project of one source file, `src/main.nsm`, with `extra` files beside it.
 fn project(tag: &str, source: &str, extra: &[(&str, &str)]) -> TempDir {
@@ -36,7 +42,9 @@ fn project(tag: &str, source: &str, extra: &[(&str, &str)]) -> TempDir {
 /// The editor's server over the project (asking no supplier, as `--offline` does), on a free port.
 fn serve(root: &TempDir) -> u16 {
     let target = Target::resolve_from(root, None).unwrap().with_offline(true);
-    let workspace = Workspace::open(target).unwrap();
+    let workspace = Workspace::open_deferred(target)
+        .unwrap()
+        .with_language(Language::Reset(Box::default()));
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
     thread::spawn(move || netsmith_editor::serve(listener, Arc::new(workspace)));
@@ -59,6 +67,7 @@ fn netsmith(root: &TempDir, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
         .current_dir(root)
+        .env("NETSMITH_RESET", "1")
         .env("KICAD_CLI", "/nonexistent/kicad-cli")
         .env("NETSMITH_NO_KICAD", "1")
         .output()
@@ -219,29 +228,30 @@ fn the_views_agree_with_the_backend_they_share() {
     // The command is the Backend's call and nothing else: the workspace's own answer, serialised.
     let root = project("views-backend", LED, &[]);
     let target = Target::resolve_from(&root, None).unwrap().with_offline(true);
-    let workspace = Workspace::open(target).unwrap();
+    let workspace = Workspace::open_deferred(target)
+        .unwrap()
+        .with_language(Language::Reset(Box::default()));
     let want = serde_json::to_value(workspace.power("LedExample").unwrap()).unwrap();
     assert_eq!(json(&root, &["board", "power"]), want);
 }
 
-/// A load nothing supplies, on a connector so that it builds.
+/// A rail of a module that nothing supplies, which a connector's contact draws from, so that it
+/// builds.
 const ORPHAN: &str = "import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::Rail
 
+module Load {
+    .vin: Rail
+}
+
 board Bench {
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-    }
-    .load: Rail {
-        .pos.net &= \"V5\"
-        .neg.net &= \"GND\"
-        .current &= 0mA..10mA
-        .min_track &= 1mm..
-    }
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
+    .load: Load { .vin.pos.net &= \"V5\"; .vin.neg.net &= \"GND\" }
     .out: Header1x2
-    .out.p1 ~ .load.pos
-    .out.p2 ~ .load.neg
+    .out.p1 ~ .load.vin.pos
+    .out.p2 ~ .load.vin.neg
+    .out.p1.current &= 0mA..10mA
 }
 ";
 
@@ -251,6 +261,7 @@ fn the_power_issues_are_in_the_text_and_do_not_fail_the_command() {
     let output = Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(["board", "power"])
         .current_dir(&root)
+        .env("NETSMITH_RESET", "1")
         .env("KICAD_CLI", "/nonexistent/kicad-cli")
         .env("NETSMITH_KICAD_SYMBOLS", netsmith_testkit::sample_symbols())
         .env(
