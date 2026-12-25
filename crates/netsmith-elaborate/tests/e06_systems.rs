@@ -105,7 +105,7 @@ fn each_board_keeps_its_own_nets() {
     assert_eq!(
         derived,
         [
-            "net-t.vdd.pos",
+            "net-t.i2c.levels.reference.pos",
             "net-t.i2c.sda",
             "net-t.i2c.scl",
             "net-bus.levels.reference.pos"

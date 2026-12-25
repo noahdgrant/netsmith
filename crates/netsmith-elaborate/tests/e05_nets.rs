@@ -1,7 +1,7 @@
 //! Nets, chains and net names (EP2; 05 4.1–4.5, 06 4.3.1, 07 4.1.4; design 3.2).
 
 use netsmith_elaborate::model::NetName;
-use netsmith_elaborate::{Choices, Elaborated, print};
+use netsmith_elaborate::{Choices, Elaborated, messages, print};
 use netsmith_semantics::Checked;
 
 use crate::common::{BOARDS, board, board_with, mine};
@@ -57,9 +57,8 @@ fn its_rules_are_quiet_on_the_fixtures() {
 }
 
 /// Page 05's example: the chain makes three nets, `3V3`, the node between `.r1` and `.led`,
-/// and the rail's `GND`. The unnamed one is called after its first part pin in the board's
-/// order of declaration (open question 6), which is `.led`'s, declared before `.r1`: page 05
-/// 4.5.4 writes the same, `net-led.anode`.
+/// and the rail's `GND`. The unnamed one is called after its part pin whose path sorts first
+/// (05 4.5.4; open question 6), `.led.anode` before `.r1.b`: `net-led.anode`.
 #[test]
 fn indicator_has_three_nets() {
     let (checked, done) = board("src::boards::indicator", "Indicator", &Choices::none());
@@ -74,6 +73,80 @@ fn indicator_has_three_nets() {
     assert_eq!(
         lines(&checked, &done, "(chain"),
         ["(chain . .supply.pos (part .r1 .r1.a .r1.b) (part .led .led.anode .led.cathode) .supply.neg)"]
+    );
+}
+
+/// A net nobody names is called after its part pin whose path sorts first (05 4.5.4), so the
+/// order of the statements never moves it (docs/DESIGN-RULES.md): names by byte order,
+/// `.alpha` before `.zed` whichever is declared first, and indexes by number, `.rs[2]` before
+/// `.rs[10]`.
+#[test]
+fn a_derived_name_is_the_same_in_any_order_of_statements() {
+    let statements = [
+        "    .zed: Resistor\n",
+        "    .alpha: Resistor\n",
+        "    .rs: 12 x Resistor\n",
+        "    .zed.a ~ .alpha.b\n",
+        "    .rs[10].a ~ .rs[2].a\n",
+    ];
+    let derived = |order: &[&str]| {
+        let src = format!(
+            "import proof::passive::Resistor\n\nboard Order {{\n{}}}\n",
+            order.concat()
+        );
+        let (_, done) = board_with(&src, "Order", &Choices::none());
+        let mut got: Vec<String> = names(&done)
+            .into_iter()
+            .filter(|(how, _)| *how == "derived")
+            .map(|(_, name)| name)
+            .collect();
+        got.sort();
+        got
+    };
+    let reversed: Vec<&str> = statements.iter().rev().copied().collect();
+    let got = derived(&statements);
+    // The two joined nets; each pin joined to nothing is a net of its own.
+    for name in ["net-alpha.b", "net-rs[2].a"] {
+        assert!(got.iter().any(|n| n == name), "{got:?}");
+    }
+    for name in ["net-zed.a", "net-rs[10].a"] {
+        assert!(!got.iter().any(|n| n == name), "{got:?}");
+    }
+    assert_eq!(derived(&reversed), got);
+}
+
+/// The order of paths that names a net (05 4.5.4): segment by segment, a path before the
+/// longer ones it starts, names by byte order (`tp10` before `tp2`), indexes by number, an
+/// element before the tail from it.
+#[test]
+fn paths_sort_by_segment_name_and_index() {
+    let mut paths = vec![
+        ".tp2.a",
+        ".stages[1..].c1.b",
+        ".caps[10].a",
+        ".stages[1].c1.b",
+        ".led",
+        ".tp10.a",
+        ".caps[2].a",
+        ".led.anode",
+        ".led_bar.a",
+        ".caps.a",
+    ];
+    paths.sort_by(|a, b| messages::path_order(a, b));
+    assert_eq!(
+        paths,
+        [
+            ".caps.a",
+            ".caps[2].a",
+            ".caps[10].a",
+            ".led",
+            ".led.anode",
+            ".led_bar.a",
+            ".stages[1].c1.b",
+            ".stages[1..].c1.b",
+            ".tp10.a",
+            ".tp2.a",
+        ]
     );
 }
 
@@ -112,23 +185,25 @@ fn buck_joins_its_ic_ground_to_the_input() {
             "(chain .reg.divider .reg.divider.top (part .reg.divider.rtop .reg.divider.rtop.a .reg.divider.rtop.b) .reg.divider.fb (part .reg.divider.rbottom .reg.divider.rbottom.a .reg.divider.rbottom.b) .reg.divider.bottom)",
         ]
     );
-    // The other names: the board's, and those derived from a first part pin.
+    // The other names: the board's, and those derived from the part pin whose path sorts
+    // first (05 4.5.4): `.reg.ic.bst` before `.reg.ic.cboot.a`, `.reg.divider.rbottom.a`
+    // before `.reg.ic.fb`, whichever is declared first.
     assert_eq!(
         names(&done),
         [
             ("given", "VIN".to_string()),
             ("default", "GND".to_string()),
-            ("derived", "net-reg.ic.cboot.a".to_string()),
+            ("derived", "net-reg.ic.bst".to_string()),
             ("derived", "net-reg.ic.cboot.b".to_string()),
-            ("derived", "net-reg.ic.fb".to_string()),
+            ("derived", "net-reg.divider.rbottom.a".to_string()),
             ("given", "3V3".to_string()),
         ]
     );
 }
 
 /// The I2C bus of `SensorNode` is one net per line, through the hub `.bus`, with the
-/// controller's lines on it; it is named after its first part pin, a line coming after a
-/// part's own pin (open question 6).
+/// controller's lines on it; it is named after its part pin whose path sorts first, a line
+/// coming after a part's own pin (open question 6): the pull-up's `.b`, not a sensor's pin.
 #[test]
 fn sensor_node_has_one_net_per_bus_line() {
     let (checked, done) = board("src::boards::sensor_node", "SensorNode", &Choices::none());
@@ -138,7 +213,7 @@ fn sensor_node_has_one_net_per_bus_line() {
         .collect();
     assert_eq!(
         sda,
-        [r#"(net 8 "net-t1.i2c.sda" derived boundary .mcu.twim0.sda .t1.i2c.sda .t2.i2c.sda .pullups.bus.sda .pullups.sda_pullup.b .bus.sda)"#]
+        [r#"(net 8 "net-pullups.sda_pullup.b" derived boundary .mcu.twim0.sda .t1.i2c.sda .t2.i2c.sda .pullups.bus.sda .pullups.sda_pullup.b .bus.sda)"#]
     );
     // An offered interface's `own` levels join the part's own rail inside it: aliases.
     assert_eq!(
@@ -468,10 +543,10 @@ fn two_groups_join_index_by_index_and_their_tails_tie_their_counts() {
     );
 }
 
-/// An unnamed net is named by its first part pin in the board's depth-first order of
-/// declaration, though the tree made it in a later round (open question 6; finding 7).
+/// An unnamed net is named by its part pin whose path sorts first (05 4.5.4), though the
+/// tree made it in a later round (open question 6; finding 7).
 #[test]
-fn a_net_is_named_by_its_first_part_pin_in_declaration_order() {
+fn a_net_is_named_by_its_part_pin_that_sorts_first_though_made_later() {
     let src = "\
 import proof::passive::Resistor
 

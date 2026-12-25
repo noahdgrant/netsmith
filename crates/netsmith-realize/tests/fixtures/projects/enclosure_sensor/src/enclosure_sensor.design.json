@@ -1657,7 +1657,7 @@
         ]
       },
       {
-        "name": "net-coax.signal",
+        "name": "net-antenna.feed",
         "pins": [
           {
             "refdes": "AE1",
@@ -1760,98 +1760,7 @@
         ]
       },
       {
-        "name": "net-plug.p10",
-        "pins": [
-          {
-            "refdes": "TP6",
-            "pin": "1"
-          },
-          {
-            "refdes": "J2",
-            "pin": "10"
-          }
-        ]
-      },
-      {
-        "name": "net-plug.p11",
-        "pins": [
-          {
-            "refdes": "TP7",
-            "pin": "1"
-          },
-          {
-            "refdes": "J2",
-            "pin": "11"
-          }
-        ]
-      },
-      {
-        "name": "net-plug.p12",
-        "pins": [
-          {
-            "refdes": "TP8",
-            "pin": "1"
-          },
-          {
-            "refdes": "J2",
-            "pin": "12"
-          }
-        ]
-      },
-      {
-        "name": "net-plug.p13",
-        "pins": [
-          {
-            "refdes": "TP9",
-            "pin": "1"
-          },
-          {
-            "refdes": "J2",
-            "pin": "13"
-          }
-        ]
-      },
-      {
-        "name": "net-plug.p14",
-        "pins": [
-          {
-            "refdes": "TP10",
-            "pin": "1"
-          },
-          {
-            "refdes": "J2",
-            "pin": "14"
-          }
-        ]
-      },
-      {
-        "name": "net-plug.p15",
-        "pins": [
-          {
-            "refdes": "TP11",
-            "pin": "1"
-          },
-          {
-            "refdes": "J2",
-            "pin": "15"
-          }
-        ]
-      },
-      {
-        "name": "net-plug.p16",
-        "pins": [
-          {
-            "refdes": "TP12",
-            "pin": "1"
-          },
-          {
-            "refdes": "J2",
-            "pin": "16"
-          }
-        ]
-      },
-      {
-        "name": "net-plug.p5",
+        "name": "net-pads.tp1.p1",
         "pins": [
           {
             "refdes": "TP1",
@@ -1864,7 +1773,46 @@
         ]
       },
       {
-        "name": "net-plug.p6",
+        "name": "net-pads.tp10.p1",
+        "pins": [
+          {
+            "refdes": "TP10",
+            "pin": "1"
+          },
+          {
+            "refdes": "J2",
+            "pin": "14"
+          }
+        ]
+      },
+      {
+        "name": "net-pads.tp11.p1",
+        "pins": [
+          {
+            "refdes": "TP11",
+            "pin": "1"
+          },
+          {
+            "refdes": "J2",
+            "pin": "15"
+          }
+        ]
+      },
+      {
+        "name": "net-pads.tp12.p1",
+        "pins": [
+          {
+            "refdes": "TP12",
+            "pin": "1"
+          },
+          {
+            "refdes": "J2",
+            "pin": "16"
+          }
+        ]
+      },
+      {
+        "name": "net-pads.tp2.p1",
         "pins": [
           {
             "refdes": "TP2",
@@ -1877,7 +1825,7 @@
         ]
       },
       {
-        "name": "net-plug.p7",
+        "name": "net-pads.tp3.p1",
         "pins": [
           {
             "refdes": "TP3",
@@ -1890,7 +1838,7 @@
         ]
       },
       {
-        "name": "net-plug.p8",
+        "name": "net-pads.tp4.p1",
         "pins": [
           {
             "refdes": "TP4",
@@ -1903,7 +1851,7 @@
         ]
       },
       {
-        "name": "net-plug.p9",
+        "name": "net-pads.tp5.p1",
         "pins": [
           {
             "refdes": "TP5",
@@ -1916,7 +1864,59 @@
         ]
       },
       {
-        "name": "net-usb.cc1",
+        "name": "net-pads.tp6.p1",
+        "pins": [
+          {
+            "refdes": "TP6",
+            "pin": "1"
+          },
+          {
+            "refdes": "J2",
+            "pin": "10"
+          }
+        ]
+      },
+      {
+        "name": "net-pads.tp7.p1",
+        "pins": [
+          {
+            "refdes": "TP7",
+            "pin": "1"
+          },
+          {
+            "refdes": "J2",
+            "pin": "11"
+          }
+        ]
+      },
+      {
+        "name": "net-pads.tp8.p1",
+        "pins": [
+          {
+            "refdes": "TP8",
+            "pin": "1"
+          },
+          {
+            "refdes": "J2",
+            "pin": "12"
+          }
+        ]
+      },
+      {
+        "name": "net-pads.tp9.p1",
+        "pins": [
+          {
+            "refdes": "TP9",
+            "pin": "1"
+          },
+          {
+            "refdes": "J2",
+            "pin": "13"
+          }
+        ]
+      },
+      {
+        "name": "net-rd1.a",
         "pins": [
           {
             "refdes": "R6",
@@ -1929,7 +1929,7 @@
         ]
       },
       {
-        "name": "net-usb.cc2",
+        "name": "net-rd2.a",
         "pins": [
           {
             "refdes": "R7",
@@ -2469,51 +2469,51 @@
         "ports": [
           {
             "name": "s1",
-            "net": "net-plug.p5"
+            "net": "net-pads.tp1.p1"
           },
           {
             "name": "s2",
-            "net": "net-plug.p6"
+            "net": "net-pads.tp2.p1"
           },
           {
             "name": "s3",
-            "net": "net-plug.p7"
+            "net": "net-pads.tp3.p1"
           },
           {
             "name": "s4",
-            "net": "net-plug.p8"
+            "net": "net-pads.tp4.p1"
           },
           {
             "name": "s5",
-            "net": "net-plug.p9"
+            "net": "net-pads.tp5.p1"
           },
           {
             "name": "s6",
-            "net": "net-plug.p10"
+            "net": "net-pads.tp6.p1"
           },
           {
             "name": "s7",
-            "net": "net-plug.p11"
+            "net": "net-pads.tp7.p1"
           },
           {
             "name": "s8",
-            "net": "net-plug.p12"
+            "net": "net-pads.tp8.p1"
           },
           {
             "name": "s9",
-            "net": "net-plug.p13"
+            "net": "net-pads.tp9.p1"
           },
           {
             "name": "s10",
-            "net": "net-plug.p14"
+            "net": "net-pads.tp10.p1"
           },
           {
             "name": "s11",
-            "net": "net-plug.p15"
+            "net": "net-pads.tp11.p1"
           },
           {
             "name": "s12",
-            "net": "net-plug.p16"
+            "net": "net-pads.tp12.p1"
           }
         ]
       },

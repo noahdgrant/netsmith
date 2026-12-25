@@ -2912,7 +2912,7 @@
         ]
       },
       {
-        "name": "net-boot_switch.a",
+        "name": "net-boot_pulldown.b",
         "pins": [
           {
             "refdes": "R1",
@@ -2925,7 +2925,20 @@
         ]
       },
       {
-        "name": "net-buck_boost.ic.fb",
+        "name": "net-boot_switch.com",
+        "pins": [
+          {
+            "refdes": "SW1",
+            "pin": "3"
+          },
+          {
+            "refdes": "U4",
+            "pin": "44"
+          }
+        ]
+      },
+      {
+        "name": "net-buck_boost.divider.rbottom.a",
         "pins": [
           {
             "refdes": "R2",
@@ -3007,7 +3020,7 @@
         ]
       },
       {
-        "name": "net-charger.status_resistor.b",
+        "name": "net-charger.status_led.anode",
         "pins": [
           {
             "refdes": "D1",
@@ -3244,6 +3257,19 @@
         ]
       },
       {
+        "name": "net-led1_resistor.a",
+        "pins": [
+          {
+            "refdes": "R9",
+            "pin": "1"
+          },
+          {
+            "refdes": "U4",
+            "pin": "15"
+          }
+        ]
+      },
+      {
         "name": "net-led2.anode",
         "pins": [
           {
@@ -3257,20 +3283,7 @@
         ]
       },
       {
-        "name": "net-mcu.boot0",
-        "pins": [
-          {
-            "refdes": "SW1",
-            "pin": "3"
-          },
-          {
-            "refdes": "U4",
-            "pin": "44"
-          }
-        ]
-      },
-      {
-        "name": "net-mcu.pa4",
+        "name": "net-led2_resistor.a",
         "pins": [
           {
             "refdes": "R10",
@@ -3283,15 +3296,28 @@
         ]
       },
       {
-        "name": "net-mcu.pa5",
+        "name": "net-mcu.pa10",
         "pins": [
           {
-            "refdes": "R9",
-            "pin": "1"
+            "refdes": "U4",
+            "pin": "31"
           },
           {
+            "refdes": "U5",
+            "pin": "26"
+          }
+        ]
+      },
+      {
+        "name": "net-mcu.pa9",
+        "pins": [
+          {
             "refdes": "U4",
-            "pin": "15"
+            "pin": "30"
+          },
+          {
+            "refdes": "U5",
+            "pin": "25"
           }
         ]
       },
@@ -3369,32 +3395,6 @@
           {
             "refdes": "U5",
             "pin": "4"
-          }
-        ]
-      },
-      {
-        "name": "net-usb_uart.ic.uart.rx",
-        "pins": [
-          {
-            "refdes": "U4",
-            "pin": "30"
-          },
-          {
-            "refdes": "U5",
-            "pin": "25"
-          }
-        ]
-      },
-      {
-        "name": "net-usb_uart.ic.uart.tx",
-        "pins": [
-          {
-            "refdes": "U4",
-            "pin": "31"
-          },
-          {
-            "refdes": "U5",
-            "pin": "26"
           }
         ]
       },
@@ -3762,11 +3762,11 @@
         "members": [
           {
             "name": "tx",
-            "net": "net-usb_uart.ic.uart.rx"
+            "net": "net-mcu.pa9"
           },
           {
             "name": "rx",
-            "net": "net-usb_uart.ic.uart.tx"
+            "net": "net-mcu.pa10"
           }
         ]
       },
@@ -3776,11 +3776,11 @@
         "members": [
           {
             "name": "tx",
-            "net": "net-usb_uart.ic.uart.tx"
+            "net": "net-mcu.pa10"
           },
           {
             "name": "rx",
-            "net": "net-usb_uart.ic.uart.rx"
+            "net": "net-mcu.pa9"
           }
         ]
       },
@@ -3790,11 +3790,11 @@
         "members": [
           {
             "name": "tx",
-            "net": "net-usb_uart.ic.uart.tx"
+            "net": "net-mcu.pa10"
           },
           {
             "name": "rx",
-            "net": "net-usb_uart.ic.uart.rx"
+            "net": "net-mcu.pa9"
           }
         ]
       },
@@ -4558,7 +4558,7 @@
           },
           {
             "name": "fb",
-            "net": "net-buck_boost.ic.fb"
+            "net": "net-buck_boost.divider.rbottom.a"
           },
           {
             "name": "top",
@@ -4668,11 +4668,11 @@
           },
           {
             "name": "uart.rx",
-            "net": "net-usb_uart.ic.uart.rx"
+            "net": "net-mcu.pa9"
           },
           {
             "name": "uart.tx",
-            "net": "net-usb_uart.ic.uart.tx"
+            "net": "net-mcu.pa10"
           },
           {
             "name": "vbus.neg",
