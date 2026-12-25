@@ -15,6 +15,15 @@ Every change below that makes source an error was a pull request whose title has
 
 ### Errors in the source, the files beside it and the command line
 
+- **The language is the spec's (ADR 0156).** A source is read as the language of `docs/spec`, with its std, its lock and its catalog rows; the old language, its std and its offers files are no longer read. (A placeholder: this entry is written out before the release.) The hidden `--reset` flag of `board build` and `board fab` and the `NETSMITH_RESET` setting are removed, since the new road is the only one. `netsmith project migrate-offers` is removed: the offers files are folded into the catalog rows, and running it is an error that says so.
+
+  | Old | New |
+  |---|---|
+  | `netsmith board build --reset` | `netsmith board build` |
+  | `netsmith board fab --reset` | `netsmith board fab` |
+  | `NETSMITH_RESET=1 netsmith ...` | `netsmith ...` |
+  | `netsmith project migrate-offers` | no command: each catalog row names its order codes itself |
+
 - **The `kelvin` guideline statement is cut (question 13 of `docs/spec/physical/questions.md`).** A part's `layout` block took `kelvin NAME SELECTOR to .pin` (issue #1148), a sense pin the router routed alone from the pad it senses, with the pours of its net carved round its copper (issue #1174). No part, example or catalog stated it, so it was cut with the router's code for it. The statement is now an error of the parser: `` expected `source "..."`, a guideline statement (`near`, `away`, `loop`, `keepout`, `edge`, `vias`, `route`) or `}` in a `layout` block, found `kelvin` ``. Delete the line. The sense pin is then routed as any other line of its net; where the datasheet's Kelvin connection matters, draw the sense track in the routes file (`netsmith routes`), lock its net, and keep a pour of the net off it with a keepout. The board file no longer holds the rule areas named `kelvin U1.1`.
 
   | Old | New |

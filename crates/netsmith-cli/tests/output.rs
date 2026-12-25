@@ -23,7 +23,7 @@ fn two_buck(label: &str) -> TempDir {
     for file in ["netsmith.toml", "kicad.toml", "two_buck.lock.toml"] {
         fs::copy(examples().join("two_buck").join(file), root.join(file)).unwrap();
     }
-    let source = fs::read_to_string(examples().join("two_buck/two_buck.nsm")).unwrap();
+    let source = fs::read_to_string(examples().join("two_buck/src/two_buck.nsm")).unwrap();
     let source = source
         .replacen(
             "import std::parts::regulator::{Buck, BuckIc, LinearRegulator}",

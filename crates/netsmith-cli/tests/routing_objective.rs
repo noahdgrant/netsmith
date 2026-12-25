@@ -13,8 +13,8 @@ use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
 
-const SOURCE: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/linear_regulator.nsm");
-const LOCK: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/linear_regulator.lock.toml");
+const SOURCE: &str = include_str!("../../../examples/linear_regulator.nsm");
+const LOCK: &str = include_str!("../../../examples/linear_regulator.lock.toml");
 
 fn project(label: &str, keys: &str) -> TempDir {
     let root = TempDir::new(label);

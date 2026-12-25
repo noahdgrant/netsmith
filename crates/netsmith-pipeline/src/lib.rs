@@ -500,16 +500,16 @@ pub enum Language {
     Reset(Box<reset::Settings>),
 }
 
-impl Language {
-    /// The road of a call that names none: the reset road when the process chose it
-    /// ([`reset::chosen`]: the hidden `--reset` flag, or `NETSMITH_RESET=1`), else the old.
-    pub fn chosen() -> Language {
-        reset::chosen().map_or(Language::Old, |s| Language::Reset(Box::new(s)))
+impl Default for Language {
+    /// The road of a call that names none: the language of the spec, with the default
+    /// settings.
+    fn default() -> Language {
+        Language::Reset(Box::default())
     }
 }
 
 /// [`outcome_with`], telling `observe` before it solves and before it designs each board and
-/// system of the file, on the road the process chose ([`Language::chosen`]).
+/// system of the file, on the language's road ([`Language::default`]).
 pub fn outcome_observed(
     name: &str,
     text: &str,
@@ -519,7 +519,7 @@ pub fn outcome_observed(
     observe: &dyn Fn(Step<'_>),
 ) -> Result<Outcome, Vec<Problem>> {
     outcome_in(
-        &Language::chosen(),
+        &Language::default(),
         name,
         text,
         loader,
@@ -529,8 +529,49 @@ pub fn outcome_observed(
     )
 }
 
-/// [`outcome_observed`] on the road `language` names, whatever the process chose: two calls of
-/// one process may take different roads.
+/// The old road, which only the old road's own tests take until it is deleted: its
+/// [`outcome_with`](legacy::outcome_with) and [`outcome_observed`](legacy::outcome_observed)
+/// build with the old checker and solver and the old std (`std-old/`).
+pub mod legacy {
+    use netsmith_check::Loader;
+    use netsmith_solve::Catalogs;
+
+    use super::{Language, Libraries, Outcome, Problem, Step, outcome_in};
+
+    /// [`crate::outcome_with`] on the old road.
+    pub fn outcome_with(
+        name: &str,
+        text: &str,
+        loader: &Loader,
+        catalogs: &Catalogs,
+        libraries: Option<&Libraries>,
+    ) -> Result<Outcome, Vec<Problem>> {
+        outcome_observed(name, text, loader, catalogs, libraries, &|_| {})
+    }
+
+    /// [`crate::outcome_observed`] on the old road.
+    pub fn outcome_observed(
+        name: &str,
+        text: &str,
+        loader: &Loader,
+        catalogs: &Catalogs,
+        libraries: Option<&Libraries>,
+        observe: &dyn Fn(Step<'_>),
+    ) -> Result<Outcome, Vec<Problem>> {
+        outcome_in(
+            &Language::Old,
+            name,
+            text,
+            loader,
+            catalogs,
+            libraries,
+            observe,
+        )
+    }
+}
+
+/// [`outcome_observed`] on the road `language` names: two calls of one process may take
+/// different roads.
 pub fn outcome_in(
     language: &Language,
     name: &str,

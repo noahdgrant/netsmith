@@ -6,7 +6,7 @@ use netsmith_check::Loader;
 use netsmith_pipeline::outcome_with;
 use netsmith_solve::Catalogs;
 
-const LAYOUTS: &str = include_str!("../../../std/layouts.nsm");
+const LAYOUTS: &str = include_str!("../../../std-old/layouts.nsm");
 
 /// The generics that have blocks, with the CSV of their catalog.
 const CATALOGS: [(&str, &str); 1] = [(

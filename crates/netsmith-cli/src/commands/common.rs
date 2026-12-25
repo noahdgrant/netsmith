@@ -545,10 +545,9 @@ pub(super) fn with_placed_board<T>(
             eprintln!("{e}");
             ExitCode::from(2)
         })?;
-        // The reset road's parts are drawn from the package table, as `fab` draws them.
-        if netsmith_pipeline::reset::chosen().is_some()
-            && let Ok(outcome) =
-                netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
+        // The parts are drawn from the package table, as `fab` draws them.
+        if let Ok(outcome) =
+            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
         {
             libraries.mapping = netsmith_pipeline::reset::add_packages(
                 &libraries.mapping,
@@ -750,9 +749,9 @@ pub(crate) mod testing {
     use crate::commands::{
         Board, Command, Dev, Import, Project, View, board3d, bom, build, case, catalog, check,
         check_footprint, common, compare, copper, drc, dxf, editor, explain, fab, fill, fmt,
-        footprint, gerber, init, kicad_libs, layout, lint, lock, mcp, migrate_offers, nets, order,
-        panel, parity, part, pcb, pins, port, power, project_show, render, resistance, route,
-        routes, rules, schematic, schematic_layout, show, swap, system, view,
+        footprint, gerber, init, kicad_libs, layout, lint, lock, mcp, nets, order, panel, parity,
+        part, pcb, pins, port, power, project_show, render, resistance, route, routes, rules,
+        schematic, schematic_layout, show, swap, system, view,
     };
 
     /// The command line as main.rs has it.
@@ -772,7 +771,6 @@ pub(crate) mod testing {
         Lock(lock::Args),
         Lint(lint::Args),
         Fmt(fmt::Args),
-        MigrateOffers(migrate_offers::Args),
         Order(order::Args),
         ProjectShow(project_show::Args),
         Check(check::Args),
@@ -825,7 +823,6 @@ pub(crate) mod testing {
                     Project::Lock(a) => Leaf::Lock(a),
                     Project::Lint(a) => Leaf::Lint(a),
                     Project::Fmt(a) => Leaf::Fmt(a),
-                    Project::MigrateOffers(a) => Leaf::MigrateOffers(a),
                     Project::Order(a) => Leaf::Order(a),
                     Project::Show(a) => Leaf::ProjectShow(a),
                 },

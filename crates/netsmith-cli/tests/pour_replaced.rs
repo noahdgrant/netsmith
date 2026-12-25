@@ -14,7 +14,7 @@ use netsmith_testkit::TempDir;
 fn project(name: &str) -> TempDir {
     let dir = TempDir::new(name);
     for (file, text) in [
-        ("main.nsm", include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.nsm")),
+        ("main.nsm", include_str!("../../../examples/outline_and_pours.nsm")),
         (
             "main.physical.nsm",
             include_str!("../../../examples/outline_and_pours.physical.nsm"),
@@ -25,7 +25,7 @@ fn project(name: &str) -> TempDir {
         ),
         (
             "main.lock.toml",
-            include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.lock.toml"),
+            include_str!("../../../examples/outline_and_pours.lock.toml"),
         ),
     ] {
         fs::write(dir.join(file), text).unwrap();

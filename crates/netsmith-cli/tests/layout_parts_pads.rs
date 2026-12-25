@@ -14,7 +14,7 @@ use serde_json::Value;
 #[test]
 fn a_round_rect_pad_has_its_radius_and_ratio_and_another_shape_has_neither() {
     let ports =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../netsmith-realize/tests/fixtures/ports");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let dir = TempDir::new("layout-parts-pads");
     for name in ["led.nsm", "led.lock.toml"] {
         fs::copy(ports.join(name), dir.join(name)).unwrap();

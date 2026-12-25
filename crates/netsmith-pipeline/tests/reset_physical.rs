@@ -16,7 +16,7 @@ fn root() -> PathBuf {
 
 /// The LED port, which states its process.
 fn led_port() -> String {
-    fs::read_to_string(root().join("crates/netsmith-realize/tests/fixtures/ports/led.nsm"))
+    fs::read_to_string(root().join("examples/led.nsm"))
         .expect("the port reads")
 }
 
@@ -177,7 +177,7 @@ fn the_bridge_reads_the_enclosure_an_import_names() {
 /// figures.
 #[test]
 fn the_bridge_reads_the_panel_the_old_road_builds() {
-    let port = root().join("crates/netsmith-realize/tests/fixtures/ports/led_panel.nsm");
+    let port = root().join("examples/led_panel.nsm");
     let new = built(&port).unwrap_or_else(|e| panic!("{e}"));
     let example = root().join("examples/led_panel.nsm");
     let old = outcome_in(

@@ -8,7 +8,7 @@ use std::{fs, path::Path, process::Command};
 use netsmith_testkit::TempDir;
 
 /// `examples/led.nsm`, ported.
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
 
 fn project(label: &str, keys: &str) -> TempDir {
     let root = TempDir::new(label);

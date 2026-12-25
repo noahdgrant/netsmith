@@ -18,11 +18,11 @@ use netsmith_testkit::TempDir;
 use std::fs;
 use std::path::PathBuf;
 
-const CIRCUIT: &str = include_str!("../../../examples/enclosure_sensor/enclosure_sensor.nsm");
+const CIRCUIT: &str = include_str!("../../../examples/enclosure_sensor/src/enclosure_sensor.nsm");
 const PHYSICAL: &str =
-    include_str!("../../../examples/enclosure_sensor/enclosure_sensor.physical.nsm");
+    include_str!("../../../examples/enclosure_sensor/src/enclosure_sensor.physical.nsm");
 /// The enclosure the physical file names (ADR 0132), a module of the project.
-const CASE: &str = include_str!("../../../examples/enclosure_sensor/src/case.nsm");
+const CASE: &str = include_str!("../../../examples/enclosure_sensor/src/case.physical.nsm");
 
 fn project() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/enclosure_sensor")

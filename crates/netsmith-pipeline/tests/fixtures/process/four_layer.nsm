@@ -1,6 +1,6 @@
 //! `examples/four_layer.nsm`, ported: the regulator stage on a four-layer board, whose inner
 //! layers are a ground plane and a 3.3 V plane, each an area on its net (P9 4.8), on the
-//! four-layer process of std-next's `std::mfg::jlcpcb`.
+//! four-layer process of std's `std::mfg::jlcpcb`.
 
 import std::sources::Rail
 import std::parts::passive::Capacitor

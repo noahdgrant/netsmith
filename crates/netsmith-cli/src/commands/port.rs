@@ -52,8 +52,8 @@ pub struct SkeletonArgs {
     /// The source to write (default `src/main.nsm`); it must not be there yet.
     #[arg(long, value_name = "FILE.NSM")]
     pub write: Option<PathBuf>,
-    /// Write the reset language (`docs/spec`, #1781): a tool setting that goes with the old
-    /// road, so it is hidden. `NETSMITH_RESET=1` does the same.
+    /// Write the reset language (`docs/spec`, #1781), which is now the default: the flag is kept
+    /// hidden, with no effect, until the old road goes.
     #[arg(long, hide = true)]
     pub reset: bool,
 }

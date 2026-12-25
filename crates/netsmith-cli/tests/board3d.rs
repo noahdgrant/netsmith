@@ -345,7 +345,7 @@ fn a_fiducial_a_mounting_hole_and_a_test_point_are_stated_flat_and_not_unknown()
             "examples/outline_and_pours.nsm",
             ["Fiducial", "MountingHole"],
         ),
-        ("examples/two_buck/two_buck.nsm", ["TestPoint", "TestPoint"]),
+        ("examples/two_buck/src/two_buck.nsm", ["TestPoint", "TestPoint"]),
     ] {
         let scene = scene_of(source);
         let meshes = meshes_of_scene(&scene);

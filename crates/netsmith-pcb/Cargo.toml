@@ -32,7 +32,7 @@ uuid = { version = "1", features = ["v5"] }
 automod = "1.0.17"
 netsmith-testkit = { path = "../netsmith-testkit" }
 # The tests resolve their processes on the new language's road (`netsmith-placer/tests/common/process.rs`,
-# switch plan H-proc): std-next checked, resolved and read at the pipeline's process seam.
+# switch plan H-proc): std checked, resolved and read at the pipeline's process seam.
 netsmith-elaborate = { path = "../netsmith-elaborate" }
 netsmith-pipeline = { path = "../netsmith-pipeline" }
 netsmith-resolve = { path = "../netsmith-resolve" }

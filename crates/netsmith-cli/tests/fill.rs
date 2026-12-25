@@ -14,7 +14,7 @@ use netsmith_testkit::TempDir;
 /// ground pads beside other nets' pads.
 fn starving_project(name: &str) -> TempDir {
     let dir = TempDir::new(name);
-    let source = include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.nsm").replace(
+    let source = include_str!("../../../examples/outline_and_pours.nsm").replace(
         // The port's top pour is an area of the board (P9 4.8), where the example's was the
         // process's `.top`.
         "    .top: Pour { .layer &= Layer::Top; .stitch_pitch &= ..8mm }\n",
@@ -33,7 +33,7 @@ fn starving_project(name: &str) -> TempDir {
         ),
         (
             "main.lock.toml",
-            include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.lock.toml"),
+            include_str!("../../../examples/outline_and_pours.lock.toml"),
         ),
     ] {
         fs::write(dir.join(file), text).unwrap();
@@ -175,7 +175,7 @@ fn pours_project(name: &str) -> TempDir {
     let dir = starving_project(name);
     fs::write(
         dir.join("main.nsm"),
-        include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.nsm"),
+        include_str!("../../../examples/outline_and_pours.nsm"),
     )
     .unwrap();
     dir

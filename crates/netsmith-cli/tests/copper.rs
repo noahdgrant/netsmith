@@ -14,7 +14,7 @@ use netsmith_testkit::TempDir;
 fn pours_project(name: &str) -> TempDir {
     let dir = TempDir::new(name);
     for (file, text) in [
-        ("main.nsm", include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.nsm")),
+        ("main.nsm", include_str!("../../../examples/outline_and_pours.nsm")),
         (
             "main.physical.nsm",
             include_str!("../../../examples/outline_and_pours.physical.nsm"),
@@ -25,7 +25,7 @@ fn pours_project(name: &str) -> TempDir {
         ),
         (
             "main.lock.toml",
-            include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.lock.toml"),
+            include_str!("../../../examples/outline_and_pours.lock.toml"),
         ),
     ] {
         fs::write(dir.join(file), text).unwrap();
@@ -103,10 +103,10 @@ fn a_board_with_outer_pours_and_inner_planes_says_each_layer_and_its_fields() {
 #[test]
 fn a_board_with_no_pour_has_signal_layers() {
     let dir = TempDir::new("copper-none");
-    fs::write(dir.join("led.nsm"), include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm")).unwrap();
+    fs::write(dir.join("led.nsm"), include_str!("../../../examples/led.nsm")).unwrap();
     fs::write(
         dir.join("led.lock.toml"),
-        include_str!("../../netsmith-realize/tests/fixtures/ports/led.lock.toml"),
+        include_str!("../../../examples/led.lock.toml"),
     )
     .unwrap();
     let doc = json(&dir, &["led.nsm"]);

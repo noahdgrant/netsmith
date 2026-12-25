@@ -3,20 +3,20 @@
 use netsmith_lang::ast::*;
 use netsmith_lang::parse;
 
-const PASSIVE: &str = include_str!("../../../std/parts/passive.nsm");
-const SOURCES: &str = include_str!("../../../std/sources.nsm");
-const LOGIC: &str = include_str!("../../../std/logic.nsm");
-const REGULATOR: &str = include_str!("../../../std/parts/regulator.nsm");
-const STACKUP: &str = include_str!("../../../std/mfg/stackup.nsm");
-const JLCPCB: &str = include_str!("../../../std/mfg/jlcpcb.nsm");
-const BUILDUPS: &str = include_str!("../../../std/mfg/jlcpcb_buildups.nsm");
-const ACME: &str = include_str!("../../../std/mfg/acme.nsm");
-const DIODE: &str = include_str!("../../../std/parts/diode.nsm");
-const TRANSISTOR: &str = include_str!("../../../std/parts/transistor.nsm");
-const MECHANICAL: &str = include_str!("../../../std/parts/mechanical.nsm");
-const CONNECTOR: &str = include_str!("../../../std/parts/connector.nsm");
-const BUS: &str = include_str!("../../../std/bus.nsm");
-const CHECKS: &str = include_str!("../../../std/checks.nsm");
+const PASSIVE: &str = include_str!("../../../std-old/parts/passive.nsm");
+const SOURCES: &str = include_str!("../../../std-old/sources.nsm");
+const LOGIC: &str = include_str!("../../../std-old/logic.nsm");
+const REGULATOR: &str = include_str!("../../../std-old/parts/regulator.nsm");
+const STACKUP: &str = include_str!("../../../std-old/mfg/stackup.nsm");
+const JLCPCB: &str = include_str!("../../../std-old/mfg/jlcpcb.nsm");
+const BUILDUPS: &str = include_str!("../../../std-old/mfg/jlcpcb_buildups.nsm");
+const ACME: &str = include_str!("../../../std-old/mfg/acme.nsm");
+const DIODE: &str = include_str!("../../../std-old/parts/diode.nsm");
+const TRANSISTOR: &str = include_str!("../../../std-old/parts/transistor.nsm");
+const MECHANICAL: &str = include_str!("../../../std-old/parts/mechanical.nsm");
+const CONNECTOR: &str = include_str!("../../../std-old/parts/connector.nsm");
+const BUS: &str = include_str!("../../../std-old/bus.nsm");
+const CHECKS: &str = include_str!("../../../std-old/checks.nsm");
 
 fn def<'a>(file: &'a File, name: &str) -> &'a Definition {
     file.definitions

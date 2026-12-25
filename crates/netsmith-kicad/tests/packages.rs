@@ -42,7 +42,7 @@ fn new_package(old_type: &str, package: &str) -> String {
 }
 
 fn std_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std-old")
 }
 
 fn nsm_files(dir: &Path, out: &mut Vec<PathBuf>) {

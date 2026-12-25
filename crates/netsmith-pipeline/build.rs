@@ -1,6 +1,6 @@
 //! Embeds the reset road's std in the binary (`reset::std`, switch plan A1): every `.nsm` file
-//! under the workspace's `std-next/` folder, as its path below the folder
-//! (`parts/passive.nsm`) and its text, and every `.csv` file of `std-next/catalogs/`, as its
+//! under the workspace's `std/` folder, as its path below the folder
+//! (`parts/passive.nsm`) and its text, and every `.csv` file of `std/catalogs/`, as its
 //! family (`resistor`) and its text. Adding a file touches no list. A released or installed
 //! binary then needs no checkout, as `netsmith-check/build.rs` does for the old std.
 
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest dir"));
-    let std_dir = manifest.join("../../std-next");
+    let std_dir = manifest.join("../../std");
     // Cargo rescans a folder named here for added, removed and changed files.
     println!("cargo:rerun-if-changed={}", std_dir.display());
 
@@ -20,7 +20,7 @@ fn main() {
     for file in &files {
         let relative = file
             .strip_prefix(&std_dir)
-            .expect("under std-next/")
+            .expect("under std/")
             .to_str()
             .expect("UTF-8 file name")
             .replace('\\', "/");
@@ -35,8 +35,8 @@ fn main() {
 
     let catalogs_dir = std_dir.join("catalogs");
     let mut catalogs: Vec<PathBuf> = std::fs::read_dir(&catalogs_dir)
-        .expect("read std-next/catalogs/")
-        .map(|e| e.expect("std-next/catalogs/ entry").path())
+        .expect("read std/catalogs/")
+        .map(|e| e.expect("std/catalogs/ entry").path())
         .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "csv"))
         .collect();
     catalogs.sort();
@@ -62,7 +62,7 @@ fn main() {
 
 fn absolute(file: &Path) -> String {
     file.canonicalize()
-        .expect("std-next file path")
+        .expect("std file path")
         .to_str()
         .expect("UTF-8 path")
         .to_string()
@@ -70,8 +70,8 @@ fn absolute(file: &Path) -> String {
 
 /// Every `.nsm` file under `dir`, at any depth.
 fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).expect("read std-next/") {
-        let path = entry.expect("std-next/ entry").path();
+    for entry in std::fs::read_dir(dir).expect("read std/") {
+        let path = entry.expect("std/ entry").path();
         if path.is_dir() {
             collect(&path, files);
         } else if path.extension().is_some_and(|ext| ext == "nsm") {

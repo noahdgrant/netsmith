@@ -13,8 +13,8 @@ pub struct Args {
     /// The project's name; the default is the folder's.
     #[arg(long)]
     pub name: Option<String>,
-    /// Write the reset language (`docs/spec`, #1781): a tool setting that goes with the old
-    /// road, so it is hidden. `NETSMITH_RESET=1` does the same.
+    /// Write the reset language (`docs/spec`, #1781), which is now the default: the flag is kept
+    /// hidden, with no effect, until the old road goes.
     #[arg(long, hide = true)]
     pub reset: bool,
 }
@@ -34,14 +34,9 @@ pub fn run(args: Args) -> ExitCode {
     ))
 }
 
-/// The language to write: the reset language with `--reset` or `NETSMITH_RESET=1`
-/// (`netsmith_pipeline::reset::chosen`), else the old one.
-pub(crate) fn language(reset: bool) -> netsmith_tools::Language {
-    if reset || netsmith_pipeline::reset::chosen().is_some() {
-        netsmith_tools::Language::Reset
-    } else {
-        netsmith_tools::Language::Old
-    }
+/// The language to write: the language of the spec, whatever the hidden `--reset` says.
+pub(crate) fn language(_reset: bool) -> netsmith_tools::Language {
+    netsmith_tools::Language::Reset
 }
 
 /// Updates the agent files of the project in the current folder.

@@ -62,13 +62,44 @@ check() {
     sed 's/^/      /' "$log"
 }
 
+# The single-file boards of examples/ that have no lock, as "file name|reason": the lock records
+# each part's footprint, so a board that cannot be built has none (the `no_design` list of
+# scripts/check-example-designs.sh). A name here that is no longer an example fails.
+no_lock=(
+    "carrier_and_cards.nsm|its parts are invented and have no KiCad symbol, so it is checked and solved but never built"
+)
+
+# The reason `$1` is in `no_lock`, or a failure when it is not.
+no_lock_reason() {
+    local entry
+    for entry in "${no_lock[@]}"; do
+        if [ "${entry%%|*}" = "$1" ]; then
+            echo "${entry#*|}"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # The boards that are one file, and the projects.
 for file in "$examples"/*.nsm; do
     [ -e "$file" ] || continue
     case "$file" in *.physical.nsm) continue ;; esac
     name="$(basename "$file")"
+    if reason="$(no_lock_reason "$name")"; then
+        echo "skip  examples/$name: $reason"
+        continue
+    fi
     check "examples/$name" "$examples" "$name"
 done
+if [ -z "${NETSMITH_EXAMPLES_DIR:-}" ]; then
+    for entry in "${no_lock[@]}"; do
+        if [ ! -f "$examples/${entry%%|*}" ]; then
+            echo "FAIL  examples/${entry%%|*} is named in no_lock of this script and is not an example: remove the entry"
+            failed=1
+        fi
+    done
+fi
 for manifest in "$examples"/*/netsmith.toml; do
     [ -e "$manifest" ] || continue
     dir="$(dirname "$manifest")"
