@@ -12,16 +12,12 @@ name = "main"
 path = "tests/main.rs"
 
 [dependencies]
-netsmith-check = { path = "../netsmith-check" }
-netsmith-lang = { path = "../netsmith-lang" }
-# The catalog rows, for a narrowing that the row a part is picked by already gives.
-netsmith-solve = { path = "../netsmith-solve" }
-# The reset language (`docs/spec`): its syntax trees and its checked program.
+# The language (`docs/spec`): its syntax trees and its checked program.
 netsmith-semantics = { path = "../netsmith-semantics" }
 netsmith-syntax = { path = "../netsmith-syntax" }
 
 [dev-dependencies]
 automod = "1.0.17"
 netsmith-testkit = { path = "../netsmith-testkit" }
-# The reset road's std and sources, for the tests of the reset linter.
+# std and the sources as the build loads them, for the tests.
 netsmith-pipeline = { path = "../netsmith-pipeline" }

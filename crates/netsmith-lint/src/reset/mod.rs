@@ -1,7 +1,6 @@
-//! The linter of the reset language (`docs/spec`; the switch plan's D2), behind the hidden
-//! `--reset` road of `netsmith project lint`. It reads the syntax trees of `netsmith-syntax` and
-//! the checked program of `netsmith-semantics`, and says its findings as the old linter does
-//! ([`Lint`], with a [`Rule`] of [`RULES`]).
+//! The linter of the language (`docs/spec`; the switch plan's D2), what `netsmith project lint`
+//! runs. It reads the syntax trees of `netsmith-syntax` and the checked program of
+//! `netsmith-semantics`, and says its findings as [`Lint`]s, each with a [`Rule`] of [`RULES`].
 //!
 //! The rules, each described on the spec page of its construct:
 //!
@@ -16,7 +15,7 @@
 //! gone from the language. A `// lint: off` that names one of them is refused, with why.
 //!
 //! A rule is turned off for one line by `// lint: off rule` (page 13, 4.5.4) at the end of the
-//! line, or alone on the line above it, as on the old road.
+//! line, or alone on the line above it.
 
 mod imports;
 mod places;
@@ -30,22 +29,24 @@ use netsmith_syntax::ast;
 
 use crate::{Lint, Refusal, Rule};
 
-/// The rules of the reset linter.
-pub const RULES: [Rule; 2] = [Rule::UnusedImport, Rule::UnusedDefinition];
+/// The rules of the linter.
+pub const RULES: [Rule; 2] = Rule::ALL;
 
 /// The rule named `name`, or why there is none: a rule the reset language cut says so.
 pub fn rule_named(name: &str) -> Result<Rule, String> {
-    match Rule::from_name(name) {
-        Some(rule) if RULES.contains(&rule) => Ok(rule),
-        Some(Rule::Naming) => Err(format!(
+    if let Some(rule) = Rule::from_name(name) {
+        return Ok(rule);
+    }
+    match name {
+        "naming" => Err(format!(
             "`{name}` is no rule of the linter: the naming style is a rule of the language (page 02), which the checker reports; the rules are {}",
             names()
         )),
-        Some(_) => Err(format!(
+        "redundant" => Err(format!(
             "`{name}` is no rule of the linter: the `defaults` blocks and attributes it read are gone from the language; the rules are {}",
             names()
         )),
-        None => Err(format!(
+        _ => Err(format!(
             "`{name}` names no rule of the linter; the rules are {}",
             names()
         )),
@@ -61,7 +62,7 @@ pub fn names() -> String {
         .join(", ")
 }
 
-/// What the reset linter reads.
+/// What the linter reads.
 pub struct Project<'a> {
     /// Every file the check sees: std, the project's folder and its catalogs, as the reset road
     /// makes it (`netsmith_pipeline::reset::sources_of`).
@@ -110,7 +111,7 @@ impl Context<'_> {
     }
 }
 
-/// Lints the files of a project of the reset language: the findings of every rule that is on,
+/// Lints the files of a project: the findings of every rule that is on,
 /// each line's `// lint: off` obeyed, by file, line and column. A project that does not check
 /// is refused, with the checker's errors.
 pub fn lint(project: &Project) -> Result<Vec<Lint>, Refusal> {

@@ -37,7 +37,7 @@ How the editor's schematic draws a chain of series parts between two main parts,
 _Avoid_: Feed, bridge, jumper (a jumper is a part)
 
 **Linter**:
-`netsmith project lint` (issue #1104): what reads a source that checks and finds what is worth changing in it as a source, one rule for each kind of finding (`unused_import`, `unused_definition`, `redundant`, `naming`), each with the code `lint.` and its name. It never changes a file. A rule is turned off for a project by `[lint] off` in `netsmith.toml` and for one line by `// lint: off <rule>`. Not the checker, whose errors say a source is wrong, and not a _Guideline_, which judges a design against engineering advice.
+`netsmith project lint` (issue #1104): what reads a source that checks and finds what is worth changing in it as a source, one rule for each kind of finding (`unused_import`, `unused_definition`), each with the code `lint.` and its name. It never changes a file. A rule is turned off for a project by `[lint] off` in `netsmith.toml` and for one line by `// lint: off <rule>`. Not the checker, whose errors say a source is wrong, and not a _Guideline_, which judges a design against engineering advice.
 _Avoid_: Style check, guideline (a guideline judges the design), warning (as a name: a finding is a warning unless `--strict` makes it an error)
 
 **Load switch**:

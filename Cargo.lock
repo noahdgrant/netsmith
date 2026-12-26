@@ -952,11 +952,8 @@ name = "netsmith-lint"
 version = "0.12.0"
 dependencies = [
  "automod",
- "netsmith-check",
- "netsmith-lang",
  "netsmith-pipeline",
  "netsmith-semantics",
- "netsmith-solve",
  "netsmith-syntax",
  "netsmith-testkit",
 ]
