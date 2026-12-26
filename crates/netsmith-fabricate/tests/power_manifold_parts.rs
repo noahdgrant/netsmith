@@ -453,7 +453,7 @@ fn the_card_edge_and_the_test_pad_are_assembled_by_nobody_and_have_no_lcsc_numbe
         let sourced = built.sourcing.iter().find(|s| s.kind == kind);
         if let Some(sourced) = sourced {
             assert_eq!(sourced.sku, None, "{kind}");
-            assert_eq!(sourced.assembly, netsmith_design::Assembly::None, "{kind}");
+            assert_eq!(sourced.assembly, netsmith_core::Assembly::None, "{kind}");
         }
     }
 }

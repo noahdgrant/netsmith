@@ -227,17 +227,9 @@ fn layer_word(layer: Layer) -> &'static str {
     }
 }
 
-/// What a design does against a guideline.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Guideline {
-    /// The guideline: `IPC-2221`.
-    pub rule: &'static str,
-    /// What is wrong, with the numbers.
-    pub message: String,
-    /// What the finding is about, if it is one thing in the source: the rail or the part
-    /// that carries the current.
-    pub at: Option<InstId>,
-}
+// What a design does against a guideline is `netsmith_core::Guideline`, whose `at` is the index
+// of the old checker's instance.
+pub use netsmith_core::Guideline;
 
 /// A length in mm for a message: three decimals at most (a copper of 0.035 mm), no trailing
 /// zeros.
@@ -1365,7 +1357,7 @@ pub fn plan_tracks(
                 mm(asks),
                 mm(asks),
             ),
-            at: Some(worst),
+            at: Some(worst.0),
         });
     }
     plan.widths.sort_by(|a, b| a.0.cmp(&b.0));
@@ -1655,7 +1647,7 @@ fn wide_net(
             mm(side),
             100.0 * WIDE_NET_FRACTION,
         ),
-        at: Some(at),
+        at: Some(at.0),
     }
 }
 

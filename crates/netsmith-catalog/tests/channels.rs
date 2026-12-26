@@ -5,7 +5,7 @@
 
 use netsmith_catalog::resolve::resolve_generics;
 use netsmith_catalog::supply::*;
-use netsmith_design::{Assembly, Sourced};
+use netsmith_core::{Assembly, Sourced};
 use netsmith_solve::{Catalogs, Generic, NamedChannel, Series, Spec, resolve};
 
 /// 2026-11-02 00:00 UTC.
@@ -245,9 +245,8 @@ fn part(refdes: &str, assembly: Assembly) -> Sourced {
         assembly,
         assembly_stated: true,
         catalog_height: None,
-        resolved_row: None,
         not_fitted: None,
-        generic: Some(generic()),
+        old_road: netsmith_design::OldPick::road(Some(generic()), None),
     }
 }
 

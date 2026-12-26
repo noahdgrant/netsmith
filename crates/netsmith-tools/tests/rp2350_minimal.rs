@@ -1597,7 +1597,7 @@ fn the_header_is_soldered_by_hand_and_has_its_lcsc_number_like_the_others() {
     };
     for header in sourced("SamtecTsw11807LD") {
         assert_eq!(header.sku.as_deref(), Some("C6887963"));
-        assert_eq!(header.assembly, netsmith_design::Assembly::Hand);
+        assert_eq!(header.assembly, netsmith_core::Assembly::Hand);
     }
     assert_eq!(
         sourced("Amphenol10103594")[0].sku.as_deref(),

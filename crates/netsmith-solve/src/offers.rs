@@ -429,14 +429,18 @@ pub(crate) fn bought_by(
     };
     let mut bought = Bought::default();
     for channel in Channel::ALL {
-        if let Some(o) = offer_of(channel.supplier())?.filter(|o| channel.takes(o)) {
+        if let Some(o) =
+            offer_of(channel.supplier())?.filter(|o| channel.takes(&o.supplier, o.class))
+        {
             bought
                 .skus
                 .push((channel.word().to_string(), o.sku.clone()));
         }
     }
     for &channel in channels {
-        if let Some(o) = offer_of(channel.supplier())?.filter(|o| channel.takes(o)) {
+        if let Some(o) =
+            offer_of(channel.supplier())?.filter(|o| channel.takes(&o.supplier, o.class))
+        {
             bought.sku = Some(o.sku.clone());
             bought.library = o.class;
             bought.channel = Some(channel);

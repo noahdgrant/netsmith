@@ -4,7 +4,7 @@
 //! the resolve's settled ranges ([`of_reset`]).
 
 use netsmith_check::{Domain, InstId, Member, Model};
-use netsmith_design::Sourced;
+use netsmith_core::Sourced;
 use netsmith_editor::api::{Range, Rating, Solved, SolvedRow, Tolerance};
 use netsmith_quantity::{Dimension, Quantity};
 
@@ -187,7 +187,7 @@ fn finish(
             mpn: source.mpn.clone(),
             sku: source.sku.clone(),
             library: source.library.map(|l| l.to_string()),
-            generic: source.generic.is_some(),
+            generic: source.is_generic(),
         });
     let solved = Solved {
         effective_capacitance: effective_capacitance.as_ref().map(range_of),

@@ -6,7 +6,7 @@
 //! (`guidelines = "error"`, `--strict`), because they are advice: the part may be right.
 
 use netsmith_check::{InstId, Model};
-use netsmith_design::guidelines::Guideline;
+use netsmith_core::Guideline;
 use netsmith_solve::Solution;
 
 /// One finding for each `bidirectional` row of a part that states its role and has a line the
@@ -27,7 +27,7 @@ pub(crate) fn findings(solution: &Solution, board: Option<InstId>) -> Vec<Guidel
         .map(|(part, message)| Guideline {
             rule: "bus role",
             message,
-            at: Some(part),
+            at: Some(part.0),
         })
         .collect()
 }

@@ -468,7 +468,7 @@ impl BoardFacts {
 
     /// These facts with what `sourcing` (the board's, after generic parts were resolved) says of
     /// who buys each part where: [`BoardFacts::bought`] and [`BoardFacts::bom_channels`].
-    pub fn bought_by(mut self, sourcing: &[netsmith_design::Sourced]) -> Self {
+    pub fn bought_by(mut self, sourcing: &[netsmith_core::Sourced]) -> Self {
         self.bought = crate::buying::lines(sourcing);
         self.bom_channels = sourcing
             .iter()
@@ -631,7 +631,7 @@ pub struct BuyTotal {
 }
 
 /// The parts the owner buys for the whole order, a line for each channel, sku and way of
-/// placing, by the order of the channels ([`netsmith_solve::Channel::ALL`]) and then by sku.
+/// placing, by the order of the channels ([`netsmith_core::supply::Channel::ALL`]) and then by sku.
 pub fn combined_buys(boards: &[(Selected, &BoardFacts)]) -> Vec<BuyTotal> {
     let mut lines: Vec<BuyTotal> = Vec::new();
     for (selected, facts) in boards {

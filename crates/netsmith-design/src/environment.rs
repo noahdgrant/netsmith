@@ -251,7 +251,7 @@ fn judge_rating_steps(
                     message: format!(
                         "`{name}` states its maximum voltage in steps over temperature ({from}), and the voltage across it, `{bias}`, is not known, so they are not judged: place `{name}` across a rail, or state `.{bias}`"
                     ),
-                    at: Some(part),
+                    at: Some(part.0),
                 });
                 continue;
             }
@@ -262,7 +262,7 @@ fn judge_rating_steps(
                 message: format!(
                     "`{name}` states its maximum voltage in steps over temperature ({from}), and the board states no `.environment.temperature`, so they are judged at no temperature: state the range the board reaches, as `.environment: Environment {{ .temperature &= -20degC..85degC }}`"
                 ),
-                at: Some(part),
+                at: Some(part.0),
             });
             continue;
         };
@@ -338,7 +338,7 @@ fn judge_temperatures(model: &Model, parts: &[Fitted<'_>], errors: &mut Vec<Stri
                     message: format!(
                         "the board has an environment and `{path}` states no temperature, so no part is judged against it: state it, `.{path} &= -40degC..125degC`"
                     ),
-                    at: Some(environment),
+                    at: Some(environment.0),
                 }],
                 tally: Some(Tally::default()),
             };
@@ -479,7 +479,7 @@ fn judge_temperatures(model: &Model, parts: &[Fitted<'_>], errors: &mut Vec<Stri
         findings.push(Guideline {
             rule: "environment",
             message,
-            at: Some(group[0].0),
+            at: Some(group[0].0.0),
         });
     }
     Judged {
@@ -597,7 +597,7 @@ pub fn judge_qualification(
         findings.push(Guideline {
             rule: "environment",
             message,
-            at: Some(group[0]),
+            at: Some(group[0].0),
         });
     }
     (findings, waiting)

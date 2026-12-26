@@ -1,6 +1,6 @@
 //! The DC resistance of a net's copper between two pads or groups of pads on a board (issue
 //! #1703): `netsmith_fab::resistance` on the board file of the board's copper, with the board's
-//! copper, its sizing for a current (`netsmith_design::guidelines::sizing_of`, the design rules
+//! copper, its sizing for a current (`netsmith_geom::ipc2221::sizing_of`, the design rules
 //! check's) and the net's one current (issue #1584) where no current is given. `board
 //! resistance` prints it.
 
@@ -57,7 +57,7 @@ pub fn of_board(
             current,
             heating,
             copper,
-            sizing: netsmith_design::guidelines::sizing_of(process),
+            sizing: netsmith_geom::ipc2221::sizing_of(process),
         },
     )
 }

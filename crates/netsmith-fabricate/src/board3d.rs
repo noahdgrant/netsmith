@@ -555,7 +555,7 @@ fn reason(body: &SceneBody, built: &Built, rows: &BTreeMap<&str, String>) -> Str
 pub fn report(
     built: &Built,
     scene: &Scene,
-    sourcing: &[netsmith_design::Sourced],
+    sourcing: &[netsmith_core::Sourced],
 ) -> Result<Report, String> {
     let copper = copper_report(scene)?;
     let rows: BTreeMap<&str, String> = built
