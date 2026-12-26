@@ -7,8 +7,18 @@ use std::{fs, path::Path, process::Command};
 use netsmith_testkit::TempDir;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
-/// The example as it was before the switch: its `panel` is of the old language only.
-const OLD_PANEL: &str = include_str!("fixtures/old-examples/led_panel.nsm");
+/// A board and its panel as netsmith 0.12 wrote them: the `panel` is of the old language only.
+const OLD_PANEL: &str = "\
+import std::parts::passive::Resistor
+
+board Tile {
+    .r1: Resistor {}
+}
+
+panel Tiles {
+    .cell: Tile
+}
+";
 
 /// The board's resistor is drawn with the project's own footprint.
 const KICAD_TOML: &str = "\

@@ -39,12 +39,8 @@ fn json(run: &std::process::Output) -> serde_json::Value {
 }
 
 #[test]
-fn catalog_check_reset_measures_std_nexts_rows() {
-    let run = netsmith(
-        repository(),
-        None,
-        &["catalog", "check", "--reset", "--format", "json"],
-    );
+fn catalog_check_measures_std_rows() {
+    let run = netsmith(repository(), None, &["catalog", "check", "--format", "json"]);
     assert_eq!(run.status.code(), Some(0), "{}", String::from_utf8_lossy(&run.stderr));
     let doc = json(&run);
     assert_eq!(doc["ok"], true);

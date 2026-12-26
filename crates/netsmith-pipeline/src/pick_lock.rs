@@ -173,6 +173,12 @@ pub fn held_providers(lock: Option<&PickLock>) -> Assignment {
     held
 }
 
+/// The empty old lock that a [`Refresh`] of the reset road holds in its `now`, which only the
+/// old road fills: the field goes with the old road.
+pub(crate) fn no_old_lock(file: &Path) -> PickLock {
+    PickLock::new(&file.display().to_string())
+}
+
 /// The lock in the file at `file`, or `None` if there is no such file. A file that cannot be
 /// read or is wrong is an error naming it and the place in it.
 pub fn read(file: &Path) -> Result<Option<PickLock>, String> {

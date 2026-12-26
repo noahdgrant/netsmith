@@ -77,7 +77,7 @@
 //! - "JLCPCB Basic, then Preferred, then Extended, then file order" was the preferred-parts rule
 //!   of resolution; it is the rule of the `jlcpcb-assembly` channel now, and a retail channel
 //!   goes by stock, then price (ADR 0143, `netsmith_core::supply::Rule`). A project's `preferred.csv`
-//!   beside the manifest (issue #802, `netsmith_solve::Preferred`) still puts the rows it names
+//!   beside the manifest (issue #802, `netsmith_core::preferred`) still puts the rows it names
 //!   first, in its order.
 //! - `fab` refuses an unresolved part, by name, with the three nearest rows and the result of the
 //!   checks with each.

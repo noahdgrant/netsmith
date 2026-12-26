@@ -1,7 +1,7 @@
 //! One lock everywhere (switch plan B): each command reads the new lock beside the source,
 //! refuses a lock of netsmith 0.12 and before with the command that converts it, and `project
 //! lock --update` converts it; `--locked` refuses a stale lock. The old lock is a frozen copy of
-//! the example's lock before the switch (`tests/fixtures/old-examples/`).
+//! the example's lock before the switch (the pipeline's `tests/fixtures/old-locks/`).
 
 use std::{fs, path::Path, process::Command};
 
@@ -11,7 +11,7 @@ const LED: &str = include_str!("../../../examples/led.nsm");
 /// The lock committed beside the LED example: what converting its old lock gives.
 const PORT_LOCK: &str = include_str!("../../../examples/led.lock.toml");
 /// The example's lock before the switch, of the old format.
-const OLD_LOCK: &str = include_str!("fixtures/old-examples/led.lock.toml");
+const OLD_LOCK: &str = include_str!("../../netsmith-pipeline/tests/fixtures/old-locks/led.lock.toml");
 
 /// A project of the LED port with the example's old lock beside it.
 fn project(label: &str) -> TempDir {

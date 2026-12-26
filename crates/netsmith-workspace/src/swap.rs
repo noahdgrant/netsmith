@@ -29,7 +29,7 @@ use netsmith_solve::{Catalogs, alternatives};
 use super::Workspace;
 use super::analysis::BoardData;
 use super::files;
-use netsmith_catalog::resolve::resolve_generics;
+use netsmith_pipeline::resolve::resolve_generics;
 
 /// Where the swap writes: a cut of one source file.
 #[derive(Debug, Clone)]

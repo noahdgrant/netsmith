@@ -49,6 +49,7 @@ use crate::heights::CatalogHeight;
 use crate::{Libraries, Location, Noted, Outcome, Problem, Stage, Step, ToExport, Trace, export};
 
 pub mod lock;
+pub mod old_files;
 pub mod physical;
 pub mod process;
 
@@ -75,8 +76,8 @@ pub const STD: &str = "std";
 /// std's files, embedded by `build.rs`: each `.nsm` file's path below [`STD_DIR`] and its text.
 const STD_FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/std_next_files.rs"));
 
-/// std's catalogs, embedded by `build.rs`: each file of [`STD_DIR`]`/catalogs` by its family.
-const STD_CATALOGS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/std_next_catalogs.rs"));
+// std's catalogs, embedded by `netsmith-catalog`: each file of `std/catalogs` by its family.
+use netsmith_catalog::reset::STD_CATALOGS;
 
 /// The reset road's std: the one embedded in the binary ([`embedded_std`]), or, with
 /// `NETSMITH_RESET_STD` naming the root of a checkout, the one of its [`STD_DIR`] folder

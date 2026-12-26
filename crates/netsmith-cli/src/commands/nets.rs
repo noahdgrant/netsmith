@@ -144,11 +144,8 @@ pub fn run(args: Args) -> ExitCode {
                     let measure = |board: &netsmith_pcb::stage::Routed| {
                         let fail = |e: String| format!("error: {label}: {e}\n");
                         let table = netsmith_fabricate::net_table::of_board(board).map_err(fail)?;
-                        let drops = built
-                            .trace
-                            .old()
-                            .map(|t| netsmith_fabricate::track_drop::drops_of(board, &t.model))
-                            .unwrap_or_default();
+                        // The language's road gives no rails to read the drops from yet.
+                        let drops: Vec<netsmith_fabricate::track_drop::NetDrop> = Vec::new();
                         let constraints = netsmith_pipeline::constraints::of_design(
                             &built.design,
                             placed.policy.constraints_warn(),

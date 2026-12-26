@@ -16,7 +16,6 @@ name = "main"
 path = "tests/main.rs"
 
 [dependencies]
-netsmith-check = { path = "../netsmith-check" }
 netsmith-core = { path = "../netsmith-core" }
 netsmith-dxf = { path = "../netsmith-dxf" }
 netsmith-editor = { path = "../netsmith-editor" }
@@ -30,7 +29,6 @@ netsmith-pcb = { path = "../netsmith-pcb" }
 netsmith-pipeline = { path = "../netsmith-pipeline" }
 netsmith-router = { path = "../netsmith-router" }
 netsmith-3d = { path = "../netsmith-3d" }
-netsmith-solve = { path = "../netsmith-solve" }
 netsmith-syntax = { path = "../netsmith-syntax" }
 netsmith-tools = { path = "../netsmith-tools" }
 netsmith-workspace = { path = "../netsmith-workspace" }

@@ -711,3 +711,9 @@ Issue #1931, PR 1's fix-ups. `scale::memory_grows_about_linearly_with_the_board`
 - **Tried and not taken:** a budget of numbers on `points` and a bound on `prepared` bring the peaks to 123, 153 and 217 MB (a ratio of 2.14), but the 16-channel build takes 86 s against 71 s, as the dropped points and islands are solved and cloned again. The fix that keeps the speed is a `Prepared` that keeps only its island's parameters and elements beside a shared netlist, which changes the island solver's interface; that is #1931's work.
 - **Taken for the owner's review: the test is `#[ignore]`d with the issue named**, and its limit is unchanged, so it passes again when #1931 is fixed.
 
+
+## `catalog check` after the old road (2026-12-26)
+
+Switch PR 2, step 3a. With no `--reset`, `catalog check` measured the rows of the old road's built-in catalogs, against the definitions of the old std. Those go with the old road.
+
+- **Taken for the owner's review: `catalog check` measures the standard library's catalogs (`std/catalogs`) always, against the kinds of the new std**, what `--reset` did. A project's own catalogs are measured as before. The hidden `--reset` flag stays, accepted and doing nothing, so no command line of 0.13.0 breaks.

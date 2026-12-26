@@ -35,6 +35,10 @@ use crate::refresh::csvfile::CsvFile;
 /// switch they become `std/catalogs`.
 pub const STD_DIR: &str = "std/catalogs";
 
+/// std's catalogs, embedded by `build.rs`: each file of [`STD_DIR`] by its family (`resistor`)
+/// and its text.
+pub const STD_CATALOGS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/std_catalogs.rs"));
+
 /// The suppliers a row may give a code of, in the order a row's offer is chosen (08 4.5.1, the
 /// columns `netsmith-semantics` reads).
 pub const SUPPLIERS: [&str; 3] = ["lcsc", "digikey", "mouser"];

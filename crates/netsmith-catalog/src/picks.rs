@@ -3,7 +3,8 @@
 //! A hand pick is a narrowing in the source (`.c1.mpn &= "CL10A106KP8NNNC"`), so the file that
 //! once held them beside a source file is refused, and the message says what to write in its
 //! place: one narrowing for each entry, in the body of its board, before the file is deleted. An
-//! entry that names an LCSC number is the `.mpn` of the standard offer of that number (ADR 0143).
+//! entry that names an LCSC number is the `.mpn` of std's catalog row with that `lcsc` code (ADR
+//! 0143, 08 4.5.1).
 //! Ignoring the file would let its parts move to other rows with no word.
 
 use std::path::{Path, PathBuf};
@@ -47,14 +48,27 @@ pub fn refusal(text: &str, name: &str) -> String {
     message
 }
 
+/// The manufacturer's part number of std's catalog row whose `lcsc` code is `sku`, if one is.
+fn std_mpn_of(sku: &str) -> Option<String> {
+    crate::reset::STD_CATALOGS.iter().find_map(|(_, text)| {
+        let records = netsmith_core::csv::records(text).ok()?;
+        let (_, header) = records.first()?;
+        let column = |name: &str| header.iter().position(|c| c == name);
+        let (mpn, lcsc) = (column("mpn")?, column("lcsc")?);
+        records[1..]
+            .iter()
+            .find(|(_, row)| row.get(lcsc).is_some_and(|code| code == sku))
+            .and_then(|(_, row)| row.get(mpn).cloned())
+    })
+}
+
 /// The narrowings that replace the entries of the file, by board: `.boot1_cap.mpn &=
-/// "CL10A106KP8NNNC"`, for an entry's `mpn`, or for its `lcsc` the `mpn` of the standard offer of
-/// that number. An entry that names no number, or text that is not TOML, gives none.
+/// "CL10A106KP8NNNC"`, for an entry's `mpn`, or for its `lcsc` the `mpn` of std's row with that
+/// code. An entry that names no number, or text that is not TOML, gives none.
 fn moved(text: &str) -> Vec<(String, Vec<String>)> {
     let Ok(table) = text.parse::<toml::Table>() else {
         return Vec::new();
     };
-    let standard = netsmith_solve::Catalogs::jlcpcb();
     let mut boards = Vec::new();
     for (board, value) in &table {
         let Some(parts) = value
@@ -70,8 +84,8 @@ fn moved(text: &str) -> Vec<(String, Vec<String>)> {
             if let Some(mpn) = text("mpn") {
                 lines.push(format!(".{path}.mpn &= \"{mpn}\""));
             } else if let Some(sku) = text("lcsc") {
-                lines.push(match standard.offers().by_sku(sku) {
-                    Some(offer) => format!(".{path}.mpn &= \"{}\"", offer.mpn),
+                lines.push(match std_mpn_of(sku) {
+                    Some(mpn) => format!(".{path}.mpn &= \"{mpn}\""),
                     None => format!(
                         ".{path}.mpn &= \"...\" (the manufacturer's part number of the LCSC number {sku}, which no standard offer has)"
                     ),
