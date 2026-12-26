@@ -21,11 +21,9 @@ use netsmith_check::{
     Assignment, Checked, Domain, FieldId, FieldKind, InstId, InstKind, Loader, Model, SourceId,
     Sources, check_with,
 };
-use netsmith_core::{Cause, Design, PanelSpec, timings};
-use netsmith_design::guidelines::Guideline;
+use netsmith_core::{Assembly, Cause, Design, Guideline, PanelSpec, Sourced, timings};
 use netsmith_design::{
-    Assembly, Designed, Sourced, SystemMate, design_board, design_panel, design_system_board,
-    system_mates,
+    Designed, SystemMate, design_board, design_panel, design_system_board, system_mates,
 };
 use netsmith_kicad::{Mapping, Pinout, emit_schematic, project_file};
 use netsmith_lang::{ParseError, Span};
@@ -142,6 +140,13 @@ pub struct OldTrace {
     pub sources: Sources,
     /// The instance of each part of `design`, in the design's order.
     pub origins: Vec<InstId>,
+}
+
+impl OldTrace {
+    /// The path of the instance a guideline is about ([`Guideline::at`]).
+    pub fn path_of(&self, at: usize) -> String {
+        self.model.path_of(InstId(at))
+    }
 }
 
 /// What the reset road built a board from: the check (its program and the sources its places
@@ -377,7 +382,9 @@ impl Built {
         let label = self.label();
         self.guidelines
             .iter()
-            .filter(|g| !(g.rule == "environment" && g.at.is_some_and(|at| replaced.contains(&at))))
+            .filter(|g| {
+                !(g.rule == "environment" && g.at.is_some_and(|at| replaced.contains(&InstId(at))))
+            })
             .map(|g| format!("{label}: {} guideline: {}", g.rule, g.message))
             .collect()
     }
@@ -785,7 +792,7 @@ pub fn outcome_in(
                 .map(|n| (n, Cause::Other)),
         );
         let mut one = timings::stage("export", &board.name, || {
-            export(
+            export_old(
                 None,
                 &board.name,
                 designed,
@@ -1013,7 +1020,7 @@ pub fn outcome_in(
                     .map(|n| (n, Cause::Other)),
             );
             let mut one = timings::stage("export", &label, || {
-                export(
+                export_old(
                     Some(&system.name),
                     &member.name,
                     designed,
@@ -1148,7 +1155,7 @@ fn refuse_guidelines(
         .iter()
         .map(|g| {
             let message = format!("{label}: {} guideline: {}", g.rule, g.message);
-            let mut problem = match g.at {
+            let mut problem = match g.at.map(InstId) {
                 Some(inst) => {
                     let (source, span) = model.instance(inst).at();
                     let mut problem = Problem::of(
@@ -1637,7 +1644,7 @@ fn open_circle_findings(
                 message: format!(
                     "these values depend on each other and none has a value: {shown}; so the checks {listed}{rest} are not evaluated, and the parts they would judge are chosen without them; {what_to_state}"
                 ),
-                at: Some(at),
+                at: Some(at.0),
             }
         })
         .collect()
@@ -1726,9 +1733,20 @@ fn old_trace(model: Model, sources: &Sources) -> Trace {
     }))
 }
 
-/// The schematic and report of a designed board. `trace` is what the board was built from;
-/// on the old road its origins are the design's (`designed.origins`).
-fn export(
+/// What the design stage hands [`export`] for one board: the design, the sourcing of each of
+/// its parts in the same order, the design stage's notes with their causes, and the guidelines
+/// the design does not meet (ADR 0036).
+pub(crate) struct ToExport {
+    pub design: Design,
+    pub sourcing: Vec<Sourced>,
+    pub notes: Vec<Noted>,
+    pub guidelines: Vec<Guideline>,
+}
+
+/// [`export`] of a board the old road designed: the trace takes the design's origins, the
+/// design's requirements are named by their place in `sources`, and the board keeps the
+/// judgement against its environment.
+fn export_old(
     system: Option<&str>,
     board: &str,
     designed: Designed,
@@ -1740,15 +1758,6 @@ fn export(
     if let Trace::Old(old) = &mut trace {
         old.origins = designed.origins.clone();
     }
-    // The nets with a current that is not known, whose tracks are a lower bound (ADR 0036).
-    let design_notes = designed.notes.len();
-    let (mut notes, mut note_causes): (Vec<String>, Vec<Cause>) = notes.into_iter().unzip();
-    notes.extend(designed.notes.iter().cloned());
-    note_causes.extend(designed.note_causes.iter().copied());
-    let label = match system {
-        Some(system) => format!("{system}/{board}"),
-        None => board.to_string(),
-    };
     let mut design = designed.design;
     constraints::name_sources(&mut design, &designed.constraint_sites, sources);
     constraints::name_offset_sources(&mut design, &designed.offset_sites, sources);
@@ -1763,7 +1772,42 @@ fn export(
     constraints::name_model_sources(&mut design, &designed.model_sites, sources);
     constraints::name_case_model_sources(&mut design, &designed.case_model_sites, sources);
     constraints::name_logo_sources(&mut design, &designed.logo_sites, sources);
-    let mut sourcing = designed.sourcing;
+    let made = ToExport {
+        design,
+        sourcing: designed.sourcing,
+        notes: designed
+            .notes
+            .into_iter()
+            .zip(designed.note_causes)
+            .collect(),
+        guidelines: designed.guidelines,
+    };
+    let mut built = export(system, board, made, notes, trace, libraries)?;
+    built.environment = designed.environment;
+    Ok(built)
+}
+
+/// The schematic and report of a designed board, with `notes` (the solver's) before the design
+/// stage's. `trace` is what the board was built from.
+pub(crate) fn export(
+    system: Option<&str>,
+    board: &str,
+    made: ToExport,
+    notes: Vec<Noted>,
+    trace: Trace,
+    libraries: Option<(&Libraries, &Mapping)>,
+) -> Result<Built, Vec<Problem>> {
+    // The nets with a current that is not known, whose tracks are a lower bound (ADR 0036).
+    let design_notes = made.notes.len();
+    let (mut notes, mut note_causes): (Vec<String>, Vec<Cause>) = notes.into_iter().unzip();
+    notes.extend(made.notes.iter().map(|(n, _)| n.clone()));
+    note_causes.extend(made.notes.iter().map(|(_, c)| *c));
+    let label = match system {
+        Some(system) => format!("{system}/{board}"),
+        None => board.to_string(),
+    };
+    let mut design = made.design;
+    let mut sourcing = made.sourcing;
     let mut footprints = std::collections::BTreeMap::new();
     let (schematic, sheets, project) = match libraries {
         None => (String::new(), Vec::new(), String::new()),
@@ -1932,8 +1976,8 @@ fn export(
         note_causes,
         providers: Vec::new(),
         design_notes,
-        guidelines: designed.guidelines,
-        environment: designed.environment,
+        guidelines: made.guidelines,
+        environment: None,
         power: Vec::new(),
         picks: Vec::new(),
         alternates: Vec::new(),
@@ -1963,7 +2007,7 @@ fn report(heading: &str, design: &Design, sourcing: &[Sourced], mapping: &Mappin
             _ if source.assembly == Assembly::Consigned => "consigned".to_string(),
             (Some(lcsc), Some(library)) => format!("{lcsc} {library}"),
             (Some(lcsc), None) => lcsc.clone(),
-            (None, _) if source.generic.is_some() => {
+            (None, _) if source.is_generic() => {
                 "generic, resolved to a part when the bill of materials or fab is made".to_string()
             }
             (None, _) => "no LCSC number".to_string(),

@@ -22,8 +22,7 @@
 
 use netsmith_check::InstId;
 use netsmith_core::Part;
-use netsmith_design::Sourced;
-use netsmith_design::guidelines::Guideline;
+use netsmith_core::{Guideline, Sourced};
 use netsmith_solve::{CHANGE_THE_VALUE, Catalogs, Channel, Solution, alternatives, resolve};
 use std::sync::{Arc, OnceLock};
 
@@ -240,10 +239,13 @@ pub fn resolve_generics(
         .map(|s| {
             let mut s = s.clone();
             // The owner supplies a consigned part, so no row of a catalog stands for it.
-            if s.assembly == netsmith_design::Assembly::Consigned {
+            if s.assembly == netsmith_core::Assembly::Consigned {
                 return s;
             }
-            let Some(generic) = s.generic.clone().filter(|_| s.sku.is_none()) else {
+            let Some(generic) = netsmith_design::generic_of(&s)
+                .cloned()
+                .filter(|_| s.sku.is_none())
+            else {
                 return s;
             };
             match resolve(&generic, catalogs, &stock) {
@@ -254,14 +256,15 @@ pub fn resolve_generics(
                     s.mpn = row.mpn;
                     s.library = row.library;
                     s.catalog_height = row.height;
-                    s.resolved_row = Some(netsmith_design::ResolvedRow {
+                    let row = netsmith_design::ResolvedRow {
                         name: row.name,
                         temp_min: row.temp_min,
                         temp_max: row.temp_max,
                         max_voltage_steps: row.max_voltage_steps,
                         temp_class: row.temp_class,
                         qualification: row.qualification,
-                    });
+                    };
+                    netsmith_design::set_resolved_row(&mut s, Some(row));
                 }
                 Err(message) => unresolved.push(Unresolved {
                     refdes: s.refdes.clone(),
@@ -293,7 +296,7 @@ pub fn unresolved_findings(
             let at = sourcing
                 .iter()
                 .position(|s| s.refdes == u.refdes && s.needs_part_number())?;
-            let catalog = sourcing[at].generic.as_ref()?.catalog.as_str();
+            let catalog = netsmith_design::generic_of(&sourcing[at])?.catalog.as_str();
             let inst = origins.get(at).copied();
             let place = inst
                 .map(path_of)
@@ -307,7 +310,7 @@ pub fn unresolved_findings(
                     "{}{place}: the solver kept a generic part because {detail}{stop} `fab` will refuse the board until a row meets it: add one to the project's `{catalog}` catalog (`catalogs/{catalog}.csv`), or change the design so that a row in the catalogs does.",
                     u.refdes
                 ),
-                at: inst,
+                at: inst.map(|i| i.0),
             })
         })
         .collect()
@@ -339,7 +342,7 @@ fn with_rechecks(message: &str, refdes: &str, rechecks: &Rechecks, catalogs: &Ca
 mod tests {
     use std::sync::Arc;
 
-    use netsmith_design::Assembly;
+    use netsmith_core::Assembly;
     use netsmith_solve::{Availability, Generic, Series, Spec};
 
     use super::*;
@@ -381,19 +384,21 @@ mod tests {
             assembly: Assembly::Fab,
             assembly_stated: false,
             catalog_height: None,
-            resolved_row: None,
             not_fitted: None,
-            generic: Some(Generic {
-                catalog: "resistor".into(),
-                package: "0402".into(),
-                channel: None,
-                spec: Spec::Resistor {
-                    series: Series::E96,
-                    nominal: 249.0,
-                    tolerance_percent: 1.0,
-                    max_power: 0.0625,
-                },
-            }),
+            old_road: netsmith_design::OldPick::road(
+                Some(Generic {
+                    catalog: "resistor".into(),
+                    package: "0402".into(),
+                    channel: None,
+                    spec: Spec::Resistor {
+                        series: Series::E96,
+                        nominal: 249.0,
+                        tolerance_percent: 1.0,
+                        max_power: 0.0625,
+                    },
+                }),
+                None,
+            ),
         }
     }
 

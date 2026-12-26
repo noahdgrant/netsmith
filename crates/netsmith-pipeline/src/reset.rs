@@ -24,15 +24,14 @@
 //!   [`process::process_of`] (P9 5). A board that states none has none, so every stage after
 //!   the design refuses it (P9 4.7): it builds a schematic and no layout. [`Settings::process`]
 //!   gives one to such a board, for the tests.
-//! - **The adapter** ([`adapt`]) makes the old [`Designed`] from a [`Realized`].
+//! - **The adapter** ([`adapt`]) makes what `export` takes from a [`Realized`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use netsmith_core::{Cause, NotFitted, Process, timings};
-use netsmith_design::guidelines::Guideline;
-use netsmith_design::{Designed, Sourced};
+use netsmith_core::supply::{Channel, Library};
+use netsmith_core::{Cause, Guideline, NotFitted, Process, Sourced, timings};
 use netsmith_elaborate::model::InstId;
 use netsmith_kicad::Mapping;
 use netsmith_realize::{Held, Realized, Sourcing, realize_each};
@@ -44,11 +43,9 @@ use netsmith_semantics::source::ModulePath;
 use netsmith_semantics::{
     CatalogOrigin, Checked, Diagnostic, LangItems, Options, Severity, SourceFile, SourceSet, check,
 };
-use netsmith_solve::offers::Offer;
-use netsmith_solve::{Channel, Library};
 
 use crate::heights::CatalogHeight;
-use crate::{Libraries, Location, Noted, Outcome, Problem, Stage, Step, Trace, export};
+use crate::{Libraries, Location, Noted, Outcome, Problem, Stage, Step, ToExport, Trace, export};
 
 pub mod lock;
 pub mod physical;
@@ -1052,8 +1049,7 @@ pub fn outcome_with(
             let notes = solver_notes(&checked, &done);
             let origins = one.origins.clone();
             let row_heights = row_heights(&one);
-            let mut designed = adapt(one, &channels(&road.prefs));
-            designed.guidelines = guidelines(&done, &mine);
+            let made = adapt(one, &channels(&road.prefs), guidelines(&done, &mine));
             let trace = Trace::Reset(crate::ResetTrace {
                 checked: checked.clone(),
                 resolved: done.clone(),
@@ -1061,7 +1057,7 @@ pub fn outcome_with(
                 origins,
             });
             let mapping = match libraries {
-                Some(l) => Some(add_packages(&l.mapping, [&designed.design]).map_err(|e| {
+                Some(l) => Some(add_packages(&l.mapping, [&made.design]).map_err(|e| {
                     vec![Problem::general(
                         Stage::Design,
                         format!("{name}: {e}"),
@@ -1078,10 +1074,9 @@ pub fn outcome_with(
                 export(
                     system,
                     &board,
-                    designed,
+                    made,
                     notes,
                     trace,
-                    &netsmith_check::Sources::default(),
                     libraries.map(|l| (l, mapping.as_ref().unwrap_or(&l.mapping))),
                 )
             })?;
@@ -1216,81 +1211,60 @@ fn row_heights(realized: &Realized) -> Vec<CatalogHeight> {
         .collect()
 }
 
-/// The old [`Designed`] of a board realized (design 5.3): its design and the sourcing of each
-/// part, with the notes of the design stage as track notes. Nothing of the old road's sites,
-/// generics, environment or rows is known here, so those are empty; the old instances are
-/// not known either, so `origins` is empty (the trace holds the new ones).
-pub fn adapt(realized: Realized, channels: &[Channel]) -> Designed {
+/// What `export` takes of a board realized (design 5.3): its design and the sourcing of each
+/// part, with the notes of the design stage as track notes and the guidelines given.
+pub(crate) fn adapt(
+    realized: Realized,
+    channels: &[Channel],
+    guidelines: Vec<Guideline>,
+) -> ToExport {
     let sourcing = realized
         .sourcing
         .iter()
         .zip(&realized.design.parts)
         .map(|(s, part)| sourced(s, part, &realized.design.features.not_fitted, channels))
         .collect();
-    let note_causes = vec![Cause::Track; realized.notes.len()];
-    Designed {
+    ToExport {
         design: realized.design,
         sourcing,
-        origins: Vec::new(),
-        guidelines: Vec::new(),
-        environment: None,
-        notes: realized.notes,
-        note_causes,
-        constraint_sites: Default::default(),
-        offset_sites: Vec::new(),
-        pin_distance_sites: Vec::new(),
-        net_route_sites: Vec::new(),
-        soft_margin_sites: Vec::new(),
-        keep_apart_sites: Vec::new(),
-        protrusion_sites: Vec::new(),
-        model_sites: Vec::new(),
-        case_model_sites: Vec::new(),
-        logo_sites: Vec::new(),
+        notes: realized
+            .notes
+            .into_iter()
+            .map(|n| (n, Cause::Track))
+            .collect(),
+        guidelines,
     }
 }
 
-/// The old `Sourced` of a part: the first of its row's offers that a channel of the project
-/// buys by, in the project's channel order, with its class as the old library.
+/// The `Sourced` of a part: the first of its row's offers that a channel of the project buys
+/// by, in the project's channel order, with its class as the library.
 fn sourced(
     s: &Sourcing,
     part: &netsmith_core::Part,
     not_fitted: &[NotFitted],
     channels: &[Channel],
 ) -> Sourced {
-    let offer = |supplier: &netsmith_semantics::ir::Supplier| Offer {
-        supplier: supplier.supplier.clone(),
-        manufacturer: s.manufacturer.clone(),
-        mpn: s.mpn.clone().unwrap_or_default(),
-        sku: supplier.code.clone(),
-        class: supplier.class.as_deref().and_then(library),
-        source: String::new(),
-        checked: None,
-        notes: None,
-        at: String::new(),
-        built_in: false,
-    };
     let bought = channels.iter().find_map(|&channel| {
         s.suppliers
             .iter()
-            .map(offer)
-            .find(|o| channel.takes(o))
-            .map(|o| (channel, o))
+            .map(|o| (o, o.class.as_deref().and_then(library)))
+            .find(|(o, class)| channel.takes(&o.supplier, *class))
+            .map(|(o, class)| (channel, o.code.clone(), class))
     });
     Sourced {
         refdes: s.refdes.clone(),
         kind: part.kind.clone(),
         value: part.value.clone(),
         package: part.package.clone(),
-        sku: bought.as_ref().map(|(_, o)| o.sku.clone()),
-        channel: bought.as_ref().map(|(c, _)| *c),
+        sku: bought.as_ref().map(|(_, sku, _)| sku.clone()),
+        channel: bought.as_ref().map(|(c, _, _)| *c),
         manufacturer: s.manufacturer.clone(),
         mpn: s.mpn.clone(),
-        library: bought.and_then(|(_, o)| o.class),
+        library: bought.and_then(|(_, _, class)| class),
         assembly: s.assembly,
         assembly_stated: s.assembly_stated,
         catalog_height: None,
-        generic: None,
-        resolved_row: None,
+        old_road: Default::default(),
         not_fitted: s.not_fitted.then(|| {
             not_fitted
                 .iter()

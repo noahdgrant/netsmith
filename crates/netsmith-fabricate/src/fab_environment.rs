@@ -11,7 +11,7 @@
 //! environment.
 
 use netsmith_check::InstId;
-use netsmith_design::Sourced;
+use netsmith_core::Sourced;
 use netsmith_design::environment::{Fitted, judge, judge_qualification};
 use netsmith_solve::Pick;
 
@@ -52,12 +52,9 @@ pub(crate) fn judge_resolved(built: &Built, sourcing: &[Sourced]) -> Result<Reso
             continue;
         };
         let Some(s) = sourcing.get(at) else { continue };
-        let pick = s.resolved_row.as_ref().map(|row| Pick {
+        let pick = netsmith_design::resolved_row_of(s).map(|row| Pick {
             part,
-            catalog: s
-                .generic
-                .as_ref()
-                .map_or_else(String::new, |g| g.catalog.clone()),
+            catalog: netsmith_design::generic_of(s).map_or_else(String::new, |g| g.catalog.clone()),
             candidate: row.name.clone(),
             label: s.value.clone(),
             sku: s.sku.clone(),
@@ -187,11 +184,11 @@ C99001,ACME-R1,31.6kohm +/- 1%,62.5mW,0402,253.15K,343.15K,Basic,https://example
     fn sourcing(
         b: &netsmith_pipeline::Built,
         row: Option<ResolvedRow>,
-    ) -> Vec<netsmith_design::Sourced> {
+    ) -> Vec<netsmith_core::Sourced> {
         let (mut sourcing, unresolved) = resolve_generics(&b.sourcing, &catalogs());
         assert!(unresolved.is_empty(), "{unresolved:?}");
         if let Some(s) = sourcing.iter_mut().find(|s| s.kind == "Resistor") {
-            s.resolved_row = row;
+            netsmith_design::set_resolved_row(s, row);
         }
         sourcing
     }
@@ -211,7 +208,7 @@ C99001,ACME-R1,31.6kohm +/- 1%,62.5mW,0402,253.15K,343.15K,Basic,https://example
     fn the_solver_keeps_a_generic_part_when_the_only_row_is_outside_the_environment() {
         let b = built(&board(WARM));
         let r1 = b.sourcing.iter().find(|s| s.kind == "Resistor").unwrap();
-        assert!(r1.generic.is_some() && r1.sku.is_none(), "{r1:?}");
+        assert!(r1.is_generic() && r1.sku.is_none(), "{r1:?}");
         let tally = b
             .environment
             .as_ref()

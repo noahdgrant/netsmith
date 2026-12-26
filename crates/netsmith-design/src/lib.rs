@@ -32,7 +32,7 @@ use netsmith_core::{
     InterfaceMember, ModuleInstance, Net, Note, NoteAt, NoteKind, PanelRules, PanelSpec, Part,
     PartKind, PartPin, PinRef, PowerFlow, Process, SolderMask, Stackup,
 };
-use netsmith_solve::{Library, Solution};
+use netsmith_solve::Solution;
 
 pub use netsmith_core::Assembly;
 pub use netsmith_core::designators::natural_path_order;
@@ -1062,37 +1062,12 @@ fn process_of(model: &Model, nets: &[String], errors: &mut Vec<String>) -> Optio
     }
 }
 
-/// Where one part comes from. A part the solver picked from a real catalog has its supplier
-/// number; a part with a pick but no `lcsc` is left for the fabrication step to refuse.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Sourced {
-    pub refdes: String,
-    pub kind: String,
-    pub value: String,
-    pub package: Option<String>,
-    /// The sku of the part in the supply channel that buys it ([`Sourced::channel`], ADR
-    /// 0143): LCSC's `C25104` for `jlcpcb-assembly` and `lcsc-retail`, Digi-Key's or Mouser's
-    /// number for theirs. A part from a candidate made in code may have one with no channel: it
-    /// is then bought by that number in JLCPCB's assembly.
-    pub sku: Option<String>,
-    /// The supply channel that buys the part, `None` for a part no channel buys.
-    pub channel: Option<netsmith_solve::Channel>,
-    /// The part's manufacturer, as its datasheet spells it, if its row names one.
-    pub manufacturer: Option<String>,
-    /// The manufacturer's part number.
-    pub mpn: Option<String>,
-    pub library: Option<Library>,
-    /// Who assembles it. The `.assembly` the kind or the design states, else the catalog
-    /// row's, else the project's default (the manifest's `assembly`, ADR 0028), else `Fab`
-    /// (`Hand` for a kind that is always through hole).
-    pub assembly: Assembly,
-    /// Whether the design or the catalog row said so. If not, the footprint decides when
-    /// it is known: a through-hole footprint is soldered by hand.
-    pub assembly_stated: bool,
-    /// The `height` cell of the catalog row the part was picked as, in mm (ADR 0094), if it has
-    /// one. A generic part has none until it is resolved to a row. It is the part's height only
-    /// when the design states none.
-    pub catalog_height: Option<f64>,
+pub use netsmith_core::{OldRoad, Sourced};
+
+/// What the old road adds to a part's sourcing ([`Sourced::old_road`]): the generic part its
+/// solver picked and the catalog row it was resolved to.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct OldPick {
     /// Set for a generic part (ADR 0047): the solver chose its value and nothing else, and
     /// `lcsc`, `mpn` and `library` are empty until it is resolved to a row of a catalog.
     pub generic: Option<netsmith_solve::Generic>,
@@ -1100,9 +1075,56 @@ pub struct Sourced {
     /// resolved it (`None` before, and for a part that was not generic): the row's name and its
     /// temperature range in kelvin, for the judgement against the board's environment (ADR 0099).
     pub resolved_row: Option<ResolvedRow>,
-    /// Set for a part that is not fitted (`.fitted &= false`, issue #1273): a `DNP` line of
-    /// `bom.csv` and on no placement file. Its `assembly` is then `None`.
-    pub not_fitted: Option<netsmith_core::NotFitted>,
+}
+
+impl netsmith_core::OldRoadValue for OldPick {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
+    fn same(&self, other: &dyn netsmith_core::OldRoadValue) -> bool {
+        other.as_any().downcast_ref::<OldPick>() == Some(self)
+    }
+
+    fn is_generic(&self) -> bool {
+        self.generic.is_some()
+    }
+
+    fn is_resolved(&self) -> bool {
+        self.resolved_row.is_some()
+    }
+}
+
+impl OldPick {
+    /// The [`OldRoad`] of a part with this generic and row: empty when both are `None`.
+    pub fn road(
+        generic: Option<netsmith_solve::Generic>,
+        resolved_row: Option<ResolvedRow>,
+    ) -> OldRoad {
+        if generic.is_none() && resolved_row.is_none() {
+            OldRoad::default()
+        } else {
+            OldRoad::new(OldPick {
+                generic,
+                resolved_row,
+            })
+        }
+    }
+}
+
+/// The generic part the old road's solver picked for `s`, if it is one (ADR 0047).
+pub fn generic_of(s: &Sourced) -> Option<&netsmith_solve::Generic> {
+    s.old_road.get::<OldPick>()?.generic.as_ref()
+}
+
+/// The catalog row the generic part `s` was resolved to, if it has been.
+pub fn resolved_row_of(s: &Sourced) -> Option<&ResolvedRow> {
+    s.old_road.get::<OldPick>()?.resolved_row.as_ref()
+}
+
+/// Gives the generic part `s` the row `row`, keeping its generic.
+pub fn set_resolved_row(s: &mut Sourced, row: Option<ResolvedRow>) {
+    s.old_road = OldPick::road(generic_of(s).cloned(), row);
 }
 
 /// The catalog row that stands for a generic part, as far as the judgement against the board's
@@ -1121,33 +1143,6 @@ pub struct ResolvedRow {
     pub qualification: Option<String>,
 }
 
-impl Sourced {
-    /// Whether the board house places it: a part it assembles from stock (`Fab`) and a part
-    /// the owner ships to it (`Consigned`). Both are in the placement file and the BOM.
-    pub fn assembled(&self) -> bool {
-        matches!(self.assembly, Assembly::Fab | Assembly::Consigned)
-    }
-
-    /// Whether the board house is to buy the part, so that it needs a supplier part number:
-    /// a part it assembles from stock. A consigned part is the owner's to supply.
-    pub fn needs_part_number(&self) -> bool {
-        self.assembly == Assembly::Fab
-    }
-
-    /// The LCSC number JLCPCB's `bom.csv` takes for the part (ADR 0084, ADR 0143): its sku when
-    /// the channel that buys it reads LCSC's offers (`jlcpcb-assembly`, `lcsc-retail`), or when
-    /// no channel does and the part carries a number (a candidate made in code, bought by that
-    /// number in JLCPCB's assembly). A part bought in `digikey-retail` or `mouser-retail` has
-    /// none: JLCPCB assembles by LCSC's numbers, and a Digi-Key number in its cell would fail
-    /// its upload.
-    pub fn lcsc_number(&self) -> Option<&str> {
-        match self.channel {
-            Some(channel) if channel.supplier() != "lcsc" => None,
-            _ => self.sku.as_deref(),
-        }
-    }
-}
-
 /// What the design stage makes of one board: the tool-independent [`Design`] and the sourcing
 /// of each of its parts, in the same order.
 #[derive(Debug, Clone)]
@@ -1158,7 +1153,7 @@ pub struct Designed {
     pub origins: Vec<InstId>,
     /// What the design does against a guideline (ADR 0036): findings that a person decides
     /// about, which the project may make blocking (`guidelines = "error"`).
-    pub guidelines: Vec<guidelines::Guideline>,
+    pub guidelines: Vec<netsmith_core::Guideline>,
     /// What the judgement against the board's environment did (ADR 0099): for the notes of `fab`.
     /// `None` for a board with no environment.
     pub environment: Option<environment::Tally>,
@@ -1323,7 +1318,7 @@ pub fn design_system_board(
             designed.guidelines.push(guidelines::Guideline {
                 rule: "mating",
                 message: why.clone(),
-                at: Some(mate.a),
+                at: Some(mate.a.0),
             });
         }
     }
@@ -1517,8 +1512,7 @@ fn design_model(
                 assembly,
                 assembly_stated,
                 catalog_height: pick.and_then(|p| p.height),
-                generic: pick.and_then(|p| p.generic.clone()),
-                resolved_row: None,
+                old_road: OldPick::road(pick.and_then(|p| p.generic.clone()), None),
                 not_fitted: tune.as_ref().map(|tune| netsmith_core::NotFitted {
                     refdes: refdes.clone(),
                     tune: tune.clone(),

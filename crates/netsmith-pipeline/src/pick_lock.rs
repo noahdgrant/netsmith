@@ -574,7 +574,7 @@ pub fn render(lock: &PickLock) -> String {
         if let Some(designators) = lock.designators.of(unit) {
             let _ = writeln!(out, "\n[{}.designators]", key(unit));
             let mut paths: Vec<&String> = designators.keys().collect();
-            paths.sort_by(|a, b| netsmith_design::natural_path_order(a, b));
+            paths.sort_by(|a, b| netsmith_core::designators::natural_path_order(a, b));
             for path in paths {
                 let _ = writeln!(out, "{} = {}", string(path), string(&designators[path]));
             }
@@ -583,7 +583,7 @@ pub fn render(lock: &PickLock) -> String {
         if let Some(footprints) = lock.footprints.of(unit) {
             let _ = writeln!(out, "\n[{}.footprints]", key(unit));
             let mut paths: Vec<&String> = footprints.keys().collect();
-            paths.sort_by(|a, b| netsmith_design::natural_path_order(a, b));
+            paths.sort_by(|a, b| netsmith_core::designators::natural_path_order(a, b));
             for path in paths {
                 let f = &footprints[path];
                 let _ = writeln!(

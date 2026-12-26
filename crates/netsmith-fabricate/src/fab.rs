@@ -15,8 +15,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use netsmith_check::{Loader, PartSpace, PinFile};
+use netsmith_core::{Assembly, Sourced};
 use netsmith_core::{PanelSpec, timings};
-use netsmith_design::{Assembly, Sourced};
 use netsmith_fab::{
     BomEntry, Fit, KicadCli, Options, Package, PackageInput, PanelBuildSpec, PanelCellFacts,
     PanelCellInput, Side, package,
@@ -4218,7 +4218,7 @@ pub fn drc_extras(board: &Routed) -> netsmith_geom::DrcExtras {
             .iter()
             .flat_map(|l| drc_branches(&l.net, &l.path, &l.pins, l.heating()))
             .collect(),
-        sizing: netsmith_design::guidelines::sizing_of(&board.placed.designed.process),
+        sizing: netsmith_geom::ipc2221::sizing_of(&board.placed.designed.process),
         net_currents: board
             .designed()
             .intent()
@@ -4590,8 +4590,7 @@ mod tests {
             assembly,
             assembly_stated: false,
             catalog_height: None,
-            generic: None,
-            resolved_row: None,
+            old_road: Default::default(),
             not_fitted: None,
         }
     }

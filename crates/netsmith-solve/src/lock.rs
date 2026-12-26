@@ -55,10 +55,10 @@ impl LockedRow {
 /// The supply channels a lock may record a sku for, by their words, in the order a lock lists
 /// them: every channel netsmith knows ([`crate::Channel::ALL`]).
 pub const CHANNELS: [&str; 4] = [
-    crate::Channel::ALL[0].word,
-    crate::Channel::ALL[1].word,
-    crate::Channel::ALL[2].word,
-    crate::Channel::ALL[3].word,
+    crate::Channel::ALL[0].word(),
+    crate::Channel::ALL[1].word(),
+    crate::Channel::ALL[2].word(),
+    crate::Channel::ALL[3].word(),
 ];
 
 /// The provider one use of a generic was picked as (ADR 0068, ADR 0113): a use with more than

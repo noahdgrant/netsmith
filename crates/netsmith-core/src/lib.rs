@@ -8,6 +8,7 @@ pub mod designators;
 pub mod job;
 pub mod package_sizes;
 pub mod png;
+pub mod supply;
 pub mod timings;
 
 mod assembly;
@@ -20,6 +21,7 @@ mod note;
 mod part;
 mod process;
 mod regulator;
+mod sourced;
 
 pub use assembly::Assembly;
 pub use board::*;
@@ -31,3 +33,4 @@ pub use note::*;
 pub use part::*;
 pub use process::*;
 pub use regulator::*;
+pub use sourced::{Guideline, OldRoad, OldRoadValue, Sourced};

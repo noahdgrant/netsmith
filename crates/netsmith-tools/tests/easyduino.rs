@@ -812,7 +812,7 @@ board InterfaceBare {
             .find(|s| s.kind == "Esp32S3DevKitCHeaders")
             .unwrap();
         assert_eq!(headers.sku, None);
-        assert_eq!(headers.assembly, netsmith_design::Assembly::Hand);
+        assert_eq!(headers.assembly, netsmith_core::Assembly::Hand);
     }
 
     #[test]
@@ -2203,7 +2203,7 @@ mod board {
         let mut by_hand = Vec::new();
         for s in &built.sourcing {
             if s.assembled() {
-                if s.sku.is_none() || s.generic.is_some() {
+                if s.sku.is_none() || s.is_generic() {
                     unsourced.push(format!("{} {}", s.refdes, s.kind));
                 }
             } else {

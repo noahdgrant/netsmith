@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use netsmith_check::{FieldId, FieldKind, InstId, Model, Sources};
-use netsmith_design::guidelines::Guideline;
+use netsmith_core::Guideline;
 use netsmith_quantity::Dimension;
 use netsmith_solve::{Solution, UnconstrainedPick};
 
@@ -239,7 +239,7 @@ pub fn unconstrained_pick_findings(
             Guideline {
                 rule: "unconstrained pick",
                 message,
-                at: Some(picks[0].part),
+                at: Some(picks[0].part.0),
             }
         })
         .collect()
@@ -316,7 +316,7 @@ pub fn unstated_value_findings(
             Guideline {
                 rule: "unstated value",
                 message,
-                at: Some(whole.field(first).owner),
+                at: Some(whole.field(first).owner.0),
             }
         })
         .collect()

@@ -1408,10 +1408,10 @@ fn model_problem(label: &str, severity: Severity, message: &str) -> Problem {
 
 /// A finding against a guideline (ADR 0036) is a warning, at the rail or part that carries
 /// the current. With `guidelines = "error"` the build fails and it is an error instead.
-fn guideline_problem(built: &Built, guideline: &netsmith_design::guidelines::Guideline) -> Problem {
+fn guideline_problem(built: &Built, guideline: &netsmith_core::Guideline) -> Problem {
     let trace = built.trace.old();
     let at = guideline.at.zip(trace).map(|(inst, t)| {
-        let (src, span) = t.model.instance(inst).at();
+        let (src, span) = t.model.instance(netsmith_check::InstId(inst)).at();
         api_location(locate(&t.sources, src, span))
     });
     let message = format!(
@@ -1430,7 +1430,7 @@ fn guideline_problem(built: &Built, guideline: &netsmith_design::guidelines::Gui
         path: guideline
             .at
             .zip(trace)
-            .map(|(inst, t)| t.model.path_of(inst))
+            .map(|(inst, t)| t.path_of(inst))
             .filter(|p| !p.is_empty()),
         cause: None,
     }

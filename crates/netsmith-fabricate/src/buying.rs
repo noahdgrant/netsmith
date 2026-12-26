@@ -22,8 +22,8 @@
 //! header or limit. Issue #1563 has the pages and waits for a person to read each upload screen
 //! after signing in.
 
-use netsmith_design::{Assembly, Sourced};
-use netsmith_solve::Channel;
+use netsmith_core::supply::Channel;
+use netsmith_core::{Assembly, Sourced};
 use serde::{Deserialize, Serialize};
 
 /// One part number the owner buys in one supply channel, for one board, and where it goes.
@@ -178,8 +178,7 @@ mod tests {
             assembly,
             assembly_stated: true,
             catalog_height: None,
-            generic: None,
-            resolved_row: None,
+            old_road: Default::default(),
             not_fitted: None,
         }
     }

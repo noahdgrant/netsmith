@@ -76,7 +76,7 @@
 //!   planned.
 //! - "JLCPCB Basic, then Preferred, then Extended, then file order" was the preferred-parts rule
 //!   of resolution; it is the rule of the `jlcpcb-assembly` channel now, and a retail channel
-//!   goes by stock, then price (ADR 0143, `netsmith_solve::Rule`). A project's `preferred.csv`
+//!   goes by stock, then price (ADR 0143, `netsmith_core::supply::Rule`). A project's `preferred.csv`
 //!   beside the manifest (issue #802, `netsmith_solve::Preferred`) still puts the rows it names
 //!   first, in its order.
 //! - `fab` refuses an unresolved part, by name, with the three nearest rows and the result of the
@@ -114,12 +114,12 @@ use netsmith_solve::Availability;
 pub use cache::Cache;
 pub use file::FileProvider;
 
-/// Which stock a quote is about: a supply channel (ADR 0047, ADR 0143), defined with the offers
-/// file it reads and its rule in [`netsmith_solve::channel`]. JLCPCB's assembly stock (the
+/// Which stock a quote is about: a supply channel (ADR 0047, ADR 0143), defined with the
+/// supplier whose offers it reads and its rule in [`netsmith_core::supply`]. JLCPCB's assembly stock (the
 /// pieces it holds for its assembly service, which a board ordered with assembly uses) is not
 /// LCSC's retail stock (the pieces LCSC sells to a buyer): the same number has different counts
 /// in the two.
-pub use netsmith_solve::Channel;
+pub use netsmith_core::supply::Channel;
 
 /// How a part is asked for: by its identity (ADR 0143), the manufacturer's part number and the
 /// manufacturer, and by the LCSC number where a side has no manufacturer's number.

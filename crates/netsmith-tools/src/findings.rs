@@ -416,7 +416,7 @@ pub fn warnings(built: &Built) -> Vec<Finding> {
         .iter()
         .map(|g| Finding {
             path: match &built.trace {
-                Trace::Old(trace) => g.at.map(|at| trace.model.path_of(at)),
+                Trace::Old(trace) => g.at.map(|at| trace.path_of(at)),
                 Trace::Reset(trace) => reset_path(trace, &g.message),
             },
             ..Finding::plain(

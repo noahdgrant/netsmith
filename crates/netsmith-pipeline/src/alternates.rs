@@ -24,8 +24,9 @@ use netsmith_check::{
     Alternate, Assignment, Board, InstId, Loader, Model, Sources, System, SystemBoard, check_fitted,
 };
 use netsmith_core::Design;
-use netsmith_design::guidelines::Guideline;
-use netsmith_design::{Designed, Sourced, design_board, design_system_board, system_mates};
+use netsmith_core::Guideline;
+use netsmith_core::Sourced;
+use netsmith_design::{Designed, design_board, design_system_board, system_mates};
 use netsmith_solve::{Catalogs, PickLock, Solution, solve, solve_system};
 
 use crate::{Location, Problem, Stage, locate};
@@ -223,7 +224,12 @@ fn check_one(
                 message: format!("{label}: {}", g.message),
                 at: g
                     .at
-                    .and_then(|i| primary.model.inst_at(&made.solution.model.path_of(i))),
+                    .and_then(|i| {
+                        primary
+                            .model
+                            .inst_at(&made.solution.model.path_of(InstId(i)))
+                    })
+                    .map(|i| i.0),
             })
             .collect()
     };

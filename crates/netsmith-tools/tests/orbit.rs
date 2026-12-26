@@ -817,7 +817,7 @@ board SmallPartsFixture {
         }
         // The headers have no number in ORBIT's schematic and are soldered by hand.
         for path in ["west", "east"] {
-            assert_eq!(sourced(path).assembly, netsmith_design::Assembly::Hand);
+            assert_eq!(sourced(path).assembly, netsmith_core::Assembly::Hand);
         }
         // Every part has the designator letters of ORBIT's (U10, the crystal, is `Y` here: the
         // standard crystal's letter).
@@ -2189,7 +2189,7 @@ mod board {
         let mut by_hand = Vec::new();
         for s in &built.sourcing {
             if s.assembled() {
-                if s.sku.is_none() || s.generic.is_some() {
+                if s.sku.is_none() || s.is_generic() {
                     unsourced.push(format!("{} {}", s.refdes, s.kind));
                 }
             } else {
@@ -2288,7 +2288,7 @@ mod board {
                 .collect::<Vec<_>>()
         );
         // No generic part is left unresolved: every pick is a catalog row.
-        assert!(built.sourcing.iter().all(|s| s.generic.is_none()));
+        assert!(built.sourcing.iter().all(|s| !s.is_generic()));
     }
 
     /// A board of its own that has the REAL `src/buck_boost.nsm` between a battery and a 3.3 V

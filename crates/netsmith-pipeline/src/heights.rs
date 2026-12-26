@@ -87,8 +87,8 @@
 use std::collections::BTreeMap;
 
 use netsmith_3d::HeightProvenance;
+use netsmith_core::Sourced;
 use netsmith_core::{Design, PartHeight};
-use netsmith_design::Sourced;
 use netsmith_pcb::StandardHeight;
 use netsmith_solve::Catalogs;
 

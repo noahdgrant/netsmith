@@ -5,7 +5,7 @@
 //! house is not to assemble it (ADR 0024, `.assembly`).
 
 use netsmith_check::Sources;
-use netsmith_design::Sourced;
+use netsmith_core::Sourced;
 
 use netsmith_pipeline::Built;
 use netsmith_pipeline::supply::Channel;
@@ -68,7 +68,7 @@ pub fn find(built: &Built, sourcing: &[Sourced]) -> Vec<Unnumbered> {
     let model = &trace.model;
     let mut found = Vec::new();
     for (i, s) in sourcing.iter().enumerate() {
-        let unresolved = s.generic.is_some() && s.resolved_row.is_none();
+        let unresolved = s.is_unresolved_generic();
         if !s.needs_part_number() || s.lcsc_number().is_some() || unresolved {
             continue;
         }
@@ -143,7 +143,7 @@ fn find_reset(
     let root = board.inst(trace.root).path.0.clone();
     let mut found = Vec::new();
     for (i, s) in sourcing.iter().enumerate() {
-        let unresolved = s.generic.is_some() && s.resolved_row.is_none();
+        let unresolved = s.is_unresolved_generic();
         if !s.needs_part_number() || s.lcsc_number().is_some() || unresolved {
             continue;
         }
@@ -278,8 +278,8 @@ pub fn message(board: &str, parts: &[Unnumbered], channels: &[Channel]) -> Strin
 pub fn note(sourcing: &[Sourced]) -> Option<String> {
     let left: Vec<String> = sourcing
         .iter()
-        .filter(|s| s.assembly == netsmith_design::Assembly::Hand)
-        .filter(|s| s.sku.is_none() && s.mpn.is_some() && s.generic.is_none())
+        .filter(|s| s.assembly == netsmith_core::Assembly::Hand)
+        .filter(|s| s.sku.is_none() && s.mpn.is_some() && !s.is_generic())
         .map(|s| s.refdes.clone())
         .collect();
     if left.is_empty() {

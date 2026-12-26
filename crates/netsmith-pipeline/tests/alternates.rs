@@ -258,7 +258,7 @@ fn a_guideline_finding_of_the_board_with_an_alternate_fitted_is_named_under_it()
         board
             .guidelines
             .iter()
-            .any(|g| g.rule == "unconstrained pick" && g.at == r && r.is_some()),
+            .any(|g| g.rule == "unconstrained pick" && g.at == r.map(|r| r.0) && r.is_some()),
         "the finding is about `r` of the board as written"
     );
 

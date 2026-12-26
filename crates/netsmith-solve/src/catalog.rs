@@ -154,25 +154,7 @@ impl Derating {
     }
 }
 
-/// Whether JLCPCB stocks a part in its Basic library (no feeder fee), its Extended library
-/// (a feeder fee for each different part), or its Preferred Extended parts (Extended, with
-/// no fee).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Library {
-    Basic,
-    Extended,
-    Preferred,
-}
-
-impl std::fmt::Display for Library {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Basic => "Basic",
-            Self::Extended => "Extended",
-            Self::Preferred => "Preferred",
-        })
-    }
-}
+pub use netsmith_core::supply::Library;
 
 #[derive(Debug, Clone, Default)]
 pub struct Candidate {
@@ -670,7 +652,7 @@ impl Catalogs {
             })
             .map(|b| b.skus)
             .unwrap_or_default();
-        let listed: Vec<&str> = self.channels().iter().map(|ch| ch.word).collect();
+        let listed: Vec<&str> = self.channels().iter().map(|ch| ch.word()).collect();
         let skus: Vec<(String, String)> = skus
             .into_iter()
             .filter(|(channel, _)| listed.contains(&channel.as_str()))

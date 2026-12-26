@@ -231,9 +231,7 @@ fn find(data: &BoardData, catalogs: &Catalogs, refdes: &str) -> Result<Found, Ap
             &[],
         ));
     };
-    let generic = built.sourcing[index]
-        .generic
-        .as_ref()
+    let generic = netsmith_design::generic_of(&built.sourcing[index])
         .ok_or_else(|| ApiError::internal(format!("{refdes} has no generic part")))?;
     let trace = built
         .trace

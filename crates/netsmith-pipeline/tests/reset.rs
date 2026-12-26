@@ -401,14 +401,14 @@ fn the_adapter_sources_each_part_from_the_first_channel_that_buys_it() {
         Some("jlcpcb-assembly"),
         "{r1:?}"
     );
-    assert_eq!(r1.library, Some(netsmith_solve::Library::Basic), "{r1:?}");
-    assert!(r1.generic.is_none() && r1.resolved_row.is_none());
+    assert_eq!(r1.library, Some(netsmith_core::supply::Library::Basic), "{r1:?}");
+    assert!(r1.old_road.is_empty());
     let j1 = board
         .sourcing
         .iter()
         .find(|s| s.refdes == "J1")
         .expect("J1");
-    assert_eq!(j1.assembly, netsmith_design::Assembly::Hand);
+    assert_eq!(j1.assembly, netsmith_core::Assembly::Hand);
     // The trace is the reset road's, with the instance of each part.
     let trace = board.trace.reset().expect("the reset road's trace");
     assert_eq!(trace.origins.len(), board.design.parts.len());
