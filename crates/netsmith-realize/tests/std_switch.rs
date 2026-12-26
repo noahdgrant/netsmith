@@ -11,7 +11,7 @@ use netsmith_resolve::model::judged::Outcome;
 use netsmith_semantics::source::{ModulePath, SourceFile};
 use netsmith_semantics::{CatalogFile, CatalogOrigin, Checked, Severity, check};
 
-use crate::common::{def, errors, messages, project, std_dir, std_options, std_sources};
+use crate::common::{def, errors, messages, project, std_options, std_sources};
 
 /// The new std, the ports and `src` as `ports::t`, with `catalogs` as the project's catalogs
 /// (each a family and its text).
@@ -379,41 +379,4 @@ fn a_level_translator_is_a_projects_row() {
     refused_with(&translator("3.3V +/- 5%", over), &rows, "max_output_current");
     let peak = ".a_peak &= 7V; .output_current &= 1mA";
     refused_with(&translator("3.3V +/- 5%", peak), &rows, "a_abs_max");
-}
-
-// The order rows
-
-/// Each one-row catalog of today that became an inline order table keeps its row's source and
-/// LCSC code word for word: `SN74LVC1G04DBVR` and `LMR16006YDDCR`.
-#[test]
-fn the_inline_order_rows_keep_todays_sources_word_for_word() {
-    let root = crate::common::manifest_dir().join("../..");
-    for (file, family) in [
-        ("parts/logic.nsm", "sn74lvc1g04"),
-        ("parts/regulator.nsm", "lmr16006y"),
-    ] {
-        let text = std::fs::read_to_string(std_dir().join(file)).expect("the std file");
-        let csv = std::fs::read_to_string(root.join(format!("data/jlcpcb/catalog/{family}.csv")))
-            .expect("today's catalog");
-        let offers = std::fs::read_to_string(root.join("data/offers/lcsc.csv")).expect("offers");
-        let mut lines = csv.lines();
-        let header: Vec<&str> = lines.next().expect("a header").split(',').collect();
-        let row = lines.next().expect("one row");
-        assert!(lines.next().is_none(), "{family} has one row");
-        let mpn = row.split(',').next().expect("an mpn");
-        let source_at = header.iter().position(|h| *h == "source").expect("a source");
-        // The source is the one quoted cell before `notes`.
-        let source = row.split('"').nth(1).expect("a quoted source");
-        assert!(row.split(',').nth(source_at).is_some_and(|c| c.starts_with('"')));
-        let offer = offers
-            .lines()
-            .find(|l| l.split(',').nth(1) == Some(mpn))
-            .unwrap_or_else(|| panic!("{mpn} has an offer"));
-        let cells: Vec<&str> = offer.split(',').collect();
-        let (sku, class) = (cells[2], cells[3].to_lowercase());
-        let want = format!("\"{mpn}\" ");
-        assert!(text.contains(&want), "{file} has no row {mpn}");
-        let tail = format!("source \"{source}\" lcsc \"{sku}\" {class}");
-        assert!(text.contains(&tail), "{file}: {mpn}'s row does not end {tail}");
-    }
 }

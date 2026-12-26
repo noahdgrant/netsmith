@@ -70,7 +70,7 @@
 //! every sheet. The design stage lists an instance only when it has members of its own on nets,
 //! so an interface that only nests others (`Bridge` with a `.a: Uart` and a `.b: Spi` and no pin
 //! of its own) has no instance and its parts are two buses named by their own leaf; listing such a
-//! container is a change to `netsmith-design` that is not made, and the drawing is ready for it.
+//! container is a change to the design stage that is not made, and the drawing is ready for it.
 //! Rejected: a thick line for the outer interface with thinner lines branching off for the inner
 //! (the engine has one weight of thick line, and the reader gains the same from the dotted
 //! names); one bus for each level; the inner name in braces (`{irq, data{sclk, mosi}}`: the
@@ -126,7 +126,7 @@
 //!   as a bus. A pull-up as a branch off the thick line (a resistor whose signal pin ends on the
 //!   line like an entry) is the way to close it; it needs the engine to place a small part beside
 //!   a line and not beside a pin, which it does not do. Not planned until a board needs it.
-//! - *Pure containers* of interfaces (above): a change to `netsmith-design`; not planned until a
+//! - *Pure containers* of interfaces (above): a change to the design stage; not planned until a
 //!   board needs it.
 //! - *A bus through a part*: a level translator or an ESD array that joins two nets; not planned
 //!   until a board needs it.

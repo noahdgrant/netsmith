@@ -346,7 +346,7 @@ pub fn unit(spelling: &UnitSpelling) -> Option<(QTy, f64)> {
 ///
 /// Every factor is a power of ten, so `x` is printed shortest-round-trip and scaled in one
 /// decimal parse: `0.47uH` and `470nH` are the same number, the double nearest 4.7e-7, as the
-/// old road's `netsmith-quantity` reads them. A product with the factor rounds twice, and gave
+/// old road's quantity crate read them. A product with the factor rounds twice, and gave
 /// the two spellings different last bits, so a catalog's `470nH +/- 20%` was not inside a
 /// board's `0.47uH +/- 20%`.
 pub fn to_si(spelling: Option<&UnitSpelling>, x: f64) -> Option<(QTy, f64)> {

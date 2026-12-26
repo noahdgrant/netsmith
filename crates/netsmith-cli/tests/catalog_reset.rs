@@ -67,10 +67,17 @@ fn catalog_refresh_and_age_reset_read_std_and_refuse_the_old_format() {
             .all(|r| r["file"] == "std/catalogs/led.csv"),
         "{doc}"
     );
+    // A catalog of the old format, whose `notes` and prices follow `source`, is refused.
+    let dir = TempDir::new("catalog-refresh-old-format");
+    fs::write(
+        dir.path().join("led.csv"),
+        "mpn,package,price,stock,date,checked,source,notes\nX1,0603,0.01,5,2026-11-01,,s,n\n",
+    )
+    .unwrap();
     let old = netsmith(
-        root,
+        dir.path(),
         None,
-        &["catalog", "refresh", "--reset", "--offline", "data/jlcpcb/catalog/led.csv"],
+        &["catalog", "refresh", "--reset", "--offline", "led.csv"],
     );
     assert_eq!(old.status.code(), Some(2));
     assert!(

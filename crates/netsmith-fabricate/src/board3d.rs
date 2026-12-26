@@ -1389,12 +1389,10 @@ impl Placed<'_> {
             Some(&self.layout),
             false,
             self.board,
-            false,
             true,
             self.seeds,
             None,
             |built, board, _, placing| then(built, board, placing),
-            |_, _, _| unreachable!("systems are not asked for"),
         )
     }
 
@@ -1459,7 +1457,7 @@ impl Placed<'_> {
         ) -> Result<(PlacedBoard, Vec<(String, String)>), String>,
         then: impl FnOnce(&Built, &RoutedBoard, &[(String, String)]) -> T,
     ) -> Result<T, String> {
-        let mut outcome = netsmith_pipeline::outcome_with(
+        let outcome = netsmith_pipeline::outcome_with(
             self.name,
             self.text,
             self.loader,
@@ -1467,14 +1465,6 @@ impl Placed<'_> {
             Some(self.libraries),
         )
         .map_err(|problems| netsmith_pipeline::render_problems(&problems))?;
-        // The areas other members of a system cover (issue 1331), as `fab` adds them.
-        crate::system_areas::add(
-            &mut outcome.boards,
-            &outcome.old.systems,
-            self.loader,
-            Some(&self.layout),
-            self.libraries,
-        );
         let labels: Vec<String> = outcome.boards.iter().map(Built::label).collect();
         let built = pick_board(&outcome.boards, self.name, self.board, &labels)?;
         let fail = |what: String| format!("error: {}: {what}\n", built.label());
@@ -1510,7 +1500,7 @@ impl Placed<'_> {
         &self,
         then: impl FnOnce(&Built, &[String]) -> T,
     ) -> Result<T, String> {
-        let mut outcome = netsmith_pipeline::outcome_with(
+        let outcome = netsmith_pipeline::outcome_with(
             self.name,
             self.text,
             self.loader,
@@ -1518,14 +1508,6 @@ impl Placed<'_> {
             Some(self.libraries),
         )
         .map_err(|problems| netsmith_pipeline::render_problems(&problems))?;
-        // The areas other members of a system cover (issue 1331), as `fab` adds them.
-        crate::system_areas::add(
-            &mut outcome.boards,
-            &outcome.old.systems,
-            self.loader,
-            Some(&self.layout),
-            self.libraries,
-        );
         let labels: Vec<String> = outcome.boards.iter().map(Built::label).collect();
         let names: Vec<String> = outcome
             .boards
@@ -1584,16 +1566,9 @@ fn pick_board<'a>(
     }
 }
 
-/// What `dev board3d` made of what `--board` names: a board's report and scene, or a system's.
-pub enum Made {
-    Board(Box<(Report, Scene)>),
-    System(Box<(crate::system3d::SystemReport, netsmith_3d::SystemScene)>),
-}
-
 impl Placed<'_> {
-    /// [`run`], or for the name of a system its system scene and report (ADR 0110), each member
-    /// placed as `--board System/member` places it.
-    pub fn run_any(&self) -> Result<Made, String> {
+    /// [`run`], with where the placer ended when it refuses a layout file (issue #779).
+    pub fn run_any(&self) -> Result<(Report, Scene), String> {
         picked(
             self.name,
             self.text,
@@ -1603,36 +1578,21 @@ impl Placed<'_> {
             Some(&self.layout),
             false,
             self.board,
-            true,
             true,
             self.seeds,
             self.models.as_ref(),
             |built, board, found, placing| {
                 let scene = scene_with(built, board, found);
                 report(built, &scene, &built.sourcing)
-                    .map(|r| {
-                        Made::Board(Box::new((r.with_placement(board.placed(), placing), scene)))
-                    })
+                    .map(|r| (r.with_placement(board.placed(), placing), scene))
                     .map_err(|e| format!("error: {}: {e}\n", built.label()))
-            },
-            |solved, members, found| {
-                let system = system_with(solved, members, found);
-                let mut reports = Vec::new();
-                for ((built, _), member) in members.iter().zip(&system.members) {
-                    reports.push(
-                        report(built, &member.scene, &built.sourcing)
-                            .map_err(|e| format!("error: {}: {e}\n", built.label()))?,
-                    );
-                }
-                let report = crate::system3d::report(&system, reports);
-                Ok(Made::System(Box::new((report, system))))
             },
         )
         .and_then(|made| made)
     }
 
-    /// [`Placed::scene_and_label`], or for the name of a system its system scene and name.
-    pub fn any_scene(&self) -> Result<AnyScene, String> {
+    /// [`Placed::scene_and_label`], with the scene drawn from the parts' STEP models.
+    pub fn any_scene(&self) -> Result<(Scene, String), String> {
         picked(
             self.name,
             self.text,
@@ -1642,41 +1602,12 @@ impl Placed<'_> {
             Some(&self.layout),
             false,
             self.board,
-            true,
             false,
             self.seeds,
             self.models.as_ref(),
-            |built, board, found, _| {
-                AnyScene::Board(Box::new(scene_with(built, board, found)), built.label())
-            },
-            |solved, members, found| {
-                AnyScene::System(Box::new(system_with(solved, members, found)))
-            },
+            |built, board, found, _| (scene_with(built, board, found), built.label()),
         )
     }
-}
-
-/// The system scene of `members`, each member's parts drawn from their STEP models as a
-/// board's are, with the warnings of finding each member's models (`found`, by its label)
-/// first among its scene's.
-fn system_with(
-    solved: &netsmith_pipeline::SolvedSystem,
-    members: &[(&Built, &RoutedBoard)],
-    found: &BTreeMap<String, Vec<String>>,
-) -> netsmith_3d::SystemScene {
-    let mut system = crate::system3d::scene(solved, members);
-    for ((built, _), member) in members.iter().zip(&mut system.members) {
-        if let Some(found) = found.get(&built.label()) {
-            member.scene.warnings.splice(0..0, found.iter().cloned());
-        }
-    }
-    system
-}
-
-/// A board's scene with its label, or a system's scene.
-pub enum AnyScene {
-    Board(Box<Scene>, String),
-    System(Box<netsmith_3d::SystemScene>),
 }
 
 /// `then` of the board [`run`] picks, built and placed.
@@ -1707,19 +1638,15 @@ fn placed<T>(
         exact,
         board,
         false,
-        false,
         seeds,
         models,
         |built, board, found, _| (then.take().expect("called once"))(built, board, found),
-        |_, _, _| unreachable!("systems are not asked for"),
     )
 }
 
-/// `board` or `system` of what `want` picks: a board, built and placed, or with `systems` the
-/// name of a system, each of its members built and placed in the order it declares them (ADR
-/// 0110). With `models`, the STEP models of the boards' parts are found on disk first (ADR
-/// 0108): a path outside the project of a board it builds is the error, and the warnings of a
-/// file that is not there are given to `board`, or to `system` by each member's label. With
+/// `board` of the board `want` picks, built and placed. With `models`, the STEP models of the
+/// boards' parts are found on disk first (ADR 0108): a path outside the project of a board it
+/// builds is the error, and the warnings of a file that is not there are given to `board`. With
 /// `show_refused`, a layout file the placer refuses gives the board where it ended
 /// ([`crate::layout::where_ended`]) and why in the [`Placing`], not the error (issue #779).
 #[allow(clippy::too_many_arguments)]
@@ -1734,16 +1661,10 @@ fn picked<T>(
     // one beside the source (`Placed::with_board_laid_out`).
     exact: bool,
     want: Option<&str>,
-    systems: bool,
     show_refused: bool,
     seeds: crate::layout::Seeding,
     models: Option<&crate::models::Places>,
     board: impl FnOnce(&Built, &RoutedBoard, Vec<String>, Placing) -> T,
-    system: impl FnOnce(
-        &netsmith_pipeline::SolvedSystem,
-        &[(&Built, &RoutedBoard)],
-        &BTreeMap<String, Vec<String>>,
-    ) -> T,
 ) -> Result<T, String> {
     let mut outcome = netsmith_pipeline::outcome_with(name, text, loader, policy, Some(libraries))
         .map_err(|problems| netsmith_pipeline::render_problems(&problems))?;
@@ -1764,14 +1685,6 @@ fn picked<T>(
         symbols: libraries.symbols.clone(),
         footprints: libraries.footprints.clone(),
     };
-    // The areas other members of a system cover (issue 1331), as `fab` adds them.
-    crate::system_areas::add(
-        &mut outcome.boards,
-        &outcome.old.systems,
-        loader,
-        layout,
-        libraries,
-    );
     // The STEP models the parts are drawn from, found on disk (ADR 0108), by board label.
     let mut found: BTreeMap<String, crate::models::Located> = BTreeMap::new();
     if let Some(places) = models {
@@ -1796,10 +1709,7 @@ fn picked<T>(
         .iter()
         .map(|b| b.design.name.clone())
         .collect();
-    let mut labels: Vec<String> = outcome.boards.iter().map(Built::label).collect();
-    if systems {
-        labels.extend(outcome.old.systems.iter().map(|s| s.name.clone()));
-    }
+    let labels: Vec<String> = outcome.boards.iter().map(Built::label).collect();
     // Each board's own table: a board of a system defined in another file reads the layout
     // file beside that file (issue #1327); what is said of it goes with the board's warnings.
     // Each board's own table, and the placed-board cache beside the layout file it is read
@@ -1881,24 +1791,6 @@ fn picked<T>(
             }
         })
     };
-    if systems
-        && let Some(want) = want
-        && let Some(solved) = outcome.old.systems.iter().find(|s| s.name == want)
-    {
-        let members = crate::system3d::members(solved, &outcome.boards);
-        let mut placed = Vec::new();
-        let mut warnings = BTreeMap::new();
-        for built in &members {
-            let (layout, note, file) = read_layout(built)?;
-            let mut said = located(&built.label())?;
-            said.extend(note);
-            warnings.insert(built.label(), said);
-            placed.push(place(built, layout.as_ref(), file.as_deref())?.0);
-        }
-        let pairs: Vec<(&Built, &RoutedBoard)> =
-            members.iter().copied().zip(placed.iter()).collect();
-        return Ok(system(solved, &pairs, &warnings));
-    }
     let built = pick_board(&outcome.boards, name, want, &labels)?;
     let mut warnings = located(&built.label())?;
     let (layout, note, file) = read_layout(built)?;

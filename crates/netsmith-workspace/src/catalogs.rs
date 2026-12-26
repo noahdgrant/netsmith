@@ -28,7 +28,7 @@ impl Workspace {
             requests,
             error,
             summary,
-            notice: refresh::NOTICE.to_string(),
+            notice: refresh::reset::NOTICE.to_string(),
         };
         let Some(project) = &self.target().project else {
             return Ok(answer(
@@ -53,7 +53,7 @@ impl Workspace {
             ));
         }
         let targets =
-            refresh::resolve_targets(&project.root, &paths).map_err(ApiError::bad_request)?;
+            refresh::resolve_reset_targets(&project.root, &paths).map_err(ApiError::bad_request)?;
         let options = Options {
             dry_run,
             network: Network {
@@ -62,13 +62,15 @@ impl Workspace {
             },
             ..Options::default()
         };
-        Ok(match refresh::refresh(&targets, &options, &|m| say(m)) {
-            Ok(report) => {
-                let summary = refresh::render_summary(&report);
-                answer(None, files_of(&report), report.requests, summary)
-            }
-            Err(e) => answer(Some(e), Vec::new(), 0, String::new()),
-        })
+        Ok(
+            match refresh::reset::refresh(&targets, &options, &|m| say(m)) {
+                Ok(report) => {
+                    let summary = refresh::reset::render_summary(&report);
+                    answer(None, files_of(&report), report.requests, summary)
+                }
+                Err(e) => answer(Some(e), Vec::new(), 0, String::new()),
+            },
+        )
     }
 }
 

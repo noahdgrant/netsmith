@@ -3,15 +3,15 @@
 //! and pin names from the table. A header's or socket's package is renamed by its arrangement
 //! (`new_package`); every other row is looked up as it is.
 //!
-//! A row's `kind` is a type name of the old std. Its `PartKind` is the type's `#[kind(...)]`,
-//! or the one of the first generic it provides, or `Ic` when there is none (the built-in
-//! default of the reset language). The test reads them from the old std's files.
+//! A row's `kind` is a type name of the old language's std. Its `PartKind` is the type's
+//! `#[kind(...)]`, or the one of the first generic it provides, or `Ic` when there is none (the
+//! built-in default), as [`KINDS`] lists them, read from the old std's files before they were
+//! removed.
 //!
-//! The old `default = true` is not compared: a part of the reset language states its package
-//! (page 07, 4.1.2), so the table has no default row.
+//! The old `default = true` is not compared: a part states its package (page 07, 4.1.2), so the
+//! table has no default row.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
 
 use netsmith_core::PartKind;
 use netsmith_kicad::{Mapping, PACKAGE_ROWS, package_row};
@@ -41,100 +41,75 @@ fn new_package(old_type: &str, package: &str) -> String {
     }
 }
 
-fn std_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std-old")
-}
+/// The `PartKind` of each type name of the old std that `std/kicad.toml` names.
+const KINDS: &[(&str, &str)] = &[
+    ("Attiny13a", "ic"),
+    ("Capacitor", "capacitor"),
+    ("Cell", "ic"),
+    ("Coax", "connector"),
+    ("Crystal", "crystal"),
+    ("Diode", "diode"),
+    ("FerriteBead", "ferrite_bead"),
+    ("Fiducial", "fiducial"),
+    ("Fuse", "fuse"),
+    ("Header1x10", "connector"),
+    ("Header1x2", "connector"),
+    ("Header1x4", "connector"),
+    ("Header1x8", "connector"),
+    ("Header2x10", "connector"),
+    ("Header2x3", "connector"),
+    ("Header2x5", "connector"),
+    ("Inductor", "inductor"),
+    ("Led", "led"),
+    ("LevelTranslator", "ic"),
+    ("LinearRegulator", "ic"),
+    ("Lmr16006y", "buck_ic"),
+    ("Lt8641", "buck_ic"),
+    ("MountingHole", "mounting_hole"),
+    ("NMosfet", "transistor"),
+    ("PMosfet", "transistor"),
+    ("PlatedHole", "plated_hole"),
+    ("ProgrammingPads6", "connector"),
+    ("Resistor", "resistor"),
+    ("Rt8059", "buck_ic"),
+    ("Schottky", "diode"),
+    ("Sn74lvc1g04", "ic"),
+    ("Socket1x10", "connector"),
+    ("Socket1x2", "connector"),
+    ("Socket1x4", "connector"),
+    ("Socket1x8", "connector"),
+    ("Supercap", "capacitor"),
+    ("Switch", "ic"),
+    ("TestPoint", "test_point"),
+    ("Tps54202", "buck_ic"),
+    ("Tvs", "diode"),
+    ("TvsBidirectional", "diode"),
+    ("UsbC2", "connector"),
+    ("UsbCPower", "connector"),
+    ("UsbCReceptacle16P", "connector"),
+    ("Zener", "diode"),
+];
 
-fn nsm_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let mut entries: Vec<_> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .map(|e| e.expect("a folder entry").path())
-        .collect();
-    entries.sort();
-    for path in entries {
-        if path.is_dir() {
-            nsm_files(&path, out);
-        } else if path.extension().is_some_and(|x| x == "nsm") {
-            out.push(path);
-        }
-    }
-}
-
-/// Each old std type's own `#[kind(...)]` and the generics it provides.
-struct OldType {
-    kind: Option<PartKind>,
-    provides: Vec<String>,
-}
-
-fn old_types() -> BTreeMap<String, OldType> {
-    let mut files = Vec::new();
-    nsm_files(&std_dir(), &mut files);
-    let mut types = BTreeMap::new();
-    for file in files {
-        let text = std::fs::read_to_string(&file).expect("a std file reads");
-        let mut pending: Option<PartKind> = None;
-        for line in text.lines().map(str::trim) {
-            if let Some(word) = line
-                .strip_prefix("#[kind(")
-                .and_then(|rest| rest.strip_suffix(")]"))
-            {
-                pending = Some(PartKind::from_word(word).unwrap_or_else(|| {
-                    panic!("{}: `#[kind({word})]` is no PartKind", file.display())
-                }));
-                continue;
-            }
-            let decl = line
-                .strip_prefix("part ")
-                .or_else(|| line.strip_prefix("generic "));
-            let Some(decl) = decl else { continue };
-            let head = decl.trim_end_matches('{').trim();
-            let (name, provides) = match head.split_once(" provides ") {
-                Some((name, list)) => (
-                    name.trim(),
-                    list.split(',').map(|g| g.trim().to_string()).collect(),
-                ),
-                None => (head, Vec::new()),
-            };
-            let name = name.split(['<', ' ']).next().unwrap_or(name).to_string();
-            types.insert(
-                name,
-                OldType {
-                    kind: pending.take(),
-                    provides,
-                },
-            );
-        }
-    }
-    types
-}
-
-fn kind_of(types: &BTreeMap<String, OldType>, name: &str) -> PartKind {
-    let ty = types
-        .get(name)
+fn kind_of(name: &str) -> PartKind {
+    let (_, word) = KINDS
+        .iter()
+        .find(|(n, _)| *n == name)
         .unwrap_or_else(|| panic!("`{name}` of std/kicad.toml is no type of the old std"));
-    ty.kind
-        .or_else(|| {
-            ty.provides
-                .iter()
-                .find_map(|g| types.get(g).and_then(|g| g.kind))
-        })
-        .unwrap_or(PartKind::Ic)
+    PartKind::from_word(word).unwrap_or_else(|| panic!("`{word}` is no PartKind"))
 }
 
 #[test]
-fn the_reader_finds_the_old_kinds() {
-    let types = old_types();
-    assert_eq!(kind_of(&types, "Resistor"), PartKind::Resistor);
-    assert_eq!(kind_of(&types, "Header1x2"), PartKind::Connector);
-    assert_eq!(kind_of(&types, "Schottky"), PartKind::Diode);
-    assert_eq!(kind_of(&types, "Supercap"), PartKind::Capacitor);
+fn the_old_kinds_are_part_kinds() {
+    assert_eq!(kind_of("Resistor"), PartKind::Resistor);
+    assert_eq!(kind_of("Header1x2"), PartKind::Connector);
+    assert_eq!(kind_of("Schottky"), PartKind::Diode);
+    assert_eq!(kind_of("Supercap"), PartKind::Capacitor);
     // No `#[kind]` and no kinded generic: the built-in default.
-    assert_eq!(kind_of(&types, "Cell"), PartKind::Ic);
+    assert_eq!(kind_of("Cell"), PartKind::Ic);
 }
 
 #[test]
 fn every_row_of_kicad_toml_maps_the_same_way() {
-    let types = old_types();
     let mapping = Mapping::standard();
     let mut found: BTreeMap<String, BTreeSet<Differs>> = BTreeMap::new();
     let mut rows_of: BTreeMap<String, usize> = BTreeMap::new();
@@ -146,7 +121,7 @@ fn every_row_of_kicad_toml_maps_the_same_way() {
             row.package
         );
         *rows_of.entry(row.kind.clone()).or_default() += 1;
-        let kind = kind_of(&types, &row.kind);
+        let kind = kind_of(&row.kind);
         let mut differs = BTreeSet::new();
         match package_row(&row.kind, kind, &new_package(&row.kind, &row.package)) {
             None => {

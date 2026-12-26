@@ -48,7 +48,7 @@ no_fab=(
 # What of examples/ is not built, as "name|reason". A file is named by its file name, a folder
 # by its name and a slash. Keep this short: each entry is something that cannot build.
 skipped=(
-    "carrier_and_cards.nsm|its parts are invented and have no KiCad symbol: it is checked and solved only (crates/netsmith-check/tests/mate.rs, crates/netsmith-solve/tests/mate.rs), never built"
+    "carrier_and_cards.nsm|its parts are invented and have no KiCad symbol: it is checked and resolved only (crates/netsmith-pipeline/tests/reset.rs, crates/netsmith-realize/tests), never built"
 )
 
 if [ "$#" -ge 1 ]; then

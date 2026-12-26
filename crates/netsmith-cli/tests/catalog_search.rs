@@ -22,7 +22,9 @@ const TOKEN: &str = "test-token-1";
 
 const MANIFEST: &str = "[project]\nname = \"acme\"\n\n[supply.nexar]\nclient_id_env = \"TEST_NEXAR_ID\"\nclient_secret_env = \"TEST_NEXAR_SECRET\"\n";
 
-const CATALOG: &str = "manufacturer,mpn,name,label,capacitance,package,source,notes\n";
+/// A catalog of page 08's format, with its codes in the row, and the part that reads it.
+const CATALOG: &str = "manufacturer,mpn,package,source\n";
+const PART: &str = "part AcmeCap {\n    pins {\n        .a passive \"1\" \"1\"\n        .b passive \"2\" \"2\"\n    }\n    order (.mpn, .manufacturer, .package) from \"acme_cap\"\n}\n";
 
 /// The made-up part, as Nexar's GraphQL answer has it; `details` adds the specs and the datasheet.
 fn part(details: bool) -> Value {
@@ -100,6 +102,8 @@ fn project(name: &str, manifest: &str) -> TempDir {
     fs::write(root.join("netsmith.toml"), manifest).unwrap();
     fs::create_dir_all(root.join("catalogs")).unwrap();
     fs::write(root.join("catalogs/acme_cap.csv"), CATALOG).unwrap();
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("src/parts.nsm"), PART).unwrap();
     root
 }
 
@@ -367,11 +371,12 @@ fn catalog_add_from_writes_the_row_and_the_offers_the_record_names_and_nothing_e
         (json!("Acme Passives"), json!("TESTCAP-100N"), json!("0402"))
     );
     assert_eq!(added["written"], json!({"file": "catalogs/acme_cap.csv", "line": 2}));
+    // Each supplier's code is a cell of the row (page 08): there is no offers file.
     assert_eq!(
         added["offers"],
         json!([
-            {"supplier": "lcsc", "sku": "C9900101", "file": "offers/lcsc.csv", "line": 2},
-            {"supplier": "digikey", "sku": "TEST-DK-1", "file": "offers/digikey.csv", "line": 2},
+            {"supplier": "lcsc", "sku": "C9900101", "file": "catalogs/acme_cap.csv", "line": 2},
+            {"supplier": "digikey", "sku": "TEST-DK-1", "file": "catalogs/acme_cap.csv", "line": 2},
         ])
     );
     // Two packagings at Mouser: which one the project buys is its choice, so neither is written.
@@ -380,34 +385,25 @@ fn catalog_add_from_writes_the_row_and_the_offers_the_record_names_and_nothing_e
         not_written.contains("2 offers of mouser (TEST-MO-1 (Cut Tape), TEST-MO-2 (Reel))"),
         "{not_written}"
     );
-    // The record gives no capacitance a row can use as it is, nor JLCPCB's class.
+    // The record does not give JLCPCB's class of the LCSC code.
     let to_fill = added["to_fill"].to_string();
-    assert!(to_fill.contains("capacitance") && to_fill.contains("the class of the offer"), "{to_fill}");
-    assert_eq!(added["filled"], json!(["manufacturer", "mpn", "package", "source", "notes"]));
+    assert!(to_fill.contains("lcsc_class: the class of the LCSC code"), "{to_fill}");
+    assert_eq!(added["filled"], json!(["manufacturer", "mpn", "package", "source", "lcsc", "digikey"]));
 
     let catalog = fs::read_to_string(root.join("catalogs/acme_cap.csv")).unwrap();
     let row = catalog.lines().nth(1).unwrap();
-    assert!(row.starts_with("Acme Passives,TESTCAP-100N,,,,0402,"), "{row}");
+    assert!(row.starts_with("Acme Passives,TESTCAP-100N,0402,"), "{row}");
     assert!(
         row.contains(&format!("Nexar (Octopart) record of TESTCAP-100N by Acme Passives (https://octopart.example/testcap-100n), read {today} from http://127.0.0.1:")),
         "{row}"
     );
-    assert!(row.contains("https://example.com/testcap.pdf"), "{row}");
-    for (supplier, sku) in [("lcsc", "C9900101"), ("digikey", "TEST-DK-1")] {
-        let text = fs::read_to_string(root.join(format!("offers/{supplier}.csv"))).unwrap();
-        assert!(text.starts_with("manufacturer,mpn,sku,class,source,checked,notes\n"), "{text}");
-        let offer = text.lines().nth(1).unwrap();
-        assert!(
-            offer.starts_with(&format!("Acme Passives,TESTCAP-100N,{sku},,")) && offer.contains(&today),
-            "{offer}"
-        );
-        // The offers file is one the loader reads: a source, a day, no class but JLCPCB's.
-        let mut offers = netsmith_core::offers::Offers::empty();
-        offers
-            .add_file(supplier, &format!("offers/{supplier}.csv"), &text)
-            .unwrap();
-    }
-    assert!(!root.join("offers/mouser.csv").exists());
+    // The codes are the row's cells, beside the columns the header had.
+    assert!(
+        catalog.starts_with("manufacturer,mpn,package,source,lcsc,digikey"),
+        "{catalog}"
+    );
+    assert!(row.contains(",C9900101,TEST-DK-1"), "{row}");
+    assert!(!root.join("offers").exists());
     // The record was asked by the sku, at DigiKey, with the details.
     let query = fake.seen().last().unwrap().body.clone();
     assert!(
@@ -431,7 +427,7 @@ fn catalog_add_from_writes_the_row_and_the_offers_the_record_names_and_nothing_e
         refused["findings"][0]["message"]
             .as_str()
             .unwrap()
-            .contains("catalogs/acme_cap.csv:2: the file already has a row for TESTCAP-100N"),
+            .contains("catalogs/acme_cap.csv:2: the catalog already has a row of TESTCAP-100N"),
         "{refused}"
     );
     assert_eq!(fs::read_to_string(root.join("catalogs/acme_cap.csv")).unwrap(), catalog);

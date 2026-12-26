@@ -35,7 +35,7 @@
 //! dropped it. This is a drawing convention and not a change of the language: the checker's model
 //! already kept every doc comment, and each relation statement keeps its own text.
 //!
-//! **What becomes a note** (`netsmith-design`, `notes_of`, in the source's order, from
+//! **What becomes a note** (the old design stage's `notes_of`, in the source's order, from
 //! `Instance::docs`, `Instance::def_docs` and `Relation::written`): the doc comments of the board
 //! and of each module that has a part, of each part declaration (a note about that part) and of
 //! each interface declaration with parts on its nets (about those parts, or the sheet's when more

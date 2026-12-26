@@ -1,8 +1,6 @@
-//! What a build reads besides its source text, on the language's road: the project's files
+//! What a build reads besides its source text: the project's files
 //! ([`Loader`]) and what the project's manifest and the command line say a build does with what
-//! it finds ([`BuildPolicy`]). Neither names a type of the old checker or solver, whose
-//! `netsmith_check::Loader` and `netsmith_solve::Catalogs` the old road ([`crate::legacy`])
-//! still takes.
+//! it finds ([`BuildPolicy`]).
 //!
 //! The road reads std and the project's catalogs itself ([`crate::reset::std_sources`],
 //! [`crate::reset::sources_with`]), so neither is here.

@@ -52,8 +52,8 @@ pub struct SkeletonArgs {
     /// The source to write (default `src/main.nsm`); it must not be there yet.
     #[arg(long, value_name = "FILE.NSM")]
     pub write: Option<PathBuf>,
-    /// Write the reset language (`docs/spec`, #1781), which is now the default: the flag is kept
-    /// hidden, with no effect, until the old road goes.
+    /// Write the language of `docs/spec` (#1781), which is the only one: the flag is kept
+    /// hidden, with no effect, so a command line of 0.13 still parses.
     #[arg(long, hide = true)]
     pub reset: bool,
 }
@@ -103,11 +103,7 @@ fn tables(args: &TablesArgs) -> ExitCode {
 
 /// Write the two files and print the counts, the lines marked `TODO tolerance` and the gaps.
 fn skeleton(args: &SkeletonArgs) -> ExitCode {
-    match netsmith_tools::port_skeleton::write_in(
-        &args.original,
-        args.write.as_deref(),
-        super::init::language(args.reset),
-    ) {
+    match netsmith_tools::port_skeleton::write(&args.original, args.write.as_deref()) {
         Ok((skeleton, parts)) => {
             let out = args.write.as_deref().unwrap_or(Path::new("src/main.nsm"));
             println!(

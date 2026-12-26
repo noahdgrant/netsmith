@@ -543,7 +543,6 @@ impl Workspace {
                     stage: Stage::Check,
                     board: None,
                     path: None,
-                    solved: None,
                 }]),
                 Ok(text) => job::reporting(Rc::clone(&sink), || {
                     let observer = |step: netsmith_pipeline::Step<'_>| {
@@ -993,8 +992,7 @@ impl Workspace {
             nets,
             notes: built.notes.clone(),
             lock: None,
-            pin_budgets: Some(netsmith_pipeline::pin_budget::of(built))
-                .filter(|budgets| !budgets.is_empty()),
+            pin_budgets: None,
         }
     }
 }

@@ -233,7 +233,7 @@ fn settled(cx: &Cx<'_>, inst: InstId, name: &str) -> Option<Settled> {
     }
 }
 
-/// A pour of the design, as the old design stage makes one (`netsmith_design`'s `pours`), on
+/// A pour of the design, as the old design stage makes one (its `pours`), on
 /// the layer whose `Layer` variant is `variant`: the files spell a layer as its variant in
 /// lower case (`top`, `bottom`; P1 3 rule 5).
 fn pour(cx: &Cx<'_>, inst: InstId, variant: &str, net: String) -> Pour {

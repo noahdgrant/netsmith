@@ -223,7 +223,7 @@ pub fn key(inputs: &Inputs) -> Option<String> {
             put(&mut hash, name, &file_or_absent(file));
         }
     }
-    // The options of the run that change what is written. `only`, `progress`, `lock` and `pins`
+    // The options of the run that change what is written. `only`, `progress` and `lock`
     // are left out: they do not change a package that is made (a lock reaches it
     // through the design, a seed through the layout file).
     put(
@@ -237,7 +237,6 @@ pub fn key(inputs: &Inputs) -> Option<String> {
                     options.allow_drc_violations,
                     options.cross_check,
                     options.strict_heights,
-                    options.pin_map_source.as_deref(),
                     options.track_margin.to_bits(),
                     options.rip_rounds,
                     options.weights.map(|w| (

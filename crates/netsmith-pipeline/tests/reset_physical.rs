@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use netsmith_pipeline::{BuildPolicy, Loader, Outcome, legacy, outcome_in, render_problems};
+use netsmith_pipeline::{BuildPolicy, Loader, Outcome, outcome_in, render_problems};
 use netsmith_testkit::TempDir;
 
 fn root() -> PathBuf {
@@ -168,28 +168,6 @@ fn the_bridge_reads_the_enclosure_an_import_names() {
 }
 
 // C3. The panel.
-
-/// The `led_panel` port's physical file states the panel as its `.panel` member (P2 4.6), and
-/// the reset road gives `fab` the panel the old road gives it from the example's `panel
-/// LedPanel` (`examples/led_panel.nsm` before the switch): its name, its grid and rail, and std's `VCutPanel`
-/// figures.
-#[test]
-fn the_bridge_reads_the_panel_the_old_road_builds() {
-    let port = root().join("examples/led_panel.nsm");
-    let new = built(&port).unwrap_or_else(|e| panic!("{e}"));
-    // The example from before the switch.
-    let old = legacy::outcome_with(
-        "led_panel.nsm",
-        include_str!("fixtures/old-examples/led_panel.nsm"),
-        &netsmith_check::Loader::std(),
-        &netsmith_solve::Catalogs::jlcpcb(),
-        None,
-    )
-    .unwrap_or_else(|p| panic!("{}", render_problems(&p)));
-    assert_eq!(old.panels.len(), 1);
-    assert_eq!(new.panels, old.panels);
-    assert_eq!(new.panels[0].name, "LedPanel");
-}
 
 /// The LED port with `physical` beside it, on the reset road.
 fn led_with_physical(physical: &str) -> Result<Outcome, String> {

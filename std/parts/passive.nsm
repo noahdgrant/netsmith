@@ -4,8 +4,8 @@
 //! Each family is a generic with its rules, and std's catalog is one provider part of it, which
 //! holds the pin table and the `order ... from` table (page 06 4.1 rule 0, page 08 2). A
 //! project's own part that provides a family is a candidate beside the catalog's rows. The
-//! catalogs are `std-next/catalogs/<family>.csv`, each row with the source of today's
-//! `data/jlcpcb/catalog/<family>.csv`, word for word.
+//! catalogs are `std/catalogs/<family>.csv`, each row with the source of the old language's
+//! catalog of the family, word for word.
 //!
 //! The two margins of page 09 4.2.2 (a capacitor rated under 1.5 times its voltage, a resistor
 //! above half its power rating) are named warnings, as the owner decided on 2026-12-24

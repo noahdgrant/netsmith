@@ -60,7 +60,6 @@ KicadCliExe::locate_runnable()"
 file crates/netsmith-router/tests/pure.rs "$pure"
 file crates/netsmith-router/tests/asks.rs "$pure
 KicadCliExe::locate_runnable()"
-file crates/netsmith-design/tests/pure.rs "$pure"
 file crates/netsmith-workspace/src/tests.rs "$pure"
 file crates/netsmith-fab/src/tests.rs "$pure"
 file crates/netsmith-tools/tests/main.rs "mod pure;"
@@ -137,7 +136,7 @@ row "0 0 1 0 0 0" scripts/editor-verify-js/recipes/pcb.mjs README.md docs/adr/00
 # A recipe next to a change that needs more: the flags add up.
 row "1 0 1 1 0 0" scripts/editor-verify-js/recipes/pcb.mjs crates/netsmith-editor/web/src/app.ts
 row "1 0 1 0 0 0" scripts/editor-verify-js/recipes/pcb.mjs docs/language/05-values.md
-row "1 0 1 1 1 1" scripts/editor-verify-js/recipes/pcb.mjs crates/netsmith-solve/src/solve.rs
+row "1 0 1 1 1 1" scripts/editor-verify-js/recipes/pcb.mjs crates/netsmith-resolve/src/lib.rs
 row "1 1 1 1 1 1" scripts/editor-verify-js/recipes/pcb.mjs scripts/ci-changes
 row "1 1 1 1 1 1" scripts/editor-verify-js/recipes/pcb.mjs std/kicad.toml
 # The fixtures and the driver are read by tests of netsmith-cli and netsmith-workspace (they
@@ -159,20 +158,20 @@ row "1 1 1 1 1 1" std/parts/passive.nsm
 row "1 1 1 1 1 1" examples/led.nsm
 row "1 1 1 1 1 1" examples/led.lock.toml examples/rp2350_minimal/src/main.lock.toml
 row "1 1 1 1 1 1" examples/led.design.json examples/rp2350_minimal/src/main.design.json
-row "1 1 1 1 1 1" data/jlcpcb/resistor.csv
+row "1 1 1 1 1 1" data/jlcpcb/considered.csv
 row "1 1 1 1 1 1" something/nothing/knows.txt
 row "1 1 1 1 1 1" Makefile
 row "1 1 1 1 1 1" "" crates.txt
 
 # --- the crates that do not reach KiCad ------------------------------------------------------
-row "1 0 0 1 1 1" crates/netsmith-solve/src/solve.rs
-row "1 0 0 1 1 1" crates/netsmith-check/src/checker.rs
-row "1 0 0 1 1 1" crates/netsmith-lang/src/parse.rs crates/netsmith-quantity/src/lib.rs
+row "1 0 0 1 1 1" crates/netsmith-resolve/src/lib.rs
+row "1 0 0 1 1 1" crates/netsmith-semantics/src/check.rs
+row "1 0 0 1 1 1" crates/netsmith-lang/src/parse.rs crates/netsmith-elaborate/src/lib.rs
 row "1 0 0 1 1 1" crates/netsmith-dxf/src/lib.rs
 # The catalog sits beside the solver: a pick moves with it, so `locks` and `designs` run.
 row "1 0 0 1 1 1" crates/netsmith-catalog/src/picks.rs crates/netsmith-catalog/src/supply/mod.rs crates/netsmith-catalog/Cargo.toml
 row "1 0 0 0 0 0" crates/netsmith-catalog/tests/main.rs crates/netsmith-catalog/tests/supply.rs
-row "1 0 0 0 0 0" crates/netsmith-solve/tests/main.rs
+row "1 0 0 0 0 0" crates/netsmith-resolve/tests/main.rs
 
 # --- the test helpers: a dev-dependency, so the tests (with KiCad), never the binary ----------
 row "1 1 0 0 0 0" crates/netsmith-testkit/src/lib.rs
@@ -205,9 +204,9 @@ row "1 1 1 1 1 1" crates/netsmith-cli/src/commands/fab.rs crates/netsmith-cli/sr
 row "1 1 1 1 1 1" crates/netsmith-cli/Cargo.toml
 row "1 1 1 1 1 1" crates/netsmith-tools/Cargo.toml
 row "1 1 1 1 1 1" crates/netsmith-kicad/src/symbols.rs
-row "1 1 1 1 1 1" crates/netsmith-core/src/lib.rs crates/netsmith-design/src/lib.rs
+row "1 1 1 1 1 1" crates/netsmith-core/src/lib.rs crates/netsmith-pipeline/src/lib.rs
 row "1 1 1 1 1 1" crates/netsmith-core/src/lib.rs
-row "1 1 1 1 1 1" crates/netsmith-design/src/lib.rs
+row "1 1 1 1 1 1" crates/netsmith-pipeline/src/lib.rs
 # After the solver: `netsmith project lock` runs none of it, so `locks` stays off (a pick lock is solver output).
 # The design stage loads footprints (netsmith-pcb, on netsmith-fab), so a design can move with them:
 # `designs` stays on for those two, and off for the placer, the router and the netlist, which come
@@ -244,10 +243,10 @@ row "1 1 0 0 0 0" crates/netsmith-fabricate/tests/main.rs
 row "1 1 1 1 0 0" crates/netsmith-router/src/meander.rs crates/netsmith-router/src/teardrop.rs
 row "1 1 0 0 0 0" crates/netsmith-pcb/tests/fixtures/led.board.json
 # ... until the change reaches something the solver reads.
-row "1 1 1 1 1 1" crates/netsmith-router/src/route.rs crates/netsmith-solve/src/solve.rs
+row "1 1 1 1 1 1" crates/netsmith-router/src/route.rs crates/netsmith-resolve/src/lib.rs
 row "1 1 1 1 1 1" crates/netsmith-router/src/route.rs crates/netsmith-kicad/src/symbols.rs
 row "1 1 1 1 1 1" crates/netsmith-router/src/route.rs std/kicad.toml
-row "1 1 1 1 1 1" crates/netsmith-placer/src/place.rs crates/netsmith-solve/src/solve.rs
+row "1 1 1 1 1 1" crates/netsmith-placer/src/place.rs crates/netsmith-resolve/src/lib.rs
 row "1 0 0 0 0 0" crates/netsmith-placer/tests/pure.rs
 row "1 1 0 0 0 0" crates/netsmith-placer/tests/asks.rs
 row "1 1 0 0 0 0" crates/netsmith-placer/tests/main.rs
@@ -270,7 +269,7 @@ row "1 0 1 0 0 0" crates/netsmith-catalog/src/refresh/http.rs crates/netsmith-ca
 
 # --- test files of those crates: KiCad only when the file can ask; never the recipes ----------
 row "1 0 0 0 0 0" crates/netsmith-tools/tests/pure.rs
-row "1 0 0 0 0 0" crates/netsmith-fab/tests/pure.rs crates/netsmith-pcb/tests/pure.rs crates/netsmith-design/tests/pure.rs
+row "1 0 0 0 0 0" crates/netsmith-fab/tests/pure.rs crates/netsmith-pcb/tests/pure.rs
 row "1 0 0 0 0 0" crates/netsmith-workspace/src/tests.rs crates/netsmith-fab/src/tests.rs
 row "1 0 0 0 0 0" crates/netsmith-tools/tests/pure.rs crates/netsmith-pcb/tests/pure.rs
 row "1 0 0 0 0 0" crates/netsmith-tools/tests/message.rs crates/netsmith-tools/tests/mapping.rs
@@ -324,7 +323,7 @@ crates_row "" scripts/editor-verify-js/fixtures/lights.nsm scripts/ci-changes
 crates_row "" scripts/editor-verify-js/package-lock.json
 crates_row "netsmith-editor" crates/netsmith-editor/web/src/app.ts
 crates_row "netsmith-view" crates/netsmith-view/src/layout.rs crates/netsmith-view/tests/layout.rs
-crates_row "netsmith-view netsmith-solve" crates/netsmith-view/src/layout.rs crates/netsmith-solve/src/solve.rs
+crates_row "netsmith-view netsmith-resolve" crates/netsmith-view/src/layout.rs crates/netsmith-resolve/src/lib.rs
 crates_row "netsmith-tools" crates/netsmith-tools/tests/pure.rs
 crates_row "netsmith-catalog" crates/netsmith-catalog/src/picks.rs crates/netsmith-catalog/tests/supply.rs
 crates_row "netsmith-cli" crates/netsmith-cli/src/commands/fab.rs crates/netsmith-cli/tests/pure.rs
@@ -381,7 +380,7 @@ crates_row "" docs/LANGUAGE.md std/kicad.toml
 crates_row "" docs/language/05-values.md std/kicad.toml
 crates_row "" docs/LANGUAGE.md .claude/settings.json
 crates_row "" crates/netsmith-view/src/layout.rs std/kicad.toml
-crates_row "" crates/netsmith-view/src/layout.rs data/jlcpcb/resistor.csv
+crates_row "" crates/netsmith-view/src/layout.rs data/jlcpcb/considered.csv
 crates_row "" crates/netsmith-view/src/layout.rs Cargo.toml
 crates_row "" crates/netsmith-view/src/layout.rs Cargo.lock
 crates_row "" crates/netsmith-view/src/layout.rs rust-toolchain.toml
@@ -422,9 +421,9 @@ desktop_row false crates/netsmith-editor/web/src/app.ts
 desktop_row false crates/netsmith-editor/tests/bundle.rs
 desktop_row false crates/netsmith-workspace/tests/editor.rs
 desktop_row false crates/netsmith-cli/src/commands/fab.rs crates/netsmith-cli/tests/pure.rs
-desktop_row false crates/netsmith-solve/src/solve.rs crates/netsmith-view/src/layout.rs
+desktop_row false crates/netsmith-resolve/src/lib.rs crates/netsmith-view/src/layout.rs
 # The boards, the standard library and the catalogs run everything else, not the shell.
-desktop_row false std/kicad.toml data/jlcpcb/resistor.csv examples/led.nsm examples/orbit/src/main.nsm
+desktop_row false std/kicad.toml data/jlcpcb/considered.csv examples/led.nsm examples/orbit/src/main.nsm
 desktop_row false README.md docs/adr/0081-a-pin-states-its-own-swing.md docs/language/05-values.md
 desktop_row false
 # What CI does, the toolchain and the formatting and lint settings run it; so does a path nothing knows.
@@ -463,7 +462,7 @@ lookup_row false crates/netsmith-kicad/src/schematic.rs crates/netsmith-kicad/sr
 lookup_row false crates/netsmith-kicad/tests/library_files.rs crates/netsmith-kicad/tests/main.rs
 lookup_row false crates/netsmith-core/src/lib.rs crates/netsmith-testkit/src/lib.rs
 lookup_row false crates/netsmith-pipeline/src/lib.rs crates/netsmith-cli/src/commands/fab.rs
-lookup_row false std/kicad.toml data/jlcpcb/resistor.csv examples/led.nsm
+lookup_row false std/kicad.toml data/jlcpcb/considered.csv examples/led.nsm
 lookup_row false README.md docs/adr/0081-a-pin-states-its-own-swing.md docs/language/05-values.md
 lookup_row false desktop/src/lib.rs crates/netsmith-editor/src/server.rs
 lookup_row false scripts/editor-verify-js/recipes/pcb.mjs
@@ -492,7 +491,7 @@ for f in crates/*/tests/*.rs crates/*/src/tests.rs crates/*/src/*/tests.rs; do
     if grep -qE 'skip_without_kicad_libraries|kicad_libraries_installed|locate_runnable|KicadCliExe::locate|skipped: no KiCad' "$f"; then
         checked=$((checked + 1))
         case "$f" in
-            crates/netsmith-editor/* | crates/netsmith-view/* | crates/netsmith-solve/* | crates/netsmith-catalog/* | crates/netsmith-check/* | crates/netsmith-lang/* | crates/netsmith-quantity/* | crates/netsmith-dxf/*) continue ;;
+            crates/netsmith-editor/* | crates/netsmith-view/* | crates/netsmith-catalog/* | crates/netsmith-lang/* | crates/netsmith-dxf/*) continue ;;
         esac
         got="$(printf '%s\n' "$f" | "$script" | awk -F= '$1 == "kicad" { print $2 }')"
         if [ "$got" != true ]; then

@@ -99,42 +99,11 @@ fn run_board3d(
     placing: &Placing,
     framing: &crate::frame::Framing,
 ) -> ExitCode {
-    let made = match with_placed_board(file, board, Some(placing), |placed| placed.run_any()) {
-        Ok(made) => made,
-        Err(code) => return code,
-    };
-    let (report, scene) = match made {
-        netsmith_fabricate::board3d::Made::Board(made) => *made,
-        netsmith_fabricate::board3d::Made::System(made) => {
-            let (report, scene) = *made;
-            for m in &scene.members {
-                for w in &m.scene.warnings {
-                    eprintln!("warning: {}/{}: {w}", scene.name, m.name);
-                }
-            }
-            let files = [
-                glb.map(|out| (out, netsmith_3d::system_glb(&scene))),
-                step.map(|out| (out, netsmith_3d::system_step(&scene).into_bytes())),
-            ];
-            for (out, bytes) in files.into_iter().flatten() {
-                if let Err(e) = fs::write(out, bytes) {
-                    eprintln!("error: {}: {e}", out.display());
-                    return ExitCode::from(2);
-                }
-            }
-            if framing.frame.is_some() {
-                return crate::frame::refused(
-                    "`--frame`: a system's scene is in the frame of its first member, which has no outline frame of its own; ask for a member, `--board System/member`",
-                );
-            }
-            if json {
-                print!("{}", report.json());
-            } else if glb.is_none() && step.is_none() {
-                print!("{}", report.summary());
-            }
-            return ExitCode::SUCCESS;
-        }
-    };
+    let (report, scene) =
+        match with_placed_board(file, board, Some(placing), |placed| placed.run_any()) {
+            Ok(made) => made,
+            Err(code) => return code,
+        };
     let label = &report.board.name;
     for w in &scene.warnings {
         eprintln!("warning: {label}: {w}");

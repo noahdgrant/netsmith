@@ -36,18 +36,20 @@
 //! first reached the part, with the parts before it at the first rows that fit.
 //!
 //! A board that is built also has its `pin_budgets` (issue 1284): for each host processor, the
-//! pins and serial blocks each module uses of it and how many are left, as
-//! [`crate::pin_budget`] says (the editor's `PinBudget`, field for field).
+//! pins and serial blocks each module uses of it and how many are left (the editor's
+//! `PinBudget`, field for field).
+//!
+//! The language's road writes every board with no members, picks or pin budgets
+//! ([`to_value`]): the file keeps its shape, and [`explain`] reads any file of that shape.
 //!
 //! [`explain`] reads the same values as text, for `netsmith board explain`.
 
-use netsmith_check::{Domain, Model};
+use std::collections::BTreeMap;
+
 use netsmith_editor::api::PinBudget;
 use serde_json::{Map, Value, json};
 
 use crate::Built;
-use netsmith_check::Sources;
-use netsmith_solve::{Passed, Pick, Solution, Unpicked};
 
 /// The text of a solved file of the boards `boards` holds ([`to_value`] of each), ending with a
 /// newline.
@@ -58,138 +60,15 @@ pub fn to_json(boards: Vec<Value>) -> String {
     text
 }
 
-/// One board of a solved file: its name and its members. A board the reset road built has
-/// no old model: its members and picks are empty.
+/// One board of a solved file: its name, and its members, picks and pin budgets, which the
+/// language's road leaves empty.
 pub fn to_value(built: &Built) -> Value {
-    let Some(trace) = built.trace.old() else {
-        return json!({
-            "board": built.label(),
-            "members": [],
-            "picks": [],
-            "pin_budgets": [],
-        });
-    };
     json!({
         "board": built.label(),
-        "members": members(&trace.model),
-        "picks": picks(&built.old.picks, &trace.model, &trace.sources),
-        "pin_budgets": serde_json::to_value(crate::pin_budget::of(built))
-            .expect("a pin budget always serialises to JSON"),
+        "members": [],
+        "picks": [],
+        "pin_budgets": [],
     })
-}
-
-/// A board whose solve failed, as the solved file has it: what the solve got to, and for each
-/// part of a group that failed the rows its first turn passed over. `label` names the board (or
-/// the system, whose model holds every board of it).
-pub fn failed_value(label: &str, solution: &Solution, sources: &Sources) -> Value {
-    json!({
-        "board": label,
-        "failed": true,
-        "members": members(&solution.model),
-        "picks": picks(&solution.picks, &solution.model, sources),
-        "unpicked": unpicked(&solution.unpicked, &solution.model, sources),
-    })
-}
-
-/// The picks of a board as the solved file has them, with the rows each passed over.
-pub fn picks(picks: &[Pick], model: &Model, sources: &Sources) -> Vec<Value> {
-    picks
-        .iter()
-        .map(|p| {
-            let mut pick = Map::new();
-            pick.insert("path".into(), model.path_of(p.part).into());
-            pick.insert("catalog".into(), p.catalog.clone().into());
-            pick.insert("row".into(), p.candidate.clone().into());
-            if p.count != 1 {
-                pick.insert("count".into(), p.count.into());
-            }
-            if let Some(held) = &p.held {
-                pick.insert("held".into(), held.clone().into());
-            }
-            pick.insert("passed".into(), passed(&p.passed, sources).into());
-            Value::Object(pick)
-        })
-        .collect()
-}
-
-/// The parts of a failed group as the solved file has them.
-fn unpicked(unpicked: &[Unpicked], model: &Model, sources: &Sources) -> Vec<Value> {
-    unpicked
-        .iter()
-        .map(|u| {
-            let mut part = Map::new();
-            part.insert("path".into(), model.path_of(u.part).into());
-            part.insert("catalog".into(), u.catalog.clone().into());
-            if !u.with.is_empty() {
-                part.insert("with".into(), u.with.clone().into());
-            }
-            if let Some(held) = &u.held {
-                part.insert("held".into(), held.clone().into());
-            }
-            part.insert("passed".into(), passed(&u.passed, sources).into());
-            Value::Object(part)
-        })
-        .collect()
-}
-
-/// The rows a turn passed over as the solved file has them.
-fn passed(rows: &[Passed], sources: &Sources) -> Vec<Value> {
-    rows.iter()
-        .map(|r| {
-            let mut row = Map::new();
-            row.insert("row".into(), r.row.clone().into());
-            if let Some(n) = r.count {
-                row.insert("count".into(), n.into());
-            }
-            row.insert("why".into(), r.why.word().into());
-            row.insert("message".into(), r.message.clone().into());
-            if let Some(at) = r.at.and_then(|(source, span)| sources.place(source, span)) {
-                row.insert("at".into(), at.into());
-            }
-            Value::Object(row)
-        })
-        .collect()
-}
-
-/// The members of `model` that have a value, as the solved file has them.
-pub fn members(model: &Model) -> Vec<Value> {
-    model
-        .fields()
-        .filter_map(|(id, field)| {
-            let mut member = Map::new();
-            member.insert("path".into(), model.path_of_field(id).into());
-            match &field.domain {
-                Domain::Unset => return None,
-                Domain::Quantity(q) => {
-                    let unit = match q.dim().unit_symbol() {
-                        Some(symbol) => symbol.to_string(),
-                        None if q.dim().is_dimensionless() => String::new(),
-                        None => q.dim().to_string(),
-                    };
-                    member.insert("unit".into(), unit.into());
-                    member.insert("range".into(), json!([end(q.lo()), end(q.hi())]));
-                }
-                Domain::Text(text) => {
-                    member.insert("value".into(), text.clone().into());
-                }
-            }
-            member.insert("shown".into(), model.show_value(id, &field.domain).into());
-            Some(Value::Object(member))
-        })
-        .collect()
-}
-
-/// An end of a range: a number, or the word for an end JSON has no number for.
-fn end(value: f64) -> Value {
-    if value.is_finite() {
-        json!(value)
-    } else if value.is_nan() {
-        "nan".into()
-    } else if value > 0.0 {
-        "inf".into()
-    } else {
-        "-inf".into()
-    }
 }
 
 /// Whether `path` is `within` or inside it (`reg` holds `reg.ic.shdn_pullup`, not `register`).
@@ -255,7 +134,7 @@ pub fn explain(boards: &[Value], path: &str, rows: Option<usize>) -> Result<Stri
         for part in unpicked {
             out.push_str(&explain_pick(part, false, rows));
         }
-        out.push_str(&crate::pin_budget::text(&budgets));
+        out.push_str(&budgets_text(&budgets));
         if !members.is_empty() {
             let width = members
                 .iter()
@@ -422,6 +301,80 @@ fn explain_pick(part: &Value, picked: bool, limit: Option<usize>) -> String {
             "      ... and {} more (`--all-rows` lists every row)\n",
             rows.len() - shown
         ));
+    }
+    out
+}
+
+/// The pin budgets as text, for `netsmith board explain`: for each host, its pins used and
+/// left, a line for each module with the pins and serial blocks it uses, and the serial blocks
+/// used and left by bus.
+fn budgets_text(budgets: &[PinBudget]) -> String {
+    let mut out = String::new();
+    for b in budgets {
+        out.push_str(&format!(
+            "  pin budget of `{}` (`{}`, {}): {} pins, {} used, {} left\n",
+            b.host, b.kind, b.refdes, b.pins, b.used, b.left
+        ));
+        let name = |m: &str| {
+            if m.is_empty() {
+                "(board)".to_string()
+            } else {
+                m.to_string()
+            }
+        };
+        let width = b
+            .modules
+            .iter()
+            .map(|m| name(&m.module).len())
+            .max()
+            .unwrap_or(0);
+        for m in &b.modules {
+            let blocks = if m.blocks.is_empty() {
+                String::new()
+            } else {
+                format!("; serial blocks {}", m.blocks.join(", "))
+            };
+            out.push_str(&format!(
+                "    {:width$}  {} pin{}{}{blocks}\n",
+                name(&m.module),
+                m.pins.len(),
+                if m.pins.len() == 1 { "" } else { "s" },
+                if m.pins.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", m.pins.join(", "))
+                },
+            ));
+        }
+        if !b.blocks.is_empty() {
+            let mut buses: BTreeMap<&str, (usize, usize, usize)> = BTreeMap::new();
+            for s in &b.blocks {
+                let e = buses
+                    .entry(s.bus.as_deref().unwrap_or("other"))
+                    .or_default();
+                e.0 += 1;
+                e.1 += usize::from(s.used);
+                e.2 += usize::from(s.left);
+            }
+            let said: Vec<String> = buses
+                .iter()
+                .map(|(bus, (all, used, left))| {
+                    let free: Vec<&str> = b
+                        .blocks
+                        .iter()
+                        .filter(|s| s.left && s.bus.as_deref().unwrap_or("other") == *bus)
+                        .map(|s| s.name.as_str())
+                        .collect();
+                    let free = if free.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({})", free.join(", "))
+                    };
+                    format!("{bus} {used} of {all} used, {left} left{free}")
+                })
+                .collect();
+            out.push_str(&format!("    serial blocks: {}\n", said.join("; ")));
+        }
     }
     out
 }

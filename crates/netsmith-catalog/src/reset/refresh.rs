@@ -1,6 +1,5 @@
-//! `catalog refresh --reset` and `catalog age --reset`: the old road's check and age over rows
-//! that carry their supplier codes (08 4.5), with the old road's report types, so the text and
-//! the JSON keep their shape.
+//! `catalog refresh` and `catalog age` over rows that carry their supplier codes (08 4.5), with
+//! the report types of [`crate::refresh`].
 
 use crate::refresh::http::Got;
 use crate::refresh::{
@@ -11,7 +10,7 @@ use crate::supply::{Lookup, PartKey, Supply};
 
 use super::{Row, RowFile, SUPPLIERS};
 
-/// What every refresh of the reset road says about itself, first in its summary.
+/// What every refresh says about itself, first in its summary.
 pub const NOTICE: &str = "\
 JLCPCB data is not fetched: netsmith asks LCSC only.
 This is a check of each catalog row's `lcsc` code against LCSC's product record: the manufacturer's number against `mpn`, and the package against `package` (CONFLICT if they differ, MISSING if LCSC no longer lists the part).
@@ -139,12 +138,9 @@ fn check_row(row: &Row, lcsc: &str, fetcher: &mut Fetcher) -> Result<RowReport, 
     Ok(report(Status::Verified, notes))
 }
 
-/// What a refresh of the reset road prints at the end: [`refresh::render_summary`] with this
-/// road's [`NOTICE`].
+/// What a refresh prints at the end: its [`NOTICE`], then [`refresh::render_rows`].
 pub fn render_summary(report: &Report) -> String {
-    let old = refresh::render_summary(report);
-    let rest = old.strip_prefix(refresh::NOTICE).unwrap_or(&old);
-    format!("{NOTICE}{rest}")
+    format!("{NOTICE}{}", refresh::render_rows(report))
 }
 
 /// The rows of `targets` whose price and stock `supply` read more than `days` days before

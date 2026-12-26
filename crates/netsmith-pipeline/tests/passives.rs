@@ -13,7 +13,7 @@ use netsmith_kicad::{is_library_id, passive_answer_id, passive_symbol, passive_s
 use netsmith_pcb::{FootprintLibrary, Subject, validate_pinout};
 use netsmith_testkit::TempDir;
 
-use crate::kicad_rows::{part_of, pinout_of};
+use crate::kicad_rows::{has_pin_table, part_of, pinout_of};
 use netsmith_pipeline::Libraries;
 
 /// Libraries that read nothing from a folder: whatever they answer is made by netsmith.
@@ -624,6 +624,9 @@ fn every_row_with_a_generated_symbol_agrees_with_its_pin_table_with_no_kicad() {
     assert!(rows.len() >= 50, "only {} rows", rows.len());
     let mut checked = 0;
     for (kind, package, id) in &rows {
+        if !has_pin_table(kind, package) {
+            continue;
+        }
         let mapped = libraries.mapping.map(kind, Some(package)).unwrap();
         assert_eq!(mapped.lib_id.as_deref(), Some(id.as_str()));
         let symbol = libraries

@@ -118,7 +118,7 @@ if command -v cargo > /dev/null 2>&1; then
         echo "FAIL: nothing should depend on netsmith-cli, ci-rdeps gave: $cli"
         failed=1
     fi
-    for crate in netsmith-quantity netsmith-core netsmith-lang netsmith-check; do
+    for crate in netsmith-core netsmith-lang netsmith-semantics netsmith-resolve; do
         "$script" "$crate" | grep -qx netsmith-cli || { echo "FAIL: a change to $crate does not reach netsmith-cli"; failed=1; }
     done
     # A dev-dependency is an edge: netsmith-testkit reaches every crate that lists it.

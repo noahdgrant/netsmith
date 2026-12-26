@@ -188,7 +188,6 @@ impl Workspace {
                     .project
                     .as_ref()
                     .and_then(|p| p.manifest.revision.clone()),
-                pin_map_source: Some(source.stable_name(target.project.as_ref())),
                 place_seeds: netsmith_fabricate::layout::place_seeds(target.project.as_ref()),
                 rip_rounds: netsmith_fabricate::fab::rip_rounds(target.project.as_ref()),
                 route_budget: netsmith_fabricate::fab::route_budget(target.project.as_ref(), None),

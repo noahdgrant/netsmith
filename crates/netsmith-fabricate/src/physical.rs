@@ -31,8 +31,8 @@
 //! that a shared `enclosure` definition (issue #46) could take unchanged, and the outline,
 //! cutouts, mounting holes, fiducials, labels and case models (ADR 0109) of a board are
 //! declared in it. A part's `.height` is stated on the part definition and a board may narrow
-//! it. The `row` statement and the natural order of numbered paths are in
-//! `netsmith-check/src/row.rs`.
+//! it. The `row` statement is read by `netsmith-pipeline`'s
+//! `reset/physical.rs`.
 //!
 //! **What is built.** A board's `Outline`, `Cutout`, `MountingHole`, `Fiducial`, `Label`, a
 //! `Keepout` it draws and any `.place` in its circuit source are errors that name the unit and
@@ -60,7 +60,8 @@
 //! - "A `physical for` unit that names a module, a part or a `system` is refused, with the
 //!   reason; so is a unit in a file that is not a physical file, and a definition in a physical
 //!   file." Since the module layer (issue #813), a unit for a module that names its physical
-//!   file is that module's (`netsmith-check/src/module_physical.rs`).
+//!   file was that module's in the old language; the language's road refuses a module's physical
+//!   file (`netsmith-pipeline`'s `reset/physical.rs`).
 //! - "A file with several units: one unit for each board, and a repeated unit is an error."
 //!
 //! **Costs the owner accepted.** A module's physical file (the module layer, later) must travel
@@ -76,7 +77,7 @@
 //! a statement in the module names its physical file (T3 of
 //! `docs/research/physical-file-syntax-options.md`, section 8), the board's file may only narrow
 //! what the module states (V1), and a module may declare anchors (`anchor .dock = .row_a`, A1).
-//! Its rules and readings are in the header of `netsmith-check/src/module_physical.rs`. A
+//! The language's road does not read a module's physical file or an anchor yet, and says so. A
 //! module's file is found by stem beside the module's source like a board's, so `attach` pairs
 //! every source of the project with its file and nothing more is needed here.
 //!

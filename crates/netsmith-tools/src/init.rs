@@ -18,16 +18,10 @@ pub use refresh::refresh;
 
 use netsmith_fabricate::project::{MANIFEST, Manifest, SOURCE_DIR, is_project_name};
 
-use crate::Language;
-
-/// The starter board is the LED example, so the example and the scaffold cannot drift
-/// apart; only the board's name is the project's.
-const TEMPLATE: &str = include_str!("../../../examples/led.nsm");
+/// The starter board: the LED example (`examples/led.nsm`) less its file comment, so the example
+/// and the scaffold cannot drift apart; only the board's name is the project's.
+const TEMPLATE: &str = include_str!("../templates/main.reset.nsm");
 const TEMPLATE_BOARD: &str = "LedExample";
-/// The starter board in the reset language ([`Language::Reset`]): the port of the LED example
-/// (`examples/led.nsm`) with the process the example states.
-/// At the switch the example is this, and [`TEMPLATE`] is the only template again.
-const RESET_TEMPLATE: &str = include_str!("../templates/main.reset.nsm");
 
 /// Names a starter board could clash with: what the template imports.
 const TEMPLATE_IMPORTS: [&str; 5] = ["Header1x2", "Resistor", "Led", "Rail", "TwoLayer"];
@@ -155,11 +149,6 @@ pub fn skills() -> &'static [(&'static str, &'static str)] {
 /// Make a project in `dir` named `name`, or after the directory if `None`. On success the
 /// text to show: what was made and what to run next.
 pub fn init(dir: &Path, name: Option<&str>) -> Result<String, String> {
-    init_in(dir, name, Language::Old)
-}
-
-/// [`init`], with the starter board written in `language`.
-pub fn init_in(dir: &Path, name: Option<&str>, language: Language) -> Result<String, String> {
     let dir = std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let name = match name {
         Some(n) => n.to_string(),
@@ -204,11 +193,7 @@ pub fn init_in(dir: &Path, name: Option<&str>, language: Language) -> Result<Str
 
     let manifest = Manifest::new(&name);
     let board = board_name(&name);
-    let template = match language {
-        Language::Old => TEMPLATE,
-        Language::Reset => RESET_TEMPLATE,
-    };
-    let main = template.replace(TEMPLATE_BOARD, &board);
+    let main = TEMPLATE.replace(TEMPLATE_BOARD, &board);
     // The output folders, and netsmith's cache in the project (the router's copper, ADR 0138).
     let ignore: Vec<String> = [&manifest.out, &manifest.fab]
         .iter()
@@ -463,28 +448,22 @@ mod tests {
 
     #[test]
     fn the_template_names_the_board_the_scaffold_renames() {
-        for template in [TEMPLATE, RESET_TEMPLATE] {
-            assert!(template.contains(&format!("board {TEMPLATE_BOARD} {{")));
-            assert_eq!(template.matches(TEMPLATE_BOARD).count(), 1);
-            for import in TEMPLATE_IMPORTS {
-                assert!(template.contains(import), "{import}");
-            }
+        assert!(TEMPLATE.contains(&format!("board {TEMPLATE_BOARD} {{")));
+        assert_eq!(TEMPLATE.matches(TEMPLATE_BOARD).count(), 1);
+        for import in TEMPLATE_IMPORTS {
+            assert!(TEMPLATE.contains(import), "{import}");
         }
     }
 
-    /// The reset template is in the formatter's layout, as `netsmith project fmt --reset` writes it.
+    /// The template is in the formatter's layout, as `netsmith project fmt` writes it.
     #[test]
-    fn the_reset_template_is_formatted() {
-        assert_eq!(
-            netsmith_syntax::format(RESET_TEMPLATE).unwrap(),
-            RESET_TEMPLATE
-        );
+    fn the_template_is_formatted() {
+        assert_eq!(netsmith_syntax::format(TEMPLATE).unwrap(), TEMPLATE);
     }
 
-    /// The reset template is the LED example's port, less its file comment; the port states the
-    /// example's process.
+    /// The template is the LED example, less its file comment, with the example's process.
     #[test]
-    fn the_reset_template_is_the_led_port_with_the_examples_process() {
+    fn the_template_is_the_led_example_with_its_process() {
         let port = fs::read_to_string(repo("examples/led.nsm")).unwrap();
         for line in [
             "import std::mfg::jlcpcb::TwoLayer",
@@ -492,15 +471,11 @@ mod tests {
         ] {
             assert!(
                 TEMPLATE.lines().any(|l| l == line),
-                "the example has {line}"
-            );
-            assert!(
-                RESET_TEMPLATE.lines().any(|l| l == line),
                 "the template has {line}"
             );
         }
         // The lines that say something: the blank lines are the layout's.
-        let ours: Vec<&str> = RESET_TEMPLATE.lines().filter(|l| !l.is_empty()).collect();
+        let ours: Vec<&str> = TEMPLATE.lines().filter(|l| !l.is_empty()).collect();
         let theirs: Vec<&str> = port
             .lines()
             .filter(|l| !l.is_empty() && !l.starts_with("//!"))

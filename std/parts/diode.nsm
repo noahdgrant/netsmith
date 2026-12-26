@@ -3,8 +3,8 @@
 //!
 //! Each family is a generic with its rules, and std's catalog is one provider part of it, which
 //! holds the pin table and the `order ... from` table (page 06 4.1 rule 0, page 08 2). The
-//! catalogs are `std-next/catalogs/<family>.csv`, each row with the source of today's
-//! `data/jlcpcb/catalog/<family>.csv`, word for word. The pads are KiCad's convention for a
+//! catalogs are `std/catalogs/<family>.csv`, each row with the source of the old language's
+//! catalog of the family, word for word. The pads are KiCad's convention for a
 //! diode, cathode 1 and anode 2, as for `Led`.
 //!
 //! A diode's `.bias` is the voltage in the direction it blocks, the cathode against the anode,

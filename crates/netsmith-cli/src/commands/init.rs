@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use clap::Args as ClapArgs;
-use netsmith_tools::init::{init_in, refresh};
+use netsmith_tools::init::{init, refresh};
 
 #[derive(Debug, PartialEq, ClapArgs)]
 #[command(
@@ -13,8 +13,8 @@ pub struct Args {
     /// The project's name; the default is the folder's.
     #[arg(long)]
     pub name: Option<String>,
-    /// Write the reset language (`docs/spec`, #1781), which is now the default: the flag is kept
-    /// hidden, with no effect, until the old road goes.
+    /// Write the language of `docs/spec` (#1781), which is the only one: the flag is kept
+    /// hidden, with no effect, so a command line of 0.13 still parses.
     #[arg(long, hide = true)]
     pub reset: bool,
 }
@@ -27,16 +27,7 @@ pub struct RefreshArgs {}
 
 /// Writes netsmith.toml, a working LED board in src/main.nsm and the agent files.
 pub fn run(args: Args) -> ExitCode {
-    report(init_in(
-        Path::new("."),
-        args.name.as_deref(),
-        language(args.reset),
-    ))
-}
-
-/// The language to write: the language of the spec, whatever the hidden `--reset` says.
-pub(crate) fn language(_reset: bool) -> netsmith_tools::Language {
-    netsmith_tools::Language::Reset
+    report(init(Path::new("."), args.name.as_deref()))
 }
 
 /// Updates the agent files of the project in the current folder.

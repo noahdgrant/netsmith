@@ -57,8 +57,8 @@
 #            runs `netsmith project fmt --check` over them and std/ (issue #1103; the formatter is in
 #            netsmith-syntax, the parser's crate, and a physical file's in netsmith-lang). A pick is what the solver, std/ and the catalogs in data/ say about
 #            the parts of an example, so it follows the same paths as `no_kicad`: the crates that
-#            are linked into the binary (the solver is netsmith-solve, the catalogs and the supply
-#            logic are netsmith-catalog, and the checker and the design stage change what it is asked), std/, examples/, data/ (the catalogs), and the
+#            are linked into the binary (the resolve is netsmith-resolve, the catalogs and the supply
+#            logic are netsmith-catalog, and the checker and the elaboration change what it is asked), std/ (and its catalogs), examples/, data/, and the
 #            script itself; not a test file, the catalog refresh (it never runs in a build), or prose.
 #            Not the crates after the solver either: `lock` reads no KiCad library, no footprint and
 #            no board, so a change to netsmith-geom, -pcb, -placer, -router, -fab, -fabricate, -workspace, -netlist, -3d, -view, -draw or
@@ -192,8 +192,8 @@ after_solver() {
 # and the formatter's tests hold every example clean, the pipeline's tests build each one on the road and
 # realize's resolve each one) and so by netsmith-cli, their dependent; some are also included by the tests
 # of a stage crate. A stage crate that reads one more has to be added here: scripts/ci-changes-test finds
-# the ones that are missing in the repository's own tests. The old road's crates (netsmith-lang, -check,
-# -solve, -design) read frozen copies of the old examples (`tests/fixtures/old-examples/`), not these.
+# the ones that are missing in the repository's own tests. netsmith-lang reads frozen copies of the
+# old examples (`tests/fixtures/old-examples/`), not these.
 any_example="netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-pipeline netsmith-realize"
 # The crates whose tests include the placer's `tests/common`, which reads some examples' design files.
 placer_common="netsmith-placer netsmith-router netsmith-3d"
@@ -272,7 +272,7 @@ while IFS= read -r path; do
         # The leaves netsmith-core and netsmith-sexp (the reader of the mapping and the libraries)
         # are linked into the binary and are read by every stage, the solver's among them.
         crates/netsmith-kicad/* | crates/netsmith-core/* | crates/netsmith-sexp/*) kicad_crate "${path#crates/*/}" "$path" ;;
-        crates/netsmith-design/* | crates/netsmith-pipeline/* | crates/netsmith-tools/* | crates/netsmith-cli/*) kicad_crate "${path#crates/*/}" "$path" ;;
+        crates/netsmith-pipeline/* | crates/netsmith-tools/* | crates/netsmith-cli/*) kicad_crate "${path#crates/*/}" "$path" ;;
         # After the solver: no pick of `netsmith project lock` depends on them. The design stage loads the
         # footprints (netsmith-pcb, on netsmith-geom); the placer, the router, the fab driver, the
         # editor's backend (netsmith-workspace) and the netlist come after it.

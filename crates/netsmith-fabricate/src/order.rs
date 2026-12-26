@@ -1346,7 +1346,6 @@ pub fn fab_order(
                 .as_ref()
                 .and_then(|p| p.manifest.revision.clone()),
             lock: opened,
-            pin_map_source: Some(source.stable_name(target.project.as_ref())),
             // An order is a release: a seed that would change stops it (issue #458).
             ..options.clone()
         };

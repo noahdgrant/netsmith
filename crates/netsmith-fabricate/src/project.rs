@@ -1412,23 +1412,6 @@ impl Project {
         Ok(found)
     }
 
-    /// The catalog files a build reads: the project's own ([`Project::catalog_files`]) and then
-    /// those of each dependency (issue #68), named from this project's root
-    /// (`../shared/catalogs/acme_ldo.csv`). A catalog that two of them hold is an error that names
-    /// both files: a catalog is one file.
-    pub fn all_catalog_files(&self) -> Result<Vec<CatalogFile>, String> {
-        let mut found = self.own_catalog_files()?;
-        for dependency in self.dependencies()? {
-            for mut file in dependency.project.own_catalog_files()? {
-                file.file = format!("{}/{}", dependency.folder, file.file);
-                file.folder = file.folder.map(|f| format!("{}/{f}", dependency.folder));
-                found.push(file);
-            }
-        }
-        one_file_each(&found)?;
-        Ok(found)
-    }
-
     fn own_catalog_files(&self) -> Result<Vec<CatalogFile>, String> {
         let mut found: Vec<CatalogFile> = Vec::new();
         for (folder, file, path, file_name) in self.folder_csvs()? {
@@ -1483,89 +1466,6 @@ fn one_file_each(found: &[CatalogFile]) -> Result<(), String> {
     Ok(())
 }
 
-/// One offers file of a project (ADR 0143): `<supplier>.csv` in an `offer_dirs` folder.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OfferFile {
-    /// The supplier it is named for: the file's name without `.csv` (`jlcpcb`).
-    pub supplier: String,
-    /// The file as messages name it: relative to the project root, with `/`.
-    pub file: String,
-    pub path: PathBuf,
-}
-
-impl Project {
-    /// The offers files a build reads: the `*.csv` files of the project's `offer_dirs` folders
-    /// (folders in the order the manifest lists them, files in file-name order) and then those
-    /// of each dependency, named from this project's root. A `.csv` whose name is not a
-    /// supplier's, and two files of one supplier, are errors that name the files.
-    pub fn all_offer_files(&self) -> Result<Vec<OfferFile>, String> {
-        let mut found = self.own_offer_files()?;
-        for dependency in self.dependencies()? {
-            for mut file in dependency.project.own_offer_files()? {
-                file.file = format!("{}/{}", dependency.folder, file.file);
-                found.push(file);
-            }
-        }
-        for (index, later) in found.iter().enumerate() {
-            if let Some(earlier) = found[..index].iter().find(|f| f.supplier == later.supplier) {
-                return Err(format!(
-                    "{MANIFEST}: the offers of `{}` are in two files, {} and {}; a supplier's offers are one file. Move the offers into one, and remove the other",
-                    later.supplier, earlier.file, later.file
-                ));
-            }
-        }
-        Ok(found)
-    }
-
-    /// The project's own offers files ([`Project::all_offer_files`] without its dependencies'):
-    /// the ones a command that writes offers (`catalog refresh`, `catalog add`, `project
-    /// migrate-offers`) acts on.
-    pub fn offer_files(&self) -> Result<Vec<OfferFile>, String> {
-        self.own_offer_files()
-    }
-
-    /// Where the project's offers file of `supplier` is, or would be made: the file in its
-    /// `offer_dirs` folders when there is one, else `<first offer_dirs folder>/<supplier>.csv`
-    /// (`offers/lcsc.csv`). `None` when the manifest lists no offers folder.
-    pub fn offer_file_of(&self, supplier: &str) -> Result<Option<(PathBuf, String)>, String> {
-        if let Some(f) = self
-            .own_offer_files()?
-            .into_iter()
-            .find(|f| f.supplier == supplier)
-        {
-            return Ok(Some((f.path, f.file)));
-        }
-        Ok(self.manifest.offer_dirs.first().map(|dir| {
-            let file = format!("{}/{supplier}.csv", dir.trim_end_matches('/'));
-            (self.root.join(&file), file)
-        }))
-    }
-
-    fn own_offer_files(&self) -> Result<Vec<OfferFile>, String> {
-        let mut found = Vec::new();
-        for (folder, file, path, file_name) in
-            self.csvs_in("offer_dirs", &self.manifest.offer_dirs)?
-        {
-            let supplier = file_name.strip_suffix(".csv").expect("a .csv");
-            if supplier == netsmith_core::offers::MERGED_INTO_LCSC {
-                return Err(netsmith_core::offers::merge_into_lcsc(&file));
-            }
-            if !netsmith_core::offers::is_supplier(supplier) {
-                return Err(format!(
-                    "{MANIFEST}: {file} in the offer_dirs folder {folder:?} is not an offers file: an offers file is named for its supplier, {}. Rename it, or move it out of the folder (a folder's sub-folders are not read)",
-                    netsmith_core::offers::supplier_files()
-                ));
-            }
-            found.push(OfferFile {
-                supplier: supplier.to_string(),
-                file,
-                path,
-            });
-        }
-        Ok(found)
-    }
-}
-
 /// One curve file of a project (issue #1260):
 /// `curves/<catalog>/<row>.csv` in a `catalog_dirs` folder or beside a file `catalogs` lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1580,22 +1480,6 @@ pub struct CurveFile {
 }
 
 impl Project {
-    /// The curve files a build reads: the project's own and then those of each dependency,
-    /// named from this project's root. In a `catalog_dirs` folder every `curves/<catalog>/`
-    /// folder is read (a curve may be for a row of a standard catalog); beside a file `catalogs`
-    /// lists, the folder of its catalog. A `.csv` in `curves/` that is not in a catalog's folder,
-    /// and a catalog folder whose name is not a catalog name, are errors that name them.
-    pub fn all_curve_files(&self) -> Result<Vec<CurveFile>, String> {
-        let mut found = self.own_curve_files()?;
-        for dependency in self.dependencies()? {
-            for mut file in dependency.project.own_curve_files()? {
-                file.file = format!("{}/{}", dependency.folder, file.file);
-                found.push(file);
-            }
-        }
-        Ok(found)
-    }
-
     fn own_curve_files(&self) -> Result<Vec<CurveFile>, String> {
         let curves = netsmith_core::curve::FOLDER;
         // The folders to read, as (shown name, path, the one catalog to read or every one).
@@ -1998,7 +1882,7 @@ fn normal_folder(path: &str) -> String {
     }
 }
 
-/// The modules of the old road's std (`std-old/`): a manifest's `environment` that names one is
+/// The modules of the old language's std (0.12): a manifest's `environment` that names one is
 /// let through to the build, which says that `environment` is gone, as it did when the
 /// project's loader held the old std.
 const OLD_STD_MODULES: &[&str] = &[

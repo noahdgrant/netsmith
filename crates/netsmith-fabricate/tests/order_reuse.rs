@@ -79,7 +79,6 @@ fn plain_fab(root: &Path, reuse: Reuse) {
                     .project
                     .as_ref()
                     .and_then(|p| p.manifest.revision.clone()),
-                pin_map_source: Some(source.stable_name(target.project.as_ref())),
                 reuse: reuse.clone(),
                 progress: Some(say),
                 ..FabOptions::default()

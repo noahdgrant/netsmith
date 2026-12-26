@@ -7,9 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use netsmith_tools::port::PortParts;
-use netsmith_tools::Language;
-use netsmith_tools::port_skeleton::{skeleton, skeleton_in};
-use netsmith_lang::ast::{DefKind, Item};
+use netsmith_tools::port_skeleton::skeleton;
 use netsmith_netlist::Netlist;
 use netsmith_testkit::TempDir;
 
@@ -63,76 +61,6 @@ fn the_skeleton_of_each_ports_original_has_its_parts_and_its_nets() {
             .count();
         assert_eq!(s.named, own_names, "{board}");
 
-        // The source parses, and its joins are the original's nets, pad for pad.
-        let file = netsmith_lang::parse(&s.source)
-            .unwrap_or_else(|e| panic!("{board}: {e:?}\n{}", s.source));
-        let def = file
-            .definitions
-            .iter()
-            .find(|d| d.kind == DefKind::Board)
-            .unwrap();
-        let declared = def
-            .items
-            .iter()
-            .filter(|i| matches!(i, Item::Decl(_)))
-            .count();
-        assert_eq!(declared, s.members, "{board}");
-        let mut nets = BTreeSet::new();
-        let mut names = BTreeMap::new();
-        for item in &def.items {
-            // The original's pads of a pin the source names: `.u1.pa14_boot0`, or with
-            // `.net` after it.
-            let pads = |p: &netsmith_lang::ast::Path| -> Vec<(String, String)> {
-                let names: Vec<&str> = p.segments.iter().map(|s| s.name.as_str()).collect();
-                let pin = match names.last() {
-                    Some(&"net") if matches!(item, Item::Constraint(_)) => {
-                        &names[1..names.len() - 1]
-                    }
-                    _ => &names[1..],
-                };
-                let refdes = parts.reference_of(names[0]).unwrap().to_string();
-                let key = (names[0].to_string(), pin.join("."));
-                s.pads[&key]
-                    .iter()
-                    .map(|pad| (refdes.clone(), pad.clone()))
-                    .collect()
-            };
-            match item {
-                Item::Connect(c) => {
-                    let net: BTreeSet<_> = std::iter::once(&c.first)
-                        .chain(c.rest.iter().map(|(_, p)| p))
-                        .flat_map(pads)
-                        .collect();
-                    nets.insert(net);
-                }
-                Item::Constraint(c) => {
-                    let netsmith_lang::ast::Expr::Path(p) = &c.lhs else {
-                        panic!("{board}: a constraint that is not a net name");
-                    };
-                    let netsmith_lang::ast::Expr::Str(name, _) = &c.rhs else {
-                        panic!("{board}: a net name that is not text");
-                    };
-                    names.insert(pads(p)[0].clone(), name.clone());
-                }
-                _ => {}
-            }
-        }
-        let expected: BTreeSet<BTreeSet<(String, String)>> = joined
-            .iter()
-            .map(|n| {
-                n.pins
-                    .iter()
-                    .map(|(c, pad)| (original.components[*c].refdes.clone(), pad.clone()))
-                    .collect()
-            })
-            .collect();
-        assert_eq!(nets, expected, "{board}");
-        assert_eq!(names.len(), own_names, "{board}");
-        for (pin, name) in &names {
-            let i = original.find(&pin.0).unwrap();
-            let net = original.net_of(i, &pin.1).unwrap();
-            assert_eq!(&original.nets[net].name, name, "{board}");
-        }
         // Every R, C and L the skeleton made a standard part carries the TODO on its line.
         let lines: Vec<&str> = s.source.lines().collect();
         for (line, refdes) in &s.tolerances {
@@ -192,73 +120,10 @@ const SMALL: &str = r#"(kicad_pcb (version 20240108)
     (pad "6" smd rect (net 3 "GND")))
 )"#;
 
-#[test]
-fn a_part_file_in_the_project_names_the_pins_and_a_footprint_without_one_is_a_gap() {
-    let src = TempDir::new("port-skeleton-own");
-    fs::write(
-        src.join("abc1.nsm"),
-        "part Abc1 {\n    pins {\n        .out output \"OUT\" \"1\"\n        .gnd power \"GND\" \"2\"\n        .vin power \"VIN\" \"3\"\n    }\n}\n",
-    )
-    .unwrap();
-    let s = skeleton(SMALL, "small.kicad_pcb", "Small", &src).unwrap();
-    let text = &s.source;
-    assert!(text.contains("import src::abc1::Abc1\n"), "{text}");
-    assert!(
-        text.contains("import src::xyz9::Xyz9  // GAP: no part file, src/xyz9.nsm"),
-        "{text}"
-    );
-    assert!(
-        text.contains("import std::parts::passive::Resistor\n"),
-        "{text}"
-    );
-    assert!(
-        text.contains(".r1: Resistor { .resistance &= 4.7kohm +/- 1%; .package &= \"0603\" }"),
-        "{text}"
-    );
-    assert!(
-        text.contains("    // U1: ABC1, Package_TO_SOT_SMD:SOT-23\n    .u1: Abc1\n"),
-        "{text}"
-    );
-    assert!(
-        text.contains("// GAP: no part file; write `part Xyz9` in src/xyz9.nsm\n    .u2: Xyz9"),
-        "{text}"
-    );
-    assert!(
-        text.contains(
-            "    // VCC\n    .r1.a ~ .u1.vin ~ .u2.in_pos ~ .u2.in_pos_2\n    .r1.a.net &= \"VCC\"\n"
-        ),
-        "{text}"
-    );
-    // A gap's pins are the original's names; two names that make one path, or one name on two
-    // nets, are numbered; a pad with no name is its number.
-    assert!(
-        text.contains("    // GND\n    .u1.gnd ~ .u2.en_n ~ .u2.in_pos_3 ~ .u2.'6'\n"),
-        "{text}"
-    );
-    assert_eq!(s.tolerances, [(22, "R1".to_string())], "{text}");
-    assert!(
-        text.lines()
-            .nth(21)
-            .unwrap()
-            .ends_with("}  // TODO tolerance: the original states none"),
-        "{text}"
-    );
-    // A net KiCad named has its join and no name line.
-    assert!(
-        text.contains("    // Net-(R1-Pad2)\n    .r1.b ~ .u1.out\n\n"),
-        "{text}"
-    );
-    assert!(!text.contains("&= \"Net-("), "{text}");
-    assert_eq!(s.gaps, ["U2"]);
-    assert_eq!((s.members, s.standard, s.joins, s.named), (3, 1, 3, 2));
-}
-
-// ---- the reset language (`--reset`) ----------------------------------------------------
-
-/// The header lines the reset language adds: the board states no process.
+/// The header lines that say the board states no process.
 const NO_PROCESS: &str = "//!\n//! The board states no process, which the original does not say: until it has one\n//! (`.process: TwoLayer`, from `std::mfg::jlcpcb`) it has a schematic and no layout.\n";
 
-/// The pins a path of the reset language names, as `(member, pin path)`: `.u1.pa14_boot0` is
+/// The pins a path names, as `(member, pin path)`: `.u1.pa14_boot0` is
 /// `("u1", "pa14_boot0")`, and `.net` after it is dropped.
 fn member_pin(expr: &netsmith_syntax::ast::Expr) -> (String, String) {
     use netsmith_syntax::ast::{ExprKind, PathSegment};
@@ -280,32 +145,16 @@ fn member_pin(expr: &netsmith_syntax::ast::Expr) -> (String, String) {
 }
 
 #[test]
-fn the_reset_skeleton_of_each_ports_original_has_its_nets_in_joins_of_two_sides() {
+fn the_skeleton_of_each_ports_original_has_its_nets_in_joins_of_two_sides() {
     use netsmith_syntax::ast::{DefinitionKind, ExprKind, ItemKind, StmtKind};
     for board in BOARDS {
         let text = fs::read_to_string(examples().join(board)).unwrap();
         let original = Netlist::from_kicad_pcb(&text).unwrap();
         let src = TempDir::new("port-skeleton-reset");
-        let old = skeleton(&text, board, "Port", &src).unwrap();
-        let new = skeleton_in(&text, board, "Port", &src, Language::Reset).unwrap();
-        assert_eq!(
-            (new.members, new.standard, new.joins, new.named, &new.gaps, &new.parts),
-            (old.members, old.standard, old.joins, old.named, &old.gaps, &old.parts),
-            "{board}"
-        );
-        // The header says the board states no process, the parts are the old skeleton's but
-        // for the spaces the formatter's columns put in, and the source is formatted.
+        let new = skeleton(&text, board, "Port", &src).unwrap();
+        // The header says the board states no process, and the source is formatted.
         assert!(new.source.contains(NO_PROCESS), "{board}");
         assert_eq!(netsmith_syntax::format(&new.source).unwrap(), new.source, "{board}");
-        let members = |source: &str| -> Vec<String> {
-            let at = source.find("// ---- The nets").unwrap();
-            source[..at]
-                .lines()
-                .filter(|l| !l.starts_with("//!"))
-                .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
-                .collect()
-        };
-        assert_eq!(members(&new.source), members(&old.source), "{board}");
 
         // It parses, and its joins, each of two sides, are the original's nets, pad for pad.
         let (file, errors) = netsmith_syntax::parse_file(&new.source);
@@ -375,7 +224,7 @@ fn the_reset_skeleton_of_each_ports_original_has_its_nets_in_joins_of_two_sides(
     }
 }
 
-/// [`SMALL`]'s `ABC1` as a part of the reset language: a table for its package, and its order
+/// [`SMALL`]'s `ABC1`: a table for its package, and its order
 /// codes. Invented.
 const ABC1: &str = r#"/// An invented part in a SOT-23, for this test.
 part Abc1 {
@@ -394,10 +243,10 @@ part Abc1 {
 "#;
 
 #[test]
-fn a_part_file_of_the_reset_language_names_the_pins() {
+fn a_part_file_in_the_project_names_the_pins_and_a_footprint_without_one_is_a_gap() {
     let src = TempDir::new("port-skeleton-reset-own");
     fs::write(src.join("abc1.nsm"), ABC1).unwrap();
-    let s = skeleton_in(SMALL, "small.kicad_pcb", "Small", &src, Language::Reset).unwrap();
+    let s = skeleton(SMALL, "small.kicad_pcb", "Small", &src).unwrap();
     let text = &s.source;
     assert!(text.contains("import src::abc1::Abc1\n"), "{text}");
     assert!(
@@ -413,13 +262,6 @@ fn a_part_file_of_the_reset_language_names_the_pins() {
         "{text}"
     );
     assert_eq!(s.gaps, ["U2"]);
-    // The old language does not read it, and says so on the member.
-    let old = skeleton(SMALL, "small.kicad_pcb", "Small", &src).unwrap();
-    assert!(
-        old.source.contains("does not parse; the joins name its pins as the original does"),
-        "{}",
-        old.source
-    );
 }
 
 /// A board of a supply of the project's own, a resistor and an LED, whose skeleton has no gap.
@@ -463,7 +305,7 @@ fn a_reset_skeleton_with_no_gap_checks_clean_and_resolves() {
     let src = project.join("src");
     fs::create_dir_all(&src).unwrap();
     fs::write(src.join("sup5.nsm"), SUP5).unwrap();
-    let s = skeleton_in(WHOLE, "whole.kicad_pcb", "Whole", &src, Language::Reset).unwrap();
+    let s = skeleton(WHOLE, "whole.kicad_pcb", "Whole", &src).unwrap();
     assert!(s.gaps.is_empty() && s.standard == 2, "{}", s.source);
     for line in [
         "import src::sup5::Sup5\n",

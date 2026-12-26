@@ -219,10 +219,6 @@ pub struct FabOptions {
     /// placed. The solver holds parts to it through the catalogs, which the caller gives. `None`
     /// leaves the lock out of the run.
     pub lock: Option<netsmith_pipeline::pick_lock::Use>,
-    /// The name of the source file as the pin map for firmware names it (`<board>.pins.h` and
-    /// `.pins.json`, which every board with pin requests gets in its output folder): the path
-    /// from the project's root. `None` names the file as `fab` was given it.
-    pub pin_map_source: Option<String>,
     /// How many times the process's least track the router draws a signal at, where there is
     /// room (`track_margin` in `netsmith.toml`): a board it leaves unfinished at that width is
     /// routed again at the least, so the margin is kept where it fits and given up where it does
@@ -331,7 +327,6 @@ impl Default for FabOptions {
             only: None,
             strict_heights: false,
             lock: None,
-            pin_map_source: None,
             track_margin: DEFAULT_TRACK_MARGIN,
             rip_rounds: netsmith_router::RIP_ROUNDS,
             weights: None,
@@ -716,7 +711,7 @@ pub fn fab_detailed(
             Err(e) => return Err(format!("{e}\n").into()),
         }
     }
-    let (mut built_boards, panels, systems) = (outcome.boards, outcome.panels, outcome.old.systems);
+    let (mut built_boards, panels) = (outcome.boards, outcome.panels);
     // The STEP models parts are drawn from and the case models, found on disk (ADR 0108,
     // ADR 0109).
     if let Some(places) = &options.models {
@@ -791,20 +786,6 @@ pub fn fab_detailed(
             }
         }
     }
-    // The area each member of a system lies under or over another member, from the mates: a
-    // keepout-by-height carried by its connector, which its placer and placement check keep to
-    // (issue 1331, `crate::system_areas`).
-    for (label, note) in crate::system_areas::add(
-        &mut built_boards,
-        &systems,
-        loader,
-        options.layout.as_deref(),
-        libraries,
-    ) {
-        say(format!("{label}: note: {note}"));
-    }
-    // Each board as made, routed, by label: a system's scene is made of its members'.
-    let mut routed: BTreeMap<String, Routed> = BTreeMap::new();
     for built in &built_boards {
         if let Some(only) = &options.only
             && !only.contains(&built.label())
@@ -870,32 +851,7 @@ pub fn fab_detailed(
                 "{label}: warning: no record of the package was written: {e}"
             ));
         }
-        routed.insert(label, run.board);
         made.push(run.fabricated);
-    }
-    // The system scene of each system whose boards were all made (ADR 0110): checked across
-    // boards, and written beside them.
-    for system in &systems {
-        let members = crate::system3d::members(system, &built_boards);
-        let boards: Option<Vec<(&Built, &netsmith_pcb::stage::Routed)>> = members
-            .iter()
-            .map(|b| routed.get(&b.label()).map(|board| (*b, board)))
-            .collect();
-        let Some(boards) = boards else { continue };
-        if let Err(e) = fab_system(
-            system,
-            &boards,
-            out,
-            libraries,
-            options,
-            policy.strict_guidelines(),
-            &say,
-        ) {
-            if !options.all_refusals {
-                return Err(e.into());
-            }
-            refusals.extend(all_refusals_of(&system.name, e.into()));
-        }
     }
     // The panels of the file (ADR 0040): each repeats a board of it, which is made again, in
     // the panel's own folder.
@@ -2258,9 +2214,6 @@ fn fab_board_tallied(
         } else {
             Vec::new()
         };
-        // The alternates (issue 1312): not fitted, so in no line of bom.csv or cpl.csv; issue 1415
-        // lists each in bom-alternates.csv.
-        extras.extend(alternate_notes(&built.alternates, for_review));
         let package_options = Options {
             // The check finds the unrouted connections as unconnected pads; the package is made
             // anyway, for the person to look at, and the run still fails.
@@ -2283,7 +2236,7 @@ fn fab_board_tallied(
                 .filter(|s| s.not_fitted.is_some())
                 .map(|s| s.refdes.clone())
                 .collect(),
-            alternates: alternate_entries(&built.alternates),
+            alternates: Vec::new(),
             revision: options.revision.clone(),
             // The design's requirements on where parts go (ADR 0045): an error that stops
             // the package, or a warning with `constraints = "warn"`.
@@ -2531,109 +2484,6 @@ fn fab_board_tallied(
             pcb: pcb_path,
         })
     }
-}
-
-/// The system scene of `system` from its members as made (ADR 0110): its findings across
-/// boards, and `<out>/<System>/<System>.glb` and `.step` with the switches of a board's. A
-/// collision of known heights and a misaligned mate stop the run, and `--allow-drc-violations`
-/// does not waive them; a collision through a package standard's height, a part of unknown height
-/// facing another board and a member drawn apart are warnings, errors with strict constraints.
-/// A pin 1 that cannot be told from its pads is a guideline: a warning, an error when
-/// `strict_guidelines`.
-fn fab_system(
-    system: &netsmith_pipeline::SolvedSystem,
-    members: &[(&Built, &netsmith_pcb::stage::Routed)],
-    out: &Path,
-    libraries: &Libraries,
-    options: &FabOptions,
-    strict_guidelines: bool,
-    say: &dyn Fn(String),
-) -> Result<(), String> {
-    let name = &system.name;
-    let scene = timings::stage("fab.system", name, || {
-        crate::system3d::scene(system, members)
-    });
-    let mut errors = String::new();
-    for f in &scene.findings {
-        let strict = if f.code.guideline() {
-            strict_guidelines
-        } else {
-            options.strict_heights
-        };
-        if f.code.is_error(strict) {
-            let why = if f.code.error() {
-                "it stops `fab`, and `--allow-drc-violations` does not waive it"
-            } else if f.code.guideline() {
-                "it is an error because guidelines are strict (`guidelines = \"error\"` or `--strict`)"
-            } else {
-                "it is an error because constraints are strict (`--constraints error` or `constraints = \"error\"`); run with `--constraints warn` to list it instead"
-            };
-            errors.push_str(&format!(
-                "error: {name}: {}: {}; {why}\n",
-                f.code.word(),
-                f.message
-            ));
-        } else {
-            say(format!("{name}: warning: {}: {}", f.code.word(), f.message));
-        }
-    }
-    if !errors.is_empty() {
-        return Err(errors);
-    }
-    let dir = out.join(name);
-    fs::create_dir_all(&dir).map_err(|e| format!("error: {name}: {}: {e}\n", dir.display()))?;
-    for (write, extension, what) in [
-        (options.glb, "glb", "3D scene"),
-        (options.step, "step", "STEP file"),
-    ] {
-        let file = dir.join(format!("{name}.{extension}"));
-        if !write {
-            if let Err(e) = fs::remove_file(&file)
-                && e.kind() != std::io::ErrorKind::NotFound
-            {
-                say(format!(
-                    "{name}: warning: {}: {e}; an earlier run's {what} stays in the package",
-                    file.display()
-                ));
-            }
-            continue;
-        }
-        let bytes = if extension == "glb" {
-            netsmith_3d::system_glb(&scene)
-        } else {
-            netsmith_3d::system_step(&scene).into_bytes()
-        };
-        match fs::write(&file, bytes) {
-            Ok(()) => say(format!(
-                "{name}: wrote the system's {what} {}",
-                file.display()
-            )),
-            Err(e) => say(format!(
-                "{name}: warning: the system's {what} {} was not written ({e}); the boards' packages are complete without it",
-                file.display()
-            )),
-        }
-    }
-    // The system's schematic: its own sheet, then each member's (issue #1091).
-    let boards: Vec<&Built> = members.iter().map(|(b, _)| *b).collect();
-    let (pdf, notes) = crate::schematic::write_system_pdf(
-        &dir,
-        system,
-        &boards,
-        libraries,
-        options.schematic.as_ref(),
-        options.pdf,
-    );
-    for note in notes {
-        say(format!("{name}: warning: {note}"));
-    }
-    if let Some(file) = pdf {
-        say(format!(
-            "{name}: wrote the system's schematic {}",
-            file.display()
-        ));
-    }
-    Ok(())
 }
 
 /// The pictures of the copper a package made for review has (issue #1213), each with its file
@@ -3178,49 +3028,6 @@ fn panel_rules(r: &netsmith_core::PanelRules) -> netsmith_fab::PanelBuildRules {
         fiducial: r.fiducial,
         fiducial_offset: r.fiducial_offset,
     }
-}
-
-/// The lines of `fab-notes.txt` for the alternates of a board (issue 1312): each is not fitted
-/// (DNP), on the footprint of the part it may take the place of, and passed the board's checks.
-fn alternate_notes(
-    alternates: &[netsmith_pipeline::alternates::FittedAlternate],
-    for_review: bool,
-) -> Vec<String> {
-    alternates
-        .iter()
-        .map(|a| {
-            let number = match (&a.sourcing.mpn, &a.sourcing.sku) {
-                (Some(mpn), Some(lcsc)) => format!(" ({mpn}, {lcsc})"),
-                (Some(n), None) | (None, Some(n)) => format!(" ({n})"),
-                (None, None) => String::new(),
-            };
-            // A package made for review has no bill of materials, so no list of alternates.
-            let listed = if for_review {
-                ""
-            } else {
-                ", listed in bom-alternates.csv"
-            };
-            format!(
-                "alternate (not fitted, DNP; not in bom.csv{listed}): {} may take `{}`{number} in the place of `{}` ({}:{}); the board's checks pass with it fitted",
-                a.refdes, a.kind, a.primary, a.at.file, a.at.line
-            )
-        })
-        .collect()
-}
-
-/// The rows of `bom-alternates.csv` (issue 1415): each alternate with the designator it replaces,
-/// its manufacturer's number (its kind's name where its row has none) and its LCSC number.
-fn alternate_entries(
-    alternates: &[netsmith_pipeline::alternates::FittedAlternate],
-) -> Vec<netsmith_fab::AlternateEntry> {
-    alternates
-        .iter()
-        .map(|a| netsmith_fab::AlternateEntry {
-            designator: a.refdes.clone(),
-            part_number: a.sourcing.mpn.clone().unwrap_or_else(|| a.kind.clone()),
-            lcsc: a.sourcing.sku.clone(),
-        })
-        .collect()
 }
 
 /// What the design says about how each part is fitted, for the packager, which would

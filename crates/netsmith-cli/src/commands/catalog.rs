@@ -17,11 +17,11 @@ pub struct Args {
 
 #[derive(Debug, PartialEq, Subcommand)]
 pub enum Command {
-    /// Check LCSC's offers of the catalogs' parts against its record; write the day in `checked`.
+    /// Check each catalog row's LCSC code against LCSC's record; write nothing.
     ///
-    /// See ADR 0039 and ADR 0143.
+    /// See ADR 0039.
     Refresh(RefreshArgs),
-    /// Append a catalog row and offers from a supplier's record of a number, or print the record.
+    /// Append a catalog row from a supplier's record of a number, or print the record.
     ///
     /// The record is LCSC's, or a search provider's.
     Add(AddArgs),
@@ -40,22 +40,22 @@ pub enum Command {
 #[derive(Debug, Clone, PartialEq, Eq, Default, ClapArgs)]
 #[command(args_override_self = true)]
 #[command(
-    after_long_help = "`catalog refresh` is the one command that uses the network, and it is opt-in (ADR 0039): nothing else, and never the solver, asks anyone anything. JLCPCB data is not fetched: the command asks LCSC only, and checks LCSC's offers (ADR 0143): a catalog row holds no supplier's number, and what LCSC calls a part is a row of the offers file `offers/lcsc.csv`. For each of those offers it reads LCSC's record of its `sku` and checks the manufacturer's number against the offer's `mpn` and the package against the `package` of the part's catalog row. An offer that agrees is `VERIFIED` and gets the day in its `checked` column: that is the only cell the command ever writes, and a catalog file is never written. An offer's `class` (the sorting JLCPCB gives the part) is not checked. It never writes `price`, `stock`, `price_breaks`, `class` or `date`: the board is assembled from JLCPCB's parts library, those are JLCPCB's numbers entered by hand, and LCSC's price (often at a first break above one piece) and stock differ from them. It may say, as a note and not a finding, that LCSC lists stock 0 where the row has some (or the reverse), so you read JLCPCB's parts page by hand; the age of a row's own numbers is still its `date`, so a refresh never makes a stale row fresh. It keeps the order, quoting and line endings of the file, so the result is a small diff.\n\nWith no path it acts on the project's catalog and offers files (the `*.csv` of its `catalog_dirs` folders and the files under `catalogs`, and its `offer_dirs` folders) and, in the netsmith repository, on `data/jlcpcb/catalog/` and `data/offers/`; a path is a catalog file, an offers file (`lcsc.csv`) or a directory of them, and with no offers file among them the project's are read (the standard catalogs and offers inside the binary cannot be written, so they are checked in the repository and arrive with a release). An offer is reported, not changed, when the records disagree with it: `CONFLICT` if the manufacturer's number or the package is not the part's, `MISSING` if LCSC no longer lists the number (an offer is never deleted); `SKIPPED` is an offer `--offline` has no kept answer for.\n\nLCSC's endpoint is unofficial and LCSC's terms of use have not been read: a person must read them before the command is advertised, and official APIs (JLCAPI, the LCSC API; they need an account) are future work. Meanwhile the command is polite: one request at a time, `--delay` apart, a User-Agent that says what it is, answers kept for `--cache-ttl` and retried with a growing wait.\n\nThe exit code is 0, 1 if any offer is `CONFLICT` or `MISSING`, and 2 when the run had to stop (the endpoint refused, or answered in another shape: nothing is written then)."
+    after_long_help = "`catalog refresh` is the one command that uses the network, and it is opt-in (ADR 0039): nothing else, and never the build, asks anyone anything. JLCPCB data is not fetched: the command asks LCSC only. For each catalog row with an `lcsc` code (page 08: a row carries its supplier codes) it reads LCSC's record of the code and checks the manufacturer's number against the row's `mpn` and the package against its `package`. It writes nothing: a row has no `checked` cell, and price and stock are in no file of the source. It may say, as a note and not a finding, that LCSC lists stock 0, so you read JLCPCB's parts page by hand.\n\nWith no path it acts on the project's catalog files (the `*.csv` of its `catalog_dirs` folders and the files under `catalogs`) and, in the netsmith repository, on `std/catalogs/`; a path is a catalog file or a directory of them (std's catalogs inside the binary cannot be written, so they are checked in the repository and arrive with a release). A row is reported, not changed, when the records disagree with it: `CONFLICT` if the manufacturer's number or the package is not the row's, `MISSING` if LCSC no longer lists the code; `SKIPPED` is a row `--offline` has no kept answer for.\n\nLCSC's endpoint is unofficial and LCSC's terms of use have not been read: a person must read them before the command is advertised, and official APIs (JLCAPI, the LCSC API; they need an account) are future work. Meanwhile the command is polite: one request at a time, `--delay` apart, a User-Agent that says what it is, answers kept for `--cache-ttl` and retried with a growing wait.\n\nThe exit code is 0, 1 if any row is `CONFLICT` or `MISSING`, and 2 when the run had to stop (the endpoint refused, or answered in another shape)."
 )]
 pub struct RefreshArgs {
-    /// Catalog or offers files, or folders of them; none is the project's catalogs and offers.
+    /// Catalog files, or folders of them; none is the project's catalogs.
     #[arg(value_name = "CATALOG.CSV|DIR")]
     pub paths: Vec<PathBuf>,
-    /// Print the diff, cell by cell, and write nothing.
+    /// Write nothing, as every refresh does: the flag is kept so a command line of 0.13 parses.
     #[arg(long)]
     pub dry_run: bool,
     /// Ask nothing, and use the kept answers of any age.
     #[arg(long, conflicts_with_all = ["delay_ms", "cache_ttl_hours"])]
     pub offline: bool,
-    /// Only the offers of the parts of this catalog (repeatable).
+    /// Only the rows of this catalog (repeatable).
     #[arg(long, value_name = "CATALOG")]
     pub only: Vec<String>,
-    /// Only the offer of this LCSC number (repeatable).
+    /// Only the row of this LCSC number (repeatable).
     #[arg(long, value_name = "C123")]
     pub lcsc: Vec<String>,
     /// The pause between requests, in milliseconds (default 500).
@@ -69,9 +69,9 @@ pub struct RefreshArgs {
     pub no_cache: bool,
     /// Text for a person, or one JSON document on stdout.
     ///
-    /// `json` prints one JSON document on stdout and nothing else there: `command` (`catalog refresh`), `ok` (false when a row is a `conflict` or `missing`, as the exit code 1 says), `dry_run`, the `requests` made to LCSC, the `files` and `unknown_lcsc`, the numbers given to `--lcsc` that no offer has. Each file is an offers file of LCSC and has its `file`, its supplier as `catalog`, the counts `looked_up`, `verified`, `conflict`, `missing`, `skipped` and `without_lcsc` (rows of the catalogs read with a part number and no offer in the file), whether it was `written`, its `notes`, and the `rows` the text names: the offers that changed, are not verified or have a note, each with its `line`, its sku as `lcsc`, `status` (`verified`, `conflict`, `missing` or `skipped`), `why` for the last three, the `changes` (`column`, `from`, `to`) and its `notes`. The run's own notice is left out. The progress, one line for each offer looked up, is on stderr; a run that had to stop is an error on stderr with exit code 2 and nothing on stdout.
-    /// Read and write catalogs of the reset language's format (page 08: supplier codes in the
-    /// row, no offers file): a tool setting that goes with the old road, so it is hidden.
+    /// `json` prints one JSON document on stdout and nothing else there: `command` (`catalog refresh`), `ok` (false when a row is a `conflict` or `missing`, as the exit code 1 says), `dry_run`, the `requests` made to LCSC, the `files` and `unknown_lcsc`, the numbers given to `--lcsc` that no row has. Each file is a catalog file and has its `file`, its family as `catalog`, the counts `looked_up`, `verified`, `conflict`, `missing`, `skipped` and `without_lcsc` (rows with a part number and no `lcsc` code), `written` (always false), its `notes`, and the `rows` the text names: the rows that are not verified or have a note, each with its `line`, its code as `lcsc`, `status` (`verified`, `conflict`, `missing` or `skipped`), `why` for the last three, the `changes` (always empty) and its `notes`. The run's own notice is left out. The progress, one line for each row looked up, is on stderr; a run that had to stop is an error on stderr with exit code 2 and nothing on stdout.
+    /// Accepted and does nothing: catalogs are of the language's format (page 08: supplier codes
+    /// in the row, no offers file). It chose that format before the switch, so it is hidden.
     #[arg(long, hide = true)]
     pub reset: bool,
     #[arg(long, value_enum, default_value = "text")]
@@ -81,7 +81,7 @@ pub struct RefreshArgs {
 #[derive(Debug, PartialEq, ClapArgs)]
 #[command(group(ArgGroup::new("record").required(true).args(["lcsc", "from"])))]
 #[command(
-    after_long_help = concat!("`catalog add --lcsc <C123> --to <catalog.csv>` asks LCSC's record of the number (never JLCPCB's) and appends a row with `mpn`, `package` and a `source` that names the record and the day, and `manufacturer` as LCSC spells it when the file has that column (check it against the datasheet), leaving every other cell empty and listing the columns that need the datasheet; the number itself is an offer (ADR 0143), appended to the project's `offers/lcsc.csv` (the first folder of `offer_dirs`, or `offers/` beside the folder the command runs in outside a project; the file is made when there is none) with the same `source` and the day in `checked`. A part JLCPCB assembles also needs the offer's `class`, the library from JLCPCB's page, which the command does not write (an offer with no `class` is not in the `jlcpcb-assembly` channel). Without `--to` it prints the record and writes nothing.\n\nBefore it writes a row, `catalog add` checks the record's package as `netsmith catalog check` does (issue #1658): the footprint the package names for the kinds of the catalog the file is named for, measured against the package's known size, and each description the record gives, which must not name another package (LCSC writes `SOT-23` in the package field of a part its description calls a SOT-323). When either disagrees it prints what it found, with both values and the source, and asks whether to write the row anyway, on a terminal; with no terminal to ask on (a script, an agent, `--format json`) it writes nothing and exits 1, unless `--accept-package-mismatch` is given. What was accepted is printed after the row and is the `package_check` of the JSON.\n\n`catalog add --from <supplier> <sku or mpn> --to <catalog.csv>` asks the project's search provider (`--provider`, else for `--from digikey` Digi-Key's own API when the project names `[supply.digikey]`, else the one the project names, Nexar when both) for the record of the part that `supplier` (`lcsc`, `digikey` or `mouser`) offers under that sku, or whose manufacturer's number is exactly that, and writes nothing unless the record names one such part with one offer of that supplier (two packagings of one supplier, two manufacturers of one number: give the sku). It appends a row with `mpn`, `manufacturer` when the file has the column, `package` when the record states it (on Nexar with `--details`, which needs a plan that includes it; Digi-Key's record names no package, so it is listed to fill), a `source` that names the record and the day, and `notes`; and an offer for the named supplier and for each other supplier with one offer in the record, in the project's `offers/<supplier>.csv` (made when there is none), each with a `source` and the day in `checked`. A supplier with several offers is listed and not written. Every other cell stays empty and is listed as needing the datasheet, with the `class` of an LCSC offer (JLCPCB's library, which no record read here gives).\n\n", super::catalog_search::terms!())
+    after_long_help = concat!("`catalog add --lcsc <C123> --to <catalog.csv>` asks LCSC's record of the number (never JLCPCB's) and appends a row of page 08's format with `mpn`, `package`, `manufacturer` as LCSC spells it when the file has that column (check it against the datasheet), a `source` that names the record and the day, and the number in its `lcsc` cell. It checks the row against the part whose order table reads the file (`from \"<family>\"`): a cell the part needs and the record does not give is listed to fill from the datasheet, with its source, and anything else wrong refuses the row. A part JLCPCB assembles also needs `lcsc_class`, the library from JLCPCB's page, which the command does not write. Without `--to` it prints the record and writes nothing.\n\nBefore it writes a row, `catalog add` checks the record's package as `netsmith catalog check` does (issue #1658): the footprint the package names for the kinds of the catalog the file is named for, measured against the package's known size, and each description the record gives, which must not name another package (LCSC writes `SOT-23` in the package field of a part its description calls a SOT-323). When either disagrees it prints what it found, with both values and the source, and asks whether to write the row anyway, on a terminal; with no terminal to ask on (a script, an agent, `--format json`) it writes nothing and exits 1, unless `--accept-package-mismatch` is given. What was accepted is printed after the row and is the `package_check` of the JSON.\n\n`catalog add --from <supplier> <sku or mpn> --to <catalog.csv>` asks the project's search provider (`--provider`, else for `--from digikey` Digi-Key's own API when the project names `[supply.digikey]`, else the one the project names, Nexar when both) for the record of the part that `supplier` (`lcsc`, `digikey` or `mouser`) offers under that sku, or whose manufacturer's number is exactly that, and writes nothing unless the record names one such part with one offer of that supplier (two packagings of one supplier, two manufacturers of one number: give the sku). It appends a row with `mpn`, `manufacturer` when the file has the column, `package` when the record states it (on Nexar with `--details`, which needs a plan that includes it; Digi-Key's record names no package, so it is listed to fill), a `source` that names the record and the day, and the code of the named supplier and of each other supplier with one offer in the record in their own cells. A supplier with several offers is listed and not written. Every other cell the part needs is listed to fill from the datasheet, with `lcsc_class` (JLCPCB's library, which no record read here gives).\n\n", super::catalog_search::terms!())
 )]
 #[command(args_override_self = true)]
 pub struct AddArgs {
@@ -120,9 +120,9 @@ pub struct AddArgs {
     pub accept_package_mismatch: bool,
     /// Text for a person, or one JSON document on stdout.
     ///
-    /// `json` prints one JSON document on stdout and nothing else there: `command` (`catalog add`), `ok`, the `lcsc` number, the `manufacturer` as LCSC spells it (null when the record names none), the `mpn`, the `package` (null when LCSC lists none), the day it was `read`, `written` (the `file` and `line` of the row added, null with no `--to`), `offer` (the `file` and `line` of the LCSC offer added, null with no `--to`), the columns `filled`, `to_fill`, the columns that need the datasheet and the offer's class to write, and `package_check`, what the check of the package found and was accepted (empty when the package agrees). A number LCSC has no record of, one the offers file already has, or a part the catalog file already has, is `ok` false with a `findings` list of one error (the code `catalog`) and exit code 1; a run that could not be made is an error on stderr with exit code 2 and nothing on stdout.
-    /// Read and write catalogs of the reset language's format (page 08: supplier codes in the
-    /// row, no offers file): a tool setting that goes with the old road, so it is hidden.
+    /// `json` prints one JSON document on stdout and nothing else there: `command` (`catalog add`), `ok`, the `lcsc` number, the `manufacturer` as LCSC spells it (null when the record names none), the `mpn`, the `package` (null when LCSC lists none), the day it was `read`, `written` (the `file` and `line` of the row added, null with no `--to`), `offer` (null: the code is in the row), the columns `filled`, `to_fill`, the cells a person must fill, and `package_check`, what the check of the package found and was accepted (empty when the package agrees). A number LCSC has no record of, a part the catalog already has, or a row its part refuses, is `ok` false with a `findings` list of one error (the code `catalog`) and exit code 1; a run that could not be made is an error on stderr with exit code 2 and nothing on stdout.
+    /// Accepted and does nothing: catalogs are of the language's format (page 08: supplier codes
+    /// in the row, no offers file). It chose that format before the switch, so it is hidden.
     #[arg(long, hide = true)]
     pub reset: bool,
     #[arg(long, value_enum, default_value = "text")]
@@ -131,7 +131,7 @@ pub struct AddArgs {
 
 #[derive(Debug, PartialEq, ClapArgs)]
 #[command(
-    after_long_help = "`catalog age` prints the rows whose price and stock were read more than `--days` days ago (the supply provider's answer, else the row's `date`) and, apart, the rows whose price and stock are unknown because no provider has them and the row has no `date` (unknown is not old and not 0); each row is named and asked for by the sku of its offer (LCSC's, else Digi-Key's, else Mouser's, ADR 0143), and a row with no offer has no price to age. It reads the `[supply]` table of the project that contains the directory."
+    after_long_help = "`catalog age` prints the rows whose price and stock the supply provider read more than `--days` days ago and, apart, the rows whose price and stock are unknown because no provider has them (unknown is not old and not 0); each row is named and asked for by its first supplier code (LCSC's, else Digi-Key's, else Mouser's), and a row with none has no price to age. It reads the `[supply]` table of the project that contains the directory."
 )]
 #[command(args_override_self = true)]
 pub struct AgeArgs {
@@ -146,9 +146,9 @@ pub struct AgeArgs {
     pub only: Vec<String>,
     /// Text for a person, or one JSON document on stdout.
     ///
-    /// `json` prints one JSON document on stdout and nothing else there: `command` (`catalog age`), `ok`, `today`, `days` (the age from which a row is old), `rows` (the rows with an offer), the `old` rows (`file`, `line`, the sku of the offer as `lcsc`, the `date` the price and stock were read and `days` ago, each null when the cell is not a date) and the `unknown` rows (`file`, `line`, `lcsc`, `why` nobody knows them).
-    /// Read and write catalogs of the reset language's format (page 08: supplier codes in the
-    /// row, no offers file): a tool setting that goes with the old road, so it is hidden.
+    /// `json` prints one JSON document on stdout and nothing else there: `command` (`catalog age`), `ok`, `today`, `days` (the age from which a row is old), `rows` (the rows with a supplier code), the `old` rows (`file`, `line`, the code as `lcsc`, the `date` the price and stock were read and `days` ago) and the `unknown` rows (`file`, `line`, `lcsc`, `why` nobody knows them).
+    /// Accepted and does nothing: catalogs are of the language's format (page 08: supplier codes
+    /// in the row, no offers file). It chose that format before the switch, so it is hidden.
     #[arg(long, hide = true)]
     pub reset: bool,
     #[arg(long, value_enum, default_value = "text")]
@@ -187,17 +187,6 @@ fn run_catalog_add(request: &AddArgs) -> ExitCode {
     }
     let to: Option<&Path> = request.to.as_deref();
     let shown = to.map(|p| p.display().to_string());
-    // The LCSC offers file the number goes in: the project's, else `offers/lcsc.csv` here.
-    let offers = match to.map(|_| lcsc_offers_file()).transpose() {
-        Ok(offers) => offers,
-        Err(e) => {
-            eprintln!("error: {e}");
-            return ExitCode::from(2);
-        }
-    };
-    let files = to
-        .zip(shown.as_deref())
-        .zip(offers.as_ref().map(|(p, s)| (p.as_path(), s.as_str())));
     let mut vet = match package_vet(request) {
         Ok(vet) => vet,
         Err(e) => {
@@ -205,20 +194,10 @@ fn run_catalog_add(request: &AddArgs) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let added = if request.reset {
-        let shown = shown.as_deref().unwrap_or_default();
-        match reset_check(to) {
-            Ok(check) => netsmith_fabricate::refresh::reset::add(
-                lcsc,
-                to.map(|p| (p, shown)),
-                network,
-                &mut vet,
-                &check,
-            ),
-            Err(e) => Err(AddError::Stopped(e)),
-        }
-    } else {
-        refresh::add(lcsc, files, network, &mut vet)
+    let shown = shown.as_deref().unwrap_or_default();
+    let added = match reset_check(to) {
+        Ok(check) => refresh::reset::add(lcsc, to.map(|p| (p, shown)), network, &mut vet, &check),
+        Err(e) => Err(AddError::Stopped(e)),
     };
     match added {
         Ok(added) => {
@@ -278,32 +257,20 @@ fn run_catalog_add_from(request: &AddArgs, (supplier, number): (&str, &str)) -> 
         };
     let to: Option<&Path> = request.to.as_deref();
     let shown = to.map(|p| p.display().to_string());
-    let offers = |supplier: &str| offers_file(supplier);
     let mut vet = match package_vet(request) {
         Ok(vet) => vet,
         Err(e) => return fail(e),
     };
-    let added = if request.reset {
-        match reset_check(to) {
-            Ok(check) => netsmith_fabricate::refresh::reset::add_from(
-                provider.as_mut(),
-                (supplier, number),
-                request.details,
-                to.zip(shown.as_deref()),
-                &mut vet,
-                &check,
-            ),
-            Err(e) => Err(AddError::Stopped(e)),
-        }
-    } else {
-        add::add_from(
+    let added = match reset_check(to) {
+        Ok(check) => netsmith_fabricate::refresh::reset::add_from(
             provider.as_mut(),
             (supplier, number),
             request.details,
             to.zip(shown.as_deref()),
-            &offers,
             &mut vet,
-        )
+            &check,
+        ),
+        Err(e) => Err(AddError::Stopped(e)),
     };
     match added {
         Ok(added) => {
@@ -344,12 +311,9 @@ fn package_vet(request: &AddArgs) -> Result<PackageVet, String> {
         Some(to) => {
             let cwd = env::current_dir().map_err(|e| e.to_string())?;
             let project = Project::find(&cwd)?;
-            let context = if request.reset {
-                let sources = netsmith_fabricate::refresh::reset_sources(project.as_ref())?;
-                netsmith_fabricate::package_check::Context::of_reset(project.as_ref(), &sources)?
-            } else {
-                netsmith_fabricate::package_check::Context::of(project.as_ref())?
-            };
+            let sources = netsmith_fabricate::refresh::reset_sources(project.as_ref())?;
+            let context =
+                netsmith_fabricate::package_check::Context::of_reset(project.as_ref(), &sources)?;
             let catalog = to
                 .file_stem()
                 .and_then(|s| s.to_str())
@@ -394,31 +358,10 @@ fn package_vet(request: &AddArgs) -> Result<PackageVet, String> {
     ))
 }
 
-/// What `catalog add --reset` checks its row with, for the file `--to` names.
+/// What `catalog add` checks its row with, for the file `--to` names.
 fn reset_check(to: Option<&Path>) -> Result<netsmith_fabricate::refresh::reset::RowCheck, String> {
     let cwd = env::current_dir().map_err(|e| e.to_string())?;
     netsmith_fabricate::refresh::reset_row_check(&cwd, to)
-}
-
-/// Where `catalog add` writes an offer of `supplier`: the offers file of that supplier of the
-/// project that contains the current directory ([`Project::offer_file_of`]), or
-/// `offers/<supplier>.csv` in the current directory outside a project.
-fn offers_file(supplier: &str) -> Result<(PathBuf, String), String> {
-    let cwd = env::current_dir().map_err(|e| e.to_string())?;
-    if let Some(project) = Project::find(&cwd)?
-        && let Some((path, file)) = project.offer_file_of(supplier)?
-    {
-        return Ok((path, file));
-    }
-    let file = format!("offers/{supplier}.csv");
-    Ok((cwd.join(&file), file))
-}
-
-/// Where `catalog add` writes the LCSC offer: the offers file of LCSC of the project that
-/// contains the current directory ([`Project::offer_file_of`]), or `offers/lcsc.csv` in the
-/// current directory outside a project.
-fn lcsc_offers_file() -> Result<(PathBuf, String), String> {
-    offers_file("lcsc")
 }
 
 fn run_catalog_refresh(request: &RefreshArgs) -> ExitCode {
@@ -431,15 +374,7 @@ fn run_catalog_refresh(request: &RefreshArgs) -> ExitCode {
         Ok(d) => d,
         Err(e) => return fail(e.to_string()),
     };
-    let targets = if request.reset {
-        refresh::resolve_reset_targets(&cwd, &request.paths).map(|catalogs| refresh::Targets {
-            catalogs,
-            offers: Vec::new(),
-        })
-    } else {
-        refresh::resolve_targets(&cwd, &request.paths)
-    };
-    let targets = match targets {
+    let targets = match refresh::resolve_reset_targets(&cwd, &request.paths) {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
@@ -464,31 +399,17 @@ fn run_catalog_refresh(request: &RefreshArgs) -> ExitCode {
     };
     // One line on stderr for each row that is looked up.
     let say = |m: &str| eprintln!("{m}");
-    let (report, notice) = if request.reset {
-        (
-            netsmith_fabricate::refresh::reset::refresh(&targets.catalogs, &options, &say),
-            netsmith_fabricate::refresh::reset::NOTICE,
-        )
-    } else {
-        (refresh::refresh(&targets, &options, &say), refresh::NOTICE)
-    };
-    let report = match report {
+    let report = match refresh::reset::refresh(&targets, &options, &say) {
         Ok(r) => r,
         Err(e) => {
-            eprint!("{notice}");
+            eprint!("{}", refresh::reset::NOTICE);
             return fail(e);
         }
     };
     if request.format == Format::Json {
         print_json(&refresh::json_report(&report));
-    } else if request.reset {
-        print!(
-            "{}",
-            netsmith_fabricate::refresh::reset::render_summary(&report)
-        );
     } else {
-        print!("{}", refresh::render_diff(&report));
-        print!("{}", refresh::render_summary(&report));
+        print!("{}", refresh::reset::render_summary(&report));
     }
     if report.has_findings() {
         ExitCode::FAILURE
@@ -515,13 +436,8 @@ fn run_catalog_age(request: &AgeArgs) -> ExitCode {
             Ok(supply) => supply,
             Err(e) => return fail(e),
         };
-    let report = if request.reset {
-        refresh::resolve_reset_targets(&cwd, paths)
-            .and_then(|t| netsmith_fabricate::refresh::reset::age(&t, only, days, &today, &supply))
-    } else {
-        refresh::resolve_targets(&cwd, paths)
-            .and_then(|t| refresh::age(&t, only, days, &today, &supply))
-    };
+    let report = refresh::resolve_reset_targets(&cwd, paths)
+        .and_then(|t| refresh::reset::age(&t, only, days, &today, &supply));
     match report {
         Ok(report) => {
             if request.format == Format::Json {

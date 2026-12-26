@@ -1111,7 +1111,6 @@ pub fn outcome_with(
         boards,
         panels,
         reset_lock: Some(lock),
-        old: crate::OldOutcome::default(),
     })
 }
 
@@ -1405,7 +1404,6 @@ fn problems(
             stage,
             board: board.map(str::to_string),
             path: None,
-            solved: None,
         })
         .collect()
 }

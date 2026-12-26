@@ -1,8 +1,8 @@
-//! Embeds the reset road's std in the binary (`reset::std`, switch plan A1): every `.nsm` file
+//! Embeds std in the binary (`reset::std`, switch plan A1): every `.nsm` file
 //! under the workspace's `std/` folder, as its path below the folder
 //! (`parts/passive.nsm`) and its text. Adding a file touches no list. Its catalogs
 //! (`std/catalogs/*.csv`) are embedded by `netsmith-catalog` (`reset::STD_CATALOGS`). A released or installed
-//! binary then needs no checkout, as `netsmith-check/build.rs` does for the old std.
+//! binary then needs no checkout.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};

@@ -64,7 +64,6 @@ pub use analysis::{
 pub use compare_text::render as render_compare;
 pub mod schematic_file;
 pub use git::sweep_scratch;
-pub use pinwrite::PinsApplied;
 
 /// The project behind the editor.
 pub struct Workspace {
@@ -367,14 +366,10 @@ impl Workspace {
         self
     }
 
-    /// The settings the source is read with. The old road is gone, so a workspace given
-    /// [`netsmith_pipeline::Language::Old`] reads it as the language too, with the default
-    /// settings.
+    /// The settings the source is read with.
     pub(crate) fn settings(&self) -> netsmith_pipeline::reset::Settings {
-        match &self.language {
-            netsmith_pipeline::Language::Reset(settings) => (**settings).clone(),
-            netsmith_pipeline::Language::Old => netsmith_pipeline::reset::Settings::default(),
-        }
+        let netsmith_pipeline::Language::Reset(settings) = &self.language;
+        (**settings).clone()
     }
 
     pub fn title(&self) -> String {

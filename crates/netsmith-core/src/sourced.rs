@@ -90,7 +90,7 @@ impl Sourced {
 
 /// What the old road's design stage adds to a part's sourcing, of types this crate does not
 /// hold: the generic part its solver picked (ADR 0047) and the catalog row that `fab` resolved
-/// it to (`netsmith_design::OldPick`). The language's road leaves it empty. It goes with the old
+/// it to (the old design stage's `OldPick`). The language's road leaves it empty. It goes with the old
 /// road (switch plan, PR 2).
 #[derive(Clone, Default)]
 pub struct OldRoad(Option<Arc<dyn OldRoadValue>>);
@@ -151,7 +151,7 @@ pub struct Guideline {
     /// What is wrong, with the numbers.
     pub message: String,
     /// What the finding is about, if it is one thing in the source: the old checker's
-    /// instance (the index of a `netsmith_check::InstId`) of the rail or the part that carries
+    /// instance (the index of the old checker's `InstId`) of the rail or the part that carries
     /// the current. The language's road gives none.
     pub at: Option<usize>,
 }

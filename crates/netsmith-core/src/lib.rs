@@ -8,7 +8,6 @@ pub mod curve;
 pub mod design_file;
 pub mod designators;
 pub mod job;
-pub mod migrate;
 pub mod offers;
 pub mod package_sizes;
 pub mod png;
