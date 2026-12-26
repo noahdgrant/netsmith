@@ -20,8 +20,8 @@
 //!
 //! A second plane, `holes_at` (a standoff's height, below the board), gives the **mounting
 //! holes**: each circle at depth 3, a hole in a post inside the pocket, is a `MountingHole` at
-//! its centre, stated by its diameter (`.diameter`, as `import dxf` states a hole); a drill the
-//! generator cannot draw refuses the import, as it does there.
+//! its centre, stated by its drill (`.package &= "2.5mm drill"`, as `import dxf` states a
+//! hole); a drill the generator cannot draw refuses the import, as it does there.
 //!
 //! With `limits`, the **height limits**: each underside of the case above the board's top
 //! face (a lid, a rib or a boss hanging from it) is a `Keepout` that states `.max_height`
