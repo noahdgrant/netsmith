@@ -20,6 +20,10 @@ pub struct Args {
     /// Text for a person, or one JSON document on stdout.
     ///
     /// `json` prints one JSON document on stdout and nothing else there: `command` (`catalog check`), `ok` (false when a row's footprint is not its package, as the exit code 1 says), `rows` (the rows with a package), `measured`, the `mismatches` (each its `file`, `line`, `catalog`, `mpn`, `package` and `problems`, each problem naming both numbers and the source), `not_known` (the packages netsmith knows no size of), `no_footprint` (`catalog` and `package` that no `kicad.toml` row gives a footprint), `unread` (`footprint` and `why`, a footprint that could not be read) and `known` (the packages netsmith knows the size of).
+    /// Accepted and does nothing: `catalog check` always measures std's catalogs (page 08). It
+    /// chose them before the switch, so it is hidden.
+    #[arg(long, hide = true)]
+    pub reset: bool,
     #[arg(long, value_enum, default_value = "text")]
     pub format: Format,
 }

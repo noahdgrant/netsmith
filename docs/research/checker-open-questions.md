@@ -716,4 +716,4 @@ Issue #1931, PR 1's fix-ups. `scale::memory_grows_about_linearly_with_the_board`
 
 Switch PR 2, step 3a. With no `--reset`, `catalog check` measured the rows of the old road's built-in catalogs, against the definitions of the old std. Those go with the old road.
 
-- **Taken for the owner's review: `catalog check` measures the standard library's catalogs (`std/catalogs`) always, against the kinds of the new std**, what `--reset` did. The hidden flag is gone: `catalog check --reset` is an error that writes the line without it (`commands/moved.rs`, `DROPPED`), and `docs/MIGRATING.md` has the row. A project's own catalogs are measured as before.
+- **Taken for the owner's review: `catalog check` measures the standard library's catalogs (`std/catalogs`) always, against the kinds of the new std**, what `--reset` did. A project's own catalogs are measured as before. The hidden `--reset` flag stays, accepted and doing nothing, so no command line of 0.13.0 breaks.

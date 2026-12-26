@@ -68,13 +68,6 @@ const FLAGS: &[(&[&str], &str, &[&str])] = &[
     (&["view", "editor-3d"], "--json", &["--format", "json"]),
 ];
 
-/// The flags that were removed with nothing in their place: the command (its words) and the
-/// flag. The line is written without it (`docs/MIGRATING.md`).
-const DROPPED: &[(&[&str], &str)] = &[
-    // `catalog check` reads the standard library's catalogs always (switch PR 2).
-    (&["catalog", "check"], "--reset"),
-];
-
 /// The flags that were retired for one that takes another kind of value, on any command: the
 /// old flag and its value, and what is written now. The line is written without the old flag
 /// and its value, and so with the new flag's default (ADR 0134; `docs/MIGRATING.md`).
@@ -205,15 +198,11 @@ fn rewrite(args: &[String], changes: &mut Vec<(String, String)>) -> Vec<String> 
     // The verbs after the group, as far as a renamed flag's command goes (`layout export`).
     while let Some(next) = tail.first() {
         let reach = words.len() + 1;
-        let leads = FLAGS
-            .iter()
-            .map(|(command, _, _)| *command)
-            .chain(DROPPED.iter().map(|(command, _)| *command))
-            .any(|command| {
-                command.len() >= reach
-                    && command[..reach - 1].iter().eq(words.iter())
-                    && command[reach - 1] == next
-            });
+        let leads = FLAGS.iter().any(|(command, _, _)| {
+            command.len() >= reach
+                && command[..reach - 1].iter().eq(words.iter())
+                && command[reach - 1] == next
+        });
         if !leads {
             break;
         }
@@ -243,18 +232,6 @@ fn rewrite(args: &[String], changes: &mut Vec<(String, String)>) -> Vec<String> 
             if value.is_none() {
                 tail.next();
             }
-            continue;
-        }
-        if let Some((command, old)) = DROPPED.iter().find(|(command, old)| {
-            *old == flag
-                && words
-                    .iter()
-                    .map(String::as_str)
-                    .take(command.len())
-                    .eq(command.iter().copied())
-        }) {
-            let command = command.join(" ");
-            changes.push((format!("{command} {old}"), command));
             continue;
         }
         let renamed = FLAGS.iter().find(|(command, old, _)| {
@@ -294,18 +271,6 @@ mod tests {
 
     fn now(args: &str) -> String {
         line(args).unwrap_or_else(|| panic!("{args}: not moved")).1
-    }
-
-    #[test]
-    fn a_dropped_flag_is_left_out_of_the_line() {
-        assert_eq!(
-            line("catalog check --reset --format json"),
-            Some((
-                vec![("catalog check --reset".into(), "catalog check".into())],
-                "catalog check --format json".into()
-            ))
-        );
-        assert_eq!(line("project init --reset"), None);
     }
 
     #[test]
