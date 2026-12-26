@@ -64,7 +64,6 @@ use netsmith_pipeline::reset::{self, Road, Settings};
 use netsmith_pipeline::{Libraries, Outcome, render_problems};
 use netsmith_semantics::source::ModulePath;
 use netsmith_semantics::SourceSet;
-use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
 /// The words a fence may say after its first one.
@@ -397,22 +396,35 @@ fn is_preferred(b: &Block) -> bool {
 }
 
 /// The preferred-parts file the guide shows (issue #802) is one that netsmith reads, and the
-/// parts it names are real rows: a standard part has each `mpn` (an offer of it is of a row).
+/// parts it names are real rows: a row of a catalog of the standard library has each `mpn`.
 #[test]
 fn the_preferred_parts_file_in_the_guide_is_one() {
     let blocks = guide_blocks();
     let shown: Vec<&Block> = blocks.iter().filter(|b| is_preferred(b)).collect();
     assert!(!shown.is_empty(), "the guide shows a preferred-parts file");
-    let standard = Catalogs::jlcpcb();
+    let standard: BTreeSet<String> = reset::std_sources()
+        .unwrap()
+        .catalogs
+        .iter()
+        .flat_map(|catalog| {
+            let records = netsmith_core::csv::parse_csv(&catalog.text).unwrap();
+            let column = records[0].1.iter().position(|h| h == "mpn");
+            records
+                .into_iter()
+                .skip(1)
+                .filter_map(move |(_, fields)| Some(fields.get(column?)?.trim().to_string()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
     for b in shown {
-        netsmith_solve::Preferred::parse("preferred.csv", &b.text)
+        netsmith_core::Preferred::parse("preferred.csv", &b.text)
             .unwrap_or_else(|e| panic!("{}: {e}", b.at()));
-        let records = netsmith_solve::parse_csv(&b.text).unwrap();
+        let records = netsmith_core::csv::parse_csv(&b.text).unwrap();
         let column = records[0].1.iter().position(|h| h == "mpn").unwrap();
         for (_, fields) in &records[1..] {
             let mpn = fields[column].trim();
             assert!(
-                standard.offers().iter().any(|o| o.mpn == mpn),
+                standard.contains(mpn),
                 "{}: no standard catalog has `{mpn}`",
                 b.at()
             );

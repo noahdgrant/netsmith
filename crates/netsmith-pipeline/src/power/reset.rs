@@ -540,6 +540,40 @@ fn range(dim: Dimension, b: Bounds) -> Option<Range> {
     quantity(dim, b).map(|q| range_of(&q))
 }
 
+/// The quantity kind of the language's unit `dim`, for the six kinds the editor shows a
+/// settled value of: volts, amperes, watts, ohms, farads and henries.
+fn dimension_of(dim: netsmith_semantics::units::Dim) -> Option<Dimension> {
+    use netsmith_semantics::units::Dim;
+    [
+        (Dim::VOLT, Dimension::VOLTAGE),
+        (Dim::AMPERE, Dimension::CURRENT),
+        (Dim::WATT, Dimension::POWER),
+        (Dim::OHM, Dimension::RESISTANCE),
+        (Dim::FARAD, Dimension::CAPACITANCE),
+        (Dim::HENRY, Dimension::INDUCTANCE),
+    ]
+    .into_iter()
+    .find_map(|(d, out)| (d == dim).then_some(out))
+}
+
+/// A settled range of a value in the language's unit `dim`, as the editor's API has it, its
+/// ends as [`shown`] gives them: what the part card's solved values show. `None` when the
+/// resolve did not bound it, or `dim` is not volts, amperes, watts, ohms, farads or henries.
+pub fn settled_range(dim: netsmith_semantics::units::Dim, b: Bounds) -> Option<Range> {
+    range(dimension_of(dim)?, b)
+}
+
+/// `lo..hi` of a value in the language's unit `dim` as a range's text (`3.135V..3.465V`);
+/// `None` when an end is not finite, or `dim` is none of those [`settled_range`] knows.
+pub fn range_text(dim: netsmith_semantics::units::Dim, lo: f64, hi: f64) -> Option<String> {
+    if !lo.is_finite() || !hi.is_finite() {
+        return None;
+    }
+    Quantity::interval(dimension_of(dim)?, lo, hi)
+        .ok()
+        .map(|q| q.to_string())
+}
+
 /// A settled range as a quantity of `dim`, its ends as [`shown`] gives them; `None` when the
 /// resolve did not bound it. The part card's solved values read it too.
 pub fn quantity(dim: Dimension, b: Bounds) -> Option<Quantity> {

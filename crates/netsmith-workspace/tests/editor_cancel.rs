@@ -25,9 +25,6 @@ use netsmith_testkit::TempDir;
 
 const TWO_BOARDS: &str = include_str!("../../../examples/two_boards.nsm");
 
-#[path = "../../netsmith-check/tests/common/stages.rs"]
-mod stages;
-
 /// What the observer is told to do, and what it heard.
 #[derive(Default)]
 struct Probe {

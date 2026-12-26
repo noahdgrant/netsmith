@@ -711,3 +711,9 @@ Issue #1931, PR 1's fix-ups. `scale::memory_grows_about_linearly_with_the_board`
 - **Tried and not taken:** a budget of numbers on `points` and a bound on `prepared` bring the peaks to 123, 153 and 217 MB (a ratio of 2.14), but the 16-channel build takes 86 s against 71 s, as the dropped points and islands are solved and cloned again. The fix that keeps the speed is a `Prepared` that keeps only its island's parameters and elements beside a shared netlist, which changes the island solver's interface; that is #1931's work.
 - **Taken for the owner's review: the test is `#[ignore]`d with the issue named**, and its limit is unchanged, so it passes again when #1931 is fixed.
 
+
+## Fab, the workspace and the tools off the old road (2026-12-26)
+
+Switch PR 2, step 3b. `netsmith-fabricate`, `netsmith-workspace`, `netsmith-tools` and `netsmith-3d` no longer depend on the old checker, solver, design stage or quantity crate.
+
+- **Taken for the owner's review: a catalog row's package is checked against the new std's parts, with or without `--reset`.** `package_check::Context::of`, which `catalog add --to` and `catalog check` read when they are given no `--reset`, took the kinds of the old std (`std-old`'s catalog-backed parts) and their footprints. It now takes the new std's and the project's, as `--reset` did. A project row of a kind only the old std had is no longer matched to a footprint, and a row the old std's mapping refused may now pass, or the other way round. There is no old std left to read once the old road is gone.

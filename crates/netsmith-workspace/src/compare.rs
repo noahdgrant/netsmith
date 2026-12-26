@@ -55,18 +55,15 @@ use netsmith_editor::{
         Severity,
     },
 };
-use netsmith_solve::Catalogs;
 
 use super::{
     Workspace,
     analysis::{BoardData, api_location, contained},
     diff::{self, BoardDigest, Digest, InstanceDigest, NetDigest, PartDigest, SystemDigest},
     git::{self, Place, Scratch},
-    millis, pcb, power, system,
+    millis, pcb, power,
 };
-use netsmith_catalog::resolve::resolve_generics;
 use netsmith_fabricate::project::{MANIFEST, Project, SourceFile, Target};
-use netsmith_pipeline::locate;
 
 /// What `GET /api/git/file?ref=` takes for the files on disk instead of a commit.
 pub const WORKTREE: &str = ":worktree";
@@ -707,39 +704,9 @@ pub(super) fn digest_of(ws: &Workspace) -> Result<Digest, ApiError> {
                 .iter()
                 .map(|(b, _)| power::tree(&state.snapshot, &b.built.label()).ok())
                 .collect();
-            // The systems are read under the lock too: their views are made from the snapshot.
-            let systems: BTreeMap<String, SystemDigest> = state
-                .snapshot
-                .systems
-                .iter()
-                .filter_map(|(data, _)| {
-                    let name = data.solved.name.clone();
-                    let view = system::view(&state.snapshot, &name).ok();
-                    let rails = power::tree(&state.snapshot, &name)
-                        .map(|t| {
-                            t.nodes
-                                .into_iter()
-                                // `led:3V3`: the member and the net, which is what names a rail
-                                // across the boards of a system.
-                                .map(|mut n| {
-                                    n.net = n.id.clone();
-                                    n
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    view.map(|view| {
-                        (
-                            name,
-                            SystemDigest {
-                                file: data.file.clone(),
-                                view,
-                                rails,
-                            },
-                        )
-                    })
-                })
-                .collect();
+            // The old road's systems were digested here; the language's road's are the boards of
+            // them, digested each as a board.
+            let systems: BTreeMap<String, SystemDigest> = BTreeMap::new();
             (
                 state.version,
                 handles,
@@ -748,17 +715,11 @@ pub(super) fn digest_of(ws: &Workspace) -> Result<Digest, ApiError> {
                 systems,
             )
         };
-        let catalogs = ws.target().catalogs();
         let mut boards = BTreeMap::new();
         for ((data, stale), tree) in handles.iter().zip(trees) {
             let label = data.built.label();
             let bom = Backend::bom(ws, &label).map_err(|e| e.message);
-            // A board of the old road resolves its generic parts against the old catalogs.
-            let old = catalogs
-                .as_ref()
-                .ok()
-                .filter(|_| data.built.trace.old().is_some());
-            let mut digest = board_digest(data, *stale, tree, bom, old);
+            let mut digest = board_digest(data, *stale, tree, bom);
             // Placing a board takes seconds on a big one: a cancelled compare ends between boards.
             job::checkpoint();
             // A panic in the placer ends this board's PCB, not the compare (a cancellation goes on).
@@ -789,25 +750,11 @@ fn board_digest(
     stale: bool,
     tree: Option<PowerTree>,
     bom: Result<netsmith_editor::api::Bom, String>,
-    old: Option<&Catalogs>,
 ) -> BoardDigest {
     let built = &data.built;
-    let sourcing = match old {
-        Some(catalogs) => resolve_generics(&built.sourcing, catalogs).0,
-        None => built.sourcing.clone(),
-    };
-    let at = |trace: &netsmith_pipeline::OldTrace, inst| {
-        let (src, span) = trace.model.instance(inst).at();
-        api_location(locate(&trace.sources, src, span))
-    };
-    // Where the `i`th part is declared, on either road.
-    let declared = |i: usize| match &built.trace {
-        netsmith_pipeline::Trace::Old(trace) => {
-            let inst = *trace.origins.get(i)?;
-            trace.model.instance(inst).declared.map(|_| at(trace, inst))
-        }
-        netsmith_pipeline::Trace::Reset(trace) => trace.declared(i).map(api_location),
-    };
+    let sourcing = &built.sourcing;
+    // Where the `i`th part is declared.
+    let declared = |i: usize| built.trace.reset()?.declared(i).map(api_location);
     let mut path_of: HashMap<&str, &str> = HashMap::new();
     let mut pins_of: HashMap<&str, Vec<(String, String)>> = HashMap::new();
     for net in &built.design.nets {
@@ -819,7 +766,7 @@ fn board_digest(
         }
     }
     let mut parts = Vec::new();
-    for (i, (part, source)) in built.design.parts.iter().zip(&sourcing).enumerate() {
+    for (i, (part, source)) in built.design.parts.iter().zip(sourcing).enumerate() {
         path_of.insert(part.refdes.as_str(), part.path.as_str());
         parts.push(PartDigest {
             path: part.path.clone(),
@@ -857,36 +804,8 @@ fn board_digest(
         .collect();
     let mut modules = Vec::new();
     let mut interfaces = Vec::new();
-    if let netsmith_pipeline::Trace::Reset(trace) = &built.trace {
+    if let Some(trace) = built.trace.reset() {
         reset_instances(trace, &mut modules, &mut interfaces);
-    }
-    if let Some(trace) = built.trace.old() {
-        let model = &trace.model;
-        for (id, inst) in model.instances() {
-            if id == model.root {
-                continue;
-            }
-            let digest = || InstanceDigest {
-                path: model.path_of(id),
-                type_name: inst.type_name.clone(),
-                at: inst.declared.map(|_| at(trace, id)),
-            };
-            match inst.kind {
-                netsmith_check::InstKind::Module => modules.push(digest()),
-                // The ports of the board and of its modules; what is inside a part is the part's.
-                netsmith_check::InstKind::Interface
-                    if inst.parent.is_some_and(|p| {
-                        matches!(
-                            model.instance(p).kind,
-                            netsmith_check::InstKind::Board | netsmith_check::InstKind::Module
-                        )
-                    }) =>
-                {
-                    interfaces.push(digest());
-                }
-                _ => {}
-            }
-        }
     }
     let rails: Vec<PowerNode> = tree.map(|t| t.nodes).unwrap_or_default();
     BoardDigest {

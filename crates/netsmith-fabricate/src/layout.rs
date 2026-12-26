@@ -338,28 +338,18 @@ pub fn board_file(
 }
 
 /// The file of the project the board of `built` is defined in, when `loader` knows where it is
-/// ([`netsmith_check::Loader::path_of`]): none for a board of the standard library or of a
-/// dependency, or of a text given with no file. The reset road names a project's file as the
-/// old road does, from the project's root (`src/power.nsm`), so one loader answers both.
+/// ([`netsmith_pipeline::Loader::path_of`]): none for a board of the standard library or of a
+/// dependency, or of a text given with no file. The road names a project's file from the
+/// project's root (`src/power.nsm`).
 pub fn defined_in(
     built: &netsmith_pipeline::Built,
     loader: &netsmith_pipeline::Loader,
 ) -> Option<PathBuf> {
-    let name = match &built.trace {
-        netsmith_pipeline::Trace::Old(trace) => {
-            let model = &trace.model;
-            trace
-                .sources
-                .get(model.instance(model.root).source)
-                .name
-                .clone()
-        }
-        netsmith_pipeline::Trace::Reset(trace) => {
-            let def = trace.resolved.elaborated.board.inst(trace.root).def;
-            let at = trace.checked.program.def(def).at;
-            trace.checked.sources.name(at.file).to_string()
-        }
-    };
+    // A board the old road built has no file the language's road can name.
+    let trace = built.trace.reset()?;
+    let def = trace.resolved.elaborated.board.inst(trace.root).def;
+    let at = trace.checked.program.def(def).at;
+    let name = trace.checked.sources.name(at.file).to_string();
     loader.path_of(&name).map(Path::to_path_buf)
 }
 

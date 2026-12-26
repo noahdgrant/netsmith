@@ -16,7 +16,7 @@
 //!   the data embedded in it, never reuses what an older one made), the design the board was built
 //!   to, the parts as sourced and as resolved against the catalogs, the schematic text, the
 //!   footprints the parts load with, the layout file and the routes file as they are on disk,
-//!   the STEP and case models the design names, the pin map for firmware, and the options of the
+//!   the STEP and case models the design names, and the options of the
 //!   run that change what is written (the router's work budget, the track margin, the placer's
 //!   seeds and budget, the glb, STEP and PDF switches, `--strict`-ness of heights, `--allow-drc-violations`,
 //!   `--cross-check`, `--offline`, `--save-placed`);
@@ -81,8 +81,6 @@ pub struct Inputs<'a> {
     pub options: &'a FabOptions,
     /// The layout file as it was read (`None`: there is none).
     pub layout: Option<&'a Layout>,
-    /// The pin map for firmware the board's package writes, as text.
-    pub pin_map: String,
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -131,7 +129,6 @@ pub fn key(inputs: &Inputs) -> Option<String> {
         policy,
         options,
         layout,
-        pin_map,
     } = inputs;
     let mut hash = Sha256::new();
     put(&mut hash, "tool", tool()?.as_bytes());
@@ -178,7 +175,6 @@ pub fn key(inputs: &Inputs) -> Option<String> {
         "footprints",
         &serde_json::to_vec(&loaded.parts_at()).ok()?,
     );
-    put(&mut hash, "pin map", pin_map.as_bytes());
     // The files beside the source, as they are now (a seed `fab` wrote is in the layout file).
     if let Some(file) = &options.layout {
         put(&mut hash, "layout", &file_or_absent(file));
@@ -228,8 +224,8 @@ pub fn key(inputs: &Inputs) -> Option<String> {
         }
     }
     // The options of the run that change what is written. `only`, `progress`, `lock` and `pins`
-    // are left out: they do not change a package that is made (a lock and the pins reach it
-    // through the design and the pin map, a seed through the layout file).
+    // are left out: they do not change a package that is made (a lock reaches it
+    // through the design, a seed through the layout file).
     put(
         &mut hash,
         "options",

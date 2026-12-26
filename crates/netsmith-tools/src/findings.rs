@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use netsmith_core::Cause;
 use serde::Serialize;
 
-use netsmith_pipeline::{Built, Problem, Stage, Trace};
+use netsmith_pipeline::{Built, Problem, Stage};
 
 /// How a command prints the notes of a board.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -415,10 +415,10 @@ pub fn warnings(built: &Built) -> Vec<Finding> {
         .guidelines
         .iter()
         .map(|g| Finding {
-            path: match &built.trace {
-                Trace::Old(trace) => g.at.map(|at| trace.path_of(at)),
-                Trace::Reset(trace) => reset_path(trace, &g.message),
-            },
+            path: built
+                .trace
+                .reset()
+                .and_then(|trace| reset_path(trace, &g.message)),
             ..Finding::plain(
                 Severity::Warning,
                 stage_code(Stage::Guideline),

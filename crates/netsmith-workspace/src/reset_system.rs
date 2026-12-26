@@ -1,5 +1,5 @@
 //! The system view and the board view of what the reset road built (switch plan E, #1862), read
-//! from the [`ResetTrace`] of each board as the old road's are read from `netsmith_check::Model`,
+//! from the [`ResetTrace`] of each board,
 //! into the same [`SystemView`].
 //!
 //! - **A system** is the boards the snapshot holds of it, which share its resolve
@@ -21,8 +21,8 @@ use netsmith_editor::api::{
 use netsmith_elaborate::model::{Board, Elem, InstId, InstKind, NetId, PinId, PinSource, Slotted};
 use netsmith_pipeline::ResetTrace;
 use netsmith_pipeline::power::api_location;
-use netsmith_quantity::{Dimension, Quantity};
 use netsmith_semantics::ids::MemberId;
+use netsmith_semantics::units::Dim;
 
 use super::system::MOST_ON_A_NET;
 
@@ -434,14 +434,14 @@ impl<'a> Cx<'a> {
             .filter(|&(_, i)| self.is_port(i))
             .map(|(name, i)| Port {
                 name,
-                voltage: self.text(i, "voltage", Dimension::VOLTAGE),
+                voltage: self.text(i, "voltage", Dim::VOLT),
                 current: self.pos_current(i),
             })
             .collect()
     }
 
     /// A value member of `inst` as the resolve settled it, as a range's text (`3.135V..3.465V`).
-    fn text(&self, inst: InstId, name: &str, dim: Dimension) -> Option<String> {
+    fn text(&self, inst: InstId, name: &str, dim: Dim) -> Option<String> {
         let i = self.board.inst(inst);
         let member = self.program.def(i.def).member_named(name)?;
         let Slotted::Value(slot) = i.members.get(member.index())? else {
@@ -466,7 +466,7 @@ impl<'a> Cx<'a> {
         if lo < 0.0 && hi > 0.0 {
             return None;
         }
-        range_text(Dimension::CURRENT, lo, hi)
+        range_text(Dim::AMPERE, lo, hi)
     }
 
     /// What the contact `pin` of the connector `connector` is on.
@@ -543,9 +543,6 @@ impl<'a> Cx<'a> {
 }
 
 /// `lo..hi` as a range's text (`3.135V..3.465V`); `None` when the resolve did not bound it.
-fn range_text(dim: Dimension, lo: f64, hi: f64) -> Option<String> {
-    if !lo.is_finite() || !hi.is_finite() {
-        return None;
-    }
-    Quantity::interval(dim, lo, hi).ok().map(|q| q.to_string())
+fn range_text(dim: Dim, lo: f64, hi: f64) -> Option<String> {
+    netsmith_pipeline::power::reset::range_text(dim, lo, hi)
 }

@@ -1,8 +1,7 @@
 //! A design the size of the showcase boards (#561): about 1,200 parts and 5,000 pads in modules
 //! and repeated circuits, generated as `.nsm` source. `measured` times every stage on it from the
 //! source to the parity report. The regular tests time nothing (the speed of the machine is not
-//! the code's): one runs every stage on a smaller size and checks what each makes, and one
-//! compares the solver's trials, which it counts, between two sizes, so that a search that grows with the square of the board shows on every machine.
+//! the code's): one runs every stage on a smaller size and checks what each makes.
 //!
 //! The placer and the router are not measured (they are the router epic's, #431): the export is
 //! given a board whose parts are put in rows, left to right, by their courtyards, with no placer.
@@ -18,12 +17,10 @@ use netsmith_tools::parity::{DesignatorMap, Tolerances, check_text};
 use netsmith_fabricate::project::Target;
 use netsmith_tools::reference_table::{Board as Table, placements_toml};
 use netsmith_pipeline::{Built, Libraries, build_with, outcome_with};
-use netsmith_check::Loader;
 use netsmith_editor::Backend;
 use netsmith_kicad::{Search};
 use netsmith_netlist::{Identity, Netlist, Options, Outcome, compare};
 use netsmith_pcb::{Pt, Rect, PlaceOptions};
-use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
 use crate::common::port::{Port, Reading};
@@ -405,34 +402,6 @@ fn measured() {
 fn a_quarter_of_a_showcase_board_goes_from_source_to_parity() {
     let t = run(FULL / 4 / PER_BANK * PER_BANK, false);
     eprintln!("{}", t.text());
-}
-
-/// The candidates the solver's search tried for a board of `channels` channels.
-fn solver_trials(channels: usize) -> usize {
-    let c = netsmith_check::check("scale.nsm", &source(channels), &Loader::std());
-    assert!(c.is_ok(), "{}", c.render());
-    let solved = netsmith_solve::solve(&c.boards[0], &Catalogs::jlcpcb());
-    assert!(solved.diagnostics.is_empty(), "{:?}", solved.diagnostics);
-    eprintln!(
-        "{channels} channels: {} trials, {} work",
-        solved.trials, solved.work
-    );
-    solved.trials
-}
-
-/// The solver's search grows with the board and not with its square: twice the channels, about
-/// twice the trials (the channels share the bus's nets and not the groups of parts that are
-/// searched, so each is searched on its own). A count, so that a busy runner cannot fail it. The
-/// work is printed and not bounded: what a trial costs grows with the board by design.
-#[test]
-fn the_solvers_trials_grow_with_the_board_and_not_with_its_square() {
-    let (small, big) = (solver_trials(8), solver_trials(16));
-    let ratio = big as f64 / small.max(1) as f64;
-    eprintln!("ratio of the trials {ratio:.2}");
-    assert!(
-        ratio < 2.5,
-        "twice the board took {ratio:.2} times the trials ({small}, {big})"
-    );
 }
 
 /// The environment variable that makes [`peak_rss_of_one_build`] build a board of that many

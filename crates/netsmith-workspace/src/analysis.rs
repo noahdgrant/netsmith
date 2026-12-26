@@ -53,7 +53,6 @@ use std::{
     sync::Arc,
 };
 
-use netsmith_check::{InstKind, PinsOutcome, check};
 use netsmith_core::job;
 use netsmith_editor::{
     AnalysisEvent, ApiError, Observer, Work,
@@ -64,7 +63,7 @@ use netsmith_editor::{
 };
 
 use super::{Workspace, hints};
-use netsmith_pipeline::{Built, Language, Libraries, SolvedSystem, Stage, locate, outcome_in};
+use netsmith_pipeline::{Built, Libraries, Stage, outcome_in};
 
 /// A board that built, with its drawing.
 pub struct BoardData {
@@ -111,11 +110,6 @@ impl BoardData {
     }
 }
 
-pub struct SystemData {
-    pub file: String,
-    pub solved: SolvedSystem,
-}
-
 /// A panel that built (ADR 0040).
 pub struct PanelData {
     pub file: String,
@@ -127,14 +121,8 @@ pub struct PanelData {
 #[derive(Default)]
 pub struct Snapshot {
     pub boards: Vec<(Arc<BoardData>, bool)>,
-    pub systems: Vec<(Arc<SystemData>, bool)>,
     pub panels: Vec<(Arc<PanelData>, bool)>,
     pub problems: Vec<Problem>,
-    /// What the check decided about the pin requests of each top-level file, by the file's name
-    /// (ADR 0101): the pins the requests got, and the requests that got none with the message
-    /// of the check. A file that does not build has what its check said last if that says a
-    /// request has no pin, and else what it had before.
-    pub pins: HashMap<String, Arc<PinsOutcome>>,
 }
 
 impl Snapshot {
@@ -164,21 +152,7 @@ impl Snapshot {
                     nets: b.built.design.nets.len() as u32,
                 })
                 .collect(),
-            systems: self
-                .systems
-                .iter()
-                .map(|(s, _)| SystemSummary {
-                    name: s.solved.name.clone(),
-                    file: s.file.clone(),
-                    boards: s
-                        .solved
-                        .boards
-                        .iter()
-                        .map(|(member, _, _)| format!("{}/{member}", s.solved.name))
-                        .collect(),
-                })
-                .chain(self.reset_systems())
-                .collect(),
+            systems: self.reset_systems(),
             panels: self
                 .panels
                 .iter()
@@ -202,30 +176,8 @@ impl Snapshot {
         let mut uses: Vec<ModuleUse> = Vec::new();
         for (board, _) in &self.boards {
             let label = board.built.label();
-            let Some(trace) = board.built.trace.old() else {
-                if let Some(trace) = board.built.trace.reset() {
-                    reset_module_uses(trace, &label, &mut uses);
-                }
-                continue;
-            };
-            for (_, inst) in trace.model.instances() {
-                if inst.kind != InstKind::Module {
-                    continue;
-                }
-                let at = api_location(locate(&trace.sources, inst.source, inst.span));
-                let found = uses
-                    .iter_mut()
-                    .find(|u| u.file == at.file && u.line == at.line && u.name == inst.type_name);
-                match found {
-                    Some(u) if !u.used_by.contains(&label) => u.used_by.push(label.clone()),
-                    Some(_) => {}
-                    None => uses.push(ModuleUse {
-                        name: inst.type_name.clone(),
-                        file: at.file,
-                        line: at.line,
-                        used_by: vec![label.clone()],
-                    }),
-                }
+            if let Some(trace) = board.built.trace.reset() {
+                reset_module_uses(trace, &label, &mut uses);
             }
         }
         uses.sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
@@ -260,16 +212,12 @@ impl Snapshot {
     }
 
     /// The boards of the system `name` the reset road built, by their member names in the
-    /// system's order, with their traces (one resolve, the system's); none for a system of the
-    /// old road, which is [`Snapshot::system`].
+    /// system's order, with their traces (one resolve, the system's).
     pub fn reset_system(&self, name: &str) -> Vec<(String, &netsmith_pipeline::ResetTrace)> {
         self.boards
             .iter()
             .filter(|(b, _)| b.built.system.as_deref() == Some(name))
-            .filter_map(|(b, _)| match &b.built.trace {
-                netsmith_pipeline::Trace::Reset(trace) => Some((b.built.board.clone(), trace)),
-                netsmith_pipeline::Trace::Old(_) => None,
-            })
+            .filter_map(|(b, _)| Some((b.built.board.clone(), b.built.trace.reset()?)))
             .collect()
     }
 
@@ -278,9 +226,7 @@ impl Snapshot {
     fn reset_systems(&self) -> Vec<SystemSummary> {
         let mut out: Vec<SystemSummary> = Vec::new();
         for (b, _) in &self.boards {
-            let (Some(system), netsmith_pipeline::Trace::Reset(_)) =
-                (&b.built.system, &b.built.trace)
-            else {
+            let (Some(system), Some(_)) = (&b.built.system, b.built.trace.reset()) else {
                 continue;
             };
             match out.iter_mut().find(|s| &s.name == system) {
@@ -293,13 +239,6 @@ impl Snapshot {
             }
         }
         out
-    }
-
-    pub fn system(&self, name: &str) -> Option<&SystemData> {
-        self.systems
-            .iter()
-            .map(|(s, _)| &**s)
-            .find(|s| s.solved.name == name)
     }
 }
 
@@ -458,18 +397,12 @@ impl Snapshot {
                 .iter()
                 .map(|(b, _)| (Arc::clone(b), true))
                 .collect();
-            snapshot.systems = previous
-                .systems
-                .iter()
-                .map(|(s, _)| (Arc::clone(s), true))
-                .collect();
             snapshot.panels = previous
                 .panels
                 .iter()
                 .map(|(p, _)| (Arc::clone(p), true))
                 .collect();
             snapshot.problems = previous.problems.clone();
-            snapshot.pins = previous.pins.clone();
         }
         snapshot.problems.insert(
             0,
@@ -479,8 +412,6 @@ impl Snapshot {
     }
 }
 
-/// The least time between two progress lines about modules.
-const MODULE_PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
 /// The least time between two progress lines about what the solver has counted.
 const WORK_PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
 
@@ -575,17 +506,7 @@ impl Workspace {
                 return snapshot;
             }
         };
-        // The old road's own loader and catalogs, for a workspace on the old language.
-        let old = match &self.language {
-            Language::Old => match (target.old_loader_with(unsaved), target.catalogs()) {
-                (Ok(loader), Ok(catalogs)) => Some((loader, catalogs)),
-                (Err(e), _) | (_, Err(e)) => {
-                    snapshot.problems.push(general(e));
-                    return snapshot;
-                }
-            },
-            Language::Reset(_) => None,
-        };
+        let settings = self.settings();
         let libraries = Arc::new(target.libraries());
         // Where the target's files are, to find the STEP models its parts are drawn from in
         // the 3D view (ADR 0108).
@@ -614,19 +535,6 @@ impl Workspace {
                     .problems
                     .push(general(e.trim_start_matches("error: ").to_string()));
             }
-            // On the old road the pick lock beside the source holds its parts to their rows, as
-            // for `build` and `fab`, so that the view shows the parts they use. A lock that
-            // cannot be read is told by `lock_info`; the file is then built as if it had none.
-            // The language's road reads its lock itself.
-            let held = old.as_ref().map(|(loader, catalogs)| {
-                let held = netsmith_pipeline::pick_lock::read(
-                    &netsmith_pipeline::pick_lock::lock_path(&file.path),
-                )
-                .ok()
-                .flatten()
-                .map(|lock| catalogs.clone().with_pick_lock(lock));
-                (loader, held.unwrap_or_else(|| catalogs.clone()))
-            });
             let outcome = match &text {
                 Err(e) => Err(vec![netsmith_pipeline::Problem {
                     message: format!("{}: {e}", file.name),
@@ -669,29 +577,16 @@ impl Workspace {
                             work: None,
                         });
                     };
-                    match &self.language {
-                        Language::Reset(settings) => outcome_in(
-                            settings, &file.name, text, &loader, &policy, None, &observer,
-                        ),
-                        Language::Old => {
-                            let (old_loader, catalogs) =
-                                held.as_ref().expect("an old workspace has the old loader");
-                            netsmith_pipeline::legacy::outcome_observed(
-                                &file.name, text, old_loader, catalogs, None, &observer,
-                            )
-                        }
-                    }
+                    outcome_in(
+                        &settings, &file.name, text, &loader, &policy, None, &observer,
+                    )
                 }),
             };
             match outcome {
-                Ok(mut outcome) => {
+                Ok(outcome) => {
                     // The reset road's parts are drawn from the package table, as `fab` draws
                     // them (`reset::add_packages`).
-                    let libraries = if self.on_reset_road() {
-                        with_packages(&target, &libraries, &outcome.boards)
-                    } else {
-                        libraries.clone()
-                    };
+                    let libraries = with_packages(&target, &libraries, &outcome.boards);
                     // The schematic layout file beside the source file: read once, for all of
                     // its boards. A file that is not there is not wrong; one that does not read
                     // is a problem, and the drawing is the one there is without it.
@@ -708,20 +603,6 @@ impl Workspace {
                         &source_boards.iter().map(String::as_str).collect::<Vec<_>>(),
                     ));
                     let beside = netsmith_fabricate::layout::layout_path(&file.path);
-                    snapshot
-                        .pins
-                        .insert(file.name.clone(), Arc::new(outcome.old.pins.clone()));
-                    // The areas other members of a system cover (issue 1331), as `fab` adds
-                    // them, so that the placing and the views keep to them too.
-                    if let Ok(libraries) = libraries.as_ref() {
-                        netsmith_fabricate::system_areas::add(
-                            &mut outcome.boards,
-                            &outcome.old.systems,
-                            &loader,
-                            Some(&beside),
-                            libraries,
-                        );
-                    }
                     let drawn = outcome.boards.len() as u32;
                     for (n, mut built) in outcome.boards.into_iter().enumerate() {
                         let label = built.label();
@@ -889,42 +770,11 @@ impl Workspace {
                             false,
                         ));
                     }
-                    for solved in outcome.old.systems {
-                        snapshot.systems.push((
-                            Arc::new(SystemData {
-                                file: file.name.clone(),
-                                solved,
-                            }),
-                            false,
-                        ));
-                    }
                 }
                 Err(problems) => {
                     snapshot
                         .problems
                         .extend(problems.iter().map(|p| problem(Severity::Error, p)));
-                    // A request that got no pin is why the file does not build: the pin map of
-                    // the part says so, with the check's message. A file that fails for another
-                    // reason keeps the map it had.
-                    // The reset road has no pin map yet (switch plan B2): its check is not the
-                    // old checker's.
-                    let failed_pins = text.as_ref().ok().zip(held.as_ref()).and_then(
-                        |(text, (old_loader, _))| {
-                            let checked = check(&file.name, text, old_loader);
-                            (!checked.pins.unserved.is_empty()).then(|| Arc::new(checked.pins))
-                        },
-                    );
-                    match (failed_pins, previous) {
-                        (Some(pins), _) => {
-                            snapshot.pins.insert(file.name.clone(), pins);
-                        }
-                        (None, Some(previous)) => {
-                            if let Some(pins) = previous.pins.get(&file.name) {
-                                snapshot.pins.insert(file.name.clone(), Arc::clone(pins));
-                            }
-                        }
-                        (None, None) => {}
-                    }
                     if let Some(previous) = previous {
                         snapshot.boards.extend(
                             previous
@@ -932,13 +782,6 @@ impl Workspace {
                                 .iter()
                                 .filter(|(b, _)| b.file == file.name)
                                 .map(|(b, _)| (Arc::clone(b), true)),
-                        );
-                        snapshot.systems.extend(
-                            previous
-                                .systems
-                                .iter()
-                                .filter(|(s, _)| s.file == file.name)
-                                .map(|(s, _)| (Arc::clone(s), true)),
                         );
                         snapshot.panels.extend(
                             previous
@@ -951,12 +794,7 @@ impl Workspace {
                 }
             }
         }
-        match &old {
-            Some((old_loader, _)) => {
-                self.check_modules(&target, unsaved, old_loader, &mut snapshot, observe)
-            }
-            None => self.check_reset_modules(&target, unsaved, &loader, &mut snapshot),
-        }
+        self.check_reset_modules(&target, unsaved, &loader, &mut snapshot);
         // A mistake in a module shows once, however many files import it.
         let mut seen = Vec::new();
         snapshot.problems.retain(|p| {
@@ -966,66 +804,6 @@ impl Workspace {
             new
         });
         snapshot
-    }
-
-    /// The modules of a project on the old road, each checked on its own.
-    fn check_modules(
-        &self,
-        target: &netsmith_fabricate::project::Target,
-        unsaved: &HashMap<PathBuf, String>,
-        loader: &netsmith_check::Loader,
-        snapshot: &mut Snapshot,
-        observe: &dyn Fn(AnalysisEvent),
-    ) {
-        let Some(project) = &target.project else {
-            return;
-        };
-        let Ok(modules) = project.modules() else {
-            return;
-        };
-        let modules: Vec<_> = modules
-            .into_iter()
-            .filter(|module| {
-                !target
-                    .files
-                    .iter()
-                    .any(|f| same_file(&f.path, &module.path))
-            })
-            .collect();
-        let total = modules.len() as u32;
-        // Modules check in a few milliseconds each: the first is told, and then one in each
-        // `MODULE_PROGRESS_EVERY`, so that fifty of them are not fifty messages at once.
-        let mut told: Option<std::time::Instant> = None;
-        for (index, module) in modules.into_iter().enumerate() {
-            if told.is_none_or(|at| at.elapsed() >= MODULE_PROGRESS_EVERY) {
-                told = Some(std::time::Instant::now());
-                observe(AnalysisEvent::Progress {
-                    stage: "modules".to_string(),
-                    board: module.name(&project.root),
-                    done: index as u32,
-                    total,
-                    message: format!(
-                        "checking module {} ({} of {total})",
-                        module.name(&project.root),
-                        index + 1
-                    ),
-                    work: None,
-                });
-            }
-            let text = match unsaved.get(&module.path) {
-                Some(text) => text.clone(),
-                None => match fs::read_to_string(&module.path) {
-                    Ok(text) => text,
-                    Err(_) => continue,
-                },
-            };
-            let checked = check(&module.name(&project.root), &text, loader);
-            snapshot.problems.extend(
-                netsmith_pipeline::problems_of(&checked)
-                    .iter()
-                    .map(|p| problem(Severity::Error, p)),
-            );
-        }
     }
 
     /// The modules of a project on the reset road. Its check reads the whole of `src/` with
@@ -1103,7 +881,7 @@ impl Workspace {
         let (mut detail, file, version, cached) = {
             let state = self.fresh();
             let data = state.snapshot.board(name)?;
-            let detail = Self::detail_of(data, state.snapshot.pins.get(&data.file));
+            let detail = Self::detail_of(data);
             (
                 detail,
                 data.file.clone(),
@@ -1117,10 +895,11 @@ impl Workspace {
             Some(lock) => lock,
             None => {
                 let target = self.target();
-                let made = contained(|| super::sidecars::lock_info(&target, &file, &self.language))
-                    .map_err(|message| {
-                        ApiError::internal(format!("the pick lock of {file}: {message}"))
-                    })?;
+                let made =
+                    contained(|| super::sidecars::lock_info(&target, &file, &self.settings()))
+                        .map_err(|message| {
+                            ApiError::internal(format!("the pick lock of {file}: {message}"))
+                        })?;
                 let made = made.map(Arc::new);
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 if state.version == version {
@@ -1133,11 +912,11 @@ impl Workspace {
         Ok(detail)
     }
 
-    fn detail_of(data: &BoardData, pins: Option<&Arc<PinsOutcome>>) -> BoardDetail {
+    fn detail_of(data: &BoardData) -> BoardDetail {
         let built = &data.built;
-        let parts = match &built.trace {
-            netsmith_pipeline::Trace::Old(trace) => Self::parts_of(built, trace, pins),
-            netsmith_pipeline::Trace::Reset(trace) => Self::reset_parts_of(built, trace),
+        let parts = match built.trace.reset() {
+            Some(trace) => Self::reset_parts_of(built, trace),
+            None => Vec::new(),
         };
         Self::detail_with(data, parts)
     }
@@ -1167,59 +946,6 @@ impl Workspace {
                     .origins
                     .get(i)
                     .and_then(|&inst| reset_value_from(trace, inst, "package")),
-            })
-            .collect()
-    }
-
-    /// The parts of a board the old road built.
-    fn parts_of(
-        built: &Built,
-        trace: &netsmith_pipeline::OldTrace,
-        pins: Option<&Arc<PinsOutcome>>,
-    ) -> Vec<PartInfo> {
-        built
-            .design
-            .parts
-            .iter()
-            .zip(&built.sourcing)
-            .zip(&trace.origins)
-            .map(|((part, source), &inst)| {
-                let model = &trace.model;
-                let at = |id| {
-                    let (src, span) = model.instance(id).at();
-                    locate(&trace.sources, src, span)
-                };
-                let mut scopes = Vec::new();
-                let mut cur = model.instance(inst).parent;
-                while let Some(parent) = cur.filter(|p| *p != model.root) {
-                    if model.instance(parent).declared.is_some() {
-                        scopes.push(api_location(at(parent)));
-                    }
-                    cur = model.instance(parent).parent;
-                }
-                let path = model.path_of(inst);
-                let pin_requests = pins
-                    .map(|pins| {
-                        super::sidecars::pin_requests(pins, &built.design.name, &path, part)
-                    })
-                    .filter(|list| !list.is_empty());
-                PartInfo {
-                    refdes: part.refdes.clone(),
-                    kind: part.kind.clone(),
-                    value: part.value.clone(),
-                    package: part.package.clone(),
-                    path,
-                    sku: source.sku.clone(),
-                    assembled: source.assembled(),
-                    decl: model
-                        .instance(inst)
-                        .declared
-                        .map(|_| api_location(at(inst))),
-                    scopes,
-                    solved: super::solved::of(model, inst, source),
-                    pin_requests,
-                    package_from: value_from(model, &trace.sources, inst, "package"),
-                }
             })
             .collect()
     }
@@ -1303,22 +1029,6 @@ pub(super) use netsmith_pipeline::power::api_location;
 /// warning, because the design has a hole; a relation not evaluated and a balance that is
 /// incomplete are notes, which say what the solver left alone and are mostly expected.
 fn note_problem(built: &Built, note: &str, cause: Cause, from_design: bool) -> Problem {
-    let trace = built.trace.old();
-    // A line of the board's `defaults` that reaches nothing is at that line (issue #625).
-    let line = trace.and_then(|t| {
-        t.model
-            .default_notes
-            .iter()
-            .find(|n| n.message == note)
-            .map(|n| api_location(locate(&t.sources, n.source, n.span)))
-    });
-    let at = line.or_else(|| {
-        let t = trace?;
-        note_path_at(&t.model, note).map(|inst| {
-            let (src, span) = t.model.instance(inst).at();
-            api_location(locate(&t.sources, src, span))
-        })
-    });
     let severity = if note.contains(": not chosen") {
         Severity::Warning
     } else {
@@ -1330,43 +1040,16 @@ fn note_problem(built: &Built, note: &str, cause: Cause, from_design: bool) -> P
         severity,
         message: format!("{}: {note}", built.label()),
         rendered: format!("note: {}: {note}\n", built.label()),
-        at,
+        at: None,
         stage: Some(if from_design {
             ProblemStage::Design
         } else {
             ProblemStage::Solve
         }),
         board: Some(built.label()),
-        path: trace
-            .and_then(|t| note_path_at(&t.model, note).map(|inst| t.model.path_of(inst)))
-            .filter(|p| !p.is_empty()),
+        path: None,
         cause,
     }
-}
-
-/// The statement that gave the field `name` of `inst` its value, if one did (issue #625).
-fn value_from(
-    model: &netsmith_check::Model,
-    sources: &netsmith_check::Sources,
-    inst: netsmith_check::InstId,
-    name: &str,
-) -> Option<netsmith_editor::api::ValueFrom> {
-    use netsmith_check::DefaultFrom;
-    use netsmith_editor::api::{ValueFrom, ValueHow};
-    let Some(netsmith_check::Member::Field(f)) = model.member(inst, name) else {
-        return None;
-    };
-    let field = model.field(f);
-    let &(src, span) = field.narrowed_at.last()?;
-    let how = match field.default_from {
-        None => ValueHow::Stated,
-        Some(DefaultFrom::Field) => ValueHow::Default,
-        Some(DefaultFrom::Board) => ValueHow::BoardDefault,
-    };
-    Some(ValueFrom {
-        at: api_location(locate(sources, src, span)),
-        how,
-    })
 }
 
 /// Which statement gave the member `name` of the reset road's instance `inst` its value (issue
@@ -1427,11 +1110,6 @@ fn model_problem(label: &str, severity: Severity, message: &str) -> Problem {
 /// A finding against a guideline (ADR 0036) is a warning, at the rail or part that carries
 /// the current. With `guidelines = "error"` the build fails and it is an error instead.
 fn guideline_problem(built: &Built, guideline: &netsmith_core::Guideline) -> Problem {
-    let trace = built.trace.old();
-    let at = guideline.at.zip(trace).map(|(inst, t)| {
-        let (src, span) = t.model.instance(netsmith_check::InstId(inst)).at();
-        api_location(locate(&t.sources, src, span))
-    });
     let message = format!(
         "{}: {} guideline: {}",
         built.label(),
@@ -1442,14 +1120,10 @@ fn guideline_problem(built: &Built, guideline: &netsmith_core::Guideline) -> Pro
         severity: Severity::Warning,
         rendered: format!("warning: {message}\n"),
         message,
-        at,
+        at: None,
         stage: Some(ProblemStage::Guideline),
         board: Some(built.label()),
-        path: guideline
-            .at
-            .zip(trace)
-            .map(|(inst, t)| t.path_of(inst))
-            .filter(|p| !p.is_empty()),
+        path: None,
         cause: None,
     }
 }
@@ -1469,37 +1143,6 @@ fn power_problem(built: &Built, issue: &netsmith_pipeline::PowerIssue) -> Proble
         path: Some(issue.subject.clone()),
         // Every note of the power model is about a supply, a load or a converter left unsettled.
         cause: Some(Cause::Supply),
-    }
-}
-
-/// The instance a note is about: the first path in it that names one, or, of a path that
-/// names a field (`pulls7.b.drop`), the instance that owns it.
-fn note_path_at(model: &netsmith_check::Model, note: &str) -> Option<netsmith_check::InstId> {
-    if let Some((path, _)) = note.split_once(": not chosen") {
-        return model.inst_at(path);
-    }
-    let words = note
-        .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.'))
-        .filter(|w| w.contains('.') && !w.starts_with('.') && !w.ends_with('.'));
-    for word in words {
-        let mut path = word;
-        loop {
-            if let Some(inst) = model.inst_at(path) {
-                return Some(inst);
-            }
-            match path.rsplit_once('.') {
-                Some((owner, _)) => path = owner,
-                None => break,
-            }
-        }
-    }
-    None
-}
-
-fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
-    match (std::path::absolute(a), std::path::absolute(b)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => a == b,
     }
 }
 

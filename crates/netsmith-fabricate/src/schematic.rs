@@ -242,99 +242,18 @@ pub fn schematic_layout(
     .map_err(|e| e.to_string())
 }
 
-/// The power nets of a board, from the checker's model: a net a rail draws from is a supply,
-/// a net the current returns on is a ground. Which nets are which is the design's to say
-/// (a `Rail`'s `pos` and `neg`), not their names. None yet for a board the reset road built.
-pub fn rails_of(built: &Built) -> netsmith_view::Rails {
-    let mut rails = netsmith_view::Rails::default();
-    let Some(trace) = built.trace.old() else {
-        return rails;
-    };
-    for balance in trace.model.balances() {
-        if balance.returns {
-            rails.ground.insert(balance.net.clone());
-        } else {
-            rails.positive.insert(balance.net.clone());
-        }
-    }
-    // A net both a return and a supply (a rail stacked on another) is drawn as a ground only
-    // when it is never a supply.
-    let both: Vec<String> = rails
-        .positive
-        .intersection(&rails.ground)
-        .cloned()
-        .collect();
-    for net in both {
-        rails.ground.remove(&net);
-    }
-    rails
+/// The power nets of a board: a net a rail draws from is a supply, a net the current returns on
+/// is a ground. The old road read them from its checker's model; none yet for a board the
+/// language's road built.
+pub fn rails_of(_built: &Built) -> netsmith_view::Rails {
+    netsmith_view::Rails::default()
 }
 
-/// The pins the checker says must be connected (a power or input pin that is not `optional`,
-/// any pin that is `required`) that nothing else is on the net of, with the checker's message,
-/// so the drawing can mark them. A board that has one does not build, so this is what a pin
-/// table of a part under construction shows; it asks the checker's own question and changes
-/// nothing in it.
-pub fn must_connect(built: &Built) -> netsmith_view::Marks {
-    use netsmith_check::{InstKind, PinKind, Pinout};
-    let Some(trace) = built.trace.old() else {
-        return netsmith_view::Marks::default();
-    };
-    let model = &trace.model;
-    let refdes: std::collections::HashMap<&str, &str> = built
-        .design
-        .parts
-        .iter()
-        .map(|p| (p.path.as_str(), p.refdes.as_str()))
-        .collect();
-    let mut marks = netsmith_view::Marks::default();
-    for (id, inst) in model.instances() {
-        if inst.kind != InstKind::Part || model.board_of(id).is_none() {
-            continue;
-        }
-        let Pinout::Table(table) = model.pinout(id) else {
-            continue;
-        };
-        let path = model.path_of(id);
-        let Some(&refdes) = refdes.get(path.as_str()) else {
-            continue;
-        };
-        for row in &table.rows {
-            let must = model.must_be_connected(row.pin, row);
-            let company = model
-                .net_of(row.pin)
-                .is_some_and(|net| net.pins.iter().any(|&p| model.owner_of(p) != Some(id)));
-            if !must || company {
-                continue;
-            }
-            let kind = match row.kind {
-                PinKind::Power => "a power pin",
-                PinKind::Input => "an input",
-                PinKind::Output => "an output",
-                PinKind::Bidirectional => "a bidirectional pin",
-                PinKind::Passive => "a passive pin",
-                PinKind::NoConnect => "a no_connect pin",
-                PinKind::TriState => "a tri_state output",
-                PinKind::OpenDrain => "an open_drain output",
-            };
-            let pads = if row.pads.len() == 1 {
-                format!("pad {}", row.pads[0])
-            } else {
-                format!("pads {}", row.pads.join(", "))
-            };
-            let message = format!(
-                "`{}` is {kind} that must be connected ({pads}, `{}`), but nothing else is on its net",
-                model.path_of(row.pin),
-                row.name
-            );
-            for pad in &row.pads {
-                marks
-                    .must
-                    .insert((refdes.to_string(), pad.clone()), message.clone());
-            }
-        }
-    }
-    marks
+/// The pins the checker says must be connected that nothing else is on the net of, so the
+/// drawing can mark them. The old road read them from its checker's model; none yet for a board
+/// the language's road built.
+pub fn must_connect(_built: &Built) -> netsmith_view::Marks {
+    netsmith_view::Marks::default()
 }
 
 /// The parts of a board grouped by the module instance of the board each is inside (a part
@@ -343,33 +262,7 @@ pub fn module_groups(built: &Built) -> Vec<netsmith_view::Group> {
     if let Some(trace) = built.trace.reset() {
         return reset_module_groups(trace);
     }
-    let Some(trace) = built.trace.old() else {
-        return Vec::new();
-    };
-    let model = &trace.model;
-    let mut groups: Vec<netsmith_view::Group> = Vec::new();
-    for (part, &inst) in trace.origins.iter().enumerate() {
-        let mut top = inst;
-        while let Some(parent) = model.instance(top).parent {
-            if parent == model.root {
-                break;
-            }
-            top = parent;
-        }
-        if top == inst || model.instance(top).parent.is_none() {
-            continue;
-        }
-        let name = model.instance(top).name.clone();
-        match groups.iter_mut().find(|g| g.name == name) {
-            Some(g) => g.parts.push(part),
-            None => groups.push(netsmith_view::Group {
-                name,
-                detail: model.instance(top).type_name.clone(),
-                parts: vec![part],
-            }),
-        }
-    }
-    groups
+    Vec::new()
 }
 
 /// [`module_groups`] of a board the reset road built: each part by the board's member it is
@@ -420,7 +313,7 @@ fn reset_module_groups(trace: &netsmith_pipeline::ResetTrace) -> Vec<netsmith_vi
 pub fn system_svg(system: &netsmith_pipeline::SolvedSystem) -> String {
     use std::fmt::Write as _;
     let model = &system.model;
-    let member_of = |inst: netsmith_check::InstId| {
+    let member_of = |inst| {
         let owner = model.board_of(inst)?;
         system
             .boards

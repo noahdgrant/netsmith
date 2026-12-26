@@ -12,11 +12,7 @@ use netsmith_editor::{
 };
 use netsmith_pipeline::Loader;
 
-use super::{
-    Workspace,
-    outline::{self, Kinds},
-    reset_source,
-};
+use super::{Workspace, reset_source};
 use netsmith_fabricate::project::MANIFEST;
 
 /// Modification time and length of each file, `None` for one that cannot be read.
@@ -141,24 +137,15 @@ impl Workspace {
             })
             .collect();
         entries.extend(drawn);
-        // The standard library the source is read with: on the reset road the new std, which
-        // the binary embeds as it does the old.
-        let std: Vec<(String, String)> = if self.on_reset_road() {
-            netsmith_pipeline::reset::std_sources()
-                .map(|set| {
-                    set.modules
-                        .into_values()
-                        .map(|file| (file.name, file.text))
-                        .collect()
-                })
-                .unwrap_or_default()
-        } else {
-            netsmith_check::Loader::std()
-                .modules()
-                .into_iter()
-                .map(|(_, file, text)| (file.to_string(), text.to_string()))
-                .collect()
-        };
+        // The standard library the source is read with, which the binary embeds.
+        let std: Vec<(String, String)> = netsmith_pipeline::reset::std_sources()
+            .map(|set| {
+                set.modules
+                    .into_values()
+                    .map(|file| (file.name, file.text))
+                    .collect()
+            })
+            .unwrap_or_default();
         for (path, text) in std {
             entries.push(Entry {
                 path,
@@ -233,15 +220,9 @@ impl Workspace {
         // standard library, read again as `build` reads them. Without them (a module that
         // cannot be read) only the definitions of a file itself resolve.
         let loader = self.target().loader().ok();
-        // On the old road the outline reads the old checker's kinds.
-        let old_loader = (!self.on_reset_road())
-            .then(|| self.target().old_loader().ok())
-            .flatten();
-        let kinds = old_loader.as_ref().map_or_else(Kinds::alone, Kinds::new);
-        let program = match &loader {
-            Some(loader) if self.on_reset_road() => self.reset_program(loader, None),
-            _ => None,
-        };
+        let program = loader
+            .as_ref()
+            .and_then(|loader| self.reset_program(loader, None));
         let files = self
             .entries()
             .into_iter()
@@ -249,13 +230,12 @@ impl Workspace {
                 let text = self.text_of(&e).ok();
                 let defs = match (&e.role, &text) {
                     (FileRole::Manifest | FileRole::SchematicLayout, _) | (_, None) => Vec::new(),
-                    (_, Some(text)) if self.on_reset_road() => reset_source::definitions(
+                    (_, Some(text)) => reset_source::definitions(
                         text,
                         program
                             .as_ref()
                             .and_then(|p| Some((p, p.file_of(&e.path)?))),
                     ),
-                    (_, Some(text)) => outline::definitions(text, &kinds),
                 };
                 TreeFile {
                     path: e.path,

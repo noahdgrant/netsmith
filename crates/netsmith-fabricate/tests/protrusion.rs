@@ -11,9 +11,7 @@ use std::fs;
 
 use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::{FabOptions, Fabricated, fab_with_options};
-use netsmith_check::Loader;
 use netsmith_kicad::{skip_without_kicad_libraries};
-use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
 const CIRCUIT: &str = "\
@@ -230,64 +228,6 @@ fn a_covering_part_with_no_height_is_an_error() {
     let e = made.expect_err("the stack cannot be checked");
     assert!(
         e.contains("`cell` (U1) states no height") && e.contains("`.cell.height`"),
-        "{e}"
-    );
-}
-
-#[test]
-fn a_protrusion_longer_than_the_part_allows_is_a_refused_claim() {
-    // A part of this kind has pins that protrude at most 3 mm; the board states 5 mm.
-    let source = "\
-import std::mfg::jlcpcb::TwoLayer
-
-part ShortPins {
-    .designator &= \"J\"
-    pins {
-        .p1 passive \"P1\" \"1\"
-    }
-    .pin_protrusion <= 3mm
-    .package: Package
-}
-
-board Widget {
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-    }
-    .j: ShortPins
-}
-";
-    let checked = |extra: &str| {
-        netsmith_check::check(
-            "widget.nsm",
-            source,
-            &Loader::std().with_physical(
-                "widget.nsm",
-                "widget.physical.nsm",
-                &format!("physical for Widget {{\n{extra}}}\n"),
-            ),
-        )
-    };
-    // The diagnostics of checking and solving, as the tools print them.
-    let problems = |extra: &str| -> String {
-        let checked = checked(extra);
-        assert!(checked.is_ok(), "{}", checked.render());
-        checked
-            .standalone_boards()
-            .flat_map(|board| {
-                netsmith_solve::solve(board, &Catalogs::jlcpcb())
-                    .diagnostics
-                    .iter()
-                    .map(|d| d.render(&checked.sources))
-                    .collect::<Vec<_>>()
-            })
-            .collect()
-    };
-    // Within what the part allows, nothing is said.
-    assert_eq!(problems("    .j.pin_protrusion &= 2mm\n"), "");
-    // Past it, nothing is left: the message gives both numbers and names the field.
-    let e = problems("    .j.pin_protrusion &= 5mm\n");
-    assert!(
-        e.contains("pin_protrusion") && e.contains("5mm") && e.contains("3mm"),
         "{e}"
     );
 }

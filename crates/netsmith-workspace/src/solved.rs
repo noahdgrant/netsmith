@@ -1,80 +1,17 @@
-//! What the solver worked out for a part and the source did not state: the capacitance in
+//! What the resolve worked out for a part and the source did not state: the capacitance in
 //! use after the DC bias, the tolerance it chose, the ratings of the row it picked and the
-//! row's identity. Read from the solved model, as the power tree is; on the reset road, from
-//! the resolve's settled ranges ([`of_reset`]).
+//! row's identity, read from the resolve's settled ranges.
 
-use netsmith_check::{Domain, InstId, Member, Model};
 use netsmith_core::Sourced;
 use netsmith_editor::api::{Range, Rating, Solved, SolvedRow, Tolerance};
-use netsmith_quantity::{Dimension, Quantity};
-
-/// The part `inst`, which is sourced as `source`, or `None` if there is nothing to say.
-pub fn of(model: &Model, inst: InstId, source: &Sourced) -> Option<Solved> {
-    let fields: Vec<(&str, &netsmith_check::Field)> = model
-        .instance(inst)
-        .children
-        .iter()
-        .filter_map(|(name, member)| match member {
-            Member::Field(f) => Some((name.as_str(), model.field(*f))),
-            _ => None,
-        })
-        .collect();
-    // A settled quantity the source did not state: the solver or the catalog row gave it.
-    let derived = |name: &str| -> Option<Quantity> {
-        let (_, field) = fields.iter().find(|(n, _)| *n == name)?;
-        match &field.domain {
-            Domain::Quantity(q) if field.narrowed_at.is_empty() => Some(*q),
-            _ => None,
-        }
-    };
-
-    let effective_capacitance = derived("effective_capacitance");
-    let bias = effective_capacitance.and(derived("bias"));
-    let tolerance = [
-        ("resistance", Dimension::RESISTANCE),
-        ("capacitance", Dimension::CAPACITANCE),
-        ("inductance", Dimension::INDUCTANCE),
-    ]
-    .into_iter()
-    .find_map(|(name, dim)| derived(name).filter(|q| q.dim() == dim))
-    .and_then(|q| tolerance_of(&q));
-    let ratings: Vec<Rating> = fields
-        .iter()
-        .filter(|(name, _)| {
-            name.starts_with("max_") || name.starts_with("rated_") || *name == "saturation_current"
-        })
-        .filter_map(|(name, _)| {
-            let q = derived(name)?;
-            [Dimension::VOLTAGE, Dimension::CURRENT, Dimension::POWER]
-                .contains(&q.dim())
-                .then(|| Rating {
-                    name: (*name).to_string(),
-                    range: range_of(&q),
-                })
-        })
-        .collect();
-    let catalog = model
-        .instance(inst)
-        .catalog
-        .as_ref()
-        .map(|c| c.name.clone());
-    finish(
-        effective_capacitance,
-        bias,
-        tolerance,
-        ratings,
-        catalog,
-        source,
-    )
-}
+use netsmith_semantics::units::Dim;
 
 /// The `part`th part of the design the reset road built (by the design's order), which is
-/// sourced as `source`, or `None` if there is nothing to say: the same values as [`of`], read
-/// from the resolve of `trace`.
+/// sourced as `source`, or `None` if there is nothing to say, read from the resolve of `trace`.
 ///
 /// The part's value members are slots of the elaborated board, and each slot's range is the
-/// one the resolve settled. A value counts as solved when no `&=` of its class states it (as
-/// the old road's `narrowed_at` is empty): a relation such as `.effective_capacitance >= 1uF`
+/// one the resolve settled. A value counts as solved when no `&=` of its class states it: a
+/// relation such as `.effective_capacitance >= 1uF`
 /// bounds it without stating it. The row's catalog is the family catalog of the order the
 /// resolve picked a row of for the part.
 pub fn of_reset(
@@ -89,9 +26,9 @@ pub fn of_reset(
     let board = &resolved.elaborated.board;
     let inst = board.inst(inst_id);
     let def = trace.checked.program.def(inst.def);
-    // Each value member by its name, with the quantity the resolve settled for it, when the
-    // source did not state it.
-    let values: Vec<(&str, Quantity)> = def
+    // Each value member by its name, with its unit and the range the resolve settled for it,
+    // when the source did not state it.
+    let values: Vec<(&str, Dim, Range)> = def
         .members
         .iter()
         .zip(&inst.members)
@@ -105,33 +42,41 @@ pub fn of_reset(
             }
             let dim = dimension_of(&slot_info.ty)?;
             let bounds = *resolved.values.get(slot.index())?;
-            let q = netsmith_pipeline::power::reset::quantity(dim, bounds)?;
-            Some((member.name.as_str(), q))
+            let range = netsmith_pipeline::power::reset::settled_range(dim, bounds)?;
+            Some((member.name.as_str(), dim, range))
         })
         .collect();
-    let derived = |name: &str| values.iter().find(|(n, _)| *n == name).map(|(_, q)| *q);
+    let derived = |name: &str| {
+        values
+            .iter()
+            .find(|(n, _, _)| *n == name)
+            .map(|(_, d, r)| (*d, r.clone()))
+    };
 
-    let effective_capacitance = derived("effective_capacitance");
-    let bias = effective_capacitance.and(derived("bias"));
+    let effective_capacitance = derived("effective_capacitance").map(|(_, r)| r);
+    let bias = effective_capacitance
+        .as_ref()
+        .and(derived("bias"))
+        .map(|(_, r)| r);
     let tolerance = [
-        ("resistance", Dimension::RESISTANCE),
-        ("capacitance", Dimension::CAPACITANCE),
-        ("inductance", Dimension::INDUCTANCE),
+        ("resistance", Dim::OHM),
+        ("capacitance", Dim::FARAD),
+        ("inductance", Dim::HENRY),
     ]
     .into_iter()
-    .find_map(|(name, dim)| derived(name).filter(|q| q.dim() == dim))
-    .and_then(|q| tolerance_of(&q));
+    .find_map(|(name, dim)| derived(name).filter(|(d, _)| *d == dim))
+    .and_then(|(_, r)| tolerance_of(&r));
     let ratings: Vec<Rating> = values
         .iter()
-        .filter(|(name, q)| {
+        .filter(|(name, dim, _)| {
             (name.starts_with("max_")
                 || name.starts_with("rated_")
                 || *name == "saturation_current")
-                && [Dimension::VOLTAGE, Dimension::CURRENT, Dimension::POWER].contains(&q.dim())
+                && [Dim::VOLT, Dim::AMPERE, Dim::WATT].contains(dim)
         })
-        .map(|(name, q)| Rating {
+        .map(|(name, _, range)| Rating {
             name: (*name).to_string(),
-            range: range_of(q),
+            range: range.clone(),
         })
         .collect();
     let catalog = resolved.picks.iter().find_map(|pick| {
@@ -151,31 +96,20 @@ pub fn of_reset(
     )
 }
 
-/// The quantity kind of a value member's type, for the dimensions the card shows.
-fn dimension_of(ty: &netsmith_semantics::ir::Ty) -> Option<Dimension> {
+/// The unit of a value member's type, a quantity's or an optional quantity's.
+fn dimension_of(ty: &netsmith_semantics::ir::Ty) -> Option<Dim> {
     use netsmith_semantics::ir::Ty;
-    use netsmith_semantics::units::Dim;
-    let q = match ty {
-        Ty::Quantity(q) => q,
-        Ty::Optional(inner) => return dimension_of(inner),
-        _ => return None,
-    };
-    [
-        (Dim::VOLT, Dimension::VOLTAGE),
-        (Dim::AMPERE, Dimension::CURRENT),
-        (Dim::WATT, Dimension::POWER),
-        (Dim::OHM, Dimension::RESISTANCE),
-        (Dim::FARAD, Dimension::CAPACITANCE),
-        (Dim::HENRY, Dimension::INDUCTANCE),
-    ]
-    .into_iter()
-    .find_map(|(dim, out)| (q.dim == dim).then_some(out))
+    match ty {
+        Ty::Quantity(q) => Some(q.dim),
+        Ty::Optional(inner) => dimension_of(inner),
+        _ => None,
+    }
 }
 
 /// The card from what was solved, with the row of `source`; `None` when it is empty.
 fn finish(
-    effective_capacitance: Option<Quantity>,
-    bias: Option<Quantity>,
+    effective_capacitance: Option<Range>,
+    bias: Option<Range>,
     tolerance: Option<Tolerance>,
     ratings: Vec<Rating>,
     catalog: Option<String>,
@@ -190,8 +124,8 @@ fn finish(
             generic: source.is_generic(),
         });
     let solved = Solved {
-        effective_capacitance: effective_capacitance.as_ref().map(range_of),
-        bias: bias.as_ref().map(range_of),
+        effective_capacitance,
+        bias,
         tolerance,
         ratings: (!ratings.is_empty()).then_some(ratings),
         row,
@@ -203,23 +137,13 @@ fn finish(
     .then_some(solved)
 }
 
-fn range_of(q: &Quantity) -> Range {
-    // An open end (`lo..`) is the largest number there is, so the JSON stays numbers; `text`
-    // shows it as it is written.
-    Range {
-        lo: q.lo().max(f64::MIN),
-        hi: q.hi().min(f64::MAX),
-        text: q.to_string(),
-    }
-}
-
 /// Half the range over its middle, as a percentage; none for a point or a range that
 /// reaches zero or below.
-fn tolerance_of(q: &Quantity) -> Option<Tolerance> {
-    if q.is_point() || q.lo() <= 0.0 || !q.is_bounded() {
+fn tolerance_of(r: &Range) -> Option<Tolerance> {
+    if r.lo == r.hi || r.lo <= 0.0 || !r.lo.is_finite() || !r.hi.is_finite() {
         return None;
     }
-    let percent = (q.hi() - q.lo()) / (q.hi() + q.lo()) * 100.0;
+    let percent = (r.hi - r.lo) / (r.hi + r.lo) * 100.0;
     let percent = (percent * 1000.0).round() / 1000.0;
     Some(Tolerance {
         percent,

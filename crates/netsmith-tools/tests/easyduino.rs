@@ -2595,41 +2595,4 @@ mod board {
             Vec::<String>::new()
         );
     }
-
-    /// The pin optimizer (ADR 0101) moves only a pin that a request got. The board has none:
-    /// the check's `spaces` for it are empty, the pin file has no entry and there is none on
-    /// disk. The module's table has no function rows (a pin is one name), so a header pad
-    /// could not even be joined to a request for "any GPIO".
-    #[test]
-    fn the_optimizer_cannot_move_a_header_pad() {
-        let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-        let source = &target.files[0];
-        let text = std::fs::read_to_string(&source.path).unwrap();
-        let (loader, policy) = (target.loader().unwrap(), target.policy().unwrap());
-        let libraries = libraries();
-        let outcome =
-            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &policy, Some(&libraries))
-                .unwrap_or_else(|p| panic!("{}", p[0].rendered));
-        let requests = outcome
-            .old.pins
-            .spaces
-            .get("EasyduinoEsp32s3")
-            .map_or(0, |parts| {
-                parts.iter().map(|s| s.requests.len()).sum::<usize>()
-            });
-        assert_eq!(requests, 0, "the board asks for a pin somewhere");
-        assert!(
-            outcome
-                .old.pins
-                .file
-                .boards
-                .get("EasyduinoEsp32s3")
-                .is_none_or(|e| e.is_empty())
-        );
-        assert!(outcome.old.pins.unserved.values().all(|u| u.is_empty()));
-        assert!(
-            !project().join("src/main.pins.toml").exists(),
-            "a pin file would keep an answer for a request"
-        );
-    }
 }

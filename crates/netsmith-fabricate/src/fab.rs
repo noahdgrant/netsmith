@@ -14,7 +14,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use netsmith_check::{PartSpace, PinFile};
 use netsmith_core::{Assembly, Sourced};
 use netsmith_core::{PanelSpec, timings};
 use netsmith_fab::{
@@ -28,7 +27,6 @@ use netsmith_pipeline::{BuildPolicy, Loader};
 use netsmith_router::{RouteOptions, route_with};
 
 use crate::order::{BoardFacts, PanelFacts};
-use crate::pin_swap::{self, Score};
 
 use netsmith_pipeline::{Built, Libraries, outcome_with, render_problems};
 
@@ -344,28 +342,6 @@ pub enum LockedBy {
     LockedFlag,
     /// `pins = "locked"` in `netsmith.toml`.
     Manifest,
-}
-
-impl LockedBy {
-    /// What was given, as the messages say it.
-    fn given(self) -> &'static str {
-        match self {
-            LockedBy::PinsFlag => "--pins locked",
-            LockedBy::LockedFlag => "--locked",
-            LockedBy::Manifest => "`pins = \"locked\"` in netsmith.toml",
-        }
-    }
-
-    /// How to let the pins move: drop what was given, or the flag that wins over it.
-    fn way_out(self) -> &'static str {
-        match self {
-            LockedBy::PinsFlag => "run without --pins locked",
-            LockedBy::LockedFlag => "run without --locked",
-            LockedBy::Manifest => {
-                "run with --pins auto (or set `pins = \"auto\"` in netsmith.toml)"
-            }
-        }
-    }
 }
 
 impl PinsUse {
@@ -800,7 +776,6 @@ pub fn fab_detailed(
             Err(e) => return Err(format!("{e}\n").into()),
         }
     }
-    let mut pin_state = PinState::new(&outcome.old.pins);
     let (mut built_boards, panels, systems) = (outcome.boards, outcome.panels, outcome.old.systems);
     // The STEP models parts are drawn from and the case models, found on disk (ADR 0108,
     // ADR 0109).
@@ -888,19 +863,6 @@ pub fn fab_detailed(
     ) {
         say(format!("{label}: note: {note}"));
     }
-    // Two requests that are one signal in the C header of the pin map are an error, said now
-    // with every other check of the source and before any board is placed or written.
-    let mut collisions = String::new();
-    for built in &built_boards {
-        let source = options.pin_map_source.as_deref().unwrap_or(name);
-        let spaces = pin_state.spaces_of(built);
-        if let Err(message) = crate::pin_export::render(&built.design, spaces, source) {
-            collisions.push_str(&format!("{message}\n"));
-        }
-    }
-    if !collisions.is_empty() {
-        return Err(collisions.into());
-    }
     // Each board as made, routed, by label: a system's scene is made of its members'.
     let mut routed: BTreeMap<String, Routed> = BTreeMap::new();
     for built in &built_boards {
@@ -912,28 +874,23 @@ pub fn fab_detailed(
         // The key of the package this board's inputs make (`crate::reuse`): a board of a system
         // is made again whatever the options say, its scene is made of its members as routed.
         let label = built.label();
-        let key_of = |pin_state: &PinState| {
+        let key_of = || {
             if built.system.is_some() || options.reuse == Reuse::Off {
                 return None;
             }
-            let source = options.pin_map_source.as_deref().unwrap_or(name);
             crate::reuse::key(&crate::reuse::Inputs {
                 built,
                 libraries,
                 policy,
                 options,
                 layout: layout.as_ref().map(|l| &l.0),
-                pin_map: format!(
-                    "{:?}",
-                    crate::pin_export::render(&built.design, pin_state.spaces_of(built), source)
-                ),
             })
         };
         if let Reuse::From(root) = &options.reuse
             && built.system.is_none()
         {
             let from = built.dir(root);
-            match key_of(&pin_state) {
+            match key_of() {
                 None => say(format!(
                     "{label}: made again: the inputs of a package could not be fingerprinted"
                 )),
@@ -955,18 +912,7 @@ pub fn fab_detailed(
             Some((layout, options)) => (layout, options),
             None => (&layout, options),
         };
-        let mut run = match fab_board_pinned(
-            &Pass { name, text, loader },
-            built,
-            &mut pin_state,
-            out,
-            layout,
-            libraries,
-            kicad,
-            options,
-            policy,
-            &say,
-        ) {
+        let mut run = match fab_board(built, out, layout, libraries, kicad, options, policy, &say) {
             Ok(run) => run,
             Err(failure) if options.all_refusals => {
                 refusals.extend(all_refusals_of(&label, failure));
@@ -975,11 +921,9 @@ pub fn fab_detailed(
             Err(failure) => return Err(failure),
         };
         run.fabricated.stages_run = timings::stages_run() - stages_before;
-        // A plain `fab` leaves what an order needs to reuse the package, unless pins were moved:
-        // the package is then of a pin file that is no longer the one on disk.
+        // A plain `fab` leaves what an order needs to reuse the package.
         if options.reuse == Reuse::Record
-            && pin_changes(&pin_state.original, &pin_state.file).is_empty()
-            && let Some(key) = key_of(&pin_state)
+            && let Some(key) = key_of()
             && let Err(e) = crate::reuse::write_record(&run.fabricated, &key)
         {
             say(format!(
@@ -1031,10 +975,8 @@ pub fn fab_detailed(
             "{}: making {}, its board, first",
             panel.name, panel.cell
         ));
-        let made_panel = fab_board_pinned(
-            &Pass { name, text, loader },
+        let made_panel = fab_board(
             built,
-            &mut pin_state,
             &dir.join("cell"),
             &layout,
             libraries,
@@ -1458,14 +1400,10 @@ fn fab_board(
     options: &FabOptions,
     policy: &BuildPolicy,
     say: &dyn Fn(String),
-    stuck: &mut Option<Stuck>,
-    pin_notes: &[String],
-    pin_map_of: &PinMapOf,
 ) -> Result<BoardRun, FabFailure> {
     let mut tally = Tally::default();
     let result = fab_board_tallied(
-        built, out, layout, libraries, kicad, options, policy, say, stuck, pin_notes, pin_map_of,
-        &mut tally,
+        built, out, layout, libraries, kicad, options, policy, say, &mut tally,
     );
     if !options.all_refusals {
         return result;
@@ -1523,9 +1461,6 @@ fn fab_board_tallied(
     options: &FabOptions,
     policy: &BuildPolicy,
     say: &dyn Fn(String),
-    stuck: &mut Option<Stuck>,
-    pin_notes: &[String],
-    pin_map_of: &PinMapOf,
     tally: &mut Tally,
 ) -> Result<BoardRun, FabFailure> {
     {
@@ -1551,12 +1486,6 @@ fn fab_board_tallied(
             ));
         }
         let layout = &laid;
-        // The pin map for firmware is of the pins THIS pass was made with, which are the pins
-        // of the board it writes, so a pass whose files are kept or put back (see
-        // `fab_board_pinned`) leaves the map of its own board beside it. A signal name that
-        // collides in C is an error here, before anything is placed.
-        let pin_map = pin_map_of.render(built)?;
-
         // The language's road resolves every part to its row before the design (page 08), so
         // the sourcing is the board's as it was built.
         let label = built.label();
@@ -1573,22 +1502,6 @@ fn fab_board_tallied(
             ));
             refuse(tally, options, &label, "part", errors)?;
         }
-
-        // The generic parts are judged against the board's environment with the rows they were
-        // resolved to: a row outside it would have been ordered, so nothing is placed (ADR 0099).
-        let environment = match crate::fab_environment::judge_resolved(built, &sourcing) {
-            Ok(environment) => environment,
-            Err(errors) => {
-                refuse(
-                    tally,
-                    options,
-                    &label,
-                    "environment",
-                    errors.into_iter().map(fail).collect::<String>(),
-                )?;
-                crate::fab_environment::Resolved::default()
-            }
-        };
 
         // What the requirements prove cannot be placed is said now, before the placer starts
         // (it can take a minute on a tight board).
@@ -1942,8 +1855,6 @@ fn fab_board_tallied(
         {
             say(format!("{}: warning: {note}", built.label()));
         }
-        // The board as placed, for the pin optimizer if the router leaves connections.
-        let placed = options.pins.is_some().then(|| board.clone());
         // `--save-placed`: the board as placed, for `netsmith dev route`; without it, one an earlier
         // run left is removed, so the folder never holds a placed board of another layout.
         if let Some(file) = crate::placed::save_or_remove(
@@ -2092,13 +2003,6 @@ fn fab_board_tallied(
             }
         }
         let unrouted = routing.left;
-        if let (false, Some(placed)) = (unrouted.is_empty(), placed) {
-            *stuck = Some(Stuck {
-                left: unrouted.len(),
-                crossings: Score::of(&placed).crossings,
-                placed,
-            });
-        }
         // A board with connections left is still written, so that the owner can open the part
         // that is routed in the PCB view, but it is marked INCOMPLETE and the run ends in an
         // error (see `write_incomplete`).
@@ -2188,30 +2092,6 @@ fn fab_board_tallied(
                 )
             })
             .collect();
-        // A board the reset road built has no old model to read the rails' voltages from.
-        if incomplete.is_none()
-            && let Some(trace) = built.trace.old()
-        {
-            for line in crate::track_drop::unmeasured_of(&board, &trace.model) {
-                say(format!(
-                    "{}: note: {} guideline: {line}",
-                    built.label(),
-                    crate::track_drop::RULE
-                ));
-            }
-            drops.extend(
-                crate::track_drop::drops_of(&board, &trace.model)
-                    .iter()
-                    .filter_map(crate::track_drop::NetDrop::finding)
-                    .map(|m| {
-                        format!(
-                            "{}: {} guideline: {m}",
-                            built.label(),
-                            crate::track_drop::RULE
-                        )
-                    }),
-            );
-        }
         // The impedance targets no width gives, or that a floor moves off (issue #1025): a
         // guideline too, as the width against current is.
         drops.extend(
@@ -2282,10 +2162,9 @@ fn fab_board_tallied(
             fs::write(&file, contents).map_err(|e| fail(format!("{}: {e}", file.display())))?;
         }
 
-        // The pin map for firmware, beside the board: written for an incomplete board too,
-        // whose pins are the ones it was routed with. A board with no request has none, and
-        // the two files an earlier run left are removed.
-        let pin_files = crate::pin_export::write(&dir, name, pin_map.as_ref())
+        // The pin map for firmware (ADR 0101) was the old road's: the two files an earlier run
+        // left are removed.
+        crate::pin_export::remove(&dir, name)
             .map_err(|e| fail(format!("{}: {e}", dir.display())))?;
 
         // The board's 3D scene, beside the other files that are not for the board house. A failure
@@ -2343,7 +2222,6 @@ fn fab_board_tallied(
         // Guidelines that the design goes against (ADR 0036) are for the person ordering, so
         // they are in `fab-notes.txt`.
         let mut extras = board.process_extras();
-        extras.splice(0..0, pin_notes.iter().cloned());
         extras.extend(glb_note.map(|n| format!("warning: {n}")));
         extras.extend(step_note.map(|n| format!("warning: {n}")));
         extras.extend(pdf_notes.iter().map(|n| format!("warning: {n}")));
@@ -2397,9 +2275,8 @@ fn fab_board_tallied(
         );
         extras.extend(
             built
-                .guideline_warnings_except(&environment.replaced)
+                .guideline_warnings()
                 .into_iter()
-                .chain(environment.findings)
                 .map(|w| format!("warning: {w}")),
         );
         extras.extend(drops.iter().map(|d| format!("warning: {d}")));
@@ -2410,8 +2287,6 @@ fn fab_board_tallied(
                 .iter()
                 .map(|w| format!("note: {}: {w}", built.label())),
         );
-        // What the check of the environment did and did not do, for a board that has one.
-        extras.extend(environment.notes);
         // The notes lead with what is wrong, so that nobody orders an incomplete board.
         if let Some(incomplete) = &incomplete {
             extras.insert(0, format!("ERROR: INCOMPLETE: {}", incomplete.headline()));
@@ -2576,7 +2451,6 @@ fn fab_board_tallied(
                 pcb_path.with_extension("kicad_pro"),
                 pcb_path.with_extension("svg"),
             ];
-            written.extend(pin_files);
             written.extend(glb_file);
             written.extend(step_file);
             written.extend(pdf_file);
@@ -2644,7 +2518,6 @@ fn fab_board_tallied(
             None
         };
         let mut files = vec![pcb_path.clone()];
-        files.extend(pin_files);
         files.extend(glb_file);
         files.extend(step_file);
         files.extend(pdf_file);
@@ -3021,439 +2894,6 @@ fn case_refusal(f: &netsmith_3d::FitFinding) -> String {
         _ => format!(
             "{kind}: {f}; this is an error because constraints are strict (`--constraints error` or `constraints = \"error\"`), and `--allow-drc-violations` does not waive it: state the height, close the shell, or run with `--constraints warn`"
         ),
-    }
-}
-
-/// A board the router left connections of: the board as it was placed, for the pin optimizer,
-/// and what it left.
-struct Stuck {
-    /// The router's seed: the placed board with the routes file's copper.
-    placed: Routed,
-    left: usize,
-    crossings: usize,
-}
-
-/// What `fab_board_pinned` needs to elaborate the source again with another pin map.
-struct Pass<'a> {
-    name: &'a str,
-    text: &'a str,
-    loader: &'a Loader,
-}
-
-/// The pin map of the source as the run stands: what the check gave each board's requests, what
-/// the optimizer has changed, and what the pin optimizer may move.
-struct PinState {
-    /// The pin file as the run began, and as it is now.
-    original: PinFile,
-    file: PinFile,
-    spaces: BTreeMap<String, Vec<PartSpace>>,
-    /// The proposal of `--pins locked`, with every board's moves.
-    proposed: Option<PinFile>,
-}
-
-impl PinState {
-    /// What the check decided about the requests of the parts of `built`, as the run began: none
-    /// for a board of a system, whose requests are the system's.
-    fn spaces_of(&self, built: &Built) -> &[PartSpace] {
-        match self.spaces.get(&built.board) {
-            Some(spaces) if built.system.is_none() => spaces,
-            _ => &[],
-        }
-    }
-
-    fn new(pins: &netsmith_check::PinsOutcome) -> Self {
-        Self {
-            original: pins.file.clone(),
-            file: pins.file.clone(),
-            spaces: pins.spaces.clone(),
-            proposed: None,
-        }
-    }
-}
-
-/// What a pass of `fab_board` writes the pin map for firmware from: the pins of the requests of
-/// the board that pass made, and the source file's name for the files.
-struct PinMapOf<'a> {
-    spaces: &'a [PartSpace],
-    source: &'a str,
-}
-
-impl PinMapOf<'_> {
-    /// The pin map of `built` (`None`: no request, or a board of a system).
-    fn render(&self, built: &Built) -> Result<Option<crate::pin_export::PinMap>, String> {
-        if built.system.is_some() {
-            return Ok(None);
-        }
-        crate::pin_export::render(&built.design, self.spaces, self.source)
-            .map_err(|message| format!("{message}\n"))
-    }
-}
-
-/// The requests whose pin differs between two maps, one line each: `Board.g01: p00 to p09`.
-fn pin_changes(old: &PinFile, new: &PinFile) -> Vec<String> {
-    let mut out = Vec::new();
-    for (board, entries) in &new.boards {
-        for (key, e) in entries {
-            if let Some(was) = old.board(board).and_then(|b| b.get(key))
-                && was.pin != e.pin
-            {
-                out.push(format!("{board}.{key}: {} to {}", was.pin, e.pin));
-            }
-        }
-    }
-    out
-}
-
-/// [`fab_board`], and when the router leaves connections and the board has pin requests, the
-/// pin optimizer (`pin_swap`) and a new pass of stages 1 to 5 with the pins it proposes
-/// (ADR 0101; owner decisions of 2026-11-09, Q11 to Q13 and Q16 of
-/// `docs/research/pin-assignment-options.md`).
-///
-/// With `--pins auto` each round searches the placed board for a better pin map, elaborates the
-/// source with it and places and routes again, at most `pin_swap::MAX_ROUNDS` times. A round's
-/// map is kept when it routes, or when it leaves no more connections and no more crossings than
-/// the map before it; otherwise the map before stands, and the board is made again with it so
-/// that the files are its own. The pin file is written with the map that stands. Each route of
-/// a round has the whole of the router's work budget (`FabOptions::route_budget`), and the
-/// rounds are bounded by their count, so what a run does is the same on every machine.
-///
-/// With `--pins locked` nothing is changed: the search runs once on the placed board, its
-/// proposal is written to `pins.proposed.toml` in `out`, and the run fails as before.
-///
-/// A board with no requests, a board that routes, and a board of a system (its requests are in
-/// the system's table too) are made by [`fab_board`] alone.
-#[allow(clippy::too_many_arguments)]
-fn fab_board_pinned(
-    pass: &Pass,
-    built: &Built,
-    state: &mut PinState,
-    out: &Path,
-    layout: &LayoutFile,
-    libraries: &Libraries,
-    kicad: Option<&dyn KicadCli>,
-    options: &FabOptions,
-    policy: &BuildPolicy,
-    say: &dyn Fn(String),
-) -> Result<BoardRun, FabFailure> {
-    let mut first_stuck = None;
-    let source = options.pin_map_source.as_deref().unwrap_or(pass.name);
-    let first = fab_board(
-        built,
-        out,
-        layout,
-        libraries,
-        kicad,
-        options,
-        policy,
-        say,
-        &mut first_stuck,
-        &[],
-        &PinMapOf {
-            spaces: state.spaces_of(built),
-            source,
-        },
-    );
-    let (Some(pins), Err(message), Some(first_stuck)) = (&options.pins, &first, first_stuck) else {
-        return first;
-    };
-    let board = built.board.clone();
-    let label = built.label();
-    let spaces = match state.spaces.get(&board) {
-        Some(s) if built.system.is_none() => s.clone(),
-        _ => return first,
-    };
-    let design = &built.design;
-
-    if pins.mode == PinsMode::Locked {
-        let proposal = pin_swap::improve(&spaces, design, &first_stuck.placed);
-        let mut message = message.text.clone();
-        match proposal {
-            None => message.push_str(&format!(
-                "  pins: {given}, so no pin moves; no change of the unlocked pins of {board} lowers its crossings or its ratsnest\n",
-                given = pins.locked_by.given()
-            )),
-            Some(proposal) => {
-                let base = state.proposed.clone().unwrap_or_else(|| state.file.clone());
-                let file = proposal.applied_to(&base, &board);
-                let target = out.join(PROPOSED_PINS);
-                let wrote = fs::create_dir_all(out).and_then(|()| {
-                    fs::write(
-                        &target,
-                        format!(
-                            "# Proposed by `netsmith board fab` ({}): placed and not routed, so not yet known to route. Copy it over the pin file to take it.\n{}",
-                            pins.locked_by.given(),
-                            file.to_text()
-                        ),
-                    )
-                });
-                message.push_str(&format!(
-                    "  pins: {}, so no pin moves. Moving the unlocked pins of {board} would lower the ratsnest from {} to {} (placed and not routed):\n",
-                    pins.locked_by.given(),
-                    proposal.before,
-                    proposal.after
-                ));
-                for line in &proposal.moves {
-                    message.push_str(&format!("    {line}\n"));
-                }
-                match wrote {
-                    Ok(()) => message.push_str(&format!(
-                        "  the proposed pin map is in {}; copy it over the pin file and run again, or {}\n",
-                        target.display(),
-                        pins.locked_by.way_out()
-                    )),
-                    Err(e) => message.push_str(&format!("  ({} could not be written: {e})\n", target.display())),
-                }
-                state.proposed = Some(file);
-            }
-        }
-        return Err(message.into());
-    }
-
-    // `--pins auto`: rounds of search, place and route.
-    // How many connections the files on disk leave: the first pass's, then each later pass's.
-    let mut on_disk_left = Some(first_stuck.left);
-    let mut best_stuck = first_stuck;
-    let mut best_message = message.text.clone();
-    let mut best_map = state.file.clone();
-    let mut best_spaces = spaces;
-    let mut best_built: Option<Built> = None;
-    let mut best_is_last = true;
-    let mut rounds = 0;
-    for round in 1..=pin_swap::MAX_ROUNDS {
-        let current = best_built.as_ref().unwrap_or(built);
-        let Some(proposal) = pin_swap::improve(&best_spaces, &current.design, &best_stuck.placed)
-        else {
-            say(format!(
-                "{label}: pins: round {round}: no change of the unlocked pins lowers the crossings or the ratsnest, stopping"
-            ));
-            break;
-        };
-        say(format!(
-            "{label}: pins: round {round}: {} moves; {} to {}; placing and routing again",
-            proposal.moves.len(),
-            proposal.before,
-            proposal.after
-        ));
-        let map = proposal.applied_to(&best_map, &board);
-        // The language's road reads no pin file (the pins are in the lock, page 13), and its
-        // outcome has no pin spaces, so no round is reached on it: the rounds go with the old
-        // road, whose pin file this was (ADR 0101).
-        let Ok(again) = netsmith_pipeline::outcome_with(
-            pass.name,
-            pass.text,
-            pass.loader,
-            policy,
-            Some(libraries),
-        ) else {
-            say(format!(
-                "{label}: pins: round {round}: the board does not build with the new pins, stopping"
-            ));
-            best_is_last = true;
-            break;
-        };
-        let spaces_again = again
-            .old
-            .pins
-            .spaces
-            .get(&board)
-            .cloned()
-            .unwrap_or_default();
-        let Some(next) = again.boards.into_iter().find(|b| b.label() == label) else {
-            break;
-        };
-        let notes = pin_notes(&state.original, &map);
-        rounds = round;
-        let mut stuck = None;
-        match fab_board(
-            &next,
-            out,
-            layout,
-            libraries,
-            kicad,
-            options,
-            policy,
-            say,
-            &mut stuck,
-            &notes,
-            &PinMapOf {
-                spaces: &spaces_again,
-                source,
-            },
-        ) {
-            Ok(run) => {
-                say(format!("{label}: pins: round {round}: the board routes"));
-                finish_pins(state, pins, &map, say);
-                return Ok(run);
-            }
-            Err(m) => {
-                // This pass wrote the files on disk now: how many connections they leave.
-                on_disk_left = stuck.as_ref().map(|s| s.left);
-                match stuck {
-                    Some(s) if s.left <= best_stuck.left && s.crossings <= best_stuck.crossings => {
-                        say(format!(
-                            "{label}: pins: round {round}: {} connections left (was {}), {} crossings (was {}); keeping the new pins",
-                            s.left, best_stuck.left, s.crossings, best_stuck.crossings
-                        ));
-                        best_stuck = s;
-                        best_message = m.text;
-                        best_map = map;
-                        best_spaces = spaces_again;
-                        best_built = Some(next);
-                        best_is_last = true;
-                    }
-                    _ => {
-                        say(format!(
-                            "{label}: pins: round {round}: no better than before, keeping the earlier pins"
-                        ));
-                        best_is_last = false;
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    // The files on disk are the last pass's. When the map that stands is an earlier one, make
-    // the board again with it, unless that does worse than the files already there.
-    let mut result = best_message;
-    if !best_is_last {
-        let current = best_built.as_ref().unwrap_or(built);
-        let notes = pin_notes(&state.original, &best_map);
-        let mut again = None;
-        let dir = current.dir(out);
-        let aside = set_aside(&dir);
-        let remade = fab_board(
-            current,
-            out,
-            layout,
-            libraries,
-            kicad,
-            options,
-            policy,
-            say,
-            &mut again,
-            &notes,
-            &PinMapOf {
-                spaces: &best_spaces,
-                source,
-            },
-        );
-        let remake_left = match (&remade, &again) {
-            (Ok(_), _) => Some(0),
-            (Err(_), Some(stuck)) => Some(stuck.left),
-            // No unrouted connection was counted: either the pass stopped before it routed, and
-            // wrote nothing, or it routed everything and failed after (the design rules check, say),
-            // and wrote the folder.
-            (Err(_), None) => dir.is_dir().then_some(0),
-        };
-        let keep = aside.is_some() && keep_earlier_files(remake_left, on_disk_left);
-        if keep && let Some(aside) = &aside {
-            let back = set_back(&dir, aside);
-            say(format!(
-                "{label}: pins: the board made again with the pins that stand left {} connection(s), the files before it {}: keeping the files before it",
-                remake_left.map_or_else(|| "no board".to_string(), |n| n.to_string()),
-                on_disk_left.map_or_else(|| "?".to_string(), |n| n.to_string()),
-            ));
-            result.push_str(&format!(
-                "  pins: the files in {} are those of the last round of pins, which is not the pin map written ({}); do not order from them\n",
-                dir.display(),
-                why_earlier_files_stay(remake_left)
-            ));
-            if let Err(e) = back {
-                result.push_str(&format!(
-                    "  ({} could not be restored: {e})\n",
-                    dir.display()
-                ));
-            }
-        } else {
-            if let Some(aside) = &aside {
-                let _ = fs::remove_dir_all(aside);
-            }
-            if let Err(m) = remade {
-                result = m.text;
-            }
-        }
-    }
-    finish_pins(state, pins, &best_map, say);
-    if rounds > 0 {
-        result.push_str(&format!(
-            "  pins: tried {rounds} round(s) of swapping the unlocked pins; the board still has {} connection(s) left\n",
-            best_stuck.left
-        ));
-    }
-    Err(result.into())
-}
-
-/// Whether the files of the pass before the remake stay, because the remake did not do better
-/// than they do: `remake_left` is the connections the remake left (`None`: it made no board),
-/// `on_disk_left` those of the files on disk (`None`: not known, so the remake is not held
-/// against them). A remake that leaves more connections than the files on disk, or that made no
-/// board, never replaces them.
-fn keep_earlier_files(remake_left: Option<usize>, on_disk_left: Option<usize>) -> bool {
-    match (remake_left, on_disk_left) {
-        (Some(remake), Some(on_disk)) => remake > on_disk,
-        (Some(_), None) => false,
-        (None, _) => true,
-    }
-}
-
-/// What to say of a remake whose board did not replace the files before it: it made no board
-/// (`None`: it failed before it routed, in placement, say) or it left more connections.
-fn why_earlier_files_stay(remake_left: Option<usize>) -> &'static str {
-    match remake_left {
-        Some(_) => "making the board again with it left more connections",
-        None => "making the board again with it made no board",
-    }
-}
-
-/// Move the folder `dir` of a board's files aside, so that a pass can write it afresh and the
-/// old files come back if that pass does worse ([`set_back`]). `None` when there is no folder, or
-/// it could not be moved (then the pass writes over it, as every pass does).
-fn set_aside(dir: &Path) -> Option<PathBuf> {
-    let name = dir.file_name()?.to_string_lossy().into_owned();
-    let aside = dir.with_file_name(format!(".{name}.before-remake"));
-    let _ = fs::remove_dir_all(&aside);
-    dir.is_dir()
-        .then(|| fs::rename(dir, &aside).ok().map(|()| aside))
-        .flatten()
-}
-
-/// Put the folder moved aside by [`set_aside`] back where it was, in place of what a pass wrote.
-fn set_back(dir: &Path, aside: &Path) -> std::io::Result<()> {
-    let _ = fs::remove_dir_all(dir);
-    fs::rename(aside, dir)
-}
-
-/// The proposed pin map of `--pins locked`, in the output folder.
-const PROPOSED_PINS: &str = "pins.proposed.toml";
-
-/// The line of `fab-notes.txt` that says the pin map is not the one the run began with: a changed
-/// pin is a change of the firmware.
-fn pin_notes(old: &PinFile, new: &PinFile) -> Vec<String> {
-    let changes = pin_changes(old, new);
-    if changes.is_empty() {
-        return Vec::new();
-    }
-    vec![format!(
-        "pin map changed by this run, so the firmware's pin map changes: {}",
-        changes.join("; ")
-    )]
-}
-
-/// Make `map` the pin map the run ends with, and under `--pins auto` write the pin file when it
-/// differs from the one the run began with.
-fn finish_pins(state: &mut PinState, pins: &PinsUse, map: &PinFile, say: &dyn Fn(String)) {
-    state.file = map.clone();
-    if state.file == state.original {
-        return;
-    }
-    match fs::write(&pins.file, state.file.to_text()) {
-        Ok(()) => {
-            say(format!("wrote {}", pins.file.display()));
-            for line in pin_changes(&state.original, &state.file) {
-                say(format!("  {line}"));
-            }
-        }
-        Err(e) => say(format!("error: {}: {e}", pins.file.display())),
     }
 }
 
@@ -4485,48 +3925,6 @@ mod tests {
         assert!(!said[0].contains("layout seed"), "{said:?}");
     }
 
-    #[test]
-    fn a_remake_that_leaves_more_connections_does_not_replace_the_files_before_it() {
-        // Fewer or as many connections left: the remake is as good, and the pin file's map
-        // matches the files.
-        assert!(!keep_earlier_files(Some(2), Some(3)));
-        assert!(!keep_earlier_files(Some(3), Some(3)));
-        assert!(!keep_earlier_files(Some(0), Some(3)));
-        // More: the files before it stay.
-        assert!(keep_earlier_files(Some(4), Some(3)));
-        // No board made: nothing to put in their place.
-        assert!(keep_earlier_files(None, Some(3)));
-        // What is said of it depends on which happened.
-        assert!(why_earlier_files_stay(Some(4)).contains("left more connections"));
-        assert!(why_earlier_files_stay(None).contains("made no board"));
-        assert!(!why_earlier_files_stay(None).contains("left more connections"));
-        assert!(keep_earlier_files(None, None));
-        // The files before are not known: the remake is not held against them.
-        assert!(!keep_earlier_files(Some(9), None));
-    }
-
-    #[test]
-    fn the_files_set_aside_come_back_whole() {
-        let root = netsmith_testkit::TempDir::new("fab-set-aside");
-        let dir = root.join("Board");
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("Board.kicad_pcb"), "earlier").unwrap();
-        fs::write(dir.join("kept-only-here.txt"), "earlier").unwrap();
-        let aside = set_aside(&dir).expect("a folder is moved aside");
-        assert!(!dir.exists());
-        // A pass writes the folder afresh, and less of it.
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("Board.kicad_pcb"), "worse").unwrap();
-        set_back(&dir, &aside).unwrap();
-        assert_eq!(
-            fs::read_to_string(dir.join("Board.kicad_pcb")).unwrap(),
-            "earlier"
-        );
-        assert!(dir.join("kept-only-here.txt").is_file());
-        assert!(!aside.exists());
-        // No folder, nothing to set aside.
-        assert!(set_aside(&root.join("Nothing")).is_none());
-    }
     #[test]
     fn the_note_without_kicad_says_netsmiths_own_check_still_runs() {
         let note = super::no_kicad_note(&netsmith_kicad::Search::under("/nowhere"));
