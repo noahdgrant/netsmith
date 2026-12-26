@@ -118,7 +118,8 @@ export async function run({ page, shot, step, expect, project, resetRepo, allowC
     await choose('against', 'warn-hot');
     await sentenceIs('2 new warnings');
     const warn = await summary();
-    expect(/^2 new warnings/.test(warn.trim()) && !/error/.test(warn), `the sentence (${warn})`);
+    // The resistors' values changed too (what makes them hot), so the sentence says those first.
+    expect(/(^|, )2 new warnings/.test(warn.trim()) && !/error/.test(warn), `the sentence (${warn})`);
     const problems = await tile('problems');
     expect(/Problems 2 new/.test(problems) && /\+2 warnings/.test(problems), `the Problems tile (${problems})`);
     expect((await page.locator('[data-testid="tile-problems"] .tchip.del').count()) >= 1, 'a new warning is red');

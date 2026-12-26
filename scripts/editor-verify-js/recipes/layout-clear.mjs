@@ -12,7 +12,7 @@ export async function run(tools) {
   try {
     await body(tools);
   } finally {
-    const layout = layoutFile(tools.project, 'schematic_bench.sch.toml');
+    const layout = layoutFile(tools.project, 'src/schematic_bench.sch.toml');
     const before = await pageVersion(tools.page);
     const there = layout.exists();
     layout.remove();
@@ -23,9 +23,9 @@ export async function run(tools) {
 
 async function body({ page, shot, step, expect, project, section, allowConsole }) {
   // The file is open in a tab of Source and is deleted at the end: the page reads the open files after each analysis and the server says 404.
-  allowConsole(/api\/file\?path=schematic_bench\.sch\.toml/);
+  allowConsole(/api\/file\?path=src(\/|%2F)schematic_bench\.sch\.toml/);
   const NAME = 'schematic_bench.sch.toml';
-  const layout = layoutFile(project, NAME);
+  const layout = layoutFile(project, `src/${NAME}`);
   layout.remove();
   const board = 'SchematicBench';
   await page.setViewportSize({ width: 1400, height: 900 });

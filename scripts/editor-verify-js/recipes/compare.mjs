@@ -277,7 +277,7 @@ export async function run({ page, shot, step, expect, section, project, resetRep
   const count = await text('[data-testid="diff-count"]');
   expect(/1 of \d+ changes?/.test(count), `the number of changes (${count})`);
   expect((await page.locator('.diff-col .cm-content').first().innerText()).includes('150ohm'), 'the base side has the old line');
-  expect((await page.locator('.diff-col .cm-content').nth(1).innerText()).includes('.r1: Resistor {}'), 'the head side has the new line');
+  expect((await page.locator('.diff-col .cm-content').nth(1).innerText()).split('\n').some((l) => l.trim() === '.r1: Resistor'), 'the head side has the new line');
   await shot('diff-side');
   await page.click('[data-testid="diff-next"]');
   expect(/2 of/.test(await text('[data-testid="diff-count"]')), 'next change');
@@ -315,7 +315,7 @@ export async function run({ page, shot, step, expect, section, project, resetRep
   await barsOf(0).first().click();
   await whenIdle(page);
   expect(JSON.stringify(await counts(0)) === JSON.stringify(c0.slice(1)) && JSON.stringify(await counts(1)) === JSON.stringify(c0.slice(1)), 'the first run is open in both views');
-  expect((await col(0).locator('.cm-content').innerText()).includes('Two boards in one system'), 'its lines are there');
+  expect((await col(0).locator('.cm-content').innerText()).includes('a 3.3 V regulator board that powers a small LED board'), 'its lines are there');
   await barsOf(0).first().focus();
   await page.keyboard.press('Enter');
   await whenIdle(page);
@@ -574,7 +574,7 @@ export async function run({ page, shot, step, expect, section, project, resetRep
   await page.waitForSelector('[data-testid="cmp-head-errors"]');
   await tab('problems');
   await page.waitForSelector('.cr-kind.k-problem');
-  expect(/`Color` has no variant `Rde`/.test(await text('[data-testid="cmp-list"]')) && /New/.test(await text('[data-testid="cmp-list"]')), 'the new error is listed');
+  expect(/Color has no variant `Rde`/.test(await text('[data-testid="cmp-list"]')) && /New/.test(await text('[data-testid="cmp-list"]')), 'the new error is listed');
   expect(/\d+ new/.test(tile_text(await text('[data-testid="tile-problems"]'))), 'and the tile counts it');
   await shot('problems');
   fs.writeFileSync(file, original);
@@ -621,7 +621,7 @@ export async function run({ page, shot, step, expect, section, project, resetRep
   await page.waitForSelector('[data-testid="cmp-broken"]');
   await page.unroute('**/api/compare**');
   expect(/does not analyse/.test(await text('[data-testid="cmp-error"]')), `the sentence (${await text('[data-testid="cmp-error"]')})`);
-  expect(/unknown type/.test(await text('.cmp-baseproblems')), 'the error of the ref');
+  expect(/there is no type `Resistr`/.test(await text('.cmp-baseproblems')), 'the error of the ref');
   expect(/cannot compare/.test(await text('[data-testid="compare-chip"]')), 'the chip says it cannot compare');
   await shot('broken-ref');
   await page.click('[data-testid="another-ref"]');

@@ -3986,8 +3986,13 @@ pub fn bom_entries(
 /// value it starts from when the design states one, and the range it is tuned in:
 /// `DNP 4.7pF (tune 1pF..10pF)`, or `DNP (tune 1pF..10pF)` for a part that has no value but
 /// its range. The word comes first, so that a person reading the bill, and the board house,
-/// see it before the value.
+/// see it before the value. A design value that already says it (the new road's label,
+/// `DNP 18pF`, spec page 12 4.1.5) says it once.
 pub fn dnp_comment(value: &str, dnp: &netsmith_core::NotFitted) -> String {
+    let value = match value.strip_prefix("DNP") {
+        Some(rest) if rest.is_empty() || rest.starts_with(' ') => rest.trim_start(),
+        _ => value,
+    };
     match &dnp.tune {
         Some(range) if range == value => format!("DNP (tune {range})"),
         Some(range) => format!("DNP {value} (tune {range})"),
@@ -4371,6 +4376,25 @@ pub fn marks_of(board: &Placed) -> netsmith_geom::DrcMarks {
 #[cfg(test)]
 mod tests {
     use netsmith_router::Weights;
+
+    /// A not-fitted part's comment says DNP once, whether or not the design's value says it.
+    #[test]
+    fn a_not_fitted_comment_says_dnp_once() {
+        let dnp = |tune: Option<&str>| netsmith_core::NotFitted {
+            refdes: "C1".to_string(),
+            tune: tune.map(str::to_string),
+        };
+        assert_eq!(
+            super::dnp_comment("DNP 18pF 50V", &dnp(None)),
+            "DNP 18pF 50V"
+        );
+        assert_eq!(super::dnp_comment("18pF 50V", &dnp(None)), "DNP 18pF 50V");
+        assert_eq!(
+            super::dnp_comment("DNP 4.7pF", &dnp(Some("1pF..10pF"))),
+            "DNP 4.7pF (tune 1pF..10pF)"
+        );
+        assert_eq!(super::dnp_comment("DNPX", &dnp(None)), "DNP DNPX");
+    }
 
     fn project_with(keys: &str) -> crate::project::Manifest {
         crate::project::Manifest::parse(&format!("[project]\nname = \"a\"\n{keys}")).unwrap()

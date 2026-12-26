@@ -36,10 +36,11 @@ export async function run({ page, shot, step, expect, section, project }) {
   await page.locator('.cm-content').click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('\n]');
+  await whenIdle(page);
   await page.waitForSelector('.cm-content .cm-lintRange-error');
-  const line = page.locator('.cm-content .cm-line', { hasText: /^\]$/ });
-  const box = await line.boundingBox();
-  await page.mouse.move(box.x + 3, box.y + box.height / 2);
+  const mark = page.locator('.cm-content .cm-line', { hasText: /^\]$/ }).locator('.cm-lintRange-error');
+  const box = await mark.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForSelector('.cm-tooltip');
   const tip = (await page.locator('.cm-tooltip').first().innerText()).trim();
   expect(tip.length > 10, `a tooltip with words, not an unexplained mark (${tip.slice(0, 140)})`);

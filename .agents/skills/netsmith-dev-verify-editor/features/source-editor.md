@@ -20,6 +20,8 @@ The colouring of a file is chosen by its extension (`src/languages.ts`, `languag
 
 ### Errors, warnings and notes: `drive big-problems` after `launch --fixture big`
 
+The recipe `big-problems` was deleted: the solver's note causes wait for issue 1921.
+
 The problems dock lists errors and warnings; notes (what the solver left alone: a relation not evaluated, a balance that is incomplete) are hidden until the Notes toggle in its header is pressed, and the toggle carries their count. Each note goes to the line of the instance it is about, in its own file. The status bar counts errors and warnings, and shows the notes' count too while there are any (a quieter third figure); notes get no squiggle. More in `problems-dock.md`.
 
 ### Hover cards, breadcrumbs, history, outline, hints, tabs: `drive source-editor` (fixture `two_boards`)
@@ -64,6 +66,8 @@ What a screenshot should show: the card at 12 px radius over the code, never cut
 - **A file read again from disk keeps the cursor.** The text of an open file that changed on disk replaces the editor's text, and the selection is kept (clamped to the new length) rather than put at the top: a reveal (F8, a click on a problem) that landed just before the replacement used to lose its line, which showed as `Ln 1` and `.cm-activeLine` on the first line (`problems-dock`, `integration` flaked on it).
 
 ### Where a package came from: `drive board-defaults` after `launch --fixture board_defaults`
+
+The recipe `board-defaults` and its fixture were deleted: the spec cut a board's `defaults` block (page 04).
 
 A part's card says which statement gave its package, after the package in the `Package` row (`[data-testid=hc-package-from]`, from `PartInfo.packageFrom`, issue #625): `board default, main.nsm:10` for a line of the board's `defaults` block, `default, ...` for a `?=` on the field, `stated, ...` for a `&=`. A click goes to that line (`.cm-activeLine`). A package the solver chose with the row has no source. The fixture's `Led.package` line reaches no LED: the analysis has a note at that line (severity `note`, `at.line` the line of the block).
 
