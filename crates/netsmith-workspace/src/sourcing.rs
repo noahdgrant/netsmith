@@ -12,10 +12,10 @@ use netsmith_solve::Catalogs;
 
 use super::analysis::BoardData;
 use netsmith_catalog::refresh;
-use netsmith_catalog::resolve::{Unresolved, resolve_generics};
 use netsmith_catalog::supply::{Channel, Lookup, PartKey, Quote, Supply};
 use netsmith_core::Sourced;
 use netsmith_pipeline::BuildPolicy;
+use netsmith_pipeline::resolve::{Unresolved, resolve_generics};
 
 /// What the note of the bill of materials says of a run with `--offline` (issue #803).
 pub const OFFLINE_NOTE: &str = "Offline (--offline): no supplier was asked, so stock and price are not checked now; a price shown is an answer kept earlier or the project's own file, with the day it was read.";

@@ -1,7 +1,7 @@
 //! Embeds the reset road's std in the binary (`reset::std`, switch plan A1): every `.nsm` file
 //! under the workspace's `std/` folder, as its path below the folder
-//! (`parts/passive.nsm`) and its text, and every `.csv` file of `std/catalogs/`, as its
-//! family (`resistor`) and its text. Adding a file touches no list. A released or installed
+//! (`parts/passive.nsm`) and its text. Adding a file touches no list. Its catalogs
+//! (`std/catalogs/*.csv`) are embedded by `netsmith-catalog` (`reset::STD_CATALOGS`). A released or installed
 //! binary then needs no checkout, as `netsmith-check/build.rs` does for the old std.
 
 use std::fmt::Write as _;
@@ -33,31 +33,8 @@ fn main() {
     }
     out.push_str("]\n");
 
-    let catalogs_dir = std_dir.join("catalogs");
-    let mut catalogs: Vec<PathBuf> = std::fs::read_dir(&catalogs_dir)
-        .expect("read std/catalogs/")
-        .map(|e| e.expect("std/catalogs/ entry").path())
-        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "csv"))
-        .collect();
-    catalogs.sort();
-    let mut rows = String::from("&[\n");
-    for file in &catalogs {
-        let family = file
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .expect("UTF-8 file name");
-        writeln!(
-            rows,
-            "    ({family:?}, include_str!({:?})),",
-            absolute(file)
-        )
-        .unwrap();
-    }
-    rows.push_str("]\n");
-
     let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
     std::fs::write(out_dir.join("std_next_files.rs"), out).expect("write std_next_files.rs");
-    std::fs::write(out_dir.join("std_next_catalogs.rs"), rows).expect("write std_next_catalogs.rs");
 }
 
 fn absolute(file: &Path) -> String {

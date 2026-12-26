@@ -53,12 +53,6 @@ impl SchematicFormat {
     }
 }
 
-/// What `--board` picked: a board, or a system and its members.
-enum Picked<'a> {
-    Board(&'a Built),
-    System(&'a netsmith_pipeline::SolvedSystem, Vec<&'a Built>),
-}
-
 /// Draws one board's (or system's) schematic and writes it as a PDF, an SVG or a PNG. Exit 0
 /// when it is written, 1 when the board does not build, 2 when the command cannot start, the
 /// board or the sheet is not there, or the file cannot be written.
@@ -100,12 +94,7 @@ pub fn run(args: Args) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
-        let names: Vec<String> = outcome
-            .boards
-            .iter()
-            .map(Built::label)
-            .chain(outcome.old.systems.iter().map(|s| s.name.clone()))
-            .collect();
+        let names: Vec<String> = outcome.boards.iter().map(Built::label).collect();
         let picked = match args.board.as_deref() {
             Some(name) => pick(&outcome, name),
             None if names.len() == 1 => pick(&outcome, &names[0]),
@@ -140,7 +129,7 @@ pub fn run(args: Args) -> ExitCode {
             symbols: libraries.symbols.clone(),
             footprints: libraries.footprints.clone(),
         };
-        return write(&args, &picked, &libraries, &inputs);
+        return write(&args, picked, &libraries, &inputs);
     }
     match args.board.as_deref() {
         Some(name) => eprintln!(
@@ -155,11 +144,7 @@ pub fn run(args: Args) -> ExitCode {
     ExitCode::from(2)
 }
 
-fn pick<'a>(outcome: &'a netsmith_pipeline::Outcome, name: &str) -> Option<Picked<'a>> {
-    if let Some(system) = outcome.old.systems.iter().find(|s| s.name == name) {
-        let members = netsmith_fabricate::system3d::members(system, &outcome.boards);
-        return Some(Picked::System(system, members));
-    }
+fn pick<'a>(outcome: &'a netsmith_pipeline::Outcome, name: &str) -> Option<&'a Built> {
     outcome
         .boards
         .iter()
@@ -172,12 +157,11 @@ fn pick<'a>(outcome: &'a netsmith_pipeline::Outcome, name: &str) -> Option<Picke
                 _ => None,
             }
         })
-        .map(Picked::Board)
 }
 
 fn write(
     args: &Args,
-    picked: &Picked,
+    built: &Built,
     libraries: &netsmith_pipeline::Libraries,
     inputs: &Inputs,
 ) -> ExitCode {
@@ -194,29 +178,7 @@ fn write(
         }
         Ok(svg)
     };
-    let (label, svgs) = match picked {
-        Picked::Board(built) => (built.label(), draw(built).map(|s| vec![s])),
-        Picked::System(system, members) => {
-            let mut svgs = vec![schematic::system_svg(system)];
-            // A PDF has every member's sheets after the system's own; a picture is the
-            // system's sheet.
-            let all = if format == schematic::Format::Pdf {
-                members
-                    .iter()
-                    .map(|b| draw(b))
-                    .collect::<Result<Vec<_>, _>>()
-            } else {
-                Ok(Vec::new())
-            };
-            (
-                system.name.clone(),
-                all.map(|more| {
-                    svgs.extend(more);
-                    svgs
-                }),
-            )
-        }
-    };
+    let (label, svgs) = (built.label(), draw(built).map(|s| vec![s]));
     let svgs = match svgs {
         Ok(s) => s,
         Err(why) => {

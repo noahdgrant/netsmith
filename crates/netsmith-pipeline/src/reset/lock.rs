@@ -23,12 +23,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use netsmith_check::PinFile;
 use netsmith_elaborate::model::InstPath;
 use netsmith_resolve::model::{BoardLock, LockedPick, SourceLock};
-use netsmith_solve::PickLock;
 
 use super::Settings;
+use super::old_files::{OldLock, PinFile};
 use crate::pick_lock::{Kept, Numbering, Parts, Refresh};
 use crate::{BuildPolicy, Libraries, Loader, Outcome, Trace, render_problems};
 
@@ -76,9 +75,9 @@ pub(crate) fn parse(file: &Path, text: &str) -> Result<SourceLock, String> {
 /// its path with every index left out as the new lock keys a pick (`caps[1]` is `caps`, and the
 /// first entry of a group stands for it), and the designators as they are. A part with no `mpn`
 /// (a lock of version 1) is left out and picked again.
-pub fn convert(old: &PickLock) -> SourceLock {
+pub fn convert(old: &OldLock) -> SourceLock {
     let mut lock = SourceLock::default();
-    for (unit, rows) in old.units() {
+    for (unit, rows) in &old.parts {
         let board = lock.boards.entry(unit.to_string()).or_default();
         for row in rows {
             let Some(mpn) = &row.mpn else { continue };
@@ -91,7 +90,7 @@ pub fn convert(old: &PickLock) -> SourceLock {
             });
         }
     }
-    for (unit, designators) in old.designators.units() {
+    for (unit, designators) in &old.designators {
         let board = lock.boards.entry(unit.to_string()).or_default();
         board.designators = designators.clone();
     }
@@ -128,7 +127,7 @@ pub fn refresh(
     let converted = found.as_deref().is_some_and(is_old);
     let before = match &found {
         None => None,
-        Some(_) if converted => crate::pick_lock::read(&file)?.map(|old| convert(&old)),
+        Some(_) if converted => OldLock::read(&file)?.map(|old| convert(&old)),
         Some(text) => Some(parse(&file, text).map_err(|e| format!("error: {e}"))?),
     };
     let pin_path = pin_file(source.path);
@@ -345,7 +344,7 @@ pub fn refresh(
     Ok(Refresh {
         file: file.clone(),
         existed: found.is_some(),
-        now: PickLock::new(&file.display().to_string()),
+        now: crate::pick_lock::no_old_lock(&file),
         diff,
         paths: paths.into_iter().collect(),
         reported,

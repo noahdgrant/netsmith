@@ -20,10 +20,6 @@ pub struct Args {
     /// Text for a person, or one JSON document on stdout.
     ///
     /// `json` prints one JSON document on stdout and nothing else there: `command` (`catalog check`), `ok` (false when a row's footprint is not its package, as the exit code 1 says), `rows` (the rows with a package), `measured`, the `mismatches` (each its `file`, `line`, `catalog`, `mpn`, `package` and `problems`, each problem naming both numbers and the source), `not_known` (the packages netsmith knows no size of), `no_footprint` (`catalog` and `package` that no `kicad.toml` row gives a footprint), `unread` (`footprint` and `why`, a footprint that could not be read) and `known` (the packages netsmith knows the size of).
-    /// Read and write catalogs of the reset language's format (page 08: supplier codes in the
-    /// row, no offers file): a tool setting that goes with the old road, so it is hidden.
-    #[arg(long, hide = true)]
-    pub reset: bool,
     #[arg(long, value_enum, default_value = "text")]
     pub format: Format,
 }
@@ -80,20 +76,12 @@ pub fn run(args: Args) -> ExitCode {
     };
     // A check of the project's catalogs looks at its release too (issue #1657).
     crate::release_warning::open(project.as_ref());
-    // The reset road's std (its definitions and catalogs), read once.
-    let reset = match args
-        .reset
-        .then(|| netsmith_fabricate::refresh::reset_sources(project.as_ref()))
-        .transpose()
-    {
-        Ok(r) => r,
+    // The standard library's definitions and catalogs, read once.
+    let sources = match netsmith_fabricate::refresh::reset_sources(project.as_ref()) {
+        Ok(s) => s,
         Err(e) => return fail(e),
     };
-    let context = match &reset {
-        Some(sources) => Context::of_reset(project.as_ref(), sources),
-        None => Context::of(project.as_ref()),
-    };
-    let context = match context {
+    let context = match Context::of_reset(project.as_ref(), &sources) {
         Ok(c) => c,
         Err(e) => return fail(e),
     };
@@ -111,14 +99,7 @@ pub fn run(args: Args) -> ExitCode {
                 }
             }
         }
-        match &reset {
-            Some(sources) => files.extend(netsmith_fabricate::refresh::reset_std_files(sources)),
-            None => {
-                for (name, shown, text) in netsmith_solve::built_in_files() {
-                    files.push((name.to_string(), shown.to_string(), text.to_string()));
-                }
-            }
-        }
+        files.extend(netsmith_fabricate::refresh::reset_std_files(&sources));
     } else {
         for path in &args.paths {
             match files_at(&cwd.join(path), &cwd) {

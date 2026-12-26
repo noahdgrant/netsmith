@@ -264,6 +264,7 @@ The physical file keeps its form in this release; its new form (`docs/spec/physi
 |---|---|
 | `netsmith project migrate-offers` | gone: the offers are the catalog rows' supplier columns |
 | `netsmith board build --reset`, `board fab --reset`, `NETSMITH_RESET=1` | gone: the new language is the only one |
+| `netsmith catalog check --reset` | `netsmith catalog check`: it measures the rows of the standard library's catalogs (`std/catalogs`) always, where with no flag it measured the old built-in catalogs |
 | `// lint: off naming`, `// lint: off redundant` | refused: the linter has no such rule (`naming` is a rule of the language) |
 
 ### Errors in the source, the files beside it and the command line
