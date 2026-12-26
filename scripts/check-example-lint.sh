@@ -80,8 +80,8 @@ if [ "$failed" -ne 0 ]; then
     cat >&2 <<'MSG'
 
 check-example-lint: FAILED
-An example has a finding of `netsmith project lint` (an unused import or definition, a redundant
-statement, a name against the guide), or could not be linted (it does not check). Change the source
+An example has a finding of `netsmith project lint` (an unused import, or a definition or member
+nothing uses), or could not be linted (it does not check). Change the source
 as the finding says. A finding that is to stay is turned off where it is, with `// lint: off <rule>`
 on its line (or alone on the line above it), or for a project with `[lint] off = ["<rule>"]` in its
 netsmith.toml. To see the findings, run `netsmith project lint` in the example's folder.

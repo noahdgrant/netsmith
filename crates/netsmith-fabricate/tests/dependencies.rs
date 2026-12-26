@@ -98,17 +98,10 @@ fn a_module_of_a_project_with_no_such_dependency_is_unknown() {
 }
 
 #[test]
-fn a_dependencys_catalogs_are_read_with_the_projects_own() {
+fn a_dependencys_catalogs_are_watched_with_the_projects_own() {
     let root = workspace("shared = { path = \"../shared\" }\n");
     let project = Project::load(&root.join("app")).unwrap();
-    let files: Vec<String> = project
-        .all_catalog_files()
-        .unwrap()
-        .into_iter()
-        .map(|f| f.file)
-        .collect();
-    assert_eq!(files, ["../shared/catalogs/acme_r.csv"]);
-    // The project's own catalog files are still only its own.
+    // The project's own catalog files are only its own.
     assert!(project.catalog_files().unwrap().is_empty());
     // A dependency's catalog is watched, so the editor builds again when it changes.
     let target = Target::resolve_from(&root.join("app"), None).unwrap();

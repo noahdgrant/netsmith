@@ -1,6 +1,55 @@
-//! Engineering-notation text for quantities (`8mA`, `2.55V..3.45V`, `300Ω`).
+//! A range of a value of one of the kinds the power tree and the part card show, and its text
+//! in engineering notation (`8mA`, `2.55V..3.45V`, `300Ω`): what the editor writes beside a
+//! settled value.
 
-use crate::quantity::Quantity;
+/// The kind of a value: volts, amperes, watts, ohms, farads, henries or a plain number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Dimension(Option<&'static str>);
+
+impl Dimension {
+    pub const NONE: Self = Self(None);
+    pub const CURRENT: Self = Self(Some("A"));
+    pub const POWER: Self = Self(Some("W"));
+    pub const VOLTAGE: Self = Self(Some("V"));
+    pub const RESISTANCE: Self = Self(Some("Ω"));
+    pub const CAPACITANCE: Self = Self(Some("F"));
+    pub const INDUCTANCE: Self = Self(Some("H"));
+}
+
+/// A closed range `lo..hi` of a value of kind `dim`, its ends finite.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Quantity {
+    dim: Dimension,
+    lo: f64,
+    hi: f64,
+}
+
+impl Quantity {
+    /// `lo..hi`; `None` when an end is not finite or `lo` is above `hi`.
+    pub fn interval(dim: Dimension, lo: f64, hi: f64) -> Option<Self> {
+        if !lo.is_finite() || !hi.is_finite() || lo > hi {
+            return None;
+        }
+        // `+ 0.0` turns a negative zero into a zero, so a range never prints as `-0V`.
+        Some(Self {
+            dim,
+            lo: lo + 0.0,
+            hi: hi + 0.0,
+        })
+    }
+
+    pub fn lo(&self) -> f64 {
+        self.lo
+    }
+
+    pub fn hi(&self) -> f64 {
+        self.hi
+    }
+
+    fn mid(&self) -> f64 {
+        self.lo / 2.0 + self.hi / 2.0
+    }
+}
 
 const PREFIXES: [(i32, &str); 9] = [
     (-15, "f"),
@@ -36,32 +85,12 @@ enum Round {
 
 impl std::fmt::Display for Quantity {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let symbol = self.dim().unit_symbol();
-        let render = |v: f64, round: Round, digits: i32| match symbol {
+        let render = |v: f64, round: Round, digits: i32| match self.dim.0 {
             Some(s) => with_prefix(v, s, round, digits),
-            None if self.dim().is_dimensionless() => trim(round_to(v, round, digits), digits),
-            None => format!(
-                "{} {}",
-                trim(round_to(v, round, digits), digits),
-                self.dim()
-            ),
+            None => trim(round_to(v, round, digits), digits),
         };
-        // An open end is shown as no number: `1.6mm..`, `..5mm`, and `..` for no limit.
-        if !self.is_bounded() {
-            let end = |v: f64, round: Round| match v.is_finite() {
-                true if v.abs() < NEGLIGIBLE => render(0.0, Round::Nearest, SIGNIFICANT),
-                true => render(v, round, SIGNIFICANT),
-                false => String::new(),
-            };
-            return write!(
-                f,
-                "{}..{}",
-                end(self.lo(), Round::Down),
-                end(self.hi(), Round::Up)
-            );
-        }
         // Outward rounding leaves computed "points" a hair wide; show them as points.
-        let scale = self.lo().abs().max(self.hi().abs());
+        let scale = self.lo.abs().max(self.hi.abs());
         // What interval arithmetic leaves of a cancellation (`137mA - 137mA` is a few
         // thousandths of a femtoampere, or less) is zero.
         let tidy = |v: f64| {
@@ -71,7 +100,7 @@ impl std::fmt::Display for Quantity {
                 v
             }
         };
-        if self.hi() - self.lo() <= scale * 1e-12 {
+        if self.hi - self.lo <= scale * 1e-12 {
             let mid = if self.mid().abs() < NEGLIGIBLE {
                 0.0
             } else {
@@ -79,7 +108,7 @@ impl std::fmt::Display for Quantity {
             };
             write!(f, "{}", render(mid, Round::Nearest, SIGNIFICANT))
         } else {
-            let (lo, hi) = (tidy(self.lo()), tidy(self.hi()));
+            let (lo, hi) = (tidy(self.lo), tidy(self.hi));
             // Digits are added until rounding outward has not made the range much wider than
             // it is (`1.000001..1.000004` is not `1..1.001`).
             let mut digits = SIGNIFICANT;
@@ -155,99 +184,58 @@ fn trim(value: f64, significant: i32) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::Quantity;
+    use super::{Dimension, Quantity};
 
-    fn q(value: f64, unit: &str) -> Quantity {
-        Quantity::literal(value, Some(unit)).unwrap().quantity
+    fn interval(dim: Dimension, lo: f64, hi: f64) -> String {
+        Quantity::interval(dim, lo, hi).unwrap().to_string()
     }
 
     #[test]
     fn points_use_engineering_prefixes() {
-        assert_eq!(q(8.0, "mA").to_string(), "8mA");
-        assert_eq!(q(300.0, "ohm").to_string(), "300Ω");
-        assert_eq!(q(1.0, "kohm").to_string(), "1kΩ");
-        assert_eq!(q(100.0, "nF").to_string(), "100nF");
-        assert_eq!(q(3.3, "V").to_string(), "3.3V");
-        assert_eq!(q(0.0, "V").to_string(), "0V");
-        assert_eq!(q(-2.5, "mV").to_string(), "-2.5mV");
-    }
-
-    #[test]
-    fn ranges_show_both_ends() {
-        let r = Quantity::range(&q(1.8, "V"), &q(2.2, "V")).unwrap();
-        assert_eq!(r.to_string(), "1.8V..2.2V");
-    }
-
-    #[test]
-    fn an_open_end_is_shown_as_no_number() {
-        let low = Quantity::at_least(&q(1.6, "mm")).unwrap();
-        assert_eq!(low.to_string(), "1.6mm..");
-        let high = Quantity::at_most(&q(5.0, "mm")).unwrap();
-        assert_eq!(high.to_string(), "..5mm");
-        assert_eq!(
-            Quantity::at_least(&q(0.0, "V")).unwrap().to_string(),
-            "0V.."
-        );
-    }
-
-    #[test]
-    fn computed_points_do_not_show_rounding_noise() {
-        let v = q(5.0, "V").sub(&q(2.0, "V")).unwrap();
-        assert_eq!(v.to_string(), "3V");
-    }
-
-    #[test]
-    fn dimensionless_and_unnamed_dimensions() {
-        let n = Quantity::literal(2.5, None).unwrap().quantity;
-        assert_eq!(n.to_string(), "2.5");
-        let area = q(3.0, "m").mul(&q(2.0, "m")).unwrap();
-        assert_eq!(area.to_string(), "6 m^2");
-    }
-
-    fn interval(dim: crate::Dimension, lo: f64, hi: f64) -> Quantity {
-        Quantity::interval(dim, lo, hi).unwrap()
+        assert_eq!(interval(Dimension::CURRENT, 8e-3, 8e-3), "8mA");
+        assert_eq!(interval(Dimension::RESISTANCE, 300.0, 300.0), "300Ω");
+        assert_eq!(interval(Dimension::RESISTANCE, 1e3, 1e3), "1kΩ");
+        assert_eq!(interval(Dimension::CAPACITANCE, 1e-7, 1e-7), "100nF");
+        assert_eq!(interval(Dimension::VOLTAGE, 3.3, 3.3), "3.3V");
+        assert_eq!(interval(Dimension::VOLTAGE, 0.0, 0.0), "0V");
+        assert_eq!(interval(Dimension::VOLTAGE, -2.5e-3, -2.5e-3), "-2.5mV");
+        assert_eq!(interval(Dimension::NONE, 2.5, 2.5), "2.5");
+        assert_eq!(interval(Dimension::VOLTAGE, 1.8, 2.2), "1.8V..2.2V");
     }
 
     #[test]
     fn what_cancellation_leaves_is_zero() {
-        use crate::Dimension;
         // The sums of a power tree leave a few thousandths of a femtoampere, or a number
         // so small it has hundreds of zeros; both are zero.
         for tiny in [7.41098e-300_f64, 3.3e-19, 1e-16, -2e-17] {
             let range = interval(Dimension::CURRENT, -0.137, tiny.max(-0.137 + 1e-9));
-            assert_eq!(range.to_string(), "-137mA..0A", "{tiny}");
+            assert_eq!(range, "-137mA..0A", "{tiny}");
             let range = interval(Dimension::CURRENT, tiny.min(0.0), 0.137);
-            assert_eq!(range.to_string(), "0A..137mA", "{tiny}");
+            assert_eq!(range, "0A..137mA", "{tiny}");
         }
-        assert_eq!(interval(Dimension::CURRENT, 1e-17, 1e-17).to_string(), "0A");
-        // A real small value is still shown, down to the smallest prefix.
-        assert_eq!(q(0.5, "pF").to_string(), "500fF");
-        assert_eq!(q(2.0, "fF").to_string(), "2fF");
-        // And a small end of a range that is not a residual (1 mA against 1 uA).
-        assert_eq!(
-            interval(Dimension::CURRENT, 1e-6, 1e-3).to_string(),
-            "1uA..1mA"
-        );
+        assert_eq!(interval(Dimension::CURRENT, 1e-17, 1e-17), "0A");
+        assert_eq!(interval(Dimension::CAPACITANCE, 0.5e-12, 0.5e-12), "500fF");
+        assert_eq!(interval(Dimension::CURRENT, 1e-6, 1e-3), "1uA..1mA");
     }
 
     #[test]
     fn numbers_have_four_significant_digits_and_ranges_round_outward() {
-        use crate::Dimension;
-        let rail = interval(Dimension::VOLTAGE, 3.58464, 3.76509);
-        assert_eq!(rail.to_string(), "3.584V..3.766V");
         assert_eq!(
-            interval(Dimension::VOLTAGE, 3.135, 3.465).to_string(),
-            "3.135V..3.465V"
+            interval(Dimension::VOLTAGE, 3.58464, 3.76509),
+            "3.584V..3.766V"
         );
+        assert_eq!(interval(Dimension::VOLTAGE, 3.135, 3.465), "3.135V..3.465V");
         // Rounding up past a prefix changes the prefix.
+        assert_eq!(interval(Dimension::CURRENT, 0.5, 0.99996), "500mA..1A");
+        assert_eq!(interval(Dimension::CURRENT, 0.123456, 0.123456), "123.5mA");
         assert_eq!(
-            interval(Dimension::CURRENT, 0.5, 0.99996).to_string(),
-            "500mA..1A"
+            interval(Dimension::RESISTANCE, 12345.678, 12345.678),
+            "12.35kΩ"
         );
-        assert_eq!(q(0.123456, "A").to_string(), "123.5mA");
-        assert_eq!(q(12345.678, "ohm").to_string(), "12.35kΩ");
         // A range narrower than four digits shows the digits that tell its ends apart.
-        let narrow = interval(Dimension::VOLTAGE, 1.000001, 1.000004);
-        assert_eq!(narrow.to_string(), "1.000001V..1.000004V");
+        assert_eq!(
+            interval(Dimension::VOLTAGE, 1.000001, 1.000004),
+            "1.000001V..1.000004V"
+        );
     }
 }

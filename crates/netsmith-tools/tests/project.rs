@@ -8,8 +8,7 @@ use std::path::Path;
 use netsmith_pipeline::build_with;
 use netsmith_workspace::Workspace;
 use netsmith_fabricate::fab::fab_with;
-use netsmith_tools::Language;
-use netsmith_tools::init::{init, init_in, refresh};
+use netsmith_tools::init::{init, refresh};
 use netsmith_fabricate::project::{Manifest, Project, Target};
 use netsmith_pipeline::Loader;
 use netsmith_editor::Backend;
@@ -152,13 +151,13 @@ fn init_makes_the_project_files_and_says_what_to_run() {
     assert!(!root.join(".git").exists(), "init does not run git");
 }
 
-/// On the reset road (`--reset`) the starter board is the LED example's port, with its process:
-/// it checks clean and builds through the reset language's stages, under the project's name.
+/// The starter board is the LED example less its file comment, with its process: it checks clean
+/// and builds, under the project's name.
 #[test]
-fn init_in_the_reset_language_writes_a_board_that_checks_and_builds() {
+fn init_writes_a_board_that_checks_and_builds() {
     let root = TempFile::new("project-test-reset", "my-sensor");
     fs::create_dir_all(&root).unwrap();
-    init_in(&root, None, Language::Reset).unwrap_or_else(|e| panic!("{e}"));
+    init(&root, None).unwrap_or_else(|e| panic!("{e}"));
     let main = read(&root, "src/main.nsm");
     assert!(main.contains("board MySensor {"), "{main}");
     assert!(
@@ -628,13 +627,17 @@ fn refresh_recreates_the_link_to_the_skills_and_updates_a_folder_of_copies() {
     assert_eq!(read(&root, ".claude/skills/other/SKILL.md"), "other\n");
 }
 
+/// The starter board is the LED example, less the example's file comment.
 #[test]
 fn the_scaffolded_board_is_the_led_example() {
     let root = scaffold("ledcopy");
-    assert_eq!(
-        read(&root, "src/main.nsm"),
-        LED.replace("LedExample", "Ledcopy")
-    );
+    let example: String = LED
+        .replace("LedExample", "Ledcopy")
+        .lines()
+        .skip_while(|l| l.starts_with("//!") || l.is_empty())
+        .map(|l| format!("{l}\n"))
+        .collect();
+    assert_eq!(read(&root, "src/main.nsm"), example);
 }
 
 #[test]

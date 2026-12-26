@@ -739,17 +739,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "netsmith-check"
-version = "0.12.0"
-dependencies = [
- "automod",
- "netsmith-core",
- "netsmith-lang",
- "netsmith-quantity",
- "toml",
-]
-
-[[package]]
 name = "netsmith-cli"
 version = "0.12.0"
 dependencies = [
@@ -792,20 +781,6 @@ dependencies = [
  "netsmith-testkit",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "netsmith-design"
-version = "0.12.0"
-dependencies = [
- "automod",
- "netsmith-check",
- "netsmith-core",
- "netsmith-geom",
- "netsmith-lang",
- "netsmith-quantity",
- "netsmith-solve",
- "netsmith-testkit",
 ]
 
 [[package]]
@@ -984,9 +959,7 @@ dependencies = [
  "automod",
  "netsmith-3d",
  "netsmith-catalog",
- "netsmith-check",
  "netsmith-core",
- "netsmith-design",
  "netsmith-editor",
  "netsmith-elaborate",
  "netsmith-fab",
@@ -995,12 +968,9 @@ dependencies = [
  "netsmith-lang",
  "netsmith-pcb",
  "netsmith-pipeline",
- "netsmith-placer",
- "netsmith-quantity",
  "netsmith-realize",
  "netsmith-resolve",
  "netsmith-semantics",
- "netsmith-solve",
  "netsmith-syntax",
  "netsmith-testkit",
  "serde_json",
@@ -1023,13 +993,6 @@ dependencies = [
  "netsmith-semantics",
  "netsmith-testkit",
  "serde_json",
-]
-
-[[package]]
-name = "netsmith-quantity"
-version = "0.12.0"
-dependencies = [
- "automod",
 ]
 
 [[package]]
@@ -1095,17 +1058,6 @@ name = "netsmith-sexp"
 version = "0.12.0"
 dependencies = [
  "serde",
-]
-
-[[package]]
-name = "netsmith-solve"
-version = "0.12.0"
-dependencies = [
- "automod",
- "netsmith-check",
- "netsmith-core",
- "netsmith-lang",
- "netsmith-quantity",
 ]
 
 [[package]]

@@ -344,13 +344,12 @@ pub fn refresh(
     Ok(Refresh {
         file: file.clone(),
         existed: found.is_some(),
-        now: crate::pick_lock::no_old_lock(&file),
         diff,
         paths: paths.into_iter().collect(),
         reported,
         held,
         not_judged,
-        reset: Some(now),
+        lock: now,
         folded: pin_file.is_some().then_some(pin_path),
     })
 }
@@ -360,9 +359,7 @@ pub fn refresh(
 fn present_parts(outcome: &Outcome) -> BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> {
     let mut present: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
     for built in &outcome.boards {
-        let Trace::Reset(trace) = &built.trace else {
-            continue;
-        };
+        let Trace::Reset(trace) = &built.trace;
         let unit = built.system.clone().unwrap_or_else(|| built.board.clone());
         let (paths, designators) = present.entry(unit).or_default();
         for &origin in &trace.origins {
@@ -416,9 +413,7 @@ fn moved_picks(outcome: &Outcome) -> String {
     let mut seen = BTreeSet::new();
     let mut out = String::new();
     for built in &outcome.boards {
-        let Trace::Reset(trace) = &built.trace else {
-            continue;
-        };
+        let Trace::Reset(trace) = &built.trace;
         for d in &trace.resolved.diagnostics {
             if d.rule != netsmith_resolve::messages::LOCK_MOVED {
                 continue;

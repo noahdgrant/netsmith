@@ -122,8 +122,14 @@ fn std_nexts_catalogs_are_read_and_the_old_format_is_refused() {
         rows.iter().all(|r| r.mpn.is_some() && r.offer("lcsc").is_some()),
         "every std row has its part number and its LCSC code"
     );
-    let old = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/jlcpcb/catalog");
-    let target = Target::of(old.join("resistor.csv"), &old).unwrap();
+    let dir = TempDir::new("reset-old-format");
+    let old = dir.path().join("resistor.csv");
+    fs::write(
+        &old,
+        "mpn,resistance,package,price,stock,date,checked,source,notes\nX1,1kohm,0402,0.01,5,2026-11-01,,s,n\n",
+    )
+    .unwrap();
+    let target = Target::of(old, dir.path()).unwrap();
     let e = reset::rows_of(&[target]).map(|_| ()).unwrap_err();
     assert!(
         e.contains("`notes` follows `source`") && e.contains(reset::STD_DIR),
@@ -470,48 +476,4 @@ fn a_row_added_from_a_search_record_carries_each_suppliers_code() {
     assert_eq!(added.offers.len(), 2);
     let set = sources(&[("parts", MY_LED)], &[("my_led", &text)]);
     assert_eq!(row_errors(&set, "my_led"), Vec::<String>::new());
-}
-
-/// `data/offers/lcsc.csv` is folded into std: every offer's code and class is in its
-/// part's row (a catalog's, or an order table's in a part), and its `source`, which says where
-/// the code was read, is inside the row's (08 4.5.1). The file goes with the old road.
-#[test]
-fn every_lcsc_offer_is_folded_into_its_row() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let offers = table(&fs::read_to_string(root.join("data/offers/lcsc.csv")).unwrap());
-    let mut rows: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    for t in std_targets() {
-        for r in table(&fs::read_to_string(&t.path).unwrap()) {
-            rows.insert(r["mpn"].clone(), r);
-        }
-    }
-    let mut parts = String::new();
-    let mut stack = vec![std_next()];
-    while let Some(dir) = stack.pop() {
-        for e in fs::read_dir(&dir).unwrap() {
-            let p = e.unwrap().path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if p.extension().is_some_and(|x| x == "nsm") {
-                parts.push_str(&fs::read_to_string(&p).unwrap());
-            }
-        }
-    }
-    for o in &offers {
-        let (mpn, sku, class) = (&o["mpn"], &o["sku"], o["class"].to_lowercase());
-        match rows.get(mpn) {
-            Some(r) => {
-                assert_eq!((&r["lcsc"], &r["lcsc_class"]), (sku, &class), "{mpn}");
-                assert!(r["source"].contains(&o["source"]), "{mpn}");
-            }
-            None => {
-                assert!(
-                    parts.contains(&format!("\"{mpn}\""))
-                        && parts.contains(&format!("lcsc \"{sku}\" {class}"))
-                        && parts.contains(&o["source"]),
-                    "{mpn} {sku}: in no row of std"
-                );
-            }
-        }
-    }
 }

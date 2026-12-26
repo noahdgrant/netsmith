@@ -124,29 +124,14 @@ fn run_render(
     out: Option<&Path>,
     request: &netsmith_3d::RenderRequest,
 ) -> ExitCode {
-    let scene = match with_placed_board(file, board, None, |placed| placed.any_scene()) {
+    let (scene, label) = match with_placed_board(file, board, None, |placed| placed.any_scene()) {
         Ok(made) => made,
         Err(code) => return code,
     };
-    let (drawn, label) = match scene {
-        netsmith_fabricate::board3d::AnyScene::Board(scene, label) => {
-            for w in &scene.warnings {
-                eprintln!("warning: {label}: {w}");
-            }
-            (netsmith_3d::render_png(&scene, request), label)
-        }
-        netsmith_fabricate::board3d::AnyScene::System(system) => {
-            for m in &system.members {
-                for w in &m.scene.warnings {
-                    eprintln!("warning: {}/{}: {w}", system.name, m.name);
-                }
-            }
-            (
-                netsmith_3d::render_system_png(&system, request),
-                system.name.clone(),
-            )
-        }
-    };
+    for w in &scene.warnings {
+        eprintln!("warning: {label}: {w}");
+    }
+    let drawn = netsmith_3d::render_png(&scene, request);
     let png = match drawn {
         Ok(png) => png,
         Err(e) => {

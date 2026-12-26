@@ -84,7 +84,7 @@ impl Before {
                     part: k.part.clone(),
                     at: k.at.map(|(x, y)| Pt::new(x, y)),
                     size: k.size,
-                    // The design names only the board's layers (`netsmith-design`'s
+                    // The design names only the board's layers (the old design stage's
                     // `layers_of`).
                     layers: k
                         .layers

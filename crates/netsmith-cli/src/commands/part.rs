@@ -30,8 +30,8 @@ pub struct FromSymbolArgs {
     /// The symbol's name (`Library:Name` in a schematic, or the name alone when it is unique).
     #[arg(value_name = "SYMBOL")]
     pub symbol: String,
-    /// Write the reset language (`docs/spec`, #1781), which is now the default: the flag is kept
-    /// hidden, with no effect, until the old road goes.
+    /// Write the language of `docs/spec` (#1781), which is the only one: the flag is kept
+    /// hidden, with no effect, so a command line of 0.13 still parses.
     #[arg(long, hide = true)]
     pub reset: bool,
 }
@@ -52,12 +52,7 @@ fn from_symbol(args: &FromSymbolArgs) -> ExitCode {
         Ok(found) => {
             print!(
                 "{}",
-                netsmith_tools::part_draft::draft_in(
-                    &found,
-                    &shown,
-                    &args.symbol,
-                    super::init::language(args.reset)
-                )
+                netsmith_tools::part_draft::draft(&found, &shown, &args.symbol)
             );
             ExitCode::SUCCESS
         }

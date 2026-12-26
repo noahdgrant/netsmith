@@ -723,3 +723,11 @@ Switch PR 2, step 3a. With no `--reset`, `catalog check` measured the rows of th
 Switch PR 2, step 3b. `netsmith-fabricate`, `netsmith-workspace`, `netsmith-tools` and `netsmith-3d` no longer depend on the old checker, solver, design stage or quantity crate.
 
 - **Taken for the owner's review: `catalog add --to` checks a row's package against the new std's parts, with or without `--reset`.** `package_check::Context::of`, which it reads when it is given no `--reset`, took the kinds of the old std (`std-old`'s catalog-backed parts) and their footprints. It now takes the new std's and the project's, as `--reset` did. A project row of a kind only the old std had is no longer matched to a footprint, and a row the old std's mapping refused may now pass, or the other way round. There is no old std left to read once the old road is gone.
+
+## The catalog commands after the old road (2026-12-26)
+
+Switch PR 2, step 3c. The old road's catalogs (`data/jlcpcb/catalog/`, `data/offers/`) and the code that read and wrote that format are deleted.
+
+- **Taken for the owner's review: `catalog refresh`, `catalog add` and `catalog age` work on catalogs of page 08's format always**, what `--reset` did: a row carries its supplier codes, there is no offers file, and a refresh writes nothing (there is no `checked` cell). The hidden `--reset` flags stay, accepted and doing nothing. A catalog of the old format (a member column after `source`) is refused with the message `--reset` gave, which names `std/catalogs/` as the format to follow. `--dry-run` is kept and changes nothing, since no refresh writes.
+- **Taken for the owner's review: the editor's "Check parts against LCSC" checks the project's catalogs in page 08's format**, as `catalog refresh` does; it wrote the `checked` cell of the old offers files before.
+- **Taken for the owner's review: `data/jlcpcb/considered.csv` is kept.** The brief listed it to delete, but nothing builds from it and it is not a file of the old road: it is the record of the parts looked at and not offered, which `data/jlcpcb/README.md` and the `netsmith-dev-add-part` skill name as where a rejected part goes. Deleting it is one `git rm` if the owner wants it gone.

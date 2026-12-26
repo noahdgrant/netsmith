@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use netsmith_pipeline::reset::{self, HeldModules, Road, Settings};
-use netsmith_pipeline::{BuildPolicy, Libraries, Loader, Outcome, legacy, outcome_in, render_problems};
+use netsmith_pipeline::{BuildPolicy, Libraries, Loader, Outcome, outcome_in, render_problems};
 use netsmith_resolve::Preferences;
 use netsmith_resolve::model::{BoardLock, LockedFootprint, SourceLock};
 use netsmith_semantics::{ModulePath, SourceFile, SourceSet};
@@ -76,42 +76,6 @@ fn the_embedded_std_is_the_std_folder() {
 }
 
 // A2. A road for each call.
-
-/// One process builds the old example on the old road and its port on the reset road, each
-/// call naming its own, whatever the process chose.
-#[test]
-fn two_calls_of_one_process_take_two_roads() {
-    let old = legacy::outcome_with(
-        "led.nsm",
-        &led_example(),
-        &netsmith_check::Loader::std(),
-        &netsmith_solve::Catalogs::jlcpcb(),
-        None,
-    )
-    .unwrap_or_else(|p| panic!("{}", render_problems(&p)));
-    assert!(old.reset_lock.is_none());
-    assert_eq!(old.boards[0].label(), "LedExample");
-
-    let dir = TempDir::new("reset-road-call");
-    let folder = dir.path().join("boards");
-    fs::create_dir_all(&folder).unwrap();
-    let path = folder.join("led.nsm");
-    fs::write(&path, led_port()).unwrap();
-    let mut loader = Loader::new();
-    loader.attach_path("led.nsm", &path);
-    let reset = outcome_in(
-        &Default::default(),
-        "led.nsm",
-        &led_port(),
-        &loader,
-        &BuildPolicy::new(),
-        None,
-        &|_| {},
-    )
-    .unwrap_or_else(|p| panic!("{}", render_problems(&p)));
-    assert!(reset.reset_lock.is_some());
-    assert!(reset.boards[0].trace.reset().is_some());
-}
 
 // A7 and A3. The files the road loads.
 

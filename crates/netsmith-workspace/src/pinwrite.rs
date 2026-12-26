@@ -15,16 +15,6 @@ fn refused(message: impl Into<String>) -> ApiError {
     ApiError::unprocessable(message, "pin_refused", &[])
 }
 
-/// What [`Workspace::apply_pins`] wrote.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PinsApplied {
-    /// The pin file, as the project names it (`src/main.pins.toml`).
-    pub file: String,
-    /// The requests moved, one line each (`x: p00 to p01`). Empty when the file already had
-    /// every pin of the proposal, and nothing was written.
-    pub moved: Vec<String>,
-}
-
 impl Workspace {
     /// Lock, unlock or move one request's entry in the pin file beside the source of `board`:
     /// refused, since no board has a pin map ([`Self::no_pin_map`]).
@@ -32,16 +22,10 @@ impl Workspace {
         Err(self.no_pin_map(board))
     }
 
-    /// Take the pins of a proposal (`pins.proposed.toml`) for `board`: refused, since no board
-    /// has a pin map ([`Self::no_pin_map`]). Vestigial: its one caller, the command line's
-    /// `pins` commands, goes with it in switch PR 2, step 3a.
-    pub fn apply_pins(&self, board: &str, _proposal: &str) -> Result<PinsApplied, ApiError> {
-        Err(self.no_pin_map(board))
-    }
-
-    /// Why a pin edit of `board` is refused: there is no such board, or there is and its source
-    /// has no pin map, which only the old road's check made.
-    fn no_pin_map(&self, board: &str) -> ApiError {
+    /// Why a pin edit of `board`, or the proposal of `board fab --pins` taken for it, is refused:
+    /// there is no such board, or there is and its source has no pin map, which only the check
+    /// of 0.12 made.
+    pub fn no_pin_map(&self, board: &str) -> ApiError {
         let _one_at_a_time = self.editing.lock().unwrap_or_else(|e| e.into_inner());
         let state = self.fresh();
         match state

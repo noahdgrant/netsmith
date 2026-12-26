@@ -1,15 +1,13 @@
-//! The catalog tools on the reset road (`docs/research/switch-plan.md` 2.7): `catalog refresh`,
-//! `catalog age` and `catalog add` over catalog files of page 08's format, which `--reset`
-//! chooses until the switch makes it the default.
+//! The catalog tools: `catalog refresh`, `catalog age` and `catalog add` over catalog files of
+//! page 08's format.
 //!
 //! - **The format** (08 2, 4.5): the first line names the order header's members without their
 //!   dot, then `source`, then the supplier columns the file uses (`lcsc`, `lcsc_class`,
 //!   `digikey`, `mouser`). A row's supplier codes are its own cells: there is no offers file,
 //!   and no `name`, `label`, `price`, `stock`, `date`, `checked`, `notes` or `height` column. A
-//!   file with a member column after `source` is the old format's (`data/jlcpcb/catalog/`), and
-//!   the reset road refuses it with what to read instead ([`RowFile::read`]).
-//! - **A refresh** ([`refresh`]) checks each row's `lcsc` code against LCSC's record, as the old
-//!   road checks an offer: the manufacturer's number against `mpn`, the package against
+//!   file with a member column after `source` is the old language's format, refused with what to
+//!   read instead ([`RowFile::read`]).
+//! - **A refresh** ([`refresh`]) checks each row's `lcsc` code against LCSC's record: the manufacturer's number against `mpn`, the package against
 //!   `package`. It writes nothing: the row has no `checked` cell, and price and stock are in no
 //!   file of the source (08 4.5.3). LCSC's answers stay in the refresh's cache.
 //! - **The age of a price** ([`age`]) is the supply provider's alone: a row has no `date`.
@@ -17,8 +15,7 @@
 //!   against its family's part before it is written ([`RowCheck`]): what the record cannot give
 //!   is listed to fill, and anything else wrong refuses the row.
 //!
-//! Nothing here reads the old checker, solver or design stage: a row is checked by
-//! `netsmith-semantics`, the reset road's checker.
+//! A row is checked by `netsmith-semantics`, the language's checker.
 
 mod add;
 mod refresh;
@@ -167,7 +164,7 @@ pub fn check_format(shown: &str, header: &[String]) -> Result<(), String> {
     };
     if let Some(after) = header[source + 1..].iter().find(|h| !is_supplier_column(h)) {
         return Err(format!(
-            "{shown}: `{after}` follows `source`, where page 08 puts only the supplier columns ({}, {LCSC_CLASS}): this is a catalog of the old language (`data/jlcpcb/catalog/`), which the reset road does not read; its catalogs are `{STD_DIR}/`",
+            "{shown}: `{after}` follows `source`, where page 08 puts only the supplier columns ({}, {LCSC_CLASS}): this is a catalog of the old language, which netsmith does not read; std's catalogs, in `{STD_DIR}/`, show the format",
             SUPPLIERS.join(", ")
         ));
     }

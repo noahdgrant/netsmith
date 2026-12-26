@@ -394,7 +394,6 @@ fn run_fab(
         only: None,
         strict_heights: strict_heights(&target, constraints_warn),
         lock: None,
-        pin_map_source: None,
         track_margin: track_margin(&target),
         rip_rounds: rip_rounds_of(&target, rip_rounds),
         weights,
@@ -493,7 +492,6 @@ fn run_fab(
                 .as_ref()
                 .and_then(|p| p.manifest.revision.clone()),
             lock: using,
-            pin_map_source: Some(source.stable_name(target.project.as_ref())),
             ..options.clone()
         };
         match fab_detailed(
@@ -916,7 +914,6 @@ pub(super) fn run_order(
         cross_check,
         strict_heights: strict_heights(&target, constraints_warn),
         lock: None,
-        pin_map_source: None,
         track_margin: track_margin(&target),
         rip_rounds: rip_rounds_of(&target, rip_rounds),
         weights,

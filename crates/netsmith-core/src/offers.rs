@@ -29,10 +29,10 @@
 //! (`2026-11-02`), a `manufacturer` with no `mpn`, and a supplier that offers one part twice or
 //! one `sku` for two parts. One part is the same `mpn`, and the same `manufacturer` when both
 //! offers name one: an offer with no manufacturer is its `mpn` whoever makes it, as a catalog row
-//! with none is (`netsmith_solve`'s `table`). Two offers of one part from one supplier are refused across
+//! with none is (the old solver's `table`). Two offers of one part from one supplier are refused across
 //! the standard file and a project's too, so a project cannot give a standard part another
 //! number. An offer whose part is in no catalog is not an error: the build says so in a note
-//! (`netsmith_solve::Catalogs::offer_notes`), since the catalog that has it may be a dependency's that is
+//! (the old solver's `Catalogs::offer_notes`), since the catalog that has it may be a dependency's that is
 //! not read yet, or a row that was removed.
 //!
 //! **Where they are.** The standard files are `data/offers/<supplier>.csv`, embedded by
@@ -404,7 +404,7 @@ pub struct Bought {
 
 /// What the part `manufacturer` and `mpn` is bought by, read from its offers (ADR 0143): the one
 /// function the solver's, a generic's resolution's and the pick lock's reading of them goes
-/// through (`netsmith_solve`'s `table`). The first of `channels` (the project's, in its order) that takes
+/// through (the old solver's `table`). The first of `channels` (the project's, in its order) that takes
 /// an offer of the part ([`Channel::takes`]) buys it: the number is that offer's `sku` and the
 /// class its `class`. A part no channel has an offer of, or a row with no `mpn` (a made-up part),
 /// is bought by nothing.

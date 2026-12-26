@@ -1,76 +1,102 @@
 //! Every row of `std/kicad.toml` against the libraries it names (ADR 0016, decision 8):
 //! the pinout of the kind in that package, as the standard library's `.nsm` source gives
-//! it, must agree with the symbol and the footprint, in pad numbers, pin names and
+//! it (`std/`), must agree with the symbol and the footprint, in pad numbers, pin names and
 //! electrical types. The stock libraries are read when KiCad is installed; our own
 //! sample libraries cover the kinds they hold.
 
-use netsmith_pipeline::Libraries;
-use netsmith_check::{Loader, PinKind as LangKind, check};
+use std::sync::OnceLock;
+
 use netsmith_kicad::{PartPin, PinKind, Pinout};
 use netsmith_pcb::{Subject, validate_pinout};
+use netsmith_pipeline::{Libraries, reset};
+use netsmith_semantics::ids::DefId;
+use netsmith_semantics::ir::{PinTable, Step};
+use netsmith_semantics::{Checked, check};
 
-/// The module of the standard library that defines `kind`.
-const MODULES: [&str; 9] = [
-    "std::parts::passive",
-    "std::parts::diode",
-    "std::parts::transistor",
-    "std::parts::regulator",
-    "std::parts::logic",
-    "std::parts::mcu",
-    "std::parts::connector",
-    "std::parts::mechanical",
-    "std::sources",
-];
+/// std, checked once.
+fn std_checked() -> &'static Checked {
+    static CHECKED: OnceLock<Checked> = OnceLock::new();
+    CHECKED.get_or_init(|| {
+        let checked = check(reset::embedded_std(), &reset::options());
+        assert!(checked.is_ok(), "{}", checked.render());
+        checked
+    })
+}
 
-/// The pinout of `kind` in `package`, from the pin tables of the source.
+/// The pin table of `tables` for `package`: the one that lists it, else the one that names no
+/// package, else the only one, as a part in that package takes it.
+fn table_of<'t>(tables: &'t [PinTable], package: &str) -> Option<&'t PinTable> {
+    tables
+        .iter()
+        .find(|t| t.packages.iter().any(|p| p == package))
+        .or_else(|| tables.iter().find(|t| t.packages.is_empty()))
+        .or(match tables {
+            [only] => Some(only),
+            _ => None,
+        })
+}
+
+/// The pin table std gives `kind` in `package`: its own, or for a generic its first provider's
+/// that has one. `None` for a generic no part of std provides (`Switch`, which a project's part
+/// provides with its own pins) or that only a module provides (`LinearRegulator`).
+fn std_table(kind: &str, package: &str) -> Option<&'static PinTable> {
+    let program = &std_checked().program;
+    let Some(id) = (0..program.defs.len())
+        .map(DefId::new)
+        .find(|&d| program.def(d).name == kind && program.def(d).module.is_some())
+    else {
+        panic!("no module of the standard library defines `{kind}`");
+    };
+    std::iter::once(id)
+        .chain(program.providers.of(id).iter().copied())
+        .find_map(|d| table_of(&program.def(d).pins, package))
+}
+
+/// Whether std gives `kind` a pin table in `package` ([`std_table`]): a row of a kind it gives
+/// none is not checked against one.
+pub(crate) fn has_pin_table(kind: &str, package: &str) -> bool {
+    std_table(kind, package).is_some()
+}
+
+/// The pinout of `kind` in `package`, from the pin tables of std's definition of it, or for a
+/// generic of its first provider with one.
 pub(crate) fn pinout_of(kind: &str, package: &str) -> Pinout {
-    for module in MODULES {
-        // In a module: a board declares its mounting holes and fiducials in its physical file.
-        let src = format!(
-            "import {module}::{kind}\nmodule M {{\n    .x: {kind}\n}}\nboard B {{\n    .m: M\n}}\n"
-        );
-        let checked = check("test.nsm", &src, &Loader::std());
-        // A required pin left open is a fault of the board, not of the kind: the board
-        // still has a model.
-        let Some(board) = checked.board("B") else {
-            continue;
-        };
-        let model = &board.model;
-        let Some(x) = model.inst_at("m.x") else {
-            continue;
-        };
-        let Some(table) = model.table_for(x, package) else {
-            return Pinout::default();
-        };
-        return Pinout {
-            pins: table
-                .rows
-                .iter()
-                .map(|r| PartPin {
-                    name: model
-                        .path_of(r.pin)
-                        .strip_prefix("m.x.")
-                        .unwrap_or_default()
-                        .to_string(),
-                    datasheet: r.name.clone(),
-                    kind: match r.kind {
-                        LangKind::Power => PinKind::Power,
-                        LangKind::Input => PinKind::Input,
-                        LangKind::Output => PinKind::Output,
-                        LangKind::Bidirectional => PinKind::Bidirectional,
-                        LangKind::Passive => PinKind::Passive,
-                        LangKind::NoConnect => PinKind::NoConnect,
-                        LangKind::TriState => PinKind::TriState,
-                        LangKind::OpenDrain => PinKind::OpenDrain,
-                    },
-                    pads: r.pads.clone(),
-                    function: None,
-                    power_flow: None,
-                })
-                .collect(),
-        };
+    let program = &std_checked().program;
+    let Some(table) = std_table(kind, package) else {
+        return Pinout::default();
+    };
+    Pinout {
+        pins: table
+            .rows
+            .iter()
+            .map(|r| PartPin {
+                name: r
+                    .pin
+                    .steps
+                    .iter()
+                    .filter_map(|step| match step {
+                        Step::Member(d, m) => Some(program.member(*d, *m).name.clone()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join("."),
+                datasheet: r.name.clone(),
+                kind: match r.facts.kind.map(|k| format!("{k:?}")).as_deref() {
+                    Some("Power") => PinKind::Power,
+                    Some("Input") => PinKind::Input,
+                    Some("Output") => PinKind::Output,
+                    Some("Bidirectional") => PinKind::Bidirectional,
+                    Some("NoConnect") => PinKind::NoConnect,
+                    Some("TriState") => PinKind::TriState,
+                    Some("OpenDrain") => PinKind::OpenDrain,
+                    _ => PinKind::Passive,
+                },
+                pads: r.pads.clone(),
+                function: None,
+                power_flow: None,
+            })
+            .collect(),
     }
-    panic!("no module of the standard library defines `{kind}`");
 }
 
 /// The part a row stands for, with the pin table of its kind in its package: what the symbol
@@ -94,6 +120,9 @@ fn problems(libraries: &Libraries, skip_missing: bool) -> (usize, Vec<String>) {
     let mut checked = 0;
     let mut problems = Vec::new();
     for row in libraries.mapping.rows() {
+        if !has_pin_table(&row.kind, &row.package) {
+            continue;
+        }
         let mapped = libraries
             .mapping
             .map(&row.kind, Some(&row.package))
@@ -148,7 +177,13 @@ fn every_row_of_the_standard_mapping_agrees_with_the_installed_kicad_libraries()
     }
     let (checked, problems) = problems(&libraries, false);
     assert!(problems.is_empty(), "{problems:#?}");
-    assert_eq!(checked, libraries.mapping.rows().len());
+    let tabled = libraries
+        .mapping
+        .rows()
+        .iter()
+        .filter(|r| has_pin_table(&r.kind, &r.package))
+        .count();
+    assert_eq!(checked, tabled);
 }
 
 // ---- netsmith's own footprints and symbols (std/libs/, ADR 0087) ----
@@ -220,6 +255,9 @@ fn every_footprint_netsmith_ships_parses_and_agrees_with_the_pin_table_of_its_pa
     assert!(!rows.is_empty());
     let mut checked = 0;
     for row in rows {
+        if !has_pin_table(&row.kind, &row.package) {
+            continue;
+        }
         let mapped = libraries
             .mapping
             .map(&row.kind, Some(&row.package))
@@ -328,7 +366,7 @@ fn every_ic_row_of_the_standard_mapping_names_no_symbol_and_is_drawn_from_its_pi
         .mapping
         .rows()
         .iter()
-        .filter(|r| r.symbol.is_none())
+        .filter(|r| r.symbol.is_none() && has_pin_table(&r.kind, &r.package))
     {
         let part = part_of(&row.kind, &row.package);
         assert!(

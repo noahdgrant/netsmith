@@ -713,6 +713,8 @@ What the new road lacks, whose tests step 3 deleted. Each row names the deleted 
 
 ## 4. PR 2: the deletion
 
+Done (2026-12-26, in the steps of the `delete-old` branch).
+
 A `refactor:` pull request. It deletes unreachable code and the old road's own tests, and `fab-witness <PR 1> <PR 2>` says `same`.
 
 | What | Size today (src + tests) | Note |

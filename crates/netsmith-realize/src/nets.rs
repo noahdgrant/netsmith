@@ -154,7 +154,7 @@ impl NetMap {
             let (name, stated) = name_of(cx, &members);
             // A part pin that nothing joins to another, on a net no source names and that no
             // bundle of the board's own carries, is on no net (the old path's rule,
-            // `netsmith-check`'s `connect.rs`): an unused pin, or a header's contact that only
+            // the old checker's `connect.rs`): an unused pin, or a header's contact that only
             // its `.mating` holds. A board's own rail or bus reaches past the board.
             let alone = refs.iter().all(|r| (r.0, r.2) == (refs[0].0, refs[0].2));
             let boundary = members.iter().any(|(net, _)| cx.board().net(*net).boundary);

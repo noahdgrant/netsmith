@@ -30,7 +30,7 @@
 //! The windows follow the old solver: `&=` narrows a field, `==` gives a field with no value yet
 //! the value of the other side, and `>=` or `<=` bounds it with what the other side evaluates
 //! to. A relation between the places of two parts (`.b.place.x - .a.place.x == 17.5mm`) is an
-//! offset of `b` from `a`, as `netsmith_solve::offsets` reads one.
+//! offset of `b` from `a`, as the old solver's `offsets` read one.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -802,7 +802,7 @@ impl Unit {
         });
     }
 
-    /// `row .a1 .. .a12 along x pitch P`, as the old checker lowers it (`netsmith-check`'s
+    /// `row .a1 .. .a12 along x pitch P`, as the old checker lowers it (the old checker's
     /// `row.rs`): for each pair of neighbours, `b.x - a.x == P` and `b.y == a.y`.
     fn row(&mut self, file: &File, r: &ast::Row, errors: &mut Vec<String>) {
         let site = Site::new(file, r.span.start);
@@ -1149,7 +1149,7 @@ impl Linear {
 }
 
 /// `e` as a sum of place fields with coefficients and a range of constants, as
-/// `netsmith_solve`'s `linear` reads it: a part with no place is evaluated, one with places is
+/// the old solver's `linear` read it: a part with no place is evaluated, one with places is
 /// only a sum, a difference or a negation.
 fn linear(unit: &Unit, e: &Expr) -> Option<Linear> {
     let mut refs = Vec::new();
@@ -1602,7 +1602,7 @@ impl Unit {
     }
 
     /// The relation `rel` as an offset of one part's place from another's, as
-    /// `netsmith_solve::offsets` reads one; `None` for any other relation.
+    /// the old solver's `offsets` read one; `None` for any other relation.
     fn offset(
         &self,
         rel: &Relation,
@@ -2014,7 +2014,7 @@ const PANEL_MODULE: &str = "std::mfg::jlcpcb";
 const PANEL_TYPE: &str = "VCutPanel";
 
 /// The panel the units of `physical` for `board` state (`.panel: VCutPanel { ... }`, P2 4.6),
-/// as the old road's `netsmith_design::design_panel` builds one from a `panel` definition:
+/// as the old road's `design_panel` built one from a `panel` definition:
 /// `None` when they state none.
 ///
 /// The board house's figures are the checked std's (`program`): each `&=` that `VCutPanel`'s

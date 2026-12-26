@@ -1,6 +1,6 @@
 //! Vias side by side where one does not carry a net's current (issue #431).
 //!
-//! The design stage rates the process's via for current (`netsmith_design::guidelines::
+//! The design stage rates the process's via for current (the old `guidelines::
 //! via_current`) and says how many of them a net needs where a track changes layer
 //! ([`netsmith_core::NetCurrent::vias`]). The router draws one via at each change of layer; this
 //! pass, after routing, puts more beside it until the cluster has as many. Vias of the net whose

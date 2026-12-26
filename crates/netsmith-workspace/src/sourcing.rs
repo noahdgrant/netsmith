@@ -166,8 +166,6 @@ pub fn bom(
             if unpriced == 1 { "" } else { "s" }
         ));
     }
-    let mut not_fitted = not_fitted;
-    not_fitted.extend(alternate_lines(data, supply, today, &libraries.mapping));
     Ok(Bom {
         board: built.label(),
         lines,
@@ -209,63 +207,6 @@ fn swaps(data: &BoardData, policy: &BuildPolicy) -> Vec<String> {
         })
         .map(|(part, _)| part.refdes.clone())
         .collect()
-}
-
-/// The lines of the parts that are not fitted (DNP): each alternate of the board (issue 1312), on
-/// the designator of the part it may take the place of, with what its sourcing says.
-fn alternate_lines(
-    data: &BoardData,
-    supply: &Supply,
-    today: &str,
-    mapping: &netsmith_kicad::Mapping,
-) -> Vec<BomLine> {
-    let built = &data.built;
-    let mut lines: Vec<BomLine> = built
-        .alternates
-        .iter()
-        .map(|alternate| {
-            let source = &alternate.sourcing;
-            let footprint = mapping
-                .map_part(&alternate.path, &source.kind, source.package.as_deref())
-                .ok()
-                .map(|m| {
-                    m.footprint
-                        .rsplit(':')
-                        .next()
-                        .unwrap_or(&m.footprint)
-                        .to_string()
-                });
-            let mut line = BomLine {
-                designators: vec![alternate.refdes.clone()],
-                quantity: 1,
-                value: source.value.clone(),
-                kind: source.kind.clone(),
-                package: source.package.clone(),
-                footprint,
-                sku: source.sku.clone(),
-                channel: source.channel.map(|c| c.word().to_string()),
-                manufacturer: source.manufacturer.clone(),
-                mpn: source.mpn.clone(),
-                library: source.library.map(|l| l.to_string()),
-                unit_usd: None,
-                line_usd: None,
-                stock: None,
-                date: None,
-                age_days: None,
-                stale: false,
-                supply: None,
-                unknown: None,
-                unresolved: None,
-                hand_solder: source.assembly == Assembly::Hand,
-                consigned: source.assembly == Assembly::Consigned,
-                via: None,
-            };
-            price(&mut line, supply, today);
-            line
-        })
-        .collect();
-    lines.sort_by_key(|l| designator_key(&l.designators[0]));
-    lines
 }
 
 /// Fill in a line's price, stock and the day they were read from the provider; if it has
